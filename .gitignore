@@ -3,6 +3,7 @@
 *.swo
 .DS_Store
 .claude/
+.idea/
 phosphor_debug.log
 workflow.md
 sessions/*.phos
