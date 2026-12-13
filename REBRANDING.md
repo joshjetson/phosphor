@@ -8,6 +8,12 @@ your capital.
 
 This is the concise version of what has to change, and what to build it on.
 
+> **Status, December 2026 (v0.3.97).** Part I below is still accurate: every data file and
+> name it lists is still in the repository. Part II has moved on since this was first written in
+> August (v0.3.29): the sampler, the control-surface layer for the Phosphor Deck and the CPU
+> benchmark now exist, and the Deck's firmware and circuit board are designed (see §12 and §16).
+> Sections that changed say so.
+
 *Not legal advice. Get IP counsel before committing to tooling.*
 
 ---
@@ -31,6 +37,7 @@ names, logos, panel trade dress, and copied data or code.
 |---|---|---|---|
 | Yamaha DX7 factory ROM — 256 voices + their names | `crates/phosphor-dsp/src/dx7_roms.bin` | 32,768 B | Delete → `.syx` import |
 | Sequential P6 factory programs — 500 | `crates/phosphor-dsp/src/p6_programs.bin` | 63,500 B | Delete → `.syx` import |
+| Oberheim TEO-5 factory programs — 256 | `crates/phosphor-dsp/src/teo5_programs.bin` | 48,640 B | Delete → `.syx` import |
 | Korg microKORG Voice Name List — 128 names verbatim | `crates/phosphor-dsp/tests/data/microkorg_voices.json`, used by `synth/bank.rs` A.11–B.88 | 20,921 B | Rename all 128 |
 | DX7 decoder oracle — 14 decoded factory voices | `crates/phosphor-dsp/tests/data/dx7_reference.json` | 15,476 B | Replace with self-authored fixtures |
 | Roland Juno-60 factory names ×56, incl. their "Glockenspeil" typo | `juno.rs:401` `BANK` | — | Rename |
@@ -152,9 +159,10 @@ action and it proves knowledge — strictly worse than shipping the files.
   *appearance* even absent an IP right. Verify with counsel; keep the enclosure distinctively yours.
 - **Ship the dependency license texts.** All deps are permissive, but `epaint_default_fonts` carries
   OFL-1.1 + LicenseRef-UFL-1.0 attribution obligations. Putting software on a device is distribution.
-- **The `Sampler` menu entry has no engine behind it** — `crates/phosphor-tui/src/app/tracks.rs:131`
-  maps `Synth | Sampler => PhosphorSynth::new()`. Harmless in free software; on a spec sheet for a
-  sold product it's a claim that isn't true. Build it or remove it.
+- ~~The `Sampler` menu entry has no engine behind it~~ — **resolved**: the 88-pad sampler was
+  built in v0.3.71–0.3.78 (pads, keys mode, trim, chop, resampling, phrases), and since v0.3.96 a
+  sampler's pads can be saved as a drum kit of the player's own. Its sounds are the player's own
+  recordings and files — no audio assets ship.
 
 ## 8. Order of operations
 
@@ -171,7 +179,13 @@ action and it proves knowledge — strictly worse than shipping the files.
 
 ## 9. Measure before choosing
 
-Before any platform decision: get real CPU numbers. `crates/phosphor-dsp/benches/dsp_bench.rs`
+**Update:** this now exists. `phosphor --benchmark` (v0.3.97) plays a busy eleven-instrument song
+through the real engine, paced in real time, on one core and then on every core, and says in a
+sentence whether the machine keeps up. The engine has also been spread over every core (v0.3.92)
+and the instruments made cheaper without changing a sample (v0.3.97). Run it on the candidate board
+— Pi 5, Pi 4, CM4, Pi Zero 2 W — before choosing; nothing has been measured on a Pi yet.
+
+The original advice, kept for its reasoning: before any platform decision, get real CPU numbers. `crates/phosphor-dsp/benches/dsp_bench.rs`
 (criterion) and `crates/phosphor-dsp/examples/levels.rs` already exist. Profile a realistically
 loaded session — Prophet-6 at 6 voices, the drum rack, two or three more tracks — as a percentage of
 one core at the target buffer size.
@@ -260,7 +274,16 @@ Put **all** of it behind an **RP2040 (or RP2350) presenting as a USB-MIDI class-
 position lies the moment you change patch. Detented endless encoders with push map cleanly onto the
 existing lock/release navigation model.
 
-**The real gap:** there is currently **no control-surface layer in Phosphor at all.**
+**Update — built.** This is now the Phosphor Deck: an RP2350 (Pico 2) presenting as USB-MIDI,
+with 8 knobs, 8 faders, 16 pads, transport and track buttons, and 42 lights. On the Phosphor side,
+`crates/phosphor-app/src/surface/` is the control-surface layer: one control table that the
+firmware and the circuit board are both generated from, bindings onto the app's own keys, fader
+pickup, a screen model, and (v0.3.96) the lights driven from Phosphor's state. A simulator drives
+the real app in tests, and a coverage test lists every key the deck cannot reach — the remaining
+gaps are shortcuts and duplicate keys only. Still **not** built: MIDI learn or mapping profiles for
+*other* controllers, and program change. Firmware: `firmware/`; board: `hardware/deck-pcb/`.
+
+The original finding, as it stood in August: there was **no control-surface layer in Phosphor at all.**
 `midi_to_plugin_event()` (`crates/phosphor-core/src/mixer.rs:677`) forwards CC straight to the
 instrument — no CC→parameter mapping, no MIDI learn, no controller profile, no transport or mixer
 control from MIDI. `ProgramChange` is parsed and deliberately dropped. This is a bigger piece of work
@@ -279,12 +302,12 @@ than the audio backend and it sits on the critical path.
 
 | Gap | Location |
 |---|---|
-| No MIDI control-surface layer — no CC mapping, MIDI learn, or transport/mixer control | `phosphor-core/src/mixer.rs:677`, `phosphor-midi` |
+| ~~No MIDI control-surface layer~~ — built for the Phosphor Deck (see §12); MIDI learn for other controllers is still missing | `phosphor-app/src/surface/` |
 | `CpalBackend` doesn't implement the `AudioBackend` trait — only `TestBackend` does, so the second-backend seam is drafted but not load-bearing | `phosphor-core/src/audio.rs:21`, `cpal_backend.rs:204` |
 | No ARM target in CI (`ubuntu` / `macos` / `windows-latest` only) | `.github/workflows/ci.yml:41` |
 | No appliance run mode — `--no-audio` is a test mode, not headless operation | `phosphor-tui/src/app/mod.rs` |
 | `phosphor-gui` is a 669-byte stub | `crates/phosphor-gui/src/lib.rs` |
-| `Sampler` menu entry has no engine behind it | `phosphor-tui/src/app/tracks.rs:131` |
+| ~~`Sampler` menu entry has no engine behind it~~ — built, v0.3.71–0.3.78 | `phosphor-dsp/src/sampler/` |
 
 What ports well as-is: the lock-free `Plugin`/`Mixer` core, the `AudioRequest`/`StreamFormat`
 device negotiation in `cpal_backend.rs:37-100` (which resolves the device's own rate rather than
@@ -292,9 +315,32 @@ pinning one), and the fact that the TUI never touches audio state directly.
 
 ## 15. Recommended path
 
-1. Benchmark (§9) — one afternoon, decides everything else
-2. Prototype on Pi 4 or CM4 + Pisound + Patchbox OS; build the RP2040 panel in parallel
-3. Build the control-surface layer in Phosphor — the largest software item
-4. Add aarch64 to CI, implement `AudioBackend` for `CpalBackend`, add an appliance run mode
-5. Design the CM4/CM5 carrier once the panel and audio path are proven on the prototype
-6. EMC pre-scan before committing to an enclosure
+1. ~~Benchmark~~ — built; **run `phosphor --benchmark` on the candidate Pi** — decides the board
+2. Breadboard test of the Deck (Pico 2, one shift register, one encoder, one LED, one pad — see
+   `firmware/README.md`), then order Deck rev A
+3. ~~Build the control-surface layer in Phosphor~~ — built for the Deck
+4. Prototype on the chosen Pi + Pisound + Patchbox OS
+5. Add aarch64 to CI, implement `AudioBackend` for `CpalBackend`, add an appliance run mode
+6. Design the CM4/CM5 carrier once the panel and audio path are proven on the prototype
+7. EMC pre-scan before committing to an enclosure
+
+## 16. Where the hardware stands (December 2026)
+
+Designed and checked in software, **not yet built by anyone**:
+
+- **Deck firmware** (`firmware/`): host-tested logic (debounce, encoders, pads, faders, lights,
+  MIDI) and an RP2350 build. Never run on a real Pico.
+- **Deck circuit board rev A** (`hardware/deck-pcb/`): routed, passes KiCad's design-rule check,
+  JLCPCB assembly files and an ordering guide included. Pins and the shift-register bit order
+  were checked by hand against the firmware. Never fabricated.
+
+Not designed yet:
+
+- **The enclosure**: case, top plate, knob and button caps, how the pads are mounted, the clamp
+  onto a keyboard. The tactile switches' height cannot be chosen until the caps exist.
+- **The pedal jacks**: the board has a 4-pin header for sustain and expression, but no jacks are
+  chosen and there is no wiring drawing.
+- **A microphone**, if the product should sample from one: Pisound's inputs are line level, so a
+  built-in mic needs a preamp or a USB mic. Undecided.
+- **The computer and screen**: the Pi model waits on the benchmark; display, power and appliance
+  boot (§13) are unbuilt.
