@@ -79,7 +79,7 @@ JLC_TURN = {
 }
 DESCRIBE = {
     "SW_PUSH_6mm": "6 x 6 mm through-hole tactile switch (Omron B3F-1000 family; pick the height that meets the caps)",
-    "RotaryEncoder_Alps_EC11E-Switch_Vertical_H20mm": "Alps EC11E-series encoder with push switch, 20 detents, 20 mm shaft",
+    "RotaryEncoder_Alps_EC11E-Switch_Vertical_H20mm": "Bourns PEC11R-4220F-S0024 (LCSC C143797): push switch, 20 mm flatted shaft, 24 detents and 24 pulses, so one click is one full cycle, which is what the firmware counts. Not an Alps EC11E: those with a switch click twice per cycle and would need two clicks per step",
     "Potentiometer_Bourns_PTA4543_Single_Slide": "Bourns PTA4543-2015DPB103 slide fader, 45 mm, 10 kOhm linear",
     "PinHeader_1x02_P2.54mm_Vertical": "Interlink FSR 402 Short: its two solder tabs go through these holes",
     "PinHeader_1x04_P2.54mm_Vertical": "1 x 4 pin header, 2.54 mm, to the pedal jacks",

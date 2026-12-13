@@ -1,9 +1,11 @@
 //! An encoder's two pins, A and B, as clicks.
 //!
 //! Turning the shaft walks the pins through a two-bit Gray code. Each step
-//! along it is a quarter of a click on the EC11 (one click is one full cycle,
-//! four steps); a step that skips a state is contact bounce and counts for
-//! nothing. Clicks are counted from the rest position the encoder started
+//! along it is a quarter of a click on the deck's encoder, a Bourns
+//! PEC11R-4220F-S0024 (one click is one full cycle, four steps). An encoder
+//! with twice as many detents as pulses — most Alps EC11Es with a switch —
+//! clicks twice per cycle and would need two clicks per step here. A step
+//! that skips a state is contact bounce and counts for nothing. Clicks are counted from the rest position the encoder started
 //! in, so the count lands as the shaft drops into each detent.
 //!
 //! Which way counts as clockwise depends on which pin is wired to A; the
