@@ -6,7 +6,8 @@ the schematics, and it runs the firmware in [`../../firmware`](../../firmware).
 
 **Rev A has not been made yet.** It passes KiCad's design-rule check with no
 errors and no unconnected pins, but nobody has held one. Build the breadboard
-test in the firmware's README before ordering.
+test in [`../BUILD.md`](../BUILD.md) before ordering — that guide is the
+whole build, step by step, with every part to buy.
 
 ## What to send a board house
 
@@ -18,11 +19,18 @@ Everything is in `fab/`:
   that assembles the underside.
 - `jlc-bom.csv` and `jlc-cpl.csv` — the same parts and places in the exact
   form JLCPCB asks for, with their LCSC part numbers.
+- `top-plate.zip` and `bottom-plate.zip` — the case: two plates made like
+  circuit boards with no copper, the top one the labelled front panel. Order
+  each in black with white printing. `top-plate.dxf` and `bottom-plate.dxf`
+  are the same outlines for laser cutting.
+
+And in `parts3d/`, the printed parts: 61 button caps, 16 pads, 8 fader caps
+and three fit-test pieces to print first (`parts3d.csv` lists them).
 
 The board is laid out so that a board house only has to assemble one side:
 every surface-mount part (chips, resistors, capacitors, LEDs, the Pico 2) is
 on the bottom. Everything on top is through-hole and soldered by hand: 61
-switches, 10 knobs, 8 faders, the 16 pad sensors' tabs and the pedal header.
+switches, 10 knobs, 8 faders, the 16 pad sensors' tabs and the pedal wires.
 
 ## Ordering from JLCPCB, step by step
 
@@ -81,8 +89,9 @@ Standard order every kind of part has a small one.
   hole's corners; the rest of the board keeps 0.3 mm. Most board houses accept
   this for internal cutouts — ask yours.
 - **The buttons are 6 × 6 mm tactile switches** under printed caps, because
-  the panel's buttons sit closer together than keyboard switches allow. Pick
-  the switch height that meets your caps through the top plate.
+  the panel's buttons sit closer together than keyboard switches allow. Use
+  7.0 mm tall ones (XKB TC-FS66D-C-G): the printed caps are made for that
+  height.
 - **The faders are centred at 167 mm**, 2 mm lower than the first panel
   drawing: a PTA4543's body is 60 mm long. The top plate's slots run from
   143 to 191 mm.
@@ -92,6 +101,24 @@ Standard order every kind of part has a small one.
 - **The Pico 2 is soldered flat by its edges** on the underside. Its USB
   socket points along the board, so use a right-angle micro-USB cable to the
   Raspberry Pi.
+
+## The case
+
+A sandwich on the board's six M3 holes: bottom plate, 15 mm spacers, the
+board, 8 mm spacers, top plate. Heights above the board: switches 7.0 mm,
+plate underside 8.0, plate top 9.6, button caps 3 mm proud of it, pads 4 mm,
+fader levers 5.4. The knobs' threaded collars come up through the plate and
+their nuts hold it down. `plates.py` cuts every opening from the shared panel
+table (`panel.py`) and `parts3d.py` sizes every cap and pad to it, so neither
+can drift from the board.
+
+- **Pad sensors sit in slots.** Interlink dimensions the FSR 402 Short's disc
+  (18.29 mm) but not how far its solder tabs reach, which scales from their
+  drawing to about 16–20 mm from the disc's centre. So each sensor's two
+  holes are 7 mm slots from 15.5 to 22.5 mm: wherever a sensor's tabs land in
+  them, its disc sits centred under its pad.
+- **The pedal header is not fitted.** A pin header stands taller than the
+  8 mm under the top plate, so the jack wires solder straight into J1's holes.
 
 ## Making it again
 
@@ -112,5 +139,8 @@ It needs KiCad 10 and Freerouting 2.4, which needs Java 25. Routing takes
 about five minutes a try. The router's result varies a little from run to
 run and now and then leaves a connection unrouted, so the script tries up to
 three times and writes `fab/` only from a board with no errors and nothing
-unconnected; `drc.rpt` is the check that board passed. A ground fill covers
+unconnected; `drc.rpt` is the check that board passed. It then runs
+`plates.sh` (the case plates and printed parts) against the new board.
+
+A ground fill covers
 both sides, tied together by stitching vias wherever one fits.

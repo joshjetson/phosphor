@@ -32,6 +32,11 @@ OUT = os.path.join(HERE, "deck.kicad_pcb")
 
 MM = 1_000_000
 
+# Where a pad sensor's solder tabs land, from its disc's centre, and how
+# long the slots that take them are (see the pads, below).
+FSR_TABS = 19.0
+FSR_SLOT = 7.0
+
 
 def mm(v):
     return int(round(v * MM))
@@ -237,10 +242,27 @@ for c in controls:
                  pins={"1": "GND", "2": f"FADER{n}", "3": "+3V3", "MP": "GND"})
     elif kind == "Pad":
         n = int(cid[4:-1])
-        # The FSR's two solder tabs, 2.54 mm apart at the end of its tail;
-        # the sensing disc lies on the board above them, under the pad.
-        fp = add("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical", "FSR", c["label"], x, y + 10, 90,
+        # The FSR's two solder tabs, 2.54 mm apart beyond the end of its
+        # tail; the sensing disc lies on the board, centred under the pad.
+        # Interlink dimensions the disc (18.29 mm) but not the tail, which
+        # scales from their drawing to end about 16 mm from the disc's
+        # centre, so the holes are slots running FSR_TABS ± 3.5 mm: wherever
+        # a particular sensor's tabs land in that, its disc sits centred.
+        fp = add("Connector_PinHeader_2.54mm", "PinHeader_1x02_P2.54mm_Vertical", "FSR", c["label"], x, y + FSR_TABS, 90,
                  pins={"1": "+3V3", "2": f"PAD{n}"})
+        for pad in fp.Pads():
+            # In the pad's own frame, turned with the footprint: its x runs
+            # along the board's y.
+            pad.SetShape(pcbnew.PAD_SHAPE_OVAL)
+            pad.SetSize(pcbnew.VECTOR2I(mm(FSR_SLOT + 1.0), mm(2.0)))
+            pad.SetDrillShape(pcbnew.PAD_DRILL_SHAPE_OBLONG)
+            pad.SetDrillSize(pcbnew.VECTOR2I(mm(FSR_SLOT), mm(1.2)))
+        # The header's printed outline is drawn round two small holes and
+        # would lie across the slots; the pad square on the top plate says
+        # where the sensor goes instead.
+        for item in list(fp.GraphicalItems()):
+            if item.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
+                fp.Remove(item)
     claim(fp, "top")
 
 # The pedal jacks' header, top side, by the right-hand rear corner.
@@ -387,11 +409,13 @@ for a, b in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), (
 
 # Text on the bottom: what the board is.
 label = pcbnew.PCB_TEXT(board)
-label.SetText("PHOSPHOR DECK  controller  rev A")
-label.SetPosition(vec(170, 263))
+label.SetText("PHOSPHOR DECK  rev A")
+# Bottom right, under the steps buttons: the bottom edge is the bottom row
+# of pad sensors' slots.
+label.SetPosition(vec(291, 257))
 label.SetLayer(pcbnew.B_SilkS)
 label.SetMirrored(True)
-label.SetTextSize(pcbnew.VECTOR2I(mm(2.5), mm(2.5)))
+label.SetTextSize(pcbnew.VECTOR2I(mm(2.0), mm(2.0)))
 board.Add(label)
 
 # ── Rules ────────────────────────────────────────────────────────────────

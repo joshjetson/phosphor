@@ -78,10 +78,10 @@ JLC_TURN = {
     "RaspberryPi_Pico_SMD": 270,
 }
 DESCRIBE = {
-    "SW_PUSH_6mm": "6 x 6 mm through-hole tactile switch (Omron B3F-1000 family; pick the height that meets the caps)",
+    "SW_PUSH_6mm": "XKB TC-FS66D-C-G (LCSC C381007): 6 x 6 mm through-hole tactile switch, 7.0 mm tall - the height the printed caps are made for",
     "RotaryEncoder_Alps_EC11E-Switch_Vertical_H20mm": "Alps EC11E15244G1 (LCSC C370970): vertical, push switch, 20 mm flatted shaft, 30 detents and 15 pulses - the part this footprint is drawn for; the firmware counts one step per detent (half a cycle)",
     "Potentiometer_Bourns_PTA4543_Single_Slide": "Bourns PTA4543-2015DPB103 slide fader, 45 mm, 10 kOhm linear",
-    "PinHeader_1x02_P2.54mm_Vertical": "Interlink FSR 402 Short: its two solder tabs go through these holes",
+    "PinHeader_1x02_P2.54mm_Vertical": "Interlink FSR 402 Short with solder tabs, 34-00015: its tabs go into these two slots, anywhere along them that leaves the disc centred under the pad",
     "PinHeader_1x04_P2.54mm_Vertical": "No part: solder the pedal jacks' wires straight into these four holes (a pin header stands taller than the 8 mm under the top plate)",
     "CP_Elec_8x10": "1000 uF 10 V aluminium electrolytic, 8 x 10 mm SMD",
     "MountingHole_3.2mm_M3": "M3 mounting hole (no part)",

@@ -11,7 +11,7 @@ The stack these are sized for, in millimetres above the controller board's
 top surface (see `plates.py` for the openings they pass through):
 
     0       the board
-    7.0     top of a 6 x 6 x 7 mm tactile switch (Kinghelm KH-6X6X7H-TJ)
+    7.0     top of a 6 x 6 x 7 mm tactile switch (XKB TC-FS66D-C-G)
     8.0     underside of the top plate, on 8 mm spacers
     9.6     top of the 1.6 mm top plate
     12.6    top of a button cap, 3 mm proud of the plate
@@ -22,6 +22,11 @@ of touching it, so it cannot fall out and is never pressed by the plate. A
 flange only reaches out where the neighbouring caps leave room, so on the
 tightly packed buttons it is on two sides only. Print caps in translucent
 white (PETG or resin) so the light under them shows through.
+
+A fader cap pushes onto a fader's lever, which stands 15 mm off the board
+(5.4 mm above the plate). Its slot takes the lever's 4.0 mm shoulder along
+the travel; Bourns does not publish the lever's thickness, so the slot
+across is 1.5 mm, which is snug on a 1.2 mm blade — try the fit test.
 
 A pad is printed in TPU, a flexible plastic: a nub underneath presses the
 force sensor on the board, a flange stops it lifting out, and the top is
@@ -57,6 +62,10 @@ FLANGE_MIN = 0.8        # less than this holds nothing past the opening's edge
 PAD_SHRINK = 0.4
 PAD_FLANGE = 1.0
 PAD_NUB_D = 10.0
+LEVER_TOP = 15.0
+FADER_CAP = (9.0, 14.0, 9.0)       # across the travel, along it, tall
+FADER_SLOT = (1.5, 4.2, 5.0)       # across, along, deep
+FADER_GAP = 1.0                    # between the cap and the plate
 
 
 # ── A tiny mesh writer: stacked prisms, which is all these parts are ──────
@@ -147,6 +156,27 @@ def pad(w, h):
     return tris
 
 
+# ── Fader caps ───────────────────────────────────────────────────────────
+def fader_cap():
+    """A block with a blind slot up into it from below, built as the four
+    walls round the slot and the solid roof above it."""
+    w, l, h = FADER_CAP
+    sw, sl, depth = FADER_SLOT
+    assert PLATE_TOP + FADER_GAP + depth <= LEVER_TOP + 1.0, "the slot is deeper than the lever is tall"
+    tris = []
+    side = (w - sw) / 2
+    end = (l - sl) / 2
+    for cx, cy, bw, bl in [
+        (-(sw + side) / 2, 0.0, side, l),      # the long walls
+        ((sw + side) / 2, 0.0, side, l),
+        (0.0, -(sl + end) / 2, sw, end),       # the short walls between them
+        (0.0, (sl + end) / 2, sw, end),
+    ]:
+        tris += [tuple((x + cx, y + cy, z) for x, y, z in t) for t in prism(box(bw, bl), 0.0, depth)]
+    tris += prism(box(w, l), depth, h)
+    return tris
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     rects = cap_rects()
@@ -166,12 +196,16 @@ def main():
     assert all(p[3:] == (w, h) for p in pads), "the pads are not all one size"
     write_stl(os.path.join(OUT, f"pad-print-{len(pads)}.stl"), pad(w, h))
     rows.append((f"pad-print-{len(pads)}.stl", len(pads), f"pad {w - PAD_SHRINK:g} x {h - PAD_SHRINK:g} mm", "TPU 95A, natural or white"))
+    faders = sum(1 for p in panel.values() if p[0] == "fader")
+    write_stl(os.path.join(OUT, f"fader-cap-print-{faders}.stl"), fader_cap())
+    rows.append((f"fader-cap-print-{faders}.stl", faders, "fader cap (or buy Tayda A-5396)", "PETG or resin, any colour"))
     # The fit test: one of the most common cap and one pad, to check against
     # the real switches, sensors and plate before printing ninety parts.
     (cw, ch, fx, fy), _ = kinds.most_common(1)[0]
     write_stl(os.path.join(OUT, "fit-test-cap.stl"), cap(cw, ch, fx, fy))
     write_stl(os.path.join(OUT, "fit-test-pad.stl"), pad(w, h))
-    rows.insert(0, ("fit-test-cap.stl + fit-test-pad.stl", 1, "print these first and try them", "as below"))
+    write_stl(os.path.join(OUT, "fit-test-fader-cap.stl"), fader_cap())
+    rows.insert(0, ("fit-test-cap.stl, fit-test-pad.stl, fit-test-fader-cap.stl", 1, "print these first and try them", "as below"))
     with open(os.path.join(OUT, "parts3d.csv"), "w", newline="") as f:
         out = csv.writer(f)
         out.writerow(["File", "How many", "What", "Material"])

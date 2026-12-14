@@ -96,7 +96,7 @@
 		)
 		(fill no)
 		(layer "Edge.Cuts")
-		(uuid "d962c759-0f26-4c0d-b920-dcc35869f113")
+		(uuid "4d66e35f-84b6-41a1-9c10-0690ede03932")
 	)
 	(gr_circle
 		(center 26 38)
@@ -107,7 +107,7 @@
 		)
 		(fill no)
 		(layer "Edge.Cuts")
-		(uuid "495212a7-047b-4c12-8ad2-e195150a0a39")
+		(uuid "c74d1b0d-2403-49cf-826a-b4f8c30b10ec")
 	)
 	(gr_circle
 		(center 26 264)
@@ -118,7 +118,7 @@
 		)
 		(fill no)
 		(layer "Edge.Cuts")
-		(uuid "0e8c74b3-88ee-4ef6-a4d8-a46bb3058779")
+		(uuid "28c32db1-c3e4-4f11-bbb5-09dcb889b292")
 	)
 	(gr_circle
 		(center 264 120)
@@ -129,7 +129,7 @@
 		)
 		(fill no)
 		(layer "Edge.Cuts")
-		(uuid "feb111dc-452c-4b18-a6c2-d01d8a71965a")
+		(uuid "843a0142-f34b-4bba-98d5-b9e9a68ba5c2")
 	)
 	(gr_circle
 		(center 264 195)
@@ -140,7 +140,7 @@
 		)
 		(fill no)
 		(layer "Edge.Cuts")
-		(uuid "7462ed74-854f-4bf0-95ec-5f8051b815be")
+		(uuid "80f2de97-9870-4ca1-86d5-4f94297ec520")
 	)
 	(gr_circle
 		(center 314 38)
@@ -151,7 +151,7 @@
 		)
 		(fill no)
 		(layer "Edge.Cuts")
-		(uuid "56c5cdbb-e5d7-4836-86f2-bb71cb8b11d3")
+		(uuid "9e47621c-dd42-4d39-a7a9-be56e4ead284")
 	)
 	(gr_circle
 		(center 314 264)
@@ -162,12 +162,12 @@
 		)
 		(fill no)
 		(layer "Edge.Cuts")
-		(uuid "885d5c96-2b19-4820-950a-d6ae44520ccc")
+		(uuid "874672c1-bef7-4641-9de1-fd2a22915718")
 	)
 	(gr_text "Phosphor Deck · rev A · stick a rubber foot in each corner"
 		(at 170 151 0)
 		(layer "B.SilkS")
-		(uuid "a6264781-316c-4c89-94b2-333d36819245")
+		(uuid "6110737a-09d7-4476-81e5-47c39f5ca7d1")
 		(effects
 			(font
 				(size 2.5 2.5)
