@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.98 — Any controller, taught in a second
+
+Phosphor now works with the MIDI controller you already own — an Akai, an Arturia, a Novation or any cheap pad-and-knob box — not only its own Deck. Point at a control and press `M`: an instrument's control, a track's volume, pan or send, or the record, loop or metronome switch. Then move a knob or hit a pad on your controller, and that knob or pad does it from then on. `Space+C` lists everything that can be taught, including play, stop and next or previous track, and `d` forgets one after asking. A knob follows the track you have selected and remembers a different control for each instrument; it picks the value up instead of jumping it; endless knobs are recognised on their own; and every move undoes like the same move from the keyboard. What you teach is kept between sessions, and controls you have not taught — the mod wheel, the sustain pedal, the keys — work exactly as before.
+
 ## 0.3.97 — Lighter instruments, quiet tails, and a speed test for your computer
 
 Most instruments now take less of your computer to play — the TEO-5 about an eighth less, the Phosphor Synth, Juno-60, Little Phatty and hall reverb about a tenth, the rest a little — and not one sound changes: all 7,418 factory sounds and control moves were checked bit for bit before and after. Long fading tails on the Prophet-6 and TEO-5 delays no longer drift into the tiny numbers that slow many processors down as a sound dies away; the only difference is in values far below anything a speaker could play. And `phosphor --benchmark` now tells you whether a computer can keep up: it plays a busy song through the real engine for about half a minute, on one core and then on all of them, and says in a sentence whether there is plenty of room, just enough, or not enough — the thing to run on a Raspberry Pi before building on one.
