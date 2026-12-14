@@ -4,3 +4,5 @@ deck.ses
 *.kicad_prl
 fp-info-cache
 *-backups/
+# Python bytecode from the generators.
+__pycache__/

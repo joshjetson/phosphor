@@ -1,0 +1,16 @@
+File,How many,What,Material
+fit-test-cap.stl + fit-test-pad.stl,1,print these first and try them,as below
+cap-11x7-lip-1.1x1.1-print-4.stl,4,button cap 11 x 7 mm,"PETG or resin, translucent white"
+cap-11x9-lip-0.8x1.5-print-6.stl,6,button cap 11 x 9 mm,"PETG or resin, translucent white"
+cap-11.5x10-lip-0.8x1.5-print-8.stl,8,button cap 11.5 x 10 mm,"PETG or resin, translucent white"
+cap-13x10-lip-1.1x1.5-print-8.stl,8,button cap 13 x 10 mm,"PETG or resin, translucent white"
+cap-20x8-lip-1.3x1.3-print-4.stl,4,button cap 20 x 8 mm,"PETG or resin, translucent white"
+cap-20x8-lip-1.3x1.5-print-4.stl,4,button cap 20 x 8 mm,"PETG or resin, translucent white"
+cap-20x9-lip-1.3x1.5-print-2.stl,2,button cap 20 x 9 mm,"PETG or resin, translucent white"
+cap-21x6-lip-1.5x1.5-print-8.stl,8,button cap 21 x 6 mm,"PETG or resin, translucent white"
+cap-21x7-lip-1.5x1.5-print-8.stl,8,button cap 21 x 7 mm,"PETG or resin, translucent white"
+cap-22x7-lip-1.5x1.1-print-3.stl,3,button cap 22 x 7 mm,"PETG or resin, translucent white"
+cap-27x7-lip-1.5x1.1-print-3.stl,3,button cap 27 x 7 mm,"PETG or resin, translucent white"
+cap-43x7-lip-1.5x1.5-print-1.stl,1,button cap 43 x 7 mm,"PETG or resin, translucent white"
+cap-43x9-lip-1.5x1.5-print-2.stl,2,button cap 43 x 9 mm,"PETG or resin, translucent white"
+pad-print-16.stl,16,pad 25.6 x 27.6 mm,"TPU 95A, natural or white"

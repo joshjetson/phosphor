@@ -170,3 +170,14 @@ jobs:
       - name: Build for the Pico 2
         working-directory: firmware/deck-pico
         run: cargo build --release
+
+      # The file a builder drags onto the Pico: no Rust and no picotool
+      # needed on their side. Kept with every run, and attached to releases.
+      - name: Make phosphor-deck.uf2
+        run: python3 firmware/uf2.py firmware/target/thumbv8m.main-none-eabihf/release/deck-pico phosphor-deck.uf2
+
+      - name: Keep the firmware file
+        uses: actions/upload-artifact@v4
+        with:
+          name: phosphor-deck-firmware
+          path: phosphor-deck.uf2
