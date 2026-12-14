@@ -33,6 +33,8 @@ mod test_kits;
 #[cfg(test)]
 mod test_midi_fx;
 #[cfg(test)]
+mod test_midi_learn;
+#[cfg(test)]
 mod test_practice;
 #[cfg(test)]
 mod test_section;

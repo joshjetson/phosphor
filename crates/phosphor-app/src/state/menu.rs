@@ -578,6 +578,8 @@ pub enum SpaceAction {
     Presets,
     /// The practice room.
     Fingers,
+    /// The list of what the player's controllers have been taught.
+    MidiMap,
 }
 
 // ── Confirmation Modal ──
@@ -610,6 +612,10 @@ pub enum ConfirmKind {
     /// stays up behind the question: `n` gives the name back to the player
     /// rather than the save back to the beginning.
     OverwriteSession,
+    /// Forgetting what a controller's knob or pad was taught. A preference
+    /// rather than song data, so it is not on the undo stack — which is why
+    /// it asks.
+    ForgetMidiMapping,
 }
 
 #[derive(Debug)]
@@ -1066,6 +1072,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+w", "presets",   "save / load instrument presets"),
     ("spc+v", "vibe",      "cycle color theme"),
     ("spc+f", "fingers",   "practice room: technique drills"),
+    ("spc+c", "midi map",  "what your controller's knobs do"),
     ("spc+h", "help",      "open help topics"),
 ];
 
@@ -1535,6 +1542,45 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
             Note("MIDI input goes to the selected track, so choosing a"),
             Note("track is how you choose what your keyboard plays."),
             Key("spc+!", "panic, if a note ever hangs"),
+            Key("M", "teach a controller's knob the control here"),
+        ],
+    },
+    HelpTopic {
+        title: "controllers",
+        summary: "teach your own knobs and pads (MIDI learn)",
+        body: &[
+            Note("Any MIDI controller's knobs, faders and pads can be"),
+            Note("taught what to do. Point at a control, press M, then"),
+            Note("move a knob or press a pad on the controller."),
+            Gap,
+            Heading("where M learns"),
+            Key("[inst]/[synth]", "the instrument control under the cursor"),
+            Key("fader, pan, snd", "the selected track's level, pan or send"),
+            Key("rec, loop, met", "on the transport pane: that switch"),
+            Key("esc", "call a learn off \u{00b7} any other key does too"),
+            Gap,
+            Heading("the map (spc+c)"),
+            Note("Every switch and strip control, and every instrument"),
+            Note("control a knob has learned. Play, stop and next track"),
+            Note("are taught from here."),
+            Key("j / k", "walk the list"),
+            Key("enter", "learn the row: move a knob or press a pad"),
+            Key("d", "forget the row (it asks first)"),
+            Gap,
+            Heading("how a knob behaves"),
+            Note("A knob moves the selected track, whichever it is. One"),
+            Note("knob can be cutoff on the Prophet-6 and tone on the"),
+            Note("Rhodes: teach it on each. On an instrument it was not"),
+            Note("taught, it moves the control in the same place on the"),
+            Note("panel as the last one it learned."),
+            Note("A knob that is not where the value is does nothing"),
+            Note("until it reaches it, so nothing jumps. Endless"),
+            Note("encoders are recognised by themselves and step."),
+            Note("Pads are buttons: they learn switches only."),
+            Note("Learned knobs no longer reach the instrument as their"),
+            Note("raw CC; the mod wheel, pedal and keys play as before."),
+            Note("The map is kept for this computer, not in the song."),
+            Note("The Phosphor Deck is never learned from."),
         ],
     },
     HelpTopic {

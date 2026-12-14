@@ -108,6 +108,60 @@ impl NavState {
         result
     }
 
+    /// Set control `param` of the panel to the knob position `value` (0-1):
+    /// a learned knob on a controller, turned. The undo is the keys' — the
+    /// same scope, coalesced as the same gesture — so a sweep on the
+    /// controller is one press of `u` exactly as a sweep of `l` is.
+    ///
+    /// A selector is set by the knob position of the choice the caller has
+    /// picked ([`crate::discrete::knob_at`]), and carries its whole panel
+    /// with it as stepping one does.
+    pub fn set_synth_param(&mut self, param: usize, value: f32) -> Option<(usize, usize, f32)> {
+        if self.panel_source().is_some() {
+            return self.set_synth_param_inner(param, value);
+        }
+        let track_idx = self.track_cursor;
+        let before = self.undo_checkpoint(undo::UndoScope::SynthParams { track_idx });
+        let result = self.set_synth_param_inner(param, value);
+        self.commit_undo_coalesced(
+            before,
+            "adjust instrument",
+            undo::UndoGesture::SynthPanel { track_idx },
+        );
+        result
+    }
+
+    /// Step control `param` by `delta`, as the keys would with the cursor on
+    /// it — a relative encoder turned. The cursor is left where it was: the
+    /// player is pointing at something else, and a knob turned on the desk
+    /// should not move what the screen is pointing at.
+    pub fn nudge_synth_param(&mut self, param: usize, delta: f32) -> Option<(usize, usize, f32)> {
+        let cursor = std::mem::replace(&mut self.clip_view.synth_param_cursor, param);
+        let result = self.adjust_synth_param(delta);
+        self.clip_view.synth_param_cursor = cursor;
+        result
+    }
+
+    fn set_synth_param_inner(&mut self, param: usize, value: f32) -> Option<(usize, usize, f32)> {
+        // A Drum Rack's kit knob set onto a machine puts down the player's
+        // own kit, as stepping onto a machine does in `step_user_kit`.
+        let puts_kit_down = self.panel_source().is_none()
+            && param == phosphor_dsp::drum_rack::P_KIT
+            && self.tracks.get(self.track_cursor).is_some_and(|t| t.takes_user_kits());
+        let (instrument, params) = self.panel_mut()?;
+        if param >= params.len() {
+            return None;
+        }
+        params[param] = value.clamp(0.0, 1.0);
+        crate::discrete::reload_panel_for_selector(instrument, params, param);
+        let value = params[param];
+        let track = self.tracks.get_mut(self.track_cursor)?;
+        if puts_kit_down {
+            track.kit = None;
+        }
+        Some((track.mixer_id?, param, value))
+    }
+
     /// The user drum kit the panel's kit knob is showing, when the panel is
     /// a Drum Rack's own and it has stepped past the machines — what the
     /// knob's label reads instead of a machine's name.

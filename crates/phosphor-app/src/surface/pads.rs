@@ -21,6 +21,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use phosphor_midi::{MidiMessage, MidiMessageType};
 
 use super::layout::{decode, ControlId, DeckInput, PADS};
+use crate::midi_learn::NO_PORT;
 
 /// No note sounding on this pad.
 const SILENT: u8 = 0xFF;
@@ -69,12 +70,25 @@ pub fn note_offset(pad: u8) -> u8 {
     if pad < 8 { pad + 8 } else { pad - 8 }
 }
 
-/// One message for the app: what arrived, and whether it is a deck control
-/// rather than a performance.
+/// One message for the app: what arrived, whether it is a deck control
+/// rather than a performance, and which port it came in on.
 #[derive(Debug, Clone, Copy)]
 pub struct Tap {
     pub message: MidiMessage,
     pub deck: bool,
+    /// The port's number for MIDI learn ([`crate::midi_learn::LearnRoute::port`]),
+    /// or [`NO_PORT`] — the deck's port, which is never learned from, and
+    /// every message [`route`] makes, until the caller says where it came
+    /// from with [`Tap::from_port`].
+    pub port: u8,
+}
+
+impl Tap {
+    /// The same message, marked as having come in on port `port`.
+    #[must_use]
+    pub fn from_port(self, port: u8) -> Self {
+        Self { port, ..self }
+    }
 }
 
 /// Where a message goes: to the engine (a performance), and to the app.
@@ -97,7 +111,7 @@ fn note(on: bool, note: u8, velocity: u8, stamp: Option<u64>) -> MidiMessage {
 }
 
 fn performance(message: MidiMessage) -> Routed {
-    Routed { engine: Some(message), app: Tap { message, deck: false } }
+    Routed { engine: Some(message), app: Tap { message, deck: false, port: NO_PORT } }
 }
 
 /// Route one message off the wire, from the deck's port or another's.
@@ -126,7 +140,7 @@ pub fn route(message: MidiMessage, from_deck: bool, pads: &PadRoute) -> Routed {
         }
     }
     // A deck control: the app's alone.
-    Routed { engine: None, app: Tap { message, deck: true } }
+    Routed { engine: None, app: Tap { message, deck: true, port: NO_PORT } }
 }
 
 #[cfg(test)]

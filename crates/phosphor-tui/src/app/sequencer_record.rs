@@ -41,6 +41,12 @@ impl App {
         if tap.deck && self.handle_deck_message(tap.message.message_type) {
             return;
         }
+        // A controller's learned knob or pad, or the answer to a learn that
+        // is waiting for one: the app's to act on, and not a note to record
+        // or practise. See `midi_learn`.
+        if self.handle_learn_tap(tap) {
+            return;
+        }
         self.handle_tap_event(tap.message.message_type, tap.message.received_micros);
     }
 

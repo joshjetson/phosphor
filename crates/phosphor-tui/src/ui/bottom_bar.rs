@@ -32,7 +32,22 @@ pub(super) fn render_bottom_bar(
     // with it, and a player who has forgotten it is on will spend the next
     // five minutes wondering why a track sounds like the kick. So it blinks,
     // it says which track, and it says how to put it back.
-    let (mt, ms) = if nav.key_listen.is_some() {
+    let blinking = || {
+        if super::meters::blink_on() {
+            Style::default()
+                .fg(theme::rec_active_val())
+                .bg(theme::bg_val())
+                .add_modifier(Modifier::BOLD)
+        } else {
+            theme::dim()
+        }
+    };
+    // A learn waiting for a controller takes the tag first: until a knob
+    // moves, the next one touched anywhere is an answer rather than a
+    // performance, and that is the one thing the player has to know.
+    let (mt, ms) = if nav.midi_learn.armed.is_some() {
+        ("-- LEARN --", blinking())
+    } else if nav.key_listen.is_some() {
         (
             "-- KEY LISTEN --",
             if super::meters::blink_on() {
@@ -135,6 +150,26 @@ pub(super) fn render_bottom_bar(
     // feedback and the message is at most a few seconds old.
     // ...and it says the rest of it where the hints would be, because the one
     // thing a player needs at that moment is the way out.
+    if let Some(target) = nav.midi_learn.armed {
+        let rest = Rect::new(
+            cols[1].x,
+            area.y,
+            area.right().saturating_sub(cols[1].x),
+            area.height,
+        );
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(
+                    format!("move a knob or press a pad on your controller for {}\u{2026}", target.label()),
+                    theme::amber_bright(),
+                ),
+                Span::styled("  \u{00b7} esc cancels", theme::dim()),
+            ])),
+            rest,
+        );
+        return;
+    }
+
     if let Some(name) = nav.key_listen_track_name() {
         let rest = Rect::new(
             cols[1].x,
@@ -208,7 +243,15 @@ pub(super) fn render_bottom_bar(
     } else {
         match nav.focused_pane {
             Pane::Transport if nav.transport_ui.editing => vec![("hl","adjust"),("enter","done"),("esc","done")],
+            Pane::Transport if matches!(nav.transport_ui.element,
+                TransportElement::Record | TransportElement::Loop | TransportElement::Metronome) =>
+                vec![("hl","nav"),("enter","sel"),("M","learn"),("+/-","bpm"),("tab","pane")],
             Pane::Transport => vec![("hl","nav"),("enter","sel"),("+/-","bpm"),("tab","pane")],
+            // On a fader, pan or send, `M` teaches a controller's knob to
+            // move it.
+            Pane::Tracks if nav.track_selected && matches!(nav.track_element,
+                TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
+                vec![("hl","clip"),("M","learn knob"),("m","mute"),("s","solo"),("r","arm"),("esc","back")],
             Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("z/Z","zoom"),("[]","scroll")],
             // The effect chain, and the panel behind a slot.
@@ -335,7 +378,7 @@ pub(super) fn render_bottom_bar(
                      ("m","mute"),("d","del"),("esc","exit")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig =>
-                vec![("jk","select"),("hl","adjust"),("tab","next"),("esc","back")],
+                vec![("jk","select"),("hl","adjust"),("M","learn"),("tab","next"),("esc","back")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.piano_roll.focus == PianoRollFocus::Row =>
                 vec![("hl","left\u{2194}"),("H/L","right\u{2194}"),("jk","note"),("n","draw"),("esc","col")],
@@ -344,6 +387,9 @@ pub(super) fn render_bottom_bar(
                 vec![("hl","left\u{2194}"),("H/L","right\u{2194}"),("jk","\u{2193}row"),("esc","nav")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll =>
                 vec![("hl","col"),("H/L","highlight"),("d","del hl"),("1-9","jump"),("enter","sel")],
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
+                && nav.clip_view.fx_panel_tab == FxPanelTab::Synth =>
+                vec![("jk","nav"),("hl","panel"),("M","learn"),("tab","tabs"),("esc","back")],
             Pane::ClipView => vec![("jk","nav"),("hl","panel"),("tab","tabs"),("esc","back")],
         }
     };

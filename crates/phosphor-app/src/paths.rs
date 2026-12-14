@@ -138,6 +138,13 @@ pub fn samples_dir() -> Option<PathBuf> {
     app_dir().map(|dir| dir.join("samples"))
 }
 
+/// The player's MIDI learn map — `<app dir>/midi-map.json`. A preference of
+/// this machine and the controllers plugged into it, so it lives beside the
+/// presets rather than in any session. See [`crate::midi_learn`].
+pub fn midi_map_file() -> Option<PathBuf> {
+    app_dir().map(|dir| dir.join("midi-map.json"))
+}
+
 /// Where the player's own drum kits live — `<app dir>/kits`, one file per
 /// kit and a samples folder beside each. See [`crate::kits`].
 pub fn kits_dir() -> Option<PathBuf> {

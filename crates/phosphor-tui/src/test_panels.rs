@@ -559,6 +559,7 @@ mod help {
                 "fingers",
                 "effects",
                 "instruments",
+                "controllers",
                 "presets & sessions",
                 "themes",
                 "shortcuts",

@@ -83,6 +83,7 @@ impl App {
             SpaceAction::Fingers => {
                 self.open_practice();
             }
+            SpaceAction::MidiMap => self.open_midi_map(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {
                     let grid = self.nav.clip_view.piano_roll.grid;

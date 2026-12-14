@@ -83,6 +83,18 @@ impl App {
             return;
         }
 
+        // A learn waiting for a controller's knob: Esc calls it off, and so
+        // does any other key. The player has moved on, and a learn left
+        // standing would bind the next knob touched to something they have
+        // stopped looking at. `M` again re-arms it, below.
+        if self.nav.midi_learn.armed.is_some() {
+            self.cancel_learn();
+            if key.code == KeyCode::Esc {
+                self.flash("learn cancelled");
+                return;
+            }
+        }
+
         // Ctrl+S → quick save
         if key.code == KeyCode::Char('s') && key.modifiers.contains(KeyModifiers::CONTROL) {
             dbg::user("Ctrl+S → save");
@@ -106,6 +118,7 @@ impl App {
         if !self.nav.space_menu.open && !self.nav.input_modal.open && !self.nav.confirm_modal.open
             && !self.nav.instrument_modal.open && !self.nav.fx_menu.open
             && !self.nav.preset_modal.open
+            && !self.nav.midi_learn.list_open
             && !self.nav.file_picker.open
             && !self.nav.prog_editor.open
             && !self.nav.practice.open
@@ -290,6 +303,13 @@ impl App {
             return;
         }
 
+        // The MIDI map's list, for the preset browser's reason: the forget
+        // question is raised from here and takes the keys while it is up.
+        if self.nav.midi_learn.list_open {
+            self.handle_midi_map_keys(key);
+            return;
+        }
+
         // Loop editor active — controls locked to loop markers
         // BUT Space passes through to open the space menu (so user can play/pause)
         if self.nav.loop_editor.active
@@ -461,6 +481,16 @@ impl App {
                 return;
             }
             _ => {}
+        }
+
+        // `M` teaches a controller's knob or pad the control under the
+        // cursor, wherever there is one: a panel row, a track's fader, pan or
+        // send, a transport switch. See `midi_learn`.
+        if key.code == KeyCode::Char('M') {
+            if let Some(target) = self.learn_target_here() {
+                self.arm_learn(target);
+                return;
+            }
         }
 
         match self.nav.focused_pane {

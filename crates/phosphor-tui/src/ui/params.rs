@@ -66,7 +66,7 @@ pub(super) fn discrete_label(
 /// [`discrete_label`], with the one selector whose word is not the
 /// instrument's to give: a Drum Rack's kit knob stepped past the machines
 /// into one of the player's own kits reads as that kit's name.
-pub(super) fn selector_label(
+pub(crate) fn selector_label(
     nav: &NavState,
     instrument: Option<InstrumentType>,
     params: &[f32],
@@ -94,7 +94,7 @@ pub(super) fn user_kit_note(nav: &NavState) -> Option<String> {
 /// the same indices, so each reports its own seconds. The DX7 is the one
 /// panel with no time slider on it — its rates are the operators' own — so it
 /// is the only instrument that falls through to a percentage everywhere.
-pub(super) fn value_text(
+pub(crate) fn value_text(
     instrument: Option<InstrumentType>,
     params: &[f32],
     index: usize,

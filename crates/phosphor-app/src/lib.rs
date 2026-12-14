@@ -13,6 +13,7 @@ pub mod format;
 pub mod fx;
 pub mod instrument;
 pub mod kits;
+pub mod midi_learn;
 pub mod paths;
 pub mod preset;
 pub mod practice;

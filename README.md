@@ -131,6 +131,46 @@ Phosphor is running: within a couple of seconds the bottom bar says
 `MIDI: <name> connected` (or `unplugged`), and it just works. Nothing to set
 up, no restart.
 
+### Teaching it your knobs and pads — MIDI learn (`M`)
+
+Any controller works, not only the Phosphor Deck: an Akai MPK mini, an
+Arturia MiniLab, a Novation Launchkey, the cheap no-name box from the bottom
+of the drawer. Tell Phosphor what each knob does:
+
+1. Point at a control — a row on the instrument panel, a track's `vol`, `pan`
+   or `snd`, or `rec` / `loop` / `met` on the transport pane.
+2. Press `M`. The bottom bar says *move a knob or press a pad on your
+   controller…*
+3. Move a knob (or press a pad). The bar says what it learned, for example
+   `CC 74 on MiniLab → Prophet-6 cutoff`. `Esc` instead calls it off.
+
+`Space` `c` opens the **midi map**: everything that can be learned and what
+does it. Play / pause, stop and next / previous track are taught from here —
+put the cursor on the row, press `Enter`, press a pad. `d` forgets a row
+(it asks first).
+
+How learned controls behave:
+
+- **They follow you.** A knob moves the selected track, whichever it is.
+- **One knob, a job per instrument.** Teach the same knob cutoff on the
+  Prophet-6 and tone on the Rhodes, and it does the right one on each. On an
+  instrument you have not taught it, it moves the control in the same place
+  on the panel as the last one it learned.
+- **No jumps.** A knob that is not where the value is does nothing until you
+  turn it past the value; then it takes over. The bottom bar says which way
+  to turn.
+- **Endless encoders just work** — Phosphor spots them after a click or two
+  and steps instead.
+- **Pads are buttons**, so they can only learn the switches.
+- **Same undo as the keys.** A sweep of a knob is one `u`.
+- A learned knob no longer reaches the instrument as its raw MIDI message.
+  Everything you have not taught — the keys, the mod wheel, the sustain
+  pedal — plays exactly as before.
+
+What you teach is kept for this computer in `<app dir>/midi-map.json`, not in
+your songs. The Phosphor Deck is never learned from; its controls already
+mean something.
+
 ### Staying up to date
 
 The first time you run a version you have not seen, phosphor shows a
@@ -1378,6 +1418,12 @@ wraps it around the whole song. While the editor is open the brace shows as a
 band down every track, exactly as wide as it is, so a thirty-second is as
 visible as thirty-two bars; `z` zooms the lanes to fit it.
 
+**MIDI learn (your own controller)** — Point at a control (an instrument
+panel row, a track's `vol` / `pan` / `snd`, the transport's `rec` / `loop` /
+`met`), press `M`, move a knob or press a pad. `Space+C` lists what is
+learned; play, stop and next track are taught from there. See
+[MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m).
+
 **Metronome** — `Space+M` toggles the click while playing. The practice
 room's click is its own (see Fingers).
 
@@ -1587,7 +1633,8 @@ session keeps both. Full section:
 | `Space` `q` | Quantize notes to grid |
 | `Space` `w` | Instrument presets — save / load / delete |
 | `Space` `v` | Cycle color theme |
-| `Space` `h` | Open help — twelve topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
+| `Space` `h` | Open help — thirteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 
@@ -2143,6 +2190,7 @@ Inside it:
 <app dir>/sessions/                      the one projects folder — `Space+S` saves into it, `Space+O` lists it
 <app dir>/progressions.json              your chord-progression library
 <app dir>/practice.json                  practice-room records (clean BPM per drill)
+<app dir>/midi-map.json                  what your MIDI controllers' knobs and pads were taught
 ```
 
 A sampler path *typed* into the `/` prompt is looked for as you typed it

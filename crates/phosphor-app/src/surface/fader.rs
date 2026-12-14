@@ -56,20 +56,30 @@ impl Pickup {
     /// a fast move skips positions, and a fader that had to land exactly
     /// would be one that never caught.
     pub fn moved(&mut self, position: u8, current: Option<i32>) -> Option<Option<i32>> {
-        let here = position_db(position);
-        let rung = |db: Option<i32>| db.map_or(FLOOR_DB - 1, |d| d);
+        let rung = |db: Option<i32>| db.unwrap_or(FLOOR_DB - 1);
+        self.follow(position, |p| rung(position_db(p)), rung(current))
+            .then(|| position_db(position))
+    }
+
+    /// The same catch on any ladder: `rung_of` says which rung a position
+    /// asks for and `current` is the rung the control is on now. Answers
+    /// whether the knob is in control.
+    ///
+    /// The fader above is one ladder (decibels, silence the rung below the
+    /// floor); a learned knob on a controller is another — a pan position, a
+    /// send level, one of an instrument's 128 knob positions or one of a
+    /// selector's choices — and the rule for taking over is the same rule.
+    pub fn follow(&mut self, position: u8, rung_of: impl Fn(u8) -> i32, current: i32) -> bool {
         if !self.engaged {
-            let now = rung(here);
-            let was = self.last.map(|p| rung(position_db(p)));
-            let track = rung(current);
-            let crossed = match was {
-                Some(was) => (was.min(now)..=was.max(now)).contains(&track),
-                None => now == track,
+            let now = rung_of(position);
+            let was = self.last.map(&rung_of);
+            self.engaged = match was {
+                Some(was) => (was.min(now)..=was.max(now)).contains(&current),
+                None => now == current,
             };
-            self.engaged = crossed;
         }
         self.last = Some(position);
-        self.engaged.then_some(here)
+        self.engaged
     }
 
     /// The track the fader controls changed, or its volume was set by

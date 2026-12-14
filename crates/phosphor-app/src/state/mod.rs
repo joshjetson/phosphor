@@ -242,6 +242,11 @@ pub struct NavState {
     /// stop; this is the mirror the status bar and the track strip blink from.
     /// Never written to a session — it is a monitoring switch, not a setting.
     pub key_listen: Option<usize>,
+    /// What the player's own MIDI controllers have been taught: the map of
+    /// learned knobs and pads, a learn waiting for one, and the list of them.
+    /// A preference of the machine's, never written to a session — see
+    /// [`crate::midi_learn`].
+    pub midi_learn: crate::midi_learn::LearnState,
     /// The "what's new" card, shown once after an update.
     ///
     /// Closed and empty in every headless build: it is filled only by the real
@@ -303,6 +308,7 @@ impl NavState {
             sample_rate: 48_000,
             tempo_bpm: 120.0,
             key_listen: None,
+            midi_learn: crate::midi_learn::LearnState::default(),
             whats_new: WhatsNewCard::new(),
             update_available: None,
             update_dismissed: false,

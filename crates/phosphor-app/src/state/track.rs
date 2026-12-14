@@ -250,6 +250,11 @@ impl TrackState {
     /// track is already at — that is what the bus return is for.
     pub const MAX_SEND_DB: f32 = 0.0;
 
+    /// Where a send opens to when it is turned up from silence: the bottom
+    /// of its useful travel rather than −inf + 1 dB, which is a press that
+    /// does nothing audible.
+    pub const SEND_FLOOR_DB: f32 = -40.0;
+
     pub fn new(name: &str, color_index: usize, armed: bool, kind: TrackKind, clips: Vec<Clip>) -> Self {
         Self {
             name: name.to_string(),

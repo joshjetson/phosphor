@@ -18,6 +18,12 @@
 //! through first ([`pump_system_notifications`]), from the UI thread, which
 //! is where the clients are made.
 //!
+//! Every port but the deck's is also given a number for MIDI learn
+//! ([`phosphor_app::midi_learn::LearnRoute`]): its callback keeps a learned
+//! knob or pad away from the instrument, reading one atomic bit to decide,
+//! and marks the app's copy with the number so the app can tell which
+//! controller spoke.
+//!
 //! The engine's ring has one producer, and with several ports there are
 //! several callbacks, possibly on several threads, so the producer sits
 //! behind a mutex. That lock is held for one push and is only ever wanted by
@@ -28,8 +34,10 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use phosphor_app::midi_learn::route::route_from_port;
+use phosphor_app::midi_learn::{LearnRoute, NO_PORT};
 use phosphor_app::surface::layout::is_deck_port;
-use phosphor_app::surface::pads::{route, PadRoute, Tap};
+use phosphor_app::surface::pads::{PadRoute, Tap};
 use phosphor_midi::ring::MidiRingSender;
 
 use crate::app::MidiStatus;
@@ -46,6 +54,7 @@ struct Sinks {
     engine: Arc<Mutex<MidiRingSender>>,
     app: crossbeam_channel::Sender<Tap>,
     pads: Arc<PadRoute>,
+    learned: Arc<LearnRoute>,
     status: Arc<MidiStatus>,
 }
 
@@ -65,9 +74,10 @@ impl MidiInputs {
         engine: MidiRingSender,
         app: crossbeam_channel::Sender<Tap>,
         pads: Arc<PadRoute>,
+        learned: Arc<LearnRoute>,
         status: Arc<MidiStatus>,
     ) -> Self {
-        let sinks = Sinks { engine: Arc::new(Mutex::new(engine)), app, pads, status };
+        let sinks = Sinks { engine: Arc::new(Mutex::new(engine)), app, pads, learned, status };
         let lister = midir::MidiInput::new(CLIENT)
             .map_err(|e| tracing::warn!("MIDI unavailable: {e}"))
             .ok();
@@ -133,6 +143,9 @@ impl MidiInputs {
         let input = midir::MidiInput::new(CLIENT).ok()?;
         let port = input.find_port_by_id(id.to_string())?;
         let deck = is_deck_port(name);
+        // Its number for MIDI learn, given out here on the UI thread so the
+        // callback only ever reads it.
+        let learn_port = if deck { NO_PORT } else { self.sinks.learned.port(name) };
         let sinks = self.sinks.clone();
         let result = input.connect(
             &port,
@@ -147,7 +160,9 @@ impl MidiInputs {
                 // A deck button is a command, not a note: it goes to the app
                 // only, or pressing PLAY would also play an instrument. A deck
                 // pad becomes a note here when the pads are notes.
-                let routed = route(message, deck, &sinks.pads);
+                // A learned knob or pad is the app's to act on; the raw CC
+                // or note would be a second, different effect.
+                let routed = route_from_port(message, learn_port, deck, &sinks.pads, &sinks.learned);
                 if let Some(performance) = routed.engine {
                     if let Ok(mut engine) = sinks.engine.lock() {
                         engine.push(performance);

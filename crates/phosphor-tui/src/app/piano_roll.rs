@@ -483,7 +483,14 @@ impl App {
         if self.nav.focused_pane != Pane::ClipView || !on_panel {
             return;
         }
-        let idx = self.nav.clip_view.synth_param_cursor;
+        self.send_panel_param(self.nav.clip_view.synth_param_cursor);
+    }
+
+    /// Send control `idx` of the panel to the audio thread — or the whole
+    /// panel, when `idx` is a preset selector. From the keys above, and from
+    /// a learned knob on a controller, which moves the panel wherever the
+    /// screen happens to be.
+    pub(crate) fn send_panel_param(&self, idx: usize) {
         // Whose panel this is: the track's, or — while source mode has the
         // slot on loan — the instrument a pad is being recorded from. Either
         // way it is *this* track's slot playing it, so the command goes to

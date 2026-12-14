@@ -25,9 +25,12 @@ mod keyboard;
 mod knobs;
 mod lanes;
 use lanes::*;
+mod midi_map;
+use midi_map::*;
 mod practice;
 mod sampler;
 pub(crate) use fx::is_wide as fx_panel_is_wide;
+pub(crate) use params::{selector_label, value_text};
 pub(crate) mod meters;
 mod params;
 mod sequencer;
@@ -183,6 +186,8 @@ pub fn render(
         render_instrument_modal(frame, nav);
     } else if nav.preset_modal.open {
         render_preset_modal(frame, nav);
+    } else if nav.midi_learn.list_open {
+        render_midi_map(frame, nav);
     } else if nav.space_menu.open {
         render_space_menu(frame, nav);
     } else if nav.fx_menu.open {

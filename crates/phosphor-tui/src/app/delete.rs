@@ -65,6 +65,7 @@ impl App {
                 self.do_save_kit(&name);
             }
             ConfirmKind::DeleteKit => self.do_delete_kit(),
+            ConfirmKind::ForgetMidiMapping => self.forget_midi_row(),
         }
     }
 
@@ -162,7 +163,8 @@ impl App {
             | ConfirmKind::OverwriteSession
             | ConfirmKind::DeleteFx
             | ConfirmKind::DeleteSamplerLayer
-            | ConfirmKind::DeleteSamplerZone => {}
+            | ConfirmKind::DeleteSamplerZone
+            | ConfirmKind::ForgetMidiMapping => {}
         }
     }
 

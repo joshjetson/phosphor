@@ -29,6 +29,8 @@ mod file_picker;
 mod keys;
 mod kits;
 mod fx_keys;
+mod midi_learn;
+mod midi_learn_apply;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
 mod sequencer_record;
@@ -157,6 +159,18 @@ pub struct App {
     /// What the deck's pads are right now, for the MIDI callback: notes
     /// from a base, or steps. See [`phosphor_app::surface::pads`].
     pub(crate) deck_pads: Arc<phosphor_app::surface::pads::PadRoute>,
+    /// What the MIDI callbacks are told about learned knobs and pads — which
+    /// to keep from the instrument — and the ports' names by number. See
+    /// [`phosphor_app::midi_learn::route`].
+    pub(crate) learn_route: Arc<phosphor_app::midi_learn::LearnRoute>,
+    /// Where the MIDI learn map is kept — `<app dir>/midi-map.json`, or
+    /// `None` when there is nowhere to keep it. A field for the reason
+    /// `preset_dir` is one: under test it is `None` unless a test points it
+    /// at a scratch file, so no suite run reads or writes a player's map.
+    pub(crate) midi_map_file: Option<std::path::PathBuf>,
+    /// The file on disk would not parse when it was read. The next save
+    /// sets it aside first rather than writing over what the player had.
+    pub(crate) midi_map_unreadable: bool,
     /// The UI's tap on MIDI input, for step record.
     ///
     /// The audio thread's ring has one consumer and this is not it: the
@@ -331,11 +345,13 @@ impl App {
         // Start MIDI input FIRST so the controller can finish its init burst
         let (midi_ui_tx, midi_ui_rx) = crossbeam_channel::unbounded();
         let deck_pads = Arc::new(phosphor_app::surface::pads::PadRoute::default());
+        let learn_route = Arc::new(phosphor_app::midi_learn::LearnRoute::default());
         let midi_inputs = if enable_midi {
             Some(crate::midi_in::MidiInputs::start(
                 midi_tx,
                 midi_ui_tx,
                 Arc::clone(&deck_pads),
+                Arc::clone(&learn_route),
                 midi_status.clone(),
             ))
         } else {
@@ -433,6 +449,9 @@ impl App {
             sampler_clip: None,
             deck: deck::DeckState::default(),
             deck_pads,
+            learn_route,
+            midi_map_file: if cfg!(test) { None } else { phosphor_app::paths::midi_map_file() },
+            midi_map_unreadable: false,
             seq_step_clip: None,
             seq_pattern_clip: None,
             midi_ui_rx: enable_midi.then_some(midi_ui_rx),
@@ -457,6 +476,7 @@ impl App {
             }
         }
         app.reload_kit_library();
+        app.load_midi_map();
         app
     }
 

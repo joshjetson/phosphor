@@ -45,14 +45,7 @@ impl App {
             return self.flash(format!("no track under column {}", n + 1));
         };
         match self.deck.track_mode {
-            TrackMode::Select => {
-                self.nav.focus_pane(Pane::Tracks);
-                self.nav.element_locked = false;
-                self.nav.track_cursor = idx;
-                self.nav.track_selected = true;
-                self.nav.track_element = crate::state::TrackElement::Label;
-                self.nav.show_current_track_controls();
-            }
+            TrackMode::Select => self.select_track(idx),
             mode => {
                 let saved = self.nav.track_cursor;
                 self.nav.track_cursor = idx;
@@ -64,6 +57,18 @@ impl App {
                 self.nav.track_cursor = saved;
             }
         }
+    }
+
+    /// Select track `idx` as Enter on its label does: its controls open and
+    /// the keys play it. From a track button, and from a controller's pad
+    /// learned as next or previous track.
+    pub(crate) fn select_track(&mut self, idx: usize) {
+        self.nav.focus_pane(Pane::Tracks);
+        self.nav.element_locked = false;
+        self.nav.track_cursor = idx;
+        self.nav.track_selected = true;
+        self.nav.track_element = crate::state::TrackElement::Label;
+        self.nav.show_current_track_controls();
     }
 
     /// Fader `n` moved to `position`.

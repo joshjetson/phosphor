@@ -4,7 +4,7 @@
 //! three bytes the panel's table says that control sends
 //! ([`phosphor_app::surface::layout::encode`]), parsed as the MIDI layer
 //! parses a real message, routed as the MIDI callback routes it
-//! ([`phosphor_app::surface::pads::route`]), and handed to the app through
+//! ([`phosphor_app::midi_learn::route::route_from_port`]), and handed to the app through
 //! the same tap a real deck's messages arrive on. A journey written against this is a journey a
 //! player can make with the hardware — no key a test types reaches the app
 //! by any other road.
@@ -35,7 +35,14 @@ impl DeckSim {
     fn send(&mut self, input: DeckInput) {
         let bytes = phosphor_app::surface::layout::encode(input);
         let message = phosphor_midi::MidiMessage::from_bytes(&bytes).expect("three bytes parse");
-        let routed = phosphor_app::surface::pads::route(message, true, &self.app.deck_pads);
+        // The deck's port has no number for MIDI learn, as in the callback.
+        let routed = phosphor_app::midi_learn::route::route_from_port(
+            message,
+            phosphor_app::midi_learn::NO_PORT,
+            true,
+            &self.app.deck_pads,
+            &self.app.learn_route,
+        );
         if let Some(note) = routed.engine {
             self.played.push(note.message_type);
         }

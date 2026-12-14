@@ -925,7 +925,7 @@ impl App {
 }
 
 /// Where a send opens to when it is turned up from silence.
-const SEND_FLOOR_DB: f32 = -40.0;
+const SEND_FLOOR_DB: f32 = crate::state::TrackState::SEND_FLOOR_DB;
 
 // ── The delay's panel ──
 

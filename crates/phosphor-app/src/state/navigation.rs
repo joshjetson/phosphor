@@ -33,6 +33,7 @@ impl NavState {
             'q' => Some(SpaceAction::Quantize),
             'w' => Some(SpaceAction::Presets),
             'f' => Some(SpaceAction::Fingers),
+            'c' => Some(SpaceAction::MidiMap),
             'v' => Some(SpaceAction::CycleTheme),
             'n' => Some(SpaceAction::NewTrack),
             'h' => {
