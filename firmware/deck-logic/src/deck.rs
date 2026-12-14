@@ -242,15 +242,20 @@ mod tests {
         let a = DIGITAL.iter().position(|i| *i == Input::EncoderA { encoder: 0 }).unwrap();
         let b = a + 1;
         let mut deck = Deck::new(&IDLE, config());
-        // Pins idle high (11). One click: 01, 00, 10, 11 — closed means low.
+        // Pins idle high (11). One click is half a cycle: 01 then 00 — closed
+        // means low. The next click, 10 then back to 11, is the second.
         let mut out = heapless_vec::Out::default();
-        for bytes in [with(&[a]), with(&[a, b]), with(&[b]), IDLE] {
+        for bytes in [with(&[a]), with(&[a, b])] {
             deck.digital(&bytes, &mut |p| out.push(p));
         }
         assert_eq!(out.all(), &[[0x0B, 0xBF, ENCODERS[0], 1]]);
+        for bytes in [with(&[b]), IDLE] {
+            deck.digital(&bytes, &mut |p| out.push(p));
+        }
+        assert_eq!(out.all(), &[[0x0B, 0xBF, ENCODERS[0], 1]; 2]);
         let mut flipped = Deck::new(&IDLE, Config { flip_encoders: true, ..config() });
         let mut out = heapless_vec::Out::default();
-        for bytes in [with(&[a]), with(&[a, b]), with(&[b]), IDLE] {
+        for bytes in [with(&[a]), with(&[a, b])] {
             flipped.digital(&bytes, &mut |p| out.push(p));
         }
         assert_eq!(out.all(), &[[0x0B, 0xBF, ENCODERS[0], 127]]);
