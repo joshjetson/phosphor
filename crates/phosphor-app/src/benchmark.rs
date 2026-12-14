@@ -174,6 +174,9 @@ mod tests {
     #[test]
     fn a_short_run_times_every_block() {
         let t = time_busy_song(2, 20);
-        assert!(t.mean > 0.0 && t.mean <= t.p999 && t.p999 <= t.worst);
+        // Not `mean <= p999`: with twenty blocks one slow one can pull the
+        // average above the second-slowest, and a busy test machine makes
+        // one. Only these hold for any set of times.
+        assert!(t.mean > 0.0 && t.mean <= t.worst && t.p999 <= t.worst);
     }
 }
