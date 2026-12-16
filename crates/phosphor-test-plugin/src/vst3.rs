@@ -9,7 +9,7 @@
 
 use std::cell::{Cell, UnsafeCell};
 use std::ffi::{c_char, c_void};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use vst3::Steinberg::Vst::{
     BusDirection, BusDirections, BusDirections_, BusInfo, BusInfo_, BusTypes_, CtrlNumber, Event_, IAudioProcessor,
@@ -95,6 +95,12 @@ struct Component {
     /// The controls, in their own units, as bits: written by the host's
     /// main thread (state) and the audio thread (changes) alike.
     values: [AtomicU64; 2],
+    /// A saved state handed over by the host, taken up at the start of the
+    /// next block — the way Steinberg's own examples pass state to their
+    /// audio thread, so a host that asks for the state before then hears
+    /// the old one, as it would from them.
+    pending: [AtomicU64; 2],
+    has_pending: AtomicBool,
     /// Only the audio thread and activation touch the sound.
     dsp: UnsafeCell<Dsp>,
     rate: Cell<f64>,
@@ -113,7 +119,8 @@ impl Component {
     fn new(kind: Kind) -> Self {
         let dsp = Dsp::new(kind);
         let values = [AtomicU64::new(dsp.values[0].to_bits()), AtomicU64::new(dsp.values[1].to_bits())];
-        Self { values, dsp: UnsafeCell::new(dsp), rate: Cell::new(48_000.0) }
+        let pending = [AtomicU64::new(0), AtomicU64::new(0)];
+        Self { values, pending, has_pending: AtomicBool::new(false), dsp: UnsafeCell::new(dsp), rate: Cell::new(48_000.0) }
     }
 
     fn kind(&self) -> Kind {
@@ -210,9 +217,10 @@ impl IComponentTrait for Component {
         if !dsp.load(&read_stream(state)) {
             return kResultFalse;
         }
-        for (bits, value) in self.values.iter().zip(dsp.values) {
+        for (bits, value) in self.pending.iter().zip(dsp.values) {
             bits.store(value.to_bits(), Ordering::Relaxed);
         }
+        self.has_pending.store(true, Ordering::Release);
         kResultOk
     }
 
@@ -275,6 +283,12 @@ impl IAudioProcessorTrait for Component {
         let data = unsafe { &*data };
         let dsp = unsafe { &mut *self.dsp.get() };
         let params = dsp.kind.params();
+
+        if self.has_pending.swap(false, Ordering::Acquire) {
+            for (bits, pending) in self.values.iter().zip(&self.pending) {
+                bits.store(pending.load(Ordering::Relaxed), Ordering::Relaxed);
+            }
+        }
 
         // Control changes, at the start of the block, in normalised units.
         if let Some(changes) = unsafe { ComRef::<IParameterChanges>::from_raw(data.inputParameterChanges) } {

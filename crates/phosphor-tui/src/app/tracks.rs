@@ -198,8 +198,10 @@ impl App {
 
         // Add to TUI track list with the handle wired in
         self.nav.add_instrument_track(instrument, track_id, handle);
+        // Nothing has told the new plugin a panel: its panel is what it
+        // holds.
         if let Some(track) = self.nav.tracks.get_mut(self.nav.track_cursor) {
-            phosphor_app::plugins::build::attach_instrument(track, key);
+            phosphor_app::plugins::build::attach_instrument(track, key, false);
         }
         dbg::system(&format!("  track added to TUI, params_len={}", self.nav.tracks[self.nav.track_cursor].synth_params.len()));
 
@@ -568,7 +570,7 @@ impl App {
         // truth: the panel is read back from it, over the saved copy.
         if let Some(track) = self.nav.tracks.get_mut(track_index) {
             let key = track.plugin.as_ref().and_then(|p| p.live);
-            phosphor_app::plugins::build::attach_instrument(track, key);
+            phosphor_app::plugins::build::attach_instrument(track, key, true);
         }
         // A track coming back frozen — an undo, a duplicate, a load — plays
         // its frozen audio from the start.
@@ -685,7 +687,7 @@ impl App {
         if let Some(track) = self.nav.tracks.get_mut(track_index) {
             for ((slot, meter), key) in track.fx_chain.iter_mut().zip(meters).zip(keys) {
                 slot.gr = meter;
-                phosphor_app::plugins::build::attach_effect(slot, key);
+                phosphor_app::plugins::build::attach_effect(slot, key, true);
             }
         }
 

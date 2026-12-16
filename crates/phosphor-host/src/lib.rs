@@ -14,6 +14,8 @@ pub mod faces;
 pub mod live;
 pub mod scan;
 #[cfg(test)]
+mod sdk_tests;
+#[cfg(test)]
 mod tests;
 mod vst;
 

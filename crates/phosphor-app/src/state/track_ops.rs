@@ -353,7 +353,8 @@ impl NavState {
 
         if let Some(track) = self.current_track_mut() {
             let mut instance = FxInstance::new(fx_type, params).with_meter(meter);
-            crate::plugins::build::attach_effect(&mut instance, key);
+            // New: nothing has told it a panel, so its panel is what it holds.
+            crate::plugins::build::attach_effect(&mut instance, key, false);
             track.fx_chain.insert(slot, instance);
         }
         FxAdd::Added { target, slot, fx_type, effect }

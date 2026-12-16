@@ -269,6 +269,32 @@ pub(crate) mod tests {
         assert!(app.nav.undo_stack.can_undo(), "adding it is one undo step");
     }
 
+    /// A new plugin's panel shows what it starts with, not what its controls
+    /// say their defaults are: Steinberg's mda JX10 opens on its first
+    /// factory patch (oscillator mix full up) while its controls name 15%
+    /// as the default. Needs a built VST3 SDK, as the host's SDK tests do.
+    #[test]
+    #[ignore = "needs a built VST3 SDK: PHOSPHOR_VST3_SDK_PLUGINS"]
+    fn sdk_a_new_plugin_shows_the_patch_it_opens_on() {
+        let Some(folder) = std::env::var_os("PHOSPHOR_VST3_SDK_PLUGINS") else { return };
+        let id = plugins::intern(plugins::Origin::Plugin(plugins::PluginRef {
+            format: plugins::Format::Vst3,
+            id: "5653544D44416A6D6461206A78313000".into(),
+            name: "mda JX10".into(),
+            vendor: "mda".into(),
+            version: String::new(),
+            path: std::path::Path::new(&folder).join("mda-vst3.vst3"),
+            instrument: true,
+        }));
+        let mut app = app();
+        app.create_instrument_track_undoable(InstrumentType::Plugin(id));
+        assert!(!plugins::is_missing(id), "{:?}", plugins::why_missing(id));
+        let names = phosphor_app::param_names::param_names(InstrumentType::Plugin(id));
+        let mix = names.iter().position(|n| n == "OSC Mix").expect("an OSC Mix control");
+        let track = app.nav.current_track().unwrap();
+        assert!((track.synth_params[mix] - 1.0).abs() < 1e-3, "OSC Mix reads {}", track.synth_params[mix]);
+    }
+
     /// A plugin's saved state is the truth: a session holding one opens
     /// with the plugin given that state, and the panel shows what the
     /// plugin then holds — not the copy of the panel the file also keeps.

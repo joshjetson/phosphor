@@ -13,6 +13,7 @@ pub(crate) mod module;
 
 use std::ffi::c_void;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use vst3::Steinberg::Vst::{
@@ -24,7 +25,7 @@ use vst3::Steinberg::Vst::{
 use vst3::Steinberg::{kResultOk, kResultTrue, FUnknown, IBStream, IPluginBaseTrait, IPluginFactoryTrait, TUID};
 use vst3::{ComPtr, ComWrapper, Interface};
 
-pub(crate) use self::core::Core;
+pub(crate) use self::core::{Buses, Core};
 use self::com::{ComponentHandler, HostApplication, Stream};
 use crate::live::{self, ParamDesc};
 use crate::scan::{Found, Reason};
@@ -55,6 +56,13 @@ pub(crate) struct Main {
     params: Vec<ParamDesc>,
     /// Samples of delay it reported when it was activated.
     pub latency: u32,
+    /// The saved state it was loaded from, empty for its defaults, and
+    /// whether its processor has played a block since. A plugin may hand
+    /// the state it is given to its audio thread and only take it up at
+    /// the next block — Steinberg's own examples do — and until then it
+    /// reports its defaults when asked; what it was given is the truth.
+    given: Vec<u8>,
+    played: Arc<AtomicBool>,
     _host: ComWrapper<HostApplication>,
     _handler: ComWrapper<ComponentHandler>,
     _module: Arc<module::Module>,
@@ -108,12 +116,29 @@ impl Main {
     /// processor, which is the truth; the controller only hears of them this
     /// way, the way a host tells it of a loaded preset. Main thread only, and
     /// only when something asks — never per block.
-    fn sync(&self) -> Option<Vec<u8>> {
-        let state = save(|stream| unsafe { self.component.getState(stream) })?;
+    fn sync(&mut self) -> Option<Vec<u8>> {
+        if self.played.load(Ordering::Acquire) {
+            self.given = Vec::new();
+        }
+        let state = if self.given.is_empty() {
+            save(|stream| unsafe { self.component.getState(stream) })?
+        } else {
+            self.given.clone()
+        };
         if let Some(controller) = &self.controller {
             restore(&state, |s| unsafe { controller.setComponentState(s) });
         }
         Some(state)
+    }
+
+    /// The component, the controller and the connection between them, for
+    /// the tests that listen in on what a plugin's two halves say.
+    #[cfg(test)]
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn halves_for_tests(
+        &self,
+    ) -> (&ComPtr<IComponent>, Option<&ComPtr<IEditController>>, Option<(&ComPtr<IConnectionPoint>, &ComPtr<IConnectionPoint>)>) {
+        (&self.component, self.controller.as_ref(), self.connected.as_ref().map(|(a, b)| (a, b)))
     }
 
     /// What the plugin calls `value` of control `index`.
@@ -201,6 +226,8 @@ pub(crate) fn load(path: &Path, id: &str, state: &[u8], controller_state: &[u8],
         connected,
         params: Vec::new(),
         latency: 0,
+        given: state.to_vec(),
+        played: Arc::new(AtomicBool::new(false)),
         _host: host,
         _handler: handler,
         _module: module,
@@ -220,14 +247,15 @@ pub(crate) fn load(path: &Path, id: &str, state: &[u8], controller_state: &[u8],
     let midi_map = midi_map(main.controller.as_ref());
     let latency = unsafe { processor.getLatencySamples() };
     main.latency = latency;
+    let played = Arc::clone(&main.played);
     let address = live::adopt(live::Main::Vst3(main));
     let key = address.key;
-    let core = Core::new(processor, address, buses, &params, midi_map, !effect, config);
+    let core = Core::new(processor, address, played, buses, &params, midi_map, !effect, config);
     Ok(Loaded { core, params, latency, key })
 }
 
-/// The processor, and each audio bus's channel count, inputs then outputs.
-type Prepared = (ComPtr<IAudioProcessor>, (Vec<usize>, Vec<usize>));
+/// The processor, and the buses it was set up with.
+type Prepared = (ComPtr<IAudioProcessor>, Buses);
 
 /// Give the plugin its saved state, set up its buses for Phosphor's stereo
 /// and activate it.
@@ -248,18 +276,22 @@ fn prepare(main: &Main, state: &[u8], controller_state: &[u8], effect: bool, con
     }
 
     let processor = component.cast::<IAudioProcessor>().ok_or("is not an audio plugin")?;
-    let mut buses = (bus_channels(component, BusDirections_::kInput), bus_channels(component, BusDirections_::kOutput));
+    let mut buses = Buses {
+        ins: bus_channels(component, BusDirections_::kInput),
+        outs: bus_channels(component, BusDirections_::kOutput),
+        event_channels: 0,
+    };
     let arrangement = |channels: &[usize]| -> Vec<SpeakerArrangement> {
         channels.iter().map(|&c| if c == 1 { SpeakerArr::kMono } else { SpeakerArr::kStereo }).collect()
     };
-    let (mut ins, mut outs) = (arrangement(&buses.0), arrangement(&buses.1));
+    let (mut ins, mut outs) = (arrangement(&buses.ins), arrangement(&buses.outs));
     unsafe {
         // A plugin that will not take the layout its own buses described
         // keeps its own: read back, the buffers are sized to it — mono or
         // stereo, which is all a track has — and anything wider is refused.
         let taken = processor.setBusArrangements(ins.as_mut_ptr(), ins.len() as i32, outs.as_mut_ptr(), outs.len() as i32);
         if taken != kResultTrue && taken != kResultOk {
-            for (direction, channels) in [(BusDirections_::kInput, &mut buses.0), (BusDirections_::kOutput, &mut buses.1)] {
+            for (direction, channels) in [(BusDirections_::kInput, &mut buses.ins), (BusDirections_::kOutput, &mut buses.outs)] {
                 for (index, count) in channels.iter_mut().enumerate() {
                     let mut actual: SpeakerArrangement = 0;
                     if processor.getBusArrangement(direction as i32, index as i32, &mut actual) == kResultOk {
@@ -271,13 +303,17 @@ fn prepare(main: &Main, state: &[u8], controller_state: &[u8], effect: bool, con
                 }
             }
         }
-        for (direction, count) in [(BusDirections_::kInput, buses.0.len()), (BusDirections_::kOutput, buses.1.len())] {
+        for (direction, count) in [(BusDirections_::kInput, buses.ins.len()), (BusDirections_::kOutput, buses.outs.len())] {
             if count > 0 {
                 component.activateBus(MediaTypes_::kAudio as i32, direction as i32, 0, 1);
             }
         }
         if !effect && component.getBusCount(MediaTypes_::kEvent as i32, BusDirections_::kInput as i32) > 0 {
             component.activateBus(MediaTypes_::kEvent as i32, BusDirections_::kInput as i32, 0, 1);
+            let mut info: BusInfo = std::mem::zeroed();
+            if component.getBusInfo(MediaTypes_::kEvent as i32, BusDirections_::kInput as i32, 0, &mut info) == kResultOk {
+                buses.event_channels = info.channelCount.max(0) as usize;
+            }
         }
         if processor.canProcessSampleSize(SymbolicSampleSizes_::kSample32 as i32) != kResultOk {
             return Err("cannot process 32-bit audio".into());

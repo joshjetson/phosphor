@@ -9,6 +9,8 @@
 //! own `IMidiMapping`, read once at home).
 
 use std::cell::{Cell, UnsafeCell};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use phosphor_plugin::{MidiEvent, TransportInfo};
 use vst3::Steinberg::Vst::{
@@ -29,6 +31,14 @@ use crate::live::{self, Address, AudioConfig, ParamDesc, Returning};
 pub(crate) const CONTROLLERS: usize = 130;
 /// A controller the plugin did not map.
 pub(crate) const NO_PARAM: u32 = u32::MAX;
+
+/// The buses a plugin was set up with: each audio bus's channel count,
+/// inputs and outputs, and how many MIDI channels its note input takes.
+pub(crate) struct Buses {
+    pub ins: Vec<usize>,
+    pub outs: Vec<usize>,
+    pub event_channels: usize,
+}
 
 /// One control's change for the block: one point, at the start.
 #[derive(Default)]
@@ -146,6 +156,9 @@ impl IEventListTrait for Events {
 pub(crate) struct Core {
     processor: Option<ComPtr<IAudioProcessor>>,
     address: Address,
+    /// Raised after the first block: from then the plugin's own account of
+    /// its state is the truth (see `Main`).
+    played: Arc<AtomicBool>,
     changes: ComWrapper<Changes>,
     events: ComWrapper<Events>,
     /// Channel storage, per bus, each channel `max` long.
@@ -159,6 +172,9 @@ pub(crate) struct Core {
     out_buses: Vec<AudioBusBuffers>,
     in_channels: Vec<usize>,
     out_channels: Vec<usize>,
+    /// The MIDI channels its note input takes; a note on any other is
+    /// played on the first, which a one-channel input means.
+    event_channels: usize,
     /// Each panel control's id, by panel index.
     ids: Vec<ParamID>,
     /// Controller → parameter, `channel * CONTROLLERS + controller`.
@@ -177,17 +193,19 @@ pub(crate) struct Core {
 unsafe impl Send for Core {}
 
 impl Core {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         processor: ComPtr<IAudioProcessor>,
         address: Address,
-        buses: (Vec<usize>, Vec<usize>),
+        played: Arc<AtomicBool>,
+        buses: Buses,
         params: &[ParamDesc],
         midi_map: Vec<u32>,
         instrument: bool,
         config: AudioConfig,
     ) -> Self {
         let max = config.max_block.max(1);
-        let (in_channels, out_channels) = buses;
+        let Buses { ins: in_channels, outs: out_channels, event_channels } = buses;
         let mut ins: Vec<Vec<f32>> = in_channels.iter().map(|&c| vec![0.0; c * max]).collect();
         let mut outs: Vec<Vec<f32>> = out_channels.iter().map(|&c| vec![0.0; c * max]).collect();
         let pointers = |storage: &mut Vec<Vec<f32>>, channels: &[usize]| -> Vec<Vec<*mut f32>> {
@@ -214,6 +232,7 @@ impl Core {
         Self {
             processor: Some(processor),
             address,
+            played,
             changes: ComWrapper::new(Changes {
                 queues: (0..EVENTS / 2).map(|_| ComWrapper::new(Queue::default())).collect(),
                 used: Cell::new(0),
@@ -227,6 +246,7 @@ impl Core {
             out_buses,
             in_channels,
             out_channels,
+            event_channels,
             ids: params.iter().map(|p| p.id).collect(),
             midi_map,
             instrument,
@@ -310,6 +330,9 @@ impl Core {
                 processContext: &mut self.context,
             };
             unsafe { processor.process(&mut data) };
+            if self.position == 0 {
+                self.played.store(true, Ordering::Release);
+            }
         }
         self.changes.used.set(0);
         self.position += frames as i64;
@@ -337,10 +360,16 @@ impl Core {
         list.clear();
         for event in midi {
             let channel = usize::from(event.status & 0x0F);
+            let channel = if channel < self.event_channels { channel } else { 0 };
             let mapped = |controller: usize| self.midi_map.get(channel * CONTROLLERS + controller).copied().filter(|&p| p != NO_PARAM);
             match event.status & 0xF0 {
                 0x90 | 0x80 if self.instrument && list.len() < list.capacity() => {
                     let on = event.status & 0xF0 == 0x90 && event.data2 > 0;
+                    // Each note its own id, the same at its end: a plugin
+                    // that matches a note's end by id (Steinberg's own mda
+                    // synths do, even when told there is none) otherwise
+                    // ends every note at the first note off.
+                    let id = (channel * 128 + usize::from(event.data1)) as i32;
                     // SAFETY: zero is a valid value for every field of the
                     // event and of both its note shapes.
                     let mut e: Event = unsafe { std::mem::zeroed() };
@@ -353,7 +382,7 @@ impl Core {
                             tuning: 0.0,
                             velocity: f32::from(event.data2) / 127.0,
                             length: 0,
-                            noteId: -1,
+                            noteId: id,
                         };
                     } else {
                         e.r#type = Event_::EventTypes_::kNoteOffEvent as _;
@@ -361,7 +390,7 @@ impl Core {
                             channel: channel as i16,
                             pitch: i16::from(event.data1),
                             velocity: f32::from(event.data2) / 127.0,
-                            noteId: -1,
+                            noteId: id,
                             tuning: 0.0,
                         };
                     }

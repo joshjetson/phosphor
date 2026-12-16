@@ -1,6 +1,7 @@
-//! The objects Phosphor hands a VST3 plugin: the host itself, the handler
-//! its controller reports edits to, the messages its two halves send each
-//! other, and a stream over a byte buffer for its state.
+//! The objects Phosphor hands a VST3 plugin: the host itself, and its word
+//! on which of the plugin's interfaces it calls; the handler its controller
+//! reports edits to; the messages its two halves send each other; and a
+//! stream over a byte buffer for its state.
 //!
 //! All main-thread objects: nothing here is touched while processing.
 
@@ -9,17 +10,35 @@ use std::collections::HashMap;
 use std::ffi::{c_void, CStr, CString};
 
 use vst3::Steinberg::Vst::{
-    IAttributeList, IAttributeListTrait, IComponentHandler, IComponentHandlerTrait, IHostApplication,
-    IHostApplicationTrait, IMessage, IMessageTrait, ParamID, String128, TChar,
+    IAttributeList, IAttributeListTrait, IAudioProcessor, IComponent, IComponentHandler, IComponentHandlerTrait,
+    IConnectionPoint, IEditController, IHostApplication, IHostApplicationTrait, IMessage, IMessageTrait, IMidiMapping,
+    IPlugInterfaceSupport, IPlugInterfaceSupportTrait, ParamID, String128, TChar,
 };
-use vst3::Steinberg::{kInvalidArgument, kNoInterface, kResultFalse, kResultOk, FIDString, IBStream, IBStreamTrait, TUID};
+use vst3::Steinberg::{
+    kInvalidArgument, kNoInterface, kResultFalse, kResultOk, kResultTrue, FIDString, IBStream, IBStreamTrait, TUID,
+};
 use vst3::{Class, ComWrapper, Interface};
 
 /// Phosphor, as a plugin sees it.
 pub(crate) struct HostApplication;
 
 impl Class for HostApplication {
-    type Interfaces = (IHostApplication,);
+    type Interfaces = (IHostApplication, IPlugInterfaceSupport);
+}
+
+/// The plugin-side interfaces Phosphor calls, which a plugin may ask about
+/// before deciding what to offer.
+const USED: [[u8; 16]; 5] =
+    [IComponent::IID, IAudioProcessor::IID, IEditController::IID, IConnectionPoint::IID, IMidiMapping::IID];
+
+impl IPlugInterfaceSupportTrait for HostApplication {
+    unsafe fn isPlugInterfaceSupported(&self, iid: *const TUID) -> vst3::Steinberg::tresult {
+        if iid.is_null() {
+            return kInvalidArgument;
+        }
+        let iid = unsafe { *iid }.map(|c| c as u8);
+        if USED.contains(&iid) { kResultTrue } else { kResultFalse }
+    }
 }
 
 impl IHostApplicationTrait for HostApplication {
@@ -322,4 +341,24 @@ pub(crate) fn write_wide(text: &str, field: &mut [TChar]) {
 pub(crate) fn read_wide(field: &[TChar]) -> String {
     let units: Vec<u16> = field.iter().copied().take_while(|&c| c != 0).collect();
     String::from_utf16_lossy(&units)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A plugin may ask the host which of its own interfaces the host will
+    /// call; Phosphor answers for the ones it does, and no others.
+    #[test]
+    fn the_host_says_which_plugin_interfaces_it_calls() {
+        let host = ComWrapper::new(HostApplication);
+        let support = host.as_com_ref::<IPlugInterfaceSupport>().expect("the host answers what it supports");
+        let ask = |iid: [u8; 16]| -> vst3::Steinberg::tresult {
+            let tuid: TUID = iid.map(|b| b as std::ffi::c_char);
+            unsafe { support.isPlugInterfaceSupported(&tuid) }
+        };
+        assert_eq!(ask(IMidiMapping::IID), kResultTrue);
+        assert_eq!(ask(IAudioProcessor::IID), kResultTrue);
+        assert_eq!(ask(IMessage::IID), kResultFalse, "a host-side interface is not a plugin's");
+    }
 }

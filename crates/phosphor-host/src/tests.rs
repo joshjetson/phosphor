@@ -64,7 +64,7 @@ fn play(synth: &mut dyn Plugin, midi: &[MidiEvent]) -> Vec<f32> {
     left
 }
 
-fn peak(block: &[f32]) -> f32 {
+pub(crate) fn peak(block: &[f32]) -> f32 {
     block.iter().fold(0.0, |p, s| p.max(s.abs()))
 }
 
@@ -212,6 +212,11 @@ unsafe impl std::alloc::GlobalAlloc for Counting {
 
 #[global_allocator]
 static COUNTING: Counting = Counting;
+
+/// Allocations made on this thread so far.
+pub(crate) fn allocations() -> usize {
+    ALLOCATIONS.with(std::cell::Cell::get)
+}
 
 /// The real-time contract, held to: once a plugin is loaded, playing it —
 /// notes, control changes, controllers, the transport — allocates nothing

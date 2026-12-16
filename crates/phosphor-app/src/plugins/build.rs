@@ -88,11 +88,12 @@ pub fn plain(key: u64) -> Option<Vec<f32>> {
 }
 
 /// Point an effect slot's mirror at the live plugin `key` just built for
-/// it, and — when it was built from saved state, which is the truth — read
-/// the plugin's controls back, so the panel draws what the plugin holds. A
-/// slot with no saved state keeps its panel: that is what the plugin was
-/// told.
-pub fn attach_effect(slot: &mut crate::state::FxInstance, key: Option<u64>) {
+/// it, and read the plugin's controls back, so the panel draws what the
+/// plugin holds: what its saved state gave it, or, new, what it starts
+/// with — which need not be its controls' stated defaults (a synth may
+/// open on its first factory patch). Only a slot with no saved state that
+/// was `told` its panel keeps it: that is what the plugin now holds.
+pub fn attach_effect(slot: &mut crate::state::FxInstance, key: Option<u64>, told: bool) {
     // A slot built as a stand-in points at no plugin — not at the one a
     // copy of it was made from.
     let Some(key) = key else {
@@ -103,14 +104,14 @@ pub fn attach_effect(slot: &mut crate::state::FxInstance, key: Option<u64>) {
     };
     let slot_state = slot.plugin.get_or_insert_with(PluginSlot::default);
     slot_state.live = Some(key);
-    let fresh = slot_state.state.is_empty();
-    if let Some(values) = plain(key).filter(|v| !fresh || slot.params.len() != v.len()) {
+    let keep = told && slot_state.state.is_empty();
+    if let Some(values) = plain(key).filter(|v| !keep || slot.params.len() != v.len()) {
         slot.params = values;
     }
 }
 
 /// The same for a track's instrument.
-pub fn attach_instrument(track: &mut crate::state::TrackState, key: Option<u64>) {
+pub fn attach_instrument(track: &mut crate::state::TrackState, key: Option<u64>, told: bool) {
     let (Some(key), Some(id)) = (key, track.instrument_type.and_then(crate::state::InstrumentType::plugin)) else {
         if let Some(state) = track.plugin.as_mut() {
             state.live = None;
@@ -119,8 +120,8 @@ pub fn attach_instrument(track: &mut crate::state::TrackState, key: Option<u64>)
     };
     let slot = track.plugin.get_or_insert_with(PluginSlot::default);
     slot.live = Some(key);
-    let fresh = slot.state.is_empty();
-    if let Some(values) = knobs(id, key).filter(|v| !fresh || track.synth_params.len() != v.len()) {
+    let keep = told && slot.state.is_empty();
+    if let Some(values) = knobs(id, key).filter(|v| !keep || track.synth_params.len() != v.len()) {
         track.synth_params = values;
     }
 }
