@@ -40,11 +40,16 @@ const VOICES: usize = 8;
 ///
 /// Cargo builds only the Rust half of a dependency for the tests that use
 /// it, never the loadable library, so the first test in a run that asks
-/// builds it here: `cargo build -p phosphor-test-plugin`, in the same
-/// profile and target folder the test itself was built in, once per run.
-/// Cargo's own lock keeps two test programs building at once from racing,
-/// and a build that is already up to date costs a moment. A plain `cargo
-/// test` from a clean checkout needs nothing else.
+/// builds it here: `cargo build -p phosphor-test-plugin`, once per run,
+/// into a target folder of its own, `target/test-plugin`. Its own because
+/// where cargo keeps a test program inside the shared one is cargo's
+/// business and has moved between versions, while a target folder's
+/// `debug/` holding the finished library has not; and a folder nobody else
+/// builds in never waits on the test run's own lock. Cargo's lock on it
+/// keeps two test programs building at once from racing, and a build that
+/// is already up to date costs a moment. A plain `cargo test` from a clean
+/// checkout needs nothing else.
+///
 /// # Errors
 ///
 /// Why the library is not there: the build's command, its output and the
@@ -57,19 +62,19 @@ pub fn library() -> Result<std::path::PathBuf, String> {
 
 fn build() -> Result<std::path::PathBuf, String> {
     let name = format!("{}phosphor_test_plugin{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
-    // A test program lives in `<target>/<profile>/deps`.
-    let exe = std::env::current_exe().map_err(|e| format!("where this test program is: {e}"))?;
-    let profile_dir = exe.parent().and_then(std::path::Path::parent).ok_or("a test program outside a target folder")?;
-    let target_dir = profile_dir.parent().ok_or("a test program outside a target folder")?;
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let target_dir = manifest.join("../../target/test-plugin");
     let mut cargo = std::process::Command::new(env!("CARGO"));
     cargo
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .current_dir(manifest)
+        // The folder is named on the command line; one named in the
+        // environment for the outer run is not this build's.
+        .env_remove("CARGO_TARGET_DIR")
+        .env_remove("CARGO_BUILD_TARGET_DIR")
+        .env_remove("CARGO_BUILD_BUILD_DIR")
         .args(["build", "-p", "phosphor-test-plugin", "--target-dir"])
-        .arg(target_dir);
-    if profile_dir.file_name().is_some_and(|p| p == "release") {
-        cargo.arg("--release");
-    }
-    let path = profile_dir.join(name);
+        .arg(&target_dir);
+    let path = target_dir.join("debug").join(name);
     let output = cargo.output().map_err(|e| format!("{cargo:?} did not start: {e}"))?;
     if output.status.success() && path.is_file() {
         return Ok(path);
