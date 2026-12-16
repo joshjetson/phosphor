@@ -1,6 +1,7 @@
 //! UI rendering: top bar.
 
 use super::*;
+use phosphor_core::tempo_map::bpm_words;
 
 pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
     let cols = Layout::default()
@@ -53,12 +54,12 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
     let lp = if loop_focused {
         let label = if loop_enabled { "loop" } else { "loop?" };
         Span::styled(
-            format!("{label}[{}]", nav.loop_editor.display()),
+            format!("{label}[{}]", nav.loop_editor.display(&nav.tempo)),
             theme::amber_bright().add_modifier(Modifier::BOLD),
         )
     } else if loop_enabled {
         Span::styled(
-            format!("loop:{}", nav.loop_editor.display()),
+            format!("loop:{}", nav.loop_editor.display(&nav.tempo)),
             Style::default().fg(theme::amber_val()).bg(if loop_sel { hi } else { theme::bg_val() }),
         )
     } else {
@@ -128,8 +129,12 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
     // Count-in: the setting when idle, the countdown itself — beats left,
     // loud and bold — while the bars click down.
     let cnt_sel = tp && te == TransportElement::CountIn;
+    let map = &nav.tempo;
+    let here = snap.position_ticks;
     let cnt = if snap.count_in_remaining > 0 {
-        let beats = (snap.count_in_remaining + Transport::PPQ - 1) / Transport::PPQ;
+        // Beats of the signature the take starts in — eighths into a 7/8.
+        let beat = map.signature_at(here).beat_ticks();
+        let beats = (snap.count_in_remaining + beat - 1) / beat;
         Span::styled(
             format!("count \u{00B7} {beats}"),
             theme::amber_bright().add_modifier(Modifier::BOLD),
@@ -168,11 +173,17 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         None
     };
 
+    // The tempo and signature at the playhead, from the song's map: the
+    // value of the change in force, or — partway up a ramp — where the
+    // ramp has got to, to the nearest BPM.
+    let point = map.tempos()[map.tempo_point_at(here)];
+    let ramping = point.ramp && map.tempos().len() > map.tempo_point_at(here) + 1;
+    let bpm = if ramping { format!("{:.0}", map.bpm_at(here)) } else { bpm_words(point.centibpm) };
     let mut middle = vec![
         seq,
         Span::styled(format!("  {bpm_label}"), theme::normal()),
-        Span::styled(format!("{:.0}", snap.tempo_bpm), Style::default().fg(bpm_fg).bg(bpm_bg)),
-        Span::styled("  4/4  ", theme::normal()),
+        Span::styled(bpm, Style::default().fg(bpm_fg).bg(bpm_bg)),
+        Span::styled(format!("  {}  ", map.signature_at(here)), theme::normal()),
         rec,
         Span::styled("  ", theme::bg()),
         lp,
@@ -194,107 +205,16 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         cols[1],
     );
 
-    let pos = transport::ticks_to_position_string(snap.position_ticks, Transport::PPQ);
-    let secs = snap.position_ticks as f64 * 60.0 / (snap.tempo_bpm * Transport::PPQ as f64);
-    let bar = snap.position_ticks / (Transport::PPQ * 4) + 1;
+    // Bar, real time through every tempo change, and bar.beat.tick in the
+    // song's own bars and beats.
+    let at = map.position(here);
+    let pos = format!("{}.{}.{:03}", at.bar + 1, at.beat + 1, at.tick_in_beat);
+    let secs = map.seconds_at(here).max(0.0);
+    let bar = at.bar + 1;
     frame.render_widget(
         Paragraph::new(Span::styled(
             format!("bar {} \u{00B7} {:02}:{:05.2} \u{00B7} {}", bar, (secs/60.0) as u32, secs%60.0, pos),
             theme::muted())).alignment(Alignment::Right), cols[2]);
-}
-
-// ── Ruler ──
-
-pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Length(HEADER_W), Constraint::Length(1), Constraint::Min(4)])
-        .split(area);
-
-    let buf2_style = if nav.focused_pane == Pane::Tracks { theme::amber() } else { theme::dim() };
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled("\u{00B2}", buf2_style), // superscript 2
-            Span::styled("trk", theme::dim()),
-        ])),
-        cols[0],
-    );
-    frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
-
-    let w = cols[2].width as usize;
-    if w == 0 {
-        return;
-    }
-    let view = lane_view(nav, snap);
-    let bar_ticks = phosphor_app::timeline::TICKS_PER_BAR;
-    let mut cells: Vec<(char, Style)> = vec![(' ', theme::dim()); w];
-
-    // Bar numbers, as many as fit: every bar when there is room, every
-    // second or fourth (and so on) when the lanes are zoomed out, and the
-    // beats too when zoomed far enough in to aim at one.
-    let cells_per_bar = (w as i64 * bar_ticks / view.ticks()).max(1);
-    let widest = format!("{}", view.first_bar + view.bars).len() as i64 + 1;
-    let every = [1i64, 2, 4, 8, 16, 32, 64, 128]
-        .into_iter()
-        .find(|&n| n * cells_per_bar >= widest)
-        .unwrap_or(128);
-    let beat = Transport::PPQ;
-    let show_beats = cells_per_bar >= 16;
-    let mut tick = view.first_tick();
-    while tick < view.end_tick() {
-        let x = view.column(tick, w);
-        let bar = tick / bar_ticks;
-        let on_bar = tick % bar_ticks == 0;
-        let label = if on_bar && bar % every == 0 {
-            Some(((bar + 1).to_string(), if bar % 4 == 0 { theme::normal() } else { theme::dim() }))
-        } else if !on_bar && show_beats {
-            Some((format!("{}", (tick % bar_ticks) / beat + 1), theme::dim()))
-        } else {
-            None
-        };
-        if let (Some((text, style)), true) = (label, (0..w as i64).contains(&x)) {
-            for (i, ch) in text.chars().enumerate() {
-                if let Some(cell) = cells.get_mut(x as usize + i) {
-                    *cell = (ch, cell.1.patch(style).bg(cell.1.bg.unwrap_or(theme::bg_val())));
-                }
-            }
-        }
-        tick += if show_beats { beat } else { bar_ticks };
-    }
-
-    // The brace, exactly where it is: a band across the ruler with its two
-    // edges marked, a column wide at the least, so a thirty-second shows.
-    // Drawn over the numbers, which stay readable on it.
-    let loop_focused = nav.loop_editor.active;
-    if brace_shown(nav) {
-        let (start, end) = (nav.loop_editor.start, nav.loop_editor.end);
-        if let Some((a, b)) = span_columns(&view, start, end, w) {
-            for cell in &mut cells[a..b] {
-                let fg = if cell.0 == ' ' { Color::Rgb(50, 100, 110) } else { theme::normal_val() };
-                cell.1 = Style::default().fg(fg).bg(theme::loop_band());
-            }
-            if loop_focused {
-                let edge = |c: Color| Style::default().fg(c).bg(theme::loop_band()).add_modifier(Modifier::BOLD);
-                if view.column(start, w) >= 0 {
-                    cells[a] = ('\u{258F}', edge(Color::Rgb(80, 180, 80)));
-                }
-                if view.column(end, w) <= w as i64 {
-                    cells[b - 1] = ('\u{2595}', edge(Color::Rgb(180, 80, 80)));
-                }
-            }
-        }
-    }
-
-    if snap.playing {
-        let px = view.column(snap.position_ticks, w);
-        if (0..w as i64).contains(&px) {
-            let cell = &mut cells[px as usize];
-            *cell = (if cell.0 == ' ' { '\u{25BC}' } else { cell.0 }, theme::amber());
-        }
-    }
-
-    let spans: Vec<Span> = cells.into_iter().map(|(ch, st)| Span::styled(ch.to_string(), st)).collect();
-    frame.render_widget(Paragraph::new(Line::from(spans)), cols[2]);
 }
 
 // ── Tracks ──

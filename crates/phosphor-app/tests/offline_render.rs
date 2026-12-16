@@ -34,7 +34,7 @@ fn song(bars: i64) -> Song {
     synth.clips = (0..bars).map(|bar| chord_clip(bar * TICKS_PER_BAR)).collect();
     let mut tracks = vec![synth];
     tracks.extend(initial_tracks());
-    Song { tracks, tempo_bpm: 120.0 }
+    Song { tracks, tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::constant(12_000)) }
 }
 
 fn render_all(song: &Song, span: Span, threads: usize) -> (Vec<f32>, render::Rendered) {
@@ -71,7 +71,7 @@ fn a_render_is_the_same_song_every_time_on_any_number_of_threads() {
 fn the_tail_rings_out_to_silence_and_no_further() {
     let song = song(1);
     let span = Span { start: 0, end: TICKS_PER_BAR, tail: true };
-    let song_frames = render::span_frames(span, RATE, 120.0);
+    let song_frames = render::span_frames(span, RATE, &song.tempo);
     assert_eq!(song_frames, RATE as u64 * 2, "a bar at 120 is two seconds");
     let (out, done) = render_all(&song, span, 1);
     assert!(!done.tail_cut);
@@ -102,7 +102,7 @@ fn a_tail_that_never_ends_is_cut_at_the_cap() {
     let (_, done) = render_all(&song, span, 1);
     assert!(done.tail_cut, "a twenty-second reverb fell silent inside the cap");
     let cap = (TAIL_CAP_SECONDS * f64::from(RATE)) as u64;
-    assert_eq!(done.frames, render::span_frames(span, RATE, 120.0) + cap);
+    assert_eq!(done.frames, render::span_frames(span, RATE, &song.tempo) + cap);
 }
 
 /// Cancel stops the render at the next block: nothing more reaches the

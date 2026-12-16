@@ -9,7 +9,7 @@
 //! The view is where the player is looking, not part of the song, so it is
 //! never on the undo stack and never saved.
 
-use crate::timeline::TICKS_PER_BAR;
+use phosphor_core::tempo_map::TempoMap;
 
 use super::{NavState, TrackElement};
 
@@ -19,6 +19,10 @@ pub const ZOOMS: [i64; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
 /// Where a fresh session looks: the first sixteen bars, as it always has.
 pub const DEFAULT_BARS: i64 = 16;
 
+/// Where the player is looking, in bars: the first one on screen and how
+/// many. Bars are not all one length once the song changes signature, so
+/// the ticks this covers are the tempo map's to say — see
+/// [`TimelineView::window`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimelineView {
     /// The first bar on screen, from zero.
@@ -33,20 +37,31 @@ impl Default for TimelineView {
     }
 }
 
-impl TimelineView {
+/// A [`TimelineView`] laid onto the song: the ticks its bars cover, for
+/// drawing. Columns are spread evenly over those ticks, so a bar of 7/8 is
+/// drawn narrower than a bar of 4/4 beside it, as long as it lasts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LaneWindow {
+    pub first_bar: i64,
+    pub bars: i64,
+    start: i64,
+    end: i64,
+}
+
+impl LaneWindow {
     #[must_use]
     pub fn first_tick(&self) -> i64 {
-        self.first_bar * TICKS_PER_BAR
+        self.start
     }
 
     #[must_use]
     pub fn end_tick(&self) -> i64 {
-        (self.first_bar + self.bars) * TICKS_PER_BAR
+        self.end
     }
 
     #[must_use]
     pub fn ticks(&self) -> i64 {
-        self.bars * TICKS_PER_BAR
+        (self.end - self.start).max(1)
     }
 
     /// The column a tick lands in across `width` cells. Off the left edge is
@@ -54,7 +69,7 @@ impl TimelineView {
     /// before the view can still be clipped to it rather than dropped.
     #[must_use]
     pub fn column(&self, tick: i64, width: usize) -> i64 {
-        let offset = i128::from(tick - self.first_tick());
+        let offset = i128::from(tick - self.start);
         (offset * width as i128).div_euclid(i128::from(self.ticks())) as i64
     }
 
@@ -62,43 +77,57 @@ impl TimelineView {
     #[must_use]
     pub fn tick_at(&self, column: usize, width: usize) -> i64 {
         if width == 0 {
-            return self.first_tick();
+            return self.start;
         }
-        self.first_tick() + (self.ticks() as i128 * column as i128 / width as i128) as i64
+        self.start + (self.ticks() as i128 * column as i128 / width as i128) as i64
     }
 
     /// Whether any of `start..end` is on screen.
     #[must_use]
     pub fn shows(&self, start: i64, end: i64) -> bool {
-        end > self.first_tick() && start < self.end_tick()
+        end > self.start && start < self.end
+    }
+}
+
+impl TimelineView {
+    /// The ticks this view covers in `map`'s bars.
+    #[must_use]
+    pub fn window(&self, map: &TempoMap) -> LaneWindow {
+        LaneWindow {
+            first_bar: self.first_bar,
+            bars: self.bars,
+            start: map.bar_start(self.first_bar),
+            end: map.bar_start(self.first_bar + self.bars),
+        }
     }
 
     /// One zoom level closer, keeping `anchor` where it was on screen as
     /// nearly as whole bars allow.
-    pub fn zoom_in(&mut self, anchor: i64) {
+    pub fn zoom_in(&mut self, anchor: i64, map: &TempoMap) {
         if let Some(&closer) = ZOOMS.iter().rev().find(|&&z| z < self.bars) {
-            self.rezoom(closer, anchor);
+            self.rezoom(closer, anchor, map);
         }
     }
 
     /// One zoom level further out, about `anchor`.
-    pub fn zoom_out(&mut self, anchor: i64) {
+    pub fn zoom_out(&mut self, anchor: i64, map: &TempoMap) {
         if let Some(&further) = ZOOMS.iter().find(|&&z| z > self.bars) {
-            self.rezoom(further, anchor);
+            self.rezoom(further, anchor, map);
         }
     }
 
-    fn rezoom(&mut self, bars: i64, anchor: i64) {
+    fn rezoom(&mut self, bars: i64, anchor: i64, map: &TempoMap) {
         // Where the anchor sat, as a fraction of the old window, is where it
-        // sits in the new one.
-        let old = self.ticks();
-        let into = (anchor - self.first_tick()).clamp(0, old);
-        let new = bars * TICKS_PER_BAR;
-        let first = anchor - (i128::from(into) * i128::from(new) / i128::from(old)) as i64;
+        // sits in the new one — the new window's length taken in proportion
+        // to its bars, which is exact while the bars are all one length.
+        let old = self.window(map);
+        let into = (anchor - old.first_tick()).clamp(0, old.ticks());
+        let new = i128::from(old.ticks()) * i128::from(bars) / i128::from(self.bars);
+        let first = anchor - (i128::from(into) * new / i128::from(old.ticks())) as i64;
         self.bars = bars;
-        self.first_bar = first.div_euclid(TICKS_PER_BAR).max(0);
+        self.first_bar = map.bar_at(first).max(0);
         // Whole bars can round the anchor off the edge; never lose it.
-        let anchor_bar = anchor.div_euclid(TICKS_PER_BAR).max(0);
+        let anchor_bar = map.bar_at(anchor).max(0);
         self.first_bar = self.first_bar.clamp((anchor_bar + 1 - bars).max(0), anchor_bar);
     }
 
@@ -111,25 +140,26 @@ impl TimelineView {
     /// Scroll as little as possible to put `start..end` on screen. A span
     /// wider than the window shows its start. Zoom is left alone: following
     /// something must not change how big everything else looks.
-    pub fn reveal(&mut self, start: i64, end: i64) {
+    pub fn reveal(&mut self, start: i64, end: i64, map: &TempoMap) {
         let end = end.max(start + 1);
-        if start >= self.first_tick() && end <= self.end_tick() {
+        let first = map.bar_at(start).max(0);
+        let last = map.bar_at(end - 1);
+        if first >= self.first_bar && last < self.first_bar + self.bars {
             return;
         }
-        if start < self.first_tick() || end - start > self.ticks() {
-            self.first_bar = start.div_euclid(TICKS_PER_BAR).max(0);
+        if first < self.first_bar || last - first + 1 > self.bars {
+            self.first_bar = first;
         } else {
             // Off the right: bring the end in, with the bar it ends in.
-            let last_bar = (end - 1).div_euclid(TICKS_PER_BAR);
-            self.first_bar = (last_bar + 1 - self.bars).max(0);
+            self.first_bar = (last + 1 - self.bars).max(0);
         }
     }
 
     /// The closest zoom that holds `start..end` whole, scrolled to it.
-    pub fn fit(&mut self, start: i64, end: i64) {
+    pub fn fit(&mut self, start: i64, end: i64, map: &TempoMap) {
         let end = end.max(start + 1);
-        let first = start.div_euclid(TICKS_PER_BAR).max(0);
-        let last = (end - 1).div_euclid(TICKS_PER_BAR);
+        let first = map.bar_at(start).max(0);
+        let last = map.bar_at(end - 1);
         let needed = last - first + 1;
         self.bars = ZOOMS.iter().copied().find(|&z| z >= needed).unwrap_or(ZOOMS[ZOOMS.len() - 1]);
         self.first_bar = first;
@@ -139,12 +169,12 @@ impl TimelineView {
     /// — while playing past its edge — the page the playhead is on, so the
     /// lanes turn like the pages of a score instead of losing the music.
     #[must_use]
-    pub fn following(&self, playhead: i64, playing: bool) -> Self {
-        if !playing || (playhead >= self.first_tick() && playhead < self.end_tick()) {
-            return *self;
+    pub fn following(&self, playhead: i64, playing: bool, map: &TempoMap) -> LaneWindow {
+        let bar = map.bar_at(playhead).max(0);
+        if !playing || (bar >= self.first_bar && bar < self.first_bar + self.bars) {
+            return self.window(map);
         }
-        let bar = playhead.div_euclid(TICKS_PER_BAR).max(0);
-        Self { first_bar: bar - bar.rem_euclid(self.bars), bars: self.bars }
+        Self { first_bar: bar - bar.rem_euclid(self.bars), bars: self.bars }.window(map)
     }
 }
 
@@ -156,7 +186,7 @@ impl NavState {
     pub fn follow_focus(&mut self) {
         if self.loop_editor.active {
             let (start, end) = (self.loop_editor.start, self.loop_editor.end);
-            self.timeline.reveal(start, end);
+            self.timeline.reveal(start, end, &self.tempo);
             return;
         }
         if !self.track_selected {
@@ -169,7 +199,7 @@ impl NavState {
             .and_then(|t| t.clips.get(i))
             .map(|c| (c.start_tick, c.start_tick + c.length_ticks));
         if let Some((start, end)) = span {
-            self.timeline.reveal(start, end);
+            self.timeline.reveal(start, end, &self.tempo);
         }
     }
 
@@ -185,19 +215,25 @@ impl NavState {
                 return clip.start_tick;
             }
         }
-        self.timeline.first_tick() + self.timeline.ticks() / 2
+        let window = self.timeline.window(&self.tempo);
+        window.first_tick() + window.ticks() / 2
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::timeline::TICKS_PER_BAR;
 
     const BAR: i64 = TICKS_PER_BAR;
 
+    fn plain() -> TempoMap {
+        TempoMap::default()
+    }
+
     #[test]
     fn a_fresh_view_is_the_first_sixteen_bars() {
-        let v = TimelineView::default();
+        let v = TimelineView::default().window(&plain());
         assert_eq!((v.first_tick(), v.end_tick()), (0, 16 * BAR));
         assert_eq!(v.column(0, 160), 0);
         assert_eq!(v.column(BAR, 160), 10);
@@ -206,7 +242,7 @@ mod tests {
 
     #[test]
     fn columns_off_either_edge_are_out_of_range_not_wrapped() {
-        let v = TimelineView { first_bar: 4, bars: 4 };
+        let v = TimelineView { first_bar: 4, bars: 4 }.window(&plain());
         assert!(v.column(0, 80) < 0);
         assert!(v.column(9 * BAR, 80) >= 80);
         assert_eq!(v.tick_at(0, 80), 4 * BAR);
@@ -216,50 +252,70 @@ mod tests {
     /// Zooming in on a spot keeps it on screen, at every level, both ways.
     #[test]
     fn zoom_keeps_the_anchor_in_view() {
+        let map = plain();
         let mut v = TimelineView::default();
         let anchor = 11 * BAR + BAR / 2;
         for _ in 0..ZOOMS.len() {
-            v.zoom_in(anchor);
-            assert!(v.shows(anchor, anchor + 1), "lost the anchor at {} bars", v.bars);
+            v.zoom_in(anchor, &map);
+            assert!(v.window(&map).shows(anchor, anchor + 1), "lost the anchor at {} bars", v.bars);
         }
         assert_eq!(v.bars, 1);
         for _ in 0..ZOOMS.len() {
-            v.zoom_out(anchor);
-            assert!(v.shows(anchor, anchor + 1), "lost the anchor at {} bars", v.bars);
+            v.zoom_out(anchor, &map);
+            assert!(v.window(&map).shows(anchor, anchor + 1), "lost the anchor at {} bars", v.bars);
         }
         assert_eq!(v.bars, 128);
     }
 
     #[test]
     fn reveal_scrolls_the_least_it_can() {
+        let map = plain();
         let mut v = TimelineView::default();
-        v.reveal(2 * BAR, 3 * BAR);
+        v.reveal(2 * BAR, 3 * BAR, &map);
         assert_eq!(v.first_bar, 0, "already on screen, nothing moves");
-        v.reveal(20 * BAR, 21 * BAR);
+        v.reveal(20 * BAR, 21 * BAR, &map);
         assert_eq!(v.first_bar, 5, "bar 21 brought in at the right edge");
-        v.reveal(BAR, 2 * BAR);
+        v.reveal(BAR, 2 * BAR, &map);
         assert_eq!(v.first_bar, 1, "back to the left edge");
-        v.reveal(40 * BAR, 80 * BAR);
+        v.reveal(40 * BAR, 80 * BAR, &map);
         assert_eq!(v.first_bar, 40, "too wide to fit shows its start");
         assert_eq!(v.bars, 16, "following never zooms");
     }
 
     #[test]
     fn fit_picks_the_closest_zoom_that_holds_the_span() {
+        let map = plain();
         let mut v = TimelineView::default();
-        v.fit(BAR + BAR / 4, BAR + BAR / 2);
+        v.fit(BAR + BAR / 4, BAR + BAR / 2, &map);
         assert_eq!((v.first_bar, v.bars), (1, 1), "a beat fits in one bar");
-        v.fit(3 * BAR, 8 * BAR);
+        v.fit(3 * BAR, 8 * BAR, &map);
         assert_eq!((v.first_bar, v.bars), (3, 8));
-        v.fit(0, 100 * BAR);
+        v.fit(0, 100 * BAR, &map);
         assert_eq!(v.bars, 128);
     }
 
     #[test]
     fn playback_turns_the_page() {
+        let map = plain();
         let v = TimelineView::default();
-        assert_eq!(v.following(3 * BAR, true), v);
-        assert_eq!(v.following(17 * BAR, true).first_bar, 16);
-        assert_eq!(v.following(17 * BAR, false), v, "stopped, the view stays put");
+        assert_eq!(v.following(3 * BAR, true, &map), v.window(&map));
+        assert_eq!(v.following(17 * BAR, true, &map).first_bar, 16);
+        assert_eq!(v.following(17 * BAR, false, &map), v.window(&map), "stopped, the view stays put");
+    }
+
+    /// Bars of 3/4 are shorter than bars of 4/4, and the window covers the
+    /// bars it names, whatever their length.
+    #[test]
+    fn the_window_covers_the_bars_it_names() {
+        use phosphor_core::tempo_map::{MeterPoint, Signature, TempoPoint};
+        let map = TempoMap::new(
+            vec![TempoPoint { tick: 0, centibpm: 12_000, ramp: false }],
+            vec![MeterPoint { tick: 0, sig: Signature::new(3, 4).unwrap() }],
+        );
+        let w = TimelineView { first_bar: 2, bars: 4 }.window(&map);
+        assert_eq!((w.first_tick(), w.end_tick()), (2 * 2880, 6 * 2880));
+        let mut v = TimelineView::default();
+        v.reveal(20 * 2880, 21 * 2880, &map);
+        assert_eq!(v.first_bar, 5, "bar 21 of 3/4 brought in at the right edge");
     }
 }

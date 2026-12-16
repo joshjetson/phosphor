@@ -76,7 +76,7 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
 /// The rows, the cursor's marked, and the mute/solo warning under them.
 fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     let panel = &nav.export;
-    let brace = (nav.loop_editor.end > nav.loop_editor.start).then(|| nav.loop_editor.display());
+    let brace = (nav.loop_editor.end > nav.loop_editor.start).then(|| nav.loop_editor.display(&nav.tempo));
     let cursor = panel.row();
     let mut lines: Vec<Line<'static>> = panel
         .lines(&ExportView { brace })

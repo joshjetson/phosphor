@@ -61,6 +61,8 @@ pub(super) fn render_bottom_bar(
                 theme::dim()
             },
         )
+    } else if nav.ruler.open {
+        if nav.ruler.held { ("-- HOLD --", theme::amber_bright()) } else { ("-- RULER --", theme::amber_bright()) }
     } else if nav.loop_editor.active {
         ("-- LOOP --", Style::default().fg(Color::Rgb(80, 180, 80)).bg(theme::bg_val()))
     } else if nav.focused_pane == Pane::Transport && nav.transport_ui.editing {
@@ -244,6 +246,15 @@ pub(super) fn render_bottom_bar(
             Phase::Running(_) => vec![("esc","cancel")],
             Phase::Done(_) => vec![("enter","back"),("esc","close")],
         }
+    } else if nav.ruler.open && nav.ruler.held {
+        vec![("hl","move it"),("enter","put down"),("esc","put down")]
+    } else if nav.ruler.open {
+        let mut keys = vec![("hl","move"),("jk","row"),("a","add"),("d","delete"),("enter","hold")];
+        if nav.ruler.row == phosphor_app::state::ruler::RulerRow::Tempo {
+            keys.extend([("r","ramp"),("g","beats")]);
+        }
+        keys.extend([("y/p","copy/paste"),("+/-","bpm"),("esc","close")]);
+        keys
     } else if nav.loop_editor.active {
         let toggle = if nav.loop_editor.enabled { "off" } else { "on" };
         vec![

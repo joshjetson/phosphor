@@ -5,7 +5,6 @@
 //! flashes.
 
 use super::*;
-use phosphor_app::timeline::TICKS_PER_BAR;
 
 impl App {
     /// A key while the loop editor has the keyboard.
@@ -27,8 +26,11 @@ impl App {
         }
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let times = self.nav.loop_editor.take_count();
-        let repeat = |edit: fn(&mut crate::state::LoopEditor)| {
-            move |l: &mut crate::state::LoopEditor| (0..times).for_each(|_| edit(l))
+        type Edit = fn(&mut crate::state::LoopEditor, &phosphor_core::tempo_map::TempoMap);
+        let repeat = |edit: Edit| {
+            move |l: &mut crate::state::LoopEditor, map: &phosphor_core::tempo_map::TempoMap| {
+                (0..times).for_each(|_| edit(l, map))
+            }
         };
         match key.code {
             KeyCode::Esc => {
@@ -41,12 +43,12 @@ impl App {
                 self.sync_loop_to_transport();
                 self.log_transport_state();
             }
-            KeyCode::Char('h') | KeyCode::Left if shift => self.edit_loop_range(repeat(|l| l.move_end_left())),
-            KeyCode::Char('l') | KeyCode::Right if shift => self.edit_loop_range(repeat(|l| l.move_end_right())),
-            KeyCode::Char('h') | KeyCode::Left => self.edit_loop_range(repeat(|l| l.move_start_left())),
-            KeyCode::Char('l') | KeyCode::Right => self.edit_loop_range(repeat(|l| l.move_start_right())),
-            KeyCode::Char('H') => self.edit_loop_range(repeat(|l| l.move_end_left())),
-            KeyCode::Char('L') => self.edit_loop_range(repeat(|l| l.move_end_right())),
+            KeyCode::Char('h') | KeyCode::Left if shift => self.edit_loop_range(repeat(|l, m| l.move_end_left(m))),
+            KeyCode::Char('l') | KeyCode::Right if shift => self.edit_loop_range(repeat(|l, m| l.move_end_right(m))),
+            KeyCode::Char('h') | KeyCode::Left => self.edit_loop_range(repeat(|l, m| l.move_start_left(m))),
+            KeyCode::Char('l') | KeyCode::Right => self.edit_loop_range(repeat(|l, m| l.move_start_right(m))),
+            KeyCode::Char('H') => self.edit_loop_range(repeat(|l, m| l.move_end_left(m))),
+            KeyCode::Char('L') => self.edit_loop_range(repeat(|l, m| l.move_end_right(m))),
             // The brace is the cursor: j/k walk it along the song by one grid
             // step, J/K leap it by its own length.
             KeyCode::Char('j') | KeyCode::Down => self.slide_loop_brace(true, false, times),
@@ -61,7 +63,7 @@ impl App {
             KeyCode::Char('a') => self.brace_to_song(),
             KeyCode::Char('z') => {
                 let (start, end) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
-                self.nav.timeline.fit(start, end);
+                self.nav.timeline.fit(start, end, &self.nav.tempo);
                 self.flash(format!("lanes show {}", bars_words(self.nav.timeline.bars)));
             }
             KeyCode::Char('g') => {
@@ -76,7 +78,7 @@ impl App {
                 return;
             }
         }
-        dbg::system(&format!("loop range: {}", self.nav.loop_editor.display()));
+        dbg::system(&format!("loop range: {}", self.nav.loop_editor.display(&self.nav.tempo)));
     }
 
     /// `z`/`Z` in the tracks pane: the lanes one zoom level closer or
@@ -84,9 +86,9 @@ impl App {
     pub(crate) fn zoom_lanes(&mut self, closer: bool) {
         let anchor = self.nav.zoom_anchor();
         if closer {
-            self.nav.timeline.zoom_in(anchor);
+            self.nav.timeline.zoom_in(anchor, &self.nav.tempo);
         } else {
-            self.nav.timeline.zoom_out(anchor);
+            self.nav.timeline.zoom_out(anchor, &self.nav.tempo);
         }
         self.flash(format!("lanes show {}", bars_words(self.nav.timeline.bars)));
     }
@@ -110,8 +112,8 @@ impl App {
             self.flash("no clip on this track \u{00b7} j/k in the tracks pane picks one");
             return;
         };
-        self.edit_loop_range(|l| l.set_region(start, end));
-        self.flash(format!("brace on the clip \u{00b7} {}", self.nav.loop_editor.length_words()));
+        self.edit_loop_range(|l, _| l.set_region(start, end));
+        self.flash(format!("brace on the clip \u{00b7} {}", self.nav.loop_editor.length_words(&self.nav.tempo)));
     }
 
     /// `a`: the brace around the whole song, from the top to the end of the
@@ -128,9 +130,9 @@ impl App {
             self.flash("no clips yet \u{00b7} nothing to brace");
             return;
         };
-        let end = (end + TICKS_PER_BAR - 1) / TICKS_PER_BAR * TICKS_PER_BAR;
-        self.edit_loop_range(|l| l.set_region(0, end));
-        self.flash(format!("brace on the whole song \u{00b7} {}", self.nav.loop_editor.length_words()));
+        let end = self.nav.tempo.bar_at_or_after(end);
+        self.edit_loop_range(|l, _| l.set_region(0, end));
+        self.flash(format!("brace on the whole song \u{00b7} {}", self.nav.loop_editor.length_words(&self.nav.tempo)));
     }
 
     /// `y` in the loop editor: lift what is between the markers.
@@ -146,7 +148,7 @@ impl App {
         self.nav.section_clip = Some(section);
         self.flash(format!(
             "{} lifted \u{00b7} {notes} note{} on {tracks} track{} \u{00b7} p drops it at the brace",
-            self.nav.loop_editor.length_words(),
+            self.nav.loop_editor.length_words(&self.nav.tempo),
             if notes == 1 { "" } else { "s" },
             if tracks == 1 { "" } else { "s" },
         ));
@@ -221,13 +223,18 @@ impl App {
     /// by its own length (J/K) — the brace is the cursor, this is how it
     /// walks the song.
     pub(crate) fn slide_loop_brace(&mut self, forward: bool, whole_region: bool, times: u32) {
-        let step = if whole_region {
-            self.nav.loop_editor.len_ticks()
-        } else {
-            self.nav.loop_editor.step.ticks()
-        };
-        let delta = if forward { step } else { -step } * i64::from(times);
         let (s, e) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
+        let delta = if whole_region {
+            let len = self.nav.loop_editor.len_ticks();
+            (if forward { len } else { -len }) * i64::from(times)
+        } else {
+            // Grid steps are walked one at a time: a bar in 7/8 and a bar
+            // in 4/4 are not the same distance.
+            let step = self.nav.loop_editor.step;
+            let map = &self.nav.tempo;
+            let to = (0..times).fold(s, |at, _| if forward { step.after(map, at) } else { step.before(map, at) });
+            to - s
+        };
         // Backwards past the top stops at the top rather than refusing.
         let delta = delta.max(-s);
         if delta == 0 {

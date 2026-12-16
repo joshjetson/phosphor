@@ -24,7 +24,7 @@ impl App {
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
         let Some(state) = track.sequencer.as_deref() else { return };
         let chained = state.is_chained();
-        let Some(bounce) = compile::bounce_chain(state, playhead, &track.clips) else {
+        let Some(bounce) = compile::bounce_chain(state, playhead, &track.clips, &self.nav.tempo) else {
             self.status_message = Some((
                 "nothing to bounce — the pattern has no hits in it".into(),
                 std::time::Instant::now(),
@@ -82,14 +82,14 @@ impl App {
 
         self.nav.commit_undo(undo_before, "bounce");
 
-        let bars = bounce.bars();
+        let bars = bounce.bars;
         let stopped = if bounce.stops_playback { " · pattern stopped" } else { "" };
         let text = format!(
             "bounced {}{} bar{} to bar {}{}",
             if chained { "chain, " } else { "" },
             bars,
             if bars == 1 { "" } else { "s" },
-            bounce.bar(),
+            bounce.bar,
             stopped,
         );
         dbg::system(&format!(

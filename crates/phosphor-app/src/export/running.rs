@@ -5,19 +5,24 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
 
+use phosphor_core::tempo_map::TempoMap;
+
 use super::Job;
 use crate::render::Progress;
-use crate::timeline::{bars_covering, TICKS_PER_BAR};
 
 /// A render on its way, and how far it has got.
 #[derive(Debug)]
 pub struct Running {
     pub progress: Arc<Progress>,
     pub rate: u32,
-    /// The bar the render starts on, counting from one, and how many it
-    /// plays before the tail.
-    pub first_bar: i64,
-    pub bars: i64,
+    /// The song's map, to say which bar the frames written so far reach.
+    tempo: Arc<TempoMap>,
+    /// The tick the render starts on.
+    start: i64,
+    /// The bars it plays before the tail, counting from one: the first and
+    /// the last.
+    first_bar: i64,
+    last_bar: i64,
     /// Frames the song part lasts.
     pub song_frames: u64,
     pub started: Instant,
@@ -29,13 +34,17 @@ impl Running {
     /// The watch over `job`, reading `progress`.
     #[must_use]
     pub fn for_job(job: &Job, progress: Arc<Progress>) -> Self {
-        let first_bar = job.span.start / TICKS_PER_BAR + 1;
+        let tempo = Arc::clone(&job.song.tempo);
+        let first_bar = tempo.bar_at(job.span.start) + 1;
+        let last_bar = tempo.bar_at(job.span.end.max(job.span.start + 1) - 1) + 1;
         Self {
             progress,
             rate: job.rate,
+            song_frames: crate::render::span_frames(job.span, job.rate, &tempo),
+            tempo,
+            start: job.span.start,
             first_bar,
-            bars: (bars_covering(job.span.end) - (first_bar - 1)).max(1),
-            song_frames: crate::render::span_frames(job.span, job.rate, job.song.tempo_bpm),
+            last_bar,
             started: Instant::now(),
             cancelling: false,
         }
@@ -58,9 +67,12 @@ impl Running {
         if self.progress.ringing.load(Ordering::Relaxed) {
             return format!("ringing out\u{2026}{speed}");
         }
-        let last = self.first_bar + self.bars - 1;
-        let bar = (self.first_bar + (self.fraction() * self.bars as f64) as i64).min(last);
-        format!("bar {bar} of {last}{speed}")
+        // Where the frames written so far have carried the playhead, through
+        // every tempo change — the bar a listener would be hearing.
+        let seconds = frames.min(self.song_frames) as f64 / f64::from(self.rate.max(1));
+        let reached = self.tempo.tick_at_seconds(self.tempo.seconds_at(self.start) + seconds);
+        let bar = (self.tempo.bar_at(reached) + 1).clamp(self.first_bar, self.last_bar);
+        format!("bar {bar} of {}{speed}", self.last_bar)
     }
 
     /// How far through the song part, 0 to 1.

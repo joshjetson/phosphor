@@ -30,6 +30,7 @@
 - [Instruments](#instruments)
 - [Features](#features)
 - [Export — the song as a file](#export--the-song-as-a-file)
+- [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
 - [Fingers — the practice room](#fingers--the-practice-room)
 - [The Phosphor Deck — an optional controller](#the-phosphor-deck--an-optional-controller)
@@ -508,6 +509,50 @@ phosphor --export song.phos song.wav --sample-rate 44100
 It replaces the file if it is there, renders at the rate the song saved
 (48 kHz if it saved none), and an `.mp3` uses the song's saved bitrate.
 `Ctrl+C` stops it and writes nothing.
+
+---
+
+## Tempo changes and time signatures — the ruler
+
+A song can speed up, slow down and change its time signature. Press
+**`Space+T`**: a strip opens above the tracks with two rows, **tempo** and
+**sig**, and a cursor on the bar the playhead is in. The top bar always
+shows the tempo and signature where the playhead is (`bpm:128  7/8`).
+
+- **`h`/`l`** move along by bars, **`j`/`k`** change row.
+- **`a`** types a value at the cursor: a tempo (`128`, or `92.5`) on the
+  tempo row, a signature (`3/4`, `7/8`) on the sig row. On a change that is
+  already there, `a` gives it a new value. Something it cannot read is
+  refused in words and nothing changes.
+- **`d`** deletes the change under the cursor — it asks first. Bar 1 always
+  has a tempo and a signature; `a` changes them.
+- **`Enter`** picks a change up; `h`/`l` carry it, and `Enter` puts it
+  down. A change cannot pass another one.
+- **`r`** turns the tempo from the change before the cursor into a smooth
+  **ramp** up (or down) to the next change. `r` again makes it a jump.
+- **`g`** lets the tempo cursor move by beats, for a change in the middle
+  of a bar. Signatures always sit on bar lines.
+- **`y`** copies the change under the cursor — or, with the loop brace on
+  and no change there, every change on that row inside the brace — and
+  **`p`** pastes at the cursor, keeping the spacing. Pasting over a change
+  asks first.
+- **`+`/`-`** change the tempo under the playhead, from anywhere, and say
+  which one moved: `tempo at bar 17: 128`.
+- **`u`** undoes any of it; **`Esc`** closes the ruler.
+
+What happens to the music: notes stay on their beats, so a faster bar
+plays its notes sooner — the grid never moves. After a new signature the
+bars renumber. The metronome clicks the signature: every beat in 3/4 or
+4/4, the groups in eighth-note signatures (6/8 in two, 7/8 as 2+2+3).
+Delay sync, the arpeggiator and the step sequencer follow the tempo as it
+changes, and an export plays the changes exactly as you hear them.
+
+If a signature earlier in the song changes so a later one no longer falls
+on a bar line, the bar before it is cut short and the later signature
+starts a fresh bar — nothing moves, and the ruler tells you which bar.
+
+The changes are saved with the song. A song without any opens exactly as
+it always did.
 
 ---
 
@@ -1613,9 +1658,18 @@ bounces the pattern to a clip, `X` clears the pattern.
 **Solo** — `s`, on a selected track or a sequencer lane.
 
 **Tempo** — `+`/`-` from anywhere. Or `Space+1`, `Enter` on the BPM
-element, `h`/`l` to walk it, `Esc` to release.
+element, `h`/`l` to walk it, `Esc` to release. With tempo changes in the
+song, `+`/`-` move the one under the playhead.
+
+**Tempo changes and ramps** — `Space+T` opens the ruler. `h`/`l` to the
+bar, `a`, type the tempo, `Enter`. `r` makes the tempo ramp to the next
+change. Full section: [the ruler](#tempo-changes-and-time-signatures--the-ruler).
 
 **Theme** — `Space+V` cycles the color theme.
+
+**Time signature** — `Space+T` opens the ruler, `j` to the sig row,
+`h`/`l` to the bar, `a`, type `7/8` (or `3/4`, `6/8`…), `Enter`. The bars
+after it renumber and the metronome follows.
 
 **Trim a sound (sampler)** — Open the pad map, `[`/`]` to the sound you mean,
 press `t`. The file is drawn as a waveform with the part that plays lit:
@@ -1700,7 +1754,8 @@ session keeps both. Full section:
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` | Export — the song as a WAV or MP3 file; see [Export](#export--the-song-as-a-file) |
-| `Space` `h` | Open help — fourteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `t` | The ruler — tempo changes and time signatures; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) |
+| `Space` `h` | Open help — fifteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 
@@ -2223,6 +2278,21 @@ In the `to` list:
 | `z` | Zoom the lanes to fit the brace |
 | `Enter` | Enable/disable loop |
 | `Esc` | Exit loop editor |
+
+### Ruler (Space+T)
+
+| Key | Action |
+|-----|--------|
+| `h` / `l` | Move the cursor a bar (a beat on the tempo row after `g`) — carries a held change |
+| `j` / `k` | Tempo row / signature row |
+| `a` | Type a value here: a tempo (`128`, `92.5`) or a signature (`7/8`) |
+| `d` | Delete the change here (asks) |
+| `Enter` | Pick the change here up · `Enter` again puts it down |
+| `r` | The tempo here ramps to the next change · again: jumps |
+| `g` | Tempo cursor by beats instead of bars |
+| `y` / `p` | Copy the change here (or the row inside the loop brace) / paste at the cursor |
+| `+` / `-` | The tempo under the playhead |
+| `Esc` | Put a held change down · close the ruler |
 
 ### Transport (Space+1)
 

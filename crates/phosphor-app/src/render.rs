@@ -28,6 +28,7 @@ use crossbeam_channel::{Receiver, Sender};
 use phosphor_core::clip::ClipSnapshot;
 use phosphor_core::engine::VuLevels;
 use phosphor_core::mixer::{clip_snapshot_channel, mixer_command_channel, Mixer, MixerCommand};
+use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 use phosphor_dsp::meter::SilenceWatch;
 use phosphor_midi::MidiMessage;
@@ -111,7 +112,7 @@ impl Engine {
         let out = &mut self.out[..frames * 2];
         out.fill(0.0);
         self.mixer.process(out, midi, &self.transport);
-        self.transport.advance(frames as u32, self.rate);
+        self.transport.advance_on(frames as u32, self.rate, self.mixer.tempo_map());
         out
     }
 
@@ -130,14 +131,15 @@ impl Engine {
 // ── The song ──
 
 /// Everything a render needs, owned: the tracks as the session has them —
-/// instruments, the two sends and the master — and the tempo.
+/// instruments, the two sends and the master — and the tempo map.
 ///
 /// A clone of the live tracks is cheap where it matters: sampled audio is
-/// behind `Arc`s, so a snapshot copies handles to it, never the audio.
+/// behind `Arc`s, so a snapshot copies handles to it, never the audio; and
+/// the map is the same `Arc` the screen and the live engine hold.
 #[derive(Clone)]
 pub struct Song {
     pub tracks: Vec<TrackState>,
-    pub tempo_bpm: f64,
+    pub tempo: Arc<TempoMap>,
 }
 
 /// Which stretch of the song to render, in ticks, and what happens after.
@@ -192,11 +194,12 @@ pub enum Stopped {
     Sink(io::Error),
 }
 
-/// Frames the song part of `span` lasts at `rate` and `bpm` — what the
-/// progress bar measures against before the tail.
+/// Frames the song part of `span` lasts at `rate` through the song's tempo
+/// map — what the render plays before the tail, and what the progress bar
+/// measures against.
 #[must_use]
-pub fn span_frames(span: Span, rate: u32, bpm: f64) -> u64 {
-    Transport::new(bpm).frames_for_ticks(span.end - span.start, rate)
+pub fn span_frames(span: Span, rate: u32, tempo: &TempoMap) -> u64 {
+    tempo.frames_between(span.start, span.end, rate)
 }
 
 /// Render `span` of `song` at `rate` over `threads` threads, handing each
@@ -216,7 +219,8 @@ pub fn render(
     mut sink: impl FnMut(&[f32]) -> io::Result<()>,
 ) -> Result<Rendered, Stopped> {
     let tracks = prepare(&song.tracks, span);
-    let mut engine = Engine::offline(rate, BLOCK, song.tempo_bpm, threads);
+    let mut engine = Engine::offline(rate, BLOCK, song.tempo.base_bpm(), threads);
+    engine.send(MixerCommand::SetTempoMap(Arc::clone(&song.tempo)));
     for command in engine_build::song(&tracks) {
         engine.send(command);
     }
@@ -240,8 +244,7 @@ pub fn render(
         Ok(phosphor_dsp::meter::peak(out))
     };
 
-    let song_frames = engine.transport.frames_for_ticks(span.end - span.start, rate);
-    let mut left = song_frames;
+    let mut left = span_frames(span, rate, &song.tempo);
     while left > 0 {
         let frames = (left as usize).min(BLOCK);
         emit(&mut engine, frames)?;

@@ -420,7 +420,7 @@ impl Job {
     #[must_use]
     pub fn bytes_needed(&self) -> u64 {
         let tail = if self.span.tail { render::TAIL_CAP_SECONDS } else { 0.0 };
-        let frames = render::span_frames(self.span, self.rate, self.song.tempo_bpm)
+        let frames = render::span_frames(self.span, self.rate, &self.song.tempo)
             + (tail * f64::from(self.rate)) as u64;
         self.targets
             .iter()
@@ -564,7 +564,7 @@ mod tests {
         );
         synth.mixer_id = Some(0);
         tracks.insert(0, synth);
-        let song = Song { tracks, tempo_bpm: 120.0 };
+        let song = Song { tracks, tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()) };
         let mp3 = ExportSettings { format: Format::Mp3, ..ExportSettings::default() };
         let refused = Job::new(song.clone(), &mp3, 96_000, (0, 0), Path::new("/m/a.mp3")).err();
         assert_eq!(refused, Some(Refused::Mp3Rate));

@@ -261,6 +261,10 @@ impl SwitchQuant {
     pub fn boundary(self, now: i64, pattern_ticks: i64) -> i64 {
         let grid = match self {
             Self::PatternEnd => pattern_ticks,
+            // The sequencer keeps a grid of its own: patterns are anchored to
+            // the top of the song in whole steps, whatever the song's
+            // signature, so a queued switch's "bar" is four beats of that
+            // grid rather than a bar of the tempo map.
             Self::Bar => crate::transport::Transport::PPQ * 4,
             Self::Beat => crate::transport::Transport::PPQ,
             Self::Immediate => return now,

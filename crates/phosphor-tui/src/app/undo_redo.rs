@@ -248,9 +248,9 @@ impl App {
                     track.name = name.clone();
                 }
             }
-            StateSlice::Tempo { bpm } => {
-                self.engine.transport.set_tempo(f64::from(*bpm));
-                self.nav.tempo_bpm = *bpm;
+            StateSlice::Tempo { map } => {
+                self.nav.tempo = Arc::clone(map);
+                self.push_tempo_map();
             }
             StateSlice::LoopRange { start, end } => {
                 self.nav.loop_editor.set_region(*start, *end);

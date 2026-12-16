@@ -1,0 +1,306 @@
+//! App methods: the song's tempo map — the one door every change to it goes
+//! through, the `+`/`-` keys, and the ruler's keys (Space+T).
+//!
+//! The edits themselves are `phosphor_app::state::ruler`'s, each a function
+//! from one map to the next; this file is the glue: keys, undo capture,
+//! sending the new map to the engine, the flashes.
+
+use super::*;
+use crate::state::ruler::{self, RulerRow};
+use crate::state::undo::{UndoGesture, UndoScope};
+use phosphor_core::tempo_map::{bpm_words, parse_bpm, Signature, TempoMap};
+
+impl App {
+    /// Make `map` the song's tempo map: one undo step (folded into the last
+    /// when it is the same `gesture`), and the engine told.
+    pub(crate) fn change_tempo_map(&mut self, map: TempoMap, label: &'static str, gesture: Option<UndoGesture>) {
+        let before = self.nav.undo_checkpoint(UndoScope::Tempo);
+        self.nav.tempo = Arc::new(map);
+        self.push_tempo_map();
+        match gesture {
+            Some(gesture) => self.nav.commit_undo_coalesced(before, label, gesture),
+            None => self.nav.commit_undo(before, label),
+        }
+    }
+
+    /// Hand the song's map to the engine, and set the transport's own tempo
+    /// from it — the song's tempo when it never changes, which is all the
+    /// transport reads then, and the tempo at the playhead otherwise until
+    /// the audio thread's first block takes over.
+    pub(crate) fn push_tempo_map(&mut self) {
+        let map = Arc::clone(&self.nav.tempo);
+        let here = map.centibpm_at(self.engine.transport.position_ticks());
+        self.engine.transport.set_tempo_centi(here);
+        self.nav.tempo_bpm = here as f32 / 100.0;
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetTempoMap(map));
+    }
+
+    /// `+`/`-` (and the deck's tap): the tempo of the segment under the
+    /// playhead, by whole BPM. A song of one tempo is simply its tempo; a
+    /// song with changes says which one moved.
+    pub(crate) fn nudge_tempo(&mut self, delta: f64) {
+        let playhead = self.engine.transport.position_ticks();
+        let (map, index) = ruler::nudge(&self.nav.tempo, playhead, (delta * 100.0).round() as i64);
+        let words = (!map.is_constant()).then(|| ruler::tempo_words(&map, index));
+        crate::debug_log::system(&format!("bpm={}", bpm_words(map.tempos()[index].centibpm)));
+        self.change_tempo_map(map, "tempo", Some(UndoGesture::Tempo));
+        if let Some(words) = words {
+            self.flash(words);
+        }
+    }
+
+    /// The tempo of the segment under the playhead, as `+`/`-` would move it.
+    pub(crate) fn segment_bpm(&self) -> f64 {
+        let map = &self.nav.tempo;
+        map.tempos()[map.tempo_point_at(self.engine.transport.position_ticks())].bpm()
+    }
+
+    // ── The ruler ──
+
+    /// Space+T: the ruler up on the bar the playhead is in, or down.
+    pub(crate) fn toggle_ruler(&mut self) {
+        if self.nav.ruler.open {
+            self.nav.ruler.close();
+            return;
+        }
+        // One cursor at a time: the brace's editor and the ruler both own
+        // h and l.
+        self.nav.loop_editor.unfocus();
+        let playhead = self.engine.transport.position_ticks();
+        self.nav.ruler.open_at(playhead, &self.nav.tempo);
+        self.reveal_ruler_cursor();
+        self.flash("ruler \u{00b7} h/l move \u{00b7} j/k row \u{00b7} a add \u{00b7} esc closes");
+    }
+
+    /// A key while the ruler has the keyboard.
+    pub(crate) fn handle_ruler_key(&mut self, key: crossterm::event::KeyEvent) {
+        use crate::debug_log as dbg;
+        match key.code {
+            KeyCode::Esc if self.nav.ruler.held => self.drop_ruler_point(),
+            KeyCode::Esc => {
+                dbg::user("ruler: Esc → close");
+                self.nav.ruler.close();
+            }
+            KeyCode::Char('h') | KeyCode::Left => self.step_ruler_cursor(false),
+            KeyCode::Char('l') | KeyCode::Right => self.step_ruler_cursor(true),
+            KeyCode::Char('j') | KeyCode::Down => self.nav.ruler.change_row(true, &self.nav.tempo),
+            KeyCode::Char('k') | KeyCode::Up => self.nav.ruler.change_row(false, &self.nav.tempo),
+            KeyCode::Enter if self.nav.ruler.held => self.drop_ruler_point(),
+            KeyCode::Enter => self.hold_ruler_point(),
+            KeyCode::Char('a') => self.ask_ruler_value(),
+            KeyCode::Char('d') => self.ask_ruler_delete(),
+            KeyCode::Char('r') => self.toggle_ruler_ramp(),
+            KeyCode::Char('y') => self.copy_ruler_points(),
+            KeyCode::Char('p') => self.ask_ruler_paste(),
+            KeyCode::Char('g') if self.nav.ruler.row == RulerRow::Tempo => {
+                self.nav.ruler.beats = !self.nav.ruler.beats;
+                self.flash(if self.nav.ruler.beats { "tempo cursor: beats" } else { "tempo cursor: bars" });
+            }
+            KeyCode::Char('+') | KeyCode::Char('=') => self.nudge_tempo(1.0),
+            KeyCode::Char('-') => self.nudge_tempo(-1.0),
+            _ => dbg::user(&format!("ruler: ignored key {:?}", key.code)),
+        }
+    }
+
+    /// Keep the ruler's cursor in the lanes.
+    fn reveal_ruler_cursor(&mut self) {
+        let at = self.nav.ruler.cursor;
+        self.nav.timeline.reveal(at, at + 1, &self.nav.tempo);
+    }
+
+    /// h/l: the cursor a step along — carrying the held point with it.
+    fn step_ruler_cursor(&mut self, forward: bool) {
+        // An undo can take the held point away under the cursor; there is
+        // nothing left to carry.
+        if self.nav.ruler.held && self.nav.ruler.point_here(&self.nav.tempo).is_none() {
+            self.nav.ruler.held = false;
+        }
+        let from = self.nav.ruler.cursor;
+        let to = self.nav.ruler.next_cursor(&self.nav.tempo, forward);
+        if to == from {
+            return;
+        }
+        if self.nav.ruler.held {
+            let row = self.nav.ruler.row;
+            match ruler::move_point(&self.nav.tempo, row, from, to) {
+                Ok(map) => {
+                    self.change_tempo_map(map, "move on the ruler", Some(UndoGesture::RulerMove));
+                    if row == RulerRow::Signature {
+                        if let Some(words) = ruler::short_bar_words(&self.nav.tempo) {
+                            self.flash(words);
+                        }
+                    }
+                }
+                Err(why) => return self.flash(why),
+            }
+        }
+        self.nav.ruler.cursor = to;
+        self.reveal_ruler_cursor();
+    }
+
+    /// Enter on a point: pick it up, so h/l carry it.
+    fn hold_ruler_point(&mut self) {
+        let ruler = &self.nav.ruler;
+        let map = &self.nav.tempo;
+        match ruler.point_here(map) {
+            None => self.flash(format!("no {} here \u{00b7} a adds one", ruler.row.noun())),
+            Some(0) => self.flash(match ruler.row {
+                RulerRow::Tempo => "bar 1's tempo stays at bar 1 \u{00b7} a changes it",
+                RulerRow::Signature => "bar 1's signature stays at bar 1 \u{00b7} a changes it",
+            }),
+            Some(_) => {
+                self.nav.ruler.held = true;
+                self.flash("holding \u{00b7} h/l move it \u{00b7} enter puts it down");
+            }
+        }
+    }
+
+    /// Enter or Esc while holding: put the point down where it is.
+    fn drop_ruler_point(&mut self) {
+        self.nav.ruler.held = false;
+        let map = &self.nav.tempo;
+        let at = ruler::at_words(map, self.nav.ruler.cursor);
+        self.flash(format!("{} at {at}", self.nav.ruler.row.noun()));
+    }
+
+    /// `a`: type a value for the point under the cursor, or for a new one
+    /// there. The field opens holding what is in force at the cursor.
+    fn ask_ruler_value(&mut self) {
+        let map = &self.nav.tempo;
+        let at = self.nav.ruler.cursor;
+        let current = match self.nav.ruler.row {
+            RulerRow::Tempo => bpm_words(map.centibpm_at(at)),
+            RulerRow::Signature => map.signature_at(at).to_string(),
+        };
+        self.nav.input_modal.open_named(InputModalKind::RulerValue, &current);
+    }
+
+    /// The typed value, from the field `a` opened.
+    pub(crate) fn ruler_value_typed(&mut self, text: &str) {
+        let at = self.nav.ruler.cursor;
+        let map = &self.nav.tempo;
+        let (next, words) = match self.nav.ruler.row {
+            RulerRow::Tempo => match parse_bpm(text) {
+                Ok(centi) => {
+                    let next = ruler::set_tempo(map, at, centi);
+                    let index = ruler::point_at(&next, RulerRow::Tempo, at).unwrap_or(0);
+                    let words = ruler::tempo_words(&next, index);
+                    (next, words)
+                }
+                Err(why) => return self.flash(format!("{why} \u{00b7} a to try again")),
+            },
+            RulerRow::Signature => match Signature::parse(text) {
+                Ok(sig) => {
+                    let next = ruler::set_signature(map, at, sig);
+                    let words = ruler::short_bar_words(&next)
+                        .unwrap_or_else(|| format!("{sig} from {}", ruler::at_words(&next, at)));
+                    (next, words)
+                }
+                Err(why) => return self.flash(format!("{why} \u{00b7} a to try again")),
+            },
+        };
+        self.change_tempo_map(next, "ruler value", None);
+        self.flash(words);
+    }
+
+    /// `d`: ask before taking the point under the cursor away.
+    fn ask_ruler_delete(&mut self) {
+        let row = self.nav.ruler.row;
+        let at = self.nav.ruler.cursor;
+        // Refusals are said straight away rather than asked about.
+        if let Err(why) = ruler::delete(&self.nav.tempo, row, at) {
+            return self.flash(why);
+        }
+        let question = format!("Delete the {} at {}?  y/n", row.noun(), ruler::at_words(&self.nav.tempo, at));
+        self.nav.confirm_modal.show(ConfirmKind::DeleteRulerPoint, &question);
+    }
+
+    /// The answer to `d`'s question was yes.
+    pub(crate) fn delete_ruler_point(&mut self) {
+        let row = self.nav.ruler.row;
+        let at = self.nav.ruler.cursor;
+        match ruler::delete(&self.nav.tempo, row, at) {
+            Ok(map) => {
+                let words = format!("{} at {} deleted \u{00b7} u brings it back", row.noun(), ruler::at_words(&map, at));
+                self.change_tempo_map(map, "delete on the ruler", None);
+                self.flash(words);
+            }
+            Err(why) => self.flash(why),
+        }
+    }
+
+    /// `r`: the segment the cursor is in, a ramp or a jump again.
+    fn toggle_ruler_ramp(&mut self) {
+        if self.nav.ruler.row != RulerRow::Tempo {
+            return self.flash("r ramps tempo \u{00b7} k to the tempo row");
+        }
+        let at = self.nav.ruler.cursor;
+        match ruler::toggle_ramp(&self.nav.tempo, at) {
+            Ok((map, ramp)) => {
+                let index = map.tempo_point_at(at);
+                let words = if ramp {
+                    ruler::tempo_words(&map, index)
+                } else {
+                    format!("{} \u{00b7} jumps", ruler::tempo_words(&map, index))
+                };
+                self.change_tempo_map(map, "ramp", None);
+                self.flash(words);
+            }
+            Err(why) => self.flash(why),
+        }
+    }
+
+    /// `y`: the point under the cursor, or the row's points inside the
+    /// loop brace when it is on.
+    fn copy_ruler_points(&mut self) {
+        let row = self.nav.ruler.row;
+        let le = &self.nav.loop_editor;
+        let brace = le.enabled.then_some((le.start, le.end));
+        match ruler::copy(&self.nav.tempo, row, self.nav.ruler.cursor, brace) {
+            Some(clip) => {
+                let n = clip.len();
+                self.nav.ruler.clip = Some(clip);
+                self.flash(format!(
+                    "{n} {}{} copied \u{00b7} p lays {} down at the cursor",
+                    row.noun(),
+                    if n == 1 { "" } else { "s" },
+                    if n == 1 { "it" } else { "them" },
+                ));
+            }
+            None => self.flash(format!("no {} here \u{00b7} or turn the loop brace on to copy a stretch", row.noun())),
+        }
+    }
+
+    /// `p`: lay the copied points down at the cursor — asking first when
+    /// that would replace points already there.
+    fn ask_ruler_paste(&mut self) {
+        let Some(clip) = self.nav.ruler.clip.as_ref() else {
+            return self.flash("nothing copied \u{00b7} y on a point first");
+        };
+        if clip.row() != self.nav.ruler.row {
+            return self.flash(format!("those are {}s \u{00b7} j/k to their row", clip.row().noun()));
+        }
+        if self.nav.ruler.row == RulerRow::Signature && !self.nav.tempo.is_bar_line(self.nav.ruler.cursor) {
+            return self.flash("signatures go on bar lines");
+        }
+        let replaced = ruler::paste_replaces(&self.nav.tempo, clip, self.nav.ruler.cursor);
+        if replaced > 0 {
+            let question = format!("Replace {replaced} point{}?  y/n", if replaced == 1 { "" } else { "s" });
+            self.nav.confirm_modal.show(ConfirmKind::PasteRulerPoints, &question);
+        } else {
+            self.paste_ruler_points();
+        }
+    }
+
+    /// Lay the copied points down at the cursor.
+    pub(crate) fn paste_ruler_points(&mut self) {
+        let Some(clip) = self.nav.ruler.clip.clone() else { return };
+        let at = self.nav.ruler.cursor;
+        let map = ruler::paste(&self.nav.tempo, &clip, at);
+        let words = ruler::short_bar_words(&map).unwrap_or_else(|| {
+            format!("pasted at {} \u{00b7} u takes it back", ruler::at_words(&map, at))
+        });
+        self.change_tempo_map(map, "paste on the ruler", None);
+        self.flash(words);
+    }
+}

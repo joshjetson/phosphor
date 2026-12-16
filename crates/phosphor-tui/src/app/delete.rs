@@ -68,6 +68,8 @@ impl App {
             ConfirmKind::ForgetMidiMapping => self.forget_midi_row(),
             ConfirmKind::ExportMissingSounds => self.export_past_missing_sounds(),
             ConfirmKind::OverwriteExport => self.start_export(),
+            ConfirmKind::DeleteRulerPoint => self.delete_ruler_point(),
+            ConfirmKind::PasteRulerPoints => self.paste_ruler_points(),
         }
     }
 
@@ -168,7 +170,9 @@ impl App {
             | ConfirmKind::DeleteSamplerZone
             | ConfirmKind::ForgetMidiMapping
             | ConfirmKind::ExportMissingSounds
-            | ConfirmKind::OverwriteExport => {}
+            | ConfirmKind::OverwriteExport
+            | ConfirmKind::DeleteRulerPoint
+            | ConfirmKind::PasteRulerPoints => {}
         }
     }
 
