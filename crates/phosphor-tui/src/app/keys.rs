@@ -246,6 +246,7 @@ impl App {
                             InputModalKind::ChopPath => self.do_chop_file(&path),
                             InputModalKind::MidiPath => self.do_import_midi(&path),
                             InputModalKind::RulerValue => self.ruler_value_typed(&path),
+                            InputModalKind::LoopTempo => self.loop_tempo_typed(&path),
                         }
                     }
                 }
@@ -677,7 +678,9 @@ impl App {
                     KeyCode::Char('p') => { self.paste_clip_after(idx); }
                     KeyCode::Char('P') => { self.paste_clip_to_track(); }
                     KeyCode::Char('d') => { self.duplicate_clip(idx); }
-                    // An audio clip's own: the take it plays, and its gain.
+                    // An audio clip's own: the take it plays, its gain, and
+                    // how it follows the tempo.
+                    code if self.audio_clip_tempo_key(idx, code) => {}
                     KeyCode::Char('[') => self.step_take(idx, -1),
                     KeyCode::Char(']') => self.step_take(idx, 1),
                     // Up and down for its level, as a fader is; `+`/`-` are
@@ -809,7 +812,7 @@ impl App {
                     (self.nav.element_locked, self.nav.track_element)
                 {
                     if self.nav.current_track().and_then(|t| t.clips.get(idx)).is_some_and(|c| c.audio.is_some()) {
-                        self.flash("audio clip: h/l move \u{b7} [ ] take \u{b7} j/k gain \u{b7} esc");
+                        self.flash("audio clip: h/l move \u{b7} [ ] take \u{b7} j/k gain \u{b7} w sync \u{b7} < > bpm \u{b7} esc");
                     }
                 }
             }
@@ -981,6 +984,7 @@ impl App {
             let clip = self.nav.clip_view_target.map(|(_, clip)| clip);
             match (key.code, clip) {
                 (KeyCode::Esc | KeyCode::Char('q'), _) => self.nav.escape(),
+                (code, Some(clip)) if self.audio_clip_tempo_key(clip, code) => {}
                 (KeyCode::Char('['), Some(clip)) => self.step_take(clip, -1),
                 (KeyCode::Char(']'), Some(clip)) => self.step_take(clip, 1),
                 (KeyCode::Char('j') | KeyCode::Down, Some(clip)) => self.step_clip_gain(clip, -1),

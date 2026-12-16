@@ -9,8 +9,21 @@
 
 use super::*;
 
-use phosphor_app::sampler::SamplerState;
-use phosphor_app::stretch::follow;
+use phosphor_app::sampler::{PadRow, SamplerState};
+use phosphor_app::state::InputModalKind;
+use phosphor_app::stretch::{bpm_label, clamp_source_bpm, follow};
+use phosphor_core::tempo_map::parse_bpm;
+
+use crate::state::undo::UndoScope;
+
+/// Whose tempo the "bpm" field is open for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TempoField {
+    /// The sampler layer under the panel's cursor.
+    Layer,
+    /// This audio clip on the cursor track.
+    Clip(usize),
+}
 
 impl App {
     /// Once a frame: every synced pad and audio clip onto the renders for
@@ -52,6 +65,53 @@ impl App {
             if let (Some(mixer_id), Some(clip)) = (track.mixer_id, track.clips.get(clip_idx)) {
                 self.send_built(|out| engine_build::clip_audio(mixer_id, clip_idx, clip, out));
             }
+        }
+    }
+
+    /// A digit (or a point) on a held `bpm`: the field, opened with it
+    /// already typed — the number goes straight in, the way it does on
+    /// any DAW's tempo box.
+    pub(crate) fn open_layer_tempo_field(&mut self, first: char) {
+        let current = match self.sampler_row() {
+            Some(PadRow::Layer(layer)) => layer.bpm,
+            _ => return,
+        };
+        self.open_tempo_field(TempoField::Layer, current, Some(first));
+    }
+
+    /// The field, for `target`, showing `current` as what Enter keeps.
+    pub(crate) fn open_tempo_field(&mut self, target: TempoField, current: Option<f64>, first: Option<char>) {
+        self.loop_tempo_for = Some(target);
+        let shown = current.map_or_else(String::new, bpm_label);
+        self.nav.input_modal.open_named(InputModalKind::LoopTempo, &shown);
+        if let Some(first) = first {
+            self.nav.input_modal.type_char(first);
+        }
+    }
+
+    /// Enter in the field: the loop's tempo, by the ruler's own rules for a
+    /// typed tempo, as one undo step.
+    pub(crate) fn loop_tempo_typed(&mut self, text: &str) {
+        let Some(target) = self.loop_tempo_for.take() else { return };
+        let bpm = match parse_bpm(text) {
+            Ok(centibpm) => clamp_source_bpm(f64::from(centibpm) / 100.0),
+            Err(why) => return self.flash(format!("{why} \u{00b7} hold bpm and type it again")),
+        };
+        let words = bpm_label(bpm);
+        match target {
+            TempoField::Layer => {
+                let Some(track_idx) = self.cursor_sampler_track() else { return };
+                let layer = self.nav.clip_view.sampler.layer;
+                let before = self.nav.undo_checkpoint(UndoScope::Sampler { track_idx });
+                let Some(sampler) = self.nav.tracks[track_idx].sampler.as_mut() else { return };
+                let title = sampler.edit_title();
+                let Some(sound) = sampler.edited_mut().and_then(|state| state.layers.get_mut(layer)) else { return };
+                sound.bpm = Some(bpm);
+                self.nav.commit_undo(before, "loop tempo");
+                self.sync_sampler_edit(track_idx);
+                self.flash(format!("{title} bpm: {words}"));
+            }
+            TempoField::Clip(clip_idx) => self.set_clip_tempo(clip_idx, bpm, None),
         }
     }
 

@@ -110,6 +110,10 @@
       "d": "duplicate clip",
       "[ / ]": "audio clips: play the take before / after (the newest is on top)",
       "j/k": "audio clips: clip gain down / up by 1 dB (one undo step a ride)",
+      "w / W": "audio clips: sync — off → beats → smooth → repitch (W steps back); a recording starts off, and on it follows every tempo change in the song, ramps included",
+      "< / >": "audio clips: the tempo the recording was made at, down / up by 1 (starts at the song's tempo at the clip)",
+      "{ / }": "audio clips: that tempo halved / doubled",
+      "0-9": "audio clips: type that tempo (92.5), Enter keeps it",
       "Esc": "unlock clip (back to element navigation)"
     },
     "volume_locked": {
@@ -224,6 +228,8 @@
     "clip_view": "the [piano roll] tab of an audio track shows the input meter and the clip's takes, gain, file and waveform",
     "[ / ]": "the take before / after",
     "j/k": "clip gain down / up",
+    "w / W": "sync: follow the song's tempo map — beats, smooth, repitch — or off; the panel shows it, the tempo it was made at, and a … while the new length is being made",
+    "< / > · { / } · 0-9": "the clip's own tempo: by 1, halved / doubled, typed",
     "i": "monitoring on/off",
     "u_while_recording": "throws the pass in progress away and keeps recording"
   },
@@ -399,6 +405,7 @@
     "sessions_takes": "a recorded take has no file until you save: the save writes it as a 32-bit float WAV into <session>.samples/ beside the session file and stores the path relatively, so the project folder can be moved or copied whole · takes already on disk are not rewritten, saving under a new name gives the new project its own copies, and a take whose wav has gone missing keeps its pad and turns red like any other · the same save sweeps out the takes the kit no longer names — only inside that folder and only files it wrote itself, so a wav you put there by hand is left alone",
     "memory": "the head of the pad list (and of the zone list) says how much audio the kit is holding — '12.3 MB held' — counting a buffer shared by several pads once, so a zone across the whole bed costs one sample and not eighty-eight · it is not there at all on an empty kit",
     "presets": "space then w saves and loads the sampler's two globals, level and vel, and nothing else: the pads, layers, zones and takes are the session's, not a preset bank's, and loading a preset leaves the kit exactly where it was",
+    "sync": "the last two controls of a sound on a pad: sync (off · beats · smooth · repitch) — how it follows the song's tempo: beats cuts at the hits and moves them, each at its own speed (drums); smooth stretches with the pitch kept (pads, voices); repitch speeds up or slows down and the pitch moves with it — and bpm, the tempo the loop was made at · a loop loaded onto a pad learns its bpm from its file name or its length in whole bars (70–180, nearest the song) and starts on beats; one-shots and takes start off · held bpm: h/l ±1, H/L half/double, a digit opens the field to type it (92.5), Enter keeps it · a … beside sync while the new length is being made, the pad playing as it was until it lands · pads follow the song's first tempo · tune and keytrack still change speed",
     "trigger_modes": "each pad's trig knob has three modes: one-shot (a press plays the whole trimmed region, release ignored), gate (sounds while held, release runs the amp release), and mono (last-note-wins across the whole sampler — plays like a one-shot but the next note played on ANY pad cuts it, even a one-shot pad's; only one mono voice ever sounds, for monosynth bass and 808-style glides)"
   },
   "whats_new": {

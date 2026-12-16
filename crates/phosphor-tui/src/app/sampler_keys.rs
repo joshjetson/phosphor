@@ -122,6 +122,13 @@ impl App {
                 KeyCode::Char('L') => self.adjust_sampler_knob(1, true),
                 KeyCode::Char('h') | KeyCode::Left => self.adjust_sampler_knob(-1, shift),
                 KeyCode::Char('l') | KeyCode::Right => self.adjust_sampler_knob(1, shift),
+                // A held tempo takes a number typed straight in.
+                KeyCode::Char(c @ ('0'..='9' | '.'))
+                    if self.sampler_knobs().get(self.nav.clip_view.sampler.knob)
+                        == Some(&phosphor_app::sampler::knobs::PadKnob::LayerBpm) =>
+                {
+                    self.open_layer_tempo_field(c);
+                }
                 _ => {}
             }
             return;
@@ -151,13 +158,18 @@ impl App {
                 // The span is a brace and the rest are knobs, and the two
                 // want different halves of the same sentence: a brace has
                 // two edges, a knob has a stride.
-                let span = self.sampler_knobs().get(self.nav.clip_view.sampler.knob)
-                    == Some(&phosphor_app::sampler::knobs::PadKnob::Span);
+                // A tempo strides by octaves and takes a typed number, and
+                // says so too.
+                let held = self.sampler_knobs().get(self.nav.clip_view.sampler.knob).copied();
                 self.status_message = Some((
-                    if span {
-                        "held: h/l moves the low edge, H/L the high one, esc lets go".into()
-                    } else {
-                        "held: h/l adjusts, H/L strides, esc lets go".to_string()
+                    match held {
+                        Some(phosphor_app::sampler::knobs::PadKnob::Span) => {
+                            "held: h/l moves the low edge, H/L the high one, esc lets go".into()
+                        }
+                        Some(phosphor_app::sampler::knobs::PadKnob::LayerBpm) => {
+                            "held: h/l by 1, H/L half or double, a number types it, esc lets go".into()
+                        }
+                        _ => "held: h/l adjusts, H/L strides, esc lets go".to_string(),
                     },
                     std::time::Instant::now(),
                 ));

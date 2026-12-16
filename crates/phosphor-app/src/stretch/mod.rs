@@ -88,6 +88,29 @@ impl SyncMode {
 /// half-time has to be able to say so.
 pub const SOURCE_BPM_RANGE: std::ops::RangeInclusive<f64> = 20.0..=999.0;
 
+/// A sound's own tempo as the screen prints it: `100`, or `92.5` — the
+/// map's own words, from the hundredths a tempo is kept in.
+#[must_use]
+pub fn bpm_label(bpm: f64) -> String {
+    phosphor_core::tempo_map::bpm_words(job::centi(bpm))
+}
+
+/// A sound's sync in a sentence, the same on a clip's panel and in the
+/// flash that changed it: what it does, and the tempo it is made at.
+#[must_use]
+pub fn sync_words(sync: SyncMode, bpm: Option<f64>) -> String {
+    let made = bpm.map_or_else(String::new, |bpm| format!(" \u{00b7} made at {} bpm", bpm_label(bpm)));
+    match sync {
+        SyncMode::Off => format!("sync off \u{00b7} plays at its own speed{made}"),
+        mode => format!("sync {}{made} \u{00b7} follows the tempo", mode.label()),
+    }
+}
+
+/// What a flash adds when sync was turned on for a sound whose tempo
+/// nothing could tell: it was given the song's, so nothing moved, and the
+/// player is told how to give it the real one.
+pub const UNKNOWN_TEMPO: &str = " \u{00b7} its tempo is unknown \u{00b7} type it on bpm";
+
 /// A loop's own tempo held inside [`SOURCE_BPM_RANGE`], rounded to the
 /// hundredth of a BPM the song's tempo map keeps.
 #[must_use]

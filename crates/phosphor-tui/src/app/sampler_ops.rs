@@ -140,7 +140,11 @@ impl App {
             .and_then(|layer| layer.guess_tempo(song_bpm, quarters))
             .filter(|guess| guess.is_loop)
             .map_or_else(String::new, |guess| {
-                format!(" \u{00b7} loop at {} bpm \u{00b7} sync beats", phosphor_core::tempo_map::bpm_words(phosphor_app::stretch::job::centi(guess.bpm)))
+                format!(
+                    " \u{00b7} loop at {} bpm {} \u{00b7} sync beats",
+                    phosphor_app::stretch::bpm_label(guess.bpm),
+                    guess.source.words()
+                )
             });
         let (name, count) = match sampler.edited() {
             Some(state) => (state.layers[landed].name.clone(), state.layers.len()),
@@ -556,6 +560,7 @@ impl App {
             return;
         }
 
+        let (song_bpm, quarters) = self.guess_context();
         let before = self.nav.undo_checkpoint(UndoScope::Sampler { track_idx });
         let Some(sampler) = self.nav.tracks[track_idx].sampler.as_mut() else { return };
         let Some((lo, hi)) = sampler.edit_span() else {
@@ -564,8 +569,15 @@ impl App {
         };
         let title = sampler.edit_title();
         let Some(state) = sampler.edited_mut() else { return };
+        // Sync and tempo need a tempo to start from: the guess's, or the
+        // song's when the sound says none — and then the player is told.
+        let unknown = matches!(knob, PadKnob::LayerSync | PadKnob::LayerBpm)
+            && state.layers.get_mut(layer).is_some_and(|l| l.ensure_tempo(song_bpm, quarters));
         knob.adjust(state, layer, delta, stride);
-        let shown = knob.value(state, state.row(layer), None);
+        let mut shown = knob.value(state, state.row(layer), None);
+        if unknown {
+            shown.push_str(phosphor_app::stretch::UNKNOWN_TEMPO);
+        }
         // The gesture is named for the first key of what is being edited,
         // so a sweep on one zone never folds into a sweep on the next.
         self.nav.commit_undo_coalesced(

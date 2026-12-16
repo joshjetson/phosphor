@@ -195,6 +195,14 @@ impl AudioClip {
         self.trim += frames_between(map, from, to, rate);
     }
 
+    /// Give the recording a tempo to stretch from, if it has none: the
+    /// song's at `clip_start`, which is what it was played to.
+    pub fn ensure_tempo(&mut self, map: &TempoMap, clip_start: i64) {
+        if self.bpm.is_none() {
+            self.bpm = Some(crate::stretch::clamp_source_bpm(map.bpm_at(clip_start)));
+        }
+    }
+
     /// Every buffer this clip holds, every take included.
     pub fn buffers(&self) -> impl Iterator<Item = &Arc<SamplePcm>> {
         self.takes.iter().filter_map(|t| t.pcm.as_ref())

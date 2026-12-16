@@ -401,6 +401,8 @@ pub enum UndoGesture {
     LoopRange,
     /// One audio clip's gain.
     ClipGain { track_idx: usize, clip_idx: usize },
+    /// One audio clip's own tempo, nudged.
+    ClipTempo { track_idx: usize, clip_idx: usize },
 }
 
 /// How long a gesture stays open: a commit with the same gesture inside

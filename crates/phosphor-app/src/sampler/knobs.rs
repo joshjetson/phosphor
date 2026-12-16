@@ -16,6 +16,7 @@ use phosphor_plugin::sample::{
 };
 
 use crate::format::{db_text, ms_text, note_name, pan_label};
+use crate::stretch::{bpm_label, clamp_source_bpm, SyncMode, SOURCE_BPM_RANGE};
 
 use super::{MapMode, PadRow, PadState, RowKind, Zone, NUM_PADS};
 
@@ -103,6 +104,13 @@ pub enum PadKnob {
     LayerTuneCents,
     LayerReverse,
     LayerMute,
+    /// How the sound follows the song's tempo: off, beats, smooth or
+    /// repitch. Last with the tempo under it, because the two are read
+    /// together — a sync is only as right as the tempo it stretches from.
+    LayerSync,
+    /// The tempo the recording was made at. `h`/`l` a BPM, `H`/`L` half or
+    /// double — the mistake a guess makes — and a digit types it.
+    LayerBpm,
     // ── The phrase under the row cursor ──
     /// What every recorded velocity is multiplied by.
     ///
@@ -159,14 +167,19 @@ const ZONE: [PadKnob; PAD_CONTROLS] = [
     PadKnob::Root,
 ];
 
+/// How many controls a sampled layer adds.
+const LAYER_CONTROLS: usize = 8;
+
 /// What a sampled layer adds under the pad's own.
-const LAYER_TAIL: [PadKnob; 6] = [
+const LAYER_TAIL: [PadKnob; LAYER_CONTROLS] = [
     PadKnob::LayerGain,
     PadKnob::LayerPan,
     PadKnob::LayerTuneSt,
     PadKnob::LayerTuneCents,
     PadKnob::LayerReverse,
     PadKnob::LayerMute,
+    PadKnob::LayerSync,
+    PadKnob::LayerBpm,
 ];
 
 /// What a phrase adds instead.
@@ -183,8 +196,8 @@ const PHRASE_TAIL: [PadKnob; 3] =
     [PadKnob::PhraseGain, PadKnob::PhraseMute, PadKnob::PhraseKeytrack];
 
 /// One head plus the layer tail, spelled once.
-const fn with_layer(head: [PadKnob; PAD_CONTROLS]) -> [PadKnob; PAD_CONTROLS + 6] {
-    let mut out = [PadKnob::Trig; PAD_CONTROLS + 6];
+const fn with_layer(head: [PadKnob; PAD_CONTROLS]) -> [PadKnob; PAD_CONTROLS + LAYER_CONTROLS] {
+    let mut out = [PadKnob::Trig; PAD_CONTROLS + LAYER_CONTROLS];
     let mut i = 0;
     while i < PAD_CONTROLS {
         out[i] = head[i];
@@ -218,10 +231,10 @@ const fn with_phrase(head: [PadKnob; PAD_CONTROLS]) -> [PadKnob; PAD_CONTROLS + 
 
 impl PadKnob {
     /// Every control in pads mode, on a layer row.
-    pub const ALL: [PadKnob; PAD_CONTROLS + 6] = with_layer(PAD);
+    pub const ALL: [PadKnob; PAD_CONTROLS + LAYER_CONTROLS] = with_layer(PAD);
 
     /// Every control in keys mode, on a layer row.
-    pub const KEYS: [PadKnob; PAD_CONTROLS + 6] = with_layer(ZONE);
+    pub const KEYS: [PadKnob; PAD_CONTROLS + LAYER_CONTROLS] = with_layer(ZONE);
 
     /// Pads mode on a phrase row.
     pub const PHRASES: [PadKnob; PAD_CONTROLS + 3] = with_phrase(PAD);
@@ -233,6 +246,11 @@ impl PadKnob {
     /// How many of any list belong to the pad or zone itself, rather than
     /// to the row under the sound cursor.
     pub const PAD_CONTROLS: usize = PAD_CONTROLS;
+
+    /// Where a layer's `bpm` sits on both layer lists — the last control,
+    /// the one a typed number goes to. A phrase's list is shorter, so no
+    /// phrase control is ever here.
+    pub const BPM_SLOT: usize = PAD_CONTROLS + LAYER_CONTROLS - 1;
 
     /// The controls the thing under the cursor offers right now.
     ///
@@ -265,6 +283,8 @@ impl PadKnob {
                 | Self::LayerTuneCents
                 | Self::LayerReverse
                 | Self::LayerMute
+                | Self::LayerSync
+                | Self::LayerBpm
                 | Self::PhraseGain
                 | Self::PhraseMute
                 | Self::PhraseKeytrack
@@ -297,6 +317,8 @@ impl PadKnob {
             Self::LayerTuneCents => "fine",
             Self::LayerReverse => "rev",
             Self::LayerMute | Self::PhraseMute => "mute",
+            Self::LayerSync => "sync",
+            Self::LayerBpm => "bpm",
             // Not `level`: it scales what the phrase plays rather than how
             // loud the result is, and calling it a fader would be the one
             // word on this panel that is not true.
@@ -357,6 +379,8 @@ impl PadKnob {
                     Self::LayerTuneCents => format!("{:+} ct", l.tune_cents),
                     Self::LayerReverse => on_off(l.reverse),
                     Self::LayerMute => on_off(l.mute),
+                    Self::LayerSync => l.sync.label().into(),
+                    Self::LayerBpm => l.bpm.map_or_else(|| DASH.into(), bpm_label),
                     _ => DASH.into(),
                 },
                 Some(PadRow::Phrase(p)) => match self {
@@ -415,6 +439,11 @@ impl PadKnob {
                     Self::LayerTuneCents => centred(f64::from(l.tune_cents), CENTS_HALF),
                     Self::LayerReverse => f64::from(u8::from(l.reverse)),
                     Self::LayerMute => f64::from(u8::from(l.mute)),
+                    Self::LayerSync => {
+                        let at = SyncMode::ALL.iter().position(|&m| m == l.sync).unwrap_or(0);
+                        at as f64 / (SyncMode::ALL.len() - 1) as f64
+                    }
+                    Self::LayerBpm => l.bpm.map_or(0.0, bpm_frac),
                     _ => 0.0,
                 },
                 Some(PadRow::Phrase(p)) => match self {
@@ -517,11 +546,35 @@ impl PadKnob {
                             clamp_pitch_cents(i32::from(l.tune_cents) + delta * stride_by(stride, 10));
                     }
                     Self::LayerReverse => l.reverse = up,
+                    Self::LayerSync => l.sync = l.sync.step(delta.signum()),
+                    Self::LayerBpm => {
+                        if let Some(bpm) = l.bpm {
+                            l.bpm = Some(step_bpm(bpm, delta, stride));
+                        }
+                    }
                     _ => l.mute = up,
                 }
             }
         }
     }
+}
+
+/// A loop's tempo a step on: a BPM a press, or half or double with the
+/// stride — a guess is wrong by an octave far more often than by a beat.
+fn step_bpm(bpm: f64, delta: i32, stride: bool) -> f64 {
+    let next = if stride {
+        bpm * 2f64.powi(delta.signum())
+    } else {
+        bpm + f64::from(delta)
+    };
+    clamp_source_bpm(next)
+}
+
+/// Where a loop's tempo sits on its dial: evenly by octave across the
+/// range, so 60, 120 and 240 are equally far apart as they are to the ear.
+fn bpm_frac(bpm: f64) -> f64 {
+    let (lo, hi) = (*SOURCE_BPM_RANGE.start(), *SOURCE_BPM_RANGE.end());
+    ((bpm / lo).ln() / (hi / lo).ln()).clamp(0.0, 1.0)
 }
 
 fn on_off(on: bool) -> String {

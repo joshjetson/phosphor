@@ -177,4 +177,150 @@ mod tests {
         let exported = &offline[0].sampler.as_deref().unwrap().pads[39].layers[0];
         assert_eq!(*exported.follow.as_ref().unwrap().pcm, live_render, "the export made a different render");
     }
+
+    /// Walk the panel's cursor to `knob` with `j`, the way a player does.
+    fn to_knob(app: &mut App, knob: usize) {
+        while app.nav.clip_view.sampler.knob < knob {
+            press(app, KeyCode::Char('j'));
+        }
+    }
+
+    /// The panel's two controls: sync steps through its four words, bpm
+    /// halves and doubles, a digit types it — each change one undo step, and
+    /// the panel and the bottom bar say what the keys do.
+    #[test]
+    fn sync_and_bpm_are_turned_typed_and_undone_on_the_panel() {
+        use phosphor_app::sampler::knobs::PadKnob;
+        let dir = scratch("panel");
+        let wav = dir.join("loop 100bpm.wav");
+        write_loop(&wav, 100.0);
+        let mut app = sampler_app();
+        load_typed(&mut app, &wav);
+        let shown = crate::test_support::screen(&app, 120, 40);
+        assert!(shown.contains("sync") && shown.contains("beats"), "the panel does not show sync:\n{shown}");
+
+        to_knob(&mut app, PadKnob::BPM_SLOT - 1);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(layer(&app).sync, SyncMode::Smooth);
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('u'));
+        assert_eq!(layer(&app).sync, SyncMode::Beats, "a sync turn did not undo");
+
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Enter);
+        let bar = crate::test_support::screen(&app, 120, 40);
+        assert!(bar.contains("a number types it"), "the hold does not say a number types:\n{bar}");
+        crate::test_support::press_shift(&mut app, 'H');
+        assert_eq!(layer(&app).bpm, Some(50.0), "H did not halve");
+        crate::test_support::press_shift(&mut app, 'L');
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(layer(&app).bpm, Some(101.0));
+        type_line(&mut app, "92.5");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(layer(&app).bpm, Some(92.5), "a typed tempo did not land");
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('u'));
+        assert_eq!(layer(&app).bpm, Some(101.0), "the typed tempo was not its own undo step");
+
+        // A nonsense tempo is refused in words and changes nothing.
+        press(&mut app, KeyCode::Enter);
+        type_line(&mut app, "9999");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(layer(&app).bpm, Some(101.0));
+        let flash = app.status_message.as_ref().map(|m| m.0.clone()).unwrap_or_default();
+        assert!(flash.contains("type it again"), "{flash}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A sound whose tempo nothing can tell, synced: it takes the song's,
+    /// so nothing moves, and the player is told how to set the real one.
+    #[test]
+    fn syncing_a_sound_of_unknown_tempo_says_so() {
+        use phosphor_app::sampler::knobs::PadKnob;
+        let dir = scratch("unknown");
+        let wav = dir.join("hit.wav");
+        let spec = hound::WavSpec { channels: 1, sample_rate: RATE, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut w = hound::WavWriter::create(&wav, spec).unwrap();
+        for i in 0..20_000 {
+            w.write_sample(((-(i as f32) / 3_000.0).exp() * 10_000.0 * (i as f32 * 0.01).sin()) as i32).unwrap();
+        }
+        w.finalize().unwrap();
+        let mut app = sampler_app();
+        load_typed(&mut app, &wav);
+        assert_eq!((layer(&app).sync, layer(&app).bpm), (SyncMode::Off, None));
+        to_knob(&mut app, PadKnob::BPM_SLOT - 1);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!((layer(&app).sync, layer(&app).bpm), (SyncMode::Beats, Some(120.0)));
+        let flash = app.status_message.as_ref().map(|m| m.0.clone()).unwrap_or_default();
+        assert!(flash.contains("unknown"), "{flash}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An audio clip, locked on the timeline: `w` syncs it from the song's
+    /// tempo at the clip, `>` and `}` move that tempo, a digit types it,
+    /// the clip view says so, and each change undoes.
+    #[test]
+    fn an_audio_clip_is_synced_and_its_tempo_set_from_the_timeline() {
+        use phosphor_app::state::{AudioClip, AudioTake, Clip};
+        let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: RATE }, false, false);
+        app.create_audio_track();
+        let index = app.nav.tracks.iter().position(|t| t.kind == phosphor_core::project::TrackKind::Audio).unwrap();
+        let pcm = Arc::new(SamplePcm { data: vec![0.2; 96_000], channels: 1, sample_rate: 48_000.0 });
+        let take = AudioTake { path: "a.wav".into(), pcm: Some(pcm), skip: 0 };
+        app.nav.tracks[index].clips = vec![Clip::of_audio(960, 3840, AudioClip::of_take(take))];
+        app.nav.track_cursor = index;
+        app.nav.focused_pane = Pane::Tracks;
+        app.nav.track_selected = true;
+        app.nav.track_element = TrackElement::Clip(0);
+        press(&mut app, KeyCode::Enter);
+        let audio = |app: &App| app.nav.tracks[index].clips[0].audio.clone().unwrap();
+
+        press(&mut app, KeyCode::Char('w'));
+        assert_eq!((audio(&app).sync, audio(&app).bpm), (SyncMode::Beats, Some(120.0)));
+        press(&mut app, KeyCode::Char('>'));
+        press(&mut app, KeyCode::Char('}'));
+        assert_eq!(audio(&app).bpm, Some(242.0));
+        type_line(&mut app, "96");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(audio(&app).bpm, Some(96.0));
+        let flash = app.status_message.as_ref().map(|m| m.0.clone()).unwrap_or_default();
+        assert!(flash.contains("made at 96 bpm"), "{flash}");
+        let bar = crate::test_support::screen(&app, 120, 40);
+        assert!(bar.contains("sync") && bar.contains("bpm"), "the bottom bar hides the clip's tempo keys:\n{bar}");
+
+        app.perform_undo();
+        assert_eq!(audio(&app).bpm, Some(242.0), "a typed tempo was not its own step");
+        app.perform_undo();
+        assert_eq!(audio(&app).bpm, Some(120.0), "a nudge ride was not one step");
+        app.perform_undo();
+        assert_eq!(audio(&app).sync, SyncMode::Off, "sync on was not undoable");
+
+        // The clip's own view reads it back.
+        press(&mut app, KeyCode::Char('w'));
+        app.nav.clip_view_target = Some((index, 0));
+        app.nav.focused_pane = Pane::ClipView;
+        app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+        let view = crate::test_support::screen(&app, 120, 40);
+        assert!(view.contains("sync beats"), "the clip view does not say its sync:\n{view}");
+    }
+
+    /// The panel and the clip view fit the smallest terminal with the new
+    /// lines in them.
+    #[test]
+    fn the_new_lines_fit_the_smallest_terminal() {
+        let dir = scratch("small");
+        let wav = dir.join("loop 100bpm.wav");
+        write_loop(&wav, 100.0);
+        let mut app = sampler_app();
+        load_typed(&mut app, &wav);
+        to_knob(&mut app, phosphor_app::sampler::knobs::PadKnob::BPM_SLOT);
+        for (w, h) in [(60, 16), (61, 17), (40, 10), (1, 1)] {
+            let _ = crate::test_support::screen(&app, w, h);
+        }
+        let shown = crate::test_support::screen(&app, 60, 16);
+        assert!(shown.contains("bpm"), "the held control is off the screen at 60x16:\n{shown}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

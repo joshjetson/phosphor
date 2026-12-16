@@ -85,6 +85,66 @@ impl App {
         self.flash(format!("clip gain {db:+.0} dB"));
     }
 
+    /// The keys an audio clip answers about following the tempo, on the
+    /// held clip and in its view alike: `w`/`W` steps its sync on and back,
+    /// `<`/`>` its tempo a BPM, `{`/`}` halves or doubles it — the roll's
+    /// octave keys, an octave of tempo — and a digit types it. Answers
+    /// whether the key was one of them.
+    pub(crate) fn audio_clip_tempo_key(&mut self, clip_idx: usize, code: KeyCode) -> bool {
+        if self.audio_clip(clip_idx).is_none() {
+            return false;
+        }
+        match code {
+            KeyCode::Char('w') => self.step_clip_sync(clip_idx, 1),
+            KeyCode::Char('W') => self.step_clip_sync(clip_idx, -1),
+            KeyCode::Char('<') => self.step_clip_tempo(clip_idx, |bpm| bpm - 1.0),
+            KeyCode::Char('>') => self.step_clip_tempo(clip_idx, |bpm| bpm + 1.0),
+            KeyCode::Char('{') => self.step_clip_tempo(clip_idx, |bpm| bpm / 2.0),
+            KeyCode::Char('}') => self.step_clip_tempo(clip_idx, |bpm| bpm * 2.0),
+            KeyCode::Char(c @ ('0'..='9' | '.')) => {
+                let current = self.audio_clip(clip_idx).and_then(|a| a.bpm);
+                self.open_tempo_field(super::stretch_ops::TempoField::Clip(clip_idx), current, Some(c));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The tempo the clip's recording was made at, from the song's at the
+    /// clip when nothing has said it yet.
+    fn clip_start_tempo(&self, clip_idx: usize) -> f64 {
+        let start = self.nav.current_track().and_then(|t| t.clips.get(clip_idx)).map_or(0, |c| c.start_tick);
+        self.nav.tempo.bpm_at(start)
+    }
+
+    fn step_clip_sync(&mut self, clip_idx: usize, steps: i32) {
+        let start_bpm = self.clip_start_tempo(clip_idx);
+        // Each step its own undo step: a sync is a choice, not a ride.
+        self.edit_audio_clip(clip_idx, "clip sync", None, |a| {
+            a.bpm.get_or_insert(start_bpm);
+            a.sync = a.sync.step(steps);
+        });
+        let Some(audio) = self.audio_clip(clip_idx) else { return };
+        self.flash(format!("clip {}", phosphor_app::stretch::sync_words(audio.sync, audio.bpm)));
+    }
+
+    fn step_clip_tempo(&mut self, clip_idx: usize, step: impl FnOnce(f64) -> f64) {
+        let start_bpm = self.clip_start_tempo(clip_idx);
+        let bpm = phosphor_app::stretch::clamp_source_bpm(step(self.audio_clip(clip_idx).and_then(|a| a.bpm).unwrap_or(start_bpm)));
+        let track_idx = self.nav.track_cursor;
+        self.set_clip_tempo(clip_idx, bpm, Some(UndoGesture::ClipTempo { track_idx, clip_idx }));
+    }
+
+    /// The clip's recording was made at `bpm` — one undo step a ride of
+    /// `gesture`, or a step of its own when it was typed.
+    pub(crate) fn set_clip_tempo(&mut self, clip_idx: usize, bpm: f64, gesture: Option<UndoGesture>) {
+        self.edit_audio_clip(clip_idx, "clip tempo", gesture, |a| {
+            a.bpm = Some(bpm);
+        });
+        let Some(audio) = self.audio_clip(clip_idx) else { return };
+        self.flash(format!("clip {}", phosphor_app::stretch::sync_words(audio.sync, audio.bpm)));
+    }
+
     /// `i` on an audio track: hear its input while armed, or not.
     pub(crate) fn toggle_monitoring(&mut self) {
         let Some(on) = self.nav.toggle_monitor() else { return };

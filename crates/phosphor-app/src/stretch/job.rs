@@ -14,8 +14,12 @@ use phosphor_dsp::stretch::{beats, repitch, smooth, Warp};
 use phosphor_plugin::sample::SamplePcm;
 
 use super::SyncMode;
-use crate::sampler::chop::onset::{OnsetCurve, DEFAULT_SENSITIVITY};
+use crate::sampler::chop::markers::Markers;
+use crate::sampler::chop::onset::OnsetCurve;
 use crate::sampler::chop::Band;
+
+/// How finely `beats` cuts: every hit the chop's detector can hear.
+const BEATS_SENSITIVITY: f32 = 1.0;
 
 /// What a render is of, compared without touching the audio: the buffer by
 /// identity, the way, and the shape of the warp.
@@ -58,6 +62,30 @@ pub struct Job {
 #[must_use]
 pub fn centi(bpm: f64) -> u32 {
     (bpm * 100.0).round().max(0.0) as u32
+}
+
+/// Where `beats` cuts: every hit the chop's detector can hear, through
+/// the whole band and through the top of it.
+///
+/// The chop's detector, turned all the way up. A chop picks the hits worth
+/// a pad each; a stretch has to move every hit, or the one it missed rides
+/// with the slice before it at the recording's spacing and lands off the
+/// new grid. The top band is listened to as well because that is where a
+/// hat under a ringing kick is a hit at all: across the whole band the
+/// kick's tail hides its rise. Two cuts closer than a flam are one. Every
+/// hit a chop finds is found here too, so a chop's slice still starts on
+/// a hit this render moved exactly.
+fn hits(pcm: &SamplePcm) -> Vec<u64> {
+    let mut found: Vec<_> = [Band::Full, Band::High]
+        .into_iter()
+        .flat_map(|band| OnsetCurve::analyse(pcm, 0, pcm.frames(), band).pick(pcm, BEATS_SENSITIVITY))
+        .collect();
+    // In order, so where two bands heard one hit the earlier cut stands —
+    // the chop's own marker list keeps them a flam apart.
+    found.sort_by_key(|m| m.frame);
+    let mut markers = Markers::new(0, pcm.frames(), pcm.sample_rate);
+    markers.propose(found);
+    markers.list().iter().map(|m| m.frame).collect()
 }
 
 impl RenderKey {
@@ -118,17 +146,7 @@ impl Job {
         let pcm = &*self.source;
         match self.key.mode {
             SyncMode::Off => Some(pcm.clone()),
-            SyncMode::Beats => {
-                // Cut where the chop would cut a break at its first
-                // setting: the same detector, so a slice landed by a chop
-                // starts on a hit this render moved exactly.
-                let onsets: Vec<u64> = OnsetCurve::analyse(pcm, 0, pcm.frames(), Band::Full)
-                    .pick(pcm, DEFAULT_SENSITIVITY)
-                    .iter()
-                    .map(|m| m.frame)
-                    .collect();
-                beats::render(pcm, &onsets, &self.warp, keep_going)
-            }
+            SyncMode::Beats => beats::render(pcm, &hits(pcm), &self.warp, keep_going),
             SyncMode::Smooth => smooth::render(pcm, &self.warp, keep_going),
             SyncMode::Repitch => repitch::render(pcm, &self.warp, keep_going),
         }
@@ -141,6 +159,25 @@ mod tests {
 
     fn pcm(frames: usize) -> Arc<SamplePcm> {
         Arc::new(SamplePcm { data: vec![0.0; frames], channels: 1, sample_rate: 48_000.0 })
+    }
+
+    #[test]
+    fn every_hit_of_a_break_is_cut_even_a_hat_under_a_kick() {
+        use crate::sampler::chop::testkit::{loop_at, PATTERN, SR};
+        let pcm = loop_at(90.0, 2, SR);
+        let step = f64::from(SR) * 60.0 / 90.0 / 4.0;
+        let cuts = hits(&pcm);
+        for bar in 0..2usize {
+            for &(index, _) in PATTERN {
+                let at = ((bar * 16 + index) as f64 * step).round() as u64;
+                // A cut sits a little ahead of its hit, never after it.
+                assert!(
+                    cuts.iter().any(|&c| c <= at + 48 && at.saturating_sub(c) <= 480),
+                    "no cut at step {index} of bar {bar} ({at}): {cuts:?}"
+                );
+            }
+        }
+        assert_eq!(cuts.len(), PATTERN.len() * 2, "a hit was cut twice: {cuts:?}");
     }
 
     #[test]

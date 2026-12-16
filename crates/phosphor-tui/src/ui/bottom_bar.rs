@@ -281,14 +281,14 @@ pub(super) fn render_bottom_bar(
                 vec![("hl","clip"),("M","learn knob"),("m","mute"),("s","solo"),("r","arm"),("esc","back")],
             // An audio clip held: its own keys, not a roll's.
             Pane::Tracks if nav.element_locked && nav.active_clip().is_some_and(|c| c.audio.is_some()) =>
-                vec![("hl","move"),("[]","take"),("jk","gain"),("y/p","copy"),("esc","release")],
+                vec![("hl","move"),("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("y/p","copy"),("esc","release")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("z/Z","zoom"),("[]","scroll")],
             // An audio track's clip view: its takes and its gain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
-                vec![("[]","take"),("jk","gain"),("r","arm"),("R","rec"),("i","monitor"),("spc g","setup"),("esc","back")],
+                vec![("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],
             // The effect chain, and the panel behind a slot.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>
@@ -390,6 +390,13 @@ pub(super) fn render_bottom_bar(
                 && in_keys_mode
                 && nav.clip_view.sampler.knob == 0 =>
                 vec![("hl","low edge"),("H/L","high edge"),("esc","release")],
+            // A held tempo: its stride is half and double, and a number
+            // types straight in.
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Pads
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.sampler.locked
+                && nav.clip_view.sampler.knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT =>
+                vec![("hl","\u{00b1}1"),("H/L","\u{00bd} \u{00d7}2"),("0-9","type"),("esc","release")],
             // The pad map. `h`/`l` walk the keyboard until a knob is held,
             // which is the one thing about this tab a player has to know.
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Pads

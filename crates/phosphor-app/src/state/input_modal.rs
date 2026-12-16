@@ -21,6 +21,9 @@ pub enum InputModalKind {
     /// A value for the ruler's point at the cursor: a tempo ("128") on the
     /// tempo row, a signature ("7/8") on the signature row.
     RulerValue,
+    /// The tempo a loop or a recording was made at ("92.5"), typed on its
+    /// held `bpm`.
+    LoopTempo,
 }
 
 #[derive(Debug)]

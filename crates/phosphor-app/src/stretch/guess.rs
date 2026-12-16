@@ -73,12 +73,25 @@ const BEAT_LONGEST: f64 = 60.0;
 /// time are the same groove — the song is the better judge.
 const NEAR_TIE: f64 = 0.5;
 
-/// Where a guess came from — what the panel can say about how sure it is.
+/// Where a guess came from — what the load's flash says, so a player can
+/// tell a maker's word from a reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Name,
     Bars,
     Beat,
+}
+
+impl Source {
+    /// "by its name", "by its length", "by its beat".
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Name => "by its name",
+            Self::Bars => "by its length",
+            Self::Beat => "by its beat",
+        }
+    }
 }
 
 /// A loop's tempo, and whether the sound is a loop at all.

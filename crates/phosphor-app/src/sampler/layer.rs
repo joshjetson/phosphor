@@ -130,11 +130,28 @@ impl LayerState {
     /// beats a bar — and start a loop synced by `beats`, a one-shot off.
     /// Answers the guess, for the player to be told what it was.
     pub fn guess_tempo(&mut self, song_bpm: f64, quarters_per_bar: f64) -> Option<crate::stretch::guess::Guess> {
-        let (pcm, region) = (self.pcm.as_ref()?, self.region()?);
-        let guess = crate::stretch::guess::guess(&self.name, pcm, region, quarters_per_bar, song_bpm)?;
+        let guess = self.guessed(song_bpm, quarters_per_bar)?;
         self.bpm = Some(crate::stretch::clamp_source_bpm(guess.bpm));
         self.sync = if guess.is_loop { SyncMode::Beats } else { SyncMode::Off };
         Some(guess)
+    }
+
+    fn guessed(&self, song_bpm: f64, quarters_per_bar: f64) -> Option<crate::stretch::guess::Guess> {
+        let (pcm, region) = (self.pcm.as_ref()?, self.region()?);
+        crate::stretch::guess::guess(&self.name, pcm, region, quarters_per_bar, song_bpm)
+    }
+
+    /// Give the sound a tempo to stretch from, if it has none, before its
+    /// sync or tempo is turned: the guess's, or the song's when nothing
+    /// about the sound says one — which changes nothing audible until the
+    /// player sets it. Answers whether it had to fall back to the song's.
+    pub fn ensure_tempo(&mut self, song_bpm: f64, quarters_per_bar: f64) -> bool {
+        if self.bpm.is_some() {
+            return false;
+        }
+        let guessed = self.guessed(song_bpm, quarters_per_bar);
+        self.bpm = Some(crate::stretch::clamp_source_bpm(guessed.map_or(song_bpm, |g| g.bpm)));
+        guessed.is_none()
     }
 
     /// The tempo the sound is stretched from, when it follows the song's:

@@ -167,6 +167,8 @@ pub struct App {
     /// The loops' tempo renders: made on a thread of their own, kept for
     /// the sounds that play them. See `stretch_ops`.
     pub(crate) stretch: phosphor_app::stretch::Renders,
+    /// Whose tempo the open "bpm" field is for. See `stretch_ops`.
+    pub(crate) loop_tempo_for: Option<stretch_ops::TempoField>,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -526,6 +528,7 @@ impl App {
             pending_save: None,
             export_job: None,
             stretch: phosphor_app::stretch::Renders::default(),
+            loop_tempo_for: None,
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),
