@@ -31,9 +31,45 @@ pub mod scales {
     pub const WHOLE_TONE: &[u8] = &[0, 2, 4, 6, 8, 10];
     /// Whole step, half step: the diminished seventh's own eight notes.
     pub const WHOLE_HALF: &[u8] = &[0, 2, 3, 5, 6, 8, 9, 11];
+    pub const MAJOR_PENTATONIC: &[u8] = &[0, 2, 4, 7, 9];
+    pub const MINOR_PENTATONIC: &[u8] = &[0, 3, 5, 7, 10];
+    /// The minor pentatonic with its flat fifth, the blue note.
+    pub const BLUES: &[u8] = &[0, 3, 5, 6, 7, 10];
 }
 
 use scales::*;
+
+/// The scales a song's key can be in, each with the word the transport
+/// shows and the session stores. The first eight are the chord device's
+/// scale knob, in its order — the device reads them from here, so its saved
+/// positions name the same scales they always did; the rest only a key can
+/// choose.
+pub const KEY_SCALES: [(&str, &[u8]); 12] = [
+    ("major", IONIAN),
+    ("minor", AEOLIAN),
+    ("dorian", DORIAN),
+    ("mixo", MIXOLYDIAN),
+    ("lydian", LYDIAN),
+    ("phrygian", PHRYGIAN),
+    ("harm min", HARMONIC_MINOR),
+    ("mel min", MELODIC_MINOR),
+    ("locrian", LOCRIAN),
+    ("maj pent", MAJOR_PENTATONIC),
+    ("min pent", MINOR_PENTATONIC),
+    ("blues", BLUES),
+];
+
+/// `steps` above `root` as a mask of absolute pitch classes, bit 0 = C.
+#[must_use]
+pub const fn scale_mask(root: u8, steps: &[u8]) -> u16 {
+    let mut mask = 0u16;
+    let mut i = 0;
+    while i < steps.len() {
+        mask |= 1 << ((root % 12 + steps[i] % 12) % 12);
+        i += 1;
+    }
+    mask
+}
 
 /// One quality: the suffix it is written with, the other spellings a
 /// player might type, its notes in semitones above the root, and the scale
@@ -124,5 +160,30 @@ pub fn by_suffix(suffix: &str) -> Option<usize> {
 /// root itself.
 #[must_use]
 pub fn mask_of(intervals: &[u8]) -> u16 {
-    intervals.iter().fold(0u16, |mask, &i| mask | 1 << (i % 12))
+    scale_mask(0, intervals)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The chord device stores its scale knob as a position in this table:
+    /// the first eight must stay the eight it always had, in that order.
+    #[test]
+    fn the_chord_device_scales_keep_their_places() {
+        let device: [&[u8]; 8] = [IONIAN, AEOLIAN, DORIAN, MIXOLYDIAN, LYDIAN, PHRYGIAN, HARMONIC_MINOR, MELODIC_MINOR];
+        let words = ["major", "minor", "dorian", "mixo", "lydian", "phrygian", "harm min", "mel min"];
+        for (i, (word, steps)) in KEY_SCALES[..8].iter().enumerate() {
+            assert_eq!(*steps, device[i], "scale {i} moved");
+            assert_eq!(*word, words[i], "scale {i} renamed");
+        }
+        assert_eq!(crate::midi_fx::SCALE_LABELS, words);
+    }
+
+    #[test]
+    fn a_scale_mask_is_its_pitch_classes_from_the_root() {
+        // D dorian is the C major scale's notes.
+        assert_eq!(scale_mask(2, DORIAN), scale_mask(0, IONIAN));
+        assert_eq!(scale_mask(0, BLUES), 1 | 1 << 3 | 1 << 5 | 1 << 6 | 1 << 7 | 1 << 10);
+    }
 }

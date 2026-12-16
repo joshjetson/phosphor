@@ -643,6 +643,7 @@ impl App {
                     }
                     _ => {}
                 },
+                TransportElement::Key => self.handle_key_lock(key),
                 // Loop delegates to the loop editor; Record and Metronome
                 // have no editing mode. Enter or Esc releases any of them.
                 _ => {
@@ -669,6 +670,7 @@ impl App {
                 dbg::user(&format!("transport: Enter on {}", tu.element.label()));
                 match tu.element {
                     TransportElement::Bpm => { tu.editing = true; }
+                    TransportElement::Key => self.lock_song_key(),
                     TransportElement::Record => {
                         self.engine.transport.toggle_record();
                         dbg::system(&format!("recording={}", self.engine.transport.is_recording()));
@@ -1325,6 +1327,7 @@ impl App {
                     KeyCode::Char('X') => {
                         self.clear_clip_controls();
                     }
+                    KeyCode::Char('f') => self.toggle_roll_fold(),
                     KeyCode::Char('A') => {
                         self.toggle_automation_lane();
                     }
@@ -1409,15 +1412,13 @@ impl App {
                     KeyCode::Char('j') | KeyCode::Down => {
                         // Enter row mode starting at the top of the visible area
                         let pr = &mut self.nav.clip_view.piano_roll;
-                        let top = pr.view_bottom_note.saturating_add(pr.view_height).saturating_sub(1);
-                        pr.cursor_note = top.min(127);
+                        pr.cursor_note = pr.view_top();
                         pr.enter_row();
                         dbg::user(&format!("piano roll: → row at note {}", pr.cursor_note));
                     }
                     KeyCode::Char('k') | KeyCode::Up => {
                         let pr = &mut self.nav.clip_view.piano_roll;
-                        let top = pr.view_bottom_note.saturating_add(pr.view_height).saturating_sub(1);
-                        pr.cursor_note = top.min(127);
+                        pr.cursor_note = pr.view_top();
                         pr.enter_row();
                         dbg::user(&format!("piano roll: → row at note {}", pr.cursor_note));
                     }

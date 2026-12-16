@@ -60,7 +60,7 @@ pub fn set_chord_end(track: &ChordTrack, map: &TempoMap, at: i64, end: i64) -> R
         }
         None => points.push(ChordPoint { tick: end, chord: None }),
     }
-    Ok(ChordTrack::new(points))
+    Ok(track.with_points(points))
 }
 
 /// `y`: the chord under the cursor, or — on none, with the loop brace on —

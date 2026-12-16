@@ -192,7 +192,8 @@
     "{ / }": "jump the cursor down / up a whole octave (12 semitones) at once",
     "[ / ]": "snap the cursor to the nearest pitch below / above that has a note",
     "_framing": "opening a clip frames the view on its notes, so you start on the music",
-    "g": "jump the cursor to the playhead's column, landing on a sounding note there when one exists"
+    "g": "jump the cursor to the playhead's column, landing on a sounding note there when one exists",
+    "f": "fold the rows to the song key: only the key's notes, plus any row holding a note (named in red when outside the key) — j/k then step by scale degree and n draws on scale rows; f again unfolds; needs a key, refused on drum and pad tracks; view only, not saved or undone"
   },
   "piano_roll_highlight_locked": {
     "description": "After highlighting notes and pressing Enter, h/l/H/L stretch the group.",
@@ -344,7 +345,8 @@
     "Esc": "exit loop editor"
   },
   "transport_pane": {
-    "h/l": "navigate transport elements (BPM, Record, Keep, Loop, Metronome, Count, Take)",
+    "h/l": "navigate transport elements (BPM, Key, Record, Keep, Loop, Metronome, Count, Take)",
+    "key": "Enter on the key element locks the song key (mode tag -- KEY --): h/l move the tonic a semitone, j/k step the scale list (off first, then major, minor, dorian, mixo, lydian, phrygian, harm min, mel min, locrian, maj pent, min pent, blues), Enter or Esc let go — the whole locked session is one undo step. The first Enter on an off key starts from the chord track's first chord, else C major. Tracks following scale snap to the key wherever no chord is in force (before the first chord, under N.C.); a chord's own scale wins. Saved with the song; drums never snap",
     "keep": "Enter on the keep element is Space+K; it lights in the track's colour when there is something to keep, dim when not; M teaches it to a controller's pad or button; the first cell to go on a narrow screen",
     "Enter": "activate element (edit BPM, toggle record, etc.)",
     "h/l_while_editing_bpm": "decrease/increase BPM",

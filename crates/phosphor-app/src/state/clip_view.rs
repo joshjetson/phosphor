@@ -2,6 +2,9 @@
 
 use super::SamplerView;
 
+mod fold;
+pub use fold::{fold_rows, ALL_ROWS};
+
 /// Which sub-panel of the clip view has focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClipViewFocus {
@@ -608,6 +611,14 @@ pub struct PianoRollState {
     /// into [`Clip::control_streams`]. Clamped to what the clip offers when
     /// the lane is drawn.
     pub automation_lane: usize,
+    // ── Fold (`f`) ──
+    /// Whether the rows are folded to the song's key.
+    pub folded: bool,
+    /// The pitches that have a row, one bit each: every one unfolded, the
+    /// key's and the clip's own folded. See [`NavState::refresh_piano_rows`].
+    ///
+    /// [`NavState::refresh_piano_rows`]: crate::state::NavState::refresh_piano_rows
+    pub rows: u128,
 }
 
 impl Default for PianoRollState {
@@ -647,6 +658,8 @@ impl PianoRollState {
             automation_open: false,
             automation_focus: false,
             automation_lane: 0,
+            folded: false,
+            rows: ALL_ROWS,
         }
     }
 
@@ -691,36 +704,30 @@ impl PianoRollState {
 
     // ── Note scrolling (browsing + column mode) ──
 
+    /// One row up: a semitone, or folded, the next note of the key.
     pub fn move_up(&mut self) {
-        if self.cursor_note < 127 {
-            self.cursor_note += 1;
-            let top = self.view_bottom_note.saturating_add(self.view_height);
-            if self.cursor_note >= top {
-                self.view_bottom_note = self.cursor_note - self.view_height + 1;
-            }
+        if let Some(note) = self.row_above(self.cursor_note) {
+            self.cursor_to_note(note);
         }
     }
 
     pub fn move_down(&mut self) {
-        if self.cursor_note > 0 {
-            self.cursor_note -= 1;
-            if self.cursor_note < self.view_bottom_note {
-                self.view_bottom_note = self.cursor_note;
-            }
+        if let Some(note) = self.row_below(self.cursor_note) {
+            self.cursor_to_note(note);
         }
     }
 
     /// Put the cursor on `note`, dragging the view to keep it in sight. The
     /// one place a jump lands, so octave hops, note snaps and framing all
-    /// scroll the same way a single step does.
+    /// scroll the same way a single step does. Folded, a note with no row
+    /// lands on the row below it.
     pub fn cursor_to_note(&mut self, note: u8) {
-        self.cursor_note = note;
-        let top = self.view_bottom_note.saturating_add(self.view_height);
-        if self.cursor_note < self.view_bottom_note {
-            self.view_bottom_note = self.cursor_note;
-        } else if self.cursor_note >= top {
-            self.view_bottom_note = self.cursor_note.saturating_sub(self.view_height - 1);
-        }
+        self.cursor_note = if self.shows(note) {
+            note
+        } else {
+            self.row_below(note).or_else(|| self.row_above(note)).unwrap_or(note)
+        };
+        self.keep_cursor_in_view();
     }
 
     /// Jump the cursor a whole octave, clamped to the MIDI range. Twelve
@@ -909,12 +916,7 @@ impl PianoRollState {
     /// Expand row highlight downward (Shift+j).
     pub fn highlight_down(&mut self) {
         self.start_row_highlight();
-        if self.cursor_note > 0 {
-            self.cursor_note -= 1;
-            if self.cursor_note < self.view_bottom_note {
-                self.view_bottom_note = self.cursor_note;
-            }
-        }
+        self.move_down();
         if let Some(lo) = self.row_highlight_low {
             self.row_highlight_low = Some(self.cursor_note.min(lo));
         }
@@ -926,13 +928,7 @@ impl PianoRollState {
     /// Expand row highlight upward (Shift+k).
     pub fn highlight_up(&mut self) {
         self.start_row_highlight();
-        if self.cursor_note < 127 {
-            self.cursor_note += 1;
-            let top = self.view_bottom_note.saturating_add(self.view_height);
-            if self.cursor_note >= top {
-                self.view_bottom_note = self.cursor_note - self.view_height + 1;
-            }
-        }
+        self.move_up();
         if let Some(lo) = self.row_highlight_low {
             self.row_highlight_low = Some(self.cursor_note.min(lo));
         }

@@ -54,7 +54,7 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
         missing_frozen: 0,
     };
     let map = std::sync::Arc::new(file.transport.tempo_map());
-    let chords = crate::freeze::Followed::of(crate::chords::ChordTrack::from_session(&file.chords));
+    let chords = crate::freeze::Followed::of(crate::chords::ChordTrack::from_saved(&file.chords, file.key.as_ref()));
     // One decode per file for the whole open, shared across tracks: a break
     // chopped over the bed, or used by two samplers, comes back as the one
     // buffer it was saved as.
@@ -72,7 +72,10 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
             // ones saved with it when they were not the song's, else the
             // song's own.
             let followed = track.hears_chords().then(|| {
-                st.frozen_chords.as_ref().map_or_else(|| chords.clone(), |saved| crate::freeze::Followed::of(crate::chords::ChordTrack::from_session(saved)))
+                st.frozen_chords.as_ref().map_or_else(
+                    || chords.clone(),
+                    |saved| crate::freeze::Followed::of(crate::chords::ChordTrack::from_saved(saved, st.frozen_key.as_ref())),
+                )
             });
             let frozen = crate::freeze::load(session_dir, Path::new(stored), (rendered_in.as_ref().unwrap_or(&map), followed), &mut wavs);
             if frozen.pcm.is_none() {

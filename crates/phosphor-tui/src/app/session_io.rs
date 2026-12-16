@@ -304,14 +304,14 @@ impl App {
         // song just opened whatever it held before. A ruler point held
         // across the open is let go without an undo step: the history has
         // just been cleared with the old song.
-        self.ruler_hold_before = None;
+        self.held_edit = None;
         self.nav.ruler.held = false;
         self.nav.tempo = Arc::new(tempo);
         self.push_tempo_map();
-        // The chord track goes with the old song; a session that has one
-        // puts its own back after this. A song that had none sends nothing,
-        // so a load without chords is the load it always was.
-        if !self.nav.chords.is_empty() {
+        // The chord track and key go with the old song; a session that has
+        // them puts its own back after this. A song that had neither sends
+        // nothing, so a load without chords is the load it always was.
+        if self.nav.chords != phosphor_app::chords::ChordTrack::default() {
             self.nav.chords = phosphor_app::chords::ChordTrack::default();
             self.push_chord_map();
         }
@@ -511,8 +511,8 @@ impl App {
         let session = parsed;
 
         self.apply_transport(&session.transport);
-        if !session.chords.is_empty() {
-            self.nav.chords = phosphor_app::chords::ChordTrack::from_session(&session.chords);
+        if !session.chords.is_empty() || session.key.is_some() {
+            self.nav.chords = phosphor_app::chords::ChordTrack::from_saved(&session.chords, session.key.as_ref());
             self.push_chord_map();
         }
         // How this song was last exported, and under what name.

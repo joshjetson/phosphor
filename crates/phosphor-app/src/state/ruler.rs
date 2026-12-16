@@ -370,8 +370,8 @@ impl RowPoint for ChordPoint {
     fn of(track: &ChordTrack) -> &[Self] {
         track.points()
     }
-    fn into_store(_: &ChordTrack, points: Vec<Self>) -> ChordTrack {
-        ChordTrack::new(points)
+    fn into_store(track: &ChordTrack, points: Vec<Self>) -> ChordTrack {
+        track.with_points(points)
     }
     fn in_force(track: &ChordTrack, tick: i64) -> Option<Self> {
         track.in_force(tick).map(|p| Self { tick, chord: p.chord })

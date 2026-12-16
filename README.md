@@ -92,6 +92,7 @@ Tell us what you think, and what you make, on
 - [Time-stretch — loops follow the tempo](#time-stretch--loops-follow-the-tempo)
 - [Arranging — sections, groups, freeze](#arranging--sections-groups-freeze)
 - [Chord track — chords the other tracks can follow](#chord-track--chords-the-other-tracks-can-follow)
+- [Song key — keep every note in the scale](#song-key--keep-every-note-in-the-scale)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
 - [Fingers — the practice room](#fingers--the-practice-room)
 - [The Phosphor Deck — an optional controller](#the-phosphor-deck--an-optional-controller)
@@ -1125,6 +1126,41 @@ name; songs without them open exactly as before.
 
 ---
 
+## Song key — keep every note in the scale
+
+Give the song a key, like **D dorian**, and any track set to follow
+**scale** snaps its notes into that key — no chords needed.
+
+1. **`Space+1`**, then **`l`** to the **`key`** cell next to the tempo.
+2. **`Enter`** turns it on. It starts on your first chord's key, or C
+   major when there are no chords. The bar reads `-- KEY --`.
+3. **`h`/`l`** move the key up or down a semitone; **`j`/`k`** pick the
+   scale: major, minor, dorian, mixolydian, lydian, phrygian, harmonic
+   minor, melodic minor, locrian, major and minor pentatonic, blues — or
+   `off`, at the top.
+4. **`Enter`** or **`Esc`** when you're done. One **`u`** undoes the
+   whole change.
+
+Then set a track's follow cell to **scale** (see Following them above).
+Wrong notes you play — live, recorded or from the sequencer — land on
+the nearest note of the key. Your recordings keep what you actually
+played; `c` on the `[trk fx]` tab prints the snapped notes when you want
+them fixed.
+
+The key is the floor under the chord track: where there's a chord, its
+own scale wins; before the first chord and under `N.C.` the key's scale
+is used. Drum Racks and sampler pads never snap.
+
+**In the piano roll**, the key's notes are tinted where no chord is. Press
+**`f`** to fold the rows down to just the key's notes — `j`/`k` then step
+one scale note at a time and `n` draws on them. A row outside the key
+that already holds a note stays, its name in red, so nothing is hidden.
+**`f`** again unfolds.
+
+The key is saved with the song; songs without one open exactly as before.
+
+---
+
 ## Sampler — a sound on every key
 
 An instrument like the others, except the sound is yours. **`Space+A`**,
@@ -2079,6 +2115,10 @@ rolls and you're judged), `c` cycles the click (every beat / 2&4 / off),
 clean reps in a row raise the tempo 5 BPM; your best clean tempo is
 remembered per drill, per key, per hand.
 
+**Fold the piano roll to the key** — Open the piano roll, press `f`: only
+the song key's notes keep a row (and any row that holds a note, named in
+red). `f` again unfolds. Needs a key — see Key.
+
 **Follow the chords** — Select an instrument track, `h`/`l` to the cell
 after the arm switch (`fol`), `Enter` steps off → scale → chords →
 voicing. `c` on the `[trk fx]` tab prints the followed notes into the clip.
@@ -2112,6 +2152,11 @@ numbered clip (selected track), column (piano roll), or step (sequencer).
 recording or not, becomes a clip on the track you played it to — where you
 played it, or at the playhead's bar when stopped. Always layers; one `u`
 undoes it. See [Keep what you just played](#keep-what-you-just-played-spacek).
+
+**Key (the song's key)** — `Space+1`, `l` to the `key` cell, `Enter`:
+`h`/`l` move the key a semitone, `j`/`k` pick the scale (`off` is at the
+top), `Enter` or `Esc` when done. Tracks that follow **scale** snap to it
+wherever there's no chord. See [Song key](#song-key--keep-every-note-in-the-scale).
 
 **Layers (stacking sounds on a pad)** — Open the pad map, walk to a pad with
 `h`/`l` (or play its key), and press `a` once for each sound you want on it —
@@ -2286,6 +2331,9 @@ root, keytracking, then the selected sound's own six — `Enter` holds it,
 `h`/`l` turns it, `H`/`L` strides, `Esc` lets go. Holding is the only time
 `h`/`l` stop walking the keyboard. `K` turns the same bed into zones (see
 Zones). Full section: [Sampler](#sampler--a-sound-on-every-key).
+
+**Scale snap** — Set the song's key (see Key), then a track's follow cell
+to **scale**: its notes land in the key.
 
 **Sequencer** — `Space+A` and choose *Step Sequencer*: it arrives with its
 grid open. On the grid `j`/`k`/`h`/`l` move, `n` writes a step, `a`
@@ -2838,6 +2886,7 @@ audio thread.
 | `1-9` | Jump to column by number |
 | `Enter` | Select column (enter edit mode) |
 | `n` | Toggle note at cursor (draw or remove) — on an empty track this makes the clip, and the status bar says so |
+| `f` | Fold the rows to the song key (rows holding a note stay, out-of-key ones in red) · `f` again unfolds |
 | `Esc` | Clear highlights or exit piano roll |
 
 ### Piano Roll — Column/Row Highlighting
@@ -3009,6 +3058,7 @@ On the sections row (`k` from the tempo row):
 |-----|--------|
 | `h` / `l` | Navigate transport elements |
 | `Enter` | Select element (BPM editing, etc.) — on `keep`, the same as `Space+K` |
+| `Enter` on `key` | Lock the song key (`-- KEY --`): `h`/`l` tonic, `j`/`k` scale or `off`, `Enter`/`Esc` done — one undo step |
 | `+` / `-` | Adjust BPM |
 
 ---

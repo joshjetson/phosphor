@@ -22,19 +22,34 @@ use crate::fx::FxParamInfo;
 
 use super::{MidiEffect, MidiFxContext};
 use crate::chord_map::{ChordTones, MAX_SCALE};
+use crate::chord_vocab::KEY_SCALES;
 #[cfg(test)]
 use crate::chord_map::ChordMap;
 
-/// The scales the device harmonizes in, as semitone steps from the root —
-/// the application's one scale table.
+/// The scales the device harmonizes in, as semitone steps from the root:
+/// the first eight of the song key's scales, in their order — the
+/// application's one scale table — so a saved scale knob still names the
+/// scale it always did.
 const SCALES: [&[u8]; 8] = {
-    use crate::chord_vocab::scales::*;
-    [IONIAN, AEOLIAN, DORIAN, MIXOLYDIAN, LYDIAN, PHRYGIAN, HARMONIC_MINOR, MELODIC_MINOR]
+    let mut scales: [&[u8]; 8] = [&[]; 8];
+    let mut i = 0;
+    while i < 8 {
+        scales[i] = KEY_SCALES[i].1;
+        i += 1;
+    }
+    scales
 };
 
 /// Panel names, indexed like [`SCALES`].
-pub const SCALE_LABELS: [&str; 8] =
-    ["major", "minor", "dorian", "mixo", "lydian", "phrygian", "harm min", "mel min"];
+pub const SCALE_LABELS: [&str; 8] = {
+    let mut labels = [""; 8];
+    let mut i = 0;
+    while i < 8 {
+        labels[i] = KEY_SCALES[i].0;
+        i += 1;
+    }
+    labels
+};
 
 /// Panel names for the color steps.
 pub const COLOR_LABELS: [&str; 4] = ["triad", "7th", "9th", "lush"];

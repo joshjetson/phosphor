@@ -49,6 +49,25 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
     };
     let bpm_label = if editing && bpm_sel { "\u{2190}bpm\u{2192}" } else { "bpm:" };
 
+    // The song's key: "key:D dorian", or "key:off" among the settings at
+    // rest. Locked, its label grows the arrows the tempo's does.
+    let key_sel = tp && te == TransportElement::Key;
+    let song_key = nav.chords.key();
+    let key_cell = vec![
+        Span::styled(if editing && key_sel { "\u{2190}key\u{2192}" } else { "key:" }, theme::normal()),
+        Span::styled(
+            song_key.map_or_else(|| "off".to_string(), |k| k.name()),
+            Style::default()
+                .fg(match song_key {
+                    _ if editing && key_sel => theme::playhead_fg(),
+                    Some(_) => theme::amber_val(),
+                    None if key_sel => theme::normal_val(),
+                    None => theme::dim_val(),
+                })
+                .bg(if key_sel { hi } else { theme::bg_val() }),
+        ),
+    ];
+
     // Record
     let rec_sel = tp && te == TransportElement::Record;
     let rec = if snap.recording {
@@ -212,6 +231,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
             Span::styled(bpm, Style::default().fg(bpm_fg).bg(bpm_bg)),
         ]),
         (Keep::Song, vec![Span::styled(map.signature_at(here).to_string(), theme::normal())]),
+        (sel(key_sel, if song_key.is_some() { Keep::Here } else { Keep::Rest }), key_cell),
     ];
     // The section the playhead is in — or, while a jump waits for its bar
     // line, where the song is about to go.

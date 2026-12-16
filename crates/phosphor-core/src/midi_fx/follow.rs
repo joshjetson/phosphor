@@ -10,7 +10,8 @@
 //! force when it starts:
 //!
 //! * **scale** — a note already in the chord's scale stays; any other
-//!   moves to the nearest scale tone.
+//!   moves to the nearest scale tone. Where there is no chord, the song's
+//!   key is the scale; with neither, the note plays as it came.
 //! * **chords** — every note moves to the nearest chord tone.
 //! * **voicing** — notes struck together are re-voiced onto the chord with
 //!   the least movement: the lowest takes the chord's bass, the rest the
@@ -157,8 +158,14 @@ impl Follower {
                         end += 1;
                     }
                 }
-                let chord = map.at(first);
-                self.strike(mode, chord, &input[i..end], out);
+                // Scale follow asks for the scale — the chord's, or the
+                // song key's where there is no chord; the others for the
+                // chord. One binary search either way.
+                let (chord, scale) = match mode {
+                    Follow::Scale => (None, map.scale_at(first)),
+                    _ => (map.at(first), 0),
+                };
+                self.strike(mode, chord, scale, &input[i..end], out);
                 i = end;
                 continue;
             }
@@ -189,8 +196,8 @@ impl Follower {
     }
 
     /// A group of ons struck together: each key's pitch worked out, then
-    /// sounded.
-    fn strike(&mut self, mode: Follow, chord: Option<&ChordTones>, group: &[MidiEvent], out: &mut Vec<MidiEvent>) {
+    /// sounded. `scale` is the pitch-class mask scale follow snaps to.
+    fn strike(&mut self, mode: Follow, chord: Option<&ChordTones>, scale: u16, group: &[MidiEvent], out: &mut Vec<MidiEvent>) {
         // A key struck again without being released gives up its old pitch
         // first, so the book never holds one key twice.
         for ev in group {
@@ -217,7 +224,8 @@ impl Follower {
             }
             let pitch = match (voiced, chord, mode) {
                 (true, _, _) => targets[k],
-                (false, Some(chord), Follow::Scale) => nearest_in(key, chord.scale_mask),
+                // An empty mask leaves the note alone.
+                (false, _, Follow::Scale) => nearest_in(key, scale),
                 (false, Some(chord), Follow::Chords | Follow::Voicing) => nearest_in(key, chord.tones),
                 _ => key,
             };

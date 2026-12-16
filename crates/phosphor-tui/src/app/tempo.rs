@@ -16,7 +16,7 @@ impl App {
     pub(crate) fn change_tempo_map(&mut self, map: TempoMap, label: &'static str, gesture: Option<UndoGesture>) {
         // A point still held on the ruler is put down first: its carry is
         // its own undo step, and this change must not fold into it.
-        self.drop_ruler_hold();
+        self.drop_held_edit();
         let before = self.nav.undo_checkpoint(UndoScope::Tempo);
         self.nav.tempo = Arc::new(map);
         self.push_tempo_map();
@@ -76,7 +76,7 @@ impl App {
     /// Space+T: the ruler up on the bar the playhead is in, or down.
     pub(crate) fn toggle_ruler(&mut self) {
         if self.nav.ruler.open {
-            self.drop_ruler_hold();
+            self.drop_held_edit();
             self.nav.ruler.close();
             return;
         }
@@ -98,7 +98,7 @@ impl App {
         let nav = &self.nav;
         let edit_mode = nav.focused_pane == Pane::ClipView && nav.clip_view.piano_roll.edit_mode;
         if nav.ruler.open && (nav.loop_editor.active || nav.instrument_modal.open || edit_mode) {
-            self.drop_ruler_hold();
+            self.drop_held_edit();
             self.nav.ruler.close();
         }
     }
@@ -219,7 +219,7 @@ impl App {
             }
             Some(_) => {
                 let scope = if chords { UndoScope::Chords } else { UndoScope::Tempo };
-                self.ruler_hold_before = Some(self.nav.undo_checkpoint(scope));
+                self.held_edit = Some((self.nav.undo_checkpoint(scope), "move on the ruler"));
                 self.nav.ruler.held = true;
                 self.flash(if chords {
                     "holding \u{00b7} h/l move it \u{00b7} H/L its end \u{00b7} enter puts it down"
@@ -232,7 +232,7 @@ impl App {
 
     /// Enter or Esc while holding: put the point down where it is.
     fn drop_ruler_point(&mut self) {
-        self.drop_ruler_hold();
+        self.drop_held_edit();
         let map = &self.nav.tempo;
         let cursor = self.nav.ruler.cursor;
         // A chord is put down by name: "Cm7 at bar 3".
@@ -243,14 +243,15 @@ impl App {
         self.flash(words);
     }
 
-    /// Let go of a held point, making the carry — from Enter to here — one
-    /// step on the undo stack. Called on every way out of a hold: Enter,
-    /// Esc, closing the ruler, a mode opened over it, and `u` or Ctrl+R,
-    /// which then undo or redo the carry itself.
-    pub(crate) fn drop_ruler_hold(&mut self) {
+    /// Let go of a held edit — a ruler point carried, or the key cell's
+    /// turns — making it, from Enter to here, one step on the undo stack.
+    /// Called on every way out of a hold: Enter, Esc, closing the ruler, a
+    /// mode opened over it, and `u` or Ctrl+R, which then undo or redo the
+    /// held edit itself.
+    pub(crate) fn drop_held_edit(&mut self) {
         self.nav.ruler.held = false;
-        if let Some(before) = self.ruler_hold_before.take() {
-            self.nav.commit_undo(before, "move on the ruler");
+        if let Some((before, label)) = self.held_edit.take() {
+            self.nav.commit_undo(before, label);
         }
     }
 

@@ -17,7 +17,7 @@ impl App {
         }
         // A carry on the ruler becomes its step before the list is read,
         // as it does before any undo.
-        self.drop_ruler_hold();
+        self.drop_held_edit();
         let stack = &self.nav.undo_stack;
         if stack.done().is_empty() && stack.undone().is_empty() {
             return self.flash("nothing to undo yet");

@@ -26,7 +26,7 @@ impl App {
     /// Make `track` the song's chord track, as one undo step.
     pub(crate) fn change_chords(&mut self, track: phosphor_app::chords::ChordTrack, label: &'static str) {
         // A held point is put down first, its carry a step of its own.
-        self.drop_ruler_hold();
+        self.drop_held_edit();
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Chords);
         self.nav.chords = track;
         self.push_chord_map();
@@ -82,8 +82,13 @@ impl App {
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMidiFx { track_idx: index });
         self.write_follow(index, next);
         self.nav.commit_undo(before, "chord follow");
+        // No chords yet, but a key: scale follow already has a scale.
+        let key_alone = self.nav.chords.key().filter(|_| self.nav.chords.is_empty());
         let words = match next {
             Follow::Off => "follow off \u{00b7} plays what was played".to_string(),
+            Follow::Scale if key_alone.is_some() => {
+                format!("follows {} \u{00b7} enter: chords", key_alone.map(|k| k.name()).unwrap_or_default())
+            }
             mode if self.nav.chords.is_empty() => {
                 format!("follows {} \u{00b7} no chords yet \u{00b7} spc+t, j j, a adds one", mode.label())
             }

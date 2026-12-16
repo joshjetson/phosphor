@@ -15,9 +15,11 @@ use phosphor_core::chord_map::{ChordMap, ChordTones};
 use phosphor_core::midi_fx::{UserChord, LEARNED_QUALITY, QUALITIES as DEVICE_QUALITIES};
 use serde::{Deserialize, Serialize};
 
+mod key;
 mod parse;
 pub mod vocab;
 
+pub use key::{SessionKey, SongKey};
 pub use parse::{identify, parse};
 use vocab::QUALITIES;
 
@@ -44,15 +46,18 @@ pub struct Chord {
 /// is `None` for a bass note.
 #[must_use]
 pub fn flat_by_default(pitch_class: u8, quality: Option<usize>) -> bool {
-    let minorish = quality.is_some_and(|q| {
-        let iv = QUALITIES[q].intervals;
-        iv.contains(&3) && !iv.contains(&4)
-    });
+    let minorish = quality.is_some_and(is_minorish);
     match pitch_class % 12 {
         1 | 8 => !minorish,
         3 | 10 => true,
         _ => false,
     }
+}
+
+/// Whether a quality is minor by its third: a minor third and no major.
+fn is_minorish(quality: usize) -> bool {
+    let iv = QUALITIES[quality].intervals;
+    iv.contains(&3) && !iv.contains(&4)
 }
 
 /// Whether the major key on `tonic` is written with flats (`Some(true)`),
@@ -170,14 +175,17 @@ impl ChordPoint {
     }
 }
 
-/// The song's chords, in order of position, never two on one tick.
+/// The song's chords, in order of position, never two on one tick — and
+/// the song's key, the floor under them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChordTrack {
     points: Vec<ChordPoint>,
+    key: Option<SongKey>,
 }
 
 impl ChordTrack {
     /// A track from points in any order; two on one tick keep the later.
+    /// No key: [`Self::with_points`] keeps one.
     #[must_use]
     pub fn new(mut points: Vec<ChordPoint>) -> Self {
         points.sort_by_key(|p| p.tick);
@@ -188,7 +196,25 @@ impl ChordTrack {
                 _ => kept.push(p),
             }
         }
-        Self { points: kept }
+        Self { points: kept, key: None }
+    }
+
+    /// This track's key over other chords: what every chord edit returns,
+    /// so moving a chord never loses the key.
+    #[must_use]
+    pub fn with_points(&self, points: Vec<ChordPoint>) -> Self {
+        Self { key: self.key, ..Self::new(points) }
+    }
+
+    /// The same chords in `key`.
+    #[must_use]
+    pub fn keyed(self, key: Option<SongKey>) -> Self {
+        Self { key, ..self }
+    }
+
+    #[must_use]
+    pub fn key(&self) -> Option<SongKey> {
+        self.key
     }
 
     #[must_use]
@@ -196,6 +222,8 @@ impl ChordTrack {
         &self.points
     }
 
+    /// Whether there are no chords. The key is not a chord: a song with a
+    /// key and no chords is empty here.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.points.is_empty()
@@ -247,7 +275,8 @@ impl ChordTrack {
         if let Some(p) = at_end.filter(|p| p.tick < end) {
             self.points.push(ChordPoint { tick: end, chord: p.chord });
         }
-        *self = Self::new(std::mem::take(&mut self.points));
+        let points = std::mem::take(&mut self.points);
+        *self = self.with_points(points);
     }
 
     /// `lifted` (ticks from 0) laid at `at`, each replacing any chord on
@@ -255,13 +284,14 @@ impl ChordTrack {
     pub fn lay(&mut self, lifted: &[ChordPoint], at: i64) {
         let mut points = std::mem::take(&mut self.points);
         points.extend(lifted.iter().map(|p| ChordPoint { tick: p.tick + at, ..*p }));
-        *self = Self::new(points);
+        *self = self.with_points(points);
     }
 
-    /// The audio thread's form.
+    /// The audio thread's form, the key riding with the chords.
     #[must_use]
     pub fn to_engine(&self) -> ChordMap {
         ChordMap::new(self.points.iter().map(|p| (p.tick, p.chord.map(|c| c.tones()))).collect())
+            .with_key(self.key.map(|k| k.mask()))
     }
 
     /// As the session stores it.
@@ -280,6 +310,12 @@ impl ChordTrack {
                 .map(|s| ChordPoint { tick: s.tick, chord: parse(&s.chord).ok().flatten() })
                 .collect(),
         )
+    }
+
+    /// From the session's chords and the key saved beside them.
+    #[must_use]
+    pub fn from_saved(chords: &[SessionChord], key: Option<&SessionKey>) -> Self {
+        Self::from_session(chords).keyed(key.and_then(SongKey::from_session))
     }
 }
 

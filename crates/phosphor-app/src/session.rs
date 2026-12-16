@@ -54,6 +54,10 @@ pub struct SessionFile {
     /// which is every session written before the chord track existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chords: Vec<crate::chords::SessionChord>,
+    /// The song's key. Absent when it has none, which is every session
+    /// written before the key existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<crate::chords::SessionKey>,
     /// The groups, each naming a run of the tracks above. Absent when there
     /// are none — every session written before groups existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -243,6 +247,10 @@ pub struct SessionTrack {
     /// chord change made out of date stays out of date across a save.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frozen_chords: Option<Vec<crate::chords::SessionChord>>,
+    /// The key those chords stood on, beside them when they were saved and
+    /// there was one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen_key: Option<crate::chords::SessionKey>,
     /// An audio track's input, as `InputChoice::to_u8`. Absent at input 1,
     /// which is every other track.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -668,6 +676,15 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             }
         }).collect();
 
+        // The chords and key the frozen audio was rendered through, when
+        // they are not the song's.
+        let frozen_harmony = track
+            .frozen
+            .as_ref()
+            .filter(|f| !f.chorded_by(&nav.chord_map))
+            .and_then(|f| f.chords.as_ref())
+            .map(|followed| &followed.names);
+
         tracks.push(SessionTrack {
             name: track.name.clone(),
             instrument_type: track.instrument_type.map_or_else(
@@ -717,12 +734,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                 .as_ref()
                 .filter(|f| !f.timed_by(&nav.tempo))
                 .map(|f| SessionTempoMap::timing(&f.map)),
-            frozen_chords: track
-                .frozen
-                .as_ref()
-                .filter(|f| !f.chorded_by(&nav.chord_map))
-                .and_then(|f| f.chords.as_ref())
-                .map(|followed| followed.names.to_session()),
+            frozen_chords: frozen_harmony.map(|names| names.to_session()),
+            frozen_key: frozen_harmony.and_then(|names| names.key()).map(|key| key.to_session()),
             input: track.input.to_u8(),
             monitor: track.monitor,
             follow: track.follow.to_u8(),
@@ -760,6 +773,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
         export: (nav.export.settings != crate::export::ExportSettings::default())
             .then(|| nav.export.settings.clone()),
         chords: nav.chords.to_session(),
+        key: nav.chords.key().map(|key| key.to_session()),
         groups,
     }
 }
@@ -995,6 +1009,7 @@ mod tests {
                 crate::chords::SessionChord { tick: 0, chord: "Cm7".into() },
                 crate::chords::SessionChord { tick: 1920, chord: "F7".into() },
             ],
+            key: None,
             groups: Vec::new(),
             tracks: vec![
                 SessionTrack {
@@ -1032,6 +1047,7 @@ mod tests {
                     frozen: None,
                     frozen_map: None,
                     frozen_chords: None,
+                    frozen_key: None,
                     input: 0,
                     monitor: true,
                     follow: 2,
@@ -1116,6 +1132,7 @@ mod tests {
             buses: None,
             export: None,
             chords: Vec::new(),
+            key: None,
             groups: Vec::new(),
             tracks: vec![SessionTrack {
                 name: "synth".into(),
@@ -1141,6 +1158,7 @@ mod tests {
                 frozen: None,
                 frozen_map: None,
                     frozen_chords: None,
+                    frozen_key: None,
                 input: 0,
                 monitor: true,
                 follow: 0,

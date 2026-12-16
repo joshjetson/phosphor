@@ -202,3 +202,32 @@ fn a_doubled_key_in_a_group_hangs_nothing() {
     assert!(sounding.is_empty(), "left hanging: {sounding:?}");
     assert!(f.is_idle());
 }
+
+/// The song's key as a pitch-class mask: C major.
+const C_MAJOR_KEY: u16 = crate::chord_vocab::scale_mask(0, &IONIAN);
+
+#[test]
+fn with_no_chords_scale_snaps_to_the_key() {
+    let map = ChordMap::EMPTY.with_key(Some(C_MAJOR_KEY));
+    let mut f = Follower::new();
+    // C# is between C and D, and a tie goes down.
+    assert_eq!(run(&mut f, Follow::Scale, &map, &[on(0, 61), off(1, 61)]), vec![(0x90, 60), (0x80, 60)]);
+    // The key is no chord: chord follow still has nothing to follow.
+    let mut f = Follower::new();
+    assert_eq!(run(&mut f, Follow::Chords, &map, &[on(0, 61)]), vec![(0x90, 61)]);
+}
+
+#[test]
+fn a_chord_overrides_the_key_and_no_chord_falls_back_to_it() {
+    // C major key; C dorian over bar 2, then no chord.
+    let cm7 = ChordTones::new(0, 0, &[0, 3, 7, 10], &DORIAN);
+    let map = ChordMap::new(vec![(BAR, Some(cm7)), (2 * BAR, None)]).with_key(Some(C_MAJOR_KEY));
+    let bar = BAR as u32;
+    let mut f = Follower::new();
+    // Before the first chord, E is in the key and stays.
+    assert_eq!(run(&mut f, Follow::Scale, &map, &[on(0, 64), off(1, 64)]), vec![(0x90, 64), (0x80, 64)]);
+    // Under Cm7 the chord's scale wins: E goes down to Eb.
+    assert_eq!(run(&mut f, Follow::Scale, &map, &[on(bar, 64), off(bar + 1, 64)]), vec![(0x90, 63), (0x80, 63)]);
+    // Under N.C. the key is back: Eb goes to the nearer D (a tie, down).
+    assert_eq!(run(&mut f, Follow::Scale, &map, &[on(2 * bar, 63)]), vec![(0x90, 62)]);
+}

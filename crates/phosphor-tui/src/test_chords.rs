@@ -3,7 +3,7 @@
 //! saved and opened.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use phosphor_app::chords::{parse, ChordPoint, ChordTrack};
     use phosphor_core::clip::NoteSnapshot;
     use phosphor_core::midi_fx::Follow;
@@ -19,7 +19,7 @@ mod tests {
         App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false)
     }
 
-    fn app_with(instrument: InstrumentType) -> (App, usize) {
+    pub(crate) fn app_with(instrument: InstrumentType) -> (App, usize) {
         let mut app = app();
         app.create_instrument_track(instrument);
         let ti = app.nav.track_cursor;
@@ -27,7 +27,7 @@ mod tests {
     }
 
     /// `names` a bar each from bar 1.
-    fn chords(app: &mut App, names: &[&str]) {
+    pub(crate) fn chords(app: &mut App, names: &[&str]) {
         app.nav.chords = ChordTrack::new(
             names
                 .iter()
@@ -39,7 +39,7 @@ mod tests {
     }
 
     /// A clip of one-beat notes, one on the downbeat of each bar.
-    fn clip_of(app: &mut App, ti: usize, notes: &[u8]) {
+    pub(crate) fn clip_of(app: &mut App, ti: usize, notes: &[u8]) {
         let bars = notes.len() as i64;
         app.nav.tracks[ti].clips.push(Clip {
             number: 1,
@@ -59,7 +59,7 @@ mod tests {
         app.nav.open_clip_view(ti, 0);
     }
 
-    fn pitches(app: &App, ti: usize) -> Vec<u8> {
+    pub(crate) fn pitches(app: &App, ti: usize) -> Vec<u8> {
         app.nav.tracks[ti].clips[0].notes.iter().map(|n| n.note).collect()
     }
 
