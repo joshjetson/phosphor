@@ -16,6 +16,8 @@ tracing.workspace = true
 crossbeam-channel.workspace = true
 clack-host.workspace = true
 clack-extensions.workspace = true
+vst3.workspace = true
+libloading.workspace = true
 
 [dev-dependencies]
 # The plugin the tests host. A path with no version, so publishing leaves it

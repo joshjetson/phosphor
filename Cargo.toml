@@ -71,6 +71,11 @@ libc = "0.2"
 # its API between minor versions.
 clack-host = "=0.2.0"
 clack-extensions = { version = "=0.2.0", features = ["clack-host", "params", "state", "latency", "note-ports", "audio-ports", "log", "thread-check", "render"] }
+# VST3: bindings generated from the SDK 3.8 headers (MIT since 3.8), shipped
+# in the crate, so nothing of Steinberg's is needed to build. The library
+# loader is the one clack already brings (ISC).
+vst3 = "=0.3.0"
+libloading = "0.8"
 
 # Error handling
 anyhow = "1"

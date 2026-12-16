@@ -85,6 +85,7 @@ impl ParamDesc {
 /// A processor sent home to be put away.
 pub(crate) enum Returning {
     Clap(clap::Stopped),
+    Vst3(crate::vst::Stopped),
 }
 
 /// A processor on its way home, with the key of its other half.
@@ -102,6 +103,7 @@ struct Home {
 /// The half of a plugin that stays at home.
 pub(crate) enum Main {
     Clap(clap::Main),
+    Vst3(crate::vst::Main),
 }
 
 static NEXT_HOME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -211,6 +213,12 @@ fn put_away(home: &mut Home, key: u64, returning: Returning) {
     };
     match (main, returning) {
         (Main::Clap(main), Returning::Clap(stopped)) => main.put_away(stopped),
+        (Main::Vst3(main), Returning::Vst3(stopped)) => main.put_away(stopped),
+        // A key is only ever shared by the two halves of one plugin.
+        (main, returning) => {
+            drop(returning);
+            drop(main);
+        }
     }
     #[cfg(test)]
     PUT_AWAY_ON.with(|log| log.borrow_mut().push(home.id));
@@ -235,6 +243,8 @@ pub fn service() {
         for main in home.plugins.values_mut() {
             match main {
                 Main::Clap(main) => main.service(),
+                // A VST3 asks for nothing between calls that needs a tick.
+                Main::Vst3(_) => {}
             }
         }
     });
@@ -255,6 +265,7 @@ pub(crate) fn with_main<R>(key: u64, f: impl FnOnce(&mut Main) -> R) -> Option<R
 pub fn save_state(key: u64) -> Option<(Vec<u8>, Vec<u8>)> {
     with_main(key, |main| match main {
         Main::Clap(main) => main.save_state().map(|s| (s, Vec::new())),
+        Main::Vst3(main) => main.save_state(),
     })
     .flatten()
 }
@@ -264,6 +275,7 @@ pub fn save_state(key: u64) -> Option<(Vec<u8>, Vec<u8>)> {
 pub fn values(key: u64) -> Option<Vec<f64>> {
     with_main(key, |main| match main {
         Main::Clap(main) => main.values(),
+        Main::Vst3(main) => main.values(),
     })
 }
 
@@ -272,6 +284,7 @@ pub fn values(key: u64) -> Option<Vec<f64>> {
 pub fn value_text(key: u64, index: usize, value: f64) -> Option<String> {
     with_main(key, |main| match main {
         Main::Clap(main) => main.value_text(index, value),
+        Main::Vst3(main) => main.value_text(index, value),
     })
     .flatten()
 }

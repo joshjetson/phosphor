@@ -1,0 +1,36 @@
+//! The audio-thread half of a plugin of either standard, as the faces in
+//! [`crate::faces`] drive it. One enum rather than a trait object: two
+//! kinds, known here, and a match is the cheaper call on the audio thread.
+
+use phosphor_plugin::{MidiEvent, TransportInfo};
+
+pub(crate) enum Core {
+    Clap(crate::clap::Core),
+    Vst3(crate::vst::Core),
+}
+
+impl Core {
+    /// Turn control `index` to `value` (in the plugin's own units) at the
+    /// start of the next block.
+    pub fn queue(&mut self, index: usize, value: f64) {
+        match self {
+            Self::Clap(core) => core.queue(index, value),
+            Self::Vst3(core) => core.queue(index, value),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        match self {
+            Self::Clap(core) => core.reset(),
+            Self::Vst3(core) => core.reset(),
+        }
+    }
+
+    /// One block into `io`; an effect reads it first.
+    pub fn run(&mut self, effect: bool, io: (&mut [f32], &mut [f32]), midi: &[MidiEvent], transport: &TransportInfo) {
+        match self {
+            Self::Clap(core) => core.run(effect, io, midi, transport),
+            Self::Vst3(core) => core.run(effect, io, midi, transport),
+        }
+    }
+}

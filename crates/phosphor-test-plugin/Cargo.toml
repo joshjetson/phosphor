@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "A tiny deterministic CLAP plugin that Phosphor's tests host"
+description = "Tiny deterministic CLAP and VST3 plugins that Phosphor's tests host"
 publish = false
 
 # A CLAP is a dynamic library with one exported symbol. The rlib is so the
@@ -15,3 +15,4 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 clap-sys = "0.5"
+vst3.workspace = true

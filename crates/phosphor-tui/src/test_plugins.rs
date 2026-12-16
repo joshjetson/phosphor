@@ -227,16 +227,19 @@ mod tests {
     /// The test plugin, installed once for the run, and registered under
     /// `id` — the scan's job in the real program.
     fn fixture_plugin(id: &str, instrument: bool) -> plugins::PluginId {
-        static PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
-        let path = PATH
-            .get_or_init(|| {
-                phosphor_test_plugin::install_into(
-                    &std::env::temp_dir().join(format!("phosphor-tui-plugins-{}", std::process::id())),
-                )
-            })
-            .clone();
+        fixture_plugin_as(plugins::Format::Clap, id, instrument)
+    }
+
+    /// The same, in either standard's build.
+    fn fixture_plugin_as(format: plugins::Format, id: &str, instrument: bool) -> plugins::PluginId {
+        static PATHS: std::sync::OnceLock<[std::path::PathBuf; 2]> = std::sync::OnceLock::new();
+        let [clap, vst3] = PATHS.get_or_init(|| {
+            let dir = std::env::temp_dir().join(format!("phosphor-tui-plugins-{}", std::process::id()));
+            [phosphor_test_plugin::install_into(&dir), phosphor_test_plugin::install_vst3_into(&dir)]
+        });
+        let path = if format == plugins::Format::Clap { clap.clone() } else { vst3.clone() };
         plugins::intern(plugins::Origin::Plugin(plugins::PluginRef {
-            format: plugins::Format::Clap,
+            format,
             id: id.into(),
             name: if instrument { "Test Sine".into() } else { "Test Gain".into() },
             vendor: "Phosphor".into(),
@@ -349,6 +352,43 @@ mod tests {
         let slot = &reopened.nav.tracks.iter().find(|t| t.instrument_type.is_some()).unwrap().fx_chain[0];
         assert_eq!(slot.fx_type, FxType::Plugin(id));
         assert!(slot.plugin.as_ref().and_then(|p| p.live).is_some(), "rebuilt live, not a stand-in");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    /// A VST3 instrument and effect make the same round trip, with both of
+    /// the plugin's halves saved: the component's state, which is the
+    /// truth, and the controller's own, which it is given back.
+    #[test]
+    fn a_vst3_track_saves_both_halves_and_comes_back() {
+        let sine = fixture_plugin_as(plugins::Format::Vst3, &phosphor_test_plugin::vst3::id("sine"), true);
+        let gain = fixture_plugin_as(plugins::Format::Vst3, &phosphor_test_plugin::vst3::id("gain"), false);
+        let path = scratch("plugin-vst3");
+        let mut app = app();
+        app.create_instrument_track_undoable(InstrumentType::Plugin(sine));
+        assert!(!plugins::is_missing(sine), "{:?}", plugins::why_missing(sine));
+        assert_eq!(app.nav.current_track().unwrap().synth_params, [0.5, 0.5]);
+        let outcome = app.nav.add_fx(FxType::Plugin(gain));
+        app.apply_fx_add(outcome);
+        assert_eq!(app.nav.current_track().unwrap().fx_chain[0].params, [24.0 / 36.0], "0 dB, as the VST3 holds it");
+        app.do_save(path.to_str().unwrap());
+
+        let file = read(&path);
+        let track = file.tracks.iter().find(|t| t.plugin.is_some()).expect("the plugin track");
+        let saved = track.plugin.as_ref().unwrap();
+        assert_eq!(saved.format, plugins::Format::Vst3);
+        assert_eq!(plugins::base64::decode(&saved.state).unwrap(), fixture_state([0.5, 0.0]));
+        let controller = plugins::base64::decode(&saved.controller_state).unwrap();
+        assert_eq!(controller, b"PHOSCTRL\0", "the controller's own state, never restored yet");
+        assert!(track.fx[0].plugin.is_some(), "the effect is saved too");
+
+        let mut reopened = self::app();
+        reopened.do_load(path.to_str().unwrap());
+        assert!(!plugins::is_missing(sine) && !plugins::is_missing(gain));
+        reopened.do_save(path.to_str().unwrap());
+        let again = read(&path);
+        let track = again.tracks.iter().find(|t| t.plugin.is_some()).unwrap();
+        let controller = plugins::base64::decode(&track.plugin.as_ref().unwrap().controller_state).unwrap();
+        assert_eq!(controller, b"PHOSCTRL\x01", "the controller was given its state back on reopening");
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

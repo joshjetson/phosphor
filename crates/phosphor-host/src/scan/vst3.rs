@@ -78,8 +78,8 @@ pub fn is_instrument<S: AsRef<str>>(sub_categories: &[S]) -> bool {
 }
 
 /// The bundle's plugins, by loading its binary. The child's job.
-pub(super) fn scan_binary(_bundle: &Path) -> Result<Vec<Found>, Reason> {
-    Err("has no moduleinfo.json, and this version only reads VST3 plugins that have one".into())
+pub(super) fn scan_binary(bundle: &Path) -> Result<Vec<Found>, Reason> {
+    crate::vst::scan_binary(bundle)
 }
 
 #[cfg(test)]

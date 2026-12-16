@@ -40,7 +40,7 @@ pub fn effect(id: PluginId, slot: Option<&PluginSlot>) -> Built<Box<dyn Effect>>
     }
 }
 
-type Loader<T> = fn(host::Format, &std::path::Path, &str, &[u8]) -> Result<Loaded<T>, String>;
+type Loader<T> = fn(host::Format, &std::path::Path, &str, host::Saved<'_>) -> Result<Loaded<T>, String>;
 
 fn load<T>(id: PluginId, slot: Option<&PluginSlot>, loader: Loader<T>) -> Option<Loaded<T>> {
     // An unknown name has nothing to load, and its registry entry already
@@ -50,9 +50,9 @@ fn load<T>(id: PluginId, slot: Option<&PluginSlot>, loader: Loader<T>) -> Option
         set_missing(id, Some("crashed Phosphor last time".into()));
         return None;
     }
-    let state = slot.map_or(&[][..], |s| &s.state[..]);
+    let saved = slot.map_or_else(host::Saved::default, |s| host::Saved { state: &s.state, controller: &s.controller });
     crash::begin(&plugin);
-    let loaded = loader(plugin.format, &plugin.path, &plugin.id, state);
+    let loaded = loader(plugin.format, &plugin.path, &plugin.id, saved);
     crash::end();
     match loaded {
         Ok(loaded) => {

@@ -15,7 +15,7 @@
 use phosphor_core::fx::{Effect, FxContext, FxParamInfo};
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
 
-use crate::clap::Core;
+use crate::core::Core;
 use crate::live::{AudioConfig, ParamDesc};
 
 /// What both faces share: the core, the controls' ranges, and whether the

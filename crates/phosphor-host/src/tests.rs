@@ -1,23 +1,49 @@
-//! The test plugin, hosted for real: loaded from its library, played on a
-//! thread standing in for the audio thread, saved, restored, and put away.
+//! The test plugins, hosted for real in both standards: loaded from their
+//! library, played on a thread standing in for the audio thread, saved,
+//! restored, and put away. Every test runs against the CLAP and the VST3
+//! build of the same plugins, which must behave alike.
 
 use phosphor_core::fx::{Effect, FxContext};
 use phosphor_plugin::{MidiEvent, Plugin, TransportInfo};
 use phosphor_test_plugin as fixture;
 
-use crate::{live, load_effect, load_instrument, AudioConfig, Format};
+use crate::{live, load_effect, load_instrument, AudioConfig, Format, Saved};
 
 const RATE: f64 = 48_000.0;
 const BLOCK: usize = 256;
 
+/// One standard's build of the test plugins.
+struct Fixture {
+    format: Format,
+    path: std::path::PathBuf,
+    sine: String,
+    gain: String,
+    delay: String,
+}
+
 /// Installed once for the whole run: tests run in parallel, and one must
 /// not load the library while another is still copying it.
-fn fixture() -> std::path::PathBuf {
-    static PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
-    PATH.get_or_init(|| {
-        fixture::install_into(&std::env::temp_dir().join(format!("phosphor-host-tests-{}", std::process::id())))
+fn fixtures() -> &'static [Fixture; 2] {
+    static FIXTURES: std::sync::OnceLock<[Fixture; 2]> = std::sync::OnceLock::new();
+    FIXTURES.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("phosphor-host-tests-{}", std::process::id()));
+        [
+            Fixture {
+                format: Format::Clap,
+                path: fixture::install_into(&dir),
+                sine: fixture::SINE_ID.into(),
+                gain: fixture::GAIN_ID.into(),
+                delay: fixture::DELAY_ID.into(),
+            },
+            Fixture {
+                format: Format::Vst3,
+                path: fixture::install_vst3_into(&dir),
+                sine: fixture::vst3::id("sine"),
+                gain: fixture::vst3::id("gain"),
+                delay: fixture::vst3::id("delay"),
+            },
+        ]
     })
-    .clone()
 }
 
 fn home() {
@@ -45,60 +71,90 @@ fn peak(block: &[f32]) -> f32 {
 #[test]
 fn the_sine_plays_the_note_it_is_given_at_the_level_it_is_set_to() {
     home();
-    let loaded = load_instrument(Format::Clap, &fixture(), fixture::SINE_ID, &[]).expect("the sine loads");
-    assert_eq!(loaded.params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["level", "octave"]);
-    assert_eq!(loaded.params[1].steps, 5, "the octave is stepped -2..=2");
-    let mut synth = loaded.engine;
-    synth.init(RATE, BLOCK);
+    for f in fixtures() {
+        let loaded = load_instrument(f.format, &f.path, &f.sine, Saved::default()).expect("the sine loads");
+        assert_eq!(loaded.params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["level", "octave"]);
+        assert_eq!(loaded.params[1].steps, 5, "the octave is stepped -2..=2 ({:?})", f.format);
+        let mut synth = loaded.engine;
+        synth.init(RATE, BLOCK);
 
-    let first = play(&mut synth, &[note_on(69)]);
-    // A4 at full velocity, level 0.5, one voice of a quarter: 0.125 peak.
-    assert!((peak(&first) - 0.125).abs() < 0.01, "peak {}", peak(&first));
-    let expected = (std::f64::consts::TAU * 440.0 * 10.0 / RATE).sin() * 0.125;
-    assert!((f64::from(first[10]) - expected).abs() < 1e-4, "the sample is the sine: {} vs {expected}", first[10]);
+        let first = play(&mut synth, &[note_on(69)]);
+        // A4 at full velocity, level 0.5, one voice of a quarter: 0.125 peak.
+        assert!((peak(&first) - 0.125).abs() < 0.01, "peak {} ({:?})", peak(&first), f.format);
+        let expected = (std::f64::consts::TAU * 440.0 * 10.0 / RATE).sin() * 0.125;
+        assert!((f64::from(first[10]) - expected).abs() < 1e-4, "the sample is the sine: {} vs {expected}", first[10]);
 
-    synth.set_parameter(0, 0.0);
-    let silent = play(&mut synth, &[]);
-    assert_eq!(peak(&silent), 0.0, "level at the bottom is silence");
-    drop(synth);
-    live::service();
+        synth.set_parameter(0, 0.0);
+        let silent = play(&mut synth, &[]);
+        assert_eq!(peak(&silent), 0.0, "level at the bottom is silence ({:?})", f.format);
+        drop(synth);
+        live::service();
+    }
 }
 
 #[test]
 fn a_plugin_saves_its_state_and_a_new_one_restores_it() {
     home();
-    let loaded = load_instrument(Format::Clap, &fixture(), fixture::SINE_ID, &[]).expect("loads");
-    let mut synth = loaded.engine;
-    synth.init(RATE, BLOCK);
-    synth.set_parameter(0, 0.25);
-    let _ = play(&mut synth, &[]); // the change reaches the plugin in a block
-    let (state, controller) = live::save_state(loaded.key).expect("it saves");
-    assert!(controller.is_empty(), "a CLAP has one blob");
-    assert_eq!(live::values(loaded.key).unwrap()[0], 0.25);
+    for f in fixtures() {
+        let loaded = load_instrument(f.format, &f.path, &f.sine, Saved::default()).expect("loads");
+        let mut synth = loaded.engine;
+        synth.init(RATE, BLOCK);
+        synth.set_parameter(0, 0.25);
+        let _ = play(&mut synth, &[]); // the change reaches the plugin in a block
+        let (state, controller) = live::save_state(loaded.key).expect("it saves");
+        assert_eq!(controller.is_empty(), f.format == Format::Clap, "a CLAP has one blob, this VST3 two");
+        assert!((live::values(loaded.key).unwrap()[0] - 0.25).abs() < 1e-9, "{:?}", f.format);
 
-    let restored = load_instrument(Format::Clap, &fixture(), fixture::SINE_ID, &state).expect("restores");
-    assert_eq!(live::values(restored.key).unwrap()[0], 0.25, "the saved level came back");
-    assert!(load_instrument(Format::Clap, &fixture(), fixture::SINE_ID, b"garbage").is_err(), "a foreign blob is refused");
-    drop((synth, restored));
-    live::service();
+        let restored = load_instrument(f.format, &f.path, &f.sine, Saved { state: &state, controller: &controller }).expect("restores");
+        assert!((live::values(restored.key).unwrap()[0] - 0.25).abs() < 1e-9, "the saved level came back ({:?})", f.format);
+        if f.format == Format::Vst3 {
+            let (_, again) = live::save_state(restored.key).unwrap();
+            assert_eq!(again.last(), Some(&1), "the controller was given its own state back");
+        }
+        let garbage = Saved { state: b"garbage", controller: &[] };
+        assert!(load_instrument(f.format, &f.path, &f.sine, garbage).is_err(), "a foreign blob is refused ({:?})", f.format);
+        drop((synth, restored));
+        live::service();
+    }
 }
 
 #[test]
 fn the_gain_effect_rewrites_audio_in_place() {
     home();
-    let loaded = load_effect(Format::Clap, &fixture(), fixture::GAIN_ID, &[]).expect("the gain loads");
-    let mut gain = loaded.engine;
-    gain.init(RATE, BLOCK);
-    gain.set_parameter(0, -6.0206); // half, in its own units
-    let mut left = vec![0.5f32; BLOCK];
-    let mut right = vec![-0.5f32; BLOCK];
-    gain.process(&mut left, &mut right, &FxContext::bare(RATE as f32));
-    assert!((left[0] - 0.25).abs() < 1e-4 && (right[100] + 0.25).abs() < 1e-4, "{} {}", left[0], right[100]);
+    for f in fixtures() {
+        let loaded = load_effect(f.format, &f.path, &f.gain, Saved::default()).expect("the gain loads");
+        let mut gain = loaded.engine;
+        gain.init(RATE, BLOCK);
+        // Half, in the control's own units: a VST3's are 0–1 across -24..12 dB.
+        let half = if f.format == Format::Clap { -6.0206 } else { (24.0 - 6.0206) / 36.0 };
+        gain.set_parameter(0, half);
+        let mut left = vec![0.5f32; BLOCK];
+        let mut right = vec![-0.5f32; BLOCK];
+        gain.process(&mut left, &mut right, &FxContext::bare(RATE as f32));
+        assert!((left[0] - 0.25).abs() < 1e-4 && (right[100] + 0.25).abs() < 1e-4, "{} {} ({:?})", left[0], right[100], f.format);
 
-    let delay = load_effect(Format::Clap, &fixture(), fixture::DELAY_ID, &[]).expect("the delay loads");
-    assert_eq!(delay.latency, fixture::DELAY_LATENCY);
-    assert_eq!(delay.engine.latency(), fixture::DELAY_LATENCY as usize);
-    drop((gain, delay));
+        let delay = load_effect(f.format, &f.path, &f.delay, Saved::default()).expect("the delay loads");
+        assert_eq!(delay.latency, fixture::DELAY_LATENCY);
+        assert_eq!(delay.engine.latency(), fixture::DELAY_LATENCY as usize);
+        drop((gain, delay));
+        live::service();
+    }
+}
+
+/// A VST3 maps MIDI controllers to its controls through its controller;
+/// the host builds that table when it loads the plugin, and a CC the
+/// plugin mapped turns the control on the audio thread.
+#[test]
+fn a_vst3_turns_the_control_its_midi_mapping_names() {
+    home();
+    let f = &fixtures()[1];
+    let mut synth = load_instrument(f.format, &f.path, &f.sine, Saved::default()).expect("loads").engine;
+    synth.init(RATE, BLOCK);
+    let cc = |value| MidiEvent { sample_offset: 0, status: 0xB0, data1: fixture::vst3::MAPPED_CC as u8, data2: value };
+    assert!(peak(&play(&mut synth, &[note_on(69)])) > 0.1);
+    assert_eq!(peak(&play(&mut synth, &[cc(0)])), 0.0, "CC 7 at zero turned the level down");
+    assert!(peak(&play(&mut synth, &[cc(127)])) > 0.1, "and back up");
+    drop(synth);
     live::service();
 }
 
@@ -108,26 +164,28 @@ fn the_gain_effect_rewrites_audio_in_place() {
 #[test]
 fn a_processor_dropped_on_the_audio_thread_is_put_away_at_home() {
     home();
-    live::PUT_AWAY_ON.with(|log| log.borrow_mut().clear());
-    let before = live::count();
-    let loaded = load_instrument(Format::Clap, &fixture(), fixture::SINE_ID, &[]).expect("loads");
-    assert_eq!(live::count(), before + 1);
-    let mut synth = loaded.engine;
-    synth.init(RATE, BLOCK);
+    for f in fixtures() {
+        live::PUT_AWAY_ON.with(|log| log.borrow_mut().clear());
+        let before = live::count();
+        let loaded = load_instrument(f.format, &f.path, &f.sine, Saved::default()).expect("loads");
+        assert_eq!(live::count(), before + 1);
+        let mut synth = loaded.engine;
+        synth.init(RATE, BLOCK);
 
-    std::thread::spawn(move || {
-        let _ = play(&mut synth, &[note_on(60)]);
-        assert!(!live::is_home(), "the audio thread is no plugin's home");
-        drop(synth);
-    })
-    .join()
-    .unwrap();
+        std::thread::spawn(move || {
+            let _ = play(&mut synth, &[note_on(60)]);
+            assert!(!live::is_home(), "the audio thread is no plugin's home");
+            drop(synth);
+        })
+        .join()
+        .unwrap();
 
-    assert_eq!(live::count(), before + 1, "nothing was put away on the audio thread");
-    assert!(live::PUT_AWAY_ON.with(|log| log.borrow().is_empty()));
-    live::service();
-    assert_eq!(live::count(), before, "home put it away");
-    assert_eq!(live::PUT_AWAY_ON.with(|log| log.borrow().len()), 1);
+        assert_eq!(live::count(), before + 1, "nothing was put away on the audio thread ({:?})", f.format);
+        assert!(live::PUT_AWAY_ON.with(|log| log.borrow().is_empty()));
+        live::service();
+        assert_eq!(live::count(), before, "home put it away ({:?})", f.format);
+        assert_eq!(live::PUT_AWAY_ON.with(|log| log.borrow().len()), 1);
+    }
 }
 
 /// Counts the allocations made on the current thread, so a test can say
@@ -156,47 +214,68 @@ unsafe impl std::alloc::GlobalAlloc for Counting {
 static COUNTING: Counting = Counting;
 
 /// The real-time contract, held to: once a plugin is loaded, playing it —
-/// notes, control changes, the transport — allocates nothing on the audio
-/// thread. (The test plugin allocates nothing either; a real one is its
-/// own author's business.)
+/// notes, control changes, controllers, the transport — allocates nothing
+/// on the audio thread. (The test plugins allocate nothing either; a real
+/// one is its own author's business.)
 #[test]
 fn playing_a_hosted_plugin_allocates_nothing_on_the_audio_thread() {
     home();
-    let synth = load_instrument(Format::Clap, &fixture(), fixture::SINE_ID, &[]).expect("loads").engine;
-    let gain = load_effect(Format::Clap, &fixture(), fixture::GAIN_ID, &[]).expect("loads").engine;
-    let (made, back) = std::thread::spawn(move || {
-        let (mut synth, mut gain) = (synth, gain);
-        synth.init(RATE, BLOCK);
-        gain.init(RATE, BLOCK);
-        let mut left = vec![0.0f32; BLOCK];
-        let mut right = vec![0.0f32; BLOCK];
-        let notes = [note_on(60), MidiEvent { sample_offset: 100, status: 0x80, data1: 60, data2: 0 }];
-        let transport = TransportInfo { tempo_bpm: 120.0, playing: true, beats: 4.0, seconds: 2.0 };
-        // One block to start processing, which is the plugin's first call.
-        synth.process(&[], &mut [&mut left, &mut right], &[]);
-        let before = ALLOCATIONS.with(std::cell::Cell::get);
-        for block in 0..20 {
-            synth.set_parameter(0, block as f32 / 20.0);
-            synth.transport(&transport);
-            synth.process(&[], &mut [&mut left, &mut right], &notes);
-            gain.set_parameter(0, -3.0);
-            gain.process(&mut left, &mut right, &FxContext::bare(RATE as f32));
-        }
-        let made = ALLOCATIONS.with(std::cell::Cell::get) - before;
-        (made, (synth, gain))
-    })
-    .join()
-    .unwrap();
-    assert_eq!(made, 0, "the audio thread allocated {made} times");
-    drop(back);
-    live::service();
+    for f in fixtures() {
+        let synth = load_instrument(f.format, &f.path, &f.sine, Saved::default()).expect("loads").engine;
+        let gain = load_effect(f.format, &f.path, &f.gain, Saved::default()).expect("loads").engine;
+        let (made, back) = std::thread::spawn(move || {
+            let (mut synth, mut gain) = (synth, gain);
+            synth.init(RATE, BLOCK);
+            gain.init(RATE, BLOCK);
+            let mut left = vec![0.0f32; BLOCK];
+            let mut right = vec![0.0f32; BLOCK];
+            let notes = [
+                note_on(60),
+                MidiEvent { sample_offset: 50, status: 0xB0, data1: 7, data2: 90 },
+                MidiEvent { sample_offset: 60, status: 0xE0, data1: 0, data2: 80 },
+                MidiEvent { sample_offset: 100, status: 0x80, data1: 60, data2: 0 },
+            ];
+            let transport = TransportInfo { tempo_bpm: 120.0, playing: true, beats: 4.0, seconds: 2.0 };
+            // One block to start processing, which is the plugin's first call.
+            synth.process(&[], &mut [&mut left, &mut right], &[]);
+            let before = ALLOCATIONS.with(std::cell::Cell::get);
+            for block in 0..20 {
+                synth.set_parameter(0, block as f32 / 20.0);
+                synth.transport(&transport);
+                synth.process(&[], &mut [&mut left, &mut right], &notes);
+                gain.set_parameter(0, 0.5);
+                gain.process(&mut left, &mut right, &FxContext::bare(RATE as f32));
+            }
+            let made = ALLOCATIONS.with(std::cell::Cell::get) - before;
+            (made, (synth, gain))
+        })
+        .join()
+        .unwrap();
+        assert_eq!(made, 0, "the audio thread allocated {made} times ({:?})", f.format);
+        drop(back);
+        live::service();
+    }
 }
 
 #[test]
 fn a_plugin_that_is_not_there_says_so() {
     home();
-    let missing = load_instrument(Format::Clap, std::path::Path::new("/nowhere/at/all.clap"), "x.y", &[]);
-    assert!(missing.err().unwrap().starts_with("would not load"));
-    let wrong_id = load_instrument(Format::Clap, &fixture(), "not.in.this.file", &[]);
-    assert!(wrong_id.is_err());
+    for f in fixtures() {
+        let nowhere = std::path::Path::new("/nowhere/at/all").with_extension(f.format.extension());
+        let missing = load_instrument(f.format, &nowhere, &f.sine, Saved::default());
+        assert!(missing.err().unwrap().starts_with("would not load"), "{:?}", f.format);
+        let wrong_id = load_instrument(f.format, &f.path, "00000000000000000000000000000000", Saved::default());
+        assert!(wrong_id.is_err());
+    }
+}
+
+/// A VST3 bundle with no moduleinfo.json is read by loading it, in the
+/// scanning child.
+#[test]
+fn a_vst3_without_module_info_is_scanned_by_loading_it() {
+    let found = crate::vst::scan_binary(&fixtures()[1].path).expect("it scans");
+    let names: Vec<_> = found.iter().map(|p| (p.name.as_str(), p.instrument)).collect();
+    assert_eq!(names, [("Test Sine", true), ("Test Gain", false), ("Test Delay", false)]);
+    assert_eq!(found[0].id, fixtures()[1].sine);
+    assert_eq!(found[0].vendor, "Phosphor");
 }

@@ -8,12 +8,14 @@
 //! ([`scan`]).
 
 mod clap;
+mod core;
 pub mod discover;
 pub mod faces;
 pub mod live;
 pub mod scan;
 #[cfg(test)]
 mod tests;
+mod vst;
 
 pub use faces::{PluginEffect, PluginInstrument};
 pub use live::{AudioConfig, ParamDesc};
@@ -30,15 +32,22 @@ pub struct Loaded<T> {
     pub key: u64,
 }
 
-/// Load plugin `id` of `format` from `path` as an instrument, from `state`
-/// (the plugin's own saved bytes, or empty for its defaults), activated for
-/// this thread's [`AudioConfig`].
+/// What a plugin saved: its own state, and — for a VST3 whose controller is
+/// an object of its own — the controller's. Both empty for its defaults.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Saved<'a> {
+    pub state: &'a [u8],
+    pub controller: &'a [u8],
+}
+
+/// Load plugin `id` of `format` from `path` as an instrument, from what it
+/// `saved`, activated for this thread's [`AudioConfig`].
 ///
 /// # Errors
 ///
 /// Why it could not be: a sentence for the player.
-pub fn load_instrument(format: Format, path: &std::path::Path, id: &str, state: &[u8]) -> Result<Loaded<PluginInstrument>, String> {
-    load(format, path, id, state, false, PluginInstrument::new)
+pub fn load_instrument(format: Format, path: &std::path::Path, id: &str, saved: Saved<'_>) -> Result<Loaded<PluginInstrument>, String> {
+    load(format, path, id, saved, false, PluginInstrument::new)
 }
 
 /// [`load_instrument`], as an insert effect.
@@ -46,31 +55,30 @@ pub fn load_instrument(format: Format, path: &std::path::Path, id: &str, state: 
 /// # Errors
 ///
 /// Why it could not be: a sentence for the player.
-pub fn load_effect(format: Format, path: &std::path::Path, id: &str, state: &[u8]) -> Result<Loaded<PluginEffect>, String> {
-    load(format, path, id, state, true, PluginEffect::new)
+pub fn load_effect(format: Format, path: &std::path::Path, id: &str, saved: Saved<'_>) -> Result<Loaded<PluginEffect>, String> {
+    load(format, path, id, saved, true, PluginEffect::new)
 }
 
 fn load<T>(
     format: Format,
     path: &std::path::Path,
     id: &str,
-    state: &[u8],
+    saved: Saved<'_>,
     effect: bool,
-    face: fn(clap::Core, Vec<ParamDesc>, u32, AudioConfig) -> T,
+    face: fn(core::Core, Vec<ParamDesc>, u32, AudioConfig) -> T,
 ) -> Result<Loaded<T>, String> {
     let config = live::audio_config();
-    match format {
+    let (core, params, latency, key) = match format {
         Format::Clap => {
-            let loaded = clap::load(path, id, state, effect)?;
-            Ok(Loaded {
-                engine: face(loaded.core, loaded.params.clone(), loaded.latency, config),
-                params: loaded.params,
-                latency: loaded.latency,
-                key: loaded.key,
-            })
+            let loaded = clap::load(path, id, saved.state, effect)?;
+            (core::Core::Clap(loaded.core), loaded.params, loaded.latency, loaded.key)
         }
-        Format::Vst3 => Err("is a VST3, which this version cannot play yet".into()),
-    }
+        Format::Vst3 => {
+            let loaded = vst::load(path, id, saved.state, saved.controller, effect)?;
+            (core::Core::Vst3(loaded.core), loaded.params, loaded.latency, loaded.key)
+        }
+    };
+    Ok(Loaded { engine: face(core, params.clone(), latency, config), params, latency, key })
 }
 
 use serde::{Deserialize, Serialize};

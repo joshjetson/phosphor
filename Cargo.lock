@@ -953,6 +953,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "com-scrape-types"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ce183b975b8fc736a20919c4002717255fbd867df575c792aeefa9a56a73ad0"
+
+[[package]]
 name = "com_macros"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3275,12 +3281,14 @@ dependencies = [
  "clack-extensions",
  "clack-host",
  "crossbeam-channel",
+ "libloading",
  "phosphor-core",
  "phosphor-plugin",
  "phosphor-test-plugin",
  "serde",
  "serde_json",
  "tracing",
+ "vst3",
 ]
 
 [[package]]
@@ -3324,6 +3332,7 @@ name = "phosphor-test-plugin"
 version = "0.3.100"
 dependencies = [
  "clap-sys",
+ "vst3",
 ]
 
 [[package]]
@@ -4583,6 +4592,15 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "vst3"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e31e3fe7a6f028ded8c5a9984cf283319e6dc63572c9b71da1d4ee9d71d3b6bf"
+dependencies = [
+ "com-scrape-types",
+]
 
 [[package]]
 name = "wait-timeout"
