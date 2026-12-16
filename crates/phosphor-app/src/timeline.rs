@@ -212,6 +212,7 @@ mod tests {
             controls: Vec::new(),
             audio: None,
             loop_ticks: None,
+            link: None,
         }
     }
 

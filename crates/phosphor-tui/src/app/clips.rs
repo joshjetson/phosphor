@@ -79,10 +79,10 @@ impl App {
                 }
 
                 if new_len == old_len { return; }
+                // A linked clip's copies stretch with it, or none does.
+                if self.refuse_link_room((track_idx, clip_idx), 0, new_len, "stretch") { return; }
 
-                let undo_before = self.nav.undo_checkpoint(
-                    crate::state::undo::UndoScope::TrackClips { track_idx },
-                );
+                let undo_before = self.nav.undo_checkpoint(self.nav.clip_edit_scope(track_idx, clip_idx));
 
                 let track = self.nav.tracks.get_mut(track_idx).unwrap();
                 let clip = track.clips.get_mut(clip_idx).unwrap();
@@ -99,8 +99,7 @@ impl App {
                     old_len, new_len, clip.notes.len(), clip.hidden_notes.len()
                 ));
 
-                self.nav.commit_undo(undo_before, "resize clip");
-                self.sync_clip_to_audio(track_idx, clip_idx);
+                self.commit_clip_edit(undo_before, "resize clip", (track_idx, clip_idx));
                 // A looped clip's length is how often it plays its loop.
                 let clip = &self.nav.tracks[track_idx].clips[clip_idx];
                 let repeats = if clip.loop_ticks.is_some() {
@@ -149,10 +148,13 @@ impl App {
                 if new_start == old_start { return; }
 
                 let new_len = end_tick - new_start;
+                // A linked clip's copies are trimmed with it, their music
+                // moving with the edge as this one's does — or none is.
+                let shift = new_start - old_start;
+                if self.refuse_link_room((track_idx, clip_idx), shift, new_len, "trim") { return; }
 
-                let undo_before = self.nav.undo_checkpoint(
-                    crate::state::undo::UndoScope::TrackClips { track_idx },
-                );
+                let undo_before = self.nav.undo_checkpoint(self.nav.clip_edit_scope(track_idx, clip_idx));
+                self.nav.shift_copies(track_idx, clip_idx, shift);
 
                 let track = self.nav.tracks.get_mut(track_idx).unwrap();
                 let clip = track.clips.get_mut(clip_idx).unwrap();
@@ -185,8 +187,7 @@ impl App {
                     old_start, new_start, new_len, clip.notes.len(), clip.hidden_notes.len()
                 ));
 
-                self.nav.commit_undo(undo_before, "trim clip");
-                self.sync_clip_to_audio(track_idx, clip_idx);
+                self.commit_clip_edit(undo_before, "trim clip", (track_idx, clip_idx));
                 self.status_message = Some((
                     format!("clip start: beat {}", new_start / ppq + 1),
                     std::time::Instant::now(),
@@ -201,6 +202,7 @@ impl App {
         if let Some(track) = self.nav.tracks.get(track_idx) {
             if let Some(clip) = track.clips.get(clip_idx) {
                 self.yanked_clips = vec![clip.clone()];
+                self.yanked_link = None;
                 self.status_message = Some((
                     format!("clip {} yanked", clip_idx + 1),
                     std::time::Instant::now(),
@@ -220,7 +222,10 @@ impl App {
             self.flash("nothing to yank \u{b7} this track has no clips");
             return;
         }
-        self.yanked_clips = track.clips.clone();
+        // Plain copies: a linked copy is `Y` on one clip, never a whole
+        // arrangement laid down linked by accident.
+        self.yanked_clips = track.clips.iter().map(|c| crate::state::Clip { link: None, ..c.clone() }).collect();
+        self.yanked_link = None;
         let count = self.yanked_clips.len();
         self.flash(format!(
             "{count} clip{} yanked \u{b7} P lays them on another track",
@@ -307,7 +312,10 @@ impl App {
         if !self.track_takes_clips(track_idx, std::slice::from_ref(&yanked)) {
             return false;
         }
-        if !self.clip_room(track_idx, start_tick, yanked.length_ticks) {
+        // After `Y`, the group's music as it is now: it may have been
+        // edited, or stretched, since the yank.
+        let (mut clip, link) = self.link_landing(yanked);
+        if !self.clip_room(track_idx, start_tick, clip.length_ticks) {
             let ppq = phosphor_core::transport::Transport::PPQ;
             self.flash(format!(
                 "no room at beat {} \u{b7} clips cannot overlap",
@@ -316,14 +324,17 @@ impl App {
             return false;
         }
 
-        let undo_before = self.nav.undo_checkpoint(
-            crate::state::undo::UndoScope::TrackClips { track_idx },
-        );
-        let mut clip = yanked;
         clip.start_tick = start_tick;
-        self.place_clip(track_idx, clip);
+        if let Some(link) = link {
+            self.place_linked(track_idx, clip, link);
+        } else {
+            let undo_before = self.nav.undo_checkpoint(
+                crate::state::undo::UndoScope::TrackClips { track_idx },
+            );
+            self.place_clip(track_idx, clip);
+            self.nav.commit_undo(undo_before, "paste clip");
+        }
         dbg::system(&format!("pasted clip to track {} at tick {}", track_idx, start_tick));
-        self.nav.commit_undo(undo_before, "paste clip");
 
         // Select the newly pasted clip
         let new_idx = self.nav.tracks[track_idx].clips.len() - 1;
@@ -341,7 +352,8 @@ impl App {
             .unwrap_or(0);
 
         let landed = self.paste_clip_at(after_tick);
-        if landed {
+        // A linked copy has said where it is linked to.
+        if landed && self.yanked_link.is_none() {
             self.flash(format!(
                 "clip pasted at beat {}",
                 after_tick / phosphor_core::transport::Transport::PPQ + 1
@@ -364,7 +376,7 @@ impl App {
                 self.flash("no clip to paste");
                 return;
             };
-            if self.paste_clip_at(start_tick) {
+            if self.paste_clip_at(start_tick) && self.yanked_link.is_none() {
                 self.flash("clip pasted to track");
             }
             return;

@@ -254,6 +254,7 @@ impl NavState {
         let (a, b) = (Points::lift(&map, s, m), Points::lift(&map, m, e));
         let next = lay_all(&map, (s, e), &[(s, &b), (s + e - m, &a)], self.goes_on_past(e), false);
 
+        let whole = self.lift_for_swap((s, m, e));
         let (music_a, music_b) = (self.yank_section(s, m), self.yank_section(m, e));
         let mut touched = self.clear_span(s, e);
         for (music, at) in [(&music_b, s), (&music_a, s + e - m)] {
@@ -263,6 +264,7 @@ impl NavState {
                 }
             }
         }
+        self.land_swapped(whole, &mut touched);
         let moved = if later { s + e - m } else { s };
         Ok(Arranged { map: next, touched, at: moved })
     }

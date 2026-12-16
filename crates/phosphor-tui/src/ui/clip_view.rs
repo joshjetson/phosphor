@@ -67,6 +67,13 @@ pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavStat
                 let words = crate::state::span_words(&nav.tempo, c.start_tick, c.start_tick + period);
                 spans.push(Span::styled(format!(" \u{00B7} loop {words} {}", c.repeats_words()), theme::normal()));
             }
+            // A linked clip says how many places an edit here lands in.
+            if let Some((t, i)) = nav.clip_view_target {
+                let copies = nav.link_copies(t, i).len();
+                if copies > 0 {
+                    spans.push(Span::styled(format!(" \u{00B7} linked \u{00d7}{}", copies + 1), theme::normal()));
+                }
+            }
             if nav.clip_view.piano_roll.edit_mode {
                 let sub = match nav.clip_view.piano_roll.edit_sub {
                     crate::state::EditSubMode::Navigate => "nav",

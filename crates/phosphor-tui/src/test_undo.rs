@@ -187,6 +187,7 @@ mod tests {
             controls: Vec::new(),
             audio: None,
             loop_ticks: None,
+            link: None,
         });
         app.nav.commit_undo(before, "draw note");
         assert!(app.nav.undo_stack.can_undo());

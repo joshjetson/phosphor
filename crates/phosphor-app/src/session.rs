@@ -520,6 +520,12 @@ pub struct SessionClip {
     /// nothing, which is every clip written before they were kept.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden: Vec<SessionNote>,
+    /// The group of linked copies the clip is one of. Absent on every clip
+    /// of its own, which is every clip written before clips could link;
+    /// each copy still holds its whole music, so a build without links
+    /// opens them as clips of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -657,6 +663,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
         position.iter().find(|(id, _)| *id == mixer_id).map(|(_, at)| *at)
     };
 
+    // Which clips are linked to another, counted once for the whole song.
+    let links = crate::state::LinkCensus::of(&nav.tracks);
     for track in &nav.tracks {
         // The buses and the groups are written below, as strips rather
         // than tracks.
@@ -677,6 +685,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                 hidden: snapshots_to_session_notes(&clip.hidden_notes),
                 audio: clip.audio.as_ref().map(crate::audio_track::session::SessionAudio::from_clip),
                 loop_ticks: clip.loop_ticks,
+                link: links.live(clip),
             }
         }).collect();
 
@@ -1085,6 +1094,7 @@ mod tests {
                             audio: None,
                             loop_ticks: None,
                             hidden: Vec::new(),
+                            link: None,
                         },
                     ],
                 },

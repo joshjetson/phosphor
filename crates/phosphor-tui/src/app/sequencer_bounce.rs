@@ -51,6 +51,7 @@ impl App {
             controls: Vec::new(),
             audio: None,
             loop_ticks: None,
+            link: None,
         };
 
         let undo_before = self.nav.undo_checkpoint(

@@ -33,6 +33,14 @@ use crate::render::{self, Progress, Song, Span};
 use crate::sampler::sidecar::{self, sidecar_dir};
 use crate::state::TrackState;
 
+/// What an edit that would change frozen music is told, naming the track:
+/// short enough to be whole beside the mode tag on the smallest screen,
+/// with the way out at the end of it.
+#[must_use]
+pub fn frozen_words(name: &str) -> String {
+    format!("'{name}' is frozen \u{00b7} F on it unfreezes it")
+}
+
 /// A track's frozen audio, as the track keeps it.
 #[derive(Debug, Clone)]
 pub struct Frozen {

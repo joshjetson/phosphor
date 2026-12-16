@@ -89,6 +89,7 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
         }
         restored.tracks.push(track);
     }
+    crate::state::clip_link::verify(&mut restored.tracks);
     restored
 }
 
@@ -144,6 +145,7 @@ fn restore_track(
                     let shortest = phosphor_core::transport::Transport::PPQ / 8;
                     sc.audio.is_none() && (shortest..=sc.length_ticks).contains(&period)
                 }),
+                link: sc.link,
             }
         })
         .collect();

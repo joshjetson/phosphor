@@ -616,7 +616,9 @@ impl App {
             // audio: an edit there asks to unfreeze it first. Moving about
             // just moves.
             Pane::ClipView => {
-                if self.only_moves_here(key) || !self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+                if self.only_moves_here(key)
+                    || !(self.ask_unfreeze_to_edit(self.nav.track_cursor) || self.refuse_frozen_copy())
+                {
                     self.handle_clip_view_keys(key);
                 }
             }
@@ -713,7 +715,7 @@ impl App {
         // ── Element locked mode: Enter was pressed on the selected element ──
         // Clip: h/l = move, Shift+H/L = stretch right edge, Ctrl+H/L = trim
         //       left edge, y/p/d/P = yank/paste/duplicate, o = loop,
-        //       Esc = unlock
+        //       Y/D = linked yank/duplicate, c = unlink, Esc = unlock
         // Volume: h/l = fader down/up, Esc or Enter = release
         if self.nav.element_locked {
             // Pan and the sends: the fader's contract on the routing cells.
@@ -782,6 +784,10 @@ impl App {
                     KeyCode::Char('p') => { self.paste_clip_after(idx); }
                     KeyCode::Char('P') => { self.paste_clip_to_track(); }
                     KeyCode::Char('d') => { self.duplicate_clip(idx); }
+                    // The linked twins of y and d, and the way out of a link.
+                    KeyCode::Char('Y') => { self.yank_linked_clip(idx); }
+                    KeyCode::Char('D') => self.duplicate_linked_clip(idx),
+                    KeyCode::Char('c') => self.unlink_clip(idx),
                     KeyCode::Char('o') => self.toggle_clip_loop(idx),
                     // An audio clip's own: the take it plays, its gain, and
                     // how it follows the tempo.
@@ -839,6 +845,15 @@ impl App {
             {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
                     self.yank_clip(idx);
+                }
+            }
+            KeyCode::Char('Y')
+                if self.nav.track_selected
+                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
+                && !self.nav.fx_menu.open =>
+            {
+                if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
+                    self.yank_linked_clip(idx);
                 }
             }
             // On the label, y takes the whole arrangement — every clip with

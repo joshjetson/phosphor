@@ -15,12 +15,15 @@ impl App {
             self.flash("audio clips can't loop yet");
             return;
         }
-        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackClips { track_idx });
+        // Every linked copy loops with it.
+        if self.refuse_link_room((track_idx, clip_idx), 0, clip.length_ticks, "loop") {
+            return;
+        }
+        let undo_before = self.nav.undo_checkpoint(self.nav.clip_edit_scope(track_idx, clip_idx));
         let Some(clip) = self.nav.tracks.get_mut(track_idx).and_then(|t| t.clips.get_mut(clip_idx)) else { return };
         let looping = clip.toggle_loop();
         let (number, start, period) = (clip.number, clip.start_tick, clip.content_ticks());
-        self.nav.commit_undo(undo_before, if looping { "loop clip" } else { "stop clip loop" });
-        self.sync_clip_to_audio(track_idx, clip_idx);
+        self.commit_clip_edit(undo_before, if looping { "loop clip" } else { "stop clip loop" }, (track_idx, clip_idx));
         self.flash(if looping {
             let words = crate::state::span_words(&self.nav.tempo, start, start + period);
             format!("clip {number} loops {words} \u{b7} L stretches it")

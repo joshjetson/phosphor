@@ -17,6 +17,7 @@ pub(crate) fn nav_with_clip() -> NavState {
         controls: Vec::new(),
         audio: None,
         loop_ticks: None,
+        link: None,
     });
     nav.tracks.insert(0, track);
     nav
