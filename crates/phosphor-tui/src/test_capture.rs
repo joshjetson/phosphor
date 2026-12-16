@@ -84,7 +84,7 @@ mod tests {
         let t = ahead();
         note(&mut app, 60, t, 400);
         note(&mut app, 64, t + 500 * MS, 400);
-        assert!(app.nav.capture.waiting(now()).is_some(), "the keep cell should light");
+        assert!(app.nav.capture.waiting(now(), |_| true).is_some(), "the keep cell should light");
         let _ = app.drain_mixer_commands();
 
         keep(&mut app);
@@ -102,7 +102,7 @@ mod tests {
             )),
             "the kept notes never reached the audio thread"
         );
-        assert!(app.nav.capture.waiting(now()).is_none());
+        assert!(app.nav.capture.waiting(now(), |_| true).is_none());
 
         // Kept once only.
         keep(&mut app);
@@ -121,11 +121,49 @@ mod tests {
 
         press(&mut app, KeyCode::Char('u'));
         assert!(app.nav.tracks[track].clips.is_empty(), "one u did not undo the keep");
-        // Undo does not hand the notes back to be kept a second time.
-        keep(&mut app);
-        assert_eq!(status(&app), "Already kept \u{00b7} play something new first");
         press_ctrl(&mut app, 'r');
         assert_eq!(notes(&app, track), kept);
+        // Redone, the notes are in the song: not kept twice.
+        keep(&mut app);
+        assert_eq!(status(&app), "Already kept \u{00b7} play something new first");
+
+        // Undone, they can be kept again — a new step, as in Ableton.
+        press(&mut app, KeyCode::Char('u'));
+        assert!(app.nav.capture.waiting(now(), |id| app.nav.undo_stack.holds(id)).is_some(), "the keep cell went dark");
+        keep(&mut app);
+        assert_eq!(notes(&app, track), kept, "{}", status(&app));
+        assert_eq!(app.nav.tracks[track].clips.len(), 1);
+    }
+
+    /// What a recording pass took is the recorder's: Space+K does not keep
+    /// it a second time, and the keep cell stays dark.
+    #[test]
+    fn a_recorded_pass_is_not_kept_again() {
+        let mut app = synth_app();
+        let track = app.nav.track_cursor;
+        app.nav.tracks[track].armed = true;
+        app.engine.transport.start_loop_record();
+        send(&mut app, [0x90, 60, 100], now());
+        send(&mut app, [0x80, 60, 0], now());
+        app.engine.transport.stop_loop_record();
+        assert!(app.nav.capture.waiting(now(), |_| true).is_none(), "the keep cell lit for a recorded pass");
+        keep(&mut app);
+        assert_eq!(status(&app), "Already kept \u{00b7} play something new first");
+
+        // And while the take is still on its way in from the audio thread.
+        note(&mut app, 62, ahead(), 100);
+        app.nav.recording_grace = 1;
+        keep(&mut app);
+        assert_eq!(status(&app), "Recording now \u{00b7} R stops and keeps it");
+    }
+
+    #[test]
+    fn a_phrase_whose_track_is_gone_says_so() {
+        let mut app = synth_app();
+        app.nav.capture.set_track(Some(9_999));
+        note(&mut app, 60, ahead(), 100);
+        keep(&mut app);
+        assert_eq!(status(&app), "The track it was played on is gone");
     }
 
     #[test]

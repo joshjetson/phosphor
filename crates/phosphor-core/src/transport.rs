@@ -7,7 +7,10 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 
 use crate::tempo_map::TempoMap;
 
+mod anchor;
 mod jump;
+
+pub use anchor::Anchor;
 
 /// Relaxed ordering — sufficient for single-producer (UI) single-consumer (audio)
 /// where we don't need happens-before guarantees across variables.
@@ -63,6 +66,9 @@ pub struct Transport {
     jump_to: AtomicI64,
     /// Where the last jump landed, until the mixer has read it.
     jump_landed: AtomicI64,
+    /// The block the mixer last drained live MIDI at: its first tick and
+    /// the clock then. See [`Anchor`].
+    pub anchor: Anchor,
 }
 
 /// Snapshot of transport state for the UI to display. Cheap to copy.
@@ -106,6 +112,7 @@ impl Transport {
             jump_at: AtomicI64::new(jump::NONE),
             jump_to: AtomicI64::new(0),
             jump_landed: AtomicI64::new(jump::NONE),
+            anchor: Anchor::default(),
         }
     }
 

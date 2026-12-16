@@ -88,6 +88,15 @@ mod tests {
         assert!(!d.app.nav.space_menu.open, "a transport button left the menu open");
     }
 
+    /// SHIFT+REC is Space+K: with nothing played, it says so.
+    #[test]
+    fn shift_rec_keeps_what_was_just_played() {
+        let mut d = deck("keep");
+        d.shift(C::Rec);
+        let words = d.app.live_status().unwrap_or_default().to_string();
+        assert!(words.starts_with("Nothing played yet"), "SHIFT+REC did not keep: {words}");
+    }
+
     /// The function knob turns the tempo until another job is picked, and
     /// TAP sets it from the beat.
     #[test]

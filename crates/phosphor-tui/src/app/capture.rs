@@ -10,22 +10,34 @@ use super::*;
 
 impl App {
     /// A performance off the tap, into the ring at the place on the song it
-    /// was played.
+    /// was played. While a take is recording it, it is the recorder's, and
+    /// is marked kept as it arrives.
     pub(crate) fn capture_played(&mut self, message: &MidiMessage) {
-        self.nav.capture.follow_transport(self.engine.transport.is_playing());
         let now = phosphor_midi::clock::now_micros();
+        self.follow_transport_for_capture(now);
         let stamp = message.received_micros.unwrap_or(now);
         let tick = capture::played_tick(&self.heard(now), stamp);
         let [status, data1, data2] = message.raw;
         self.nav.capture.push(stamp, tick, status, data1, data2);
+        if self.recorder_takes_notes() {
+            self.nav.capture.mark_recorded();
+        }
     }
 
-    /// The transport and the mix as a message arriving now would meet them.
+    /// The transport's run and where it has got to, for the capture.
+    pub(crate) fn follow_transport_for_capture(&mut self, now: u64) {
+        let transport = &self.engine.transport;
+        self.nav.capture.follow_transport(transport.is_playing(), (transport.position_ticks(), now));
+    }
+
+    /// The transport and the mix as a message arriving now meets them.
+    /// Rolling, the anchor is the block the recorder last drained MIDI at;
+    /// stopped — or with no audio running — it is the playhead now.
     fn heard(&self, now: u64) -> Heard<'_> {
         let transport = &self.engine.transport;
+        let here = (transport.position_ticks(), now);
         Heard {
-            position: transport.position_ticks(),
-            now,
+            at: if transport.is_playing() { transport.anchor.read().unwrap_or(here) } else { here },
             map: &self.nav.tempo,
             delay_frames: self.nav.audio_setup.plugin_delay,
             sample_rate: self.nav.sample_rate,
@@ -37,20 +49,23 @@ impl App {
     /// played to, one undo step.
     pub(crate) fn capture_midi(&mut self) {
         let transport = &self.engine.transport;
-        if transport.is_recording() && transport.is_playing() {
+        // Recording, or a take still on its way in from the audio thread:
+        // the recorder has these notes.
+        if (transport.is_recording() && transport.is_playing()) || self.nav.recording_grace > 0 {
             return self.flash("Recording now \u{00b7} R stops and keeps it");
         }
         let now = phosphor_midi::clock::now_micros();
-        let phrase = match self.nav.capture.phrase(now) {
+        let stack = &self.nav.undo_stack;
+        let phrase = match self.nav.capture.phrase(now, |id| stack.holds(id)) {
             Ok(phrase) => phrase,
             Err(Empty::NothingPlayed) => return self.flash(NOTHING),
             Err(Empty::AlreadyKept) => return self.flash("Already kept \u{00b7} play something new first"),
         };
         // The track the phrase was played to, wherever it is in the list
-        // now — gone with a delete, there is nothing to keep it on.
+        // now.
         let Some(index) = phrase.track.and_then(|id| self.nav.tracks.iter().position(|t| t.mixer_id == Some(id)))
         else {
-            return self.flash(NOTHING);
+            return self.flash("The track it was played on is gone");
         };
         // R's own refusal for a group or a bus; notes only on an
         // instrument; a frozen one asks to be unfrozen, as an edit does.
@@ -69,7 +84,7 @@ impl App {
         let song = Song {
             map: &self.nav.tempo,
             clips: &track.clips,
-            playhead: heard.position,
+            playhead: self.engine.transport.position_ticks(),
             looped: heard.looped,
             now,
             now_tick: capture::played_tick(&heard, now),
@@ -85,7 +100,8 @@ impl App {
         // The audio thread never had this take — it was not recorded there
         // — so its copy of the track is rebuilt from the clips it had.
         self.resync_track_clips_to_audio(index, on_audio);
-        self.nav.capture.mark_kept();
+        let stack = &self.nav.undo_stack;
+        self.nav.capture.mark_kept(stack.newest_id(), |id| stack.holds(id));
         let words = kept_words(&self.nav.tempo, &take, &name, notes);
         self.flash(words);
     }

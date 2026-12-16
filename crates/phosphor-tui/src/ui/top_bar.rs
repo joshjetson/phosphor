@@ -62,13 +62,15 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
     };
 
     // Keep: lit in the colour of the track something is waiting to be
-    // kept for. Finding that track walks the list, once a frame and only
-    // while something waits — a few dozen rows at most.
+    // kept for — an instrument track, the only kind Space+K keeps onto.
+    // Finding that track walks the list, once a frame and only while
+    // something waits — a few dozen rows at most.
     let keep_sel = tp && te == TransportElement::Keep;
     let waiting = nav
         .capture
-        .waiting(phosphor_midi::clock::now_micros())
-        .and_then(|p| nav.tracks.iter().find(|t| t.mixer_id.is_some() && t.mixer_id == p.track));
+        .waiting(phosphor_midi::clock::now_micros(), |id| nav.undo_stack.holds(id))
+        .and_then(|p| nav.tracks.iter().find(|t| t.mixer_id.is_some() && t.mixer_id == p.track))
+        .filter(|t| t.kind == phosphor_core::project::TrackKind::Instrument && t.is_live());
     let keep = Span::styled("keep", Style::default()
         .fg(match waiting {
             Some(track) => theme::track_color(track.color_index),

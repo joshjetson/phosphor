@@ -12,6 +12,10 @@
 //! bars, the sustain pedal into note length, no note left open, none
 //! shorter than a 64th. Record quantize and the merge are the app's, on the
 //! way in, as for a recorded pass.
+//!
+//! A key still down when the phrase ends is let go where it ends: at Space+K
+//! for a phrase still being played, at the stop for a rolling phrase whose
+//! transport has stopped since — where the recorder would have closed it.
 
 use phosphor_core::clip::{MidiClip, RecordBuffer};
 use phosphor_core::tempo_map::TempoMap;
@@ -69,57 +73,67 @@ pub fn take(phrase: &Phrase, song: &Song<'_>) -> Option<Take> {
     if phrase.run == 0 {
         return stopped(events, song);
     }
+    let ends = phrase.end.unwrap_or((song.now, song.now_tick));
     // A lap only when the newest note was played inside the brace: a
     // playhead that had not reached the loop yet was playing the song.
     let newest = events.iter().rev().find(|e| e.is_note_on())?.tick;
     match song.looped {
-        Some((start, end)) if (start..end).contains(&newest) => lap(events, song, (start, end)),
-        _ => rolling(events, song),
+        Some((start, end)) if (start..end).contains(&newest) => lap(events, song.map, ends, (start, end)),
+        _ => rolling(events, song.map, ends),
     }
 }
 
-fn rolling(mut events: Vec<Played>, song: &Song<'_>) -> Option<Take> {
-    let map = song.map;
-    close_held(&mut events, song.now, song.now_tick);
+fn rolling(mut events: Vec<Played>, map: &TempoMap, (stamp, tick): (u64, i64)) -> Option<Take> {
+    close_held(&mut events, stamp, tick);
     let newest = events.last()?.tick;
     let cap = map.bar_start(map.bar_at(newest) - (MAX_BARS - 1));
     let trimmed = events.iter().any(|e| e.is_note_on() && e.tick < cap);
-    events.retain(|e| e.tick >= cap);
+    retain_carrying_pedal(&mut events, |e| e.tick >= cap);
     let start = events.iter().map(|e| e.tick).min()?;
     let end = events.iter().map(|e| e.tick).max()?;
     let clip = commit(start, end, events.iter().map(|e| (e.tick, e)), map)?;
     Some(Take { clip, how: if trimmed { How::Trimmed } else { How::Played } })
 }
 
-fn lap(mut events: Vec<Played>, song: &Song<'_>, (start, end): (i64, i64)) -> Option<Take> {
-    let map = song.map;
-    close_held(&mut events, song.now, song.now_tick);
-    // One brace's length of time back from the last thing played.
+fn lap(mut events: Vec<Played>, map: &TempoMap, (stamp, tick): (u64, i64), (start, end): (i64, i64)) -> Option<Take> {
+    close_held(&mut events, stamp, tick);
+    // One brace's length of time back from the last thing played, and only
+    // what was played inside the brace — a playhead that ran into the loop
+    // from before it played the song first.
     let lap_micros = ((map.seconds_at(end) - map.seconds_at(start)) * 1e6) as u64;
     let last = events.last()?.stamp;
-    events.retain(|e| e.stamp + lap_micros > last);
+    retain_carrying_pedal(&mut events, |e| e.stamp + lap_micros > last && (start..end).contains(&e.tick));
 
     // The lap usually starts partway round the brace, so the loop's end
-    // passes inside it. A note held over that seam is closed at the
-    // brace's end, and the pedal lets go there and goes down again at its
-    // start — the clip ends where the brace does, and its notes with it.
+    // passes inside it, and there it is treated as the recorder treats its
+    // wrap: a downbeat struck a hair early moves to the top of the loop
+    // with its own release ([`RecordBuffer::take_anticipated`]); any other
+    // key held over the seam is let go at the brace's end, and the pedal
+    // lets go there and goes down again at its start.
     let len = end - start;
+    let mut buffer = RecordBuffer::new();
+    buffer.start(start);
     let mut hand = Hand::default();
-    // Keys closed at the seam, whose own release, after it, is dropped.
+    // Keys let go at the seam, whose own release, after it, is dropped.
     let mut cut = [false; 128];
     let mut prev: Option<i64> = None;
-    let mut out = Vec::with_capacity(events.len() + 16);
     for e in events {
         if prev.is_some_and(|p| e.tick < p - len / 2) {
-            for note in hand.down() {
-                cut[usize::from(note)] = true;
-                out.push(event(e.stamp, end, 0x80, note, 0));
+            let (early, count) = buffer.take_anticipated(len, RecordBuffer::ANTICIPATION);
+            let early = &early[..count];
+            for note in hand.down().collect::<Vec<_>>() {
+                if let Some(&(_, velocity)) = early.iter().find(|(n, _)| *n == note) {
+                    buffer.record(start, 0x90, note, velocity);
+                } else {
+                    buffer.record(end, 0x80, note, 0);
+                    cut[usize::from(note)] = true;
+                    hand.lift(note);
+                }
             }
             if hand.pedal {
-                out.push(event(e.stamp, end, 0xB0, 64, 0));
-                out.push(event(e.stamp, start, 0xB0, 64, 127));
+                buffer.record(end, 0xB0, 64, 0);
+                buffer.record(start, 0xB0, 64, 127);
             }
-            hand = Hand { pedal: hand.pedal, ..Hand::default() };
         }
         prev = Some(e.tick);
         let note = usize::from(e.data1 & 0x7F);
@@ -129,12 +143,9 @@ fn lap(mut events: Vec<Played>, song: &Song<'_>, (start, end): (i64, i64)) -> Op
             continue;
         }
         hand.play(&e);
-        out.push(e);
+        buffer.record(e.tick, e.status, e.data1, e.data2);
     }
-    // Brace order; a stable sort keeps the order they were played in on
-    // any one tick.
-    out.sort_by_key(|e| e.tick);
-    let clip = commit(start, end, out.iter().map(|e| (e.tick, e)), map)?;
+    let clip = finish(buffer, end, map)?;
     Some(Take { clip, how: How::Lap })
 }
 
@@ -163,20 +174,30 @@ fn stopped(mut events: Vec<Played>, song: &Song<'_>) -> Option<Take> {
     let (_, span, _) = at_tempo(&events, first, map, here);
     let (at, _) = place_in_bars(song.clips, here, span, map);
     let (ticks, span, cut) = at_tempo(&events, first, map, at);
-    let kept = events.iter().zip(&ticks).filter(|&(_, &t)| t >= 0).map(|(e, &t)| (at + t, e));
-    let clip = commit(at, at + span, kept, map)?;
+    let mut placed: Vec<Played> = events.iter().zip(ticks).map(|(e, t)| Played { tick: at + t, ..*e }).collect();
+    // What the trim cut off the front, and a wheel turned after the last
+    // note was let go, are not the clip's.
+    retain_carrying_pedal(&mut placed, |e| (at..=at + span).contains(&e.tick));
+    let clip = commit(at, at + span, placed.iter().map(|e| (e.tick, e)), map)?;
     Some(Take { clip, how: if cut { How::Trimmed } else { How::Placed } })
 }
 
 /// The phrase in ticks from its first note, at the tempo at `at` — the
 /// newest [`MAX_BARS`] of it when it is longer, whole bars cut from the
-/// front. Returns each event's tick (negative: cut), the span, and whether
-/// anything was cut.
+/// front. Returns each event's tick (negative: cut), the span — to the last
+/// note or pedal release, not to a controller moved after them — and
+/// whether anything was cut.
 fn at_tempo(events: &[Played], first: u64, map: &TempoMap, at: i64) -> (Vec<i64>, i64, bool) {
     let per_micro = map.bpm_at(at) * Transport::PPQ as f64 / 60e6;
     let mut ticks: Vec<i64> =
         events.iter().map(|e| (e.stamp.saturating_sub(first) as f64 * per_micro).round() as i64).collect();
-    let end = ticks.iter().copied().max().unwrap_or(0);
+    let end = events
+        .iter()
+        .zip(&ticks)
+        .filter(|(e, _)| matches!(e.status & 0xF0, 0x80 | 0x90) || pedal_of(e).is_some())
+        .map(|(_, &t)| t)
+        .max()
+        .unwrap_or(0);
     let bar = map.bar_at(at);
     let longest = map.bar_start(bar + MAX_BARS) - at;
     let one_bar = (map.bar_start(bar + 1) - at).max(1);
@@ -208,17 +229,58 @@ fn commit<'a>(
         }
         buffer.record(tick, e.status, e.data1, e.data2);
     }
+    finish(buffer, end, map)
+}
+
+/// A filled buffer committed, kept only when it holds a note.
+fn finish(mut buffer: RecordBuffer, end: i64, map: &TempoMap) -> Option<MidiClip> {
     buffer.commit(end, map).filter(|clip| clip.events.iter().any(|e| e.status & 0xF0 == 0x90))
 }
 
 /// Close every key still down at the end of the phrase, at `stamp` and
-/// `tick` — a key held at Space+K ends there.
+/// `tick`.
 fn close_held(events: &mut Vec<Played>, stamp: u64, tick: i64) {
     let mut hand = Hand::default();
     events.iter().for_each(|e| hand.play(e));
     for note in hand.down() {
         events.push(event(stamp, tick, 0x80, note, 0));
     }
+}
+
+/// Keep what `keep` says, and if the pedal was down where the kept part
+/// begins — pressed in what was cut off — put it down there again, or every
+/// note under it would lose its length.
+fn retain_carrying_pedal(events: &mut Vec<Played>, keep: impl Fn(&Played) -> bool) {
+    let mut pedal = false;
+    let first = events.iter().position(|e| {
+        let kept = keep(e);
+        if !kept {
+            pedal = pedal_of(e).unwrap_or(pedal);
+        }
+        kept
+    });
+    events.retain(&keep);
+    if let (true, Some(at)) = (pedal, first.and(events.first().copied())) {
+        events.insert(0, event(at.stamp, at.tick, 0xB0, 64, 127));
+    }
+}
+
+fn event(stamp: u64, tick: i64, status: u8, data1: u8, data2: u8) -> Played {
+    Played { stamp, tick, status, data1, data2, ..Played::default() }
+}
+
+/// A note-off, or a note-on at velocity zero, which is one.
+fn is_off(e: &Played) -> bool {
+    match e.status & 0xF0 {
+        0x80 => true,
+        0x90 => e.data2 == 0,
+        _ => false,
+    }
+}
+
+/// The sustain pedal, by the recorder's own test.
+fn pedal_of(e: &Played) -> Option<bool> {
+    RecordBuffer::sustain(e.status, e.data1, e.data2)
 }
 
 /// The keys down and the sustain pedal, followed through a phrase. A
@@ -239,15 +301,20 @@ impl Default for Hand {
 
 impl Hand {
     fn play(&mut self, e: &Played) {
-        let key = &mut self.keys[usize::from(e.data1 & 0x7F)];
-        if e.is_note_on() && !*key {
-            *key = true;
+        if e.is_note_on() && !self.keys[usize::from(e.data1 & 0x7F)] {
+            self.keys[usize::from(e.data1 & 0x7F)] = true;
             self.count += 1;
-        } else if is_off(e) && *key {
-            *key = false;
-            self.count -= 1;
+        } else if is_off(e) {
+            self.lift(e.data1);
         } else if let Some(down) = pedal_of(e) {
             self.pedal = down;
+        }
+    }
+
+    fn lift(&mut self, note: u8) {
+        let key = &mut self.keys[usize::from(note & 0x7F)];
+        if std::mem::take(key) {
+            self.count -= 1;
         }
     }
 
@@ -260,22 +327,4 @@ impl Hand {
     fn down(&self) -> impl Iterator<Item = u8> + '_ {
         (0..=127u8).filter(|&note| self.keys[usize::from(note)])
     }
-}
-
-fn event(stamp: u64, tick: i64, status: u8, data1: u8, data2: u8) -> Played {
-    Played { stamp, tick, status, data1, data2, ..Played::default() }
-}
-
-/// A note-off, or a note-on at velocity zero, which is one.
-fn is_off(e: &Played) -> bool {
-    match e.status & 0xF0 {
-        0x80 => true,
-        0x90 => e.data2 == 0,
-        _ => false,
-    }
-}
-
-/// The sustain pedal: whether it went down.
-fn pedal_of(e: &Played) -> Option<bool> {
-    (e.status & 0xF0 == 0xB0 && e.data1 == 64).then_some(e.data2 >= 64)
 }

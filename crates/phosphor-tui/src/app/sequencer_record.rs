@@ -164,13 +164,19 @@ impl App {
     /// does, so counting here is how undo knows an in-flight pass exists
     /// without asking the audio thread.
     pub(crate) fn observe_note_for_recording_undo(&mut self) {
-        let transport = &self.engine.transport;
-        if transport.is_recording()
-            && transport.is_playing()
-            && self.nav.tracks.iter().any(|t| t.armed && t.is_live())
-        {
+        if self.recorder_takes_notes() {
             self.live_take_notes += 1;
         }
+    }
+
+    /// Whether what is played now goes into a take: recording, rolling, and
+    /// a track armed to take it. A scan of the tracks per message — a few
+    /// dozen rows, on the UI thread.
+    pub(crate) fn recorder_takes_notes(&self) -> bool {
+        let transport = &self.engine.transport;
+        transport.is_recording()
+            && transport.is_playing()
+            && self.nav.tracks.iter().any(|t| t.armed && t.is_live())
     }
 
     /// Whether the track under the cursor is waiting to be played into.
