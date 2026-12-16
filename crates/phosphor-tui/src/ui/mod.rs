@@ -34,6 +34,7 @@ use lanes::*;
 mod midi_map;
 use midi_map::*;
 mod versions;
+mod history;
 mod practice;
 mod sampler;
 pub(crate) use fx::is_wide as fx_panel_is_wide;
@@ -239,6 +240,8 @@ pub fn render(
         versions::render_versions(frame, nav);
     } else if nav.space_menu.open {
         render_space_menu(frame, nav);
+    } else if nav.history.open {
+        history::render_history(frame, nav);
     } else if nav.fx_menu.open {
         render_fx_menu(frame, nav);
     }

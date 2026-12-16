@@ -29,6 +29,11 @@ impl App {
         if edits_track && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
             return;
         }
+        // The undo history holds the keys while it is up; anything but the
+        // transport opens something that wants them instead.
+        if action != SpaceAction::UndoHistory && !action.keeps_cards_open() {
+            self.nav.history.close();
+        }
         match action {
             SpaceAction::Stop => {
                 use crate::debug_log as dbg;
@@ -116,6 +121,7 @@ impl App {
             SpaceAction::AudioSetup => self.open_audio_setup(),
             SpaceAction::Ruler => self.toggle_ruler(),
             SpaceAction::Versions => self.open_versions(),
+            SpaceAction::UndoHistory => self.toggle_history(),
             SpaceAction::FocusClipView => self.focus_clip_view(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {

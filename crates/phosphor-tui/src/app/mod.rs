@@ -34,6 +34,7 @@ mod export;
 mod file_picker;
 mod freeze;
 mod groups;
+mod history;
 mod keys;
 mod kits;
 mod fx_keys;

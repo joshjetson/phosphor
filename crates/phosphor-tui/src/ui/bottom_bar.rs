@@ -138,6 +138,8 @@ pub(super) fn render_bottom_bar(
         vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close")]
     } else if nav.versions.open {
         vec![("jk","move"),("enter","go back"),("esc","close")]
+    } else if nav.history.open && !nav.space_menu.open {
+        vec![("jk","move"),("enter","go there"),("u/^R","step"),("esc","close")]
     } else if nav.ruler.open && nav.ruler.learn.is_some() {
         vec![("play","a chord"),("enter","take it"),("esc","cancel")]
     } else if nav.ruler.open && nav.ruler.stamp.is_some() {
@@ -474,6 +476,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         ("-- AUDIO --", theme::amber_bright())
     } else if nav.versions.open {
         ("-- VERSIONS --", theme::amber_bright())
+    } else if nav.history.open {
+        ("-- HISTORY --", theme::amber_bright())
     } else if nav.key_listen.is_some() {
         (
             "-- KEY LISTEN --",

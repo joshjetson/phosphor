@@ -817,6 +817,24 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
         ],
     },
     HelpTopic {
+        title: "undo history",
+        summary: "every step, and going back to any of them",
+        body: &[
+            Heading("undo history (spc+z)"),
+            Key("j / k", "move \u{00b7} g / G: top / bottom"),
+            Key("enter", "move the song to that step"),
+            Key("u / ctrl+r", "one step back / forward"),
+            Key("esc", "close \u{00b7} spc+z closes it too"),
+            Gap,
+            Note("Newest at the top. Undone steps sit dimmed above"),
+            Note("now, marked redo; a new edit drops them. The step"),
+            Note("the last save left is marked saved. A jump is not"),
+            Note("a step: the steps it passed stay to go forward to."),
+            Note("While recording the list is to look at; u still"),
+            Note("scraps the pass. The last 100 steps are kept."),
+        ],
+    },
+    HelpTopic {
         title: "themes",
         summary: "nine palettes, and where the choice is kept",
         body: &[
@@ -849,6 +867,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
             Key("tab / shift+tab", "next / previous pane"),
             Key("esc", "back one level, anywhere"),
             Key("u", "undo \u{00b7} ctrl+r: redo"),
+            Key("spc+z", "undo history: go back to any step"),
             Key("ctrl+s", "save the session"),
             Key("ctrl+c", "quit \u{00b7} q from the tracks pane"),
             Key("+ / -", "tempo"),

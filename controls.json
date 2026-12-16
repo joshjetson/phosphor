@@ -39,7 +39,16 @@
     "g": "audio setup — the input and output, the input's meters, the measured latency and its nudge, a test tone",
     "t": "the ruler — song sections, tempo changes, time signatures and the chord track above the tracks; Space T again closes it",
     "u": "saved versions — the song's kept copies, newest first (every 5 min of changes, each save's old file, before a plugin loads, what quit/open anyway let go); j/k move, Enter asks Go back to 14:32? Now is kept too  y/n, Esc closes. Kept beside the song in <song>.versions/",
+    "z": "undo history — every undo step, newest first; Enter moves the song to that step; Space Z again closes it",
     "h": "help topics"
+  },
+  "undo_history": {
+    "description": "Space+Z: the undo stack as a list, newest first. Undone steps sit dimmed above now (marked redo); the step a save left is marked saved; the bottom row is the song as opened (or older steps forgotten, past 100 steps). Each row says how long ago (hidden below 70 columns). Opens on now; a new step, u or Ctrl+R puts the cursor back on now.",
+    "j/k": "move",
+    "g / G": "top / bottom",
+    "Enter": "move the song to that step: as many undos or redos as the rows between, with one message (back 4 steps to \"mute\" · an edit now drops the 4 above). Not a step itself: the steps passed stay, to go forward again. Refused while recording (stop recording to jump · u still scraps the pass)",
+    "u / Ctrl+R": "one step back / forward, as anywhere",
+    "Esc": "close (Space Z too)"
   },
   "preset_browser": {
     "description": "Space+W on an instrument track. Lists that instrument's saved presets, with a row at the top to save the current panel. Banks live in ~/.phosphor/presets/<instrument>.json, one file per instrument.",
