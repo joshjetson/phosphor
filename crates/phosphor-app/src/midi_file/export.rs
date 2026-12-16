@@ -108,10 +108,13 @@ pub fn song_to_midi(
     span: Span,
     title: &str,
 ) -> (Vec<u8>, MidiSummary) {
-    // A solo on any track — an audio track's included — is a solo: what
-    // the render would play is what the file holds.
-    let any_solo = tracks.iter().any(|t| !t.is_bus() && t.soloed);
-    let audible = tracks.iter().filter(|t| t.kind == TrackKind::Instrument && !t.muted && (!any_solo || t.soloed));
+    // What the render would play is what the file holds: mute and solo by
+    // the engine's rule, a group's included.
+    let audible = tracks
+        .iter()
+        .enumerate()
+        .filter(|&(i, t)| t.kind == TrackKind::Instrument && crate::state::groups::heard(tracks, i))
+        .map(|(_, t)| t);
 
     let mut summary = MidiSummary {
         audio_tracks: tracks.iter().filter(|t| t.is_audio() && t.clips.iter().any(|c| c.sounds())).count(),
@@ -559,6 +562,31 @@ mod tests {
         assert_eq!(names(&tracks), vec!["b", "c"]);
         tracks[2].soloed = true;
         assert_eq!(names(&tracks), vec!["c"]);
+    }
+
+    /// Groups by the engine's rule: a soloed group keeps its tracks, a
+    /// muted one silences them, a track soloed inside a group keeps it.
+    #[test]
+    fn group_mute_and_solo_are_honoured() {
+        let clip = || Clip::of_notes(0, BAR, vec![note(60, 0, 100)]);
+        let mut group = TrackState::new("g", 0, false, TrackKind::Group, Vec::new());
+        group.mixer_id = Some(9);
+        let mut tracks = vec![group, track("a", InstrumentType::Synth, vec![clip()]), track("b", InstrumentType::Synth, vec![clip()]), track("c", InstrumentType::Synth, vec![clip()])];
+        tracks[1].group = Some(9);
+        tracks[2].group = Some(9);
+        tracks.extend(crate::state::initial_tracks());
+        let names = |tracks: &[TrackState]| {
+            let (bytes, _) = song_to_midi(tracks, &TempoMap::default(), &ChordMap::EMPTY, whole(BAR), "t");
+            read::read(&bytes).unwrap().parts.iter().map(|p| p.name.clone().unwrap()).collect::<Vec<_>>()
+        };
+        tracks[0].soloed = true;
+        assert_eq!(names(&tracks), vec!["a", "b"], "a soloed group's tracks were left out");
+        tracks[0].soloed = false;
+        tracks[0].muted = true;
+        assert_eq!(names(&tracks), vec!["c"], "a muted group's tracks were written");
+        tracks[0].muted = false;
+        tracks[1].soloed = true;
+        assert_eq!(names(&tracks), vec!["a"]);
     }
 
     /// A running sequencer is written from the top of the song, repeated,

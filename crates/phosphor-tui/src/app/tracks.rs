@@ -319,7 +319,7 @@ impl App {
         use crate::state::undo::StateSlice;
         let src_idx = self.nav.track_cursor;
         let Some(src) = self.nav.tracks.get_mut(src_idx) else { return };
-        if !src.is_live() || src.is_group() {
+        if !src.is_live() {
             self.flash("only instrument and audio tracks duplicate");
             return;
         }

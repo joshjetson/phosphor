@@ -42,7 +42,7 @@ impl App {
         self.build_group(strip, rows);
         self.nav.push_undo_step(
             StateSlice::TrackGroup { at: rows.0, strip: None, held },
-            StateSlice::TrackGroup { at: rows.0, strip: self.nav.tracks.get(rows.0).cloned().map(Box::new), held },
+            StateSlice::TrackGroup { at: rows.0, strip: self.nav.tracks.get(rows.0).map(|t| Box::new(t.with_plugins_read())), held },
             "group",
         );
         self.flash(format!(
@@ -89,7 +89,9 @@ impl App {
     pub(crate) fn ungroup_here(&mut self) {
         let Some(at) = self.nav.group_row(self.nav.track_cursor) else { return };
         let held = self.nav.group_members(at).len();
-        let before = StateSlice::TrackGroup { at, strip: self.nav.tracks.get(at).cloned().map(Box::new), held };
+        // Its plugin inserts' state read back first: the group undo brings
+        // back must sound as this one does.
+        let before = StateSlice::TrackGroup { at, strip: self.nav.tracks.get(at).map(|t| Box::new(t.with_plugins_read())), held };
         let Some(name) = self.dissolve_group(at) else { return };
         self.nav.push_undo_step(before, StateSlice::TrackGroup { at, strip: None, held }, "ungroup");
         self.flash(format!("{name} ungrouped \u{00b7} u brings it back"));

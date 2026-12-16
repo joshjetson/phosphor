@@ -40,9 +40,13 @@ fn song(bars: i64) -> Vec<TrackState> {
 }
 
 fn render_all(tracks: Vec<TrackState>, map: &Arc<TempoMap>, end: i64) -> Vec<f32> {
+    render_span(tracks, map, Span { start: 0, end, tail: false })
+}
+
+fn render_span(tracks: Vec<TrackState>, map: &Arc<TempoMap>, span: Span) -> Vec<f32> {
     let song = Song { tracks, tempo: Arc::clone(map), chords: Arc::default() };
     let mut out = Vec::new();
-    render::render(&song, Span { start: 0, end, tail: false }, RATE, 1, &Progress::default(), |block| {
+    render::render(&song, span, RATE, 1, &Progress::default(), |block| {
         out.extend_from_slice(block);
         Ok(())
     })
@@ -88,6 +92,30 @@ fn a_frozen_track_plays_exactly_what_it_played_live() {
     assert!(loud > live.len() / 10, "the song is mostly silence");
     let first = differs(&live, &played, &[]);
     assert_eq!(first, None, "the frozen track left the live one at sample {first:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An export that rings out: the song stops at its end and the frozen
+/// track's delay rings on exactly as the live one does, rather than being
+/// cut by the stop's fade.
+#[test]
+fn a_frozen_track_rings_out_in_an_export_as_it_did_live() {
+    let dir = scratch("ring");
+    let session = dir.join("song.phos");
+    let map = Arc::new(TempoMap::constant(12_000));
+    let tracks = song(2);
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let span = Span { start: 0, end: 2 * BAR, tail: true };
+    let live = render_span(tracks.clone(), &map, span);
+    let mut frozen_tracks = tracks;
+    frozen_tracks[0].frozen = Some(frozen);
+    let played = render_span(frozen_tracks, &map, span);
+    let song_frames = 2 * 4 * RATE as usize / 2 * 2;
+    assert!(live.len() > song_frames + RATE as usize / 2, "the live song did not ring");
+    // Half a second of ring after the song's end, sample for sample.
+    let upto = song_frames + RATE as usize;
+    let first = differs(&live[..upto], &played[..upto], &[]);
+    assert_eq!(first, None, "the frozen ring left the live one at sample {first:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -160,11 +188,13 @@ fn the_stem_is_the_track_alone_with_its_key() {
 fn frozen_audio_goes_out_of_date_with_the_tempo_not_the_sections() {
     let map = Arc::new(TempoMap::constant(12_000));
     let pcm = Arc::new(SamplePcm { data: vec![0.0; 4], channels: 2, sample_rate: RATE as f32 });
-    let frozen = Frozen { path: PathBuf::from("x.wav"), pcm: Some(pcm), map: Arc::clone(&map), chords: None };
+    let frozen = Frozen::new(PathBuf::from("x.wav"), Some(pcm), Arc::clone(&map), None);
     assert!(frozen.audio_for(&map, &ChordMap::EMPTY).is_ok());
     let named = crate::state::arrange::name_section(&map, 0, "intro");
     assert!(frozen.audio_for(&named, &ChordMap::EMPTY).is_ok(), "a section made the audio out of date");
-    let faster = crate::state::ruler::set_tempo(&map, BAR, 14_000);
+    // At the top: this audio is two frames long, and only a change inside
+    // it puts it out of date.
+    let faster = crate::state::ruler::set_tempo(&map, 0, 14_000);
     assert_eq!(frozen.audio_for(&faster, &ChordMap::EMPTY).unwrap_err(), Live::OutOfDate);
     let gone = Frozen { pcm: None, ..frozen };
     assert_eq!(gone.audio_for(&map, &ChordMap::EMPTY).unwrap_err(), Live::Missing);
@@ -282,11 +312,40 @@ fn a_freeze_that_heard_the_chords_goes_out_of_date_when_they_change() {
     let map = Arc::new(TempoMap::default());
     let pcm = Arc::new(phosphor_plugin::sample::SamplePcm { data: vec![0.0; 64], channels: 2, sample_rate: 48_000.0 });
     let none = Followed::of(ChordTrack::default());
-    let frozen = Frozen { path: PathBuf::from("x.wav"), pcm: Some(pcm), map: Arc::clone(&map), chords: Some(none) };
+    let frozen = Frozen::new(PathBuf::from("x.wav"), Some(pcm), Arc::clone(&map), Some(none));
     assert!(frozen.audio_for(&map, &ChordMap::EMPTY).is_ok());
     let later = ChordTrack::new(vec![crate::chords::ChordPoint { tick: 0, chord: crate::chords::parse("Cm7").unwrap() }]);
     assert_eq!(frozen.audio_for(&map, &later.to_engine()).unwrap_err(), Live::ChordsChanged);
     // A track that never heard them does not care.
     let deaf = Frozen { chords: None, ..frozen };
     assert!(deaf.audio_for(&map, &later.to_engine()).is_ok());
+}
+
+/// A tempo change after the frozen track has rung out leaves its audio in
+/// date — even with the song going on for bars after it; one while it
+/// sounds does not.
+#[test]
+fn only_a_tempo_change_inside_the_frozen_audio_makes_it_stale() {
+    let dir = scratch("span");
+    let session = dir.join("song.phos");
+    let map = Arc::new(TempoMap::constant(12_000));
+    let mut tracks = song(1);
+    // A second track playing on to bar 40: the freeze renders that far.
+    let mut other = tracks[0].clone();
+    other.mixer_id = Some(1);
+    other.clips = vec![Clip::of_notes(39 * BAR, BAR, other.clips[0].notes.clone())];
+    tracks.insert(1, other);
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let at = |tick: i64| {
+        TempoMap::new(
+            vec![
+                phosphor_core::tempo_map::TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+                phosphor_core::tempo_map::TempoPoint { tick, centibpm: 9_000, ramp: false },
+            ],
+            map.meters().to_vec(),
+        )
+    };
+    assert!(frozen.timed_by(&at(20 * BAR)), "a change long after the track rang out made it stale");
+    assert!(!frozen.timed_by(&at(BAR / 2)), "a change inside the audio left it in date");
+    let _ = std::fs::remove_dir_all(&dir);
 }

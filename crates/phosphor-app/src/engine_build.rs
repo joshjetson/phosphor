@@ -221,6 +221,15 @@ pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
     }
 }
 
+/// Where a frozen track's music ends — its last clip's end — past which a
+/// stop lets its frozen audio ring out. Never, for a track whose patterns
+/// run: live, they would go on playing.
+fn ring_from(track: &TrackState) -> i64 {
+    let patterns = track.sequencer.as_deref().is_some_and(crate::sequencer::SequencerState::is_playing);
+    let end = track.clips.iter().filter(|c| c.sounds()).map(|c| c.start_tick + c.length_ticks).max();
+    end.filter(|_| !patterns).unwrap_or(i64::MAX)
+}
+
 /// Which audio the engine plays for which frozen track: (track id, the
 /// audio's address). What [`frozen`] last told it.
 pub type FrozenHeld = Vec<(usize, usize)>;
@@ -244,7 +253,7 @@ pub fn frozen(
         let address = region.as_ref().and_then(|r| r.audio.as_ref()).map(|a| Arc::as_ptr(&a.pcm) as usize);
         let had = held.iter().find(|(id, _)| *id == track_id).map(|&(_, a)| a);
         if address != had {
-            out.push(MixerCommand::SetFrozen { track_id, region });
+            out.push(MixerCommand::SetFrozen { track_id, region, ring_from: ring_from(track) });
         }
         if let Some(address) = address {
             now.push((track_id, address));

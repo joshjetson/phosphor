@@ -59,7 +59,9 @@ impl NavState {
     /// Arm or disarm the track at `track_idx`. A group records nothing: it
     /// has nothing to play into.
     pub fn toggle_arm_at(&mut self, track_idx: usize) {
-        if let Some(t) = self.tracks.get_mut(track_idx).filter(|t| !t.is_group()) {
+        // Only a track a take can land on arms: a group or a bus holds no
+        // clips, so a recording there would have nowhere to go.
+        if let Some(t) = self.tracks.get_mut(track_idx).filter(|t| t.is_live()) {
             t.armed = !t.armed;
             t.sync_to_audio();
         }

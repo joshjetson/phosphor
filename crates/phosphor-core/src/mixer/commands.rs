@@ -502,12 +502,13 @@ impl Mixer {
                     track.key_source = source.filter(|id| *id != track_id);
                 }
             }
-            MixerCommand::SetFrozen { track_id, region } => {
+            MixerCommand::SetFrozen { track_id, region, ring_from } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     // Swapped, not freed here: the front end holds its own
                     // reference to the audio this lets go of. The playhead
                     // starts afresh, so the change fades in.
                     track.frozen = region;
+                    track.frozen_ring_from = ring_from;
                     track.playhead.reset();
                 }
             }

@@ -87,10 +87,6 @@ pub enum UndoScope {
     /// tempo changes, its signatures, its chords and its name in one
     /// gesture and must come back the same way.
     Arrangement,
-    /// A group at row `at`: whether it is there, its strip, and how many
-    /// of the rows under it it holds. Grouping and ungrouping are each
-    /// other's undo.
-    TrackGroup { at: usize },
     /// Whether a track is frozen, and with what audio. Freezing and
     /// unfreezing are each other's undo; the audio rides along by `Arc`,
     /// so a redo plays it again without rendering anything.
@@ -179,7 +175,9 @@ pub enum StateSlice {
     /// right under it — a count, not identities, because a group that
     /// comes back comes back with a new mixer id.
     TrackGroup { at: usize, strip: Option<Box<TrackState>>, held: usize },
-    Frozen { track_idx: usize, frozen: Option<crate::freeze::Frozen> },
+    /// A track's frozen audio, and its arm: freezing disarms a track (a
+    /// frozen track records nothing), so undoing the freeze arms it again.
+    Frozen { track_idx: usize, frozen: Option<crate::freeze::Frozen>, armed: bool },
     LoopRange { start: i64, end: i64 },
     Chords { track: crate::chords::ChordTrack },
     /// Several slices that change together, applied in order — a gesture
@@ -262,11 +260,7 @@ impl StateSlice {
             UndoScope::Frozen { track_idx } => Self::Frozen {
                 track_idx,
                 frozen: nav.tracks.get(track_idx).and_then(|t| t.frozen.clone()),
-            },
-            UndoScope::TrackGroup { at } => Self::TrackGroup {
-                at,
-                strip: nav.tracks.get(at).filter(|t| t.is_group()).map(|t| Box::new(t.with_plugins_read())),
-                held: nav.group_members(at).len(),
+                armed: nav.tracks.get(track_idx).is_some_and(|t| t.armed),
             },
             UndoScope::ClipsAndMidiFx { track_idx } => Self::ClipsAndMidiFx {
                 track_idx,
@@ -357,7 +351,6 @@ impl StateSlice {
             Self::TrackName { track_idx, .. } => UndoScope::TrackName { track_idx: *track_idx },
             Self::Tempo { .. } => UndoScope::Tempo,
             Self::Arrangement { .. } => UndoScope::Arrangement,
-            Self::TrackGroup { at, .. } => UndoScope::TrackGroup { at: *at },
             Self::Frozen { track_idx, .. } => UndoScope::Frozen { track_idx: *track_idx },
             Self::LoopRange { .. } => UndoScope::LoopRange,
             Self::Chords { .. } => UndoScope::Chords,
@@ -365,6 +358,10 @@ impl StateSlice {
             // by the fold check, which a hand-built step never reaches. Its
             // first member's is the honest answer to give.
             Self::Group(slices) => slices.first().map_or(UndoScope::Song, Self::scope),
+            // Grouping and ungrouping are hand-built steps, each the other's
+            // undo, never captured by scope and never folded: the song is
+            // the scope they touch.
+            Self::TrackGroup { .. } => UndoScope::Song,
         }
     }
 
@@ -437,9 +434,10 @@ impl StateSlice {
             (Self::TrackGroup { at: a, strip: sa, held: ha }, Self::TrackGroup { at: b, strip: sb, held: hb }) => {
                 a == b && sa.is_some() == sb.is_some() && ha == hb
             }
-            (Self::Frozen { track_idx: a, frozen: fa }, Self::Frozen { track_idx: b, frozen: fb }) => {
-                a == b && fa == fb
-            }
+            (
+                Self::Frozen { track_idx: a, frozen: fa, armed: ra },
+                Self::Frozen { track_idx: b, frozen: fb, armed: rb },
+            ) => a == b && fa == fb && ra == rb,
             (
                 Self::LoopRange { start: sa, end: ea },
                 Self::LoopRange { start: sb, end: eb },

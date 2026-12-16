@@ -264,15 +264,21 @@ impl App {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();
             }
+            // In the order an arranging edit installs itself: the map
+            // first, through which clips that follow the tempo are laid.
             StateSlice::Arrangement { tracks, map, chords } => {
-                self.apply_song_clips(tracks);
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();
+                self.apply_song_clips(tracks);
                 self.apply_chords_slice(chords);
             }
-            StateSlice::Frozen { track_idx, frozen } => {
+            StateSlice::Frozen { track_idx, frozen, armed } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
                     track.frozen = frozen.clone();
+                    if track.armed != *armed {
+                        track.armed = *armed;
+                        track.sync_to_audio();
+                    }
                 }
                 self.sync_frozen();
             }

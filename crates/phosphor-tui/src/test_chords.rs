@@ -395,12 +395,12 @@ mod tests {
         chords(&mut app, &["Cm7"]);
         app.nav.tracks[ti].follow = Follow::Chords;
         let heard = ChordTrack::new(vec![ChordPoint { tick: 0, chord: parse("F7").unwrap() }]);
-        app.nav.tracks[ti].frozen = Some(Frozen {
-            path: std::path::PathBuf::from("stale.samples/freeze/synth.wav"),
-            pcm: None,
-            map: std::sync::Arc::clone(&app.nav.tempo),
-            chords: Some(Followed::of(heard.clone())),
-        });
+        app.nav.tracks[ti].frozen = Some(Frozen::new(
+            std::path::PathBuf::from("stale.samples/freeze/synth.wav"),
+            None,
+            std::sync::Arc::clone(&app.nav.tempo),
+            Some(Followed::of(heard.clone())),
+        ));
         assert!(app.do_save(&path.display().to_string()));
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("frozen_chords"), "the chords it heard were not saved");

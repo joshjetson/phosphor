@@ -25,6 +25,8 @@ impl App {
 
     /// Make `track` the song's chord track, as one undo step.
     pub(crate) fn change_chords(&mut self, track: phosphor_app::chords::ChordTrack, label: &'static str) {
+        // A held point is put down first, its carry a step of its own.
+        self.drop_ruler_hold();
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Chords);
         self.nav.chords = track;
         self.push_chord_map();

@@ -188,4 +188,56 @@ mod tests {
         }
         assert_eq!(groups(&app), vec![(0, 3)], "the track did not come back into its group");
     }
+
+    /// A section lifted, then two of its tracks grouped (a row added above
+    /// them), then stamped: the music lands on the tracks it came from,
+    /// never on the group's strip.
+    #[test]
+    fn a_section_pasted_after_grouping_lands_on_its_own_tracks() {
+        use phosphor_core::clip::NoteSnapshot;
+        let mut app = three_tracks();
+        let bar = phosphor_core::transport::Transport::PPQ * 4;
+        for (row, pitch) in [(0usize, 60u8), (1, 64), (2, 67)] {
+            let note = NoteSnapshot { note: pitch, velocity: 100, start_tick: 0, duration_ticks: 240, muted: false };
+            app.nav.tracks[row].clips.push(crate::state::Clip::of_notes(0, bar, vec![note]));
+        }
+        let ids: Vec<Option<usize>> = app.nav.tracks[..3].iter().map(|t| t.mixer_id).collect();
+        app.nav.loop_editor.set_region(0, bar);
+        app.yank_loop_section();
+        // Group the second and third tracks: a group row goes in above them.
+        app.nav.track_cursor = 1;
+        press_shift(&mut app, 'J');
+        press(&mut app, KeyCode::Char('g'));
+        assert_eq!(groups(&app).len(), 1);
+        app.nav.loop_editor.set_region(4 * bar, 5 * bar);
+        app.paste_loop_section(true, 1);
+        let pitches_at = |id: Option<usize>| -> Vec<u8> {
+            let track = app.nav.tracks.iter().find(|t| t.mixer_id == id).unwrap();
+            track
+                .clips
+                .iter()
+                .flat_map(|c| c.notes.iter().filter(move |n| c.start_tick + n.start_tick == 4 * bar).map(|n| n.note))
+                .collect()
+        };
+        assert_eq!(pitches_at(ids[0]), vec![60]);
+        assert_eq!(pitches_at(ids[1]), vec![64]);
+        assert_eq!(pitches_at(ids[2]), vec![67]);
+        assert!(app.nav.tracks.iter().filter(|t| t.is_group()).all(|t| t.clips.is_empty()), "music landed on the group");
+    }
+
+    /// A group holds no clips: drawing a note on it is refused in words,
+    /// and so is arming it.
+    #[test]
+    fn a_group_takes_no_notes_and_no_arm() {
+        let mut app = three_tracks();
+        press_shift(&mut app, 'J');
+        press(&mut app, KeyCode::Char('g'));
+        let group = groups(&app)[0].0;
+        app.nav.track_cursor = group;
+        app.draw_note(0, 60);
+        assert!(app.nav.tracks[group].clips.is_empty(), "a note made a clip on the group");
+        assert_eq!(app.live_status().unwrap_or_default(), "a group holds no clips \u{00b7} its tracks play the music");
+        app.nav.toggle_arm_at(group);
+        assert!(!app.nav.tracks[group].armed);
+    }
 }

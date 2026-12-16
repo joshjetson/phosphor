@@ -341,9 +341,15 @@ pub enum MixerCommand {
     /// `None` to play them live again. The front end keeps its own
     /// reference to the audio, so the one this side lets go of is never
     /// the last.
+    ///
+    /// `ring_from` is where the track's music ends: a stop at or after it
+    /// lets the region play on to its end, the ring the instrument and
+    /// inserts would make live; a stop before it fades, as a recording's
+    /// does. `i64::MAX` never rings (a track whose patterns run on).
     SetFrozen {
         track_id: usize,
         region: Option<crate::clip::MidiClip>,
+        ring_from: i64,
     },
     /// The audio setup card's test tone, on or off.
     SetTestTone {
@@ -372,7 +378,7 @@ pub enum MixerCommand {
 /// `AddTrack` past this still works, at the cost of one reallocation, and the
 /// next 64 are free again. 64 `AudioTrack` headers are a few kilobytes, which
 /// is nothing next to the two audio buffers each one already owns.
-const TRACK_CAPACITY: usize = 64;
+pub const TRACK_CAPACITY: usize = 64;
 
 // ── Master limiter ──
 
@@ -568,6 +574,9 @@ pub struct AudioTrack {
     /// and inserts: one audio region, read by the track's `playhead`. See
     /// [`frozen`].
     frozen: Option<MidiClip>,
+    /// Where the frozen track's music ends: a stop from here on lets its
+    /// region ring out. See [`MixerCommand::SetFrozen`].
+    frozen_ring_from: i64,
     /// Kept audible under solo by its family: a child whose group is
     /// soloed, a group with a soloed child. Set each block while anything
     /// is soloed in a song with groups.
@@ -594,11 +603,12 @@ impl AudioTrack {
     fn render_source(&mut self, frames: usize, audio: &audio_clips::AudioBlock, input: &[f32], context: &FxContext<'_>) {
         if let Some(region) = &self.frozen {
             let region = std::slice::from_ref(region);
-            self.playhead.render(region, audio, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
+            let ring = Some(self.frozen_ring_from);
+            self.playhead.render(region, audio, ring, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
             return;
         }
         if self.kind == TrackKind::Audio {
-            self.playhead.render(&self.clips, audio, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
+            self.playhead.render(&self.clips, audio, None, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
             self.take_input(input, frames);
         }
         if let Some(ref mut instrument) = self.instrument {
@@ -653,6 +663,7 @@ impl AudioTrack {
             group: None,
             group_at: None,
             frozen: None,
+            frozen_ring_from: i64::MAX,
             solo_kin: false,
             plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
             midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
@@ -1491,7 +1502,14 @@ impl Mixer {
                 // which is not made until after every keyed strip has run —
                 // a key on one would read silence. The chain keys off its
                 // own track instead, as with a key whose track is gone.
-                .and_then(|id| self.tracks.iter().position(|t| t.id == id && t.kind != TrackKind::Group))
+                //
+                // Nor is a frozen track: its sound before its inserts is
+                // gone, rendered into audio that is after them — keying off
+                // that would duck differently from the song as it was. The
+                // chain keys off its own track, and the front end says so.
+                .and_then(|id| {
+                    self.tracks.iter().position(|t| t.id == id && t.kind != TrackKind::Group && !t.is_frozen())
+                })
                 .filter(|&position| position != index);
             let track = &mut self.tracks[index];
             track.key_from = from;
