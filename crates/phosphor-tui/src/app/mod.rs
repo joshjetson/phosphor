@@ -917,6 +917,14 @@ impl App {
     }
 }
 
+/// Keep `next` — a map about to go to the engine — until the engine has
+/// let go of it, and let go of the ones it has finished with: what the
+/// audio thread drops is then a count going down, never a free.
+pub(crate) fn hold_until_released<T>(sent: &mut Vec<Arc<T>>, next: &Arc<T>) {
+    sent.retain(|held| Arc::strong_count(held) > 1);
+    sent.push(Arc::clone(next));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

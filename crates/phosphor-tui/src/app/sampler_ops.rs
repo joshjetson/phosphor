@@ -694,6 +694,9 @@ impl App {
         }
         let Some(track) = self.nav.tracks.get_mut(track_idx) else { return };
         track.sampler = sampler.clone();
+        // Pads or keys decides whether the track may follow the chord
+        // track: the engine hears the answer with the kit.
+        track.sync_to_audio();
         if child_changed {
             self.sync_sampler_child(track_idx);
         }

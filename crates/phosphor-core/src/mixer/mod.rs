@@ -648,7 +648,9 @@ impl AudioTrack {
             solo_kin: false,
             plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
             midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
-            midi_fx_owed: Vec::with_capacity(64),
+            // Room for every key's off: the follow stage can owe one per
+            // pitch when the transport stops.
+            midi_fx_owed: Vec::with_capacity(128),
             follower: crate::midi_fx::Follower::new(),
         }
     }
@@ -681,15 +683,6 @@ impl EventSink for TrackEventSink<'_> {
         });
         true
     }
-}
-
-/// Make `events` what a MIDI stage wrote into `from`, within the capacity
-/// it already has — the hand-back every stage between the assembled events
-/// and the instrument ends with.
-fn refill(events: &mut Vec<MidiEvent>, from: &[MidiEvent]) {
-    events.clear();
-    let room = events.capacity();
-    events.extend_from_slice(&from[..from.len().min(room)]);
 }
 
 /// Put a track's events in the order the instrument will read them.
@@ -1372,65 +1365,18 @@ impl Mixer {
                 sort_events_by_offset(&mut track.plugin_events);
             }
 
-            // ── Chord follow: before the MIDI effects ──
-            //
-            // The played notes bent onto the chord in force where each one
-            // starts — the chord a device downstream harmonizes is already
-            // the song's. Skipped outright when the track does not follow
-            // and holds nothing through the stage, so a song without the
-            // chord track renders exactly as it did. One binary search per
-            // note-on, nothing allocated.
-            let follow = crate::midi_fx::Follow::from_u8(
-                track.handle.config.follow.load(std::sync::atomic::Ordering::Relaxed),
-            );
-            if follow != crate::midi_fx::Follow::Off || !track.follower.is_idle() {
-                self.midi_fx_scratch.clear();
-                track.follower.process(
-                    follow,
-                    &self.chord_map,
-                    &track.plugin_events,
-                    |offset| window.tick_at(offset),
-                    &mut self.midi_fx_scratch,
-                );
-                refill(&mut track.plugin_events, &self.midi_fx_scratch);
-            }
-
-            // ── MIDI effects: between the assembled events and the ears ──
-            //
-            // After the sort so every effect sees a correctly ordered list;
-            // after the recorder so what lands in a clip is the played
-            // input, never the generated output.
-            if track.midi_fx.iter().any(|s| !s.bypassed) {
-                let ctx = crate::midi_fx::MidiFxContext {
-                    sample_rate: self.sample_rate as f32,
-                    tempo_bpm: bpm,
-                    playing,
-                    num_frames: num_frames as u32,
-                    block_start_tick: current_tick,
-                    ticks_per_sample,
-                    chord: self.chord_map.at(current_tick).copied(),
-                };
-                for slot in track.midi_fx.iter_mut().filter(|s| !s.bypassed) {
-                    self.midi_fx_scratch.clear();
-                    slot.fx.process(&track.plugin_events, &mut self.midi_fx_scratch, &ctx);
-                    refill(&mut track.plugin_events, &self.midi_fx_scratch);
-                }
-                if !track.plugin_events.is_empty() {
-                    sort_events_by_offset(&mut track.plugin_events);
-                }
-            }
-            // Offs owed by a flushed slot go in AFTER the chain, straight
-            // to the instrument. Before it, an active arp would swallow
-            // them — it consumes note events for its pool — and the very
-            // notes the flush exists to close would hang forever.
-            if !track.midi_fx_owed.is_empty() {
-                for ev in track.midi_fx_owed.drain(..) {
-                    if track.plugin_events.len() < track.plugin_events.capacity() {
-                        track.plugin_events.push(ev);
-                    }
-                }
-                sort_events_by_offset(&mut track.plugin_events);
-            }
+            // ── Chord follow, then the MIDI effects ──
+            let ctx = crate::midi_fx::MidiFxContext {
+                sample_rate: self.sample_rate as f32,
+                tempo_bpm: bpm,
+                playing,
+                num_frames: num_frames as u32,
+                block_start_tick: current_tick,
+                ticks_per_sample,
+                chords: &self.chord_map,
+                first_tick: window.from(),
+            };
+            track.run_midi_stage(&ctx, &mut self.midi_fx_scratch);
 
             // Track position for wrap detection (used by both recording and playback)
             if playing {
@@ -1958,6 +1904,8 @@ mod track_record;
 
 #[cfg(test)]
 use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS_PER_HEAVY};
+
+mod midi_stage;
 
 #[cfg(test)]
 mod tests;

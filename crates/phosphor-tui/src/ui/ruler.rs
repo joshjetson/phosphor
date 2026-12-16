@@ -245,7 +245,7 @@ fn draw_row(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, row:
             // While a progression is being picked, the row shows the song
             // as Enter would leave it, the stamped stretch lit.
             let stamped = nav.ruler.stamp.as_ref().map(|pick| {
-                ruler_edits::stamp(&nav.chords, map, &pick.current().chords, nav.ruler.cursor)
+                ruler_edits::stamp(&nav.chords, map, &pick.chords(), nav.ruler.cursor)
             });
             let (track, span) = match &stamped {
                 Some((track, end, _)) => (track, Some((nav.ruler.cursor, *end))),

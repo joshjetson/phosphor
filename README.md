@@ -771,8 +771,10 @@ to step through:
   note that is.
 - **chords** — every note moves to the nearest note of the chord.
 - **voicing** — notes you strike together are moved onto the chord with
-  the least movement, the lowest onto the chord's bass. A single note
-  follows as in chords.
+  the least movement: the lowest note of each struck group goes to the
+  chord's bass, the rest to the nearest chord notes above it. A note you
+  add to a chord you are holding joins it on a chord note it doesn't have
+  yet. A single note on its own follows as in chords.
 
 The track header shows `scl`, `chd` or `vce` while a track follows. A note
 keeps its pitch until you let it go, so a long pad doesn't re-strike when

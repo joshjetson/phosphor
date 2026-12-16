@@ -31,16 +31,46 @@ pub struct Chord {
     pub quality: usize,
     /// A slash chord's bass pitch class; `None` when the root is the bass.
     pub bass: Option<u8>,
-    /// Spelled with flats: kept from how it was typed, so `Bbmaj7` reads
-    /// back as `Bbmaj7`.
+    /// The root spelled with flats: kept from how it was typed, so `Bbmaj7`
+    /// reads back as `Bbmaj7`.
     pub flats: bool,
+    /// The bass spelled with flats, on its own: `C/Bb` is not `C/A#`.
+    pub bass_flats: bool,
 }
 
-/// How a root is spelled when nobody typed it: the flats a lead sheet uses
-/// for D♭ E♭ A♭ B♭, the sharp for F♯.
+/// How a note is spelled when nobody typed it: the flats a lead sheet uses
+/// for D♭ E♭ A♭ B♭, the sharp for F♯ — and, for the minor-family chords
+/// that live in sharp keys, C♯ and G♯ (C♯m, G♯m, not D♭m, A♭m). `quality`
+/// is `None` for a bass note.
 #[must_use]
-pub fn flat_by_default(pitch_class: u8) -> bool {
-    matches!(pitch_class % 12, 1 | 3 | 8 | 10)
+pub fn flat_by_default(pitch_class: u8, quality: Option<usize>) -> bool {
+    let minorish = quality.is_some_and(|q| {
+        let iv = QUALITIES[q].intervals;
+        iv.contains(&3) && !iv.contains(&4)
+    });
+    match pitch_class % 12 {
+        1 | 8 => !minorish,
+        3 | 10 => true,
+        _ => false,
+    }
+}
+
+/// Whether the major key on `tonic` is written with flats (`Some(true)`),
+/// sharps (`Some(false)`), or neither — C, where each chord's own
+/// spelling stands.
+#[must_use]
+pub fn key_uses_flats(tonic: u8) -> Option<bool> {
+    match tonic % 12 {
+        0 => None,
+        1 | 3 | 5 | 8 | 10 => Some(true),
+        _ => Some(false),
+    }
+}
+
+/// A key's name the way its own signature spells it: Bb, not A#.
+#[must_use]
+pub fn key_name(tonic: u8) -> &'static str {
+    phosphor_midi::note::pitch_class_spelled(tonic, key_uses_flats(tonic).unwrap_or(false))
 }
 
 impl Chord {
@@ -52,9 +82,46 @@ impl Chord {
         let mut name = format!("{}{}", pitch_class_spelled(self.root, self.flats), QUALITIES[self.quality].suffix);
         if let Some(bass) = self.bass {
             name.push('/');
-            name.push_str(pitch_class_spelled(bass, self.flats));
+            name.push_str(pitch_class_spelled(bass, self.bass_flats));
         }
         name
+    }
+
+    /// A chord on `root` of `quality` over `bass`, spelled the way a lead
+    /// sheet spells it when nobody typed it.
+    #[must_use]
+    pub fn spelled(root: u8, quality: usize, bass: Option<u8>) -> Self {
+        let bass = bass.map(|b| b % 12).filter(|&b| b != root % 12);
+        Self {
+            root: root % 12,
+            quality,
+            bass,
+            flats: flat_by_default(root, Some(quality)),
+            bass_flats: bass.is_some_and(|b| flat_by_default(b, None)),
+        }
+    }
+
+    /// The same chord `semitones` higher, spelled for the major key on
+    /// `tonic` — a progression written in C, stamped in Bb, reads Cm7 F7,
+    /// not C#m7 F#7.
+    #[must_use]
+    pub fn in_key(&self, semitones: u8, tonic: u8) -> Self {
+        let mut moved = Self::spelled(self.root + semitones, self.quality, self.bass.map(|b| b + semitones));
+        // Only notes in the key take its signature: a chord from outside
+        // it (the half-step drop's Ebmaj7 in D) keeps its own spelling.
+        let in_key = |pc: u8| {
+            let rel = (pc + 12 - tonic % 12) % 12;
+            phosphor_core::chord_vocab::scales::IONIAN.contains(&rel)
+        };
+        if let Some(flats) = key_uses_flats(tonic) {
+            if in_key(moved.root) {
+                moved.flats = flats;
+            }
+            if moved.bass.is_some_and(in_key) {
+                moved.bass_flats = flats;
+            }
+        }
+        moved
     }
 
     /// The pitch classes the audio thread works with.

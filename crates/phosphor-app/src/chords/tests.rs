@@ -88,7 +88,7 @@ fn a_chord_is_its_tones_and_its_scale() {
 #[test]
 fn every_quality_names_itself_and_suffixes_are_unique() {
     for (i, q) in QUALITIES.iter().enumerate() {
-        let chord = Chord { root: 2, quality: i, bass: None, flats: false };
+        let chord = Chord { root: 2, quality: i, bass: None, flats: false, bass_flats: false };
         assert_eq!(parse(&chord.name()).unwrap(), Some(chord), "{}", q.suffix);
         assert_eq!(vocab::by_suffix(q.suffix), Some(i), "two qualities share '{}'", q.suffix);
         assert_eq!(q.scale[0], 0);
@@ -174,4 +174,33 @@ fn the_session_form_round_trips_and_keeps_its_places() {
     // A name this build cannot read keeps its place as no chord.
     let odd = vec![SessionChord { tick: 960, chord: "Cfuture".into() }];
     assert_eq!(ChordTrack::from_session(&odd).points(), &[ChordPoint { tick: 960, chord: None }]);
+}
+
+#[test]
+fn a_slash_bass_keeps_its_own_spelling_and_minor_keys_use_sharps() {
+    assert_eq!(name_of("C/Bb"), "C/Bb", "the bass took the root's sharps");
+    assert_eq!(name_of("C/A#"), "C/A#");
+    assert_eq!(name_of("Bb/D"), "Bb/D");
+    let name = |notes: &[u8]| identify(notes).map(|c| c.name());
+    assert_eq!(name(&[61, 64, 68]).as_deref(), Some("C#m"), "a minor chord on C# reads as C#m");
+    assert_eq!(name(&[56, 59, 63]).as_deref(), Some("G#m"));
+    assert_eq!(name(&[61, 65, 68]).as_deref(), Some("Db"), "a major one reads as Db");
+    assert_eq!(name(&[58, 62, 65, 72]).as_deref(), Some("Bbadd9"));
+    assert_eq!(name(&[46, 60, 64, 67]).as_deref(), Some("C7/Bb"), "an untyped bass is spelled on its own");
+}
+
+#[test]
+fn a_chord_moved_into_a_key_takes_the_keys_spelling() {
+    let cm7 = parse("Cm7").unwrap().unwrap();
+    assert_eq!(cm7.in_key(10, 10).name(), "Bbm7");
+    assert_eq!(cm7.in_key(1, 1).name(), "Dbm7", "Db major is written in flats");
+    assert_eq!(cm7.in_key(6, 6).name(), "F#m7");
+    assert_eq!(key_name(10), "Bb");
+    assert_eq!(key_name(6), "F#");
+}
+
+#[test]
+fn a_power_chord_implies_no_third() {
+    let five = parse("C5").unwrap().unwrap().tones();
+    assert_eq!(five.scale_mask & (1 << 3 | 1 << 4), 0, "a power chord picked a third");
 }

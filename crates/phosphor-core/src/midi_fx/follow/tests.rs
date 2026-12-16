@@ -155,3 +155,50 @@ fn a_mode_round_trips_through_its_byte() {
     }
     assert_eq!(Follow::from_u8(200), Follow::Off);
 }
+
+/// A note added to a held voicing joins it on a chord tone it does not
+/// have yet; one added under everything held takes the bass.
+#[test]
+fn a_note_added_to_a_held_voicing_joins_it() {
+    let f7 = ChordTones::new(5, 5, &[0, 4, 7, 10], &[0, 2, 4, 5, 7, 9, 10]);
+    let map = ChordMap::new(vec![(0, Some(f7))]);
+    let mut f = Follower::new();
+    // C E G under F7: F A C.
+    let got = run(&mut f, Follow::Voicing, &map, &[on(0, 48), on(0, 52), on(0, 55)]);
+    assert_eq!(got, vec![(0x90, 53), (0x90, 57), (0x90, 60)]);
+    // E a bar later, above the held hand: the fresh tone is Eb, above C.
+    assert_eq!(run(&mut f, Follow::Voicing, &map, &[on(1920, 64)]), vec![(0x90, 63)]);
+    // A low D under everything: the bass.
+    assert_eq!(run(&mut f, Follow::Voicing, &map, &[on(1930, 38)]), vec![(0x90, 41)]);
+}
+
+/// A roll a few ticks wide is still one chord.
+#[test]
+fn a_rolled_chord_is_voiced_as_one() {
+    let map = c_then_f();
+    let bar = BAR as u32;
+    let mut f = Follower::new();
+    let got = run(&mut f, Follow::Voicing, &map, &[on(bar, 48), on(bar + 10, 52), on(bar + 20, 55)]);
+    let pitches: Vec<u8> = got.iter().map(|&(_, p)| p).collect();
+    assert_eq!(pitches, vec![53, 57, 60], "a roll was voiced note by note");
+}
+
+/// The same key twice in one struck group gives its first pitch back, so
+/// its one off closes everything and nothing hangs.
+#[test]
+fn a_doubled_key_in_a_group_hangs_nothing() {
+    let map = c_then_f();
+    let mut f = Follower::new();
+    let mut sounding: Vec<u8> = Vec::new();
+    let first = run(&mut f, Follow::Voicing, &map, &[on(0, 60), on(0, 60), on(0, 64)]);
+    let second = run(&mut f, Follow::Voicing, &map, &[off(10, 60), off(10, 64)]);
+    for (status, pitch) in first.into_iter().chain(second) {
+        if status == 0x90 {
+            sounding.push(pitch);
+        } else if let Some(i) = sounding.iter().position(|&p| p == pitch) {
+            sounding.remove(i);
+        }
+    }
+    assert!(sounding.is_empty(), "left hanging: {sounding:?}");
+    assert!(f.is_idle());
+}

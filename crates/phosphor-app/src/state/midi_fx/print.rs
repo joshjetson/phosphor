@@ -51,31 +51,27 @@ pub fn follow_clip_events(events: &[ClipEvent], mode: Follow, chords: &ChordMap,
     if mode == Follow::Off || chords.is_empty() {
         return events.to_vec();
     }
+    // The whole clip through the stage at once, each event's "sample" its
+    // index, so a chord struck a hair apart is voiced as one group here
+    // exactly as it is on the audio thread.
+    let feed: Vec<phosphor_plugin::MidiEvent> = events
+        .iter()
+        .enumerate()
+        .map(|(i, e)| phosphor_plugin::MidiEvent { sample_offset: i as u32, status: e.status, data1: e.data1, data2: e.data2 })
+        .collect();
+    let tick_of = |offset: u32| events.get(offset as usize).map_or(0, |e| e.tick);
+    // A retriggered key can owe an off before its on, and a flush one off
+    // a pitch: room for every case.
+    let mut bent = Vec::with_capacity(feed.len() * 2 + 128);
     let mut follower = Follower::new();
-    let mut out = Vec::with_capacity(events.len());
-    let mut feed: Vec<phosphor_plugin::MidiEvent> = Vec::new();
-    let back = |tick: i64, bent: &[phosphor_plugin::MidiEvent], out: &mut Vec<ClipEvent>| {
-        out.extend(bent.iter().map(|e| ClipEvent { tick, status: e.status, data1: e.data1, data2: e.data2 }));
-    };
-    for run in events.chunk_by(|a, b| a.tick == b.tick) {
-        let tick = run[0].tick;
-        feed.clear();
-        feed.extend(run.iter().map(|e| phosphor_plugin::MidiEvent {
-            sample_offset: 0,
-            status: e.status,
-            data1: e.data1,
-            data2: e.data2,
-        }));
-        // A retriggered key can owe an off before its on: twice the input
-        // is room for every case.
-        let mut bent = Vec::with_capacity(feed.len() * 2);
-        follower.process(mode, chords, &feed, |_| clip_start_tick + tick, &mut bent);
-        back(tick, &bent, &mut out);
-    }
+    follower.process(mode, chords, &feed, |offset| clip_start_tick + tick_of(offset), &mut bent);
+    let mut out: Vec<ClipEvent> =
+        bent.iter().map(|e| ClipEvent { tick: tick_of(e.sample_offset), status: e.status, data1: e.data1, data2: e.data2 }).collect();
     // A note the clip leaves open closes at its last event.
-    let mut bent = Vec::with_capacity(128);
+    bent.clear();
     follower.flush(&mut bent);
-    back(events.last().map_or(0, |e| e.tick), &bent, &mut out);
+    let last = events.last().map_or(0, |e| e.tick);
+    out.extend(bent.iter().map(|e| ClipEvent { tick: last, status: e.status, data1: e.data1, data2: e.data2 }));
     out
 }
 
@@ -147,7 +143,8 @@ pub fn render_clip_through_rack(
             num_frames: BLOCK,
             block_start_tick: clip_start_tick + start_rel,
             ticks_per_sample,
-            chord: chords.at(clip_start_tick + start_rel).copied(),
+            chords,
+            first_tick: clip_start_tick + start_rel,
         };
         buf_a.clear();
         buf_a.extend_from_slice(&feed);

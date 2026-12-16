@@ -158,12 +158,12 @@ impl NavState {
     /// existing clips are absorbed into one union clip, keeping the
     /// clips-never-overlap invariant the whole timeline leans on.
     pub fn paste_section(&mut self, section: &SectionClipboard, at: i64, replace: bool) -> Vec<usize> {
-        // The chords go down the way the notes do: over a cleared span on a
-        // replace, on top of what is there on a merge.
+        // The chords go down over a cleared span, on a merge too: two
+        // harmonies cannot sound at once the way two parts can, and the
+        // lifted chords — led by the one in force at the section's start —
+        // are the whole of the stretch's harmony.
         if !section.chords.is_empty() {
-            if replace {
-                self.chords.clear(at, at + section.len_ticks);
-            }
+            self.chords.clear(at, at + section.len_ticks);
             self.chords.lay(&section.chords, at);
         }
         let mut touched = Vec::new();

@@ -101,8 +101,19 @@ fn a_progression_stamps_a_bar_each_and_gives_back_what_follows() {
     assert_eq!(fresh.points().len(), 3);
     // The bank: the device's factory progressions, named.
     let bank = stampable(&[]);
-    assert_eq!(bank[0].words(), "2-5-1: Dm9 G13 Cmaj9");
     assert!(bank.len() >= 8);
+    let mut pick = StampPick::new(bank, 0).unwrap();
+    assert_eq!(pick.words(), "2-5-1 in C: Dm9 G13 Cmaj9");
+    // In F the key's own flats: Gm9 C13 Fmaj9; in A its sharps.
+    for _ in 0..5 {
+        pick.step_key(true);
+    }
+    assert_eq!(pick.words(), "2-5-1 in F: Gm9 C13 Fmaj9");
+    pick.step_key(true);
+    assert_eq!(pick.words(), "2-5-1 in F#: G#m9 C#13 F#maj9");
+    pick.step_key(false);
+    pick.step_key(false);
+    assert_eq!(pick.words(), "2-5-1 in E: F#m9 B13 Emaj9");
 }
 
 #[test]

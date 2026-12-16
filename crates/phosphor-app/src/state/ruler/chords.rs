@@ -144,19 +144,23 @@ pub struct Stampable {
     pub chords: Vec<Chord>,
 }
 
-/// `P`'s pick: the progressions on offer and the one under the cursor.
+/// `P`'s pick: the progressions on offer, the one under the cursor, and the
+/// key it goes down in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StampPick {
     pub list: Vec<Stampable>,
     pub index: usize,
+    /// The major key's tonic, as a pitch class: the progressions are
+    /// written in C and move up this far.
+    pub key: u8,
 }
 
 impl StampPick {
-    /// The pick over `list`, on its first; `None` when there is nothing to
-    /// stamp.
+    /// The pick over `list`, on its first, in the key on `tonic`; `None`
+    /// when there is nothing to stamp.
     #[must_use]
-    pub fn new(list: Vec<Stampable>) -> Option<Self> {
-        (!list.is_empty()).then_some(Self { list, index: 0 })
+    pub fn new(list: Vec<Stampable>, tonic: u8) -> Option<Self> {
+        (!list.is_empty()).then_some(Self { list, index: 0, key: tonic % 12 })
     }
 
     #[must_use]
@@ -169,14 +173,23 @@ impl StampPick {
         let n = self.list.len();
         self.index = if forward { (self.index + 1) % n } else { (self.index + n - 1) % n };
     }
-}
 
-impl Stampable {
-    /// "2-5-1: Dm9 G13 Cmaj9".
+    /// h/l: the key a semitone down or up.
+    pub fn step_key(&mut self, up: bool) {
+        self.key = (self.key + if up { 1 } else { 11 }) % 12;
+    }
+
+    /// The progression under the cursor, in the chosen key.
+    #[must_use]
+    pub fn chords(&self) -> Vec<Chord> {
+        self.current().chords.iter().map(|c| c.in_key(self.key, self.key)).collect()
+    }
+
+    /// "2-5-1 in F: Gm9 C13 Fmaj9".
     #[must_use]
     pub fn words(&self) -> String {
-        let names: Vec<String> = self.chords.iter().map(Chord::name).collect();
-        format!("{}: {}", self.name, names.join(" "))
+        let names: Vec<String> = self.chords().iter().map(Chord::name).collect();
+        format!("{} in {}: {}", self.current().name, crate::chords::key_name(self.key), names.join(" "))
     }
 }
 

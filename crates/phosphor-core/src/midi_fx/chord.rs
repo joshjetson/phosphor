@@ -22,18 +22,15 @@ use crate::fx::FxParamInfo;
 
 use super::{MidiEffect, MidiFxContext};
 use crate::chord_map::{ChordTones, MAX_SCALE};
+#[cfg(test)]
+use crate::chord_map::ChordMap;
 
-/// The scales the device harmonizes in, as semitone steps from the root.
-const SCALES: [[i32; 7]; 8] = [
-    [0, 2, 4, 5, 7, 9, 11],  // major
-    [0, 2, 3, 5, 7, 8, 10],  // natural minor
-    [0, 2, 3, 5, 7, 9, 10],  // dorian
-    [0, 2, 4, 5, 7, 9, 10],  // mixolydian
-    [0, 2, 4, 6, 7, 9, 11],  // lydian
-    [0, 1, 3, 5, 7, 8, 10],  // phrygian
-    [0, 2, 3, 5, 7, 8, 11],  // harmonic minor
-    [0, 2, 3, 5, 7, 9, 11],  // melodic minor
-];
+/// The scales the device harmonizes in, as semitone steps from the root —
+/// the application's one scale table.
+const SCALES: [&[u8]; 8] = {
+    use crate::chord_vocab::scales::*;
+    [IONIAN, AEOLIAN, DORIAN, MIXOLYDIAN, LYDIAN, PHRYGIAN, HARMONIC_MINOR, MELODIC_MINOR]
+};
 
 /// Panel names, indexed like [`SCALES`].
 pub const SCALE_LABELS: [&str; 8] =
@@ -123,7 +120,11 @@ const PROGRESSIONS: [&[ProgChord]; 8] = [
 ];
 
 /// The chord qualities a user progression picks from — the working
-/// vocabulary of the idiom, each spelled in semitones from its root.
+/// vocabulary of the idiom, each a *voicing* in semitones from its root
+/// (the 13 leaves out its fifth, as hands do). Indexed by position in
+/// saved progressions, so the order never changes. Every name here is a
+/// suffix of [`crate::chord_vocab::QUALITIES`], which says what each
+/// chord is; this says how the device lays it out.
 pub const QUALITIES: [(&str, &[i32]); 16] = [
     ("maj7", &[0, 4, 7, 11]),
     ("maj9", &[0, 4, 7, 11, 14]),
@@ -354,8 +355,10 @@ impl ChordDevice {
                 (i32::from(chord.root), steps, scale.len().max(1))
             }
             None => {
-                let own = &SCALES[self.scale.min(SCALES.len() - 1)];
-                steps[..7].copy_from_slice(own);
+                let own = SCALES[self.scale.min(SCALES.len() - 1)];
+                for (slot, &s) in steps.iter_mut().zip(own) {
+                    *slot = i32::from(s);
+                }
                 (self.root, steps, 7)
             }
         }
@@ -686,6 +689,16 @@ impl ChordDevice {
         }
     }
 
+    /// The chord track's chord here — at the block's start, or under a
+    /// note about to be voiced: a change under held keys re-voices them,
+    /// when the key comes from the chord track.
+    fn hear_chord(&mut self, chord: Option<ChordTones>) {
+        if chord != self.track_chord {
+            self.track_chord = chord;
+            self.revoice |= self.key_from_track && self.active_len > 0;
+        }
+    }
+
     fn drain_strum(&mut self, num_frames: u32, out: &mut Vec<MidiEvent>) {
         let mut k = 0;
         while k < self.strum_len {
@@ -720,10 +733,7 @@ impl MidiEffect for ChordDevice {
         // Following the chord track, a new chord under held keys re-voices
         // them the way a turned knob does: the harmony moves now, not at
         // the next key.
-        if ctx.chord != self.track_chord {
-            self.track_chord = ctx.chord;
-            self.revoice |= self.key_from_track;
-        }
+        self.hear_chord(ctx.chord_at(0));
         if self.revoice {
             self.revoice = false;
             self.revoice_active(out);
@@ -734,6 +744,15 @@ impl MidiEffect for ChordDevice {
                 0x90 if ev.data2 > 0 && ev.data1 < self.split => {
                     if self.active_len >= MAX_ACTIVE {
                         continue;
+                    }
+                    // The chord under this very note, not the block's: a
+                    // downbeat struck in a block that began on the chord
+                    // before is voiced in its own chord, and nothing is
+                    // struck twice when the next block catches up.
+                    self.hear_chord(ctx.chord_at(ev.sample_offset));
+                    if self.revoice {
+                        self.revoice = false;
+                        self.revoice_active(out);
                     }
                     let (notes, count) = self.build(ev.data1);
                     self.active[self.active_len] =
@@ -1417,8 +1436,10 @@ mod tests {
         let mut dev = ChordDevice::new();
         dev.set_parameter(P_BASS, 0.0);
         dev.set_parameter(P_KEY, 1.0);
+        let f_map = ChordMap::new(vec![(0, Some(f))]);
+        let d7_map = ChordMap::new(vec![(0, Some(d7))]);
         let mut ctx = MidiFxContext::bare(SR, BLOCK);
-        ctx.chord = Some(f);
+        ctx.chords = &f_map;
         let mut out = Vec::with_capacity(64);
         let mut sounding: Vec<u8> = Vec::new();
         let track = |out: &Vec<MidiEvent>, sounding: &mut Vec<u8>| {
@@ -1436,7 +1457,7 @@ mod tests {
         assert_eq!(pitch_classes(&sounding), vec![0, 4, 5, 9], "not Fmaj7: {sounding:?}");
         // D7 arrives under the held key: F is now between degrees of D
         // mixolydian and names the one below, E — Em7.
-        ctx.chord = Some(d7);
+        ctx.chords = &d7_map;
         out.clear();
         dev.process(&[], &mut out, &ctx);
         track(&out, &mut sounding);
@@ -1446,7 +1467,7 @@ mod tests {
         let mut dev = ChordDevice::new();
         dev.set_parameter(P_BASS, 0.0);
         let mut ctx = MidiFxContext::bare(SR, BLOCK);
-        ctx.chord = Some(d7);
+        ctx.chords = &d7_map;
         assert_eq!(pitch_classes(&chord_for_in(&mut dev, 53, &ctx)), vec![0, 4, 5, 9]);
     }
 
@@ -1454,5 +1475,32 @@ mod tests {
         let mut out = Vec::with_capacity(64);
         dev.process(&[on(key, 100)], &mut out, ctx);
         out.iter().filter(|e| e.status == 0x90).map(|e| e.data1).collect()
+    }
+
+    /// A downbeat struck in a block that began on the chord before is
+    /// voiced in its own chord, and the next block does not strike it again.
+    #[test]
+    fn a_note_on_a_chord_change_is_voiced_once_in_its_chord() {
+        let ionian = [0, 2, 4, 5, 7, 9, 11];
+        let c = ChordTones::new(0, 0, &[0, 4, 7], &ionian);
+        let f = ChordTones::new(5, 5, &[0, 4, 7], &ionian);
+        // One tick a sample: F arrives at sample 100 of the first block.
+        let map = ChordMap::new(vec![(0, Some(c)), (100, Some(f))]);
+        let mut dev = ChordDevice::new();
+        dev.set_parameter(P_BASS, 0.0);
+        dev.set_parameter(P_KEY, 1.0);
+        let mut ctx = MidiFxContext::bare(SR, BLOCK);
+        ctx.ticks_per_sample = 1.0;
+        ctx.chords = &map;
+        let mut out = Vec::with_capacity(64);
+        let key = MidiEvent { sample_offset: 150, status: 0x90, data1: 48, data2: 100 };
+        dev.process(&[key], &mut out, &ctx);
+        let ons: Vec<u8> = out.iter().filter(|e| e.status == 0x90).map(|e| e.data1).collect();
+        // C in F major is the V: C E G Bb.
+        assert_eq!(pitch_classes(&ons), vec![0, 4, 7, 10], "voiced in the block's old chord: {ons:?}");
+        ctx.first_tick = i64::from(BLOCK);
+        out.clear();
+        dev.process(&[], &mut out, &ctx);
+        assert!(out.is_empty(), "the chord was struck again a block later: {out:?}");
     }
 }

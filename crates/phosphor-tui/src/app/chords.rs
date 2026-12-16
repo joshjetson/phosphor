@@ -15,8 +15,7 @@ impl App {
     pub(crate) fn push_chord_map(&mut self) {
         let map = Arc::new(self.nav.chords.to_engine());
         // Kept until the engine has let go of them — see `chord_maps_sent`.
-        self.chord_maps_sent.retain(|sent| Arc::strong_count(sent) > 1);
-        self.chord_maps_sent.push(Arc::clone(&map));
+        super::hold_until_released(&mut self.chord_maps_sent, &map);
         self.nav.chord_map = Arc::clone(&map);
         self.nav.ghost_dirty = true;
         let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetChordMap(map));
@@ -84,11 +83,11 @@ impl App {
         let words = match next {
             Follow::Off => "follow off \u{00b7} plays what was played".to_string(),
             mode if self.nav.chords.is_empty() => {
-                format!("follows {} \u{00b7} no chords yet \u{00b7} space t, j to the chords row, a adds one", mode.label())
+                format!("follows {} \u{00b7} no chords yet \u{00b7} spc+t, j j, a adds one", mode.label())
             }
-            Follow::Scale => "follows the chord track's scales \u{00b7} enter for chords".to_string(),
-            Follow::Chords => "follows the chord tones \u{00b7} enter for voicing".to_string(),
-            Follow::Voicing => "re-voices chords onto the chord track \u{00b7} enter for off".to_string(),
+            Follow::Scale => "follows the scales \u{00b7} enter: chords".to_string(),
+            Follow::Chords => "follows chord tones \u{00b7} enter: voicing".to_string(),
+            Follow::Voicing => "re-voices onto the chords \u{00b7} enter: off".to_string(),
         };
         self.flash(words);
     }
@@ -97,16 +96,19 @@ impl App {
 
     /// The name typed into the field `a` opened on the chord row.
     pub(crate) fn chord_typed(&mut self, text: &str) {
-        let at = self.nav.ruler.cursor;
         match phosphor_app::chords::parse(text) {
-            Ok(chord) => {
-                let track = ruler::set_chord(&self.nav.chords, at, chord);
-                self.change_chords(track, "chord on the ruler");
-                let point = phosphor_app::chords::ChordPoint { tick: at, chord };
-                self.flash(ruler::chord_words(&self.nav.tempo, &point));
-            }
+            Ok(chord) => self.put_chord_here(chord),
             Err(why) => self.flash(format!("{why} \u{00b7} a to try again")),
         }
+    }
+
+    /// `chord` at the ruler's cursor, as one undo step, said by name.
+    fn put_chord_here(&mut self, chord: Option<phosphor_app::chords::Chord>) {
+        let at = self.nav.ruler.cursor;
+        let track = ruler::set_chord(&self.nav.chords, at, chord);
+        self.change_chords(track, "chord on the ruler");
+        let point = phosphor_app::chords::ChordPoint { tick: at, chord };
+        self.flash(ruler::chord_words(&self.nav.tempo, &point));
     }
 
     /// The answer to `d`'s question was yes, on the chord row.
@@ -147,7 +149,7 @@ impl App {
     /// `r` on the chord row: listen to the keyboard for a chord.
     pub(crate) fn start_chord_learn(&mut self) {
         self.nav.ruler.learn = Some(ruler::ChordLearn::default());
-        self.flash("play a chord on the keyboard \u{00b7} enter puts it here \u{00b7} esc cancels");
+        self.flash("play a chord \u{00b7} enter puts it here");
     }
 
     /// A key from the keyboard while the chord row is listening. The note
@@ -162,7 +164,7 @@ impl App {
         let heard = learn.chord().map(|c| c.name());
         let at = ruler::at_words(&self.nav.tempo, self.nav.ruler.cursor);
         self.flash(match heard {
-            Some(name) => format!("hearing {name} \u{00b7} enter puts it at {at} \u{00b7} esc cancels"),
+            Some(name) => format!("hearing {name} \u{00b7} enter puts it at {at}"),
             None => "not a chord yet \u{00b7} keep playing \u{00b7} esc cancels".to_string(),
         });
     }
@@ -183,12 +185,12 @@ impl App {
                 match learn.chord() {
                     Some(chord) => {
                         self.nav.ruler.learn = None;
-                        self.chord_typed(&chord.name());
+                        self.put_chord_here(Some(chord));
                     }
-                    None => self.flash("can't name that chord \u{00b7} try three or more notes \u{00b7} esc cancels"),
+                    None => self.flash("can't name that \u{00b7} try 3 or more notes \u{00b7} esc cancels"),
                 }
             }
-            _ => self.flash("listening \u{00b7} play a chord \u{00b7} enter takes it \u{00b7} esc cancels"),
+            _ => self.flash("listening \u{00b7} play a chord, then enter"),
         }
     }
 
@@ -196,14 +198,23 @@ impl App {
     /// cursor — the chord device's factory bank, then the player's own.
     pub(crate) fn start_stamp(&mut self) {
         let library = phosphor_app::progressions::load_library();
-        match ruler::StampPick::new(ruler::stampable(&library)) {
+        // The key starts on the chord under the cursor's root: stamping a
+        // turnaround into a song already in Bb lands it in Bb.
+        let tonic = self.nav.chords.chord_at(self.nav.ruler.cursor).map_or(0, |c| c.root);
+        match ruler::StampPick::new(ruler::stampable(&library), tonic) {
             Some(pick) => {
-                let words = pick.current().words();
                 self.nav.ruler.stamp = Some(pick);
-                self.flash(format!("stamp {words} \u{00b7} j/k pick \u{00b7} enter stamps \u{00b7} esc"));
+                self.say_stamp_pick();
             }
             None => self.flash("no progressions to stamp"),
         }
+    }
+
+    /// The progression on offer, in its key, cut to the status line.
+    fn say_stamp_pick(&mut self) {
+        let Some(pick) = self.nav.ruler.stamp.as_ref() else { return };
+        let words = phosphor_app::state::elide_right(&format!("stamp {}", pick.words()), MESSAGE_COLS);
+        self.flash(words);
     }
 
     /// Keys while picking a progression: j/k walk the list, Enter stamps it
@@ -217,30 +228,40 @@ impl App {
             }
             KeyCode::Char('j') | KeyCode::Down | KeyCode::Char('k') | KeyCode::Up => {
                 pick.step(matches!(key.code, KeyCode::Char('j') | KeyCode::Down));
-                let words = pick.current().words();
-                self.flash(format!("stamp {words} \u{00b7} j/k pick \u{00b7} enter stamps \u{00b7} esc"));
+                self.say_stamp_pick();
+            }
+            KeyCode::Char('h') | KeyCode::Left | KeyCode::Char('l') | KeyCode::Right => {
+                pick.step_key(matches!(key.code, KeyCode::Char('l') | KeyCode::Right));
+                self.say_stamp_pick();
             }
             KeyCode::Enter => {
-                let chosen = pick.current().clone();
+                let (name, chords) = (pick.current().name.clone(), pick.chords());
                 self.nav.ruler.stamp = None;
                 let at = self.nav.ruler.cursor;
-                let (track, end, replaced) = ruler::stamp(&self.nav.chords, &self.nav.tempo, &chosen.chords, at);
+                let (track, end, replaced) = ruler::stamp(&self.nav.chords, &self.nav.tempo, &chords, at);
                 self.change_chords(track, "stamp a progression");
+                let bars = arrange_bars(&self.nav.tempo, at, end);
                 let replaced = match replaced {
                     0 => String::new(),
-                    1 => " \u{00b7} replaced 1 chord".to_string(),
-                    n => format!(" \u{00b7} replaced {n} chords"),
+                    n => format!(" \u{00b7} {n} replaced"),
                 };
-                let map = &self.nav.tempo;
-                let words = format!(
-                    "stamped {} \u{00b7} {} to {}{replaced} \u{00b7} u undoes",
-                    chosen.name,
-                    ruler::at_words(map, at),
-                    ruler::at_words(map, end),
-                );
-                self.flash(words);
+                let words = format!("stamped {name} \u{00b7} {bars}{replaced}");
+                self.flash(phosphor_app::state::elide_right(&words, MESSAGE_COLS));
             }
-            _ => self.flash("picking \u{00b7} j/k pick \u{00b7} enter stamps \u{00b7} esc"),
+            _ => self.flash("picking \u{00b7} j/k which \u{00b7} h/l key \u{00b7} enter \u{00b7} esc"),
         }
+    }
+}
+
+/// The widest a status message may be: the smallest terminal's width.
+const MESSAGE_COLS: usize = 60;
+
+/// "bars 3-5", "bar 3".
+fn arrange_bars(map: &phosphor_core::tempo_map::TempoMap, start: i64, end: i64) -> String {
+    let (first, last) = (map.bar_at(start) + 1, map.bar_at(end - 1) + 1);
+    if first == last {
+        format!("bar {first}")
+    } else {
+        format!("bars {first}-{last}")
     }
 }

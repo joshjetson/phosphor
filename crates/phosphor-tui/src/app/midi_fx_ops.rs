@@ -289,11 +289,22 @@ impl App {
         self.nav.commit_undo(before, "print into the clip");
         self.send_clip_update();
         let what = match (rack, following) {
-            (true, true) => " \u{00b7} rack bypassed \u{00b7} follow off",
-            (true, false) => " \u{00b7} rack bypassed",
-            _ => " \u{00b7} follow off",
+            (true, true) => "rack and follow off",
+            (true, false) => "rack bypassed",
+            _ => "follow off",
         };
-        self.flash(format!("printed \u{00b7} {count} notes{what} \u{00b7} u undoes"));
+        // The rack and the follow are the track's, so turning them off
+        // changes every other clip on it too. That is said rather than
+        // every clip printed behind the player's back: one print, one
+        // clip, and the cost in plain sight.
+        let others = self.nav.tracks.get(ti).map_or(0, |t| {
+            t.clips.iter().enumerate().filter(|&(i, c)| i != ci && !c.notes.is_empty()).count()
+        });
+        self.flash(match others {
+            0 => format!("printed \u{00b7} {count} notes \u{00b7} {what} \u{00b7} u undoes"),
+            1 => format!("printed \u{00b7} {count} notes \u{00b7} {what} \u{00b7} 1 other clip too"),
+            n => format!("printed \u{00b7} {count} notes \u{00b7} {what} \u{00b7} {n} other clips too"),
+        });
     }
 
     /// Open the progression editor over a chord slot, seeded from what the

@@ -648,7 +648,7 @@ mod tests {
                 num_frames: BLOCK,
                 block_start_tick: start_tick,
                 ticks_per_sample: tps,
-                chord: None,
+                ..MidiFxContext::bare(SR, BLOCK)
             };
             let input = if b == 0 { vec![on(60, 100)] } else { vec![] };
             arp.process(&input, &mut out, &ctx);
@@ -768,7 +768,7 @@ mod tests {
                 num_frames: BLOCK,
                 block_start_tick: tick,
                 ticks_per_sample: tps,
-                chord: None,
+                ..MidiFxContext::bare(SR, BLOCK)
             };
             let input = if b == 0 { vec![on(60, 100)] } else { vec![] };
             arp.process(&input, &mut out, &ctx);

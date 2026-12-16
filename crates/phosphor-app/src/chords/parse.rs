@@ -31,13 +31,14 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
     // quality with a slash in it, `C/E` a C over E.
     let (quality_text, bass) = match rest.rfind('/') {
         Some(at) => match read_note(&rest[at + 1..]) {
-            Some((bass, _, "")) => (&rest[..at], Some(bass)),
+            Some((bass, bass_flats, "")) => (&rest[..at], Some((bass, bass_flats))),
             _ => (rest, None),
         },
         None => (rest, None),
     };
     let quality = read_quality(quality_text).ok_or_else(|| refusal(trimmed))?;
-    Ok(Some(Chord { root, quality, bass: bass.filter(|&b| b != root), flats }))
+    let bass = bass.filter(|&(b, _)| b != root);
+    Ok(Some(Chord { root, quality, bass: bass.map(|(b, _)| b), flats, bass_flats: bass.is_some_and(|(_, f)| f) }))
 }
 
 /// A note name at the start of `text`: its pitch class, whether it was
@@ -123,7 +124,7 @@ pub fn identify(notes: &[u8]) -> Option<Chord> {
         }
     }
     let (_, quality, root) = best?;
-    Some(Chord { root, quality, bass: (bass != root).then_some(bass), flats: super::flat_by_default(root) })
+    Some(Chord::spelled(root, quality, Some(bass)))
 }
 
 /// A pitch-class mask turned so `root` is bit 0.

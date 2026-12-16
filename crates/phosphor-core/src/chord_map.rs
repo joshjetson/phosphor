@@ -130,6 +130,9 @@ impl ChordMap {
     }
 }
 
+/// A song with no chord track, for anything that needs one to point at.
+pub static NO_CHORDS: ChordMap = ChordMap::EMPTY;
+
 #[cfg(test)]
 mod tests {
     use super::*;

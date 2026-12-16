@@ -627,17 +627,14 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // there — its tones and its scale as pitch-class masks — worked out once
     // per frame, so a row asks one bit per cell. Only on an instrument whose
     // notes are pitches: a drum kit's rows are sounds.
-    let harmony: Vec<(u16, u16)> = if clip.is_some() && !nav.chords.is_empty() && track.follow_refusal().is_none() {
+    let harmony: Vec<(u16, u16)> = if clip.is_some() && !nav.chord_map.is_empty() && track.follow_refusal().is_none() {
         let scroll_frac = if column_count > 0 { scroll_offset as f64 / column_count as f64 } else { 0.0 };
         let visible_frac = if column_count > 0 { visible_cols as f64 / column_count as f64 } else { 1.0 };
         (0..note_w)
             .map(|x| {
                 let frac = scroll_frac + (x as f64 + 0.5) / note_w as f64 * visible_frac;
                 let tick = clip_start + (frac * clip_len as f64) as i64;
-                nav.chords.chord_at(tick).map_or((0, 0), |c| {
-                    let tones = c.tones();
-                    (tones.tones, tones.scale_mask)
-                })
+                nav.chord_map.at(tick).map_or((0, 0), |c| (c.tones, c.scale_mask))
             })
             .collect()
     } else {

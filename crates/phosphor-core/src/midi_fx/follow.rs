@@ -86,6 +86,11 @@ const SILENT: u8 = 0xFF;
 /// follow one by one. Ten fingers and a margin.
 const MAX_GROUP: usize = 16;
 
+/// How far apart, in ticks, the notes of one struck chord may land and
+/// still be voiced together: a sixty-fourth note, about fifteen
+/// milliseconds at 120 — a rolled hand, not a second chord.
+pub const GROUP_TICKS: i64 = crate::transport::Transport::PPQ / 16;
+
 /// One track's follow stage: which pitch each held key is sounding, and
 /// how many keys sound each pitch.
 ///
@@ -139,18 +144,20 @@ impl Follower {
         while i < input.len() {
             let ev = input[i];
             if is_on(&ev) {
-                // Voicing hears a struck chord as one: every on at this
-                // same offset, together.
+                // Voicing hears a struck chord as one: the ons that follow
+                // within a sixty-fourth, together.
+                let first = tick_of(ev.sample_offset);
                 let mut end = i + 1;
                 if mode == Follow::Voicing {
                     while end < input.len()
+                        && end - i < MAX_GROUP
                         && is_on(&input[end])
-                        && input[end].sample_offset == ev.sample_offset
+                        && tick_of(input[end].sample_offset) - first <= GROUP_TICKS
                     {
                         end += 1;
                     }
                 }
-                let chord = map.at(tick_of(ev.sample_offset));
+                let chord = map.at(first);
                 self.strike(mode, chord, &input[i..end], out);
                 i = end;
                 continue;
@@ -192,15 +199,22 @@ impl Follower {
             }
         }
         let mut targets = [0u8; MAX_GROUP];
+        // A lone note with nothing held follows as in chords; anything that
+        // joins a held voicing, or is struck with others, is voiced.
         let voiced = match chord {
-            Some(chord) if mode == Follow::Voicing && group.len() > 1 && group.len() <= MAX_GROUP => {
-                voice(group, chord, &mut targets);
+            Some(chord) if mode == Follow::Voicing && (group.len() > 1 || self.held > 0) => {
+                self.voice(group, chord, &mut targets);
                 true
             }
             _ => false,
         };
         for (k, ev) in group.iter().enumerate() {
             let key = ev.data1 & 0x7F;
+            // The same key twice in one group: the first gives its pitch
+            // back before the second takes one, or it would never close.
+            if self.sounding[usize::from(key)] != SILENT {
+                self.release(MidiEvent { status: 0x80 | (ev.status & 0x0F), data2: 0, ..*ev }, out);
+            }
             let pitch = match (voiced, chord, mode) {
                 (true, _, _) => targets[k],
                 (false, Some(chord), Follow::Scale) => nearest_in(key, chord.scale_mask),
@@ -236,39 +250,63 @@ impl Follower {
     }
 }
 
-/// Re-voice a struck group onto `chord`: lowest key to the bass, each key
-/// above to the nearest chord tone above the voice under it, a fresh tone
-/// before a doubled one. `targets` gets one pitch per event, in the
-/// group's own order.
-fn voice(group: &[MidiEvent], chord: &ChordTones, targets: &mut [u8; MAX_GROUP]) {
-    // Ascending order of key, as indices into the group, without a sort
-    // that might allocate: insertion over at most sixteen.
-    let mut order = [0usize; MAX_GROUP];
-    for (k, slot) in order.iter_mut().enumerate().take(group.len()) {
-        *slot = k;
-    }
-    let order = &mut order[..group.len()];
-    for i in 1..order.len() {
-        let mut j = i;
-        while j > 0 && group[order[j - 1]].data1 > group[order[j]].data1 {
-            order.swap(j - 1, j);
-            j -= 1;
+impl Follower {
+    /// Re-voice a struck group onto `chord`, joining whatever this stage is
+    /// already sounding: a key below every held key takes the bass; each key
+    /// above takes the nearest chord tone above the voice under it, a tone
+    /// nothing is sounding before a doubled one. `targets` gets one pitch per
+    /// event, in the group's own order.
+    fn voice(&self, group: &[MidiEvent], chord: &ChordTones, targets: &mut [u8; MAX_GROUP]) {
+        // Ascending order of key, as indices into the group, without a sort
+        // that might allocate: insertion over at most sixteen.
+        let mut order = [0usize; MAX_GROUP];
+        for (k, slot) in order.iter_mut().enumerate().take(group.len()) {
+            *slot = k;
         }
-    }
-    let mut below: i16 = -1;
-    let mut used: u16 = 0;
-    for (rank, &k) in order.iter().enumerate() {
-        let key = group[k].data1 & 0x7F;
-        let pitch = if rank == 0 {
-            nearest_in(key, 1 << chord.bass)
-        } else {
-            nearest_above(key, below, chord.tones & !used)
-                .or_else(|| nearest_above(key, below, chord.tones))
-                .unwrap_or_else(|| nearest_in(key, chord.tones))
-        };
-        targets[k] = pitch;
-        below = i16::from(pitch);
-        used |= 1 << (pitch % 12);
+        let order = &mut order[..group.len()];
+        for i in 1..order.len() {
+            let mut j = i;
+            while j > 0 && group[order[j - 1]].data1 > group[order[j]].data1 {
+                order.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        // What is held: the lowest key, and the pitch classes sounding — so a
+        // note added to a held chord lands on a tone it does not have yet.
+        // Two fixed walks of the 128-entry book, once per struck group and
+        // never per sample: bounded, allocation-free work on the audio
+        // thread, and cheaper than keeping a second book in step.
+        let lowest_held = (0..128u8).find(|&k| self.sounding[usize::from(k)] != SILENT);
+        let mut used: u16 = 0;
+        for pitch in 0..128u8 {
+            if self.refs[usize::from(pitch)] > 0 {
+                used |= 1 << (pitch % 12);
+            }
+        }
+        let mut below: i16 = -1;
+        if let Some(&first) = order.first() {
+            // Voices start above the highest held pitch under the group.
+            let key = group[first].data1 & 0x7F;
+            for held in (0..key).rev() {
+                let pitch = self.sounding[usize::from(held)];
+                if pitch != SILENT {
+                    below = below.max(i16::from(pitch));
+                }
+            }
+        }
+        for (rank, &k) in order.iter().enumerate() {
+            let key = group[k].data1 & 0x7F;
+            let pitch = if rank == 0 && lowest_held.is_none_or(|low| key < low) {
+                nearest_in(key, 1 << chord.bass)
+            } else {
+                nearest_above(key, below, chord.tones & !used)
+                    .or_else(|| nearest_above(key, below, chord.tones))
+                    .unwrap_or_else(|| nearest_in(key, chord.tones))
+            };
+            targets[k] = pitch;
+            below = i16::from(pitch);
+            used |= 1 << (pitch % 12);
+        }
     }
 }
 

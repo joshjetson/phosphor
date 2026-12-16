@@ -261,7 +261,8 @@ pub(super) fn render_bottom_bar(
     } else if nav.ruler.open && nav.ruler.learn.is_some() {
         vec![("play","a chord"),("enter","take it"),("esc","cancel")]
     } else if nav.ruler.open && nav.ruler.stamp.is_some() {
-        vec![("jk","pick"),("enter","stamp"),("esc","cancel")]
+        let key = nav.ruler.stamp.as_ref().map_or("C", |p| phosphor_app::chords::key_name(p.key));
+        vec![("jk","pick"),("hl",key),("enter","stamp"),("esc","cancel")]
     } else if nav.ruler.open && nav.ruler.held {
         if nav.ruler.row == phosphor_app::state::ruler::RulerRow::Chords {
             vec![("hl","move it"),("H/L","its end"),("enter","put down"),("esc","put down")]

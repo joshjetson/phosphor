@@ -273,3 +273,20 @@ fn a_freeze_reaches_past_the_end_mark_to_the_music() {
     assert_eq!(job.span.end, 2 * BAR, "the freeze stopped at the end mark");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A track that hears the chord track records the chords it was rendered
+/// through, even none — and chords added since make its audio out of date.
+#[test]
+fn a_freeze_that_heard_the_chords_goes_out_of_date_when_they_change() {
+    use crate::freeze::{Followed, Live};
+    let map = Arc::new(TempoMap::default());
+    let pcm = Arc::new(phosphor_plugin::sample::SamplePcm { data: vec![0.0; 64], channels: 2, sample_rate: 48_000.0 });
+    let none = Followed::of(ChordTrack::default());
+    let frozen = Frozen { path: PathBuf::from("x.wav"), pcm: Some(pcm), map: Arc::clone(&map), chords: Some(none) };
+    assert!(frozen.audio_for(&map, &ChordMap::EMPTY).is_ok());
+    let later = ChordTrack::new(vec![crate::chords::ChordPoint { tick: 0, chord: crate::chords::parse("Cm7").unwrap() }]);
+    assert_eq!(frozen.audio_for(&map, &later.to_engine()).unwrap_err(), Live::ChordsChanged);
+    // A track that never heard them does not care.
+    let deaf = Frozen { chords: None, ..frozen };
+    assert!(deaf.audio_for(&map, &later.to_engine()).is_ok());
+}

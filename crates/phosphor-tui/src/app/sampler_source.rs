@@ -441,14 +441,17 @@ impl App {
         // A take is rendered through the track's own MIDI devices, because
         // that is what the player was listening to while they played it —
         // and a phrase is baked through the same rack for the same reason.
-        let Some(rack) = self.nav.tracks.get(track_idx).map(|t| t.midi_fx.clone()) else {
+        let Some((rack, follow)) = self.nav.tracks.get(track_idx).map(|t| (t.midi_fx.clone(), t.engine_follow())) else {
             return;
         };
+        let chords = Arc::clone(&self.nav.chord_map);
+        let at = self.engine.transport.position_ticks();
+        let rack = render::Rack { fx: &rack, follow, chords: &chords, at };
         if kind == TakeKind::Phrase {
-            self.land_phrase(track_idx, &plan, &rack, PadSource { instrument, params });
+            self.land_phrase(track_idx, &plan, rack, PadSource { instrument, params });
             return;
         }
-        let take = render::render_take(&plan, &rack, instrument, &params);
+        let take = render::render_take(&plan, rack, instrument, &params);
 
         let before = self.nav.undo_checkpoint(UndoScope::Sampler { track_idx });
         let Some(sampler) =
@@ -508,7 +511,7 @@ impl App {
         &mut self,
         track_idx: usize,
         plan: &TakePlan,
-        rack: &[phosphor_app::state::MidiFxInstance],
+        rack: render::Rack<'_>,
         source: PadSource,
     ) {
         let phrase = render::render_phrase(plan, rack);

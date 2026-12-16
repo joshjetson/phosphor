@@ -41,8 +41,7 @@ impl App {
             self.nav.ruler.cursor = map.bar_start(map.bar_at(self.nav.ruler.cursor));
         }
         // Kept until the engine has let go of them — see `tempo_maps_sent`.
-        self.tempo_maps_sent.retain(|sent| Arc::strong_count(sent) > 1);
-        self.tempo_maps_sent.push(Arc::clone(&map));
+        super::hold_until_released(&mut self.tempo_maps_sent, &map);
         let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetTempoMap(map));
         // Frozen audio was rendered through a map; a track whose map this
         // no longer is plays live until it is frozen again.
@@ -392,7 +391,7 @@ impl App {
     fn ask_ruler_paste(&mut self) {
         let Some(clip) = self.nav.ruler.clip.as_ref() else {
             return self.flash(if self.nav.ruler.row == RulerRow::Chords {
-                "nothing copied \u{00b7} y on a chord first \u{00b7} P stamps a saved progression"
+                "nothing copied \u{00b7} P stamps a progression"
             } else {
                 "nothing copied \u{00b7} y on a point first"
             });

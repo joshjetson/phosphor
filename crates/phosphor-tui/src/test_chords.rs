@@ -250,7 +250,7 @@ mod tests {
     fn p_stamps_a_saved_progression() {
         let mut app = on_chord_row();
         press(&mut app, KeyCode::Char('P'));
-        assert!(status(&app).starts_with("stamp 2-5-1: Dm9 G13 Cmaj9"), "{}", status(&app));
+        assert!(status(&app).starts_with("stamp 2-5-1 in C: Dm9 G13 Cmaj9"), "{}", status(&app));
         assert!(screen(&app, 120, 30).contains("-- STAMP --"));
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Char('k'));
@@ -337,4 +337,94 @@ mod tests {
         assert!(opened.nav.chord_map.is_empty(), "the old song's chords stayed in the engine");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// A group has no notes of its own to bend.
+    #[test]
+    fn a_group_refuses_to_follow() {
+        let group = crate::state::TrackState::new("group 1", 0, false, phosphor_core::project::TrackKind::Group, vec![]);
+        assert_eq!(group.follow_refusal(), Some("a group has no notes \u{00b7} follow its tracks"));
+    }
+
+    /// Pads or keys decides whether a sampler may follow, and the engine
+    /// hears the answer at once — and again on undo.
+    #[test]
+    fn a_sampler_switched_to_pads_stops_following() {
+        let (mut app, ti) = app_with(InstrumentType::Sampler);
+        let heard = |app: &App| {
+            Follow::from_u8(app.nav.tracks[ti].handle.as_ref().unwrap().config.follow.load(std::sync::atomic::Ordering::Relaxed))
+        };
+        app.toggle_sampler_map_mode();
+        app.write_follow(ti, Follow::Chords);
+        assert_eq!(heard(&app), Follow::Chords, "a sampler in keys mode did not follow");
+        app.toggle_sampler_map_mode();
+        assert_eq!(heard(&app), Follow::Off, "pads were still being bent onto chords");
+        app.perform_undo();
+        assert_eq!(heard(&app), Follow::Chords, "undo back to keys did not follow again");
+    }
+
+    /// A freeze made out of date by a chord change stays out of date after
+    /// a save and an open: the chords it heard cross the file with it.
+    #[test]
+    fn a_stale_freeze_stays_stale_across_a_save() {
+        use phosphor_app::freeze::{Followed, Frozen};
+        let dir = std::env::temp_dir().join(format!("phosphor-chords-freeze-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("stale.phos");
+        let (mut app, ti) = app_with(InstrumentType::Synth);
+        chords(&mut app, &["Cm7"]);
+        app.nav.tracks[ti].follow = Follow::Chords;
+        let heard = ChordTrack::new(vec![ChordPoint { tick: 0, chord: parse("F7").unwrap() }]);
+        app.nav.tracks[ti].frozen = Some(Frozen {
+            path: std::path::PathBuf::from("stale.samples/freeze/synth.wav"),
+            pcm: None,
+            map: std::sync::Arc::clone(&app.nav.tempo),
+            chords: Some(Followed::of(heard.clone())),
+        });
+        assert!(app.do_save(&path.display().to_string()));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("frozen_chords"), "the chords it heard were not saved");
+
+        let mut opened = self::app();
+        opened.do_load(&path.display().to_string());
+        let track = opened.nav.tracks.iter().find(|t| t.instrument_type == Some(InstrumentType::Synth)).unwrap();
+        let frozen = track.frozen.as_ref().expect("the freeze was lost");
+        assert_eq!(frozen.chords.as_ref().map(|f| &f.names), Some(&heard));
+        assert!(!frozen.chorded_by(&opened.nav.chord_map), "the freeze came back in date");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A merge paste of a stretch with chords replaces the chords there:
+    /// two harmonies cannot sound at once.
+    #[test]
+    fn a_merged_section_paste_still_replaces_its_chords() {
+        let (mut app, ti) = app_with(InstrumentType::Synth);
+        chords(&mut app, &["Cm7", "F7", "Bbmaj7", "Ebmaj7"]);
+        clip_of(&mut app, ti, &[60]);
+        app.nav.loop_editor.set_region(0, BAR);
+        app.yank_loop_section();
+        app.nav.loop_editor.set_region(2 * BAR, 3 * BAR);
+        app.paste_loop_section(false, 1);
+        assert_eq!(app.nav.chords.chord_at(2 * BAR).unwrap().name(), "Cm7");
+        assert_eq!(app.nav.chords.chord_at(3 * BAR).unwrap().name(), "Ebmaj7");
+    }
+
+    /// Printing one clip turns the track's follow off, which reaches every
+    /// other clip on it too — and the line says so.
+    #[test]
+    fn a_print_says_what_else_it_changed() {
+        let (mut app, ti) = app_with(InstrumentType::Synth);
+        chords(&mut app, &["C", "F"]);
+        clip_of(&mut app, ti, &[64, 64]);
+        let mut other = app.nav.tracks[ti].clips[0].clone();
+        other.start_tick = 4 * BAR;
+        app.nav.tracks[ti].clips.push(other);
+        app.nav.tracks[ti].follow = Follow::Chords;
+        app.nav.tracks[ti].sync_to_audio();
+        app.nav.open_clip_view(ti, 0);
+        app.commit_midi_fx();
+        let said = status(&app);
+        assert!(said.ends_with("1 other clip too"), "{said}");
+        assert!(said.chars().count() <= 60, "{said}");
+    }
 }
+
