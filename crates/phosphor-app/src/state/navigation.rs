@@ -36,7 +36,6 @@ impl NavState {
             'c' => Some(SpaceAction::MidiMap),
             'b' => Some(SpaceAction::Export),
             'v' => Some(SpaceAction::CycleTheme),
-            'n' => Some(SpaceAction::NewTrack),
             'h' => {
                 self.space_menu.open = true;
                 self.space_menu.section = SpaceMenuSection::Help;

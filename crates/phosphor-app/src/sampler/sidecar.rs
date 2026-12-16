@@ -239,14 +239,14 @@ fn free_name(dir: &Path, pad: &str, take: usize) -> PathBuf {
 
 /// Write PCM as a 32-bit float WAV.
 fn write_wav(path: &Path, pcm: &SamplePcm) -> Result<(), String> {
-    use crate::export::wav::{Depth, WavFile};
+    use crate::audio_file::{Depth, WavFile};
     let shown = |e: std::io::Error| format!("{}: {e}", path.display());
     let rate = pcm.sample_rate.max(1.0) as u32;
-    // The export's writer: whole or not there, so a save that fails half
-    // way leaves no truncated take behind for the next open to trip on.
+    // Whole or not there, so a save that fails half way leaves no truncated
+    // take behind for the next open to trip on.
     let mut file = WavFile::create(path, rate, pcm.channels.max(1), Depth::Float32).map_err(shown)?;
     file.write(&pcm.data).map_err(shown)?;
-    file.finish().map(drop).map_err(shown)
+    file.close().and_then(crate::audio_file::PartFile::commit).map(drop).map_err(shown)
 }
 
 /// Where to look for a layer's audio when a session is opened.

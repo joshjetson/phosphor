@@ -1,11 +1,11 @@
 //! Export, played the way a player plays it: Space+B, the panel's keys,
-//! the questions it asks, and the file it leaves.
+//! the questions it asks, the list behind `to`, and the files it leaves.
 
 #[cfg(test)]
 mod tests {
     use crossterm::event::KeyCode;
 
-    use phosphor_app::export::{ExportSettings, Format};
+    use phosphor_app::export::{ExportSettings, Format, What};
     use phosphor_app::render::{self, Progress, Song, Span};
     use phosphor_app::state::export_panel::{Phase, Row};
     use phosphor_core::clip::NoteSnapshot;
@@ -22,10 +22,15 @@ mod tests {
         dir
     }
 
-    /// A synth playing `bars` bars of a chord, exporting into `dir`.
-    fn song_app(dir: &std::path::Path, bars: i64) -> App {
+    fn empty_app(dir: &std::path::Path) -> App {
         let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44_100 }, false, false);
         app.export_dir = Some(dir.to_path_buf());
+        app
+    }
+
+    /// A synth playing `bars` bars of a note, exporting into `dir`.
+    fn song_app(dir: &std::path::Path, bars: i64) -> App {
+        let mut app = empty_app(dir);
         app.create_instrument_track(InstrumentType::Synth);
         let notes = vec![NoteSnapshot { note: 60, velocity: 100, start_tick: 0, duration_ticks: 1920, muted: false }];
         let track = app.nav.tracks.iter_mut().find(|t| t.instrument_type.is_some()).unwrap();
@@ -39,9 +44,15 @@ mod tests {
         press(app, KeyCode::Char(ch));
     }
 
+    fn type_text(app: &mut App, text: &str) {
+        for ch in text.chars() {
+            press(app, KeyCode::Char(ch));
+        }
+    }
+
     /// Wait for the render the panel started, as the main loop would.
     fn wait_for_export(app: &mut App) {
-        for _ in 0..2000 {
+        for _ in 0..4000 {
             app.poll_export();
             if app.export_job.is_none() {
                 return;
@@ -64,6 +75,18 @@ mod tests {
         panic!("no {row:?} row");
     }
 
+    fn set_format(app: &mut App, format: Format) {
+        walk_to(app, Row::Format);
+        for _ in 0..8 {
+            if app.nav.export.settings.format == format {
+                break;
+            }
+            press(app, KeyCode::Char('l'));
+        }
+        assert_eq!(app.nav.export.settings.format, format);
+        walk_to(app, Row::Export);
+    }
+
     /// Space+B opens on ▶ export with the song's own settings, and says so
     /// in the mode tag; Esc closes it.
     #[test]
@@ -82,35 +105,60 @@ mod tests {
         assert_eq!(app.nav.export.settings.format, Format::Mp3);
         assert_eq!(app.nav.export.settings.mp3_kbps, 192);
         assert_eq!(app.nav.export.target(), dir.join("jam.mp3"));
+        app.status_message = None; // "opened: …" has the bar for now
         let text = screen(&app, 100, 30);
         assert!(text.contains("-- EXPORT --"), "no mode tag:\n{text}");
         assert!(text.contains("192 kbps") && text.contains("\u{25b6} export"), "the rows are not drawn:\n{text}");
+        assert!(text.contains("j/k row \u{00b7} h/l change"), "no footer:\n{text}");
+        assert!(text.contains("enter\u{00b7}export"), "the hint bar does not say what enter does:\n{text}");
         press(&mut app, KeyCode::Esc);
         assert!(!app.nav.export.open);
     }
 
-    /// The smallest terminal draws the panel whole.
+    /// Enter on a setting goes round; the hint names what Enter does on
+    /// the row under the cursor.
+    #[test]
+    fn enter_on_a_setting_steps_it_round() {
+        let dir = scratch("cycle");
+        let mut app = song_app(&dir, 1);
+        space(&mut app, 'b');
+        walk_to(&mut app, Row::What);
+        assert!(screen(&app, 100, 30).contains("enter\u{00b7}change"));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.export.settings.what, What::Brace);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.export.settings.what, What::Song, "enter did not go round");
+        walk_to(&mut app, Row::To);
+        let text = screen(&app, 100, 30);
+        assert!(text.contains("enter\u{00b7}choose folder") && text.contains("\u{203a}"), "{text}");
+    }
+
+    /// The smallest terminal draws the panel, its progress and its result
+    /// card whole.
     #[test]
     fn the_panel_fits_the_smallest_terminal() {
         let dir = scratch("small");
-        let mut app = song_app(&dir, 1);
+        let mut app = song_app(&dir, 64);
         space(&mut app, 'b');
         let text = screen(&app, 60, 16);
         assert!(text.contains("\u{25b6} export") && text.contains("format"), "{text}");
+        press(&mut app, KeyCode::Enter);
+        let text = screen(&app, 60, 16);
+        assert!(text.contains("exporting") && text.contains("of"), "no progress at 60x16:\n{text}");
+        wait_for_export(&mut app);
+        let text = screen(&app, 60, 16);
+        assert!(text.contains("exported") && text.contains("dBFS"), "no result card at 60x16:\n{text}");
     }
 
     /// Enter writes the file, and the file is the render, sample for sample;
-    /// the result card says where it went.
+    /// the result card says where it went, and Enter goes back to the rows,
+    /// Esc closes.
     #[test]
     fn an_export_writes_the_render() {
         let dir = scratch("write");
         let mut app = song_app(&dir, 2);
         space(&mut app, 'b');
-        walk_to(&mut app, Row::Format);
-        press(&mut app, KeyCode::Char('l'));
-        press(&mut app, KeyCode::Char('l'));
-        assert_eq!(app.nav.export.settings.format, Format::WavFloat);
-        walk_to(&mut app, Row::Export);
+        set_format(&mut app, Format::WavFloat);
         let expected_song = Song { tracks: app.nav.tracks.clone(), tempo_bpm: app.engine.transport.tempo_bpm() };
         press(&mut app, KeyCode::Enter);
         assert!(matches!(app.nav.export.phase, Phase::Running(_)), "Enter did not start the export");
@@ -120,7 +168,8 @@ mod tests {
         assert_eq!(file.parent(), Some(dir.as_path()));
         assert!(file.file_name().unwrap().to_string_lossy().starts_with("untitled "));
         let text = screen(&app, 100, 30);
-        assert!(text.contains("exported") && text.contains("LUFS"), "no result card:\n{text}");
+        assert!(text.contains("exported") && text.contains("LUFS") && text.contains("\u{2212}"), "{text}");
+        assert!(text.contains("enter back \u{00b7} esc close"), "{text}");
 
         let mut rendered = Vec::new();
         let span = Span { start: 0, end: 2 * 3840, tail: true };
@@ -134,6 +183,52 @@ mod tests {
         assert!(written.iter().zip(&rendered).all(|(a, b)| a.to_bits() == b.to_bits()), "the file is not the render");
         // Not on the undo stack: it changed nothing in the song.
         assert!(!app.nav.undo_stack.can_undo());
+
+        press(&mut app, KeyCode::Enter);
+        assert!(matches!(app.nav.export.phase, Phase::Settings), "enter did not go back to the rows");
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.export.open);
+    }
+
+    /// An empty song says so rather than writing silence.
+    #[test]
+    fn an_empty_song_says_so() {
+        let dir = scratch("empty");
+        let mut app = empty_app(&dir);
+        space(&mut app, 'b');
+        press(&mut app, KeyCode::Enter);
+        assert!(app.export_job.is_none());
+        assert_eq!(app.live_status(), Some("the song is empty \u{00b7} add a clip or a pattern first"));
+    }
+
+    /// The loop brace exports exactly the brace; an empty one says how to
+    /// set it.
+    #[test]
+    fn the_loop_brace_exports_the_brace() {
+        let dir = scratch("brace");
+        let mut app = song_app(&dir, 4);
+        app.nav.loop_editor.set_region(3840, 3 * 3840);
+        space(&mut app, 'b');
+        walk_to(&mut app, Row::What);
+        press(&mut app, KeyCode::Char('l'));
+        assert!(screen(&app, 100, 30).contains("loop brace \u{00b7} 2-3"));
+        walk_to(&mut app, Row::Export);
+        press(&mut app, KeyCode::Enter);
+        wait_for_export(&mut app);
+        let Phase::Done(report) = &app.nav.export.phase else { panic!("no result card") };
+        let frames = hound::WavReader::open(&report.paths[0]).unwrap().duration();
+        assert_eq!(frames, 44_100 * 4, "two bars at 120 is four seconds, no tail");
+
+        press(&mut app, KeyCode::Enter);
+        // The editor never makes one this short; a session can carry one.
+        app.nav.loop_editor.end = app.nav.loop_editor.start;
+        press(&mut app, KeyCode::Esc);
+        space(&mut app, 'b');
+        assert!(screen(&app, 100, 30).contains("loop brace \u{00b7} not set (spc+l)"));
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('y')); // over the brace's first export
+        assert!(app.export_job.is_none());
+        assert_eq!(app.live_status(), Some("the loop brace is empty \u{00b7} set it with spc+l"));
     }
 
     /// A file already there is asked about; n keeps it, and the panel.
@@ -158,7 +253,38 @@ mod tests {
         assert_ne!(std::fs::read(&target).unwrap(), b"last week's mix");
     }
 
-    /// Esc while rendering stops it at once and writes nothing: the file
+    /// The MP3, and the pair: one question names both files, and both are
+    /// written.
+    #[test]
+    fn mp3_and_the_pair_are_written_and_asked_about_together() {
+        let dir = scratch("mp3");
+        let mut app = song_app(&dir, 1);
+        space(&mut app, 'b');
+        set_format(&mut app, Format::Mp3);
+        press(&mut app, KeyCode::Enter);
+        wait_for_export(&mut app);
+        let Phase::Done(report) = &app.nav.export.phase else { panic!("no result card") };
+        let mp3 = report.paths[0].clone();
+        assert_eq!(mp3.extension().unwrap(), "mp3");
+        assert!(std::fs::read(&mp3).unwrap().starts_with(b"ID3"));
+
+        press(&mut app, KeyCode::Enter);
+        set_format(&mut app, Format::WavAndMp3);
+        let wav = app.nav.export.target();
+        std::fs::write(&wav, b"old").unwrap();
+        press(&mut app, KeyCode::Enter);
+        let wav_name = wav.file_name().unwrap().to_string_lossy().into_owned();
+        let mp3_name = mp3.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(app.nav.confirm_modal.message, format!("Overwrite {wav_name} and {mp3_name}?  y/n"));
+        press(&mut app, KeyCode::Char('y'));
+        wait_for_export(&mut app);
+        let Phase::Done(report) = &app.nav.export.phase else { panic!("no result card") };
+        assert_eq!(report.paths, vec![wav.clone(), mp3]);
+        assert_ne!(std::fs::read(&wav).unwrap(), b"old");
+    }
+
+    /// Esc while rendering stops it without freezing the screen: it says
+    /// "cancelling…", and the next poll says nothing was written — the file
     /// that was there is left alone, and no `.part` is left beside it.
     #[test]
     fn cancel_writes_nothing() {
@@ -171,14 +297,28 @@ mod tests {
         press(&mut app, KeyCode::Char('y'));
         assert!(matches!(app.nav.export.phase, Phase::Running(_)));
         press(&mut app, KeyCode::Esc);
-        assert!(app.export_job.is_none(), "the render is still running");
+        assert!(screen(&app, 100, 30).contains("cancelling\u{2026}"));
+        wait_for_export(&mut app);
         assert!(matches!(app.nav.export.phase, Phase::Settings));
         assert_eq!(app.live_status(), Some("export cancelled \u{00b7} nothing written"));
         assert_eq!(std::fs::read(&target).unwrap(), b"last week's mix");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "a .part was left behind");
     }
 
-    /// Muted or soloed tracks play as they are, and the panel says so.
+    /// Quitting mid-export stops the render and leaves no `.part`.
+    #[test]
+    fn quitting_mid_export_leaves_nothing() {
+        let dir = scratch("quit");
+        let mut app = song_app(&dir, 200);
+        space(&mut app, 'b');
+        press(&mut app, KeyCode::Enter);
+        assert!(app.export_job.is_some());
+        app.abandon_export();
+        assert!(app.export_job.is_none());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "the quit left a file behind");
+    }
+
+    /// Muted or soloed strips play as they are, and the panel says so.
     #[test]
     fn the_panel_warns_about_mutes_and_solos() {
         let dir = scratch("warn");
@@ -189,7 +329,7 @@ mod tests {
         app.nav.tracks.iter_mut().find(|t| t.instrument_type.is_some()).unwrap().muted = true;
         space(&mut app, 'b');
         let text = screen(&app, 100, 30);
-        assert!(text.contains("1 muted \u{00b7} the file plays them as they are"), "{text}");
+        assert!(text.contains("1 track muted \u{00b7} the file sounds as you hear it now"), "{text}");
     }
 
     /// Missing sounds are asked about before anything is rendered.
@@ -216,7 +356,7 @@ mod tests {
         space(&mut app, 'b');
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.confirm_modal.open, "it exported past a missing sound without asking");
-        assert_eq!(app.nav.confirm_modal.message, "1 sound is missing \u{2014} export anyway?  y/n");
+        assert_eq!(app.nav.confirm_modal.message, "1 sound is missing (red pad) \u{2014} export with it silent?  y/n");
         press(&mut app, KeyCode::Char('n'));
         assert!(app.export_job.is_none());
         press(&mut app, KeyCode::Enter);
@@ -234,13 +374,14 @@ mod tests {
         space(&mut app, 'b');
         press(&mut app, KeyCode::Enter);
         assert!(app.export_job.is_none());
-        assert!(app.live_status().is_some_and(|s| s.starts_with("stop recording first")));
+        assert_eq!(app.live_status(), Some("stop recording first (spc+r) \u{00b7} then export"));
     }
 
-    /// `to`: the save list in the export folder, and the name chosen there
-    /// is the file the export writes.
+    /// `to`: the list opens on "export here as …"; Down to a folder and
+    /// Enter walks into it with the name kept; Enter on "here" chooses.
+    /// The name is saved with the song; the folder is remembered.
     #[test]
-    fn to_chooses_the_folder_and_the_name() {
+    fn to_chooses_the_folder_and_keeps_the_name() {
         let dir = scratch("to");
         let elsewhere = dir.join("mixes");
         std::fs::create_dir_all(&elsewhere).unwrap();
@@ -250,21 +391,80 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.file_picker.open);
         assert!(matches!(app.nav.file_picker.purpose, PickerPurpose::ExportAudio(Format::Wav24)));
-        // Into `mixes`, then a name.
-        press(&mut app, KeyCode::Backspace); // the suggested name goes whole
-        while app.nav.file_picker.selected().is_some_and(|e| e.name != "mixes") {
-            press(&mut app, KeyCode::Down);
-        }
+        assert!(app.nav.file_picker.selected().is_some_and(|e| e.here), "it did not open on the here row");
+        let text = screen(&app, 100, 30);
+        assert!(text.contains("export here as untitled "), "{text}");
+        assert!(text.contains("enter here / go in"), "{text}");
+
+        press(&mut app, KeyCode::Down);
+        assert_eq!(app.nav.file_picker.selected().unwrap().name, "mixes");
         press(&mut app, KeyCode::Enter);
-        assert_eq!(app.nav.file_picker.dir, elsewhere);
-        for ch in "final".chars() {
-            press(&mut app, KeyCode::Char(ch));
-        }
-        assert_eq!(app.nav.file_picker.name_suffix(), ".wav");
+        assert_eq!(app.nav.file_picker.dir, elsewhere, "enter did not walk into the folder");
+        assert!(app.nav.file_picker.name.starts_with("untitled "), "the name was lost on the way in");
+
+        press(&mut app, KeyCode::Backspace);
+        type_text(&mut app, "final");
         press(&mut app, KeyCode::Enter);
         assert!(!app.nav.file_picker.open);
         assert!(app.nav.export.open, "the panel did not come back");
         assert_eq!(app.nav.export.target(), elsewhere.join("final.wav"));
+        assert_eq!(app.nav.export.settings.name.as_deref(), Some("final"));
         assert_eq!(app.export_dir.as_deref(), Some(elsewhere.as_path()));
+    }
+
+    /// A dot in a typed name is part of it, and a file's row lends its
+    /// name and sends the cursor back to "here".
+    #[test]
+    fn a_dotted_name_survives_and_a_file_lends_its_name() {
+        let dir = scratch("dotted");
+        std::fs::write(dir.join("old take.wav"), b"x").unwrap();
+        let mut app = song_app(&dir, 1);
+        space(&mut app, 'b');
+        walk_to(&mut app, Row::To);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.file_picker.name, "old take");
+        assert!(app.nav.file_picker.selected().is_some_and(|e| e.here));
+
+        // The lent name is offered, not typed: one Backspace takes it back.
+        press(&mut app, KeyCode::Backspace);
+        assert!(app.nav.file_picker.name.is_empty());
+        type_text(&mut app, "mix v1.2");
+        assert_eq!(app.nav.file_picker.name_suffix(), ".wav");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.export.target(), dir.join("mix v1.2.wav"));
+    }
+
+    /// Esc in the list goes back to the panel with nothing changed.
+    #[test]
+    fn esc_in_the_list_returns_to_the_panel() {
+        let dir = scratch("esc");
+        let mut app = song_app(&dir, 1);
+        space(&mut app, 'b');
+        let before = app.nav.export.target();
+        walk_to(&mut app, Row::To);
+        press(&mut app, KeyCode::Enter);
+        type_text(&mut app, "zzz");
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.file_picker.open);
+        assert!(app.nav.export.open);
+        assert_eq!(app.nav.export.target(), before);
+    }
+
+    /// On a machine that has never exported, the export folder does not
+    /// exist yet: the list makes it rather than saying it cannot read it.
+    #[test]
+    fn the_list_makes_the_export_folder() {
+        let dir = scratch("fresh");
+        let music = dir.join("Music").join("Phosphor");
+        let mut app = song_app(&dir, 1);
+        app.export_dir = Some(music.clone());
+        space(&mut app, 'b');
+        walk_to(&mut app, Row::To);
+        press(&mut app, KeyCode::Enter);
+        assert!(music.is_dir(), "the folder was not made");
+        assert_eq!(app.nav.file_picker.dir, music);
+        assert!(!app.nav.file_picker.unreadable);
     }
 }

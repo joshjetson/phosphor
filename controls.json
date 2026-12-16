@@ -213,12 +213,20 @@
     "Esc": "close modal"
   },
   "export_panel": {
-    "description": "Space+B opens the export panel, on ▶ export, with the settings this song last exported with — they are saved in the session.",
-    "j/k": "move between rows: what, format, mp3, rate, files, to, ▶ export",
-    "h/l": "change the row under the cursor: song / loop brace · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
-    "Enter": "on ▶ export: export (asks first if sounds are missing, or before replacing a file) · on to: choose the folder and the name · on a setting: step it",
-    "Esc": "close the panel · while exporting: cancel at once, nothing written",
-    "Enter (done)": "back to the settings"
+    "description": "Space+B opens the export panel, on ▶ export, with the settings and file name this song last exported with — they are saved in the session.",
+    "j/k": "move between rows: what, format, mp3, rate, to, ▶ export",
+    "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
+    "Enter": "on ▶ export: export (asks first if sounds are missing, or before replacing a file) · on to: the export list · on a setting: step it, round to the first",
+    "Esc": "close the panel · while exporting: cancel, nothing written",
+    "Enter (result card)": "back to the settings"
+  },
+  "export_picker": {
+    "description": "Enter on the export panel's to row. Opens on its first row, ▶ export here as <name>.",
+    "Up/Down": "move",
+    "Enter": "on the first row: use this folder and name · on a folder: walk in, keeping the name · on a file: take its name and go back to the first row",
+    "Left / Backspace on an empty name": "up a folder",
+    "typing": "the file name (a dot is part of it: mix v1.2 is mix v1.2.wav)",
+    "Esc": "back to the panel, nothing changed"
   },
   "loop_editor": {
     "enter_via": "Space+L",

@@ -99,7 +99,7 @@ impl RenderedTake {
     /// all.
     #[must_use]
     pub fn peak_db(&self) -> Option<f32> {
-        (self.peak > 0.0).then(|| 20.0 * self.peak.log10())
+        phosphor_dsp::meter::db_of(self.peak)
     }
 }
 

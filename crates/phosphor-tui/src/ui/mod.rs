@@ -171,6 +171,7 @@ pub fn render(
     // Overlays. The what's-new card is checked first: it is shown at startup,
     // before the player has touched anything, and takes the screen until it is
     // dismissed — nothing else can be open beneath it.
+    //
     // The export panel sits under its own questions and its picker, which
     // draw over it from the chain below.
     if nav.export.open && !nav.whats_new.open {

@@ -1,10 +1,11 @@
 //! Writing a file that is either whole or not there at all.
 //!
-//! An export writes to `<name>.part` beside the file it is making, and the
-//! name only becomes the real one when the last byte is down: a cancel, a
-//! full disk or a crash leaves the old file exactly as it was and no half
-//! of a new one under its name. And it asks the disk first, so a long
-//! render does not end in "no space left" ten minutes later.
+//! A file is written to `<name>.part` beside the file it is making, and the
+//! name only becomes the real one when the last byte is down and on the
+//! disk: a cancel, a full disk or a crash leaves the old file exactly as it
+//! was and no half of a new one under its name. And the disk can be asked
+//! first, so a long render does not end in "no space left" ten minutes
+//! later.
 
 use std::fs::File;
 use std::io;
@@ -33,8 +34,19 @@ impl PartFile {
         Ok((Self { part, target: target.to_path_buf(), committed: false }, file))
     }
 
+    /// The name the file will have once committed.
+    #[must_use]
+    pub fn target(&self) -> &Path {
+        &self.target
+    }
+
     /// Give the finished file its real name, replacing whatever had it.
+    ///
+    /// The bytes go to the disk before the name moves: a rename the system
+    /// records before the data would, after a power cut, be a whole-looking
+    /// file of nothing.
     pub fn commit(mut self) -> io::Result<PathBuf> {
+        File::options().write(true).open(&self.part)?.sync_all()?;
         std::fs::rename(&self.part, &self.target)?;
         self.committed = true;
         Ok(self.target.clone())

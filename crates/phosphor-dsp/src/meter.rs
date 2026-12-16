@@ -24,6 +24,13 @@ pub fn level_of(db: f32) -> f32 {
     10.0f32.powf(db / 20.0)
 }
 
+/// A level in decibels, or `None` for silence, where the answer is
+/// negative infinity.
+#[must_use]
+pub fn db_of(level: f32) -> Option<f32> {
+    (level > 0.0).then(|| 20.0 * level.log10())
+}
+
 // ── Silence ──
 
 /// Whether a stream has stayed under a floor for long enough to call it
@@ -284,6 +291,13 @@ mod tests {
         assert_eq!(meter.integrated(), None);
         meter.feed(&[0.25, -0.5]);
         assert_eq!(meter.peak(), 0.5);
+    }
+
+    #[test]
+    fn levels_and_decibels_are_each_others_inverse() {
+        assert_eq!(db_of(0.0), None);
+        assert_eq!(db_of(1.0), Some(0.0));
+        assert!((db_of(level_of(-23.0)).unwrap() + 23.0).abs() < 1e-4);
     }
 
     /// Silent once under the floor for the whole hold — and a sound in the

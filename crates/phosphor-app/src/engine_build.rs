@@ -16,9 +16,9 @@
 //!
 //! Per instrument track: `AddTrack` → `SetInstrument` → the panel → clips →
 //! insert chain → MIDI effects → pan, sends and key → the sequencer's eight
-//! patterns → the sampler's child and pads. Then, once every track exists,
-//! the sidechain keys (a key names another track, which has to be there),
-//! and last the buses and the master. The mixer applies commands strictly in
+//! patterns → the sampler's child and pads. Then, for the live load, the
+//! sidechain keys once every track exists (see [`keys`]), and last the buses
+//! and the master. The mixer applies commands strictly in
 //! the order they were sent, so this order is also the order the audio
 //! thread sees.
 
@@ -166,14 +166,15 @@ pub fn sampler_child(track_id: usize, child: Option<&PadSource>, out: &mut Comma
     }
 }
 
-/// `pads` exactly as `state` has them.
+/// `pads` exactly as `state` has them. Every pad is a key on the bed
+/// (`< NUM_PADS`); one that is not has nothing to send and is skipped.
 ///
 /// One pad on its own pair of commands — the commonest edit there is, every
 /// knob turn in pads mode — and two or more as one range, which the mixer
-/// charges for what it carries. Keys past the bed are not pads.
+/// charges for what it carries.
 pub fn sampler_pads(track_id: usize, state: &SamplerState, pads: &[usize], out: &mut Commands) {
-    let pads: Vec<usize> = pads.iter().copied().filter(|&pad| pad < NUM_PADS).collect();
-    match pads[..] {
+    debug_assert!(pads.iter().all(|&pad| pad < NUM_PADS), "a pad off the bed: {pads:?}");
+    match *pads {
         [] => {}
         [pad] => {
             let Some(engine) = state.engine_pad(pad) else { return };
@@ -240,8 +241,13 @@ pub fn keys(tracks: &[TrackState], out: &mut Commands) {
     }
 }
 
-/// A whole song into an empty mixer: every instrument track, the keys, then
-/// the buses and the master with their chains.
+/// A whole song into an empty mixer: every instrument track, then the
+/// buses and the master with their chains.
+///
+/// No pass of [`keys`]: each track's routing already carries its key, and
+/// the mixer resolves a key to a track every block, so a key naming a
+/// track built a moment later is no different. The live load needs the
+/// pass only because its tracks get their keys after they are built.
 ///
 /// The tracks are taken as they are — ids, handles and all — so the caller
 /// decides whose handles these are. [`crate::render`] gives every track a
@@ -257,7 +263,6 @@ pub fn song(tracks: &[TrackState]) -> Commands {
         head(track_id, handle, instrument, &mut out);
         body(track, &mut out);
     }
-    keys(tracks, &mut out);
     for bus in tracks.iter().filter(|t| t.is_bus()) {
         let (Some(handle), Some(target)) = (bus.handle.clone(), bus.fx_target()) else { continue };
         out.push(MixerCommand::AddTrack { kind: bus.kind, handle });

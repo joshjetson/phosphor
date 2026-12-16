@@ -73,7 +73,6 @@ impl App {
                     std::time::Instant::now(),
                 ));
             }
-            SpaceAction::NewTrack => { /* future */ }
             SpaceAction::EditMode => {
                 self.enter_edit_mode();
             }

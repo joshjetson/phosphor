@@ -2,9 +2,9 @@
 
 use std::fs::File;
 use std::io::{self, BufWriter};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use super::file::PartFile;
+use super::part::PartFile;
 
 /// How a WAV stores each sample.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,10 +41,16 @@ impl Depth {
     }
 }
 
-/// The size of a WAV of `frames` stereo frames at `depth`, header included.
+/// The most header a WAV from this writer carries: hound writes the
+/// extensible format — `RIFF`, a 40-byte `fmt ` chunk and the `data` header —
+/// for 24-bit and float, and a plain 16-byte `fmt ` for 16-bit.
+const WAV_HEADER_BYTES: u64 = 12 + 8 + 40 + 8;
+
+/// The size of a WAV of `frames` frames of `channels` at `depth`, at most a
+/// header's difference from exact.
 #[must_use]
 pub fn wav_bytes(frames: u64, channels: u16, depth: Depth) -> u64 {
-    44 + frames * u64::from(channels) * depth.bytes()
+    WAV_HEADER_BYTES + frames * u64::from(channels) * depth.bytes()
 }
 
 /// A WAV being written block by block under a `.part` name.
@@ -79,10 +85,11 @@ impl WavFile {
         Ok(())
     }
 
-    /// Finish the header and give the file its name.
-    pub fn finish(self) -> io::Result<PathBuf> {
+    /// Finish the header and close the file, still under its `.part` name:
+    /// the caller commits it once everything it is writing is whole.
+    pub fn close(self) -> io::Result<PartFile> {
         self.writer.finalize().map_err(hound_error)?;
-        self.part.commit()
+        Ok(self.part)
     }
 }
 

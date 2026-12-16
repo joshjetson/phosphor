@@ -93,8 +93,7 @@ SetSendLevel t13 A=0
 SetSendLevel t13 B=0
 SetKeySource t13 None
 SetSamplerChild t13 none
-SetSamplerPad t13 pad39 PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false } layers=1
-SetSamplerPhrases t13 pad39 0
+SetSamplerRange t13 39:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false }/1/0 40:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 61, keytrack: false, cycle: false }/1/0 41:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 62, keytrack: false, cycle: false }/1/0
 AddTrack Instrument id=14 muted=false soloed=false armed=false volume=0.75
 SetInstrument t14 Phosphor Drums
 SetParameter t14 0=0
@@ -137,5 +136,4 @@ SetSendLevel t14 A=0
 SetSendLevel t14 B=0
 SetKeySource t14 None
 SetSamplerChild t14 none
-SetSamplerPad t14 pad39 PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false } layers=1
-SetSamplerPhrases t14 pad39 0
+SetSamplerRange t14 39:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false }/1/0 40:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 61, keytrack: false, cycle: false }/1/0 41:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 62, keytrack: false, cycle: false }/1/0

@@ -533,16 +533,26 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState) {
         } else {
             theme::normal()
         };
+        let name = if entry.here {
+            // The export picker's answer row: this folder, the name below.
+            let typed = picker.name.trim();
+            if typed.is_empty() {
+                "export here \u{00b7} type a name".to_string()
+            } else {
+                format!("export here as {typed}{}", picker.name_suffix())
+            }
+        } else if entry.is_dir {
+            format!("{}/", entry.name)
+        } else {
+            entry.name.clone()
+        };
         let mut row = vec![
             Span::styled(if here { "\u{25B6} " } else { "  " }, style),
-            Span::styled(
-                if entry.is_dir { format!("{}/", entry.name) } else { entry.name.clone() },
-                style,
-            ),
+            Span::styled(name, if entry.here && !here { theme::amber() } else { style }),
         ];
         // A pinned row is not where it appears to be — it is beside the
         // session file rather than in this folder — so it says so.
-        if entry.pinned {
+        if entry.pinned && !entry.here {
             row.push(Span::styled("  this session's takes", theme::dim()));
         }
         lines.push(Line::from(row));

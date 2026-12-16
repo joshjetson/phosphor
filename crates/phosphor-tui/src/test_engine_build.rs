@@ -69,6 +69,17 @@ mod tests {
         app.nav.track_cursor = index_of(&app, InstrumentType::Sampler);
         app.nav.focused_pane = Pane::ClipView;
         app.do_load_sample(&wav.display().to_string());
+        // Two more pads, so a load sends them as one range — and one of
+        // them names a file the load test deletes, so the range carries a
+        // pad with no sound behind it.
+        let snare = dir.join("snare.wav");
+        write_wav(&snare, 2_205);
+        app.move_sampler_pad(1);
+        app.do_load_sample(&snare.display().to_string());
+        let gone = dir.join("gone.wav");
+        write_wav(&gone, 1_000);
+        app.move_sampler_pad(1);
+        app.do_load_sample(&gone.display().to_string());
         let sampler_state = app.nav.tracks[index_of(&app, InstrumentType::Sampler)]
             .sampler
             .as_deref()
@@ -273,10 +284,28 @@ mod tests {
         let path = dir.join("rich.phos");
         assert!(source.do_save(&path.display().to_string()), "the session did not save");
 
+        // A sample that has gone missing since the save, and a track first
+        // in the file whose instrument this build does not have — a hole
+        // the sidechain key has to resolve past.
+        std::fs::remove_file(dir.join("gone.wav")).unwrap();
+        let mut file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let tracks = file["tracks"].as_array_mut().unwrap();
+        for track in tracks.iter_mut() {
+            if let Some(key) = track.get("key_track").and_then(serde_json::Value::as_u64) {
+                track["key_track"] = serde_json::Value::from(key + 1);
+            }
+        }
+        let mut unknown = tracks[0].clone();
+        unknown["instrument_type"] = serde_json::Value::from("theremin");
+        tracks.insert(0, unknown);
+        std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap()).unwrap();
+
         let mut app = app();
         let _ = app.drain_mixer_commands();
         app.do_load(&path.display().to_string());
         let got = listing(&app.drain_mixer_commands());
+        assert!(got.contains("SetSamplerRange"), "the pads did not travel as a range");
+        assert!(got.contains("SetKeySource t0 Some("), "the key did not survive the hole");
         hold_to(include_str!("fixtures/load_commands.txt"), &got, "load_commands.txt", &dir);
     }
 
@@ -290,10 +319,8 @@ mod tests {
     #[test]
     fn an_export_is_what_playback_plays() {
         use phosphor_app::render::{self, Progress, Song, Span};
-        use phosphor_core::engine::VuLevels;
-        use phosphor_core::mixer::{clip_snapshot_channel, mixer_command_channel, Mixer};
+        use phosphor_core::mixer::Mixer;
         use phosphor_core::project::TrackKind;
-        use phosphor_core::transport::Transport;
 
         let dir = scratch("playback");
         let mut source = rich_session(&dir);
@@ -314,32 +341,28 @@ mod tests {
         app.do_load(&path.display().to_string());
         let commands = app.drain_mixer_commands();
 
-        // Playback: the live engine's mixer, real-time workers and all.
+        // Playback: the live engine's mixer, real-time workers and all, on
+        // the same harness the busy song plays through.
         let rate = 44_100;
         let tempo = app.engine.transport.tempo_bpm();
-        let (tx, rx) = mixer_command_channel();
-        let (takes_tx, _takes) = clip_snapshot_channel();
-        let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), takes_tx, rate, render::BLOCK);
+        let mut live = render::Engine::with_mixer(rate, render::BLOCK, tempo, |rx, vu, takes| {
+            Mixer::new(rx, vu, takes, rate, render::BLOCK)
+        });
         for command in commands {
-            tx.send(command).unwrap();
+            live.send(command);
         }
-        let transport = Transport::new(tempo);
         // The callback's budgeted drain, with no time passing: what a song
         // sounds like does not depend on how many callbacks it took to load.
-        while !tx.is_empty() {
-            mixer.process(&mut [], &[], &transport);
+        while live.queued() > 0 {
+            live.block(0, &[]);
         }
-        transport.play();
+        live.transport.play();
         let end = phosphor_app::timeline::song_end(&app.nav.tracks).expect("the song has an end");
         let compared =
-            transport.frames_for_ticks(end - phosphor_app::timeline::TICKS_PER_BAR, rate) as usize * 2;
+            live.transport.frames_for_ticks(end - phosphor_app::timeline::TICKS_PER_BAR, rate) as usize * 2;
         let mut played = Vec::new();
-        let mut out = vec![0.0f32; render::BLOCK * 2];
         while played.len() < compared {
-            out.fill(0.0);
-            mixer.process(&mut out, &[], &transport);
-            transport.advance(render::BLOCK as u32, rate);
-            played.extend_from_slice(&out);
+            played.extend_from_slice(live.block(render::BLOCK, &[]));
         }
         played.truncate(compared);
         let loud = played.iter().filter(|s| s.abs() > 0.01).count();

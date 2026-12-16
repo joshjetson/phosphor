@@ -3,9 +3,9 @@
 //!
 //! The panel's state is [`phosphor_app::state::export_panel`]; the job is
 //! [`phosphor_app::export::Job`]. This file is the glue: it snapshots the
-//! song, asks before it overwrites or exports with sounds missing, stops the
-//! transport, and watches the render once a frame so the screen keeps
-//! drawing and Esc stops it at once.
+//! song, asks before it overwrites or exports with sounds missing, pauses
+//! the transport, and watches the render once a frame so the screen keeps
+//! drawing and Esc stops it without waiting.
 
 use super::*;
 
@@ -16,7 +16,6 @@ use phosphor_app::export::{self, Failed, Job, Report};
 use phosphor_app::render::{Progress, Song};
 use phosphor_app::state::export_panel::{self, Phase, Row, Running};
 use phosphor_app::state::PickerPurpose;
-use phosphor_app::timeline::{bars_covering, TICKS_PER_BAR};
 
 /// The render on its way: its thread, and the switch that stops it.
 pub(crate) struct ExportJob {
@@ -30,15 +29,11 @@ const EXPORT_DIR_KEY: &str = "export_dir";
 impl App {
     /// Space+B.
     pub(crate) fn open_export_panel(&mut self) {
-        if self.export_job.is_some() {
-            // Already rendering: the panel opens on its progress.
-            self.nav.export.open = true;
-            return;
-        }
         crate::debug_log::user("Space+b \u{2192} export panel");
         self.nav.export.folder = self.export_folder();
-        self.nav.export.stem = export::default_name(self.session_path.as_deref(), export::today());
-        self.nav.export.open();
+        self.nav.export.default_stem = export::default_name(self.session_path.as_deref(), export::today());
+        let warning = export_panel::mix_warning(&self.nav.tracks);
+        self.nav.export.open(self.nav.sample_rate, warning);
     }
 
     /// The folder exports go to: where the player last chose, else the
@@ -68,30 +63,27 @@ impl App {
                 KeyCode::Esc => self.nav.export.close(),
                 KeyCode::Char('j') | KeyCode::Down => self.nav.export.move_cursor(1),
                 KeyCode::Char('k') | KeyCode::Up => self.nav.export.move_cursor(-1),
-                KeyCode::Char('h') | KeyCode::Left => {
-                    self.nav.export.adjust(-1);
-                }
-                KeyCode::Char('l') | KeyCode::Right => {
-                    self.nav.export.adjust(1);
-                }
+                KeyCode::Char('h') | KeyCode::Left => self.nav.export.adjust(-1),
+                KeyCode::Char('l') | KeyCode::Right => self.nav.export.adjust(1),
                 KeyCode::Enter => match self.nav.export.row() {
                     Row::To => self.open_export_picker(),
                     Row::Export => self.request_export(),
-                    // Enter on a setting steps it, the way it toggles a
-                    // switch everywhere else.
-                    _ => {
-                        self.nav.export.adjust(1);
-                    }
+                    // Enter on a setting steps it, round past the last
+                    // choice, the way it toggles a switch everywhere else.
+                    _ => self.nav.export.cycle(),
                 },
                 _ => {}
             },
         }
     }
 
-    /// Enter on `to`: the save picker, in the export folder, on this name.
+    /// Enter on `to`: the export list, in the export folder, on this name.
+    /// A folder that is not there yet is made — the music folder on a
+    /// machine that has never exported — or, failing that, the nearest one
+    /// above it opens.
     fn open_export_picker(&mut self) {
         let target = self.nav.export.target();
-        let folder = target.parent().map_or_else(|| self.nav.export.folder.clone(), std::path::Path::to_path_buf);
+        let folder = phosphor_app::paths::browse_dir(self.nav.export.folder.clone());
         let purpose = PickerPurpose::ExportAudio(self.nav.export.settings.format);
         self.nav.file_picker.show(purpose, folder, None);
         if let Some(stem) = target.file_stem() {
@@ -99,18 +91,23 @@ impl App {
         }
     }
 
-    /// The picker's answer: the file to export to, and its folder
-    /// remembered for next time.
+    /// The picker's answer: the file to export to. Its name is the song's
+    /// (saved with it); its folder is the player's, remembered for every
+    /// song.
     pub(crate) fn choose_export_target(&mut self, path: PathBuf) {
         if let Some(dir) = path.parent() {
             self.export_dir = Some(dir.to_path_buf());
+            self.nav.export.folder = dir.to_path_buf();
             // Not under test: a suite run must not move the player's own
             // export folder.
             if !cfg!(test) {
                 phosphor_app::config::write(EXPORT_DIR_KEY, serde_json::Value::from(dir.display().to_string()));
             }
         }
-        self.nav.export.named = Some(path);
+        let stem = export::with_audio_extension(&path, "wav")
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned());
+        self.nav.export.settings.name = stem;
         self.nav.file_picker.close();
     }
 
@@ -118,14 +115,15 @@ impl App {
     /// then about overwriting, then go.
     fn request_export(&mut self) {
         if self.engine.transport.is_recording() {
-            self.flash("stop recording first \u{00b7} an export plays the song from the top");
+            self.flash("stop recording first (spc+r) \u{00b7} then export");
             return;
         }
         let missing = export_panel::missing_sounds(&self.nav.tracks);
         if missing > 0 {
             let message = format!(
-                "{missing} sound{} missing \u{2014} export anyway?  y/n",
-                if missing == 1 { " is" } else { "s are" }
+                "{missing} sound{} missing (red pad) \u{2014} export with {} silent?  y/n",
+                if missing == 1 { " is" } else { "s are" },
+                if missing == 1 { "it" } else { "them" },
             );
             self.nav.confirm_modal.show(ConfirmKind::ExportMissingSounds, &message);
             return;
@@ -133,41 +131,39 @@ impl App {
         self.export_past_missing_sounds();
     }
 
-    /// The missing-sounds question answered yes, or never asked.
+    /// The missing-sounds question answered yes, or never asked: ask about
+    /// every file the export would replace, in one question.
     pub(crate) fn export_past_missing_sounds(&mut self) {
         let targets = self.nav.export.settings.targets(&self.nav.export.target());
-        if let Some(existing) = targets.iter().find(|t| t.exists()) {
-            let name = existing.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            self.nav.confirm_modal.show(ConfirmKind::OverwriteExport, &format!("Overwrite {name}?  y/n"));
+        let existing: Vec<String> = targets
+            .iter()
+            .filter(|t| t.path.exists())
+            .filter_map(|t| t.path.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        if !existing.is_empty() {
+            let message = format!("Overwrite {}?  y/n", existing.join(" and "));
+            self.nav.confirm_modal.show(ConfirmKind::OverwriteExport, &message);
             return;
         }
         self.start_export();
     }
 
-    /// Stop the transport, snapshot the song, and render it on a thread.
+    /// Pause the transport, snapshot the song, and render it on a thread.
     pub(crate) fn start_export(&mut self) {
         let song = Song { tracks: self.nav.tracks.clone(), tempo_bpm: self.engine.transport.tempo_bpm() };
         let brace = (self.nav.loop_editor.start, self.nav.loop_editor.end);
-        let job = match Job::new(song, &self.nav.export.settings, self.nav.sample_rate, brace, &self.nav.export.target()) {
+        let target = self.nav.export.target();
+        let job = match Job::new(song, &self.nav.export.settings, self.nav.sample_rate, brace, &target) {
             Ok(job) => job,
-            Err(message) => return self.flash(message),
+            Err(refused) => return self.flash(refused.sentence()),
         };
-        // An export is not heard: whatever was playing stops, the way it
-        // does for every other job that takes the song over.
+        // An export is not heard: whatever was playing pauses where it is,
+        // the way it does for every other job that takes the song over.
         self.stop_playback();
-        self.engine.transport.stop();
 
         let progress = Arc::new(Progress::default());
-        let first_bar = job.span.start / TICKS_PER_BAR + 1;
-        let running = Running {
-            progress: Arc::clone(&progress),
-            rate: job.rate,
-            first_bar,
-            bars: (bars_covering(job.span.end) - (first_bar - 1)).max(1),
-            song_frames: phosphor_app::render::span_frames(job.span, job.rate, job.song.tempo_bpm),
-            started: std::time::Instant::now(),
-        };
-        crate::debug_log::user(&format!("export \u{2192} {}", job.targets[0].display()));
+        let running = Running::for_job(&job, Arc::clone(&progress));
+        crate::debug_log::user(&format!("export \u{2192} {}", target.display()));
         let watched = Arc::clone(&progress);
         let thread = std::thread::Builder::new()
             .name("phosphor-export".into())
@@ -181,30 +177,37 @@ impl App {
         }
     }
 
-    /// Esc while rendering: stop at the next block. The thread notices
-    /// within one block and takes its `.part` files with it.
+    /// Esc while rendering: ask the render to stop. It notices within a
+    /// block, takes its `.part` files with it, and the next frame's poll
+    /// says so — the screen does not wait for it.
     fn cancel_export(&mut self) {
         if let Some(job) = &self.export_job {
             job.progress.cancel.store(true, Ordering::Relaxed);
         }
-        self.finish_export(true);
+        if let Phase::Running(running) = &mut self.nav.export.phase {
+            running.cancelling = true;
+        }
     }
 
     /// Once a frame: has the render finished?
     pub(crate) fn poll_export(&mut self) {
         if self.export_job.as_ref().is_some_and(|job| job.thread.is_finished()) {
-            self.finish_export(false);
+            self.collect_export();
         }
     }
 
-    /// Collect the render — waiting for it when `wait`, which a cancel does
-    /// for at most one block — and show what came of it.
-    pub(crate) fn finish_export(&mut self, wait: bool) {
+    /// Quitting: stop a render that is still going and wait for it, so its
+    /// `.part` files are gone before the application is.
+    pub(crate) fn abandon_export(&mut self) {
         let Some(job) = self.export_job.take() else { return };
-        if !wait && !job.thread.is_finished() {
-            self.export_job = Some(job);
-            return;
-        }
+        job.progress.cancel.store(true, Ordering::Relaxed);
+        let _ = job.thread.join();
+    }
+
+    /// Show what came of a finished render.
+    fn collect_export(&mut self) {
+        let Some(job) = self.export_job.take() else { return };
+        let asked_to_stop = job.progress.cancel.load(Ordering::Relaxed);
         let outcome = job.thread.join().unwrap_or_else(|_| Err(Failed::Write("the render stopped".into())));
         match outcome {
             Ok(report) => {
@@ -214,7 +217,13 @@ impl App {
                     .and_then(|p| p.file_name())
                     .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 crate::debug_log::user(&format!("export done: {}", report.lines().join(" | ")));
-                self.flash(format!("exported \u{00b7} {name}"));
+                // Esc pressed after the last block was down: the files are
+                // whole, and saying "cancelled" would be a lie.
+                if asked_to_stop {
+                    self.flash(format!("too late to cancel \u{00b7} {name} was already finished"));
+                } else {
+                    self.flash(format!("exported \u{00b7} {name}"));
+                }
                 self.nav.export.phase = Phase::Done(report);
             }
             Err(failed) => {

@@ -85,16 +85,17 @@ impl Engine {
         })
     }
 
-    /// The mixer itself, for configuring before the first block.
-    pub fn mixer_mut(&mut self) -> &mut Mixer {
-        &mut self.mixer
-    }
-
     /// Queue a command. Applied at the top of the next block, under the
     /// mixer's budget — or all at once by [`Engine::apply_pending`].
     pub fn send(&self, command: MixerCommand) {
         // The engine holds the receiver for as long as it holds the sender.
         let _ = self.commands.send(command);
+    }
+
+    /// Commands sent and not yet applied.
+    #[must_use]
+    pub fn queued(&self) -> usize {
+        self.commands.len()
     }
 
     /// Apply everything queued now. See [`Mixer::apply_pending`].
@@ -166,8 +167,9 @@ pub struct Progress {
     pub frames: AtomicU64,
     /// Set once the song itself is done and the tail is ringing out.
     pub ringing: AtomicBool,
-    /// Set by the watcher to stop the render at the next block.
-    pub cancel: AtomicBool,
+    /// Set by the watcher to stop the render at the next block. Shared, so
+    /// a signal handler can hold it too (the headless export's Ctrl+C).
+    pub cancel: Arc<AtomicBool>,
 }
 
 /// What a finished render produced.
@@ -217,6 +219,10 @@ pub fn render(
         engine.send(command);
     }
     engine.apply_pending();
+    // Building a big song is the one long step before the first block.
+    if progress.cancel.load(Ordering::Relaxed) {
+        return Err(Stopped::Cancelled);
+    }
     engine.transport.set_position(span.start);
     engine.transport.play();
 
@@ -269,6 +275,10 @@ pub fn render(
 
 /// The tracks a render plays: fresh handles throughout, and every note
 /// fitted to the span.
+///
+/// Public so the tests can hold the fitting to its rules directly — what a
+/// chased note becomes is a tick-exact fact that a rendered waveform can
+/// only hint at.
 ///
 /// Notes that start before the span and are still held at its start are
 /// chased — moved onto the start with what is left of them — so a brace

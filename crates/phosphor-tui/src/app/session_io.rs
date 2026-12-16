@@ -264,10 +264,8 @@ impl App {
         }
         let (ls, le) = session.transport.loop_ticks();
         self.nav.loop_editor.set_region(ls, le);
-        // How this song was last exported; a file named for another song
-        // is not this one's.
-        self.nav.export.settings = session.export.unwrap_or_default();
-        self.nav.export.named = None;
+        // How this song was last exported, and under what name.
+        self.nav.export.settings = session.export.clone().unwrap_or_default();
         self.nav.loop_editor.enabled = session.transport.loop_enabled;
         self.sync_loop_to_transport();
 

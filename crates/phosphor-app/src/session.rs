@@ -556,7 +556,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
         tracks,
         buses: (!buses.is_default()).then_some(buses),
         export: (nav.export.settings != crate::export::ExportSettings::default())
-            .then_some(nav.export.settings),
+            .then(|| nav.export.settings.clone()),
     }
 }
 

@@ -5,7 +5,7 @@
 use super::*;
 
 use phosphor_app::state::elide_left;
-use phosphor_app::state::export_panel::{mix_warning, ExportView, Phase, Row};
+use phosphor_app::state::export_panel::{ExportView, Phase, Row};
 
 /// The panel's width: wide enough for a path, never wider than the screen.
 const WIDTH: u16 = 64;
@@ -14,8 +14,14 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
     let area = frame.area();
     let width = WIDTH.min(area.width.saturating_sub(4)).max(20);
     let text_width = usize::from(width.saturating_sub(4));
+    let footer = |text: &str| Line::from(Span::styled(text.to_string(), theme::dim()));
     let lines = match &nav.export.phase {
-        Phase::Settings => settings_lines(nav, text_width),
+        Phase::Settings => {
+            let mut lines = settings_lines(nav, text_width);
+            lines.push(Line::from(""));
+            lines.push(footer("j/k row \u{00b7} h/l change \u{00b7} enter export \u{00b7} esc close"));
+            lines
+        }
         Phase::Running(running) => {
             let name = nav.export.target().file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
             let filled = (running.fraction() * text_width as f64).round() as usize;
@@ -27,7 +33,7 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
                 ]),
                 Line::from(Span::styled(running.line(), theme::amber_bright())),
                 Line::from(""),
-                Line::from(Span::styled("esc cancels \u{00b7} nothing is written until it is done", theme::dim())),
+                footer("esc cancels \u{00b7} nothing is written until it is done"),
             ]
         }
         Phase::Done(report) => {
@@ -42,7 +48,7 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
                     .map(|line| Line::from(Span::styled(elide_left(&line, text_width), theme::normal()))),
             );
             lines.push(Line::from(""));
-            lines.push(Line::from(Span::styled("enter \u{2014} back \u{00b7} esc \u{2014} close", theme::dim())));
+            lines.push(footer("enter back \u{00b7} esc close"));
             lines
         }
     };
@@ -67,13 +73,10 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
 /// The rows, the cursor's marked, and the mute/solo warning under them.
 fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     let panel = &nav.export;
-    let view = ExportView {
-        song_rate: nav.sample_rate,
-        brace: (nav.loop_editor.start, nav.loop_editor.end),
-    };
+    let brace = (nav.loop_editor.end > nav.loop_editor.start).then(|| nav.loop_editor.display());
     let cursor = panel.row();
     let mut lines: Vec<Line<'static>> = panel
-        .lines(&view)
+        .lines(&ExportView { brace })
         .into_iter()
         .map(|(row, label, value)| {
             let here = row == cursor;
@@ -81,11 +84,17 @@ fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
             let marker = if here { "\u{25b6} " } else { "  " };
             match row {
                 Row::Export => Line::from(vec![Span::styled(marker, style), Span::styled(value, style)]),
-                Row::To | Row::Files => Line::from(vec![
-                    Span::styled(marker, style),
-                    Span::styled(format!("{label:<8}"), theme::dim()),
-                    Span::styled(elide_left(&value, width.saturating_sub(10)), style),
-                ]),
+                // Not a setting to step but a place to go: it says so
+                // with a `›` while the cursor is on it.
+                Row::To => {
+                    let more = if here { " \u{203a}" } else { "" };
+                    Line::from(vec![
+                        Span::styled(marker, style),
+                        Span::styled(format!("{label:<8}"), theme::dim()),
+                        Span::styled(elide_left(&value, width.saturating_sub(12)), style),
+                        Span::styled(more, style),
+                    ])
+                }
                 _ => Line::from(vec![
                     Span::styled(marker, style),
                     Span::styled(format!("{label:<8}"), theme::dim()),
@@ -94,9 +103,20 @@ fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
             }
         })
         .collect();
-    if let Some(warning) = mix_warning(&nav.tracks) {
+    if let Some(warning) = &panel.warning {
         lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(elide_left(&warning, width), theme::amber())));
+        lines.push(Line::from(Span::styled(clip_right(warning, width), theme::amber())));
     }
     lines
+}
+
+/// `text` cut to `width` characters from the right, marked when it was:
+/// a sentence reads from its start.
+fn clip_right(text: &str, width: usize) -> String {
+    if text.chars().count() <= width {
+        return text.to_string();
+    }
+    let mut cut: String = text.chars().take(width.saturating_sub(1)).collect();
+    cut.push('\u{2026}');
+    cut
 }

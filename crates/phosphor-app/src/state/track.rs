@@ -352,7 +352,7 @@ impl TrackState {
     /// The fader position in dB relative to unity. `None` at the bottom of
     /// the travel, where the answer is negative infinity.
     pub fn volume_db(&self) -> Option<f32> {
-        (self.volume > 0.0).then(|| 20.0 * self.volume.log10())
+        phosphor_dsp::meter::db_of(self.volume)
     }
 
     /// Move the fader by `steps` presses and push the result to the audio
@@ -448,7 +448,7 @@ impl TrackState {
     /// A send level in decibels, or `None` when the send is closed.
     pub fn send_db(&self, slot: SendSlot) -> Option<f32> {
         let gain = self.sends[send_index(slot)];
-        (gain > 0.0).then(|| 20.0 * gain.log10())
+        phosphor_dsp::meter::db_of(gain)
     }
 
     /// Set a send from a level in decibels. Below the floor, the send closes.

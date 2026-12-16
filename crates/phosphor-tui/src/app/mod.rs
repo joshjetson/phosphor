@@ -670,6 +670,9 @@ impl App {
         }));
 
         let result = self.main_loop(&mut terminal);
+        // Quitting mid-export: stop the render and wait for it, so its
+        // `.part` files go with it rather than being left in the folder.
+        self.abandon_export();
 
         // Restore terminal — always runs even if main_loop errored
         let _ = terminal::disable_raw_mode();

@@ -247,7 +247,8 @@ impl App {
         track_idx: usize,
         pads: impl IntoIterator<Item = usize>,
     ) {
-        let wanted: Vec<usize> = pads.into_iter().collect();
+        let wanted: Vec<usize> =
+            pads.into_iter().filter(|&pad| pad < phosphor_app::sampler::NUM_PADS).collect();
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
         let (Some(track_id), Some(sampler)) = (track.mixer_id, track.engine_sampler()) else {
             return;

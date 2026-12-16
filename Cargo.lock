@@ -3247,6 +3247,7 @@ dependencies = [
  "phosphor-core",
  "phosphor-gui",
  "phosphor-tui",
+ "signal-hook",
  "tracing",
  "tracing-subscriber",
 ]

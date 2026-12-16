@@ -265,6 +265,9 @@ impl App {
 
     /// Enter: descend into a folder, or answer with a file.
     fn choose_in_picker(&mut self) {
+        if matches!(self.nav.file_picker.purpose, PickerPurpose::ExportAudio(_)) {
+            return self.enter_in_export_picker();
+        }
         if self.nav.file_picker.purpose.names_a_file() {
             return self.enter_in_save_picker();
         }
@@ -315,18 +318,38 @@ impl App {
         }
     }
 
+    /// Enter in the export picker: the row under the cursor decides. The
+    /// "here" row takes the folder on the screen and the name in the line;
+    /// a folder is walked into with the name kept; a file lends its name
+    /// and the cursor goes back to "here", so a second Enter uses it.
+    ///
+    /// Nothing is overwritten from here: the name is only a name until the
+    /// export runs, and that is where the question is asked — once, about
+    /// the files the render is about to replace.
+    fn enter_in_export_picker(&mut self) {
+        let Some(entry) = self.nav.file_picker.selected() else { return };
+        let (here, is_dir, path) = (entry.here, entry.is_dir, entry.path.clone());
+        if here {
+            match self.nav.file_picker.save_path() {
+                Some(target) => self.choose_export_target(target),
+                None => self.flash("type a name \u{00b7} then enter exports here"),
+            }
+        } else if is_dir {
+            self.picker_go(path);
+        } else if self.nav.file_picker.adopt_selected_name() {
+            self.nav.file_picker.cursor = 0;
+            let name = self.nav.file_picker.name.clone();
+            self.flash(format!("name: {name} \u{00b7} enter exports here"));
+        }
+    }
+
     /// Write what the name line and the folder add up to, asking first when
     /// something of that name is already there.
     fn commit_picker_save(&mut self) {
         let Some(path) = self.nav.file_picker.save_path() else {
             return self.flash("type a name \u{00b7} or enter on a folder to go in");
         };
-        // An export's name is only a name until the export runs, and that
-        // is where the overwrite question is asked — once, about the file
-        // the render is about to replace.
-        if matches!(self.nav.file_picker.purpose, PickerPurpose::ExportAudio(_)) {
-            return self.choose_export_target(path);
-        }
+
         // Saving over the session you already have open is not clobbering
         // someone's work — it is the point of saving. The overwrite question
         // is for a *different* existing file, so a name that resolves to the

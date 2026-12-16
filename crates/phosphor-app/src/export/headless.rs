@@ -7,19 +7,51 @@
 //! last exported with — the format follows the name given.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
-use super::{ExportSettings, Format, Job, What};
+use super::{khz, ExportSettings, Format, Job, Refused, What};
 use crate::render::{Progress, Song};
+use crate::state::export_panel::Running;
 
-/// The rate a song renders at when there is no audio device to ask: the
-/// screen's "the song's" means the engine's, and here there is none.
+/// The rate a song renders at when there is no audio device to ask and the
+/// song saved none: the screen's "the song's" means the engine's, and here
+/// there is none.
 const HEADLESS_RATE: u32 = 48_000;
 
-/// Export `session` to `out`, saying what happens through `say`. `brace`
-/// exports the loop brace instead of the whole song.
-pub fn export(session: &Path, out: &Path, brace: bool, mut say: impl FnMut(&str)) -> Result<(), String> {
-    let path = crate::paths::find_session(session);
-    let file = crate::session::load(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+/// How a headless export ended without a file.
+#[derive(Debug)]
+pub enum Stopped {
+    /// `progress.cancel` was set — Ctrl+C.
+    Cancelled,
+    /// A sentence for the terminal.
+    Refused(String),
+}
+
+/// What the command line asked for.
+pub struct Request<'a> {
+    pub session: &'a Path,
+    pub out: &'a Path,
+    /// The loop brace instead of the whole song.
+    pub brace: bool,
+    /// `--sample-rate`, which wins over the rate the song saved.
+    pub rate: Option<u32>,
+}
+
+/// Export as `request` says, telling the terminal through `say` and, when
+/// `show_progress`, `progress_line` (called with `\r`-ready text a few
+/// times a second). Setting `progress.cancel` stops it at the next block,
+/// with nothing written.
+pub fn export(
+    request: &Request<'_>,
+    progress: &Arc<Progress>,
+    mut say: impl FnMut(&str),
+    show_progress: Option<&(dyn Fn(&str) + Sync)>,
+) -> Result<(), Stopped> {
+    let refuse = |message: String| Stopped::Refused(message);
+    let path = crate::paths::find_session(request.session);
+    let file = crate::session::load(&path).map_err(|e| refuse(format!("{}: {e}", path.display())))?;
     let restored = crate::session_load::restore(&file, &crate::session_load::session_dir(&path));
     if restored.missing_samples > 0 {
         say(&format!(
@@ -28,15 +60,46 @@ pub fn export(session: &Path, out: &Path, brace: bool, mut say: impl FnMut(&str)
         ));
     }
 
-    let mut settings = file.export.unwrap_or_default();
-    settings.format = format_for(out, settings.format)?;
-    settings.what = if brace { What::Brace } else { What::Song };
+    let mut settings = file.export.clone().unwrap_or_default();
+    settings.format = format_for(request.out, settings.format).map_err(refuse)?;
+    settings.what = if request.brace { What::Brace } else { What::Song };
+    if let Some(rate) = request.rate {
+        settings.rate = rate;
+    }
     let brace_ticks = file.transport.loop_ticks();
     let song = Song { tracks: crate::session_load::song_tracks(&file, restored), tempo_bpm: file.transport.tempo_bpm };
-    let job = Job::new(song, &settings, HEADLESS_RATE, brace_ticks, out)?;
+    let job = Job::new(song, &settings, HEADLESS_RATE, brace_ticks, request.out).map_err(|refused| {
+        refuse(match refused {
+            Refused::EmptyBrace => "the song's loop brace is empty \u{00b7} set it in phosphor (spc+l) and save, \
+                                    or leave out --range loop"
+                .to_string(),
+            other => other.sentence(),
+        })
+    })?;
 
-    say(&format!("exporting {} \u{2026}", out.display()));
-    let report = job.run(&Progress::default()).map_err(|failed| failed.sentence())?;
+    say(&format!("exporting {} \u{00b7} rendering at {}", request.out.display(), khz(job.rate)));
+    let running = Running::for_job(&job, Arc::clone(progress));
+    let done = AtomicBool::new(false);
+    let outcome = std::thread::scope(|scope| {
+        if let Some(show) = show_progress {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    show(&running.line());
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+            });
+        }
+        let outcome = job.run(progress);
+        done.store(true, Ordering::Relaxed);
+        outcome
+    });
+    if show_progress.is_some() {
+        say("");
+    }
+    let report = outcome.map_err(|failed| match failed {
+        super::Failed::Cancelled => Stopped::Cancelled,
+        other => refuse(other.sentence()),
+    })?;
     for line in report.lines() {
         say(&line);
     }
@@ -54,7 +117,7 @@ fn format_for(out: &Path, remembered: Format) -> Result<Format, String> {
             Format::Wav16 | Format::WavFloat => remembered,
             _ => ExportSettings::default().format,
         }),
-        _ => Err(format!("{}: export writes .wav or .mp3", out.display())),
+        _ => Err("end the file name in .wav or .mp3".to_string()),
     }
 }
 
@@ -67,6 +130,8 @@ mod tests {
         assert_eq!(format_for(Path::new("a.mp3"), Format::Wav16), Ok(Format::Mp3));
         assert_eq!(format_for(Path::new("a.WAV"), Format::Wav16), Ok(Format::Wav16));
         assert_eq!(format_for(Path::new("a.wav"), Format::Mp3), Ok(Format::Wav24));
-        assert!(format_for(Path::new("a.flac"), Format::Wav24).is_err());
+        assert_eq!(format_for(Path::new("a.flac"), Format::Wav24), Err("end the file name in .wav or .mp3".into()));
+        assert_eq!(khz(44_100), "44.1 kHz");
+        assert_eq!(khz(48_000), "48 kHz");
     }
 }

@@ -88,7 +88,7 @@ jobs:
           version=$(./target/release/phosphor --version | awk '{print $2}')
           name="phosphor-${version}-linux-arm64"
           mkdir "$name"
-          cp target/release/phosphor LICENSE "$name/"
+          cp target/release/phosphor LICENSE THIRD_PARTY_NOTICES "$name/"
           cat > "$name/INSTALL.txt" <<EOF
           Phosphor ${version} for 64-bit ARM Linux (Raspberry Pi 4 or 5).
 

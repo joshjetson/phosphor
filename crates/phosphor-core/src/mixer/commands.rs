@@ -1,0 +1,444 @@
+//! The mixer's command queue: what each command costs, how much of the
+//! queue one callback drains, and what each command does when it is applied.
+//!
+//! Moved out of the mixer's own file whole; the audio path that calls
+//! [`Mixer::drain_commands`] once a block is in `mod.rs`.
+
+use super::*;
+
+// ── Command budget ──
+//
+// The audio callback has a hard deadline — 1.45 ms at the default 64 frames,
+// 0.73 ms if the device asks for 32 — and applying commands is the one thing
+// in it whose size the audio thread does not control. Loading a preset queues
+// one command per control, 59 of them on the Odyssey; opening a session
+// queues an AddTrack, a SetInstrument and a full parameter block per track,
+// plus two commands per clip. Draining all of that in one callback is an
+// unbounded amount of work behind a fixed deadline, which is a dropout.
+//
+// So each callback spends a fixed budget and stops. Nothing is dropped and
+// nothing is reordered: what is left stays queued, in order, and the next
+// callback continues from there. A burst that does not fit is spread over
+// consecutive callbacks — for a session load that is a few milliseconds with
+// the transport stopped, and for a preset it is at worst one buffer rendered
+// with part of the old panel, which is 1.45 ms.
+
+/// The cost of a command that goes to the allocator. See [`command_cost`].
+pub(super) const HEAVY_COMMAND: u32 = 16;
+
+/// How many sampler pads one [`HEAVY_COMMAND`]'s worth of budget buys.
+///
+/// Measured, release, on a full bed: delivering one pad — a config copy,
+/// eight `Arc`s re-pointed, four phrase slots filled — is **0.10 µs**, and
+/// `SetInstrument`, which is what `HEAVY_COMMAND` is priced against, is
+/// **7.5 µs**. So thirty-two pads (3.2 µs, or about 6 µs once the two `Vec`s
+/// per pad are freed) sit comfortably inside one heavy command's bill, with
+/// margin for the allocator having a bad day. A whole bed is three of these:
+/// 48 of the 64 units, so the worst range a player can produce still lands
+/// inside a single callback.
+pub(super) const PADS_PER_HEAVY: usize = 32;
+
+/// The most pads one [`MixerCommand::SetSamplerRange`] will apply.
+///
+/// A range can never honestly name more keys than the bed has, and the work
+/// one command can ask of the audio thread has to be bounded by something
+/// that thread can check for itself.
+pub(super) const MAX_RANGE_PADS: usize = phosphor_plugin::sample::NUM_PADS;
+
+/// What one command costs, in the units [`COMMAND_BUDGET`] is denominated in.
+///
+/// Two tiers, and the line between them is the allocator:
+///
+/// * **1** — writes into memory that already exists. Setting a parameter is a
+///   clamp and a store; moving a clip writes two integers.
+/// * **[`HEAVY_COMMAND`]** — allocates, frees, or both. `SetInstrument` calls
+///   `Plugin::init`, which builds a voice array and, on the Juno, a chorus
+///   delay line; `AddTrack` allocates two audio buffers; `RemoveTrack` and
+///   `UpdateClip` free what they replace.
+///
+/// Measured in release on a 64-frame callback: four instrument loads take
+/// 30 µs against 1.4 µs for four `AddTrack` and 6.8 µs for sixty-four
+/// parameter changes, and the callback's own rendering with one instrument on
+/// it is 15 µs. So a flat count would be wrong in both directions: sixty-four
+/// parameter changes belong in one callback, and sixty-four instrument loads
+/// would be half a millisecond of it.
+pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
+    match cmd {
+        // The one command whose bill depends on what is inside it: a range
+        // is between one pad and a whole bed, and charging a bed the same as
+        // a pad would let one keypress do eighty-eight pads' work under a
+        // one-pad budget. Charged in whole heavy units so the currency stays
+        // the same one everything else is denominated in.
+        MixerCommand::SetSamplerRange { pads, .. } => {
+            HEAVY_COMMAND * (pads.len().min(MAX_RANGE_PADS).div_ceil(PADS_PER_HEAVY).max(1)) as u32
+        }
+        MixerCommand::SetParameter { .. }
+        | MixerCommand::UpdateClipPosition { .. }
+        // The insert layer's cheap half: a parameter is a store inside an
+        // effect, a bypass is a bool, and a send level, a pan position and a
+        // key source are one field each on a track that already exists.
+        | MixerCommand::SetFxParam { .. }
+        | MixerCommand::SetFxBypass { .. }
+        | MixerCommand::SetSendLevel { .. }
+        | MixerCommand::SetPan { .. }
+        | MixerCommand::SetKeySource { .. }
+        | MixerCommand::SetKeyListen { .. }
+        // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
+        // a handful of note-offs into a buffer that already exists.
+        | MixerCommand::SetMidiFxParam { .. }
+        | MixerCommand::SetMidiFxBypass { .. }
+        // A control on the sampler's child is a clamp and a store inside an
+        // instrument that is already built — the same bill a track's own
+        // parameter pays, under a different name.
+        | MixerCommand::SetSamplerChildParam { .. }
+        | MixerCommand::SetPracticeClick { .. }
+        // Clearing a record buffer keeps its capacity: a store and a length
+        // reset, nothing for the allocator.
+        | MixerCommand::DiscardRecording => 1,
+        MixerCommand::AddTrack { .. }
+        | MixerCommand::SetInstrument { .. }
+        | MixerCommand::RemoveTrack { .. }
+        | MixerCommand::CreateClip { .. }
+        | MixerCommand::UpdateClip { .. }
+        | MixerCommand::RemoveClip { .. }
+        // `AddFx` calls `Effect::init`, which builds delay lines; `RemoveFx`
+        // frees one; `MoveFx` shifts the slot list. All three are the
+        // allocator's business.
+        | MixerCommand::AddFx { .. }
+        | MixerCommand::RemoveFx { .. }
+        | MixerCommand::AddMidiFx { .. }
+        | MixerCommand::RemoveMidiFx { .. }
+        | MixerCommand::SetMidiFxProgression { .. }
+        // A pad delivery is Arc traffic plus a Vec freed here — allocator
+        // business on the drop side even when the copy itself is cheap. An
+        // audition is the same traffic and starts a voice with it, and the
+        // UI sends one per press of a trim key, which is exactly the burst
+        // the budget exists to spread.
+        | MixerCommand::SetSamplerPad { .. }
+        | MixerCommand::SetSamplerPreview { .. }
+        // A child is a whole instrument arriving and, usually, another one
+        // leaving: an `init` and a free, which is `SetInstrument`'s bill
+        // under a different name. Phrases are the pad road exactly.
+        | MixerCommand::SetSamplerChild { .. }
+        | MixerCommand::SetSamplerPhrases { .. }
+        | MixerCommand::MoveFx { .. }
+        // Only the first pattern a track receives allocates — it builds the
+        // player — and the cost is charged before the command is opened, so
+        // it cannot be told apart from the ones that only copy. Charging all
+        // of them the allocating rate makes the bound hold for the one that
+        // does; the copy itself is 2.4 kB, which is nothing next to a
+        // `Plugin::init`.
+        | MixerCommand::SetPattern { .. } => HEAVY_COMMAND,
+    }
+}
+
+/// How much command work one callback will do.
+///
+/// 64 units: a whole parameter block in one callback — the widest panel in the
+/// project is the Odyssey's 59 controls — or four allocating commands.
+///
+/// A panel wider than this is not a fault, only a preset load spread over two
+/// callbacks, which shows up as one buffer rendered with part of the old panel
+/// and is 1.45 ms long.
+///
+/// Sized against the shortest callback the application can be given, 32 frames
+/// at 44.1 kHz, which is 726 µs: a full budget of the expensive kind measures
+/// 30 µs, or four percent of that deadline, and the cheap kind 7 µs.
+///
+/// The bound this buys is `COMMAND_BUDGET - 1 + HEAVY_COMMAND` units of work
+/// per callback, not `COMMAND_BUDGET`: the budget is checked before a command
+/// is taken and its cost is known only after. Tightening that would need a
+/// `peek` the channel does not offer, and the overshoot is one command.
+pub(super) const COMMAND_BUDGET: u32 = 64;
+
+impl Mixer {
+    /// Apply every queued command now, however many there are.
+    ///
+    /// For an offline mixer only: a render builds its whole song before the
+    /// first block and has no deadline to spread the work over. **Never call
+    /// this on the audio thread** — it is unbounded, and loading a song here
+    /// allocates instruments, delay lines and pads by the dozen. The
+    /// callback's own [`Mixer::process`] drains under a budget instead.
+    pub fn apply_pending(&mut self) {
+        while let Ok(cmd) = self.command_rx.try_recv() {
+            self.apply_command(cmd);
+        }
+    }
+
+    /// Apply queued commands until the callback's budget is spent.
+    ///
+    /// Returns the units spent, which is what the tests assert the bound on.
+    ///
+    /// Anything left in the channel stays there, in the order it was sent, and
+    /// the next callback continues from it. That is the whole of the ordering
+    /// guarantee: commands are taken one at a time from a FIFO and applied
+    /// immediately, so `AddTrack` before `SetInstrument` for the same track
+    /// cannot be seen the other way round even when the two land in different
+    /// callbacks.
+    pub(super) fn drain_commands(&mut self) -> u32 {
+        let mut spent = 0;
+        while spent < COMMAND_BUDGET {
+            let Ok(cmd) = self.command_rx.try_recv() else { break };
+            spent += command_cost(&cmd);
+            self.apply_command(cmd);
+        }
+        spent
+    }
+
+    fn apply_command(&mut self, cmd: MixerCommand) {
+        match cmd {
+            // The `kind` finally decides something: a bus handle attaches to
+            // the strip it names instead of becoming a track. The two send
+            // buses and the master are single, permanent strips — a second
+            // `AddTrack` for one of them replaces the handle rather than
+            // making a second bus.
+            MixerCommand::AddTrack { kind, handle } => match kind {
+                TrackKind::SendA => self.bus_a.handle = Some(handle),
+                TrackKind::SendB => self.bus_b.handle = Some(handle),
+                // The master's level already goes to the engine-wide
+                // `master_vu`; the handle is so the master's own row on the
+                // track strip can draw the same meter. Its fader is not read:
+                // the only gain between the mix and the device is the
+                // limiter, which is a safety device and not a control.
+                TrackKind::Master => self.master_handle = Some(handle),
+                TrackKind::Instrument | TrackKind::Audio => {
+                    let track = AudioTrack::new(handle, self.sample_rate, self.max_buffer_size);
+                    self.tracks.push(track);
+                }
+            },
+            MixerCommand::SetInstrument { track_id, mut instrument } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    instrument.init(self.sample_rate as f64, self.max_buffer_size);
+                    track.instrument = Some(instrument);
+                }
+            }
+            MixerCommand::RemoveTrack { track_id } => {
+                self.tracks.retain(|t| t.id != track_id);
+            }
+            MixerCommand::SetParameter { track_id, param_index, value } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(ref mut inst) = track.instrument {
+                        inst.set_parameter(param_index, value);
+                    }
+                }
+            }
+            MixerCommand::CreateClip { track_id, start_tick, length_ticks } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    track.clips.push(MidiClip::new(start_tick, length_ticks, Vec::new()));
+                }
+            }
+            MixerCommand::UpdateClip { track_id, clip_index, events } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(clip) = track.clips.get_mut(clip_index) {
+                        clip.events = events;
+                        // Offs first, controllers between, ons last — see
+                        // `clip::same_tick_order`.
+                        clip.events.sort_by_key(|e| (e.tick, crate::clip::same_tick_order(e.status)));
+                    }
+                }
+            }
+            MixerCommand::UpdateClipPosition { track_id, clip_index, start_tick, length_ticks } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(clip) = track.clips.get_mut(clip_index) {
+                        clip.start_tick = start_tick;
+                        clip.length_ticks = length_ticks;
+                    }
+                }
+            }
+            MixerCommand::RemoveClip { track_id, clip_index } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if clip_index < track.clips.len() {
+                        track.clips.remove(clip_index);
+                    }
+                }
+            }
+            MixerCommand::DiscardRecording => {
+                self.discard_recording = true;
+            }
+            MixerCommand::SetPattern { track_id, slot, block } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    let player = track.pattern.get_or_insert_with(|| Box::new(PatternPlayer::new()));
+                    player.apply(slot, block);
+                }
+            }
+
+            // ── Inserts ──
+            MixerCommand::AddFx { target, slot, mut effect } => {
+                let (sample_rate, max_buffer_size) = (self.sample_rate, self.max_buffer_size);
+                if let Some(chain) = self.chain_mut(target) {
+                    effect.init(f64::from(sample_rate), max_buffer_size);
+                    // A full chain hands the effect back, and it is dropped
+                    // here. The UI is expected to have refused already — this
+                    // is the audio thread declining to grow a `Vec` for a
+                    // seventh effect it was told it would never be sent.
+                    drop(chain.insert(slot, effect));
+                }
+            }
+            MixerCommand::RemoveFx { target, slot } => {
+                if let Some(chain) = self.chain_mut(target) {
+                    drop(chain.remove(slot));
+                }
+            }
+            MixerCommand::AddMidiFx { track_id, slot, mut fx } => {
+                let sr = self.sample_rate;
+                let max_buffer_size = self.max_buffer_size;
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    fx.init(f64::from(sr), max_buffer_size);
+                    let slot = slot.min(track.midi_fx.len());
+                    if track.midi_fx.len() < crate::midi_fx::MAX_MIDI_FX_SLOTS {
+                        track
+                            .midi_fx
+                            .insert(slot, crate::midi_fx::MidiFxSlot { fx, bypassed: false });
+                    }
+                    // A full rack drops the newcomer — the UI is expected to
+                    // have refused already.
+                }
+            }
+            MixerCommand::RemoveMidiFx { track_id, slot } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if slot < track.midi_fx.len() {
+                        let mut gone = track.midi_fx.remove(slot);
+                        gone.fx.flush(&mut track.midi_fx_owed);
+                        drop(gone);
+                    }
+                }
+            }
+            MixerCommand::SetMidiFxParam { track_id, slot, param_index, value } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(s) = track.midi_fx.get_mut(slot) {
+                        s.fx.set_parameter(param_index, value);
+                    }
+                }
+            }
+            MixerCommand::SetPracticeClick { bpm, pattern } => {
+                if bpm > 0.0 {
+                    self.practice_click = Some((bpm, pattern));
+                    self.practice_beat_phase = 0.0;
+                    self.metronome.reset();
+                } else {
+                    self.practice_click = None;
+                }
+            }
+            MixerCommand::SetMidiFxProgression { track_id, slot, chords } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(s) = track.midi_fx.get_mut(slot) {
+                        s.fx.set_progression(&chords);
+                    }
+                }
+            }
+            MixerCommand::SetSamplerPad { track_id, pad, config, layers } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(instrument) = track.instrument.as_mut() {
+                        instrument.set_sampler_pad(pad, &config, &layers);
+                    }
+                }
+            }
+            MixerCommand::SetSamplerRange { track_id, pads } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(instrument) = track.instrument.as_mut() {
+                        // Bounded by the bed, whatever the sender claims —
+                        // see [`MAX_RANGE_PADS`]. Both halves of each pad go
+                        // together: a range that shipped the layers and not
+                        // the phrases would leave a performance playing on a
+                        // key the player has just emptied.
+                        for (pad, config, layers, phrases) in pads.into_iter().take(MAX_RANGE_PADS)
+                        {
+                            instrument.set_sampler_pad(pad, &config, &layers);
+                            instrument.set_sampler_phrases(pad, &phrases);
+                        }
+                    }
+                }
+            }
+            MixerCommand::SetSamplerPreview { track_id, preview } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(instrument) = track.instrument.as_mut() {
+                        instrument.set_sampler_preview(preview.as_ref());
+                    }
+                }
+            }
+            MixerCommand::SetSamplerChild { track_id, child } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(instrument) = track.instrument.as_mut() {
+                        // The sampler starts it, because the sampler is what
+                        // knows the rate and the block size it was given.
+                        instrument.set_sampler_child(child.map(|c| c as Box<dyn Plugin>));
+                    }
+                }
+            }
+            MixerCommand::SetSamplerChildParam { track_id, param_index, value } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(instrument) = track.instrument.as_mut() {
+                        instrument.set_sampler_child_param(param_index, value);
+                    }
+                }
+            }
+            MixerCommand::SetSamplerPhrases { track_id, pad, phrases } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(instrument) = track.instrument.as_mut() {
+                        instrument.set_sampler_phrases(pad, &phrases);
+                    }
+                }
+            }
+            MixerCommand::SetMidiFxBypass { track_id, slot, bypassed } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(s) = track.midi_fx.get_mut(slot) {
+                        if bypassed && !s.bypassed {
+                            s.fx.flush(&mut track.midi_fx_owed);
+                        }
+                        s.bypassed = bypassed;
+                    }
+                }
+            }
+            MixerCommand::MoveFx { target, from, to } => {
+                if let Some(chain) = self.chain_mut(target) {
+                    chain.move_slot(from, to);
+                }
+            }
+            MixerCommand::SetFxParam { target, slot, param, value } => {
+                if let Some(chain) = self.chain_mut(target) {
+                    chain.set_parameter(slot, param, value);
+                }
+            }
+            MixerCommand::SetFxBypass { target, slot, bypass } => {
+                if let Some(chain) = self.chain_mut(target) {
+                    chain.set_bypass(slot, bypass);
+                }
+            }
+
+            // ── Sends, pan, key ──
+            MixerCommand::SetSendLevel { track_id, send, gain } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    // Clamped here rather than at the call site, for the same
+                    // reason `TrackConfig::set_volume` is: this multiplies
+                    // every sample of a bus feed, and a UI arithmetic slip
+                    // would otherwise be a full-scale burst.
+                    let gain = if gain.is_nan() { 0.0 } else { gain.clamp(0.0, 1.0) };
+                    track.send[match send {
+                        SendSlot::A => 0,
+                        SendSlot::B => 1,
+                    }] = gain;
+                }
+            }
+            MixerCommand::SetPan { track_id, pan } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    track.pan = if pan.is_nan() { 0.0 } else { pan.clamp(-1.0, 1.0) };
+                }
+            }
+            // Setting one clears the other by construction — see the field.
+            // A track the mixer has never heard of is refused rather than
+            // stored, so the flag cannot outlive the track it names.
+            MixerCommand::SetKeyListen { track } => {
+                self.key_listen =
+                    track.filter(|id| self.tracks.iter().any(|t| t.id == *id && !is_bus(t.kind)));
+            }
+            MixerCommand::SetKeySource { track_id, source } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    // A track keyed to itself is keyed to nothing: the tap it
+                    // would read is its own pre-insert signal, which is the
+                    // internal key by another name.
+                    track.key_source = source.filter(|id| *id != track_id);
+                }
+            }
+        }
+    }
+}

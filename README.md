@@ -465,9 +465,11 @@ program with `program`.
 
 Press **`Space+B`**, then **`Enter`**. The song is written to
 `~/Music/Phosphor/<song name>.wav` — a 24-bit WAV, from bar 1 to the end
-of the last clip, with the reverb and delay tails left to ring out. The
-panel says where the file went, how long it is, its loudest peak and how
-loud it is in LUFS (the number streaming services use).
+of the last clip, with the reverb and delay tails left to ring out (until
+the mix is silent, for at most 10 seconds — the card says if it had to cut
+one). The result card says where the file went, how long it is, its loudest
+peak and how loud it is in LUFS (the number streaming services use); `Enter`
+goes back to the settings, `Esc` closes.
 
 The panel opens on **▶ export**, so most of the time that is all there is
 to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
@@ -478,27 +480,34 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 | `format` | **wav 24-bit** · **wav 16-bit** (dithered, for CDs) · **wav 32-bit float** · **mp3** · **wav + mp3** (both from one render) |
 | `mp3` | 320, 256, 192 or 128 kbps — shown only when the format has an MP3 |
 | `rate` | the song's own rate, 44.1 kHz or 48 kHz |
-| `to` | `Enter` opens the save list: walk to a folder, type a name, `Enter` |
+| `to` | `Enter` opens a list on **▶ export here as …**: `Enter` there uses that name; `↓` to a folder and `Enter` walks in, keeping the name; type to change the name. There is no `/` typed path here — the list reaches every folder |
 
 - **What you hear is what you get.** Muted tracks stay muted and a solo
   stays soloed — the panel warns you when any are. The metronome and the
   count-in are never in the file.
-- **Nothing is overwritten without asking.** If the file is already there,
-  it asks `Overwrite song.wav?  y/n`. If any sample files are missing (red
-  pads), it asks before exporting with them silent.
-- **`Esc` cancels at once** and writes nothing; an older file of the same
-  name is left exactly as it was.
-- The song keeps its export settings, so the next export is just
-  `Space+B` `Enter`. The folder you picked is remembered for every song.
+- **Nothing is overwritten without asking.** If a file is already there,
+  it asks — `Overwrite song.wav and song.mp3?  y/n` for the pair. If any
+  sample files are missing (red pads), it asks before exporting with them
+  silent.
+- **`Esc` cancels** and writes nothing; an older file of the same name is
+  left exactly as it was. Quitting during an export does the same.
+- The song keeps its export settings and its file name, so the next export
+  is just `Space+B` `Enter`. The folder you picked is remembered for every
+  song.
 - An export plays the song faster than real time, on its own; playback
-  stops while it runs, and you cannot export while recording.
+  pauses where it is while it runs, and you cannot export while recording.
 
 **Without the screen** — over SSH, on a Raspberry Pi, or in a script:
 
 ```bash
 phosphor --export song.phos song.wav        # or song.mp3
 phosphor --export song.phos chorus.wav --range loop
+phosphor --export song.phos song.wav --sample-rate 44100
 ```
+
+It replaces the file if it is there, renders at the rate the song saved
+(48 kHz if it saved none), and an `.mp3` uses the song's saved bitrate.
+`Ctrl+C` stops it and writes nothing.
 
 ---
 
@@ -2175,16 +2184,27 @@ Opens a modal that snaps the selected clip's notes to the grid. Requires a selec
 
 Strength runs from 25% to 100%. At 100% notes land exactly on the grid; below that they move proportionally toward it, so you can tighten a performance without flattening its feel. Quantize is a single undoable action — `u` restores the original positions.
 
-### Export (Space+B)
+### Export panel — Space+B
 
 Opens the export panel on `▶ export`. See [Export](#export--the-song-as-a-file).
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` | Move between rows (what, format, mp3, rate, files, to, export) |
-| `h` / `l` | Change the row under the cursor |
-| `Enter` | On `▶ export`: export · on `to`: choose folder and name · on a setting: step it |
+| `j` / `k` | Move between rows (what, format, mp3, rate, to, export) |
+| `h` / `l` | Change the row under the cursor, stopping at the ends |
+| `Enter` | On `▶ export`: export · on `to`: choose folder and name · on a setting: step it, round to the first |
 | `Esc` | Close · while exporting: cancel, nothing written |
+| `Enter` / `Esc` (result card) | Back to the settings / close |
+
+In the `to` list:
+
+| Key | Action |
+|-----|--------|
+| `↑` / `↓` | Move — the first row is **▶ export here as …** |
+| `Enter` | On the first row: use this folder and name · on a folder: walk in, keeping the name · on a file: take its name |
+| `←` / `Backspace` on an empty name | Up a folder |
+| typing | The name |
+| `Esc` | Back to the panel, nothing changed |
 
 ### Loop Editor (Space+L)
 
@@ -2372,7 +2392,7 @@ MIDI Controller --midir--> MidiRingSender --SPSC--> MidiRingReceiver
 
 ### Requirements
 
-- Rust 1.75+ (install via [rustup](https://rustup.rs))
+- Rust 1.85+ (install via [rustup](https://rustup.rs))
 - System audio libraries:
   - **macOS**: CoreAudio (included with Xcode)
   - **Linux**: ALSA for the DAW itself (`sudo apt install libasound2-dev pkg-config`);

@@ -238,7 +238,15 @@ pub(super) fn render_bottom_bar(
     let keys: Vec<(&str, &str)> = if nav.export.open {
         use phosphor_app::state::export_panel::Phase;
         match nav.export.phase {
-            Phase::Settings => vec![("jk","row"),("hl","change"),("enter","go"),("esc","close")],
+            Phase::Settings => {
+                use phosphor_app::state::export_panel::Row;
+                let enter = match nav.export.row() {
+                    Row::Export => "export",
+                    Row::To => "choose folder",
+                    _ => "change",
+                };
+                vec![("jk","row"),("hl","change"),("enter",enter),("esc","close")]
+            }
             Phase::Running(_) => vec![("esc","cancel")],
             Phase::Done(_) => vec![("enter","back"),("esc","close")],
         }

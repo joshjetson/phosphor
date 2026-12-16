@@ -3,11 +3,11 @@
 
 use std::fs::File;
 use std::io::{self, BufWriter, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rusty_mp3::{Mp3Encoder, Mp3EncoderConfig};
 
-use super::file::PartFile;
+use crate::audio_file::PartFile;
 
 /// The constant bitrates the export offers, best first.
 pub const BITRATES: [u32; 4] = [320, 256, 192, 128];
@@ -48,9 +48,10 @@ impl Mp3File {
         Ok(())
     }
 
-    /// Flush the encoder, complete the Info tag in place, and give the file
-    /// its name.
-    pub fn finish(mut self) -> io::Result<PathBuf> {
+    /// Flush the encoder, complete the Info tag in place, and close the file,
+    /// still under its `.part` name: the caller commits it once everything
+    /// it is writing is whole.
+    pub fn close(mut self) -> io::Result<PartFile> {
         self.encoder.finish();
         self.drain()?;
         if let Some(tag) = self.encoder.lame_tag_frame() {
@@ -59,7 +60,7 @@ impl Mp3File {
         }
         self.out.flush()?;
         drop(self.out);
-        self.part.commit()
+        Ok(self.part)
     }
 }
 
@@ -118,7 +119,7 @@ mod tests {
         for block in tone.chunks(1024) {
             mp3.write(block).unwrap();
         }
-        assert_eq!(mp3.finish().unwrap(), path);
+        assert_eq!(mp3.close().and_then(PartFile::commit).unwrap(), path);
 
         let bytes = std::fs::read(&path).unwrap();
         assert!(bytes.starts_with(b"ID3"));

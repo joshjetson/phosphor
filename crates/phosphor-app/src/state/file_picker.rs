@@ -61,175 +61,7 @@
 
 use std::path::{Path, PathBuf};
 
-// ── What the picker is for ──
-
-/// What the picker's answer is for.
-///
-/// One picker, two jobs, and the difference is in the type rather than in a
-/// second modal that would drift out of step with the first — the same
-/// shape [`InstrumentPick`](super::InstrumentPick) uses for the instrument
-/// menu's two answers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PickerPurpose {
-    /// Space+O: the answer is a session to open.
-    #[default]
-    OpenSession,
-    /// `a` on the sampler: the answer is a sound for the pad under the
-    /// caret.
-    LoadSample,
-    /// `C` on the sampler: the answer is a recording to chop across the
-    /// keys. Same files, same folder as a sound for a pad — only what the
-    /// answer is for differs.
-    ChopSample,
-    /// Space+S, and Ctrl+S on a session that has never been saved: the
-    /// answer is a folder and a name to write into it.
-    SaveSession,
-    /// The export panel's `to` row: a folder and a name for the file, in
-    /// the format the panel is set to.
-    ExportAudio(crate::export::Format),
-}
-
-impl PickerPurpose {
-    /// The extension a file has to carry to be worth showing.
-    #[must_use]
-    pub const fn extension(self) -> &'static str {
-        match self {
-            Self::OpenSession | Self::SaveSession => crate::paths::SESSION_EXT,
-            Self::LoadSample | Self::ChopSample => "wav",
-            Self::ExportAudio(format) => format.extension(),
-        }
-    }
-
-    /// [`PickerPurpose::extension`] with its dot, as the name line shows it.
-    #[must_use]
-    pub const fn dot_extension(self) -> &'static str {
-        match self.extension().as_bytes() {
-            b"wav" => ".wav",
-            b"mp3" => ".mp3",
-            _ => crate::paths::SESSION_DOT_EXT,
-        }
-    }
-
-    /// Whether this purpose is about a session rather than a sound.
-    ///
-    /// Which of the two folders the picker is remembered in hangs off this:
-    /// opening and saving share a folder — that is the point of them — and
-    /// the sampler keeps its own.
-    #[must_use]
-    pub const fn is_session(self) -> bool {
-        matches!(self, Self::OpenSession | Self::SaveSession)
-    }
-
-    /// Whether typing goes into a name rather than into the filter.
-    #[must_use]
-    pub const fn names_a_file(self) -> bool {
-        matches!(self, Self::SaveSession | Self::ExportAudio(_))
-    }
-
-    /// Whether a file of this name is one of ours.
-    ///
-    /// Case-insensitive, because a WAV exported by another application is
-    /// as likely to be `KICK.WAV` as `kick.wav`, and a kit that is invisible
-    /// for that reason reads as a picker that cannot see the folder.
-    #[must_use]
-    pub fn shows(self, name: &str) -> bool {
-        Path::new(name)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case(self.extension()))
-    }
-
-    /// What the title bar of the picker says it is for.
-    #[must_use]
-    pub const fn title(self) -> &'static str {
-        match self {
-            Self::OpenSession => "open project",
-            Self::LoadSample => "load sample",
-            Self::ChopSample => "chop a recording",
-            Self::SaveSession => "save project",
-            Self::ExportAudio(_) => "export to",
-        }
-    }
-
-    /// What an empty folder says. Not "no files": a player who has arrived
-    /// here has a next move, and this is the line that names it.
-    #[must_use]
-    pub const fn empty_words(self) -> &'static str {
-        match self {
-            Self::OpenSession => "no projects yet \u{00b7} ctrl+s saves your first one here",
-            Self::LoadSample | Self::ChopSample => {
-                "drop .wav files in this folder, or press / to type a path"
-            }
-            // An empty folder is a perfectly good place to save into, so
-            // this says that rather than reading as a dead end.
-            Self::SaveSession => "nothing here yet \u{00b7} a name still saves into this folder",
-            Self::ExportAudio(_) => "nothing here yet \u{00b7} a name exports into this folder",
-        }
-    }
-
-    /// The footer of the box, for a picker with something typed into it or
-    /// nothing.
-    ///
-    /// Two states and two lines, because the keys genuinely change: on the
-    /// open pickers the letters stop walking the list once a filter exists,
-    /// and on the save picker Enter stops meaning "go in" once a name does.
-    /// Here rather than in the renderer because these are the same facts the
-    /// key handler branches on — see [`FilePicker::list_owns_letters`] — and
-    /// a footer that says one thing while the keys do another is worse than
-    /// no footer at all.
-    #[must_use]
-    pub const fn footer(self, typed: bool) -> &'static [(&'static str, &'static str)] {
-        match (self, typed) {
-            // `\u{2190}` rather than `bksp` for the walk upwards: both do it,
-            // and this line has sixty columns to say six things in. The
-            // arrow is the one that costs three characters instead of six.
-            (Self::SaveSession, false) => &[
-                ("\u{2191}\u{2193}", " move  "),
-                ("enter", " go in  "),
-                ("\u{2190}", " up  "),
-                ("type", " name  "),
-                ("/", " path  "),
-                ("esc", " cancel"),
-            ],
-            // No typed-path road here: the export panel is behind the
-            // picker, and the list reaches any folder it can.
-            (Self::ExportAudio(_), false) => &[
-                ("\u{2191}\u{2193}", " move  "),
-                ("enter", " go in  "),
-                ("\u{2190}", " up  "),
-                ("type", " name  "),
-                ("esc", " cancel"),
-            ],
-            (Self::ExportAudio(_), true) => &[
-                ("\u{2191}\u{2193}", " move  "),
-                ("enter", " use it  "),
-                ("bksp", " edit  "),
-                ("esc", " cancel"),
-            ],
-            (Self::SaveSession, true) => &[
-                ("\u{2191}\u{2193}", " move  "),
-                ("enter", " save  "),
-                ("bksp", " edit  "),
-                ("/", " path  "),
-                ("esc", " cancel"),
-            ],
-            (_, false) => &[
-                ("j/k", " move  "),
-                ("enter", " open  "),
-                ("h", " up  "),
-                ("type", " find  "),
-                ("/", " path  "),
-                ("esc", " close"),
-            ],
-            (_, true) => &[
-                ("\u{2191}\u{2193}", " move  "),
-                ("enter", " open  "),
-                ("bksp", " widen  "),
-                ("/", " path  "),
-                ("esc", " close"),
-            ],
-        }
-    }
-}
+use super::PickerPurpose;
 
 // ── One row ──
 
@@ -246,6 +78,9 @@ pub struct Entry {
     /// folder — the session's own takes directory. Drawn with a word beside
     /// it, because a row that is not where it appears to be needs one.
     pub pinned: bool,
+    /// The export picker's first row, "▶ export here as …": not a file or
+    /// a folder but the answer itself — this folder, the name in the line.
+    pub here: bool,
 }
 
 impl Entry {
@@ -255,7 +90,7 @@ impl Entry {
         let name = path
             .file_name()
             .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-        Self { name, path, is_dir: true, pinned }
+        Self { name, path, is_dir: true, pinned, here: false }
     }
 }
 
@@ -293,7 +128,7 @@ pub fn read_dir_sorted(dir: &Path, purpose: PickerPurpose) -> std::io::Result<Ve
         if is_dir && purpose.is_session() && is_sidecar_dir(dir, &name) {
             continue;
         }
-        entries.push(Entry { name, path, is_dir, pinned: false });
+        entries.push(Entry { name, path, is_dir, pinned: false, here: false });
     }
     // Cached keys: a sort calls its comparator many times per element, and
     // lower-casing a name inside one would build the same string over and
@@ -504,6 +339,14 @@ impl FilePicker {
                 self.entries.clear();
                 self.unreadable = true;
             }
+        }
+        // The export picker's answer is a folder and a name, and the name is
+        // already in the line: the cursor opens on the row that takes it, so
+        // Enter is "here" and a folder is one move down. See
+        // [`Entry::here`].
+        if matches!(self.purpose, PickerPurpose::ExportAudio(_)) {
+            let here = Entry { name: String::new(), path: self.dir.clone(), is_dir: false, pinned: true, here: true };
+            self.entries.insert(0, here);
         }
     }
 
@@ -724,7 +567,7 @@ impl FilePicker {
         if name.is_empty() {
             return None;
         }
-        Some(crate::paths::with_extension_of(self.dir.join(name), self.purpose.extension()))
+        Some(self.purpose.file_named(self.dir.join(name)))
     }
 
     /// The `.phos` drawn dim after the cursor on the name line, or nothing

@@ -43,8 +43,9 @@ struct Cli {
     benchmark: bool,
 
     /// Render a session to an audio file and exit: `--export song.phos
-    /// song.wav` (or `.mp3`). The song from bar 1 to its end and its tail,
-    /// with the settings it was last exported with.
+    /// song.wav` (or `.mp3`). Replaces OUT if it exists. Renders at the rate
+    /// saved with the song, else 48 kHz (--sample-rate overrides). .mp3 uses
+    /// the song's saved bitrate.
     #[arg(long, num_args = 2, value_names = ["SESSION", "OUT"])]
     export: Option<Vec<std::path::PathBuf>>,
 
@@ -62,9 +63,7 @@ fn main() -> Result<()> {
     }
 
     if let Some(paths) = cli.export.as_deref() {
-        let brace = cli.range.as_deref() == Some("loop");
-        return phosphor_app::export::headless::export(&paths[0], &paths[1], brace, |line| println!("{line}"))
-            .map_err(anyhow::Error::msg);
+        export(&paths[0], &paths[1], cli.range.as_deref() == Some("loop"), cli.sample_rate);
     }
 
     if cli.benchmark {
@@ -106,5 +105,37 @@ fn main() -> Result<()> {
             .init();
 
         phosphor_tui::run(request, !cli.no_audio, !cli.no_midi)
+    }
+}
+
+/// `--export`: render, say how it went, and exit — 130 for Ctrl+C, the
+/// shell's own number for an interrupt, after the render has taken its
+/// `.part` file with it.
+fn export(session: &std::path::Path, out: &std::path::Path, brace: bool, rate: Option<u32>) -> ! {
+    use phosphor_app::export::headless::{self, Request, Stopped};
+    use std::io::{IsTerminal, Write};
+
+    let progress = std::sync::Arc::new(phosphor_app::render::Progress::default());
+    #[cfg(unix)]
+    {
+        let _ = signal_hook::flag::register(signal_hook::consts::SIGINT, progress.cancel.clone());
+    }
+    let show = |line: &str| {
+        let mut err = std::io::stderr();
+        let _ = write!(err, "\r{line}\x1b[K");
+        let _ = err.flush();
+    };
+    let shown: Option<&(dyn Fn(&str) + Sync)> = if std::io::stderr().is_terminal() { Some(&show) } else { None };
+    let request = Request { session, out, brace, rate };
+    match headless::export(&request, &progress, |line| println!("{line}"), shown) {
+        Ok(()) => std::process::exit(0),
+        Err(Stopped::Cancelled) => {
+            println!("export cancelled \u{00b7} nothing written");
+            std::process::exit(130)
+        }
+        Err(Stopped::Refused(message)) => {
+            eprintln!("{message}");
+            std::process::exit(1)
+        }
     }
 }

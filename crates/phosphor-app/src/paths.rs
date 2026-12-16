@@ -102,11 +102,7 @@ pub fn app_dir() -> Option<PathBuf> {
 /// The whole rule is in here, as a function of its inputs, so both platforms'
 /// answers can be asserted from any machine.
 pub fn app_dir_in(convention: Convention, env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    let var = |key: &str| {
-        env(key)
-            .filter(|value| !value.trim().is_empty())
-            .map(PathBuf::from)
-    };
+    let var = |key: &str| env_path(&env, key);
 
     if let Some(dir) = var(OVERRIDE_VAR) {
         return Some(dir);
@@ -118,6 +114,12 @@ pub fn app_dir_in(convention: Convention, env: impl Fn(&str) -> Option<String>) 
             .or_else(|| var("USERPROFILE").map(|p| p.join("AppData").join("Roaming")))
             .map(|p| p.join(WINDOWS_DIR)),
     }
+}
+
+/// An environment variable naming a folder. Empty or all-whitespace counts
+/// as unset — see this module's header for the `HOME=""` that taught it.
+fn env_path(env: &impl Fn(&str) -> Option<String>, key: &str) -> Option<PathBuf> {
+    env(key).filter(|value| !value.trim().is_empty()).map(PathBuf::from)
 }
 
 /// Where user preset banks live — `<app dir>/presets`.
@@ -166,7 +168,7 @@ pub fn export_dir() -> Option<PathBuf> {
 
 /// [`export_dir`] with the platform and the environment supplied.
 pub fn export_dir_in(convention: Convention, env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    let var = |key: &str| env(key).filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+    let var = |key: &str| env_path(&env, key);
     let music = match convention {
         Convention::Unix => var("XDG_MUSIC_DIR").or_else(|| Some(var("HOME")?.join("Music"))),
         Convention::Windows => Some(var("USERPROFILE")?.join("Music")),
@@ -286,14 +288,22 @@ pub fn sample_browse_dir() -> PathBuf {
 
 /// `wanted`, made if it is missing, and somewhere that exists either way.
 ///
-/// The working directory is the fallback rather than an error: a picker
-/// has to open on *something*, and the directory the process was started
-/// in is at least a place the player can walk out of.
-fn browse_dir(wanted: PathBuf) -> PathBuf {
+/// A folder that cannot be made — a read-only disk, a path through a file —
+/// opens on the nearest folder above it that does exist, and failing even
+/// that on the working directory rather than an error: a picker has to open
+/// on *something*, and a place the player can walk out of is better than a
+/// list that says it could not be read.
+#[must_use]
+pub fn browse_dir(wanted: PathBuf) -> PathBuf {
     if wanted.is_dir() || std::fs::create_dir_all(&wanted).is_ok() {
         return wanted;
     }
-    std::env::current_dir().unwrap_or(wanted)
+    wanted
+        .ancestors()
+        .find(|dir| dir.is_dir())
+        .map(Path::to_path_buf)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or(wanted)
 }
 
 // ── Saving ──
@@ -325,23 +335,16 @@ pub fn save_target(input: &str) -> PathBuf {
 /// on the way to disk is a surprise nobody asked for.
 #[must_use]
 pub fn with_session_extension(path: PathBuf) -> PathBuf {
-    with_extension_of(path, SESSION_EXT)
+    if is_session_file(&path) {
+        return path;
+    }
+    path.with_extension(SESSION_EXT)
 }
 
 /// Whether `path` already ends in the session extension, in any case.
 #[must_use]
 pub fn is_session_file(path: &Path) -> bool {
     has_extension(path, SESSION_EXT)
-}
-
-/// `path` carrying `ext` — the session rule above, for any kind of file
-/// the picker names: an export's `.wav` follows it too.
-#[must_use]
-pub fn with_extension_of(path: PathBuf, ext: &str) -> PathBuf {
-    if has_extension(&path, ext) {
-        return path;
-    }
-    path.with_extension(ext)
 }
 
 /// Whether `path` already ends in `ext`, in any case.

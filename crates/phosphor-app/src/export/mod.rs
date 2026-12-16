@@ -4,23 +4,22 @@
 //! a WAV, an MP3, or both from the same pass — and a loudness meter on the
 //! way past, so the result card can say how loud the song came out without
 //! reading the file back. Each file is written under a `.part` name and
-//! only takes its real one when it is whole ([`file::PartFile`]).
+//! only takes its real one when every file is whole
+//! ([`crate::audio_file::PartFile`]).
 //!
 //! The settings are the song's: they are saved in the session, so a second
 //! export is Space B Enter. Where the files go is the player's, kept in
 //! `config.json` (see [`crate::config`]).
 
-pub mod file;
 pub mod headless;
 pub mod mp3;
-pub mod wav;
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::audio_file::{free_space, wav_bytes, Depth, PartFile, WavFile};
 use crate::render::{self, Progress, Song, Span, Stopped};
-use wav::Depth;
 
 // ── Settings ──
 
@@ -73,10 +72,16 @@ impl Format {
     pub const fn extension(self) -> &'static str {
         if matches!(self, Self::Mp3) { "mp3" } else { "wav" }
     }
+
+    /// [`Format::extension`] with its dot, as the picker's name line shows it.
+    #[must_use]
+    pub const fn dot_extension(self) -> &'static str {
+        if matches!(self, Self::Mp3) { ".mp3" } else { ".wav" }
+    }
 }
 
 /// An export's settings, as the song keeps them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportSettings {
     #[serde(default)]
     pub what: What,
@@ -89,6 +94,11 @@ pub struct ExportSettings {
     /// engine is running at.
     #[serde(default)]
     pub rate: u32,
+    /// The file name the player chose, without its extension; `None` for
+    /// the song's own name. The folder is the player's, not the song's —
+    /// see [`crate::config`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 fn default_kbps() -> u32 {
@@ -97,12 +107,29 @@ fn default_kbps() -> u32 {
 
 impl Default for ExportSettings {
     fn default() -> Self {
-        Self { what: What::Song, format: Format::Wav24, mp3_kbps: default_kbps(), rate: 0 }
+        Self { what: What::Song, format: Format::Wav24, mp3_kbps: default_kbps(), rate: 0, name: None }
     }
 }
 
 /// The rates an export offers besides the song's own.
 pub const RATES: [u32; 2] = [44_100, 48_000];
+
+/// The rates the MP3 encoder takes.
+const MP3_RATES: [u32; 3] = [32_000, 44_100, 48_000];
+
+/// What one file of an export is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Wav(Depth),
+    Mp3,
+}
+
+/// One file an export writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub path: PathBuf,
+    pub kind: Kind,
+}
 
 impl ExportSettings {
     /// The rate this export renders at, given the song's.
@@ -114,16 +141,36 @@ impl ExportSettings {
     /// Every file this export writes, from the path the panel names: the
     /// pair is the same name with each extension.
     #[must_use]
-    pub fn targets(&self, named: &Path) -> Vec<PathBuf> {
+    pub fn targets(&self, named: &Path) -> Vec<Target> {
         let mut out = Vec::new();
-        if self.format.wav().is_some() {
-            out.push(named.with_extension("wav"));
+        if let Some(depth) = self.format.wav() {
+            out.push(Target { path: with_audio_extension(named, "wav"), kind: Kind::Wav(depth) });
         }
         if self.format.mp3() {
-            out.push(named.with_extension("mp3"));
+            out.push(Target { path: with_audio_extension(named, "mp3"), kind: Kind::Mp3 });
         }
         out
     }
+}
+
+/// `path` ending in `.ext`: a `.wav` or `.mp3` already on it is swapped,
+/// anything else is kept as part of the name — `mix v1.2` is
+/// `mix v1.2.wav`, not `mix v1.wav`.
+#[must_use]
+pub fn with_audio_extension(path: &Path, ext: &str) -> PathBuf {
+    let known = ["wav", "mp3"].iter().any(|k| crate::paths::has_extension(path, k));
+    let stem = if known { path.with_extension("") } else { path.to_path_buf() };
+    let mut name = stem.into_os_string();
+    name.push(".");
+    name.push(ext);
+    PathBuf::from(name)
+}
+
+/// `44.1 kHz`, `48 kHz`.
+#[must_use]
+pub fn khz(rate: u32) -> String {
+    let text = format!("{:.1}", f64::from(rate) / 1000.0);
+    format!("{} kHz", text.strip_suffix(".0").unwrap_or(&text))
 }
 
 // ── Names ──
@@ -138,13 +185,33 @@ pub fn default_name(session: Option<&Path>, today: (i32, u32, u32)) -> String {
         .unwrap_or_else(|| format!("untitled {:04}-{:02}-{:02}", today.0, today.1, today.2))
 }
 
-/// Today's date, `(year, month, day)`, in UTC — enough for a file name.
+/// Today's date, `(year, month, day)`, where the player is. Windows gets
+/// UTC: the date is only ever part of a file name.
 #[must_use]
 pub fn today() -> (i32, u32, u32) {
-    let days = std::time::SystemTime::now()
+    let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() / 86_400) as i64;
-    civil_from_days(days)
+        .map_or(0, |d| d.as_secs()) as i64;
+    civil_from_days((now + utc_offset(now)).div_euclid(86_400))
+}
+
+#[cfg(unix)]
+fn utc_offset(now: i64) -> i64 {
+    let time = now as libc::time_t;
+    // SAFETY: `localtime_r` reads the one `time_t` and writes the zeroed
+    // `tm` it is handed; both outlive the call.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&time, &mut tm) }.is_null() {
+        return 0;
+    }
+    #[allow(clippy::unnecessary_cast)] // `c_long` is not `i64` everywhere
+    let offset = tm.tm_gmtoff as i64;
+    offset
+}
+
+#[cfg(not(unix))]
+fn utc_offset(_now: i64) -> i64 {
+    0
 }
 
 /// Days since 1970-01-01 to a calendar date (Howard Hinnant's algorithm).
@@ -168,14 +235,36 @@ pub struct Job {
     pub song: Song,
     pub span: Span,
     pub rate: u32,
-    pub format: Format,
     pub mp3_kbps: u32,
     /// The files, as [`ExportSettings::targets`] names them.
-    pub targets: Vec<PathBuf>,
+    pub targets: Vec<Target>,
     /// The MP3's ID3 title.
     pub title: String,
     /// Threads to render over — see [`phosphor_core::parallel::audio_threads`].
     pub threads: usize,
+}
+
+/// Why an export cannot start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refused {
+    /// Nothing in the song sounds.
+    EmptySong,
+    /// The loop brace has no length.
+    EmptyBrace,
+    /// The MP3 encoder does not take this rate.
+    Mp3Rate(u32),
+}
+
+impl Refused {
+    /// What to do about it, on the screen.
+    #[must_use]
+    pub fn sentence(self) -> String {
+        match self {
+            Self::EmptySong => "the song is empty \u{00b7} add a clip or a pattern first".into(),
+            Self::EmptyBrace => "the loop brace is empty \u{00b7} set it with spc+l".into(),
+            Self::Mp3Rate(_) => "mp3 needs 44.1 or 48 kHz \u{00b7} change rate".into(),
+        }
+    }
 }
 
 /// What a finished export made.
@@ -198,17 +287,43 @@ impl Report {
     pub fn lines(&self) -> Vec<String> {
         let mut lines: Vec<String> = self.paths.iter().map(|p| p.display().to_string()).collect();
         let total = self.seconds.round() as u64;
-        let mut facts = vec![format!("{}:{:02}", total / 60, total % 60)];
-        facts.push(self.peak_db.map_or_else(|| "silent".to_string(), |db| format!("peak {db:.1} dB")));
-        if let Some(lufs) = self.lufs {
-            facts.push(format!("{lufs:.1} LUFS"));
+        let length = format!("{}:{:02}", total / 60, total % 60);
+        match self.peak_db {
+            Some(db) => {
+                let mut facts = vec![length, format!("peak {} dBFS", signed(f64::from(db)))];
+                if let Some(lufs) = self.lufs {
+                    facts.push(format!("{} LUFS", signed(lufs)));
+                }
+                lines.push(facts.join(" \u{00b7} "));
+            }
+            None => lines.push(format!(
+                "{length} \u{00b7} the file is silent \u{00b7} check mutes, solos and the master"
+            )),
         }
-        lines.push(facts.join(" \u{00b7} "));
         if self.tail_cut {
-            lines.push(format!("tail cut at {} s \u{00b7} something was still ringing", render::TAIL_CAP_SECONDS));
+            lines.push(format!(
+                "tail cut at {} s \u{00b7} something was still ringing",
+                render::TAIL_CAP_SECONDS
+            ));
         }
         lines
     }
+}
+
+/// One decimal, with a real minus sign.
+fn signed(value: f64) -> String {
+    let text = format!("{value:.1}");
+    text.strip_prefix('-').map_or(text.clone(), |rest| format!("\u{2212}{rest}"))
+}
+
+/// Why an export made nothing.
+#[derive(Debug)]
+pub enum Failed {
+    Cancelled,
+    /// The disk has `free` bytes and the export could need `needed`.
+    NoRoom { needed: u64, free: u64 },
+    /// A sentence naming the file and what went wrong.
+    Write(String),
 }
 
 impl Failed {
@@ -227,20 +342,33 @@ impl Failed {
     }
 }
 
-/// Why an export made nothing.
-#[derive(Debug)]
-pub enum Failed {
-    Cancelled,
-    /// The disk has `free` bytes and the export could need `needed`.
-    NoRoom { needed: u64, free: u64 },
-    /// A sentence naming the file and what went wrong.
-    Write(String),
+/// One file on its way: a WAV or an MP3, and where it goes.
+enum Sink {
+    Wav(WavFile),
+    // Boxed: the encoder carries its frame buffers inline.
+    Mp3(Box<mp3::Mp3File>),
+}
+
+impl Sink {
+    fn write(&mut self, block: &[f32]) -> std::io::Result<()> {
+        match self {
+            Self::Wav(file) => file.write(block),
+            Self::Mp3(file) => file.write(block),
+        }
+    }
+
+    fn close(self) -> std::io::Result<PartFile> {
+        match self {
+            Self::Wav(file) => file.close(),
+            Self::Mp3(file) => file.close(),
+        }
+    }
 }
 
 impl Job {
     /// The export `settings` describe, of `song` — whose engine runs at
     /// `song_rate` and whose loop brace is `brace` — into the files named
-    /// after `named`. `Err` is a sentence for the player.
+    /// after `named`.
     ///
     /// The song plays from bar 1 to where it ends ([`crate::timeline::song_end`])
     /// and rings out; the brace plays exactly the brace.
@@ -250,26 +378,28 @@ impl Job {
         song_rate: u32,
         brace: (i64, i64),
         named: &Path,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Refused> {
         let span = match settings.what {
             What::Song => {
-                let end = crate::timeline::song_end(&song.tracks)
-                    .ok_or("the song is empty \u{00b7} add a clip or a pattern first")?;
+                let end = crate::timeline::song_end(&song.tracks).ok_or(Refused::EmptySong)?;
                 Span { start: 0, end, tail: true }
             }
             What::Brace => {
                 if brace.1 <= brace.0 {
-                    return Err("the loop brace is empty \u{00b7} set it with spc+l".into());
+                    return Err(Refused::EmptyBrace);
                 }
                 Span { start: brace.0, end: brace.1, tail: false }
             }
         };
+        let rate = settings.render_rate(song_rate);
+        if settings.format.mp3() && !MP3_RATES.contains(&rate) {
+            return Err(Refused::Mp3Rate(rate));
+        }
         let title = named.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         Ok(Self {
             song,
             span,
-            rate: settings.render_rate(song_rate),
-            format: settings.format,
+            rate,
             mp3_kbps: settings.mp3_kbps,
             targets: settings.targets(named),
             title,
@@ -285,19 +415,21 @@ impl Job {
         let tail = if self.span.tail { render::TAIL_CAP_SECONDS } else { 0.0 };
         let frames = render::span_frames(self.span, self.rate, self.song.tempo_bpm)
             + (tail * f64::from(self.rate)) as u64;
-        let wav = self.format.wav().map_or(0, |depth| wav::wav_bytes(frames, 2, depth));
-        let mp3 = if self.format.mp3() {
-            frames * u64::from(self.mp3_kbps) * 125 / u64::from(self.rate.max(1)) + 4096
-        } else {
-            0
-        };
-        wav + mp3
+        self.targets
+            .iter()
+            .map(|target| match target.kind {
+                Kind::Wav(depth) => wav_bytes(frames, 2, depth),
+                Kind::Mp3 => frames * u64::from(self.mp3_kbps) * 125 / u64::from(self.rate.max(1)) + 4096,
+            })
+            .sum()
     }
 
-    /// Render and write. Nothing is left behind unless everything is.
+    /// Render and write. Nothing is left behind unless everything is: every
+    /// file is closed under its `.part` name first, and only then do they
+    /// all take their real names.
     pub fn run(&self, progress: &Progress) -> Result<Report, Failed> {
-        if let Some(dir) = self.targets.first() {
-            if let Some(free) = file::free_space(dir) {
+        if let Some(first) = self.targets.first() {
+            if let Some(free) = free_space(&first.path) {
                 let needed = self.bytes_needed();
                 if needed > free {
                     return Err(Failed::NoRoom { needed, free });
@@ -305,48 +437,45 @@ impl Job {
             }
         }
         let shown = |path: &Path, e: std::io::Error| Failed::Write(format!("{}: {e}", path.display()));
-        let mut wav = None;
-        let mut mp3 = None;
+        let mut sinks = Vec::with_capacity(self.targets.len());
         for target in &self.targets {
-            if target.extension().is_some_and(|e| e == "mp3") {
-                let file = mp3::Mp3File::create(target, self.rate, self.mp3_kbps, &self.title)
-                    .map_err(|e| shown(target, e))?;
-                mp3 = Some((file, target.clone()));
-            } else if let Some(depth) = self.format.wav() {
-                let file = wav::WavFile::create(target, self.rate, 2, depth).map_err(|e| shown(target, e))?;
-                wav = Some((file, target.clone()));
-            }
+            let sink = match target.kind {
+                Kind::Wav(depth) => WavFile::create(&target.path, self.rate, 2, depth).map(Sink::Wav),
+                Kind::Mp3 => {
+                    mp3::Mp3File::create(&target.path, self.rate, self.mp3_kbps, &self.title).map(|file| Sink::Mp3(Box::new(file)))
+                }
+            };
+            sinks.push(sink.map_err(|e| shown(&target.path, e))?);
         }
         let mut meter = phosphor_dsp::meter::LoudnessMeter::new(self.rate);
+        // Which file refused a block, so the sentence names it.
+        let mut refused = 0;
         let rendered = render::render(&self.song, self.span, self.rate, self.threads, progress, |block| {
             meter.feed(block);
-            if let Some((file, _)) = wav.as_mut() {
-                file.write(block)?;
-            }
-            if let Some((file, _)) = mp3.as_mut() {
-                file.write(block)?;
+            for (index, sink) in sinks.iter_mut().enumerate() {
+                refused = index;
+                sink.write(block)?;
             }
             Ok(())
         });
         let rendered = match rendered {
             Ok(rendered) => rendered,
             Err(Stopped::Cancelled) => return Err(Failed::Cancelled),
-            // Which of the files refused is not known here; they share a
-            // folder, and the folder is what the player has to change.
-            Err(Stopped::Sink(e)) => return Err(shown(&self.targets[0], e)),
+            Err(Stopped::Sink(e)) => return Err(shown(&self.targets[refused].path, e)),
         };
-        let mut paths = Vec::new();
-        if let Some((file, path)) = wav {
-            paths.push(file.finish().map_err(|e| shown(&path, e))?);
+        let mut closed = Vec::with_capacity(sinks.len());
+        for (sink, target) in sinks.into_iter().zip(&self.targets) {
+            closed.push(sink.close().map_err(|e| shown(&target.path, e))?);
         }
-        if let Some((file, path)) = mp3 {
-            paths.push(file.finish().map_err(|e| shown(&path, e))?);
+        let mut paths = Vec::with_capacity(closed.len());
+        for part in closed {
+            let target = part.target().to_path_buf();
+            paths.push(part.commit().map_err(|e| shown(&target, e))?);
         }
-        let peak = meter.peak();
         Ok(Report {
             paths,
             seconds: rendered.frames as f64 / f64::from(self.rate),
-            peak_db: (peak > 0.0).then(|| 20.0 * peak.log10()),
+            peak_db: phosphor_dsp::meter::db_of(meter.peak()),
             lufs: meter.integrated(),
             tail_cut: rendered.tail_cut,
         })
@@ -373,10 +502,57 @@ mod tests {
         let pair = ExportSettings { format: Format::WavAndMp3, ..ExportSettings::default() };
         assert_eq!(
             pair.targets(Path::new("/m/jam.wav")),
-            vec![PathBuf::from("/m/jam.wav"), PathBuf::from("/m/jam.mp3")]
+            vec![
+                Target { path: PathBuf::from("/m/jam.wav"), kind: Kind::Wav(Depth::Int24) },
+                Target { path: PathBuf::from("/m/jam.mp3"), kind: Kind::Mp3 },
+            ]
         );
         let back: ExportSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(back, ExportSettings::default());
         assert_eq!(back.render_rate(44_100), 44_100);
+    }
+
+    /// A dot in a name is part of the name; only a wav or mp3 ending is
+    /// swapped.
+    #[test]
+    fn a_dotted_name_keeps_its_dot() {
+        assert_eq!(with_audio_extension(Path::new("/m/mix v1.2"), "wav"), PathBuf::from("/m/mix v1.2.wav"));
+        assert_eq!(with_audio_extension(Path::new("/m/mix v1.2.wav"), "mp3"), PathBuf::from("/m/mix v1.2.mp3"));
+        assert_eq!(with_audio_extension(Path::new("/m/JAM.WAV"), "wav"), PathBuf::from("/m/JAM.wav"));
+        assert_eq!(with_audio_extension(Path::new("/m/take.final"), "mp3"), PathBuf::from("/m/take.final.mp3"));
+    }
+
+    #[test]
+    fn numbers_read_with_a_real_minus() {
+        assert_eq!(signed(-1.04), "\u{2212}1.0");
+        assert_eq!(signed(3.0), "3.0");
+    }
+
+    /// The MP3 encoder takes 32, 44.1 and 48 kHz; asked for anything else
+    /// the export refuses before it starts, in words.
+    #[test]
+    fn an_mp3_at_a_rate_it_cannot_take_is_refused() {
+        let mut tracks = crate::state::initial_tracks();
+        let mut synth = crate::state::TrackState::new(
+            "s",
+            0,
+            false,
+            phosphor_core::project::TrackKind::Instrument,
+            vec![crate::state::Clip::of_notes(
+                0,
+                3840,
+                vec![phosphor_core::clip::NoteSnapshot { note: 60, velocity: 90, start_tick: 0, duration_ticks: 960, muted: false }],
+            )],
+        );
+        synth.mixer_id = Some(0);
+        tracks.insert(0, synth);
+        let song = Song { tracks, tempo_bpm: 120.0 };
+        let mp3 = ExportSettings { format: Format::Mp3, ..ExportSettings::default() };
+        let refused = Job::new(song.clone(), &mp3, 96_000, (0, 0), Path::new("/m/a.mp3")).err();
+        assert_eq!(refused, Some(Refused::Mp3Rate(96_000)));
+        assert_eq!(refused.unwrap().sentence(), "mp3 needs 44.1 or 48 kHz \u{00b7} change rate");
+        assert!(Job::new(song.clone(), &mp3, 48_000, (0, 0), Path::new("/m/a.mp3")).is_ok());
+        let brace = ExportSettings { what: What::Brace, ..ExportSettings::default() };
+        assert_eq!(Job::new(song, &brace, 48_000, (3840, 3840), Path::new("/m/a.wav")).err(), Some(Refused::EmptyBrace));
     }
 }

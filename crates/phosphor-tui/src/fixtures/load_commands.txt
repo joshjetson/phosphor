@@ -127,8 +127,7 @@ SetSendLevel t1 A=0
 SetSendLevel t1 B=0
 SetKeySource t1 None
 SetSamplerChild t1 none
-SetSamplerPad t1 pad39 PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false } layers=1
-SetSamplerPhrases t1 pad39 0
+SetSamplerRange t1 39:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false }/1/0 40:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 61, keytrack: false, cycle: false }/1/0 41:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 62, keytrack: false, cycle: false }/0/0
 AddTrack Instrument id=2 muted=false soloed=false armed=true volume=0.75
 SetInstrument t2 DX7
 SetParameter t2 0=0.328125
@@ -308,8 +307,7 @@ SetSendLevel t7 A=0
 SetSendLevel t7 B=0
 SetKeySource t7 None
 SetSamplerChild t7 none
-SetSamplerPad t7 pad39 PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false } layers=1
-SetSamplerPhrases t7 pad39 0
+SetSamplerRange t7 39:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false }/1/0 40:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 61, keytrack: false, cycle: false }/1/0 41:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 62, keytrack: false, cycle: false }/0/0
 AddTrack Instrument id=8 muted=false soloed=false armed=true volume=0.75
 SetInstrument t8 Little Phatty
 SetParameter t8 0=0.005

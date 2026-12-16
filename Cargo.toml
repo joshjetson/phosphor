@@ -17,7 +17,7 @@ resolver = "2"
 version = "0.3.99"
 edition = "2021"
 license = "MIT"
-rust-version = "1.75"
+rust-version = "1.85"
 repository = "https://github.com/joshjetson/phosphor"
 homepage = "https://github.com/joshjetson/phosphor"
 description = "A terminal-native DAW with built-in synthesizers and MIDI support"
@@ -137,3 +137,9 @@ clap.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+# Ctrl+C during `--export`: stop the render so its `.part` file is removed.
+# Already in the tree through crossterm; Unix only, where the terminal sends
+# the signal. Elsewhere Ctrl+C ends the process the ordinary way.
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3.18"
