@@ -403,7 +403,7 @@ impl App {
             TakeCapture::bars(
                 phosphor_midi::clock::now_micros(),
                 self.engine.transport.position_ticks(),
-                tempo,
+                &self.nav.tempo,
                 rate,
             )
         } else {

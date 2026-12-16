@@ -99,7 +99,7 @@ mod tests {
         source.create_audio_track();
         let index = audio_track(&source);
         let mut first = AudioClip::of_take(take("voice.wav", Some(pcm.clone())));
-        first.stack(take("voice.wav", Some(pcm.clone())), 0, 0, 120.0);
+        first.stack(take("voice.wav", Some(pcm.clone())), 0, 0, &phosphor_core::tempo_map::TempoMap::default());
         first.active = 0;
         first.gain = 0.5;
         first.trim = 10;
@@ -246,7 +246,7 @@ mod tests {
         let index = audio_track(&app);
         let pcm = |v: f32| Some(Arc::new(SamplePcm { data: vec![v; 96_000], channels: 1, sample_rate: 48_000.0 }));
         let mut audio = AudioClip::of_take(take("a.wav", pcm(0.2)));
-        audio.stack(take("b.wav", pcm(0.4)), 0, 0, 120.0);
+        audio.stack(take("b.wav", pcm(0.4)), 0, 0, &phosphor_core::tempo_map::TempoMap::default());
         app.nav.tracks[index].clips = vec![Clip::of_audio(960, 3840, audio)];
         app.nav.track_cursor = index;
         app.nav.focused_pane = Pane::Tracks;

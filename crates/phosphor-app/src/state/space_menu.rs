@@ -28,6 +28,8 @@ pub enum SpaceAction {
     Export,
     /// The audio setup card: the interface, its input, the latency.
     AudioSetup,
+    /// The ruler: tempo changes and time signatures.
+    Ruler,
 }
 
 /// The space menu: press Space to open, Space again to close.
@@ -193,5 +195,6 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+c", "midi map",  "what your controller's knobs do"),
     ("spc+b", "export",    "the song as a wav or mp3 file"),
     ("spc+g", "audio",     "input, latency, test tone"),
+    ("spc+t", "ruler",     "tempo changes and time signatures"),
     ("spc+h", "help",      "open help topics"),
 ];

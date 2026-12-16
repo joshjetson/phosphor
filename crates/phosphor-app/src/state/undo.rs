@@ -77,10 +77,9 @@ pub enum UndoScope {
     /// A track's name — the one field of a track that renames without
     /// touching anything the audio thread holds.
     TrackName { track_idx: usize },
-    /// The transport's tempo, read from and applied through the
-    /// [`NavState::tempo_bpm`] mirror — every tempo edit refreshes the
-    /// mirror in the same breath, which is what makes the mirror safe to
-    /// checkpoint from.
+    /// The song's tempo and signature map, whole — the tempo the `+`/`-`
+    /// keys ride and every point on the ruler. Captured as the `Arc` the
+    /// screen holds, so a step costs a reference, not a copy.
     Tempo,
     /// The loop brace's *range*. Its on/off switch is transport state and
     /// stays off the stack: undoing an edit must not stop the loop.
@@ -148,7 +147,7 @@ pub enum StateSlice {
         content: Option<Box<crate::sequencer::SeqContent>>,
     },
     TrackName { track_idx: usize, name: String },
-    Tempo { bpm: f32 },
+    Tempo { map: std::sync::Arc<phosphor_core::tempo_map::TempoMap> },
     LoopRange { start: i64, end: i64 },
 }
 
@@ -237,7 +236,7 @@ impl StateSlice {
                 track_idx,
                 name: nav.tracks.get(track_idx).map(|t| t.name.clone()).unwrap_or_default(),
             },
-            UndoScope::Tempo => Self::Tempo { bpm: nav.tempo_bpm },
+            UndoScope::Tempo => Self::Tempo { map: std::sync::Arc::clone(&nav.tempo) },
             UndoScope::LoopRange => Self::LoopRange {
                 start: nav.loop_editor.start,
                 end: nav.loop_editor.end,
@@ -331,7 +330,7 @@ impl StateSlice {
                 Self::TrackName { track_idx: a, name: na },
                 Self::TrackName { track_idx: b, name: nb },
             ) => a == b && na == nb,
-            (Self::Tempo { bpm: a }, Self::Tempo { bpm: b }) => a == b,
+            (Self::Tempo { map: a }, Self::Tempo { map: b }) => a == b,
             (
                 Self::LoopRange { start: sa, end: ea },
                 Self::LoopRange { start: sb, end: eb },

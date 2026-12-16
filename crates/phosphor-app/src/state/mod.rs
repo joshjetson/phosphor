@@ -21,6 +21,7 @@ mod help;
 mod input_modal;
 mod picker_purpose;
 mod quantize_modal;
+pub mod ruler;
 mod space_menu;
 mod input;
 mod loop_editor;
@@ -32,7 +33,7 @@ mod transport_ui;
 pub mod undo;
 mod whats_new;
 
-pub use audio_clip::{frames_to_ticks, ticks_to_frames, AudioClip, AudioTake};
+pub use audio_clip::{frames_between, tick_after_frames, AudioClip, AudioTake};
 pub use audio_landing::Placed;
 pub use automation::*;
 pub use midi_fx::*;
@@ -143,6 +144,12 @@ pub struct NavState {
     pub loop_editor: LoopEditor,
     /// The stretch of the song the track lanes show.
     pub timeline: TimelineView,
+    /// The song's tempo and signature map — where the bars are, what the
+    /// tempo is where. The one copy the screen asks; the engine holds the
+    /// same `Arc`, sent whole whenever it changes.
+    pub tempo: std::sync::Arc<phosphor_core::tempo_map::TempoMap>,
+    /// The ruler strip: the tempo and signature rows, and their cursor.
+    pub ruler: ruler::Ruler,
     pub transport_ui: TransportUiState,
     pub tracks: Vec<TrackState>,
     /// Text input modal (for save/open file paths).
@@ -241,14 +248,15 @@ pub struct NavState {
     /// 44.1 and rendered at 48 is a different curve, most visibly in the top
     /// octave where every matched design bends. Set once, from the device.
     pub sample_rate: u32,
-    /// The transport's tempo, mirrored for the panels that have to *say* what
-    /// a setting means rather than only send it.
+    /// The tempo where the playhead is, mirrored for the panels that have to
+    /// *say* what a setting means rather than only send it.
     ///
-    /// The audio thread reads the tempo out of the transport itself, once a
-    /// block, and never from here — this is the copy the delay's panel uses to
-    /// answer "a dotted eighth is how many milliseconds?", which is a question
-    /// only a person asks. Refreshed every frame from the same snapshot the
-    /// top bar draws its BPM from, so the two can never disagree.
+    /// The audio thread reads the tempo from the transport and the map, once
+    /// a block, and never from here — this is the copy the delay's panel uses
+    /// to answer "a dotted eighth is how many milliseconds?", which is a
+    /// question only a person asks. Refreshed every frame from [`Self::tempo`]
+    /// at the playhead, the same map the top bar draws its BPM from, so the
+    /// two can never disagree.
     pub tempo_bpm: f32,
     /// The track whose sidechain key is being monitored in place of its own
     /// output, by mixer id.
@@ -301,6 +309,8 @@ impl NavState {
             instrument_modal: InstrumentModal::new(),
             loop_editor: LoopEditor::new(),
             timeline: TimelineView::default(),
+            tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()),
+            ruler: ruler::Ruler::default(),
             transport_ui: TransportUiState::new(),
             tracks,
             input_modal: InputModal::new(),

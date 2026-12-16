@@ -50,8 +50,8 @@ impl Rig {
         let handle = Arc::new(TrackHandle::new(3, TrackKind::Audio));
         handle.config.armed.store(true, std::sync::atomic::Ordering::Relaxed);
         tx.send(MixerCommand::AddTrack { kind: TrackKind::Audio, handle }).unwrap();
-        let (tap, reader) = record_tap(RATE);
-        tx.send(MixerCommand::SetRecordTap { track_id: 3, tap: Box::new(tap) }).unwrap();
+        let (tap, reader, _keep) = record_tap(RATE);
+        tx.send(MixerCommand::SetRecordTap { track_id: 3, tap }).unwrap();
         mixer.apply_pending();
         let transport = Transport::new(120.0);
         transport.set_loop_range(0, BAR);

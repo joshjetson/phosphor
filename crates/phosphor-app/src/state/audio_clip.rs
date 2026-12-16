@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use phosphor_core::clip::ClipAudio;
-use phosphor_core::transport::Transport;
+use phosphor_core::tempo_map::TempoMap;
 use phosphor_plugin::sample::SamplePcm;
 
 /// One recorded performance.
@@ -68,17 +68,35 @@ pub struct AudioClip {
     pub gain: f32,
 }
 
-/// Frames a span of ticks lasts at `bpm` and `rate` — a recording's own
-/// clock, which does not follow the tempo once it is made.
+/// Frames of a recording at `rate` that pass between song ticks `from` and
+/// `to`, through every tempo change between them — a recording keeps its
+/// own clock and does not follow the tempo once it is made.
 #[must_use]
-pub fn ticks_to_frames(ticks: i64, bpm: f64, rate: f32) -> i64 {
-    (ticks as f64 * 60.0 / (bpm.max(1.0) * Transport::PPQ as f64) * f64::from(rate)).round() as i64
+pub fn frames_between(map: &TempoMap, from: i64, to: i64, rate: f32) -> i64 {
+    ((map.seconds_at(to) - map.seconds_at(from)) * f64::from(rate)).round() as i64
 }
 
-/// Ticks a span of frames lasts at `bpm` and `rate` — the other way round.
+/// The part of audio clip `clip` between ticks `from` and `to`, as a clip
+/// of its own with every take: the edges move, the sound stays where it was
+/// in time. `None` when the clip is not a recording or has nothing there.
 #[must_use]
-pub fn frames_to_ticks(frames: i64, bpm: f64, rate: f32) -> i64 {
-    (frames as f64 / f64::from(rate.max(1.0)) * bpm * Transport::PPQ as f64 / 60.0).round() as i64
+pub fn cut(clip: &super::Clip, from: i64, to: i64, map: &TempoMap) -> Option<super::Clip> {
+    let audio = clip.audio.as_ref()?;
+    let start = clip.start_tick.max(from);
+    let end = (clip.start_tick + clip.length_ticks).min(to);
+    if end <= start {
+        return None;
+    }
+    let mut audio = audio.clone();
+    audio.shift_start(clip.start_tick, start, map);
+    Some(super::Clip { number: clip.number, ..super::Clip::of_audio(start, end - start, audio) })
+}
+
+/// The song tick `frames` of a recording at `rate` after tick `from` — the
+/// other way round.
+#[must_use]
+pub fn tick_after_frames(map: &TempoMap, from: i64, frames: i64, rate: f32) -> i64 {
+    map.tick_at_seconds(map.seconds_at(from) + frames as f64 / f64::from(rate.max(1.0)))
 }
 
 impl AudioClip {
@@ -120,9 +138,9 @@ impl AudioClip {
     /// Stack a take recorded from song tick `take_start` onto this clip,
     /// which starts at `clip_start`, on top, playing. `skip` is the take's
     /// own — the frames of interface delay at its head.
-    pub fn stack(&mut self, mut take: AudioTake, take_start: i64, clip_start: i64, bpm: f64) {
+    pub fn stack(&mut self, mut take: AudioTake, take_start: i64, clip_start: i64, map: &TempoMap) {
         let rate = take.pcm.as_ref().map_or(48_000.0, |p| p.sample_rate);
-        take.skip += ticks_to_frames(clip_start - take_start, bpm, rate) - self.trim;
+        take.skip += frames_between(map, take_start, clip_start, rate) - self.trim;
         self.takes.push(take);
         self.active = self.takes.len() - 1;
     }
@@ -137,13 +155,13 @@ impl AudioClip {
         moved
     }
 
-    /// The clip's first tick moved by `ticks` (later is positive): what it
-    /// plays from moves with it, so the sound stays where it was in time
-    /// and only the edge moves. The ticks become frames at the tempo the
-    /// edit is made at.
-    pub fn shift_start(&mut self, ticks: i64, bpm: f64) {
+    /// The clip's first tick moved from `from` to `to`: what it plays from
+    /// moves with it, so the sound stays where it was in time and only the
+    /// edge moves — by the time between the two ticks, tempo changes and
+    /// all.
+    pub fn shift_start(&mut self, from: i64, to: i64, map: &TempoMap) {
         let rate = self.takes.iter().find_map(|t| t.pcm.as_ref()).map_or(48_000.0, |p| p.sample_rate);
-        self.trim += ticks_to_frames(ticks, bpm, rate);
+        self.trim += frames_between(map, from, to, rate);
     }
 
     /// Every buffer this clip holds, every take included.
@@ -155,6 +173,12 @@ impl AudioClip {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use phosphor_core::transport::Transport;
+
+    /// 120 bpm all through.
+    fn steady() -> TempoMap {
+        TempoMap::constant(12_000)
+    }
 
     fn take(frames: usize) -> AudioTake {
         AudioTake {
@@ -167,7 +191,7 @@ mod tests {
     #[test]
     fn the_engine_plays_the_active_take_past_its_skip_and_trim() {
         let mut clip = AudioClip::of_take(take(10));
-        clip.stack(take(20), 0, 0, 120.0);
+        clip.stack(take(20), 0, 0, &steady());
         clip.trim = 5;
         let engine = clip.engine().unwrap();
         assert_eq!(engine.pcm.frames(), 20, "the newest take is on top");
@@ -190,11 +214,30 @@ mod tests {
     fn moving_the_left_edge_moves_what_plays_from_by_the_same_time() {
         let mut clip = AudioClip::of_take(take(96_000));
         // One beat at 120 bpm is half a second: 24 000 frames at 48 kHz.
-        clip.shift_start(Transport::PPQ, 120.0);
+        clip.shift_start(0, Transport::PPQ, &steady());
         assert_eq!(clip.engine().unwrap().source_start, 100 + 24_000);
         // Past the head of the take is silence before it, not a clamp.
-        clip.shift_start(-Transport::PPQ * 2, 120.0);
+        clip.shift_start(Transport::PPQ, -Transport::PPQ, &steady());
         assert_eq!(clip.engine().unwrap().source_start, 100 - 24_000);
+    }
+
+    /// Across a tempo change the edge moves by the time the bars between
+    /// take at their own tempos: a beat at 120 then a beat at 60 is a
+    /// second and a half of the take.
+    #[test]
+    fn the_left_edge_moves_by_time_across_a_tempo_change() {
+        use phosphor_core::tempo_map::{MeterPoint, Signature, TempoPoint};
+        let map = TempoMap::new(
+            vec![
+                TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+                TempoPoint { tick: Transport::PPQ, centibpm: 6_000, ramp: false },
+            ],
+            vec![MeterPoint { tick: 0, sig: Signature::COMMON }],
+        );
+        let mut clip = AudioClip::of_take(take(200_000));
+        clip.shift_start(0, Transport::PPQ * 2, &map);
+        assert_eq!(clip.engine().unwrap().source_start, 100 + 72_000);
+        assert_eq!(tick_after_frames(&map, 0, 72_000, 48_000.0), Transport::PPQ * 2);
     }
 
     /// A take that began a beat after the clip, stacked on a trimmed clip,
@@ -203,7 +246,7 @@ mod tests {
     fn a_later_take_stacked_on_a_clip_plays_where_it_was_played() {
         let mut clip = AudioClip::of_take(take(96_000));
         clip.trim = 1_000;
-        clip.stack(take(48_000), Transport::PPQ, 0, 120.0);
+        clip.stack(take(48_000), Transport::PPQ, 0, &steady());
         // At the clip's first tick the new take is a beat (24 000 frames)
         // away from starting, less its own 100 frames of delay.
         assert_eq!(clip.engine().unwrap().source_start, 100 - 24_000);

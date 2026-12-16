@@ -213,7 +213,7 @@ impl App {
                 // A recording keeps its place in time: what the clip plays
                 // from moves with the edge.
                 if let Some(audio) = clip.audio.as_mut() {
-                    audio.shift_start(new_start - old_start, f64::from(self.nav.tempo_bpm));
+                    audio.shift_start(old_start, new_start, &self.nav.tempo);
                 }
                 clip.start_tick = new_start;
                 clip.length_ticks = new_len;

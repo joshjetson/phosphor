@@ -36,6 +36,7 @@ impl NavState {
             'c' => Some(SpaceAction::MidiMap),
             'b' => Some(SpaceAction::Export),
             'g' => Some(SpaceAction::AudioSetup),
+            't' => Some(SpaceAction::Ruler),
             'v' => Some(SpaceAction::CycleTheme),
             'h' => {
                 self.space_menu.open = true;

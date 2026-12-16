@@ -110,7 +110,12 @@ mod tests {
             pcm: Some(pcm.clone()),
             skip: 64,
         });
-        clip.stack(AudioTake { path: PathBuf::from("song.samples/audio-2.wav"), pcm: Some(pcm.clone()), skip: 64 }, 0, 0, 120.0);
+        clip.stack(
+            AudioTake { path: PathBuf::from("song.samples/audio-2.wav"), pcm: Some(pcm.clone()), skip: 64 },
+            0,
+            0,
+            &phosphor_core::tempo_map::TempoMap::default(),
+        );
         clip.gain = 0.5;
         clip.trim = 12;
 

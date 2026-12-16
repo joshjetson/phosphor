@@ -52,10 +52,59 @@ impl Rig {
         while left.len() < frames {
             let n = block.min(frames - left.len());
             self.mixer.process(&mut out[..n * 2], &[], &self.transport);
-            self.transport.advance(n as u32, RATE);
+            self.transport.advance_on(n as u32, RATE, self.mixer.tempo_map());
             left.extend(out[..n * 2].iter().step_by(2));
         }
         left
+    }
+}
+
+/// 120 bpm for the first bar, then 60: the second bar lasts four seconds.
+fn slowing() -> crate::tempo_map::TempoMap {
+    use crate::tempo_map::{MeterPoint, Signature, TempoMap, TempoPoint};
+    TempoMap::new(
+        vec![
+            TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+            TempoPoint { tick: BEAT * 4, centibpm: 6_000, ramp: false },
+        ],
+        vec![MeterPoint { tick: 0, sig: Signature::COMMON }],
+    )
+}
+
+/// A clip starts on its tick wherever the tempo map puts that tick, and
+/// then plays in real time: a recording is never stretched by a change in
+/// the tempo under it.
+#[test]
+fn across_a_tempo_change_a_clip_starts_on_its_bar_and_plays_unstretched() {
+    let mut rig = Rig::new();
+    rig.tx.send(MixerCommand::SetTempoMap(Arc::new(slowing()))).unwrap();
+    // A clip from beat 3 of bar 1 (one second in) with a click two seconds
+    // into it — after the change to 60 — and one from beat 2 of bar 2
+    // (three seconds in: two at 120, one beat at 60).
+    rig.clip(0, BEAT * 2, BEAT * 4, &click_at(200_000, 96_000), 0);
+    rig.clip(1, BEAT * 5, BEAT * 4, &click_at(200_000, 1_000), 0);
+    rig.transport.play();
+    let out = rig.run(160_000, 333);
+    let peaks: Vec<usize> = out.iter().enumerate().filter(|(_, s)| s.abs() > 0.4).map(|(i, _)| i).collect();
+    assert_eq!(peaks, vec![48_000 + 96_000, 144_000 + 1_000]);
+}
+
+/// A loop over a tempo change wraps on the transport's own frame: every
+/// pass sounds the same, at the tempo the loop starts in.
+#[test]
+fn a_loop_across_a_tempo_change_carries_straight_on() {
+    let mut rig = Rig::new();
+    rig.tx.send(MixerCommand::SetTempoMap(Arc::new(slowing()))).unwrap();
+    // Two bars: two seconds at 120, then four at 60.
+    let pass = 6 * RATE as usize;
+    let data: Vec<f32> = (0..pass * 2).map(|i| 0.3 * (i as f32 / 3_000.0).sin()).collect();
+    rig.clip(0, 0, BEAT * 8, &mono(data, RATE as f32), 0);
+    rig.transport.set_loop_range(0, BEAT * 8);
+    rig.transport.toggle_loop();
+    rig.transport.play();
+    let out = rig.run(pass * 2 + 10_000, 333);
+    for i in 0..pass + 10_000 {
+        assert!((out[i] - out[i + pass]).abs() < 1e-5, "pass two differs from pass one at {i}");
     }
 }
 

@@ -9,7 +9,7 @@
 
 use super::{AudioClip, Clip, NavState};
 use crate::audio_track::recorder::Landed;
-use crate::state::frames_to_ticks;
+use crate::state::tick_after_frames;
 
 /// Where a take landed on its track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,12 +29,14 @@ impl NavState {
             .tracks
             .iter()
             .position(|t| t.mixer_id == Some(landed.track_id) && t.is_audio())?;
-        let bpm = f64::from(self.tempo_bpm);
+        let map = std::sync::Arc::clone(&self.tempo);
         let pcm = landed.take.pcm.as_ref()?;
-        // What is heard of the take: everything after its delay.
+        // What is heard of the take: everything after its delay, as long as
+        // it lasts in time from where it starts, tempo changes and all.
         let heard = pcm.frames() as i64 - landed.take.skip;
-        let length = frames_to_ticks(heard, bpm, pcm.sample_rate).max(1);
-        let (start, end) = (landed.start_tick, landed.start_tick + length);
+        let start = landed.start_tick;
+        let end = tick_after_frames(&map, start, heard, pcm.sample_rate).max(start + 1);
+        let length = end - start;
 
         let before = self.undo_checkpoint(super::undo::UndoScope::TrackClips { track_idx });
         let track = &mut self.tracks[track_idx];
@@ -50,12 +52,12 @@ impl NavState {
                 // back; the takes already there keep their time.
                 if start < clip.start_tick {
                     let grow = clip.start_tick - start;
-                    audio.shift_start(-grow, bpm);
+                    audio.shift_start(clip.start_tick, start, &map);
                     clip.start_tick = start;
                     clip.length_ticks += grow;
                 }
                 clip.length_ticks = clip.length_ticks.max(end - clip.start_tick);
-                audio.stack(landed.take, start, clip.start_tick, bpm);
+                audio.stack(landed.take, start, clip.start_tick, &map);
                 clip.width = Clip::of_notes(0, clip.length_ticks, Vec::new()).width;
                 Placed::Stacked(index)
             }

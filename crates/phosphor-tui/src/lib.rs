@@ -43,6 +43,8 @@ mod test_midi_learn;
 #[cfg(test)]
 mod test_practice;
 #[cfg(test)]
+mod test_ruler;
+#[cfg(test)]
 mod test_section;
 #[cfg(test)]
 mod test_panels;

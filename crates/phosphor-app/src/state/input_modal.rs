@@ -16,6 +16,9 @@ pub enum InputModalKind {
     SamplePath,
     /// A recording to open in the chop screen.
     ChopPath,
+    /// A value for the ruler's point at the cursor: a tempo ("128") on the
+    /// tempo row, a signature ("7/8") on the signature row.
+    RulerValue,
 }
 
 #[derive(Debug)]

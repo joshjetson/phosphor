@@ -10,12 +10,15 @@
 //! finer than the span — constant work per column, however long the take
 //! and however far out the zoom.
 //!
-//! The pyramids are kept per take on the drawing thread, keyed by the
-//! buffer itself and let go of when it is: a take deleted and its undo step
-//! gone takes its pyramid with it.
+//! The pyramids are made on a worker thread of their own — a long take is
+//! milliseconds of reading, which the screen's thread cannot spend — and
+//! kept per take on the drawing thread, keyed by the buffer itself and let
+//! go of when it is: a take deleted and its undo step gone takes its
+//! pyramid with it.
 
 use std::cell::RefCell;
-use std::sync::{Arc, Weak};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use phosphor_plugin::sample::SamplePcm;
 
@@ -83,28 +86,87 @@ impl Peaks {
     }
 }
 
-thread_local! {
-    /// Every take drawn on this thread, while it lives.
-    static CACHE: RefCell<Vec<(Weak<SamplePcm>, Arc<Peaks>)>> = const { RefCell::new(Vec::new()) };
+/// Finished pyramids, each with the take it was made for.
+type Finished = Vec<(Weak<SamplePcm>, Arc<Peaks>)>;
+
+/// Pyramids finished by the worker, waiting for the drawing thread to take
+/// them, and the worker's inbox — made the first time a take is asked for.
+struct Worker {
+    inbox: Mutex<Sender<Arc<SamplePcm>>>,
+    done: Arc<Mutex<Finished>>,
 }
 
-/// The pyramid for `pcm`, made the first time it is asked for. Takes that
-/// no longer exist are let go of whenever a new one is made.
-#[must_use]
-pub fn of(pcm: &Arc<SamplePcm>) -> Arc<Peaks> {
-    CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        // Alive as well as at the same address: a freed take's address can
-        // be handed to the next recording.
-        let same = |held: &Weak<SamplePcm>| held.strong_count() > 0 && held.as_ptr() == Arc::as_ptr(pcm);
-        if let Some((_, peaks)) = cache.iter().find(|(held, _)| same(held)) {
-            return Arc::clone(peaks);
-        }
-        cache.retain(|(held, _)| held.strong_count() > 0);
-        let peaks = Arc::new(Peaks::of(pcm));
-        cache.push((Arc::downgrade(pcm), Arc::clone(&peaks)));
-        peaks
+fn worker() -> &'static Worker {
+    static WORKER: OnceLock<Worker> = OnceLock::new();
+    WORKER.get_or_init(|| {
+        let (inbox, requests) = std::sync::mpsc::channel::<Arc<SamplePcm>>();
+        let done: Arc<Mutex<Finished>> = Arc::default();
+        let finished = Arc::clone(&done);
+        let _ = std::thread::Builder::new().name("phosphor-peaks".into()).spawn(move || {
+            for pcm in requests {
+                let peaks = Arc::new(Peaks::of(&pcm));
+                if let Ok(mut finished) = finished.lock() {
+                    finished.push((Arc::downgrade(&pcm), peaks));
+                }
+            }
+        });
+        Worker { inbox: Mutex::new(inbox), done }
     })
+}
+
+thread_local! {
+    /// Every take drawn on this thread, while it lives.
+    static CACHE: RefCell<Finished> = const { RefCell::new(Vec::new()) };
+    /// Takes handed to the worker and not back yet.
+    static ASKED: RefCell<Vec<Weak<SamplePcm>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Alive as well as at the same address: a freed take's address can be
+/// handed to the next recording.
+fn same(held: &Weak<SamplePcm>, pcm: &Arc<SamplePcm>) -> bool {
+    held.strong_count() > 0 && held.as_ptr() == Arc::as_ptr(pcm)
+}
+
+/// The pyramid for `pcm`, or `None` while it is being made.
+///
+/// Never made here: a song-length take is tens of millions of samples, a
+/// stall of milliseconds on the thread that draws the screen. The first ask
+/// hands the take to a worker of its own; the drawing draws a placeholder
+/// and asks again next frame. Takes that no longer exist are let go of
+/// whenever a finished pyramid comes in.
+#[must_use]
+pub fn of(pcm: &Arc<SamplePcm>) -> Option<Arc<Peaks>> {
+    let cached = |pcm: &Arc<SamplePcm>| {
+        CACHE.with(|cache| cache.borrow().iter().find(|(held, _)| same(held, pcm)).map(|(_, p)| Arc::clone(p)))
+    };
+    if let Some(peaks) = cached(pcm) {
+        return Some(peaks);
+    }
+    let arrived: Vec<_> = worker().done.lock().map(|mut done| std::mem::take(&mut *done)).unwrap_or_default();
+    if !arrived.is_empty() {
+        CACHE.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            cache.retain(|(held, _)| held.strong_count() > 0);
+            cache.extend(arrived.into_iter().filter(|(held, _)| held.strong_count() > 0));
+        });
+        ASKED.with(|asked| asked.borrow_mut().retain(|held| held.strong_count() > 0 && !is_cached(held)));
+        if let Some(peaks) = cached(pcm) {
+            return Some(peaks);
+        }
+    }
+    let asked = ASKED.with(|asked| asked.borrow().iter().any(|held| same(held, pcm)));
+    if !asked {
+        if let Ok(inbox) = worker().inbox.lock() {
+            let _ = inbox.send(Arc::clone(pcm));
+        }
+        ASKED.with(|asked| asked.borrow_mut().push(Arc::downgrade(pcm)));
+    }
+    None
+}
+
+/// Whether this thread's cache holds a pyramid for the take `held` names.
+fn is_cached(held: &Weak<SamplePcm>) -> bool {
+    CACHE.with(|cache| cache.borrow().iter().any(|(c, _)| Weak::ptr_eq(c, held)))
 }
 
 #[cfg(test)]
@@ -137,14 +199,19 @@ mod tests {
         assert!((peaks.peak(0, 2) - 0.6).abs() < 1e-6);
     }
 
+    /// The first ask is answered later, off this thread; once the worker
+    /// is done the same pyramid comes back every time.
     #[test]
-    fn a_take_is_reduced_once_and_let_go_of_with_it() {
+    fn a_take_is_reduced_once_off_the_drawing_thread() {
         let take = pcm(vec![0.5; 10_000], 1);
-        let first = of(&take);
-        assert!(Arc::ptr_eq(&first, &of(&take)), "the take was reduced twice");
-        drop(take);
-        let other = pcm(vec![0.25; 10], 1);
-        let _ = of(&other);
-        CACHE.with(|c| assert_eq!(c.borrow().len(), 1, "a dead take's pyramid was kept"));
+        let mut first = of(&take);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while first.is_none() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            first = of(&take);
+        }
+        let first = first.expect("the worker never reduced the take");
+        assert!(Arc::ptr_eq(&first, &of(&take).unwrap()), "the take was reduced twice");
+        assert!((first.peak - 0.5).abs() < 1e-6);
     }
 }

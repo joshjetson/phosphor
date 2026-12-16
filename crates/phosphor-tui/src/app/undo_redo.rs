@@ -21,6 +21,9 @@ impl App {
 
     pub(crate) fn perform_undo(&mut self) {
         use crate::debug_log as dbg;
+        // A carry on the ruler becomes its undo step first, so this `u`
+        // takes it back whole.
+        self.drop_ruler_hold();
         if self.undo_while_recording() {
             return;
         }
@@ -37,6 +40,7 @@ impl App {
 
     pub(crate) fn perform_redo(&mut self) {
         use crate::debug_log as dbg;
+        self.drop_ruler_hold();
         let Some(step) = self.nav.undo_stack.pop_redo() else {
             self.flash("nothing to redo");
             return;
@@ -252,9 +256,9 @@ impl App {
                     track.name = name.clone();
                 }
             }
-            StateSlice::Tempo { bpm } => {
-                self.engine.transport.set_tempo(f64::from(*bpm));
-                self.nav.tempo_bpm = *bpm;
+            StateSlice::Tempo { map } => {
+                self.nav.tempo = Arc::clone(map);
+                self.push_tempo_map();
             }
             StateSlice::LoopRange { start, end } => {
                 self.nav.loop_editor.set_region(*start, *end);

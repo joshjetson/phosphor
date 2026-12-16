@@ -563,6 +563,7 @@ mod help {
                 "presets & sessions",
                 "export",
                 "audio tracks",
+                "tempo & ruler",
                 "themes",
                 "shortcuts",
             ],

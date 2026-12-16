@@ -624,6 +624,12 @@ pub enum ConfirmKind {
     ExportMissingSounds,
     /// An export about to replace a file already in the folder.
     OverwriteExport,
+    /// Taking a tempo change or a signature off the ruler. Undoable, but
+    /// asked about for the effect's reason: `d` is one key from the ones
+    /// that walk the row.
+    DeleteRulerPoint,
+    /// Pasting points onto the ruler where some are already.
+    PasteRulerPoints,
 }
 
 #[derive(Debug)]

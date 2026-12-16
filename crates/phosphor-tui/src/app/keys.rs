@@ -244,6 +244,7 @@ impl App {
                             }
                             InputModalKind::SamplePath => self.do_load_sample(&path),
                             InputModalKind::ChopPath => self.do_chop_file(&path),
+                            InputModalKind::RulerValue => self.ruler_value_typed(&path),
                         }
                     }
                 }
@@ -327,9 +328,20 @@ impl App {
             return;
         }
 
+        // The ruler — its cursor has the keys while the strip is up. Space
+        // passes through to the menu, and once the menu is open the key
+        // after it is the menu's: play, pause and Space+T to close are
+        // where they always are.
+        if self.nav.ruler.open && !self.nav.space_menu.open && key.code != KeyCode::Char(' ') {
+            self.handle_ruler_key(key);
+            return;
+        }
+
         // Loop editor active — controls locked to loop markers
-        // BUT Space passes through to open the space menu (so user can play/pause)
+        // BUT Space passes through to open the space menu (so user can
+        // play/pause), and the key after it belongs to the menu.
         if self.nav.loop_editor.active
+            && !self.nav.space_menu.open
             && key.code != KeyCode::Char(' ')
             && key.code != KeyCode::Tab
             && key.code != KeyCode::BackTab

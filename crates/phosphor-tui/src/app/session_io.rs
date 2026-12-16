@@ -275,11 +275,14 @@ impl App {
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
 
-        // Apply transport settings. The tempo mirror moves with the
-        // transport, as it does on every tempo edit — undo checkpoints read
-        // the mirror, and a stale one would capture the wrong "before".
-        self.engine.transport.set_tempo(session.transport.tempo_bpm);
-        self.nav.tempo_bpm = session.transport.tempo_bpm as f32;
+        // Apply transport settings. The tempo map always goes to the
+        // engine, so what it plays is the song just opened whatever it held
+        // before. A ruler point held across the open is let go without an
+        // undo step: the history is about to be cleared with the old song.
+        self.ruler_hold_before = None;
+        self.nav.ruler.held = false;
+        self.nav.tempo = Arc::new(session.transport.tempo_map());
+        self.push_tempo_map();
         self.engine.transport.set_count_in_bars(session.transport.count_in_bars);
         self.nav.record_replace = session.transport.record_replace;
         self.nav.clip_view.piano_roll.record_quantize = match session.transport.record_quantize {

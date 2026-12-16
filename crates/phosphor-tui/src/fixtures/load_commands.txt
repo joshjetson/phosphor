@@ -1,3 +1,4 @@
+SetTempoMap TempoMap { tempos: [TempoPoint { tick: 0, centibpm: 12000, ramp: false }], meters: [MeterPoint { tick: 0, sig: Signature { num: 4, den: 4 } }], steps: [Step { tick: 0, centibpm: 12000, seconds: 0.0 }], runs: [BarRun { tick: 0, bar: 0, sig: Signature { num: 4, den: 4 }, clicks: 15 }] }
 RemoveFx BusA slot0
 RemoveFx BusB slot0
 AddTrack Instrument id=0 muted=true soloed=false armed=true volume=0.5

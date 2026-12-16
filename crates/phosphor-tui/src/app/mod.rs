@@ -57,6 +57,7 @@ mod sampler_source;
 mod sampler_trim;
 mod sampler_zones;
 mod section_ops;
+mod tempo;
 mod tracks;
 mod transport;
 mod undo_redo;
@@ -223,6 +224,15 @@ pub struct App {
     /// armed track a note landed on — and the cost of being wrong is one
     /// press of `u` peeling the other layer first.
     pub(crate) live_take_notes: usize,
+    /// The song's tempo map as it was when a ruler point was picked up:
+    /// the one undo step a carry makes, committed when it is put down.
+    pub(crate) ruler_hold_before: Option<crate::state::undo::StateSlice>,
+    /// Every tempo map sent to the engine that it may still hold. The
+    /// audio thread lets go of the old map when a new one arrives; while
+    /// this side still holds a reference, that letting go is a count going
+    /// down rather than a free on the audio thread. A map is dropped from
+    /// here once this is the only reference left.
+    pub(crate) tempo_maps_sent: Vec<Arc<phosphor_core::tempo_map::TempoMap>>,
     /// The overrun count last read from the engine, and how long the top
     /// bar keeps warning after it moves. A single overrun is a spike; the
     /// warning holding for a few seconds is what makes a *pattern* of them
@@ -520,6 +530,8 @@ impl App {
             held_notes: Vec::new(),
             recorded_notes: Vec::new(),
             live_take_notes: 0,
+            ruler_hold_before: None,
+            tempo_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
             audio_warn_until: None,
             update_notice: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -621,16 +633,16 @@ impl App {
                 self.log_transport_state();
             }
             Action::LoopStartLeft => {
-                self.edit_loop_range(|l| l.move_start_left());
+                self.edit_loop_range(|l, map| l.move_start_left(map));
             }
             Action::LoopStartRight => {
-                self.edit_loop_range(|l| l.move_start_right());
+                self.edit_loop_range(|l, map| l.move_start_right(map));
             }
             Action::LoopEndLeft => {
-                self.edit_loop_range(|l| l.move_end_left());
+                self.edit_loop_range(|l, map| l.move_end_left(map));
             }
             Action::LoopEndRight => {
-                self.edit_loop_range(|l| l.move_end_right());
+                self.edit_loop_range(|l, map| l.move_end_right(map));
             }
             Action::LoopUnfocus => {
                 self.nav.loop_editor.unfocus();
@@ -815,10 +827,11 @@ impl App {
             self.nav.clip_view.fx.wide =
                 crate::ui::fx_panel_is_wide((term_w as usize).saturating_sub(25));
             // The tempo, for the panels that have to say what a synced setting
-            // means in milliseconds. Read here rather than stored on an edit,
-            // so a tempo the player changes from the top bar moves the delay's
-            // readout in the same frame.
-            self.nav.tempo_bpm = self.engine.transport.tempo_bpm() as f32;
+            // means in milliseconds — the map's tempo where the playhead is.
+            // Read here rather than stored on an edit, so a tempo the player
+            // changes from the top bar, or a change the playhead plays into,
+            // moves the delay's readout in the same frame.
+            self.nav.tempo_bpm = self.nav.tempo.bpm_at(self.engine.transport.position_ticks()) as f32;
             // Key listen never outlives the panel it was armed from. One rule
             // here rather than a clear on each of the half-dozen ways out of a
             // panel — see `App::enforce_key_listen`.

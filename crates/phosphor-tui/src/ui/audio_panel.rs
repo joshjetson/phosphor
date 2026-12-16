@@ -42,7 +42,7 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
                         audio.active + 1,
                         audio.takes.len(),
                         gain_label(audio.gain),
-                        clip.length_ticks / Transport::PPQ,
+                        clip.length_ticks / phosphor_core::transport::Transport::PPQ,
                     ),
                     theme::normal(),
                 ),
@@ -59,8 +59,8 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
             let rows = WAVE_ROWS.min(h.saturating_sub(lines.len() + 1));
             if rows > 0 {
                 let mut view = nav.timeline;
-                view.fit(clip.start_tick, clip.start_tick + clip.length_ticks);
-                let dots = wave_dots(&view, clip, audio, w, rows, f64::from(nav.tempo_bpm));
+                view.fit(clip.start_tick, clip.start_tick + clip.length_ticks, &nav.tempo);
+                let dots = wave_dots(&view.window(&nav.tempo), clip, audio, w, rows, &nav.tempo);
                 let ink = Style::default().fg(tc);
                 for row in dots {
                     let text: String =

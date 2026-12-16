@@ -34,22 +34,22 @@ impl AudioTrack {
     /// empty when there is none — recorded as silence, so the take keeps
     /// time. Constant work per frame; nothing allocates.
     pub(super) fn record_audio(&mut self, input: &[f32], block: &AudioBlock, recording: bool, discard: bool) {
-        let start = self.playhead.block_start(block);
+        let start = block.position;
         let should = block.playing && recording && self.handle.config.is_armed();
         let choice = self.handle.config.input();
-        let Some(tap) = self.tap.as_deref_mut() else { return };
+        let Some(tap) = self.tap.as_mut() else { return };
         let rec = &mut self.recorder;
 
         if should && !rec.active {
-            tap.mark(TakeMark::Start { frame: tap.frame(), tick: start.round() as i64, channels: choice.channels() });
+            tap.mark(TakeMark::Start { frame: tap.frame(), tick: start, channels: choice.channels() });
             rec.active = true;
         } else if !should && rec.active {
             tap.mark(TakeMark::Stop { frame: tap.frame() });
             rec.active = false;
-            rec.tail = (TAIL_SECONDS * block.sample_rate) as usize;
+            rec.tail = (TAIL_SECONDS * f64::from(block.sample_rate)) as usize;
         }
         if discard && rec.active {
-            let restart = block.loop_region.is_none().then(|| start.round() as i64);
+            let restart = block.loop_region.is_none().then_some(start);
             tap.mark(TakeMark::Discard { frame: tap.frame(), restart });
         }
 
@@ -59,11 +59,10 @@ impl AudioTrack {
         }
         // The frame of this block the loop wraps at, if it does — the same
         // split the playhead makes, from the same start.
-        let wrap = block.loop_region.filter(|_| rec.active).and_then(|(loop_start, loop_end)| {
-            let to_end = loop_end as f64 - start;
-            let at = super::audio_clips::frames_until(to_end, block.ticks_per_sample);
-            (to_end > 0.0 && at < frames as f64).then_some((at as usize, loop_start))
-        });
+        let wrap = block
+            .loop_region
+            .filter(|_| rec.active)
+            .and_then(|(loop_start, _)| Some((block.wrap_within(start, block.residual, frames)?, loop_start)));
         for i in 0..frames {
             if let Some((at, loop_start)) = wrap {
                 if i == at {
@@ -83,7 +82,7 @@ impl AudioTrack {
         if !self.recorder.active {
             return;
         }
-        if let Some(tap) = self.tap.as_deref_mut() {
+        if let Some(tap) = self.tap.as_mut() {
             tap.mark(TakeMark::Stop { frame: tap.frame() });
         }
         self.recorder.active = false;

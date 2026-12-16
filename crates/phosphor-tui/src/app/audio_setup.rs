@@ -73,8 +73,13 @@ impl App {
     /// Nothing to do without an audio device, where nothing records.
     pub(crate) fn connect_recorder(&self, track_id: usize) {
         let Some(recorder) = self.recorder.as_ref() else { return };
-        let (tap, reader) = phosphor_core::record_tap::record_tap(self.nav.audio_setup.sample_rate);
-        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetRecordTap { track_id, tap: Box::new(tap) });
+        let (tap, reader, keep) = phosphor_core::record_tap::record_tap(self.nav.audio_setup.sample_rate);
+        // Kept here until both ends are gone, so neither the writer's drop
+        // nor the audio thread's — when the track goes — is the free.
+        for part in keep.into_parts() {
+            self.audio_pins.hold_any(part);
+        }
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetRecordTap { track_id, tap });
         recorder.add_track(track_id, reader);
     }
 

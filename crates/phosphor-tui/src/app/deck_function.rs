@@ -68,8 +68,8 @@ impl App {
                     self.step_mix(master, crate::state::TrackElement::Volume, if up { 1 } else { -1 });
                 }
                 FnTarget::Loop => {
-                    self.edit_loop_range(|l| if up { l.move_end_right() } else { l.move_end_left() });
-                    let words = format!("loop: {}", self.nav.loop_editor.display());
+                    self.edit_loop_range(|l, map| if up { l.move_end_right(map) } else { l.move_end_left(map) });
+                    let words = format!("loop: {}", self.nav.loop_editor.display(&self.nav.tempo));
                     self.flash(words);
                 }
                 FnTarget::Last => {}
@@ -99,7 +99,7 @@ impl App {
         }
         let span = taps[taps.len() - 1].duration_since(taps[0]).as_secs_f64();
         let bpm = (60.0 * (taps.len() - 1) as f64 / span).round();
-        let current = self.engine.transport.tempo_bpm();
+        let current = self.segment_bpm();
         self.nudge_tempo(bpm - current);
     }
 

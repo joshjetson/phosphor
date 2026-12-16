@@ -19,6 +19,7 @@ use crate::metronome::Metronome;
 use crate::parallel::{EachMut, Workers};
 use crate::pattern::{EventSink, PatternBlock, PatternEvent, PatternPlayer, PlaybackWindow};
 use crate::project::{TrackHandle, TrackKind};
+use crate::tempo_map::TempoMap;
 use crate::transport::Transport;
 
 // ── Commands ──
@@ -155,6 +156,14 @@ pub enum MixerCommand {
     /// ignored. `bpm` 0.0 turns it off. `pattern` 0 = every beat with a
     /// downbeat accent, 1 = beats 2 and 4 only.
     SetPracticeClick { bpm: f64, pattern: u8 },
+    /// The song's tempo and signature map, whole and already worked out.
+    ///
+    /// Built on the UI thread — every table in it allocated there — and
+    /// handed over behind an `Arc`, so taking it is a pointer swap. The map
+    /// it replaces is let go here: the UI keeps its own reference to the map
+    /// it is showing, so that is usually a count going down, and at worst
+    /// the free `RemoveFx` already pays, which is what this is charged.
+    SetTempoMap(Arc<TempoMap>),
     /// Hand a MIDI effect a user progression. The Vec travels in and is
     /// copied into the effect's own storage; dropping it here frees it,
     /// the same road `UpdateClip` events already take.
@@ -320,12 +329,13 @@ pub enum MixerCommand {
         on: bool,
     },
     /// Give an audio track the ring its recordings leave by — see
-    /// [`crate::record_tap`]. Sent once, when the track is made: the box
-    /// moves in, and a tap it replaces is freed here, which is the
-    /// allocator's business and charged so.
+    /// [`crate::record_tap`]. Sent once, when the track is made. The tap
+    /// travels by value, a few handles onto rings the screen also keeps,
+    /// so moving it in — or dropping one it replaces, or the track's with
+    /// it — is refcounts and nothing for the allocator.
     SetRecordTap {
         track_id: usize,
-        tap: Box<crate::record_tap::RecordTap>,
+        tap: crate::record_tap::RecordTap,
     },
 }
 
@@ -501,7 +511,7 @@ pub struct AudioTrack {
     /// Where this track is reading its audio clips, on an audio track.
     playhead: audio_clips::AudioPlayhead,
     /// Where an audio track's recordings leave the audio thread.
-    tap: Option<Box<crate::record_tap::RecordTap>>,
+    tap: Option<crate::record_tap::RecordTap>,
     /// Where an audio track's recorder is.
     recorder: track_record::AudioRecorder,
     /// Active recording buffer (when armed + transport recording).
@@ -777,6 +787,11 @@ pub struct Mixer {
     /// The threads the tracks' instruments and inserts are shared out to.
     /// See [`crate::parallel`].
     workers: Workers,
+    /// The song's tempo and signature map. See [`MixerCommand::SetTempoMap`].
+    tempo_map: Arc<TempoMap>,
+    /// A map arrived since the last block. When it is one of a single
+    /// tempo, the transport's own tempo is set from it once — see `process`.
+    tempo_map_fresh: bool,
 }
 
 impl Mixer {
@@ -857,7 +872,17 @@ impl Mixer {
             discard_recording: false,
             was_counting: false,
             workers,
+            tempo_map: Arc::new(TempoMap::default()),
+            tempo_map_fresh: false,
         }
+    }
+
+    /// The song's tempo and signature map, as the last
+    /// [`MixerCommand::SetTempoMap`] left it. The engine advances the
+    /// transport through it after each block.
+    #[must_use]
+    pub fn tempo_map(&self) -> &TempoMap {
+        &self.tempo_map
     }
 
     /// Spread the audio over `threads` threads in all, the audio thread
@@ -909,6 +934,51 @@ impl Mixer {
         }
         self.input_frames = frames;
         &mut self.input[..len]
+    }
+
+    /// The tempo this block plays at, and how many ticks a frame is worth.
+    ///
+    /// One tempo for the song: the transport's own, read as it always was.
+    /// A tempo map with changes: the map's tempo at the playhead, written
+    /// back into the transport so the count-in and the screen read it too;
+    /// and the block's ticks-per-frame taken from where the map says the
+    /// playhead will be after it — the average over the block — so that a
+    /// window ends where the next block starts even when a change falls
+    /// inside it (see [`PlaybackWindow::MAX_TICK_GAP`]). The half tick is
+    /// there so the window's `frames × rate` truncates to that span and not
+    /// one under it. Effects, the arpeggiator and the sequencer's clock all
+    /// read these, so they follow the map block by block. Inside the one
+    /// block that straddles a change, events are placed by that average:
+    /// a few milliseconds either side of exact at the change at most, and
+    /// exact again from the next block's edge, which the transport lands on
+    /// to the tick.
+    fn block_tempo(&mut self, transport: &Transport, tick: i64, frames: usize) -> (f64, f64) {
+        let map = &*self.tempo_map;
+        let fresh = std::mem::take(&mut self.tempo_map_fresh);
+        if map.is_constant() {
+            // A map of one tempo arriving is the song's tempo being set — or
+            // the last change being taken away, after the block before this
+            // one wrote the old map's tempo into the transport.
+            if fresh {
+                transport.set_tempo_centi(map.base_centibpm());
+            }
+            let bpm = transport.tempo_bpm();
+            return (bpm, (bpm * Transport::PPQ as f64) / (60.0 * self.sample_rate as f64));
+        }
+        let centibpm = map.centibpm_at(tick);
+        transport.set_tempo_centi(centibpm);
+        let frames = frames.max(1);
+        let (end, _) = map.advance(tick, 0, frames as u64, self.sample_rate);
+        let loop_end = transport.loop_end();
+        let tps = if transport.is_looping() && tick < loop_end && end > loop_end {
+            // The block goes round the loop: its window stops at the loop's
+            // end, so its ticks are spread at the tempo up to there, not
+            // at whatever follows the loop.
+            (loop_end - tick) as f64 / map.frames_to(tick, loop_end, self.sample_rate).max(f64::MIN_POSITIVE)
+        } else {
+            ((end - tick) as f64 + 0.5) / frames as f64
+        };
+        (f64::from(centibpm) / 100.0, tps)
     }
 
     /// The insert chain a command is addressed to, if it exists.
@@ -1001,8 +1071,7 @@ impl Mixer {
         let recording = transport.is_recording();
         let looping = transport.is_looping();
         let current_tick = transport.position_ticks();
-        let bpm = transport.tempo_bpm();
-        let ticks_per_sample = (bpm * Transport::PPQ as f64) / (60.0 * self.sample_rate as f64);
+        let (bpm, ticks_per_sample) = self.block_tempo(transport, current_tick, num_frames);
         let loop_end = transport.loop_end();
 
         // ── The window ──
@@ -1020,15 +1089,24 @@ impl Mixer {
             self.last_window,
         );
         self.last_window = playing.then_some(window);
-        // The same block, as audio clips read it: they keep their own
-        // fractional playhead and split at the loop wrap themselves.
+        // The same block, as audio clips read it: the transport's position
+        // to the fraction of a tick, and the song's clock — its one tempo,
+        // or the map — which they move through themselves, splitting at the
+        // loop wrap. The map is held by a refcount for the block, never
+        // dropped last here: the mixer keeps its own.
+        let clock_map = Arc::clone(&self.tempo_map);
         let audio_block = audio_clips::AudioBlock {
             frames: num_frames,
             playing,
             position: current_tick,
-            ticks_per_sample,
+            residual: transport.residual(),
+            clock: if clock_map.is_constant() {
+                audio_clips::Clock::Steady(transport.tempo_centi())
+            } else {
+                audio_clips::Clock::Map(&clock_map)
+            },
             loop_region: looping.then(|| (transport.loop_start(), loop_end)),
-            sample_rate: f64::from(self.sample_rate),
+            sample_rate: self.sample_rate,
         };
         // This block's input, or nothing: a block the engine did not
         // fill — no interface, or a render — has none.
@@ -1057,6 +1135,7 @@ impl Mixer {
 
         let live_events = std::mem::take(&mut self.live_events);
         let clip_tx = &self.clip_tx;
+        let tempo_map = &*self.tempo_map;
         // Taken, not read: a discard applies to exactly one block, whether or
         // not anything was recording when it landed.
         let discard = std::mem::take(&mut self.discard_recording);
@@ -1110,7 +1189,7 @@ impl Mixer {
                 let window = Transport::PPQ / 8;
                 let end_rel = loop_end - track.record_buf.start_tick();
                 let (anticipated, carried) = track.record_buf.take_anticipated(end_rel, window);
-                commit_recording(track, loop_end, clip_tx);
+                commit_recording(track, loop_end, clip_tx, tempo_map);
                 // Start new recording at loop start, not current_tick
                 // (current_tick may be a few ticks past 0 due to buffer boundaries)
                 track.record_buf.start(transport.loop_start());
@@ -1141,7 +1220,7 @@ impl Mixer {
 
             // Commit when recording stops (user pressed stop)
             if !should_record && track.was_recording {
-                commit_recording(track, current_tick, clip_tx);
+                commit_recording(track, current_tick, clip_tx, tempo_map);
             }
             track.was_recording = should_record;
 
@@ -1169,7 +1248,7 @@ impl Mixer {
             // being stopped is exactly when it has to write them.
             if let Some(ref mut player) = track.pattern {
                 let mut sink = TrackEventSink { events: &mut track.plugin_events, window: &window };
-                player.render(&window, playing, &mut sink);
+                player.render(&window, playing, tempo_map, &mut sink);
                 track.handle.pattern.publish(
                     player.live_slot(),
                     player.queued_slot(),
@@ -1511,7 +1590,8 @@ impl Mixer {
                 self.metronome.reset();
             }
             let elapsed = transport.count_in_total_ticks() - transport.count_in_remaining();
-            self.metronome.count_in(output, elapsed, transport);
+            let sig = self.tempo_map.signature_at(current_tick);
+            self.metronome.count_in(output, elapsed, sig, ticks_per_sample);
             let fired = transport.consume_count_in(num_frames as u32, self.sample_rate);
             self.was_counting = !fired;
         } else if let Some((bpm, pattern)) = self.practice_click {
@@ -1525,7 +1605,7 @@ impl Mixer {
             self.practice_beat_phase = phase;
         } else {
             self.was_counting = false;
-            self.metronome.process(output, transport);
+            self.metronome.process(output, transport, &self.tempo_map, ticks_per_sample);
         }
 
         // ── Master limiter ──
@@ -1569,6 +1649,7 @@ impl Mixer {
 
     pub fn reset_all(&mut self) {
         let clip_tx = &self.clip_tx;
+        let tempo_map = &*self.tempo_map;
         for track in &mut self.tracks {
             if let Some(ref mut inst) = track.instrument {
                 inst.reset();
@@ -1584,13 +1665,20 @@ impl Mixer {
                 slot.fx.reset();
             }
             track.midi_fx_owed.clear();
+            // A panic is a hard cut, and an audio clip's is no exception:
+            // the engine sends silence for the block the panic lands on —
+            // the instruments' tails and the reverb's are cut the same
+            // way — so a 5 ms fade owed after it would be sound coming
+            // back out of that silence, a second click rather than none.
+            // A stop that is not a panic (an export's end, a pause from a
+            // controller) still fades; see `audio_clips`.
             track.playhead.reset();
             track.stop_recording_audio(f64::from(self.sample_rate));
             track.handle.vu.set(0.0, 0.0);
             // Commit any active recording before resetting (don't lose overdubs)
             if track.record_buf.is_active() && track.was_recording {
                 let end_tick = track.last_record_tick.max(0);
-                commit_recording(track, end_tick, clip_tx);
+                commit_recording(track, end_tick, clip_tx, tempo_map);
             } else if track.record_buf.is_active() {
                 track.record_buf.discard();
             }
@@ -1714,8 +1802,8 @@ fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mut [f32]) {
 }
 
 /// Commit a recording buffer into a clip and send snapshot to UI.
-fn commit_recording(track: &mut AudioTrack, end_tick: i64, clip_tx: &Sender<ClipSnapshot>) {
-    if let Some(clip) = track.record_buf.commit(end_tick) {
+fn commit_recording(track: &mut AudioTrack, end_tick: i64, clip_tx: &Sender<ClipSnapshot>, bars: &TempoMap) {
+    if let Some(clip) = track.record_buf.commit(end_tick, bars) {
         let idx = track.clips.len();
         tracing::debug!(
             "rec commit track={}: {} events, ticks {}..{}",

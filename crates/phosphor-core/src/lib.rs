@@ -14,6 +14,7 @@ pub mod realtime;
 pub mod pattern;
 pub mod project;
 pub mod record_tap;
+pub mod tempo_map;
 pub mod transport;
 
 use serde::{Deserialize, Serialize};

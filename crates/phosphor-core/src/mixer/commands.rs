@@ -77,6 +77,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // A recording handed to a clip is an `Arc` moved in and one
         // dropped — refcounts under the ownership contract, never a free.
         | MixerCommand::SetClipAudio { .. }
+        // A tap moves in by value, and one it replaces drops refcounts onto
+        // rings the screen keeps.
+        | MixerCommand::SetRecordTap { .. }
         // The insert layer's cheap half: a parameter is a store inside an
         // effect, a bypass is a bool, and a send level, a pan position and a
         // key source are one field each on a track that already exists.
@@ -126,14 +129,15 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetSamplerChild { .. }
         | MixerCommand::SetSamplerPhrases { .. }
         | MixerCommand::MoveFx { .. }
-        | MixerCommand::SetRecordTap { .. }
         // Only the first pattern a track receives allocates — it builds the
         // player — and the cost is charged before the command is opened, so
         // it cannot be told apart from the ones that only copy. Charging all
         // of them the allocating rate makes the bound hold for the one that
         // does; the copy itself is 2.4 kB, which is nothing next to a
         // `Plugin::init`.
-        | MixerCommand::SetPattern { .. } => HEAVY_COMMAND,
+        | MixerCommand::SetPattern { .. }
+        // A pointer swap that may free the map it replaces.
+        | MixerCommand::SetTempoMap(_) => HEAVY_COMMAND,
     }
 }
 
@@ -319,6 +323,10 @@ impl Mixer {
                         s.fx.set_parameter(param_index, value);
                     }
                 }
+            }
+            MixerCommand::SetTempoMap(map) => {
+                self.tempo_map = map;
+                self.tempo_map_fresh = true;
             }
             MixerCommand::SetPracticeClick { bpm, pattern } => {
                 if bpm > 0.0 {

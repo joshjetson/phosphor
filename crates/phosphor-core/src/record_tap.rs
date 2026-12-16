@@ -11,6 +11,11 @@
 //! Marks are placed by frame: the count of frames pushed into the sample
 //! ring since the track was made. That count is the only clock the writer
 //! needs, and it cannot drift from the samples because it *is* the samples.
+//!
+//! The rings are shared, and a third holder — [`TapKeep`] — goes to the
+//! screen, which lets go only once both ends are gone: a track removed
+//! while the writer had already forgotten it would otherwise make the
+//! audio thread's drop of its end the one that frees four seconds of ring.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -75,15 +80,40 @@ pub struct TakeReader {
     pub dropped: Arc<AtomicU32>,
 }
 
-/// A linked pair for a track whose input runs at `sample_rate`.
+/// What the screen holds of a tap so that neither end's drop is ever the
+/// free: every allocation the two ends share.
+pub struct TapKeep {
+    samples: Arc<HeapRb<f32>>,
+    marks: Arc<HeapRb<TakeMark>>,
+    dropped: Arc<AtomicU32>,
+}
+
+impl TapKeep {
+    /// The shared allocations, for a keeper that holds anything.
+    #[must_use]
+    pub fn into_parts(self) -> [Arc<dyn std::any::Any + Send + Sync>; 3] {
+        [self.samples, self.marks, self.dropped]
+    }
+}
+
+/// A linked pair for a track whose input runs at `sample_rate`, and what
+/// the screen keeps of it.
 #[must_use]
-pub fn record_tap(sample_rate: u32) -> (RecordTap, TakeReader) {
-    let (samples, samples_out) = HeapRb::<f32>::new(sample_rate.max(1) as usize * RING_SECONDS * 2).split();
-    let (marks, marks_out) = HeapRb::<TakeMark>::new(MARK_CAPACITY).split();
+pub fn record_tap(sample_rate: u32) -> (RecordTap, TakeReader, TapKeep) {
+    let samples_rb = Arc::new(HeapRb::<f32>::new(sample_rate.max(1) as usize * RING_SECONDS * 2));
+    let marks_rb = Arc::new(HeapRb::<TakeMark>::new(MARK_CAPACITY));
     let dropped = Arc::new(AtomicU32::new(0));
+    let keep = TapKeep {
+        samples: Arc::clone(&samples_rb),
+        marks: Arc::clone(&marks_rb),
+        dropped: Arc::clone(&dropped),
+    };
+    let (samples, samples_out) = samples_rb.split();
+    let (marks, marks_out) = marks_rb.split();
     (
         RecordTap { samples, marks, frame: 0, dropped: Arc::clone(&dropped) },
         TakeReader { samples: samples_out, marks: marks_out, dropped },
+        keep,
     )
 }
 
@@ -148,7 +178,7 @@ mod tests {
 
     #[test]
     fn frames_and_marks_arrive_in_order_and_a_full_ring_counts_what_it_drops() {
-        let (mut tap, mut reader) = record_tap(1);
+        let (mut tap, mut reader, _keep) = record_tap(1);
         tap.mark(TakeMark::Start { frame: tap.frame(), tick: 0, channels: 1 });
         for i in 0..6 {
             tap.push(i as f32, i as f32);
