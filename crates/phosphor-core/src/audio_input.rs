@@ -336,12 +336,16 @@ mod tests {
     #[test]
     fn the_round_trip_is_the_time_from_capture_to_hearing() {
         let (mut tx, mut rx, status) = input_ring(48_000);
-        // Captured 2 ms ago; heard 3 ms from now: 5 ms, 240 frames.
+        // Captured 2 ms ago; heard 3 ms from now: 5 ms, 240 frames — plus
+        // however long this machine took between the two calls, which a
+        // busy test run can make a good deal more than nothing.
+        let started = std::time::Instant::now();
         tx.push(&[0.0; 256], 1, Duration::from_millis(2));
         let mut out = [0.0f32; 512];
         rx.pop_block(&mut out, Duration::from_millis(3));
+        let between = (started.elapsed().as_secs_f64() * 48_000.0).ceil() as u32;
         let trip = status.round_trip.load(Ordering::Relaxed);
-        assert!((238..=250).contains(&trip), "measured {trip} frames");
+        assert!((239..=241 + between).contains(&trip), "measured {trip} frames, {between} passed");
     }
 
     #[test]
