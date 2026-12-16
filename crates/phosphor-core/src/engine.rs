@@ -128,6 +128,16 @@ pub struct EngineAudio {
     overruns: Option<Arc<std::sync::atomic::AtomicU32>>,
     /// Whether this thread has asked to run as real-time audio yet.
     promoted: bool,
+    /// The interface's input, when there is one — see [`crate::audio_input`].
+    input: Option<crate::audio_input::InputReceiver>,
+    /// Where the input arrives from once it is opened. The input is opened
+    /// only when something needs it — opening one is what makes macOS ask
+    /// for the microphone, and a player who never records should never be
+    /// asked — by which time this side is already on the audio thread.
+    input_handoff: Option<crossbeam_channel::Receiver<crate::audio_input::InputReceiver>>,
+    /// How long until the block being rendered is heard, as the device
+    /// last said. What the input's round trip is measured against.
+    heard_in: std::time::Duration,
 }
 
 impl EngineAudio {
@@ -153,6 +163,9 @@ impl EngineAudio {
             mixer: None,
             overruns: None,
             promoted: false,
+            input: None,
+            input_handoff: None,
+            heard_in: std::time::Duration::ZERO,
         };
         s.synth.init(config.sample_rate as f64, buf_size);
         s
@@ -209,7 +222,24 @@ impl EngineAudio {
             mixer: Some(mixer),
             overruns: None,
             promoted: false,
+            input: None,
+            input_handoff: None,
+            heard_in: std::time::Duration::ZERO,
         }
+    }
+
+    /// Where the interface's input will arrive from, whenever it is opened:
+    /// the callback takes it from `handoff` — once, a pointer moved off a
+    /// bounded channel that never allocates — and from then on takes a
+    /// block of it each time it renders one.
+    pub fn take_input_from(&mut self, handoff: crossbeam_channel::Receiver<crate::audio_input::InputReceiver>) {
+        self.input_handoff = Some(handoff);
+    }
+
+    /// How long until the block about to be rendered is heard — the
+    /// device's word, from its callback, just before `process`.
+    pub fn set_heard_in(&mut self, heard_in: std::time::Duration) {
+        self.heard_in = heard_in;
     }
 
     /// Give the callback the shared overrun counter to report into.
@@ -280,6 +310,12 @@ impl EngineAudio {
             // [`EngineShared::overruns`]. `Instant::now` is a clock read,
             // safe on this thread.
             let started = std::time::Instant::now();
+            if self.input.is_none() {
+                self.input = self.input_handoff.as_ref().and_then(|h| h.try_recv().ok());
+            }
+            if let Some(input) = self.input.as_mut() {
+                input.pop_block(mixer.input_block(num_frames), self.heard_in);
+            }
             mixer.process(output, &self.midi_scratch, transport);
             // Advance transport after processing (so playback reads the
             // pre-advance position), through the song's tempo map.

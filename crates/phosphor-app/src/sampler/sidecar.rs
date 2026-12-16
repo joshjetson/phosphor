@@ -23,6 +23,11 @@
 //!   sidecar rather than pointing at the old one.
 //! * **32-bit float.** The take was rendered in float and is going back
 //!   into a float engine; anything else is a conversion nobody asked for.
+//!   An audio track's recording is the exception: it came in through a
+//!   converter at 24 bits or fewer, and 24 bits keeps all of it.
+//! * **One sidecar, one sweep.** A sampler's takes and an audio track's
+//!   recordings share the folder, so the sweep is told about both — a
+//!   sweep that only knew the pads would delete every recording.
 //! * **Swept after, never during.** A save deletes the files in *this*
 //!   session's sidecar that no layer names any more, and only the ones whose
 //!   names this module could have written. A wav the player put in the
@@ -52,6 +57,89 @@ pub fn sidecar_dir(session: &Path) -> PathBuf {
     }
 }
 
+/// A session's sidecar, as the paths it stores name it.
+struct Home {
+    /// The folder on the disk.
+    dir: PathBuf,
+    /// The session's own folder, which stored paths are relative to.
+    base: PathBuf,
+    /// What a stored path in the sidecar starts with: the sidecar's name,
+    /// relative to the session.
+    home: PathBuf,
+}
+
+impl Home {
+    fn of(session: &Path) -> Self {
+        Self {
+            dir: sidecar_dir(session),
+            base: session.parent().unwrap_or_else(|| Path::new("")).to_path_buf(),
+            home: sidecar_dir(Path::new(session.file_name().unwrap_or_default())),
+        }
+    }
+
+    /// Whether `path` already names a file written *for this session*. A
+    /// project carries its own recordings: a session saved under a new
+    /// name gets its own copies rather than a reference into the old
+    /// session's folder, which would break the moment either one was
+    /// deleted.
+    fn holds(&self, path: &Path) -> bool {
+        path.parent() == Some(self.home.as_path()) && self.base.join(path).exists()
+    }
+
+    /// The stored path of `file` in the sidecar.
+    fn stored(&self, file: &Path) -> PathBuf {
+        self.home.join(file)
+    }
+}
+
+/// The path to store for a recording at `path`, written beside the session
+/// at `session` (if there is one): relative to the session when it is in
+/// the session's sidecar, the path itself otherwise.
+#[must_use]
+pub fn stored_path(session: Option<&Path>, path: &Path) -> PathBuf {
+    let Some(session) = session else { return path.to_path_buf() };
+    let home = Home::of(session);
+    match (path.parent(), path.file_name()) {
+        (Some(dir), Some(file)) if dir == home.dir => home.stored(Path::new(file)),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// Write every audio track recording that has no file in this session's
+/// sidecar yet — a recording made before the song was first saved, or one
+/// saved under another name — and give each take the path that names it.
+///
+/// The same rules as [`write_takes`]: once per recording however many
+/// takes share it, never over a file that is there, 24-bit. Returns how
+/// many were written; `Err` is a status-bar sentence.
+pub fn write_recordings<'a>(
+    session: &Path,
+    clips: impl IntoIterator<Item = &'a mut crate::state::AudioClip>,
+) -> Result<usize, String> {
+    let home = Home::of(session);
+    let mut file_of: HashMap<*const SamplePcm, PathBuf> = HashMap::new();
+    let mut written = 0usize;
+    for take in clips.into_iter().flat_map(|c| c.takes.iter_mut()) {
+        let Some(pcm) = take.pcm.clone() else { continue };
+        let key = Arc::as_ptr(&pcm);
+        if home.holds(&take.path) {
+            file_of.entry(key).or_insert_with(|| take.path.clone());
+            continue;
+        }
+        if let Some(path) = file_of.get(&key) {
+            take.path = path.clone();
+            continue;
+        }
+        std::fs::create_dir_all(&home.dir).map_err(|e| format!("{}: {e}", home.dir.display()))?;
+        let target = crate::audio_track::recorder::free_name(&home.dir);
+        write_wav(&target, &pcm, crate::audio_file::Depth::Int24)?;
+        take.path = stored_path(Some(session), &target);
+        file_of.insert(key, take.path.clone());
+        written += 1;
+    }
+    Ok(written)
+}
+
 /// Write every take that has no file yet, and give each one its path.
 ///
 /// Returns how many were written. `Err` is a status-bar sentence: the
@@ -62,15 +150,8 @@ pub fn write_takes(session: &Path, state: &mut SamplerState) -> Result<usize, St
     if takes.is_empty() {
         return Ok(0);
     }
-    let dir = sidecar_dir(session);
-    let base = session.parent().unwrap_or_else(|| Path::new(""));
-    // What a take's stored path has to start with to count as already
-    // written *for this session*. A project carries its own recordings:
-    // a session saved under a new name gets its own copies rather than a
-    // reference into the old session's folder, which would break the
-    // moment either one was deleted.
-    let home = sidecar_dir(Path::new(session.file_name().unwrap_or_default()));
-    let already = |path: &Path| path.parent() == Some(home.as_path()) && base.join(path).exists();
+    let place = Home::of(session);
+    let (dir, already) = (&place.dir, |path: &Path| place.holds(path));
 
     // One file per recording, not per layer. A take chopped across thirty
     // keys is thirty layers holding one buffer, and writing each of them
@@ -109,18 +190,18 @@ pub fn write_takes(session: &Path, state: &mut SamplerState) -> Result<usize, St
             continue;
         }
         if !created {
-            std::fs::create_dir_all(&dir)
+            std::fs::create_dir_all(dir)
                 .map_err(|e| format!("{}: {e}", dir.display()))?;
             created = true;
         }
         // A zone's take is named for the zone's first key, which is a key
         // a pad might also have recorded one on — so the collision counter
         // settles it, exactly as it does for two takes on one pad.
-        let file = free_name(&dir, &state.addr_label(addr), addr.layer() + 1);
-        write_wav(&dir.join(&file), &pcm)?;
+        let file = free_name(dir, &state.addr_label(addr), addr.layer() + 1);
+        write_wav(&dir.join(&file), &pcm, crate::audio_file::Depth::Float32)?;
         // Relative to the session, which is the whole point: the project
         // is a directory that can be moved.
-        let path = home.join(&file);
+        let path = place.stored(&file);
         if let Some(layer) = state.layer_at_mut(addr) {
             layer.path = path.clone();
         }
@@ -154,22 +235,25 @@ pub fn write_takes(session: &Path, state: &mut SamplerState) -> Result<usize, St
 /// the path it names is no longer there.
 /// `kits` is **every** sampler in the session, not one of them: one sidecar
 /// serves the whole project, so pruning against a single track would sweep
-/// away the takes belonging to the track beside it.
+/// away the takes belonging to the track beside it. `recordings` is every
+/// audio track take's path, for the same reason.
 pub fn prune_takes<'a>(
     session: &Path,
     kits: impl IntoIterator<Item = &'a SamplerState>,
+    recordings: impl IntoIterator<Item = &'a Path>,
 ) -> usize {
-    let dir = sidecar_dir(session);
+    let Home { dir, home, .. } = Home::of(session);
     let Ok(entries) = std::fs::read_dir(&dir) else { return 0 };
     // What the project still names inside this sidecar, by file name.
     // Compared by name rather than by path because the stored path is
     // relative to the session and this walk is absolute.
-    let home = sidecar_dir(Path::new(session.file_name().unwrap_or_default()));
     let kept: Vec<std::ffi::OsString> = kits
         .into_iter()
         .flat_map(SamplerState::all_layers)
-        .filter(|l| l.path.parent() == Some(home.as_path()))
-        .filter_map(|l| l.path.file_name().map(std::ffi::OsStr::to_os_string))
+        .map(|l| l.path.as_path())
+        .chain(recordings)
+        .filter(|path| path.parent() == Some(home.as_path()))
+        .filter_map(|path| path.file_name().map(std::ffi::OsStr::to_os_string))
         .collect();
 
     let mut removed = 0usize;
@@ -201,7 +285,12 @@ pub fn prune_takes<'a>(
 /// at. Eighty-eight string comparisons, once per save.
 fn is_take_name(name: &str) -> bool {
     let Some(stem) = name.strip_suffix(".wav") else { return false };
-    (0..NUM_PADS).any(|pad| {
+    // An audio track's recording: `audio-<n>`.
+    let recording = stem
+        .strip_prefix(crate::audio_track::recorder::NAME)
+        .and_then(|rest| rest.strip_prefix('-'))
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    recording || (0..NUM_PADS).any(|pad| {
         let label = SamplerState::pad_label(pad).replace('#', "s");
         stem.strip_prefix(&label)
             .and_then(|rest| rest.strip_prefix('-'))
@@ -237,14 +326,14 @@ fn free_name(dir: &Path, pad: &str, take: usize) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Write PCM as a 32-bit float WAV.
-fn write_wav(path: &Path, pcm: &SamplePcm) -> Result<(), String> {
-    use crate::audio_file::{Depth, WavFile};
+/// Write PCM as a WAV of `depth`.
+fn write_wav(path: &Path, pcm: &SamplePcm, depth: crate::audio_file::Depth) -> Result<(), String> {
+    use crate::audio_file::WavFile;
     let shown = |e: std::io::Error| format!("{}: {e}", path.display());
     let rate = pcm.sample_rate.max(1.0) as u32;
     // Whole or not there, so a save that fails half way leaves no truncated
     // take behind for the next open to trip on.
-    let mut file = WavFile::create(path, rate, pcm.channels.max(1), Depth::Float32).map_err(shown)?;
+    let mut file = WavFile::create(path, rate, pcm.channels.max(1), depth).map_err(shown)?;
     file.write(&pcm.data).map_err(shown)?;
     file.close().and_then(crate::audio_file::PartFile::commit).map(drop).map_err(shown)
 }
@@ -478,7 +567,7 @@ mod tests {
 
         // The second take comes off the pad, and the save sweeps its file.
         state.pads[pad].layers.remove(1);
-        let swept = prune_takes(&session, [&state, &other]);
+        let swept = prune_takes(&session, [&state, &other], std::iter::empty());
         assert_eq!(swept, 1, "the sweep took more than the one orphan");
         assert!(!dir.join(&doomed).exists(), "the orphan survived");
         assert!(dir.join(&kept).exists(), "a take the kit names was swept");
@@ -488,9 +577,9 @@ mod tests {
         assert!(dir.join("C3-1.wav").exists(), "a file outside the sidecar was deleted");
 
         // And a second sweep with nothing to do does nothing.
-        assert_eq!(prune_takes(&session, [&state, &other]), 0);
+        assert_eq!(prune_takes(&session, [&state, &other], std::iter::empty()), 0);
         // A session with no sidecar at all is not an error either.
-        assert_eq!(prune_takes(&dir.join("never-saved.phos"), [&state]), 0);
+        assert_eq!(prune_takes(&dir.join("never-saved.phos"), [&state], std::iter::empty()), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -498,7 +587,7 @@ mod tests {
     /// key of the bed and the top included.
     #[test]
     fn a_take_name_is_recognised_and_nothing_else_is() {
-        for ours in ["C4-1.wav", "Cs4-2.wav", "C4-1-2.wav", "A0-1.wav", "A0-1-7.wav", "C8-3.wav"] {
+        for ours in ["C4-1.wav", "Cs4-2.wav", "C4-1-2.wav", "A0-1.wav", "A0-1-7.wav", "C8-3.wav", "audio-1.wav", "audio-12.wav"] {
             assert!(is_take_name(ours), "{ours} is a name this module writes");
         }
         for theirs in [
@@ -512,6 +601,9 @@ mod tests {
             "G9-1.wav", // a MIDI note, but no key on the bed
             "my-loop.wav",
             "notes.txt",
+            "audio.wav",
+            "audio-.wav",
+            "audio-x.wav",
             "",
         ] {
             assert!(!is_take_name(theirs), "{theirs} is not ours to delete");
@@ -534,6 +626,46 @@ mod tests {
             .unwrap();
         assert_eq!(write_takes(&session, &mut state).unwrap(), 0);
         assert!(!sidecar_dir(&session).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn recording(path: PathBuf, value: f32) -> crate::state::AudioClip {
+        crate::state::AudioClip::of_take(crate::state::AudioTake {
+            path,
+            pcm: Some(Arc::new(SamplePcm { data: vec![value; 64], channels: 1, sample_rate: 48_000.0 })),
+            skip: 0,
+        })
+    }
+
+    /// Recordings made before the first save are copied in once, 24-bit,
+    /// and named relative to the session; and the one sweep for the whole
+    /// sidecar keeps every recording the song names — a sweep told only
+    /// about the pads would have deleted them all.
+    #[test]
+    fn recordings_are_written_once_and_the_sweep_keeps_the_ones_the_song_names() {
+        let dir = scratch("recordings");
+        let session = dir.join("song.phos");
+        let mut kept = recording(dir.join("scratch").join("audio-1.wav"), 0.25);
+        let mut dropped = recording(dir.join("scratch").join("audio-2.wav"), -0.25);
+        assert_eq!(write_recordings(&session, [&mut kept, &mut dropped]).unwrap(), 2);
+        assert_eq!(kept.takes[0].path, PathBuf::from("song.samples/audio-1.wav"));
+        assert_eq!(dropped.takes[0].path, PathBuf::from("song.samples/audio-2.wav"));
+        let spec = hound::WavReader::open(dir.join(&kept.takes[0].path)).unwrap().spec();
+        assert_eq!(spec.bits_per_sample, 24);
+        assert_eq!(write_recordings(&session, [&mut kept, &mut dropped]).unwrap(), 0, "a second save wrote again");
+
+        // A sampler's own take in the same sidecar, and the pads' sweep.
+        let mut kit = SamplerState::new();
+        kit.add_take_layer(0, &take(20)).unwrap();
+        write_takes(&session, &mut kit).unwrap();
+
+        // The second recording is gone from the song; the sweep takes its
+        // file and nothing else.
+        let swept = prune_takes(&session, [&kit], [kept.takes[0].path.as_path()]);
+        assert_eq!(swept, 1);
+        assert!(dir.join(&kept.takes[0].path).exists(), "a recording the song names was swept");
+        assert!(!dir.join(&dropped.takes[0].path).exists(), "the orphan recording survived");
+        assert!(dir.join(&kit.pads[0].layers[0].path).exists(), "the pad's take was swept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

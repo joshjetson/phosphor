@@ -210,6 +210,11 @@ impl App {
                 for e in &mut clip.controls {
                     e.tick += old_start - new_start;
                 }
+                // A recording keeps its place in time: what the clip plays
+                // from moves with the edge.
+                if let Some(audio) = clip.audio.as_mut() {
+                    audio.shift_start(old_start, new_start, &self.nav.tempo);
+                }
                 clip.start_tick = new_start;
                 clip.length_ticks = new_len;
                 let beats = (new_len as f64 / ppq as f64).ceil() as u16;
@@ -263,16 +268,26 @@ impl App {
         ));
     }
 
-    /// Whether the current track can take clips at all, saying so if not.
+    /// Whether a track can take these clips at all, saying so if not.
     /// A clip pasted on a bus strip would draw on screen and never play,
-    /// because the mixer's buses hold no clips.
-    fn track_takes_clips(&mut self, track_idx: usize) -> bool {
+    /// because the mixer's buses hold no clips — and the same goes for a
+    /// recording on an instrument track, or notes on an audio track.
+    fn track_takes_clips(&mut self, track_idx: usize, clips: &[crate::state::Clip]) -> bool {
         let Some(track) = self.nav.tracks.get(track_idx) else { return false };
-        if track.is_live() {
-            return true;
+        if !track.is_live() {
+            self.flash("clips live on instrument and audio tracks");
+            return false;
         }
-        self.flash("clips live on instrument tracks");
-        false
+        let audio_track = track.is_audio();
+        if clips.iter().any(|c| c.audio.is_some() != audio_track) {
+            self.flash(if audio_track {
+                "notes go on instrument tracks \u{b7} this one plays recordings"
+            } else {
+                "recordings go on audio tracks \u{b7} Space A makes one"
+            });
+            return false;
+        }
+        true
     }
 
     /// Whether `start_tick..start_tick + length_ticks` on this track is
@@ -291,21 +306,15 @@ impl App {
     /// Put one clip on a track, on both sides of the fence. No checks and
     /// no undo step — the caller has already done both.
     pub(crate) fn place_clip(&mut self, track_idx: usize, mut clip: crate::state::Clip) {
-        let Some(track) = self.nav.tracks.get_mut(track_idx) else { return };
+        let Some(track) = self.nav.tracks.get(track_idx) else { return };
         clip.number = track.clips.len() + 1;
+        let clip_index = track.clips.len();
         if let Some(mixer_id) = track.mixer_id {
-            let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::CreateClip {
-                track_id: mixer_id,
-                start_tick: clip.start_tick,
-                length_ticks: clip.length_ticks,
-            });
-            let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::UpdateClip {
-                track_id: mixer_id,
-                clip_index: track.clips.len(),
-                events: clip.events_for_audio(),
-            });
+            self.send_built(|out| engine_build::new_clip(mixer_id, clip_index, &clip, out));
         }
-        track.clips.push(clip);
+        if let Some(track) = self.nav.tracks.get_mut(track_idx) {
+            track.clips.push(clip);
+        }
     }
 
     /// Paste the yanked clip at a specific start tick on the current track.
@@ -319,7 +328,7 @@ impl App {
             return false;
         };
         let track_idx = self.nav.track_cursor;
-        if !self.track_takes_clips(track_idx) {
+        if !self.track_takes_clips(track_idx, std::slice::from_ref(&yanked)) {
             return false;
         }
         if !self.clip_room(track_idx, start_tick, yanked.length_ticks) {
@@ -386,10 +395,10 @@ impl App {
         }
 
         let track_idx = self.nav.track_cursor;
-        if !self.track_takes_clips(track_idx) {
+        let clips = self.yanked_clips.clone();
+        if !self.track_takes_clips(track_idx, &clips) {
             return;
         }
-        let clips = self.yanked_clips.clone();
         for clip in &clips {
             if !self.clip_room(track_idx, clip.start_tick, clip.length_ticks) {
                 let ppq = phosphor_core::transport::Transport::PPQ;
@@ -470,6 +479,8 @@ impl App {
                     clip_index: clip_idx,
                     events,
                 });
+                // ...and the recording, whose trim follows the left edge.
+                self.send_built(|out| engine_build::clip_audio(mixer_id, clip_idx, clip, out));
                 dbg::system(&format!(
                     "sync clip audio: track={} clip={} start={} len={} events={}",
                     mixer_id, clip_idx, clip.start_tick, clip.length_ticks, event_count
@@ -511,6 +522,7 @@ impl App {
                         clip_index: ci,
                         events: clip.events_for_audio(),
                     });
+                    self.send_built(|out| engine_build::clip_audio(mid, ci, clip, out));
                 }
                 dbg::system(&format!("dedup audio: resynced {} clips on mixer {}", track.clips.len(), mid));
             }

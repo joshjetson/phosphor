@@ -16,7 +16,8 @@
 //!
 //! Per instrument track: `AddTrack` → `SetInstrument` → the panel → clips →
 //! insert chain → MIDI effects → pan, sends and key → the sequencer's eight
-//! patterns → the sampler's child and pads. Then, for the live load, the
+//! patterns → the sampler's child and pads. An audio track is the same with
+//! nothing in its slot and recordings on its clips. Then, for the live load, the
 //! sidechain keys once every track exists (see [`keys`]), and last the buses
 //! and the master. The mixer applies commands strictly in
 //! the order they were sent, so this order is also the order the audio
@@ -63,13 +64,16 @@ pub fn fresh_handle(track: &TrackState, id: usize) -> Arc<TrackHandle> {
     handle
 }
 
-/// A new instrument track: the strip, then the instrument in its slot.
-pub fn head(track_id: usize, handle: Arc<TrackHandle>, instrument: InstrumentType, out: &mut Commands) {
-    out.push(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle });
-    out.push(MixerCommand::SetInstrument {
-        track_id,
-        instrument: crate::instrument::build_plugin(instrument),
-    });
+/// A new track: the strip, of the kind its handle names, then the
+/// instrument in its slot — none on an audio track.
+pub fn head(track_id: usize, handle: Arc<TrackHandle>, instrument: Option<InstrumentType>, out: &mut Commands) {
+    out.push(MixerCommand::AddTrack { kind: handle.kind, handle });
+    if let Some(instrument) = instrument {
+        out.push(MixerCommand::SetInstrument {
+            track_id,
+            instrument: crate::instrument::build_plugin(instrument),
+        });
+    }
 }
 
 /// A whole panel into a track's plugin slot, one control at a time.
@@ -83,12 +87,26 @@ pub fn params(track_id: usize, params: &[f32], out: &mut Commands) {
 /// the mixer's clip indices follow.
 pub fn clips(track_id: usize, clips: &[Clip], out: &mut Commands) {
     for (clip_index, clip) in clips.iter().enumerate() {
-        out.push(MixerCommand::CreateClip {
-            track_id,
-            start_tick: clip.start_tick,
-            length_ticks: clip.length_ticks,
-        });
-        out.push(MixerCommand::UpdateClip { track_id, clip_index, events: clip.events_for_audio() });
+        new_clip(track_id, clip_index, clip, out);
+    }
+}
+
+/// One clip, new at the end of a track's list: created, then filled.
+pub fn new_clip(track_id: usize, clip_index: usize, clip: &Clip, out: &mut Commands) {
+    out.push(MixerCommand::CreateClip {
+        track_id,
+        start_tick: clip.start_tick,
+        length_ticks: clip.length_ticks,
+    });
+    out.push(MixerCommand::UpdateClip { track_id, clip_index, events: clip.events_for_audio() });
+    clip_audio(track_id, clip_index, clip, out);
+}
+
+/// What an audio clip plays, when this clip is one. A take whose file is
+/// missing sends nothing to play, so the clip keeps its place in silence.
+pub fn clip_audio(track_id: usize, clip_index: usize, clip: &Clip, out: &mut Commands) {
+    if let Some(audio) = &clip.audio {
+        out.push(MixerCommand::SetClipAudio { track_id, clip_index, audio: audio.engine() });
     }
 }
 
@@ -242,8 +260,8 @@ pub fn keys(tracks: &[TrackState], out: &mut Commands) {
     }
 }
 
-/// A whole song into an empty mixer: every instrument track, then the
-/// buses and the master with their chains.
+/// A whole song into an empty mixer: every instrument and audio track,
+/// then the buses and the master with their chains.
 ///
 /// No pass of [`keys`]: each track's routing already carries its key, and
 /// the mixer resolves a key to a track every block, so a key naming a
@@ -255,13 +273,16 @@ pub fn keys(tracks: &[TrackState], out: &mut Commands) {
 /// [`fresh_handle`] first.
 pub fn song(tracks: &[TrackState]) -> Commands {
     let mut out = Commands::new();
-    for track in tracks.iter().filter(|t| t.kind == TrackKind::Instrument) {
-        let (Some(track_id), Some(handle), Some(instrument)) =
-            (track.mixer_id, track.handle.clone(), track.instrument_type)
-        else {
+    for track in tracks.iter().filter(|t| !t.is_bus()) {
+        let (Some(track_id), Some(handle)) = (track.mixer_id, track.handle.clone()) else {
             continue;
         };
-        head(track_id, handle, instrument, &mut out);
+        // An instrument track with nothing in its slot is one this build
+        // could not make; an audio track has nothing there by design.
+        if track.kind == TrackKind::Instrument && track.instrument_type.is_none() {
+            continue;
+        }
+        head(track_id, handle, track.instrument_type, &mut out);
         body(track, &mut out);
     }
     for bus in tracks.iter().filter(|t| t.is_bus()) {

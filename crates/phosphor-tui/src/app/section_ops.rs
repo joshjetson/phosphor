@@ -143,13 +143,12 @@ impl App {
             self.flash("nothing between the markers");
             return;
         }
-        let notes = section.note_count();
         let tracks = section.tracks.len();
+        let cargo = cargo_words(&section);
         self.nav.section_clip = Some(section);
         self.flash(format!(
-            "{} lifted \u{00b7} {notes} note{} on {tracks} track{} \u{00b7} p drops it at the brace",
+            "{} lifted \u{00b7} {cargo} on {tracks} track{} \u{00b7} p drops it at the brace",
             self.nav.loop_editor.length_words(&self.nav.tempo),
-            if notes == 1 { "" } else { "s" },
             if tracks == 1 { "" } else { "s" },
         ));
     }
@@ -167,13 +166,10 @@ impl App {
         let counts = self.clip_counts();
         let touched = self.nav.remove_section(start, end);
         self.resync_touched(&touched, &counts);
-        let notes = section.note_count();
+        let cargo = cargo_words(&section);
         self.nav.section_clip = Some(section);
         self.nav.commit_undo(before, "cut section");
-        self.flash(format!(
-            "section cut \u{00b7} {notes} note{} lifted \u{00b7} u puts them back",
-            if notes == 1 { "" } else { "s" },
-        ));
+        self.flash(format!("section cut \u{00b7} {cargo} lifted \u{00b7} u puts them back"));
     }
 
     /// `p` in the loop editor: drop the lifted section at the brace —
@@ -265,6 +261,16 @@ impl App {
 }
 
 /// "1 bar", "16 bars".
+/// What a lifted section holds, in words: its notes, and its recordings
+/// when it has any.
+fn cargo_words(section: &crate::state::SectionClipboard) -> String {
+    let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
+    match section.recording_count() {
+        0 => plural(section.note_count(), "note"),
+        r => format!("{}, {}", plural(section.note_count(), "note"), plural(r, "recording")),
+    }
+}
+
 fn bars_words(bars: i64) -> String {
     format!("{bars} bar{}", if bars == 1 { "" } else { "s" })
 }

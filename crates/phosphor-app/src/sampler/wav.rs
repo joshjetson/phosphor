@@ -25,6 +25,13 @@ pub const MAX_FRAMES: u32 = 48_000 * 60 * 10;
 /// Decode `path` into PCM. The error is a sentence for the status bar,
 /// not a code: the player reads it where they typed the path.
 pub fn load_wav(path: &Path) -> Result<Arc<SamplePcm>, String> {
+    load_wav_up_to(path, MAX_FRAMES)
+}
+
+/// [`load_wav`] with a ceiling of the caller's: an audio track's recording
+/// is a whole take of a song, where a pad is a sound. See
+/// [`crate::audio_track::MAX_FRAMES`].
+pub fn load_wav_up_to(path: &Path, max_frames: u32) -> Result<Arc<SamplePcm>, String> {
     let shown = path.display();
     let mut reader =
         hound::WavReader::open(path).map_err(|e| format!("{shown}: {}", reason(e)))?;
@@ -32,8 +39,9 @@ pub fn load_wav(path: &Path) -> Result<Arc<SamplePcm>, String> {
     if spec.channels == 0 {
         return Err(format!("{shown}: no channels"));
     }
-    if reader.duration() > MAX_FRAMES {
-        return Err(format!("{shown}: over ten minutes — too long for a pad"));
+    if reader.duration() > max_frames {
+        let minutes = max_frames / 48_000 / 60;
+        return Err(format!("{shown}: over {minutes} minutes — too long to open"));
     }
 
     let channels = usize::from(spec.channels);
@@ -108,10 +116,15 @@ impl WavCache {
 
     /// [`load_wav`], answered from memory when this file was already asked for.
     pub fn load(&mut self, path: &Path) -> Result<Arc<SamplePcm>, String> {
+        self.load_up_to(path, MAX_FRAMES)
+    }
+
+    /// [`load_wav_up_to`], answered from memory the same way.
+    pub fn load_up_to(&mut self, path: &Path, max_frames: u32) -> Result<Arc<SamplePcm>, String> {
         // A path that cannot be canonicalized does not exist yet, and its
         // spelling is the only identity it has; the decode will say so.
         let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        self.decoded.entry(key).or_insert_with(|| load_wav(path)).clone()
+        self.decoded.entry(key).or_insert_with(|| load_wav_up_to(path, max_frames)).clone()
     }
 }
 

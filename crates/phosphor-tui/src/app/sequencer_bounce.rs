@@ -49,6 +49,7 @@ impl App {
             notes: bounce.notes(),
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         };
 
         let undo_before = self.nav.undo_checkpoint(

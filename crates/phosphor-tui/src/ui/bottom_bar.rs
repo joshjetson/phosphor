@@ -49,6 +49,8 @@ pub(super) fn render_bottom_bar(
         ("-- LEARN --", blinking())
     } else if nav.export.open {
         ("-- EXPORT --", theme::amber_bright())
+    } else if nav.audio_setup.open {
+        ("-- AUDIO --", theme::amber_bright())
     } else if nav.key_listen.is_some() {
         (
             "-- KEY LISTEN --",
@@ -246,6 +248,8 @@ pub(super) fn render_bottom_bar(
             Phase::Running(_) => vec![("esc","cancel")],
             Phase::Done(_) => vec![("enter","back"),("esc","close")],
         }
+    } else if nav.audio_setup.open {
+        vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close")]
     } else if nav.ruler.open && nav.ruler.held {
         vec![("hl","move it"),("enter","put down"),("esc","put down")]
     } else if nav.ruler.open {
@@ -275,8 +279,16 @@ pub(super) fn render_bottom_bar(
             Pane::Tracks if nav.track_selected && matches!(nav.track_element,
                 TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
                 vec![("hl","clip"),("M","learn knob"),("m","mute"),("s","solo"),("r","arm"),("esc","back")],
+            // An audio clip held: its own keys, not a roll's.
+            Pane::Tracks if nav.element_locked && nav.active_clip().is_some_and(|c| c.audio.is_some()) =>
+                vec![("hl","move"),("[]","take"),("jk","gain"),("y/p","copy"),("esc","release")],
+            Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
+                vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("z/Z","zoom"),("[]","scroll")],
+            // An audio track's clip view: its takes and its gain.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
+                vec![("[]","take"),("jk","gain"),("i","monitor"),("spc g","setup"),("esc","back")],
             // The effect chain, and the panel behind a slot.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>

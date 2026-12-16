@@ -107,11 +107,40 @@ impl NavState {
     }
 
 
+    /// An audio track's input, on to the next of in 1, in 2 and the pair.
+    /// Part of the mix, so one undo step a press; answers the new choice.
+    pub fn cycle_input(&mut self) -> Option<phosphor_core::audio_input::InputChoice> {
+        let track_idx = self.track_cursor;
+        if !self.tracks.get(track_idx)?.is_audio() {
+            return None;
+        }
+        let before = self.undo_checkpoint(undo::UndoScope::TrackMix { track_idx });
+        let track = self.tracks.get_mut(track_idx)?;
+        track.input = track.input.next();
+        track.sync_to_audio();
+        let input = track.input;
+        self.commit_undo(before, "input");
+        Some(input)
+    }
+
+    /// Whether an armed audio track lets its input through. Audition
+    /// state, like solo: saved with the song, never on the undo stack.
+    /// Answers the new setting.
+    pub fn toggle_monitor(&mut self) -> Option<bool> {
+        let track = self.current_track_mut().filter(|t| t.is_audio())?;
+        track.monitor = !track.monitor;
+        track.sync_to_audio();
+        Some(track.monitor)
+    }
+
     pub fn activate_element(&mut self) {
         match self.track_element {
             TrackElement::Mute => self.toggle_mute(),
             TrackElement::Solo => self.toggle_solo(),
             TrackElement::RecordArm => self.toggle_arm(),
+            TrackElement::Input => {
+                self.cycle_input();
+            }
             TrackElement::Fx => {
                 self.fx_menu.open = true;
                 self.fx_menu.cursor = 0;
@@ -174,20 +203,38 @@ impl NavState {
             InstrumentType::Sequencer => "seq",
         };
 
-        // Find insert position: before sends/master
-        let insert_pos = self.tracks.iter().position(|t| {
-            matches!(t.kind, TrackKind::SendA | TrackKind::SendB | TrackKind::Master)
-        }).unwrap_or(self.tracks.len());
-
-        let color = insert_pos % 8;
-        let mut track = TrackState::new(name, color, true, TrackKind::Instrument, vec![]);
-        track.mixer_id = Some(mixer_id);
-        track.handle = Some(handle);
+        let mut track = TrackState::new(name, 0, true, TrackKind::Instrument, vec![]);
         track.instrument_type = Some(instrument);
         track.synth_params = crate::preset::defaults(instrument);
         if instrument == InstrumentType::Sampler {
             track.sampler = Some(Box::new(crate::sampler::SamplerState::new()));
         }
+        self.insert_new_track(track, mixer_id, handle);
+    }
+
+    /// Add a new audio track, armed, before the send/master tracks.
+    pub fn add_audio_track(
+        &mut self,
+        mixer_id: usize,
+        handle: std::sync::Arc<phosphor_core::project::TrackHandle>,
+    ) {
+        let track = TrackState::new("audio", 0, true, TrackKind::Audio, vec![]);
+        self.insert_new_track(track, mixer_id, handle);
+    }
+
+    /// Put a new live track in the list, before the buses, wired to its
+    /// handle — and select it, with its controls showing.
+    fn insert_new_track(
+        &mut self,
+        mut track: TrackState,
+        mixer_id: usize,
+        handle: std::sync::Arc<phosphor_core::project::TrackHandle>,
+    ) {
+        // Find insert position: before sends/master
+        let insert_pos = self.tracks.iter().position(TrackState::is_bus).unwrap_or(self.tracks.len());
+        track.color_index = insert_pos % 8;
+        track.mixer_id = Some(mixer_id);
+        track.handle = Some(handle);
         // Sync the initial armed state to audio
         track.sync_to_audio();
         self.tracks.insert(insert_pos, track);
@@ -335,6 +382,9 @@ impl NavState {
 
         for track in &mut self.tracks {
             if track.clips.len() < 2 { continue; }
+            // Recordings are not notes to fold together: absorbing one audio
+            // clip into another would throw a take away.
+            if track.is_audio() { continue; }
 
             track.clips.sort_by(|a, b| {
                 a.start_tick.cmp(&b.start_tick)
@@ -555,6 +605,7 @@ impl NavState {
                 notes: all_notes,
                 hidden_notes: all_hidden,
                 controls: all_controls,
+                audio: None,
             });
 
             // Renumber clips sequentially

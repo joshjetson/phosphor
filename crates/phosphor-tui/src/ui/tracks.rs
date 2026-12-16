@@ -122,6 +122,53 @@ pub(super) fn render_track_row(frame: &mut Frame, area: Rect, ctx: &TrackCtx, sn
     render_clips(frame, cols[2], ctx, snap);
 }
 
+/// An audio track's second header row: mute and solo, its input — the cell
+/// the cursor stops on, crossed out while monitoring is off — and a meter.
+///
+/// Armed, the meter reads the input, which is what a player setting up a
+/// recording is watching, and goes red for a moment after a clip; at rest
+/// it reads the track's output like every other track's.
+fn audio_row<'a>(
+    track: &TrackState,
+    ac: &'a str,
+    ac_s: Style,
+    mute_s: Style,
+    solo_s: Style,
+    vu_s: Style,
+    ctx: &TrackCtx,
+) -> Vec<Span<'a>> {
+    let nav = ctx.nav;
+    let tc = theme::track_color(track.color_index);
+    let in_f = ctx.is_selected && nav.track_element == TrackElement::Input;
+    let mut in_s = theme::btn_style(false, in_f, tc);
+    if !track.monitor {
+        in_s = in_s.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM);
+    }
+    let id = track.mixer_id.unwrap_or(usize::MAX);
+    let (level, meter_s) = if track.armed {
+        let level = track.handle.as_ref().map_or(0.0, |h| h.input_vu.get().0);
+        let style = if nav.audio_setup.clipped(id) {
+            Style::default().fg(theme::rec_active_val()).bg(theme::piano_black_bg())
+        } else {
+            vu_s
+        };
+        (level, style)
+    } else {
+        (ctx.vu_level, vu_s)
+    };
+    let filled = vu_cells(level);
+    vec![
+        Span::styled(ac, ac_s),
+        Span::styled(" ", theme::bg()),
+        Span::styled("m", mute_s),
+        Span::styled(" ", theme::bg()),
+        Span::styled("s", solo_s),
+        Span::styled(" ", theme::bg()),
+        Span::styled(phosphor_app::audio_track::setup::input_label(track.input), in_s),
+        Span::styled("\u{2588}".repeat(filled) + &"\u{2591}".repeat(VU_CELLS - filled), meter_s),
+    ]
+}
+
 // ── Track Header ──
 
 pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
@@ -148,7 +195,9 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
         .handle
         .as_ref()
         .is_some_and(|h| h.config.is_midi_active());
-    let arm_s = if track.armed && midi_target {
+    // Every armed audio track records, whichever track the keys are on.
+    let records = midi_target || track.is_audio();
+    let arm_s = if track.armed && records {
         Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())
     } else if track.armed {
         Style::default().fg(theme::rec_dim_val()).bg(theme::bg_val())
@@ -188,15 +237,19 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
         .fg(theme::dim_color(tc, if dim { 20 } else { 55 }))
         .bg(theme::piano_black_bg());
 
-    let mut r1: Vec<Span> = vec![
-        Span::styled(ac, ac_s),
-        Span::styled("  ", theme::bg()),
-        Span::styled("m", theme::btn_style(track.muted, m_f, tc)),
-        Span::styled(" ", theme::bg()),
-        Span::styled("s", solo_s),
-        Span::styled(" ", theme::bg()),
-        Span::styled(vu_bar, vu_s),
-    ];
+    let mut r1: Vec<Span> = if track.is_audio() {
+        audio_row(track, ac, ac_s, theme::btn_style(track.muted, m_f, tc), solo_s, vu_s, ctx)
+    } else {
+        vec![
+            Span::styled(ac, ac_s),
+            Span::styled("  ", theme::bg()),
+            Span::styled("m", theme::btn_style(track.muted, m_f, tc)),
+            Span::styled(" ", theme::bg()),
+            Span::styled("s", solo_s),
+            Span::styled(" ", theme::bg()),
+            Span::styled(vu_bar, vu_s),
+        ]
+    };
 
     // A pattern running on this track, and — the one that matters — a pattern
     // running on a track that also has clips on it. Those are two copies of

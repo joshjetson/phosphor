@@ -64,6 +64,97 @@ fn restore_track(
     wavs: &mut crate::sampler::wav::WavCache,
     restored: &mut Restored,
 ) -> Option<TrackState> {
+    let mut track = if st.instrument_type == crate::audio_track::KEY {
+        TrackState::new(&st.name, st.color_index, st.armed, TrackKind::Audio, Vec::new())
+    } else {
+        restore_instrument(st, session_dir, wavs, restored)?
+    };
+    track.muted = st.muted;
+    track.soloed = st.soloed;
+    track.volume = st.volume;
+    track.input = phosphor_core::audio_input::InputChoice::from_u8(st.input);
+    track.monitor = st.monitor;
+
+    // A recording that resolves nowhere keeps its take and its clip with no
+    // audio behind it — silent, drawn red, counted with the missing samples.
+    let mut decode = |path: &Path| {
+        let pcm = decode(wavs, session_dir, path, crate::audio_track::MAX_FRAMES, &st.name);
+        restored.missing_samples += usize::from(pcm.is_none());
+        pcm
+    };
+    track.clips = st
+        .clips
+        .iter()
+        .enumerate()
+        .map(|(index, sc)| {
+            let notes = session::session_notes_to_snapshots(&sc.notes, sc.length_ticks);
+            Clip {
+                number: index + 1,
+                width: 4, // recalculated by the renderer
+                has_content: !notes.is_empty() || sc.audio.is_some(),
+                start_tick: sc.start_tick,
+                length_ticks: sc.length_ticks,
+                notes,
+                hidden_notes: Vec::new(),
+                controls: sc
+                    .controls
+                    .iter()
+                    .map(|&(tick, status, data1, data2)| phosphor_core::clip::ClipEvent {
+                        tick,
+                        status,
+                        data1,
+                        data2,
+                    })
+                    .collect(),
+                audio: sc.audio.as_ref().map(|a| a.to_clip(&mut decode)),
+            }
+        })
+        .collect();
+
+    // Pan and the sends are plain values; the chains are lists of effects to
+    // build. All are absent from a session written before the insert layer
+    // existed, and absent means the defaults.
+    track.pan = st.pan;
+    track.sends = [st.send_a, st.send_b];
+    let (chain, dropped) = session::chain_from_session(&st.fx);
+    track.fx_chain = chain;
+    let (rack, midi_dropped) = session::midi_fx_from_session(&st.midi_fx);
+    track.midi_fx = rack;
+    if dropped + midi_dropped > 0 {
+        tracing::warn!(
+            "track '{}': {} effect(s) in the session are not in this build",
+            st.name,
+            dropped + midi_dropped
+        );
+    }
+    Some(track)
+}
+
+/// The audio a session names at `path`: found beside the session first,
+/// then the usual chain, decoded once per open however many name it. `None`
+/// — and a line in the log — when it is not there to be had.
+fn decode(
+    wavs: &mut crate::sampler::wav::WavCache,
+    session_dir: &Path,
+    path: &Path,
+    max_frames: u32,
+    track: &str,
+) -> Option<std::sync::Arc<phosphor_plugin::sample::SamplePcm>> {
+    let resolved = crate::sampler::sidecar::find_layer_file(session_dir, path);
+    wavs.load_up_to(&resolved, max_frames)
+        .map_err(|message| tracing::warn!("track '{track}': sound not loaded — {message}"))
+        .ok()
+}
+
+/// What only an instrument track has: the instrument, its panel, its
+/// sequencer and its sampler or kit. `None` when this build has no such
+/// instrument.
+fn restore_instrument(
+    st: &SessionTrack,
+    session_dir: &Path,
+    wavs: &mut crate::sampler::wav::WavCache,
+    restored: &mut Restored,
+) -> Option<TrackState> {
     let instrument = session::parse_instrument_type(&st.instrument_type)?;
     // A sequencer is a track carrying a child, not an instrument of its own;
     // a file naming one outright gets the default child under it.
@@ -76,9 +167,6 @@ fn restore_track(
 
     let mut track = TrackState::new(&st.name, st.color_index, st.armed, TrackKind::Instrument, Vec::new());
     track.instrument_type = Some(instrument);
-    track.muted = st.muted;
-    track.soloed = st.soloed;
-    track.volume = st.volume;
 
     // The block is positional, so a saved block of a different length is a
     // different panel — the Juno's grew from 16 controls to 25 when its
@@ -109,51 +197,6 @@ fn restore_track(
         );
     }
 
-    track.clips = st
-        .clips
-        .iter()
-        .enumerate()
-        .map(|(index, sc)| {
-            let notes = session::session_notes_to_snapshots(&sc.notes, sc.length_ticks);
-            Clip {
-                number: index + 1,
-                width: 4, // recalculated by the renderer
-                has_content: !notes.is_empty(),
-                start_tick: sc.start_tick,
-                length_ticks: sc.length_ticks,
-                notes,
-                hidden_notes: Vec::new(),
-                controls: sc
-                    .controls
-                    .iter()
-                    .map(|&(tick, status, data1, data2)| phosphor_core::clip::ClipEvent {
-                        tick,
-                        status,
-                        data1,
-                        data2,
-                    })
-                    .collect(),
-            }
-        })
-        .collect();
-
-    // Pan and the sends are plain values; the chains are lists of effects to
-    // build. All are absent from a session written before the insert layer
-    // existed, and absent means the defaults.
-    track.pan = st.pan;
-    track.sends = [st.send_a, st.send_b];
-    let (chain, dropped) = session::chain_from_session(&st.fx);
-    track.fx_chain = chain;
-    let (rack, midi_dropped) = session::midi_fx_from_session(&st.midi_fx);
-    track.midi_fx = rack;
-    if dropped + midi_dropped > 0 {
-        tracing::warn!(
-            "track '{}': {} effect(s) in the session are not in this build",
-            st.name,
-            dropped + midi_dropped
-        );
-    }
-
     track.sequencer = st
         .sequencer
         .as_ref()
@@ -167,16 +210,8 @@ fn restore_track(
     // punish the player for moving a folder. A Drum Rack's own kit is read
     // by the same rule, because its sounds were copied into the same
     // sidecar.
-    let mut decode = |path: &Path| {
-        let resolved = crate::sampler::sidecar::find_layer_file(session_dir, path);
-        match wavs.load(&resolved) {
-            Ok(pcm) => Some(pcm),
-            Err(message) => {
-                tracing::warn!("track '{}': sample not loaded — {message}", st.name);
-                None
-            }
-        }
-    };
+    let mut decode =
+        |path: &Path| decode(wavs, session_dir, path, crate::sampler::wav::MAX_FRAMES, &st.name);
     if let Some(stored) = &st.sampler {
         let state = stored.into_state(&mut decode);
         restored.missing_samples += state.missing_layers();

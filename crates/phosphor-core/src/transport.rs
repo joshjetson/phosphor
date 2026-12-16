@@ -152,6 +152,18 @@ impl Transport {
         self.tempo_centibpm.store(centibpm, ORD);
     }
 
+    /// The tempo in hundredths of a BPM, as [`Transport::advance`] reads it.
+    pub fn tempo_centi(&self) -> u32 {
+        self.tempo_centibpm.load(ORD)
+    }
+
+    /// The fraction of a tick carried from block to block, over
+    /// `6000 × rate` — what a player that has to sit on the same frame as
+    /// the transport reads along with the position.
+    pub fn residual(&self) -> u64 {
+        self.tick_residual.load(ORD)
+    }
+
     pub fn set_position(&self, ticks: i64) {
         self.position_ticks.store(ticks, ORD);
         self.clear_residual();

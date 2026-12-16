@@ -70,6 +70,17 @@ pub enum MixerCommand {
         track_id: usize,
         clip_index: usize,
     },
+    /// Give a clip the recording it plays, or take it away. Audio tracks
+    /// only read it; see [`audio_clips`].
+    ///
+    /// The `Arc` inside is a refcount handle under the ownership contract
+    /// of [`phosphor_plugin::sample`], so replacing one here is a pointer
+    /// move and a decrement — nothing for the allocator.
+    SetClipAudio {
+        track_id: usize,
+        clip_index: usize,
+        audio: Option<crate::clip::ClipAudio>,
+    },
     /// Throw away whatever the recorder is holding, but keep recording.
     ///
     /// This is undo's reach into the pass that has not committed yet: the
@@ -313,6 +324,19 @@ pub enum MixerCommand {
     SetKeyListen {
         track: Option<usize>,
     },
+    /// The audio setup card's test tone, on or off.
+    SetTestTone {
+        on: bool,
+    },
+    /// Give an audio track the ring its recordings leave by — see
+    /// [`crate::record_tap`]. Sent once, when the track is made. The tap
+    /// travels by value, a few handles onto rings the screen also keeps,
+    /// so moving it in — or dropping one it replaces, or the track's with
+    /// it — is refcounts and nothing for the allocator.
+    SetRecordTap {
+        track_id: usize,
+        tap: crate::record_tap::RecordTap,
+    },
 }
 
 
@@ -484,6 +508,12 @@ pub struct AudioTrack {
     /// a track without a sequencer should not pay for them, least of all
     /// inside the `Vec<AudioTrack>` that is memcpy'd when a track is added.
     pattern: Option<Box<PatternPlayer>>,
+    /// Where this track is reading its audio clips, on an audio track.
+    playhead: audio_clips::AudioPlayhead,
+    /// Where an audio track's recordings leave the audio thread.
+    tap: Option<crate::record_tap::RecordTap>,
+    /// Where an audio track's recorder is.
+    recorder: track_record::AudioRecorder,
     /// Active recording buffer (when armed + transport recording).
     record_buf: RecordBuffer,
     /// Whether we were recording last buffer (to detect stop).
@@ -512,10 +542,15 @@ pub struct AudioTrack {
 }
 
 impl AudioTrack {
-    /// Pass one's expensive half: this track's instrument, playing the
-    /// events assembled for it, into its own buffers. Touches nothing but
-    /// this track, so every track's can run at once.
-    fn render_instrument(&mut self, frames: usize) {
+    /// Pass one's expensive half: this track's sound — its audio clips on
+    /// an audio track, its instrument playing the events assembled for it
+    /// on any other — into its own buffers. Touches nothing but this track,
+    /// so every track's can run at once.
+    fn render_source(&mut self, frames: usize, audio: &audio_clips::AudioBlock, input: &[f32]) {
+        if self.kind == TrackKind::Audio {
+            self.playhead.render(&self.clips, audio, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
+            self.take_input(input, frames);
+        }
         if let Some(ref mut instrument) = self.instrument {
             let out_l = &mut self.buf_l[..frames];
             let out_r = &mut self.buf_r[..frames];
@@ -552,6 +587,9 @@ impl AudioTrack {
             key_source: None,
             clips: Vec::new(),
             pattern: None,
+            playhead: audio_clips::AudioPlayhead::default(),
+            tap: None,
+            recorder: track_record::AudioRecorder::default(),
             record_buf: RecordBuffer::new(),
             was_recording: false,
             last_record_tick: -1,
@@ -689,6 +727,15 @@ pub struct Mixer {
     scratch_r: Vec<f32>,
     /// Pre-allocated buffer for live MIDI conversion.
     live_events: Vec<(MidiEvent, i64)>,
+    /// This block of the interface's input, inputs 1 and 2 interleaved —
+    /// see [`crate::audio_input`]. Filled through [`Mixer::input_block`]
+    /// before `process`, and only good for the block it was filled for.
+    input: Vec<f32>,
+    /// How many frames of `input` this block has; none when the engine
+    /// has no input.
+    input_frames: usize,
+    /// The setup card's test tone, while it is on.
+    test_tone: Option<test_tone::TestTone>,
     /// One scratch buffer for the whole MIDI-FX layer. Pass 1 is
     /// sequential, so one is enough for every track's chain.
     midi_fx_scratch: Vec<MidiEvent>,
@@ -807,6 +854,9 @@ impl Mixer {
             scratch_l: vec![0.0; max_buffer_size],
             scratch_r: vec![0.0; max_buffer_size],
             live_events: Vec::with_capacity(256),
+            input: vec![0.0; max_buffer_size * crate::audio_input::CHANNELS],
+            input_frames: 0,
+            test_tone: None,
             midi_fx_scratch: Vec::with_capacity(crate::midi_fx::MIDI_FX_EVENT_CAPACITY),
             last_window: None,
             limiter: MasterLimiter::new(sample_rate),
@@ -870,6 +920,20 @@ impl Mixer {
     /// build a mixer for at all — so this is how the two are joined.
     pub fn set_limiter_gr_meter(&mut self, meter: Arc<GrMeter>) {
         self.limiter_gr_meter = meter;
+    }
+
+    /// Where the next block's input goes: `frames` frames of inputs 1 and
+    /// 2, interleaved. The engine fills it from the interface just before
+    /// `process`; a block nobody filled has no input at all.
+    pub fn input_block(&mut self, frames: usize) -> &mut [f32] {
+        let len = frames * crate::audio_input::CHANNELS;
+        // A driver past its own stated maximum, as for every other buffer
+        // here: one allocation is a glitch, the alternative is a panic.
+        if self.input.len() < len {
+            self.input.resize(len, 0.0);
+        }
+        self.input_frames = frames;
+        &mut self.input[..len]
     }
 
     /// The tempo this block plays at, and how many ticks a frame is worth.
@@ -1025,6 +1089,29 @@ impl Mixer {
             self.last_window,
         );
         self.last_window = playing.then_some(window);
+        // The same block, as audio clips read it: the transport's position
+        // to the fraction of a tick, and the song's clock — its one tempo,
+        // or the map — which they move through themselves, splitting at the
+        // loop wrap. The map is held by a refcount for the block, never
+        // dropped last here: the mixer keeps its own.
+        let clock_map = Arc::clone(&self.tempo_map);
+        let audio_block = audio_clips::AudioBlock {
+            frames: num_frames,
+            playing,
+            position: current_tick,
+            residual: transport.residual(),
+            clock: if clock_map.is_constant() {
+                audio_clips::Clock::Steady(transport.tempo_centi())
+            } else {
+                audio_clips::Clock::Map(&clock_map)
+            },
+            loop_region: looping.then(|| (transport.loop_start(), loop_end)),
+            sample_rate: self.sample_rate,
+        };
+        // This block's input, or nothing: a block the engine did not
+        // fill — no interface, or a render — has none.
+        let input_len =
+            if self.input_frames == num_frames { num_frames * crate::audio_input::CHANNELS } else { 0 };
 
         // Convert live MIDI to plugin events (reuse pre-allocated buffer).
         // Each event carries its age in ticks: how far into the past, in
@@ -1068,6 +1155,12 @@ impl Mixer {
             track.buf_l[..num_frames].fill(0.0);
             track.buf_r[..num_frames].fill(0.0);
             track.plugin_events.clear();
+
+            // An audio track records here, before anything is heard: the
+            // input raw, the edges as marks. See `track_record`.
+            if track.kind == TrackKind::Audio {
+                track.record_audio(&self.input[..input_len], &audio_block, recording, discard);
+            }
 
             let is_midi_active = track.kind == TrackKind::Instrument
                 && track.handle.config.is_midi_active();
@@ -1282,11 +1375,12 @@ impl Mixer {
         // track keys them, so they run straight after its instrument in the
         // same job.
         {
+            let input = &self.input[..input_len];
             let each = EachMut::new(&mut self.tracks);
             self.workers.for_each(each.len(), &|index| {
                 // SAFETY: the job's own index.
                 let track = unsafe { each.get(index) };
-                track.render_instrument(num_frames);
+                track.render_source(num_frames, &audio_block, input);
                 if track.key_from.is_none() {
                     track.render_unkeyed_strip(num_frames, key_listen, &context);
                 }
@@ -1472,6 +1566,12 @@ impl Mixer {
             output[i * 2] = master_l[i];
             output[i * 2 + 1] = master_r[i];
         }
+        // The setup card's tone, after the master fader so a muted song
+        // still sounds it — it is a test of the speakers, not of the song.
+        if let Some(tone) = self.test_tone.as_mut() {
+            tone.add(&mut output[..num_frames * 2], self.sample_rate);
+        }
+        self.input_frames = 0;
 
         // Return scratch buffers to self (no allocation, just moves)
         self.scratch_l = master_l;
@@ -1565,6 +1665,15 @@ impl Mixer {
                 slot.fx.reset();
             }
             track.midi_fx_owed.clear();
+            // A panic is a hard cut, and an audio clip's is no exception:
+            // the engine sends silence for the block the panic lands on —
+            // the instruments' tails and the reverb's are cut the same
+            // way — so a 5 ms fade owed after it would be sound coming
+            // back out of that silence, a second click rather than none.
+            // A stop that is not a panic (an export's end, a pause from a
+            // controller) still fades; see `audio_clips`.
+            track.playhead.reset();
+            track.stop_recording_audio(f64::from(self.sample_rate));
             track.handle.vu.set(0.0, 0.0);
             // Commit any active recording before resetting (don't lose overdubs)
             if track.record_buf.is_active() && track.was_recording {
@@ -1646,7 +1755,7 @@ fn is_audible(kind: TrackKind, muted: bool, soloed: bool, any_solo: bool) -> boo
 /// between the true peak and 85% of it forever — a needle that flickers on a
 /// tone that is not moving. Holding on equality cannot make a meter read
 /// high: it only ever holds a level the signal is still producing.
-fn publish_vu(vu: &VuLevels, peak_l: f32, peak_r: f32) {
+pub(crate) fn publish_vu(vu: &VuLevels, peak_l: f32, peak_r: f32) {
     let (old_l, old_r) = vu.get();
     let decay = 0.85f32;
     vu.set(
@@ -1771,11 +1880,17 @@ pub fn clip_snapshot_channel() -> (Sender<ClipSnapshot>, Receiver<ClipSnapshot>)
     crossbeam_channel::unbounded()
 }
 
+mod audio_clips;
 mod commands;
 mod inserts;
+mod test_tone;
+mod track_input;
+mod track_record;
 
 #[cfg(test)]
 use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS_PER_HEAVY};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_audio;

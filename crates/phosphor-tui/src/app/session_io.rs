@@ -48,6 +48,9 @@ impl App {
     /// else and press Enter again rather than being dropped back into the
     /// song with a sentence they cannot act on.
     pub(crate) fn do_save(&mut self, path_str: &str) -> bool {
+        // Every take the writer has finished goes on the timeline first, so
+        // the save writes it down and the sweep below knows it is wanted.
+        self.poll_recorder();
         // A bare name is a name and goes where the sessions go; anything
         // with a separator in it is a path and is written exactly there.
         // The picker's answer is already a whole path, and the prompt behind
@@ -77,6 +80,7 @@ impl App {
         match crate::session::save(&path, &self.nav, &self.engine.transport) {
             Ok(()) => {
                 self.session_path = Some(path.clone());
+                self.point_recorder_at_song();
                 self.status_message = Some((
                     format!("saved: {}", where_it_went(&path)),
                     std::time::Instant::now(),
@@ -127,9 +131,35 @@ impl App {
                 }
             }
         }
+        // An audio track's recordings, into the same sidecar by the same
+        // rules — once per recording, never over a file that is there.
+        let recordings = self
+            .nav
+            .tracks
+            .iter_mut()
+            .flat_map(|t| t.clips.iter_mut())
+            .filter_map(|c| c.audio.as_mut());
+        written += phosphor_app::sampler::sidecar::write_recordings(path, recordings)?;
+        // One sweep for the whole sidecar, told about every pad and every
+        // recording: a sweep that knew only the pads would delete takes.
+        // None at all while a take is being recorded: the one in progress
+        // may finish into the sidecar between here and the screen hearing
+        // of it, and the next save sweeps whatever is left over.
+        if self.engine.transport.is_recording() {
+            return Ok(written);
+        }
+        let recordings = self
+            .nav
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter())
+            .filter_map(|c| c.audio.as_ref())
+            .flat_map(|a| a.takes.iter())
+            .map(|take| take.path.as_path());
         let swept = phosphor_app::sampler::sidecar::prune_takes(
             path,
             self.nav.tracks.iter().filter_map(|t| t.engine_sampler()),
+            recordings,
         );
         if swept > 0 {
             crate::debug_log::log(
@@ -234,11 +264,12 @@ impl App {
         // plugin. Without this, old Box<dyn Plugin> instances stay resident
         // and a new session's MIDI triggers both old and new voices.
         for track in &self.nav.tracks {
-            if track.instrument_type.is_some() {
+            if !track.is_bus() {
                 if let Some(mid) = track.mixer_id {
                     let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveTrack {
                         track_id: mid,
                     });
+                    self.disconnect_recorder(mid);
                 }
             }
         }
@@ -250,8 +281,8 @@ impl App {
                 self.clear_chain(index);
             }
         }
-        // Now clear instrument tracks from TUI state
-        self.nav.tracks.retain(|t| t.instrument_type.is_none());
+        // Now clear the tracks from TUI state, keeping the buses
+        self.nav.tracks.retain(crate::state::TrackState::is_bus);
         self.nav.track_cursor = 0;
         self.nav.track_scroll = 0;
         self.nav.track_selected = false;
@@ -375,13 +406,11 @@ impl App {
         // Recreate tracks from session: a fresh live track each, the saved
         // content laid over it, and the whole of it told to the engine.
         for saved in &restored.tracks {
-            let Some((saved, instrument)) =
-                saved.as_ref().and_then(|t| Some((t, t.instrument_type?)))
-            else {
+            // A track this build cannot make is skipped, keeping its place.
+            let Some(saved) = saved.as_ref().filter(|t| self.create_track_like(t)) else {
                 created_ids.push(None);
-                continue; // skip unknown instruments
+                continue;
             };
-            self.create_instrument_track(instrument);
             let track_idx = self.nav.track_cursor;
             created_ids.push(self.nav.tracks.get(track_idx).and_then(|t| t.mixer_id));
             if let Some(track) = self.nav.tracks.get_mut(track_idx) {
@@ -417,6 +446,7 @@ impl App {
         self.sync_dedup_to_audio();
 
         self.session_path = Some(path.clone());
+        self.point_recorder_at_song();
         // Both notes are about the same thing — a patch that may not be the
         // one the session named — and the bottom bar is the only place the
         // player would ever find that out.
@@ -424,7 +454,7 @@ impl App {
             // The most actionable problem wins the one line there is: a
             // pad with no sound behind it is louder news than a renamed
             // patch.
-            " (sample file(s) missing — pads kept, paths in the log)"
+            " (sound file(s) missing — kept in place, paths in the log)"
         } else if legacy_selectors {
             " (older format: check each track's patch)"
         } else if clamped_selectors > 0 {

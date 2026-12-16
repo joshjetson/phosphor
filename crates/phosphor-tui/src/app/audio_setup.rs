@@ -1,0 +1,193 @@
+//! App methods: the audio interface's input — opening it when something
+//! first needs it, the settings the audio setup card changes — and the
+//! recorder's writer, from a track's tap to a take on the timeline.
+
+use super::*;
+
+use phosphor_app::audio_track::recorder::{Event, Landed};
+use phosphor_app::audio_track::setup::{OpenInput, NUDGE_KEY};
+
+/// Where recordings go before a song has been saved: a folder of this run's
+/// own under the system's temporary folder. The first save copies them into
+/// the song's sidecar.
+pub(crate) fn scratch_recordings() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("phosphor-recordings-{}", std::process::id()))
+}
+
+impl App {
+    /// Open the interface's input if it is not open yet, and answer whether
+    /// there is one.
+    ///
+    /// Not at launch: opening an input is what makes macOS ask for the
+    /// microphone, and a player who never records should never be asked.
+    /// The first audio track, or the setup card, opens it instead.
+    pub(crate) fn ensure_input(&mut self) -> bool {
+        if self.nav.audio_setup.input.is_some() {
+            return true;
+        }
+        let Some(handoff) = self.input_handoff.as_ref() else { return false };
+        match phosphor_core::cpal_input::CpalInput::open(self.nav.audio_setup.sample_rate) {
+            Ok((input, receiver, status)) => {
+                let _ = handoff.try_send(receiver);
+                crate::debug_log::log(
+                    "AUDIO",
+                    &format!("input: {}, {} channel(s)", input.device.name, input.device.channels),
+                );
+                self.nav.audio_setup.input = Some(OpenInput {
+                    name: input.device.name.clone(),
+                    channels: input.device.channels,
+                    status,
+                });
+                self.nav.audio_setup.no_input = None;
+                self.audio_input = Some(input);
+                if cfg!(target_os = "macos") {
+                    self.flash(format!(
+                        "listening to {} \u{b7} macOS asks for microphone access the first time",
+                        self.nav.audio_setup.input.as_ref().map_or("", |i| i.name.as_str())
+                    ));
+                }
+                true
+            }
+            Err(reason) => {
+                crate::debug_log::log("AUDIO", &format!("no input: {reason}"));
+                self.flash(reason.clone());
+                self.nav.audio_setup.no_input = Some(reason);
+                false
+            }
+        }
+    }
+
+    /// Move the latency nudge `steps` milliseconds and remember it for this
+    /// machine.
+    pub(crate) fn step_latency_nudge(&mut self, steps: i32) {
+        let ms = self.nav.audio_setup.step_nudge(steps);
+        phosphor_app::config::write(NUDGE_KEY, serde_json::Value::from(ms));
+        self.flash(format!("latency nudge {ms:+} ms \u{b7} recordings land {}", match ms {
+            0 => "where measured".to_string(),
+            ms if ms > 0 => format!("{ms} ms earlier"),
+            ms => format!("{} ms later", -ms),
+        }));
+    }
+
+    /// Give a new audio track its tap, and the writer the other end of it.
+    /// Nothing to do without an audio device, where nothing records.
+    pub(crate) fn connect_recorder(&self, track_id: usize) {
+        let Some(recorder) = self.recorder.as_ref() else { return };
+        let (tap, reader, keep) = phosphor_core::record_tap::record_tap(self.nav.audio_setup.sample_rate);
+        // Kept here until both ends are gone, so neither the writer's drop
+        // nor the audio thread's — when the track goes — is the free.
+        for part in keep.into_parts() {
+            self.audio_pins.hold_any(part);
+        }
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetRecordTap { track_id, tap });
+        recorder.add_track(track_id, reader);
+    }
+
+    /// A track that is going stops being read; a take in progress on it is
+    /// finished with what it has, and lands nowhere.
+    pub(crate) fn disconnect_recorder(&self, track_id: usize) {
+        if let Some(recorder) = self.recorder.as_ref() {
+            recorder.forget(track_id);
+        }
+    }
+
+    /// Where new recordings go: the song's sidecar once it has a file, the
+    /// scratch folder until then.
+    pub(crate) fn point_recorder_at_song(&self) {
+        let Some(recorder) = self.recorder.as_ref() else { return };
+        recorder.set_folder(match self.session_path.as_deref() {
+            Some(session) => phosphor_app::sampler::sidecar::sidecar_dir(session),
+            None => scratch_recordings(),
+        });
+    }
+
+    /// Once a frame: tell the writer how late recordings arrive, and put
+    /// whatever it has finished on the timeline.
+    pub(crate) fn poll_recorder(&mut self) {
+        let Some(recorder) = self.recorder.as_ref() else { return };
+        recorder.set_latency(self.nav.audio_setup.latency_frames());
+        let mut events = Vec::new();
+        while let Some(event) = recorder.try_event() {
+            events.push(event);
+        }
+        for event in events {
+            match event {
+                Event::Landed(landed) => self.land_audio_take(landed),
+                Event::Failed { reason, .. } => {
+                    crate::debug_log::log("RECORD", &reason);
+                    self.flash(format!("recording failed \u{b7} {reason}"));
+                }
+            }
+        }
+    }
+
+    /// A finished take, onto its track: stacked on the clip it was recorded
+    /// over or a clip of its own, one undo step, and the engine told.
+    pub(crate) fn land_audio_take(&mut self, mut landed: Landed) {
+        landed.take.path =
+            phosphor_app::sampler::sidecar::stored_path(self.session_path.as_deref(), &landed.take.path);
+        let Some((track_idx, placed)) = self.nav.receive_audio_take(landed) else {
+            crate::debug_log::log("RECORD", "a take landed for a track that has gone");
+            return;
+        };
+        let Some(track) = self.nav.tracks.get(track_idx) else { return };
+        let (Some(mixer_id), name) = (track.mixer_id, track.name.clone()) else { return };
+        let message = match placed {
+            phosphor_app::state::Placed::Stacked(index) => {
+                self.sync_clip_to_audio(track_idx, index);
+                let takes = track.clips.get(index).and_then(|c| c.audio.as_ref()).map_or(0, |a| a.takes.len());
+                format!("take {takes} on {name} \u{b7} [ ] picks a take \u{b7} u undoes")
+            }
+            phosphor_app::state::Placed::New(index) => {
+                if let Some(clip) = track.clips.get(index) {
+                    self.send_built(|out| engine_build::new_clip(mixer_id, index, clip, out));
+                }
+                format!("take on {name} \u{b7} u undoes")
+            }
+        };
+        self.flash(message);
+    }
+
+    /// Before a take: an armed audio track with no input to hear records
+    /// silence, so say so and why — once, as the take starts.
+    pub(crate) fn warn_if_audio_has_no_input(&mut self) {
+        let armed_audio = self.nav.tracks.iter().any(|t| t.armed && t.is_audio());
+        if armed_audio && !self.ensure_input() {
+            let why = self.nav.audio_setup.no_input.clone().unwrap_or_default();
+            self.flash(format!("no input \u{b7} armed audio tracks record silence \u{b7} {why}"));
+        }
+    }
+
+    /// Space G: the card, with the input opened so its meters move.
+    pub(crate) fn open_audio_setup(&mut self) {
+        self.ensure_input();
+        self.nav.audio_setup.open = true;
+    }
+
+    /// The card's keys: the nudge, the tone, and out. Closing it stops the
+    /// tone — a tone left sounding under the song is nobody's intention.
+    pub(crate) fn handle_audio_setup_keys(&mut self, key: crossterm::event::KeyEvent) {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q' | 'g') => {
+                if self.nav.audio_setup.test_tone {
+                    self.toggle_test_tone();
+                }
+                self.nav.audio_setup.open = false;
+            }
+            KeyCode::Char('h') | KeyCode::Left => self.step_latency_nudge(-1),
+            KeyCode::Char('l') | KeyCode::Right => self.step_latency_nudge(1),
+            KeyCode::Char('H') => self.step_latency_nudge(-10),
+            KeyCode::Char('L') => self.step_latency_nudge(10),
+            KeyCode::Char('t') => self.toggle_test_tone(),
+            _ => {}
+        }
+    }
+
+    /// Turn the setup card's test tone on or off.
+    pub(crate) fn toggle_test_tone(&mut self) {
+        let on = !self.nav.audio_setup.test_tone;
+        self.nav.audio_setup.test_tone = on;
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetTestTone { on });
+        self.flash(if on { "test tone on \u{b7} 440 Hz in both speakers" } else { "test tone off" });
+    }
+}

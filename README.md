@@ -30,6 +30,7 @@
 - [Instruments](#instruments)
 - [Features](#features)
 - [Export — the song as a file](#export--the-song-as-a-file)
+- [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
 - [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
@@ -512,6 +513,56 @@ It replaces the file if it is there, renders at the rate the song saved
 `Ctrl+C` stops it and writes nothing.
 
 ---
+
+## Audio tracks — record a voice, a guitar, a mic
+
+Plug a microphone or a guitar into your audio interface (or use the
+computer's own microphone), then:
+
+1. **`Space+A`**, and **`Enter`** on the top row, **Audio track · voice,
+   guitar, mic**. The track arrives armed, recording **in 1**. The first
+   time, macOS asks whether the terminal may use the microphone — say yes.
+2. **`R`** records, exactly as it does for notes: the count-in, the loop and
+   punching in mid-song all work the same. **`R`** again stops.
+3. The recording lands as a clip with its waveform in it. **`Space+P`**
+   plays it back.
+
+**Loop passes are takes.** Recording over the loop again and again stacks
+each pass on the same clip, the newest on top and playing. Lock the clip
+(`h`/`l` to it, `Enter`) and **`[`** / **`]`** pick the take you want;
+**`j`** / **`k`** turn the clip down or up a dB at a time. Every take that
+lands is one `u` — and `u` while still recording throws the pass you are
+in away and keeps rolling.
+
+**On the track's header**, `in1` is what it records: `Enter` on it goes
+in 1 → in 2 → 1+2 (a stereo pair). **`i`** turns monitoring on and off —
+hearing yourself through the track while it is armed. When monitoring is
+off the `in1` is crossed out; a laptop's own mic and speakers start with it
+off, because they would howl. While the track is armed, the little meter
+beside `in1` is the input, and it goes red for a moment if you clip.
+
+**Every armed audio track records**, whichever track you are on — arm two
+and record a singer and a guitar at once.
+
+**`Space+G` — audio setup** shows the input and output, the input's meters,
+how late recordings arrive (measured by itself, every time) and a test
+tone (`t`). If takes land a little early or late, `h`/`l` nudges them by a
+millisecond (`H`/`L` by ten); the nudge is kept for this computer.
+
+- Recordings are 24-bit WAV files in `<song>.samples` beside the song once
+  it is saved. Before the first save they wait in a scratch folder and the
+  save copies them in.
+- A recording whose file has gone missing keeps its clip, drawn red and
+  silent, and the song says so when it opens.
+- The input must run at the same rate as the output; if it does not, the
+  track says so instead of recording at the wrong speed.
+- Export, solo, mute, effects, sends and the fader all treat an audio track
+  like any other: what you hear is what the file gets.
+- The loop brace's `y`, `x` and `p` carry recordings too, cut at the brace
+  with every take. Pasted recordings replace what they land on — `P` does
+  not layer audio.
+- A clip starts on its bar wherever a tempo change moves that bar; the
+  recording then plays at its own speed — it is not stretched.
 
 ## MIDI files — bring a song in, send one out
 
@@ -1408,6 +1459,8 @@ sampler track — it opens on `[pads]` by itself — or, if you have tabbed away
 
 **Add a track** — From anywhere: `Space+A`, choose an instrument with
 `j`/`k`, `Enter`. The track arrives selected, panel open, MIDI routed to it.
+The top row is **Audio track**, for recording a voice, a guitar or a mic —
+see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic).
 
 **Add an effect** — Select the track, then `h`/`l` to its `fx` cell and
 `Enter`: the effect menu opens. `j`/`k` to choose — audio effects first,
@@ -1419,6 +1472,16 @@ the `[trk fx]` tab.)
 MIDI records onto the *selected* track), then press `r`. The dot glows
 bright when the track will really receive notes, dim when it's armed but
 not selected.
+
+**Audio setup** — `Space+G` from anywhere: the input and output, the
+input's meters, the measured latency, `h`/`l` to nudge it, `t` for a test
+tone, `Esc` to close.
+
+**Audio track (record a voice or a guitar)** — `Space+A`, `Enter` on the top
+row, then `R` to record and `R` to stop. Loop passes stack as takes: lock the
+clip and `[`/`]` pick one, `j`/`k` set its gain. `Enter` on `in1` picks the
+input, `i` turns monitoring on and off. Full section:
+[Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic).
 
 **Arpeggiator** — Add `arp · midi` (see Add an effect). To reach its knobs:
 `Space+3`, `Tab` until `[trk fx]`, `j`/`k` onto the arp row, `Enter`. Then
@@ -1789,7 +1852,7 @@ session keeps both. Full section:
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |
 | `Space` `!` | Panic — kill all sound |
-| `Space` `a` | Add instrument track |
+| `Space` `a` | Add a track — Audio track first, then the instruments |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
 | `Space` `o` | Open project — a list of that same folder; `/` types a path instead. A `.mid` there opens as a new song |
 | `Space` `i` | Import a MIDI file — its tracks join the song; see [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
@@ -1801,8 +1864,9 @@ session keeps both. Full section:
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
+| `Space` `g` | Audio setup — input, output, latency and its nudge, test tone; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) |
 | `Space` `t` | The ruler — tempo changes and time signatures; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) |
-| `Space` `h` | Open help — sixteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `h` | Open help — seventeen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 
@@ -2069,6 +2133,8 @@ step), `_` ties the previous step. `r` again to disarm.
 | `1-9` | Jump to clip by number |
 | `z` / `Z` | Zoom the lanes in / out (1 to 128 bars across) |
 | `[` / `]` | Scroll the lanes back / forward by half a screen |
+| `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |
+| `i` | Audio tracks: monitoring on / off |
 
 The lanes are a window on the song. They follow what you are doing — the
 clip under the cursor, the loop brace, the playhead while playing — so
@@ -2103,6 +2169,8 @@ in a mix.
 | `p` | Paste clip after current clip |
 | `P` | Paste clip to same position on another track |
 | `d` | Duplicate clip (copy + paste next to it) |
+| `[` / `]` | Audio clips: the take before / after |
+| `j` / `k` | Audio clips: clip gain down / up by 1 dB |
 | `Esc` | Unlock clip (back to element navigation) |
 
 Clip operations include collision detection — clips cannot overlap. Moving, stretching, and trimming all respect adjacent clip boundaries. Note positions are automatically rescaled when stretching or trimming to preserve their absolute timeline positions. All changes sync to the audio thread in real time.

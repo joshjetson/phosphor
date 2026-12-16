@@ -122,7 +122,10 @@ impl App {
             return false;
         }
 
-        if self.live_take_notes > 0 && !self.in_wrap_grace() {
+        // An armed audio track's pass always has something in it: the
+        // input never stops arriving.
+        let audio_pass = self.nav.tracks.iter().any(|t| t.armed && t.is_audio());
+        if (self.live_take_notes > 0 || audio_pass) && !self.in_wrap_grace() {
             let _ = self
                 .engine
                 .shared
@@ -171,7 +174,7 @@ impl App {
             }
             StateSlice::Track { track_idx, track } => match track {
                 Some(saved) => self.restore_track_from_slice(*track_idx, saved),
-                None => self.remove_instrument_track(*track_idx),
+                None => self.remove_track(*track_idx),
             },
             StateSlice::TrackFx { track_idx, chain } => {
                 self.apply_fx_slice(*track_idx, chain);
@@ -234,12 +237,13 @@ impl App {
                     self.nav.clip_view.synth_param_cursor = len - 1;
                 }
             }
-            StateSlice::TrackMix { track_idx, volume, pan, sends, muted } => {
+            StateSlice::TrackMix { track_idx, volume, pan, sends, muted, input } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
                     track.volume = *volume;
                     track.pan = *pan;
                     track.sends = *sends;
                     track.muted = *muted;
+                    track.input = *input;
                     // Volume and mute ride the handle's atomics; pan and the
                     // sends go as commands. Same two roads every fader press
                     // takes.
@@ -354,8 +358,9 @@ impl App {
     /// with a fresh audio identity.
     pub(crate) fn materialize_track(&mut self, track_idx: usize, saved: &crate::state::TrackState) {
         use crate::debug_log as dbg;
-        let Some(instrument) = saved.instrument_type else { return };
-        self.create_instrument_track(instrument);
+        if !self.create_track_like(saved) {
+            return;
+        }
 
         // The new track went in at the end of the instruments; the saved one
         // may have lived higher up. Put it back where it was so undo does

@@ -80,7 +80,6 @@ pub(crate) struct SamplerVoice {
     dir: f64,
     start: f64,
     end: f64,
-    channels: usize,
     stereo_source: bool,
 
     // Envelope.
@@ -119,7 +118,6 @@ impl SamplerVoice {
             dir: 1.0,
             start: 0.0,
             end: 0.0,
-            channels: 1,
             stereo_source: false,
             stage: EnvStage::Dead,
             env: 0.0,
@@ -158,7 +156,6 @@ impl SamplerVoice {
         self.hit = hit;
         self.age = age;
         self.trig = cfg.trig;
-        self.channels = usize::from(pcm.channels.max(1));
         self.stereo_source = pcm.channels >= 2;
 
         // Pitch: pad coarse/fine + layer tune + keytracking, then the
@@ -291,14 +288,7 @@ impl SamplerVoice {
             return (0.0, 0.0);
         };
 
-        let (raw_l, raw_r) = read_cubic(
-            pcm,
-            self.pos,
-            self.start,
-            self.end,
-            self.channels,
-            self.stereo_source,
-        );
+        let (raw_l, raw_r) = pcm.read_cubic(self.pos, self.start, self.end);
 
         // Edge fade, both measured in engine samples: elapsed since the
         // trigger against the way in, distance to the exit boundary
@@ -379,53 +369,6 @@ impl SamplerVoice {
         }
 
         result
-    }
-}
-
-/// Catmull-Rom read at fractional frame `pos`, taps clamped to the trimmed
-/// region so the interpolator never leaks audio the trim cut off.
-#[inline]
-fn read_cubic(
-    pcm: &SamplePcm,
-    pos: f64,
-    start: f64,
-    end: f64,
-    channels: usize,
-    stereo: bool,
-) -> (f32, f32) {
-    let lo = start as usize;
-    // `end` is exclusive and >= start + 1 by the pad table's clamping.
-    let hi = (end as usize).saturating_sub(1).max(lo);
-    let base = pos.floor();
-    let t = (pos - base) as f32;
-    let i = base as usize;
-
-    let clamp = |f: usize| f.clamp(lo, hi);
-    let i0 = clamp(i.saturating_sub(1));
-    let i1 = clamp(i);
-    let i2 = clamp(i + 1);
-    let i3 = clamp(i + 2);
-
-    let tap = |frame: usize, ch: usize| -> f32 {
-        pcm.data.get(frame * channels + ch).copied().unwrap_or(0.0)
-    };
-
-    let interp = |p0: f32, p1: f32, p2: f32, p3: f32| -> f32 {
-        let t2 = t * t;
-        let t3 = t2 * t;
-        0.5 * (2.0 * p1
-            + (p2 - p0) * t
-            + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-            + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3)
-    };
-
-    if stereo {
-        let l = interp(tap(i0, 0), tap(i1, 0), tap(i2, 0), tap(i3, 0));
-        let r = interp(tap(i0, 1), tap(i1, 1), tap(i2, 1), tap(i3, 1));
-        (l, r)
-    } else {
-        let m = interp(tap(i0, 0), tap(i1, 0), tap(i2, 0), tap(i3, 0));
-        (m, m)
     }
 }
 
