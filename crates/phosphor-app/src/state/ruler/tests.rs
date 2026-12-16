@@ -134,3 +134,15 @@ fn a_carried_signature_walks_the_bars_behind_it() {
     let moved = move_point(&map, RulerRow::Signature, 2 * BAR, 3 * BAR).unwrap();
     assert_eq!(short_bar_words(&moved), None);
 }
+
+/// Deleting the change a ramp ramped to leaves no ramp behind: adding a
+/// change after it later is a jump until `r` says otherwise.
+#[test]
+fn a_ramp_goes_with_the_change_it_ramped_to() {
+    let map = set_tempo(&plain(), 4 * BAR, 18_000);
+    let (ramped, _) = toggle_ramp(&map, 0).unwrap();
+    let gone = delete(&ramped, RulerRow::Tempo, 4 * BAR).unwrap();
+    assert!(!gone.tempos()[0].ramp, "the flag stayed on the last point");
+    let again = set_tempo(&gone, 8 * BAR, 9_000);
+    assert!(!again.tempos()[0].ramp, "the old ramp came back");
+}

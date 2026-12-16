@@ -10,14 +10,14 @@
 
 use phosphor_core::project::TrackKind;
 use phosphor_core::tempo_map::TempoMap;
-use phosphor_core::transport::Transport;
 
 use crate::state::{Clip, TrackState};
 
-/// One bar of 4/4: the bar of a song with no signature points, which is
-/// what the tests measure plain songs in. Anything that places music on
-/// bars asks the song's [`TempoMap`] instead.
-pub const TICKS_PER_BAR: i64 = Transport::PPQ * 4;
+/// One bar of 4/4: what the tests measure plain songs in. Test-only on
+/// purpose — anything that places music on bars asks the song's
+/// [`TempoMap`], and a constant bar length is how 4/4 crept in everywhere.
+#[cfg(test)]
+pub(crate) const TICKS_PER_BAR: i64 = phosphor_core::transport::Transport::PPQ * 4;
 
 /// How many bars `start..start + len` reaches into, counting a bar it only
 /// touches part of: what a player calls "a 3-bar clip". One at the least.

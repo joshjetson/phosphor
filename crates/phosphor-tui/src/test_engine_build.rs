@@ -331,7 +331,7 @@ mod tests {
     fn an_export_with_tempo_changes_is_what_playback_plays() {
         use phosphor_core::tempo_map::{MeterPoint, Signature, TempoMap, TempoPoint};
         export_matches_playback("playback-tempo", |source| {
-            let bar = phosphor_app::timeline::TICKS_PER_BAR;
+            let bar = 4 * phosphor_core::transport::Transport::PPQ;
             let map = TempoMap::new(
                 vec![
                     TempoPoint { tick: 0, centibpm: 12_000, ramp: false },

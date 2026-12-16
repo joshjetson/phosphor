@@ -905,7 +905,16 @@ impl Mixer {
         transport.set_tempo_centi(centibpm);
         let frames = frames.max(1);
         let (end, _) = map.advance(tick, 0, frames as u64, self.sample_rate);
-        (f64::from(centibpm) / 100.0, ((end - tick) as f64 + 0.5) / frames as f64)
+        let loop_end = transport.loop_end();
+        let tps = if transport.is_looping() && tick < loop_end && end > loop_end {
+            // The block goes round the loop: its window stops at the loop's
+            // end, so its ticks are spread at the tempo up to there, not
+            // at whatever follows the loop.
+            (loop_end - tick) as f64 / map.frames_to(tick, loop_end, self.sample_rate).max(f64::MIN_POSITIVE)
+        } else {
+            ((end - tick) as f64 + 0.5) / frames as f64
+        };
+        (f64::from(centibpm) / 100.0, tps)
     }
 
     /// The insert chain a command is addressed to, if it exists.
@@ -1146,7 +1155,7 @@ impl Mixer {
             // being stopped is exactly when it has to write them.
             if let Some(ref mut player) = track.pattern {
                 let mut sink = TrackEventSink { events: &mut track.plugin_events, window: &window };
-                player.render(&window, playing, &mut sink);
+                player.render(&window, playing, tempo_map, &mut sink);
                 track.handle.pattern.publish(
                     player.live_slot(),
                     player.queued_slot(),

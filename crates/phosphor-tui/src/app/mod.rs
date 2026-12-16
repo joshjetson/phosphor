@@ -210,6 +210,15 @@ pub struct App {
     /// armed track a note landed on — and the cost of being wrong is one
     /// press of `u` peeling the other layer first.
     pub(crate) live_take_notes: usize,
+    /// The song's tempo map as it was when a ruler point was picked up:
+    /// the one undo step a carry makes, committed when it is put down.
+    pub(crate) ruler_hold_before: Option<crate::state::undo::StateSlice>,
+    /// Every tempo map sent to the engine that it may still hold. The
+    /// audio thread lets go of the old map when a new one arrives; while
+    /// this side still holds a reference, that letting go is a count going
+    /// down rather than a free on the audio thread. A map is dropped from
+    /// here once this is the only reference left.
+    pub(crate) tempo_maps_sent: Vec<Arc<phosphor_core::tempo_map::TempoMap>>,
     /// The overrun count last read from the engine, and how long the top
     /// bar keeps warning after it moves. A single overrun is a spike; the
     /// warning holding for a few seconds is what makes a *pattern* of them
@@ -473,6 +482,8 @@ impl App {
             held_notes: Vec::new(),
             recorded_notes: Vec::new(),
             live_take_notes: 0,
+            ruler_hold_before: None,
+            tempo_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
             audio_warn_until: None,
             update_notice: std::sync::Arc::new(std::sync::Mutex::new(None)),

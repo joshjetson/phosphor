@@ -245,16 +245,14 @@ impl App {
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
 
-        // Apply transport settings. The tempo map goes to the engine only
-        // when it differs from the one it holds — a song of one tempo
-        // opened over another is the transport's own tempo, set here.
-        let tempo = session.transport.tempo_map();
-        if tempo == *self.nav.tempo {
-            self.engine.transport.set_tempo_centi(tempo.base_centibpm());
-        } else {
-            self.nav.tempo = Arc::new(tempo);
-            self.push_tempo_map();
-        }
+        // Apply transport settings. The tempo map always goes to the
+        // engine, so what it plays is the song just opened whatever it held
+        // before. A ruler point held across the open is let go without an
+        // undo step: the history is about to be cleared with the old song.
+        self.ruler_hold_before = None;
+        self.nav.ruler.held = false;
+        self.nav.tempo = Arc::new(session.transport.tempo_map());
+        self.push_tempo_map();
         self.engine.transport.set_count_in_bars(session.transport.count_in_bars);
         self.nav.record_replace = session.transport.record_replace;
         self.nav.clip_view.piano_roll.record_quantize = match session.transport.record_quantize {

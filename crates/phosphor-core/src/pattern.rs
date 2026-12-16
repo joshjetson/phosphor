@@ -254,18 +254,17 @@ impl SwitchQuant {
     /// quantization may happen.
     ///
     /// `pattern_ticks` is the length of the pattern that is playing — the
-    /// grid `PatternEnd` counts in. A tick that is already on the grid is
-    /// itself the answer, so a switch queued exactly on a bar line takes
-    /// effect on that bar line rather than the next.
+    /// grid `PatternEnd` counts in. `bars` is the song's tempo map: a switch
+    /// queued for the next bar lands on the song's next bar line, a bar of
+    /// 7/8 in a 7/8 section, as a clip launched on the bar would. A tick
+    /// that is already on the grid is itself the answer, so a switch queued
+    /// exactly on a bar line takes effect on that bar line rather than the
+    /// next.
     #[must_use]
-    pub fn boundary(self, now: i64, pattern_ticks: i64) -> i64 {
+    pub fn boundary(self, now: i64, pattern_ticks: i64, bars: &crate::tempo_map::TempoMap) -> i64 {
         let grid = match self {
             Self::PatternEnd => pattern_ticks,
-            // The sequencer keeps a grid of its own: patterns are anchored to
-            // the top of the song in whole steps, whatever the song's
-            // signature, so a queued switch's "bar" is four beats of that
-            // grid rather than a bar of the tempo map.
-            Self::Bar => crate::transport::Transport::PPQ * 4,
+            Self::Bar => return bars.bar_at_or_after(now),
             Self::Beat => crate::transport::Transport::PPQ,
             Self::Immediate => return now,
         };
@@ -1638,10 +1637,10 @@ impl PatternPlayer {
     /// countdown on screen is arithmetic, not a message from the audio
     /// thread that may or may not have arrived yet.
     #[must_use]
-    pub fn countdown(&self, now: i64) -> Option<(u8, i64)> {
+    pub fn countdown(&self, now: i64, bars: &crate::tempo_map::TempoMap) -> Option<(u8, i64)> {
         let slot = self.pending_slot?;
         let block = &self.slots[self.live as usize];
-        let at = self.switch_quant.boundary(now, block.length_ticks());
+        let at = self.switch_quant.boundary(now, block.length_ticks(), bars);
         Some((slot, (at - now).div_euclid(block.ticks_per_step())))
     }
 
@@ -1653,14 +1652,14 @@ impl PatternPlayer {
     /// something advances, so dropping the playhead into bar 40 lands in the
     /// entry that belongs there. Without a chain the live slot is whatever
     /// was last selected, and the boundary is the queued switch, if any.
-    fn locate(&self, tick: i64) -> (u8, i64, i64) {
+    fn locate(&self, tick: i64, bars: &crate::tempo_map::TempoMap) -> (u8, i64, i64) {
         if let Some(found) = self.chain_at(tick) {
             return found;
         }
         let boundary = match self.pending_slot {
             Some(_) => {
                 let block = &self.slots[self.live as usize];
-                self.switch_quant.boundary(tick, block.length_ticks())
+                self.switch_quant.boundary(tick, block.length_ticks(), bars)
             }
             None => i64::MAX,
         };
@@ -1701,11 +1700,13 @@ impl PatternPlayer {
     ///
     /// `transport_playing` is the DAW transport; the pattern also has to be
     /// running on its own account. Everything else — which step, which slot,
-    /// where the switch lands — comes out of the window's ticks.
+    /// where the switch lands — comes out of the window's ticks, and the
+    /// song's bar lines out of `bars` for a switch queued for the next bar.
     pub fn render(
         &mut self,
         window: &PlaybackWindow,
         transport_playing: bool,
+        bars: &crate::tempo_map::TempoMap,
         out: &mut impl EventSink,
     ) {
         if !transport_playing || !self.playing {
@@ -1728,7 +1729,7 @@ impl PatternPlayer {
             if cursor >= window.to() {
                 break;
             }
-            let (slot, origin, boundary) = self.locate(cursor);
+            let (slot, origin, boundary) = self.locate(cursor, bars);
 
             // A switch that is due at the cursor itself — an immediate one,
             // or a pattern end that this callback happens to start on — takes
@@ -1783,6 +1784,11 @@ impl Default for PatternPlayer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One tempo in 4/4.
+    fn plain() -> crate::tempo_map::TempoMap {
+        crate::tempo_map::TempoMap::default()
+    }
 
     // ── Fixtures ──
 
@@ -2377,11 +2383,11 @@ mod tests {
     #[test]
     fn switch_boundaries_are_the_next_grid_line() {
         let pattern = 3840;
-        assert_eq!(SwitchQuant::Immediate.boundary(1234, pattern), 1234);
-        assert_eq!(SwitchQuant::Beat.boundary(1234, pattern), 1920);
-        assert_eq!(SwitchQuant::Bar.boundary(1234, pattern), 3840);
-        assert_eq!(SwitchQuant::PatternEnd.boundary(1234, pattern), 3840);
-        assert_eq!(SwitchQuant::PatternEnd.boundary(4000, 2880), 5760);
+        assert_eq!(SwitchQuant::Immediate.boundary(1234, pattern, &plain()), 1234);
+        assert_eq!(SwitchQuant::Beat.boundary(1234, pattern, &plain()), 1920);
+        assert_eq!(SwitchQuant::Bar.boundary(1234, pattern, &plain()), 3840);
+        assert_eq!(SwitchQuant::PatternEnd.boundary(1234, pattern, &plain()), 3840);
+        assert_eq!(SwitchQuant::PatternEnd.boundary(4000, 2880, &plain()), 5760);
     }
 
     /// A queue made exactly on the boundary takes that boundary, not the
@@ -2389,9 +2395,18 @@ mod tests {
     /// extra bar.
     #[test]
     fn a_boundary_already_reached_is_the_answer() {
-        assert_eq!(SwitchQuant::Bar.boundary(3840, 3840), 3840);
-        assert_eq!(SwitchQuant::Beat.boundary(960, 3840), 960);
-        assert_eq!(SwitchQuant::PatternEnd.boundary(0, 3840), 0);
+        assert_eq!(SwitchQuant::Bar.boundary(3840, 3840, &plain()), 3840);
+        assert_eq!(SwitchQuant::Beat.boundary(960, 3840, &plain()), 960);
+        assert_eq!(SwitchQuant::PatternEnd.boundary(0, 3840, &plain()), 0);
+
+        // The next bar is the song's: in 7/8 it is seven eighths away.
+        use crate::tempo_map::{MeterPoint, Signature, TempoMap, TempoPoint};
+        let seven = TempoMap::new(
+            vec![TempoPoint { tick: 0, centibpm: 12_000, ramp: false }],
+            vec![MeterPoint { tick: 0, sig: Signature::new(7, 8).unwrap() }],
+        );
+        assert_eq!(SwitchQuant::Bar.boundary(100, 3840, &seven), 3360);
+        assert_eq!(SwitchQuant::Bar.boundary(3360, 3840, &seven), 3360);
     }
 
     // ── The window ──
@@ -2494,7 +2509,7 @@ mod tests {
         let mut previous = None;
         while position < until {
             let w = window(position, frames, previous);
-            player.render(&w, true, &mut out);
+            player.render(&w, true, &plain(), &mut out);
             position = w.to();
             previous = Some(w);
         }
@@ -2510,7 +2525,7 @@ mod tests {
     ) -> (PlaybackWindow, Vec<PatternEvent>) {
         let w = window(position, frames, previous);
         let mut out = Vec::new();
-        player.render(&w, true, &mut out);
+        player.render(&w, true, &plain(), &mut out);
         (w, out)
     }
 
@@ -2522,13 +2537,13 @@ mod tests {
         assert!(player.held_notes() > 0);
 
         let mut out = Vec::new();
-        player.render(&w, false, &mut out);
+        player.render(&w, false, &plain(), &mut out);
         assert_eq!(out.len(), 1, "the sounding note was not turned off");
         assert_eq!(out[0].status, 0x80);
         assert_eq!(player.held_notes(), 0);
 
         let mut again = Vec::new();
-        player.render(&w, false, &mut again);
+        player.render(&w, false, &plain(), &mut again);
         assert!(again.is_empty(), "the flush repeated");
     }
 
@@ -2549,7 +2564,7 @@ mod tests {
         let mut queue = a;
         queue.pending_slot = Some(1);
         player.apply(0, queue);
-        assert_eq!(player.countdown(3600), Some((1, 1)), "one step to go");
+        assert_eq!(player.countdown(3600, &plain()), Some((1, 1)), "one step to go");
 
         // Run into the boundary from before the tied step, so that the note
         // the switch has to end is actually sounding when it arrives.
@@ -2591,7 +2606,7 @@ mod tests {
         // on the same tick.
         let w = window(480, 512, None);
         let mut out = Vec::new();
-        player.render(&w, true, &mut out);
+        player.render(&w, true, &plain(), &mut out);
         assert_eq!(player.live_slot(), 1);
         let first = out.iter().find(|e| e.is_note_on()).expect("a note");
         assert_eq!(first.data1, 42, "the old pattern played after an immediate switch");
@@ -2638,7 +2653,7 @@ mod tests {
         block.pending_slot = Some(0);
         let player = player_with(block, PatternBlock::empty());
         assert_eq!(player.queued_slot(), None);
-        assert_eq!(player.countdown(0), None);
+        assert_eq!(player.countdown(0, &plain()), None);
     }
 
     /// A chain is a program the position indexes into, not a cursor: dropping
@@ -2673,7 +2688,7 @@ mod tests {
         ] {
             let mut out = Vec::new();
             let w = window(position, 512, None);
-            player.render(&w, true, &mut out);
+            player.render(&w, true, &plain(), &mut out);
             let first = out.iter().find(|e| e.is_note_on()).expect("a note");
             assert_eq!(first.data1, expected, "wrong chain entry at tick {position}");
         }
@@ -2764,16 +2779,18 @@ mod tests {
         let mut queued = a;
         queued.pending_slot = Some(1);
 
-        // One warm-up callback outside the measurement.
+        // One warm-up callback outside the measurement, and the map built
+        // before it too: the audio thread is handed one, never makes one.
+        let bars = plain();
         let mut w = window(0, 512, None);
-        player.render(&w, true, &mut sink);
+        player.render(&w, true, &bars, &mut sink);
 
         let allocations = crate::alloc_count::allocations_during(|| {
             let mut position = 0;
             for block in 0..64 {
                 w = window(position, 512, Some(w));
                 sink.clear();
-                player.render(&w, true, &mut sink);
+                player.render(&w, true, &bars, &mut sink);
                 if block == 8 {
                     player.apply(0, queued);
                 }
