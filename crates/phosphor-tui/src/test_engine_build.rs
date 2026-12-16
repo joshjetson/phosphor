@@ -270,7 +270,8 @@ mod tests {
     /// The fixture, or — when it does not match — the listing written beside
     /// the scratch directory so the difference can be read with `diff`.
     fn hold_to(fixture: &str, got: &str, name: &str, dir: &std::path::Path) {
-        if fixture != got {
+        // A Windows checkout may hand the fixture over with CRLF endings.
+        if fixture.replace("\r\n", "\n") != got {
             let out = dir.join(name);
             std::fs::write(&out, got).unwrap();
             panic!("{name} differs from the fixture; what was sent is in {}", out.display());
