@@ -126,3 +126,48 @@ pub(super) fn bar(value: f32, width: usize) -> String {
     let filled = ((value.clamp(0.0, 1.0) * width as f32) as usize).min(width);
     "\u{2588}".repeat(filled) + &"\u{2591}".repeat(width - filled)
 }
+
+/// A control's reading made to fit `room` cells without ever cutting a
+/// number: a unit goes first, then decimals one at a time (`-50.00 %` →
+/// `-50.00` → `-50.0` → `-50`). A number that still does not fit is given
+/// whole, and the caller makes room for it; words are shortened with `…`.
+pub(crate) fn fit_reading(text: &str, room: usize) -> String {
+    if text.chars().count() <= room {
+        return text.to_string();
+    }
+    let number_len = text
+        .char_indices()
+        .find(|&(i, c)| !(c.is_ascii_digit() || c == '.' || ((c == '-' || c == '+') && i == 0)))
+        .map_or(text.len(), |(i, _)| i);
+    // A number, then nothing or its unit: not words that begin with one,
+    // like a patch called "5th Sweep Pad".
+    let unit = &text[number_len..];
+    let number = text[..number_len].parse::<f64>().ok().filter(|_| unit.is_empty() || unit.starts_with([' ', '%']));
+    let Some(number) = number else {
+        return elide_right(text, room);
+    };
+    let decimals = text[..number_len].split_once('.').map_or(0, |(_, d)| d.len());
+    (0..=decimals)
+        .rev()
+        .map(|places| format!("{number:.places$}"))
+        .find(|shorter| shorter.chars().count() <= room)
+        .unwrap_or_else(|| format!("{number:.0}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_reading;
+
+    #[test]
+    fn a_reading_loses_its_unit_and_decimals_before_any_digit() {
+        assert_eq!(fit_reading("-50.00", 6), "-50.00");
+        assert_eq!(fit_reading("-50.00", 5), "-50.0");
+        assert_eq!(fit_reading("-50.00", 3), "-50");
+        assert_eq!(fit_reading("-50.00", 2), "-50", "never cut: the caller makes room");
+        assert_eq!(fit_reading("18000.0 Hz", 7), "18000.0");
+        assert_eq!(fit_reading("-6.0 dB", 4), "-6.0");
+        assert_eq!(fit_reading("Poly-Legato", 6).chars().count(), 6, "words are shortened");
+        assert_eq!(fit_reading("5th Sweep Pad", 6).chars().count(), 6, "a name that starts with a number is words");
+        assert_eq!(fit_reading("100%", 3), "100");
+    }
+}

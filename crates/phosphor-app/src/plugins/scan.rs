@@ -40,22 +40,29 @@ impl Report {
         }
     }
 
-    /// `180 plugins · 3 skipped`.
+    /// `10 instruments · 46 effects · 3 skipped`: what the two plugin lists
+    /// now hold, in the words the lists themselves count in.
     #[must_use]
     pub fn summary(&self) -> String {
-        self.counted(self.found, "plugin")
+        let instruments = super::installed(true).len();
+        format!("{} \u{00b7} {}", noun(instruments, "instrument"), self.counted(super::installed(false).len(), "effect"))
     }
 
     /// `found` of a kind called `word`, and what the scan skipped: the
     /// line under a list that shows only one kind of plugin.
     #[must_use]
     pub fn counted(&self, found: usize, word: &str) -> String {
-        let mut line = format!("{found} {word}{}", if found == 1 { "" } else { "s" });
+        let mut line = noun(found, word);
         if !self.skipped.is_empty() {
             line.push_str(&format!(" \u{00b7} {} skipped", self.skipped.len()));
         }
         line
     }
+}
+
+/// `1 effect`, `2 effects`.
+fn noun(count: usize, word: &str) -> String {
+    format!("{count} {word}{}", if count == 1 { "" } else { "s" })
 }
 
 /// Fill the registry from the cache, without scanning. What a launch does

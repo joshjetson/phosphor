@@ -553,7 +553,9 @@ On a long panel, `/` finds a control as you type its name: the arrows go
 to the next match, `Enter` keeps it, `Esc` goes back. Controls a plugin
 keeps hidden or read-only are left out. `Space+W` keeps presets of the
 panel, a bank for each plugin. Plugin windows do not open — the panel is
-the plugin.
+the plugin. What a plugin prints for its makers never draws over the
+screen: it goes to `phosphor_debug.log` when Phosphor runs with
+`PHOSPHOR_DEBUG=1`, and nowhere otherwise (macOS and Linux).
 
 **Latency.** Some plugins delay their sound — a look-ahead limiter, a
 linear-phase EQ. One that does says so ("1.5 ms delay") when you add it

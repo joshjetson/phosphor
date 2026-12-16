@@ -235,12 +235,16 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
                         Span::styled(format!(" {label}"), dim_s),
                     ]));
                 } else {
+                    // Marker, name and the space before the reading: 12 cells.
                     let bar_w = (w.saturating_sub(14)).min(10);
+                    let reading = params::fit_reading(&params::value_text(instrument, values, i, plugin), w.saturating_sub(12 + bar_w));
+                    // A number that still will not fit takes its room from the bar.
+                    let bar_w = bar_w.min(w.saturating_sub(12 + reading.chars().count()));
                     lines.push(Line::from(vec![
                         Span::styled(format!(" {indicator} "), name_s),
                         Span::styled(format!("{name:<8}"), name_s),
                         Span::styled(params::bar(val, bar_w), if is_cur { theme::amber() } else { theme::muted() }),
-                        Span::styled(format!(" {}", params::value_text(instrument, values, i, plugin)), dim_s),
+                        Span::styled(format!(" {reading}"), dim_s),
                     ]));
                 }
             }

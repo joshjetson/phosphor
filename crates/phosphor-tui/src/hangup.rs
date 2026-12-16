@@ -77,8 +77,8 @@ impl Hangup {
 
 /// Put an empty pipe, never closed and never blocking, where the terminal's
 /// input was, so a read of it answers "nothing yet" instead of "ended" —
-/// and the null device where its output was, so writing to it is not an
-/// error.
+/// and the null device where its output was ([`crate::console`], which owns
+/// the output's descriptors), so writing to it is not an error.
 #[cfg(unix)]
 fn unstick_terminal() {
     let mut ends = [0; 2];
@@ -93,11 +93,6 @@ fn unstick_terminal() {
             libc::dup2(ends[0], libc::STDIN_FILENO);
             libc::close(ends[0]);
         }
-        let null = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
-        if null >= 0 {
-            libc::dup2(null, libc::STDOUT_FILENO);
-            libc::dup2(null, libc::STDERR_FILENO);
-            libc::close(null);
-        }
     }
+    crate::console::screen_gone();
 }

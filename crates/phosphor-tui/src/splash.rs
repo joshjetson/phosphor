@@ -1,6 +1,5 @@
 //! Splash screen with ASCII art and loading bar.
 
-use std::io;
 use std::time::Duration;
 
 use ratatui::backend::CrosstermBackend;
@@ -189,7 +188,7 @@ fn render_frame(
     );
 }
 
-pub fn show_splash(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> anyhow::Result<()> {
+pub fn show_splash(terminal: &mut Terminal<CrosstermBackend<crate::console::Screen>>) -> anyhow::Result<()> {
     let word_lines = render_word();
 
     // Loading animation

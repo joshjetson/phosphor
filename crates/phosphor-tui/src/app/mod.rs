@@ -363,9 +363,9 @@ impl App {
     /// Enters alternate screen once — `run()` reuses it.
     pub fn new_with_splash(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Result<Self> {
         terminal::enable_raw_mode()?;
-        let mut stdout = io::stdout();
-        execute!(stdout, EnterAlternateScreen, crossterm::cursor::Hide)?;
-        let backend = CrosstermBackend::new(stdout);
+        let mut screen = crate::console::screen();
+        execute!(screen, EnterAlternateScreen, crossterm::cursor::Hide)?;
+        let backend = CrosstermBackend::new(screen);
         let mut splash_terminal = Terminal::new(backend)?;
 
         // Show splash while we init
@@ -810,14 +810,17 @@ impl App {
         // Sync initial loop range to transport
         self.sync_loop_to_transport();
         terminal::enable_raw_mode()?;
-        let mut stdout = io::stdout();
-        execute!(stdout, EnterAlternateScreen, crossterm::cursor::Hide)?;
-        let backend = CrosstermBackend::new(stdout);
+        let mut screen = crate::console::screen();
+        execute!(screen, EnterAlternateScreen, crossterm::cursor::Hide)?;
+        let backend = CrosstermBackend::new(screen);
         let mut terminal = Terminal::new(backend)?;
 
         // Install panic hook that restores terminal before printing the panic
         let original_hook = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
+            // The terminal back on standard output first, so the message
+            // below reaches it rather than the log.
+            crate::console::restore();
             let _ = terminal::disable_raw_mode();
             let _ = execute!(
                 io::stdout(),
@@ -856,7 +859,7 @@ impl App {
         result
     }
 
-    fn main_loop(&mut self, terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<()> {
+    fn main_loop(&mut self, terminal: &mut Terminal<CrosstermBackend<crate::console::Screen>>) -> Result<()> {
         use crate::debug_log as dbg;
         let mut frame_count: u64 = 0;
         // A closed terminal or a `kill` ends the run the way a quit does,

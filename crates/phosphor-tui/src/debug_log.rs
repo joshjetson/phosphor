@@ -111,6 +111,15 @@ pub fn init() {
     log("INIT", &format!("Debug logging started: {}", path.display()));
 }
 
+/// The log's descriptor, for [`crate::console`] to send what plugins print
+/// into it; `None` when nothing is being logged.
+#[cfg(unix)]
+pub(crate) fn raw_fd() -> Option<i32> {
+    use std::os::fd::AsRawFd;
+    let guard = LOGGER.lock().unwrap_or_else(|e| e.into_inner());
+    guard.as_ref().map(|logger| logger.file.as_raw_fd())
+}
+
 /// Log an event with a category and message.
 pub fn log(category: &str, msg: &str) {
     let mut guard = LOGGER.lock().unwrap_or_else(|e| e.into_inner());

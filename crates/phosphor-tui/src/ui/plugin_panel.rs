@@ -122,7 +122,7 @@ pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, slot: &Fx
             Span::styled(if here { " \u{25B6} " } else { "   " }, style),
             Span::styled(format!("{:<name_w$}", elide_right(&param.name, name_w)), style),
             Span::styled(format!(" {} ", super::params::bar(param.normalise(plain), bar_w)), theme::muted()),
-            Span::styled(elide_right(&plugin_value_text(key, index, param, plain), 14), style),
+            Span::styled(super::params::fit_reading(&plugin_value_text(key, index, param, plain), 14), style),
         ]));
     }
     frame.render_widget(Paragraph::new(lines), area);

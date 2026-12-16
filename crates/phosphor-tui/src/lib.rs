@@ -2,6 +2,7 @@
 
 pub mod actions;
 mod app;
+mod console;
 pub mod debug_log;
 mod deck_out;
 mod hangup;
@@ -132,9 +133,14 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Resu
         let bt = std::backtrace::Backtrace::force_capture();
         debug_log::log("PANIC", &format!("{msg} at {location}"));
         debug_log::log("PANIC", &format!("backtrace:\n{bt}"));
+        // The message is for the terminal, not for the log plugins print to.
+        console::restore();
         default_hook(info);
     }));
 
+    // From here until the run ends, what plugins print goes to the log,
+    // not over the screen. Taken before anything can load one.
+    let _console = console::take();
     let mut app = app::App::new_with_splash(request, enable_audio, enable_midi)?;
     // Both notices are wired here, in the real launch, and never in `App::new`:
     // the card reads the last-seen file and the update check spawns a thread and
