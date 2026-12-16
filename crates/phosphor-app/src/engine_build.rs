@@ -230,11 +230,17 @@ pub type FrozenHeld = Vec<(usize, usize)>;
 /// engine that already plays `held`: only what differs is sent, so a tempo
 /// nudge or a track rebuilt does not restart audio that is playing on.
 /// A fresh engine holds nothing. Returns what the engine holds after.
-pub fn frozen(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, held: &[(usize, usize)], out: &mut Commands) -> FrozenHeld {
+pub fn frozen(
+    tracks: &[TrackState],
+    map: &phosphor_core::tempo_map::TempoMap,
+    chords: &phosphor_core::chord_map::ChordMap,
+    held: &[(usize, usize)],
+    out: &mut Commands,
+) -> FrozenHeld {
     let mut now = FrozenHeld::new();
     for track in tracks {
         let Some(track_id) = track.mixer_id else { continue };
-        let region = track.frozen.as_ref().and_then(|f| f.region_for(map).ok());
+        let region = track.frozen.as_ref().and_then(|f| f.region_for(map, chords).ok());
         let address = region.as_ref().and_then(|r| r.audio.as_ref()).map(|a| Arc::as_ptr(&a.pcm) as usize);
         let had = held.iter().find(|(id, _)| *id == track_id).map(|&(_, a)| a);
         if address != had {
@@ -367,14 +373,14 @@ pub fn keys(tracks: &[TrackState], out: &mut Commands) {
 ///
 /// The tracks are taken as they are — ids, handles and all — so the caller
 /// decides whose handles these are. [`crate::render`] gives every track a
-/// [`fresh_handle`] first. `map` is the song's, which decides whether a
-/// frozen track's plugins are on its path.
-pub fn song(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap) -> Commands {
+/// [`fresh_handle`] first. `map` and `chords` are the song's, which
+/// decide whether a frozen track's plugins are on its path.
+pub fn song(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, chords: &phosphor_core::chord_map::ChordMap) -> Commands {
     let mut out = Commands::new();
     // In the order the live engine made them — mixer ids are handed out
     // in turn — so the groups go into the master in the same order a song
     // played live sums them.
-    let mut late = latency::Gather::new(map);
+    let mut late = latency::Gather::new(map, chords);
     let mut groups: Vec<&TrackState> = tracks.iter().filter(|t| t.is_group()).collect();
     groups.sort_by_key(|t| t.mixer_id);
     for track in groups {

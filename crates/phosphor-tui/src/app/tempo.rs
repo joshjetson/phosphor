@@ -41,8 +41,7 @@ impl App {
             self.nav.ruler.cursor = map.bar_start(map.bar_at(self.nav.ruler.cursor));
         }
         // Kept until the engine has let go of them — see `tempo_maps_sent`.
-        self.tempo_maps_sent.retain(|sent| Arc::strong_count(sent) > 1);
-        self.tempo_maps_sent.push(Arc::clone(&map));
+        super::hold_until_released(&mut self.tempo_maps_sent, &map);
         let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetTempoMap(map));
         // Frozen audio was rendered through a map; a track whose map this
         // no longer is plays live until it is frozen again.
@@ -104,12 +103,22 @@ impl App {
     /// A key while the ruler has the keyboard.
     pub(crate) fn handle_ruler_key(&mut self, key: crossterm::event::KeyEvent) {
         use crate::debug_log as dbg;
-        // A held point takes only the keys that carry it and put it down:
-        // anything else would land inside the carry's one undo step.
+        // Listening for a chord, or picking a progression to stamp: those
+        // two take the keys until they are done.
+        if self.nav.ruler.learn.is_some() {
+            return self.handle_chord_learn_key(key);
+        }
+        if self.nav.ruler.stamp.is_some() {
+            return self.handle_stamp_key(key);
+        }
+        let chords = self.nav.ruler.row == RulerRow::Chords;
+        // A held point takes only the keys that carry it and put it down —
+        // and, a chord, the two that set its end: anything else would land
+        // inside the carry's one undo step.
         let carrying = matches!(
             key.code,
             KeyCode::Char('h') | KeyCode::Char('l') | KeyCode::Left | KeyCode::Right | KeyCode::Enter | KeyCode::Esc
-        );
+        ) || (chords && matches!(key.code, KeyCode::Char('H') | KeyCode::Char('L')));
         if self.nav.ruler.held && !carrying {
             return self.flash("holding \u{00b7} h/l move it \u{00b7} enter puts it down first");
         }
@@ -128,14 +137,23 @@ impl App {
             KeyCode::Char('k') | KeyCode::Up => self.nav.ruler.change_row(false, &self.nav.tempo),
             KeyCode::Enter if self.nav.ruler.held => self.drop_ruler_point(),
             KeyCode::Enter => self.hold_ruler_point(),
+            KeyCode::Char('H') | KeyCode::Char('L') if chords && self.nav.ruler.held => {
+                self.step_chord_end(key.code == KeyCode::Char('L'));
+            }
+            KeyCode::Char('H') | KeyCode::Char('L') if chords => {
+                self.flash("enter holds the chord \u{00b7} then H/L set where it ends");
+            }
             KeyCode::Char('a') => self.ask_ruler_value(),
             KeyCode::Char('d') => self.ask_ruler_delete(),
+            KeyCode::Char('r') if chords => self.start_chord_learn(),
             KeyCode::Char('r') => self.toggle_ruler_ramp(),
+            KeyCode::Char('P') if chords => self.start_stamp(),
             KeyCode::Char('y') => self.copy_ruler_points(),
             KeyCode::Char('p') => self.ask_ruler_paste(),
-            KeyCode::Char('g') if self.nav.ruler.row == RulerRow::Tempo => {
+            KeyCode::Char('g') if self.nav.ruler.row.walks_beats() => {
                 self.nav.ruler.beats = !self.nav.ruler.beats;
-                self.flash(if self.nav.ruler.beats { "tempo cursor: beats" } else { "tempo cursor: bars" });
+                let row = self.nav.ruler.row.label();
+                self.flash(if self.nav.ruler.beats { format!("{row} cursor: beats") } else { format!("{row} cursor: bars") });
             }
             KeyCode::Char('+') | KeyCode::Char('=') => self.nudge_tempo(1.0),
             KeyCode::Char('-') => self.nudge_tempo(-1.0),
@@ -157,7 +175,15 @@ impl App {
         if to == from {
             return;
         }
-        if self.nav.ruler.held {
+        if self.nav.ruler.held && self.nav.ruler.row == RulerRow::Chords {
+            match ruler::move_chord(&self.nav.chords, &self.nav.tempo, from, to) {
+                Ok(track) => {
+                    self.nav.chords = track;
+                    self.push_chord_map();
+                }
+                Err(why) => return self.flash(why),
+            }
+        } else if self.nav.ruler.held {
             let row = self.nav.ruler.row;
             match ruler::move_point(&self.nav.tempo, row, from, to) {
                 Ok(map) => {
@@ -181,15 +207,22 @@ impl App {
     fn hold_ruler_point(&mut self) {
         let ruler = &self.nav.ruler;
         let map = &self.nav.tempo;
-        match ruler.point_here(map) {
+        let chords = ruler.row == RulerRow::Chords;
+        let here = if chords { ruler::chord_index_at(&self.nav.chords, ruler.cursor) } else { ruler.point_here(map) };
+        match here {
             None => self.flash(format!("no {} here \u{00b7} a adds one", ruler.row.noun())),
-            Some(0) => {
+            Some(0) if !chords => {
                 self.flash(format!("bar 1's {} stays at bar 1 \u{00b7} a changes it", ruler.row.first_noun()))
             }
             Some(_) => {
-                self.ruler_hold_before = Some(self.nav.undo_checkpoint(UndoScope::Tempo));
+                let scope = if chords { UndoScope::Chords } else { UndoScope::Tempo };
+                self.ruler_hold_before = Some(self.nav.undo_checkpoint(scope));
                 self.nav.ruler.held = true;
-                self.flash("holding \u{00b7} h/l move it \u{00b7} enter puts it down");
+                self.flash(if chords {
+                    "holding \u{00b7} h/l move it \u{00b7} H/L its end \u{00b7} enter puts it down"
+                } else {
+                    "holding \u{00b7} h/l move it \u{00b7} enter puts it down"
+                });
             }
         }
     }
@@ -198,8 +231,13 @@ impl App {
     fn drop_ruler_point(&mut self) {
         self.drop_ruler_hold();
         let map = &self.nav.tempo;
-        let at = ruler::at_words(map, self.nav.ruler.cursor);
-        self.flash(format!("{} at {at}", self.nav.ruler.row.noun()));
+        let cursor = self.nav.ruler.cursor;
+        // A chord is put down by name: "Cm7 at bar 3".
+        let words = match ruler::chord_index_at(&self.nav.chords, cursor) {
+            Some(i) if self.nav.ruler.row == RulerRow::Chords => ruler::chord_words(map, &self.nav.chords.points()[i]),
+            _ => format!("{} at {}", self.nav.ruler.row.noun(), ruler::at_words(map, cursor)),
+        };
+        self.flash(words);
     }
 
     /// Let go of a held point, making the carry — from Enter to here — one
@@ -226,6 +264,9 @@ impl App {
             RulerRow::Section => return,
             RulerRow::Tempo => bpm_words(map.centibpm_at(at)),
             RulerRow::Signature => map.signature_at(at).to_string(),
+            // The chord in force here, ready to be changed — or nothing to
+            // type over on an empty row.
+            RulerRow::Chords => self.nav.chords.chord_at(at).map(|c| c.name()).unwrap_or_default(),
         };
         self.nav.input_modal.open_named(InputModalKind::RulerValue, &current);
     }
@@ -255,6 +296,7 @@ impl App {
                 }
                 Err(why) => return self.flash(format!("{why} \u{00b7} a to try again")),
             },
+            RulerRow::Chords => return self.chord_typed(text),
         };
         self.change_tempo_map(next, "ruler value", None);
         self.flash(words);
@@ -265,10 +307,19 @@ impl App {
         let row = self.nav.ruler.row;
         let at = self.nav.ruler.cursor;
         // Refusals are said straight away rather than asked about.
-        if let Err(why) = ruler::delete(&self.nav.tempo, row, at) {
+        let refused = match row {
+            RulerRow::Chords => ruler::delete_chord(&self.nav.chords, at).err(),
+            _ => ruler::delete(&self.nav.tempo, row, at).err(),
+        };
+        if let Some(why) = refused {
             return self.flash(why);
         }
-        let question = format!("Delete the {} at {}?  y/n", row.noun(), ruler::at_words(&self.nav.tempo, at));
+        // A chord is asked about by name: "Delete Cm7 at bar 3?"
+        let what = match (row, ruler::chord_index_at(&self.nav.chords, at)) {
+            (RulerRow::Chords, Some(i)) => ruler::chord_words(&self.nav.tempo, &self.nav.chords.points()[i]),
+            _ => format!("the {} at {}", row.noun(), ruler::at_words(&self.nav.tempo, at)),
+        };
+        let question = format!("Delete {what}?  y/n");
         self.nav.confirm_modal.show(ConfirmKind::DeleteRulerPoint, &question);
     }
 
@@ -276,6 +327,9 @@ impl App {
     pub(crate) fn delete_ruler_point(&mut self) {
         let row = self.nav.ruler.row;
         let at = self.nav.ruler.cursor;
+        if row == RulerRow::Chords {
+            return self.delete_chord_here();
+        }
         match ruler::delete(&self.nav.tempo, row, at) {
             Ok(map) => {
                 let words = format!("{} at {} deleted \u{00b7} u brings it back", row.noun(), ruler::at_words(&map, at));
@@ -313,7 +367,11 @@ impl App {
         let row = self.nav.ruler.row;
         let le = &self.nav.loop_editor;
         let brace = le.enabled.then_some((le.start, le.end));
-        match ruler::copy(&self.nav.tempo, row, self.nav.ruler.cursor, brace) {
+        let copied = match row {
+            RulerRow::Chords => ruler::copy_chords(&self.nav.chords, self.nav.ruler.cursor, brace),
+            _ => ruler::copy(&self.nav.tempo, row, self.nav.ruler.cursor, brace),
+        };
+        match copied {
             Some(clip) => {
                 let n = clip.len();
                 self.nav.ruler.clip = Some(clip);
@@ -332,7 +390,11 @@ impl App {
     /// that would replace points already there.
     fn ask_ruler_paste(&mut self) {
         let Some(clip) = self.nav.ruler.clip.as_ref() else {
-            return self.flash("nothing copied \u{00b7} y on a point first");
+            return self.flash(if self.nav.ruler.row == RulerRow::Chords {
+                "nothing copied \u{00b7} P stamps a progression"
+            } else {
+                "nothing copied \u{00b7} y on a point first"
+            });
         };
         if clip.row() != self.nav.ruler.row {
             return self.flash(format!("those are {}s \u{00b7} j/k to their row", clip.row().noun()));
@@ -340,7 +402,10 @@ impl App {
         if self.nav.ruler.row == RulerRow::Signature && !self.nav.tempo.is_bar_line(self.nav.ruler.cursor) {
             return self.flash("signatures go on bar lines");
         }
-        let replaced = ruler::paste_replaces(&self.nav.tempo, clip, self.nav.ruler.cursor);
+        let replaced = match clip {
+            ruler::RulerClip::Chords(points) => ruler::chords_replaced(&self.nav.chords, points, self.nav.ruler.cursor),
+            _ => ruler::paste_replaces(&self.nav.tempo, clip, self.nav.ruler.cursor),
+        };
         if replaced > 0 {
             let question = format!("Replace {replaced} point{}?  y/n", if replaced == 1 { "" } else { "s" });
             self.nav.confirm_modal.show(ConfirmKind::PasteRulerPoints, &question);
@@ -353,6 +418,11 @@ impl App {
     pub(crate) fn paste_ruler_points(&mut self) {
         let Some(clip) = self.nav.ruler.clip.clone() else { return };
         let at = self.nav.ruler.cursor;
+        if let ruler::RulerClip::Chords(points) = &clip {
+            let track = ruler::paste_chords(&self.nav.chords, points, at);
+            self.change_chords(track, "paste on the ruler");
+            return self.flash(format!("pasted at {} \u{00b7} u takes it back", ruler::at_words(&self.nav.tempo, at)));
+        }
         let map = ruler::paste(&self.nav.tempo, &clip, at);
         let words = ruler::short_bar_words(&map).unwrap_or_else(|| {
             format!("pasted at {} \u{00b7} u takes it back", ruler::at_words(&map, at))

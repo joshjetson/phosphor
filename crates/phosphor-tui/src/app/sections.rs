@@ -120,6 +120,11 @@ impl App {
         self.nav.tempo = Arc::new(map);
         self.push_tempo_map();
         self.resync_touched(touched, counts);
+        // The section's chords went with its music. A song with no chord
+        // track has none to move, and nothing to tell the engine.
+        if !self.nav.chords.is_empty() {
+            self.push_chord_map();
+        }
     }
 
     /// `y`: the section under the cursor, music and all.

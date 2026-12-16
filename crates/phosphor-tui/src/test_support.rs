@@ -59,3 +59,30 @@ pub(crate) fn screen(app: &App, width: u16, height: u16) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+/// Frames, as the main loop runs them, until no loop on any pad and no
+/// recording is waiting for its tempo render — and every synced one is
+/// playing one, so a test built on this cannot pass by never having
+/// stretched anything.
+pub(crate) fn settle_stretch(app: &mut App) {
+    use phosphor_app::stretch::{follow, SyncMode};
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        app.follow_tempo();
+        let song = app.nav.tempo.base_bpm();
+        let layers = || app.nav.tracks.iter().filter_map(|t| t.sampler.as_deref()).flat_map(|s| s.all_layers());
+        let clips = || app.nav.tracks.iter().flat_map(|t| t.clips.iter());
+        let map = &app.nav.tempo;
+        if !layers().any(|l| follow::is_pending(l, song)) && !clips().any(|c| follow::clip_is_pending(c, map)) {
+            for layer in layers().filter(|l| l.sync != SyncMode::Off && l.bpm.is_some_and(|b| (b - song).abs() > 0.005)) {
+                assert!(layer.follow.is_some(), "{} settled on its recording", layer.name);
+            }
+            for audio in clips().filter_map(|c| c.audio.as_ref()).filter(|a| a.sync != SyncMode::Off && !map.is_constant()) {
+                assert!(audio.follow.is_some(), "a synced recording settled on its take");
+            }
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "a render never landed");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}

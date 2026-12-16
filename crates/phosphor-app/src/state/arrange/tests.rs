@@ -245,3 +245,34 @@ fn a_section_moves_with_its_recordings() {
     let copy = nav.copy_section(1).unwrap();
     assert_eq!(copy.music.recording_count(), 1);
 }
+
+/// The chord track goes with the sections: J on the intro puts the verse's
+/// chords first and the intro's after them, and a stamped copy brings its
+/// chords along — the song after it keeps what it had.
+#[test]
+fn a_moved_or_stamped_section_takes_its_chords() {
+    use crate::chords::{parse, ChordPoint, ChordTrack};
+    let chord = |tick: i64, name: &str| ChordPoint { tick, chord: parse(name).unwrap() };
+    let names = |nav: &NavState| -> Vec<(i64, String)> {
+        nav.chords.points().iter().map(|p| (p.tick, p.name())).collect()
+    };
+    let mut nav = song();
+    // intro: Am for its two bars; verse: F then G, two bars each.
+    nav.chords = ChordTrack::new(vec![chord(0, "Am"), chord(2 * BAR, "F"), chord(4 * BAR, "G")]);
+
+    let moved = nav.swap_sections(0, true).unwrap();
+    nav.tempo = Arc::new(moved.map);
+    assert_eq!(nav.chords.chord_at(0).unwrap().name(), "F", "the verse did not bring its chords first");
+    assert_eq!(nav.chords.chord_at(2 * BAR).unwrap().name(), "G");
+    assert_eq!(nav.chords.chord_at(4 * BAR).unwrap().name(), "Am", "the intro's chord did not follow it");
+
+    // Copy the intro (now bars 5-6) and stamp it at bar 9: its Am goes
+    // down there, and nothing before bar 9 changes.
+    let before = names(&nav);
+    let copy = nav.copy_section(1).unwrap();
+    let stamped = nav.stamp_section(&copy, 8 * BAR);
+    nav.tempo = Arc::new(stamped.map);
+    assert_eq!(nav.chords.chord_at(8 * BAR).unwrap().name(), "Am");
+    let kept: Vec<(i64, String)> = names(&nav).into_iter().filter(|(t, _)| *t < 8 * BAR).collect();
+    assert_eq!(kept, before.into_iter().filter(|(t, _)| *t < 8 * BAR).collect::<Vec<_>>());
+}

@@ -111,7 +111,7 @@ impl App {
     /// one missed would leave the mix out of time with nothing to show it.
     pub(crate) fn sync_compensation(&mut self) {
         use phosphor_core::mixer::{Compensation, MixerCommand};
-        let now = phosphor_app::plugins::latency::of_mirror(&self.nav.tracks, &self.nav.tempo);
+        let now = phosphor_app::plugins::latency::of_mirror(&self.nav.tracks, &self.nav.tempo, &self.nav.chord_map);
         if now == self.compensated || !(now.is_late() || self.compensated.is_late()) {
             return;
         }

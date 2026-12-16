@@ -85,6 +85,65 @@ impl App {
         self.flash(format!("clip gain {db:+.0} dB"));
     }
 
+    /// The keys an audio clip answers about following the tempo, on the
+    /// held clip and in its view alike: `w`/`W` steps its sync on and back,
+    /// `<`/`>` its tempo a BPM, `{`/`}` halves or doubles it — the roll's
+    /// octave keys, an octave of tempo — and a digit types it. Answers
+    /// whether the key was one of them.
+    pub(crate) fn audio_clip_tempo_key(&mut self, clip_idx: usize, code: KeyCode) -> bool {
+        if self.audio_clip(clip_idx).is_none() {
+            return false;
+        }
+        match code {
+            KeyCode::Char('w') => self.step_clip_sync(clip_idx, 1),
+            KeyCode::Char('W') => self.step_clip_sync(clip_idx, -1),
+            KeyCode::Char('<') => self.step_clip_tempo(clip_idx, -1, false),
+            KeyCode::Char('>') => self.step_clip_tempo(clip_idx, 1, false),
+            KeyCode::Char('{') => self.step_clip_tempo(clip_idx, -1, true),
+            KeyCode::Char('}') => self.step_clip_tempo(clip_idx, 1, true),
+            KeyCode::Char(c @ ('0'..='9' | '.')) => {
+                let current = self.audio_clip(clip_idx).and_then(|a| a.bpm);
+                self.open_tempo_field(super::stretch_ops::TempoField::Clip(clip_idx), current, Some(c));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Change the clip's sync or tempo, giving it the song's tempo at the
+    /// clip first when nothing has said what it was made at — what a
+    /// recording was played to.
+    fn edit_clip_tempo(&mut self, clip_idx: usize, label: &'static str, gesture: Option<UndoGesture>, edit: impl FnOnce(&mut AudioClip)) {
+        let map = Arc::clone(&self.nav.tempo);
+        let start = self.nav.current_track().and_then(|t| t.clips.get(clip_idx)).map_or(0, |c| c.start_tick);
+        self.edit_audio_clip(clip_idx, label, gesture, |a| {
+            a.ensure_tempo(&map, start);
+            edit(a);
+        });
+        let Some(audio) = self.audio_clip(clip_idx) else { return };
+        self.flash(format!("clip {}", phosphor_app::stretch::sync_words(audio.sync, audio.bpm)));
+    }
+
+    /// `w`/`W`: the next or previous way round. Round, not stopping at the
+    /// end, so `w` alone reaches off — the deck has no `W`. Each step its
+    /// own undo step: a sync is a choice, not a ride.
+    fn step_clip_sync(&mut self, clip_idx: usize, steps: i32) {
+        self.edit_clip_tempo(clip_idx, "clip sync", None, |a| a.sync = a.sync.cycle(steps));
+    }
+
+    /// `<`/`>` a BPM, `{`/`}` half or double — the pad's own steps.
+    fn step_clip_tempo(&mut self, clip_idx: usize, delta: i32, stride: bool) {
+        let track_idx = self.nav.track_cursor;
+        self.edit_clip_tempo(clip_idx, "clip tempo", Some(UndoGesture::ClipTempo { track_idx, clip_idx }), |a| {
+            a.bpm = a.bpm.map(|bpm| phosphor_app::stretch::step_bpm(bpm, delta, stride));
+        });
+    }
+
+    /// The clip's recording was made at `bpm`, typed: a step of its own.
+    pub(crate) fn set_clip_tempo(&mut self, clip_idx: usize, bpm: f64) {
+        self.edit_clip_tempo(clip_idx, "clip tempo", None, |a| a.bpm = Some(bpm));
+    }
+
     /// `i` on an audio track: hear its input while armed, or not.
     pub(crate) fn toggle_monitoring(&mut self) {
         let Some(on) = self.nav.toggle_monitor() else { return };

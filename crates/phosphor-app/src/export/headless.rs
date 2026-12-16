@@ -81,6 +81,7 @@ pub fn export(
     let song = Song {
         tracks: crate::session_load::song_tracks(&file, restored),
         tempo: Arc::new(file.transport.tempo_map()),
+        chords: Arc::new(crate::chords::ChordTrack::from_session(&file.chords).to_engine()),
     };
     let job = Job::new(song, &settings, HEADLESS_RATE, brace_ticks, request.out).map_err(|refused| {
         refuse(match refused {

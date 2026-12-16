@@ -14,6 +14,11 @@
 //! past the edge travels whole; a note that started before the brace is
 //! not this section's to take.
 //!
+//! The chord track travels with the notes: a section carries the chords
+//! that begin inside it, led by the one in force at its start, so a
+//! chorus pasted elsewhere brings its harmony along — and a track
+//! following the chord track plays the chorus there as it did here.
+//!
 //! Recordings are cut at the brace instead, the way a razor cuts audio in
 //! any DAW: what lies between the markers travels, every take with it, and
 //! a cut leaves the clip's outside parts where they were. Pasting audio
@@ -45,6 +50,9 @@ pub struct SectionClipboard {
     pub len_ticks: i64,
     pub tracks: Vec<SectionTrack>,
     pub scope: Vec<usize>,
+    /// The chord track's share, ticks from the section's start. Empty when
+    /// the song had no chords there.
+    pub chords: Vec<crate::chords::ChordPoint>,
 }
 
 impl SectionClipboard {
@@ -62,7 +70,8 @@ impl SectionClipboard {
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.tracks.iter().all(|t| t.notes.is_empty() && t.controls.is_empty() && t.audio.is_empty())
+        self.chords.is_empty()
+            && self.tracks.iter().all(|t| t.notes.is_empty() && t.controls.is_empty() && t.audio.is_empty())
     }
 }
 
@@ -115,7 +124,7 @@ impl NavState {
             .filter(|(_, t)| t.mixer_id.is_some())
             .map(|(i, _)| i)
             .collect();
-        SectionClipboard { len_ticks: (end - start).max(1), tracks, scope }
+        SectionClipboard { len_ticks: (end - start).max(1), tracks, scope, chords: self.chords.lift(start, end) }
     }
 
     /// Remove the contents of `[start, end)` from every instrument track,
@@ -123,6 +132,7 @@ impl NavState {
     /// an emptied clip is still the container the player laid down.
     /// Returns the indices of the tracks that changed.
     pub fn remove_section(&mut self, start: i64, end: i64) -> Vec<usize> {
+        self.chords.clear(start, end);
         let indices: Vec<usize> = self
             .tracks
             .iter()
@@ -148,6 +158,14 @@ impl NavState {
     /// existing clips are absorbed into one union clip, keeping the
     /// clips-never-overlap invariant the whole timeline leans on.
     pub fn paste_section(&mut self, section: &SectionClipboard, at: i64, replace: bool) -> Vec<usize> {
+        // The chords go down over a cleared span, on a merge too: two
+        // harmonies cannot sound at once the way two parts can, and the
+        // lifted chords — led by the one in force at the section's start —
+        // are the whole of the stretch's harmony.
+        if !section.chords.is_empty() {
+            self.chords.clear(at, at + section.len_ticks);
+            self.chords.lay(&section.chords, at);
+        }
         let mut touched = Vec::new();
         if replace {
             for &track_idx in &section.scope {

@@ -486,7 +486,7 @@ pub(crate) mod tests {
         }
         let _engine = app.drain_mixer_commands();
         app.nav.refresh_plugins();
-        let song = Song { tracks: app.nav.tracks.clone(), tempo: std::sync::Arc::clone(&app.nav.tempo) };
+        let song = Song::of(&app.nav);
         let mut out = Vec::new();
         let span = Span { start: 0, end: bar, tail: false };
         let done = render::render(&song, span, 44_100, 1, &Progress::default(), |block| {

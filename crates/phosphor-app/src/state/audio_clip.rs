@@ -23,6 +23,8 @@ use phosphor_core::clip::ClipAudio;
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_plugin::sample::SamplePcm;
 
+use crate::stretch::{Follow, SyncMode};
+
 /// One recorded performance.
 #[derive(Debug, Clone)]
 pub struct AudioTake {
@@ -56,7 +58,7 @@ impl PartialEq for AudioTake {
 }
 
 /// The recording side of an audio track's clip.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct AudioClip {
     /// Every take, oldest first; the newest is the one on top.
     pub takes: Vec<AudioTake>,
@@ -66,6 +68,28 @@ pub struct AudioClip {
     pub trim: i64,
     /// Clip gain, linear.
     pub gain: f32,
+    /// How the recording follows the song's tempo. Off for a recording,
+    /// which was played at the song's tempo and stays put in time.
+    pub sync: SyncMode,
+    /// The tempo the recording was made at, once something knows it.
+    pub bpm: Option<f64>,
+    /// What it plays in place of its take to follow the tempo map — see
+    /// [`crate::stretch::follow`]: derived, rebuilt, never saved.
+    pub follow: Option<Follow>,
+}
+
+impl PartialEq for AudioClip {
+    /// What the clip follows the tempo with is not a setting — it is
+    /// rebuilt from the ones that are — so a render landing is never an
+    /// undo step.
+    fn eq(&self, other: &Self) -> bool {
+        self.takes == other.takes
+            && self.active == other.active
+            && self.trim == other.trim
+            && self.gain == other.gain
+            && self.sync == other.sync
+            && self.bpm == other.bpm
+    }
 }
 
 /// Frames of a recording at `rate` that pass between song ticks `from` and
@@ -108,7 +132,7 @@ impl AudioClip {
     /// A clip of one take, at unity, playing it.
     #[must_use]
     pub fn of_take(take: AudioTake) -> Self {
-        Self { takes: vec![take], active: 0, trim: 0, gain: 1.0 }
+        Self { takes: vec![take], active: 0, trim: 0, gain: 1.0, sync: SyncMode::Off, bpm: None, follow: None }
     }
 
     /// The take that plays.
@@ -125,13 +149,20 @@ impl AudioClip {
 
     /// What the engine plays for this clip, or `None` when the take is
     /// missing — the clip keeps its place and stays silent.
+    ///
+    /// A synced clip plays its render from where its first frame landed on
+    /// it; with sync off — even before the next pass lets go of the render —
+    /// it plays its take.
     #[must_use]
     pub fn engine(&self) -> Option<ClipAudio> {
         let take = self.active_take()?;
-        Some(ClipAudio {
-            pcm: Arc::clone(take.pcm.as_ref()?),
-            source_start: take.skip + self.trim,
-            gain: self.gain,
+        let pcm = take.pcm.as_ref()?;
+        let source_start = take.skip + self.trim;
+        Some(match &self.follow {
+            Some(f) if self.sync != SyncMode::Off && f.is_of(pcm) => {
+                ClipAudio { pcm: Arc::clone(&f.pcm), source_start: f.moved(source_start), gain: self.gain }
+            }
+            _ => ClipAudio { pcm: Arc::clone(pcm), source_start, gain: self.gain },
         })
     }
 
@@ -156,12 +187,28 @@ impl AudioClip {
     }
 
     /// The clip's first tick moved from `from` to `to`: what it plays from
-    /// moves with it, so the sound stays where it was in time and only the
-    /// edge moves — by the time between the two ticks, tempo changes and
-    /// all.
+    /// moves with it, so the sound stays where it was and only the edge
+    /// moves. A recording that keeps its own clock moves by the time
+    /// between the two ticks, tempo changes and all; one synced to the
+    /// tempo moves by those beats at its own tempo — the frames that now
+    /// fill them — or every hit after the edge slides off its beat.
     pub fn shift_start(&mut self, from: i64, to: i64, map: &TempoMap) {
         let rate = self.takes.iter().find_map(|t| t.pcm.as_ref()).map_or(48_000.0, |p| p.sample_rate);
-        self.trim += frames_between(map, from, to, rate);
+        self.trim += match crate::stretch::synced(self.sync, self.bpm) {
+            Some((_, bpm)) => {
+                let beats = (to - from) as f64 / phosphor_core::transport::Transport::PPQ as f64;
+                (beats * 60.0 / bpm * f64::from(rate)).round() as i64
+            }
+            None => frames_between(map, from, to, rate),
+        };
+    }
+
+    /// Give the recording a tempo to stretch from, if it has none: the
+    /// song's at `clip_start`, which is what it was played to.
+    pub fn ensure_tempo(&mut self, map: &TempoMap, clip_start: i64) {
+        if self.bpm.is_none() {
+            self.bpm = Some(crate::stretch::clamp_source_bpm(map.bpm_at(clip_start)));
+        }
     }
 
     /// Every buffer this clip holds, every take included.
@@ -199,6 +246,18 @@ mod tests {
         assert!(clip.step_take(-1));
         assert_eq!(clip.engine().unwrap().pcm.frames(), 10);
         assert!(!clip.step_take(-1), "stepping past the oldest take moved");
+    }
+
+    /// A clip synced from 100 bpm in a 120 song: its edge moved a beat
+    /// moves into the recording by a beat at 100 — 28 800 frames, not the
+    /// 24 000 a beat of the song lasts.
+    #[test]
+    fn a_synced_clip_trims_by_its_own_beats() {
+        let mut clip = AudioClip::of_take(take(96_000));
+        clip.sync = crate::stretch::SyncMode::Beats;
+        clip.bpm = Some(100.0);
+        clip.shift_start(0, Transport::PPQ, &steady());
+        assert_eq!(clip.engine().unwrap().source_start, 100 + 28_800);
     }
 
     #[test]

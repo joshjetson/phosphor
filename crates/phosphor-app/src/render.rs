@@ -136,7 +136,8 @@ impl Engine {
 // ── The song ──
 
 /// Everything a render needs, owned: the tracks as the session has them —
-/// instruments, the two sends and the master — and the tempo map.
+/// instruments, the two sends and the master — the tempo map and the chord
+/// track.
 ///
 /// A clone of the live tracks is cheap where it matters: sampled audio is
 /// behind `Arc`s, so a snapshot copies handles to it, never the audio; and
@@ -145,6 +146,20 @@ impl Engine {
 pub struct Song {
     pub tracks: Vec<TrackState>,
     pub tempo: Arc<TempoMap>,
+    pub chords: Arc<phosphor_core::chord_map::ChordMap>,
+}
+
+impl Song {
+    /// The song as the screen has it now: a snapshot of the tracks, the
+    /// tempo map the engine is playing, and the chord track's engine form.
+    #[must_use]
+    pub fn of(nav: &crate::state::NavState) -> Self {
+        Self {
+            tracks: nav.tracks.clone(),
+            tempo: Arc::clone(&nav.tempo),
+            chords: Arc::clone(&nav.chord_map),
+        }
+    }
 }
 
 /// Which stretch of the song to render, in ticks, and what happens after.
@@ -176,6 +191,9 @@ pub struct Progress {
     pub frames: AtomicU64,
     /// Set once the song itself is done and the tail is ringing out.
     pub ringing: AtomicBool,
+    /// Set while a loop still waiting for its tempo render is being
+    /// stretched, before the first block.
+    pub stretching: AtomicBool,
     /// Set by the watcher to stop the render at the next block. Shared, so
     /// a signal handler can hold it too (the headless export's Ctrl+C).
     pub cancel: Arc<AtomicBool>,
@@ -249,7 +267,12 @@ fn render_through(
     progress: &Progress,
     mut sink: impl FnMut(&[f32]) -> io::Result<()>,
 ) -> Result<Rendered, Stopped> {
-    let tracks = prepare(&song.tracks, span);
+    let mut tracks = prepare(&song.tracks, span);
+    // A loop still waiting for its render live is rendered here, by the
+    // same function, so the file holds what the song plays once it lands.
+    if !crate::stretch::follow::bring_current(&mut tracks, &song.tempo, &progress.cancel, &progress.stretching) {
+        return Err(Stopped::Cancelled);
+    }
     // Plugins are built fresh for the render, from their saved state, on
     // this thread — which is their home for as long as the render runs —
     // and told it is an offline render. The thread's own setting is put back
@@ -265,8 +288,9 @@ fn render_through(
         engine.without_limiter();
     }
     engine.send(MixerCommand::SetTempoMap(Arc::clone(&song.tempo)));
-    let mut commands = engine_build::song(&tracks, &song.tempo);
-    engine_build::frozen(&tracks, &song.tempo, &[], &mut commands);
+    engine.send(MixerCommand::SetChordMap(Arc::clone(&song.chords)));
+    let mut commands = engine_build::song(&tracks, &song.tempo, &song.chords);
+    engine_build::frozen(&tracks, &song.tempo, &song.chords, &[], &mut commands);
     // How late the plugins make the mix: the render starts that many frames
     // in and runs that many on past the end, so the file is the song from
     // its first sample rather than the song after a gap.

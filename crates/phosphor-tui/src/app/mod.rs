@@ -26,6 +26,7 @@ use phosphor_app::engine_build;
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
 mod audio_clip_ops;
 mod audio_setup;
+mod chords;
 mod delete;
 mod edit_mode;
 mod export;
@@ -46,6 +47,7 @@ mod plugin_ops;
 mod plugin_panel_keys;
 mod presets;
 mod session_io;
+mod stretch_ops;
 mod clips;
 mod deck;
 mod deck_bank;
@@ -185,6 +187,11 @@ pub struct App {
     /// How late each path of the mix was when the engine was last sent delay
     /// compensation for it. See `sync_compensation`.
     pub(crate) compensated: phosphor_core::mixer::Latencies,
+    /// The loops' tempo renders: made on a thread of their own, kept for
+    /// the sounds that play them. See `stretch_ops`.
+    pub(crate) stretch: phosphor_app::stretch::Renders,
+    /// Whose tempo the open "bpm" field is for. See `stretch_ops`.
+    pub(crate) loop_tempo_for: Option<stretch_ops::TempoField>,
     /// A track freezing on its own thread, while one is. See `freeze`.
     pub(crate) freeze_job: Option<freeze::FreezeJob>,
     /// The tracks, by mixer id, the engine is playing frozen audio for.
@@ -268,6 +275,9 @@ pub struct App {
     /// down rather than a free on the audio thread. A map is dropped from
     /// here once this is the only reference left.
     pub(crate) tempo_maps_sent: Vec<Arc<phosphor_core::tempo_map::TempoMap>>,
+    /// Every chord map the engine may still hold — kept for the same
+    /// reason as `tempo_maps_sent`.
+    pub(crate) chord_maps_sent: Vec<Arc<phosphor_core::chord_map::ChordMap>>,
     /// The overrun count last read from the engine, and how long the top
     /// bar keeps warning after it moves. A single overrun is a spike; the
     /// warning holding for a few seconds is what makes a *pattern* of them
@@ -574,6 +584,8 @@ impl App {
             picked_plugin: None,
             retired,
             compensated: phosphor_core::mixer::Latencies::default(),
+            stretch: phosphor_app::stretch::Renders::default(),
+            loop_tempo_for: None,
             freeze_job: None,
             engine_frozen: Vec::new(),
             export_dir: cfg!(test).then(|| {
@@ -600,6 +612,7 @@ impl App {
             ruler_hold_before: None,
             jump_armed: false,
             tempo_maps_sent: Vec::new(),
+            chord_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
             audio_warn_until: None,
             update_notice: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -843,6 +856,7 @@ impl App {
             self.poll_update_notice();
             self.poll_export();
             self.poll_plugins();
+            self.follow_tempo();
             self.poll_freeze();
             self.poll_recorder();
             self.poll_input_clips();
@@ -957,6 +971,14 @@ impl App {
         }
         Ok(())
     }
+}
+
+/// Keep `next` — a map about to go to the engine — until the engine has
+/// let go of it, and let go of the ones it has finished with: what the
+/// audio thread drops is then a count going down, never a free.
+pub(crate) fn hold_until_released<T>(sent: &mut Vec<Arc<T>>, next: &Arc<T>) {
+    sent.retain(|held| Arc::strong_count(held) > 1);
+    sent.push(Arc::clone(next));
 }
 
 #[cfg(test)]

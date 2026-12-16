@@ -9,6 +9,7 @@
 
 use phosphor_core::mixer::{Latencies, TrackLatency};
 use phosphor_core::project::TrackKind;
+use phosphor_core::chord_map::ChordMap;
 use phosphor_core::tempo_map::TempoMap;
 
 use super::{host, PluginSlot};
@@ -54,9 +55,10 @@ pub fn words(samples: u32, rate: u32) -> Option<String> {
 /// (A child's sends leave before its group's inserts, so with a late
 /// group they reach the buses that much early.)
 pub struct Gather<'a> {
-    /// The song's tempos, which decide whether a frozen track plays its
-    /// audio or, out of date, plays live.
+    /// The song's tempos and chords, which decide whether a frozen track
+    /// plays its audio or, out of date, plays live.
     map: &'a TempoMap,
+    chords: &'a ChordMap,
     latencies: Latencies,
     /// Each track's own latency and the group it plays into, until the
     /// groups' are known.
@@ -66,10 +68,10 @@ pub struct Gather<'a> {
 }
 
 impl<'a> Gather<'a> {
-    /// Nothing gathered yet, for a song of `map`.
+    /// Nothing gathered yet, for a song of `map` and `chords`.
     #[must_use]
-    pub fn new(map: &'a TempoMap) -> Self {
-        Self { map, latencies: Latencies::default(), tracks: Vec::new(), groups: Vec::new() }
+    pub fn new(map: &'a TempoMap, chords: &'a ChordMap) -> Self {
+        Self { map, chords, latencies: Latencies::default(), tracks: Vec::new(), groups: Vec::new() }
     }
 
     /// One strip — a track, a group, a bus or the master — and how late its
@@ -78,7 +80,7 @@ impl<'a> Gather<'a> {
         // A frozen track playing its frozen audio, rendered already in
         // time, rests its instrument and inserts: nothing on its path is
         // late. One whose audio is missing or out of date plays live.
-        let plays_frozen = track.frozen.as_ref().is_some_and(|f| f.audio_for(self.map).is_ok());
+        let plays_frozen = track.frozen.as_ref().is_some_and(|f| f.audio_for(self.map, self.chords).is_ok());
         let frames = if plays_frozen { 0 } else { frames };
         match track.kind {
             TrackKind::SendA => self.latencies.buses[0] = frames,
@@ -105,10 +107,11 @@ impl<'a> Gather<'a> {
 }
 
 /// Every path of the mix the mirror describes, read through the keys its
-/// slots hold — the live plugins on this thread — in a song of `map`.
+/// slots hold — the live plugins on this thread — in a song of `map` and
+/// `chords`.
 #[must_use]
-pub fn of_mirror(tracks: &[TrackState], map: &TempoMap) -> Latencies {
-    let mut gather = Gather::new(map);
+pub fn of_mirror(tracks: &[TrackState], map: &TempoMap, chords: &ChordMap) -> Latencies {
+    let mut gather = Gather::new(map, chords);
     for track in tracks {
         let instrument = track.plugin.as_ref().and_then(|p| p.live);
         let keys = track.fx_chain.iter().map(|slot| slot.plugin.as_ref().and_then(|p| p.live));
@@ -133,7 +136,8 @@ mod tests {
     #[test]
     fn a_tracks_path_runs_through_its_group() {
         let map = TempoMap::constant(12_000);
-        let mut gather = Gather::new(&map);
+        let chords = ChordMap::EMPTY;
+        let mut gather = Gather::new(&map, &chords);
         gather.strip(&strip(TrackKind::Instrument, 1, Some(9)), 10);
         gather.strip(&strip(TrackKind::Group, 9, None), 30);
         gather.strip(&strip(TrackKind::Audio, 2, None), 5);
@@ -156,9 +160,11 @@ mod tests {
             path: "song.samples/freeze/t.wav".into(),
             pcm: Some(Arc::new(pcm)),
             map: Arc::clone(&rendered),
+            chords: None,
         });
+        let chords = ChordMap::EMPTY;
         let late = |map: &TempoMap| {
-            let mut gather = Gather::new(map);
+            let mut gather = Gather::new(map, &chords);
             gather.strip(&track, 64);
             gather.finish().tracks[0].frames
         };

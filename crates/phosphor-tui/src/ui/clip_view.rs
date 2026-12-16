@@ -631,6 +631,24 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         })
         .collect();
 
+    // The chord track under the roll: for each column, the chord in force
+    // there — its tones and its scale as pitch-class masks — worked out once
+    // per frame, so a row asks one bit per cell. Only on an instrument whose
+    // notes are pitches: a drum kit's rows are sounds.
+    let harmony: Vec<(u16, u16)> = if clip.is_some() && !nav.chord_map.is_empty() && track.follow_refusal().is_none() {
+        let scroll_frac = if column_count > 0 { scroll_offset as f64 / column_count as f64 } else { 0.0 };
+        let visible_frac = if column_count > 0 { visible_cols as f64 / column_count as f64 } else { 1.0 };
+        (0..note_w)
+            .map(|x| {
+                let frac = scroll_frac + (x as f64 + 0.5) / note_w as f64 * visible_frac;
+                let tick = clip_start + (frac * clip_len as f64) as i64;
+                nav.chord_map.at(tick).map_or((0, 0), |c| (c.tones, c.scale_mask))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     for row in 0..rows_for_notes {
         let note_i = pr.view_bottom_note as i16 + (rows_for_notes as i16 - 1 - row as i16);
         if !(0..=127).contains(&note_i) {
@@ -676,6 +694,16 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
 
         for &(x, ch, fg) in &gridlines {
             gr[x] = (ch, Style::default().fg(fg).bg(row_bg));
+        }
+        if !is_cur && !row_highlighted {
+            let class = 1u16 << (note % 12);
+            for (cell, &(tones, scale)) in gr.iter_mut().zip(&harmony) {
+                if tones & class != 0 {
+                    cell.1 = cell.1.bg(theme::chord_tone_bg());
+                } else if scale & class != 0 {
+                    cell.1 = cell.1.bg(theme::scale_tone_bg());
+                }
+            }
         }
 
         // Highlight range (Shift+h/l selection) — adjusted for scroll

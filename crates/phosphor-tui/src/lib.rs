@@ -17,6 +17,8 @@ mod test_groups;
 #[cfg(test)]
 mod test_audio_tracks;
 #[cfg(test)]
+mod test_chords;
+#[cfg(test)]
 mod test_clips;
 #[cfg(test)]
 mod test_fader;
@@ -78,6 +80,8 @@ mod test_deck_journeys;
 mod test_sampler;
 #[cfg(test)]
 mod test_sampler_clipboard;
+#[cfg(test)]
+mod test_stretch;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]

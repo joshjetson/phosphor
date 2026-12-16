@@ -84,7 +84,7 @@ pub fn name_section(map: &TempoMap, tick: i64, name: &str) -> TempoMap {
     let mut points = map.sections().to_vec();
     points.retain(|p| p.tick != tick);
     points.push(SectionPoint { tick, name: name.into() });
-    SectionPoint::into_map(map, points)
+    SectionPoint::into_store(map, points)
 }
 
 /// The song's end marked at `tick` — or, when it is already there, taken
@@ -104,7 +104,7 @@ type Lifted<P> = Vec<(P, bool)>;
 
 /// The points of kind `P` in `from..to`, with — when none is exactly at
 /// `from` — one holding what is in force there.
-fn lift<P: RowPoint>(map: &TempoMap, from: i64, to: i64) -> Lifted<P> {
+fn lift<P: RowPoint<Store = TempoMap>>(map: &TempoMap, from: i64, to: i64) -> Lifted<P> {
     let mut out: Lifted<P> = Vec::new();
     if index_at::<P>(map, from).is_none() {
         if let Some(held) = P::in_force(map, from) {
@@ -123,7 +123,7 @@ fn lift<P: RowPoint>(map: &TempoMap, from: i64, to: i64) -> Lifted<P> {
 /// `clear` is held there, so the song past the stretch does not change.
 /// On a value row, an edge point that says what the point before it says
 /// goes.
-fn lay<P: RowPoint>(map: &TempoMap, clear: (i64, i64), pieces: &[(i64, &Lifted<P>)], keep_after: bool) -> TempoMap {
+fn lay<P: RowPoint<Store = TempoMap>>(map: &TempoMap, clear: (i64, i64), pieces: &[(i64, &Lifted<P>)], keep_after: bool) -> TempoMap {
     let mut points: Lifted<P> = P::of(map)
         .iter()
         .filter(|p| p.tick() < clear.0 || p.tick() >= clear.1)
@@ -148,7 +148,7 @@ fn lay<P: RowPoint>(map: &TempoMap, clear: (i64, i64), pieces: &[(i64, &Lifted<P
         }
         kept.push(p);
     }
-    P::into_map(map, kept)
+    P::into_store(map, kept)
 }
 
 /// The tempo, signature and section points of a stretch, lifted together.

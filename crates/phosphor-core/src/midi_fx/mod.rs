@@ -23,9 +23,11 @@ use crate::fx::FxParamInfo;
 
 mod arp;
 mod chord;
+mod follow;
 
 pub use arp::{Arpeggiator, ARP_PARAMS, RATE_LABELS, STYLE_LABELS};
-pub use chord::{ChordDevice, UserChord, CHORD_PARAMS, LEARNED_QUALITY, COLOR_LABELS, MAX_USER_CHORDS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, QUALITIES, SCALE_LABELS, VOICING_LABELS};
+pub use follow::{Follow, Follower};
+pub use chord::{factory_progression, ChordDevice, UserChord, CHORD_KEY_PARAM, CHORD_PARAMS, KEY_LABELS, LEARNED_QUALITY, COLOR_LABELS, MAX_USER_CHORDS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, QUALITIES, SCALE_LABELS, VOICING_LABELS};
 
 /// How many MIDI effects one track holds. Two is the canonical chain —
 /// a chord device feeding an arpeggiator — and what fits on the panel.
@@ -39,7 +41,7 @@ pub const MIDI_FX_EVENT_CAPACITY: usize = 1024;
 
 /// What a MIDI effect is told about the block it is about to transform.
 #[derive(Clone, Copy)]
-pub struct MidiFxContext {
+pub struct MidiFxContext<'a> {
     /// Samples per second.
     pub sample_rate: f32,
     /// The transport's tempo, read once for this block.
@@ -54,9 +56,27 @@ pub struct MidiFxContext {
     pub block_start_tick: i64,
     /// Ticks per sample at this block's tempo.
     pub ticks_per_sample: f64,
+    /// The song's chord track. A chord device set to take its key from it
+    /// reads the chord under each note it plays; nothing else does.
+    pub chords: &'a crate::chord_map::ChordMap,
+    /// The song tick the block's first sample stands for — the playback
+    /// window's start, which after a loop wrap is the loop's start.
+    pub first_tick: i64,
 }
 
-impl MidiFxContext {
+impl MidiFxContext<'_> {
+    /// The chord-track chord in force at sample `offset` of this block.
+    #[must_use]
+    pub fn chord_at(&self, offset: u32) -> Option<crate::chord_map::ChordTones> {
+        if self.chords.is_empty() {
+            return None;
+        }
+        let tick = crate::pattern::tick_at_offset(self.first_tick, self.ticks_per_sample, offset);
+        self.chords.at(tick).copied()
+    }
+}
+
+impl MidiFxContext<'static> {
     /// A stopped-transport context, for tests and offline rendering.
     #[must_use]
     pub fn bare(sample_rate: f32, num_frames: u32) -> Self {
@@ -67,6 +87,8 @@ impl MidiFxContext {
             num_frames,
             block_start_tick: 0,
             ticks_per_sample: 0.0,
+            chords: &crate::chord_map::NO_CHORDS,
+            first_tick: 0,
         }
     }
 }

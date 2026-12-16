@@ -157,6 +157,13 @@ pub struct NavState {
     /// tempo is where. The one copy the screen asks; the engine holds the
     /// same `Arc`, sent whole whenever it changes.
     pub tempo: std::sync::Arc<phosphor_core::tempo_map::TempoMap>,
+    /// The song's chord track, as the ruler edits it. The engine's form is
+    /// built from it on every change.
+    pub chords: crate::chords::ChordTrack,
+    /// The chord track's engine form as last sent to the engine — what the
+    /// ghost notes, a print, a render and a freeze read. Set only where the
+    /// front end sends it, so it is never out of step with what plays.
+    pub chord_map: std::sync::Arc<phosphor_core::chord_map::ChordMap>,
     /// The ruler strip: the tempo and signature rows, and their cursor.
     pub ruler: ruler::Ruler,
     pub transport_ui: TransportUiState,
@@ -329,6 +336,8 @@ impl NavState {
             loop_editor: LoopEditor::new(),
             timeline: TimelineView::default(),
             tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()),
+            chords: crate::chords::ChordTrack::default(),
+            chord_map: std::sync::Arc::default(),
             ruler: ruler::Ruler::default(),
             transport_ui: TransportUiState::new(),
             tracks,
@@ -481,8 +490,11 @@ mod tests {
         // An audio track's input sits beside its arm switch; the cursor
         // steps over it on every other track (`NavState::move_right`).
         assert_eq!(TrackElement::RecordArm.move_right(3), TrackElement::Input);
+        // An instrument track's chord follow sits in the same place; the
+        // cursor steps over whichever of the two a track does not have.
+        assert_eq!(TrackElement::Input.move_right(3), TrackElement::Follow);
         // The routing cells come between the switches and the clips.
-        assert_eq!(TrackElement::Input.move_right(3), TrackElement::Pan);
+        assert_eq!(TrackElement::Follow.move_right(3), TrackElement::Pan);
         assert_eq!(TrackElement::Pan.move_right(3), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_right(3), TrackElement::SendB);
         assert_eq!(TrackElement::SendB.move_right(3), TrackElement::Clip(0));
@@ -497,7 +509,8 @@ mod tests {
         assert_eq!(TrackElement::Clip(0).move_left(), TrackElement::SendB);
         assert_eq!(TrackElement::SendB.move_left(), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_left(), TrackElement::Pan);
-        assert_eq!(TrackElement::Pan.move_left(), TrackElement::Input);
+        assert_eq!(TrackElement::Pan.move_left(), TrackElement::Follow);
+        assert_eq!(TrackElement::Follow.move_left(), TrackElement::Input);
         assert_eq!(TrackElement::Input.move_left(), TrackElement::RecordArm);
         assert_eq!(TrackElement::RecordArm.move_left(), TrackElement::Solo);
         assert_eq!(TrackElement::Solo.move_left(), TrackElement::Mute);

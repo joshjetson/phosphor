@@ -75,7 +75,7 @@ AddFx Track(12) slot0 eq [3.0, 30.0, 0.0, 0.70710677, 12.0, 0.0, 1.0, 120.0, 0.0
 AddFx Track(12) slot1 comp [0.0, -18.0, 66.666664, 6.0, 10.0, 120.0, 0.0, 0.0, 1.0, 100.0, 0.0, 0.0]
 SetFxBypass Track(12) slot1 true
 AddFx Track(12) slot2 delay [0.0, 0.0, 1.0, 7.0, 375.0, 0.0, 0.0, 30.0, 0.0, 200.0, 6000.0, 0.0, 100.0, 0.0, 100.0, 22.0]
-AddMidiFx t12 slot0 chord [0.0, 0.0, 1.0, 0.0, 60.0, 1.0, 0.0, 0.0, 0.0, 0.0]
+AddMidiFx t12 slot0 chord [0.0, 0.0, 1.0, 0.0, 60.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 SetMidiFxProgression t12 slot0 [UserChord { root: 2, quality: 1, bass: 0, custom: [0, 0, 0, 0, 0, 0, 0, 0], custom_len: 0 }]
 AddMidiFx t12 slot1 arp [0.0, 5.0, 60.0, 1.0, 0.0, 0.0, 50.0, 0.0]
 SetMidiFxBypass t12 slot1 true

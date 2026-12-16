@@ -231,7 +231,7 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
         // says `frz` instead — red when the audio is missing or out of date
         // and the track is playing live.
         match &track.frozen {
-            Some(frozen) if frozen.audio_for(&nav.tempo).is_ok() => {
+            Some(frozen) if frozen.audio_for(&nav.tempo, &nav.chord_map).is_ok() => {
                 r0.push(Span::styled("frz", theme::btn_style(true, fx_f, tc)));
             }
             Some(_) => r0.push(Span::styled("frz", Style::default().fg(theme::rec_active_val()).bg(theme::bg_val()))),
@@ -266,8 +266,33 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
         .fg(theme::dim_color(tc, if dim { 20 } else { 55 }))
         .bg(theme::piano_black_bg());
 
+    // An instrument row's chord follow, in the place an audio row keeps
+    // its input: shown when it is on and when the cursor is on it, and
+    // nothing at all otherwise, so a track that does not follow pays no
+    // columns for the possibility.
+    let follow_f = sel && nav.track_element == TrackElement::Follow;
+    let following = track.engine_follow() != phosphor_core::midi_fx::Follow::Off;
     let mut r1: Vec<Span> = if track.is_audio() {
         audio_row(track, ac, ac_s, theme::btn_style(track.muted, m_f, tc), solo_s, vu_s, ctx)
+    } else if !is_special && (following || follow_f) {
+        let mut follow_s = theme::btn_style(following, follow_f, tc);
+        if track.follow_refusal().is_some() {
+            follow_s = follow_s.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM);
+        }
+        let tag = match track.engine_follow().tag() {
+            "" => "fol",
+            tag => tag,
+        };
+        vec![
+            Span::styled(ac, ac_s),
+            Span::styled(" ", theme::bg()),
+            Span::styled("m", theme::btn_style(track.muted, m_f, tc)),
+            Span::styled(" ", theme::bg()),
+            Span::styled("s", solo_s),
+            Span::styled(" ", theme::bg()),
+            Span::styled(tag, follow_s),
+            Span::styled(vu_bar, vu_s),
+        ]
     } else {
         vec![
             Span::styled(ac, ac_s),

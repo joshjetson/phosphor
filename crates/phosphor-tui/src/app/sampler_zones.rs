@@ -61,6 +61,11 @@ impl App {
         let Some(sampler) = self.nav.tracks[track_idx].sampler.as_mut() else { return };
         let mode = sampler.mode.other();
         sampler.set_mode(mode);
+        // Pads never follow the chord track and keys may: the engine is
+        // told which this kit is now, or pads would be bent onto chords.
+        self.nav.tracks[track_idx].sync_to_audio();
+        self.nav.ghost_dirty = true;
+        let Some(sampler) = self.nav.tracks[track_idx].sampler.as_mut() else { return };
         // The same set either side of the switch — it is the union of both
         // modes — so one read of it covers what starts sounding and what
         // has to stop.

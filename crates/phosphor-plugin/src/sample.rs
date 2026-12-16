@@ -77,6 +77,11 @@ pub const MAX_GAIN: f32 = 4.0;
 /// Pan travel, hard left to hard right.
 pub const PAN_RANGE: RangeInclusive<f32> = -1.0..=1.0;
 
+/// How far a repitched layer's tempo sync may speed it up or slow it down:
+/// three octaves either way, the same eight-to-one a stretch is held to.
+/// Past it a loop is no longer the loop.
+pub const SPEED_RANGE: RangeInclusive<f32> = 0.125..=8.0;
+
 /// Bring a semitone offset inside [`TUNE_ST_RANGE`], from whatever width it
 /// was worked out in.
 ///
@@ -327,6 +332,11 @@ pub struct PadLayer {
     /// a session migration.
     pub vel_lo: u8,
     pub vel_hi: u8,
+    /// Playback speed on top of every pitch control, 1.0 for none: the
+    /// song's tempo over the loop's when the layer is synced by repitch,
+    /// which moves its pitch with its speed the way a turntable does.
+    /// Every other sync mode is a render, so it arrives here as 1.0.
+    pub speed: f32,
 }
 
 impl PadLayer {
@@ -345,6 +355,7 @@ impl PadLayer {
             mute: false,
             vel_lo: 0,
             vel_hi: 127,
+            speed: 1.0,
         }
     }
 }
@@ -365,6 +376,11 @@ pub fn clamp_layer(layer: PadLayer) -> PadLayer {
         tune_cents: clamp_pitch_cents(i32::from(layer.tune_cents)),
         vel_lo,
         vel_hi,
+        speed: if layer.speed.is_finite() {
+            layer.speed.clamp(*SPEED_RANGE.start(), *SPEED_RANGE.end())
+        } else {
+            1.0
+        },
         ..layer
     }
 }

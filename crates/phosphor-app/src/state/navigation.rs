@@ -174,12 +174,22 @@ impl NavState {
     }
 
 
-    /// The input cell is only an audio track's: anywhere else the cursor
-    /// carries on past it, the way it was going.
+    /// The input cell is only an audio track's, the follow cell only an
+    /// instrument track's (a group has no notes to follow with): anywhere else the cursor carries on past them,
+    /// the way it was going.
     fn step_over_input(&mut self, onward: impl Fn(TrackElement) -> TrackElement) {
-        let audio = self.current_track().is_some_and(|t| t.is_audio());
-        if self.track_element == TrackElement::Input && !audio {
-            self.track_element = onward(self.track_element);
+        let track = self.current_track();
+        let audio = track.is_some_and(|t| t.is_audio());
+        let instrument = track.is_some_and(|t| !t.is_audio() && !t.is_bus() && !t.is_group());
+        for _ in 0..2 {
+            let absent = match self.track_element {
+                TrackElement::Input => !audio,
+                TrackElement::Follow => !instrument,
+                _ => false,
+            };
+            if absent {
+                self.track_element = onward(self.track_element);
+            }
         }
     }
 

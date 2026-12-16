@@ -181,15 +181,21 @@ impl App {
             StateSlice::TrackFx { track_idx, chain } => {
                 self.apply_fx_slice(*track_idx, chain);
             }
-            StateSlice::TrackMidiFx { track_idx, chain } => {
+            StateSlice::TrackMidiFx { track_idx, chain, follow } => {
                 let chain = chain.clone();
                 self.apply_midi_fx_slice(*track_idx, &chain);
+                self.write_follow(*track_idx, *follow);
             }
-            StateSlice::Song { tracks } => self.apply_song_clips(tracks),
-            StateSlice::ClipsAndMidiFx { track_idx, clips, chain } => {
+            StateSlice::Song { tracks, chords } => {
+                self.apply_song_clips(tracks);
+                self.apply_chords_slice(chords);
+            }
+            StateSlice::Chords { track } => self.apply_chords_slice(track),
+            StateSlice::ClipsAndMidiFx { track_idx, clips, chain, follow } => {
                 self.apply_clips_slice(*track_idx, clips);
                 let chain = chain.clone();
                 self.apply_midi_fx_slice(*track_idx, &chain);
+                self.write_follow(*track_idx, *follow);
             }
             StateSlice::SynthParams { track_idx, params, kit } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
@@ -258,10 +264,11 @@ impl App {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();
             }
-            StateSlice::Arrangement { tracks, map } => {
+            StateSlice::Arrangement { tracks, map, chords } => {
                 self.apply_song_clips(tracks);
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();
+                self.apply_chords_slice(chords);
             }
             StateSlice::Frozen { track_idx, frozen } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
@@ -356,6 +363,7 @@ impl App {
         // ago — the resync needs that count to clear it fully.
         let audio_clip_count = track.clips.len();
         track.clips = clips.to_vec();
+        self.resolve_follows(track_idx);
         self.nav.clamp_clip_selection(track_idx);
         self.nav.sync_clip_view_target();
         self.resync_track_clips_to_audio(track_idx, audio_clip_count);
@@ -400,6 +408,7 @@ impl App {
             track.adopt(saved);
         }
         self.nav.repair_group(final_idx);
+        self.resolve_follows(final_idx);
         self.install_track(final_idx);
 
         // Its own key first, then anyone who was keying off it.

@@ -16,7 +16,7 @@ exclude = ["firmware"]
 resolver = "2"
 
 [workspace.package]
-version = "0.3.103"
+version = "0.3.105"
 edition = "2021"
 license = "MIT"
 rust-version = "1.85"
@@ -61,6 +61,11 @@ hound = "3"
 # an MIT binary — every other encoder on crates.io binds LAME or ports shine,
 # both LGPL.
 rusty_mp3 = "1.2.5"
+# The `smooth` time-stretch: a pure-Rust port of Signalsmith Stretch, MIT,
+# no C or C++ toolchain. Pinned exactly: it is young, and a render that
+# changes under a minor update would make an old export differ from what
+# the same song plays today.
+audio-stretch = "=0.1.0"
 # The free space on the export's disk (`statvfs`), checked before a long
 # render rather than discovered at the end of one. Unix only; elsewhere the
 # write errors are the check.
@@ -105,14 +110,14 @@ proptest = "1"
 assert_no_alloc = "1.1"
 
 # Internal crates
-phosphor-app = { path = "crates/phosphor-app", version = "0.3.103" }
-phosphor-core = { path = "crates/phosphor-core", version = "0.3.103" }
-phosphor-dsp = { path = "crates/phosphor-dsp", version = "0.3.103" }
-phosphor-midi = { path = "crates/phosphor-midi", version = "0.3.103" }
-phosphor-plugin = { path = "crates/phosphor-plugin", version = "0.3.103" }
-phosphor-host = { path = "crates/phosphor-host", version = "0.3.103" }
-phosphor-tui = { path = "crates/phosphor-tui", version = "0.3.103" }
-phosphor-gui = { path = "crates/phosphor-gui", version = "0.3.103" }
+phosphor-app = { path = "crates/phosphor-app", version = "0.3.105" }
+phosphor-core = { path = "crates/phosphor-core", version = "0.3.105" }
+phosphor-dsp = { path = "crates/phosphor-dsp", version = "0.3.105" }
+phosphor-midi = { path = "crates/phosphor-midi", version = "0.3.105" }
+phosphor-plugin = { path = "crates/phosphor-plugin", version = "0.3.105" }
+phosphor-host = { path = "crates/phosphor-host", version = "0.3.105" }
+phosphor-tui = { path = "crates/phosphor-tui", version = "0.3.105" }
+phosphor-gui = { path = "crates/phosphor-gui", version = "0.3.105" }
 
 # Audio cannot run at debug speed. An unoptimized DSP path misses the
 # callback's deadline on a full session, and a missed deadline here does
@@ -129,6 +134,12 @@ opt-level = 3
 opt-level = 3
 # The plugin host's audio-thread half, for the same reason.
 [profile.dev.package.phosphor-host]
+opt-level = 3
+# The `smooth` stretch is not on the audio path, but a loop's render at
+# debug speed takes long enough that a tempo change is heard seconds late.
+[profile.dev.package.audio-stretch]
+opt-level = 3
+[profile.dev.package.rustfft]
 opt-level = 3
 
 # Root binary

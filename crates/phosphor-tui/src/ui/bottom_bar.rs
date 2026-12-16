@@ -66,7 +66,15 @@ pub(super) fn render_bottom_bar(
             },
         )
     } else if nav.ruler.open {
-        if nav.ruler.held { ("-- HOLD --", theme::amber_bright()) } else { ("-- RULER --", theme::amber_bright()) }
+        if nav.ruler.learn.is_some() {
+            ("-- LISTEN --", theme::amber_bright())
+        } else if nav.ruler.stamp.is_some() {
+            ("-- STAMP --", theme::amber_bright())
+        } else if nav.ruler.held {
+            ("-- HOLD --", theme::amber_bright())
+        } else {
+            ("-- RULER --", theme::amber_bright())
+        }
     } else if nav.loop_editor.active {
         ("-- LOOP --", Style::default().fg(Color::Rgb(80, 180, 80)).bg(theme::bg_val()))
     } else if nav.focused_pane == Pane::Transport && nav.transport_ui.editing {
@@ -265,16 +273,29 @@ pub(super) fn render_bottom_bar(
         }
     } else if nav.audio_setup.open {
         vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close")]
+    } else if nav.ruler.open && nav.ruler.learn.is_some() {
+        vec![("play","a chord"),("enter","take it"),("esc","cancel")]
+    } else if nav.ruler.open && nav.ruler.stamp.is_some() {
+        let key = nav.ruler.stamp.as_ref().map_or("C", |p| phosphor_app::chords::key_name(p.key));
+        vec![("jk","pick"),("hl",key),("enter","stamp"),("esc","cancel")]
     } else if nav.ruler.open && nav.ruler.held {
-        vec![("hl","move it"),("enter","put down"),("esc","put down")]
+        if nav.ruler.row == phosphor_app::state::ruler::RulerRow::Chords {
+            vec![("hl","move it"),("H/L","its end"),("enter","put down"),("esc","put down")]
+        } else {
+            vec![("hl","move it"),("enter","put down"),("esc","put down")]
+        }
     } else if nav.ruler.open && nav.ruler.row == phosphor_app::state::ruler::RulerRow::Section {
         vec![("hl","bar"),("jk","row"),("a","add"),("n","name"),("d","delete"),("esc","close"),
              ("enter","brace"),("J/K","move"),("y/p","copy/stamp"),("e","end")]
     } else if nav.ruler.open {
+        use phosphor_app::state::ruler::RulerRow;
         // The way out early, so a narrow terminal still shows it.
         let mut keys = vec![("hl","move"),("jk","row"),("a","add"),("d","delete"),("esc","close"),("enter","hold")];
-        if nav.ruler.row == phosphor_app::state::ruler::RulerRow::Tempo {
-            keys.extend([("r","ramp"),("g","beats")]);
+        match nav.ruler.row {
+            RulerRow::Tempo => keys.extend([("r","ramp"),("g","beats")]),
+            RulerRow::Chords => keys.extend([("r","learn"),("P","stamp"),("g","beats")]),
+            // The sections row has its own keys, above.
+            RulerRow::Signature | RulerRow::Section => {}
         }
         keys.extend([("y/p","copy/paste"),("+/-","bpm")]);
         keys
@@ -299,16 +320,18 @@ pub(super) fn render_bottom_bar(
                 vec![("hl","clip"),("M","learn knob"),("m","mute"),("s","solo"),("r","arm"),("esc","back")],
             // An audio clip held: its own keys, not a roll's.
             Pane::Tracks if nav.element_locked && nav.active_clip().is_some_and(|c| c.audio.is_some()) =>
-                vec![("hl","move"),("[]","take"),("jk","gain"),("y/p","copy"),("esc","release")],
+                vec![("hl","move"),("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("y/p","copy"),("esc","release")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
+            Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>
+                vec![("enter","follow"),("spc t","chords"),("hl","cell"),("esc","back")],
             Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_anchor.is_some() => vec![("J/K","widen"),("g","group"),("esc","clear")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
                                  ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll")],
             // An audio track's clip view: its takes and its gain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
-                vec![("[]","take"),("jk","gain"),("r","arm"),("R","rec"),("i","monitor"),("spc g","setup"),("esc","back")],
+                vec![("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],
             // The effect chain, and the panel behind a slot.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>
@@ -410,6 +433,13 @@ pub(super) fn render_bottom_bar(
                 && in_keys_mode
                 && nav.clip_view.sampler.knob == 0 =>
                 vec![("hl","low edge"),("H/L","high edge"),("esc","release")],
+            // A held tempo: its stride is half and double, and a number
+            // types straight in.
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Pads
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.sampler.locked
+                && nav.clip_view.sampler.knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT =>
+                vec![("hl","\u{00b1}1"),("H/L","\u{00bd} \u{00d7}2"),("0-9","type"),("esc","release")],
             // The pad map. `h`/`l` walk the keyboard until a knob is held,
             // which is the one thing about this tab a player has to know.
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Pads
