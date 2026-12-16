@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.111 — Chance: notes that sometimes play
+
+Notes and sequencer steps can now play only some of the time, to keep a pattern alive. In the piano roll's edit mode (Space+E), `%` steps the note (or the selection) through 100, 90, 75, 50, 25 and 10 percent; on the step grid `%` does the same for a step, and the step panel has a chance knob. A note left to chance draws shaded. The dice are fair but not random: play from the top and you hear the same notes every time, and each time round the loop they're thrown again — so an export, a freeze, a print and a MIDI file all hold exactly what the first pass played. A chord step comes or goes whole. Old songs open and save unchanged. Also fixed: stretching a clip back after shrinking it now keeps its notes' mute.
+
 ## 0.3.110 — Undo history
 
 Space+Z opens your undo history: every step you've taken, newest first, with how long ago and which one you last saved. Move with j/k and press Enter to take the song to any point — back or forward — and listen; the card stays open so you can flip between versions of an idea by ear, and nothing is lost until you make a new edit. u and Ctrl+R still step one at a time. Also fixed: a knob turned just after an undo could merge into the step the undo uncovered, so a later redo wiped the new change; and in a small terminal the Space menu now scrolls to show every entry.
