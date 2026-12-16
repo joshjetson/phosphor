@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use super::compensation::{Compensation, Latencies, TrackLatency};
+use super::compensation::{Compensation, DelayLine, Latencies, TrackLatency};
 use super::*;
 use crate::fx::{Effect, FxContext};
 
@@ -110,6 +110,9 @@ fn mix(plan: Option<Latencies>, send_through_late_bus: bool) -> Vec<usize> {
     }
     mixer.apply_pending();
     let transport = Transport::new(120.0);
+    if PLAYING_BACK.with(std::cell::Cell::get) {
+        transport.play();
+    }
     let mut out = vec![0.0f32; 128 * 2 * 2];
     let (first, second) = out.split_at_mut(256);
     mixer.process(first, &[], &transport);
@@ -120,6 +123,39 @@ fn mix(plan: Option<Latencies>, send_through_late_bus: bool) -> Vec<usize> {
 thread_local! {
     /// Whether [`mix`] arms track 1 as the one the keyboard plays.
     static PLAYED_LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Whether [`mix`] runs with the song playing back.
+    static PLAYING_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// While the song only plays back, the armed track the keyboard plays is
+/// held back like every other: its keys and its clips reach one
+/// instrument, and its clips have to stay in time wherever the cursor is.
+#[test]
+fn an_armed_track_is_held_back_while_the_song_plays_back() {
+    PLAYED_LIVE.with(|p| p.set(true));
+    PLAYING_BACK.with(|p| p.set(true));
+    let latencies = Latencies {
+        tracks: vec![TrackLatency { track_id: 0, frames: 32 }, TrackLatency { track_id: 1, frames: 0 }],
+        ..Latencies::default()
+    };
+    let heard = mix(Some(latencies), false);
+    PLAYED_LIVE.with(|p| p.set(false));
+    PLAYING_BACK.with(|p| p.set(false));
+    assert_eq!(heard, [32], "the armed track's clips played ahead of the mix");
+}
+
+/// A line passed by keeps taking the strip's sound, so when the strip is
+/// held back again it gives out what the strip just played, not what it
+/// held when it was last used.
+#[test]
+fn a_line_passed_by_keeps_up_with_its_strip() {
+    let mut line = DelayLine::new(4);
+    line.process(&mut [9.0; 4], &mut [9.0; 4]);
+    line.feed(&[1.0, 2.0, 3.0, 4.0, 5.0], &[1.0, 2.0, 3.0, 4.0, 5.0]);
+    let (mut left, mut right) = ([0.0f32; 4], [0.0f32; 4]);
+    line.process(&mut left, &mut right);
+    assert_eq!(left, [2.0, 3.0, 4.0, 5.0], "stale sound came out of the line");
+    assert_eq!(right, left);
 }
 
 /// The track being played live is not held back: it is heard as it is

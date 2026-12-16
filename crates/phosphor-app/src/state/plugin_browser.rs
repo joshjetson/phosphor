@@ -115,6 +115,15 @@ impl PluginBrowser {
         recent.iter().filter(|id| installed.contains(id)).count()
     }
 
+    /// The rescan row's words: how many of this list's kind the scan found
+    /// — instruments in the instrument list, effects in the effect list —
+    /// and what it skipped.
+    #[must_use]
+    pub fn rescan_summary(&self, report: &plugins::scan::Report) -> String {
+        let word = if self.instrument { "instrument" } else { "effect" };
+        report.counted(plugins::installed(self.instrument).len(), word)
+    }
+
     /// Whether `j` and `k` walk the list rather than narrowing it.
     #[must_use]
     pub fn list_owns_letters(&self) -> bool {
@@ -222,6 +231,13 @@ mod tests {
             ["BrwZeta", "BrwAlpha", "BrwMid", "rescan", "skipped 0"],
             "recent first, then by name; the VST3 twin of a CLAP is one row; effects are not instruments"
         );
+        // The rescan row counts the list's own kind, not every plugin found.
+        let instruments = plugins::installed(true).len();
+        assert_eq!(browser.rescan_summary(&scan.report), format!("{instruments} instruments \u{00b7} 1 skipped"));
+        let effects = PluginBrowser::new(false);
+        let count = plugins::installed(false).len();
+        let word = if count == 1 { "effect" } else { "effects" };
+        assert_eq!(effects.rescan_summary(&scan.report), format!("{count} {word} \u{00b7} 1 skipped"));
         browser.type_letter('o');
         browser.type_letter('t');
         assert_eq!(mine(&browser.rows(&scan, &[])), ["BrwMid"], "narrowed by vendor too, and no scan rows");

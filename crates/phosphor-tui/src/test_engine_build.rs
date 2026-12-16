@@ -522,12 +522,6 @@ mod tests {
         source.nav.tracks[voice].clips = vec![Clip::of_audio(half_beat, 8 * phosphor_core::transport::Transport::PPQ, audio)];
         source.nav.tracks[voice].pan = -0.4;
         source.nav.tracks[voice].fx_chain = vec![FxInstance::new(FxType::Eq, phosphor_app::fx::default_params(FxType::Eq))];
-        // Nobody playing along: an armed track being played live is heard
-        // ahead of the delay compensation on purpose, which an export —
-        // with nobody playing — never is.
-        for track in &mut source.nav.tracks {
-            track.armed = false;
-        }
         shape(&mut source);
         let path = dir.join("rich.phos");
         assert!(source.do_save(&path.display().to_string()));
@@ -559,6 +553,13 @@ mod tests {
             Mixer::new(rx, vu, takes, rate, render::BLOCK)
         });
         for command in commands {
+            // Every track armed and played by the keyboard, as the one under
+            // the cursor is: while the song plays back, that changes nothing
+            // the mix is heard as — its clips stay in time.
+            if let MixerCommand::AddTrack { handle, .. } = &command {
+                handle.config.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+                handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
             live.send(command);
         }
         // The callback's budgeted drain, with no time passing: what a song

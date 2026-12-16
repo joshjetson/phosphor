@@ -43,8 +43,14 @@ impl Report {
     /// `180 plugins · 3 skipped`.
     #[must_use]
     pub fn summary(&self) -> String {
-        let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
-        let mut line = plural(self.found, "plugin");
+        self.counted(self.found, "plugin")
+    }
+
+    /// `found` of a kind called `word`, and what the scan skipped: the
+    /// line under a list that shows only one kind of plugin.
+    #[must_use]
+    pub fn counted(&self, found: usize, word: &str) -> String {
+        let mut line = format!("{found} {word}{}", if found == 1 { "" } else { "s" });
         if !self.skipped.is_empty() {
             line.push_str(&format!(" \u{00b7} {} skipped", self.skipped.len()));
         }

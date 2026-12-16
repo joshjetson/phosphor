@@ -894,6 +894,8 @@ pub enum Retired {
     Effect(Box<dyn crate::fx::Effect>),
     /// A compensation plan, holding the delay lines it replaced.
     Compensation(Box<Compensation>),
+    /// A removed track's delay line.
+    DelayLine(compensation::DelayLine),
 }
 
 impl Mixer {
@@ -1003,7 +1005,7 @@ impl Mixer {
         match &mut item {
             Retired::Instrument(instrument) => instrument.release(),
             Retired::Effect(effect) => effect.release(),
-            Retired::Compensation(_) => {}
+            Retired::Compensation(_) | Retired::DelayLine(_) => {}
         }
         if let Some(to) = &self.retire {
             // A full channel hands the item back, and it drops here — the
@@ -1566,7 +1568,9 @@ impl Mixer {
             // one of the halves, while the work buffers and the crossfade
             // scratch come from the mixer itself.
             let Self { tracks, bus_a, bus_b, workers, has_groups, direct_pdc, live_input, .. } = self;
-            let (has_groups, live_input) = (*has_groups, *live_input);
+            // Someone can be playing along only while the song is not just
+            // playing back: stopped, or recording. See `mix::Pass`.
+            let (has_groups, live_input) = (*has_groups, *live_input && (!playing || recording));
 
             for bus in [&mut *bus_a, &mut *bus_b] {
                 if bus.buf_l.len() < num_frames {
@@ -1686,7 +1690,7 @@ impl Mixer {
             }
             let elapsed = transport.count_in_total_ticks() - transport.count_in_remaining();
             let sig = self.tempo_map.signature_at(current_tick);
-            self.metronome.count_in(output, elapsed, sig, ticks_per_sample);
+            self.metronome.count_in(output, elapsed, sig, ticks_per_sample, self.pdc_total);
             let fired = transport.consume_count_in(num_frames as u32, self.sample_rate);
             self.was_counting = !fired;
         } else if let Some((bpm, pattern)) = self.practice_click {

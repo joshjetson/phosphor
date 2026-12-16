@@ -12,6 +12,9 @@ use std::path::PathBuf;
 
 use crate::export::{khz, mp3, with_audio_extension, ExportSettings, Format, Report, Running, What, RATES};
 
+use phosphor_core::chord_map::ChordMap;
+use phosphor_core::tempo_map::TempoMap;
+
 use super::TrackState;
 
 /// One row of the panel.
@@ -274,6 +277,52 @@ pub fn missing_sounds(tracks: &[TrackState]) -> usize {
     layers + recordings
 }
 
+/// Plugins the song names that will not load, and so are not in an export:
+/// an instrument's track is silent, an effect's sound passes it by. Both
+/// are drawn red. A track playing frozen audio that is up to date does not
+/// play its plugins, so they cost the file nothing.
+#[must_use]
+pub fn missing_plugins(tracks: &[TrackState], tempo: &TempoMap, chords: &ChordMap) -> usize {
+    use crate::plugins::is_missing;
+    use crate::state::{FxType, InstrumentType};
+    tracks
+        .iter()
+        .filter(|t| !t.frozen.as_ref().is_some_and(|f| f.audio_for(tempo, chords).is_ok()))
+        .map(|t| {
+            let instrument = matches!(t.instrument_type, Some(InstrumentType::Plugin(id)) if is_missing(id));
+            let effects = t.fx_chain.iter().filter(|s| matches!(s.fx_type, FxType::Plugin(id) if is_missing(id)));
+            usize::from(instrument) + effects.count()
+        })
+        .sum()
+}
+
+/// The question an audio export asks before it leaves out what is missing
+/// — `sounds` from [`missing_sounds`] and `plugins` from
+/// [`missing_plugins`] — or `None` when nothing is.
+#[must_use]
+pub fn missing_question(sounds: usize, plugins: usize) -> Option<String> {
+    let them = |n: usize| if n == 1 { "it" } else { "them" };
+    let s = |n: usize| if n == 1 { "" } else { "s" };
+    match (sounds, plugins) {
+        (0, 0) => None,
+        (sounds, 0) => Some(format!(
+            "{sounds} sound{} missing (drawn red) \u{2014} export with {} silent?  y/n",
+            if sounds == 1 { " is" } else { "s are" },
+            them(sounds),
+        )),
+        (0, plugins) => Some(format!(
+            "{plugins} plugin{} missing (drawn red) \u{2014} export without {}?  y/n",
+            s(plugins),
+            them(plugins),
+        )),
+        (sounds, plugins) => Some(format!(
+            "{sounds} sound{}, {plugins} plugin{} missing (red) \u{2014} export anyway?  y/n",
+            s(sounds),
+            s(plugins),
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,6 +335,48 @@ mod tests {
         let take = AudioTake { path: "gone.wav".into(), pcm: None, skip: 0 };
         track.clips = vec![Clip::of_audio(0, 960, AudioClip::of_take(take))];
         assert_eq!(missing_sounds(&[track]), 1);
+    }
+
+    /// A plugin that will not load is counted, instrument and effect alike,
+    /// unless its track plays frozen audio that is up to date.
+    #[test]
+    fn a_missing_plugin_counts_unless_its_track_plays_frozen() {
+        use crate::plugins::{intern, Origin};
+        use std::sync::Arc;
+        let id = |name: &str| intern(Origin::Unknown(format!("export-test-{name}")));
+        let (synth, verb) = (id("synth"), id("verb"));
+        let mut track = TrackState::new("lead", 0, true, phosphor_core::project::TrackKind::Instrument, Vec::new());
+        track.instrument_type = Some(crate::state::InstrumentType::Plugin(synth));
+        track.fx_chain = vec![crate::state::FxInstance::new(crate::state::FxType::Plugin(verb), Vec::new())];
+        let tempo = TempoMap::constant(12_000);
+        assert_eq!(missing_plugins(std::slice::from_ref(&track), &tempo, &ChordMap::EMPTY), 2);
+        let pcm = phosphor_plugin::sample::SamplePcm { data: vec![0.0; 8], channels: 2, sample_rate: 44_100.0 };
+        track.frozen = Some(crate::freeze::Frozen {
+            path: "song.samples/freeze/lead.wav".into(),
+            pcm: Some(Arc::new(pcm)),
+            map: Arc::new(tempo.clone()),
+            chords: None,
+        });
+        assert_eq!(missing_plugins(std::slice::from_ref(&track), &tempo, &ChordMap::EMPTY), 0);
+    }
+
+    /// One question for whatever is missing, each short enough for the
+    /// smallest screen.
+    #[test]
+    fn the_missing_question_names_what_is_missing() {
+        assert_eq!(missing_question(0, 0), None);
+        assert_eq!(
+            missing_question(1, 0).as_deref(),
+            Some("1 sound is missing (drawn red) \u{2014} export with it silent?  y/n")
+        );
+        assert_eq!(
+            missing_question(0, 2).as_deref(),
+            Some("2 plugins missing (drawn red) \u{2014} export without them?  y/n")
+        );
+        for (sounds, plugins) in [(0, 1), (0, 12), (12, 12), (1, 1)] {
+            let question = missing_question(sounds, plugins).unwrap();
+            assert!(question.chars().count() <= 60, "{question}");
+        }
     }
 
     /// It opens on export; the bitrate row is there only with an MP3, and

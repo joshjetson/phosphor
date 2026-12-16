@@ -61,8 +61,9 @@ impl Metronome {
         if !transport.is_metronome_on() || !transport.is_playing() {
             return;
         }
-        let behind = (lag as f64 * ticks_per_sample).round() as i64;
-        self.render(output, transport.position_ticks() - behind, ticks_per_sample, |tick| map.beat_at(tick));
+        self.render(output, transport.position_ticks() - behind(lag, ticks_per_sample), ticks_per_sample, |tick| {
+            map.beat_at(tick)
+        });
     }
 
     /// The count-in's bars of click, on the countdown's own timeline.
@@ -72,9 +73,11 @@ impl Metronome {
     /// zero at the top of the countdown, and the countdown's bars are bars
     /// of `sig`, the signature the take starts in, so beat one of each
     /// counted bar pops the downbeat voice exactly as the song's bars do.
-    pub fn count_in(&mut self, output: &mut [f32], elapsed_tick: i64, sig: Signature, ticks_per_sample: f64) {
+    /// Held back by `lag` frames, as [`Metronome::process`] is, so the count
+    /// leads into the music as it is heard.
+    pub fn count_in(&mut self, output: &mut [f32], elapsed_tick: i64, sig: Signature, ticks_per_sample: f64, lag: usize) {
         let bar = sig.bar_ticks();
-        self.render(output, elapsed_tick, ticks_per_sample, |tick| {
+        self.render(output, elapsed_tick - behind(lag, ticks_per_sample), ticks_per_sample, |tick| {
             let start = tick.div_euclid(bar) * bar;
             beat_in_bar(sig, sig.clicks(), start, start + bar, tick)
         });
@@ -193,8 +196,28 @@ impl Metronome {
     }
 }
 
+/// `lag` frames of delay compensation, in ticks: how far behind the
+/// transport the click is placed so it lands with the music as heard.
+fn behind(lag: usize, ticks_per_sample: f64) -> i64 {
+    (lag as f64 * ticks_per_sample).round() as i64
+}
+
 #[cfg(test)]
 mod tests {
+    /// The count-in is held back by the plugins' delay as the song's click
+    /// is: its first click sounds `lag` frames later.
+    #[test]
+    fn the_count_in_waits_for_the_plugins_delay() {
+        use crate::tempo_map::Signature;
+        let first = |lag: usize| {
+            let mut metronome = super::Metronome::new(48_000.0);
+            let mut out = vec![0.0f32; 512 * 2];
+            metronome.count_in(&mut out, 0, Signature::COMMON, 0.02, lag);
+            out.chunks(2).position(|f| f[0] != 0.0).expect("the count clicks")
+        };
+        assert_eq!(first(100), first(0) + 100, "the count clicked ahead of the music");
+    }
+
     use super::*;
     use crate::tempo_map::MeterPoint;
     use std::sync::Arc;

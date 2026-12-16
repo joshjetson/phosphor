@@ -244,6 +244,9 @@ impl Mixer {
                     while let Some(effect) = track.chain.remove(0) {
                         self.retire(Retired::Effect(effect));
                     }
+                    if let Some(line) = track.pdc.take() {
+                        self.retire(Retired::DelayLine(line));
+                    }
                 }
                 self.resolve_groups();
             }

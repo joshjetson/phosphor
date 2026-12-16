@@ -61,7 +61,7 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, browser: &PluginBrowser)
         if recent > 0 && index == recent && index != first {
             lines.push(Line::from(Span::styled("\u{2500}".repeat(width), theme::dim())));
         }
-        lines.push(row_line(nav, row, index == browser.cursor, width));
+        lines.push(row_line(nav, browser, row, index == browser.cursor, width));
     }
     if rows.is_empty() {
         lines.push(Line::from(Span::styled("  nothing matches \u{00b7} esc clears", theme::dim())));
@@ -81,7 +81,7 @@ fn filter_line(browser: &PluginBrowser, rows: usize) -> Line<'static> {
     }
 }
 
-fn row_line(nav: &NavState, row: &Row, here: bool, width: usize) -> Line<'static> {
+fn row_line(nav: &NavState, browser: &PluginBrowser, row: &Row, here: bool, width: usize) -> Line<'static> {
     let mark = if here { "\u{25B6} " } else { "  " };
     let bold = |style: ratatui::style::Style| if here { style.add_modifier(Modifier::BOLD) } else { style };
     match row {
@@ -101,7 +101,7 @@ fn row_line(nav: &NavState, row: &Row, here: bool, width: usize) -> Line<'static
         Row::Rescan => {
             let text = match &nav.plugin_scan.running {
                 Some(line) => line.clone(),
-                None => format!("rescan \u{00b7} {}", nav.plugin_scan.report.summary()),
+                None => format!("rescan \u{00b7} {}", browser.rescan_summary(&nav.plugin_scan.report)),
             };
             Line::from(vec![
                 Span::styled(mark, bold(theme::amber())),
