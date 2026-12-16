@@ -28,13 +28,19 @@ use phosphor_core::pattern::compile_cycle;
 
 use super::SequencerState;
 use crate::state::Clip;
-use crate::timeline::{bars_covering, next_free_bar, TICKS_PER_BAR};
+use crate::timeline::{bars_spanned, next_free_bar};
+use phosphor_core::tempo_map::TempoMap;
 
 /// What a bounce produced.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Bounce {
     /// Where on the timeline it goes.
     pub start_tick: i64,
+    /// That bar as a player would call it, counting from one.
+    pub bar: i64,
+    /// How many bars it reaches into — a 12-step pattern is not a whole
+    /// number of them.
+    pub bars: i64,
     /// How long it is.
     pub length_ticks: i64,
     /// The notes, in tick order, relative to `start_tick`.
@@ -44,19 +50,6 @@ pub struct Bounce {
 }
 
 impl Bounce {
-    /// The bar number a player would call this, counting from one.
-    #[must_use]
-    pub fn bar(&self) -> i64 {
-        self.start_tick / TICKS_PER_BAR + 1
-    }
-
-    /// How many bars long it is, rounded up — a 12-step pattern is not a
-    /// whole number of them.
-    #[must_use]
-    pub fn bars(&self) -> i64 {
-        bars_covering(self.length_ticks).max(1)
-    }
-
     /// The notes as the piano roll holds them.
     #[must_use]
     pub fn notes(&self) -> Vec<NoteSnapshot> {
@@ -67,11 +60,11 @@ impl Bounce {
 
 /// Compile the pattern under the editor, one time through.
 #[must_use]
-pub fn bounce_pattern(state: &SequencerState, playhead: i64, clips: &[Clip]) -> Option<Bounce> {
+pub fn bounce_pattern(state: &SequencerState, playhead: i64, clips: &[Clip], map: &TempoMap) -> Option<Bounce> {
     let block = state.block(state.selected_slot() as usize);
     let mut events = Vec::new();
     compile_cycle(&block, 0, &mut events);
-    finish(state, events, block.length_ticks(), playhead, clips)
+    finish(state, events, block.length_ticks(), playhead, clips, map)
 }
 
 /// Compile the whole chain, repeats expanded, one time through.
@@ -79,9 +72,9 @@ pub fn bounce_pattern(state: &SequencerState, playhead: i64, clips: &[Clip]) -> 
 /// Falls back to the pattern under the editor when there is no chain, so that
 /// the command means something on every track.
 #[must_use]
-pub fn bounce_chain(state: &SequencerState, playhead: i64, clips: &[Clip]) -> Option<Bounce> {
+pub fn bounce_chain(state: &SequencerState, playhead: i64, clips: &[Clip], map: &TempoMap) -> Option<Bounce> {
     if !state.is_chained() {
-        return bounce_pattern(state, playhead, clips);
+        return bounce_pattern(state, playhead, clips, map);
     }
 
     let mut events = Vec::new();
@@ -97,7 +90,7 @@ pub fn bounce_chain(state: &SequencerState, playhead: i64, clips: &[Clip]) -> Op
         }
     }
     events.sort_by_key(|e| e.tick);
-    finish(state, events, origin, playhead, clips)
+    finish(state, events, origin, playhead, clips, map)
 }
 
 fn finish(
@@ -106,12 +99,16 @@ fn finish(
     length_ticks: i64,
     playhead: i64,
     clips: &[Clip],
+    map: &TempoMap,
 ) -> Option<Bounce> {
     if events.is_empty() || length_ticks <= 0 {
         return None;
     }
+    let start_tick = next_free_bar(clips, playhead, length_ticks, map);
     Some(Bounce {
-        start_tick: next_free_bar(clips, playhead, length_ticks),
+        start_tick,
+        bar: map.bar_at(start_tick) + 1,
+        bars: bars_spanned(map, start_tick, length_ticks),
         length_ticks,
         events: events
             .into_iter()
@@ -142,11 +139,11 @@ mod tests {
     #[test]
     fn a_bounce_is_one_cycle_of_the_pattern() {
         let track = four_on_the_floor();
-        let bounce = bounce_pattern(track.sequencer.as_ref().unwrap(), 0, &[]).unwrap();
+        let bounce = bounce_pattern(track.sequencer.as_ref().unwrap(), 0, &[], &TempoMap::default()).unwrap();
 
         assert_eq!(bounce.length_ticks, 3840);
-        assert_eq!(bounce.bars(), 1);
-        assert_eq!(bounce.bar(), 1);
+        assert_eq!(bounce.bars, 1);
+        assert_eq!(bounce.bar, 1);
         let ons: Vec<i64> = bounce
             .events
             .iter()
@@ -170,7 +167,7 @@ mod tests {
         }
         dispatch(&mut track, SeqOp::NudgeSwing(12)); // 62%
 
-        let bounce = bounce_pattern(track.sequencer.as_ref().unwrap(), 0, &[]).unwrap();
+        let bounce = bounce_pattern(track.sequencer.as_ref().unwrap(), 0, &[], &TempoMap::default()).unwrap();
         let ons: Vec<i64> = bounce
             .events
             .iter()
@@ -193,9 +190,9 @@ mod tests {
         dispatch(&mut track, SeqOp::PushChainEntry { slot: 1, repeats: 1 });
 
         let state = track.sequencer.as_ref().unwrap();
-        let bounce = bounce_chain(state, 0, &[]).unwrap();
+        let bounce = bounce_chain(state, 0, &[], &TempoMap::default()).unwrap();
         assert_eq!(bounce.length_ticks, 3840 * 3);
-        assert_eq!(bounce.bars(), 3);
+        assert_eq!(bounce.bars, 3);
 
         let ons: Vec<i64> = bounce
             .events
@@ -216,7 +213,7 @@ mod tests {
     fn bouncing_a_chain_that_is_not_there_bounces_the_pattern() {
         let track = four_on_the_floor();
         let state = track.sequencer.as_ref().unwrap();
-        assert_eq!(bounce_chain(state, 0, &[]), bounce_pattern(state, 0, &[]));
+        assert_eq!(bounce_chain(state, 0, &[], &TempoMap::default()), bounce_pattern(state, 0, &[], &TempoMap::default()));
     }
 
     /// An empty pattern produces nothing rather than an empty clip nobody
@@ -224,7 +221,7 @@ mod tests {
     #[test]
     fn an_empty_pattern_bounces_to_nothing() {
         let track = drum_track();
-        assert!(bounce_pattern(track.sequencer.as_ref().unwrap(), 0, &[]).is_none());
+        assert!(bounce_pattern(track.sequencer.as_ref().unwrap(), 0, &[], &TempoMap::default()).is_none());
     }
 
     /// A running sequencer has to stop, because the clip and the pattern
@@ -234,10 +231,10 @@ mod tests {
         // A fresh sequencer runs by default, so bouncing it stops playback.
         let mut track = four_on_the_floor();
         let state = track.sequencer.as_ref().unwrap();
-        assert!(bounce_pattern(state, 0, &[]).unwrap().stops_playback);
+        assert!(bounce_pattern(state, 0, &[], &TempoMap::default()).unwrap().stops_playback);
 
         dispatch(&mut track, SeqOp::SetPlaying(false));
         let state = track.sequencer.as_ref().unwrap();
-        assert!(!bounce_pattern(state, 0, &[]).unwrap().stops_playback);
+        assert!(!bounce_pattern(state, 0, &[], &TempoMap::default()).unwrap().stops_playback);
     }
 }

@@ -214,6 +214,7 @@ mod tests {
                 format!("SetMidiFxBypass t{track_id} slot{slot} {bypassed}")
             }
             MixerCommand::SetPracticeClick { bpm, pattern } => format!("SetPracticeClick {bpm} {pattern}"),
+            MixerCommand::SetTempoMap(map) => format!("SetTempoMap {map:?}"),
             MixerCommand::SetMidiFxProgression { track_id, slot, chords } => {
                 format!("SetMidiFxProgression t{track_id} slot{slot} {chords:?}")
             }
@@ -318,12 +319,45 @@ mod tests {
     /// held notes and rings out, where playback simply carries on.
     #[test]
     fn an_export_is_what_playback_plays() {
+        export_matches_playback("playback", |_| {});
+    }
+
+    /// The same, for a song whose tempo changes inside the stretch compared
+    /// — the song is three bars of 4/4 long: a jump on beat 3 of bar 1, a
+    /// ramp across bar 2 into bar 3, and 7/8 from bar 2.  The live engine
+    /// drains the load under its budget and the renderer applies it whole;
+    /// the map's arithmetic lands both on the same ticks.
+    #[test]
+    fn an_export_with_tempo_changes_is_what_playback_plays() {
+        use phosphor_core::tempo_map::{MeterPoint, Signature, TempoMap, TempoPoint};
+        export_matches_playback("playback-tempo", |source| {
+            let bar = phosphor_app::timeline::TICKS_PER_BAR;
+            let map = TempoMap::new(
+                vec![
+                    TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+                    TempoPoint { tick: bar / 2, centibpm: 14_350, ramp: false },
+                    TempoPoint { tick: bar, centibpm: 9_000, ramp: true },
+                    TempoPoint { tick: 2 * bar, centibpm: 17_000, ramp: false },
+                ],
+                vec![
+                    MeterPoint { tick: 0, sig: Signature::COMMON },
+                    MeterPoint { tick: bar, sig: Signature::new(7, 8).unwrap() },
+                ],
+            );
+            source.change_tempo_map(map, "tempo", None);
+        });
+    }
+
+    /// Open `shape`d rich session in a live engine and in the renderer and
+    /// hold the two to the same samples.
+    fn export_matches_playback(name: &str, shape: impl FnOnce(&mut App)) {
         use phosphor_app::render::{self, Progress, Song, Span};
         use phosphor_core::mixer::Mixer;
         use phosphor_core::project::TrackKind;
 
-        let dir = scratch("playback");
+        let dir = scratch(name);
         let mut source = rich_session(&dir);
+        shape(&mut source);
         // Something to hear on every track, one of them muted, so the mix
         // has every instrument, its effects and a mute in it.
         let clips = source.nav.tracks[index_of(&source, InstrumentType::Synth)].clips.clone();
@@ -358,8 +392,8 @@ mod tests {
         }
         live.transport.play();
         let end = phosphor_app::timeline::song_end(&app.nav.tracks).expect("the song has an end");
-        let compared =
-            live.transport.frames_for_ticks(end - phosphor_app::timeline::TICKS_PER_BAR, rate) as usize * 2;
+        let last_bar = app.nav.tempo.prev_bar_line(end);
+        let compared = app.nav.tempo.frames_between(0, last_bar, rate) as usize * 2;
         let mut played = Vec::new();
         while played.len() < compared {
             played.extend_from_slice(live.block(render::BLOCK, &[]));
@@ -368,7 +402,7 @@ mod tests {
         let loud = played.iter().filter(|s| s.abs() > 0.01).count();
         assert!(loud > compared / 10, "playback was mostly silence");
 
-        let song = Song { tracks: app.nav.tracks.clone(), tempo_bpm: tempo };
+        let song = Song { tracks: app.nav.tracks.clone(), tempo: std::sync::Arc::clone(&app.nav.tempo) };
         for threads in [1, 4] {
             let mut exported = Vec::new();
             render::render(&song, Span { start: 0, end, tail: true }, rate, threads, &Progress::default(), |block| {

@@ -1,0 +1,253 @@
+//! UI rendering: the ruler — bar numbers over the lanes, and the strip of
+//! tempo and signature rows above them while Space+T has it open.
+//!
+//! Everything is placed through the same [`LaneWindow`] the lanes draw
+//! with, so a tempo change is drawn over the bar it happens in.
+
+use super::*;
+use phosphor_app::state::ruler::{point_at, RulerRow};
+use phosphor_core::tempo_map::bpm_words;
+
+/// Rows the strip takes: one per ruler row when the terminal has room for
+/// them, else one line with both kinds of point on it.
+pub(super) fn strip_height(nav: &NavState, screen_height: u16) -> u16 {
+    match (nav.ruler.open, screen_height >= 24) {
+        (false, _) => 0,
+        (true, true) => RulerRow::ALL.len() as u16,
+        (true, false) => 1,
+    }
+}
+
+// ── Bar numbers ──
+
+pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Length(HEADER_W), Constraint::Length(1), Constraint::Min(4)])
+        .split(area);
+
+    let buf2_style = if nav.focused_pane == Pane::Tracks { theme::amber() } else { theme::dim() };
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled("\u{00B2}", buf2_style), // superscript 2
+            Span::styled("trk", theme::dim()),
+        ])),
+        cols[0],
+    );
+    frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
+
+    let w = cols[2].width as usize;
+    if w == 0 {
+        return;
+    }
+    let view = lane_view(nav, snap);
+    let map = &nav.tempo;
+    let mut cells: Vec<(char, Style)> = vec![(' ', theme::dim()); w];
+
+    // Bar numbers, as many as fit: every bar when there is room, every
+    // second or fourth (and so on) when the lanes are zoomed out, and the
+    // beats too when zoomed far enough in to aim at one. Bars are the
+    // song's, so they renumber after a signature change.
+    let cells_per_bar = (w as i64 / view.bars.max(1)).max(1);
+    let widest = format!("{}", view.first_bar + view.bars).len() as i64 + 1;
+    let every = [1i64, 2, 4, 8, 16, 32, 64, 128]
+        .into_iter()
+        .find(|&n| n * cells_per_bar >= widest)
+        .unwrap_or(128);
+    let show_beats = cells_per_bar >= 16;
+    let mut beat = 0;
+    for_each_line(&view, map, show_beats, |tick, bar| {
+        let label = match bar {
+            Some(bar) => {
+                beat = 1;
+                (bar % every == 0).then(|| ((bar + 1).to_string(), if bar % 4 == 0 { theme::normal() } else { theme::dim() }))
+            }
+            None => {
+                beat += 1;
+                Some((beat.to_string(), theme::dim()))
+            }
+        };
+        let x = view.column(tick, w);
+        if let (Some((text, style)), true) = (label, (0..w as i64).contains(&x)) {
+            put(&mut cells, x as usize, &text, style);
+        }
+    });
+
+    // The brace, exactly where it is: a band across the ruler with its two
+    // edges marked, a column wide at the least, so a thirty-second shows.
+    // Drawn over the numbers, which stay readable on it.
+    let loop_focused = nav.loop_editor.active;
+    if brace_shown(nav) {
+        let (start, end) = (nav.loop_editor.start, nav.loop_editor.end);
+        if let Some((a, b)) = span_columns(&view, start, end, w) {
+            for cell in &mut cells[a..b] {
+                let fg = if cell.0 == ' ' { Color::Rgb(50, 100, 110) } else { theme::normal_val() };
+                cell.1 = Style::default().fg(fg).bg(theme::loop_band());
+            }
+            if loop_focused {
+                let edge = |c: Color| Style::default().fg(c).bg(theme::loop_band()).add_modifier(Modifier::BOLD);
+                if view.column(start, w) >= 0 {
+                    cells[a] = ('\u{258F}', edge(Color::Rgb(80, 180, 80)));
+                }
+                if view.column(end, w) <= w as i64 {
+                    cells[b - 1] = ('\u{2595}', edge(Color::Rgb(180, 80, 80)));
+                }
+            }
+        }
+    }
+
+    if snap.playing {
+        let px = view.column(snap.position_ticks, w);
+        if (0..w as i64).contains(&px) {
+            let cell = &mut cells[px as usize];
+            *cell = (if cell.0 == ' ' { '\u{25BC}' } else { cell.0 }, theme::amber());
+        }
+    }
+
+    frame.render_widget(Paragraph::new(Line::from(spans_of(cells))), cols[2]);
+}
+
+// ── The strip ──
+
+/// The tempo and signature rows, one line each — or, in `area` one line
+/// high, both on one line with their glyphs telling them apart.
+pub(super) fn render_ruler_strip(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+    if area.height == 0 {
+        return;
+    }
+    let ruler = &nav.ruler;
+    let rows: Vec<Vec<RulerRow>> = if area.height as usize >= RulerRow::ALL.len() {
+        RulerRow::ALL.iter().map(|&r| vec![r]).collect()
+    } else {
+        vec![RulerRow::ALL.to_vec()]
+    };
+    for (i, drawn) in rows.iter().enumerate() {
+        let line = Rect { y: area.y + i as u16, height: 1, ..area };
+        let cols = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Length(HEADER_W), Constraint::Length(1), Constraint::Min(4)])
+            .split(line);
+        // The header names the row the cursor is on when the rows share
+        // a line, and its own row otherwise.
+        let here = drawn.contains(&ruler.row);
+        let name = if drawn.len() == 1 { drawn[0] } else { ruler.row };
+        let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::dim() };
+        let marker = if here { "\u{25B8}" } else { " " };
+        frame.render_widget(Paragraph::new(Span::styled(format!("{marker}{}", name.label()), style)), cols[0]);
+        frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
+
+        let w = cols[2].width as usize;
+        if w == 0 {
+            continue;
+        }
+        let view = lane_view(nav, snap);
+        let mut cells: Vec<(char, Style)> = vec![(' ', theme::dim()); w];
+        let mut labels = Vec::new();
+        for &row in drawn {
+            labels.extend(draw_row(&mut cells, &view, nav, row));
+        }
+        // Left to right, each label where its point is or just after the
+        // one before it: two changes a column apart, or a tempo and a
+        // signature on one bar of the folded line, both stay readable.
+        labels.sort_by_key(|l| l.0);
+        let mut free = 0;
+        for (x, text, style) in labels {
+            let at = x.max(free);
+            put(&mut cells, at, &text, style);
+            free = at + text.chars().count() + 1;
+        }
+        draw_cursor(&mut cells, &view, nav, here);
+        frame.render_widget(Paragraph::new(Line::from(spans_of(cells))), cols[2]);
+    }
+}
+
+/// A label to write: the column its point is on, the text, its style.
+type Label = (usize, String, Style);
+
+/// One row's points across the window: `♩128` for a tempo, `7/8` for a
+/// signature, as labels for the caller to lay out; a ramp's stretch is
+/// drawn straight into the cells, a rising or falling line to the point it
+/// ramps to. What is in force at the window's left edge is shown there,
+/// dimmed, so the row never reads blank in the middle of a song.
+fn draw_row(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, row: RulerRow) -> Vec<Label> {
+    let w = cells.len();
+    let map = &nav.tempo;
+    let first = view.first_tick();
+    let held = nav.ruler.held && nav.ruler.row == row;
+    let point_style = |tick: i64| {
+        if held && tick == nav.ruler.cursor {
+            Style::default().fg(theme::rec_active_val()).add_modifier(Modifier::BOLD)
+        } else {
+            theme::amber()
+        }
+    };
+    let mut labels = Vec::new();
+    match row {
+        RulerRow::Tempo => {
+            let points = map.tempos();
+            let in_force = map.tempo_point_at(first);
+            for (i, p) in points.iter().enumerate().skip(in_force) {
+                if p.tick >= view.end_tick() {
+                    break;
+                }
+                let x = view.column(p.tick, w).max(0) as usize;
+                if let (true, Some(next)) = (p.ramp, points.get(i + 1)) {
+                    let to = view.column(next.tick, w).clamp(0, w as i64) as usize;
+                    let ch = if next.centibpm >= p.centibpm { '\u{2571}' } else { '\u{2572}' };
+                    for cell in cells.iter_mut().take(to).skip(x) {
+                        *cell = (ch, theme::dim());
+                    }
+                }
+                let ramp = if p.ramp { "\u{2197}" } else { "" };
+                let text = format!("\u{2669}{}{ramp}", bpm_words(p.centibpm));
+                let style = if p.tick < first { theme::dim() } else { point_style(p.tick) };
+                labels.push((x, text, style));
+            }
+        }
+        RulerRow::Signature => {
+            let in_force = map.meter_point_at(first);
+            for p in map.meters().iter().skip(in_force) {
+                if p.tick >= view.end_tick() {
+                    break;
+                }
+                let x = view.column(p.tick, w).max(0) as usize;
+                let style = if p.tick < first { theme::dim() } else { point_style(p.tick) };
+                labels.push((x, p.sig.to_string(), style));
+            }
+        }
+    }
+    labels
+}
+
+/// The cursor: a lit cell on its row, over whatever is there. A point
+/// under it is lit whole, so `d` and Enter show what they will take.
+fn draw_cursor(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, on_this_line: bool) {
+    let ruler = &nav.ruler;
+    if !on_this_line || !view.shows(ruler.cursor, ruler.cursor + 1) {
+        return;
+    }
+    let x = view.column(ruler.cursor, cells.len()).max(0) as usize;
+    let lit = Style::default().fg(theme::bg_val()).bg(theme::amber_bright_val()).add_modifier(Modifier::BOLD);
+    let width = if point_at(&nav.tempo, ruler.row, ruler.cursor).is_some() {
+        // The label, not the ramp's line that runs on from it.
+        cells[x..].iter().take_while(|c| !matches!(c.0, ' ' | '\u{2571}' | '\u{2572}')).count().max(1)
+    } else {
+        1
+    };
+    for cell in cells.iter_mut().skip(x).take(width) {
+        cell.1 = lit;
+    }
+}
+
+/// Write `text` into the cells from `x`, clipped at the edge.
+fn put(cells: &mut [(char, Style)], x: usize, text: &str, style: Style) {
+    for (i, ch) in text.chars().enumerate() {
+        if let Some(cell) = cells.get_mut(x + i) {
+            *cell = (ch, cell.1.patch(style).bg(cell.1.bg.unwrap_or(theme::bg_val())));
+        }
+    }
+}
+
+fn spans_of(cells: Vec<(char, Style)>) -> Vec<Span<'static>> {
+    cells.into_iter().map(|(ch, st)| Span::styled(ch.to_string(), st)).collect()
+}

@@ -8,7 +8,7 @@
     "Tab": "cycle panes / tabs",
     "Shift+Tab": "prev pane",
     "Esc": "back / close / clear / unlock",
-    "+/-": "adjust BPM",
+    "+/-": "adjust BPM — with tempo changes in the song, the one under the playhead (the flash says which: tempo at bar 17: 128)",
     "recording_automation": "mod wheel, pitch bend and channel aftertouch are recorded with the notes, survive every edit and the session file, and play back; X in the piano roll erases them from a clip",
     "sustain_pedal": "CC64 held during recording becomes note length at commit: releases under the pedal slide to the pedal-up"
   },
@@ -33,6 +33,7 @@
     "f": "fingers — the practice room",
     "c": "MIDI map — what your controller's knobs and pads do",
     "b": "export — the song as a wav or mp3 file (opens on ▶ export, so Space B Enter exports again)",
+    "t": "the ruler — tempo changes and time signatures above the tracks; Space T again closes it",
     "h": "help topics"
   },
   "preset_browser": {
@@ -227,6 +228,22 @@
     "Left / Backspace on an empty name": "up a folder",
     "typing": "the file name (a dot is part of it: mix v1.2 is mix v1.2.wav)",
     "Esc": "back to the panel, nothing changed"
+  },
+  "ruler": {
+    "enter_via": "Space+T (mode tag -- RULER --; -- HOLD -- while a change is picked up)",
+    "h/l": "move the cursor a bar — a beat on the tempo row after g · while holding: carry the change (it cannot pass another; a carried signature walks the bars behind it)",
+    "j/k": "tempo row / signature row",
+    "a": "type a value at the cursor: a tempo (128, 92.5 — 20 to 999 bpm) or a signature (3/4, 7/8 — 1 to 32 over 2, 4, 8 or 16); on a change already there it gives it a new value; anything unreadable is refused in words",
+    "d": "delete the change under the cursor (y/n) · bar 1's tempo and signature stay",
+    "Enter": "pick the change under the cursor up · Enter or Esc puts it down",
+    "r": "the tempo from the change before the cursor ramps evenly, beat by beat, to the next change · r again: a jump",
+    "g": "the tempo row's cursor walks beats instead of bars",
+    "y": "copy the change under the cursor — or, with the loop brace on and no change there, every change on the row inside the brace",
+    "p": "paste at the cursor, keeping the spacing (asks before replacing a change)",
+    "+/-": "the tempo under the playhead",
+    "Esc": "close the ruler",
+    "what_changes": "notes stay on their beats; bars renumber after a signature; the metronome clicks every beat in x/4 and the groups in x/8 (6/8 in two, 7/8 as 2+2+3); delay sync, the arp and the sequencer follow; exports play the changes exactly; the top bar shows the tempo and signature at the playhead",
+    "saved": "with the song; a song of one tempo in 4/4 saves nothing new and older songs open unchanged"
   },
   "loop_editor": {
     "enter_via": "Space+L",

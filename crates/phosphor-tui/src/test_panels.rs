@@ -562,6 +562,7 @@ mod help {
                 "controllers",
                 "presets & sessions",
                 "export",
+                "tempo & ruler",
                 "themes",
                 "shortcuts",
             ],

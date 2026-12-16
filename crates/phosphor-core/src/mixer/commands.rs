@@ -128,7 +128,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // of them the allocating rate makes the bound hold for the one that
         // does; the copy itself is 2.4 kB, which is nothing next to a
         // `Plugin::init`.
-        | MixerCommand::SetPattern { .. } => HEAVY_COMMAND,
+        | MixerCommand::SetPattern { .. }
+        // A pointer swap that may free the map it replaces.
+        | MixerCommand::SetTempoMap(_) => HEAVY_COMMAND,
     }
 }
 
@@ -307,6 +309,10 @@ impl Mixer {
                         s.fx.set_parameter(param_index, value);
                     }
                 }
+            }
+            MixerCommand::SetTempoMap(map) => {
+                self.tempo_map = map;
+                self.tempo_map_fresh = true;
             }
             MixerCommand::SetPracticeClick { bpm, pattern } => {
                 if bpm > 0.0 {

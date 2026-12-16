@@ -9,6 +9,7 @@ use anyhow::Result;
 
 use crate::state::{FxInstance, FxType, GridResolution, InstrumentType, NavState, TrackState};
 use phosphor_core::fx::SendSlot;
+use phosphor_core::tempo_map::{MeterPoint, Signature, TempoMap, TempoPoint};
 use phosphor_core::transport::Transport;
 
 // ── Session file format ──
@@ -72,9 +73,85 @@ pub struct SessionTransport {
     /// than layering onto it (overdub, the default and the absent value).
     #[serde(default)]
     pub record_replace: bool,
+    /// The tempo changes and signatures. Absent — not null — on a song of
+    /// one tempo in 4/4, which is every session written before the map
+    /// existed, so those load and save byte for byte as they did; the
+    /// song's tempo is `tempo_bpm` either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tempo_map: Option<SessionTempoMap>,
+}
+
+/// The tempo map as a session keeps it: every tempo point and every
+/// signature, by tick. The tempo at tick 0 is written here too (and as
+/// `tempo_bpm`, for builds that know nothing of maps), because a ramp can
+/// start on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionTempoMap {
+    #[serde(default)]
+    pub tempos: Vec<SessionTempo>,
+    #[serde(default)]
+    pub signatures: Vec<SessionSignature>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionTempo {
+    pub tick: i64,
+    pub bpm: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ramp: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionSignature {
+    pub tick: i64,
+    pub num: u8,
+    pub den: u8,
+}
+
+impl SessionTempoMap {
+    /// What a session writes for `map`: nothing for a song of one tempo in
+    /// 4/4.
+    #[must_use]
+    pub fn from_map(map: &TempoMap) -> Option<Self> {
+        (!map.is_plain()).then(|| Self {
+            tempos: map
+                .tempos()
+                .iter()
+                .map(|p| SessionTempo { tick: p.tick, bpm: p.bpm(), ramp: p.ramp })
+                .collect(),
+            signatures: map
+                .meters()
+                .iter()
+                .map(|m| SessionSignature { tick: m.tick, num: m.sig.num, den: m.sig.den })
+                .collect(),
+        })
+    }
 }
 
 impl SessionTransport {
+    /// The song's tempo map. A session without one is its `tempo_bpm` in
+    /// 4/4. A signature a hand edit has broken is left out rather than
+    /// refused: the song still opens, in the signatures that do read.
+    #[must_use]
+    pub fn tempo_map(&self) -> TempoMap {
+        let base = phosphor_core::tempo_map::centibpm(self.tempo_bpm);
+        let Some(saved) = &self.tempo_map else { return TempoMap::constant(base) };
+        let mut tempos: Vec<TempoPoint> = saved
+            .tempos
+            .iter()
+            .map(|t| TempoPoint { tick: t.tick, centibpm: (t.bpm * 100.0).round().max(0.0) as u32, ramp: t.ramp })
+            .collect();
+        if tempos.is_empty() {
+            tempos.push(TempoPoint { tick: 0, centibpm: base, ramp: false });
+        }
+        let meters = saved
+            .signatures
+            .iter()
+            .filter_map(|s| Signature::new(s.num, s.den).map(|sig| MeterPoint { tick: s.tick, sig }))
+            .collect();
+        TempoMap::new(tempos, meters)
+    }
+
     /// The loop brace, in ticks. A session from before the brace went
     /// tick-native stored whole bars, counted from one.
     #[must_use]
@@ -551,7 +628,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
     SessionFile {
         version: FORMAT_VERSION,
         transport: SessionTransport {
-            tempo_bpm: transport.tempo_bpm(),
+            tempo_bpm: nav.tempo.base_bpm(),
+            tempo_map: SessionTempoMap::from_map(&nav.tempo),
             loop_enabled: nav.loop_editor.enabled,
             loop_start_bar: (nav.loop_editor.start / (phosphor_core::transport::Transport::PPQ * 4)) as u32 + 1,
             loop_end_bar: (nav.loop_editor.end / (phosphor_core::transport::Transport::PPQ * 4)) as u32 + 1,
@@ -746,6 +824,7 @@ mod tests {
                 count_in_bars: 0,
                 record_quantize: 0,
                 record_replace: false,
+                tempo_map: None,
             },
             buses: Some(SessionBuses {
                 send_a: vec![SessionFx {
@@ -868,6 +947,7 @@ mod tests {
                 count_in_bars: 0,
                 record_quantize: 0,
                 record_replace: false,
+                tempo_map: None,
             },
             buses: None,
             export: None,

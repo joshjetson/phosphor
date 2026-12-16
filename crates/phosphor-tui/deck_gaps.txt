@@ -38,6 +38,7 @@ handle_midi_fx_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_practice_keys	Char('q')	alias of Esc: BACK does the same
 handle_prog_editor_keys	Char('q')	alias of Esc: BACK does the same
 handle_reverb_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_ruler_key	Char('=')	alias of +: the function knob's TEMPO sends +
 handle_sampler_keys	Char('5')	jump shortcut: the arrows reach the same place
 handle_sampler_keys	Char('6')	jump shortcut: the arrows reach the same place
 handle_sampler_keys	Char('7')	jump shortcut: the arrows reach the same place

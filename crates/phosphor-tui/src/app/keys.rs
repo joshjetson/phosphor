@@ -243,6 +243,7 @@ impl App {
                             }
                             InputModalKind::SamplePath => self.do_load_sample(&path),
                             InputModalKind::ChopPath => self.do_chop_file(&path),
+                            InputModalKind::RulerValue => self.ruler_value_typed(&path),
                         }
                     }
                 }
@@ -317,6 +318,14 @@ impl App {
         // question is raised from here and takes the keys while it is up.
         if self.nav.midi_learn.list_open {
             self.handle_midi_map_keys(key);
+            return;
+        }
+
+        // The ruler — its cursor has the keys while the strip is up. Space
+        // passes through to the menu, so play, pause and Space+T to close
+        // are where they always are.
+        if self.nav.ruler.open && key.code != KeyCode::Char(' ') {
+            self.handle_ruler_key(key);
             return;
         }
 

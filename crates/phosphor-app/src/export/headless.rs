@@ -77,7 +77,10 @@ pub fn export(
         settings.rate = rate;
     }
     let brace_ticks = file.transport.loop_ticks();
-    let song = Song { tracks: crate::session_load::song_tracks(&file, restored), tempo_bpm: file.transport.tempo_bpm };
+    let song = Song {
+        tracks: crate::session_load::song_tracks(&file, restored),
+        tempo: Arc::new(file.transport.tempo_map()),
+    };
     let job = Job::new(song, &settings, HEADLESS_RATE, brace_ticks, request.out).map_err(|refused| {
         refuse(match refused {
             Refused::EmptyBrace => "the song's loop brace is empty \u{00b7} set it in phosphor (spc+l) and save, \
