@@ -405,4 +405,43 @@ mod tests {
         assert!(sent.iter().all(|l| Arc::ptr_eq(&l.pcm, &render)), "the undo sent the plain recording first");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Clicks five milliseconds long, one a beat at 100, on an audio clip
+    /// synced by `beats` in a 120 song: the export has them half a second
+    /// apart, the song's beat — not the recording's six tenths.
+    #[test]
+    fn a_click_loop_synced_by_beats_exports_on_the_songs_beat() {
+        use phosphor_app::render::{self, Progress, Song, Span};
+        use phosphor_app::state::{AudioClip, AudioTake, Clip};
+        const SR: usize = 48_000;
+        let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: SR as u32 }, false, false);
+        app.create_audio_track();
+        let index = app.nav.tracks.iter().position(|t| t.kind == phosphor_core::project::TrackKind::Audio).unwrap();
+        let beat = SR * 60 / 100;
+        let mut data = vec![0.0f32; beat * 8];
+        for k in 0..8 {
+            for i in 0..SR / 200 {
+                data[k * beat + i] = (i as f32 * 0.5).sin() * 0.8;
+            }
+        }
+        let pcm = Arc::new(SamplePcm { data, channels: 1, sample_rate: SR as f32 });
+        let mut audio = AudioClip::of_take(AudioTake { path: "clicks.wav".into(), pcm: Some(pcm), skip: 0 });
+        audio.sync = SyncMode::Beats;
+        audio.bpm = Some(100.0);
+        app.nav.tracks[index].clips = vec![Clip::of_audio(0, 8 * 960, audio)];
+        let song = Song::of(&app.nav);
+        let mut out = Vec::new();
+        render::render(&song, Span { start: 0, end: 8 * 960, tail: false }, SR as u32, 1, &Progress::default(), |block| {
+            out.extend(block.iter().step_by(2).copied());
+            Ok(())
+        })
+        .unwrap();
+        // The click at 0 opens under the clip's 5 ms edge fade; the rest
+        // arrive at full level on the song's beat.
+        for k in 1..8 {
+            let want = k * SR / 2;
+            let found = out[want - 2_400..].iter().position(|s| s.abs() > 0.2).map(|i| i + want - 2_400);
+            assert!(found.is_some_and(|f| f.abs_diff(want) <= 96), "click {k} at {found:?}, wanted {want}");
+        }
+    }
 }
