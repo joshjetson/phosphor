@@ -12,7 +12,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use vst3::ComPtr;
-use vst3::Steinberg::{IPluginFactory, IPluginFactory2, IPluginFactoryTrait, IPluginFactory2Trait, PClassInfo, PClassInfo2, PFactoryInfo, TUID};
+use vst3::Steinberg::{
+    IPluginFactory, IPluginFactory2, IPluginFactory2Trait, IPluginFactory3, IPluginFactory3Trait, IPluginFactoryTrait, PClassInfo,
+    PClassInfo2, PClassInfoW, PFactoryInfo, TUID,
+};
 
 /// An opened bundle.
 pub(crate) struct Module {
@@ -160,21 +163,33 @@ pub(crate) fn classes(module: &Module) -> Vec<ClassInfo> {
         String::new()
     };
     let factory2 = factory.cast::<IPluginFactory2>();
+    // The Unicode description first: a plugin with a name outside ASCII may
+    // register it only there (the SDK's DEF_CLASS_W), and then the two older
+    // calls have nothing to say about it at all.
+    let factory3 = factory.cast::<IPluginFactory3>();
     let count = unsafe { factory.countClasses() };
     (0..count)
         .filter_map(|index| {
+            // A class's own vendor, or the factory's when it names none.
+            let described = |cid, category, name, class_vendor: String, version, sub_categories| ClassInfo {
+                cid,
+                category,
+                name,
+                vendor: if class_vendor.is_empty() { vendor.clone() } else { class_vendor },
+                version,
+                sub_categories,
+            };
+            if let Some(f3) = &factory3 {
+                let mut info = unsafe { std::mem::zeroed::<PClassInfoW>() };
+                if unsafe { f3.getClassInfoUnicode(index, &mut info) } == vst3::Steinberg::kResultOk {
+                    use super::com::read_wide;
+                    return Some(described(info.cid, text(&info.category), read_wide(&info.name), read_wide(&info.vendor), read_wide(&info.version), text(&info.subCategories)));
+                }
+            }
             if let Some(f2) = &factory2 {
                 let mut info = unsafe { std::mem::zeroed::<PClassInfo2>() };
                 if unsafe { f2.getClassInfo2(index, &mut info) } == vst3::Steinberg::kResultOk {
-                    let class_vendor = text(&info.vendor);
-                    return Some(ClassInfo {
-                        cid: info.cid,
-                        category: text(&info.category),
-                        name: text(&info.name),
-                        vendor: if class_vendor.is_empty() { vendor.clone() } else { class_vendor },
-                        version: text(&info.version),
-                        sub_categories: text(&info.subCategories),
-                    });
+                    return Some(described(info.cid, text(&info.category), text(&info.name), text(&info.vendor), text(&info.version), text(&info.subCategories)));
                 }
             }
             let mut info = unsafe { std::mem::zeroed::<PClassInfo>() };

@@ -52,7 +52,7 @@ struct Class {
 #[must_use]
 pub fn from_moduleinfo(bundle: &Path) -> Option<Vec<Found>> {
     let text = std::fs::read_to_string(bundle.join("Contents/Resources/moduleinfo.json")).ok()?;
-    let info: ModuleInfo = serde_json::from_str(&text).ok()?;
+    let info: ModuleInfo = serde_json::from_str(&without_trailing_commas(&text)).ok()?;
     Some(
         info.classes
             .into_iter()
@@ -70,6 +70,39 @@ pub fn from_moduleinfo(bundle: &Path) -> Option<Vec<Found>> {
     )
 }
 
+/// `moduleinfo.json` as strict JSON. The SDK's own tool writes it in the
+/// JSON5 dialect, with a comma after the last item of every object and
+/// list — which strict JSON refuses, so without this every plugin built
+/// with the SDK would be loaded to be read. Commas inside strings are left
+/// alone.
+fn without_trailing_commas(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let (mut in_string, mut escaped) = (false, false);
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        if c == '"' {
+            in_string = true;
+        } else if c == ',' {
+            let rest = chars.clone().find(|n| !n.is_whitespace());
+            if matches!(rest, Some('}' | ']')) {
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Whether a class's sub-categories (`Instrument|Synth`, `Fx|Reverb`) name
 /// an instrument.
 #[must_use]
@@ -85,6 +118,17 @@ pub(super) fn scan_binary(bundle: &Path) -> Result<Vec<Found>, Reason> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The dialect the SDK writes: trailing commas, and commas in names.
+    #[test]
+    fn a_trailing_comma_is_read_and_a_comma_in_a_name_is_kept() {
+        let text = "{\n \"Name\": \"a, b\",\n \"Classes\": [ { \"CID\": \"X\", }, ],\n}";
+        let strict = without_trailing_commas(text);
+        let value: serde_json::Value = serde_json::from_str(&strict).expect("strict JSON");
+        assert_eq!(value["Name"], "a, b");
+        assert_eq!(value["Classes"][0]["CID"], "X");
+        assert_eq!(without_trailing_commas(r#"{"s": "\\\",]"}"#), r#"{"s": "\\\",]"}"#, "a comma inside a string was taken");
+    }
 
     #[test]
     fn a_moduleinfo_lists_the_processors_and_nothing_else() {

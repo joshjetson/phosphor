@@ -17,7 +17,8 @@ use vst3::Steinberg::Vst::{
     IEditController, IEditControllerTrait, IEventList, IEventListTrait, IMessage, IMidiMapping, IMidiMappingTrait,
     IParamValueQueue, IParamValueQueueTrait, IParameterChanges, IParameterChangesTrait, IoMode, MediaType,
     MediaTypes, MediaTypes_, ParamID, ParameterInfo, ParameterInfo_, ProcessData, ProcessSetup, RoutingInfo,
-    SpeakerArrangement, String128, SymbolicSampleSizes, SymbolicSampleSizes_, TChar,
+    IProcessContextRequirements, IProcessContextRequirementsTrait, SpeakerArrangement, SpeakerArr, String128,
+    SymbolicSampleSizes, SymbolicSampleSizes_, TChar,
 };
 use vst3::Steinberg::{
     kInvalidArgument, kNotImplemented, kResultFalse, kResultOk, kResultTrue, FIDString, FUnknown, IBStream,
@@ -105,7 +106,7 @@ unsafe impl Sync for Component {}
 unsafe impl Send for Component {}
 
 impl Class for Component {
-    type Interfaces = (IComponent, IAudioProcessor, IConnectionPoint);
+    type Interfaces = (IComponent, IAudioProcessor, IProcessContextRequirements, IConnectionPoint);
 }
 
 impl Component {
@@ -220,13 +221,37 @@ impl IComponentTrait for Component {
     }
 }
 
+/// The sounds read nothing from the host's transport, and say so: the
+/// standard makes every processor answer.
+impl IProcessContextRequirementsTrait for Component {
+    unsafe fn getProcessContextRequirements(&self) -> u32 {
+        0
+    }
+}
+
 impl IAudioProcessorTrait for Component {
-    unsafe fn setBusArrangements(&self, _ins: *mut SpeakerArrangement, _n_in: i32, _outs: *mut SpeakerArrangement, _n_out: i32) -> i32 {
-        kResultTrue
+    /// Stereo or nothing: the sounds are written two channels wide, so a
+    /// layout of any other width is refused, as the standard asks, rather
+    /// than accepted and then overrun.
+    unsafe fn setBusArrangements(&self, ins: *mut SpeakerArrangement, n_in: i32, outs: *mut SpeakerArrangement, n_out: i32) -> i32 {
+        let audio = MediaTypes_::kAudio as MediaType;
+        let fits = |list: *mut SpeakerArrangement, n: i32, dir: BusDirections| {
+            n == unsafe { self.getBusCount(audio, dir as BusDirection) }
+                && (0..n as usize).all(|i| unsafe { *list.add(i) } == SpeakerArr::kStereo)
+        };
+        if fits(ins, n_in, BusDirections_::kInput) && fits(outs, n_out, BusDirections_::kOutput) {
+            kResultTrue
+        } else {
+            kResultFalse
+        }
     }
 
-    unsafe fn getBusArrangement(&self, _dir: BusDirection, _index: i32, _arr: *mut SpeakerArrangement) -> i32 {
-        kNotImplemented
+    unsafe fn getBusArrangement(&self, dir: BusDirection, index: i32, arr: *mut SpeakerArrangement) -> i32 {
+        if arr.is_null() || index != 0 || index >= unsafe { self.getBusCount(MediaTypes_::kAudio as MediaType, dir) } {
+            return kInvalidArgument;
+        }
+        unsafe { *arr = SpeakerArr::kStereo };
+        kResultTrue
     }
 
     unsafe fn canProcessSampleSize(&self, size: i32) -> i32 {
