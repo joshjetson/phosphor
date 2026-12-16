@@ -15,7 +15,6 @@ ringbuf.workspace = true
 audio_thread_priority.workspace = true
 crossbeam-channel.workspace = true
 anyhow.workspace = true
-thiserror.workspace = true
 tracing.workspace = true
 serde.workspace = true
 

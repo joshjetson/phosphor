@@ -3253,7 +3253,6 @@ dependencies = [
  "proptest",
  "ringbuf",
  "serde",
- "thiserror 2.0.18",
  "tracing",
 ]
 
@@ -3307,7 +3306,6 @@ dependencies = [
  "midir",
  "proptest",
  "ringbuf",
- "thiserror 2.0.18",
  "tracing",
  "wmidi",
 ]
@@ -3317,7 +3315,6 @@ name = "phosphor-plugin"
 version = "0.3.102"
 dependencies = [
  "proptest",
- "thiserror 2.0.18",
 ]
 
 [[package]]

@@ -168,6 +168,10 @@ mod tests {
         let env = |name: &str| match name {
             "CLAP_PATH" => Some(std::env::join_paths(["/one", "/two"]).unwrap().into_string().unwrap()),
             "HOME" => Some("/home/me".into()),
+            // Where the standard folders are on Windows, which has no HOME
+            // of the kind the others use.
+            "LOCALAPPDATA" => Some("C:/Users/me/AppData/Local".into()),
+            "COMMONPROGRAMFILES" => Some("C:/Program Files/Common Files".into()),
             _ => None,
         };
         let paths = search_paths(Format::Clap, &env);

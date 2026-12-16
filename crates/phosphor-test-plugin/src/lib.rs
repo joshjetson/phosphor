@@ -36,13 +36,38 @@ pub const DELAY_LATENCY: u32 = 64;
 const STATE_TAG: &[u8; 8] = b"PHOSTEST";
 const VOICES: usize = 8;
 
-/// The built library, for a test that hosts it: found beside the running
-/// test binary, where Cargo puts a dependency's build.
+/// The built library, for a test that hosts it.
+///
+/// Cargo builds only the Rust half of a dependency for the tests that use
+/// it, never the loadable library, so the first test in a run that asks
+/// builds it here: `cargo build -p phosphor-test-plugin`, in the same
+/// profile and target folder the test itself was built in, once per run.
+/// Cargo's own lock keeps two test programs building at once from racing,
+/// and a build that is already up to date costs a moment. A plain `cargo
+/// test` from a clean checkout needs nothing else.
 #[must_use]
 pub fn library() -> Option<std::path::PathBuf> {
+    static BUILT: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    BUILT.get_or_init(build).clone()
+}
+
+fn build() -> Option<std::path::PathBuf> {
     let name = format!("{}phosphor_test_plugin{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
+    // A test program lives in `<target>/<profile>/deps`.
     let exe = std::env::current_exe().ok()?;
-    exe.ancestors().skip(1).take(3).map(|dir| dir.join(&name)).find(|p| p.is_file())
+    let profile_dir = exe.parent()?.parent()?;
+    let target_dir = profile_dir.parent()?;
+    let mut cargo = std::process::Command::new(env!("CARGO"));
+    cargo
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["build", "--quiet", "-p", "phosphor-test-plugin", "--target-dir"])
+        .arg(target_dir);
+    if profile_dir.file_name().is_some_and(|p| p == "release") {
+        cargo.arg("--release");
+    }
+    let built = cargo.status().ok()?.success();
+    let path = profile_dir.join(name);
+    (built && path.is_file()).then_some(path)
 }
 
 /// The library copied into `dir` as a `.clap` file, the way a plugin is
@@ -54,7 +79,7 @@ pub fn library() -> Option<std::path::PathBuf> {
 /// asked for it cannot go on without it.
 #[must_use]
 pub fn install_into(dir: &std::path::Path) -> std::path::PathBuf {
-    let library = library().expect("the test plugin is built before the tests that host it");
+    let library = library().expect("the test plugin builds (cargo build -p phosphor-test-plugin)");
     std::fs::create_dir_all(dir).expect("a folder for the test plugin");
     let path = dir.join("Phosphor Test.clap");
     std::fs::copy(&library, &path).expect("the test plugin copies");
@@ -70,7 +95,7 @@ pub fn install_into(dir: &std::path::Path) -> std::path::PathBuf {
 /// As [`install_into`].
 #[must_use]
 pub fn install_vst3_into(dir: &std::path::Path) -> std::path::PathBuf {
-    let library = library().expect("the test plugin is built before the tests that host it");
+    let library = library().expect("the test plugin builds (cargo build -p phosphor-test-plugin)");
     let bundle = dir.join("Phosphor Test.vst3");
     let (folder, file) = match std::env::consts::OS {
         "macos" => ("MacOS".to_string(), "Phosphor Test".to_string()),

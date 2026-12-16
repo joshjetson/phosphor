@@ -14,5 +14,5 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-clap-sys = "0.5"
+clap-sys.workspace = true
 vst3.workspace = true

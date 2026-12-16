@@ -7,8 +7,5 @@ repository.workspace = true
 description = "Plugin trait definitions for the Phosphor DAW"
 readme = "../../README.md"
 
-[dependencies]
-thiserror.workspace = true
-
 [dev-dependencies]
 proptest.workspace = true

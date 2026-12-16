@@ -79,6 +79,7 @@ clack-extensions = { version = "=0.2.0", features = ["clack-host", "params", "st
 # in the crate, so nothing of Steinberg's is needed to build. The library
 # loader is the one clack already brings (ISC).
 vst3 = "=0.3.0"
+clap-sys = "0.5"
 libloading = "0.8"
 
 # Error handling
