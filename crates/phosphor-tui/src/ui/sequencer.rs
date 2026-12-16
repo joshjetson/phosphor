@@ -744,7 +744,13 @@ fn step_rows(seq: &Seq) -> (Vec<Line<'static>>, usize) {
     let title = if seq.lane().is_pitched() {
         format!("step {}", seq.state.step_cursor() + 1)
     } else {
-        format!("lane {}", lane_label(seq.state, seq.state.lane_cursor()))
+        // The step's number too: the chance knob at the end is the step's,
+        // not the lane's.
+        format!(
+            "lane {} \u{00b7} step {}",
+            lane_label(seq.state, seq.state.lane_cursor()),
+            seq.state.step_cursor() + 1
+        )
     };
     seq.knob_rows(&title, &knobs, SeqBand::Step)
 }

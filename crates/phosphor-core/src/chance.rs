@@ -83,10 +83,13 @@ pub fn plays(chance: u8, dice: Dice, tick: i64, key: u8) -> bool {
 /// thrown out with it. One bit a key: marking and checking are a shift and
 /// a mask, and the whole book is two words a track.
 ///
-/// Two notes of one pitch overlapping on one track, the first skipped and
-/// the second played, share the bit: the first's off is swallowed in the
-/// second's place. A pitch overlapping itself is rare enough in a clip, and
-/// the alternative is a table that could grow.
+/// A strike that plays clears its key's bit, so an off can only ever be
+/// swallowed for the strike just before it — never left owed to a later
+/// note, which would hang it. Two notes of one pitch overlapping on one
+/// track, the first skipped and the second played, then let the first's
+/// off through early: a short note where a hung one is the alternative. A
+/// pitch overlapping itself is rare in a clip, and the exact answer is a
+/// table that could grow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Skipped([u64; 2]);
 
@@ -106,6 +109,10 @@ impl Skipped {
         match event.status & 0xF0 {
             0x90 if event.data2 > 0 => {
                 if plays(event.chance, dice, tick, key) {
+                    // A strike that plays owns the key's next off, whatever
+                    // an earlier skipped strike left behind — an edit can
+                    // take away the off that bit was waiting for.
+                    self.0[word] &= !bit;
                     true
                 } else {
                     self.0[word] |= bit;
@@ -203,6 +210,18 @@ mod tests {
         assert!(book.admit(dice, tick + 10, &ClipEvent::note_off(tick + 10, 64)), "a played off was swallowed");
         // The book is clean again: the next off of that pitch is a real one.
         assert!(book.admit(dice, tick + 20, &ClipEvent::note_off(tick + 20, 60)));
+    }
+
+    /// A skipped strike whose off never comes — an edit took it away —
+    /// cannot swallow the off of the next strike of that key that plays.
+    #[test]
+    fn a_played_strike_owns_its_own_off() {
+        let dice = Dice::default();
+        let tick = (0..).map(|t| t * 240).find(|&t| !plays(1, dice, t, 60)).unwrap();
+        let mut book = Skipped::default();
+        assert!(!book.admit(dice, tick, &on(tick, 60, 1)));
+        assert!(book.admit(dice, tick + 480, &on(tick + 480, 60, ALWAYS)));
+        assert!(book.admit(dice, tick + 600, &ClipEvent::note_off(tick + 600, 60)), "the played note's off was swallowed");
     }
 
     /// Throwing never allocates — it runs on the audio thread.

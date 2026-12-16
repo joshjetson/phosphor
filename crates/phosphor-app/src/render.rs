@@ -400,7 +400,7 @@ pub fn prepare(tracks: &[TrackState], span: Span) -> Vec<TrackState> {
         track.handle = Some(engine_build::fresh_handle(track, id));
         track.take_seat(seat as usize);
         for clip in &mut track.clips {
-            fit_to_span(clip, span);
+            fit_to_span(clip, span, seat);
         }
     }
     tracks
@@ -408,12 +408,22 @@ pub fn prepare(tracks: &[TrackState], span: Span) -> Vec<TrackState> {
 
 /// One clip's notes, fitted to `span` — see [`prepare`]. Shared with the
 /// MIDI export, so a file of the brace holds what a render of it plays.
-pub(crate) fn fit_to_span(clip: &mut crate::state::Clip, span: Span) {
+///
+/// A note moved onto the start is left to chance where it was struck, not
+/// where it lands: its die is thrown once, at its own tick for the track at
+/// `seat`, and it is then sure or silent — as a pattern's step is, which is
+/// thrown at its onset.
+pub(crate) fn fit_to_span(clip: &mut crate::state::Clip, span: Span, seat: u32) {
+    use phosphor_core::chance::{plays, Dice, ALWAYS};
     let last = span.end - 1;
     for note in &mut clip.notes {
         let start = clip.start_tick + note.start_tick;
         let end = start + note.duration_ticks;
         if start < span.start && end > span.start {
+            if note.chance < ALWAYS {
+                note.muted |= !plays(note.chance, Dice::first_pass(seat), start, note.note);
+                note.chance = ALWAYS;
+            }
             note.start_tick = span.start - clip.start_tick;
             note.duration_ticks = end - span.start;
         }

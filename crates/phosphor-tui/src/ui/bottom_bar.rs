@@ -248,11 +248,11 @@ pub(super) fn render_bottom_bar(
                         .and_then(|t| t.sequencer.as_deref())
                         .is_some_and(|s| !s.pattern().lanes[0].is_pitched()) => vec![
                         ("hl","step"),("jk","sound"),("n","hit"),("enter","edit"),
-                        ("a","acc"),("%","chance"),("t","play"),
+                        ("a","acc"),("t","play"),("%","chance"),
                     ],
                     SeqBand::Grid => vec![
                         ("hl","step"),("jk","row"),("n","hit"),("enter","edit"),
-                        ("a","acc"),("%","chance"),("t","play"),
+                        ("a","acc"),("t","play"),("%","chance"),
                     ],
                     SeqBand::Step => vec![
                         ("hl","knob"),("enter","hold"),("jk","band"),("_","tie"),
@@ -329,9 +329,11 @@ pub(super) fn render_bottom_bar(
                 vec![("hl","pad"),("jk","knob"),("[]","layer"),("i","source"),
                      ("a","load"),("t","trim"),("c","chop"),("y/p","copy"),("K","keys")],
             // Note editing: proximity nav, selection, and the velocity ride.
+            // The everyday keys first, so a narrow bar keeps them: strides
+            // and chance are the ones it can lose.
             Pane::ClipView if nav.clip_view.piano_roll.edit_mode =>
-                vec![("hjkl","note"),("enter","sel"),(",.","vel"),("<>","vel\u{00b1}"),
-                     ("m","mute"),("%","chance"),("d","del"),("esc","exit")],
+                vec![("hjkl","note"),("enter","sel"),(",.","vel"),("m","mute"),
+                     ("d","del"),("esc","exit"),("%","chance"),("<>","vel\u{00b1}")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig =>
                 vec![("jk","select"),("hl","adjust"),("M","learn"),("tab","next"),("esc","back")],

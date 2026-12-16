@@ -200,8 +200,8 @@ fn played(track: &TrackState, chords: &ChordMap, span: Span, dice: phosphor_core
     let mut rolled = false;
     for clip in &track.clips {
         let mut fitted = clip.clone();
-        crate::render::fit_to_span(&mut fitted, span);
         rolled |= crate::chance::left_to_chance(&fitted.notes) > 0;
+        crate::render::fit_to_span(&mut fitted, span, dice.seat);
         phosphor_core::chance::first_pass(&mut fitted.notes, dice.seat, clip.start_tick);
         events.extend(fitted.events_for_audio().into_iter().map(|e| ClipEvent { tick: e.tick + clip.start_tick, ..e }));
     }

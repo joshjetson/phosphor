@@ -172,6 +172,119 @@ fn notes_held_into_a_brace_are_chased() {
     assert_eq!((note.start_tick, note.duration_ticks), (TICKS_PER_BAR / 2, TICKS_PER_BAR / 2 - 1));
 }
 
+/// The dice follow the song's order of tracks, not the order the engine
+/// made them in. A live engine built in another order, an export and a
+/// MIDI file of the same song — one track muted, two soloed — play the
+/// same first pass; and a live engine told the engine's order instead
+/// plays something else.
+#[test]
+fn chance_follows_the_songs_order_live_in_a_render_and_in_a_midi_file() {
+    use phosphor_app::engine_build;
+    use phosphor_core::mixer::{Mixer, MixerCommand};
+
+    let mut song = song(2);
+    for clip in &mut song.tracks[0].clips {
+        for note in &mut clip.notes {
+            note.chance = 50;
+        }
+    }
+    let mut three = Vec::new();
+    for (id, (muted, soloed)) in [(false, true), (true, false), (false, true)].into_iter().enumerate() {
+        let mut track = song.tracks[0].clone();
+        track.mixer_id = Some(id);
+        track.name = format!("synth {id}");
+        track.muted = muted;
+        track.soloed = soloed;
+        // Each a different voicing, so two tracks trading dice is heard.
+        for note in track.clips.iter_mut().flat_map(|c| c.notes.iter_mut()) {
+            note.note += 2 * id as u8;
+        }
+        three.push(track);
+    }
+    song.tracks.splice(0..1, three);
+    for (seat, track) in song.tracks.iter_mut().enumerate() {
+        track.handle = Some(engine_build::fresh_handle(track, track.mixer_id.unwrap_or(usize::MAX)));
+        track.take_seat(seat);
+    }
+    let span = Span { start: 0, end: 2 * TICKS_PER_BAR, tail: false };
+    let frames = render::span_frames(span, RATE, &song.tempo) as usize * 2;
+
+    // Live: the engine makes the tracks last first.
+    let live = |song: &Song| {
+        let mut built = song.tracks.clone();
+        built[..3].reverse();
+        let mut engine = render::Engine::with_mixer(RATE, render::BLOCK, song.tempo.base_bpm(), |rx, vu, takes| {
+            Mixer::new(rx, vu, takes, RATE, render::BLOCK)
+        });
+        engine.send(MixerCommand::SetTempoMap(std::sync::Arc::clone(&song.tempo)));
+        engine.send(MixerCommand::SetChordMap(std::sync::Arc::clone(&song.chords)));
+        for command in engine_build::song(&built, &song.tempo, &song.chords) {
+            engine.send(command);
+        }
+        engine.apply_pending();
+        engine.transport.play();
+        let mut out = Vec::new();
+        while out.len() < frames {
+            out.extend_from_slice(engine.block(render::BLOCK, &[]));
+        }
+        out.truncate(frames);
+        out
+    };
+    let played = live(&song);
+    let (mut exported, _) = render_all(&song, span, 1);
+    exported.truncate(frames);
+    assert!(bits(&played) == bits(&exported), "the export threw other dice than playback");
+    assert!(played.iter().any(|s| s.abs() > 0.01), "playback was silence");
+
+    // Seats in the engine's order are other dice: the order is what matters.
+    let engine_order = song.clone();
+    for (seat, track) in engine_order.tracks[..3].iter().rev().enumerate() {
+        track.take_seat(seat);
+    }
+    assert!(bits(&live(&engine_order)) != bits(&played), "the seat made no difference");
+    for (seat, track) in song.tracks.iter().enumerate() {
+        track.take_seat(seat);
+    }
+
+    // The MIDI file: the two soloed tracks, each its own first pass.
+    let (bytes, _) = phosphor_app::midi_file::export::song_to_midi(&song.tracks, &song.tempo, &song.chords, span, "t");
+    let parts = phosphor_app::midi_file::read::read(&bytes).unwrap().parts;
+    assert_eq!(parts.len(), 2, "the muted track was written, or a soloed one was not");
+    for (part, seat) in parts.iter().zip([0u32, 2]) {
+        let mut expected = Vec::new();
+        for clip in &song.tracks[seat as usize].clips {
+            let mut notes = clip.notes.clone();
+            phosphor_core::chance::first_pass(&mut notes, seat, clip.start_tick);
+            expected.extend(notes.iter().map(|n| (clip.start_tick + n.start_tick, n.note)));
+        }
+        expected.sort_unstable();
+        let mut got: Vec<(i64, u8)> = part.notes.iter().map(|n| (n.start_tick, n.note)).collect();
+        got.sort_unstable();
+        assert_eq!(got, expected, "seat {seat}'s file is not its first pass");
+    }
+}
+
+/// A note held into the brace and left to chance is thrown where it was
+/// struck, not where the brace moves it: sure or silent, as playback's
+/// first pass struck it.
+#[test]
+fn a_chased_note_throws_its_dice_where_it_was_struck() {
+    use phosphor_core::chance::{plays, Dice};
+    let mut song = song(1);
+    let notes = &mut song.tracks[0].clips[0].notes;
+    *notes = (0..32u8)
+        .map(|k| NoteSnapshot { chance: 50, ..NoteSnapshot::new(40 + k, 100, 0, TICKS_PER_BAR) })
+        .collect();
+    let span = Span { start: TICKS_PER_BAR / 2, end: TICKS_PER_BAR, tail: false };
+    let fitted = render::prepare(&song.tracks, span);
+    for note in &fitted[0].clips[0].notes {
+        assert_eq!(note.chance, 100, "a chased note was left to be thrown again at the brace");
+        assert_eq!(note.start_tick, TICKS_PER_BAR / 2);
+        assert_eq!(!note.muted, plays(50, Dice::first_pass(0), 0, note.note), "note {} thrown at the wrong tick", note.note);
+    }
+    assert!(fitted[0].clips[0].notes.iter().any(|n| n.muted) && fitted[0].clips[0].notes.iter().any(|n| !n.muted));
+}
+
 /// A render never shares the live tracks' handles: mute, solo and the fader
 /// travel as values, and a meter on the render's side is its own.
 #[test]
