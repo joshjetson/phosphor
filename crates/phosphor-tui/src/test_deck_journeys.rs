@@ -44,7 +44,8 @@ mod tests {
         let before = d.app.nav.tracks.len();
         menu(d, "add instr");
         assert!(d.app.nav.instrument_modal.open, "add instr did not open the instrument list");
-        let row = InstrumentType::ALL.iter().position(|i| *i == instrument).unwrap();
+        // The audio track leads the list; the instruments follow it.
+        let row = 1 + InstrumentType::ALL.iter().position(|i| *i == instrument).unwrap();
         d.turn(C::Navigate, row as i8);
         d.press(C::Lock);
         assert_eq!(d.app.nav.tracks.len(), before + 1, "no {instrument:?} track was made");
@@ -110,6 +111,12 @@ mod tests {
     #[test]
     fn every_instrument_can_be_added_from_the_deck() {
         let mut d = deck("instruments");
+        // The audio track first: the top row, one LOCK.
+        menu(&mut d, "add instr");
+        d.press(C::Lock);
+        let audio = &d.app.nav.tracks[d.app.nav.track_cursor];
+        assert_eq!(audio.kind, phosphor_core::project::TrackKind::Audio, "the top row made no audio track");
+        d.press(C::Back).press(C::Back);
         for &instrument in InstrumentType::ALL {
             let idx = add_track(&mut d, instrument);
             let made = &d.app.nav.tracks[idx];

@@ -347,7 +347,7 @@ impl FilePicker {
         // already in the line: the cursor opens on the row that takes it, so
         // Enter is "here" and a folder is one move down. See
         // [`FilePicker::here_row`].
-        self.here_row = matches!(self.purpose, PickerPurpose::ExportAudio(_));
+        self.here_row = matches!(self.purpose, PickerPurpose::Export(_));
     }
 
     // ── The list ──

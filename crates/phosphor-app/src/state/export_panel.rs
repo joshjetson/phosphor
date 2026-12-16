@@ -1,4 +1,6 @@
 //! The export panel (Space+B): its rows, what they say, and the run.
+//! Audio or MIDI: the format row picks, and a MIDI file has no rate to
+//! choose.
 //!
 //! The quantize panel's grammar: j/k walk the rows, h/l change the one the
 //! cursor is on, Enter acts, Esc backs out. It opens on "▶ export", so a
@@ -19,14 +21,16 @@ pub enum Row {
     Format,
     /// The MP3's bitrate; only there while the format writes an MP3.
     Bitrate,
+    /// Not there for a MIDI file, which has no sound to sample.
     Rate,
     To,
     Export,
 }
 
-/// The rows, without and with the bitrate.
+/// The rows, without and with the bitrate, and for a MIDI file.
 const ROWS: [Row; 5] = [Row::What, Row::Format, Row::Rate, Row::To, Row::Export];
 const ROWS_MP3: [Row; 6] = [Row::What, Row::Format, Row::Bitrate, Row::Rate, Row::To, Row::Export];
+const ROWS_MIDI: [Row; 4] = [Row::What, Row::Format, Row::To, Row::Export];
 
 /// What the panel is showing.
 #[derive(Debug, Default)]
@@ -99,10 +103,15 @@ impl ExportPanel {
         self.phase = Phase::Settings;
     }
 
-    /// The rows, in order: the bitrate only while there is an MP3 to have one.
+    /// The rows, in order: the bitrate only while there is an MP3 to have
+    /// one, the rate only while there is sound.
     #[must_use]
     pub fn rows(&self) -> &'static [Row] {
-        if self.settings.format.mp3() { &ROWS_MP3 } else { &ROWS }
+        match self.settings.format {
+            Format::Midi => &ROWS_MIDI,
+            format if format.mp3() => &ROWS_MP3,
+            _ => &ROWS,
+        }
     }
 
     /// The row under the cursor.
@@ -145,8 +154,8 @@ impl ExportPanel {
             Row::Rate => s.rate = step(&rates, s.rate, delta, wrap),
             Row::To | Row::Export => {}
         }
-        // The bitrate row comes and goes with the format; the cursor stays
-        // on the row it was on.
+        // The bitrate and rate rows come and go with the format; the cursor
+        // stays on the row it was on.
         if let Some(at) = self.rows().iter().position(|r| *r == row) {
             self.cursor = at;
         }
@@ -207,6 +216,7 @@ pub fn format_label(format: Format) -> &'static str {
         Format::WavFloat => "wav 32-bit float",
         Format::Mp3 => "mp3",
         Format::WavAndMp3 => "wav + mp3",
+        Format::Midi => "midi \u{00b7} type 1",
     }
 }
 
@@ -222,7 +232,7 @@ pub fn format_label(format: Format) -> &'static str {
 /// under it.
 #[must_use]
 pub fn mix_warning(tracks: &[TrackState]) -> Option<String> {
-    let instruments = || tracks.iter().filter(|t| t.instrument_type.is_some());
+    let instruments = || tracks.iter().filter(|t| !t.is_bus());
     let plural = |n: usize, one: &'static str, many: &'static str| if n == 1 { one } else { many };
     let mut parts = Vec::new();
     let muted = instruments().filter(|t| t.muted).count();
@@ -249,15 +259,34 @@ fn strip_name(strip: &TrackState) -> &'static str {
     }
 }
 
-/// Sounds the song names that did not load: their pads are silent.
+/// Sounds the song names that did not load, and so export silent: a
+/// sampler's layers, and the audio clips whose take is missing. Both are
+/// drawn red.
 #[must_use]
 pub fn missing_sounds(tracks: &[TrackState]) -> usize {
-    tracks.iter().filter_map(TrackState::engine_sampler).map(crate::sampler::SamplerState::missing_layers).sum()
+    let layers: usize =
+        tracks.iter().filter_map(TrackState::engine_sampler).map(crate::sampler::SamplerState::missing_layers).sum();
+    let recordings = tracks
+        .iter()
+        .flat_map(|t| t.clips.iter())
+        .filter(|c| c.audio.as_ref().is_some_and(crate::state::AudioClip::is_missing))
+        .count();
+    layers + recordings
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A recording that did not load is a missing sound like a pad's.
+    #[test]
+    fn a_missing_recording_counts_as_a_missing_sound() {
+        use crate::state::{AudioClip, AudioTake, Clip};
+        let mut track = TrackState::new("vox", 0, true, phosphor_core::project::TrackKind::Audio, Vec::new());
+        let take = AudioTake { path: "gone.wav".into(), pcm: None, skip: 0 };
+        track.clips = vec![Clip::of_audio(0, 960, AudioClip::of_take(take))];
+        assert_eq!(missing_sounds(&[track]), 1);
+    }
 
     /// It opens on export; the bitrate row is there only with an MP3, and
     /// the cursor keeps its row as the bitrate comes and goes. h/l stop at

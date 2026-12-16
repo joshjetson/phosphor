@@ -1,0 +1,89 @@
+//! The audio setup card (Space G): the devices, the input and its meters,
+//! how late recordings arrive and the player's correction, and a test
+//! tone. Every fact on it is [`phosphor_app::audio_track::setup`]'s; this
+//! only lays them out.
+
+use super::*;
+
+use phosphor_app::audio_track::setup::{AudioSetup, INTERFACE};
+use phosphor_app::state::elide_right;
+
+/// The card's width: room for a device name, never wider than the screen.
+const WIDTH: u16 = 60;
+
+pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState) {
+    let area = frame.area();
+    let width = WIDTH.min(area.width.saturating_sub(2)).max(20);
+    let text = usize::from(width.saturating_sub(4));
+    let lines = card_lines(&nav.audio_setup, text);
+    let height = (lines.len() as u16 + 2).min(area.height);
+    let x = area.width.saturating_sub(width) / 2;
+    let y = area.height.saturating_sub(height) / 2;
+    let card = Rect::new(x, y, width, height);
+    frame.render_widget(Clear, card);
+    let block = Block::default()
+        .style(Style::default().bg(theme::overlay_bg()))
+        .borders(ratatui::widgets::Borders::ALL)
+        .border_style(theme::border_style())
+        .title(Span::styled(" audio setup ", theme::amber_bright().add_modifier(Modifier::BOLD)));
+    let inner = block.inner(card);
+    frame.render_widget(block, card);
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
+/// The card's rows, `width` columns wide. The most useful first, so a short
+/// terminal cuts the least useful.
+fn card_lines(setup: &AudioSetup, width: usize) -> Vec<Line<'static>> {
+    let row = |label: &str, value: String| {
+        Line::from(vec![
+            Span::styled(format!("{label:<9}"), theme::dim()),
+            Span::styled(elide_right(&value, width.saturating_sub(9)), theme::normal()),
+        ])
+    };
+    let mut lines = Vec::new();
+    match &setup.input {
+        Some(input) => {
+            lines.push(row("input", format!("{} \u{b7} {} ch", input.name, input.channels)));
+            let (one, two) = input.status.meter.get();
+            let clipped = setup.clipped(INTERFACE);
+            let bar = width.saturating_sub(18).min(32);
+            lines.push(super::meters::level_line("in 1     ", one, bar, clipped));
+            lines.push(super::meters::level_line("in 2     ", two, bar, clipped));
+            // Late: the output asked before the input delivered. Lost: the
+            // input arrived with nowhere to go — the output had stalled.
+            let underruns = input.status.underruns.load(std::sync::atomic::Ordering::Relaxed);
+            let overruns = input.status.overruns.load(std::sync::atomic::Ordering::Relaxed);
+            if underruns + overruns > 0 {
+                lines.push(Line::from(Span::styled(
+                    elide_right(
+                        &format!("input late {underruns}\u{d7} \u{b7} lost {overruns}\u{d7} \u{b7} a larger buffer helps"),
+                        width,
+                    ),
+                    Style::default().fg(theme::rec_active_val()),
+                )));
+            }
+        }
+        None => {
+            let why = setup.no_input.clone().unwrap_or_else(|| "arming an audio track opens it".into());
+            lines.push(row("input", format!("none \u{b7} {why}")));
+        }
+    }
+    lines.push(row(
+        "output",
+        format!("{} \u{b7} {} Hz", setup.output.as_deref().unwrap_or("none"), setup.sample_rate),
+    ));
+    let measured = setup.measured_ms().map_or_else(|| "not measured yet".to_string(), |ms| format!("{ms:.1} ms"));
+    lines.push(row("latency", format!("{measured} \u{b7} nudge {:+} ms", setup.nudge_ms)));
+    lines.push(row("tone", if setup.test_tone { "on \u{b7} 440 Hz".into() } else { "off".into() }));
+    if setup.input.is_some() && cfg!(target_os = "macos") {
+        lines.push(Line::from(Span::styled(
+            elide_right("silent input? allow the terminal in Privacy \u{b7} Microphone", width),
+            theme::dim(),
+        )));
+    }
+    lines.push(Line::from(Span::styled(
+        elide_right("h/l nudge \u{b7} H/L by 10 \u{b7} t tone \u{b7} esc close", width),
+        theme::muted(),
+    )));
+    lines
+}

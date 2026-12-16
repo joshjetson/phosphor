@@ -21,9 +21,12 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use phosphor_core::clip::{ClipAudio, MidiClip};
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_plugin::sample::SamplePcm;
 
+use crate::audio_file::Depth;
+use crate::audio_track::files;
 use crate::render::{self, Progress, Song, Span};
 use crate::sampler::sidecar::{self, sidecar_dir};
 use crate::state::TrackState;
@@ -68,8 +71,8 @@ impl Live {
     #[must_use]
     pub fn sentence(self) -> &'static str {
         match self {
-            Self::Missing => "frozen audio not found \u{00b7} playing live \u{00b7} F freezes it again",
-            Self::OutOfDate => "the tempo changed since it was frozen \u{00b7} playing live \u{00b7} F freezes it again",
+            Self::Missing => "frozen audio not found \u{00b7} playing live \u{00b7} F refreezes",
+            Self::OutOfDate => "tempo changed since freezing \u{00b7} F refreezes",
         }
     }
 }
@@ -84,6 +87,19 @@ impl Frozen {
             return Err(Live::OutOfDate);
         }
         Ok(pcm)
+    }
+
+    /// What the engine plays for this track in a song of `map`: the audio
+    /// as one region from the top of the song, played by the audio tracks'
+    /// own player — or why the track plays live. The region runs as long
+    /// as the audio, through the map it was rendered with.
+    pub fn region_for(&self, map: &TempoMap) -> Result<MidiClip, Live> {
+        let pcm = self.audio_for(map)?;
+        let seconds = pcm.frames() as f64 / f64::from(pcm.sample_rate.max(1.0));
+        let length = self.map.tick_at_seconds(seconds) + 1;
+        let mut region = MidiClip::new(0, length.max(1), Vec::new());
+        region.audio = Some(ClipAudio { pcm: Arc::clone(pcm), source_start: 0, gain: 1.0 });
+        Ok(region)
     }
 }
 
@@ -167,7 +183,8 @@ impl Job {
         if let Some(dir) = self.target.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
-        sidecar::write_wav(&self.target, &pcm)?;
+        sidecar::write_wav(&self.target, &pcm, Depth::Float32)?;
+        files::note(&self.target, &pcm);
         Ok(Frozen { path: self.stored, pcm: Some(pcm), map: Arc::clone(&self.song.tempo) })
     }
 }
@@ -189,9 +206,11 @@ fn free_file(dir: &Path, name: &str) -> PathBuf {
 
 /// A save: every frozen track's audio written into this session's own
 /// sidecar where it is not there already — a Save As to a new name, or a
-/// file swept while an undo still held the audio — and then the files no
-/// track names any more swept out. Each track's path is pointed at the
-/// file it now has.
+/// file that holds other audio by now — and then the files no track names
+/// any more swept out. Each track's path is pointed at the file it now
+/// has. The files registry ([`files`]) knows which audio each file holds,
+/// so a freeze held only by the undo history or a clipboard keeps its file
+/// through the sweep, the same guarantee recordings have.
 pub fn write_and_sweep<'a>(session: &Path, tracks: impl IntoIterator<Item = &'a mut TrackState>) -> Result<usize, String> {
     let dir = freeze_dir(session);
     let home = freeze_dir(Path::new(session.file_name().unwrap_or_default()));
@@ -199,12 +218,16 @@ pub fn write_and_sweep<'a>(session: &Path, tracks: impl IntoIterator<Item = &'a 
     let mut kept: Vec<OsString> = Vec::new();
     for track in tracks {
         let Some(frozen) = track.frozen.as_mut() else { continue };
-        let here = frozen.path.parent() == Some(home.as_path()) && base.join(&frozen.path).is_file();
+        let at = base.join(&frozen.path);
+        let here = frozen.path.parent() == Some(home.as_path())
+            && at.is_file()
+            && frozen.pcm.as_ref().is_none_or(|pcm| files::may_hold(&at, pcm));
         if !here {
             let Some(pcm) = frozen.pcm.as_ref() else { continue };
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             let file = free_file(&dir, &track.name);
-            sidecar::write_wav(&dir.join(&file), pcm)?;
+            sidecar::write_wav(&dir.join(&file), pcm, Depth::Float32)?;
+            files::note(&dir.join(&file), pcm);
             frozen.path = home.join(file);
         }
         if let Some(name) = frozen.path.file_name() {
@@ -218,7 +241,12 @@ pub fn write_and_sweep<'a>(session: &Path, tracks: impl IntoIterator<Item = &'a 
 /// when it is not there, and the track plays live.
 #[must_use]
 pub fn load(session_dir: &Path, stored: &Path, map: &Arc<TempoMap>, wavs: &mut crate::sampler::wav::WavCache) -> Frozen {
-    let pcm = wavs.load(&session_dir.join(stored)).ok();
+    let at = session_dir.join(stored);
+    // A song's length of audio, not a pad's: the audio tracks' own limit.
+    let pcm = wavs.load_up_to(&at, crate::audio_track::MAX_FRAMES).ok();
+    if let Some(pcm) = &pcm {
+        files::note(&at, pcm);
+    }
     Frozen { path: stored.to_path_buf(), pcm, map: Arc::clone(map) }
 }
 

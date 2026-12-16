@@ -344,6 +344,7 @@ mod render_tests {
             notes: vec![NoteSnapshot { note, velocity: 100, start_tick, duration_ticks, muted: false }],
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         }
     }
 

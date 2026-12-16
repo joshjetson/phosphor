@@ -340,8 +340,9 @@ pub fn prepare(tracks: &[TrackState], span: Span) -> Vec<TrackState> {
     tracks
 }
 
-/// One clip's notes, fitted to `span` — see [`prepare`].
-fn fit_to_span(clip: &mut crate::state::Clip, span: Span) {
+/// One clip's notes, fitted to `span` — see [`prepare`]. Shared with the
+/// MIDI export, so a file of the brace holds what a render of it plays.
+pub(crate) fn fit_to_span(clip: &mut crate::state::Clip, span: Span) {
     let last = span.end - 1;
     for note in &mut clip.notes {
         let start = clip.start_tick + note.start_tick;

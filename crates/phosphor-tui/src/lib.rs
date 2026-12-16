@@ -15,6 +15,8 @@ mod test_freeze;
 #[cfg(test)]
 mod test_groups;
 #[cfg(test)]
+mod test_audio_tracks;
+#[cfg(test)]
 mod test_clips;
 #[cfg(test)]
 mod test_fader;
@@ -22,6 +24,8 @@ mod test_fader;
 mod test_engine_build;
 #[cfg(test)]
 mod test_export;
+#[cfg(test)]
+mod test_midi_files;
 #[cfg(test)]
 mod test_fx;
 #[cfg(test)]

@@ -722,13 +722,13 @@ impl SessionSequencer {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::ops::{dispatch, SeqOp};
     use super::*;
     use crate::state::TrackState;
     use phosphor_core::project::TrackKind;
 
-    pub(super) fn drum_track() -> TrackState {
+    pub(crate) fn drum_track() -> TrackState {
         let mut track = TrackState::new("seq", 0, false, TrackKind::Instrument, vec![]);
         track.instrument_type = Some(InstrumentType::DrumRack);
         track.synth_params = phosphor_dsp::drum_rack::PARAM_DEFAULTS.to_vec();

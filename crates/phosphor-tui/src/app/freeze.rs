@@ -138,33 +138,25 @@ impl App {
     /// After a freeze, an unfreeze, an undo, a load and every change of the
     /// tempo map. A song with nothing frozen sends nothing.
     ///
-    /// The audio handed over is kept here until the engine has let go of
-    /// it, so the audio thread never frees a buffer.
     pub(crate) fn sync_frozen(&mut self) {
         let mut commands = Vec::new();
         let mut holding = Vec::new();
         for track in &self.nav.tracks {
             let Some(track_id) = track.mixer_id else { continue };
-            let audio = match &track.frozen {
-                Some(frozen) => frozen.audio_for(&self.nav.tempo).ok().cloned(),
+            let region = match &track.frozen {
+                Some(frozen) => frozen.region_for(&self.nav.tempo).ok(),
                 None if self.engine_frozen.contains(&track_id) => None,
                 None => continue,
             };
-            if let Some(audio) = &audio {
-                // One reference each, however often the same audio is sent:
-                // two would never let the count fall to one.
-                if !self.frozen_sent.iter().any(|sent| Arc::ptr_eq(sent, audio)) {
-                    self.frozen_sent.push(Arc::clone(audio));
-                }
+            if region.is_some() {
                 holding.push(track_id);
             }
-            commands.push(MixerCommand::SetFrozen { track_id, audio });
+            commands.push(MixerCommand::SetFrozen { track_id, region });
         }
         self.engine_frozen = holding;
-        self.frozen_sent.retain(|sent| Arc::strong_count(sent) > 1);
-        for command in commands {
-            let _ = self.engine.shared.mixer_command_tx.send(command);
-        }
+        // Through the one road every build takes, which keeps the audio
+        // pinned so the audio thread never frees it.
+        self.send_built(|out| out.extend(commands));
     }
 
     /// An edit reaching the frozen track at `index` asks to unfreeze it

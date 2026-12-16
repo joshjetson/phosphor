@@ -52,7 +52,7 @@ impl App {
                 match mode {
                     TrackMode::Mute => self.nav.toggle_mute(),
                     TrackMode::Solo => self.nav.toggle_solo(),
-                    _ => self.nav.toggle_arm(),
+                    _ => self.toggle_arm(),
                 }
                 self.nav.track_cursor = saved;
             }

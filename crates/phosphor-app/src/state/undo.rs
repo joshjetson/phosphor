@@ -89,7 +89,7 @@ pub enum UndoScope {
     /// A group at row `at`: whether it is there, its strip, and how many
     /// of the rows under it it holds. Grouping and ungrouping are each
     /// other's undo.
-    Group { at: usize },
+    TrackGroup { at: usize },
     /// Whether a track is frozen, and with what audio. Freezing and
     /// unfreezing are each other's undo; the audio rides along by `Arc`,
     /// so a redo plays it again without rendering anything.
@@ -125,7 +125,16 @@ pub enum StateSlice {
         params: Vec<f32>,
         kit: Option<std::sync::Arc<crate::kits::UserKit>>,
     },
-    TrackMix { track_idx: usize, volume: f32, pan: f32, sends: [f32; 2], muted: bool },
+    TrackMix {
+        track_idx: usize,
+        volume: f32,
+        pan: f32,
+        sends: [f32; 2],
+        muted: bool,
+        /// An audio track's input: where its signal comes from is as much
+        /// the mix as where it goes.
+        input: phosphor_core::audio_input::InputChoice,
+    },
     /// `None` when the track had no sequencer — captured for completeness,
     /// applied as a no-op, and never produced by the capture sites in
     /// practice: only sequencer edits checkpoint this scope.
@@ -159,9 +168,15 @@ pub enum StateSlice {
     /// `None` when no group stands at `at`. Its tracks are the `held` rows
     /// right under it — a count, not identities, because a group that
     /// comes back comes back with a new mixer id.
-    Group { at: usize, strip: Option<Box<TrackState>>, held: usize },
+    TrackGroup { at: usize, strip: Option<Box<TrackState>>, held: usize },
     Frozen { track_idx: usize, frozen: Option<crate::freeze::Frozen> },
     LoopRange { start: i64, end: i64 },
+    /// Several slices that change together, applied in order — a gesture
+    /// that makes many tracks at once (a MIDI file's import) and must come
+    /// back as one press of `u`. Built by hand for
+    /// [`NavState::push_undo_step`], never captured: removals go highest
+    /// index first so that taking one track out does not move the next.
+    Group(Vec<StateSlice>),
 }
 
 impl StateSlice {
@@ -193,7 +208,7 @@ impl StateSlice {
                 track_idx,
                 frozen: nav.tracks.get(track_idx).and_then(|t| t.frozen.clone()),
             },
-            UndoScope::Group { at } => Self::Group {
+            UndoScope::TrackGroup { at } => Self::TrackGroup {
                 at,
                 strip: nav.tracks.get(at).filter(|t| t.is_group()).map(|t| Box::new(t.clone())),
                 held: nav.group_members(at).len(),
@@ -216,6 +231,7 @@ impl StateSlice {
                     pan: track.map(|t| t.pan).unwrap_or(0.0),
                     sends: track.map(|t| t.sends).unwrap_or([0.0; 2]),
                     muted: track.map(|t| t.muted).unwrap_or(false),
+                    input: track.map(|t| t.input).unwrap_or_default(),
                 }
             }
             UndoScope::Sequencer { track_idx } => Self::Sequencer {
@@ -284,9 +300,13 @@ impl StateSlice {
             Self::TrackName { track_idx, .. } => UndoScope::TrackName { track_idx: *track_idx },
             Self::Tempo { .. } => UndoScope::Tempo,
             Self::Arrangement { .. } => UndoScope::Arrangement,
-            Self::Group { at, .. } => UndoScope::Group { at: *at },
+            Self::TrackGroup { at, .. } => UndoScope::TrackGroup { at: *at },
             Self::Frozen { track_idx, .. } => UndoScope::Frozen { track_idx: *track_idx },
             Self::LoopRange { .. } => UndoScope::LoopRange,
+            // A group is never re-captured, so its scope is only ever asked
+            // by the fold check, which a hand-built step never reaches. Its
+            // first member's is the honest answer to give.
+            Self::Group(slices) => slices.first().map_or(UndoScope::Song, Self::scope),
         }
     }
 
@@ -324,12 +344,12 @@ impl StateSlice {
             ) => a == b && pa == pb && ka.as_ref().map(|k| k.id) == kb.as_ref().map(|k| k.id),
             (
                 Self::TrackMix {
-                    track_idx: a, volume: va, pan: pa, sends: sa, muted: ma,
+                    track_idx: a, volume: va, pan: pa, sends: sa, muted: ma, input: ia,
                 },
                 Self::TrackMix {
-                    track_idx: b, volume: vb, pan: pb, sends: sb, muted: mb,
+                    track_idx: b, volume: vb, pan: pb, sends: sb, muted: mb, input: ib,
                 },
-            ) => a == b && va == vb && pa == pb && sa == sb && ma == mb,
+            ) => a == b && va == vb && pa == pb && sa == sb && ma == mb && ia == ib,
             (
                 Self::Sequencer { track_idx: a, content: ca },
                 Self::Sequencer { track_idx: b, content: cb },
@@ -354,7 +374,7 @@ impl StateSlice {
             (Self::Arrangement { tracks: ta, map: ma }, Self::Arrangement { tracks: tb, map: mb }) => {
                 ta == tb && ma == mb
             }
-            (Self::Group { at: a, strip: sa, held: ha }, Self::Group { at: b, strip: sb, held: hb }) => {
+            (Self::TrackGroup { at: a, strip: sa, held: ha }, Self::TrackGroup { at: b, strip: sb, held: hb }) => {
                 a == b && sa.is_some() == sb.is_some() && ha == hb
             }
             (Self::Frozen { track_idx: a, frozen: fa }, Self::Frozen { track_idx: b, frozen: fb }) => {
@@ -364,6 +384,9 @@ impl StateSlice {
                 Self::LoopRange { start: sa, end: ea },
                 Self::LoopRange { start: sb, end: eb },
             ) => sa == sb && ea == eb,
+            (Self::Group(a), Self::Group(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.same_as(b))
+            }
             _ => false,
         }
     }
@@ -426,6 +449,8 @@ pub enum UndoGesture {
     Tempo,
     /// The loop brace.
     LoopRange,
+    /// One audio clip's gain.
+    ClipGain { track_idx: usize, clip_idx: usize },
 }
 
 /// How long a gesture stays open: a commit with the same gesture inside
@@ -448,6 +473,9 @@ pub struct UndoStep {
     /// for steps that are part of a sweep. `None` for discrete edits, which
     /// never fold into anything.
     gesture: Option<(UndoGesture, std::time::Instant)>,
+    /// Which state of the song this step leaves it in, unique for the life
+    /// of the stack — see [`UndoStack::is_changed`]. Given by the stack.
+    id: u64,
 }
 
 impl NavState {
@@ -473,7 +501,7 @@ impl NavState {
         if before.same_as(&after) {
             return;
         }
-        self.undo_stack.push(UndoStep { before, after, label, is_take, gesture: None });
+        self.undo_stack.push(UndoStep { before, after, label, is_take, gesture: None, id: 0 });
     }
 
     /// [`Self::commit_undo`] for a continuous control: successive commits
@@ -508,6 +536,10 @@ impl NavState {
                     top.gesture = Some((gesture, now));
                     if top.before.same_as(&top.after) {
                         self.undo_stack.drop_top();
+                    } else {
+                        // A different state from the one the step left
+                        // before the fold — which a save may have marked.
+                        self.undo_stack.renew_top();
                     }
                     return;
                 }
@@ -519,6 +551,7 @@ impl NavState {
             label,
             is_take: false,
             gesture: Some((gesture, now)),
+            id: 0,
         });
     }
 
@@ -530,15 +563,27 @@ impl NavState {
     /// would redo into the wrong track. Deleting and creating construct
     /// their `Some`/`None` sides explicitly instead.
     pub fn push_undo_step(&mut self, before: StateSlice, after: StateSlice, label: &'static str) {
-        self.undo_stack.push(UndoStep { before, after, label, is_take: false, gesture: None });
+        self.undo_stack.push(UndoStep { before, after, label, is_take: false, gesture: None, id: 0 });
     }
 }
 
 /// Undo/redo stack.
+///
+/// It also answers whether the song has changed since it was last saved
+/// or opened: every step pushed gets an id of its own, the song's state is
+/// the id of the step on top (none, after a load), and a save remembers
+/// that id. Undoing back to the saved state is "unchanged" again; a new
+/// edit after an undo is a new id, so a different song with the same
+/// number of steps never passes for the saved one. Only what is on the
+/// stack counts — solo, arm and the like are audition, not the song.
 #[derive(Debug, Default)]
 pub struct UndoStack {
     undo: Vec<UndoStep>,
     redo: Vec<UndoStep>,
+    /// The id the next step gets; ids start at 1, so 0 is "no step".
+    last_id: u64,
+    /// The state that was saved or opened.
+    saved: u64,
 }
 
 impl UndoStack {
@@ -550,7 +595,9 @@ impl UndoStack {
     }
 
     /// Push a new step. Clears the redo stack (new timeline branch).
-    pub fn push(&mut self, step: UndoStep) {
+    pub fn push(&mut self, mut step: UndoStep) {
+        self.last_id += 1;
+        step.id = self.last_id;
         self.undo.push(step);
         self.redo.clear();
         if self.undo.len() > Self::MAX {
@@ -582,6 +629,31 @@ impl UndoStack {
         self.undo.pop();
     }
 
+    /// Give the newest step a fresh id: a fold changed where it leaves
+    /// the song.
+    fn renew_top(&mut self) {
+        self.last_id += 1;
+        if let Some(top) = self.undo.last_mut() {
+            top.id = self.last_id;
+        }
+    }
+
+    /// The song's state, as the id of the step that made it.
+    fn state(&self) -> u64 {
+        self.undo.last().map_or(0, |s| s.id)
+    }
+
+    /// Remember the song as it is now as the saved one.
+    pub fn mark_saved(&mut self) {
+        self.saved = self.state();
+    }
+
+    /// Whether the song has changed since it was saved or opened.
+    #[must_use]
+    pub fn is_changed(&self) -> bool {
+        self.state() != self.saved
+    }
+
     /// Push a step to the redo stack (after undoing it).
     pub fn push_redo(&mut self, step: UndoStep) {
         self.redo.push(step);
@@ -599,6 +671,7 @@ impl UndoStack {
     pub fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();
+        self.saved = 0;
     }
 
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
@@ -631,9 +704,42 @@ mod tests {
             }],
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         });
         nav.tracks.insert(0, track);
         nav
+    }
+
+    /// "Changed since saved" follows the song, not the count of steps: an
+    /// undo back to the saved state is unchanged, a different edit in its
+    /// place is not, and a load starts unchanged.
+    #[test]
+    fn the_saved_state_is_known_through_undo_and_redo() {
+        let mut nav = nav_with_clip();
+        let edit = |nav: &mut NavState, note: u8| {
+            let before = nav.undo_checkpoint(UndoScope::TrackClips { track_idx: 0 });
+            nav.tracks[0].clips[0].notes[0].note = note;
+            nav.commit_undo(before, "edit");
+        };
+        assert!(!nav.undo_stack.is_changed());
+        edit(&mut nav, 61);
+        assert!(nav.undo_stack.is_changed());
+        nav.undo_stack.mark_saved();
+        assert!(!nav.undo_stack.is_changed());
+        edit(&mut nav, 62);
+        let step = nav.undo_stack.pop_undo().unwrap();
+        nav.undo_stack.push_redo(step);
+        assert!(!nav.undo_stack.is_changed(), "undone back to what was saved");
+        edit(&mut nav, 63);
+        let step = nav.undo_stack.pop_undo().unwrap();
+        nav.undo_stack.push_redo(step);
+        let step = nav.undo_stack.pop_undo().unwrap();
+        nav.undo_stack.push_redo(step);
+        assert!(nav.undo_stack.is_changed(), "undone past the save");
+        edit(&mut nav, 64);
+        assert!(nav.undo_stack.is_changed(), "a new edit in the saved one's place");
+        nav.undo_stack.clear();
+        assert!(!nav.undo_stack.is_changed(), "a load starts unchanged");
     }
 
     /// The capture/commit pair records exactly the states either side of

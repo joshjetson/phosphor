@@ -63,6 +63,7 @@ impl App {
                 // `/` inside it is still the typed path.
                 self.open_session_picker();
             }
+            SpaceAction::Import => self.open_midi_import_picker(),
             SpaceAction::Delete => {
                 self.handle_delete_request();
             }
@@ -84,6 +85,7 @@ impl App {
             }
             SpaceAction::MidiMap => self.open_midi_map(),
             SpaceAction::Export => self.open_export_panel(),
+            SpaceAction::AudioSetup => self.open_audio_setup(),
             SpaceAction::Ruler => self.toggle_ruler(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {
@@ -136,7 +138,7 @@ impl App {
         handle.config.armed.store(true, Ordering::Relaxed);
 
         // The strip and its instrument, on the audio side.
-        self.send_built(|out| engine_build::head(track_id, handle.clone(), instrument, out));
+        self.send_built(|out| engine_build::head(track_id, handle.clone(), Some(instrument), out));
         dbg::system("  AddTrack + SetInstrument sent");
 
         // Add to TUI track list with the handle wired in
@@ -157,6 +159,76 @@ impl App {
             self.nav.show_current_track_controls();
             dbg::system("  sequencer attached");
         }
+    }
+
+    /// Create an audio track in both the audio mixer and the TUI: a strip
+    /// with nothing in its slot, armed and ready to record.
+    pub(crate) fn create_audio_track(&mut self) {
+        let track_id = self.next_track_id;
+        self.next_track_id += 1;
+        crate::debug_log::system(&format!("create_audio_track: id={track_id}"));
+        let handle = Arc::new(TrackHandle::new(track_id, TrackKind::Audio));
+        handle.config.armed.store(true, Ordering::Relaxed);
+        self.send_built(|out| engine_build::head(track_id, handle.clone(), None, out));
+        self.connect_recorder(track_id);
+        self.nav.add_audio_track(track_id, handle);
+    }
+
+    /// The new track the Space A menu's cursor is on: an audio track, or
+    /// an instrument.
+    pub(crate) fn add_chosen_track(&mut self) {
+        if self.nav.instrument_modal.picks_audio_track() {
+            self.add_audio_track_undoable();
+        } else {
+            self.create_instrument_track_undoable(self.nav.instrument_modal.selected());
+        }
+    }
+
+    /// [`App::create_audio_track`], as the player's own act from Space A:
+    /// the input opens if it is not open yet, a computer's own mic and
+    /// speakers start with monitoring off and say why, and the new track
+    /// goes on the undo stack.
+    pub(crate) fn add_audio_track_undoable(&mut self) {
+        use crate::state::undo::StateSlice;
+        let has_input = self.ensure_input();
+        self.create_audio_track();
+        let idx = self.nav.track_cursor;
+        let risk = self.nav.audio_setup.feedback_risk();
+        if let Some(track) = self.nav.tracks.get_mut(idx) {
+            track.monitor = risk.is_none();
+            track.sync_to_audio();
+        }
+        let Some(track) = self.nav.tracks.get(idx) else { return };
+        let saved = Box::new(track.clone());
+        self.nav.push_undo_step(
+            StateSlice::Track { track_idx: idx, track: None },
+            StateSlice::Track { track_idx: idx, track: Some(saved) },
+            "add track",
+        );
+        match (risk, has_input) {
+            (Some(reason), _) => self.flash(reason),
+            (None, true) => self.flash("audio track armed on in1 \u{b7} R records"),
+            // Whatever there is to say about the input: a refusal to open
+            // has said it already; no audio at all says so here.
+            (None, false) => {
+                if self.input_handoff.is_none() {
+                    let why = self.nav.audio_setup.no_input.clone().unwrap_or_default();
+                    self.flash(format!("audio track added \u{b7} no input: {why}"));
+                }
+            }
+        }
+    }
+
+    /// A fresh live track of the same kind as `saved` — the same instrument,
+    /// or an audio track — for a rebuild to lay `saved` over. Answers
+    /// whether one was made: an instrument this build does not have is not.
+    pub(crate) fn create_track_like(&mut self, saved: &crate::state::TrackState) -> bool {
+        match (saved.kind, saved.instrument_type) {
+            (TrackKind::Audio, _) => self.create_audio_track(),
+            (_, Some(instrument)) => self.create_instrument_track(instrument),
+            (_, None) => return false,
+        }
+        true
     }
 
     /// [`App::create_instrument_track`], as the player's own act: the new
@@ -180,7 +252,7 @@ impl App {
     /// Apply a rename typed into the input modal, as one undo step. Names
     /// are trimmed and capped to the width a strip can draw.
     pub(crate) fn do_rename_track(&mut self, name: &str) {
-        let name: String = name.trim().chars().take(8).collect();
+        let name: String = name.trim().chars().take(crate::state::TrackState::NAME_CHARS).collect();
         if name.is_empty() {
             return;
         }
@@ -206,8 +278,8 @@ impl App {
         use crate::state::undo::StateSlice;
         let src_idx = self.nav.track_cursor;
         let Some(src) = self.nav.tracks.get(src_idx) else { return };
-        if !src.is_live() || src.instrument_type.is_none() {
-            self.flash("only instrument tracks duplicate");
+        if !src.is_live() || src.is_group() {
+            self.flash("only instrument and audio tracks duplicate");
             return;
         }
         let mut saved = src.clone();
@@ -228,23 +300,24 @@ impl App {
         self.flash(format!("track duplicated \u{00b7} '{}'", self.nav.tracks[dest].name));
     }
 
-    /// Take an instrument track out of the session — the UI row, the audio
+    /// Take a track out of the session — the UI row, the audio
     /// track, the cursor and clip view that pointed at it. One removal,
     /// shared by delete and by undo/redo, which are the same act reached
     /// from different keys.
-    pub(crate) fn remove_instrument_track(&mut self, idx: usize) {
+    pub(crate) fn remove_track(&mut self, idx: usize) {
         use crate::debug_log as dbg;
         if idx >= self.nav.tracks.len() {
             return;
         }
         // The bus strips are furniture, not tracks; nothing removes them.
-        if self.nav.tracks[idx].kind != TrackKind::Instrument {
+        if self.nav.tracks[idx].is_bus() {
             return;
         }
         if let Some(mid) = self.nav.tracks[idx].mixer_id {
             let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveTrack {
                 track_id: mid,
             });
+            self.disconnect_recorder(mid);
             dbg::system(&format!("removed track: mixer_id={}", mid));
         }
         self.nav.tracks.remove(idx);
@@ -393,6 +466,7 @@ impl App {
         let answer = build(&mut commands);
         let tx = &self.engine.shared.mixer_command_tx;
         for command in commands {
+            self.audio_pins.hold(&command);
             let _ = tx.send(command);
         }
         answer

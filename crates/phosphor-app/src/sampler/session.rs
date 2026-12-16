@@ -46,7 +46,7 @@ fn trig_from_key(s: &str) -> TrigMode {
 /// the file serves them all. An absolute prefix (a typed absolute path)
 /// is kept as written — portability is for the relative references the
 /// sidecar makes, not for a path that names one machine anyway.
-fn portable_path(path: &Path) -> String {
+pub(crate) fn portable_path(path: &Path) -> String {
     if path.is_absolute() {
         return path.display().to_string();
     }

@@ -2,6 +2,15 @@
 //!
 //! Clips are owned by the audio thread for recording and playback.
 //! The UI receives read-only snapshots via a channel.
+//!
+//! A clip on an audio track is the same clip — position, length, index —
+//! carrying a recording ([`ClipAudio`]) instead of events, so every road a
+//! clip already travels (move, trim, paste, undo, delete) carries the sound
+//! with it.
+
+use std::sync::Arc;
+
+use phosphor_plugin::sample::SamplePcm;
 
 /// A single MIDI event within a clip, positioned by tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +22,30 @@ pub struct ClipEvent {
     pub data2: u8,
 }
 
+/// The sound an audio clip plays.
+///
+/// The clip's own start and length place it; this says what is heard from
+/// its first tick: the buffer from `source_start` on, at `gain`. The
+/// recording plays at its own speed from that point — an audio clip does
+/// not follow the tempo — so the frame under any tick is a fact about time,
+/// not about beats.
+///
+/// The buffer travels behind an [`Arc`] under the ownership contract in
+/// [`phosphor_plugin::sample`]: the UI keeps a reference to every buffer
+/// it sends, so the clones and drops the audio thread makes are refcounts.
+#[derive(Debug, Clone)]
+pub struct ClipAudio {
+    pub pcm: Arc<SamplePcm>,
+    /// The frame of `pcm` heard at the clip's first tick, in the buffer's
+    /// own frames. A recording's latency compensation and a trimmed left
+    /// edge both live here. Negative when the recording begins after the
+    /// clip does — a later take stacked on an earlier one — which is
+    /// silence until it starts.
+    pub source_start: i64,
+    /// Clip gain, linear.
+    pub gain: f32,
+}
+
 /// A recorded MIDI clip.
 #[derive(Debug, Clone)]
 pub struct MidiClip {
@@ -22,12 +55,15 @@ pub struct MidiClip {
     pub length_ticks: i64,
     /// Events sorted by tick (relative to start_tick).
     pub events: Vec<ClipEvent>,
+    /// The recording, on an audio track's clip. `None` everywhere else.
+    pub audio: Option<ClipAudio>,
 }
 
-/// Which controller stream an event belongs to, for thinning: a control
-/// change is one stream per controller number, while pitch bend and channel
-/// pressure carry their value in the data bytes and are one stream each.
-fn control_stream(e: &ClipEvent) -> (u8, u8) {
+/// Which controller stream an event belongs to, for thinning and for
+/// chasing a controller's value into a range: a control change is one
+/// stream per controller number, while pitch bend and channel pressure
+/// carry their value in the data bytes and are one stream each.
+pub fn control_stream(e: &ClipEvent) -> (u8, u8) {
     match e.status & 0xF0 {
         0xB0 => (0xB0, e.data1),
         other => (other, 0),
@@ -50,7 +86,7 @@ pub fn same_tick_order(status: u8) -> u8 {
 impl MidiClip {
     pub fn new(start_tick: i64, length_ticks: i64, mut events: Vec<ClipEvent>) -> Self {
         events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
-        Self { start_tick, length_ticks, events }
+        Self { start_tick, length_ticks, events, audio: None }
     }
 
     /// End tick (exclusive).

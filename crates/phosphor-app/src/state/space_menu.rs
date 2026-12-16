@@ -14,6 +14,8 @@ pub enum SpaceAction {
     Panic,
     Save,
     Open,
+    /// A MIDI file's tracks, into the song.
+    Import,
     AddInstrument,
     Delete,
     CycleTheme,
@@ -26,6 +28,8 @@ pub enum SpaceAction {
     MidiMap,
     /// The export panel: the song as an audio file.
     Export,
+    /// The audio setup card: the interface, its input, the latency.
+    AudioSetup,
     /// The ruler: tempo changes and time signatures.
     Ruler,
 }
@@ -183,7 +187,8 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+!", "panic",     "kill all sound immediately"),
     ("spc+a", "add instr", "add instrument track"),
     ("spc+s", "save",      "save project"),
-    ("spc+o", "open",      "open project"),
+    ("spc+o", "open",      "open project, or a .mid as a new song"),
+    ("spc+i", "import",    "a .mid file's tracks into the song"),
     ("spc+d", "delete",    "delete selected track/clip"),
     ("spc+e", "edit mode", "note-level piano roll editing"),
     ("spc+q", "quantize",  "snap notes to grid"),
@@ -191,7 +196,8 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+v", "vibe",      "cycle color theme"),
     ("spc+f", "fingers",   "practice room: technique drills"),
     ("spc+c", "midi map",  "what your controller's knobs do"),
-    ("spc+b", "export",    "the song as a wav or mp3 file"),
+    ("spc+b", "export",    "the song as a wav, mp3 or midi file"),
+    ("spc+g", "audio",     "input, latency, test tone"),
     ("spc+t", "ruler",     "tempo changes and time signatures"),
     ("spc+h", "help",      "open help topics"),
 ];

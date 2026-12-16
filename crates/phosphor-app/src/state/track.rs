@@ -13,6 +13,9 @@ pub enum TrackElement {
     Mute,
     Solo,
     RecordArm,
+    /// Which of the interface's inputs an audio track records. Only on
+    /// audio tracks: the cursor steps over it everywhere else.
+    Input,
     /// Where the track sits in the stereo field.
     Pan,
     /// How much of it goes to send bus A, and to B.
@@ -29,10 +32,13 @@ impl TrackElement {
             Self::Volume => Self::Mute,
             Self::Mute => Self::Solo,
             Self::Solo => Self::RecordArm,
+            // An audio track's input sits beside its arm switch: the two
+            // are what a recording is set up with.
+            Self::RecordArm => Self::Input,
             // The routing comes after the switches and before the clips: the
             // order the switches are in is muscle memory, and the three new
             // cells are a group of their own on the row below them.
-            Self::RecordArm => Self::Pan,
+            Self::Input => Self::Pan,
             Self::Pan => Self::SendA,
             Self::SendA => Self::SendB,
             Self::SendB => {
@@ -52,7 +58,8 @@ impl TrackElement {
             Self::Mute => Self::Volume,
             Self::Solo => Self::Mute,
             Self::RecordArm => Self::Solo,
-            Self::Pan => Self::RecordArm,
+            Self::Input => Self::RecordArm,
+            Self::Pan => Self::Input,
             Self::SendA => Self::Pan,
             Self::SendB => Self::SendA,
             Self::Clip(0) => Self::SendB,
@@ -85,6 +92,9 @@ pub struct Clip {
     /// paste, undo and session: a recorded wheel sweep must never vanish
     /// because a note near it was deleted.
     pub controls: Vec<phosphor_core::clip::ClipEvent>,
+    /// The recorded takes, on an audio track's clip; `None` on every clip
+    /// of notes.
+    pub audio: Option<super::AudioClip>,
 }
 
 impl Clip {
@@ -107,6 +117,23 @@ impl Clip {
             notes,
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
+        }
+    }
+
+    /// A clip of recorded sound, `length_ticks` long from `start_tick`.
+    #[must_use]
+    pub fn of_audio(start_tick: i64, length_ticks: i64, audio: super::AudioClip) -> Self {
+        Self { audio: Some(audio), ..Self::of_notes(start_tick, length_ticks, Vec::new()) }
+    }
+
+    /// Whether this clip has something to play: a note that is not muted,
+    /// or a take whose audio is there.
+    #[must_use]
+    pub fn sounds(&self) -> bool {
+        match &self.audio {
+            Some(audio) => !audio.is_missing(),
+            None => self.notes.iter().any(|n| !n.muted),
         }
     }
 
@@ -227,6 +254,10 @@ pub struct TrackState {
     /// The track's own sound, rendered, playing in place of its
     /// instrument and inserts. See [`crate::freeze`].
     pub frozen: Option<crate::freeze::Frozen>,
+    /// Which of the interface's inputs an audio track records.
+    pub input: phosphor_core::audio_input::InputChoice,
+    /// Whether an armed audio track lets its input through to the speakers.
+    pub monitor: bool,
 }
 
 impl TrackState {
@@ -246,6 +277,17 @@ impl TrackState {
     /// level that is inaudible anyway is travel nobody wants. Muting a track
     /// outright is `m`.
     pub const VOLUME_FLOOR_DB: f32 = -40.0;
+
+    /// The colour a new track takes at `position` in the list: the palette
+    /// walked in order, so neighbours never match.
+    #[must_use]
+    pub const fn colour_at(position: usize) -> usize {
+        position % 8
+    }
+
+    /// The longest name a strip draws. A rename is cut to it, and so is a
+    /// name that arrives in a file.
+    pub const NAME_CHARS: usize = 8;
 
     /// The middle of the pan control.
     pub const CENTRE_PAN: f32 = 0.0;
@@ -290,6 +332,8 @@ impl TrackState {
             group: None,
             folded: false,
             frozen: None,
+            input: phosphor_core::audio_input::InputChoice::One,
+            monitor: true,
         }
     }
 
@@ -329,6 +373,8 @@ impl TrackState {
         handle.config.soloed.store(self.soloed, Relaxed);
         handle.config.armed.store(self.armed, Relaxed);
         handle.config.set_volume(self.volume);
+        handle.config.input.store(self.input.to_u8(), Relaxed);
+        handle.config.monitor.store(self.monitor, Relaxed);
     }
 
     /// Lay a saved track's content over this one, keeping this one's
@@ -361,6 +407,8 @@ impl TrackState {
         self.group = saved.group;
         self.folded = saved.folded;
         self.frozen = saved.frozen.clone();
+        self.input = saved.input;
+        self.monitor = saved.monitor;
         self.sync_to_audio();
     }
 
@@ -418,6 +466,12 @@ impl TrackState {
     /// under it.
     pub fn is_group(&self) -> bool {
         self.kind == TrackKind::Group
+    }
+
+    /// Whether this is an audio track: recordings on its clips, nothing in
+    /// its slot.
+    pub fn is_audio(&self) -> bool {
+        self.kind == TrackKind::Audio
     }
 
     /// Whether this strip is one of the two send buses or the master.

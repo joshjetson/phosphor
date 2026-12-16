@@ -48,6 +48,9 @@ impl App {
     /// else and press Enter again rather than being dropped back into the
     /// song with a sentence they cannot act on.
     pub(crate) fn do_save(&mut self, path_str: &str) -> bool {
+        // Every take the writer has finished goes on the timeline first, so
+        // the save writes it down and the sweep below knows it is wanted.
+        self.poll_recorder();
         // A bare name is a name and goes where the sessions go; anything
         // with a separator in it is a path and is written exactly there.
         // The picker's answer is already a whole path, and the prompt behind
@@ -76,7 +79,9 @@ impl App {
 
         match crate::session::save(&path, &self.nav, &self.engine.transport) {
             Ok(()) => {
-                self.session_path = Some(path.clone());
+                self.set_session_path(Some(path.clone()));
+                self.untitled_stem = None;
+                self.nav.undo_stack.mark_saved();
                 self.status_message = Some((
                     format!("saved: {}", where_it_went(&path)),
                     std::time::Instant::now(),
@@ -133,9 +138,39 @@ impl App {
                 }
             }
         }
+        // An audio track's recordings, into the same sidecar by the same
+        // rules — once per recording, never over a file that is there.
+        let recordings = self
+            .nav
+            .tracks
+            .iter_mut()
+            .flat_map(|t| t.clips.iter_mut())
+            .filter_map(|c| c.audio.as_mut());
+        written += phosphor_app::sampler::sidecar::write_recordings(
+            path,
+            &phosphor_app::audio_track::scratch::folder(),
+            recordings,
+        )?;
+        // One sweep for the whole sidecar, told about every pad and every
+        // recording: a sweep that knew only the pads would delete takes.
+        // None at all while a take is being recorded: the one in progress
+        // may finish into the sidecar between here and the screen hearing
+        // of it, and the next save sweeps whatever is left over.
+        if self.engine.transport.is_recording() {
+            return Ok(written);
+        }
+        let recordings = self
+            .nav
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter())
+            .filter_map(|c| c.audio.as_ref())
+            .flat_map(|a| a.takes.iter())
+            .map(|take| take.path.as_path());
         let swept = phosphor_app::sampler::sidecar::prune_takes(
             path,
             self.nav.tracks.iter().filter_map(|t| t.engine_sampler()),
+            recordings,
         );
         if swept > 0 {
             crate::debug_log::log(
@@ -151,7 +186,7 @@ impl App {
     /// A session that never touched them says nothing about them, and then
     /// the buses are whatever a new session starts with — which is the
     /// point of `phosphor_app::fx::bus_default_chain`.
-    fn restore_buses(&mut self, buses: Option<&crate::session::SessionBuses>) {
+    pub(crate) fn restore_buses(&mut self, buses: Option<&crate::session::SessionBuses>) {
         use phosphor_core::project::TrackKind;
 
         for kind in [TrackKind::SendA, TrackKind::SendB, TrackKind::Master] {
@@ -173,32 +208,14 @@ impl App {
         }
     }
 
-    pub(crate) fn do_load(&mut self, path_str: &str) {
-        // A relative path is tried against the working directory first, which
-        // is where it has always resolved, and then against the application
-        // directory — so `sessions/take3.phos` still opens once the player
-        // stops launching from a checkout. Saving does not do this: a write
-        // goes exactly where it was typed. See `phosphor_app::paths`.
-        let path = phosphor_app::paths::find_session(std::path::Path::new(path_str));
-
-        // Parse before anything is touched. A file that will not open must
-        // cost nothing — and the old order made it cost the sampler: source
-        // mode was abandoned before the parse, the parse failed, and nothing
-        // gave the plugin slot back, leaving the whole kit silent with a
-        // normal-looking pad map on the screen. Reading the file mutates no
-        // state, so doing it first closes that door without reopening the
-        // corruption one — the transport still stops before any state moves.
-        let parsed = match crate::session::load(&path) {
-            Ok(s) => s,
-            Err(e) => {
-                self.status_message = Some((
-                    format!("open failed: {e}"),
-                    std::time::Instant::now(),
-                ));
-                return;
-            }
-        };
-
+    /// Take the open song apart: stop everything, drop its history and
+    /// its instrument tracks, empty the bus chains, silence the engine and
+    /// throw away anything the audio thread still had in flight for it —
+    /// and give the engine `tempo`, the map the next song starts on.
+    /// The first half of every load — a session's, and a MIDI file's
+    /// opened as a new song — so that what a load clears cannot differ
+    /// by which kind of file it opened.
+    pub(crate) fn clear_song(&mut self, tempo: phosphor_core::tempo_map::TempoMap) {
         // Source mode belongs to a track that is about to stop existing,
         // and its plugin slot goes with it. Abandoned before the stop
         // below rather than after it, because a stop ends an armed take —
@@ -237,56 +254,35 @@ impl App {
         self.engine.transport.stop_loop_record();
         self.engine.transport.set_position(0);
 
-        // Where the file is, for the sample paths it names: a take's path
-        // is relative to the session it belongs to, so the project can be
-        // moved as a directory.
-        let session_dir = phosphor_app::session_load::session_dir(&path);
-
-        let session = parsed;
-
         // History does not cross a load. Every step on the stack captured
         // tracks that are about to stop existing; undoing one afterwards
         // would restore a piece of the old session into the new one.
         self.nav.undo_stack.clear();
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
+        // Nor does the old song's name for itself.
+        self.untitled_stem = None;
 
-        // Apply transport settings. The tempo map always goes to the
-        // engine, so what it plays is the song just opened whatever it held
-        // before. A ruler point held across the open is let go without an
-        // undo step: the history is about to be cleared with the old song.
+        // The tempo map always goes to the engine, so what it plays is the
+        // song just opened whatever it held before. A ruler point held
+        // across the open is let go without an undo step: the history has
+        // just been cleared with the old song.
         self.ruler_hold_before = None;
         self.nav.ruler.held = false;
-        self.nav.tempo = Arc::new(session.transport.tempo_map());
+        self.nav.tempo = Arc::new(tempo);
         self.push_tempo_map();
-        self.engine.transport.set_count_in_bars(session.transport.count_in_bars);
-        self.nav.record_replace = session.transport.record_replace;
-        self.nav.clip_view.piano_roll.record_quantize = match session.transport.record_quantize {
-            1 => Some(crate::state::GridResolution::ThirtySecond),
-            2 => Some(crate::state::GridResolution::Sixteenth),
-            3 => Some(crate::state::GridResolution::Eighth),
-            _ => None,
-        };
-        if session.transport.metronome != self.engine.transport.is_metronome_on() {
-            self.engine.transport.toggle_metronome();
-        }
-        let (ls, le) = session.transport.loop_ticks();
-        self.nav.loop_editor.set_region(ls, le);
-        // How this song was last exported, and under what name.
-        self.nav.export.settings = session.export.clone().unwrap_or_default();
-        self.nav.loop_editor.enabled = session.transport.loop_enabled;
-        self.sync_loop_to_transport();
 
         // Remove existing instrument tracks (keep bus tracks)
         // First: tell the audio-thread mixer to drop each instrument track's
         // plugin. Without this, old Box<dyn Plugin> instances stay resident
         // and a new session's MIDI triggers both old and new voices.
         for track in &self.nav.tracks {
-            if track.instrument_type.is_some() || track.is_group() {
+            if !track.is_bus() {
                 if let Some(mid) = track.mixer_id {
                     let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveTrack {
                         track_id: mid,
                     });
+                    self.disconnect_recorder(mid);
                 }
             }
         }
@@ -298,8 +294,8 @@ impl App {
                 self.clear_chain(index);
             }
         }
-        // Now clear instrument tracks from TUI state
-        self.nav.tracks.retain(|t| t.instrument_type.is_none() && !t.is_group());
+        // Now clear the tracks from TUI state, keeping the buses
+        self.nav.tracks.retain(crate::state::TrackState::is_bus);
         self.nav.track_anchor = None;
         self.nav.track_cursor = 0;
         self.nav.track_scroll = 0;
@@ -337,6 +333,101 @@ impl App {
         // receive_clip_snapshot gates on `!is_recording && recording_grace == 0`,
         // so zeroing this ensures late old-session snapshots are ignored.
         self.nav.recording_grace = 0;
+    }
+
+    /// Name the file the song is — or `None`, a song with no file yet — and
+    /// point the recorder at where that song keeps its takes. One door, so
+    /// the song's file and its takes' folder cannot disagree.
+    pub(crate) fn set_session_path(&mut self, path: Option<std::path::PathBuf>) {
+        self.session_path = path;
+        self.point_recorder_at_song();
+    }
+
+    /// The rest of a song's transport, after [`App::clear_song`] has given
+    /// the engine its map: the count-in, record mode and quantize, the
+    /// click, and the loop brace. A session's own, or a new song's
+    /// (`SessionTransport::default`) for a MIDI file opened as one — so
+    /// nothing of the song that was open is left behind in either.
+    pub(crate) fn apply_transport(&mut self, transport: &crate::session::SessionTransport) {
+        self.engine.transport.set_count_in_bars(transport.count_in_bars);
+        self.nav.record_replace = transport.record_replace;
+        self.nav.clip_view.piano_roll.record_quantize = match transport.record_quantize {
+            1 => Some(crate::state::GridResolution::ThirtySecond),
+            2 => Some(crate::state::GridResolution::Sixteenth),
+            3 => Some(crate::state::GridResolution::Eighth),
+            _ => None,
+        };
+        if transport.metronome != self.engine.transport.is_metronome_on() {
+            self.engine.transport.toggle_metronome();
+        }
+        let (ls, le) = transport.loop_ticks();
+        self.nav.loop_editor.set_region(ls, le);
+        self.nav.loop_editor.enabled = transport.loop_enabled;
+        self.sync_loop_to_transport();
+    }
+
+    /// Space+O's answer, from the list or the typed path: open it — after
+    /// asking, when the song has changed since it was last saved or
+    /// opened, since opening another throws those changes away.
+    pub(crate) fn request_open(&mut self, path: &str) {
+        if self.nav.undo_stack.is_changed() {
+            self.pending_open = Some(path.to_string());
+            self.nav.confirm_modal.show(ConfirmKind::OpenOverChanges, "Unsaved changes \u{2014} open anyway?  y/n");
+            return;
+        }
+        self.do_load(path);
+    }
+
+    /// The unsaved-changes question, answered yes.
+    pub(crate) fn open_past_changes(&mut self) {
+        if let Some(path) = self.pending_open.take() {
+            self.do_load(&path);
+        }
+    }
+
+    pub(crate) fn do_load(&mut self, path_str: &str) {
+        // A relative path is tried against the working directory first, which
+        // is where it has always resolved, and then against the application
+        // directory — so `sessions/take3.phos` still opens once the player
+        // stops launching from a checkout. Saving does not do this: a write
+        // goes exactly where it was typed. See `phosphor_app::paths`.
+        let path = phosphor_app::paths::find_session(std::path::Path::new(path_str));
+        if phosphor_app::midi_file::is_midi_path(&path) {
+            return self.open_midi_song(&path);
+        }
+
+        // Parse before anything is touched. A file that will not open must
+        // cost nothing — and the old order made it cost the sampler: source
+        // mode was abandoned before the parse, the parse failed, and nothing
+        // gave the plugin slot back, leaving the whole kit silent with a
+        // normal-looking pad map on the screen. Reading the file mutates no
+        // state, so doing it first closes that door without reopening the
+        // corruption one — the transport still stops before any state moves.
+        let parsed = match crate::session::load(&path) {
+            Ok(s) => s,
+            Err(e) => {
+                self.status_message = Some((
+                    format!("open failed: {e}"),
+                    std::time::Instant::now(),
+                ));
+                return;
+            }
+        };
+
+        // Everything the old song had goes, in one place shared with
+        // opening a MIDI file as a new song — see [`App::clear_song`].
+        self.clear_song(parsed.transport.tempo_map());
+
+        // Where the file is, for the sample paths it names: a take's path
+        // is relative to the session it belongs to, so the project can be
+        // moved as a directory.
+        let session_dir = phosphor_app::session_load::session_dir(&path);
+
+        let session = parsed;
+
+        self.apply_transport(&session.transport);
+        // How this song was last exported, and under what name.
+        self.nav.export.settings = session.export.clone().unwrap_or_default();
 
         // Version 1 stored every selector — the kit, the patch, the cartridge
         // — as the fraction of the knob's travel it sat at, and a fraction
@@ -365,13 +456,11 @@ impl App {
         // Recreate tracks from session: a fresh live track each, the saved
         // content laid over it, and the whole of it told to the engine.
         for saved in &restored.tracks {
-            let Some((saved, instrument)) =
-                saved.as_ref().and_then(|t| Some((t, t.instrument_type?)))
-            else {
+            // A track this build cannot make is skipped, keeping its place.
+            let Some(saved) = saved.as_ref().filter(|t| self.create_track_like(t)) else {
                 created_ids.push(None);
-                continue; // skip unknown instruments
+                continue;
             };
-            self.create_instrument_track(instrument);
             let track_idx = self.nav.track_cursor;
             created_ids.push(self.nav.tracks.get(track_idx).and_then(|t| t.mixer_id));
             if let Some(track) = self.nav.tracks.get_mut(track_idx) {
@@ -429,7 +518,9 @@ impl App {
         // Clean up any phantom/duplicate clips
         self.sync_dedup_to_audio();
 
-        self.session_path = Some(path.clone());
+        self.set_session_path(Some(path.clone()));
+        self.open_input_if_armed();
+        let howl = self.guard_monitoring();
         // Both notes are about the same thing — a patch that may not be the
         // one the session named — and the bottom bar is the only place the
         // player would ever find that out.
@@ -439,7 +530,7 @@ impl App {
             // The most actionable problem wins the one line there is: a
             // pad with no sound behind it is louder news than a renamed
             // patch.
-            " (sample file(s) missing — pads kept, paths in the log)"
+            " (sound file(s) missing — kept in place, paths in the log)"
         } else if legacy_selectors {
             " (older format: check each track's patch)"
         } else if clamped_selectors > 0 {
@@ -448,10 +539,11 @@ impl App {
             ""
         };
         if !note.is_empty() {
-            dbg::system(&format!("session load:{note}"));
+            crate::debug_log::system(&format!("session load:{note}"));
         }
+        let howl = howl.map(|reason| format!(" \u{b7} {reason}")).unwrap_or_default();
         self.status_message = Some((
-            format!("opened: {}{note}", where_it_went(&path)),
+            format!("opened: {}{note}{howl}", where_it_went(&path)),
             std::time::Instant::now(),
         ));
     }

@@ -49,6 +49,12 @@ pub struct TrackConfig {
     /// Constrained to [`TrackConfig::MIN_VOLUME`]..=[`TrackConfig::MAX_VOLUME`]
     /// by [`TrackConfig::set_volume`], which is the only way to write it.
     pub volume: AtomicU32,
+    /// Which of the interface's inputs an audio track records, as
+    /// [`crate::audio_input::InputChoice::to_u8`]. Read by nothing else.
+    pub input: AtomicU8,
+    /// Whether an armed audio track lets its input through to the speakers.
+    /// On by default; off where the input would hear the speakers.
+    pub monitor: AtomicBool,
 }
 
 impl TrackConfig {
@@ -83,7 +89,19 @@ impl TrackConfig {
             armed: AtomicBool::new(false),
             midi_active: AtomicBool::new(false),
             volume: AtomicU32::new(Self::DEFAULT_VOLUME.to_bits()),
+            input: AtomicU8::new(0),
+            monitor: AtomicBool::new(true),
         }
+    }
+
+    /// The input an audio track records.
+    pub fn input(&self) -> crate::audio_input::InputChoice {
+        crate::audio_input::InputChoice::from_u8(self.input.load(Ordering::Relaxed))
+    }
+
+    /// Whether the input is heard while the track is armed.
+    pub fn is_monitoring(&self) -> bool {
+        self.monitor.load(Ordering::Relaxed)
     }
 
     pub fn get_volume(&self) -> f32 {
@@ -200,6 +218,12 @@ pub struct TrackHandle {
     /// Where the step sequencer on this track is, when it has one. Left at
     /// its defaults on every other track, which costs four bytes.
     pub pattern: PatternStatus,
+    /// An audio track's input meter: what the interface is sending it,
+    /// before the strip, armed or not.
+    pub input_vu: VuLevels,
+    /// Set when that input touched full scale; the screen clears it once it
+    /// has held the warning up long enough to be read.
+    pub input_clipped: AtomicBool,
 }
 
 impl TrackHandle {
@@ -210,6 +234,8 @@ impl TrackHandle {
             config: TrackConfig::new(),
             vu: VuLevels::new(),
             pattern: PatternStatus::new(),
+            input_vu: VuLevels::new(),
+            input_clipped: AtomicBool::new(false),
         }
     }
 }

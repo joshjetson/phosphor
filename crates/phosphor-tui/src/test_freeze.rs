@@ -79,13 +79,13 @@ mod tests {
         assert!(dir.join(&frozen.path).is_file());
         let id = app.nav.tracks[0].mixer_id.unwrap();
         let sent = app.drain_mixer_commands();
-        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { track_id, audio: Some(_) } if *track_id == id)));
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { track_id, region: Some(_) } if *track_id == id)));
         assert!(screen(&app, 120, 30).contains("frz"), "the row does not say frz");
 
         press(&mut app, KeyCode::Char('u'));
         assert!(app.nav.tracks[0].frozen.is_none(), "u did not unfreeze");
         let sent = app.drain_mixer_commands();
-        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { audio: None, .. })));
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { region: None, .. })));
         press_ctrl(&mut app, 'r');
         assert_eq!(app.nav.tracks[0].frozen.as_ref(), Some(&frozen), "redo froze with other audio");
         assert!(app.freeze_job.is_none(), "redo rendered again");
@@ -160,7 +160,7 @@ mod tests {
         let frozen = back.nav.tracks[0].frozen.clone().expect("the freeze came back");
         assert!(frozen.pcm.is_some());
         let sent = back.drain_mixer_commands();
-        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { audio: Some(_), .. })));
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { region: Some(_), .. })));
 
         std::fs::remove_file(dir.join(&frozen.path)).unwrap();
         let mut gone = self::app();

@@ -41,8 +41,8 @@ impl App {
         let held = rows.1 - rows.0 + 1;
         self.build_group(strip, rows);
         self.nav.push_undo_step(
-            StateSlice::Group { at: rows.0, strip: None, held },
-            StateSlice::Group { at: rows.0, strip: self.nav.tracks.get(rows.0).cloned().map(Box::new), held },
+            StateSlice::TrackGroup { at: rows.0, strip: None, held },
+            StateSlice::TrackGroup { at: rows.0, strip: self.nav.tracks.get(rows.0).cloned().map(Box::new), held },
             "group",
         );
         self.flash(format!(
@@ -89,9 +89,9 @@ impl App {
     pub(crate) fn ungroup_here(&mut self) {
         let Some(at) = self.nav.group_row(self.nav.track_cursor) else { return };
         let held = self.nav.group_members(at).len();
-        let before = StateSlice::Group { at, strip: self.nav.tracks.get(at).cloned().map(Box::new), held };
+        let before = StateSlice::TrackGroup { at, strip: self.nav.tracks.get(at).cloned().map(Box::new), held };
         let Some(name) = self.dissolve_group(at) else { return };
-        self.nav.push_undo_step(before, StateSlice::Group { at, strip: None, held }, "ungroup");
+        self.nav.push_undo_step(before, StateSlice::TrackGroup { at, strip: None, held }, "ungroup");
         self.flash(format!("{name} ungrouped \u{00b7} u brings it back"));
     }
 

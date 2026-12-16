@@ -30,6 +30,8 @@
 - [Instruments](#instruments)
 - [Features](#features)
 - [Export — the song as a file](#export--the-song-as-a-file)
+- [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
+- [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
 - [Arranging — sections, groups, freeze](#arranging--sections-groups-freeze)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
@@ -479,9 +481,9 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 | Row | Choices |
 |-----|---------|
 | `what` | **song** (bar 1 to the end, then the tail) or **loop brace** (exactly the brace, no tail — notes already held when the brace starts are still heard) |
-| `format` | **wav 24-bit** · **wav 16-bit** (dithered, for CDs) · **wav 32-bit float** · **mp3** · **wav + mp3** (both from one render) |
+| `format` | **wav 24-bit** · **wav 16-bit** (dithered, for CDs) · **wav 32-bit float** · **mp3** · **wav + mp3** (both from one render) · **midi** (the notes, not the sound — see [MIDI files](#midi-files--bring-a-song-in-send-one-out)) |
 | `mp3` | 320, 256, 192 or 128 kbps — shown only when the format has an MP3 |
-| `rate` | the song's own rate, 44.1 kHz or 48 kHz |
+| `rate` | the song's own rate, 44.1 kHz or 48 kHz — not shown for midi |
 | `to` | `Enter` opens a list on **▶ export here as …**: `Enter` there uses that name; `↓` to a folder and `Enter` walks in, keeping the name; type to change the name. There is no `/` typed path here — the list reaches every folder |
 
 - **What you hear is what you get.** Muted tracks stay muted and a solo
@@ -489,8 +491,8 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
   count-in are never in the file.
 - **Nothing is overwritten without asking.** If a file is already there,
   it asks — `Overwrite song.wav and song.mp3?  y/n` for the pair. If any
-  sample files are missing (red pads), it asks before exporting with them
-  silent.
+  samples or recordings are missing (drawn red), it asks before exporting
+  with them silent.
 - **`Esc` cancels** and writes nothing; an older file of the same name is
   left exactly as it was. Quitting during an export does the same.
 - The song keeps its export settings and its file name, so the next export
@@ -502,7 +504,7 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 **Without the screen** — over SSH, on a Raspberry Pi, or in a script:
 
 ```bash
-phosphor --export song.phos song.wav        # or song.mp3
+phosphor --export song.phos song.wav        # or song.mp3, or song.mid
 phosphor --export song.phos chorus.wav --range loop
 phosphor --export song.phos song.wav --sample-rate 44100
 ```
@@ -510,6 +512,106 @@ phosphor --export song.phos song.wav --sample-rate 44100
 It replaces the file if it is there, renders at the rate the song saved
 (48 kHz if it saved none), and an `.mp3` uses the song's saved bitrate.
 `Ctrl+C` stops it and writes nothing.
+
+---
+
+## Audio tracks — record a voice, a guitar, a mic
+
+Plug a microphone or a guitar into your audio interface (or use the
+computer's own microphone), then:
+
+1. **`Space+A`**, and **`Enter`** on the top row, **Audio track · voice,
+   guitar, mic**. The track arrives armed, recording **in 1**. The first
+   time, macOS asks whether the terminal may use the microphone — say yes.
+2. **`R`** records, exactly as it does for notes: the count-in, the loop and
+   punching in mid-song all work the same. **`R`** again stops.
+3. The recording lands as a clip with its waveform in it. **`Space+P`**
+   plays it back.
+
+**Loop passes are takes.** Recording over the loop again and again stacks
+each pass on the same clip, the newest on top and playing. Lock the clip
+(`h`/`l` to it, `Enter`) and **`[`** / **`]`** pick the take you want;
+**`j`** / **`k`** turn the clip down or up a dB at a time. Every take that
+lands is one `u` — and `u` while still recording throws the pass you are
+in away and keeps rolling.
+
+**On the track's header**, `in1` is what it records: `Enter` on it goes
+in 1 → in 2 → 1+2 (a stereo pair). **`i`** turns monitoring on and off —
+hearing yourself through the track while it is armed. When monitoring is
+off the `in1` is crossed out; a laptop's own mic and speakers start with it
+off, because they would howl. While the track is armed, the little meter
+beside `in1` is the input, and it goes red for a moment if you clip.
+
+**Every armed audio track records**, whichever track you are on — arm two
+and record a singer and a guitar at once. A take recorded across two clips
+folds them into one clip, their takes kept in its stack.
+
+**`Space+G` — audio setup** shows the input and output, the input's meters,
+how late recordings arrive (measured by itself, every time) and a test
+tone (`t`). If takes land a little early or late, `h`/`l` nudges them by a
+millisecond (`H`/`L` by ten); the nudge is kept for this computer.
+
+- Recordings are 24-bit WAV files in `<song>.samples` beside the song once
+  it is saved. Before the first save they wait in a scratch folder and the
+  save moves them in; quitting without saving lets them go.
+- If the disk can't keep up, the part of a take it lost is silence and the
+  bottom bar says how many milliseconds; the rest stays in time.
+- Use one interface for both input and output if you can: two separate
+  devices run on two clocks that drift apart, which you hear as clicks.
+- A recording whose file has gone missing keeps its clip, drawn red and
+  silent, and the song says so when it opens.
+- The input must run at the same rate as the output; if it does not, the
+  track says so instead of recording at the wrong speed.
+- Export, solo, mute, effects, sends and the fader all treat an audio track
+  like any other: what you hear is what the file gets.
+- The loop brace's `y`, `x` and `p` carry recordings too, cut at the brace
+  with every take. Pasted recordings replace what they land on — `P` does
+  not layer audio.
+- A clip starts on its bar wherever a tempo change moves that bar; the
+  recording then plays at its own speed — it is not stretched.
+
+## MIDI files — bring a song in, send one out
+
+A MIDI file (`.mid`) holds the notes of a song, not its sound. Every DAW
+reads and writes them, and the internet is full of them.
+
+**Bring one in — `Space+I`.** A list of the `.mid` files in your projects
+folder opens (`/` types a path instead). Pick one and press `Enter`:
+
+- Each part of the file becomes a track, with one clip holding its notes,
+  mod wheel, pitch bend and pressure.
+- Each track gets the nearest sound Phosphor has: a piano on the DX7, strings
+  on the Juno, an electric piano on the Rhodes, and so on. Drums (channel 10) go on a
+  Drum Rack, on the kit the file asks for. A part with no sound named plays
+  the Phosphor Synth. Change any of them as usual afterwards.
+- The music goes in at the bar the playhead is on, after your other tracks.
+- **Into an empty song**, the file brings its tempo and time signatures.
+  **Into a song with music in it**, your tempo stays, and the bottom bar
+  says what the file's was ("kept your 120 bpm · the file's was 96").
+- One `u` takes the whole import back out — every track, and the tempo if
+  it came in. `Ctrl+R` puts it back.
+
+**Open one as a new song — `Space+O`.** The open list shows `.mid` files
+beside your projects. `Enter` on one closes the current song and opens the
+file as a new one — 120 BPM and 4/4 unless the file says otherwise, the
+loop brace off. It has no project file yet: `Ctrl+S` offers the `.mid`'s
+name for one, so the `.mid` itself is never written over. If the song you
+had open has changes you have not saved, `Space+O` asks first
+(`Unsaved changes — open anyway?  y/n`), whatever you are opening.
+
+**Send one out — `Space+B`, format `midi`.** Set the `format` row to
+**midi** and press `Enter` on `▶ export`. You get a standard (type 1) MIDI
+file another DAW can open: a named track per instrument, the tempo and time
+signatures, and the notes, mod, bend and pressure exactly as they play —
+the whole song or just the loop brace — a note held into the brace starts
+at its first tick, and the mod wheel and bend come in at the values they
+had there. As with audio, muted tracks are left out and a solo is
+honoured; audio tracks are sound, not notes, so they are left out too and
+the card says so. Running patterns are written as notes. A
+**stopped** pattern, or a track whose MIDI effects (arp, chords) change
+what it plays, is named on the result card rather than quietly left out —
+print the effect into the clip first (`c` on the effect chain) if you want
+its notes. Without the screen: `phosphor --export song.phos song.mid`.
 
 ---
 
@@ -1444,6 +1546,8 @@ sampler track — it opens on `[pads]` by itself — or, if you have tabbed away
 
 **Add a track** — From anywhere: `Space+A`, choose an instrument with
 `j`/`k`, `Enter`. The track arrives selected, panel open, MIDI routed to it.
+The top row is **Audio track**, for recording a voice, a guitar or a mic —
+see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic).
 
 **Add an effect** — Select the track, then `h`/`l` to its `fx` cell and
 `Enter`: the effect menu opens. `j`/`k` to choose — audio effects first,
@@ -1455,6 +1559,16 @@ the `[trk fx]` tab.)
 MIDI records onto the *selected* track), then press `r`. The dot glows
 bright when the track will really receive notes, dim when it's armed but
 not selected.
+
+**Audio setup** — `Space+G` from anywhere: the input and output, the
+input's meters, the measured latency, `h`/`l` to nudge it, `t` for a test
+tone, `Esc` to close.
+
+**Audio track (record a voice or a guitar)** — `Space+A`, `Enter` on the top
+row, then `R` to record and `R` to stop. Loop passes stack as takes: lock the
+clip and `[`/`]` pick one, `j`/`k` set its gain. `Enter` on `in1` picks the
+input, `i` turns monitoring on and off. Full section:
+[Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic).
 
 **Arpeggiator** — Add `arp · midi` (see Add an effect). To reach its knobs:
 `Space+3`, `Tab` until `[trk fx]`, `j`/`k` onto the arp row, `Enter`. Then
@@ -1541,9 +1655,15 @@ same bar takes the mark away.
 
 **Export (the song as a file)** — `Space+B` from anywhere, then `Enter`:
 the song goes to `~/Music/Phosphor/<song name>.wav`. `j`/`k` picks a row,
-`h`/`l` changes it — the whole song or the loop brace, WAV or MP3 or both,
-the rate — and `Enter` on `to` picks the folder and name. `Esc` cancels a
-running export. Full section: [Export](#export--the-song-as-a-file).
+`h`/`l` changes it — the whole song or the loop brace, WAV or MP3 or both
+or MIDI, the rate — and `Enter` on `to` picks the folder and name. `Esc`
+cancels a running export. Full section: [Export](#export--the-song-as-a-file).
+
+**Import a MIDI file** — `Space+I` from anywhere: the list of `.mid` files,
+`j`/`k` to pick, `Enter` to bring its tracks into the song at the playhead's
+bar (`/` types a path). `u` takes the whole import back. `Space+O` on a
+`.mid` opens it as a new song instead. Full section:
+[MIDI files](#midi-files--bring-a-song-in-send-one-out).
 
 **Fingers (practice room)** — Select an instrument track, then `Space+F`
 from anywhere. `j`/`k` pick a drill, `<`/`>` walk the key through the
@@ -1838,9 +1958,10 @@ session keeps both. Full section:
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |
 | `Space` `!` | Panic — kill all sound |
-| `Space` `a` | Add instrument track |
+| `Space` `a` | Add a track — Audio track first, then the instruments |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
-| `Space` `o` | Open project — a list of that same folder; `/` types a path instead |
+| `Space` `o` | Open project — a list of that same folder; `/` types a path instead. A `.mid` there opens as a new song. Asks first if the open song has unsaved changes |
+| `Space` `i` | Import a MIDI file — its tracks join the song; see [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
 | `Space` `d` | Delete selected track/clip (with confirmation) |
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |
 | `Space` `q` | Quantize notes to grid |
@@ -1848,9 +1969,10 @@ session keeps both. Full section:
 | `Space` `v` | Cycle color theme |
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
-| `Space` `b` | Export — the song as a WAV or MP3 file; see [Export](#export--the-song-as-a-file) |
+| `Space` `b` | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
+| `Space` `g` | Audio setup — input, output, latency and its nudge, test tone; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) |
 | `Space` `t` | The ruler — song sections, tempo changes and time signatures; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
-| `Space` `h` | Open help — sixteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `h` | Open help — eighteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 
@@ -1887,12 +2009,12 @@ that looks perfectly reasonable. Presets written before this still load — the 
 position is the only evidence they carry — and the status bar says to check the
 patch when one does.
 
-### File Picker — Space+O, and `a` on a sampler pad
+### File Picker — Space+O, Space+I, and `a` on a sampler pad
 
 | Key | Action |
 |-----|--------|
 | `j` / `k` | Move the cursor — arrows, `Ctrl+N`/`Ctrl+P` and `PgUp`/`PgDn` too |
-| `Enter` | A folder: walk into it. A file: open the project, or land the sound |
+| `Enter` | A folder: walk into it. A file: open the project (a `.mid` opens as a new song), import the MIDI file (Space+I), or land the sound |
 | `h` | Up one folder (`←` too) — it stops at the top of the filesystem |
 | `g` / `G` | Top / bottom of the list |
 | *typing* | Narrow the list: letters, digits, space, `.`, `-`, `_` |
@@ -2123,6 +2245,8 @@ step), `_` ties the previous step. `r` again to disarm.
 | `'` then `1-9` | Jump to that song section (at the next bar while playing) |
 | `z` / `Z` | Zoom the lanes in / out (1 to 128 bars across) |
 | `[` / `]` | Scroll the lanes back / forward by half a screen |
+| `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |
+| `i` | Audio tracks: monitoring on / off |
 
 The lanes are a window on the song. They follow what you are doing — the
 clip under the cursor, the loop brace, the playhead while playing — so
@@ -2157,6 +2281,8 @@ in a mix.
 | `p` | Paste clip after current clip |
 | `P` | Paste clip to same position on another track |
 | `d` | Duplicate clip (copy + paste next to it) |
+| `[` / `]` | Audio clips: the take before / after |
+| `j` / `k` | Audio clips: clip gain down / up by 1 dB |
 | `Esc` | Unlock clip (back to element navigation) |
 
 Clip operations include collision detection — clips cannot overlap. Moving, stretching, and trimming all respect adjacent clip boundaries. Note positions are automatically rescaled when stretching or trimming to preserve their absolute timeline positions. All changes sync to the audio thread in real time.
@@ -2346,7 +2472,7 @@ Opens the export panel on `▶ export`. See [Export](#export--the-song-as-a-file
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` | Move between rows (what, format, mp3, rate, to, export) |
+| `j` / `k` | Move between rows (what, format, mp3, rate, to, export — no mp3 or rate for midi) |
 | `h` / `l` | Change the row under the cursor, stopping at the ends |
 | `Enter` | On `▶ export`: export · on `to`: choose folder and name · on a setting: step it, round to the first |
 | `Esc` | Close · while exporting: cancel, nothing written |

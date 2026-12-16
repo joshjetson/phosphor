@@ -6,6 +6,7 @@
 
 pub mod actions;
 pub mod audio_file;
+pub mod audio_track;
 pub mod benchmark;
 pub mod busy_song;
 pub mod config;
@@ -18,6 +19,7 @@ pub mod freeze;
 pub mod fx;
 pub mod instrument;
 pub mod kits;
+pub mod midi_file;
 pub mod midi_learn;
 pub mod paths;
 pub mod preset;

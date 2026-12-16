@@ -123,6 +123,7 @@ impl App {
             && !self.nav.prog_editor.open
             && !self.nav.practice.open
             && !self.nav.export.open
+            && !self.nav.audio_setup.open
             && !self.nav.clip_view.piano_roll.edit_mode
         {
             if key.code == KeyCode::Char('u') && !key.modifiers.contains(KeyModifiers::SHIFT) {
@@ -231,7 +232,7 @@ impl App {
                             InputModalKind::SaveAs => {
                                 self.do_save(&path);
                             }
-                            InputModalKind::Open => self.do_load(&path),
+                            InputModalKind::Open => self.request_open(&path),
                             InputModalKind::PresetName => self.request_preset_save(&path),
                             InputModalKind::KitName => self.request_kit_save(&path),
                             InputModalKind::RenameTrack => self.do_rename_track(&path),
@@ -243,6 +244,7 @@ impl App {
                             }
                             InputModalKind::SamplePath => self.do_load_sample(&path),
                             InputModalKind::ChopPath => self.do_chop_file(&path),
+                            InputModalKind::MidiPath => self.do_import_midi(&path),
                             InputModalKind::RulerValue => self.ruler_value_typed(&path),
                             InputModalKind::SectionName => self.section_name_typed(&path),
                         }
@@ -278,6 +280,12 @@ impl App {
         // once, and nothing reaches the song underneath.
         if self.nav.export.open {
             self.handle_export_keys(key);
+            return;
+        }
+
+        // The audio setup card: its own few keys while it is up.
+        if self.nav.audio_setup.open {
+            self.handle_audio_setup_keys(key);
             return;
         }
 
@@ -387,9 +395,7 @@ impl App {
                     // One menu, two answers. Which one this is was decided
                     // by the door that opened it — see `InstrumentPick`.
                     match target {
-                        crate::state::InstrumentPick::NewTrack => {
-                            self.create_instrument_track_undoable(instrument);
-                        }
+                        crate::state::InstrumentPick::NewTrack => self.add_chosen_track(),
                         pick => self.enter_sampler_source(pick, instrument),
                     }
                 }
@@ -708,6 +714,13 @@ impl App {
                     KeyCode::Char('p') => { self.paste_clip_after(idx); }
                     KeyCode::Char('P') => { self.paste_clip_to_track(); }
                     KeyCode::Char('d') => { self.duplicate_clip(idx); }
+                    // An audio clip's own: the take it plays, and its gain.
+                    KeyCode::Char('[') => self.step_take(idx, -1),
+                    KeyCode::Char(']') => self.step_take(idx, 1),
+                    // Up and down for its level, as a fader is; `+`/`-` are
+                    // the tempo everywhere.
+                    KeyCode::Char('j') | KeyCode::Down => self.step_clip_gain(idx, -1),
+                    KeyCode::Char('k') | KeyCode::Up => self.step_clip_gain(idx, 1),
                     _ => {}
                 }
             }
@@ -834,6 +847,31 @@ impl App {
                         std::time::Instant::now(),
                     ));
                 }
+                if self.nav.track_element == crate::state::TrackElement::Input {
+                    if let Some(track) = self.nav.current_track() {
+                        let word = phosphor_app::audio_track::setup::input_label(track.input);
+                        let message = match self.nav.audio_setup.missing_input(track.input) {
+                            Some(why) => format!("{word} records silence \u{b7} {why} \u{b7} Enter for the next input"),
+                            None => format!("records {word} \u{b7} Enter for the next input"),
+                        };
+                        self.flash(message);
+                    }
+                }
+                // An audio clip locks for moving, trimming, its takes and
+                // its gain; say which keys, since they are not a roll's.
+                if let (true, crate::state::TrackElement::Clip(idx)) =
+                    (self.nav.element_locked, self.nav.track_element)
+                {
+                    if self.nav.current_track().and_then(|t| t.clips.get(idx)).is_some_and(|c| c.audio.is_some()) {
+                        self.flash("audio clip: h/l move \u{b7} [ ] take \u{b7} j/k gain \u{b7} esc");
+                    }
+                }
+            }
+            KeyCode::Char('i')
+                if !self.nav.fx_menu.open
+                && self.nav.current_track().is_some_and(|t| t.is_audio()) =>
+            {
+                self.toggle_monitoring();
             }
             KeyCode::Char('m') if !self.nav.fx_menu.open => {
                 dbg::user("m → toggle mute");
@@ -848,7 +886,7 @@ impl App {
                 if self.nav.current_track().is_some_and(|t| t.is_group()) {
                     self.flash("a group records nothing \u{00b7} arm a track in it");
                 } else {
-                    self.nav.toggle_arm();
+                    self.toggle_arm();
                 }
             }
             KeyCode::Char('R') if !self.nav.fx_menu.open => {
@@ -990,6 +1028,32 @@ impl App {
                 KeyCode::Char('k') | KeyCode::Up => self.nav.move_up(),
                 KeyCode::Char('h') | KeyCode::Left => self.nav.move_left(),
                 KeyCode::Char('l') | KeyCode::Right => self.nav.move_right(),
+                _ => {}
+            }
+            return;
+        }
+
+        // An audio track has no notes to edit: its clip view is the clip's
+        // takes and gain, and takes those keys alone.
+        if self.nav.clip_view.focus == ClipViewFocus::PianoRoll && self.nav.clip_view_is_audio() {
+            let clip = self.nav.clip_view_target.map(|(_, clip)| clip);
+            match (key.code, clip) {
+                (KeyCode::Esc | KeyCode::Char('q'), _) => self.nav.escape(),
+                (KeyCode::Char('['), Some(clip)) => self.step_take(clip, -1),
+                (KeyCode::Char(']'), Some(clip)) => self.step_take(clip, 1),
+                (KeyCode::Char('j') | KeyCode::Down, Some(clip)) => self.step_clip_gain(clip, -1),
+                (KeyCode::Char('k') | KeyCode::Up, Some(clip)) => self.step_clip_gain(clip, 1),
+                (KeyCode::Char('h') | KeyCode::Left, _) => self.nav.move_left(),
+                (KeyCode::Char('i'), _) => self.toggle_monitoring(),
+                // What the panel offers when there is no clip yet, for the
+                // track the panel shows.
+                (KeyCode::Char('r'), _) => {
+                    self.toggle_arm_at(self.nav.clip_view_target.map_or(self.nav.track_cursor, |(t, _)| t));
+                }
+                (KeyCode::Char('R'), _) => {
+                    self.toggle_loop_record();
+                    self.log_transport_state();
+                }
                 _ => {}
             }
             return;

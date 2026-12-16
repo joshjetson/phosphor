@@ -1,0 +1,373 @@
+//! Audio clips, played: the sound on an audio track's timeline, read into
+//! the track's own buffers in pass one — where an instrument track's
+//! instrument plays. Everything after that point (inserts, fader, pan,
+//! sends, meters, solo and mute) is the strip every track already has.
+//!
+//! # Time
+//!
+//! A clip starts at a tick, so it moves with its bar when the tempo
+//! changes; its sound then plays at its own rate — a recording is not
+//! stretched. So the one question asked of the song's clock is "how many
+//! frames from the clip's first tick to this frame", answered through the
+//! tempo map in seconds, and every frame after that is one more frame of
+//! the recording.
+//!
+//! The playhead reads the transport's own position *and* its carried
+//! fraction of a tick at the top of every block, so it is never a tick
+//! adrift of the transport — and it moves through the block with the
+//! transport's own exact arithmetic ([`Clock::advance`]), which is what
+//! places the loop wrap on the very frame the transport takes it. The block
+//! is split there, so the pass after the wrap carries straight on from the
+//! frame where the one before it stopped. The block's `PlaybackWindow`
+//! cannot serve: it ends a block at the loop end and starts the next at the
+//! loop start, which is the right answer for events and a gap for sound.
+//!
+//! # Edges
+//!
+//! Every edge of what a clip plays gets a short fade — its start and end,
+//! the loop's seams where a clip runs across them, the first frames after
+//! playback starts mid-clip or jumps, and the frames after a stop that is
+//! not a panic (a panic is a hard cut, see `Mixer::reset_all`) — so a
+//! recording cut anywhere never clicks. The same idea as the sampler
+//! voice's edge fade, at the length a clip edge wants.
+
+use crate::clip::MidiClip;
+use crate::tempo_map::TempoMap;
+use crate::transport::Transport;
+
+/// The fade at every edge of what a clip plays, in milliseconds.
+pub(crate) const CLIP_FADE_MS: f64 = 5.0;
+
+/// The song's clock, as audio clips read it: one tempo — the transport's
+/// own, which the player can nudge while the song plays — or the map.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Clock<'a> {
+    Steady(u32),
+    Map(&'a TempoMap),
+}
+
+impl Clock<'_> {
+    fn centibpm_at(self, tick: i64) -> u32 {
+        match self {
+            Self::Steady(c) => c,
+            Self::Map(map) => map.centibpm_at(tick),
+        }
+    }
+
+    /// Seconds from the top of the song to `tick`. One binary search on a
+    /// map; a division on one tempo.
+    fn seconds(self, tick: i64) -> f64 {
+        match self {
+            Self::Steady(c) => tick as f64 * 6000.0 / (f64::from(c.max(1)) * Transport::PPQ as f64),
+            Self::Map(map) => map.seconds_at(tick),
+        }
+    }
+
+    /// Frames, fractional, from tick `from` to tick `to`.
+    fn frames(self, from: i64, to: i64, rate: u32) -> f64 {
+        (self.seconds(to) - self.seconds(from)) * f64::from(rate)
+    }
+
+    /// A carried fraction of a tick at `tick`, as frames.
+    fn residual_frames(self, tick: i64, residual: u64) -> f64 {
+        residual as f64 / (f64::from(self.centibpm_at(tick).max(1)) * Transport::PPQ as f64)
+    }
+
+    /// Where a playhead at `position`, carrying `residual`, is `frames`
+    /// later — the transport's own arithmetic, round the loop when one is
+    /// given, so the two can never disagree about where the playhead is.
+    pub(crate) fn advance(
+        self,
+        position: i64,
+        residual: u64,
+        frames: u64,
+        rate: u32,
+        looped: Option<(i64, i64)>,
+    ) -> (i64, u64) {
+        match self {
+            Self::Map(map) => {
+                let (pos, residual) = map.advance_looping(position, residual, frames, rate, looped);
+                (fold(pos, looped), residual)
+            }
+            Self::Steady(c) => {
+                let unit = 6000u128 * u128::from(rate.max(1));
+                let numer = u128::from(frames) * u128::from(c) * Transport::PPQ as u128 + u128::from(residual);
+                let delta = (numer / unit).min(i64::MAX as u128) as i64;
+                (fold(position.saturating_add(delta), looped), (numer % unit) as u64)
+            }
+        }
+    }
+
+    /// The fewest frames that take a playhead at `position`, carrying
+    /// `residual`, to `target` or past it — guessed from the clock and
+    /// settled against [`Clock::advance`], so it is the frame the transport
+    /// arrives on. The guess is all but always right; settling it gallops
+    /// out from it and halves back in, so even a wild guess costs a few
+    /// dozen steps rather than one per frame it was out.
+    pub(crate) fn frames_until(self, position: i64, residual: u64, target: i64, rate: u32) -> u64 {
+        if target <= position {
+            return 0;
+        }
+        // No frames never reach a target ahead; `hi` always does.
+        let reaches = |n: u64| n > 0 && self.advance(position, residual, n, rate, None).0 >= target;
+        let guess = (self.frames(position, target, rate) - self.residual_frames(position, residual)).ceil();
+        let guess = guess.max(1.0) as u64;
+        let (mut lo, mut hi) = (guess - 1, guess);
+        let mut step = 1u64;
+        if reaches(lo) {
+            while reaches(lo) {
+                hi = lo;
+                step = step.saturating_mul(2);
+                lo = lo.saturating_sub(step);
+            }
+        } else {
+            while !reaches(hi) {
+                lo = hi;
+                step = step.saturating_mul(2);
+                hi = hi.saturating_add(step);
+            }
+        }
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if reaches(mid) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        hi
+    }
+}
+
+/// The transport's fold of a playhead past the loop's end back into it.
+fn fold(pos: i64, looped: Option<(i64, i64)>) -> i64 {
+    match looped {
+        Some((start, end)) if pos >= end && end > start => start + (pos - end) % (end - start),
+        _ => pos,
+    }
+}
+
+/// The facts about one block that audio clips are read against.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AudioBlock<'a> {
+    pub frames: usize,
+    pub playing: bool,
+    /// The transport's position when the block began...
+    pub position: i64,
+    /// ...and the fraction of a tick it was carrying.
+    pub residual: u64,
+    pub clock: Clock<'a>,
+    /// The loop's `(start, end)` when the transport is looping.
+    pub loop_region: Option<(i64, i64)>,
+    pub sample_rate: u32,
+}
+
+impl AudioBlock<'_> {
+    /// The frame, inside `frames` frames from a playhead at `position`
+    /// carrying `residual`, on which the loop wraps — if it does.
+    pub(crate) fn wrap_within(&self, position: i64, residual: u64, frames: usize) -> Option<usize> {
+        let (_, end) = self.loop_region?;
+        if position >= end {
+            return None;
+        }
+        let at = self.clock.frames_until(position, residual, end, self.sample_rate) as usize;
+        (at < frames).then_some(at)
+    }
+}
+
+/// Where an audio track is reading its clips.
+#[derive(Debug, Default)]
+pub(crate) struct AudioPlayhead {
+    /// Where the next block starts if nothing moves the transport — and,
+    /// after a stop, where the fade-out reads on from. `None` when nothing
+    /// is being read.
+    cursor: Option<(i64, u64)>,
+    /// Frames read since playback last started from a standstill or a
+    /// jump — what fades a start in the middle of a clip.
+    since_start: f64,
+    /// Frames of fade still owed after a stop.
+    tail: f64,
+}
+
+impl AudioPlayhead {
+    /// Forget where it was, at once: a panic.
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Add this block of the track's audio clips into `out_l`/`out_r`.
+    ///
+    /// The clip scan is linear in the track's clips, once per block — the
+    /// same walk MIDI clip playback makes — with a few binary searches of
+    /// the tempo map each; then constant work per frame for each clip
+    /// actually sounding.
+    pub(crate) fn render(&mut self, clips: &[MidiClip], block: &AudioBlock, out_l: &mut [f32], out_r: &mut [f32]) {
+        let fade = (CLIP_FADE_MS * 1e-3 * f64::from(block.sample_rate)).max(1.0);
+        let frames = block.frames.min(out_l.len()).min(out_r.len());
+        if frames == 0 {
+            return;
+        }
+
+        if block.playing {
+            let start = (block.position, block.residual);
+            if self.cursor != Some(start) {
+                // A jump while playing: where it was fades out under where
+                // it lands fading in, rather than being cut mid-waveform.
+                // Only on a jump, and only the fade's few milliseconds.
+                if let Some(old) = self.cursor {
+                    let owed = fade.min(frames as f64).ceil() as usize;
+                    self.read(clips, block, old, owed, fade, Some(fade), out_l, out_r);
+                }
+                self.since_start = 0.0;
+            }
+            self.tail = fade;
+            self.cursor = Some(self.read(clips, block, start, frames, fade, None, out_l, out_r));
+            return;
+        }
+
+        // Stopped. A clip that was sounding fades out over the next few
+        // milliseconds from where the playhead was, rather than being cut
+        // mid-waveform by the stop.
+        let Some(start) = self.cursor else { return };
+        let owed = self.tail.min(frames as f64).ceil() as usize;
+        if owed == 0 {
+            self.cursor = None;
+            return;
+        }
+        let end = self.read(clips, block, start, owed, fade, Some(self.tail), out_l, out_r);
+        self.tail -= owed as f64;
+        self.cursor = (self.tail > 0.0).then_some(end);
+    }
+
+    /// Read `frames` frames from `start`, splitting at the loop wrap, and
+    /// answer where the playhead is after them. `tail` is the stop fade
+    /// still owed, when this is one; a fade-out does not go round the loop.
+    #[allow(clippy::too_many_arguments)]
+    fn read(
+        &mut self,
+        clips: &[MidiClip],
+        block: &AudioBlock,
+        start: (i64, u64),
+        frames: usize,
+        fade: f64,
+        tail: Option<f64>,
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+    ) -> (i64, u64) {
+        let looped = block.loop_region.filter(|&(s, e)| e > s && tail.is_none());
+        let (mut tick, mut residual) = start;
+        let mut done = 0usize;
+        while done < frames {
+            let left = frames - done;
+            let run = if looped.is_some() {
+                block.wrap_within(tick, residual, left).map_or(left, |at| at.max(1))
+            } else {
+                left
+            };
+            let span = Span { first: done, frames: run, tick, residual, since_start: self.since_start, tail };
+            for clip in clips {
+                span.read_clip(clip, block, looped, fade, out_l, out_r);
+            }
+            self.since_start += run as f64;
+            (tick, residual) = block.clock.advance(tick, residual, run as u64, block.sample_rate, looped);
+            done += run;
+        }
+        (tick, residual)
+    }
+}
+
+/// A run of frames inside one block with no loop wrap in it.
+struct Span {
+    /// The first frame of the run in the block.
+    first: usize,
+    frames: usize,
+    /// The playhead at the first frame: a tick and the fraction carried.
+    tick: i64,
+    residual: u64,
+    since_start: f64,
+    tail: Option<f64>,
+}
+
+impl Span {
+    fn read_clip(
+        &self,
+        clip: &MidiClip,
+        block: &AudioBlock,
+        looped: Option<(i64, i64)>,
+        fade: f64,
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+    ) {
+        let Some(audio) = clip.audio.as_ref() else { return };
+        let pcm = &audio.pcm;
+        let total = pcm.frames() as f64;
+        let source_start = audio.source_start as f64;
+        if source_start >= total || clip.length_ticks <= 0 {
+            return;
+        }
+        let rate = block.sample_rate;
+        let clock = block.clock;
+        // Source frames per engine frame: a 48 kHz file on a 44.1 kHz
+        // device reads a little faster, or it plays sharp and long.
+        let ratio = f64::from(pcm.sample_rate) / f64::from(rate.max(1));
+        if ratio <= 0.0 {
+            return;
+        }
+
+        // Everything in frames since the clip's first tick: where the run
+        // starts, and the stretch of the clip that sounds.
+        let (clip_start, clip_end) = (clip.start_tick, clip.start_tick + clip.length_ticks);
+        let mut at = clock.frames(clip_start, self.tick, rate) + clock.residual_frames(self.tick, self.residual);
+        // A recording at the device's own rate is read sample for sample:
+        // the playhead's fraction of a frame is rounded away rather than
+        // interpolated, which would soften the top end of every take.
+        if ratio == 1.0 {
+            at = at.round();
+        }
+        let mut from = 0.0f64;
+        let mut to = clock.frames(clip_start, clip_end, rate);
+        // The recording runs out before the clip does when the clip was
+        // drawn longer than the take...
+        to = to.min((total - source_start) / ratio);
+        // ...and begins after the clip does when it is a later take
+        // stacked on an earlier one: silence until it starts.
+        if source_start < 0.0 {
+            from = from.max(-source_start / ratio);
+        }
+        // A clip running across a loop seam is faded at the seam, so the
+        // wrap is a seam rather than a click.
+        if let Some((loop_start, loop_end)) = looped {
+            if clip_start < loop_start && clip_end > loop_start {
+                from = from.max(clock.frames(clip_start, loop_start, rate));
+            }
+            if clip_end > loop_end && clip_start < loop_end {
+                to = to.min(clock.frames(clip_start, loop_end, rate));
+            }
+        }
+        if to <= at || from >= at + self.frames as f64 {
+            return;
+        }
+
+        for i in 0..self.frames {
+            let offset = at + i as f64;
+            if offset < from || offset >= to {
+                continue;
+            }
+            let into = offset - from;
+            let left = to - offset;
+            let mut edge = into.min(left).min(self.since_start + i as f64) / fade;
+            if let Some(tail) = self.tail {
+                edge = edge.min((tail - i as f64) / fade);
+            }
+            let gain = edge.clamp(0.0, 1.0) as f32 * audio.gain;
+            if gain == 0.0 {
+                continue;
+            }
+            let source = source_start + offset * ratio;
+            let (l, r) = pcm.read_cubic(source, source_start.max(0.0), total);
+            let at = self.first + i;
+            out_l[at] += l * gain;
+            out_r[at] += r * gain;
+        }
+    }
+}

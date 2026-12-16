@@ -76,8 +76,22 @@ pub fn bounce_chain(state: &SequencerState, playhead: i64, clips: &[Clip], map: 
     if !state.is_chained() {
         return bounce_pattern(state, playhead, clips, map);
     }
+    let (events, length) = compile_pass(state);
+    finish(state, events, length, playhead, clips, map)
+}
 
+/// One time through the sequencer as the song plays it, from tick 0, and
+/// how long that is: the whole chain with its repeats when there is one,
+/// otherwise the live pattern once. The audio thread anchors both to the
+/// top of the song, so the song's own pass `n` is this, `n` lengths on.
+#[must_use]
+pub fn compile_pass(state: &SequencerState) -> (Vec<phosphor_core::pattern::PatternEvent>, i64) {
     let mut events = Vec::new();
+    if !state.is_chained() {
+        let block = state.block(state.live_slot() as usize);
+        compile_cycle(&block, 0, &mut events);
+        return (events, block.length_ticks());
+    }
     let mut origin = 0i64;
     for entry in state.chain() {
         let block = state.block(entry.slot as usize);
@@ -90,7 +104,7 @@ pub fn bounce_chain(state: &SequencerState, playhead: i64, clips: &[Clip], map: 
         }
     }
     events.sort_by_key(|e| e.tick);
-    finish(state, events, origin, playhead, clips, map)
+    (events, origin)
 }
 
 fn finish(
