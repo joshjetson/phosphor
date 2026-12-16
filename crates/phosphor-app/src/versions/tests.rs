@@ -23,7 +23,8 @@ fn version(at: Local) -> Version {
 
 /// A song with one audio track whose clip's takes are `paths`.
 fn song_naming(paths: &[&str]) -> String {
-    let takes: Vec<String> = paths.iter().map(|p| format!(r#"{{"path":"{p}"}}"#)).collect();
+    // Through the JSON writer, so a Windows path's backslashes are escaped.
+    let takes: Vec<String> = paths.iter().map(|p| serde_json::json!({ "path": p }).to_string()).collect();
     format!(
         r#"{{"version":2,"transport":{{"tempo_bpm":120.0,"loop_enabled":false,"loop_start_bar":1,"loop_end_bar":3,"metronome":false}},
         "tracks":[{{"name":"Voice","instrument_type":"audio","synth_params":[],"muted":false,"soloed":false,"armed":false,
