@@ -3190,6 +3190,36 @@ fn muting_a_track_kills_its_sends() {
     assert!(bus.vu.get().0 < 1.0e-3, "the send survived the mute");
 }
 
+/// The master's fader and mute are heard: −6 dB is half the level, mute is
+/// silence, and a master at unity leaves every sample exactly as a mix with
+/// no master handle at all.
+#[test]
+fn the_master_fader_and_mute_reach_the_sound() {
+    let render_with = |master: Option<f32>, muted: bool| {
+        let (mut mixer, tx, _clip_rx, transport) = setup_mixer();
+        if let Some(volume) = master {
+            let handle = attach_bus(&tx, TrackKind::Master);
+            handle.config.set_volume(volume);
+            handle.config.muted.store(muted, std::sync::atomic::Ordering::Relaxed);
+        }
+        let _track = add_fixed_track(&tx, 0, 0.25);
+        apply_all(&mut mixer);
+        transport.play();
+        render(&mut mixer, &transport, 256, 4)
+    };
+    let bare = render_with(None, false);
+    assert!(peak_of(&bare) > 0.2, "the reference was silent");
+    let unity = render_with(Some(1.0), false);
+    assert!(
+        unity.iter().zip(&bare).all(|(a, b)| a.to_bits() == b.to_bits()),
+        "a master at unity changed the mix"
+    );
+    let half = render_with(Some(0.5), false);
+    let ratio = peak_of(&half) / peak_of(&bare);
+    assert!((ratio - 0.5).abs() < 1.0e-4, "−6 dB on the master gave {ratio}");
+    assert_eq!(peak_of(&render_with(Some(1.0), true)), 0.0, "a muted master was heard");
+}
+
 /// Solo is about the tracks. A soloed track still has its reverb, so the
 /// buses are exempt — without the exemption every solo goes bone dry.
 #[test]

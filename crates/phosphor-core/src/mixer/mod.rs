@@ -657,11 +657,7 @@ impl BusStrip {
     /// with no handle attached returns at unity: the audio has to go
     /// somewhere, and silence would be a worse default than loud.
     fn return_gain(&self) -> f32 {
-        match &self.handle {
-            Some(h) if h.config.is_muted() => 0.0,
-            Some(h) => h.config.get_volume(),
-            None => 1.0,
-        }
+        strip_gain(self.handle.as_deref())
     }
 }
 
@@ -1372,11 +1368,13 @@ impl Mixer {
             }
         }
 
-        // ── The master's inserts ──
+        // ── The master's inserts, then its fader ──
         //
         // Ahead of the metronome and the limiter: the click is a monitoring
         // aid rather than part of the mix, and the limiter is a safety device
-        // rather than a slot.
+        // rather than a slot. Post-insert, the way a console's master fader
+        // sits after its inserts, so a compressor there sees the same level
+        // whatever the fader says.
         if !self.master_chain.is_empty() {
             self.master_chain.process(
                 &mut master_l[..num_frames],
@@ -1384,6 +1382,20 @@ impl Mixer {
                 &context,
                 &mut self.fx_scratch,
             );
+        }
+        let master_gain = strip_gain(self.master_handle.as_deref());
+        // Unity is left alone rather than multiplied, so a song that never
+        // touched the master is the very same samples it always was. Mute
+        // writes zeros rather than multiplying by zero: `NaN * 0.0` is
+        // `NaN`, and a muted master has to be silent.
+        if master_gain == 0.0 {
+            master_l[..num_frames].fill(0.0);
+            master_r[..num_frames].fill(0.0);
+        } else if master_gain != 1.0 {
+            for i in 0..num_frames {
+                master_l[i] *= master_gain;
+                master_r[i] *= master_gain;
+            }
         }
 
         // Write tracks to interleaved output
@@ -1524,6 +1536,19 @@ impl Mixer {
 /// than one that feeds it.
 fn is_bus(kind: TrackKind) -> bool {
     matches!(kind, TrackKind::SendA | TrackKind::SendB | TrackKind::Master)
+}
+
+/// A bus's or the master's gain this block: its fader, or nothing when it
+/// is muted. A strip with no handle attached passes at unity: the audio has
+/// to go somewhere, and silence would be a worse default than loud.
+///
+/// Read once a block and applied flat, the way a track's fader is.
+fn strip_gain(handle: Option<&TrackHandle>) -> f32 {
+    match handle {
+        Some(h) if h.config.is_muted() => 0.0,
+        Some(h) => h.config.get_volume(),
+        None => 1.0,
+    }
 }
 
 /// Whether a strip's fader passes signal this block.

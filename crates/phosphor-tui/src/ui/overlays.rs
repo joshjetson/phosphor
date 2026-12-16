@@ -487,13 +487,15 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState) {
     // and the footer — around however much list there is. A box of twenty
     // rows over a folder holding three is a lot of empty screen.
     let rows = phosphor_app::state::picker_list_rows(area.height);
-    let shown = picker.visible_count().min(rows);
-    // On a save, the files are context rather than a menu — what is already
-    // in this folder, so a name can avoid them or be taken from one.
-    let saving = picker.purpose == PickerPurpose::SaveSession;
+    // The export picker's here row is a row like the others.
+    let shown = picker.row_count().min(rows);
+    // On a save — a session or an export — the files are context rather
+    // than a menu: what is already in this folder, so a name can avoid them
+    // or be taken from one.
+    let saving = picker.purpose.names_a_file();
     // ...and the name line has taken the line that usually carries the
     // sentence an empty folder shows, so the box grows by one to keep it.
-    let body = shown + usize::from(saving && shown == 0);
+    let body = shown + usize::from(saving && picker.visible_count() == 0);
     let mh = (body as u16 + 5).min(phosphor_app::state::picker_box_height(area.height));
     let mx = (area.width.saturating_sub(mw)) / 2;
     let my = (area.height.saturating_sub(mh)) / 2;
@@ -522,8 +524,22 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState) {
     // The projects are drawn dim to say they are context. The folders are
     // not: walking is still what the list is for.
     let visible = picker.visible();
-    for (offset, entry) in visible.iter().enumerate().skip(picker.scroll).take(rows) {
+    // The export picker's here row comes first; the entries follow it.
+    let head = usize::from(picker.here_row);
+    for offset in (picker.scroll..picker.row_count()).take(rows) {
         let here = picker.cursor == offset;
+        let marker = if here { "\u{25B6} " } else { "  " };
+        let Some(entry) = offset.checked_sub(head).and_then(|i| visible.get(i)) else {
+            let typed = picker.name.trim();
+            let words = if typed.is_empty() {
+                "export here \u{00b7} type a name".to_string()
+            } else {
+                format!("export here as {typed}{}", picker.name_suffix())
+            };
+            let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::amber() };
+            lines.push(Line::from(vec![Span::styled(marker, style), Span::styled(words, style)]));
+            continue;
+        };
         let style = if here {
             theme::amber_bright().add_modifier(Modifier::BOLD)
         } else if entry.is_dir {
@@ -533,26 +549,11 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState) {
         } else {
             theme::normal()
         };
-        let name = if entry.here {
-            // The export picker's answer row: this folder, the name below.
-            let typed = picker.name.trim();
-            if typed.is_empty() {
-                "export here \u{00b7} type a name".to_string()
-            } else {
-                format!("export here as {typed}{}", picker.name_suffix())
-            }
-        } else if entry.is_dir {
-            format!("{}/", entry.name)
-        } else {
-            entry.name.clone()
-        };
-        let mut row = vec![
-            Span::styled(if here { "\u{25B6} " } else { "  " }, style),
-            Span::styled(name, if entry.here && !here { theme::amber() } else { style }),
-        ];
+        let name = if entry.is_dir { format!("{}/", entry.name) } else { entry.name.clone() };
+        let mut row = vec![Span::styled(marker, style), Span::styled(name, style)];
         // A pinned row is not where it appears to be — it is beside the
         // session file rather than in this folder — so it says so.
-        if entry.pinned && !entry.here {
+        if entry.pinned {
             row.push(Span::styled("  this session's takes", theme::dim()));
         }
         lines.push(Line::from(row));

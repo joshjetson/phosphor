@@ -157,11 +157,9 @@ impl App {
             };
             if let Some(track) = self.nav.tracks.get_mut(index) {
                 track.fx_chain = chain;
-                if let Some(level) = level {
-                    track.volume = level;
-                    if let Some(handle) = &track.handle {
-                        handle.config.set_volume(level);
-                    }
+                track.volume = level;
+                if let Some(handle) = &track.handle {
+                    handle.config.set_volume(level);
                 }
             }
             self.install_chain(index);

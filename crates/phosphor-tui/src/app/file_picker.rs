@@ -327,17 +327,18 @@ impl App {
     /// export runs, and that is where the question is asked — once, about
     /// the files the render is about to replace.
     fn enter_in_export_picker(&mut self) {
-        let Some(entry) = self.nav.file_picker.selected() else { return };
-        let (here, is_dir, path) = (entry.here, entry.is_dir, entry.path.clone());
-        if here {
-            match self.nav.file_picker.save_path() {
+        if self.nav.file_picker.on_here() {
+            return match self.nav.file_picker.save_path() {
                 Some(target) => self.choose_export_target(target),
                 None => self.flash("type a name \u{00b7} then enter exports here"),
-            }
-        } else if is_dir {
+            };
+        }
+        let Some(entry) = self.nav.file_picker.selected() else { return };
+        let (is_dir, path) = (entry.is_dir, entry.path.clone());
+        if is_dir {
             self.picker_go(path);
         } else if self.nav.file_picker.adopt_selected_name() {
-            self.nav.file_picker.cursor = 0;
+            self.nav.file_picker.to_here();
             let name = self.nav.file_picker.name.clone();
             self.flash(format!("name: {name} \u{00b7} enter exports here"));
         }

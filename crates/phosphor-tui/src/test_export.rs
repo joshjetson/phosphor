@@ -391,7 +391,7 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.file_picker.open);
         assert!(matches!(app.nav.file_picker.purpose, PickerPurpose::ExportAudio(Format::Wav24)));
-        assert!(app.nav.file_picker.selected().is_some_and(|e| e.here), "it did not open on the here row");
+        assert!(app.nav.file_picker.on_here(), "it did not open on the here row");
         let text = screen(&app, 100, 30);
         assert!(text.contains("export here as untitled "), "{text}");
         assert!(text.contains("enter here / go in"), "{text}");
@@ -425,10 +425,15 @@ mod tests {
         press(&mut app, KeyCode::Down);
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.nav.file_picker.name, "old take");
-        assert!(app.nav.file_picker.selected().is_some_and(|e| e.here));
+        assert!(app.nav.file_picker.on_here());
+        assert!(!app.nav.file_picker.name_suggested, "a name taken on purpose reads as an offer");
 
-        // The lent name is offered, not typed: one Backspace takes it back.
+        // Taken on purpose, so it edits like typing: a Backspace a letter.
         press(&mut app, KeyCode::Backspace);
+        assert_eq!(app.nav.file_picker.name, "old tak");
+        for _ in 0.."old tak".len() {
+            press(&mut app, KeyCode::Backspace);
+        }
         assert!(app.nav.file_picker.name.is_empty());
         type_text(&mut app, "mix v1.2");
         assert_eq!(app.nav.file_picker.name_suffix(), ".wav");

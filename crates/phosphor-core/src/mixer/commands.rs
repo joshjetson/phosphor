@@ -195,11 +195,9 @@ impl Mixer {
             MixerCommand::AddTrack { kind, handle } => match kind {
                 TrackKind::SendA => self.bus_a.handle = Some(handle),
                 TrackKind::SendB => self.bus_b.handle = Some(handle),
-                // The master's level already goes to the engine-wide
-                // `master_vu`; the handle is so the master's own row on the
-                // track strip can draw the same meter. Its fader is not read:
-                // the only gain between the mix and the device is the
-                // limiter, which is a safety device and not a control.
+                // The master's handle carries its fader and mute, read once
+                // a block after the master's inserts, and the meter its own
+                // row on the track strip draws.
                 TrackKind::Master => self.master_handle = Some(handle),
                 TrackKind::Instrument | TrackKind::Audio => {
                     let track = AudioTrack::new(handle, self.sample_rate, self.max_buffer_size);

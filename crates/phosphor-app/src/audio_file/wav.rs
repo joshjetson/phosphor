@@ -85,10 +85,12 @@ impl WavFile {
         Ok(())
     }
 
-    /// Finish the header and close the file, still under its `.part` name:
-    /// the caller commits it once everything it is writing is whole.
+    /// Finish the header and close the file, on the disk and still under
+    /// its `.part` name: the caller commits it once everything it is
+    /// writing is whole.
     pub fn close(self) -> io::Result<PartFile> {
         self.writer.finalize().map_err(hound_error)?;
+        self.part.sync()?;
         Ok(self.part)
     }
 }

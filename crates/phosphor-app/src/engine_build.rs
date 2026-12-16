@@ -210,8 +210,9 @@ pub fn sampler(track_id: usize, state: &SamplerState, out: &mut Commands) {
 /// Everything an instrument track carries after its `head`, in the order
 /// this module's header gives.
 ///
-/// The track's own `key_source` goes out with its routing; a build of a
-/// whole song sends the keys again once every track exists — see [`keys`].
+/// The track's own `key_source` goes out with its routing. That is all an
+/// offline build needs ([`song`]); the live load sets its tracks' keys only
+/// after building them, so it sends them in a pass of its own — [`keys`].
 pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     let (Some(track_id), Some(target)) = (track.mixer_id, track.fx_target()) else {
         return ChainBuilt::default();

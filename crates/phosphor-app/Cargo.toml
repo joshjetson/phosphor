@@ -21,5 +21,10 @@ thiserror.workspace = true
 tracing.workspace = true
 rusty_mp3.workspace = true
 
+[features]
+# The engine's test-only reads, for the front end's tests — see
+# `render::Engine::queued` and the core's own flag of the same name.
+test-introspection = ["phosphor-core/test-introspection"]
+
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

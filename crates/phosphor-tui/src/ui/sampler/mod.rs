@@ -248,12 +248,7 @@ fn held_label(state: &SamplerState) -> Option<String> {
 }
 
 /// Cut a name to the room it has, with an ellipsis where it was cut.
-fn clip_text(text: &str, width: usize) -> String {
-    if text.chars().count() <= width {
-        return text.to_string();
-    }
-    text.chars().take(width.saturating_sub(1)).chain(['\u{2026}']).collect()
-}
+use phosphor_app::state::elide_right as clip_text;
 
 // ── The band ──
 

@@ -40,13 +40,18 @@ impl PartFile {
         &self.target
     }
 
-    /// Give the finished file its real name, replacing whatever had it.
-    ///
-    /// The bytes go to the disk before the name moves: a rename the system
-    /// records before the data would, after a power cut, be a whole-looking
-    /// file of nothing.
+    /// Put the written bytes on the disk. Every writer does this as it
+    /// closes, so that when several files are committed together the
+    /// commits are renames and nothing else: a rename the system records
+    /// before the data would, after a power cut, be a whole-looking file of
+    /// nothing.
+    pub fn sync(&self) -> io::Result<()> {
+        File::options().write(true).open(&self.part)?.sync_all()
+    }
+
+    /// Give the finished — and synced — file its real name, replacing
+    /// whatever had it.
     pub fn commit(mut self) -> io::Result<PathBuf> {
-        File::options().write(true).open(&self.part)?.sync_all()?;
         std::fs::rename(&self.part, &self.target)?;
         self.committed = true;
         Ok(self.target.clone())
@@ -59,6 +64,17 @@ impl Drop for PartFile {
             let _ = std::fs::remove_file(&self.part);
         }
     }
+}
+
+/// Put a folder's new names on the disk after renames into it. Where the
+/// platform has no such thing, nothing to do.
+pub fn sync_folder(dir: &Path) {
+    #[cfg(unix)]
+    if let Ok(folder) = File::open(dir) {
+        let _ = folder.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
 }
 
 /// `song.wav` → `song.wav.part`.
@@ -129,6 +145,7 @@ mod tests {
         let (part, mut file) = PartFile::create(&target).unwrap();
         file.write_all(b"the new one").unwrap();
         drop(file);
+        part.sync().unwrap();
         assert_eq!(part.commit().unwrap(), target);
         assert_eq!(std::fs::read(&target).unwrap(), b"the new one");
         assert!(!part_path(&target).exists());

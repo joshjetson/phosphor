@@ -13,12 +13,15 @@
 
 pub mod headless;
 pub mod mp3;
+mod running;
+
+pub use running::Running;
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::audio_file::{free_space, wav_bytes, Depth, PartFile, WavFile};
+use crate::audio_file::{free_space, sync_folder, wav_bytes, Depth, PartFile, WavFile};
 use crate::render::{self, Progress, Song, Span, Stopped};
 
 // ── Settings ──
@@ -114,8 +117,9 @@ impl Default for ExportSettings {
 /// The rates an export offers besides the song's own.
 pub const RATES: [u32; 2] = [44_100, 48_000];
 
-/// The rates the MP3 encoder takes.
-const MP3_RATES: [u32; 3] = [32_000, 44_100, 48_000];
+/// The rates an MP3 export is offered at — the encoder's own, of the
+/// ones the panel offers.
+const MP3_RATES: [u32; 2] = [44_100, 48_000];
 
 /// What one file of an export is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,17 +157,12 @@ impl ExportSettings {
     }
 }
 
-/// `path` ending in `.ext`: a `.wav` or `.mp3` already on it is swapped,
-/// anything else is kept as part of the name — `mix v1.2` is
-/// `mix v1.2.wav`, not `mix v1.wav`.
+/// `path` ending in `.ext` (`wav` or `mp3`), by the one naming rule —
+/// [`crate::paths::with_extension_for`]: `mix v1.2` is `mix v1.2.wav`, and
+/// a `.wav` on the name of the MP3 of a pair is swapped.
 #[must_use]
 pub fn with_audio_extension(path: &Path, ext: &str) -> PathBuf {
-    let known = ["wav", "mp3"].iter().any(|k| crate::paths::has_extension(path, k));
-    let stem = if known { path.with_extension("") } else { path.to_path_buf() };
-    let mut name = stem.into_os_string();
-    name.push(".");
-    name.push(ext);
-    PathBuf::from(name)
+    crate::paths::with_extension_for(path.to_path_buf(), ext, &["wav", "mp3"])
 }
 
 /// `44.1 kHz`, `48 kHz`.
@@ -252,7 +251,7 @@ pub enum Refused {
     /// The loop brace has no length.
     EmptyBrace,
     /// The MP3 encoder does not take this rate.
-    Mp3Rate(u32),
+    Mp3Rate,
 }
 
 impl Refused {
@@ -262,7 +261,7 @@ impl Refused {
         match self {
             Self::EmptySong => "the song is empty \u{00b7} add a clip or a pattern first".into(),
             Self::EmptyBrace => "the loop brace is empty \u{00b7} set it with spc+l".into(),
-            Self::Mp3Rate(_) => "mp3 needs 44.1 or 48 kHz \u{00b7} change rate".into(),
+            Self::Mp3Rate => "mp3 needs 44.1 or 48 kHz \u{00b7} change rate".into(),
         }
     }
 }
@@ -379,22 +378,8 @@ impl Job {
         brace: (i64, i64),
         named: &Path,
     ) -> Result<Self, Refused> {
-        let span = match settings.what {
-            What::Song => {
-                let end = crate::timeline::song_end(&song.tracks).ok_or(Refused::EmptySong)?;
-                Span { start: 0, end, tail: true }
-            }
-            What::Brace => {
-                if brace.1 <= brace.0 {
-                    return Err(Refused::EmptyBrace);
-                }
-                Span { start: brace.0, end: brace.1, tail: false }
-            }
-        };
+        let span = Self::check(&song.tracks, settings, song_rate, brace)?;
         let rate = settings.render_rate(song_rate);
-        if settings.format.mp3() && !MP3_RATES.contains(&rate) {
-            return Err(Refused::Mp3Rate(rate));
-        }
         let title = named.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         Ok(Self {
             song,
@@ -405,6 +390,28 @@ impl Job {
             title,
             threads: phosphor_core::parallel::audio_threads(),
         })
+    }
+
+    /// Whether these settings can export this song, and the stretch they
+    /// would play — asked before any question about overwriting, so a
+    /// refusal is the first thing said rather than the last.
+    pub fn check(
+        tracks: &[crate::state::TrackState],
+        settings: &ExportSettings,
+        song_rate: u32,
+        brace: (i64, i64),
+    ) -> Result<Span, Refused> {
+        if settings.format.mp3() && !MP3_RATES.contains(&settings.render_rate(song_rate)) {
+            return Err(Refused::Mp3Rate);
+        }
+        match settings.what {
+            What::Song => {
+                let end = crate::timeline::song_end(tracks).ok_or(Refused::EmptySong)?;
+                Ok(Span { start: 0, end, tail: true })
+            }
+            What::Brace if brace.1 <= brace.0 => Err(Refused::EmptyBrace),
+            What::Brace => Ok(Span { start: brace.0, end: brace.1, tail: false }),
+        }
     }
 
     /// The most bytes these files could take: the song, plus a tail run to
@@ -467,10 +474,14 @@ impl Job {
         for (sink, target) in sinks.into_iter().zip(&self.targets) {
             closed.push(sink.close().map_err(|e| shown(&target.path, e))?);
         }
+        // Every file is whole and on the disk; what is left is renames.
         let mut paths = Vec::with_capacity(closed.len());
         for part in closed {
             let target = part.target().to_path_buf();
             paths.push(part.commit().map_err(|e| shown(&target, e))?);
+        }
+        if let Some(folder) = paths.first().and_then(|p| p.parent()) {
+            sync_folder(folder);
         }
         Ok(Report {
             paths,
@@ -518,8 +529,15 @@ mod tests {
     fn a_dotted_name_keeps_its_dot() {
         assert_eq!(with_audio_extension(Path::new("/m/mix v1.2"), "wav"), PathBuf::from("/m/mix v1.2.wav"));
         assert_eq!(with_audio_extension(Path::new("/m/mix v1.2.wav"), "mp3"), PathBuf::from("/m/mix v1.2.mp3"));
-        assert_eq!(with_audio_extension(Path::new("/m/JAM.WAV"), "wav"), PathBuf::from("/m/JAM.wav"));
-        assert_eq!(with_audio_extension(Path::new("/m/take.final"), "mp3"), PathBuf::from("/m/take.final.mp3"));
+        assert_eq!(with_audio_extension(Path::new("/m/JAM.WAV"), "wav"), PathBuf::from("/m/JAM.WAV"), "a shouted extension is still the extension");
+        assert_eq!(with_audio_extension(Path::new("/m/2026.12.15"), "mp3"), PathBuf::from("/m/2026.12.15.mp3"));
+        assert_eq!(with_audio_extension(Path::new("/m/.wav"), "wav"), PathBuf::from("/m/.wav"));
+    }
+
+    #[test]
+    fn rates_read_in_kilohertz() {
+        assert_eq!(khz(44_100), "44.1 kHz");
+        assert_eq!(khz(48_000), "48 kHz");
     }
 
     #[test]
@@ -549,7 +567,7 @@ mod tests {
         let song = Song { tracks, tempo_bpm: 120.0 };
         let mp3 = ExportSettings { format: Format::Mp3, ..ExportSettings::default() };
         let refused = Job::new(song.clone(), &mp3, 96_000, (0, 0), Path::new("/m/a.mp3")).err();
-        assert_eq!(refused, Some(Refused::Mp3Rate(96_000)));
+        assert_eq!(refused, Some(Refused::Mp3Rate));
         assert_eq!(refused.unwrap().sentence(), "mp3 needs 44.1 or 48 kHz \u{00b7} change rate");
         assert!(Job::new(song.clone(), &mp3, 48_000, (0, 0), Path::new("/m/a.mp3")).is_ok());
         let brace = ExportSettings { what: What::Brace, ..ExportSettings::default() };

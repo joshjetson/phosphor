@@ -49,7 +49,7 @@ impl Mp3File {
     }
 
     /// Flush the encoder, complete the Info tag in place, and close the file,
-    /// still under its `.part` name: the caller commits it once everything
+    /// on the disk and still under its `.part` name: the caller commits it once everything
     /// it is writing is whole.
     pub fn close(mut self) -> io::Result<PartFile> {
         self.encoder.finish();
@@ -59,6 +59,7 @@ impl Mp3File {
             self.out.write_all(tag)?;
         }
         self.out.flush()?;
+        self.out.get_ref().sync_all()?;
         drop(self.out);
         Ok(self.part)
     }

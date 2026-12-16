@@ -92,7 +92,9 @@ impl Engine {
         let _ = self.commands.send(command);
     }
 
-    /// Commands sent and not yet applied.
+    /// Commands sent and not yet applied. Test-only, like the mixer's own
+    /// reads behind the same flag.
+    #[cfg(any(test, feature = "test-introspection"))]
     #[must_use]
     pub fn queued(&self) -> usize {
         self.commands.len()

@@ -12,9 +12,9 @@ use super::*;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use phosphor_app::export::{self, Failed, Job, Report};
+use phosphor_app::export::{self, Failed, Job, Report, Running};
 use phosphor_app::render::{Progress, Song};
-use phosphor_app::state::export_panel::{self, Phase, Row, Running};
+use phosphor_app::state::export_panel::{self, Phase, Row};
 use phosphor_app::state::PickerPurpose;
 
 /// The render on its way: its thread, and the switch that stops it.
@@ -32,8 +32,7 @@ impl App {
         crate::debug_log::user("Space+b \u{2192} export panel");
         self.nav.export.folder = self.export_folder();
         self.nav.export.default_stem = export::default_name(self.session_path.as_deref(), export::today());
-        let warning = export_panel::mix_warning(&self.nav.tracks);
-        self.nav.export.open(self.nav.sample_rate, warning);
+        self.nav.export.open(self.nav.sample_rate);
     }
 
     /// The folder exports go to: where the player last chose, else the
@@ -104,19 +103,28 @@ impl App {
                 phosphor_app::config::write(EXPORT_DIR_KEY, serde_json::Value::from(dir.display().to_string()));
             }
         }
+        // The song's own name is not stored: a song renamed later exports
+        // under its new name.
         let stem = export::with_audio_extension(&path, "wav")
             .file_stem()
-            .map(|s| s.to_string_lossy().into_owned());
+            .map(|s| s.to_string_lossy().into_owned())
+            .filter(|stem| *stem != self.nav.export.default_stem);
         self.nav.export.settings.name = stem;
         self.nav.file_picker.close();
     }
 
-    /// Enter on export: refuse while recording, ask about missing sounds,
-    /// then about overwriting, then go.
+    /// Enter on export: refuse while recording or when the settings cannot
+    /// export this song, then ask about missing sounds, then about
+    /// overwriting, then go. Refusals come first, so no question is
+    /// answered for an export that was never going to happen.
     fn request_export(&mut self) {
         if self.engine.transport.is_recording() {
             self.flash("stop recording first (spc+r) \u{00b7} then export");
             return;
+        }
+        let brace = (self.nav.loop_editor.start, self.nav.loop_editor.end);
+        if let Err(refused) = Job::check(&self.nav.tracks, &self.nav.export.settings, self.nav.sample_rate, brace) {
+            return self.flash(refused.sentence());
         }
         let missing = export_panel::missing_sounds(&self.nav.tracks);
         if missing > 0 {

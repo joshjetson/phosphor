@@ -320,25 +320,53 @@ pub fn save_target(input: &str) -> PathBuf {
     save_target_in(input, &sessions_home())
 }
 
-/// `path` carrying the extension every session file has.
+/// `path` carrying the extension every session file has — see
+/// [`with_extension_for`], which says what counts as an extension to
+/// replace.
 ///
-/// The rule in one place: a name typed without an extension gets one, and a
-/// name typed with the wrong one is corrected — `mysong.txt` saves as
-/// `mysong.phos`. The picker needs the same answer the saver reaches, because
-/// it is the picker that asks "overwrite?" before the saver ever runs, and a
-/// question asked about a different path than the one written is worse than
-/// no question.
-///
-/// The extension already there is compared without case, the way the
-/// picker's own listing compares it: `MYJAM.PHOS` is a session file to every
-/// other part of this application, and renaming it out from under the player
-/// on the way to disk is a surprise nobody asked for.
+/// The picker needs the same answer the saver reaches, because it is the
+/// picker that asks "overwrite?" before the saver ever runs, and a question
+/// asked about a different path than the one written is worse than no
+/// question.
 #[must_use]
 pub fn with_session_extension(path: PathBuf) -> PathBuf {
-    if is_session_file(&path) {
+    with_extension_for(path, SESSION_EXT, &[SESSION_EXT])
+}
+
+/// `path` ending in `.ext`: the one naming rule for every file the player
+/// names here — a session, an export.
+///
+/// * Already `.ext`, in any case, it is left alone: `MYJAM.PHOS` is a
+///   session file to every other part of this application, and renaming it
+///   on the way to disk is a surprise nobody asked for.
+/// * A trailing extension this purpose knows (`known`), or one that is all
+///   letters — `mysong.txt` — was typed as an extension and is replaced.
+/// * Anything else after the last dot is part of the name: `mix v1.2` is
+///   `mix v1.2.phos`, `2026.12.15` is `2026.12.15.wav`.
+/// * A name that is only the extension (`.wav`) is left as typed rather
+///   than doubled.
+#[must_use]
+pub fn with_extension_for(path: PathBuf, ext: &str, known: &[&str]) -> PathBuf {
+    if has_extension(&path, ext) {
         return path;
     }
-    path.with_extension(SESSION_EXT)
+    let bare = path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(&format!(".{ext}")));
+    if bare {
+        return path;
+    }
+    let replace = path.extension().is_some_and(|e| {
+        let e = e.to_string_lossy();
+        known.iter().any(|k| e.eq_ignore_ascii_case(k)) || e.chars().all(|c| c.is_ascii_alphabetic())
+    });
+    if replace {
+        return path.with_extension(ext);
+    }
+    let mut name = path.into_os_string();
+    name.push(".");
+    name.push(ext);
+    PathBuf::from(name)
 }
 
 /// Whether `path` already ends in the session extension, in any case.
@@ -615,12 +643,17 @@ mod tests {
                 "{typed} did not come out as a session file",
             );
         }
-        // A dot inside a name is not an extension anybody typed: `.phos` goes
-        // on the end of the last component, which is what `Path` calls one.
-        assert_eq!(
-            with_session_extension(PathBuf::from("take 2.1")),
-            PathBuf::from("take 2.phos"),
-        );
+        // A dot inside a name is not an extension anybody typed: what
+        // follows it is part of the name, so `.phos` goes after it. (It used
+        // to replace it — `take 2.1` saved as `take 2.phos`.)
+        for (typed, wanted) in [
+            ("take 2.1", "take 2.1.phos"),
+            ("mix v1.2", "mix v1.2.phos"),
+            ("2026.12.15", "2026.12.15.phos"),
+            (".phos", ".phos"),
+        ] {
+            assert_eq!(with_session_extension(PathBuf::from(typed)), PathBuf::from(wanted));
+        }
         // A shouted extension is still the extension — the picker lists it,
         // so the saver must not quietly rename it.
         assert_eq!(

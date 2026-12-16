@@ -216,8 +216,7 @@ pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, us
 }
 
 /// What a bus strip of `kind` holds after opening a file with `buses` in it:
-/// its chain, how many effects this build could not read, and — on the two
-/// sends — its return level.
+/// its chain and its level — a send's return, or the master's fader.
 ///
 /// A file with a bus section is the whole truth about these strips, empty
 /// chains included. A file with none is a session from before the insert
@@ -225,7 +224,7 @@ pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, us
 /// opening an old file does not leave the previous session's reverb sitting
 /// on the send.
 #[must_use]
-pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<FxInstance>, Option<f32>)> {
+pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<FxInstance>, f32)> {
     let slot = match kind {
         TrackKind::SendA => Some(SendSlot::A),
         TrackKind::SendB => Some(SendSlot::B),
@@ -233,12 +232,12 @@ pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<F
         TrackKind::Instrument | TrackKind::Audio => return None,
     };
     let (stored, level) = match (buses, slot) {
-        (Some(buses), Some(slot)) => (buses.send(slot).to_vec(), Some(buses.return_level(slot))),
-        (Some(buses), None) => (buses.master.clone(), None),
-        (None, Some(slot)) => {
-            (session::chain_to_session(&crate::fx::bus_default_chain(slot)), Some(1.0))
-        }
-        (None, None) => (Vec::new(), None),
+        (Some(buses), Some(slot)) => (buses.send(slot).to_vec(), buses.return_level(slot)),
+        (Some(buses), None) => (buses.master.clone(), buses.master_level),
+        (None, Some(slot)) => (session::chain_to_session(&crate::fx::bus_default_chain(slot)), 1.0),
+        // A session from before the bus section: the master at unity, so
+        // it plays as loud as it always did.
+        (None, None) => (Vec::new(), 1.0),
     };
     let (chain, dropped) = session::chain_from_session(&stored);
     if dropped > 0 {
@@ -273,9 +272,7 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
     for mut bus in crate::state::initial_tracks() {
         if let Some((chain, level)) = bus_strip(file.buses.as_ref(), bus.kind) {
             bus.fx_chain = chain;
-            if let Some(level) = level {
-                bus.volume = level;
-            }
+            bus.volume = level;
         }
         tracks.push(bus);
     }

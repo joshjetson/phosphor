@@ -585,7 +585,7 @@ fn step_ms(value: f32, delta: i32, stride: bool) -> f32 {
 fn step_gain(gain: f32, delta: i32, stride: bool) -> f32 {
     let top_db = 20.0 * MAX_GAIN.log10();
     let silent_db = FLOOR_DB - 1.0;
-    let current = if gain > 0.0 { (20.0 * gain.log10()).round() } else { silent_db };
+    let current = phosphor_dsp::meter::db_of(gain).map_or(silent_db, f32::round);
     let target =
         (current + (delta * stride_by(stride, 6)) as f32).clamp(silent_db, top_db);
     if target < FLOOR_DB {

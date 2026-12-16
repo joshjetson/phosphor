@@ -19,7 +19,8 @@ struct Cli {
 
     /// Request a sample rate in Hz. Left alone, phosphor runs at whatever the
     /// device is already set to rather than changing it. If the device does
-    /// not offer the rate asked for, its own is adopted and reported.
+    /// not offer the rate asked for, its own is adopted and reported. With
+    /// --export, the rate the file is rendered at (8000 to 192000).
     #[arg(long)]
     sample_rate: Option<u32>,
 
@@ -44,8 +45,8 @@ struct Cli {
 
     /// Render a session to an audio file and exit: `--export song.phos
     /// song.wav` (or `.mp3`). Replaces OUT if it exists. Renders at the rate
-    /// saved with the song, else 48 kHz (--sample-rate overrides). .mp3 uses
-    /// the song's saved bitrate.
+    /// saved with the song, else 48 kHz; --sample-rate overrides. .mp3 uses
+    /// the song's saved bitrate. Ctrl+C stops it and writes nothing.
     #[arg(long, num_args = 2, value_names = ["SESSION", "OUT"])]
     export: Option<Vec<std::path::PathBuf>>,
 
@@ -116,10 +117,18 @@ fn export(session: &std::path::Path, out: &std::path::Path, brace: bool, rate: O
     use std::io::{IsTerminal, Write};
 
     let progress = std::sync::Arc::new(phosphor_app::render::Progress::default());
+    // The first Ctrl+C asks the render to stop, which takes its `.part`
+    // with it; a second one, while the flag is already up — a load that
+    // will not finish, say — ends the process outright. The order is what
+    // makes it so: the conditional exit is checked before the flag is set.
     #[cfg(unix)]
     {
-        let _ = signal_hook::flag::register(signal_hook::consts::SIGINT, progress.cancel.clone());
+        use signal_hook::{consts::SIGINT, flag};
+        let _ = flag::register_conditional_shutdown(SIGINT, 130, progress.cancel.clone());
+        let _ = flag::register(SIGINT, progress.cancel.clone());
     }
+    // `\r` and clear-to-end so each line replaces the last; the empty line
+    // the export ends with clears it, so the summary starts clean.
     let show = |line: &str| {
         let mut err = std::io::stderr();
         let _ = write!(err, "\r{line}\x1b[K");
@@ -130,7 +139,7 @@ fn export(session: &std::path::Path, out: &std::path::Path, brace: bool, rate: O
     match headless::export(&request, &progress, |line| println!("{line}"), shown) {
         Ok(()) => std::process::exit(0),
         Err(Stopped::Cancelled) => {
-            println!("export cancelled \u{00b7} nothing written");
+            eprintln!("export cancelled \u{00b7} nothing written");
             std::process::exit(130)
         }
         Err(Stopped::Refused(message)) => {

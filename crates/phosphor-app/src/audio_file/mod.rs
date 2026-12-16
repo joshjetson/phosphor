@@ -7,5 +7,5 @@
 pub mod part;
 pub mod wav;
 
-pub use part::{free_space, part_path, PartFile};
+pub use part::{free_space, part_path, sync_folder, PartFile};
 pub use wav::{wav_bytes, Depth, WavFile};

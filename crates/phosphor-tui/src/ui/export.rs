@@ -4,8 +4,8 @@
 
 use super::*;
 
-use phosphor_app::state::elide_left;
-use phosphor_app::state::export_panel::{ExportView, Phase, Row};
+use phosphor_app::state::export_panel::{self, ExportView, Phase, Row};
+use phosphor_app::state::{elide_left, elide_right};
 
 /// The panel's width: wide enough for a path, never wider than the screen.
 const WIDTH: u16 = 64;
@@ -19,7 +19,10 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
         Phase::Settings => {
             let mut lines = settings_lines(nav, text_width);
             lines.push(Line::from(""));
-            lines.push(footer("j/k row \u{00b7} h/l change \u{00b7} enter export \u{00b7} esc close"));
+            lines.push(footer(&format!(
+                "j/k row \u{00b7} h/l change \u{00b7} enter {} \u{00b7} esc close",
+                nav.export.enter_word()
+            )));
             lines
         }
         Phase::Running(running) => {
@@ -103,20 +106,10 @@ fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
             }
         })
         .collect();
-    if let Some(warning) = &panel.warning {
+    if let Some(warning) = export_panel::mix_warning(&nav.tracks) {
         lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(clip_right(warning, width), theme::amber())));
+        lines.push(Line::from(Span::styled(elide_right(&warning, width), theme::amber())));
     }
     lines
 }
 
-/// `text` cut to `width` characters from the right, marked when it was:
-/// a sentence reads from its start.
-fn clip_right(text: &str, width: usize) -> String {
-    if text.chars().count() <= width {
-        return text.to_string();
-    }
-    let mut cut: String = text.chars().take(width.saturating_sub(1)).collect();
-    cut.push('\u{2026}');
-    cut
-}

@@ -78,9 +78,6 @@ pub struct Entry {
     /// folder — the session's own takes directory. Drawn with a word beside
     /// it, because a row that is not where it appears to be needs one.
     pub pinned: bool,
-    /// The export picker's first row, "▶ export here as …": not a file or
-    /// a folder but the answer itself — this folder, the name in the line.
-    pub here: bool,
 }
 
 impl Entry {
@@ -90,7 +87,7 @@ impl Entry {
         let name = path
             .file_name()
             .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-        Self { name, path, is_dir: true, pinned, here: false }
+        Self { name, path, is_dir: true, pinned }
     }
 }
 
@@ -128,7 +125,7 @@ pub fn read_dir_sorted(dir: &Path, purpose: PickerPurpose) -> std::io::Result<Ve
         if is_dir && purpose.is_session() && is_sidecar_dir(dir, &name) {
             continue;
         }
-        entries.push(Entry { name, path, is_dir, pinned: false, here: false });
+        entries.push(Entry { name, path, is_dir, pinned: false });
     }
     // Cached keys: a sort calls its comparator many times per element, and
     // lower-casing a name inside one would build the same string over and
@@ -237,6 +234,11 @@ pub struct FilePicker {
     pub unreadable: bool,
     /// How many rows of the list fit, set from the terminal each frame.
     page_rows: usize,
+    /// The list starts with a row of its own, ahead of the folder's
+    /// entries: the export picker's "▶ export here as …", which is not a
+    /// file or a folder but the answer itself — this folder, the name in
+    /// the line. Row 0 is that row; entry `n` is row `n + 1`.
+    pub here_row: bool,
 }
 
 impl Default for FilePicker {
@@ -260,6 +262,7 @@ impl FilePicker {
             name_suggested: false,
             unreadable: false,
             page_rows: 12,
+            here_row: false,
         }
     }
 
@@ -343,11 +346,8 @@ impl FilePicker {
         // The export picker's answer is a folder and a name, and the name is
         // already in the line: the cursor opens on the row that takes it, so
         // Enter is "here" and a folder is one move down. See
-        // [`Entry::here`].
-        if matches!(self.purpose, PickerPurpose::ExportAudio(_)) {
-            let here = Entry { name: String::new(), path: self.dir.clone(), is_dir: false, pinned: true, here: true };
-            self.entries.insert(0, here);
-        }
+        // [`FilePicker::here_row`].
+        self.here_row = matches!(self.purpose, PickerPurpose::ExportAudio(_));
     }
 
     // ── The list ──
@@ -366,15 +366,42 @@ impl FilePicker {
         self.matching().collect()
     }
 
+    /// The folder's entries the filter leaves — not counting the here row,
+    /// so an empty or unreadable folder still says so.
     #[must_use]
     pub fn visible_count(&self) -> usize {
         self.matching().count()
     }
 
-    /// The row the cursor is standing on.
+    /// Rows ahead of the entries: the here row, when there is one.
+    fn head(&self) -> usize {
+        usize::from(self.here_row)
+    }
+
+    /// Every row the cursor can stand on, the here row included.
+    #[must_use]
+    pub fn row_count(&self) -> usize {
+        self.head() + self.visible_count()
+    }
+
+    /// The entry the cursor is standing on; `None` on the here row.
     #[must_use]
     pub fn selected(&self) -> Option<&Entry> {
-        self.matching().nth(self.cursor)
+        let index = self.cursor.checked_sub(self.head())?;
+        self.matching().nth(index)
+    }
+
+    /// Whether the cursor is on the here row.
+    #[must_use]
+    pub fn on_here(&self) -> bool {
+        self.here_row && self.cursor == 0
+    }
+
+    /// Put the cursor back on the here row.
+    pub fn to_here(&mut self) {
+        if self.here_row {
+            self.to_end(false);
+        }
     }
 
     /// Put the cursor on the visible row whose file name is `name`, if it is
@@ -384,14 +411,14 @@ impl FilePicker {
     pub fn focus_named(&mut self, name: &str) {
         let row = self.matching().position(|e| e.name == name);
         if let Some(row) = row {
-            self.cursor = row;
+            self.cursor = row + self.head();
         }
     }
 
     /// Walk the list, stopping at both ends: a cursor that wraps round is a
     /// cursor that opens the wrong file on a long list.
     pub fn move_cursor(&mut self, delta: i32) {
-        let count = self.visible_count();
+        let count = self.row_count();
         if count == 0 {
             self.cursor = 0;
             self.scroll = 0;
@@ -403,7 +430,7 @@ impl FilePicker {
 
     /// `g` and `G`: the ends of the list.
     pub fn to_end(&mut self, bottom: bool) {
-        self.cursor = if bottom { self.visible_count().saturating_sub(1) } else { 0 };
+        self.cursor = if bottom { self.row_count().saturating_sub(1) } else { 0 };
         self.follow_cursor();
     }
 
@@ -552,6 +579,9 @@ impl FilePicker {
             .file_stem()
             .map_or_else(|| entry.name.clone(), |s| s.to_string_lossy().into_owned());
         self.name = stem;
+        // Taken on purpose, so typed: the first key edits it rather than
+        // clearing it as an offer would be.
+        self.name_suggested = false;
         true
     }
 
@@ -570,20 +600,27 @@ impl FilePicker {
         Some(self.purpose.file_named(self.dir.join(name)))
     }
 
-    /// The `.phos` drawn dim after the cursor on the name line, or nothing
-    /// when what has been typed already carries it — so the line never reads
-    /// `jam.phos.phos` while saving `jam.phos`.
+    /// What Enter would add to the name on the line, drawn dim after the
+    /// cursor: the `.phos` it will get, nothing when it already has it — so
+    /// the line never reads `jam.phos.phos` while saving `jam.phos` — and,
+    /// when the name's own ending is swapped (`song.mp3` exported as a WAV),
+    /// the whole name that will be written, so the line never promises one
+    /// file and writes another. The same rule the write uses:
+    /// [`PickerPurpose::file_named`].
     #[must_use]
-    pub fn name_suffix(&self) -> &'static str {
-        if crate::paths::has_extension(Path::new(self.name.trim()), self.purpose.extension()) {
-            return "";
+    pub fn name_suffix(&self) -> String {
+        let typed = self.name.trim();
+        let written = self.purpose.file_named(PathBuf::from(typed));
+        let written = written.to_string_lossy();
+        match written.strip_prefix(typed) {
+            Some(rest) => rest.to_string(),
+            None => format!(" \u{2192} {written}"),
         }
-        self.purpose.dot_extension()
     }
 
     /// The cursor after the list under it changed length.
     fn after_filter(&mut self) {
-        self.cursor = self.cursor.min(self.visible_count().saturating_sub(1));
+        self.cursor = self.cursor.min(self.row_count().saturating_sub(1));
         self.follow_cursor();
     }
 
@@ -608,7 +645,7 @@ impl FilePicker {
         } else if self.cursor >= self.scroll + rows {
             self.scroll = self.cursor + 1 - rows;
         }
-        self.scroll = self.scroll.min(self.visible_count().saturating_sub(rows));
+        self.scroll = self.scroll.min(self.row_count().saturating_sub(rows));
     }
 
     // ── What the box says ──
@@ -653,6 +690,17 @@ pub fn elide_left(text: &str, width: usize) -> String {
     }
     let skip = length - (width - 1).max(1);
     format!("\u{2026}{}", text.chars().skip(skip).collect::<String>())
+}
+
+/// `text` cut from the *right* to `width` characters, marked where it was:
+/// a name or a sentence reads from its start, where [`elide_left`]'s path
+/// reads from its end.
+#[must_use]
+pub fn elide_right(text: &str, width: usize) -> String {
+    if text.chars().count() <= width {
+        return text.to_string();
+    }
+    text.chars().take(width.saturating_sub(1)).chain(['\u{2026}']).collect()
 }
 
 /// An absolute path with no trailing separator and no `.` in the middle of

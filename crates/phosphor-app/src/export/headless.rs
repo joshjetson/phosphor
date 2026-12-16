@@ -13,12 +13,15 @@ use std::time::Duration;
 
 use super::{khz, ExportSettings, Format, Job, Refused, What};
 use crate::render::{Progress, Song};
-use crate::state::export_panel::Running;
+use super::Running;
 
 /// The rate a song renders at when there is no audio device to ask and the
 /// song saved none: the screen's "the song's" means the engine's, and here
 /// there is none.
 const HEADLESS_RATE: u32 = 48_000;
+
+/// The rates `--sample-rate` is taken at for an export.
+const RATE_RANGE: std::ops::RangeInclusive<u32> = 8_000..=192_000;
 
 /// How a headless export ended without a file.
 #[derive(Debug)]
@@ -35,14 +38,15 @@ pub struct Request<'a> {
     pub out: &'a Path,
     /// The loop brace instead of the whole song.
     pub brace: bool,
-    /// `--sample-rate`, which wins over the rate the song saved.
+    /// `--sample-rate`, which wins over the rate the song saved. Taken from
+    /// 8000 to 192000; anything else is refused rather than guessed at.
     pub rate: Option<u32>,
 }
 
 /// Export as `request` says, telling the terminal through `say` and, when
-/// `show_progress`, `progress_line` (called with `\r`-ready text a few
-/// times a second). Setting `progress.cancel` stops it at the next block,
-/// with nothing written.
+/// there is `show_progress`, the progress a few times a second — finished
+/// with an empty line, so whoever draws it can end it. Setting
+/// `progress.cancel` stops it at the next block, with nothing written.
 pub fn export(
     request: &Request<'_>,
     progress: &Arc<Progress>,
@@ -50,6 +54,12 @@ pub fn export(
     show_progress: Option<&(dyn Fn(&str) + Sync)>,
 ) -> Result<(), Stopped> {
     let refuse = |message: String| Stopped::Refused(message);
+    if let Some(rate) = request.rate.filter(|r| !RATE_RANGE.contains(r)) {
+        return Err(refuse(format!(
+            "--sample-rate {rate} is not a rate to render at \u{00b7} use one from 8000 to 192000, \
+             such as 44100 or 48000"
+        )));
+    }
     let path = crate::paths::find_session(request.session);
     let file = crate::session::load(&path).map_err(|e| refuse(format!("{}: {e}", path.display())))?;
     let restored = crate::session_load::restore(&file, &crate::session_load::session_dir(&path));
@@ -73,6 +83,7 @@ pub fn export(
             Refused::EmptyBrace => "the song's loop brace is empty \u{00b7} set it in phosphor (spc+l) and save, \
                                     or leave out --range loop"
                 .to_string(),
+            Refused::Mp3Rate => "mp3 needs 44.1 or 48 kHz \u{00b7} add --sample-rate 48000".to_string(),
             other => other.sentence(),
         })
     })?;
@@ -93,8 +104,8 @@ pub fn export(
         done.store(true, Ordering::Relaxed);
         outcome
     });
-    if show_progress.is_some() {
-        say("");
+    if let Some(show) = show_progress {
+        show("");
     }
     let report = outcome.map_err(|failed| match failed {
         super::Failed::Cancelled => Stopped::Cancelled,
@@ -131,7 +142,5 @@ mod tests {
         assert_eq!(format_for(Path::new("a.WAV"), Format::Wav16), Ok(Format::Wav16));
         assert_eq!(format_for(Path::new("a.wav"), Format::Mp3), Ok(Format::Wav24));
         assert_eq!(format_for(Path::new("a.flac"), Format::Wav24), Err("end the file name in .wav or .mp3".into()));
-        assert_eq!(khz(44_100), "44.1 kHz");
-        assert_eq!(khz(48_000), "48 kHz");
     }
 }

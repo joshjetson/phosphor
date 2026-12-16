@@ -193,6 +193,10 @@ pub struct SessionBuses {
     pub return_a: f32,
     #[serde(default = "unity", skip_serializing_if = "is_unity")]
     pub return_b: f32,
+    /// The master fader, as a linear gain. Absent at unity, which is where
+    /// every session written before the master fader was heard opens.
+    #[serde(default = "unity", skip_serializing_if = "is_unity")]
+    pub master_level: f32,
 }
 
 impl SessionBuses {
@@ -203,6 +207,7 @@ impl SessionBuses {
             && self.master.is_empty()
             && is_unity(&self.return_a)
             && is_unity(&self.return_b)
+            && is_unity(&self.master_level)
     }
 
     /// The chain for one of the two sends.
@@ -568,14 +573,14 @@ fn extract_buses(nav: &NavState) -> SessionBuses {
     use phosphor_core::project::TrackKind;
     let send_a = strip(TrackKind::SendA);
     let send_b = strip(TrackKind::SendB);
+    let master = strip(TrackKind::Master);
     SessionBuses {
         send_a: send_a.map(|t| chain_to_session(&t.fx_chain)).unwrap_or_default(),
         send_b: send_b.map(|t| chain_to_session(&t.fx_chain)).unwrap_or_default(),
-        master: strip(TrackKind::Master)
-            .map(|t| chain_to_session(&t.fx_chain))
-            .unwrap_or_default(),
+        master: master.map(|t| chain_to_session(&t.fx_chain)).unwrap_or_default(),
         return_a: send_a.map_or(1.0, |t| t.volume),
         return_b: send_b.map_or(1.0, |t| t.volume),
+        master_level: master.map_or(1.0, |t| t.volume),
     }
 }
 
@@ -744,6 +749,7 @@ mod tests {
                     chords_name: String::new(),}],
                 return_a: 0.8,
                 return_b: 1.0,
+                master_level: 1.0,
             }),
             export: None,
             tracks: vec![
@@ -915,6 +921,23 @@ mod tests {
         assert_eq!(loaded.tracks[0].send_b, 0.0);
         assert_eq!(loaded.tracks[0].key_track, None);
         assert!(loaded.tracks[0].kit.is_none(), "an old track came back playing a user kit");
+    }
+
+    /// The master fader is kept, and a file that never wrote it — every
+    /// session from before the master fader was heard — opens at unity.
+    #[test]
+    fn the_master_level_round_trips_and_defaults_to_unity() {
+        let old: SessionBuses = serde_json::from_str(r#"{"return_a": 0.5}"#).unwrap();
+        assert_eq!(old.master_level, 1.0);
+        let kept = SessionBuses { master_level: 0.5, ..unity_buses() };
+        assert!(!kept.is_default());
+        let json = serde_json::to_string(&kept).unwrap();
+        assert_eq!(serde_json::from_str::<SessionBuses>(&json).unwrap().master_level, 0.5);
+        assert!(!serde_json::to_string(&unity_buses()).unwrap().contains("master_level"));
+    }
+
+    fn unity_buses() -> SessionBuses {
+        serde_json::from_str("{}").unwrap()
     }
 
     /// Chains are stored by name, so a build whose menu has grown or been

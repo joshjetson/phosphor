@@ -7,13 +7,8 @@
 //! it made.
 
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
-use std::time::Instant;
 
-use crate::export::{khz, mp3, with_audio_extension, ExportSettings, Format, Job, Report, What, RATES};
-use crate::render::Progress;
-use crate::timeline::{bars_covering, TICKS_PER_BAR};
+use crate::export::{khz, mp3, with_audio_extension, ExportSettings, Format, Report, Running, What, RATES};
 
 use super::TrackState;
 
@@ -45,69 +40,6 @@ pub enum Phase {
     Done(Report),
 }
 
-/// A render on its way, as the panel — or the headless export's terminal —
-/// watches it.
-#[derive(Debug)]
-pub struct Running {
-    pub progress: Arc<Progress>,
-    pub rate: u32,
-    /// The bar the render starts on, counting from one, and how many it
-    /// plays before the tail.
-    pub first_bar: i64,
-    pub bars: i64,
-    /// Frames the song part lasts.
-    pub song_frames: u64,
-    pub started: Instant,
-    /// Esc has been pressed and the render is stopping.
-    pub cancelling: bool,
-}
-
-impl Running {
-    /// The watch over `job`, reading `progress`.
-    #[must_use]
-    pub fn for_job(job: &Job, progress: Arc<Progress>) -> Self {
-        let first_bar = job.span.start / TICKS_PER_BAR + 1;
-        Self {
-            progress,
-            rate: job.rate,
-            first_bar,
-            bars: (bars_covering(job.span.end) - (first_bar - 1)).max(1),
-            song_frames: crate::render::span_frames(job.span, job.rate, job.song.tempo_bpm),
-            started: Instant::now(),
-            cancelling: false,
-        }
-    }
-
-    /// `bar 12 of 48 · 31× real time`, `ringing out…` once the song is over
-    /// and the tail is sounding, or `cancelling…`.
-    #[must_use]
-    pub fn line(&self) -> String {
-        if self.cancelling {
-            return "cancelling\u{2026}".to_string();
-        }
-        let frames = self.progress.frames.load(Ordering::Relaxed);
-        let elapsed = self.started.elapsed().as_secs_f64();
-        let speed = if elapsed > 0.05 {
-            format!(" \u{00b7} {:.0}\u{00d7} real time", frames as f64 / f64::from(self.rate.max(1)) / elapsed)
-        } else {
-            String::new()
-        };
-        if self.progress.ringing.load(Ordering::Relaxed) {
-            return format!("ringing out\u{2026}{speed}");
-        }
-        let last = self.first_bar + self.bars - 1;
-        let bar = (self.first_bar + (self.fraction() * self.bars as f64) as i64).min(last);
-        format!("bar {bar} of {last}{speed}")
-    }
-
-    /// How far through the song part, 0 to 1.
-    #[must_use]
-    pub fn fraction(&self) -> f64 {
-        let frames = self.progress.frames.load(Ordering::Relaxed);
-        (frames as f64 / self.song_frames.max(1) as f64).min(1.0)
-    }
-}
-
 /// What the rows need to know about the song to say themselves.
 pub struct ExportView {
     /// The loop editor's own label for the brace (`3-6`), `None` when the
@@ -131,9 +63,6 @@ pub struct ExportPanel {
     /// folder, and the session's name.
     pub folder: PathBuf,
     pub default_stem: String,
-    /// The mute/solo line, worked out when the panel opens: nothing can
-    /// change a track while it is up, because it takes every key.
-    pub warning: Option<String>,
     pub phase: Phase,
 }
 
@@ -145,14 +74,24 @@ impl ExportPanel {
         with_audio_extension(&self.folder.join(stem), self.settings.format.extension())
     }
 
-    /// Open on the export row, settings as the song left them, with the
-    /// song's rate and the mix's warning as they are now.
-    pub fn open(&mut self, song_rate: u32, warning: Option<String>) {
+    /// Open on the export row, settings as the song left them, at the
+    /// song's rate.
+    pub fn open(&mut self, song_rate: u32) {
         self.open = true;
         self.phase = Phase::Settings;
         self.song_rate = song_rate;
-        self.warning = warning;
         self.cursor = self.rows().len() - 1;
+    }
+
+    /// What Enter does on the row under the cursor, in the words the hint
+    /// bar and the panel's own footer both use.
+    #[must_use]
+    pub fn enter_word(&self) -> &'static str {
+        match self.row() {
+            Row::Export => "export",
+            Row::To => "choose folder",
+            _ => "change",
+        }
     }
 
     pub fn close(&mut self) {
@@ -271,23 +210,43 @@ pub fn format_label(format: Format) -> &'static str {
     }
 }
 
-/// The line the panel shows when the mix is not the whole song: some
-/// strips muted, or some soloed — the buses and the master count. The file
-/// plays them as they are now, and a player who forgot a solo should find
-/// out before the export, not after.
+/// The line the panel shows when the mix is not the whole song. The file
+/// plays it as it is now, and a player who forgot a solo should find out
+/// before the export, not after.
+///
+/// Mute counts on every strip — the tracks, the two sends and the master,
+/// each of which a mute takes out of the file — and solo on the tracks,
+/// the only strips it means anything on. Worked out each time the panel is
+/// drawn: a controller's buttons and faders reach the mix without going
+/// through the keys, so a line made when the panel opened could go stale
+/// under it.
 #[must_use]
 pub fn mix_warning(tracks: &[TrackState]) -> Option<String> {
-    let muted = tracks.iter().filter(|t| t.muted).count();
-    let soloed = tracks.iter().filter(|t| t.soloed).count();
+    let instruments = || tracks.iter().filter(|t| t.instrument_type.is_some());
+    let plural = |n: usize, one: &'static str, many: &'static str| if n == 1 { one } else { many };
     let mut parts = Vec::new();
+    let muted = instruments().filter(|t| t.muted).count();
     if muted > 0 {
-        parts.push(format!("{muted} {} muted", if muted == 1 { "track" } else { "tracks" }));
+        parts.push(format!("{muted} {} muted", plural(muted, "track", "tracks")));
     }
+    for strip in tracks.iter().filter(|t| t.is_bus() && t.muted) {
+        parts.push(format!("{} muted", strip_name(strip)));
+    }
+    let soloed = instruments().filter(|t| t.soloed).count();
     if soloed > 0 {
-        let noun = if parts.is_empty() { if soloed == 1 { " track" } else { " tracks" } } else { "" };
+        let noun = if muted == 0 { plural(soloed, " track", " tracks") } else { "" };
         parts.push(format!("{soloed}{noun} soloed"));
     }
     (!parts.is_empty()).then(|| format!("{} \u{00b7} the file sounds as you hear it now", parts.join(", ")))
+}
+
+/// What a bus strip is called in a sentence.
+fn strip_name(strip: &TrackState) -> &'static str {
+    match strip.kind {
+        phosphor_core::project::TrackKind::SendA => "send A",
+        phosphor_core::project::TrackKind::SendB => "send B",
+        _ => "the master",
+    }
 }
 
 /// Sounds the song names that did not load: their pads are silent.
@@ -306,7 +265,7 @@ mod tests {
     #[test]
     fn the_panel_opens_on_export_and_its_rows_follow_the_format() {
         let mut panel = ExportPanel::default();
-        panel.open(48_000, None);
+        panel.open(48_000);
         assert_eq!(panel.row(), Row::Export);
         assert!(!panel.rows().contains(&Row::Bitrate));
         panel.cursor = 1;
@@ -335,7 +294,7 @@ mod tests {
     #[test]
     fn the_rate_row_offers_each_rate_once() {
         let mut panel = ExportPanel::default();
-        panel.open(48_000, None);
+        panel.open(48_000);
         panel.cursor = 2;
         assert_eq!(panel.row(), Row::Rate);
         panel.adjust(1);
@@ -347,7 +306,7 @@ mod tests {
     #[test]
     fn the_rows_say_what_they_are_set_to() {
         let mut panel = ExportPanel { folder: PathBuf::from("/m"), default_stem: "jam".into(), ..ExportPanel::default() };
-        panel.open(44_100, None);
+        panel.open(44_100);
         panel.settings.what = What::Brace;
         panel.settings.format = Format::WavAndMp3;
         let lines = panel.lines(&ExportView { brace: Some("3-6".into()) });
@@ -375,9 +334,10 @@ mod tests {
         );
         let mut master = crate::state::initial_tracks().pop().unwrap();
         master.muted = true;
+        master.soloed = true; // solo means nothing on a bus
         assert_eq!(
             mix_warning(&[a, master]).as_deref(),
-            Some("2 tracks muted \u{00b7} the file sounds as you hear it now")
+            Some("1 track muted, the master muted \u{00b7} the file sounds as you hear it now")
         );
     }
 }
