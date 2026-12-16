@@ -218,6 +218,12 @@ pub struct TrackState {
     /// knob's own position names. Shared rather than copied: a kit is many
     /// pads, and every undo step captures one of these.
     pub kit: Option<std::sync::Arc<crate::kits::UserKit>>,
+    /// The group this track plays into, by the group's mixer id — an
+    /// identity, like `key_source`. `None` plays straight to the master.
+    /// See [`super::groups`].
+    pub group: Option<usize>,
+    /// On a group: its tracks are hidden under it in the tracks pane.
+    pub folded: bool,
 }
 
 impl TrackState {
@@ -278,6 +284,8 @@ impl TrackState {
             sequencer: None,
             sampler: None,
             kit: None,
+            group: None,
+            folded: false,
         }
     }
 
@@ -346,6 +354,8 @@ impl TrackState {
         // rather than with 88 empty pads.
         self.sampler = saved.sampler.clone();
         self.kit = saved.kit.clone();
+        self.group = saved.group;
+        self.folded = saved.folded;
         self.sync_to_audio();
     }
 
@@ -399,6 +409,12 @@ impl TrackState {
         self.handle.is_some() && !self.is_bus()
     }
 
+    /// Whether this strip is a group: a summing folder for the tracks
+    /// under it.
+    pub fn is_group(&self) -> bool {
+        self.kind == TrackKind::Group
+    }
+
     /// Whether this strip is one of the two send buses or the master.
     pub fn is_bus(&self) -> bool {
         matches!(
@@ -426,7 +442,7 @@ impl TrackState {
             TrackKind::SendA => Some(FxTarget::BusA),
             TrackKind::SendB => Some(FxTarget::BusB),
             TrackKind::Master => Some(FxTarget::Master),
-            TrackKind::Instrument | TrackKind::Audio => self.mixer_id.map(FxTarget::Track),
+            TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => self.mixer_id.map(FxTarget::Track),
         }
     }
 

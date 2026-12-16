@@ -28,6 +28,7 @@ mod delete;
 mod edit_mode;
 mod export;
 mod file_picker;
+mod groups;
 mod keys;
 mod kits;
 mod fx_keys;

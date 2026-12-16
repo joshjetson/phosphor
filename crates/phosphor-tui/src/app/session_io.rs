@@ -276,7 +276,7 @@ impl App {
         // plugin. Without this, old Box<dyn Plugin> instances stay resident
         // and a new session's MIDI triggers both old and new voices.
         for track in &self.nav.tracks {
-            if track.instrument_type.is_some() {
+            if track.instrument_type.is_some() || track.is_group() {
                 if let Some(mid) = track.mixer_id {
                     let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveTrack {
                         track_id: mid,
@@ -293,7 +293,8 @@ impl App {
             }
         }
         // Now clear instrument tracks from TUI state
-        self.nav.tracks.retain(|t| t.instrument_type.is_none());
+        self.nav.tracks.retain(|t| t.instrument_type.is_none() && !t.is_group());
+        self.nav.track_anchor = None;
         self.nav.track_cursor = 0;
         self.nav.track_scroll = 0;
         self.nav.track_selected = false;
@@ -391,6 +392,21 @@ impl App {
             }
         }
         self.send_built(|out| engine_build::keys(&self.nav.tracks, out));
+
+        // ── Groups ──
+        //
+        // Each above the first of its tracks, which come right after it.
+        // Bottom-up, so putting one in never moves the rows of the next.
+        let mut groups = phosphor_app::session_load::groups(&session, &created_ids);
+        groups.sort_by_key(|(_, held)| std::cmp::Reverse(self.nav.tracks.iter().position(|t| t.mixer_id == held.first().copied())));
+        for (strip, held) in groups {
+            let rows: Vec<usize> = held.iter().filter_map(|id| self.nav.tracks.iter().position(|t| t.mixer_id == Some(*id))).collect();
+            if let (Some(&first), Some(&last)) = (rows.iter().min(), rows.iter().max()) {
+                self.build_group(strip, (first, last));
+            }
+        }
+        self.nav.track_cursor = 0;
+        self.nav.track_scroll = 0;
 
         // ── The buses ──
         self.restore_buses(session.buses.as_ref());

@@ -12,7 +12,9 @@ use phosphor_core::fx::SendSlot;
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 
+mod groups;
 mod tempo;
+pub use groups::SessionGroup;
 pub use tempo::{SessionSection, SessionSignature, SessionTempo, SessionTempoMap};
 
 // ── Session file format ──
@@ -47,6 +49,10 @@ pub struct SessionFile {
     /// written before export existed, and every one never exported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export: Option<crate::export::ExportSettings>,
+    /// The groups, each naming a run of the tracks above. Absent when there
+    /// are none — every session written before groups existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<SessionGroup>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -565,6 +571,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
     }
 
     let buses = extract_buses(nav);
+    let groups = SessionGroup::all(nav, position_of);
 
     SessionFile {
         version: FORMAT_VERSION,
@@ -592,6 +599,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
         buses: (!buses.is_default()).then_some(buses),
         export: (nav.export.settings != crate::export::ExportSettings::default())
             .then(|| nav.export.settings.clone()),
+        groups,
     }
 }
 
@@ -789,6 +797,7 @@ mod tests {
                 master_muted: false,
             }),
             export: None,
+            groups: Vec::new(),
             tracks: vec![
                 SessionTrack {
                     name: "synth".into(),
@@ -894,6 +903,7 @@ mod tests {
             },
             buses: None,
             export: None,
+            groups: Vec::new(),
             tracks: vec![SessionTrack {
                 name: "synth".into(),
                 instrument_type: "synth".into(),

@@ -206,7 +206,7 @@ impl App {
         use crate::state::undo::StateSlice;
         let src_idx = self.nav.track_cursor;
         let Some(src) = self.nav.tracks.get(src_idx) else { return };
-        if !src.is_live() {
+        if !src.is_live() || src.instrument_type.is_none() {
             self.flash("only instrument tracks duplicate");
             return;
         }
@@ -491,7 +491,7 @@ impl App {
     /// leave the panel watching an effect that is no longer in the signal
     /// path — a gain-reduction bar that never moves, which reads as a broken
     /// compressor.
-    fn adopt_chain(&mut self, track_index: usize, built: engine_build::ChainBuilt) {
+    pub(crate) fn adopt_chain(&mut self, track_index: usize, built: engine_build::ChainBuilt) {
         let engine_build::ChainBuilt { meters, missing } = built;
         if missing > 0 {
             // The mirror keeps only what actually reached the audio thread.

@@ -11,6 +11,8 @@ pub mod state;
 #[cfg(test)]
 mod test_harness;
 #[cfg(test)]
+mod test_groups;
+#[cfg(test)]
 mod test_clips;
 #[cfg(test)]
 mod test_fader;

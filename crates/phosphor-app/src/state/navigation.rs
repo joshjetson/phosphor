@@ -75,11 +75,12 @@ impl NavState {
         match self.focused_pane {
             Pane::Transport => {} // no vertical nav in transport
             Pane::Tracks if !self.track_selected => {
-                if self.track_cursor > 0 {
-                    self.track_cursor -= 1;
-                    if self.track_cursor < self.track_scroll {
-                        self.track_scroll = self.track_cursor;
-                    }
+                // Over the rows the pane shows: a folded group's tracks
+                // are passed over.
+                self.track_anchor = None;
+                if let Some(up) = self.prev_shown(self.track_cursor) {
+                    self.track_cursor = up;
+                    self.keep_cursor_in_view();
                 }
             }
             Pane::Tracks => {
@@ -125,11 +126,10 @@ impl NavState {
         match self.focused_pane {
             Pane::Transport => {}
             Pane::Tracks if !self.track_selected => {
-                if self.track_cursor + 1 < self.tracks.len() {
-                    self.track_cursor += 1;
-                    if self.track_cursor >= self.track_scroll + MAX_VISIBLE_TRACKS {
-                        self.track_scroll = self.track_cursor + 1 - MAX_VISIBLE_TRACKS;
-                    }
+                self.track_anchor = None;
+                if let Some(down) = self.next_shown(self.track_cursor) {
+                    self.track_cursor = down;
+                    self.keep_cursor_in_view();
                 }
             }
             Pane::Tracks => {

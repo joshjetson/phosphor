@@ -10,6 +10,7 @@
 
 pub mod arrange;
 mod automation;
+mod groups;
 mod midi_fx;
 mod section;
 mod clip_view;
@@ -126,6 +127,10 @@ pub struct NavState {
     pub audio_struggling: bool,
     pub focused_pane: Pane,
     pub track_cursor: usize,
+    /// Where a Shift+J/K selection of tracks began; the cursor is its other
+    /// end. `None` when nothing beyond the cursor's row is selected.
+    pub track_anchor: Option<usize>,
+    /// The first row the tracks pane shows.
     pub track_scroll: usize,
     pub track_selected: bool,
     pub track_element: TrackElement,
@@ -291,6 +296,7 @@ impl NavState {
             audio_struggling: false,
             focused_pane: Pane::Tracks,
             track_cursor: 0,
+            track_anchor: None,
             track_scroll: 0,
             track_selected: false,
             track_element: TrackElement::Label,
@@ -393,16 +399,7 @@ impl NavState {
             .find(|t| t.mixer_id == Some(id))
             .map(|t| t.name.as_str())
     }
-    pub fn visible_tracks(&self) -> &[TrackState] {
-        let end = (self.track_scroll + MAX_VISIBLE_TRACKS).min(self.tracks.len());
-        &self.tracks[self.track_scroll..end]
-    }
-
     pub fn can_scroll_up(&self) -> bool { self.track_scroll > 0 }
-
-    pub fn can_scroll_down(&self) -> bool {
-        self.track_scroll + MAX_VISIBLE_TRACKS < self.tracks.len()
-    }
 
     pub fn current_track(&self) -> Option<&TrackState> { self.tracks.get(self.track_cursor) }
 

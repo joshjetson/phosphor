@@ -604,6 +604,8 @@ pub enum ConfirmKind {
     PasteRulerPoints,
     /// Stamping a copied section over music or another section.
     StampSection,
+    /// Taking away a group that has effects on it: they go with it.
+    Ungroup,
 }
 
 #[derive(Debug)]

@@ -257,6 +257,10 @@ impl App {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();
             }
+            StateSlice::Group { at, strip, held } => {
+                let strip = strip.as_deref().cloned();
+                self.apply_group_slice(*at, strip.as_ref(), *held);
+            }
             StateSlice::LoopRange { start, end } => {
                 self.nav.loop_editor.set_region(*start, *end);
                 self.sync_loop_to_transport();

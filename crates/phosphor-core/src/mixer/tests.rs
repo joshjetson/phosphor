@@ -4,7 +4,7 @@ use crate::project::TrackConfig;
 use phosphor_dsp::synth::PhosphorSynth;
 use phosphor_midi::message::{MidiMessage, MidiMessageType};
 
-fn make_note_on(note: u8, vel: u8) -> MidiMessage {
+pub(super) fn make_note_on(note: u8, vel: u8) -> MidiMessage {
     MidiMessage {
         received_micros: None,
         message_type: MidiMessageType::NoteOn { channel: 0, note, velocity: vel },

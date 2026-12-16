@@ -86,6 +86,10 @@ pub enum UndoScope {
     /// changes, its signatures and its name in one gesture and must come
     /// back the same way.
     Arrangement,
+    /// A group at row `at`: whether it is there, its strip, and how many
+    /// of the rows under it it holds. Grouping and ungrouping are each
+    /// other's undo.
+    Group { at: usize },
     /// The loop brace's *range*. Its on/off switch is transport state and
     /// stays off the stack: undoing an edit must not stop the loop.
     LoopRange,
@@ -148,6 +152,10 @@ pub enum StateSlice {
         tracks: Vec<(usize, Vec<Clip>)>,
         map: std::sync::Arc<phosphor_core::tempo_map::TempoMap>,
     },
+    /// `None` when no group stands at `at`. Its tracks are the `held` rows
+    /// right under it — a count, not identities, because a group that
+    /// comes back comes back with a new mixer id.
+    Group { at: usize, strip: Option<Box<TrackState>>, held: usize },
     LoopRange { start: i64, end: i64 },
 }
 
@@ -175,6 +183,11 @@ impl StateSlice {
             UndoScope::Arrangement => Self::Arrangement {
                 tracks: song_clips(nav),
                 map: std::sync::Arc::clone(&nav.tempo),
+            },
+            UndoScope::Group { at } => Self::Group {
+                at,
+                strip: nav.tracks.get(at).filter(|t| t.is_group()).map(|t| Box::new(t.clone())),
+                held: nav.group_members(at).len(),
             },
             UndoScope::ClipsAndMidiFx { track_idx } => Self::ClipsAndMidiFx {
                 track_idx,
@@ -262,6 +275,7 @@ impl StateSlice {
             Self::TrackName { track_idx, .. } => UndoScope::TrackName { track_idx: *track_idx },
             Self::Tempo { .. } => UndoScope::Tempo,
             Self::Arrangement { .. } => UndoScope::Arrangement,
+            Self::Group { at, .. } => UndoScope::Group { at: *at },
             Self::LoopRange { .. } => UndoScope::LoopRange,
         }
     }
@@ -329,6 +343,9 @@ impl StateSlice {
             (Self::Tempo { map: a }, Self::Tempo { map: b }) => a == b,
             (Self::Arrangement { tracks: ta, map: ma }, Self::Arrangement { tracks: tb, map: mb }) => {
                 ta == tb && ma == mb
+            }
+            (Self::Group { at: a, strip: sa, held: ha }, Self::Group { at: b, strip: sb, held: hb }) => {
+                a == b && sa.is_some() == sb.is_some() && ha == hb
             }
             (
                 Self::LoopRange { start: sa, end: ea },

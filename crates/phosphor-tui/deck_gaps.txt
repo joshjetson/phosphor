@@ -34,6 +34,8 @@ handle_fx_panel_keys	Char('6')	jump shortcut: the arrows reach the same place
 handle_fx_panel_keys	Char('7')	jump shortcut: the arrows reach the same place
 handle_fx_panel_keys	Char('8')	jump shortcut: the arrows reach the same place
 handle_fx_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_group_key	Char('G')	ungroup: needs a keyboard; on the deck, UNDO takes back a group just made
+handle_group_key	Char('f')	fold: a view of the tracks pane; the arrows reach every track unfolded
 handle_held_cut_keys	Char('q')	alias of Esc: BACK does the same
 handle_midi_fx_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_practice_keys	Char('q')	alias of Esc: BACK does the same

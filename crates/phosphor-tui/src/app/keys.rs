@@ -700,6 +700,10 @@ impl App {
         }
 
         // ── Normal tracks mode ──
+        // The groups' keys work on rows, not on a row's cells.
+        if !self.nav.track_selected && !self.nav.fx_menu.open && self.handle_group_key(key) {
+            return;
+        }
         match key.code {
             KeyCode::Char('q') if !self.nav.track_selected && !self.nav.fx_menu.open => {
                 dbg::user("q → quit");
@@ -707,6 +711,7 @@ impl App {
             }
             KeyCode::Esc => {
                 dbg::user("Esc → back");
+                self.nav.track_anchor = None;
                 self.nav.escape();
             }
             KeyCode::Char('j') | KeyCode::Down => {
@@ -813,7 +818,11 @@ impl App {
             }
             KeyCode::Char('r') if !self.nav.fx_menu.open => {
                 dbg::user("r → toggle arm");
-                self.nav.toggle_arm();
+                if self.nav.current_track().is_some_and(|t| t.is_group()) {
+                    self.flash("a group records nothing \u{00b7} arm a track in it");
+                } else {
+                    self.nav.toggle_arm();
+                }
             }
             KeyCode::Char('R') if !self.nav.fx_menu.open => {
                 dbg::user("R → toggle loop record");

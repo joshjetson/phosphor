@@ -229,7 +229,7 @@ pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<F
         TrackKind::SendA => Some(SendSlot::A),
         TrackKind::SendB => Some(SendSlot::B),
         TrackKind::Master => None,
-        TrackKind::Instrument | TrackKind::Audio => return None,
+        TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => return None,
     };
     let (stored, level, muted) = match (buses, slot) {
         (Some(buses), Some(slot)) => {
@@ -252,9 +252,26 @@ pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<F
     Some((chain, level, muted))
 }
 
+/// Each group in `file` with the rows of its tracks, as the identities
+/// `ids` gave the file's tracks: the group's strip (no id yet), and the
+/// ids of the tracks it holds. A track that did not load is left out; a
+/// group none of whose tracks loaded is too.
+#[must_use]
+pub fn groups(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(TrackState, Vec<usize>)> {
+    file.groups
+        .iter()
+        .map(|g| {
+            let held = (g.first..g.first + g.count).filter_map(|p| ids.get(p).copied().flatten()).collect();
+            (g.strip(), held)
+        })
+        .filter(|(_, held): &(TrackState, Vec<usize>)| !held.is_empty())
+        .collect()
+}
+
 /// A whole song from a file, numbered for a mixer of its own: instrument
 /// tracks take ids from zero in file order, the keys are resolved against
-/// those, and the bus strips follow with their chains and return levels.
+/// those, the groups follow with the next ids, and the bus strips with
+/// their chains and return levels.
 ///
 /// What the headless export renders. Tracks this build cannot make are left
 /// out, exactly as opening the file on the screen leaves them out.
@@ -274,6 +291,14 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
     }
     for (track_id, key_id) in resolve_keys(file, &ids) {
         tracks[track_id].key_source = Some(key_id);
+    }
+    for (mut group, held) in groups(file, &ids) {
+        let id = tracks.len();
+        group.mixer_id = Some(id);
+        for &member in &held {
+            tracks[member].group = Some(id);
+        }
+        tracks.push(group);
     }
     for mut bus in crate::state::initial_tracks() {
         if let Some((chain, level, muted)) = bus_strip(file.buses.as_ref(), bus.kind) {
