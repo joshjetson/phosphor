@@ -24,7 +24,8 @@
     "!": "panic (kill all sound)",
     "a": "add instrument track",
     "s": "save project (save as, always) — opens the save picker: the folder listed, a name line to type into",
-    "o": "open project — opens the file picker on that same folder",
+    "o": "open project — opens the file picker on that same folder; a .mid there opens as a new, untitled song",
+    "i": "import a MIDI file — its tracks join the song at the playhead's bar, as one undo step",
     "d": "delete selected track/clip",
     "e": "enter edit mode (piano roll)",
     "q": "quantize notes to grid",
@@ -32,7 +33,7 @@
     "v": "cycle color theme",
     "f": "fingers — the practice room",
     "c": "MIDI map — what your controller's knobs and pads do",
-    "b": "export — the song as a wav or mp3 file (opens on ▶ export, so Space B Enter exports again)",
+    "b": "export — the song as a wav, mp3 or midi file (opens on ▶ export, so Space B Enter exports again)",
     "t": "the ruler — tempo changes and time signatures above the tracks; Space T again closes it",
     "h": "help topics"
   },
@@ -48,10 +49,10 @@
     "refusals": "a preset is refused rather than loaded when it was saved for a different instrument, with a different number of controls, or against an older panel layout"
   },
   "file_picker": {
-    "description": "the little file tree, opened by space+o (open a project), space+s and first-time ctrl+s (save a project), and a on a sampler pad (load a sound). One folder at a time, listed: no recursive search, no preview, and selecting a row plays nothing. Projects open AND save in one folder — <app dir>/sessions, which is ~/.phosphor/sessions on macOS and Linux and %APPDATA%\\phosphor\\sessions on Windows, whatever directory you started phosphor from; sounds open on <app dir>/samples.",
-    "listing": "folders first, then files, each half alphabetical and case-insensitive · dot-prefixed names are skipped · files are filtered by what the picker is for (.phos for projects, .wav for sounds, either case) and folders are ALWAYS shown, so you can walk anywhere from where it opened",
+    "description": "the little file tree, opened by space+o (open a project, or a .mid as a new song), space+i (import a .mid into the song), space+s and first-time ctrl+s (save a project), and a on a sampler pad (load a sound). One folder at a time, listed: no recursive search, no preview, and selecting a row plays nothing. Projects open AND save in one folder — <app dir>/sessions, which is ~/.phosphor/sessions on macOS and Linux and %APPDATA%\\phosphor\\sessions on Windows, whatever directory you started phosphor from; sounds open on <app dir>/samples.",
+    "listing": "folders first, then files, each half alphabetical and case-insensitive · dot-prefixed names are skipped · files are filtered by what the picker is for (.phos and .mid for opening, .mid and .midi for importing, .wav for sounds, either case) and folders are ALWAYS shown, so you can walk anywhere from where it opened",
     "j/k": "move the cursor (arrows too, and ctrl+n / ctrl+p) — while nothing has been typed, and never in the save picker, where every letter is part of the name",
-    "Enter": "a folder: walk into it · a file: open it (a project) or land it on the pad (a sound)",
+    "Enter": "a folder: walk into it · a file: open it (a project, or a .mid as a new song), import it (space+i) or land it on the pad (a sound)",
     "h": "up one folder (left arrow too) — stops at the top of the filesystem and says so. In the save picker it is a letter; the left arrow and backspace-on-an-empty-name do the walking",
     "g/G": "top / bottom of the list (open and sample pickers)",
     "typing": "letters, digits, space, . - and _ narrow the list live (case-insensitive substring); backspace widens it again. From the first letter typed, j/k/h/g/G are letters and the arrows move the cursor — the footer changes to say so. Backspace on an empty filter goes up a folder",
@@ -215,8 +216,8 @@
   },
   "export_panel": {
     "description": "Space+B opens the export panel, on ▶ export, with the settings and file name this song last exported with — they are saved in the session.",
-    "j/k": "move between rows: what, format, mp3, rate, to, ▶ export",
-    "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
+    "j/k": "move between rows: what, format, mp3, rate, to, ▶ export (no mp3 or rate for midi)",
+    "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 / midi · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
     "Enter": "on ▶ export: export (asks first if sounds are missing, or before replacing a file) · on to: the export list · on a setting: step it, round to the first",
     "Esc": "close the panel · while exporting: cancel, nothing written",
     "Enter (result card)": "back to the settings"

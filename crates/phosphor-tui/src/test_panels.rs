@@ -562,6 +562,7 @@ mod help {
                 "controllers",
                 "presets & sessions",
                 "export",
+                "midi files",
                 "tempo & ruler",
                 "themes",
                 "shortcuts",

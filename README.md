@@ -30,6 +30,7 @@
 - [Instruments](#instruments)
 - [Features](#features)
 - [Export — the song as a file](#export--the-song-as-a-file)
+- [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
 - [Fingers — the practice room](#fingers--the-practice-room)
@@ -478,9 +479,9 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 | Row | Choices |
 |-----|---------|
 | `what` | **song** (bar 1 to the end, then the tail) or **loop brace** (exactly the brace, no tail — notes already held when the brace starts are still heard) |
-| `format` | **wav 24-bit** · **wav 16-bit** (dithered, for CDs) · **wav 32-bit float** · **mp3** · **wav + mp3** (both from one render) |
+| `format` | **wav 24-bit** · **wav 16-bit** (dithered, for CDs) · **wav 32-bit float** · **mp3** · **wav + mp3** (both from one render) · **midi** (the notes, not the sound — see [MIDI files](#midi-files--bring-a-song-in-send-one-out)) |
 | `mp3` | 320, 256, 192 or 128 kbps — shown only when the format has an MP3 |
-| `rate` | the song's own rate, 44.1 kHz or 48 kHz |
+| `rate` | the song's own rate, 44.1 kHz or 48 kHz — not shown for midi |
 | `to` | `Enter` opens a list on **▶ export here as …**: `Enter` there uses that name; `↓` to a folder and `Enter` walks in, keeping the name; type to change the name. There is no `/` typed path here — the list reaches every folder |
 
 - **What you hear is what you get.** Muted tracks stay muted and a solo
@@ -501,7 +502,7 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 **Without the screen** — over SSH, on a Raspberry Pi, or in a script:
 
 ```bash
-phosphor --export song.phos song.wav        # or song.mp3
+phosphor --export song.phos song.wav        # or song.mp3, or song.mid
 phosphor --export song.phos chorus.wav --range loop
 phosphor --export song.phos song.wav --sample-rate 44100
 ```
@@ -509,6 +510,45 @@ phosphor --export song.phos song.wav --sample-rate 44100
 It replaces the file if it is there, renders at the rate the song saved
 (48 kHz if it saved none), and an `.mp3` uses the song's saved bitrate.
 `Ctrl+C` stops it and writes nothing.
+
+---
+
+## MIDI files — bring a song in, send one out
+
+A MIDI file (`.mid`) holds the notes of a song, not its sound. Every DAW
+reads and writes them, and the internet is full of them.
+
+**Bring one in — `Space+I`.** A list of the `.mid` files in your projects
+folder opens (`/` types a path instead). Pick one and press `Enter`:
+
+- Each part of the file becomes a track, with one clip holding its notes,
+  mod wheel, pitch bend and pressure.
+- Each track gets the nearest sound Phosphor has: a piano on the DX7, strings
+  on the Juno, an electric piano on the Rhodes, and so on. Drums (channel 10) go on a
+  Drum Rack, on the kit the file asks for. A part with no sound named plays
+  the Phosphor Synth. Change any of them as usual afterwards.
+- The music goes in at the bar the playhead is on, after your other tracks.
+- **Into an empty song**, the file brings its tempo and time signatures.
+  **Into a song with music in it**, your tempo stays, and the bottom bar
+  says what the file's was ("kept your 120 bpm · the file's was 96").
+- One `u` takes the whole import back out — every track, and the tempo if
+  it came in. `Ctrl+R` puts it back.
+
+**Open one as a new song — `Space+O`.** The open list shows `.mid` files
+beside your projects. `Enter` on one closes the current song and opens the
+file as a new one, with no name yet: `Ctrl+S` asks for a name, so the `.mid`
+itself is never written over.
+
+**Send one out — `Space+B`, format `midi`.** Set the `format` row to
+**midi** and press `Enter` on `▶ export`. You get a standard (type 1) MIDI
+file another DAW can open: a named track per instrument, the tempo and time
+signatures, and the notes, mod, bend and pressure exactly as they play —
+the whole song or just the loop brace. As with audio, muted tracks are
+left out and a solo is honoured. Running patterns are written as notes. A
+**stopped** pattern, or a track whose MIDI effects (arp, chords) change
+what it plays, is named on the result card rather than quietly left out —
+print the effect into the clip first (`c` on the effect chain) if you want
+its notes. Without the screen: `phosphor --export song.phos song.mid`.
 
 ---
 
@@ -1461,9 +1501,15 @@ confirmation, `c` prints the MIDI effects into the clip as real notes.
 
 **Export (the song as a file)** — `Space+B` from anywhere, then `Enter`:
 the song goes to `~/Music/Phosphor/<song name>.wav`. `j`/`k` picks a row,
-`h`/`l` changes it — the whole song or the loop brace, WAV or MP3 or both,
-the rate — and `Enter` on `to` picks the folder and name. `Esc` cancels a
-running export. Full section: [Export](#export--the-song-as-a-file).
+`h`/`l` changes it — the whole song or the loop brace, WAV or MP3 or both
+or MIDI, the rate — and `Enter` on `to` picks the folder and name. `Esc`
+cancels a running export. Full section: [Export](#export--the-song-as-a-file).
+
+**Import a MIDI file** — `Space+I` from anywhere: the list of `.mid` files,
+`j`/`k` to pick, `Enter` to bring its tracks into the song at the playhead's
+bar (`/` types a path). `u` takes the whole import back. `Space+O` on a
+`.mid` opens it as a new song instead. Full section:
+[MIDI files](#midi-files--bring-a-song-in-send-one-out).
 
 **Fingers (practice room)** — Select an instrument track, then `Space+F`
 from anywhere. `j`/`k` pick a drill, `<`/`>` walk the key through the
@@ -1745,7 +1791,8 @@ session keeps both. Full section:
 | `Space` `!` | Panic — kill all sound |
 | `Space` `a` | Add instrument track |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
-| `Space` `o` | Open project — a list of that same folder; `/` types a path instead |
+| `Space` `o` | Open project — a list of that same folder; `/` types a path instead. A `.mid` there opens as a new song |
+| `Space` `i` | Import a MIDI file — its tracks join the song; see [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
 | `Space` `d` | Delete selected track/clip (with confirmation) |
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |
 | `Space` `q` | Quantize notes to grid |
@@ -1753,9 +1800,9 @@ session keeps both. Full section:
 | `Space` `v` | Cycle color theme |
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
-| `Space` `b` | Export — the song as a WAV or MP3 file; see [Export](#export--the-song-as-a-file) |
+| `Space` `b` | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
 | `Space` `t` | The ruler — tempo changes and time signatures; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) |
-| `Space` `h` | Open help — fifteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `h` | Open help — sixteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 
@@ -1792,12 +1839,12 @@ that looks perfectly reasonable. Presets written before this still load — the 
 position is the only evidence they carry — and the status bar says to check the
 patch when one does.
 
-### File Picker — Space+O, and `a` on a sampler pad
+### File Picker — Space+O, Space+I, and `a` on a sampler pad
 
 | Key | Action |
 |-----|--------|
 | `j` / `k` | Move the cursor — arrows, `Ctrl+N`/`Ctrl+P` and `PgUp`/`PgDn` too |
-| `Enter` | A folder: walk into it. A file: open the project, or land the sound |
+| `Enter` | A folder: walk into it. A file: open the project (a `.mid` opens as a new song), import the MIDI file (Space+I), or land the sound |
 | `h` | Up one folder (`←` too) — it stops at the top of the filesystem |
 | `g` / `G` | Top / bottom of the list |
 | *typing* | Narrow the list: letters, digits, space, `.`, `-`, `_` |
@@ -2245,7 +2292,7 @@ Opens the export panel on `▶ export`. See [Export](#export--the-song-as-a-file
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` | Move between rows (what, format, mp3, rate, to, export) |
+| `j` / `k` | Move between rows (what, format, mp3, rate, to, export — no mp3 or rate for midi) |
 | `h` / `l` | Change the row under the cursor, stopping at the ends |
 | `Enter` | On `▶ export`: export · on `to`: choose folder and name · on a setting: step it, round to the first |
 | `Esc` | Close · while exporting: cancel, nothing written |
