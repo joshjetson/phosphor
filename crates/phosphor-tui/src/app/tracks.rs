@@ -115,6 +115,7 @@ impl App {
             SpaceAction::Export => self.open_export_panel(),
             SpaceAction::AudioSetup => self.open_audio_setup(),
             SpaceAction::Ruler => self.toggle_ruler(),
+            SpaceAction::Versions => self.open_versions(),
             SpaceAction::FocusClipView => self.focus_clip_view(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {

@@ -4,6 +4,7 @@ pub mod actions;
 mod app;
 pub mod debug_log;
 mod deck_out;
+mod hangup;
 mod midi_in;
 pub mod session;
 mod splash;
@@ -93,6 +94,8 @@ mod test_undo;
 #[cfg(test)]
 mod test_update;
 #[cfg(test)]
+mod test_versions;
+#[cfg(test)]
 mod test_whats_new;
 mod theme;
 mod ui;
@@ -141,5 +144,6 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Resu
     // child processes) and walks system folders, and the crash note and the
     // recent list are files in Phosphor's folder — only a real launch.
     app.start_plugins();
+    app.hangup.watch();
     app.run()
 }

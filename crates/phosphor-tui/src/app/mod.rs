@@ -71,6 +71,7 @@ mod tracks;
 mod transport;
 mod undo_redo;
 mod update_ops;
+mod versions;
 mod whats_new;
 use crate::ui;
 
@@ -127,6 +128,14 @@ pub struct App {
     pub(crate) untitled_stem: Option<String>,
     /// The song the unsaved-changes question is about to open.
     pub(crate) pending_open: Option<String>,
+    /// When saved versions of the song are kept, and the one being written.
+    /// Off until the real launch turns it on — see `versions`.
+    pub(crate) versions: phosphor_app::versions::Keeper,
+    /// The saved version a question is about to go back to.
+    pub(crate) pending_version: Option<std::path::PathBuf>,
+    /// A hangup or a terminate: keep the changes as a version, then leave.
+    /// Listened for only by the real launch — see `crate::hangup`.
+    pub(crate) hangup: crate::hangup::Hangup,
     /// Where user preset banks are kept — `~/.phosphor/presets` on Unix,
     /// `%APPDATA%\phosphor\presets` on Windows, or `None` when the
     /// environment names no home directory at all. A field rather than a call
@@ -554,13 +563,11 @@ impl App {
             running: true,
             _audio_backend: backend,
             audio_input: None,
+            // A crashed run's waiting recordings are swept by the real
+            // launch, once it knows which a saved version still names — see
+            // `versions`.
             recorder: input_handoff.is_some().then(|| {
                 use phosphor_app::audio_track::scratch;
-                // A run that crashed left its unsaved recordings behind.
-                let swept = scratch::sweep_stale();
-                if swept > 0 {
-                    crate::debug_log::log("RECORD", &format!("{swept} old scratch folder(s) swept"));
-                }
                 phosphor_app::audio_track::recorder::Recorder::start(config.sample_rate, scratch::folder())
             }),
             input_handoff,
@@ -574,6 +581,9 @@ impl App {
             session_path: None,
             untitled_stem: None,
             pending_open: None,
+            versions: phosphor_app::versions::Keeper::default(),
+            pending_version: None,
+            hangup: crate::hangup::Hangup::default(),
             preset_dir: phosphor_app::preset::default_dir(),
             // Not read under test: a suite run by someone with kits of their
             // own would otherwise find them on every Drum Rack's kit knob.
@@ -821,12 +831,15 @@ impl App {
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
         self.abandon_freeze();
+        // A version being written is finished — and a hangup's changes
+        // kept — before the recordings a version may name are touched.
+        self.finish_versions(self.hangup.raised());
         // Recordings never saved into a song go with the run. The writer
         // finishes what it has first, so nothing is written into the
         // folder after it is removed.
         if let Some(recorder) = self.recorder.take() {
             recorder.finish();
-            phosphor_app::audio_track::scratch::remove();
+            phosphor_app::audio_track::scratch::remove(&self.untitled_audio());
         }
 
         // Restore terminal — always runs even if main_loop errored
@@ -836,6 +849,7 @@ impl App {
             LeaveAlternateScreen,
             crossterm::cursor::Show
         );
+        self.hangup.finished();
 
         result
     }
@@ -843,7 +857,9 @@ impl App {
     fn main_loop(&mut self, terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<()> {
         use crate::debug_log as dbg;
         let mut frame_count: u64 = 0;
-        while self.running {
+        // A closed terminal or a `kill` ends the run the way a quit does,
+        // after `run` has kept the changes.
+        while self.running && !self.hangup.raised() {
             self.nav.tick();
             self.nav.sync_clip_view_target();
             self.refresh_ghost_notes();
@@ -869,6 +885,7 @@ impl App {
             self.follow_tempo();
             self.poll_freeze();
             self.poll_recorder();
+            self.tick_versions(std::time::Instant::now());
             self.poll_input_clips();
             self.audio_pins.release_unused();
             for track in &self.nav.tracks {

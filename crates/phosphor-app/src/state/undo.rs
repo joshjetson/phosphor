@@ -708,6 +708,20 @@ impl UndoStack {
         self.saved = self.state();
     }
 
+    /// Remember the song as one that has never been saved as it is — a
+    /// saved version brought back, which the song file does not hold yet.
+    pub fn mark_changed(&mut self) {
+        self.saved = u64::MAX;
+    }
+
+    /// The song's state as a number that moves with every edit, undo and
+    /// redo, and comes back to the same number when the song does: what
+    /// the saved versions' clock compares (`crate::versions::Keeper`).
+    #[must_use]
+    pub fn edit_id(&self) -> u64 {
+        self.state()
+    }
+
     /// Whether the song has changed since it was saved or opened.
     #[must_use]
     pub fn is_changed(&self) -> bool {

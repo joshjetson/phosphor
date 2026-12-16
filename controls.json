@@ -38,6 +38,7 @@
     "b": "export — the song as a wav, mp3 or midi file (opens on ▶ export, so Space B Enter exports again)",
     "g": "audio setup — the input and output, the input's meters, the measured latency and its nudge, a test tone",
     "t": "the ruler — song sections, tempo changes, time signatures and the chord track above the tracks; Space T again closes it",
+    "u": "saved versions — the song's kept copies, newest first (every 5 min of changes, each save's old file, before a plugin loads, what quit/open anyway let go); j/k move, Enter asks Go back to 14:32? Now is kept too  y/n, Esc closes. Kept beside the song in <song>.versions/",
     "h": "help topics"
   },
   "preset_browser": {

@@ -1,0 +1,280 @@
+//! Saved versions, driven through the app: the clock, the save that keeps
+//! the file it replaces, the list behind Space+U and the road back, the
+//! changes a "quit anyway" lets go, and the question after a run that did
+//! not exit.
+//!
+//! Versions are off in a test app, as everything that writes outside the
+//! song is; each test turns them on with an autosave folder of its own.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use crossterm::event::KeyCode;
+use phosphor_app::versions::{self, Reason};
+use phosphor_core::EngineConfig;
+
+use crate::app::App;
+use crate::state::{ConfirmKind, InstrumentType};
+use crate::test_support::{press, screen};
+
+fn folder(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("phosphor-tui-versions-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// An app keeping versions, untitled ones under `dir/autosave`.
+fn keeping(dir: &Path) -> App {
+    let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
+    app.versions.turn_on(Some(dir.join("autosave")));
+    app
+}
+
+/// One change a player could make: a new track, an undo step.
+fn change(app: &mut App) {
+    app.create_instrument_track_undoable(InstrumentType::Synth);
+}
+
+fn kept(song: &Path) -> Vec<versions::Version> {
+    versions::list(&versions::folder_of(song))
+}
+
+/// The clock: nothing while the song is unchanged or the interval has not
+/// run, one version when both have, and none again until the song changes.
+#[test]
+fn a_changed_song_is_kept_when_the_clock_comes_round() {
+    let dir = folder("clock");
+    let song = dir.join("neon.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    let later = Instant::now() + Duration::from_secs(6 * 60);
+    app.tick_versions(later);
+    assert!(app.versions.wait().is_none(), "an unchanged song was kept");
+
+    change(&mut app);
+    app.tick_versions(Instant::now());
+    assert!(app.versions.wait().is_none(), "kept before the interval ran");
+    app.tick_versions(later);
+    app.versions.wait();
+    let after = kept(&song);
+    assert_eq!(after.len(), 1, "the changed song was not kept");
+    assert_eq!(after[0].reason, "auto");
+
+    app.tick_versions(later + Duration::from_secs(6 * 60));
+    assert!(app.versions.wait().is_none(), "the same song was kept twice");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_clock_waits_while_recording() {
+    let dir = folder("recording");
+    let mut app = keeping(&dir);
+    app.versions.interval = Duration::ZERO;
+    change(&mut app);
+    app.engine.transport.toggle_record();
+    app.engine.transport.play();
+    if app.engine.transport.is_recording() {
+        app.tick_versions(Instant::now());
+        assert!(app.versions.wait().is_none(), "a version was written mid-take");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A save over the song keeps the file it replaces, as it was — and the
+/// song itself is the new one.
+#[test]
+fn a_save_keeps_the_file_it_writes_over() {
+    let dir = folder("save-over");
+    let song = dir.join("neon.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    assert!(kept(&song).is_empty(), "a first save kept a version of nothing");
+    let first = std::fs::read(&song).unwrap();
+    change(&mut app);
+    assert!(app.do_save(&song.display().to_string()));
+    let after = kept(&song);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].reason, "saved");
+    assert_eq!(std::fs::read(&after[0].path).unwrap(), first, "the kept file is not the one replaced");
+    assert_ne!(std::fs::read(&song).unwrap(), first, "the save did not write the song");
+    // Saved twice more with nothing changed: the first keeps the second
+    // save's file; the next would keep its twin, so it keeps nothing.
+    assert!(app.do_save(&song.display().to_string()));
+    assert_eq!(kept(&song).len(), 2);
+    assert!(app.do_save(&song.display().to_string()));
+    assert_eq!(kept(&song).len(), 2, "a file the newest version already holds was kept again");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Space+U lists the versions; Enter asks; y goes back — under the song's
+/// own name, changed, nothing to undo — and keeps the song as it was.
+#[test]
+fn space_u_goes_back_to_a_version_and_keeps_now() {
+    let dir = folder("restore");
+    let song = dir.join("neon.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    let tracks = app.nav.tracks.len();
+    change(&mut app);
+    assert!(app.do_save(&song.display().to_string()));
+    change(&mut app);
+    assert_eq!(app.nav.tracks.len(), tracks + 2);
+
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('u'));
+    assert!(app.nav.versions.open, "Space+U did not open the list");
+    let shown = screen(&app, 80, 24);
+    assert!(shown.contains("-- VERSIONS --"), "no mode tag:\n{shown}");
+    assert!(shown.contains("versions of neon \u{00b7} 1 kept"), "no header:\n{shown}");
+    assert!(shown.contains("today") && shown.contains("saved"), "no row:\n{shown}");
+
+    press(&mut app, KeyCode::Enter);
+    assert!(app.nav.confirm_modal.open && app.nav.confirm_modal.kind == ConfirmKind::RestoreVersion);
+    assert!(app.nav.confirm_modal.message.starts_with("Go back to "), "{}", app.nav.confirm_modal.message);
+    press(&mut app, KeyCode::Char('y'));
+    app.versions.wait();
+
+    assert_eq!(app.nav.tracks.len(), tracks, "the version did not come back");
+    assert_eq!(app.session_path.as_deref(), Some(song.as_path()), "the version became the song's path");
+    assert!(app.nav.undo_stack.is_changed(), "a restored version is not marked changed");
+    assert!(!app.nav.undo_stack.can_undo(), "undo reaches back past a restore");
+    assert!(!app.nav.versions.open);
+    assert!(app.live_status().is_some_and(|s| s.starts_with("Back to ") && s.ends_with("Ctrl+S makes it the song")));
+    let reasons: Vec<String> = kept(&song).into_iter().map(|v| v.reason).collect();
+    assert!(reasons.contains(&"before restore".to_string()), "now was not kept: {reasons:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn space_u_with_nothing_kept_says_when_one_will_be() {
+    let dir = folder("none");
+    let mut app = keeping(&dir);
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('u'));
+    assert!(!app.nav.versions.open);
+    assert_eq!(app.live_status(), Some("No versions yet \u{00b7} one is kept every 5 min"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A version picked from Space+O takes the same road back as the list —
+/// the question first, and it never becomes the song's path.
+#[test]
+fn opening_a_version_from_space_o_goes_back_to_it() {
+    let dir = folder("open");
+    let song = dir.join("neon.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    change(&mut app);
+    assert!(app.do_save(&song.display().to_string()));
+    let version = kept(&song)[0].path.clone();
+    app.request_open(&version.display().to_string());
+    assert_eq!(app.nav.confirm_modal.kind, ConfirmKind::RestoreVersion);
+    press(&mut app, KeyCode::Char('y'));
+    assert_eq!(app.session_path.as_deref(), Some(song.as_path()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// "quit anyway" lets the changes go — kept as a version first.
+#[test]
+fn quitting_past_changes_keeps_them() {
+    let dir = folder("discard");
+    let song = dir.join("neon.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    change(&mut app);
+    app.request_quit();
+    assert_eq!(app.nav.confirm_modal.kind, ConfirmKind::QuitOverChanges);
+    press(&mut app, KeyCode::Char('y'));
+    assert!(!app.running);
+    app.finish_versions(false);
+    let after = kept(&song);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].reason, "discarded");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A song that has never had a version opens, saves and keeps nothing it
+/// did not have: no folder appears beside it until there is something to
+/// keep.
+#[test]
+fn an_old_song_opens_unchanged() {
+    let dir = folder("old");
+    let song = dir.join("old.phos");
+    let mut writing = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
+    change(&mut writing);
+    assert!(writing.do_save(&song.display().to_string()));
+    let bytes = std::fs::read(&song).unwrap();
+    let mut app = keeping(&dir);
+    app.do_load(&song.display().to_string());
+    assert!(!app.nav.undo_stack.is_changed());
+    app.tick_versions(Instant::now() + Duration::from_secs(6 * 60));
+    app.versions.wait();
+    assert!(!versions::folder_of(&song).exists(), "opening a song made a versions folder");
+    assert_eq!(std::fs::read(&song).unwrap(), bytes, "opening a song changed it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The question after a run that did not exit: a note left by a process
+/// that is gone, and a version newer than its song, asks once; y goes back
+/// to it as Space+U would.
+#[test]
+fn a_run_that_did_not_exit_is_offered_back() {
+    let dir = folder("recover");
+    let root = dir.join("autosave");
+    let song = dir.join("neon.phos");
+    let mut before = keeping(&dir);
+    assert!(before.do_save(&song.display().to_string()));
+    change(&mut before);
+    before.keep_version_now(Reason::Auto).expect("no version kept");
+    let tracks = before.nav.tracks.len();
+    // The run dies: its note stays, under a number no process has.
+    let note = versions::running::Note { song: Some(song.clone()), untitled: None };
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join(format!("running-{}.json", i32::MAX)), serde_json::to_vec(&note).unwrap()).unwrap();
+    // The song file has to be older than the version, by the clock's
+    // second.
+    let old = std::time::SystemTime::now() - Duration::from_secs(120);
+    std::fs::File::options().write(true).open(&song).unwrap().set_modified(old).unwrap();
+
+    let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
+    if !cfg!(unix) {
+        return;
+    }
+    assert!(app.start_versions(Some(root.clone()), None), "no question after a crash");
+    assert_eq!(app.nav.confirm_modal.kind, ConfirmKind::OpenCrashCopy);
+    let question = app.nav.confirm_modal.message.clone();
+    assert!(question.starts_with("Phosphor closed unexpectedly \u{00b7} open the "), "{question}");
+    assert!(question.chars().count() <= 60, "too long for the smallest terminal: {question}");
+    press(&mut app, KeyCode::Char('y'));
+    assert_eq!(app.nav.tracks.len(), tracks, "the version did not come back");
+    assert_eq!(app.session_path.as_deref(), Some(song.as_path()));
+    assert!(app.nav.undo_stack.is_changed());
+
+    let mut again = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
+    assert!(!again.start_versions(Some(root.clone()), None), "a crash was offered twice");
+    app.finish_versions(false);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The list fits the smallest terminal and keeps its way out on screen.
+#[test]
+fn the_list_fits_sixty_by_sixteen() {
+    let dir = folder("small");
+    let song = dir.join("neon_causeway_and_a_very_long_name.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    for _ in 0..25 {
+        change(&mut app);
+        app.keep_version_now(Reason::Auto);
+    }
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('u'));
+    for _ in 0..30 {
+        press(&mut app, KeyCode::Char('j'));
+    }
+    let shown = screen(&app, 60, 16);
+    assert!(shown.contains("esc close"), "the way out is off the screen:\n{shown}");
+    assert!(shown.contains("\u{25B6}"), "the cursor's row is off the screen:\n{shown}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

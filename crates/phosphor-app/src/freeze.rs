@@ -322,6 +322,10 @@ pub fn write_and_sweep<'a>(session: &Path, tracks: impl IntoIterator<Item = &'a 
             kept.push(name.to_os_string());
         }
     }
+    // The frozen audio a saved version of the song names stays too: a
+    // version shares the song's files rather than copying them.
+    let versions = crate::versions::audio::named_by(session);
+    kept.extend(versions.iter().filter(|p| p.parent() == Some(home.as_path())).filter_map(|p| p.file_name()).map(OsString::from));
     Ok(sidecar::sweep(&dir, &kept, |name| name.ends_with(".wav"), true))
 }
 

@@ -88,13 +88,14 @@ impl App {
             ConfirmKind::OverwriteExport => self.start_export(),
             ConfirmKind::LoadCrashedPlugin => self.release_crashed_plugin(),
             ConfirmKind::OpenCrashCopy => self.open_crash_copy(),
+            ConfirmKind::RestoreVersion => self.restore_pending_version(),
             ConfirmKind::DeleteRulerPoint => self.delete_ruler_point(),
             ConfirmKind::PasteRulerPoints => self.paste_ruler_points(),
             ConfirmKind::StampSection => self.stamp_section_here(),
             ConfirmKind::Ungroup => self.ungroup_here(),
             ConfirmKind::Unfreeze => self.unfreeze_current(),
             ConfirmKind::CancelFreeze => self.cancel_freeze(),
-            ConfirmKind::QuitOverChanges => self.running = false,
+            ConfirmKind::QuitOverChanges => self.quit_past_changes(),
         }
     }
 
@@ -201,6 +202,7 @@ impl App {
             | ConfirmKind::OverwriteExport
             | ConfirmKind::LoadCrashedPlugin
             | ConfirmKind::OpenCrashCopy
+            | ConfirmKind::RestoreVersion
             | ConfirmKind::DeleteRulerPoint
             | ConfirmKind::PasteRulerPoints
             | ConfirmKind::StampSection

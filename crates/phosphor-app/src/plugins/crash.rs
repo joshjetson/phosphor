@@ -32,7 +32,8 @@ pub struct Loading {
     /// An instrument, or an effect.
     #[serde(default)]
     pub instrument: bool,
-    /// The copy of the song saved aside before it loaded, when there was one.
+    /// The saved version kept just before it loaded, when the song had
+    /// changed since it was saved (`crate::versions`).
     #[serde(default)]
     pub autosave: Option<PathBuf>,
 }
@@ -63,13 +64,14 @@ fn markers() -> Vec<PathBuf> {
         .collect()
 }
 
-/// The copy of the song last saved aside before a plugin was loaded into
-/// it, which a crash note names.
+/// The saved version that holds the song as it was just before a plugin
+/// was loaded into it, which a crash note names.
 static SAVED_ASIDE: RwLock<Option<PathBuf>> = RwLock::new(None);
 
-/// The song was saved aside at `path`, before a plugin loads into it.
-pub fn saved_aside(path: PathBuf) {
-    *SAVED_ASIDE.write().unwrap_or_else(PoisonError::into_inner) = Some(path);
+/// The song, before a plugin loads into it, is the version at `path` — or,
+/// `None`, the song's own file, which nothing has changed since.
+pub fn saved_aside(path: Option<PathBuf>) {
+    *SAVED_ASIDE.write().unwrap_or_else(PoisonError::into_inner) = path;
 }
 
 fn key_of(format: super::Format, id: &str) -> String {

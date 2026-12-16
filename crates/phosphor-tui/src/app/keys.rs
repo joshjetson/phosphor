@@ -131,6 +131,7 @@ impl App {
             && !self.nav.quantize_modal.open
             && !self.nav.preset_modal.open
             && !self.nav.midi_learn.list_open
+            && !self.nav.versions.open
             && !self.nav.prog_editor.open
             && !self.nav.practice.open
             && !self.nav.export.open
@@ -182,6 +183,7 @@ impl App {
                     // file", not "start again".
                     self.nav.preset_modal.pending_name.clear();
                     self.pending_save = None;
+                    self.pending_version = None;
                 }
                 _ => {}
             }
@@ -345,6 +347,13 @@ impl App {
         // question is raised from here and takes the keys while it is up.
         if self.nav.midi_learn.list_open {
             self.handle_midi_map_keys(key);
+            return;
+        }
+
+        // The saved versions list, for the same reason: the question about
+        // going back is raised from here.
+        if self.nav.versions.open {
+            self.handle_versions_keys(key);
             return;
         }
 
