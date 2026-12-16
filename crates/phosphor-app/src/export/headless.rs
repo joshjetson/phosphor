@@ -83,6 +83,12 @@ pub fn export(
         tempo: Arc::new(file.transport.tempo_map()),
         chords: Arc::new(crate::chords::ChordTrack::from_session(&file.chords).to_engine()),
     };
+    let plugins = crate::state::export_panel::missing_plugins(&song.tracks, &song.tempo, &song.chords);
+    if plugins > 0 && settings.format.is_audio() {
+        say(&format!(
+            "{plugins} plugin(s) are missing \u{00b7} the export plays without them (their instruments silent)"
+        ));
+    }
     let job = Job::new(song, &settings, HEADLESS_RATE, brace_ticks, request.out).map_err(|refused| {
         refuse(match refused {
             Refused::EmptyBrace => "the song's loop brace is empty \u{00b7} set it in phosphor (spc+l) and save, \
