@@ -118,12 +118,13 @@ pub fn replay(
         .iter()
         .zip(&loudness)
         .enumerate()
-        .map(|(k, (&(start, end), db))| NoteSnapshot {
-            note: SamplerState::note_of_pad(first + k),
-            velocity: velocity(db.map(|db| loudest - db)),
-            start_tick: to_ticks(start - origin),
-            duration_ticks: to_ticks(end - start).max(1),
-            muted: false,
+        .map(|(k, (&(start, end), db))| {
+            NoteSnapshot::new(
+                SamplerState::note_of_pad(first + k),
+                velocity(db.map(|db| loudest - db)),
+                to_ticks(start - origin),
+                to_ticks(end - start).max(1),
+            )
         })
         .collect();
 

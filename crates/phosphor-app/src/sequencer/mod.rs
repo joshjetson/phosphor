@@ -584,6 +584,9 @@ pub struct SessionStep {
     pub voicing: u8,
     pub accent: bool,
     pub gate: u8,
+    /// The percent chance the step fires; written only when below 100.
+    #[serde(default = "crate::chance::always", skip_serializing_if = "crate::chance::is_always")]
+    pub chance: u8,
 }
 
 impl SessionSequencer {
@@ -637,6 +640,7 @@ impl SessionSequencer {
                                     voicing: step.voicing,
                                     accent: step.accent,
                                     gate: step.gate,
+                                    chance: step.chance,
                                 })
                                 .collect(),
                         })
@@ -714,6 +718,7 @@ impl SessionSequencer {
                     step.voicing = stored_step.voicing;
                     step.accent = stored_step.accent;
                     step.gate = stored_step.gate;
+                    step.chance = stored_step.chance.clamp(phosphor_core::chance::MIN, phosphor_core::chance::ALWAYS);
                 }
             }
         }
@@ -830,6 +835,36 @@ pub(crate) mod tests {
             SessionSequencer::from_state(&state, InstrumentType::DrumRack, &track.synth_params);
         let back = stored.to_state();
         assert!(back.pattern().lanes[0].steps[30].on, "the masked step was lost");
+    }
+
+    /// `%` walks a step's chance down the ladder and the knob turns it; a
+    /// step left to chance keeps it through a session, a sure one writes
+    /// no key at all, `n` writes a fresh step sure, and an empty step has
+    /// no chance to set.
+    #[test]
+    fn a_steps_chance_is_set_kept_and_reset() {
+        let mut track = drum_track();
+        dispatch(&mut track, SeqOp::SelectStep(2));
+        assert!(dispatch(&mut track, SeqOp::StepChanceDown).is_nothing(), "an empty step took a chance");
+        dispatch(&mut track, SeqOp::ToggleStep);
+        let sure = SessionSequencer::from_state(track.sequencer.as_ref().unwrap(), InstrumentType::DrumRack, &[]);
+        assert!(!serde_json::to_string(&sure).unwrap().contains("chance"), "a sure step wrote its chance");
+
+        dispatch(&mut track, SeqOp::StepChanceDown);
+        dispatch(&mut track, SeqOp::StepChanceDown);
+        assert_eq!(track.sequencer.as_ref().unwrap().step().chance, 75);
+        dispatch(&mut track, SeqOp::NudgeChance(-25));
+        assert_eq!(track.sequencer.as_ref().unwrap().step().chance, 50);
+        assert_eq!(SeqOp::NudgeChance(5).undo_label(), "chance");
+
+        let stored = SessionSequencer::from_state(track.sequencer.as_ref().unwrap(), InstrumentType::DrumRack, &[]);
+        let read: SessionSequencer = serde_json::from_str(&serde_json::to_string(&stored).unwrap()).unwrap();
+        assert_eq!(read.to_state().step().chance, 50, "the chance did not survive the session");
+
+        // Off and on again with `n`: a fresh step, sure to play.
+        dispatch(&mut track, SeqOp::ToggleStep);
+        dispatch(&mut track, SeqOp::ToggleStep);
+        assert_eq!(track.sequencer.as_ref().unwrap().step().chance, 100);
     }
 
     /// A saved child this build does not have leaves the patterns intact and

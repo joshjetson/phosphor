@@ -15,7 +15,7 @@ const BAR: i64 = Transport::PPQ * 4;
 const IONIAN: [u8; 7] = [0, 2, 4, 5, 7, 9, 11];
 
 /// An instrument that writes down every note event it is handed.
-struct NoteLog(Arc<Mutex<Vec<(u8, u8)>>>);
+pub(super) struct NoteLog(pub(super) Arc<Mutex<Vec<(u8, u8)>>>);
 
 impl phosphor_plugin::Plugin for NoteLog {
     fn info(&self) -> phosphor_plugin::PluginInfo {
@@ -106,10 +106,10 @@ fn key(on: bool, note: u8) -> MidiMessage {
 fn a_clip_follows_the_chord_each_note_starts_under() {
     let mut rig = Rig::new(Follow::Chords);
     let events = vec![
-        ClipEvent { tick: 0, status: 0x90, data1: 64, data2: 100 },
-        ClipEvent { tick: BAR + 480, status: 0x80, data1: 64, data2: 0 },
-        ClipEvent { tick: BAR + 960, status: 0x90, data1: 64, data2: 100 },
-        ClipEvent { tick: BAR + 1440, status: 0x80, data1: 64, data2: 0 },
+        ClipEvent::new(0, 0x90, 64, 100),
+        ClipEvent::new(BAR + 480, 0x80, 64, 0),
+        ClipEvent::new(BAR + 960, 0x90, 64, 100),
+        ClipEvent::new(BAR + 1440, 0x80, 64, 0),
     ];
     rig.tx.send(MixerCommand::CreateClip { track_id: 0, start_tick: 0, length_ticks: 2 * BAR }).unwrap();
     rig.tx.send(MixerCommand::UpdateClip { track_id: 0, clip_index: 0, events }).unwrap();

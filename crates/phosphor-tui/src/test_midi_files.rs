@@ -39,7 +39,7 @@ mod tests {
     }
 
     fn note(start: i64) -> NoteSnapshot {
-        NoteSnapshot { note: 60, velocity: 100, start_tick: start, duration_ticks: 480, muted: false }
+        NoteSnapshot::new(60, 100, start, 480)
     }
 
     /// A two-part file at 96 BPM in 3/4: a piano and a drum kit.

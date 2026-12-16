@@ -50,13 +50,7 @@ mod tests {
             notes: notes
                 .iter()
                 .enumerate()
-                .map(|(i, &note)| NoteSnapshot {
-                    note,
-                    velocity: 100,
-                    start_tick: i as i64 * BAR,
-                    duration_ticks: Transport::PPQ,
-                    muted: false,
-                })
+                .map(|(i, &note)| NoteSnapshot::new(note, 100, i as i64 * BAR, Transport::PPQ))
                 .collect(),
             hidden_notes: Vec::new(),
             controls: Vec::new(),

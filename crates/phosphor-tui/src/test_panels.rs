@@ -574,6 +574,7 @@ mod help {
                 "clips",
                 "piano roll",
                 "step sequencer",
+                "chance",
                 "fingers",
                 "effects",
                 "instruments",

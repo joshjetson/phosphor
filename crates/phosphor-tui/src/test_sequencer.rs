@@ -260,7 +260,7 @@ mod grid {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 
     use phosphor_app::sequencer::ops::SeqOp;
-    use phosphor_app::state::{ClipTab, ClipViewFocus, InstrumentType, Pane, SeqBand};
+    use phosphor_app::state::{ClipTab, ClipViewFocus, InstrumentType, Pane, SeqBand, SeqKnob};
     use phosphor_core::mixer::MixerCommand;
     use phosphor_core::pattern::{Mode, Step, LANES};
 
@@ -337,6 +337,46 @@ mod grid {
         assert_eq!(app.nav.clip_view.piano_roll.column, 3, "the key reached the piano roll");
         assert_eq!(app.nav.current_track().unwrap().clips.len(), clips_before);
         assert_eq!(app.nav.focused_pane, Pane::ClipView);
+    }
+
+    /// `%` on the grid walks the step under the cursor down the chance
+    /// ladder and says so; on an empty step it says how to write one; the
+    /// step panel's chance knob turns it in fives and twenty-fives; a run
+    /// of presses is one undo step; and the step carries it to the engine.
+    #[test]
+    fn percent_and_the_knob_set_a_steps_chance() {
+        let mut app = grid_app();
+        press_shift(&mut app, KeyCode::Char('%'));
+        assert_eq!(app.live_status().unwrap_or_default(), "no step here \u{00b7} n writes one");
+        assert_eq!(state(&app).step().chance, 100);
+
+        press(&mut app, KeyCode::Char('n'));
+        press_shift(&mut app, KeyCode::Char('%'));
+        press_shift(&mut app, KeyCode::Char('%'));
+        assert_eq!(state(&app).step().chance, 75);
+        assert_eq!(app.live_status().unwrap_or_default(), "chance 75%");
+        let sent = app.drain_mixer_commands();
+        assert!(
+            sent.iter().any(|c| matches!(c, MixerCommand::SetPattern { block, .. } if block.lanes[0].steps[0].chance == 75)),
+            "the engine was not told the step's chance"
+        );
+        app.perform_undo();
+        assert_eq!(state(&app).step().chance, 100, "one undo did not take back the run");
+
+        // The knob: enter opens the step panel, walk to chance, hold it.
+        press(&mut app, KeyCode::Enter);
+        let knobs = crate::app::sequencer_keys::step_knobs(state(&app));
+        let at = knobs.iter().position(|&k| k == SeqKnob::Chance).expect("the step panel has a chance knob");
+        for _ in 0..at {
+            press(&mut app, KeyCode::Char('l'));
+        }
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(state(&app).step().chance, 95);
+        press_shift(&mut app, KeyCode::Char('H'));
+        assert_eq!(state(&app).step().chance, 70);
+        (0..10).for_each(|_| press_shift(&mut app, KeyCode::Char('H')));
+        assert_eq!(state(&app).step().chance, 1, "the knob went below one");
     }
 
     /// `j`/`k` walks *down the screen*: the sounds first, because on a kit
@@ -1244,7 +1284,7 @@ mod screen {
         let state = state(app);
         let block = state.block(state.selected_slot() as usize);
         let mut events = Vec::new();
-        phosphor_core::pattern::compile_cycle(&block, 0, &mut events);
+        phosphor_core::pattern::compile_cycle(&block, 0, None, &mut events);
         let mut pitches: Vec<u8> = events
             .iter()
             .filter(|event| event.is_note_on() && event.tick == tick)

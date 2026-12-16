@@ -63,7 +63,7 @@ impl Bounce {
 pub fn bounce_pattern(state: &SequencerState, playhead: i64, clips: &[Clip], map: &TempoMap) -> Option<Bounce> {
     let block = state.block(state.selected_slot() as usize);
     let mut events = Vec::new();
-    compile_cycle(&block, 0, &mut events);
+    compile_cycle(&block, 0, None, &mut events);
     finish(state, events, block.length_ticks(), playhead, clips, map)
 }
 
@@ -76,35 +76,43 @@ pub fn bounce_chain(state: &SequencerState, playhead: i64, clips: &[Clip], map: 
     if !state.is_chained() {
         return bounce_pattern(state, playhead, clips, map);
     }
-    let (events, length) = compile_pass(state);
+    let (events, length) = compile_pass(state, 0, None);
     finish(state, events, length, playhead, clips, map)
 }
 
-/// One time through the sequencer as the song plays it, from tick 0, and
-/// how long that is: the whole chain with its repeats when there is one,
-/// otherwise the live pattern once. The audio thread anchors both to the
-/// top of the song, so the song's own pass `n` is this, `n` lengths on.
+/// One time through the sequencer as the song plays it, from song tick
+/// `origin`, and how long that is: the whole chain with its repeats when
+/// there is one, otherwise the live pattern once. The audio thread anchors
+/// both to the top of the song, so the song's own pass `n` is this from
+/// `n` lengths on.
+///
+/// `dice` as [`compile_cycle`] takes it: thrown where the song would throw
+/// them, for a file of what plays; `None` to carry each step's chance.
 #[must_use]
-pub fn compile_pass(state: &SequencerState) -> (Vec<phosphor_core::pattern::PatternEvent>, i64) {
+pub fn compile_pass(
+    state: &SequencerState,
+    origin: i64,
+    dice: Option<phosphor_core::chance::Dice>,
+) -> (Vec<phosphor_core::pattern::PatternEvent>, i64) {
     let mut events = Vec::new();
     if !state.is_chained() {
         let block = state.block(state.live_slot() as usize);
-        compile_cycle(&block, 0, &mut events);
+        compile_cycle(&block, origin, dice, &mut events);
         return (events, block.length_ticks());
     }
-    let mut origin = 0i64;
+    let mut at = origin;
     for entry in state.chain() {
         let block = state.block(entry.slot as usize);
         // Each repeat is compiled at its own origin rather than the whole
         // entry at once, because that is what the audio thread does with it:
         // a pattern that repeats starts again from step zero.
         for _ in 0..entry.repeats.max(1) {
-            compile_cycle(&block, origin, &mut events);
-            origin += block.length_ticks();
+            compile_cycle(&block, at, dice, &mut events);
+            at += block.length_ticks();
         }
     }
     events.sort_by_key(|e| e.tick);
-    (events, origin)
+    (events, at - origin)
 }
 
 fn finish(
@@ -124,10 +132,9 @@ fn finish(
         bar: map.bar_at(start_tick) + 1,
         bars: bars_spanned(map, start_tick, length_ticks),
         length_ticks,
-        events: events
-            .into_iter()
-            .map(|e| ClipEvent { tick: e.tick, status: e.status, data1: e.data1, data2: e.data2 })
-            .collect(),
+        // Each note keeps its step's chance: the clip plays the dice the
+        // pattern did.
+        events: events.into_iter().map(phosphor_core::pattern::PatternEvent::to_clip_event).collect(),
         stops_playback: state.is_playing(),
     })
 }

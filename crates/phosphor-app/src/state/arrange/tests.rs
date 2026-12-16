@@ -17,7 +17,7 @@ fn nav_with_tracks(n: usize) -> NavState {
 }
 
 fn note(pitch: u8, start_tick: i64) -> NoteSnapshot {
-    NoteSnapshot { note: pitch, velocity: 100, start_tick, duration_ticks: 240, muted: false }
+    NoteSnapshot::new(pitch, 100, start_tick, 240)
 }
 
 fn clip(start: i64, len: i64, notes: Vec<NoteSnapshot>) -> Clip {

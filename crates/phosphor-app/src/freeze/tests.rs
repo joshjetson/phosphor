@@ -25,7 +25,7 @@ fn song(bars: i64) -> Vec<TrackState> {
     let chord = |bar: i64| {
         let notes = [60u8, 64, 67]
             .iter()
-            .map(|&note| NoteSnapshot { note, velocity: 100, start_tick: 0, duration_ticks: 1920, muted: false })
+            .map(|&note| NoteSnapshot::new(note, 100, 0, 1920))
             .collect();
         Clip::of_notes(bar * BAR, BAR, notes)
     };
@@ -180,6 +180,26 @@ fn the_stem_is_the_track_alone_with_its_key() {
     assert_eq!((alone.volume, alone.pan, alone.sends, alone.group), (1.0, 0.0, [0.0; 2], None));
     assert_eq!(key.name, "kick");
     assert!(key.muted);
+}
+
+/// A track frozen on its own throws its chance for its seat in the song,
+/// not for its place in the stem, so the freeze holds the notes it played.
+#[test]
+fn a_stem_keeps_the_tracks_seat_in_the_song() {
+    let mut tracks = song(1);
+    tracks.insert(0, tracks[0].clone());
+    for track in &mut tracks {
+        track.handle = Some(std::sync::Arc::new(phosphor_core::project::TrackHandle::new(0, track.kind)));
+    }
+    for (seat, track) in tracks.iter().enumerate() {
+        track.take_seat(seat);
+    }
+    let span = Span { start: 0, end: BAR, tail: false };
+    let prepared = crate::render::prepare(&stem(&tracks, 1), span);
+    assert_eq!(prepared[0].seat(0), 1, "the stem's track lost its seat");
+    assert!(!std::sync::Arc::ptr_eq(prepared[0].handle.as_ref().unwrap(), tracks[1].handle.as_ref().unwrap()));
+    // Headless, with no live engine to ask, the seat is the place in the list.
+    assert_eq!(song(1)[0].seat(4), 4);
 }
 
 /// Audio rendered through other tempos plays live; a section edit does not

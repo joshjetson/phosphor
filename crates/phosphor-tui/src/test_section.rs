@@ -17,7 +17,7 @@ mod tests {
     }
 
     fn note(pitch: u8, start_tick: i64) -> NoteSnapshot {
-        NoteSnapshot { note: pitch, velocity: 100, start_tick, duration_ticks: 240, muted: false }
+        NoteSnapshot::new(pitch, 100, start_tick, 240)
     }
 
     fn give_clip(app: &mut App, ti: usize, start: i64, len: i64, notes: Vec<NoteSnapshot>) {

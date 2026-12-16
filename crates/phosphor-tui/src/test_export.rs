@@ -32,7 +32,7 @@ mod tests {
     fn song_app(dir: &std::path::Path, bars: i64) -> App {
         let mut app = empty_app(dir);
         app.create_instrument_track(InstrumentType::Synth);
-        let notes = vec![NoteSnapshot { note: 60, velocity: 100, start_tick: 0, duration_ticks: 1920, muted: false }];
+        let notes = vec![NoteSnapshot::new(60, 100, 0, 1920)];
         let track = app.nav.tracks.iter_mut().find(|t| t.instrument_type.is_some()).unwrap();
         track.clips = (0..bars).map(|bar| Clip::of_notes(bar * 3840, 3840, notes.clone())).collect();
         app.resync_track_clips_to_audio(0, 0);

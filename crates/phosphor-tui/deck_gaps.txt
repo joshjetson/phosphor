@@ -27,6 +27,7 @@ handle_clip_view_keys	Char('9')	jump shortcut: the arrows reach the same place
 handle_clip_view_keys	Char('q')	alias of Esc: BACK does the same
 handle_comp_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_delay_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_edit_mode_keys	Char('%')	a note's chance: needs a keyboard for now; the deck has no button for it yet
 handle_file_picker_keys	Backspace	typing: needs the on-screen keyboard
 handle_file_picker_keys	Ctrl+Char('n')	typing: needs the on-screen keyboard
 handle_file_picker_keys	Ctrl+Char('p')	typing: needs the on-screen keyboard
@@ -89,3 +90,4 @@ sequencer_enter_key	Char('7')	jump shortcut: the arrows reach the same place
 sequencer_enter_key	Char('8')	jump shortcut: the arrows reach the same place
 sequencer_enter_key	Char('9')	jump shortcut: the arrows reach the same place
 sequencer_enter_key	Char('q')	alias of Esc: BACK does the same
+sequencer_view_key	Char('%')	chance's ladder: the step panel's chance knob reaches every value from the deck

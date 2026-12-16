@@ -22,7 +22,7 @@ const TICKS_PER_BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
 fn chord_clip(start: i64) -> Clip {
     let notes = [60u8, 64, 67]
         .iter()
-        .map(|&note| NoteSnapshot { note, velocity: 100, start_tick: 0, duration_ticks: 1920, muted: false })
+        .map(|&note| NoteSnapshot::new(note, 100, 0, 1920))
         .collect();
     Clip::of_notes(start, TICKS_PER_BAR, notes)
 }
@@ -68,6 +68,28 @@ fn a_render_is_the_same_song_every_time_on_any_number_of_threads() {
         let (again, _) = render_all(&song, span, threads);
         assert!(bits(&again) == bits(&one), "{threads} threads rendered a different song");
     }
+}
+
+/// Notes left to chance render the same way every time, on any number of
+/// threads — and the dice are really thrown: the song sounds different
+/// from the same notes played for certain.
+#[test]
+fn a_render_with_chance_is_the_same_song_every_time() {
+    let mut song = song(8);
+    let sure = song.clone();
+    for clip in &mut song.tracks[0].clips {
+        for note in &mut clip.notes {
+            note.chance = 50;
+        }
+    }
+    let span = Span { start: 0, end: 8 * TICKS_PER_BAR, tail: true };
+    let (one, _) = render_all(&song, span, 1);
+    for threads in [1, 4] {
+        let (again, _) = render_all(&song, span, threads);
+        assert!(bits(&again) == bits(&one), "{threads} threads threw different dice");
+    }
+    let (certain, _) = render_all(&sure, span, 1);
+    assert!(bits(&certain) != bits(&one), "chance changed nothing");
 }
 
 /// The song plays exactly its span, then rings until the mix is silent —

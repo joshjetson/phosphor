@@ -163,9 +163,7 @@ mod tests {
             has_content: true,
             start_tick: 0,
             length_ticks: bar,
-            notes: vec![phosphor_core::clip::NoteSnapshot {
-                note, velocity: 100, start_tick: 0, duration_ticks: bar - 60, muted: false,
-            }],
+            notes: vec![phosphor_core::clip::NoteSnapshot::new(note, 100, 0, bar - 60)],
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,

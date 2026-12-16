@@ -58,6 +58,10 @@ pub struct TrackConfig {
     /// How this track's notes follow the chord track, as
     /// [`crate::midi_fx::Follow::to_u8`]. Off unless the player asks.
     pub follow: AtomicU8,
+    /// Where the track sits in the song's track list, for chance's dice —
+    /// see [`crate::chance::Dice::seat`]. The front end keeps it current;
+    /// the engine's own order of tracks is not the song's.
+    pub seat: AtomicU32,
 }
 
 impl TrackConfig {
@@ -95,7 +99,13 @@ impl TrackConfig {
             input: AtomicU8::new(0),
             monitor: AtomicBool::new(true),
             follow: AtomicU8::new(0),
+            seat: AtomicU32::new(0),
         }
+    }
+
+    /// The track's seat in the song — see [`Self::seat`].
+    pub fn seat(&self) -> u32 {
+        self.seat.load(Ordering::Relaxed)
     }
 
     /// The input an audio track records.

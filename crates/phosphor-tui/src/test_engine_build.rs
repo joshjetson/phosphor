@@ -99,24 +99,11 @@ mod tests {
         {
             let track = &mut app.nav.tracks[synth];
             let notes = vec![
-                phosphor_core::clip::NoteSnapshot {
-                    note: 60,
-                    velocity: 100,
-                    start_tick: 0,
-                    duration_ticks: 960,
-                    muted: false,
-                },
-                phosphor_core::clip::NoteSnapshot {
-                    note: 64,
-                    velocity: 90,
-                    start_tick: 960,
-                    duration_ticks: 1920,
-                    muted: false,
-                },
+                phosphor_core::clip::NoteSnapshot::new(60, 100, 0, 960),
+                phosphor_core::clip::NoteSnapshot::new(64, 90, 960, 1920),
             ];
             let mut clip = Clip::of_notes(0, 3840, notes.clone());
-            clip.controls =
-                vec![phosphor_core::clip::ClipEvent { tick: 480, status: 0xB0, data1: 1, data2: 64 }];
+            clip.controls = vec![phosphor_core::clip::ClipEvent::new(480, 0xB0, 1, 64)];
             clip.number = 1;
             let mut second = Clip::of_notes(7680, 3840, notes);
             second.number = 2;
@@ -474,6 +461,35 @@ mod tests {
         });
     }
 
+    /// Notes and steps left to chance, with tracks soloed and one muted:
+    /// after a save and an open, the export plays the first time through
+    /// exactly as playback does — every track throwing its own dice.
+    #[test]
+    fn an_export_with_chance_is_what_playback_plays() {
+        use phosphor_app::sequencer::ops::{dispatch, SeqOp};
+        export_matches_playback("playback-chance", |source| {
+            for track in source.nav.tracks.iter_mut().filter(|t| t.kind == phosphor_core::project::TrackKind::Instrument) {
+                for clip in &mut track.clips {
+                    for (i, note) in clip.notes.iter_mut().enumerate() {
+                        note.chance = [50, 25, 75][i % 3];
+                    }
+                }
+                if track.sequencer.is_some() {
+                    for step in 0..16u8 {
+                        dispatch(track, SeqOp::SelectStep(step));
+                        dispatch(track, SeqOp::ToggleStep);
+                        (0..usize::from(step % 4)).for_each(|_| { dispatch(track, SeqOp::StepChanceDown); });
+                    }
+                    dispatch(track, SeqOp::SetPlaying(true));
+                }
+            }
+            let sequencer = source.nav.tracks.iter().position(|t| t.sequencer.is_some()).expect("a sequencer");
+            for at in [index_of(source, InstrumentType::Synth), index_of(source, InstrumentType::DX7), sequencer] {
+                source.nav.tracks[at].soloed = true;
+            }
+        });
+    }
+
     /// A group holding two tracks — its own reverb, its fader down — plays
     /// in an export exactly as it plays live, after a save and an open.
     #[test]
@@ -624,6 +640,8 @@ mod tests {
         let mut app = app();
         app.do_load(&path.display().to_string());
         crate::test_support::settle_stretch(&mut app);
+        // As the first frame does: every track told its seat in the song.
+        app.nav.sync_tracks_to_audio();
         let commands = app.drain_mixer_commands();
         assert!(
             commands.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })),

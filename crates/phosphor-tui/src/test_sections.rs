@@ -17,7 +17,7 @@ mod tests {
     const BAR: i64 = Transport::PPQ * 4;
 
     fn note(pitch: u8, start_tick: i64) -> NoteSnapshot {
-        NoteSnapshot { note: pitch, velocity: 100, start_tick, duration_ticks: 240, muted: false }
+        NoteSnapshot::new(pitch, 100, start_tick, 240)
     }
 
     fn status(app: &App) -> String {

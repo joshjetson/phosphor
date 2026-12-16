@@ -246,15 +246,15 @@ pub(super) fn render_bottom_bar(
                         .and_then(|t| t.sequencer.as_deref())
                         .is_some_and(|s| !s.pattern().lanes[0].is_pitched()) => vec![
                         ("hl","step"),("jk","sound"),("n","hit"),("enter","edit"),
-                        ("a","acc"),("t","play"),
+                        ("a","acc"),("%","chance"),("t","play"),
                     ],
                     SeqBand::Grid => vec![
                         ("hl","step"),("jk","row"),("n","hit"),("enter","edit"),
-                        ("a","acc"),("t","play"),
+                        ("a","acc"),("%","chance"),("t","play"),
                     ],
                     SeqBand::Step => vec![
                         ("hl","knob"),("enter","hold"),("jk","band"),("_","tie"),
-                        ("n","hit"),("a","accent"),
+                        ("n","hit"),("a","accent"),("%","chance"),
                     ],
                     SeqBand::Pattern => vec![
                         ("hl","knob"),("enter","hold"),("jk","band"),("[]","lane"),
@@ -329,7 +329,7 @@ pub(super) fn render_bottom_bar(
             // Note editing: proximity nav, selection, and the velocity ride.
             Pane::ClipView if nav.clip_view.piano_roll.edit_mode =>
                 vec![("hjkl","note"),("enter","sel"),(",.","vel"),("<>","vel\u{00b1}"),
-                     ("m","mute"),("d","del"),("esc","exit")],
+                     ("m","mute"),("%","chance"),("d","del"),("esc","exit")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig =>
                 vec![("jk","select"),("hl","adjust"),("M","learn"),("tab","next"),("esc","back")],

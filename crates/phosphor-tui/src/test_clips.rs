@@ -40,7 +40,7 @@ mod tests {
     }
 
     fn note(pitch: u8, start_tick: i64, duration_ticks: i64) -> NoteSnapshot {
-        NoteSnapshot { note: pitch, velocity: 100, start_tick, duration_ticks, muted: false }
+        NoteSnapshot::new(pitch, 100, start_tick, duration_ticks)
     }
 
     // ══════════════════════════════════════════════
@@ -141,6 +141,38 @@ mod tests {
         assert_eq!(clip.length_ticks, ppq * 4, "clip should be 4 beats again");
         assert_eq!(clip.notes.len(), 4, "all 4 notes should be visible again");
         assert_eq!(clip.hidden_notes.len(), 0, "no hidden notes");
+    }
+
+    /// A note hidden by a shrink comes back from the stretch as the note
+    /// that went — its chance and its mute with it — from either edge.
+    #[test]
+    fn a_hidden_note_keeps_its_chance_and_mute() {
+        let mut app = app();
+        add_synth_track(&mut app);
+        let ti = app.nav.track_cursor;
+        let ppq = phosphor_core::transport::Transport::PPQ;
+        let odd = |pitch, start| NoteSnapshot { chance: 25, muted: pitch == 64, ..note(pitch, start, 384) };
+        let notes = vec![odd(60, 0), odd(62, 960), odd(64, 1920), odd(67, 2880)];
+        create_clip_with_notes(&mut app, ti, ppq * 4, ppq * 4, notes.clone());
+        app.nav.track_element = TrackElement::Clip(0);
+        app.nav.track_selected = true;
+        app.nav.element_locked = true;
+
+        let sorted = |app: &App| {
+            let mut n = app.nav.tracks[ti].clips[0].notes.clone();
+            n.sort_by_key(|n| n.start_tick);
+            n
+        };
+        // The right edge in and out again.
+        (0..2).for_each(|_| app.move_clip_right_edge(0, -1));
+        (0..2).for_each(|_| app.move_clip_right_edge(0, 1));
+        assert_eq!(sorted(&app), notes, "a note came back changed from the right edge");
+
+        // The left edge in and out again.
+        (0..2).for_each(|_| app.move_clip_left_edge(0, 1));
+        assert_eq!(app.nav.tracks[ti].clips[0].hidden_notes.len(), 2);
+        (0..2).for_each(|_| app.move_clip_left_edge(0, -1));
+        assert_eq!(sorted(&app), notes, "a note came back changed from the left edge");
     }
 
     // ══════════════════════════════════════════════
@@ -684,6 +716,47 @@ mod tests {
             events.iter().any(|e| e.status == 0x90 && e.data2 > 0),
             "a floored note became a note-off on the wire"
         );
+    }
+
+    /// `%` walks the cursor note — and the selection, settled to one value —
+    /// down the chance ladder; a run of presses is one undo step, and the
+    /// status line says what the notes now do.
+    #[test]
+    fn percent_steps_chance_and_undoes_whole() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = app();
+        add_synth_track(&mut app);
+        let ti = app.nav.track_cursor;
+        let mut mixed = vec![note(60, 0, 960), note(64, 960, 960), note(67, 1920, 960)];
+        mixed[1].chance = 10;
+        create_clip_with_notes(&mut app, ti, 0, 3840, mixed);
+        app.nav.open_clip_view(ti, 0);
+        app.nav.clip_view.piano_roll.edit_mode = true;
+        app.nav.clip_view.piano_roll.edit_cursor = 0;
+        app.nav.clip_view.piano_roll.edit_selected = vec![0, 1];
+        let percent = KeyEvent::new(KeyCode::Char('%'), KeyModifiers::SHIFT);
+        let chances = |app: &App| app.nav.tracks[ti].clips[0].notes.iter().map(|n| n.chance).collect::<Vec<_>>();
+
+        app.handle_edit_mode_keys(percent);
+        assert_eq!(chances(&app), vec![90, 90, 100], "the selection did not settle on the cursor note's rung");
+        assert_eq!(app.live_status().unwrap_or_default(), "chance 90% \u{00b7} 2 notes");
+        app.handle_edit_mode_keys(percent);
+        app.handle_edit_mode_keys(percent);
+        assert_eq!(chances(&app), vec![50, 50, 100]);
+        // What the audio thread is told carries it.
+        let events = app.nav.tracks[ti].clips[0].events_for_audio();
+        assert_eq!(events.iter().filter(|e| e.status == 0x90 && e.chance == 50).count(), 2);
+
+        app.perform_undo();
+        assert_eq!(chances(&app), vec![100, 10, 100], "one undo did not take back the whole run");
+
+        // Round the ladder and back to sure.
+        app.nav.clip_view.piano_roll.edit_selected.clear();
+        for _ in 0..6 {
+            app.handle_edit_mode_keys(percent);
+        }
+        assert_eq!(chances(&app)[0], 100);
+        assert_eq!(app.live_status().unwrap_or_default(), "chance 100% \u{00b7} always plays");
     }
 
     /// A selection rides together: every selected note moves by the nudge,

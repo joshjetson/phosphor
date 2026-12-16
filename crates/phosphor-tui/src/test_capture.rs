@@ -171,9 +171,7 @@ mod tests {
         let mut app = synth_app();
         let track = app.nav.track_cursor;
         // Something already there, on bar 2.
-        app.nav.tracks[track].clips.push(Clip::of_notes(BAR, BAR, vec![phosphor_core::clip::NoteSnapshot {
-            note: 48, velocity: 90, start_tick: 0, duration_ticks: BEAT, muted: false,
-        }]));
+        app.nav.tracks[track].clips.push(Clip::of_notes(BAR, BAR, vec![phosphor_core::clip::NoteSnapshot::new(48, 90, 0, BEAT)]));
         app.resync_track_clips_to_audio(track, 0);
         app.engine.transport.play();
         // Played as the playhead passed beat 2 of bar 2, then beat 3. The

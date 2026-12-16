@@ -99,14 +99,14 @@ impl Voice {
                 }
             }
             MidiMessage::Controller { controller, value } if plays(controller.as_int()) => {
-                self.controls.push(ClipEvent { tick, status: 0xB0, data1: controller.as_int(), data2: value.as_int() });
+                self.controls.push(ClipEvent::new(tick, 0xB0, controller.as_int(), value.as_int()));
             }
             MidiMessage::PitchBend { bend } => {
                 let raw = bend.0.as_int();
-                self.controls.push(ClipEvent { tick, status: 0xE0, data1: (raw & 0x7F) as u8, data2: (raw >> 7) as u8 });
+                self.controls.push(ClipEvent::new(tick, 0xE0, (raw & 0x7F) as u8, (raw >> 7) as u8));
             }
             MidiMessage::ChannelAftertouch { vel } => {
-                self.controls.push(ClipEvent { tick, status: 0xD0, data1: vel.as_int(), data2: 0 });
+                self.controls.push(ClipEvent::new(tick, 0xD0, vel.as_int(), 0));
             }
             MidiMessage::ProgramChange { program } => match self.program {
                 None => self.program = Some(program.as_int()),
@@ -129,7 +129,7 @@ impl Voice {
 }
 
 fn note(key: u8, velocity: u8, start: i64, end: i64) -> NoteSnapshot {
-    NoteSnapshot { note: key, velocity, start_tick: start, duration_ticks: (end - start).max(1), muted: false }
+    NoteSnapshot::new(key, velocity, start, (end - start).max(1))
 }
 
 /// Whether a controller is music a clip keeps. Bank select and the RPN and
@@ -337,9 +337,9 @@ mod tests {
         assert_eq!(
             part.controls,
             vec![
-                ClipEvent { tick: 10, status: 0xB0, data1: 1, data2: 64 },
-                ClipEvent { tick: 20, status: 0xE0, data1: 0, data2: 0 },
-                ClipEvent { tick: 30, status: 0xD0, data1: 99, data2: 0 },
+                ClipEvent::new(10, 0xB0, 1, 64),
+                ClipEvent::new(20, 0xE0, 0, 0),
+                ClipEvent::new(30, 0xD0, 99, 0),
             ]
         );
         assert_eq!(song.left_out, LeftOut { program_changes: 1, silent_parts: 1, signatures: 0 });

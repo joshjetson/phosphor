@@ -582,6 +582,9 @@ pub struct AudioTrack {
     /// is soloed in a song with groups.
     solo_kin: bool,
     plugin_events: Vec<MidiEvent>,
+    /// The clip notes chance left out, whose note-offs are left out with
+    /// them. See [`crate::chance::Skipped`].
+    skipped: crate::chance::Skipped,
     /// Pre-instrument MIDI effects, run over the assembled event list.
     midi_fx: Vec<crate::midi_fx::MidiFxSlot>,
     /// Note-offs owed by a slot that was just bypassed or removed, played
@@ -666,6 +669,7 @@ impl AudioTrack {
             frozen_ring_from: i64::MAX,
             solo_kin: false,
             plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
+            skipped: crate::chance::Skipped::default(),
             midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
             // Room for every key's off: the follow stage can owe one per
             // pitch when the transport stops.
@@ -821,6 +825,9 @@ pub struct Mixer {
     /// the transport is not rolling, which is what makes the first block
     /// after a start discontinuous — see [`PlaybackWindow::is_continuous`].
     last_window: Option<PlaybackWindow>,
+    /// How many times the loop has gone round since play began — the pass
+    /// chance's dice are thrown for. See [`crate::chance::Dice::pass`].
+    loop_pass: u32,
     /// Final stage before the audio device — see [`MasterLimiter`].
     limiter: MasterLimiter,
     /// The limiter's gain reduction, as the UI reads it. The ballistics are
@@ -977,6 +984,7 @@ impl Mixer {
             test_tone: None,
             midi_fx_scratch: Vec::with_capacity(crate::midi_fx::MIDI_FX_EVENT_CAPACITY),
             last_window: None,
+            loop_pass: 0,
             limiter: MasterLimiter::new(sample_rate),
             limiter_gr: GrBallistics::new(),
             limiting: true,
@@ -1249,6 +1257,15 @@ impl Mixer {
             .filter(|&(at, _)| at > current_tick && at <= reach && loop_region.is_none_or(|(_, end)| at <= end))
             .map(|(at, to)| (to, at));
         let region = jump.or(loop_region);
+        // Chance throws new dice each time the loop goes round: a playhead
+        // that went backwards while the loop is on is a new pass, and a
+        // stop puts the next play back on the first. Two comparisons a
+        // block.
+        if !playing {
+            self.loop_pass = 0;
+        } else if looping && self.last_window.is_some_and(|prev| current_tick < prev.position()) {
+            self.loop_pass = self.loop_pass.wrapping_add(1);
+        }
         let mut window =
             PlaybackWindow::for_block(current_tick, num_frames as u32, ticks_per_sample, region, self.last_window);
         if let Some(landed) = transport.take_landing() {
@@ -1311,6 +1328,7 @@ impl Mixer {
         // Taken, not read: a discard applies to exactly one block, whether or
         // not anything was recording when it landed.
         let discard = std::mem::take(&mut self.discard_recording);
+        let loop_pass = self.loop_pass;
 
         // ── Pass 1: every instrument into its own buffers ──
         //
@@ -1417,6 +1435,18 @@ impl Mixer {
                 }
             }
 
+            // ── Chance ──
+            //
+            // Decided here, as the notes are gathered and before the chord
+            // follow and the MIDI effects, so a note that does not play never
+            // reaches an arpeggiator's pool. A note-off still owed to a
+            // skipped note belongs to a time a stop, a jump or the loop's
+            // wrap has left behind, so the book starts clean with the window.
+            let dice = crate::chance::Dice { seat: track.handle.config.seat(), pass: loop_pass };
+            if !playing || !window.is_continuous() {
+                track.skipped.clear();
+            }
+
             // ── Pattern playback ──
             //
             // Before the clips, and unconditionally: a player that has just
@@ -1424,7 +1454,7 @@ impl Mixer {
             // being stopped is exactly when it has to write them.
             if let Some(ref mut player) = track.pattern {
                 let mut sink = TrackEventSink { events: &mut track.plugin_events, window: &window };
-                player.render(&window, playing, tempo_map, &mut sink);
+                player.render(&window, playing, tempo_map, dice, &mut sink);
                 track.handle.pattern.publish(
                     player.live_slot(),
                     player.queued_slot(),
@@ -1443,6 +1473,9 @@ impl Mixer {
                     for (tick, event) in clip.events_between(window.from(), window.to()) {
                         if track.plugin_events.len() >= track.plugin_events.capacity() {
                             break;
+                        }
+                        if !track.skipped.admit(dice, tick, event) {
+                            continue;
                         }
                         track.plugin_events.push(MidiEvent {
                             sample_offset: window.sample_offset(tick),
@@ -2048,3 +2081,5 @@ mod tests_audio;
 mod compensation_tests;
 #[cfg(test)]
 mod tests_follow;
+#[cfg(test)]
+mod tests_chance;

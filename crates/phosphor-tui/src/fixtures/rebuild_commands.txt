@@ -68,9 +68,9 @@ SetParameter t12 64=0.045454547
 SetParameter t12 65=0.05
 SetParameter t12 66=0.5
 CreateClip t12 0+3840
-UpdateClip t12 #0 [ClipEvent { tick: 0, status: 144, data1: 60, data2: 100 }, ClipEvent { tick: 480, status: 176, data1: 1, data2: 64 }, ClipEvent { tick: 960, status: 128, data1: 60, data2: 0 }, ClipEvent { tick: 960, status: 144, data1: 64, data2: 90 }, ClipEvent { tick: 2880, status: 128, data1: 64, data2: 0 }]
+UpdateClip t12 #0 [ClipEvent { tick: 0, status: 144, data1: 60, data2: 100, chance: 100 }, ClipEvent { tick: 480, status: 176, data1: 1, data2: 64, chance: 100 }, ClipEvent { tick: 960, status: 128, data1: 60, data2: 0, chance: 100 }, ClipEvent { tick: 960, status: 144, data1: 64, data2: 90, chance: 100 }, ClipEvent { tick: 2880, status: 128, data1: 64, data2: 0, chance: 100 }]
 CreateClip t12 7680+3840
-UpdateClip t12 #1 [ClipEvent { tick: 0, status: 144, data1: 60, data2: 100 }, ClipEvent { tick: 960, status: 128, data1: 60, data2: 0 }, ClipEvent { tick: 960, status: 144, data1: 64, data2: 90 }, ClipEvent { tick: 2880, status: 128, data1: 64, data2: 0 }]
+UpdateClip t12 #1 [ClipEvent { tick: 0, status: 144, data1: 60, data2: 100, chance: 100 }, ClipEvent { tick: 960, status: 128, data1: 60, data2: 0, chance: 100 }, ClipEvent { tick: 960, status: 144, data1: 64, data2: 90, chance: 100 }, ClipEvent { tick: 2880, status: 128, data1: 64, data2: 0, chance: 100 }]
 AddFx Track(12) slot0 eq [3.0, 30.0, 0.0, 0.70710677, 12.0, 0.0, 1.0, 120.0, 0.0, 0.70710677, 12.0, 1.0, 0.0, 300.0, 0.0, 1.0, 12.0, 1.0, 0.0, 800.0, 0.0, 1.0, 12.0, 1.0, 0.0, 2500.0, 0.0, 1.0, 12.0, 1.0, 0.0, 6000.0, 0.0, 1.0, 12.0, 1.0, 2.0, 10000.0, 0.0, 0.70710677, 12.0, 1.0, 4.0, 18000.0, 0.0, 0.70710677, 12.0, 0.0, 0.0]
 AddFx Track(12) slot1 comp [0.0, -18.0, 66.666664, 6.0, 10.0, 120.0, 0.0, 0.0, 1.0, 100.0, 0.0, 0.0]
 SetFxBypass Track(12) slot1 true

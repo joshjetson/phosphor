@@ -527,10 +527,16 @@ fn grid_lines(seq: &Seq, geometry: Geometry) -> Vec<Line<'static>> {
             let value = lane.steps[step];
             let cursor_here = here && step == state.step_cursor();
 
+            // A step left to chance is drawn one shade lighter than it would
+            // be — still its colour, so an accent stays an accent.
+            let chancy = value.chance < phosphor_core::chance::ALWAYS;
             let (glyph, fg) = if value.on && value.accent {
-                ('\u{2588}', theme::amber_bright_val())
+                (if chancy { '\u{2593}' } else { '\u{2588}' }, theme::amber_bright_val())
             } else if value.on {
-                ('\u{2593}', if audible { seq.colour } else { theme::dim_color(seq.colour, 40) })
+                (
+                    if chancy { '\u{2592}' } else { '\u{2593}' },
+                    if audible { seq.colour } else { theme::dim_color(seq.colour, 40) },
+                )
             } else {
                 ('\u{2591}', theme::grid_minor())
             };
@@ -664,6 +670,11 @@ fn knob_of(seq: &Seq, knob: SeqKnob) -> Knob {
                 )
             }
         }
+        SeqKnob::Chance => Knob::new(
+            label,
+            format!("{}%", step.chance),
+            f64::from(step.chance) / f64::from(phosphor_core::chance::ALWAYS),
+        ),
         SeqKnob::Voice => Knob::new(
             label,
             format!("{} {}", drum_label(lane.note), lane.note),

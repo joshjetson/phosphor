@@ -506,8 +506,8 @@ fn a_one_beat_loop_keeps_striking() {
         track_id: 0,
         clip_index: 0,
         events: vec![
-            ClipEvent { tick: 0, status: 0x90, data1: 60, data2: 110 },
-            ClipEvent { tick: Transport::PPQ / 2, status: 0x80, data1: 60, data2: 0 },
+            ClipEvent::new(0, 0x90, 60, 110),
+            ClipEvent::new(Transport::PPQ / 2, 0x80, 60, 0),
         ],
     })
     .unwrap();
@@ -573,13 +573,8 @@ fn clip_notes_land_on_the_beat_at_both_device_rates() {
         let mut events = Vec::new();
         for beat in 0..4i64 {
             let on = beat * Transport::PPQ;
-            events.push(ClipEvent { tick: on, status: 0x90, data1: 60, data2: 110 });
-            events.push(ClipEvent {
-                tick: on + Transport::PPQ / 4,
-                status: 0x80,
-                data1: 60,
-                data2: 0,
-            });
+            events.push(ClipEvent::new(on, 0x90, 60, 110));
+            events.push(ClipEvent::new(on + Transport::PPQ / 4, 0x80, 60, 0));
         }
         tx.send(MixerCommand::UpdateClip { track_id: 0, clip_index: 0, events }).unwrap();
         transport.play();
@@ -2362,7 +2357,7 @@ fn a_pattern_step_and_a_clip_note_land_on_the_same_sample() {
             tx.send(MixerCommand::UpdateClip {
                 track_id: 0,
                 clip_index: 0,
-                events: vec![ClipEvent { tick: 960, status: 0x90, data1: 60, data2: 100 }],
+                events: vec![ClipEvent::new(960, 0x90, 60, 100)],
             })
             .unwrap();
 
@@ -2643,16 +2638,11 @@ fn a_bounced_pattern_renders_identically_to_the_live_one() {
     // Bounced: the same cycle compiled to a clip, played as a clip.
     let bounced = {
         let mut events = Vec::new();
-        crate::pattern::compile_cycle(&block, 0, &mut events);
+        crate::pattern::compile_cycle(&block, 0, None, &mut events);
         assert!(!events.is_empty());
         let clip_events: Vec<ClipEvent> = events
             .iter()
-            .map(|e: &PatternEvent| ClipEvent {
-                tick: e.tick,
-                status: e.status,
-                data1: e.data1,
-                data2: e.data2,
-            })
+            .map(|e: &PatternEvent| e.to_clip_event())
             .collect();
 
         let (mut mixer, tx, transport) = bare_mixer(44_100, 512);
@@ -2739,8 +2729,8 @@ fn pattern_playback_does_not_allocate() {
         events: (0..16)
             .flat_map(|i| {
                 [
-                    ClipEvent { tick: i * 240, status: 0x90, data1: 40, data2: 90 },
-                    ClipEvent { tick: i * 240 + 120, status: 0x80, data1: 40, data2: 0 },
+                    ClipEvent::new(i * 240, 0x90, 40, 90),
+                    ClipEvent::new(i * 240 + 120, 0x80, 40, 0),
                 ]
             })
             .collect(),

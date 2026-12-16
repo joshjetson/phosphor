@@ -87,38 +87,14 @@ impl App {
                 let track = self.nav.tracks.get_mut(track_idx).unwrap();
                 let clip = track.clips.get_mut(clip_idx).unwrap();
 
-                // Convert all notes to absolute tick offsets, change clip length,
-                // then convert back. Notes outside the new boundary get hidden.
-                // Hidden notes are stored as tick offsets so they survive any
-                // number of shrink/expand cycles.
-
-                // Step 1: notes already live in tick offsets
-                let mut all_ticks: Vec<(i64, i64, u8, u8)> = clip.notes.drain(..)
-                    .map(|n| (n.start_tick, n.duration_ticks, n.note, n.velocity))
-                    .collect();
-
-                // Include previously hidden notes
-                all_ticks.append(&mut clip.hidden_notes);
-
-                // Step 2: partition into visible (within new_len) and hidden
-                let mut visible = Vec::new();
-                let mut hidden = Vec::new();
-                for (st, dur, note, vel) in all_ticks {
-                    if st < new_len {
-                        visible.push(phosphor_core::clip::NoteSnapshot {
-                            note,
-                            velocity: vel,
-                            start_tick: st,
-                            duration_ticks: dur.min(new_len - st).max(1),
-                            muted: false,
-                        });
-                    } else {
-                        hidden.push((st, dur, note, vel));
-                    }
-                }
-
-                clip.notes = visible;
-                clip.hidden_notes = hidden;
+                // Every note — the visible ones and those an earlier shrink
+                // hid — is split again against the new length. Notes past
+                // it are hidden whole, in ticks from the clip's start, so
+                // they come back from any number of shrinks and stretches
+                // exactly as they went, mute and chance included.
+                let mut all = std::mem::take(&mut clip.notes);
+                all.append(&mut clip.hidden_notes);
+                (clip.notes, clip.hidden_notes) = crate::state::Clip::split_at_length(all, new_len);
                 clip.length_ticks = new_len;
                 let beats = (new_len as f64 / ppq as f64).ceil() as u16;
                 clip.width = beats.max(2);
@@ -175,35 +151,15 @@ impl App {
                 let track = self.nav.tracks.get_mut(track_idx).unwrap();
                 let clip = track.clips.get_mut(clip_idx).unwrap();
 
-                // Convert notes to absolute timeline ticks, move start, convert back.
-                // Notes that fall before the new start get hidden.
-                let mut all_ticks: Vec<(i64, i64, u8, u8)> = clip.notes.drain(..)
-                    .map(|n| (old_start + n.start_tick, n.duration_ticks, n.note, n.velocity))
-                    .collect();
-                // Include hidden notes (stored as tick offsets from old clip start)
-                for (st, dur, note, vel) in clip.hidden_notes.drain(..) {
-                    all_ticks.push((old_start + st, dur, note, vel));
+                // Every note, hidden ones included, moves to ticks from the
+                // new start — negative for those trimmed off the front —
+                // and is split again; the ones outside are hidden whole.
+                let mut all = std::mem::take(&mut clip.notes);
+                all.append(&mut clip.hidden_notes);
+                for n in &mut all {
+                    n.start_tick += old_start - new_start;
                 }
-
-                let mut visible = Vec::new();
-                let mut hidden = Vec::new();
-                for (abs_st, dur, note, vel) in all_ticks {
-                    let rel = abs_st - new_start;
-                    if rel >= 0 && rel < new_len {
-                        visible.push(phosphor_core::clip::NoteSnapshot {
-                            note, velocity: vel,
-                            start_tick: rel,
-                            duration_ticks: dur.min(new_len - rel).max(1),
-                            muted: false,
-                        });
-                    } else {
-                        // Store as offset from new clip start (may be negative for left-trimmed)
-                        hidden.push((abs_st - new_start, dur, note, vel));
-                    }
-                }
-
-                clip.notes = visible;
-                clip.hidden_notes = hidden;
+                (clip.notes, clip.hidden_notes) = crate::state::Clip::split_at_length(all, new_len);
                 // The controllers ride ticks-from-clip-start, so a moved
                 // start shifts them the opposite way; ones trimmed off the
                 // front keep negative ticks and come back if the edge does.

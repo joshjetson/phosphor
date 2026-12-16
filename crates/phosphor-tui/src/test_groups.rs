@@ -198,7 +198,7 @@ mod tests {
         let mut app = three_tracks();
         let bar = phosphor_core::transport::Transport::PPQ * 4;
         for (row, pitch) in [(0usize, 60u8), (1, 64), (2, 67)] {
-            let note = NoteSnapshot { note: pitch, velocity: 100, start_tick: 0, duration_ticks: 240, muted: false };
+            let note = NoteSnapshot::new(pitch, 100, 0, 240);
             app.nav.tracks[row].clips.push(crate::state::Clip::of_notes(0, bar, vec![note]));
         }
         let ids: Vec<Option<usize>> = app.nav.tracks[..3].iter().map(|t| t.mixer_id).collect();

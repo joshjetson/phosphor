@@ -392,9 +392,13 @@ fn render_through(
 #[must_use]
 pub fn prepare(tracks: &[TrackState], span: Span) -> Vec<TrackState> {
     let mut tracks = tracks.to_vec();
-    for track in &mut tracks {
+    for (index, track) in tracks.iter_mut().enumerate() {
         let id = track.mixer_id.or_else(|| track.handle.as_ref().map(|h| h.id)).unwrap_or(usize::MAX);
+        // Chance's dice follow the track's seat in the song, not its place
+        // in this list: a freeze renders a track on its own.
+        let seat = track.seat(index);
         track.handle = Some(engine_build::fresh_handle(track, id));
+        track.take_seat(seat as usize);
         for clip in &mut track.clips {
             fit_to_span(clip, span);
         }

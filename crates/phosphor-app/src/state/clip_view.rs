@@ -393,6 +393,8 @@ pub enum SeqKnob {
     /// Double the root an octave down.
     RootBelow,
     Gate,
+    /// The percent chance the step fires.
+    Chance,
     // ── The lane, when it is pinned to a drum voice ──
     /// Which kit sound this lane plays.
     Voice,
@@ -422,6 +424,7 @@ impl SeqKnob {
             Self::Voicing => "voicing",
             Self::RootBelow => "root\u{2193}",
             Self::Gate | Self::DefaultGate => "gate",
+            Self::Chance => "chance",
             Self::Voice => "sound",
             Self::Mute => "mute",
             Self::Solo => "solo",

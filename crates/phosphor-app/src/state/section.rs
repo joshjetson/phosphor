@@ -232,7 +232,7 @@ impl NavState {
             let mut union_start = span.0;
             let mut union_end = span.1;
             let mut absorbed_notes: Vec<NoteSnapshot> = Vec::new();
-            let mut absorbed_hidden: Vec<(i64, i64, u8, u8)> = Vec::new();
+            let mut absorbed_hidden: Vec<NoteSnapshot> = Vec::new();
             let mut absorbed_controls: Vec<ClipEvent> = Vec::new();
             let overlaps = |c: &Clip, s: i64, e: i64| c.start_tick < e && c.start_tick + c.length_ticks > s;
             for c in track.clips.iter() {
@@ -250,8 +250,10 @@ impl NavState {
                     n.start_tick += c.start_tick - union_start;
                     absorbed_notes.push(n);
                 }
-                for &(t, d, note, vel) in &c.hidden_notes {
-                    absorbed_hidden.push((t + c.start_tick - union_start, d, note, vel));
+                for n in &c.hidden_notes {
+                    let mut n = *n;
+                    n.start_tick += c.start_tick - union_start;
+                    absorbed_hidden.push(n);
                 }
                 for e in &c.controls {
                     let mut e = *e;
@@ -377,7 +379,7 @@ mod tests {
     }
 
     fn note(pitch: u8, start_tick: i64) -> NoteSnapshot {
-        NoteSnapshot { note: pitch, velocity: 100, start_tick, duration_ticks: 240, muted: false }
+        NoteSnapshot::new(pitch, 100, start_tick, 240)
     }
 
     /// The onset rule: a note starting inside travels (tail and all), a
@@ -387,9 +389,9 @@ mod tests {
         let mut nav = nav_with_two_tracks();
         nav.tracks[0].clips.push(clip(0, BAR * 2, vec![
             // Starts before the section, rings into it: stays.
-            NoteSnapshot { note: 48, velocity: 100, start_tick: 0, duration_ticks: BAR, muted: false },
+            NoteSnapshot::new(48, 100, 0, BAR),
             // Starts inside: travels, whole.
-            NoteSnapshot { note: 60, velocity: 100, start_tick: BAR / 2, duration_ticks: BAR, muted: false },
+            NoteSnapshot::new(60, 100, BAR / 2, BAR),
         ]));
         let s = nav.yank_section(BAR / 4, BAR);
         assert_eq!(s.note_count(), 1);
@@ -488,9 +490,7 @@ mod tests {
     #[test]
     fn a_ringing_tail_gets_room() {
         let mut nav = nav_with_two_tracks();
-        nav.tracks[0].clips.push(clip(0, BAR * 2, vec![NoteSnapshot {
-            note: 60, velocity: 100, start_tick: 100, duration_ticks: BAR, muted: false,
-        }]));
+        nav.tracks[0].clips.push(clip(0, BAR * 2, vec![NoteSnapshot::new(60, 100, 100, BAR)]));
         let s = nav.yank_section(0, BAR / 4);
         let _ = nav.paste_section(&s, BAR * 4, false);
         let pasted = nav.tracks[0].clips.iter().find(|c| c.start_tick == BAR * 4).unwrap();

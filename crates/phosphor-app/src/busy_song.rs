@@ -106,10 +106,10 @@ impl BusySong {
             track_id: 3,
             clip_index: 0,
             events: vec![
-                ClipEvent { tick: 0, status: 0x90, data1: 64, data2: 90 },
-                ClipEvent { tick: Transport::PPQ / 2, status: 0x80, data1: 64, data2: 0 },
-                ClipEvent { tick: Transport::PPQ / 2, status: 0x90, data1: 67, data2: 70 },
-                ClipEvent { tick: Transport::PPQ - 10, status: 0x80, data1: 67, data2: 0 },
+                ClipEvent::new(0, 0x90, 64, 90),
+                ClipEvent::new(Transport::PPQ / 2, 0x80, 64, 0),
+                ClipEvent::new(Transport::PPQ / 2, 0x90, 67, 70),
+                ClipEvent::new(Transport::PPQ - 10, 0x80, 67, 0),
             ],
         });
         let drum = kinds.iter().position(|k| *k == InstrumentType::DrumRack).expect("a drum rack");

@@ -18,8 +18,8 @@ fn peak_after_jump(strike: i64) -> f32 {
         track_id: 0,
         clip_index: 0,
         events: vec![
-            ClipEvent { tick: strike, status: 0x90, data1: 60, data2: 110 },
-            ClipEvent { tick: strike + Transport::PPQ, status: 0x80, data1: 60, data2: 0 },
+            ClipEvent::new(strike, 0x90, 60, 110),
+            ClipEvent::new(strike + Transport::PPQ, 0x80, 60, 0),
         ],
     })
     .unwrap();

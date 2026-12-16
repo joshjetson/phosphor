@@ -119,6 +119,7 @@ impl App {
                     KeyCode::Char('<') => { self.nudge_velocity(-24); return; }
                     KeyCode::Char('>') => { self.nudge_velocity(24); return; }
                     KeyCode::Char('m') => { self.toggle_note_mute(); return; }
+                    KeyCode::Char('%') => { self.step_note_chance(); return; }
                     // Enter = toggle selection on cursor note (single-note select)
                     KeyCode::Enter => {
                         self.add_cursor_to_selection();
@@ -160,6 +161,7 @@ impl App {
                         return;
                     }
                     KeyCode::Char('m') => { self.toggle_note_mute(); return; }
+                    KeyCode::Char('%') => { self.step_note_chance(); return; }
                     _ => {}
                 }
                 if let Some(d) = dir {
@@ -199,6 +201,7 @@ impl App {
                     KeyCode::Char('<') => { self.nudge_velocity(-24); return; }
                     KeyCode::Char('>') => { self.nudge_velocity(24); return; }
                     KeyCode::Char('m') => { self.toggle_note_mute(); return; }
+                    KeyCode::Char('%') => { self.step_note_chance(); return; }
                     _ => {}
                 }
                 let step = self
@@ -245,6 +248,17 @@ impl App {
         if !pr.edit_selected.contains(&cursor) {
             pr.edit_selected.push(cursor);
         }
+    }
+
+    /// The notes an edit acts on: the selection, and the cursor note with
+    /// it whether or not it was selected.
+    fn edit_targets(&self) -> Vec<usize> {
+        let pr = &self.nav.clip_view.piano_roll;
+        let mut indices = pr.edit_selected.clone();
+        if !indices.contains(&pr.edit_cursor) {
+            indices.push(pr.edit_cursor);
+        }
+        indices
     }
 
     /// Navigate in the given direction using column-locked rules.
@@ -443,11 +457,7 @@ impl App {
         let total_beats = pr.total_beats;
         let grid = pr.grid;
         let snap = pr.snap_enabled;
-
-        let mut indices: Vec<usize> = pr.edit_selected.clone();
-        if !indices.contains(&pr.edit_cursor) {
-            indices.push(pr.edit_cursor);
-        }
+        let indices = self.edit_targets();
 
         let _ = total_beats;
         let ppq = phosphor_core::transport::Transport::PPQ;
@@ -494,12 +504,7 @@ impl App {
     /// Stretch selected notes' edges. Reuses apply_edge_delta from piano_roll.
     fn stretch_selected_edit_notes(&mut self, delta_ticks: i64, right_edge: bool) {
         use crate::debug_log as dbg;
-        let pr = &self.nav.clip_view.piano_roll;
-
-        let mut indices: Vec<usize> = pr.edit_selected.clone();
-        if !indices.contains(&pr.edit_cursor) {
-            indices.push(pr.edit_cursor);
-        }
+        let indices = self.edit_targets();
 
         let undo_before = self.checkpoint_viewed_track();
 
@@ -528,11 +533,7 @@ impl App {
     /// on the wire and a note that silently stops existing is not a
     /// dynamic. A held ride folds into one undo step.
     pub(crate) fn nudge_velocity(&mut self, delta: i32) {
-        let pr = &self.nav.clip_view.piano_roll;
-        let mut indices: Vec<usize> = pr.edit_selected.clone();
-        if !indices.contains(&pr.edit_cursor) {
-            indices.push(pr.edit_cursor);
-        }
+        let indices = self.edit_targets();
         let track_idx = match self.nav.clip_view_target {
             Some((ti, _)) => ti,
             None => return,
@@ -569,17 +570,43 @@ impl App {
         }
     }
 
+    /// `%`: the cursor note one rung down the chance ladder, and the
+    /// selection with it, settled to the same value. A run of presses folds
+    /// into one undo step, as a velocity ride does.
+    pub(crate) fn step_note_chance(&mut self) {
+        let indices = self.edit_targets();
+        let cursor = self.nav.clip_view.piano_roll.edit_cursor;
+        let Some((track_idx, _)) = self.nav.clip_view_target else { return };
+        let undo_before = self.checkpoint_viewed_track();
+        let Some((chance, touched)) = self
+            .nav
+            .active_clip_mut()
+            .and_then(|clip| phosphor_app::chance::step_notes(&mut clip.notes, &indices, cursor))
+        else {
+            self.flash("no note here");
+            return;
+        };
+        self.commit_viewed_track_coalesced(
+            undo_before,
+            "chance",
+            crate::state::undo::UndoGesture::Chance { track_idx },
+        );
+        self.send_clip_update();
+        let words = phosphor_app::chance::words(chance);
+        if touched > 1 {
+            self.flash(format!("{words} \u{00b7} {touched} notes"));
+        } else {
+            self.flash(words);
+        }
+    }
+
     /// Toggle mute on the selection, or the note under the cursor. A muted
     /// note stays in the clip — visible and editable — but leaves the audio.
     /// The cursor note decides the direction for the whole group, so a mixed
     /// selection settles to one state instead of flapping half-and-half.
     pub(crate) fn toggle_note_mute(&mut self) {
-        let pr = &self.nav.clip_view.piano_roll;
-        let mut indices: Vec<usize> = pr.edit_selected.clone();
-        if !indices.contains(&pr.edit_cursor) {
-            indices.push(pr.edit_cursor);
-        }
-        let cursor = pr.edit_cursor;
+        let indices = self.edit_targets();
+        let cursor = self.nav.clip_view.piano_roll.edit_cursor;
         let undo_before = self.checkpoint_viewed_track();
         let mut touched = 0usize;
         let mut now_muted = false;
@@ -640,11 +667,7 @@ impl App {
     fn edit_delete_selected_notes(&mut self) {
         use crate::debug_log as dbg;
         let undo_before = self.checkpoint_viewed_track();
-        let pr = &self.nav.clip_view.piano_roll;
-        let mut indices: Vec<usize> = pr.edit_selected.clone();
-        if !indices.contains(&pr.edit_cursor) {
-            indices.push(pr.edit_cursor);
-        }
+        let mut indices = self.edit_targets();
         // Sort descending so removing by index doesn't shift later indices
         indices.sort_unstable();
         indices.dedup();

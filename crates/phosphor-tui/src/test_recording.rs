@@ -27,7 +27,7 @@ mod tests {
     }
 
     fn note(pitch: u8, start_tick: i64) -> NoteSnapshot {
-        NoteSnapshot { note: pitch, velocity: 100, start_tick, duration_ticks: 384, muted: false }
+        NoteSnapshot::new(pitch, 100, start_tick, 384)
     }
 
     /// One committed pass on `track_idx`, as the audio thread reports it.
@@ -344,9 +344,9 @@ mod tests {
         // Two overdub passes of the same hat, a few ticks apart, plus an
         // innocent bystander on another pitch.
         record_take(&mut app, ti, 0, vec![
-            NoteSnapshot { note: 42, velocity: 60, start_tick: 922, duration_ticks: 77, muted: false },
-            NoteSnapshot { note: 42, velocity: 110, start_tick: 998, duration_ticks: 77, muted: false },
-            NoteSnapshot { note: 60, velocity: 100, start_tick: 1920, duration_ticks: 384, muted: false },
+            NoteSnapshot::new(42, 60, 922, 77),
+            NoteSnapshot::new(42, 110, 998, 77),
+            NoteSnapshot::new(60, 100, 1920, 384),
         ]);
         app.nav.open_clip_view(ti, 0);
         app.nav.clip_view.piano_roll.total_beats = 4;
@@ -482,9 +482,9 @@ mod tests {
             length_ticks: BAR,
             event_count: 6,
             notes: vec![
-                NoteSnapshot { note: 60, velocity: 90, start_tick: 77, duration_ticks: 192, muted: false },
-                NoteSnapshot { note: 60, velocity: 120, start_tick: 883, duration_ticks: 192, muted: false },
-                NoteSnapshot { note: 60, velocity: 40, start_tick: 1037, duration_ticks: 192, muted: false },
+                NoteSnapshot::new(60, 90, 77, 192),
+                NoteSnapshot::new(60, 120, 883, 192),
+                NoteSnapshot::new(60, 40, 1037, 192),
             ],
             controls: Vec::new(),
         };
@@ -504,7 +504,7 @@ mod tests {
         // Off means untouched.
         app.nav.clip_view.piano_roll.record_quantize = None;
         record_take(&mut app, ti, BAR * 2, vec![
-            NoteSnapshot { note: 62, velocity: 90, start_tick: 77, duration_ticks: 192, muted: false },
+            NoteSnapshot::new(62, 90, 77, 192),
         ]);
         let free = app.nav.tracks[ti].clips.iter()
             .flat_map(|c| c.notes.iter())
@@ -608,7 +608,7 @@ mod tests {
     }
 
     fn cc(tick: i64, controller: u8, value: u8) -> ClipEvent {
-        ClipEvent { tick, status: 0xB0, data1: controller, data2: value }
+        ClipEvent::new(tick, 0xB0, controller, value)
     }
 
     /// The regression the whole feature exists to kill: a recorded wheel

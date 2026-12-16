@@ -252,7 +252,7 @@ mod tests {
     // ── Where the song ends ──
 
     fn note(start_tick: i64, muted: bool) -> phosphor_core::clip::NoteSnapshot {
-        phosphor_core::clip::NoteSnapshot { note: 60, velocity: 100, start_tick, duration_ticks: 480, muted }
+        phosphor_core::clip::NoteSnapshot { muted, ..phosphor_core::clip::NoteSnapshot::new(60, 100, start_tick, 480) }
     }
 
     fn track_with(clips: Vec<Clip>) -> TrackState {

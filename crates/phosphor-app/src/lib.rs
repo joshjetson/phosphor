@@ -10,6 +10,7 @@ pub mod audio_track;
 pub mod benchmark;
 pub mod busy_song;
 pub mod capture;
+pub mod chance;
 pub mod chords;
 pub mod config;
 pub mod discrete;

@@ -1,5 +1,6 @@
 pub mod audio;
 pub mod audio_input;
+pub mod chance;
 pub mod chord_map;
 pub mod chord_vocab;
 pub mod clip;

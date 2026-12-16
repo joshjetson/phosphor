@@ -48,6 +48,8 @@ pub struct MidiSummary {
     /// Audio tracks with something on them: sound, which a MIDI file
     /// cannot hold.
     pub audio_tracks: usize,
+    /// Some notes were left to chance: the file holds the first pass.
+    pub chance: bool,
 }
 
 impl MidiSummary {
@@ -82,6 +84,9 @@ impl MidiSummary {
         if self.shared_channels {
             lines.push("more than 15 tracks \u{00b7} some share a MIDI channel".into());
         }
+        if self.chance {
+            lines.push("chance notes written as the first pass plays".into());
+        }
         lines
     }
 }
@@ -113,8 +118,7 @@ pub fn song_to_midi(
     let audible = tracks
         .iter()
         .enumerate()
-        .filter(|&(i, t)| t.kind == TrackKind::Instrument && crate::state::groups::heard(tracks, i))
-        .map(|(_, t)| t);
+        .filter(|&(i, t)| t.kind == TrackKind::Instrument && crate::state::groups::heard(tracks, i));
 
     let mut summary = MidiSummary {
         audio_tracks: tracks.iter().filter(|t| t.is_audio() && t.clips.iter().any(|c| c.sounds())).count(),
@@ -122,9 +126,11 @@ pub fn song_to_midi(
     };
     let mut lanes = Vec::new();
     let mut melodic = 0usize;
-    for track in audible {
-        let (events, stopped) = played(track, chords, span);
+    for (index, track) in audible {
+        let dice = phosphor_core::chance::Dice::first_pass(track.seat(index));
+        let Played { events, stopped, rolled } = played(track, chords, span, dice);
         summary.stopped_patterns += usize::from(stopped);
+        summary.chance |= rolled;
         if events.is_empty() {
             continue;
         }
@@ -187,25 +193,34 @@ fn melodic_channel(n: usize) -> u8 {
 ///
 /// Each clip is fitted to the span the way a render fits it
 /// ([`crate::render::fit_to_span`]), so a pad held into the brace is in
-/// the file of the brace as it is in its audio.
-fn played(track: &TrackState, chords: &ChordMap, span: Span) -> (Vec<ClipEvent>, bool) {
+/// the file of the brace as it is in its audio. Chance is thrown with
+/// `dice` — the first time through, which is what a render plays too.
+fn played(track: &TrackState, chords: &ChordMap, span: Span, dice: phosphor_core::chance::Dice) -> Played {
     let mut events: Vec<ClipEvent> = Vec::new();
+    let mut rolled = false;
     for clip in &track.clips {
         let mut fitted = clip.clone();
         crate::render::fit_to_span(&mut fitted, span);
+        rolled |= crate::chance::left_to_chance(&fitted.notes) > 0;
+        phosphor_core::chance::first_pass(&mut fitted.notes, dice.seat, clip.start_tick);
         events.extend(fitted.events_for_audio().into_iter().map(|e| ClipEvent { tick: e.tick + clip.start_tick, ..e }));
     }
     let mut stopped = false;
     if let Some(sequencer) = track.sequencer.as_deref() {
-        let (pass, length) = crate::sequencer::compile::compile_pass(sequencer);
+        use crate::sequencer::compile::compile_pass;
+        let (carried, length) = compile_pass(sequencer, 0, None);
         if !sequencer.is_playing() {
-            stopped = !pass.is_empty();
+            stopped = !carried.is_empty();
         } else if length > 0 {
+            rolled |= carried.iter().any(|e| e.chance < phosphor_core::chance::ALWAYS);
             // From the top of the song, the way the engine lays it out, to
             // the end of the span; the cut below takes what is before it.
+            // Each time through is compiled where it plays, so its steps
+            // throw the dice the song throws there.
             let mut origin = 0;
             while origin < span.end {
-                events.extend(pass.iter().map(|e| ClipEvent { tick: e.tick + origin, status: e.status, data1: e.data1, data2: e.data2 }));
+                let (pass, _) = compile_pass(sequencer, origin, Some(dice));
+                events.extend(pass.into_iter().map(phosphor_core::pattern::PatternEvent::to_clip_event));
                 origin += length;
             }
         }
@@ -214,7 +229,16 @@ fn played(track: &TrackState, chords: &ChordMap, span: Span) -> (Vec<ClipEvent>,
     // Chord follow is written as it plays: the same stage, in ticks, over
     // the song's own positions.
     let events = crate::state::follow_clip_events(&events, track.engine_follow(), chords, 0);
-    (cut(&events, span), stopped)
+    Played { events: cut(&events, span), stopped, rolled }
+}
+
+/// What one track plays into the file.
+struct Played {
+    events: Vec<ClipEvent>,
+    /// It has a stopped pattern that would have played something.
+    stopped: bool,
+    /// Some of its notes were left to chance, and thrown as the first pass.
+    rolled: bool,
 }
 
 /// `events`, sorted, within `span` and moved to start at its start; every
@@ -269,7 +293,7 @@ fn cut(events: &[ClipEvent], span: Span) -> Vec<ClipEvent> {
     }
     for (key, &count) in held.iter().enumerate() {
         for _ in 0..count {
-            out.push(ClipEvent { tick: span.end - span.start, status: 0x80, data1: key as u8, data2: 0 });
+            out.push(ClipEvent::note_off(span.end - span.start, key as u8));
         }
     }
     out.extend(chased.iter().map(|e| from_start(e, span.start, e.status & 0xF0)));
@@ -380,7 +404,7 @@ mod tests {
     const BAR: i64 = 4 * PPQ;
 
     fn note(note: u8, start: i64, len: i64) -> NoteSnapshot {
-        NoteSnapshot { note, velocity: 90, start_tick: start, duration_ticks: len, muted: false }
+        NoteSnapshot::new(note, 90, start, len)
     }
 
     fn track(name: &str, instrument: InstrumentType, clips: Vec<Clip>) -> TrackState {
@@ -398,6 +422,50 @@ mod tests {
         read::read(bytes).unwrap().parts.iter().map(|p| p.notes.iter().map(|n| (n.start_tick, n.note)).collect()).collect()
     }
 
+    /// Notes left to chance — a clip's, and a running pattern's — are
+    /// written as the song plays them the first time through, thrown for
+    /// the track's seat, and the card says so.
+    #[test]
+    fn chance_notes_are_written_as_the_first_pass_plays() {
+        use phosphor_core::chance::{plays, Dice};
+        let notes: Vec<NoteSnapshot> =
+            (0..16).map(|i| NoteSnapshot { chance: 50, ..note(60 + i as u8, i * 240, 120) }).collect();
+        let keys = track("keys", InstrumentType::Synth, vec![Clip::of_notes(BAR, BAR, notes.clone())]);
+        use crate::sequencer::ops::{dispatch, SeqOp};
+        let mut drums = crate::sequencer::tests::drum_track();
+        for step in 0..16u8 {
+            dispatch(&mut drums, SeqOp::SelectStep(step));
+            dispatch(&mut drums, SeqOp::ToggleStep);
+            if step % 2 == 0 {
+                // 100 → 90 → 75 → 50 → 25.
+                (0..4).for_each(|_| { dispatch(&mut drums, SeqOp::StepChanceDown); });
+            }
+        }
+        dispatch(&mut drums, SeqOp::SetPlaying(true));
+        let kick = drums.sequencer.as_ref().unwrap().lane().note;
+        let mut tracks = vec![keys, drums];
+        tracks.extend(crate::state::initial_tracks());
+
+        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), &ChordMap::EMPTY, whole(2 * BAR), "t");
+        assert!(summary.chance, "the card did not say chance notes were thrown");
+        assert!(summary.lines("0:04".into()).iter().any(|l| l.contains("first pass")));
+        let parts = notes_of(&bytes);
+
+        let mut first = notes;
+        phosphor_core::chance::first_pass(&mut first, 0, BAR);
+        let keys_written: Vec<(i64, u8)> = first.iter().map(|n| (BAR + n.start_tick, n.note)).collect();
+        assert_eq!(parts[0], keys_written, "the clip's file is not its first pass");
+        assert!(!keys_written.is_empty() && keys_written.len() < 16);
+
+        // Both bars of the pattern, each step thrown where it plays.
+        let hits: Vec<(i64, u8)> = (0..32)
+            .map(|i| i * 240)
+            .filter(|&tick| plays(if tick / 240 % 2 == 0 { 25 } else { 100 }, Dice::first_pass(1), tick, kick))
+            .map(|tick| (tick, kick))
+            .collect();
+        assert_eq!(parts[1], hits, "the pattern's file is not what it plays");
+    }
+
     /// Notes, a mod sweep, a bend and pressure; a drum track; a tempo
     /// change and a bar of 3/4 — exported, read back and imported, every
     /// one of them is where it was. And the import exported again is the
@@ -406,10 +474,10 @@ mod tests {
     fn a_song_comes_back_from_its_own_file() {
         let mut keys = Clip::of_notes(BAR, 2 * BAR, vec![note(60, 0, 480), note(64, 480, 960), note(67, BAR, 100)]);
         keys.controls = vec![
-            ClipEvent { tick: 0, status: 0xB0, data1: 1, data2: 0 },
-            ClipEvent { tick: 240, status: 0xB3, data1: 1, data2: 127 }, // a channel as recorded
-            ClipEvent { tick: 300, status: 0xE0, data1: 0x12, data2: 0x50 },
-            ClipEvent { tick: 400, status: 0xD0, data1: 77, data2: 0 },
+            ClipEvent::new(0, 0xB0, 1, 0),
+            ClipEvent::new(240, 0xB3, 1, 127), // a channel as recorded
+            ClipEvent::new(300, 0xE0, 0x12, 0x50),
+            ClipEvent::new(400, 0xD0, 77, 0),
         ];
         let mut drums = track("beat", InstrumentType::DrumRack, vec![Clip::of_notes(0, BAR, vec![note(36, 0, 120), note(38, 960, 120)])]);
         drums.synth_params = crate::factory::find(InstrumentType::DrumRack, "808").unwrap().params;
@@ -463,6 +531,7 @@ mod tests {
                     start_tick: next(4 * BAR as u64 - 2) as i64,
                     duration_ticks: 1 + next(PPQ as u64) as i64,
                     muted: false,
+                    chance: 100,
                 })
                 .collect();
             // Inside the clip, so the engine's own trim at the clip's end
@@ -492,10 +561,10 @@ mod tests {
     fn the_brace_cuts_the_file_and_carries_in_what_is_held() {
         let mut clip = Clip::of_notes(0, 4 * BAR, vec![note(60, 0, 2 * BAR), note(62, BAR, 960), note(64, 2 * BAR - 480, 960), note(65, 0, 480)]);
         clip.controls = vec![
-            ClipEvent { tick: 10, status: 0xB0, data1: 1, data2: 20 },
-            ClipEvent { tick: 20, status: 0xB0, data1: 1, data2: 90 },
-            ClipEvent { tick: 30, status: 0xE0, data1: 0, data2: 70 },
-            ClipEvent { tick: BAR + 5, status: 0xB0, data1: 1, data2: 100 },
+            ClipEvent::new(10, 0xB0, 1, 20),
+            ClipEvent::new(20, 0xB0, 1, 90),
+            ClipEvent::new(30, 0xE0, 0, 70),
+            ClipEvent::new(BAR + 5, 0xB0, 1, 100),
         ];
         let mut tracks = vec![track("t", InstrumentType::Synth, vec![clip])];
         tracks.extend(crate::state::initial_tracks());
@@ -507,9 +576,9 @@ mod tests {
         assert_eq!(
             file.parts[0].controls,
             vec![
-                ClipEvent { tick: 0, status: 0xB0, data1: 1, data2: 90 },
-                ClipEvent { tick: 0, status: 0xE0, data1: 0, data2: 70 },
-                ClipEvent { tick: 5, status: 0xB0, data1: 1, data2: 100 },
+                ClipEvent::new(0, 0xB0, 1, 90),
+                ClipEvent::new(0, 0xE0, 0, 70),
+                ClipEvent::new(5, 0xB0, 1, 100),
             ]
         );
     }
@@ -518,8 +587,8 @@ mod tests {
     /// clip's is; one released before the span is not there at all.
     #[test]
     fn a_patterns_held_note_is_carried_in() {
-        let on = |tick, key| ClipEvent { tick, status: 0x90, data1: key, data2: 99 };
-        let off = |tick, key| ClipEvent { tick, status: 0x80, data1: key, data2: 0 };
+        let on = |tick, key| ClipEvent::new(tick, 0x90, key, 99);
+        let off = |tick, key| ClipEvent::note_off(tick, key);
         let span = Span { start: BAR, end: 2 * BAR, tail: false };
         let got = cut(&[on(BAR - 100, 70), on(BAR - 50, 72), off(BAR - 10, 72), off(BAR + 200, 70)], span);
         assert_eq!(got, vec![on(0, 70), off(200, 70)]);
@@ -645,7 +714,7 @@ mod tests {
 
     #[test]
     fn the_card_says_what_was_written_and_what_was_not() {
-        let summary = MidiSummary { tracks: 3, notes: 1204, stopped_patterns: 1, midi_fx_tracks: 2, shared_channels: true, audio_tracks: 2 };
+        let summary = MidiSummary { tracks: 3, notes: 1204, stopped_patterns: 1, midi_fx_tracks: 2, shared_channels: true, audio_tracks: 2, ..MidiSummary::default() };
         let lines = summary.lines("2:05".into());
         assert_eq!(
             lines,
@@ -657,7 +726,7 @@ mod tests {
                 "more than 15 tracks \u{00b7} some share a MIDI channel".to_string(),
             ]
         );
-        let worst = MidiSummary { stopped_patterns: 12, midi_fx_tracks: 12, audio_tracks: 12, ..summary };
+        let worst = MidiSummary { stopped_patterns: 12, midi_fx_tracks: 12, audio_tracks: 12, chance: true, ..summary };
         assert!(worst.lines("12:05".into()).iter().all(|l| l.chars().count() <= 52), "a line overflows the smallest card");
     }
 }

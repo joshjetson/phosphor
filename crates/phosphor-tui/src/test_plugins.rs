@@ -409,7 +409,7 @@ pub(crate) mod tests {
         let path = scratch("plugin-freeze");
         let mut app = app();
         app.create_instrument_track(InstrumentType::Plugin(sine));
-        let notes = vec![NoteSnapshot { note: 69, velocity: 127, start_tick: 0, duration_ticks: 1800, muted: false }];
+        let notes = vec![NoteSnapshot::new(69, 127, 0, 1800)];
         app.nav.tracks[0].clips = vec![Clip::of_notes(0, 3840, notes)];
         assert!(app.do_save(path.to_str().unwrap()));
         let mut engine = app.drain_mixer_commands();
@@ -467,7 +467,7 @@ pub(crate) mod tests {
         let delay = fixture_plugin(phosphor_test_plugin::DELAY_ID, false);
         let mut app = app();
         let bar = 4 * phosphor_core::transport::Transport::PPQ;
-        let note = || vec![NoteSnapshot { note: 69, velocity: 127, start_tick: 0, duration_ticks: bar / 2, muted: false }];
+        let note = || vec![NoteSnapshot::new(69, 127, 0, bar / 2)];
         for late in [false, true] {
             app.create_instrument_track(InstrumentType::Plugin(sine));
             if late {

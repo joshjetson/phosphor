@@ -30,7 +30,7 @@ mod tests {
         for bar in 0..bars {
             let notes = [60u8, 64, 67]
                 .iter()
-                .map(|&note| NoteSnapshot { note, velocity: 100, start_tick: 0, duration_ticks: 1920, muted: false })
+                .map(|&note| NoteSnapshot::new(note, 100, 0, 1920))
                 .collect();
             let mut clip = Clip::of_notes(bar * 3840, 3840, notes);
             clip.number = bar as usize + 1;

@@ -890,9 +890,7 @@ impl App {
             self.tick_versions(std::time::Instant::now());
             self.poll_input_clips();
             self.audio_pins.release_unused();
-            for track in &self.nav.tracks {
-                track.sync_to_audio();
-            }
+            self.nav.sync_tracks_to_audio();
 
             // Poll for recorded clip snapshots from the audio thread
             let is_recording = self.engine.transport.is_recording();

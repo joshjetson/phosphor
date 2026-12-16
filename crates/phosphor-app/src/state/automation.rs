@@ -72,9 +72,9 @@ impl AutomationStream {
     pub fn event_at(self, tick: i64, value: u8) -> phosphor_core::clip::ClipEvent {
         let v = value & 0x7F;
         match self.kind {
-            0xE0 => phosphor_core::clip::ClipEvent { tick, status: 0xE0, data1: 0, data2: v },
-            0xD0 => phosphor_core::clip::ClipEvent { tick, status: 0xD0, data1: v, data2: 0 },
-            _ => phosphor_core::clip::ClipEvent { tick, status: 0xB0, data1: self.cc, data2: v },
+            0xE0 => phosphor_core::clip::ClipEvent::new(tick, 0xE0, 0, v),
+            0xD0 => phosphor_core::clip::ClipEvent::new(tick, 0xD0, v, 0),
+            _ => phosphor_core::clip::ClipEvent::new(tick, 0xB0, self.cc, v),
         }
     }
 }
@@ -234,7 +234,7 @@ mod automation_tests {
     }
 
     fn cc(tick: i64, num: u8, val: u8) -> ClipEvent {
-        ClipEvent { tick, status: 0xB0, data1: num, data2: val }
+        ClipEvent::new(tick, 0xB0, num, val)
     }
 
     /// A clip lists the streams it recorded, then the defaults it lacks, so
@@ -257,8 +257,8 @@ mod automation_tests {
     fn a_value_holds_across_columns_until_the_next() {
         let mod_wheel = AutomationStream { kind: 0xB0, cc: 1 };
         let clip = clip_with(vec![
-            ClipEvent { tick: 0, status: 0xB0, data1: 1, data2: 20 },
-            ClipEvent { tick: BAR / 2, status: 0xB0, data1: 1, data2: 100 },
+            ClipEvent::new(0, 0xB0, 1, 20),
+            ClipEvent::new(BAR / 2, 0xB0, 1, 100),
         ]);
         let cols = 4;
         assert_eq!(clip.control_value_at_column(mod_wheel, 0, cols), Some(20));

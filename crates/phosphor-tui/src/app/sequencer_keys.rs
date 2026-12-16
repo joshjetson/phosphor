@@ -46,9 +46,11 @@ use crate::state::{SeqBand, SeqKnob};
 /// on it says only *when*.
 pub(crate) fn step_knobs(state: &SequencerState) -> &'static [SeqKnob] {
     if state.lane().is_pitched() {
-        &[SeqKnob::Pitch, SeqKnob::Chord, SeqKnob::Voicing, SeqKnob::RootBelow, SeqKnob::Gate]
+        &[SeqKnob::Pitch, SeqKnob::Chord, SeqKnob::Voicing, SeqKnob::RootBelow, SeqKnob::Gate, SeqKnob::Chance]
     } else {
-        &[SeqKnob::Voice, SeqKnob::Mute, SeqKnob::Solo]
+        // A drum step has no pitch or gate of its own, but it has its odds:
+        // a hat that only sometimes ticks is the drum machine's oldest trick.
+        &[SeqKnob::Voice, SeqKnob::Mute, SeqKnob::Solo, SeqKnob::Chance]
     }
 }
 
@@ -104,6 +106,7 @@ fn knob_ops(state: &SequencerState, knob: SeqKnob, delta: i8, coarse: bool) -> V
             // coarse press is five of them rather than a different control.
             vec![SeqOp::NudgeGate(if coarse { delta.saturating_mul(5) } else { delta })]
         }
+        SeqKnob::Chance => vec![SeqOp::NudgeChance(delta.saturating_mul(if coarse { 25 } else { 5 }))],
         SeqKnob::Voice => {
             let note = state.lane().note;
             let stride = i32::from(delta) * if coarse { 12 } else { 1 };
@@ -435,8 +438,28 @@ impl App {
             KeyCode::Char('y') => self.sequencer_yank(),
             KeyCode::Char('p') => self.sequencer_paste(),
             KeyCode::Char('X') => self.clear_pattern(),
+            KeyCode::Char('%') => self.sequencer_chance(),
             _ => {}
         }
+    }
+
+    /// `%`: the step under the cursor one rung down the chance ladder, as
+    /// on the piano roll.
+    fn sequencer_chance(&mut self) {
+        let Some(state) = self.nav.current_track().and_then(|t| t.sequencer.as_deref()) else {
+            return;
+        };
+        if !state.step().on {
+            self.flash("no step here \u{00b7} n writes one");
+            return;
+        }
+        self.sequencer_op(SeqOp::StepChanceDown);
+        let chance = self
+            .nav
+            .current_track()
+            .and_then(|t| t.sequencer.as_deref())
+            .map_or(phosphor_core::chance::ALWAYS, |s| s.step().chance);
+        self.flash(phosphor_app::chance::words(chance));
     }
 
     /// Whether the pattern on this track is generating notes.

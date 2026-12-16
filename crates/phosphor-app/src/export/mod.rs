@@ -583,7 +583,7 @@ mod tests {
             vec![crate::state::Clip::of_notes(
                 0,
                 3840,
-                vec![phosphor_core::clip::NoteSnapshot { note: 60, velocity: 90, start_tick: 0, duration_ticks: 960, muted: false }],
+                vec![phosphor_core::clip::NoteSnapshot::new(60, 90, 0, 960)],
             )],
         );
         synth.mixer_id = Some(0);

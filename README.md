@@ -33,6 +33,7 @@
 - [Saved versions — Space+U](#saved-versions--spaceu)
 - [Export — the song as a file](#export--the-song-as-a-file)
 - [Keep what you just played (Space+K)](#keep-what-you-just-played-spacek)
+- [Chance — notes that sometimes play](#chance--notes-that-sometimes-play)
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
 - [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
@@ -652,6 +653,31 @@ the practice room are not kept.
 
 ---
 
+## Chance — notes that sometimes play
+
+Give a note a chance and it plays only some of the times the song reaches
+it: a hi-hat that ticks now and then, a ghost note that comes and goes, a
+fill that is never quite the same twice.
+
+- **On a note:** open the clip, `Space+E` for edit mode, stand on the note
+  and press `%`. Each press steps it down: 100 → 90 → 75 → 50 → 25 → 10, then
+  back to 100. With notes selected they all take the cursor note's new value.
+  The header shows the chance, and a note left to chance is drawn in a light
+  shade.
+- **On a step:** in the step grid, `%` on a step does the same. The step
+  panel has a `chance` knob — `Enter` holds it, `h`/`l` move it by 5,
+  `H`/`L` by 25. A chord step comes or goes whole.
+
+Presses in a row undo in one `u`. `y`/`p` copy a note's or a step's chance
+with it.
+
+It is not random. Play the song again and the same notes play; each time
+round the loop they change. An export, a freeze, a print (`c`) and a MIDI
+file all hold the first time through, which is what you heard on the first
+pass. Bouncing a pattern (`b`) keeps each step's chance on the clip's notes.
+
+---
+
 ## Audio tracks — record a voice, a guitar, a mic
 
 Plug a microphone or a guitar into your audio interface (or use the
@@ -934,6 +960,9 @@ give your computer a rest.
   notes is refused until it is unfrozen (it says which track). A track
   whose sidechain key comes from a frozen track hears that track's frozen
   sound.
+- Notes left to [chance](#chance--notes-that-sometimes-play) are frozen as
+  they play the first time through, so a frozen track plays the same notes
+  every time round the loop.
 
 The audio lives in `<song>.samples/freeze/`. If that file goes missing,
 or you change the song's tempo after freezing, the track plays live
@@ -1853,6 +1882,11 @@ a point, `Esc` closes the lane. Wheels you *play* while recording are
 captured automatically; `X` in the piano roll erases a clip's recorded
 controllers.
 
+**Chance** — A note or a step that only sometimes plays. Edit mode
+(`Space+E`) on a note, or the step grid on a step: `%` steps it down
+100 → 90 → 75 → 50 → 25 → 10 → 100. The step panel has a `chance` knob too.
+Full section: [Chance](#chance--notes-that-sometimes-play).
+
 **Chord device** — Add `chord · midi` (see Add an effect), then open its
 panel exactly like the arpeggiator's: `Space+3`, `Tab` to `[trk fx]`,
 `j`/`k` to the chord row, `Enter`. Knobs set the key, scale, color
@@ -2214,7 +2248,8 @@ newest-first.
 **Velocity** — Notes draw brighter the harder they were hit, so dynamics
 are visible at a glance. To change them: edit mode (see Edit notes),
 `,`/`.` nudges, `<`/`>` strides, and the header reads the value out. The
-velocity new notes get is in the `[settings]` tab.
+velocity new notes get is in the `[settings]` tab. For how *often* a note
+plays rather than how hard, see Chance.
 
 **Versions** — `Space+U`: copies of the song kept on their own — every
 5 minutes of changes, each save's old file, before a plugin loads, and
@@ -2476,6 +2511,8 @@ panel:
   root an octave down.
 - `gate` — how long the note holds, up to **TIE**, which holds it into the
   next step (the 303 slide feel).
+- `chance` — how often the step plays, 1–100% (a drum row has it too). See
+  [Chance](#chance--notes-that-sometimes-play).
 
 The readout line under the step panel always names what the step will play:
 `Cm7 · C4 D#4 G4 A#4`. The child's own panel (patch, cutoff, everything)
@@ -2524,6 +2561,7 @@ step), `_` ties the previous step. `r` again to disarm.
 | `j` / `k` | everywhere | Down / up: the rows, then lane, pattern, slots panels |
 | `n` | grid | Write / erase the step under the cursor |
 | `a` | grid | Accent it |
+| `%` | grid / step panel | Chance: the step plays less often, 100 → 90 → 75 → 50 → 25 → 10 → 100 (see [Chance](#chance--notes-that-sometimes-play)) |
 | `Enter` | grid | Open the panel for what is under the cursor · panels: hold the knob · slots: queue |
 | `H` / `L` | held knob | Big strides (octaves, ±5 swing, ±10 velocity…) |
 | `[` / `]` | everywhere | Previous / next sound row, from any depth |
@@ -2747,6 +2785,7 @@ Note-level editing. Where the Right Left Trick operates on whole columns, edit m
 | `j` / `k` | Move to next note up/down within the same column |
 | `h` / `l` | Jump to nearest note in previous/next column |
 | `Enter` | Select cursor note for moving |
+| `%` | Chance: the note plays less often, 100 → 90 → 75 → 50 → 25 → 10 → 100 |
 | `d` | Delete cursor note |
 | `u` | Undo |
 | `Esc` / `e` | Exit edit mode |
@@ -2769,6 +2808,7 @@ Note-level editing. Where the Right Left Trick operates on whole columns, edit m
 | `j` / `k` | Transpose selected notes down/up by a semitone |
 | `Shift+H` / `Shift+L` | Stretch the right edge (duration) |
 | `Shift+J` / `Shift+K` | Stretch the left edge (start position) |
+| `%` | Chance: every selected note takes the cursor note's next step down |
 | `d` | Delete all selected notes |
 | `Esc` | Lock notes in place, clear selection |
 

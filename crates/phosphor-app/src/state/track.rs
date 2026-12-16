@@ -87,11 +87,11 @@ pub struct Clip {
     pub length_ticks: i64,
     /// Notes for piano roll display (from ClipSnapshot).
     pub notes: Vec<phosphor_core::clip::NoteSnapshot>,
-    /// Notes hidden by shrinking the clip. Stored with start_frac and
-    /// duration_frac as absolute tick ratios (tick / original_length_when_hidden)
-    /// converted to tick offsets for stable restore.
-    /// Format: (tick_offset_from_clip_start, duration_ticks, note, velocity)
-    pub hidden_notes: Vec<(i64, i64, u8, u8)>,
+    /// Notes hidden by shrinking the clip, in ticks from the clip's start
+    /// (negative when trimmed off the front), so they survive any number of
+    /// shrinks and stretches. Whole notes — mute and chance with them — so
+    /// one that comes back is the note that went.
+    pub hidden_notes: Vec<phosphor_core::clip::NoteSnapshot>,
     /// The recorded performance controllers — control change, pitch bend,
     /// channel pressure — in ticks from the clip's start. Invisible in the
     /// roll until automation lanes exist, but carried through every edit,
@@ -131,6 +131,22 @@ impl Clip {
     #[must_use]
     pub fn of_audio(start_tick: i64, length_ticks: i64, audio: super::AudioClip) -> Self {
         Self { audio: Some(audio), ..Self::of_notes(start_tick, length_ticks, Vec::new()) }
+    }
+
+    /// `notes`, in ticks from a clip's start, split against a clip
+    /// `length` long: the ones that start inside it, cut to fit, and the
+    /// ones outside, whole — what a clip edge hides and later gives back.
+    #[must_use]
+    pub fn split_at_length(
+        notes: Vec<phosphor_core::clip::NoteSnapshot>,
+        length: i64,
+    ) -> (Vec<phosphor_core::clip::NoteSnapshot>, Vec<phosphor_core::clip::NoteSnapshot>) {
+        let (mut visible, hidden): (Vec<_>, Vec<_>) =
+            notes.into_iter().partition(|n| (0..length).contains(&n.start_tick));
+        for n in &mut visible {
+            n.duration_ticks = n.duration_ticks.min(length - n.start_tick).max(1);
+        }
+        (visible, hidden)
     }
 
     /// Whether this clip has something to play: a note that is not muted,
@@ -378,6 +394,23 @@ impl TrackState {
         if let Some(ref h) = self.handle {
             self.write_switches(h);
         }
+    }
+
+    /// Tell the engine this track sits at `index` in the song's list — the
+    /// seat chance's dice are thrown for (see [`phosphor_core::chance`]).
+    pub fn take_seat(&self, index: usize) {
+        if let Some(ref h) = self.handle {
+            h.config.seat.store(index as u32, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// The seat this track's dice are thrown for: the one the live engine
+    /// was told, so a render, a freeze of it alone, a print and a MIDI file
+    /// throw the dice it threw; `index` in the list at hand when there is
+    /// no live engine to ask (a song opened headless).
+    #[must_use]
+    pub fn seat(&self, index: usize) -> u32 {
+        self.handle.as_ref().map_or(index as u32, |h| h.config.seat())
     }
 
     /// Mute, solo, arm and the fader, written into `handle` — this track's

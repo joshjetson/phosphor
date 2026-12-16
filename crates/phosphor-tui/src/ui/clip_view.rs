@@ -554,14 +554,16 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     if in_col_mode && h > 1 {
         let mut hdr_spans: Vec<Span> = Vec::new();
         // Show recording indicator — or, in edit mode, the cursor note's
-        // velocity, which is otherwise a byte with no face.
+        // velocity, which is otherwise a byte with no face. A note left to
+        // chance shows its chance instead: the rarer and stranger fact, and
+        // the gutter holds one (the velocity is still its brightness).
         if snap.recording {
             hdr_spans.push(Span::styled(" \u{25CF}REC", Style::default().fg(theme::rec_active_val()).add_modifier(Modifier::BOLD)));
             hdr_spans.push(Span::styled(" ", theme::bg()));
         } else if pr.edit_mode {
-            let vel = notes.get(pr.edit_cursor).map(|n| n.velocity);
-            let label = match vel {
-                Some(v) => format!("v{v:>4}"),
+            let label = match notes.get(pr.edit_cursor) {
+                Some(n) if n.chance < phosphor_core::chance::ALWAYS => format!("{:>4}%", n.chance),
+                Some(n) => format!("v{:>4}", n.velocity),
                 None => "     ".to_string(),
             };
             hdr_spans.push(Span::styled(label, theme::amber()));
@@ -794,11 +796,15 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 let ex = (rel_end * note_w as f64) as usize;
                 let ex = ex.max(sx + 1).min(note_w);
                 let note_len = ex - sx;
+                // A note left to chance is drawn in a light shade, still at
+                // its velocity's brightness: there, but not for certain. A
+                // muted note keeps its solid, darkened, struck-through body.
+                let body = if n.chance < phosphor_core::chance::ALWAYS && !n.muted { '\u{2591}' } else { '\u{2588}' };
                 for (j, cell) in gr.iter_mut().take(ex).skip(sx).enumerate() {
                     if j == 0 || (note_len > 2 && j == note_len - 1) {
                         *cell = ('\u{2502}', Style::default().fg(row_bg).bg(note_style.fg.unwrap_or(tc)));
                     } else {
-                        *cell = ('\u{2588}', note_style);
+                        *cell = (body, note_style);
                     }
                 }
             }

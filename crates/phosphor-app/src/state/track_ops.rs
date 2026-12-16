@@ -28,6 +28,16 @@ pub enum FxAdd {
 
 impl NavState {
 
+    /// Every track's switches and fader into its handle, and its seat in
+    /// the song: the engine's list of tracks is in the order they were
+    /// made, and chance's dice follow the song's. Once a frame.
+    pub fn sync_tracks_to_audio(&self) {
+        for (seat, track) in self.tracks.iter().enumerate() {
+            track.sync_to_audio();
+            track.take_seat(seat);
+        }
+    }
+
     /// Mute is a document property — a muted track stays muted in the
     /// session — so it is undoable. One step per throw, never coalesced.
     pub fn toggle_mute(&mut self) {
@@ -616,8 +626,9 @@ impl NavState {
                     n.start_tick += c.start_tick - union_start;
                     all_notes.push(n);
                 }
-                for &(tick, dur, note, vel) in &c.hidden_notes {
-                    all_hidden.push((tick + c.start_tick - union_start, dur, note, vel));
+                for mut n in c.hidden_notes.clone() {
+                    n.start_tick += c.start_tick - union_start;
+                    all_hidden.push(n);
                 }
                 for mut e in c.controls.clone() {
                     e.tick += c.start_tick - union_start;

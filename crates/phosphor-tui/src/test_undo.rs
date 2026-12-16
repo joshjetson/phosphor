@@ -33,7 +33,7 @@ mod tests {
     }
 
     fn note(pitch: u8, start_tick: i64) -> NoteSnapshot {
-        NoteSnapshot { note: pitch, velocity: 100, start_tick, duration_ticks: 384, muted: false }
+        NoteSnapshot::new(pitch, 100, start_tick, 384)
     }
 
     /// One committed pass, as the audio thread reports it.

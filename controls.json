@@ -217,7 +217,8 @@
       "d": "delete cursor note (undoable)",
       "u": "undo",
       "Esc": "exit edit mode",
-      ", / .": "velocity of the cursor note down/up by 8 (< / > by 24); the header shows the value"
+      ", / .": "velocity of the cursor note down/up by 8 (< / > by 24); the header shows the value",
+      "%": "chance of the cursor note (and the selection) one step down 100→90→75→50→25→10→100; the header shows it"
     },
     "selecting": {
       "trigger": "Shift+direction from navigate mode",
@@ -235,7 +236,8 @@
       "Shift+J/K": "stretch LEFT edge of selected notes (start position)",
       "d": "delete all selected notes",
       "Esc": "lock notes in place, clear selection",
-      ", / .": "velocity of the whole selection down/up (< / > in strides)"
+      ", / .": "velocity of the whole selection down/up (< / > in strides)",
+      "%": "chance of the whole selection one step down the ladder"
     },
     "velocity_display": "notes render brighter the harder they were hit, so dynamics are visible at a glance",
     "m": "toggle mute on the selection or cursor note — a muted note stays in the clip (drawn dark, struck through) but produces no sound; one undo step"
@@ -396,8 +398,17 @@
     "split_warning": "if a chord device is active and every note in the viewed clip is at/above the split, the status bar says so once — those notes pass through unchanged, which is why knobs would sound dead on them"
   },
   "sequencer_yank_paste": {
-    "step": "y with the cursor on the grid OR inside the step panel yanks the one step under it — pitch, chord, voicing, gate, accent; p drops it on the cursor position (one undo step). y on an empty step refuses",
+    "step": "y with the cursor on the grid OR inside the step panel yanks the one step under it — pitch, chord, voicing, gate, accent, chance; p drops it on the cursor position (one undo step). y on an empty step refuses",
     "pattern": "y anywhere off the grid (the pattern/instrument row, the slots row) yanks the whole pattern as a block; p pastes it into the selected slot of whichever track's sequencer you're on — it crosses tracks and carries the notes, the length, the rate, everything (one undo step)"
+  },
+  "chance": {
+    "description": "notes and steps that sometimes play: each has a chance from 1 to 100% (100, always, by default)",
+    "edit_mode %": "piano roll edit mode (Space+E): the cursor note one step down 100→90→75→50→25→10→100; a selection all takes the cursor note's new value; presses in a row are one undo step",
+    "sequencer %": "step grid or step panel: the step under the cursor one step down the same ladder; an empty step says 'no step here · n writes one'",
+    "chance knob": "step panel, after gate (on a drum lane after solo): enter holds it, h/l ±5, H/L ±25, 1-100",
+    "display": "a note left to chance draws its body in a light shade at its velocity's brightness; a step draws one shade lighter; the edit-mode header shows the cursor note's chance in place of its velocity",
+    "dice": "not random: the same song plays the same way every time, each loop pass throws new dice, and a chord step comes or goes whole",
+    "renders": "export, freeze, print (c) and MIDI export hold the first time through — what you heard on the first pass; b bounces a pattern keeping each step's chance on its notes"
   },
   "practice_room": {
     "_about": "spc+f on an instrument track opens 'fingers' — a jazz-piano technique trainer. Your MIDI controller keeps sounding the selected track's synth; the room listens with microsecond timestamps and judges. Everything is generated: no canned content, any key.",

@@ -259,11 +259,12 @@ impl App {
         let before = self.nav.undo_checkpoint(
             crate::state::undo::UndoScope::ClipsAndMidiFx { track_idx: ti },
         );
+        let rolled = phosphor_app::chance::left_to_chance(&clip.notes);
         let events = crate::state::render_clip_through_rack(
             clip,
             &track.midi_fx,
             (follow, &self.nav.chord_map),
-            clip.start_tick,
+            (clip.start_tick, track.seat(ti)),
             self.engine.config.sample_rate as f32,
             self.engine.transport.tempo_bpm(),
         );
@@ -300,6 +301,13 @@ impl App {
         let others = self.nav.tracks.get(ti).map_or(0, |t| {
             t.clips.iter().enumerate().filter(|&(i, c)| i != ci && !c.notes.is_empty()).count()
         });
+        // A print is one time through: notes left to chance were thrown
+        // as the first pass plays them, and that is the news.
+        if rolled > 0 {
+            let notes = if rolled == 1 { "chance note" } else { "chance notes" };
+            self.flash(format!("printed \u{00b7} {rolled} {notes} rolled as the first pass \u{00b7} {what}"));
+            return;
+        }
         self.flash(match others {
             0 => format!("printed \u{00b7} {count} notes \u{00b7} {what} \u{00b7} u undoes"),
             1 => format!("printed \u{00b7} {count} notes \u{00b7} {what} \u{00b7} 1 other clip too"),
@@ -448,7 +456,7 @@ impl App {
             clip,
             &track.midi_fx,
             (follow, &self.nav.chord_map),
-            clip.start_tick,
+            (clip.start_tick, track.seat(ti)),
             self.engine.config.sample_rate as f32,
             self.engine.transport.tempo_bpm(),
         );

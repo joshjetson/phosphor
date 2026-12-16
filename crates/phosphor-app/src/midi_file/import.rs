@@ -175,7 +175,7 @@ mod tests {
             shares_track: false,
             notes: notes
                 .iter()
-                .map(|&(start, len)| NoteSnapshot { note: 60, velocity: 100, start_tick: start, duration_ticks: len, muted: false })
+                .map(|&(start, len)| NoteSnapshot::new(60, 100, start, len))
                 .collect(),
             controls: Vec::new(),
         }
@@ -258,8 +258,8 @@ mod tests {
     fn early_controllers_move_to_the_clip_and_late_ones_widen_it() {
         let mut lead = part(0, None, None, &[(3840, 960)]);
         lead.controls = vec![
-            ClipEvent { tick: 0, status: 0xB0, data1: 7, data2: 90 },
-            ClipEvent { tick: 3840 * 2, status: 0xE0, data1: 0, data2: 64 },
+            ClipEvent::new(0, 0xB0, 7, 90),
+            ClipEvent::new(3840 * 2, 0xE0, 0, 64),
         ];
         let made = plan(&song(vec![lead]), &busy(), &TempoMap::default(), 0).unwrap();
         let clip = &made.tracks[0].clips[0];
@@ -348,7 +348,7 @@ mod tests {
         );
         let kit = crate::factory::index_of(I::DrumRack, &made.tracks[3].synth_params);
         assert_eq!(kit.and_then(|k| crate::factory::name(I::DrumRack, k)), Some("808"));
-        assert_eq!(made.tracks[0].clips[0].controls, vec![ClipEvent { tick: 0, status: 0xB0, data1: 64, data2: 127 }]);
+        assert_eq!(made.tracks[0].clips[0].controls, vec![ClipEvent::new(0, 0xB0, 64, 127)]);
         let map = made.tempo.clone().unwrap();
         assert_eq!(map.tempos().iter().map(|t| (t.tick, t.centibpm)).collect::<Vec<_>>(), vec![(0, 9_600), (2 * 3840, 10_400)]);
         assert_eq!(map.signature_at(2 * 3840), Signature { num: 2, den: 4 });

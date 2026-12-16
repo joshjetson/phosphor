@@ -189,8 +189,8 @@ fn main() {
                 events: (0..8)
                     .flat_map(|i| {
                         [
-                            ClipEvent { tick: i * 480, status: 0x90, data1: 60 + (i as u8 % 5) * 2, data2: 96 },
-                            ClipEvent { tick: i * 480 + 360, status: 0x80, data1: 60 + (i as u8 % 5) * 2, data2: 0 },
+                            ClipEvent::new(i * 480, 0x90, 60 + (i as u8 % 5) * 2, 96),
+                            ClipEvent::new(i * 480 + 360, 0x80, 60 + (i as u8 % 5) * 2, 0),
                         ]
                     })
                     .collect(),

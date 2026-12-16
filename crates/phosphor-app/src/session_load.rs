@@ -128,12 +128,7 @@ fn restore_track(
                 controls: sc
                     .controls
                     .iter()
-                    .map(|&(tick, status, data1, data2)| phosphor_core::clip::ClipEvent {
-                        tick,
-                        status,
-                        data1,
-                        data2,
-                    })
+                    .map(|&(tick, status, data1, data2)| phosphor_core::clip::ClipEvent::new(tick, status, data1, data2))
                     .collect(),
                 audio: sc.audio.as_ref().map(|a| a.to_clip(&mut decode)),
             }

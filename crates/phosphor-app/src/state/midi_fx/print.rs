@@ -66,12 +66,12 @@ pub fn follow_clip_events(events: &[ClipEvent], mode: Follow, chords: &ChordMap,
     let mut follower = Follower::new();
     follower.process(mode, chords, &feed, |offset| clip_start_tick + tick_of(offset), &mut bent);
     let mut out: Vec<ClipEvent> =
-        bent.iter().map(|e| ClipEvent { tick: tick_of(e.sample_offset), status: e.status, data1: e.data1, data2: e.data2 }).collect();
+        bent.iter().map(|e| ClipEvent::new(tick_of(e.sample_offset), e.status, e.data1, e.data2)).collect();
     // A note the clip leaves open closes at its last event.
     bent.clear();
     follower.flush(&mut bent);
     let last = events.last().map_or(0, |e| e.tick);
-    out.extend(bent.iter().map(|e| ClipEvent { tick: last, status: e.status, data1: e.data1, data2: e.data2 }));
+    out.extend(bent.iter().map(|e| ClipEvent::new(last, e.status, e.data1, e.data2)));
     out
 }
 
@@ -86,19 +86,25 @@ pub fn follow_clip_events(events: &[ClipEvent], mode: Follow, chords: &ChordMap,
 /// Only note events come back, clip-relative and clamped to the clip;
 /// controllers pass through the chain unchanged and the clip already owns
 /// them.
+///
+/// Notes left to chance are thrown first, as the engine throws them the
+/// first time through for the track at `seat` — before the rack, as on the
+/// audio thread — so a print holds one pass, every note of it sure.
 #[must_use]
 pub fn render_clip_through_rack(
     clip: &crate::state::Clip,
     rack: &[MidiFxInstance],
     (follow, chords): (Follow, &ChordMap),
-    clip_start_tick: i64,
+    (clip_start_tick, seat): (i64, u32),
     sample_rate: f32,
     tempo_bpm: f64,
 ) -> Vec<ClipEvent> {
     use phosphor_core::midi_fx::MidiFxContext;
 
     let mut chain = build_offline_rack(rack, sample_rate, 256);
-    let mut input = clip.events_for_audio();
+    let mut thrown = clip.clone();
+    phosphor_core::chance::first_pass(&mut thrown.notes, seat, clip_start_tick);
+    let mut input = thrown.events_for_audio();
     input.sort_by_key(|e| (e.tick, phosphor_core::clip::same_tick_order(e.status)));
     let input = follow_clip_events(&input, follow, chords, clip_start_tick);
     if chain.is_empty() {
@@ -158,12 +164,7 @@ pub fn render_clip_through_rack(
                 continue;
             }
             let tick = start_rel + (f64::from(e.sample_offset) * ticks_per_sample) as i64;
-            events.push(phosphor_core::clip::ClipEvent {
-                tick: tick.min(length),
-                status: e.status,
-                data1: e.data1,
-                data2: e.data2,
-            });
+            events.push(ClipEvent::new(tick.min(length), e.status, e.data1, e.data2));
         }
     }
     // Anything still latched or gated closes at the end.
@@ -173,12 +174,7 @@ pub fn render_clip_through_rack(
     }
     for e in &buf_a {
         if e.status & 0xF0 == 0x80 {
-            events.push(phosphor_core::clip::ClipEvent {
-                tick: length,
-                status: e.status,
-                data1: e.data1,
-                data2: e.data2,
-            });
+            events.push(ClipEvent::new(length, e.status, e.data1, e.data2));
         }
     }
     events
@@ -211,7 +207,7 @@ mod render_tests {
             has_content: true,
             start_tick: 0,
             length_ticks: BAR,
-            notes: vec![NoteSnapshot { note, velocity: 100, start_tick, duration_ticks, muted: false }],
+            notes: vec![NoteSnapshot::new(note, 100, start_tick, duration_ticks)],
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
@@ -222,7 +218,7 @@ mod render_tests {
     #[test]
     fn an_empty_rack_renders_identity() {
         let clip = one_note_clip(60, 0, 960);
-        let events = render_clip_through_rack(&clip, &[], NO_FOLLOW, 0, 44_100.0, 120.0);
+        let events = render_clip_through_rack(&clip, &[], NO_FOLLOW, (0, 0), 44_100.0, 120.0);
         let notes = rendered_events_to_notes(events, BAR);
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].note, 60);
@@ -231,8 +227,33 @@ mod render_tests {
         // Bypassed counts as absent.
         let mut arp = MidiFxInstance::new(MidiFxType::Arp);
         arp.bypass = true;
-        let events = render_clip_through_rack(&clip, &[arp], NO_FOLLOW, 0, 44_100.0, 120.0);
+        let events = render_clip_through_rack(&clip, &[arp], NO_FOLLOW, (0, 0), 44_100.0, 120.0);
         assert_eq!(rendered_events_to_notes(events, BAR).len(), 1);
+    }
+
+    /// A print is one time through: notes left to chance come out as the
+    /// engine's first pass plays them, for the track's seat and where the
+    /// clip sits in the song, and the ones that play are printed sure.
+    #[test]
+    fn a_print_throws_the_first_pass() {
+        let mut clip = one_note_clip(60, 0, 120);
+        clip.start_tick = 2 * BAR;
+        clip.notes = (0..16).map(|i| NoteSnapshot { chance: 50, ..NoteSnapshot::new(60 + i as u8, 100, i * 240, 120) }).collect();
+        let rack = vec![MidiFxInstance::new(MidiFxType::Chord)];
+        let mut first = clip.notes.clone();
+        phosphor_core::chance::first_pass(&mut first, 4, 2 * BAR);
+        // Through an empty rack the print is exactly the first pass...
+        let plain = rendered_events_to_notes(render_clip_through_rack(&clip, &[], NO_FOLLOW, (2 * BAR, 4), 44_100.0, 120.0), BAR);
+        let key = |n: &NoteSnapshot| (n.start_tick, n.note, n.chance);
+        let mut plain_keys: Vec<_> = plain.iter().map(key).collect();
+        plain_keys.sort_unstable();
+        assert_eq!(plain_keys, first.iter().map(key).collect::<Vec<_>>());
+        // ...and through a device the skipped notes never reach it. (These
+        // keys sit above the chord device's split, so they pass through it
+        // by pitch, placed to the block's sample.)
+        let printed = rendered_events_to_notes(render_clip_through_rack(&clip, &rack, NO_FOLLOW, (2 * BAR, 4), 44_100.0, 120.0), BAR);
+        let pitches: std::collections::BTreeSet<u8> = printed.iter().map(|n| n.note).collect();
+        assert_eq!(pitches, first.iter().map(|n| n.note).collect(), "a skipped note reached the rack");
     }
 
     /// The chord device prints a chord for a one-key clip, and prints the
@@ -241,8 +262,8 @@ mod render_tests {
     fn a_chord_renders_deterministically() {
         let clip = one_note_clip(48, 0, 1920);
         let rack = vec![MidiFxInstance::new(MidiFxType::Chord)];
-        let a = render_clip_through_rack(&clip, &rack, NO_FOLLOW, 0, 44_100.0, 120.0);
-        let b = render_clip_through_rack(&clip, &rack, NO_FOLLOW, 0, 44_100.0, 120.0);
+        let a = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, 120.0);
+        let b = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, 120.0);
         assert_eq!(a, b, "two renders of the same clip differed");
         let notes = rendered_events_to_notes(a, BAR);
         assert!(notes.len() >= 4, "one key should print a full chord, got {notes:?}");
@@ -256,7 +277,7 @@ mod render_tests {
     fn an_arp_prints_a_run_that_closes() {
         let clip = one_note_clip(60, 0, BAR - 60);
         let rack = vec![MidiFxInstance::new(MidiFxType::Arp)];
-        let events = render_clip_through_rack(&clip, &rack, NO_FOLLOW, 0, 44_100.0, 120.0);
+        let events = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, 120.0);
         let notes = rendered_events_to_notes(events, BAR);
         // A bar of 1/16ths from a held note: sixteen steps, give or take
         // the boundary.
@@ -284,7 +305,7 @@ mod render_tests {
         let mut chord = MidiFxInstance::new(MidiFxType::Chord);
         chord.params[5] = 0.0; // bass off, for clean pitch-class checks
         let rack = vec![chord, MidiFxInstance::new(MidiFxType::Arp)];
-        let events = render_clip_through_rack(&clip, &rack, NO_FOLLOW, 0, 44_100.0, 120.0);
+        let events = render_clip_through_rack(&clip, &rack, NO_FOLLOW, (0, 0), 44_100.0, 120.0);
         let notes = rendered_events_to_notes(events, BAR);
         let mut pc: Vec<u8> = notes.iter().map(|n| n.note % 12).collect();
         pc.sort_unstable();

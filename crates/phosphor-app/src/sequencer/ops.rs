@@ -97,6 +97,10 @@ pub enum SeqOp {
     /// Step the gate through the percentages, and off the end into the tie.
     NudgeGate(i8),
     ToggleTie,
+    /// `%`: the step's chance one rung down the ladder, wrapping to 100.
+    StepChanceDown,
+    /// The chance knob, by percent.
+    NudgeChance(i8),
 
     // ── The lane under the cursor ──
     ToggleLaneMute,
@@ -180,6 +184,8 @@ impl SeqOp {
                 | Self::ToggleRootBelow
                 | Self::NudgeGate(_)
                 | Self::ToggleTie
+                | Self::StepChanceDown
+                | Self::NudgeChance(_)
                 | Self::ToggleLaneMute
                 | Self::SetLaneNote(_)
                 | Self::CycleLength(_)
@@ -215,6 +221,8 @@ impl SeqOp {
                 | Self::CycleChord(_)
                 | Self::CycleVoicing(_)
                 | Self::NudgeGate(_)
+                | Self::StepChanceDown
+                | Self::NudgeChance(_)
                 | Self::CycleLength(_)
                 | Self::CycleRate(_)
                 | Self::NudgeSwing(_)
@@ -236,6 +244,7 @@ impl SeqOp {
             Self::NudgePitch(_) | Self::NudgeOctave(_) => "pitch",
             Self::CycleChord(_) | Self::CycleVoicing(_) | Self::ToggleRootBelow => "chord",
             Self::NudgeGate(_) | Self::ToggleTie => "gate",
+            Self::StepChanceDown | Self::NudgeChance(_) => "chance",
             Self::ToggleLaneMute => "lane mute",
             Self::SetLaneNote(_) => "lane voice",
             Self::CycleLength(_) => "pattern length",
@@ -507,6 +516,19 @@ fn apply(state: &mut SequencerState, op: SeqOp) -> SeqEffect {
             step.gate = if step.gate == Step::TIE { default_gate } else { Step::TIE };
             here
         }
+        // An empty step has no chance to set: nothing happens, and the key
+        // says so (see the step grid's keys).
+        SeqOp::StepChanceDown | SeqOp::NudgeChance(_) if !state.step().on => SeqEffect::NOTHING,
+        SeqOp::StepChanceDown => {
+            let step = step_mut(state, lane_index, step_index);
+            step.chance = crate::chance::step_down(step.chance);
+            here
+        }
+        SeqOp::NudgeChance(delta) => {
+            let step = step_mut(state, lane_index, step_index);
+            step.chance = crate::chance::nudged(step.chance, i32::from(delta));
+            here
+        }
 
         // ── Lane ──
         SeqOp::ToggleLaneMute => {
@@ -689,7 +711,6 @@ fn apply(state: &mut SequencerState, op: SeqOp) -> SeqEffect {
                 return SeqEffect::NOTHING;
             }
             let pitched = state.lane().is_pitched();
-            let default_gate = state.pattern().default_gate;
             let (mode, tonic) = {
                 let p = state.pattern();
                 (p.mode, p.tonic)
@@ -701,9 +722,8 @@ fn apply(state: &mut SequencerState, op: SeqOp) -> SeqEffect {
                 // a first-inversion minor seventh stores exactly that rather
                 // than its lowest note.
                 let found = chords::identify(held.as_slice(), mode, tonic);
+                set_step(state, lane_index, step_index, true);
                 let step = step_mut(state, lane_index, step_index);
-                step.on = true;
-                step.gate = default_gate;
                 match found {
                     Some(named) => {
                         step.octave = named.root / 12;
@@ -724,9 +744,7 @@ fn apply(state: &mut SequencerState, op: SeqOp) -> SeqEffect {
                 // A drum lane's pitch is the lane's, so a played note picks
                 // the lane rather than setting a pitch: hitting the pad for
                 // the voice this lane is pinned to writes a hit.
-                let step = step_mut(state, lane_index, step_index);
-                step.on = true;
-                step.gate = default_gate;
+                set_step(state, lane_index, step_index, true);
             }
 
             advance_record_cursor(state);
@@ -770,7 +788,9 @@ fn set_step(state: &mut SequencerState, lane: usize, step_index: usize, on: bool
     let step = step_mut(state, lane, step_index);
     step.on = on;
     if on {
+        // A step written fresh always plays, as a drawn note does.
         step.gate = default_gate;
+        step.chance = phosphor_core::chance::ALWAYS;
     }
 }
 

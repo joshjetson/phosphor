@@ -403,12 +403,8 @@ mod tests {
     fn clip_of(notes: &[(u8, i64, i64)], length: i64) -> Clip {
         let notes = notes
             .iter()
-            .map(|&(note, start_tick, duration_ticks)| phosphor_core::clip::NoteSnapshot {
-                note,
-                velocity: 100,
-                start_tick,
-                duration_ticks,
-                muted: false,
+            .map(|&(note, start_tick, duration_ticks)| {
+                phosphor_core::clip::NoteSnapshot::new(note, 100, start_tick, duration_ticks)
             })
             .collect();
         Clip::of_notes(0, length, notes)

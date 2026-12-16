@@ -20,6 +20,30 @@ pub struct ClipEvent {
     pub status: u8,
     pub data1: u8,
     pub data2: u8,
+    /// The percent chance a note-on plays — see [`crate::chance`]. Always
+    /// [`crate::chance::ALWAYS`] on every other event. Rides in what was
+    /// padding, so the event is no bigger for it.
+    pub chance: u8,
+}
+
+impl ClipEvent {
+    /// Any event, sure to play.
+    #[must_use]
+    pub const fn new(tick: i64, status: u8, data1: u8, data2: u8) -> Self {
+        Self { tick, status, data1, data2, chance: crate::chance::ALWAYS }
+    }
+
+    /// A note's strike, with the chance it plays.
+    #[must_use]
+    pub const fn note_on(tick: i64, note: u8, velocity: u8, chance: u8) -> Self {
+        Self { tick, status: 0x90, data1: note, data2: velocity, chance }
+    }
+
+    /// A note's release.
+    #[must_use]
+    pub const fn note_off(tick: i64, note: u8) -> Self {
+        Self::new(tick, 0x80, note, 0)
+    }
 }
 
 /// The sound an audio clip plays.
@@ -188,12 +212,8 @@ impl RecordBuffer {
             // spraying, and dropping is the honest failure.
             return;
         }
-        self.events.push(ClipEvent {
-            tick: tick - self.start_tick, // store relative to clip start
-            status,
-            data1,
-            data2,
-        });
+        // Stored relative to the clip's start.
+        self.events.push(ClipEvent::new(tick - self.start_tick, status, data1, data2));
     }
 
     /// Whether a take keeps a message with this status: notes, control
@@ -357,8 +377,8 @@ impl RecordBuffer {
 
         let mut events = Vec::with_capacity(notes.len() * 2 + controls.len());
         for (note, vel, on, off) in notes {
-            events.push(ClipEvent { tick: on, status: 0x90, data1: note, data2: vel });
-            events.push(ClipEvent { tick: off, status: 0x80, data1: note, data2: 0 });
+            events.push(ClipEvent::note_on(on, note, vel, crate::chance::ALWAYS));
+            events.push(ClipEvent::note_off(off, note));
         }
         events.extend(controls);
         Some(MidiClip::new(snapped_start, length, events))
@@ -405,9 +425,20 @@ pub struct NoteSnapshot {
     /// A muted note stays in the clip — visible, editable, selectable — but
     /// produces no events for the audio thread. The audition-an-edit flag.
     pub muted: bool,
+    /// The percent chance the note plays each time it comes round — see
+    /// [`crate::chance`]. [`crate::chance::ALWAYS`] for every note a
+    /// player records, draws or imports.
+    pub chance: u8,
 }
 
 impl NoteSnapshot {
+    /// A sounding note that always plays — what recording, drawing and
+    /// every import make.
+    #[must_use]
+    pub const fn new(note: u8, velocity: u8, start_tick: i64, duration_ticks: i64) -> Self {
+        Self { note, velocity, start_tick, duration_ticks, muted: false, chance: crate::chance::ALWAYS }
+    }
+
     /// Where the note starts as a fraction of the clip — the screen's ruler.
     #[must_use]
     pub fn start_frac(&self, length_ticks: i64) -> f64 {
@@ -436,24 +467,14 @@ impl NoteSnapshot {
             }
             let on_tick = n.start_tick;
             let off_tick = n.end_tick();
-            events.push(ClipEvent {
-                tick: on_tick,
-                status: 0x90,
-                data1: n.note,
-                data2: n.velocity,
-            });
-            events.push(ClipEvent {
-                // One tick shy of the end, never at it: playback windows
-                // are [from, to), and the window that ends at the loop
-                // point excludes its own last tick — an off placed exactly
-                // there is never delivered, and everything downstream that
-                // tracks held notes (an arpeggiator's pool, most of all)
-                // holds the note forever.
-                tick: off_tick.min(length_ticks - 1).max(on_tick + 1),
-                status: 0x80,
-                data1: n.note,
-                data2: 0,
-            });
+            events.push(ClipEvent::note_on(on_tick, n.note, n.velocity, n.chance));
+            // One tick shy of the end, never at it: playback windows are
+            // [from, to), and the window that ends at the loop point
+            // excludes its own last tick — an off placed exactly there is
+            // never delivered, and everything downstream that tracks held
+            // notes (an arpeggiator's pool, most of all) holds the note
+            // forever.
+            events.push(ClipEvent::note_off(off_tick.min(length_ticks - 1).max(on_tick + 1), n.note));
         }
         // Offs before ons at the same tick — see [`same_tick_order`].
         events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
@@ -465,28 +486,24 @@ impl ClipSnapshot {
     pub fn from_clip(track_id: usize, clip_index: usize, clip: &MidiClip) -> Self {
         let mut notes = Vec::new();
 
-        // Track note-on times to pair with note-offs
-        let mut pending: Vec<(u8, u8, i64)> = Vec::new(); // (note, velocity, start_tick)
+        // Note-ons waiting for their offs; the strike carries the note's
+        // velocity and its chance.
+        let mut pending: Vec<ClipEvent> = Vec::new();
         let mut controls = Vec::new();
+        let note_of = |on: &ClipEvent, end: i64| NoteSnapshot {
+            chance: on.chance,
+            ..NoteSnapshot::new(on.data1, on.data2, on.tick, (end - on.tick).max(1))
+        };
 
         for event in &clip.events {
             let status = event.status & 0xF0;
             match status {
-                0x90 if event.data2 > 0 => {
-                    pending.push((event.data1, event.data2, event.tick));
-                }
+                0x90 if event.data2 > 0 => pending.push(*event),
                 0x90 | 0x80 => {
                     // Note off — find matching pending note
-                    if let Some(pos) = pending.iter().position(|(n, _, _)| *n == event.data1) {
-                        let (note, vel, start) = pending.remove(pos);
-                        let dur = (event.tick - start).max(1);
-                        notes.push(NoteSnapshot {
-                            note,
-                            velocity: vel,
-                            start_tick: start,
-                            duration_ticks: dur,
-                            muted: false,
-                        });
+                    if let Some(pos) = pending.iter().position(|on| on.data1 == event.data1) {
+                        let on = pending.remove(pos);
+                        notes.push(note_of(&on, event.tick));
                     }
                 }
                 _ => controls.push(*event),
@@ -494,15 +511,8 @@ impl ClipSnapshot {
         }
 
         // Close any pending notes at clip end
-        for (note, vel, start) in pending {
-            let dur = (clip.length_ticks - start).max(1);
-            notes.push(NoteSnapshot {
-                note,
-                velocity: vel,
-                start_tick: start,
-                duration_ticks: dur,
-                muted: false,
-            });
+        for on in pending {
+            notes.push(note_of(&on, clip.length_ticks));
         }
 
         Self {
@@ -756,10 +766,10 @@ mod tests {
     #[test]
     fn clip_events_in_range() {
         let clip = MidiClip::new(0, 960, vec![
-            ClipEvent { tick: 0,   status: 0x90, data1: 60, data2: 100 },
-            ClipEvent { tick: 240, status: 0x80, data1: 60, data2: 0 },
-            ClipEvent { tick: 480, status: 0x90, data1: 64, data2: 100 },
-            ClipEvent { tick: 720, status: 0x80, data1: 64, data2: 0 },
+            ClipEvent::new(0, 0x90, 60, 100),
+            ClipEvent::new(240, 0x80, 60, 0),
+            ClipEvent::new(480, 0x90, 64, 100),
+            ClipEvent::new(720, 0x80, 64, 0),
         ]);
 
         // First quarter
@@ -780,7 +790,7 @@ mod tests {
     #[test]
     fn clip_events_outside_range_excluded() {
         let clip = MidiClip::new(1000, 960, vec![
-            ClipEvent { tick: 100, status: 0x90, data1: 60, data2: 100 },
+            ClipEvent::new(100, 0x90, 60, 100),
         ]);
 
         // Before clip
@@ -795,10 +805,10 @@ mod tests {
     #[test]
     fn clip_snapshot_pairs_notes() {
         let clip = MidiClip::new(0, 960, vec![
-            ClipEvent { tick: 0,   status: 0x90, data1: 60, data2: 100 },
-            ClipEvent { tick: 240, status: 0x80, data1: 60, data2: 0 },
-            ClipEvent { tick: 480, status: 0x90, data1: 64, data2: 80 },
-            ClipEvent { tick: 720, status: 0x80, data1: 64, data2: 0 },
+            ClipEvent::new(0, 0x90, 60, 100),
+            ClipEvent::new(240, 0x80, 60, 0),
+            ClipEvent::new(480, 0x90, 64, 80),
+            ClipEvent::new(720, 0x80, 64, 0),
         ]);
 
         let snap = ClipSnapshot::from_clip(0, 0, &clip);
@@ -812,7 +822,7 @@ mod tests {
     #[test]
     fn clip_snapshot_closes_pending_notes() {
         let clip = MidiClip::new(0, 960, vec![
-            ClipEvent { tick: 0, status: 0x90, data1: 60, data2: 100 },
+            ClipEvent::new(0, 0x90, 60, 100),
             // No note-off — should close at clip end
         ]);
 
@@ -835,10 +845,10 @@ mod tests {
     fn note_snapshot_to_clip_events_round_trip() {
         // Record a clip
         let clip = MidiClip::new(0, 960, vec![
-            ClipEvent { tick: 0,   status: 0x90, data1: 60, data2: 100 },
-            ClipEvent { tick: 240, status: 0x80, data1: 60, data2: 0 },
-            ClipEvent { tick: 480, status: 0x90, data1: 64, data2: 80 },
-            ClipEvent { tick: 720, status: 0x80, data1: 64, data2: 0 },
+            ClipEvent::new(0, 0x90, 60, 100),
+            ClipEvent::new(240, 0x80, 60, 0),
+            ClipEvent::new(480, 0x90, 64, 80),
+            ClipEvent::new(720, 0x80, 64, 0),
         ]);
 
         // Convert to snapshots (like the UI receives)
@@ -866,7 +876,7 @@ mod tests {
     #[test]
     fn edited_snapshot_produces_different_events() {
         let mut notes = vec![
-            NoteSnapshot { note: 60, velocity: 100, start_tick: 0, duration_ticks: 240, muted: false },
+            NoteSnapshot::new(60, 100, 0, 240),
         ];
 
         let original = NoteSnapshot::to_clip_events(&notes, 960);
@@ -890,9 +900,7 @@ mod tests {
     #[test]
     fn note_offs_never_sit_on_the_clip_end() {
         // The editor path: a note running to the very end.
-        let notes = vec![NoteSnapshot {
-            note: 60, velocity: 100, start_tick: 0, duration_ticks: 960, muted: false,
-        }];
+        let notes = vec![NoteSnapshot::new(60, 100, 0, 960)];
         let events = NoteSnapshot::to_clip_events(&notes, 960);
         let off = events.iter().find(|e| e.status == 0x80).unwrap();
         assert_eq!(off.tick, 959, "the editor placed an undeliverable off");

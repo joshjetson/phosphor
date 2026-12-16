@@ -131,9 +131,7 @@ impl App {
                 label = "remove note";
                 crate::debug_log::system(&format!("removed note {} at col {}", note_num, col));
             } else {
-                clip.notes.push(phosphor_core::clip::NoteSnapshot {
-                    note: note_num, velocity, start_tick, duration_ticks, muted: false,
-                });
+                clip.notes.push(phosphor_core::clip::NoteSnapshot::new(note_num, velocity, start_tick, duration_ticks));
                 crate::debug_log::system(&format!("drew note {} at col {}", note_num, col));
             }
         }
@@ -627,12 +625,12 @@ impl App {
                 let new_note = (n.note as i16 + note_shift).clamp(0, 127) as u8;
                 let new_start = n.start_tick + paste_tick;
                 if new_start + n.duration_ticks <= clip.length_ticks {
+                    // Velocity, length and chance come with it.
                     let pasted = phosphor_core::clip::NoteSnapshot {
                         note: new_note,
-                        velocity: n.velocity,
                         start_tick: new_start,
-                        duration_ticks: n.duration_ticks,
                         muted: false,
+                        ..*n
                     };
                     clip.notes.push(pasted);
                     pasted_notes.push(pasted);

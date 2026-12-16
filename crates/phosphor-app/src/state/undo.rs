@@ -503,6 +503,9 @@ pub enum UndoGesture {
     /// Riding note velocities in the editor — held presses fold, so one
     /// `u` puts the dynamics back where the ride began.
     Velocity { track_idx: usize },
+    /// Stepping notes' chance in the editor — a run of `%` presses down
+    /// the ladder is one step back to where it began.
+    Chance { track_idx: usize },
     /// The transport's tempo.
     Tempo,
     /// The loop brace.
@@ -789,9 +792,7 @@ mod tests {
             has_content: true,
             start_tick: 0,
             length_ticks: 3840,
-            notes: vec![phosphor_core::clip::NoteSnapshot {
-                note: 60, velocity: 100, start_tick: 0, duration_ticks: 960, muted: false
-            }],
+            notes: vec![phosphor_core::clip::NoteSnapshot::new(60, 100, 0, 960)],
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
@@ -925,9 +926,7 @@ mod tests {
     fn takes_are_marked_and_visible() {
         let mut nav = nav_with_clip();
         let before = nav.undo_checkpoint(UndoScope::TrackClips { track_idx: 0 });
-        nav.tracks[0].clips[0].notes.push(phosphor_core::clip::NoteSnapshot {
-            note: 62, velocity: 100, start_tick: 1920, duration_ticks: 960, muted: false
-        });
+        nav.tracks[0].clips[0].notes.push(phosphor_core::clip::NoteSnapshot::new(62, 100, 1920, 960));
         nav.commit_undo_take(before);
         assert!(nav.undo_stack.top_is_take());
 

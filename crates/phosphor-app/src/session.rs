@@ -502,6 +502,10 @@ pub struct SessionNote {
     /// Default keeps sessions saved before the flag existed loading clean.
     #[serde(default)]
     pub muted: bool,
+    /// The percent chance the note plays. Written only when it is less than
+    /// 100, so a song that leaves nothing to chance saves as it always did.
+    #[serde(default = "crate::chance::always", skip_serializing_if = "crate::chance::is_always")]
+    pub chance: u8,
 }
 
 // ── InstrumentType <-> String conversion ──
@@ -639,6 +643,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                     start_frac: None,
                     duration_frac: None,
                     muted: n.muted,
+                    chance: n.chance,
                 }).collect(),
                 audio: clip.audio.as_ref().map(crate::audio_track::session::SessionAudio::from_clip),
             }
@@ -857,6 +862,7 @@ pub fn session_notes_to_snapshots(
             start_tick,
             duration_ticks,
             muted: n.muted,
+            chance: n.chance.clamp(phosphor_core::chance::MIN, phosphor_core::chance::ALWAYS),
         }
     }).collect()
 }
@@ -891,7 +897,7 @@ mod tests {
         let note = SessionNote {
             note: 60, velocity: 100,
             start_tick: Some(960), duration_ticks: Some(480),
-            start_frac: None, duration_frac: None, muted: false,
+            start_frac: None, duration_frac: None, muted: false, chance: 100,
         };
         let json = serde_json::to_string(&note).expect("serializes");
         assert!(json.contains("start_tick"), "ticks missing from save: {json}");
@@ -905,6 +911,24 @@ mod tests {
         let json = r#"{"note":60,"velocity":100,"start_frac":0.0,"duration_frac":0.25}"#;
         let note: SessionNote = serde_json::from_str(json).expect("old note parses");
         assert!(!note.muted);
+    }
+
+    /// A note saved before chance existed has no `chance` key: it loads
+    /// sure to play and saves back byte for byte as it was. One left to
+    /// chance writes it and reads it back.
+    #[test]
+    fn chance_is_written_only_when_a_note_has_one() {
+        let old = r#"{"note":60,"velocity":100,"start_tick":960,"duration_ticks":480,"muted":false}"#;
+        let note: SessionNote = serde_json::from_str(old).expect("old note parses");
+        assert_eq!(note.chance, 100);
+        assert_eq!(serde_json::to_string(&note).unwrap(), old, "an old note saved differently");
+
+        let snaps = session_notes_to_snapshots(&[SessionNote { chance: 25, ..note }], 3840);
+        assert_eq!(snaps[0].chance, 25);
+        let json = r#"{"note":60,"velocity":100,"start_tick":960,"duration_ticks":480,"muted":false,"chance":25}"#;
+        let back: SessionNote = serde_json::from_str(json).unwrap();
+        assert_eq!(back.chance, 25);
+        assert_eq!(serde_json::to_string(&back).unwrap(), json);
     }
 
 
@@ -995,8 +1019,8 @@ mod tests {
                             start_tick: 0,
                             length_ticks: 3840,
                             notes: vec![
-                                SessionNote { note: 60, velocity: 100, start_tick: Some(0), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false },
-                                SessionNote { note: 64, velocity: 80, start_tick: Some(960), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false },
+                                SessionNote { note: 60, velocity: 100, start_tick: Some(0), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100 },
+                                SessionNote { note: 64, velocity: 80, start_tick: Some(960), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100 },
                             ],
                             controls: Vec::new(),
                             audio: None,
