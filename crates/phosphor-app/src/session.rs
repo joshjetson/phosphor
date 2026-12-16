@@ -263,6 +263,11 @@ pub struct SessionTrack {
     /// when off, which is every track written before following existed.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub follow: u8,
+    /// The LFOs on the track's controls. Absent when it has none, which
+    /// is every track written before LFOs existed. See
+    /// [`crate::lfo::session`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lfos: Vec<crate::lfo::session::SessionLfo>,
 }
 
 fn yes() -> bool {
@@ -745,6 +750,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             input: track.input.to_u8(),
             monitor: track.monitor,
             follow: track.follow.to_u8(),
+            lfos: crate::lfo::session::to_session(track),
         });
     }
 
@@ -1057,6 +1063,7 @@ mod tests {
                     input: 0,
                     monitor: true,
                     follow: 2,
+                    lfos: Vec::new(),
                     clips: vec![
                         SessionClip {
                             start_tick: 0,
@@ -1169,6 +1176,7 @@ mod tests {
                 input: 0,
                 monitor: true,
                 follow: 0,
+                lfos: Vec::new(),
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();

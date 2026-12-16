@@ -196,8 +196,9 @@ impl App {
                 Some(saved) => self.restore_track_from_slice(*track_idx, saved),
                 None => self.remove_track(*track_idx),
             },
-            StateSlice::TrackFx { track_idx, chain } => {
+            StateSlice::TrackFx { track_idx, chain, lfos } => {
                 self.apply_fx_slice(*track_idx, chain);
+                self.apply_lfo_slice(*track_idx, lfos);
             }
             StateSlice::TrackMidiFx { track_idx, chain, follow } => {
                 let chain = chain.clone();

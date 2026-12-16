@@ -41,7 +41,7 @@
 //! order is the EQ's, not this file's.
 
 use phosphor_core::fx::{Effect, FxContext, FxParamInfo};
-use phosphor_dsp::fx::eq::{natural_param, ParametricEq, PARAM_COUNT};
+use phosphor_dsp::fx::eq::{ParametricEq, PARAM_COUNT};
 
 /// The rate an EQ is designed at before it reaches a slot.
 ///
@@ -117,13 +117,7 @@ impl Effect for Eq {
     /// it without this call allocating on its behalf — the same convention
     /// the EQ's own `param_name` follows, for the same reason.
     fn parameter_info(&self, index: usize) -> Option<FxParamInfo> {
-        natural_param(index).map(|p| FxParamInfo {
-            name: p.name,
-            unit: p.unit,
-            min: p.min,
-            max: p.max,
-            default: p.default,
-        })
+        super::param_info(crate::state::FxType::Eq, index)
     }
 
     fn get_parameter(&self, index: usize) -> f32 {

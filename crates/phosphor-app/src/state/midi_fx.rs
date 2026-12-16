@@ -129,6 +129,8 @@ impl MidiFxType {
 pub enum RackSlot {
     Midi(usize),
     Audio(usize),
+    /// An LFO, by its place on the track (see [`crate::lfo::Lfos`]).
+    Lfo(usize),
 }
 
 /// One slot's front-end state: the type, the switch, the settings.

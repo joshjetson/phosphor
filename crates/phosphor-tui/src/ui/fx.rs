@@ -94,15 +94,17 @@ pub(super) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, foc
         .map(|t| t.midi_fx.as_slice())
         .unwrap_or(&[]);
 
+    let lfo_count = nav.current_track().map_or(0, |t| t.lfos.len());
+
     let mut lines: Vec<Line> = Vec::new();
-    if chain.is_empty() && midi.is_empty() {
+    if chain.is_empty() && midi.is_empty() && lfo_count == 0 {
         lines.push(Line::from(Span::styled("  (no fx)", theme::dim())));
         lines.push(Line::from(Span::styled("  a \u{2014} add one", theme::muted())));
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled("  works on tracks,", theme::dim())));
         lines.push(Line::from(Span::styled("  buses and master", theme::dim())));
     } else {
-        let total = midi.len() + chain.len();
+        let total = midi.len() + chain.len() + lfo_count;
         let cursor = nav.clip_view.fx_cursor.min(total - 1);
         // The MIDI rack leads, drawn the same way with a marker: these run
         // on the notes, before the instrument.
@@ -168,6 +170,13 @@ pub(super) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, foc
         }
         if chain.len() < phosphor_core::fx::MAX_FX_SLOTS {
             lines.push(Line::from(Span::styled("   a \u{2014} add", theme::dim())));
+        }
+        // The LFOs on the track's controls, under the effects.
+        if let Some(track) = nav.current_track() {
+            for (index, (_, lfo)) in track.lfos.iter().enumerate() {
+                let here = focused && cursor == midi.len() + chain.len() + index;
+                lines.push(super::lfo::lfo_row(track, lfo, here, w));
+            }
         }
     }
 

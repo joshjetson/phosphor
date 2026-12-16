@@ -317,6 +317,8 @@ pub struct TrackState {
     /// How this track's notes follow the chord track. Off unless asked,
     /// and only ever heard where [`TrackState::follow_refusal`] allows.
     pub follow: phosphor_core::midi_fx::Follow,
+    /// The LFOs on this track's controls. See [`crate::lfo`].
+    pub lfos: crate::lfo::Lfos,
 }
 
 impl TrackState {
@@ -395,6 +397,7 @@ impl TrackState {
             input: phosphor_core::audio_input::InputChoice::One,
             monitor: true,
             follow: phosphor_core::midi_fx::Follow::Off,
+            lfos: crate::lfo::Lfos::default(),
         }
     }
 
@@ -549,6 +552,7 @@ impl TrackState {
         self.input = saved.input;
         self.monitor = saved.monitor;
         self.follow = saved.follow;
+        self.lfos = saved.lfos;
         self.sync_to_audio();
     }
 

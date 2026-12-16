@@ -91,6 +91,35 @@ pub fn build_by_name(name: &str) -> Option<Box<dyn Effect>> {
     FxType::from_key(name).and_then(build)
 }
 
+/// What control `index` of a built-in effect is — its name, its unit, its
+/// travel — read from the effect's own table, without building one. `None`
+/// past the end, and for a plugin, whose controls are its layout's.
+///
+/// The one copy of the table-to-info mapping: each effect's own
+/// `parameter_info` answers through here.
+#[must_use]
+pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::FxParamInfo> {
+    macro_rules! info {
+        ($table:path) => {
+            $table(index).map(|p| phosphor_core::fx::FxParamInfo {
+                name: p.name,
+                unit: p.unit,
+                min: p.min,
+                max: p.max,
+                default: p.default,
+            })
+        };
+    }
+    match fx_type {
+        FxType::Eq => info!(phosphor_dsp::fx::eq::natural_param),
+        FxType::Compressor => info!(phosphor_dsp::fx::compressor::natural_param),
+        FxType::Reverb => info!(phosphor_dsp::fx::reverb::natural_param),
+        FxType::Delay => info!(phosphor_dsp::fx::delay::natural_param),
+        FxType::Tape => info!(phosphor_dsp::fx::tape::natural_param),
+        FxType::Plugin(_) => None,
+    }
+}
+
 /// Whether this build can actually make one of these.
 #[must_use]
 pub fn is_built(fx_type: FxType) -> bool {

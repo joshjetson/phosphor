@@ -16,7 +16,7 @@
 //!
 //! Per instrument track: `AddTrack` → `SetInstrument` → the panel → clips →
 //! insert chain → MIDI effects → pan, sends and key → the sequencer's eight
-//! patterns → the sampler's child and pads. An audio track is the same with
+//! patterns → the sampler's child and pads → the LFOs. An audio track is the same with
 //! nothing in its slot and recordings on its clips. Then, for the live load, the
 //! sidechain keys once every track exists (see [`keys`]), and last the buses
 //! and the master. The mixer applies commands strictly in
@@ -271,6 +271,7 @@ pub fn group(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     head(track_id, handle, None, None, out);
     let built = chain(target, &track.fx_chain, out);
     routing(track_id, track, out);
+    crate::lfo::commands(track, out);
     built
 }
 
@@ -359,6 +360,8 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     if let Some(state) = track.engine_sampler() {
         sampler(track_id, state, out);
     }
+    // Last, once every control an LFO can be on exists.
+    crate::lfo::commands(track, out);
     built
 }
 

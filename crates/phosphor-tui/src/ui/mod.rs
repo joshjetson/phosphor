@@ -31,6 +31,7 @@ mod keyboard;
 mod knobs;
 mod lanes;
 use lanes::*;
+mod lfo;
 mod midi_map;
 use midi_map::*;
 mod versions;
@@ -214,6 +215,10 @@ pub fn render(
     }
     if nav.audio_setup.open && !nav.whats_new.open {
         audio_setup::render_audio_setup(frame, nav);
+    }
+    // The LFO panel, under the questions it raises.
+    if let Some(open) = nav.lfo.open.filter(|_| !nav.whats_new.open) {
+        lfo::render_lfo_panel(frame, nav, open);
     }
     if nav.whats_new.open {
         render_whats_new(frame, nav);

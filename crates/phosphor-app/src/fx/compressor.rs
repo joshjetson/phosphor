@@ -69,7 +69,7 @@ use std::sync::Arc;
 
 use phosphor_core::fx::{Effect, FxContext, FxParamInfo, GrBallistics, GrMeter};
 use phosphor_dsp::fx::compressor::{
-    natural_param, Compressor as CompressorCore, PARAM_COUNT,
+    Compressor as CompressorCore, PARAM_COUNT,
 };
 
 /// The rate a compressor is built at before it reaches a slot.
@@ -173,13 +173,7 @@ impl Effect for Compressor {
     }
 
     fn parameter_info(&self, index: usize) -> Option<FxParamInfo> {
-        natural_param(index).map(|p| FxParamInfo {
-            name: p.name,
-            unit: p.unit,
-            min: p.min,
-            max: p.max,
-            default: p.default,
-        })
+        super::param_info(crate::state::FxType::Compressor, index)
     }
 
     fn get_parameter(&self, index: usize) -> f32 {

@@ -16,41 +16,70 @@ use super::*;
 
 use phosphor_app::midi_learn::map::{accepts, set_aside};
 use phosphor_app::midi_learn::{Button, Input, MidiMap, Mix, Source, Target, NO_PORT};
+use phosphor_app::state::FxType;
 use phosphor_app::surface::pads::Tap;
 
 impl App {
-    // ── Where a learn starts ──
+    // ── The control under the cursor ──
 
-    /// What `M` would learn where the cursor is, if anything can be.
-    pub(crate) fn learn_target_here(&self) -> Option<Target> {
+    /// The control under the cursor, wherever there is one: a transport
+    /// switch, a track's fader, pan or send, a row of the instrument panel
+    /// that has the keys, a control of the effect whose panel is open. The
+    /// one answer `M` and `~` both ask.
+    pub(crate) fn control_here(&self) -> Option<Control> {
         let nav = &self.nav;
         match nav.focused_pane {
             Pane::Transport if !nav.transport_ui.editing => match nav.transport_ui.element {
-                TransportElement::Record => Some(Target::Button(Button::Record)),
-                TransportElement::Keep => Some(Target::Button(Button::Keep)),
-                TransportElement::Loop => Some(Target::Button(Button::Loop)),
-                TransportElement::Metronome => Some(Target::Button(Button::Metronome)),
+                TransportElement::Record => Some(Control::Switch(Button::Record)),
+                TransportElement::Keep => Some(Control::Switch(Button::Keep)),
+                TransportElement::Loop => Some(Control::Switch(Button::Loop)),
+                TransportElement::Metronome => Some(Control::Switch(Button::Metronome)),
                 _ => None,
             },
             Pane::Tracks if nav.track_selected => match nav.track_element {
-                crate::state::TrackElement::Volume => Some(Target::Mix(Mix::Volume)),
-                crate::state::TrackElement::Pan => Some(Target::Mix(Mix::Pan)),
-                crate::state::TrackElement::SendA => Some(Target::Mix(Mix::SendA)),
-                crate::state::TrackElement::SendB => Some(Target::Mix(Mix::SendB)),
+                crate::state::TrackElement::Volume => Some(Control::Strip(Mix::Volume)),
+                crate::state::TrackElement::Pan => Some(Control::Strip(Mix::Pan)),
+                crate::state::TrackElement::SendA => Some(Control::Strip(Mix::SendA)),
+                crate::state::TrackElement::SendB => Some(Control::Strip(Mix::SendB)),
                 _ => None,
             },
-            // A plugin's panel, an effect's or an instrument's: its control
-            // under the cursor, by the plugin's own id for it.
-            Pane::ClipView if self.plugin_panel_here().is_some() => {
-                let (plugin, at) = self.plugin_panel_here()?;
-                plugin_target(plugin, at)
+            // An effect's panel open in the chain: its control under the
+            // cursor.
+            Pane::ClipView
+                if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                    && nav.clip_view.clip_tab == ClipTab::Fx
+                    && nav.clip_view.fx.midi_slot.is_none() =>
+            {
+                Some(Control::Effect { slot: nav.clip_view.fx.slot?, param: self.fx_param_here()? })
             }
             Pane::ClipView => {
                 let view = nav.panel().filter(|_| self.instrument_panel_has_keys())?;
                 let param = nav.clip_view.synth_param_cursor;
-                (param < view.params.len()).then_some(Target::Instrument { instrument: view.instrument, param })
+                (param < view.params.len()).then_some(Control::Panel(param))
             }
             _ => None,
+        }
+    }
+
+    /// What `M` would learn where the cursor is, if anything can be: a
+    /// plugin's control by the plugin's own id for it, an instrument's by
+    /// its place on the panel. A built-in effect's controls are not
+    /// learned.
+    pub(crate) fn learn_target_here(&self) -> Option<Target> {
+        match self.control_here()? {
+            Control::Switch(button) => Some(Target::Button(button)),
+            Control::Strip(mix) => Some(Target::Mix(mix)),
+            Control::Panel(param) => {
+                let instrument = self.nav.panel()?.instrument;
+                match instrument.plugin() {
+                    Some(plugin) => plugin_target(plugin, param),
+                    None => Some(Target::Instrument { instrument, param }),
+                }
+            }
+            Control::Effect { slot, param } => match self.nav.current_track()?.fx_chain.get(slot)?.fx_type {
+                FxType::Plugin(plugin) => plugin_target(plugin, param),
+                _ => None,
+            },
         }
     }
 
@@ -235,6 +264,20 @@ impl App {
             }
         }
     }
+}
+
+/// A control the cursor can be on. See [`App::control_here`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Control {
+    /// A transport switch.
+    Switch(Button),
+    /// The selected track's fader, pan or a send.
+    Strip(Mix),
+    /// Control `n` of the instrument panel that has the keys.
+    Panel(usize),
+    /// Control `param` of the effect in insert `slot` of the selected
+    /// track's chain.
+    Effect { slot: usize, param: usize },
 }
 
 /// Control `index` of `plugin`'s panel, as a learn names it: by the

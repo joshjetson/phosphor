@@ -356,6 +356,7 @@ impl NavState {
             // New: nothing has told it a panel, so its panel is what it holds.
             crate::plugins::build::attach_effect(&mut instance, key, false);
             track.fx_chain.insert(slot, instance);
+            track.lfos.follow(crate::lfo::ChainEdit::Insert(slot));
         }
         FxAdd::Added { target, slot, fx_type, effect }
     }
@@ -374,22 +375,24 @@ impl NavState {
     #[must_use]
     pub fn rack_len(&self) -> usize {
         self.current_track()
-            .map(|t| t.midi_fx.len() + t.fx_chain.len())
+            .map(|t| t.midi_fx.len() + t.fx_chain.len() + t.lfos.len())
             .unwrap_or(0)
     }
 
     /// What the fx cursor points at in the combined rack: the MIDI slots
-    /// lead — they lead in the signal too — and the audio inserts follow.
+    /// lead — they lead in the signal too — the audio inserts follow, and
+    /// the LFOs on the track's controls are listed last.
     #[must_use]
     pub fn rack_slot_at(&self, cursor: usize) -> Option<RackSlot> {
         let track = self.current_track()?;
         let midi = track.midi_fx.len();
+        let audio = midi + track.fx_chain.len();
         if cursor < midi {
             Some(RackSlot::Midi(cursor))
-        } else if cursor - midi < track.fx_chain.len() {
+        } else if cursor < audio {
             Some(RackSlot::Audio(cursor - midi))
         } else {
-            None
+            track.lfos.iter().nth(cursor - audio).map(|(slot, _)| RackSlot::Lfo(slot))
         }
     }
 

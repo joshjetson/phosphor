@@ -545,9 +545,11 @@ impl App {
         };
         // A fresh plugin holds no user kit, whatever the old one held.
         self.forget_engine_kit(track_id);
+        let track = &self.nav.tracks[track_index];
         self.send_built(|out| {
             out.push(MixerCommand::SetInstrument { track_id, instrument: build_plugin(instrument) });
             engine_build::params(track_id, params, out);
+            phosphor_app::lfo::after_instrument(track, instrument, out);
         });
     }
 
@@ -576,10 +578,14 @@ impl App {
         let built = self.send_built(|out| engine_build::body(track, out));
         self.adopt_chain(track_index, built);
         // A plugin instrument was built from its saved state, which is the
-        // truth: the panel is read back from it, over the saved copy.
+        // truth: the panel is read back from it, over the saved copy — but
+        // for a control an LFO is on, whose state may have been saved in
+        // the middle of a swing: that one keeps the player's setting.
         if let Some(track) = self.nav.tracks.get_mut(track_index) {
+            let kept = phosphor_app::lfo::bases(track);
             let key = track.plugin.as_ref().and_then(|p| p.live);
             phosphor_app::plugins::build::attach_instrument(track, key, true);
+            phosphor_app::lfo::put_bases(track, &kept);
         }
         // A track coming back frozen — an undo, a duplicate, a load — plays
         // its frozen audio from the start.
@@ -693,11 +699,15 @@ impl App {
         // and the audio thread number their slots alike, and the slot stays
         // where the player put it, drawn red, rather than vanishing from the
         // song at the next save.
+        // A control an LFO is on keeps the player's setting over what the
+        // plugin reads back, as an instrument's does (see `install_track`).
         if let Some(track) = self.nav.tracks.get_mut(track_index) {
+            let kept = phosphor_app::lfo::bases(track);
             for ((slot, meter), key) in track.fx_chain.iter_mut().zip(meters).zip(keys) {
                 slot.gr = meter;
                 phosphor_app::plugins::build::attach_effect(slot, key, true);
             }
+            phosphor_app::lfo::put_bases(track, &kept);
         }
 
         if missing > 0 {
