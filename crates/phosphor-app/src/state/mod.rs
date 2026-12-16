@@ -8,6 +8,7 @@
 //!   Enter    → select / activate / open menus
 //!   Esc      → back out one level
 
+mod audio_clip;
 mod automation;
 mod midi_fx;
 mod section;
@@ -30,6 +31,7 @@ mod transport_ui;
 pub mod undo;
 mod whats_new;
 
+pub use audio_clip::{AudioClip, AudioTake};
 pub use automation::*;
 pub use midi_fx::*;
 pub use section::*;

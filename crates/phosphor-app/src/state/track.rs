@@ -85,6 +85,9 @@ pub struct Clip {
     /// paste, undo and session: a recorded wheel sweep must never vanish
     /// because a note near it was deleted.
     pub controls: Vec<phosphor_core::clip::ClipEvent>,
+    /// The recorded takes, on an audio track's clip; `None` on every clip
+    /// of notes.
+    pub audio: Option<super::AudioClip>,
 }
 
 impl Clip {
@@ -107,6 +110,23 @@ impl Clip {
             notes,
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
+        }
+    }
+
+    /// A clip of recorded sound, `length_ticks` long from `start_tick`.
+    #[must_use]
+    pub fn of_audio(start_tick: i64, length_ticks: i64, audio: super::AudioClip) -> Self {
+        Self { audio: Some(audio), ..Self::of_notes(start_tick, length_ticks, Vec::new()) }
+    }
+
+    /// Whether this clip has something to play: a note that is not muted,
+    /// or a take whose audio is there.
+    #[must_use]
+    pub fn sounds(&self) -> bool {
+        match &self.audio {
+            Some(audio) => !audio.is_missing(),
+            None => self.notes.iter().any(|n| !n.muted),
         }
     }
 

@@ -192,6 +192,15 @@ mod tests {
             MixerCommand::RemoveClip { track_id, clip_index } => {
                 format!("RemoveClip t{track_id} #{clip_index}")
             }
+            MixerCommand::SetClipAudio { track_id, clip_index, audio } => match audio {
+                Some(a) => format!(
+                    "SetClipAudio t{track_id} #{clip_index} frames={} from={} gain={}",
+                    a.pcm.frames(),
+                    a.source_start,
+                    a.gain
+                ),
+                None => format!("SetClipAudio t{track_id} #{clip_index} none"),
+            },
             MixerCommand::DiscardRecording => "DiscardRecording".into(),
             MixerCommand::SetPattern { track_id, slot, block } => {
                 format!("SetPattern t{track_id} slot{slot} {block:?}")
@@ -334,6 +343,22 @@ mod tests {
             }
             track.muted = track.instrument_type == Some(InstrumentType::Rhodes);
         }
+        // And a recording: an audio track playing a file from half a beat
+        // into the song, past its first bar, through an effect and a pan.
+        write_wav(&dir.join("voice.wav"), 44_100 * 3);
+        source.create_audio_track();
+        let voice = source.nav.track_cursor;
+        let take = AudioTake {
+            path: std::path::PathBuf::from("voice.wav"),
+            pcm: Some(phosphor_app::sampler::wav::load_wav(&dir.join("voice.wav")).unwrap()),
+            latency: 100,
+        };
+        let mut audio = AudioClip::of_take(take);
+        audio.gain = 0.7;
+        let half_beat = phosphor_core::transport::Transport::PPQ / 2;
+        source.nav.tracks[voice].clips = vec![Clip::of_audio(half_beat, phosphor_app::timeline::TICKS_PER_BAR * 2, audio)];
+        source.nav.tracks[voice].pan = -0.4;
+        source.nav.tracks[voice].fx_chain = vec![FxInstance::new(FxType::Eq, phosphor_app::fx::default_params(FxType::Eq))];
         let path = dir.join("rich.phos");
         assert!(source.do_save(&path.display().to_string()));
 
@@ -341,6 +366,10 @@ mod tests {
         let mut app = app();
         app.do_load(&path.display().to_string());
         let commands = app.drain_mixer_commands();
+        assert!(
+            commands.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })),
+            "the recording did not reach the engine"
+        );
 
         // Playback: the live engine's mixer, real-time workers and all, on
         // the same harness the busy song plays through.

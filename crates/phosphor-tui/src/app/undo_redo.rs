@@ -167,7 +167,7 @@ impl App {
             }
             StateSlice::Track { track_idx, track } => match track {
                 Some(saved) => self.restore_track_from_slice(*track_idx, saved),
-                None => self.remove_instrument_track(*track_idx),
+                None => self.remove_track(*track_idx),
             },
             StateSlice::TrackFx { track_idx, chain } => {
                 self.apply_fx_slice(*track_idx, chain);
@@ -345,8 +345,9 @@ impl App {
     /// with a fresh audio identity.
     pub(crate) fn materialize_track(&mut self, track_idx: usize, saved: &crate::state::TrackState) {
         use crate::debug_log as dbg;
-        let Some(instrument) = saved.instrument_type else { return };
-        self.create_instrument_track(instrument);
+        if !self.create_track_like(saved) {
+            return;
+        }
 
         // The new track went in at the end of the instruments; the saved one
         // may have lived higher up. Put it back where it was so undo does

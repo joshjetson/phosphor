@@ -222,7 +222,7 @@ pub fn format_label(format: Format) -> &'static str {
 /// under it.
 #[must_use]
 pub fn mix_warning(tracks: &[TrackState]) -> Option<String> {
-    let instruments = || tracks.iter().filter(|t| t.instrument_type.is_some());
+    let instruments = || tracks.iter().filter(|t| !t.is_bus());
     let plural = |n: usize, one: &'static str, many: &'static str| if n == 1 { one } else { many };
     let mut parts = Vec::new();
     let muted = instruments().filter(|t| t.muted).count();

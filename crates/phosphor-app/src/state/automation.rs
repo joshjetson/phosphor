@@ -229,6 +229,7 @@ mod automation_tests {
             notes: Vec::new(),
             hidden_notes: Vec::new(),
             controls,
+            audio: None,
         }
     }
 

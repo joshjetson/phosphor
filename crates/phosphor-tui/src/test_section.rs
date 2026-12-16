@@ -31,6 +31,7 @@ mod tests {
             notes,
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         });
     }
 

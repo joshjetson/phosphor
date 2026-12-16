@@ -58,8 +58,9 @@ pub fn next_free_bar(clips: &[Clip], playhead: i64, length: i64) -> i64 {
 
 /// Where the song ends: the tick the last sounding clip ends on.
 ///
-/// A clip sounds when it has a note that is not muted; an empty clip, or
-/// one holding only controller moves, is not music to wait for. A song of
+/// A clip sounds when it has a note that is not muted, or a take whose
+/// audio is there; an empty clip, one holding only controller moves, or a
+/// recording whose file is missing, is not music to wait for. A song of
 /// patterns alone — sequencers running, no clips — ends after one pass of
 /// the longest of them, chain and repeats included. A song with nothing in
 /// it has no end, and the caller says so rather than writing silence.
@@ -70,9 +71,11 @@ pub fn next_free_bar(clips: &[Clip], playhead: i64, length: i64) -> i64 {
 #[must_use]
 pub fn song_end(tracks: &[TrackState]) -> Option<i64> {
     let instruments = || tracks.iter().filter(|t| t.kind == TrackKind::Instrument);
-    let clips = instruments()
+    let clips = tracks
+        .iter()
+        .filter(|t| !t.is_bus())
         .flat_map(|t| t.clips.iter())
-        .filter(|c| c.notes.iter().any(|n| !n.muted))
+        .filter(|c| c.sounds())
         .map(|c| c.start_tick + c.length_ticks)
         .max();
     clips.or_else(|| {
@@ -98,6 +101,7 @@ mod tests {
             notes: Vec::new(),
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         }
     }
 
@@ -185,6 +189,32 @@ mod tests {
         let mut stopped = chained;
         dispatch(&mut stopped, SeqOp::SetPlaying(false));
         assert_eq!(song_end(&[plain, stopped]), Some(TICKS_PER_BAR));
+    }
+
+    /// A recording is music to wait for; a recording whose file is missing
+    /// is not.
+    #[test]
+    fn an_audio_clip_counts_unless_its_take_is_missing() {
+        use crate::state::{AudioClip, AudioTake};
+        let take = |pcm: bool| AudioTake {
+            path: std::path::PathBuf::from("a.wav"),
+            pcm: pcm.then(|| {
+                std::sync::Arc::new(phosphor_plugin::sample::SamplePcm {
+                    data: vec![0.1; 8],
+                    channels: 1,
+                    sample_rate: 48_000.0,
+                })
+            }),
+            latency: 0,
+        };
+        let mut early = clip(0, 3840);
+        early.notes = vec![note(0, false)];
+        let mut voice = TrackState::new("v", 0, false, TrackKind::Audio, Vec::new());
+        voice.clips = vec![
+            Clip::of_audio(3840, 7680, AudioClip::of_take(take(true))),
+            Clip::of_audio(40_000, 3840, AudioClip::of_take(take(false))),
+        ];
+        assert_eq!(song_end(&[track_with(vec![early]), voice]), Some(3840 + 7680));
     }
 
     /// Nothing to play is no song, and the bus strips are not tracks.

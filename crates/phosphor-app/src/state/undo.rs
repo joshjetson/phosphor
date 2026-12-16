@@ -582,6 +582,7 @@ mod tests {
             }],
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         });
         nav.tracks.insert(0, track);
         nav

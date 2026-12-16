@@ -66,6 +66,7 @@ impl App {
                     notes: Vec::new(),
                     hidden_notes: Vec::new(),
                     controls: Vec::new(),
+                    audio: None,
                 });
                 self.nav.clip_view_target = Some((self.nav.track_cursor, track.clips.len() - 1));
 

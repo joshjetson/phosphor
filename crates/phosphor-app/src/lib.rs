@@ -6,6 +6,7 @@
 
 pub mod actions;
 pub mod audio_file;
+pub mod audio_track;
 pub mod benchmark;
 pub mod busy_song;
 pub mod config;

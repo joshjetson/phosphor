@@ -69,6 +69,17 @@ pub enum MixerCommand {
         track_id: usize,
         clip_index: usize,
     },
+    /// Give a clip the recording it plays, or take it away. Audio tracks
+    /// only read it; see [`audio_clips`].
+    ///
+    /// The `Arc` inside is a refcount handle under the ownership contract
+    /// of [`phosphor_plugin::sample`], so replacing one here is a pointer
+    /// move and a decrement — nothing for the allocator.
+    SetClipAudio {
+        track_id: usize,
+        clip_index: usize,
+        audio: Option<crate::clip::ClipAudio>,
+    },
     /// Throw away whatever the recorder is holding, but keep recording.
     ///
     /// This is undo's reach into the pass that has not committed yet: the
@@ -475,6 +486,8 @@ pub struct AudioTrack {
     /// a track without a sequencer should not pay for them, least of all
     /// inside the `Vec<AudioTrack>` that is memcpy'd when a track is added.
     pattern: Option<Box<PatternPlayer>>,
+    /// Where this track is reading its audio clips, on an audio track.
+    playhead: audio_clips::AudioPlayhead,
     /// Active recording buffer (when armed + transport recording).
     record_buf: RecordBuffer,
     /// Whether we were recording last buffer (to detect stop).
@@ -503,10 +516,14 @@ pub struct AudioTrack {
 }
 
 impl AudioTrack {
-    /// Pass one's expensive half: this track's instrument, playing the
-    /// events assembled for it, into its own buffers. Touches nothing but
-    /// this track, so every track's can run at once.
-    fn render_instrument(&mut self, frames: usize) {
+    /// Pass one's expensive half: this track's sound — its audio clips on
+    /// an audio track, its instrument playing the events assembled for it
+    /// on any other — into its own buffers. Touches nothing but this track,
+    /// so every track's can run at once.
+    fn render_source(&mut self, frames: usize, audio: &audio_clips::AudioBlock) {
+        if self.kind == TrackKind::Audio {
+            self.playhead.render(&self.clips, audio, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
+        }
         if let Some(ref mut instrument) = self.instrument {
             let out_l = &mut self.buf_l[..frames];
             let out_r = &mut self.buf_r[..frames];
@@ -543,6 +560,7 @@ impl AudioTrack {
             key_source: None,
             clips: Vec::new(),
             pattern: None,
+            playhead: audio_clips::AudioPlayhead::default(),
             record_buf: RecordBuffer::new(),
             was_recording: false,
             last_record_tick: -1,
@@ -957,6 +975,16 @@ impl Mixer {
             self.last_window,
         );
         self.last_window = playing.then_some(window);
+        // The same block, as audio clips read it: they keep their own
+        // fractional playhead and split at the loop wrap themselves.
+        let audio_block = audio_clips::AudioBlock {
+            frames: num_frames,
+            playing,
+            position: current_tick,
+            ticks_per_sample,
+            loop_region: looping.then(|| (transport.loop_start(), loop_end)),
+            sample_rate: f64::from(self.sample_rate),
+        };
 
         // Convert live MIDI to plugin events (reuse pre-allocated buffer).
         // Each event carries its age in ticks: how far into the past, in
@@ -1217,7 +1245,7 @@ impl Mixer {
             self.workers.for_each(each.len(), &|index| {
                 // SAFETY: the job's own index.
                 let track = unsafe { each.get(index) };
-                track.render_instrument(num_frames);
+                track.render_source(num_frames, &audio_block);
                 if track.key_from.is_none() {
                     track.render_unkeyed_strip(num_frames, key_listen, &context);
                 }
@@ -1494,6 +1522,7 @@ impl Mixer {
                 slot.fx.reset();
             }
             track.midi_fx_owed.clear();
+            track.playhead.reset();
             track.handle.vu.set(0.0, 0.0);
             // Commit any active recording before resetting (don't lose overdubs)
             if track.record_buf.is_active() && track.was_recording {
@@ -1700,6 +1729,7 @@ pub fn clip_snapshot_channel() -> (Sender<ClipSnapshot>, Receiver<ClipSnapshot>)
     crossbeam_channel::unbounded()
 }
 
+mod audio_clips;
 mod commands;
 mod inserts;
 
@@ -1708,3 +1738,5 @@ use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_audio;

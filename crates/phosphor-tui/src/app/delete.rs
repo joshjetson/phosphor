@@ -25,7 +25,7 @@ impl App {
 
             // Otherwise delete the track itself
             if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
-                if track.instrument_type.is_some() {
+                if !track.is_bus() {
                     let msg = format!("Delete track '{}'?  y/n", track.name);
                     dbg::user(&format!("delete request: track {}", self.nav.track_cursor));
                     self.nav.confirm_modal.show(ConfirmKind::DeleteTrack, &msg);
@@ -34,7 +34,7 @@ impl App {
         } else if self.nav.focused_pane == Pane::Tracks && !self.nav.track_selected {
             // Track not selected but cursor is on it — delete the track
             if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
-                if track.instrument_type.is_some() {
+                if !track.is_bus() {
                     let msg = format!("Delete track '{}'?  y/n", track.name);
                     self.nav.confirm_modal.show(ConfirmKind::DeleteTrack, &msg);
                 }
@@ -77,10 +77,10 @@ impl App {
             ConfirmKind::DeleteTrack => {
                 let idx = self.nav.track_cursor;
                 if let Some(track) = self.nav.tracks.get(idx) {
-                    if track.instrument_type.is_none() { return; }
+                    if track.is_bus() { return; }
 
                     let saved = Box::new(track.clone());
-                    self.remove_instrument_track(idx);
+                    self.remove_track(idx);
                     self.nav.push_undo_step(
                         crate::state::undo::StateSlice::Track { track_idx: idx, track: Some(saved) },
                         crate::state::undo::StateSlice::Track { track_idx: idx, track: None },

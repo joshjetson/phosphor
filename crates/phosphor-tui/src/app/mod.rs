@@ -115,6 +115,9 @@ pub struct App {
     /// its pads; a kit replaced by saving a new version of it has nothing
     /// else holding it.
     pub(crate) retired_kits: Vec<Arc<phosphor_app::kits::UserKit>>,
+    /// Every recording the engine has been handed, held until nothing else
+    /// does — see [`phosphor_app::audio_track::pins`].
+    pub(crate) audio_pins: phosphor_app::audio_track::pins::Pins,
     /// Where the file picker opens: the projects folder and the samples
     /// folder, or `None` for "ask `phosphor_app::paths`", which is where
     /// every running copy starts.
@@ -447,6 +450,7 @@ impl App {
             kits_dir: if cfg!(test) { None } else { phosphor_app::paths::kits_dir() },
             kits_in_engine: std::collections::HashMap::new(),
             retired_kits: Vec::new(),
+            audio_pins: phosphor_app::audio_track::pins::Pins::new(),
             browse_sessions: None,
             browse_samples: None,
             pending_save: None,
@@ -707,6 +711,7 @@ impl App {
             self.poll_audio_overruns();
             self.poll_update_notice();
             self.poll_export();
+            self.audio_pins.release_unused();
             for track in &self.nav.tracks {
                 track.sync_to_audio();
             }

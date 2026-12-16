@@ -273,7 +273,7 @@ impl App {
         // plugin. Without this, old Box<dyn Plugin> instances stay resident
         // and a new session's MIDI triggers both old and new voices.
         for track in &self.nav.tracks {
-            if track.instrument_type.is_some() {
+            if !track.is_bus() {
                 if let Some(mid) = track.mixer_id {
                     let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveTrack {
                         track_id: mid,
@@ -289,8 +289,8 @@ impl App {
                 self.clear_chain(index);
             }
         }
-        // Now clear instrument tracks from TUI state
-        self.nav.tracks.retain(|t| t.instrument_type.is_none());
+        // Now clear the tracks from TUI state, keeping the buses
+        self.nav.tracks.retain(crate::state::TrackState::is_bus);
         self.nav.track_cursor = 0;
         self.nav.track_scroll = 0;
         self.nav.track_selected = false;
@@ -354,13 +354,11 @@ impl App {
         // Recreate tracks from session: a fresh live track each, the saved
         // content laid over it, and the whole of it told to the engine.
         for saved in &restored.tracks {
-            let Some((saved, instrument)) =
-                saved.as_ref().and_then(|t| Some((t, t.instrument_type?)))
-            else {
+            // A track this build cannot make is skipped, keeping its place.
+            let Some(saved) = saved.as_ref().filter(|t| self.create_track_like(t)) else {
                 created_ids.push(None);
-                continue; // skip unknown instruments
+                continue;
             };
-            self.create_instrument_track(instrument);
             let track_idx = self.nav.track_cursor;
             created_ids.push(self.nav.tracks.get(track_idx).and_then(|t| t.mixer_id));
             if let Some(track) = self.nav.tracks.get_mut(track_idx) {
@@ -403,7 +401,7 @@ impl App {
             // The most actionable problem wins the one line there is: a
             // pad with no sound behind it is louder news than a renamed
             // patch.
-            " (sample file(s) missing — pads kept, paths in the log)"
+            " (sound file(s) missing — kept in place, paths in the log)"
         } else if legacy_selectors {
             " (older format: check each track's patch)"
         } else if clamped_selectors > 0 {

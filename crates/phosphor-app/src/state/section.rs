@@ -211,6 +211,7 @@ impl NavState {
                 notes: absorbed_notes,
                 hidden_notes: absorbed_hidden,
                 controls: absorbed_controls,
+                audio: None,
             });
             track.clips.sort_by_key(|c| c.start_tick);
             if !touched.contains(&part.track_idx) {
@@ -276,6 +277,7 @@ mod tests {
             notes,
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         }
     }
 

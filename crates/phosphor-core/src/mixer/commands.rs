@@ -74,6 +74,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         }
         MixerCommand::SetParameter { .. }
         | MixerCommand::UpdateClipPosition { .. }
+        // A recording handed to a clip is an `Arc` moved in and one
+        // dropped — refcounts under the ownership contract, never a free.
+        | MixerCommand::SetClipAudio { .. }
         // The insert layer's cheap half: a parameter is a store inside an
         // effect, a bypass is a bool, and a send level, a pan position and a
         // key source are one field each on a track that already exists.
@@ -247,6 +250,13 @@ impl Mixer {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     if clip_index < track.clips.len() {
                         track.clips.remove(clip_index);
+                    }
+                }
+            }
+            MixerCommand::SetClipAudio { track_id, clip_index, audio } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(clip) = track.clips.get_mut(clip_index) {
+                        clip.audio = audio;
                     }
                 }
             }

@@ -1,0 +1,167 @@
+//! Audio tracks, end to end through the application: made, saved, opened,
+//! taken away and brought back.
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    use phosphor_core::mixer::MixerCommand;
+    use phosphor_core::project::TrackKind;
+    use phosphor_core::EngineConfig;
+    use phosphor_plugin::sample::SamplePcm;
+
+    use crate::app::App;
+    use crate::state::*;
+
+    fn app() -> App {
+        App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false)
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("phosphor-audio-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_wav(path: &Path, frames: usize) {
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 44_100,
+            bits_per_sample: 24,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(path, spec).unwrap();
+        for i in 0..frames {
+            w.write_sample(((i % 100) as i32 - 50) * 1_000).unwrap();
+        }
+        w.finalize().unwrap();
+    }
+
+    fn take(path: &str, pcm: Option<Arc<SamplePcm>>) -> AudioTake {
+        AudioTake { path: PathBuf::from(path), pcm, latency: 32 }
+    }
+
+    fn audio_track(app: &App) -> usize {
+        app.nav.tracks.iter().position(|t| t.kind == TrackKind::Audio).expect("an audio track")
+    }
+
+    /// A new audio track is a strip with nothing in its slot, armed, and the
+    /// engine is told exactly that.
+    #[test]
+    fn a_new_audio_track_is_an_armed_strip_with_no_instrument() {
+        let mut app = app();
+        let _ = app.drain_mixer_commands();
+        app.create_audio_track();
+        let index = audio_track(&app);
+        let track = &app.nav.tracks[index];
+        assert!(track.armed && track.instrument_type.is_none() && track.is_live());
+        assert_eq!(index, app.nav.track_cursor, "the new track is not the one selected");
+        assert!(app.nav.tracks[index + 1..].iter().all(TrackState::is_bus), "the track is not above the buses");
+        let sent = app.drain_mixer_commands();
+        assert!(matches!(sent.as_slice(), [MixerCommand::AddTrack { kind: TrackKind::Audio, .. }]));
+    }
+
+    /// Saved and opened: the track, its clips, their takes, gain, trim and
+    /// latency all come back; a take whose file has gone keeps its clip in
+    /// place, silent, and the open says something is missing.
+    #[test]
+    fn an_audio_track_round_trips_and_a_missing_recording_keeps_its_place() {
+        let dir = scratch("round-trip");
+        write_wav(&dir.join("voice.wav"), 4_410);
+        write_wav(&dir.join("gone.wav"), 4_410);
+        let pcm = phosphor_app::sampler::wav::load_wav(&dir.join("voice.wav")).unwrap();
+
+        let mut source = app();
+        source.create_audio_track();
+        let index = audio_track(&source);
+        let mut first = AudioClip::of_take(take("voice.wav", Some(pcm.clone())));
+        first.push_take(take("voice.wav", Some(pcm.clone())));
+        first.active = 0;
+        first.gain = 0.5;
+        first.trim = 10;
+        let second = AudioClip::of_take(take("gone.wav", Some(pcm)));
+        source.nav.tracks[index].name = "vox".into();
+        source.nav.tracks[index].clips =
+            vec![Clip::of_audio(0, 3840, first.clone()), Clip::of_audio(7680, 3840, second)];
+        let path = dir.join("song.phos");
+        assert!(source.do_save(&path.display().to_string()));
+        std::fs::remove_file(dir.join("gone.wav")).unwrap();
+
+        let mut app = app();
+        let _ = app.drain_mixer_commands();
+        app.do_load(&path.display().to_string());
+        let index = audio_track(&app);
+        let track = &app.nav.tracks[index];
+        assert_eq!(track.name, "vox");
+        assert!(track.instrument_type.is_none());
+        assert_eq!(track.clips.len(), 2);
+        let back = track.clips[0].audio.as_ref().unwrap();
+        assert_eq!((back.active, back.trim, back.takes.len()), (0, 10, 2));
+        assert!((back.gain - 0.5).abs() < 1e-6);
+        assert_eq!(back.takes[0].latency, 32);
+        assert!(back.takes[0].pcm.is_some());
+        let gone = track.clips[1].audio.as_ref().unwrap();
+        assert!(gone.is_missing(), "a missing file came back with audio");
+        assert_eq!(track.clips[1].start_tick, 7680, "the missing clip lost its place");
+        assert!(app.live_status().is_some_and(|s| s.contains("missing")), "the open said nothing");
+
+        // The engine plays the first and keeps the second silent.
+        let sent = app.drain_mixer_commands();
+        let audio: Vec<bool> = sent
+            .iter()
+            .filter_map(|c| match c {
+                MixerCommand::SetClipAudio { audio, .. } => Some(audio.is_some()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(audio, vec![true, false]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Deleting an audio track and undoing it brings back the same track,
+    /// recordings and all, and the engine hears it again.
+    #[test]
+    fn an_audio_track_deleted_comes_back_with_undo() {
+        let mut app = app();
+        app.create_audio_track();
+        let index = audio_track(&app);
+        let pcm = Arc::new(SamplePcm { data: vec![0.2; 100], channels: 1, sample_rate: 44_100.0 });
+        app.nav.tracks[index].clips = vec![Clip::of_audio(0, 960, AudioClip::of_take(take("a.wav", Some(pcm.clone()))))];
+        app.nav.track_cursor = index;
+        app.execute_delete(crate::state::ConfirmKind::DeleteTrack);
+        assert!(app.nav.tracks.iter().all(|t| t.kind != TrackKind::Audio), "the track was not deleted");
+        let _ = app.drain_mixer_commands();
+        app.perform_undo();
+        let index = audio_track(&app);
+        let clip = app.nav.tracks[index].clips[0].audio.as_ref().unwrap();
+        assert!(Arc::ptr_eq(clip.takes[0].pcm.as_ref().unwrap(), &pcm), "the recording did not come back");
+        let sent = app.drain_mixer_commands();
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::AddTrack { kind: TrackKind::Audio, .. })));
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })));
+    }
+
+    /// A recording pastes onto an audio track and nowhere else; notes paste
+    /// onto an instrument track and not onto an audio one.
+    #[test]
+    fn recordings_and_notes_each_paste_only_where_they_play() {
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let synth = app.nav.track_cursor;
+        app.create_audio_track();
+        let voice = audio_track(&app);
+        let pcm = Arc::new(SamplePcm { data: vec![0.2; 100], channels: 1, sample_rate: 44_100.0 });
+        app.yanked_clips = vec![Clip::of_audio(0, 960, AudioClip::of_take(take("a.wav", Some(pcm))))];
+        app.nav.track_cursor = synth;
+        app.paste_clip_to_track();
+        assert!(app.nav.tracks[synth].clips.is_empty(), "a recording landed on a synth");
+        app.nav.track_cursor = voice;
+        app.paste_clip_to_track();
+        assert_eq!(app.nav.tracks[voice].clips.len(), 1);
+
+        app.yanked_clips = vec![Clip::of_notes(3840, 960, Vec::new())];
+        app.paste_clip_to_track();
+        assert_eq!(app.nav.tracks[voice].clips.len(), 1, "notes landed on an audio track");
+    }
+}
