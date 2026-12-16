@@ -14,9 +14,10 @@ use crate::record_tap::TakeMark;
 
 /// Input still sent after a stop, in seconds: the end of a take arrives
 /// late by the round trip, and the writer has to have it to finish the
-/// take where the player stopped playing. A quarter of a second is more
-/// than any interface's round trip plus the nudge's whole range.
-const TAIL_SECONDS: f64 = 0.25;
+/// take where the player stopped playing. The longest delay a take can
+/// carry is the longest round trip measured (under a second) plus the
+/// nudge's whole range (a tenth), so a little more than that.
+const TAIL_SECONDS: f64 = 1.2;
 
 /// Where an audio track's recorder is.
 #[derive(Debug, Default)]

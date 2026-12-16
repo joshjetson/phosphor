@@ -144,6 +144,10 @@ fn audio_row<'a>(
     if !track.monitor {
         in_s = in_s.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM);
     }
+    // An input this interface does not have, in red: it records silence.
+    if nav.audio_setup.missing_input(track.input).is_some() {
+        in_s = in_s.fg(theme::rec_active_val());
+    }
     let id = track.mixer_id.unwrap_or(usize::MAX);
     let (level, meter_s) = if track.armed {
         let level = track.handle.as_ref().map_or(0.0, |h| h.input_vu.get().0);

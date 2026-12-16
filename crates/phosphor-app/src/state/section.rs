@@ -161,9 +161,14 @@ impl NavState {
             }
         }
         for part in &section.tracks {
+            // Each part goes only where it can play: the tracks may have
+            // been reordered since the lift, and a recording on a synth or
+            // notes on an audio track would be kept and never heard.
+            let audio_track = self.tracks.get(part.track_idx).is_some_and(super::TrackState::is_audio);
             // Recordings first: they clear what they land on, layering or
             // not, and go down as the clips they were cut into.
             if !part.audio.is_empty()
+                && audio_track
                 && self.tracks.get(part.track_idx).is_some_and(|t| t.mixer_id.is_some())
             {
                 self.remove_section_on(part.track_idx, at, at + section.len_ticks);
@@ -181,7 +186,7 @@ impl NavState {
                     touched.push(part.track_idx);
                 }
             }
-            if part.notes.is_empty() && part.controls.is_empty() {
+            if (part.notes.is_empty() && part.controls.is_empty()) || audio_track {
                 continue;
             }
             let Some(track) = self.tracks.get_mut(part.track_idx) else { continue };
@@ -586,5 +591,20 @@ mod tests {
         for (i, c) in clips.iter().enumerate() {
             assert_eq!(c.number, i + 1);
         }
+    }
+
+    /// Tracks reordered between the lift and the paste: a recording lands
+    /// only on an audio track, notes only on an instrument track.
+    #[test]
+    fn a_section_part_pastes_only_where_it_can_play() {
+        let mut nav = nav_with_a_recording();
+        let mut synth = nav_with_two_tracks().tracks.remove(0);
+        synth.clips.push(clip(0, BAR, vec![note(60, 0)]));
+        nav.tracks.push(synth);
+        let section = nav.yank_section(0, BAR);
+        nav.tracks.swap(0, 1);
+        let _ = nav.paste_section(&section, BAR * 8, false);
+        assert!(nav.tracks[0].clips.iter().all(|c| c.audio.is_none()), "a recording landed on a synth");
+        assert!(nav.tracks[1].clips.iter().all(|c| c.notes.is_empty()), "notes landed on an audio track");
     }
 }

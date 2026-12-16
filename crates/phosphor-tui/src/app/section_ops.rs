@@ -260,7 +260,6 @@ impl App {
     }
 }
 
-/// "1 bar", "16 bars".
 /// What a lifted section holds, in words: its notes, and its recordings
 /// when it has any.
 fn cargo_words(section: &crate::state::SectionClipboard) -> String {
@@ -271,6 +270,7 @@ fn cargo_words(section: &crate::state::SectionClipboard) -> String {
     }
 }
 
+/// "1 bar", "16 bars".
 fn bars_words(bars: i64) -> String {
     format!("{bars} bar{}", if bars == 1 { "" } else { "s" })
 }

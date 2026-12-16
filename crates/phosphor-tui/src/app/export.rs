@@ -130,12 +130,12 @@ impl App {
         if let Err(refused) = Job::check(&self.nav.tracks, &self.nav.export.settings, self.nav.sample_rate, brace) {
             return self.flash(refused.sentence());
         }
-        // A MIDI file holds notes, not the samples behind them: a red pad
-        // costs it nothing.
+        // A MIDI file holds notes, not the sounds behind them: a missing
+        // sample or recording costs it nothing.
         let missing = export_panel::missing_sounds(&self.nav.tracks);
         if missing > 0 && self.nav.export.settings.format.is_audio() {
             let message = format!(
-                "{missing} sound{} missing (red pad) \u{2014} export with {} silent?  y/n",
+                "{missing} sound{} missing (drawn red) \u{2014} export with {} silent?  y/n",
                 if missing == 1 { " is" } else { "s are" },
                 if missing == 1 { "it" } else { "them" },
             );

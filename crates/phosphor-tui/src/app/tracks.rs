@@ -279,7 +279,7 @@ impl App {
         let src_idx = self.nav.track_cursor;
         let Some(src) = self.nav.tracks.get(src_idx) else { return };
         if !src.is_live() {
-            self.flash("only instrument tracks duplicate");
+            self.flash("only instrument and audio tracks duplicate");
             return;
         }
         let mut saved = src.clone();

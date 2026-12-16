@@ -288,7 +288,7 @@ pub(super) fn render_bottom_bar(
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("z/Z","zoom"),("[]","scroll")],
             // An audio track's clip view: its takes and its gain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
-                vec![("[]","take"),("jk","gain"),("i","monitor"),("spc g","setup"),("esc","back")],
+                vec![("[]","take"),("jk","gain"),("r","arm"),("R","rec"),("i","monitor"),("spc g","setup"),("esc","back")],
             // The effect chain, and the panel behind a slot.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>
