@@ -598,12 +598,16 @@ impl NavState {
                 overlaps || close
             };
             // A take onto one looped clip and nothing else folds into its
-            // loop, the clip starting where it did. One that reaches
-            // another clip lays every loop it touches out first: two
-            // clips' music cannot share one time round.
+            // loop, the clip starting where it did — when it starts in the
+            // clip, or within the same beat's grace `touches` gives. One
+            // with a lead-in of its own, or that reaches another clip,
+            // lays every loop it touches out first: music outside a loop
+            // is not that loop's to fold.
             let mut touched = track.clips.iter().filter(|c| touches(c));
             let fold_into = match (touched.next(), touched.next()) {
-                (Some(only), None) => only.loop_ticks.map(|period| (only.start_tick, period)),
+                (Some(only), None) if snap.start_tick >= only.start_tick - ppq => {
+                    only.loop_ticks.map(|period| (only.start_tick, period))
+                }
                 _ => None,
             };
             if fold_into.is_none() {

@@ -70,8 +70,13 @@ impl Clip {
                 if !looped {
                     return (0..=len).contains(&e.tick).then_some(*e);
                 }
+                // One on the loop's last tick is heard where the span ends
+                // on a loop end, as it is at a plain clip's end — so turning
+                // the loop on changes nothing.
                 let tick = e.tick + round * period;
-                ((0..period).contains(&e.tick) && tick <= len).then_some(ClipEvent { tick, ..*e })
+                let inside = (0..period).contains(&e.tick) && tick <= len;
+                let at_the_end = e.tick == period && tick == len;
+                (inside || at_the_end).then_some(ClipEvent { tick, ..*e })
             })
         })
     }
@@ -128,17 +133,18 @@ impl Clip {
         }
         let len = self.length_ticks;
         let notes = self.tiled_notes().collect();
-        let outside = |tick: i64| !(0..len).contains(&tick);
+        // A controller on the clip's last tick plays, as `tiled_controls`
+        // plays it; a note starting there is past the clip.
         let controls = self
             .controls
             .iter()
-            .filter(|e| outside(e.tick))
+            .filter(|e| !(0..=len).contains(&e.tick))
             .copied()
             .chain(self.tiled_controls())
             .collect();
         self.notes = notes;
         self.controls = controls;
-        self.hidden_notes.retain(|n| outside(n.start_tick));
+        self.hidden_notes.retain(|n| !(0..len).contains(&n.start_tick));
         self.loop_ticks = None;
     }
 
