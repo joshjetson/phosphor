@@ -543,7 +543,8 @@ mod help {
     /// The topic list is the application as it is today. Two of the old ones
     /// described things that were never built — "plugins: loading and
     /// managing plugins" promised a runtime plugin loader — and the one a
-    /// player asks for first was not there at all.
+    /// player asks for first was not there at all. Plugins has its topic
+    /// back now that there is a loader for it to describe.
     #[test]
     fn the_topics_are_the_ones_the_application_has() {
         let titles: Vec<&str> = HELP_TOPICS.iter().map(|topic| topic.title).collect();
@@ -559,6 +560,7 @@ mod help {
                 "fingers",
                 "effects",
                 "instruments",
+                "plugins",
                 "controllers",
                 "presets & sessions",
                 "export",

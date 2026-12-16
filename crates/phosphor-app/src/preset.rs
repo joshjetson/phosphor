@@ -251,7 +251,22 @@ pub fn default_dir() -> Option<PathBuf> {
 
 /// The bank file for one instrument inside `dir`.
 pub fn bank_path(dir: &Path, instrument: InstrumentType) -> PathBuf {
-    dir.join(format!("{}.json", instrument_key(instrument)))
+    dir.join(format!("{}.json", bank_key(instrument)))
+}
+
+/// What a bank and its presets are filed under: the instrument's session
+/// key, except that every plugin has a bank of its own — they all share the
+/// key `plugin` in a session, where their own block names them, and one
+/// plugin's panel loaded into another's is a wrong sound with nothing to say
+/// so. Named by standard and id, made safe for a file name.
+fn bank_key(instrument: InstrumentType) -> std::borrow::Cow<'static, str> {
+    match instrument.plugin().and_then(crate::plugins::plugin_ref) {
+        Some(plugin) => {
+            let id: String = plugin.id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
+            format!("plugin-{}-{id}", plugin.format.key()).into()
+        }
+        None => instrument_key(instrument),
+    }
 }
 
 // ── Load / save ──
@@ -291,7 +306,7 @@ impl PresetFile {
     pub fn new(instrument: InstrumentType) -> Self {
         Self {
             version: FORMAT_VERSION,
-            instrument: instrument_key(instrument).to_string(),
+            instrument: bank_key(instrument).into_owned(),
             presets: Vec::new(),
         }
     }
@@ -334,7 +349,7 @@ impl PresetFile {
 
         let preset = Preset {
             name: name.to_string(),
-            instrument: instrument_key(instrument).to_string(),
+            instrument: bank_key(instrument).into_owned(),
             layout: layout_fingerprint(instrument),
             param_count: params.len(),
             params: params.to_vec(),
@@ -399,7 +414,7 @@ impl Preset {
     /// and copying it in slot by slot produces a plausible wrong sound with
     /// nothing on screen to say so.
     pub fn check(&self, instrument: InstrumentType, want_count: usize) -> Result<(), PresetError> {
-        let wanted_key = instrument_key(instrument);
+        let wanted_key = bank_key(instrument);
         if self.instrument != wanted_key {
             return Err(PresetError::WrongInstrument {
                 saved: self.instrument.clone(),

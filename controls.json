@@ -22,7 +22,7 @@
     "l": "edit loop region",
     "m": "toggle metronome",
     "!": "panic (kill all sound)",
-    "a": "add instrument track",
+    "a": "add instrument track — the last row, plugins, lists the installed CLAP and VST3 instruments",
     "s": "save project (save as, always) — opens the save picker: the folder listed, a name line to type into",
     "o": "open project — opens the file picker on that same folder",
     "d": "delete selected track/clip",
@@ -44,7 +44,21 @@
     "Esc": "close the browser",
     "overwrite": "saving under a name the bank already holds rewrites that slot, after a y/n confirmation — names are slots, so no two presets can share one",
     "limits": "128 presets per instrument, 32 characters per name",
-    "refusals": "a preset is refused rather than loaded when it was saved for a different instrument, with a different number of controls, or against an older panel layout"
+    "refusals": "a preset is refused rather than loaded when it was saved for a different instrument, with a different number of controls, or against an older panel layout",
+    "plugins": "every plugin has a bank of its own, plugin-<clap|vst3>-<its id>.json, holding its panel's controls"
+  },
+  "plugins": {
+    "description": "CLAP and VST3 instruments and effects, from the usual folders and CLAP_PATH. The last row of Space+A (instruments) and of the effect menu (effects) is plugins; the first time it is opened Phosphor scans, each file in a process of its own so a plugin that crashes is skipped, and keeps what it found in plugins.json",
+    "typing": "narrows the list (name or maker); backspace widens it again",
+    "j/k": "move, while nothing has been typed — the arrows and ctrl+n / ctrl+p always",
+    "Enter": "pick the plugin under the cursor: a new track playing it, or an insert on the track · on rescan, or on a skipped file: scan again",
+    "Esc": "stop a running scan, then clear the search, then back to the menu",
+    "recent": "the last eight plugins picked sit at the top",
+    "panel": "a plugin's controls are an ordinary panel — j/k pick, h/l turn, H/L stride, Enter holds, b bypasses an effect, u undoes, and on an instrument M teaches a knob; hidden and read-only controls are left out",
+    "latency": "a plugin that delays its sound says how late it makes its track (\"1.5 ms late\"), when it is added and beside its name in its panel; the other tracks are not held back to match yet",
+    "missing": "a plugin that is not installed, or will not load, keeps its slot red and silent with its state kept, and says why; d removes it",
+    "crash": "the song is saved to <app dir>/autosave before a plugin loads; a plugin that took Phosphor down while loading is asked about (y/n) before it is loaded again",
+    "window": "plugin windows do not open; the panel is the plugin"
   },
   "file_picker": {
     "description": "the little file tree, opened by space+o (open a project), space+s and first-time ctrl+s (save a project), and a on a sampler pad (load a sound). One folder at a time, listed: no recursive search, no preview, and selecting a row plays nothing. Projects open AND save in one folder — <app dir>/sessions, which is ~/.phosphor/sessions on macOS and Linux and %APPDATA%\\phosphor\\sessions on Windows, whatever directory you started phosphor from; sounds open on <app dir>/samples.",

@@ -203,7 +203,7 @@ impl App {
             "add track",
         );
         if let Some(late) = late {
-            self.flash(format!("{} {late}", instrument.label()));
+            self.flash(format!("{} is {late}", instrument.label()));
         }
     }
 
@@ -505,7 +505,7 @@ impl App {
                 // "added reverb" alone would leave the player looking for it
                 // at the bottom.
                 match late {
-                    Some(late) => format!("{} added at slot {} \u{b7} the track {late}", fx_type.label(), slot + 1),
+                    Some(late) => format!("{} added at slot {} \u{b7} {late}", fx_type.label(), slot + 1),
                     None => format!("{} added at slot {}", fx_type.label(), slot + 1),
                 }
             }

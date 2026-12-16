@@ -51,13 +51,12 @@ fn armed() -> bool {
 /// Where a song is saved aside before a plugin is loaded into it, on a run
 /// that writes ([`arm`]).
 #[must_use]
-pub fn autosave_dir() -> Option<std::path::PathBuf> {
+pub fn autosave_dir() -> Option<PathBuf> {
     armed().then(crate::paths::app_dir).flatten().map(|dir| dir.join("autosave"))
 }
 
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
-
 
 /// A plugin, or an unknown instrument or effect, by its place in the registry.
 ///

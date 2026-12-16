@@ -29,6 +29,7 @@
 - [Quick Start](#quick-start)
 - [Instruments](#instruments)
 - [Features](#features)
+- [Plugins — CLAP and VST3](#plugins--clap-and-vst3)
 - [Export — the song as a file](#export--the-song-as-a-file)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
 - [Fingers — the practice room](#fingers--the-practice-room)
@@ -458,6 +459,47 @@ program with `program`.
 - Command channel pattern for UI-to-audio communication
 - Plugin trait for instruments and effects — same interface for built-in and third-party
 - 2,047+ tests covering DSP, MIDI, engine, mixer, navigation, and persistence, run on Linux, macOS and Windows in CI
+
+---
+
+## Plugins — CLAP and VST3
+
+Phosphor plays the CLAP and VST3 instruments and effects you already have.
+
+**Add one.** For an instrument, press `Space+A` and go to the last row,
+**plugins**. For an effect, open a track's effect menu (`a` in `[trk fx]`)
+and go to its last row. The first time, Phosphor scans for plugins and shows
+its progress; `Esc` stops it. Type to narrow the list, `j`/`k` (or the arrow
+keys) to move, `Enter` to pick. The ones you used last sit at the top.
+
+**Where it looks.** The usual folders for your system — on a Mac
+`~/Library/Audio/Plug-Ins/CLAP` and `…/VST3` and the same under `/Library`;
+on Linux `~/.clap`, `~/.vst3`, `/usr/lib/clap` and `/usr/lib/vst3`; on
+Windows the Common Files `CLAP` and `VST3` folders — plus every folder in
+`CLAP_PATH`. Installed something new? Pick **rescan** at the top of the
+list. A file that will not load is listed under it with the reason, and is
+tried again on the next rescan.
+
+**Play it.** A plugin's controls are an ordinary Phosphor panel: `j`/`k`
+pick one, `h`/`l` turn it, `H`/`L` stride, `Enter` holds it, `u` undoes; on
+an instrument, `M` teaches it to a knob on your controller. Controls a
+plugin keeps hidden or read-only are left out. `Space+W` keeps presets of
+the panel, a bank for each plugin. Plugin windows do not open — the panel
+is the plugin.
+
+**Latency.** A plugin that delays its sound says how late it makes its
+track — "1.5 ms late" — when you add it and beside its name in its panel.
+Phosphor does not hold the other tracks back to match yet.
+
+**Saved with the song.** The song keeps each plugin's own state, so it opens
+sounding the same, and an export builds its plugins fresh from that state.
+If a plugin is not installed when you open a song, its slot keeps its place,
+red and silent, until it is back — nothing is lost.
+
+**When one crashes.** Scanning tries each file on its own, so a plugin that
+crashes there is skipped, not Phosphor. Before a plugin loads into a song,
+the song is saved aside to `~/.phosphor/autosave`. If a plugin takes
+Phosphor down while loading, the next start asks before loading it again.
 
 ---
 
@@ -1535,6 +1577,13 @@ phrase's controls are `vel`, `mute` and `keytrk` and nothing else; `[`/`]`,
 **Play / stop** — `Space+P` toggles play; `Space+0` stops and returns the
 playhead to bar 1.
 
+**Plugins (CLAP, VST3)** — An instrument: `Space+A`, `j`/`k` to the last
+row, **plugins**, `Enter`. An effect: select the track, `h`/`l` to its `fx`
+cell, `Enter`, `j`/`k` to the last row, **plugins**, `Enter`. Type to narrow
+the list, `Enter` picks; **rescan** at the top looks again. Its panel is the
+same keys as any instrument's or effect's. See
+[Plugins](#plugins--clap-and-vst3).
+
 **Presets** — Select an instrument track, `Space+W`: its preset browser
 opens. `j`/`k` rows, `Enter` on a preset loads it, `Enter` on the save row
 names and saves the current panel, `d` deletes (confirmed), `Esc` closes.
@@ -1689,7 +1738,7 @@ session keeps both. Full section:
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |
 | `Space` `!` | Panic — kill all sound |
-| `Space` `a` | Add instrument track |
+| `Space` `a` | Add instrument track — the last row, **plugins**, lists your CLAP and VST3 instruments; see [Plugins](#plugins--clap-and-vst3) |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
 | `Space` `o` | Open project — a list of that same folder; `/` types a path instead |
 | `Space` `d` | Delete selected track/clip (with confirmation) |
@@ -1700,7 +1749,7 @@ session keeps both. Full section:
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` | Export — the song as a WAV or MP3 file; see [Export](#export--the-song-as-a-file) |
-| `Space` `h` | Open help — fourteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `h` | Open help — fifteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 

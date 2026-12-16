@@ -485,9 +485,33 @@ mod tests {
         app.apply_fx_add(outcome);
         let message = app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
         // 64 samples at 44.1 kHz.
-        assert!(message.ends_with("added at slot 1 \u{b7} the track sounds 1.5 ms late"), "{message}");
+        assert!(message.ends_with("added at slot 1 \u{b7} 1.5 ms late"), "{message}");
         let slot = &app.nav.current_track().unwrap().fx_chain[0];
         assert_eq!(plugins::build::latency(slot.plugin.as_ref()), phosphor_test_plugin::DELAY_LATENCY);
+    }
+
+    /// Every plugin keeps its presets in a bank of its own: a session calls
+    /// them all `plugin`, and one plugin's panel loaded into another's is a
+    /// wrong sound with nothing to say so.
+    #[test]
+    fn each_plugin_has_a_preset_bank_of_its_own() {
+        use phosphor_app::preset;
+        let sine = InstrumentType::Plugin(fixture_plugin(phosphor_test_plugin::SINE_ID, true));
+        let vst_sine =
+            InstrumentType::Plugin(fixture_plugin_as(plugins::Format::Vst3, &phosphor_test_plugin::vst3::id("sine"), true));
+        let dir = scratch("plugin-presets").parent().unwrap().to_path_buf();
+        let path = preset::bank_path(&dir, sine);
+        assert_eq!(path.file_name().unwrap(), "plugin-clap-audio.phosphor.test.sine.json");
+        assert_ne!(path, preset::bank_path(&dir, vst_sine));
+
+        let mut bank = preset::PresetFile::new(sine);
+        bank.store("bright", sine, &[0.9, 0.5]).unwrap();
+        preset::save_bank(&dir, sine, &bank).unwrap();
+        assert!(preset::load_bank(&dir, vst_sine).unwrap().presets.is_empty(), "the other plugin's bank is its own");
+        let loaded = preset::load_bank(&dir, sine).unwrap();
+        assert!(loaded.params_at(0, sine, 2).unwrap().is_ok());
+        assert!(loaded.params_at(0, vst_sine, 2).unwrap().is_err(), "and refuses another plugin");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A plugin that will not load is not added: no silent red track for a

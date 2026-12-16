@@ -101,10 +101,11 @@ pub fn latency(slot: Option<&PluginSlot>) -> u32 {
 
 /// What `samples` of plugin latency mean to the player at `rate`: how late
 /// the track sounds — Phosphor does not yet hold the other tracks back to
-/// match. `None` when there is none.
+/// match. Short, to fit the bottom bar of a small terminal. `None` when
+/// there is none.
 #[must_use]
 pub fn lateness(samples: u32, rate: u32) -> Option<String> {
-    (samples > 0 && rate > 0).then(|| format!("sounds {:.1} ms late", f64::from(samples) * 1000.0 / f64::from(rate)))
+    (samples > 0 && rate > 0).then(|| format!("{:.1} ms late", f64::from(samples) * 1000.0 / f64::from(rate)))
 }
 
 /// Point an effect slot's mirror at the live plugin `key` just built for
