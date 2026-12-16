@@ -482,8 +482,8 @@ keys) to move, `Enter` to pick. The ones you used last sit at the top.
 `~/Library/Audio/Plug-Ins/CLAP` and `…/VST3` and the same under `/Library`;
 on Linux `~/.clap`, `~/.vst3`, `/usr/lib/clap` and `/usr/lib/vst3`; on
 Windows the Common Files `CLAP` and `VST3` folders — plus every folder in
-`CLAP_PATH`. Installed something new? Pick **rescan** at the top of the
-list, or press `s` on the audio setup card (`Space+G`). A file that will
+`CLAP_PATH`. Installed something new? Pick **rescan** at the bottom of
+the list, or press `s` on the audio setup card (`Space+G`). A file that will
 not load is listed under the rescan row with the reason, and is tried
 again on the next scan.
 
@@ -529,7 +529,8 @@ until you rescan. A plugin that loads cleanly afterwards is forgiven.
 
 Press **`Space+B`**, then **`Enter`**. The song is written to
 `~/Music/Phosphor/<song name>.wav` — a 24-bit WAV, from bar 1 to the end
-of the last clip, with the reverb and delay tails left to ring out (until
+of the last clip (or to the song's end mark, when it has one — see
+[Sections](#sections)), with the reverb and delay tails left to ring out (until
 the mix is silent, for at most 10 seconds — the card says if it had to cut
 one). The result card says where the file went, how long it is, its loudest
 peak and how loud it is in LUFS (the number streaming services use); `Enter`
@@ -540,7 +541,7 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 
 | Row | Choices |
 |-----|---------|
-| `what` | **song** (bar 1 to the end, then the tail) or **loop brace** (exactly the brace, no tail — notes already held when the brace starts are still heard) |
+| `what` | **song** (bar 1 to the end — the end mark, when there is one — then the tail) or **loop brace** (exactly the brace, no tail — notes already held when the brace starts are still heard) |
 | `format` | **wav 24-bit** · **wav 16-bit** (dithered, for CDs) · **wav 32-bit float** · **mp3** · **wav + mp3** (both from one render) · **midi** (the notes, not the sound — see [MIDI files](#midi-files--bring-a-song-in-send-one-out)) |
 | `mp3` | 320, 256, 192 or 128 kbps — shown only when the format has an MP3 |
 | `rate` | the song's own rate, 44.1 kHz or 48 kHz — not shown for midi |
@@ -680,9 +681,11 @@ its notes. Without the screen: `phosphor --export song.phos song.mid`.
 ## Tempo changes and time signatures — the ruler
 
 A song can speed up, slow down and change its time signature. Press
-**`Space+T`**: a strip opens above the tracks with three rows — **sections**
+**`Space+T`**: a strip opens above the tracks with four rows — **sections**
 (the song's sections, see [Arranging](#arranging--sections-groups-freeze)),
-**tempo** and **sig** — and a cursor on the bar the playhead is in. The top bar always
+**tempo**, **sig** and **chords** (see [Chord track](#chord-track--chords-the-other-tracks-can-follow))
+— and a cursor on the bar the playhead is in. It always opens on the tempo
+row, so `k` is always the sections row and `j` `j` the chords. The top bar always
 shows the tempo and signature where the playhead is (`bpm:128  7/8`).
 
 - **`h`/`l`** move along by bars, **`j`/`k`** change row.
@@ -791,7 +794,7 @@ move them around with everything in them.
    it, or type your own. A section runs until the next one starts.
 3. Now, with the cursor in a section:
    - **`J`** swaps it with the next section, **`K`** with the one before.
-     Its notes, tempo changes, signatures and name all move together, and
+     Its notes, tempo changes, signatures, chords and name all move together, and
      the other section closes up behind it. One `u` puts it back.
    - **`Enter`** puts the loop brace round it and turns the loop on, so
      you hear it go round — and the loop editor's `y`/`x`/`p` work on it.
@@ -808,7 +811,8 @@ section the playhead is in — "verse 2" when there are two verses. Every
 "chorus" gets the same colour.
 
 **Jump to a section:** press **`'`** and then a number — `'2` goes to the
-second section. While the song plays it waits for the next bar line so it
+second section, `'0` to the tenth. It works from any pane (not while you are
+typing a name or a search, where `'` is just a letter). While the song plays it waits for the next bar line so it
 stays in time, and the top bar shows `→ chorus at bar 9` until it happens;
 `Esc` changes your mind. When the song is stopped it goes there at once.
 
@@ -867,9 +871,10 @@ with them. Change a chord later and every part that follows it changes too.
   words — `can't read 'Hx' · try Cm7 or F#maj9` — and nothing changes.
 - **`r`** listens: play the chord on your MIDI keyboard, watch the bottom
   line name it (`hearing Cm7`), press **`Enter`** to put it at the cursor.
-- **`P`** stamps a saved progression — the chord fx's own (2-5-1, gospel,
-  backdoor…) and any you saved yourself. `j`/`k` choose, `Enter` stamps it
-  a bar a chord from the cursor.
+- **`P`** puts in a saved **progression** — the chord fx's own (2-5-1, gospel,
+  backdoor…) and any you saved yourself. The bar reads `-- PROG --`;
+  `j`/`k` choose, `h`/`l` change its key, `Enter` puts it in a bar a chord
+  from the cursor, `Esc` cancels.
 - A chord lasts until the next one. **`Enter`** holds a chord: `h`/`l`
   move it, **`H`/`L`** move where it ends, `Enter` puts it down.
 - **`d`** deletes (it asks), **`y`**/**`p`** copy and paste, **`g`** lets
@@ -1706,7 +1711,8 @@ assumed. Four moves cover all the getting-around, so learn these first:
   Selecting a track is the important act: it routes your MIDI keyboard to
   that instrument and opens its panels in the clip view. Once selected,
   `h`/`l` walk along its cells: label → fx → volume → mute → solo → arm →
-  clips.
+  input (audio tracks) or follow (instrument tracks) → pan → send A →
+  send B → clips.
 - **In the clip view, `Tab` cycles its tabs**: `[trk fx]` → `[synth]` →
   `[inst]` → `[piano roll]` → `[settings]`, then round again — with `[seq]`
   after `[synth]` on a sequencer track, and `[pads]` there on a sampler. Keep
@@ -1772,7 +1778,7 @@ track's chord instead.
 
 **Chord track** — `Space+T`, `j` `j` to the chords row: `a` types a chord
 (`Cm7`, `C/E`, `N.C.`), `r` learns one from the keyboard (`Enter` takes
-it), `P` stamps a saved progression, `Enter` holds a chord for `h`/`l`
+it), `P` puts in a saved progression, `Enter` holds a chord for `h`/`l`
 (move) and `H`/`L` (its end), `d` deletes, `y`/`p` copy. Full section:
 [Chord track](#chord-track--chords-the-other-tracks-can-follow).
 
@@ -1877,8 +1883,8 @@ tracks, `g` groups them under one fader, `f` folds the group, `G` ungroups.
 **Help** — `Space+H` from anywhere. `j`/`k` picks a topic, `Enter` opens
 it, `Esc` closes.
 
-**Jump to a section** — `'` then the section's number: at the next bar
-while playing, at once when stopped. `Esc` cancels a jump that is waiting.
+**Jump to a section** — `'` then the section's number (`0` is the tenth),
+from any pane: at the next bar while playing, at once when stopped. `Esc` cancels a jump that is waiting.
 
 **Jump** — In the piano roll, `g` jumps the cursor to the playhead's
 column, landing on a sounding note. Digits `1`–`9` jump straight to a
@@ -1982,7 +1988,7 @@ playhead to bar 1.
 **Plugins (CLAP, VST3)** — An instrument: `Space+A`, `j`/`k` to the last
 row, **plugins**, `Enter`. An effect: select the track, `h`/`l` to its `fx`
 cell, `Enter`, `j`/`k` to the last row, **plugins**, `Enter`. Type to narrow
-the list, `Enter` picks; **rescan** at the top looks again. Its panel is the
+the list, `Enter` picks; **rescan** at the bottom looks again. Its panel is the
 same keys as any instrument's or effect's. See
 [Plugins](#plugins--clap-and-vst3).
 
@@ -2144,10 +2150,11 @@ session keeps both. Full section:
 | `Space` | Open command menu |
 | `Ctrl+C` | Quit |
 | `Ctrl+S` | Save — straight back to the open file; on a new session it opens the save picker |
-| `u` | Undo last action |
+| `u` | Undo last action (not while typing a name or a search, where it is a letter) |
 | `Ctrl+R` | Redo |
 | `Tab` | Cycle between panes / tabs |
 | `Esc` | Back / close menu / clear highlights |
+| `'` then `1-9` | Jump to that song section (at the next bar while playing) · `'` `0` is the tenth |
 
 ### Space Menu
 
@@ -2175,8 +2182,8 @@ session keeps both. Full section:
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
 | `Space` `g` | Audio setup — input, output, latency and its nudge, test tone; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) |
-| `Space` `t` | The ruler — song sections, tempo changes and time signatures; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
-| `Space` `h` | Open help — nineteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
+| `Space` `h` | Open help — twenty-one topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 
@@ -2435,7 +2442,7 @@ step), `_` ties the previous step. `r` again to disarm.
 |-----|--------|
 | `j` / `k` | Navigate between tracks |
 | `Enter` | Select track (shows synth controls) |
-| `h` / `l` | Navigate track elements (fx, vol, mute, solo, arm, clips) |
+| `h` / `l` | Navigate track elements (fx, vol, mute, solo, arm, input on audio tracks or follow on instrument tracks, pan, sends, clips) |
 | `m` | Toggle mute |
 | `s` | Toggle solo |
 | `r` | Toggle record arm |
@@ -2446,7 +2453,6 @@ step), `_` ties the previous step. `r` again to disarm.
 | `G` | Ungroup — the tracks stay |
 | `f` | Fold / unfold a group's tracks |
 | `F` | Freeze the track / unfreeze it |
-| `'` then `1-9` | Jump to that song section (at the next bar while playing) |
 | `z` / `Z` | Zoom the lanes in / out (1 to 128 bars across) |
 | `[` / `]` | Scroll the lanes back / forward by half a screen |
 | `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |
@@ -2720,7 +2726,7 @@ In the `to` list:
 | Key | Action |
 |-----|--------|
 | `h` / `l` | Move the cursor a bar (a beat on the tempo and chord rows after `g`) — carries a held change |
-| `j` / `k` | Tempo row / signature row / chord row |
+| `j` / `k` | Sections row / tempo row / signature row / chord row — it opens on the tempo row |
 | `a` | Type a value here: a tempo (`128`, `92.5`) or a signature (`7/8`) |
 | `d` | Delete the change here (asks) |
 | `Enter` | Pick the change here up · `Enter` again puts it down |
@@ -2736,10 +2742,23 @@ On the chord row:
 |-----|--------|
 | `a` | Type a chord here: `Cm7`, `F#maj9`, `C/E`, `N.C.` |
 | `r` | Learn a chord from the MIDI keyboard · `Enter` takes it · `Esc` cancels |
-| `P` | Stamp a saved progression: `j`/`k` pick, `Enter` stamps, a bar a chord |
-| `Enter` | Hold the chord · `h`/`l` move it · `H`/`L` move its end |
+| `P` | Progression: pick a saved one with `j`/`k`, its key with `h`/`l`; `Enter` puts it in, a bar a chord · `Esc` cancels |
+| `Enter` | Hold the chord · `h`/`l` move it · `H`/`L` move its end · `Enter` or `Esc` puts it down |
 | `d` | Delete the chord here (asks) |
 | `y` / `p` | Copy the chord here (or every chord in the loop brace) / paste |
+| `g` | Cursor by beats instead of bars |
+
+On the sections row (`k` from the tempo row):
+
+| Key | Action |
+|-----|--------|
+| `a` | A section starts on this bar — name it |
+| `n` | Rename the section the cursor is in |
+| `d` | Delete this boundary (asks) — its bars join the section before |
+| `Enter` | Loop brace round the section, loop on |
+| `J` / `K` | Swap it with the next / previous section — its notes, tempo changes, signatures and chords go with it |
+| `y` / `p` | Copy the section with its music / stamp it at the cursor (asks before replacing) |
+| `e` | The song ends on this bar · `e` again takes the mark away |
 
 ### Transport (Space+1)
 

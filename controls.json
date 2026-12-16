@@ -3,12 +3,13 @@
     "Space": "open command menu",
     "Ctrl+C": "quit",
     "Ctrl+S": "save — straight back to the open file; on a session that has never been saved it opens the save picker",
-    "u": "undo (works everywhere except modals and text entry; while recording, scraps the newest layer — the in-flight pass first, then committed takes one per press — and the transport keeps rolling)",
+    "u": "undo (works everywhere except menus, modals and text entry — a name or value field, a picker's typed name, a plugin list's search, the find on a plugin's panel; while recording, scraps the newest layer — the in-flight pass first, then committed takes one per press — and the transport keeps rolling)",
     "Ctrl+R": "redo (a peeled take included; recording new material clears redo)",
     "Tab": "cycle panes / tabs",
     "Shift+Tab": "prev pane",
     "Esc": "back / close / clear / unlock",
     "+/-": "adjust BPM — with tempo changes in the song, the one under the playhead (the flash says which: tempo at bar 17: 128)",
+    "'": "then 1-9 (0 is the tenth): jump to that song section, from any pane — at the next bar line while playing, at once when stopped; the top bar shows where it is going; Esc cancels a jump that waits; not while typing a name or a search, where ' is a letter",
     "recording_automation": "mod wheel, pitch bend and channel aftertouch are recorded with the notes, survive every edit and the session file, and play back; X in the piano roll erases them from a clip",
     "sustain_pedal": "CC64 held during recording becomes note length at commit: releases under the pedal slide to the pedal-up"
   },
@@ -54,7 +55,7 @@
     "description": "CLAP and VST3 instruments and effects, from the usual folders and CLAP_PATH. The last row of Space+A (instruments) and of the effect menu (effects) is plugins; the first time it is opened Phosphor scans, each file in a process of its own so a plugin that crashes is skipped, and keeps what it found in plugins.json",
     "typing": "narrows the list (name or maker); backspace widens it again",
     "j/k": "move, while nothing has been typed — the arrows and ctrl+n / ctrl+p always",
-    "Enter": "pick the plugin under the cursor: a new track playing it, or an insert on the track · on rescan, or on a skipped file: scan again",
+    "Enter": "pick the plugin under the cursor: a new track playing it, or an insert on the track · on the rescan row (below the plugins, at the bottom of the list), or on a skipped file under it: scan again",
     "Esc": "stop a running scan, then clear the search, then back to the menu",
     "recent": "the last eight plugins picked sit at the top",
     "panel": "a plugin's controls are an ordinary panel — j/k pick, h/l turn (H/L stride on an effect's, as on every built-in effect), Enter holds, b bypasses an effect, u undoes, M teaches a knob (instrument or effect, kept by the plugin's own id for the control, so a reordered update keeps it); values read in the plugin's own words; hidden and read-only controls are left out",
@@ -98,7 +99,6 @@
       "G": "ungroup the group under the cursor (or the one the cursor's track is in): its tracks stay; asks first when the group has effects (one undo step)",
       "f": "fold the group's tracks out of sight, and back (saved with the song, not an undo step)",
       "F": "freeze the track: rendered on its own thread from bar 1 to the song's end and its tail, into <song>.samples/freeze/; the track then plays that audio with its instrument and inserts resting, its fader, pan, mute, solo and sends live; the row says frz (red when the audio is missing or the tempo changed since: it plays live). F on a frozen track unfreezes it. Esc while a freeze renders asks whether to cancel it. The song must be saved first",
-      "'": "then 1-9 (0 is the tenth): jump to that song section — at the next bar line while playing, at once when stopped; the top bar shows where it is going; Esc cancels a jump that waits",
       "q": "quit"
     },
     "selected": {
@@ -280,13 +280,13 @@
     "Esc": "back to the panel, nothing changed"
   },
   "ruler": {
-    "enter_via": "Space+T (mode tag -- RULER --; -- HOLD -- while a change is picked up; -- LISTEN -- while r learns a chord; -- STAMP -- while P picks a progression)",
+    "enter_via": "Space+T (mode tag -- RULER --; -- HOLD -- while a change is picked up; -- LISTEN -- while r learns a chord; -- PROG -- while P picks a progression; it always opens on the tempo row)",
     "h/l": "move the cursor a bar — a beat on the tempo and chord rows after g · while holding: carry the change (it cannot pass another; a carried signature walks the bars behind it)",
     "j/k": "sections row / tempo row / signature row / chord row",
     "chord_row": {
       "a": "type a chord name at the cursor: C, Cm7, F#maj9, Bb7b9, Dsus4, C/E, N.C. (a rest) and the usual other spellings (CM7, C-7, CΔ, Cø, C°7); anything unreadable is refused: can't read 'Hx' · try Cm7 or F#maj9",
       "r": "learn: play a chord on the MIDI keyboard; the bottom line names what it hears; Enter puts it at the cursor, Esc cancels",
-      "P": "stamp a saved progression — the chord fx's factory bank, then your own library: j/k pick, Enter stamps it a bar a chord from the cursor (replacing the chords there, putting back the one that followed), Esc cancels; one undo step",
+      "P": "progression: pick a saved one — the chord fx's factory bank, then your own library: j/k pick, h/l its key, Enter puts it in a bar a chord from the cursor (replacing the chords there, putting back the one that followed), Esc cancels; one undo step",
       "Enter": "hold the chord under the cursor: h/l move it, H/L move its end (the next chord's start; the last chord gets an N.C.), Enter or Esc puts it down — one undo step",
       "d": "delete the chord here (asks, by name) — bar 1's chord can go too",
       "y/p": "copy the chord here (or every chord inside the loop brace) / paste at the cursor (asks before replacing)",
@@ -308,7 +308,7 @@
       "n": "rename the section the cursor is in",
       "d": "delete the boundary under the cursor (y/n): its bars join the section before",
       "Enter": "the loop brace round the section, loop on — so the loop editor's y/x/p work on it",
-      "J/K": "swap the section with the next / previous one: its notes, tempo changes, signatures and name travel together, each keeping its own tempo and signature (one undo step)",
+      "J/K": "swap the section with the next / previous one: its notes, tempo changes, signatures, chords and name travel together, each keeping its own tempo and signature (one undo step)",
       "y": "copy the section with its music",
       "p": "stamp the copied section at the cursor, replacing what is there (asks when it lands on music or another section); a section it lands inside carries on after it (one undo step)",
       "e": "the song ends on this bar — export, freeze and the loop editor's whole-song brace stop there; e again on the same bar takes the mark away",

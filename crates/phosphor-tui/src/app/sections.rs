@@ -24,7 +24,7 @@ impl App {
             KeyCode::Char('e') => self.toggle_song_end(),
             KeyCode::Char('y') => self.copy_section_here(),
             KeyCode::Char('p') => self.ask_stamp_section(),
-            KeyCode::Char('r') | KeyCode::Char('g') => self.flash("r and g are the tempo row's \u{00b7} j to it"),
+            KeyCode::Char('r') | KeyCode::Char('g') => self.flash("r and g work on the tempo and chord rows \u{00b7} j to them"),
             _ => return false,
         }
         true

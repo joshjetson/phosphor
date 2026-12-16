@@ -69,7 +69,7 @@ pub(super) fn render_bottom_bar(
         if nav.ruler.learn.is_some() {
             ("-- LISTEN --", theme::amber_bright())
         } else if nav.ruler.stamp.is_some() {
-            ("-- STAMP --", theme::amber_bright())
+            ("-- PROG --", theme::amber_bright())
         } else if nav.ruler.held {
             ("-- HOLD --", theme::amber_bright())
         } else {
@@ -277,7 +277,7 @@ pub(super) fn render_bottom_bar(
         vec![("play","a chord"),("enter","take it"),("esc","cancel")]
     } else if nav.ruler.open && nav.ruler.stamp.is_some() {
         let key = nav.ruler.stamp.as_ref().map_or("C", |p| phosphor_app::chords::key_name(p.key));
-        vec![("jk","pick"),("hl",key),("enter","stamp"),("esc","cancel")]
+        vec![("jk","pick"),("hl",key),("enter","put in"),("esc","cancel")]
     } else if nav.ruler.open && nav.ruler.held {
         if nav.ruler.row == phosphor_app::state::ruler::RulerRow::Chords {
             vec![("hl","move it"),("H/L","its end"),("enter","put down"),("esc","put down")]
@@ -293,7 +293,7 @@ pub(super) fn render_bottom_bar(
         let mut keys = vec![("hl","move"),("jk","row"),("a","add"),("d","delete"),("esc","close"),("enter","hold")];
         match nav.ruler.row {
             RulerRow::Tempo => keys.extend([("r","ramp"),("g","beats")]),
-            RulerRow::Chords => keys.extend([("r","learn"),("P","stamp"),("g","beats")]),
+            RulerRow::Chords => keys.extend([("r","learn"),("P","progression"),("g","beats")]),
             // The sections row has its own keys, above.
             RulerRow::Signature | RulerRow::Section => {}
         }
@@ -321,6 +321,10 @@ pub(super) fn render_bottom_bar(
             // An audio clip held: its own keys, not a roll's.
             Pane::Tracks if nav.element_locked && nav.active_clip().is_some_and(|c| c.audio.is_some()) =>
                 vec![("hl","move"),("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("y/p","copy"),("esc","release")],
+            // A MIDI clip held: the keys that move, trim, copy and double it —
+            // not the row's mute, solo and arm, which a held clip ignores.
+            Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_)) =>
+                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("y/p","copy"),("d","dup"),("esc","release")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>

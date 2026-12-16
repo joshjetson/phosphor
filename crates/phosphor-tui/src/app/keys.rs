@@ -109,17 +109,20 @@ impl App {
         // open effect panel all let it through: none of them bind `u` to
         // anything, and a key that undoes here and does nothing there is a
         // key nobody can trust. Edit mode routes its own `u` so its submodes
-        // can decide.
+        // can decide. Text entry is `NavState::typing`, which covers fields
+        // that open inside a pane as well as over it — the search on a
+        // plugin's panel is the one that used to undo "tune" as it was typed.
         if key.code == KeyCode::Char('u') {
-            dbg::user(&format!("u key received: modifiers={:?} space={} input={} confirm={} instr={} fx={}",
-                key.modifiers, self.nav.space_menu.open, self.nav.input_modal.open,
+            dbg::user(&format!("u key received: modifiers={:?} space={} typing={} confirm={} instr={} fx={}",
+                key.modifiers, self.nav.space_menu.open, self.nav.typing(),
                 self.nav.confirm_modal.open, self.nav.instrument_modal.open, self.nav.fx_menu.open));
         }
-        if !self.nav.space_menu.open && !self.nav.input_modal.open && !self.nav.confirm_modal.open
+        if !self.nav.typing()
+            && !self.nav.space_menu.open && !self.nav.confirm_modal.open
             && !self.nav.instrument_modal.open && !self.nav.fx_menu.open
+            && !self.nav.quantize_modal.open
             && !self.nav.preset_modal.open
             && !self.nav.midi_learn.list_open
-            && !self.nav.file_picker.open
             && !self.nav.prog_editor.open
             && !self.nav.practice.open
             && !self.nav.export.open
@@ -339,7 +342,8 @@ impl App {
 
         // `'` and a digit: to that section, at the next bar line while the
         // song plays. Ahead of the ruler and every pane, so it works from
-        // wherever the player is; Esc lets a waiting jump go.
+        // wherever the player is — except a text field, where `'` is part of
+        // a name or a search; Esc lets a waiting jump go.
         if std::mem::take(&mut self.jump_armed) {
             if let KeyCode::Char(c) = key.code {
                 if let Some(digit) = c.to_digit(10) {
@@ -348,9 +352,9 @@ impl App {
                 }
             }
         }
-        if key.code == KeyCode::Char('\'') && !self.nav.space_menu.open {
+        if key.code == KeyCode::Char('\'') && !self.nav.space_menu.open && !self.nav.typing() {
             self.jump_armed = true;
-            self.flash("' then 1-9 jumps to that section");
+            self.flash("' then 1-9 jumps to that section \u{00b7} 0 is the tenth");
             return;
         }
         if key.code == KeyCode::Esc && self.engine.transport.pending_jump().is_some() {
@@ -751,6 +755,13 @@ impl App {
                     // An audio clip's own: the take it plays, its gain, and
                     // how it follows the tempo.
                     code if self.audio_clip_tempo_key(idx, code) => {}
+                    // A MIDI clip has no takes and no gain of its own; a
+                    // key that does nothing there says why instead.
+                    KeyCode::Char('[' | ']' | 'j' | 'k') | KeyCode::Up | KeyCode::Down
+                        if self.audio_clip(idx).is_none() =>
+                    {
+                        self.flash("takes and gain are for audio clips");
+                    }
                     KeyCode::Char('[') => self.step_take(idx, -1),
                     KeyCode::Char(']') => self.step_take(idx, 1),
                     // Up and down for its level, as a fader is; `+`/`-` are
@@ -899,7 +910,7 @@ impl App {
                 if let (true, crate::state::TrackElement::Clip(idx)) =
                     (self.nav.element_locked, self.nav.track_element)
                 {
-                    if self.nav.current_track().and_then(|t| t.clips.get(idx)).is_some_and(|c| c.audio.is_some()) {
+                    if self.audio_clip(idx).is_some() {
                         self.flash("audio clip: h/l move \u{b7} [ ] take \u{b7} j/k gain \u{b7} w sync \u{b7} esc");
                     }
                 }

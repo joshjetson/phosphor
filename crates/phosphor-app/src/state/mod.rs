@@ -415,6 +415,22 @@ impl NavState {
             || self.file_picker.open
     }
 
+    /// Whether a field that takes typed letters is up: a name or value
+    /// prompt, the file picker or the plugin list (both narrow as they are
+    /// typed into, even before the first letter), or the search on a
+    /// plugin's panel. The arrow keys walk every one of them.
+    ///
+    /// One list, asked by every shortcut that would otherwise fire from the
+    /// middle of a word — `u` undoing, `'` arming a section jump — so a new
+    /// text field is added here once and every such key stands back from it.
+    #[must_use]
+    pub fn typing(&self) -> bool {
+        self.input_modal.open
+            || self.file_picker.open
+            || self.control_search.is_some()
+            || self.plugin_browser().is_some()
+    }
+
     /// Whether this track is the one whose key is being monitored.
     #[must_use]
     pub fn is_key_listening(&self, track_index: usize) -> bool {

@@ -30,7 +30,7 @@ pub enum SpaceAction {
     Export,
     /// The audio setup card: the interface, its input, the latency.
     AudioSetup,
-    /// The ruler: tempo changes and time signatures.
+    /// The ruler: sections, tempo changes, signatures and chords.
     Ruler,
 }
 
@@ -185,7 +185,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+l", "loop",      "edit loop region"),
     ("spc+m", "metronome", "toggle click track"),
     ("spc+!", "panic",     "kill all sound immediately"),
-    ("spc+a", "add instr", "add instrument track"),
+    ("spc+a", "add instr", "new track: instrument, audio, plugin"),
     ("spc+s", "save",      "save project"),
     ("spc+o", "open",      "open project, or a .mid as a new song"),
     ("spc+i", "import",    "a .mid file's tracks into the song"),
@@ -198,6 +198,6 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+c", "midi map",  "what your controller's knobs do"),
     ("spc+b", "export",    "the song as a wav, mp3 or midi file"),
     ("spc+g", "audio",     "input, latency, test tone"),
-    ("spc+t", "ruler",     "tempo changes and time signatures"),
+    ("spc+t", "ruler",     "sections, tempo, signatures, chords"),
     ("spc+h", "help",      "open help topics"),
 ];

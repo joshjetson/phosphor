@@ -573,6 +573,50 @@ pub(crate) mod tests {
         assert!(app.nav.control_search.is_none());
     }
 
+    /// A letter typed into the find field is a letter: `u` in "tune" does
+    /// not undo, and `'` does not arm a section jump that the next digit
+    /// would fire.
+    #[test]
+    fn the_find_field_types_u_and_quote_as_letters() {
+        use crossterm::event::KeyCode;
+        let sine = fixture_plugin(phosphor_test_plugin::SINE_ID, true);
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Plugin(sine));
+        let _engine = app.drain_mixer_commands();
+        // A mute is the step a stray `u` would take back.
+        app.nav.focus_pane(Pane::Tracks);
+        press(&mut app, KeyCode::Char('m'));
+        let muted = |app: &App| app.nav.tracks[app.nav.track_cursor].muted;
+        assert!(muted(&app) && app.nav.undo_stack.can_undo(), "m did not make an undo step");
+        app.nav.focus_pane(Pane::ClipView);
+        app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+        app.nav.clip_view.clip_tab = ClipTab::InstConfig;
+
+        press(&mut app, KeyCode::Char('/'));
+        for ch in "tune'1".chars() {
+            press(&mut app, KeyCode::Char(ch));
+        }
+        assert!(muted(&app), "u in the search undid the mute");
+        assert!(app.nav.undo_stack.can_undo() && !app.nav.undo_stack.can_redo(), "the undo history moved");
+        assert!(!app.jump_armed, "' in the search armed a section jump");
+        assert_eq!(app.nav.control_search.as_ref().map(|s| s.text.as_str()), Some("tune'1"));
+    }
+
+    /// The plugin list's filter is a field too: `'` is part of the search,
+    /// not a section jump — even as the first letter.
+    #[test]
+    fn the_plugin_list_takes_a_quote_as_a_letter() {
+        use crossterm::event::KeyCode;
+        let mut app = app();
+        app.nav.instrument_modal.open_for_track();
+        app.open_plugin_browser(true);
+        assert!(app.nav.plugin_browser().is_some());
+        press(&mut app, KeyCode::Char('\''));
+        press(&mut app, KeyCode::Char('1'));
+        assert!(!app.jump_armed, "' in the plugin list armed a section jump");
+        assert_eq!(app.nav.plugin_browser().map(|b| b.filter.as_str()), Some("'1"));
+    }
+
     /// Every plugin keeps its presets in a bank of its own: a session calls
     /// them all `plugin`, and one plugin's panel loaded into another's is a
     /// wrong sound with nothing to say so.

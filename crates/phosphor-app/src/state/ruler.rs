@@ -172,6 +172,10 @@ impl Ruler {
     pub fn open_at(&mut self, playhead: i64, map: &TempoMap) {
         self.open = true;
         self.held = false;
+        // Always the tempo row, never the one it was left on: "spc+t, then
+        // j j for the chords" has to be the same keys every time, or the
+        // player has to look before every press.
+        self.row = RulerRow::Tempo;
         self.cursor = map.bar_start(map.bar_at(playhead.max(0)));
     }
 

@@ -206,14 +206,14 @@ impl App {
                 self.nav.ruler.stamp = Some(pick);
                 self.say_stamp_pick();
             }
-            None => self.flash("no progressions to stamp"),
+            None => self.flash("no progressions saved"),
         }
     }
 
     /// The progression on offer, in its key, cut to the status line.
     fn say_stamp_pick(&mut self) {
         let Some(pick) = self.nav.ruler.stamp.as_ref() else { return };
-        let words = phosphor_app::state::elide_right(&format!("stamp {}", pick.words()), MESSAGE_COLS);
+        let words = phosphor_app::state::elide_right(&format!("progression {}", pick.words()), MESSAGE_COLS);
         self.flash(words);
     }
 
@@ -224,7 +224,7 @@ impl App {
         match key.code {
             KeyCode::Esc => {
                 self.nav.ruler.stamp = None;
-                self.flash("stamp put away");
+                self.flash("progression put away");
             }
             KeyCode::Char('j') | KeyCode::Down | KeyCode::Char('k') | KeyCode::Up => {
                 pick.step(matches!(key.code, KeyCode::Char('j') | KeyCode::Down));
@@ -239,13 +239,13 @@ impl App {
                 self.nav.ruler.stamp = None;
                 let at = self.nav.ruler.cursor;
                 let (track, end, replaced) = ruler::stamp(&self.nav.chords, &self.nav.tempo, &chords, at);
-                self.change_chords(track, "stamp a progression");
+                self.change_chords(track, "add a progression");
                 let bars = arrange_bars(&self.nav.tempo, at, end);
                 let replaced = match replaced {
                     0 => String::new(),
                     n => format!(" \u{00b7} {n} replaced"),
                 };
-                let words = format!("stamped {name} \u{00b7} {bars}{replaced}");
+                let words = format!("{name} put in \u{00b7} {bars}{replaced}");
                 self.flash(phosphor_app::state::elide_right(&words, MESSAGE_COLS));
             }
             _ => self.flash("picking \u{00b7} j/k which \u{00b7} h/l key \u{00b7} enter \u{00b7} esc"),

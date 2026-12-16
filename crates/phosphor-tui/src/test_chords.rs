@@ -156,6 +156,22 @@ mod tests {
         app
     }
 
+    /// The ruler opens on the tempo row every time, whichever row it was
+    /// closed on, so "spc+t, then j j" always reaches the chords.
+    #[test]
+    fn the_ruler_always_opens_on_the_tempo_row() {
+        use crate::state::ruler::RulerRow;
+        let mut app = on_chord_row();
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.ruler.open);
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('t'));
+        assert_eq!(app.nav.ruler.row, RulerRow::Tempo, "it reopened on the row it was left on");
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.nav.ruler.row, RulerRow::Chords);
+    }
+
     fn add(app: &mut App, name: &str) {
         press(app, KeyCode::Char('a'));
         type_line(app, name);
@@ -250,18 +266,18 @@ mod tests {
     fn p_stamps_a_saved_progression() {
         let mut app = on_chord_row();
         press(&mut app, KeyCode::Char('P'));
-        assert!(status(&app).starts_with("stamp 2-5-1 in C: Dm9 G13 Cmaj9"), "{}", status(&app));
-        assert!(screen(&app, 120, 30).contains("-- STAMP --"));
+        assert!(status(&app).starts_with("progression 2-5-1 in C: Dm9 G13 Cmaj9"), "{}", status(&app));
+        assert!(screen(&app, 120, 30).contains("-- PROG --"));
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Char('k'));
         press(&mut app, KeyCode::Enter);
         assert_eq!(names(&app), vec![(0, "Dm9".into()), (BAR, "G13".into()), (2 * BAR, "Cmaj9".into())]);
-        assert!(status(&app).starts_with("stamped 2-5-1"), "{}", status(&app));
+        assert!(status(&app).starts_with("2-5-1 put in"), "{}", status(&app));
         app.perform_undo();
         assert!(app.nav.chords.is_empty(), "the stamp was not one undo step");
         // p with nothing copied points at P.
         press(&mut app, KeyCode::Char('p'));
-        assert!(status(&app).contains("P stamps"), "{}", status(&app));
+        assert!(status(&app).contains("P puts in a progression"), "{}", status(&app));
     }
 
     /// y/p copy a chord along the row.

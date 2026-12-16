@@ -13,7 +13,7 @@ const GAIN_STEP_DB: f32 = 1.0;
 
 impl App {
     /// The audio clip at `clip_idx` on the cursor track, if that is one.
-    fn audio_clip(&self, clip_idx: usize) -> Option<&AudioClip> {
+    pub(crate) fn audio_clip(&self, clip_idx: usize) -> Option<&AudioClip> {
         self.nav.current_track()?.clips.get(clip_idx)?.audio.as_ref()
     }
 

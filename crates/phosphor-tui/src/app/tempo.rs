@@ -391,7 +391,7 @@ impl App {
     fn ask_ruler_paste(&mut self) {
         let Some(clip) = self.nav.ruler.clip.as_ref() else {
             return self.flash(if self.nav.ruler.row == RulerRow::Chords {
-                "nothing copied \u{00b7} P stamps a progression"
+                "nothing copied \u{00b7} P puts in a progression"
             } else {
                 "nothing copied \u{00b7} y on a point first"
             });

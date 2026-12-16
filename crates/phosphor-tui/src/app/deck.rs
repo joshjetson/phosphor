@@ -208,14 +208,11 @@ impl App {
         }));
     }
 
-    /// Whether the keys are being typed into a field, where a letter is a
-    /// letter and only the arrow keys move.
-    fn typing(&self) -> bool {
-        self.nav.input_modal.open || (self.nav.file_picker.open && !self.nav.file_picker.list_owns_letters())
-    }
-
+    /// While a field that takes letters is up a letter is a letter, so the
+    /// deck's moves go in as the arrow keys, which every such field walks
+    /// with.
     pub(crate) fn press_nav(&mut self, dir: Nav, stride: bool) {
-        if self.typing() {
+        if self.nav.typing() {
             let code = match dir {
                 Nav::Up => KeyCode::Up,
                 Nav::Down => KeyCode::Down,
