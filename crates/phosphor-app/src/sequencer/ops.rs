@@ -107,6 +107,12 @@ pub enum SeqOp {
     ToggleLaneSolo,
     /// Pin this lane to a drum voice.
     SetLaneNote(u8),
+    /// Spread this many hits evenly over the pattern's steps — see
+    /// [`super::euclid::spread`] for what the lane keeps.
+    Euclid { hits: u8 },
+    /// Turn the lane round by steps, positive later, wrapping in the
+    /// pattern's length.
+    RotateLane(i8),
 
     // ── The pattern under the editor ──
     /// Step the length through [`STEP_COUNTS`]. Shortening masks.
@@ -188,6 +194,8 @@ impl SeqOp {
                 | Self::NudgeChance(_)
                 | Self::ToggleLaneMute
                 | Self::SetLaneNote(_)
+                | Self::Euclid { .. }
+                | Self::RotateLane(_)
                 | Self::CycleLength(_)
                 | Self::CycleRate(_)
                 | Self::NudgeSwing(_)
@@ -223,6 +231,8 @@ impl SeqOp {
                 | Self::NudgeGate(_)
                 | Self::StepChanceDown
                 | Self::NudgeChance(_)
+                | Self::Euclid { .. }
+                | Self::RotateLane(_)
                 | Self::CycleLength(_)
                 | Self::CycleRate(_)
                 | Self::NudgeSwing(_)
@@ -247,6 +257,8 @@ impl SeqOp {
             Self::StepChanceDown | Self::NudgeChance(_) => "chance",
             Self::ToggleLaneMute => "lane mute",
             Self::SetLaneNote(_) => "lane voice",
+            Self::Euclid { .. } => "hits",
+            Self::RotateLane(_) => "rotate",
             Self::CycleLength(_) => "pattern length",
             Self::CycleRate(_) => "pattern rate",
             Self::NudgeSwing(_) => "swing",
@@ -544,6 +556,18 @@ fn apply(state: &mut SequencerState, op: SeqOp) -> SeqEffect {
         SeqOp::SetLaneNote(note) => {
             let lane = &mut state.patterns[selected as usize].lanes[lane_index];
             lane.note = note;
+            here
+        }
+        SeqOp::Euclid { hits } => {
+            let block = &mut state.patterns[selected as usize];
+            let (steps, gate) = (block.step_count(), block.default_gate);
+            super::euclid::spread(&mut block.lanes[lane_index], usize::from(hits), steps, gate);
+            here
+        }
+        SeqOp::RotateLane(by) => {
+            let block = &mut state.patterns[selected as usize];
+            let steps = block.step_count();
+            super::euclid::rotate(&mut block.lanes[lane_index], steps, by);
             here
         }
 

@@ -66,8 +66,9 @@ fn drum_label(note: u8) -> String {
         .map_or_else(|| format!("{note}"), |(_, name)| (*name).to_string())
 }
 
-/// What a lane is called on the strip.
-fn lane_label(state: &SequencerState, index: usize) -> String {
+/// What a lane is called on the strip — and in any message about it, so the
+/// flash names the row the way the grid does.
+pub(crate) fn lane_label(state: &SequencerState, index: usize) -> String {
     let lane = &state.pattern().lanes[index];
     if lane.is_pitched() {
         format!("L{}", index + 1)
@@ -682,6 +683,17 @@ fn knob_of(seq: &Seq, knob: SeqKnob) -> Knob {
         ),
         SeqKnob::Mute => Knob::toggle(label, lane.muted),
         SeqKnob::Solo => Knob::toggle(label, lane.soloed),
+        SeqKnob::Hits => {
+            // Counted, not stored: the lane's steps are the only record, so
+            // hand-drawn hits and spread ones read the same way. At most
+            // thirty-two flags, the same walk the grid row above just drew.
+            let steps = pattern.step_count();
+            let hits = phosphor_app::sequencer::euclid::hit_count(lane, steps);
+            Knob::at(label, format!("{hits}/{steps}"), hits, steps + 1)
+        }
+        // Not a setting but a pair of arrows: the lane's position is its
+        // steps, so there is no number here that would mean anything.
+        SeqKnob::Rot => Knob::new(label, "\u{25c2} \u{25b8}", 0.5),
         SeqKnob::Length => Knob::at(
             label,
             format!("{}", pattern.step_count()),

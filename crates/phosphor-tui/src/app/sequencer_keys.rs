@@ -46,11 +46,20 @@ use crate::state::{SeqBand, SeqKnob};
 /// on it says only *when*.
 pub(crate) fn step_knobs(state: &SequencerState) -> &'static [SeqKnob] {
     if state.lane().is_pitched() {
-        &[SeqKnob::Pitch, SeqKnob::Chord, SeqKnob::Voicing, SeqKnob::RootBelow, SeqKnob::Gate, SeqKnob::Chance]
+        &[
+            SeqKnob::Pitch,
+            SeqKnob::Chord,
+            SeqKnob::Voicing,
+            SeqKnob::RootBelow,
+            SeqKnob::Gate,
+            SeqKnob::Chance,
+            SeqKnob::Hits,
+            SeqKnob::Rot,
+        ]
     } else {
         // A drum step has no pitch or gate of its own, but it has its odds:
         // a hat that only sometimes ticks is the drum machine's oldest trick.
-        &[SeqKnob::Voice, SeqKnob::Mute, SeqKnob::Solo, SeqKnob::Chance]
+        &[SeqKnob::Voice, SeqKnob::Mute, SeqKnob::Solo, SeqKnob::Chance, SeqKnob::Hits, SeqKnob::Rot]
     }
 }
 
@@ -119,6 +128,17 @@ fn knob_ops(state: &SequencerState, knob: SeqKnob, delta: i8, coarse: bool) -> V
         SeqKnob::Solo => {
             if state.lane().soloed == up { Vec::new() } else { vec![SeqOp::ToggleLaneSolo] }
         }
+        SeqKnob::Hits => {
+            // From what is on the lane now, so a hand-drawn row picks up
+            // where it is rather than where the knob was last left. A beat's
+            // worth of hits per stride on a sixteen-step bar.
+            let steps = pattern.step_count();
+            let hits = phosphor_app::sequencer::euclid::hit_count(state.lane(), steps) as i32;
+            let stride = i32::from(delta) * if coarse { 4 } else { 1 };
+            let next = (hits + stride).clamp(0, steps as i32);
+            vec![SeqOp::Euclid { hits: next as u8 }]
+        }
+        SeqKnob::Rot => vec![SeqOp::RotateLane(delta)],
         SeqKnob::Length => vec![SeqOp::CycleLength(delta)],
         SeqKnob::Rate => vec![SeqOp::CycleRate(delta)],
         SeqKnob::Swing => vec![SeqOp::NudgeSwing(if coarse { delta.saturating_mul(5) } else { delta })],
@@ -226,8 +246,54 @@ impl App {
             return;
         }
         for op in ops {
-            self.sequencer_op(op);
+            if matches!(op, SeqOp::Euclid { .. } | SeqOp::RotateLane(_)) {
+                self.shape_lane(op);
+            } else {
+                self.sequencer_op(op);
+            }
         }
+    }
+
+    /// Respread or turn the lane under the cursor, and say what happened in
+    /// the lane's own name — the hits knob, the rot knob and `<`/`>` all come
+    /// through here, so they cannot word the same change two ways.
+    pub(crate) fn shape_lane(&mut self, op: SeqOp) {
+        let lane_now = |app: &Self| {
+            app.nav
+                .current_track()
+                .and_then(|t| t.sequencer.as_deref())
+                .map(|s| s.pattern().lanes[s.lane_cursor()])
+        };
+        let before = lane_now(self);
+        self.sequencer_op(op);
+        // A frozen track was asked about instead; the question is the answer.
+        if self.nav.confirm_modal.open {
+            return;
+        }
+        let Some(state) = self.nav.current_track().and_then(|t| t.sequencer.as_deref()) else {
+            return;
+        };
+        let changed = before != lane_now(self);
+        let name = crate::ui::lane_label(state, state.lane_cursor());
+        let steps = state.pattern().step_count();
+        let message = match op {
+            SeqOp::Euclid { hits } if !changed && usize::from(hits) >= steps => {
+                format!("{steps} hits is every step")
+            }
+            SeqOp::Euclid { .. } if !changed => format!("{name} has no hits \u{00b7} l adds one"),
+            SeqOp::Euclid { hits } => {
+                format!("{name} \u{00b7} {hits} hits over {steps} \u{00b7} u undoes")
+            }
+            SeqOp::RotateLane(_) if !changed => {
+                format!("nothing on {name} to turn \u{00b7} n writes a step")
+            }
+            SeqOp::RotateLane(by) => {
+                let to = i32::from(by).rem_euclid(steps as i32) + 1;
+                format!("{name} rotated \u{00b7} step 1 is now step {to}")
+            }
+            _ => return,
+        };
+        self.flash(message);
     }
 
     /// One row down the screen.
@@ -442,6 +508,10 @@ impl App {
             KeyCode::Char('p') => self.sequencer_paste(),
             KeyCode::Char('X') => self.clear_pattern(),
             KeyCode::Char('%') => self.sequencer_chance(),
+            // Trig shift, as on an Elektron: the whole row slides a step,
+            // wrapping, whatever band the cursor is standing in.
+            KeyCode::Char('<') => self.shape_lane(SeqOp::RotateLane(-1)),
+            KeyCode::Char('>') => self.shape_lane(SeqOp::RotateLane(1)),
             _ => {}
         }
     }

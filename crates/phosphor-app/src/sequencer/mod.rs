@@ -40,6 +40,7 @@
 
 pub mod chords;
 pub mod compile;
+pub mod euclid;
 pub mod ops;
 
 use serde::{Deserialize, Serialize};

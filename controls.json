@@ -419,6 +419,14 @@
     "dice": "not random: the same song plays the same way every time, each loop pass throws new dice, and a chord step comes or goes whole",
     "renders": "export, freeze, print (c) and MIDI export hold the first time through — what you heard on the first pass; b bounces a pattern keeping each step's chance on its notes"
   },
+  "euclid": {
+    "description": "Euclidean rhythms on a sequencer row: k hits spread as evenly as they go over the pattern's n steps (Bjorklund, step 1 lit) — written as ordinary steps, nothing new saved",
+    "hits knob": "step/lane panel, after chance: shows hits/steps (5/16); enter holds it, h/l one hit fewer/more, H/L four; flash 'BD · 5 hits over 16 · u undoes'; past the last step '16 hits is every step'",
+    "rot knob": "beside hits, shows ◂ ▸: h/l turn the whole row one step earlier/later, wrapping in the pattern; every step moves with its pitch, accent and chance",
+    "< / >": "step grid, any band, any row: rotate the row under the cursor one step earlier / later (trig shift); flash 'BD rotated · step 1 is now step 2'",
+    "what stays": "a hit that stays lit keeps everything; a new hit copies the row's first hit's pitch, chord and voicing with the default gate, no accent, 100% chance; a dark step is switched off as n does, its settings kept; steps past the pattern's length are never touched",
+    "undo": "a held sweep of hits or rot, or a run of < / > presses, is one u"
+  },
   "practice_room": {
     "_about": "spc+f on an instrument track opens 'fingers' — a jazz-piano technique trainer. Your MIDI controller keeps sounding the selected track's synth; the room listens with microsecond timestamps and judges. Everything is generated: no canned content, any key.",
     "drills": "major scales, harmonic minor scales, chromatic (all with verified published fingerings, drawn on the keys), Hanon no.1, major arpeggios, shell ii-V-I around the cycle of fourths, rootless A/B ii-V-I, Charleston comping, bebop dominant scale, Barry Harris 6th-diminished chords, enclosures targeting 3rds",

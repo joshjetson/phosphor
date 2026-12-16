@@ -46,6 +46,7 @@ mod plugin_panel;
 pub(crate) use plugin_panel::{missing_lines, missing_reason, missing_style, plugin_fx_hint, plugin_value_text};
 mod sequencer;
 use sequencer::*;
+pub(crate) use sequencer::lane_label;
 mod ruler;
 use ruler::*;
 mod top_bar;

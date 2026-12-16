@@ -86,6 +86,7 @@ Tell us what you think, and what you make, on
 - [Export — the song as a file](#export--the-song-as-a-file)
 - [Keep what you just played (Space+K)](#keep-what-you-just-played-spacek)
 - [Chance — notes that sometimes play](#chance--notes-that-sometimes-play)
+- [Euclidean rhythms — spread hits evenly with one knob](#euclidean-rhythms--spread-hits-evenly-with-one-knob)
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
 - [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
@@ -770,6 +771,28 @@ It is not random. Play the song again and the same notes play; each time
 round the loop they change. An export, a freeze, a print (`c`) and a MIDI
 file all hold the first time through, which is what you heard on the first
 pass. Bouncing a pattern (`b`) keeps each step's chance on the clip's notes.
+
+---
+
+## Euclidean rhythms — spread hits evenly with one knob
+
+Pick how many hits a sequencer row has, and Phosphor spaces them as evenly
+as they will go over the pattern. Three hits over eight steps is the
+tresillo, five over eight the cinquillo, four over sixteen four on the
+floor.
+
+- **Hits:** on the step grid, `j` down to the row's panel, `h`/`l` to
+  `hits`, `Enter` to hold it. `h`/`l` take a hit away or add one, `H`/`L`
+  four at a time. The knob shows `5/16`: five hits over sixteen steps.
+- **Rotate:** the `rot` knob next to it turns the whole row one step later
+  (`l`) or earlier (`h`), wrapping round. On the grid `<` and `>` do the
+  same from anywhere, on any row — handy for sliding a hat line off the
+  beat.
+
+Hits you already tuned keep their pitch, accent and chance; new hits copy
+the row's first hit's note. It works on drum rows and synth rows alike.
+The rhythm is written as ordinary steps, so you can edit any of them by
+hand afterwards. A held sweep undoes in one `u`.
 
 ---
 
@@ -2058,6 +2081,11 @@ confirmation, `c` prints the MIDI effects into the clip as real notes.
 `e`. Exports, freezes and the whole-song brace stop there; `e` again on the
 same bar takes the mark away.
 
+**Euclidean rhythms** — Open a sequencer's grid, `j` down to the row's
+panel, `h`/`l` to `hits`, `Enter`: `h`/`l` spread one hit fewer or more
+evenly over the pattern. `rot` beside it, or `<`/`>` on the grid, turns the
+row a step. See [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob).
+
 **Export (the song as a file)** — `Space+B` from anywhere, then `Enter`:
 the song goes to `~/Music/Phosphor/<song name>.wav`. `j`/`k` picks a row,
 `h`/`l` changes it — the whole song or the loop brace, WAV or MP3 or both
@@ -2666,6 +2694,8 @@ step), `_` ties the previous step. `r` again to disarm.
 | `[` / `]` | everywhere | Previous / next sound row, from any depth |
 | `x` | everywhere | Clear the step under the cursor |
 | `m` / `s` | everywhere | Mute / solo the row being written |
+| `<` / `>` | everywhere | Rotate the row being written one step earlier / later, wrapping |
+| `hits` / `rot` | lane / step panel | Spread hits evenly over the steps (Euclidean) / rotate the row |
 | `t` | everywhere | Play — while stopped it always starts everything; while playing it mutes/unmutes this pattern |
 | `r`, `.`, `_` | everywhere | Step record: arm · rest · tie |
 | `b` | everywhere | Bounce pattern or chain to a clip |

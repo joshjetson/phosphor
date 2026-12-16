@@ -248,11 +248,11 @@ pub(super) fn render_bottom_bar(
                         .and_then(|t| t.sequencer.as_deref())
                         .is_some_and(|s| !s.pattern().lanes[0].is_pitched()) => vec![
                         ("hl","step"),("jk","sound"),("n","hit"),("enter","edit"),
-                        ("a","acc"),("t","play"),("%","chance"),
+                        ("a","acc"),("t","play"),("%","chance"),("<>","turn"),
                     ],
                     SeqBand::Grid => vec![
                         ("hl","step"),("jk","row"),("n","hit"),("enter","edit"),
-                        ("a","acc"),("t","play"),("%","chance"),
+                        ("a","acc"),("t","play"),("%","chance"),("<>","turn"),
                     ],
                     SeqBand::Step => vec![
                         ("hl","knob"),("enter","hold"),("jk","band"),("_","tie"),

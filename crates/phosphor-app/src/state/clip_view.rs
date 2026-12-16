@@ -400,6 +400,11 @@ pub enum SeqKnob {
     Voice,
     Mute,
     Solo,
+    // ── The lane, on either kind ──
+    /// How many steps play; turning it respreads them evenly (Euclid).
+    Hits,
+    /// Turns the whole lane round a step at a time.
+    Rot,
     // ── The pattern ──
     Length,
     Rate,
@@ -428,6 +433,8 @@ impl SeqKnob {
             Self::Voice => "sound",
             Self::Mute => "mute",
             Self::Solo => "solo",
+            Self::Hits => "hits",
+            Self::Rot => "rot",
             Self::Length => "steps",
             Self::Rate => "rate",
             Self::Swing => "swing",
