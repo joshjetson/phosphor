@@ -204,6 +204,8 @@ pub fn render(
         render_file_picker(frame, nav);
     } else if nav.prog_editor.open {
         render_prog_editor(frame, nav);
+    } else if let Some(pick) = nav.ruler.stamp.as_ref() {
+        render_stamp_list(frame, pick);
     } else if let Some(browser) = nav.plugin_browser().filter(|_| !nav.space_menu.open) {
         plugin_browser::render(frame, nav, browser);
     } else if nav.instrument_modal.open {
