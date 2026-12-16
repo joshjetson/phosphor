@@ -2625,6 +2625,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "midly"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "207d755f4cb882d20c4da58d707ca9130a0c9bc5061f657a4f299b8e36362b7a"
+
+[[package]]
 name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3212,12 +3218,13 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "phosphor-app"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
  "hound",
  "libc",
+ "midly",
  "phosphor-core",
  "phosphor-dsp",
  "phosphor-host",
@@ -3232,7 +3239,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-core"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "anyhow",
  "assert_no_alloc",
@@ -3244,6 +3251,7 @@ dependencies = [
  "phosphor-midi",
  "phosphor-plugin",
  "proptest",
+ "ringbuf",
  "serde",
  "thiserror 2.0.18",
  "tracing",
@@ -3251,7 +3259,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-dsp"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "criterion",
  "dasp",
@@ -3264,7 +3272,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-gui"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "anyhow",
  "eframe",
@@ -3276,7 +3284,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-host"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "clack-extensions",
  "clack-host",
@@ -3293,7 +3301,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-midi"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "anyhow",
  "midir",
@@ -3306,7 +3314,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-plugin"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "proptest",
  "thiserror 2.0.18",
@@ -3314,7 +3322,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-studio"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "anyhow",
  "clap",
@@ -3329,7 +3337,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-test-plugin"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "clap-sys",
  "vst3",
@@ -3337,7 +3345,7 @@ dependencies = [
 
 [[package]]
 name = "phosphor-tui"
-version = "0.3.100"
+version = "0.3.101"
 dependencies = [
  "anyhow",
  "crossbeam-channel",

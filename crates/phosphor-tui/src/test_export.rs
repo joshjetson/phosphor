@@ -159,7 +159,7 @@ mod tests {
         let mut app = song_app(&dir, 2);
         space(&mut app, 'b');
         set_format(&mut app, Format::WavFloat);
-        let expected_song = Song { tracks: app.nav.tracks.clone(), tempo_bpm: app.engine.transport.tempo_bpm() };
+        let expected_song = Song { tracks: app.nav.tracks.clone(), tempo: std::sync::Arc::clone(&app.nav.tempo) };
         press(&mut app, KeyCode::Enter);
         assert!(matches!(app.nav.export.phase, Phase::Running(_)), "Enter did not start the export");
         wait_for_export(&mut app);
@@ -390,7 +390,7 @@ mod tests {
         walk_to(&mut app, Row::To);
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.file_picker.open);
-        assert!(matches!(app.nav.file_picker.purpose, PickerPurpose::ExportAudio(Format::Wav24)));
+        assert!(matches!(app.nav.file_picker.purpose, PickerPurpose::Export(Format::Wav24)));
         assert!(app.nav.file_picker.on_here(), "it did not open on the here row");
         let text = screen(&app, 100, 30);
         assert!(text.contains("export here as untitled "), "{text}");

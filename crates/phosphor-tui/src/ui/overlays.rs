@@ -83,7 +83,11 @@ pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
         }
         SpaceMenuSection::Help => {
             let mut lines: Vec<Line> = Vec::new();
-            for (i, topic) in HELP_TOPICS.iter().enumerate() {
+            // The list scrolls to keep the cursor on the screen: on a short
+            // terminal the last topics are below the box's bottom edge.
+            let rows = usize::from(list_area.height).max(1);
+            let first = (nav.space_menu.cursor + 1).saturating_sub(rows);
+            for (i, topic) in HELP_TOPICS.iter().enumerate().skip(first).take(rows) {
                 let is_cur = nav.space_menu.cursor == i;
                 let indicator = if is_cur { "\u{25B6} " } else { "  " };
                 let s = if is_cur {
@@ -286,11 +290,12 @@ pub(super) fn render_instrument_modal(frame: &mut Frame, nav: &NavState) {
     // Wide enough for the title it is carrying. A pad's title names the pad
     // and the instrument it remembers, which is longer than "add
     // instrument" — and a title ratatui has to cut is a title that stops
-    // saying the part at the end.
-    // ...and wide enough for the longest description, which used to be cut.
+    // saying the part at the end — and wide enough for the longest
+    // description, which used to be cut.
     let mw = ((title.chars().count() as u16).saturating_add(6)).clamp(48, area.width);
+    let audio_row = nav.instrument_modal.offers_audio_track();
+    // 3 lines per row (name + desc + blank) + 3 for border/padding
     let rows = nav.instrument_modal.row_count();
-    // 3 lines per instrument (name + desc + blank) + 3 for border/padding
     let mh = ((rows as u16) * 3 + 3).min(area.height.saturating_sub(2));
     let mx = (area.width.saturating_sub(mw)) / 2;
     let my = (area.height.saturating_sub(mh)) / 2;
@@ -309,14 +314,31 @@ pub(super) fn render_instrument_modal(frame: &mut Frame, nav: &NavState) {
 
     let inner = Rect::new(mx + 2, my + 2, mw.saturating_sub(4), mh.saturating_sub(3));
 
-    // Scrolled to keep the cursor on screen: the list is taller than a
-    // small terminal, and its last row — the way into the plugins — must
-    // be reachable at any height.
-    let visible = (inner.height as usize / 3).max(1);
-    let first = nav.instrument_modal.cursor.saturating_sub(visible - 1);
     let mut lines: Vec<Line> = Vec::new();
-    for (i, inst) in items.iter().enumerate().skip(first).take(visible) {
-        let is_cur = nav.instrument_modal.cursor == i;
+    // A new track's menu leads with the audio track: recording a voice or a
+    // guitar is what most people reach for first.
+    let row_style = |is_cur: bool| {
+        if is_cur { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() }
+    };
+    if audio_row {
+        let is_cur = nav.instrument_modal.picks_audio_track();
+        let style = row_style(is_cur);
+        lines.push(Line::from(vec![
+            Span::styled(if is_cur { "\u{25B6} " } else { "  " }, style),
+            Span::styled("Audio track", style),
+        ]));
+        lines.push(Line::from(vec![
+            Span::styled("    ", theme::bg()),
+            Span::styled("voice, guitar, mic", theme::dim()),
+        ]));
+        lines.push(Line::from(""));
+    }
+    // The visible window follows the cursor on a terminal too short for
+    // every row.
+    let visible = (inner.height as usize) / 3;
+    let skip = (nav.instrument_modal.cursor + 1).saturating_sub(visible) * 3;
+    for (i, inst) in items.iter().enumerate() {
+        let is_cur = nav.instrument_modal.instrument_cursor() == Some(i);
         let indicator = if is_cur { "\u{25B6} " } else { "  " };
         let name_s = if is_cur {
             theme::amber_bright().add_modifier(Modifier::BOLD)
@@ -339,11 +361,11 @@ pub(super) fn render_instrument_modal(frame: &mut Frame, nav: &NavState) {
         ]));
         lines.push(Line::from(""));
     }
-    if nav.instrument_modal.row_count() > items.len() && lines.len() / 3 < visible {
+    if nav.instrument_modal.target == InstrumentPick::NewTrack {
         lines.extend(plugins_row(nav, nav.instrument_modal.on_plugins_row(), true));
     }
 
-    frame.render_widget(Paragraph::new(lines), inner);
+    frame.render_widget(Paragraph::new(lines).scroll((skip as u16, 0)), inner);
 }
 
 /// The last row of the add-instrument and insert menus: the way into the
@@ -404,6 +426,11 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::ProgressionName => " name progression ",
         InputModalKind::SamplePath => " load sample ",
         InputModalKind::ChopPath => " chop a recording ",
+        InputModalKind::MidiPath => " import midi ",
+        InputModalKind::RulerValue => match nav.ruler.row {
+            crate::state::ruler::RulerRow::Tempo => " tempo here ",
+            crate::state::ruler::RulerRow::Signature => " signature here ",
+        },
     };
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
@@ -420,7 +447,11 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::PresetName | InputModalKind::KitName => "name: ",
         InputModalKind::RenameTrack => "name: ",
         InputModalKind::ProgressionName => "name: ",
-        InputModalKind::SamplePath | InputModalKind::ChopPath => "path: ",
+        InputModalKind::SamplePath | InputModalKind::ChopPath | InputModalKind::MidiPath => "path: ",
+        InputModalKind::RulerValue => match nav.ruler.row {
+            crate::state::ruler::RulerRow::Tempo => "bpm: ",
+            crate::state::ruler::RulerRow::Signature => "beats/note: ",
+        },
     };
 
     // The field, as characters rather than bytes: a path can contain any of

@@ -320,7 +320,9 @@ impl CpalBackend {
     }
 
     /// Start the audio stream, calling `callback` for each buffer.
-    /// The callback receives an interleaved f32 buffer: [L, R, L, R, ...]
+    /// The callback receives an interleaved f32 buffer: [L, R, L, R, ...],
+    /// and how long until that buffer is heard, as the device predicts it —
+    /// what an input's round trip is measured against.
     ///
     /// The engine's contract is stereo, whatever the device says: on a
     /// device with any other channel count the callback renders into a
@@ -331,7 +333,7 @@ impl CpalBackend {
     /// channel map.
     pub fn start<F>(&mut self, mut callback: F) -> Result<()>
     where
-        F: FnMut(&mut [f32]) + Send + 'static,
+        F: FnMut(&mut [f32], std::time::Duration) + Send + 'static,
     {
         let config = self.config.clone();
         let channels = self.format.channels as usize;
@@ -346,9 +348,10 @@ impl CpalBackend {
                 let mut stereo_buf = vec![0.0f32; max_frames * 2];
                 self.device.build_output_stream(
                     &config,
-                    move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                    move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                        let heard_in = heard_in(info);
                         if channels == 2 {
-                            callback(data);
+                            callback(data, heard_in);
                             return;
                         }
                         let frames = data.len() / channels.max(1);
@@ -358,7 +361,7 @@ impl CpalBackend {
                         }
                         let stereo = &mut stereo_buf[..need];
                         stereo.fill(0.0);
-                        callback(stereo);
+                        callback(stereo, heard_in);
                         fold_stereo_into(stereo, data, channels);
                     },
                     |err| tracing::error!("Audio stream error: {err}"),
@@ -373,7 +376,8 @@ impl CpalBackend {
                 let mut stereo_buf = vec![0.0f32; max_frames * 2];
                 self.device.build_output_stream(
                     &config,
-                    move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
+                    move |data: &mut [i16], info: &cpal::OutputCallbackInfo| {
+                        let heard_in = heard_in(info);
                         let n = data.len();
                         if float_buf.len() < n {
                             float_buf.resize(n, 0.0);
@@ -381,7 +385,7 @@ impl CpalBackend {
                         let float_buf = &mut float_buf[..n];
                         if channels == 2 {
                             float_buf.fill(0.0);
-                            callback(float_buf);
+                            callback(float_buf, heard_in);
                         } else {
                             let frames = n / channels.max(1);
                             let need = frames * 2;
@@ -390,7 +394,7 @@ impl CpalBackend {
                             }
                             let stereo = &mut stereo_buf[..need];
                             stereo.fill(0.0);
-                            callback(stereo);
+                            callback(stereo, heard_in);
                             fold_stereo_into(stereo, float_buf, channels);
                         }
                         for (out, &inp) in data.iter_mut().zip(float_buf.iter()) {
@@ -416,6 +420,13 @@ impl CpalBackend {
             tracing::info!("Audio stream stopped");
         }
     }
+}
+
+/// How long until the block this callback fills is heard: the device's own
+/// prediction, or nothing when it makes none.
+fn heard_in(info: &cpal::OutputCallbackInfo) -> std::time::Duration {
+    let stamp = info.timestamp();
+    stamp.playback.duration_since(&stamp.callback).unwrap_or_default()
 }
 
 /// Carry a stereo block into a device frame of any width.
@@ -470,6 +481,11 @@ impl CpalBackend {
 
     pub fn channels(&self) -> u16 {
         self.format.channels
+    }
+
+    /// The output device's name, as the system calls it.
+    pub fn device_name(&self) -> String {
+        self.device.name().unwrap_or_else(|_| "unknown".into())
     }
 }
 

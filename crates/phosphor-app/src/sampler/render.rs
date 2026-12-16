@@ -662,7 +662,7 @@ mod tests {
     /// point, and a trim would move it.
     #[test]
     fn a_bar_take_is_not_auto_trimmed() {
-        let mut capture = TakeCapture::bars(0, 0, 120.0, SR);
+        let mut capture = TakeCapture::bars(0, 0, &phosphor_core::tempo_map::TempoMap::default(), SR);
         capture.note(CapturedEvent { micros: 300_000, note: 60, velocity: 100, on: true });
         capture.note(CapturedEvent { micros: 600_000, note: 60, velocity: 0, on: false });
         let plan = capture.close(1_900_000).unwrap();
@@ -790,7 +790,7 @@ mod tests {
     /// is the point, and a phrase one frame short would drift every pass.
     #[test]
     fn a_bar_phrase_is_exactly_its_window() {
-        let mut capture = TakeCapture::bars(0, 0, 120.0, SR);
+        let mut capture = TakeCapture::bars(0, 0, &phosphor_core::tempo_map::TempoMap::default(), SR);
         capture.note(CapturedEvent { micros: 300_000, note: 60, velocity: 100, on: true });
         capture.note(CapturedEvent { micros: 600_000, note: 60, velocity: 0, on: false });
         let plan = capture.close(1_900_000).unwrap();

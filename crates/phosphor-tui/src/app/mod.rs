@@ -24,6 +24,8 @@ use phosphor_midi::ring::midi_ring_buffer;
 use phosphor_app::engine_build;
 
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
+mod audio_clip_ops;
+mod audio_setup;
 mod delete;
 mod edit_mode;
 mod export;
@@ -31,6 +33,7 @@ mod file_picker;
 mod keys;
 mod kits;
 mod fx_keys;
+mod midi_files;
 mod midi_learn;
 mod midi_learn_apply;
 mod sequencer_bounce;
@@ -57,6 +60,7 @@ mod sampler_source;
 mod sampler_trim;
 mod sampler_zones;
 mod section_ops;
+mod tempo;
 mod tracks;
 mod transport;
 mod undo_redo;
@@ -89,6 +93,15 @@ pub struct App {
     pub(crate) nav: NavState,
     pub(crate) running: bool,
     _audio_backend: Option<CpalBackend>,
+    /// The interface's input stream, once something has opened it — see
+    /// `audio_setup`. Held so it keeps running.
+    pub(crate) audio_input: Option<phosphor_core::cpal_input::CpalInput>,
+    /// Where an opened input is handed to the audio callback. `None` with
+    /// no audio device, which is every test.
+    pub(crate) input_handoff: Option<crossbeam_channel::Sender<phosphor_core::audio_input::InputReceiver>>,
+    /// The writer that turns audio tracks' recordings into takes — see
+    /// [`phosphor_app::audio_track::recorder`]. `None` with no audio device.
+    pub(crate) recorder: Option<phosphor_app::audio_track::recorder::Recorder>,
     _midi_status: Arc<MidiStatus>,
     /// Every MIDI input, opened as it appears. `None` when MIDI is off.
     midi_inputs: Option<crate::midi_in::MidiInputs>,
@@ -98,6 +111,12 @@ pub struct App {
     clip_rx: crossbeam_channel::Receiver<ClipSnapshot>,
     /// Last saved/loaded file path for Ctrl+S quick save.
     pub(crate) session_path: Option<std::path::PathBuf>,
+    /// The name a song with no file yet goes by — the MIDI file it was
+    /// opened from — offered by the save list and the export. Cleared by
+    /// any load and by the first save.
+    pub(crate) untitled_stem: Option<String>,
+    /// The song the unsaved-changes question is about to open.
+    pub(crate) pending_open: Option<String>,
     /// Where user preset banks are kept — `~/.phosphor/presets` on Unix,
     /// `%APPDATA%\phosphor\presets` on Windows, or `None` when the
     /// environment names no home directory at all. A field rather than a call
@@ -117,6 +136,9 @@ pub struct App {
     /// its pads; a kit replaced by saving a new version of it has nothing
     /// else holding it.
     pub(crate) retired_kits: Vec<Arc<phosphor_app::kits::UserKit>>,
+    /// Every recording the engine has been handed, held until nothing else
+    /// does — see [`phosphor_app::audio_track::pins`].
+    pub(crate) audio_pins: phosphor_app::audio_track::pins::Pins,
     /// Where the file picker opens: the projects folder and the samples
     /// folder, or `None` for "ask `phosphor_app::paths`", which is where
     /// every running copy starts.
@@ -221,6 +243,15 @@ pub struct App {
     /// armed track a note landed on — and the cost of being wrong is one
     /// press of `u` peeling the other layer first.
     pub(crate) live_take_notes: usize,
+    /// The song's tempo map as it was when a ruler point was picked up:
+    /// the one undo step a carry makes, committed when it is put down.
+    pub(crate) ruler_hold_before: Option<crate::state::undo::StateSlice>,
+    /// Every tempo map sent to the engine that it may still hold. The
+    /// audio thread lets go of the old map when a new one arrives; while
+    /// this side still holds a reference, that letting go is a count going
+    /// down rather than a free on the audio thread. A map is dropped from
+    /// here once this is the only reference left.
+    pub(crate) tempo_maps_sent: Vec<Arc<phosphor_core::tempo_map::TempoMap>>,
     /// The overrun count last read from the engine, and how long the top
     /// bar keeps warning after it moves. A single overrun is a spike; the
     /// warning holding for a few seconds is what makes a *pattern* of them
@@ -391,6 +422,17 @@ impl App {
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
 
+        // What the interface is, for the setup card and the recorder. The
+        // input is opened later, by whatever first needs it.
+        let mut audio_setup = phosphor_app::audio_track::setup::AudioSetup::silent(
+            config.sample_rate,
+            if enable_audio {
+                "no audio device \u{b7} check the output and start again"
+            } else {
+                "audio is off \u{b7} start without --no-audio to record"
+            },
+        );
+        let mut input_handoff = None;
         // Start audio engine — flush any stale MIDI before first callback
         let mut retired = None;
         if let Some(backend) = backend.as_mut() {
@@ -429,16 +471,30 @@ impl App {
             engine_audio.wire_overruns(engine.shared.overruns.clone());
             // Drain and discard any MIDI events that arrived during init
             engine_audio.flush_midi();
+            let (handoff, takes_input) = crossbeam_channel::bounded(1);
+            engine_audio.take_input_from(takes_input);
+            input_handoff = Some(handoff);
+            audio_setup.output = Some(backend.device_name());
+            audio_setup.no_input = None;
             let transport_clone = transport.clone();
 
-            if let Err(e) = backend.start(move |data: &mut [f32]| {
+            if let Err(e) = backend.start(move |data: &mut [f32], heard_in| {
+                engine_audio.set_heard_in(heard_in);
                 engine_audio.process(data, &transport_clone);
             }) {
                 tracing::warn!("Failed to start audio stream: {e}");
             }
         }
 
+        audio_setup.nudge_ms = if cfg!(test) {
+            0
+        } else {
+            phosphor_app::config::read(phosphor_app::audio_track::setup::NUDGE_KEY)
+                .and_then(|v| v.as_i64())
+                .map_or(0, |ms| ms as i32)
+        };
         let mut nav = NavState::new(state::initial_tracks());
+        nav.audio_setup = audio_setup;
         // The UI reads the limiter's gain reduction the same way it reads a
         // track's meter: through a handle onto audio-thread state.
         nav.limiter_gr = limiter_gr.clone();
@@ -466,12 +522,22 @@ impl App {
             nav,
             running: true,
             _audio_backend: backend,
+            audio_input: None,
+            recorder: input_handoff.is_some().then(|| {
+                phosphor_app::audio_track::recorder::Recorder::start(
+                    config.sample_rate,
+                    audio_setup::scratch_recordings(),
+                )
+            }),
+            input_handoff,
             _midi_status: midi_status,
             midi_inputs,
             deck_out: enable_midi.then(crate::deck_out::DeckOut::start),
             next_track_id: 0,
             clip_rx,
             session_path: None,
+            untitled_stem: None,
+            pending_open: None,
             preset_dir: phosphor_app::preset::default_dir(),
             // Not read under test: a suite run by someone with kits of their
             // own would otherwise find them on every Drum Rack's kit knob.
@@ -479,6 +545,7 @@ impl App {
             kits_dir: if cfg!(test) { None } else { phosphor_app::paths::kits_dir() },
             kits_in_engine: std::collections::HashMap::new(),
             retired_kits: Vec::new(),
+            audio_pins: phosphor_app::audio_track::pins::Pins::new(),
             browse_sessions: None,
             browse_samples: None,
             pending_save: None,
@@ -507,6 +574,8 @@ impl App {
             held_notes: Vec::new(),
             recorded_notes: Vec::new(),
             live_take_notes: 0,
+            ruler_hold_before: None,
+            tempo_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
             audio_warn_until: None,
             update_notice: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -608,16 +677,16 @@ impl App {
                 self.log_transport_state();
             }
             Action::LoopStartLeft => {
-                self.edit_loop_range(|l| l.move_start_left());
+                self.edit_loop_range(|l, map| l.move_start_left(map));
             }
             Action::LoopStartRight => {
-                self.edit_loop_range(|l| l.move_start_right());
+                self.edit_loop_range(|l, map| l.move_start_right(map));
             }
             Action::LoopEndLeft => {
-                self.edit_loop_range(|l| l.move_end_left());
+                self.edit_loop_range(|l, map| l.move_end_left(map));
             }
             Action::LoopEndRight => {
-                self.edit_loop_range(|l| l.move_end_right());
+                self.edit_loop_range(|l, map| l.move_end_right(map));
             }
             Action::LoopUnfocus => {
                 self.nav.loop_editor.unfocus();
@@ -654,9 +723,8 @@ impl App {
                 self.nav.instrument_modal.open_for_track();
             }
             Action::InstrumentSelect => {
-                let instrument = self.nav.instrument_modal.selected();
                 self.nav.instrument_modal.open = false;
-                self.create_instrument_track_undoable(instrument);
+                self.add_chosen_track();
             }
             Action::InstrumentCancel => {
                 self.nav.instrument_modal.open = false;
@@ -743,6 +811,9 @@ impl App {
             self.poll_update_notice();
             self.poll_export();
             self.poll_plugins();
+            self.poll_recorder();
+            self.poll_input_clips();
+            self.audio_pins.release_unused();
             for track in &self.nav.tracks {
                 track.sync_to_audio();
             }
@@ -801,10 +872,11 @@ impl App {
             self.nav.clip_view.fx.wide =
                 crate::ui::fx_panel_is_wide((term_w as usize).saturating_sub(25));
             // The tempo, for the panels that have to say what a synced setting
-            // means in milliseconds. Read here rather than stored on an edit,
-            // so a tempo the player changes from the top bar moves the delay's
-            // readout in the same frame.
-            self.nav.tempo_bpm = self.engine.transport.tempo_bpm() as f32;
+            // means in milliseconds — the map's tempo where the playhead is.
+            // Read here rather than stored on an edit, so a tempo the player
+            // changes from the top bar, or a change the playhead plays into,
+            // moves the delay's readout in the same frame.
+            self.nav.tempo_bpm = self.nav.tempo.bpm_at(self.engine.transport.position_ticks()) as f32;
             // Key listen never outlives the panel it was armed from. One rule
             // here rather than a clear on each of the half-dozen ways out of a
             // panel — see `App::enforce_key_listen`.

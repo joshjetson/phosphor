@@ -93,8 +93,9 @@ struct Seq<'a> {
     /// Which step the audio thread is on, when this track's pattern is running
     /// *and* the slot being looked at is the one playing.
     playhead: Option<usize>,
-    /// Transport position, for the countdown to a queued switch.
-    position: i64,
+    /// The queued switch's slot and how many steps away it lands, worked
+    /// out from the transport and the song's bars when the panel is built.
+    countdown: Option<(u8, i64)>,
     colour: Color,
     /// The instrument the sequencer drives, for the child knob.
     child: Option<InstrumentType>,
@@ -322,7 +323,7 @@ fn header_line(seq: &Seq) -> Line<'static> {
 
     // The countdown. The same arithmetic the audio thread will do, on the
     // same inputs, so it is what will happen rather than a guess at it.
-    if let Some((slot, steps)) = state.countdown(seq.position) {
+    if let Some((slot, steps)) = seq.countdown {
         // "in 0 steps" is what the arithmetic says when the transport is
         // sitting exactly on the boundary, and it is not what a player wants
         // read out to them.
@@ -904,7 +905,7 @@ pub(super) fn render_sequencer(
             .sequencer_playhead(nav.track_cursor)
             .filter(|_| state.is_playing() && state.live_slot() == state.selected_slot())
             .map(|step| step.min(MAX_STEPS - 1)),
-        position: snap.position_ticks,
+        countdown: state.countdown(snap.position_ticks, &nav.tempo),
         colour: theme::track_color(track.color_index),
         child: track.instrument_type,
         lane_window: LANES,
@@ -1034,7 +1035,7 @@ mod tests {
             focused: true,
             width: 120,
             playhead: None,
-            position: 0,
+            countdown: None,
             colour: theme::track_color(0),
             child: None,
             lane_window: LANES,

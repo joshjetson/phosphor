@@ -6,7 +6,7 @@
 //! it back on fresh tracks.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::app::App;
     use crate::session::SessionFile;
     use crate::state::*;
@@ -82,6 +82,7 @@ mod tests {
             length_ticks: 3840,
             notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         });
         std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap()).unwrap();
 
@@ -231,7 +232,7 @@ mod tests {
     }
 
     /// The same, in either standard's build.
-    fn fixture_plugin_as(format: plugins::Format, id: &str, instrument: bool) -> plugins::PluginId {
+    pub(crate) fn fixture_plugin_as(format: plugins::Format, id: &str, instrument: bool) -> plugins::PluginId {
         static PATHS: std::sync::OnceLock<[std::path::PathBuf; 2]> = std::sync::OnceLock::new();
         let [clap, vst3] = PATHS.get_or_init(|| {
             let dir = std::env::temp_dir().join(format!("phosphor-tui-plugins-{}", std::process::id()));
@@ -389,88 +390,6 @@ mod tests {
         let track = again.tracks.iter().find(|t| t.plugin.is_some()).unwrap();
         let controller = plugins::base64::decode(&track.plugin.as_ref().unwrap().controller_state).unwrap();
         assert_eq!(controller, b"PHOSCTRL\x01", "the controller was given its state back on reopening");
-        let _ = std::fs::remove_dir_all(path.parent().unwrap());
-    }
-
-    /// What you hear is what you get, with plugins: a song of plugin
-    /// instruments and effects — a CLAP sine through a CLAP gain, a VST3
-    /// sine through a VST3 delay that reports latency — opened and played by
-    /// a live engine fed exactly what the open sent it, and exported by the
-    /// offline renderer from fresh instances built from the saved state,
-    /// are the same samples, bit for bit, on one thread or several.
-    #[test]
-    fn an_export_with_plugins_is_what_playback_plays() {
-        use phosphor_app::render::{self, Progress, Song, Span};
-        use phosphor_app::timeline::TICKS_PER_BAR;
-        use phosphor_core::clip::NoteSnapshot;
-        use phosphor_core::mixer::Mixer;
-
-        let rate = 44_100;
-        // Activated for the block the live engine below runs at.
-        let app_at_block = || App::new(EngineConfig { buffer_size: render::BLOCK as u32, sample_rate: rate }, false, false);
-        let clip = |notes: &[u8]| {
-            let notes = notes
-                .iter()
-                .enumerate()
-                .map(|(i, &note)| NoteSnapshot { note, velocity: 100, start_tick: i as i64 * 240, duration_ticks: 700, muted: false })
-                .collect();
-            Clip::of_notes(0, TICKS_PER_BAR, notes)
-        };
-        let sine = fixture_plugin(phosphor_test_plugin::SINE_ID, true);
-        let gain = fixture_plugin(phosphor_test_plugin::GAIN_ID, false);
-        let vst_sine = fixture_plugin_as(plugins::Format::Vst3, &phosphor_test_plugin::vst3::id("sine"), true);
-        let vst_delay = fixture_plugin_as(plugins::Format::Vst3, &phosphor_test_plugin::vst3::id("delay"), false);
-
-        let path = scratch("plugin-playback");
-        let mut source = app_at_block();
-        for (instrument, effect, notes) in [(sine, gain, [60u8, 64, 67]), (vst_sine, vst_delay, [48, 55, 62])] {
-            source.create_instrument_track_undoable(InstrumentType::Plugin(instrument));
-            let outcome = source.nav.add_fx(FxType::Plugin(effect));
-            source.apply_fx_add(outcome);
-            source.nav.current_track_mut().unwrap().clips = vec![clip(&notes)];
-        }
-        assert!(source.do_save(path.to_str().unwrap()));
-        let mut app = app_at_block();
-        app.do_load(path.to_str().unwrap());
-        assert!([sine, gain, vst_sine, vst_delay].iter().all(|&id| !plugins::is_missing(id)));
-        let commands = app.drain_mixer_commands();
-
-        let tempo = app.engine.transport.tempo_bpm();
-        let mut live = render::Engine::with_mixer(rate, render::BLOCK, tempo, |rx, vu, takes| {
-            Mixer::new(rx, vu, takes, rate, render::BLOCK)
-        });
-        for command in commands {
-            live.send(command);
-        }
-        while live.queued() > 0 {
-            live.block(0, &[]);
-        }
-        live.transport.play();
-        let compared = live.transport.frames_for_ticks(TICKS_PER_BAR - 1, rate) as usize * 2;
-        let mut played = Vec::new();
-        while played.len() < compared {
-            played.extend_from_slice(live.block(render::BLOCK, &[]));
-        }
-        played.truncate(compared);
-        let loud = played.iter().filter(|s| s.abs() > 0.01).count();
-        assert!(loud > compared / 4, "playback was mostly silence");
-
-        app.nav.refresh_plugins();
-        let song = Song { tracks: app.nav.tracks.clone(), tempo_bpm: tempo };
-        for threads in [1, 4] {
-            let mut exported = Vec::new();
-            let span = Span { start: 0, end: TICKS_PER_BAR, tail: false };
-            render::render(&song, span, rate, threads, &Progress::default(), |block| {
-                exported.extend_from_slice(block);
-                Ok(())
-            })
-            .expect("the export finishes");
-            exported.truncate(compared);
-            let first_difference = played.iter().zip(&exported).position(|(a, b)| a.to_bits() != b.to_bits());
-            assert_eq!(first_difference, None, "{threads} thread(s): the export left playback here");
-            assert_eq!(exported.len(), played.len());
-        }
-        drop(live);
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

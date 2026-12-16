@@ -58,7 +58,8 @@ impl App {
             self.sync_loop_to_transport();
             let bars = self.engine.transport.count_in_bars();
             if self.engine.transport.is_recording() && bars > 0 {
-                self.engine.transport.begin_count_in(false);
+                let bar = self.nav.tempo.signature_at(self.engine.transport.position_ticks()).bar_ticks();
+                self.engine.transport.begin_count_in(false, bar);
                 dbg::system(&format!("play/pause → count-in, {bars} bars"));
                 self.flash(format!(
                     "count-in \u{b7} {bars} bar{}",
@@ -108,12 +109,16 @@ impl App {
     /// every armed track here used to leave the grace counter holding
     /// credit for commits that never come, and a later stale snapshot could
     /// spend it and land as a phantom clip.
+    ///
+    /// Audio tracks are not counted: their takes come from the recorder's
+    /// writer, not as clip snapshots, and land whenever they are finished.
     pub(crate) fn armed_recorder_count(&self) -> usize {
         self.nav
             .tracks
             .iter()
             .filter(|t| {
                 t.armed
+                    && t.kind == TrackKind::Instrument
                     && t.handle
                         .as_ref()
                         .is_some_and(|h| h.config.is_midi_active())
@@ -133,29 +138,16 @@ impl App {
         });
     }
 
-    /// Move the tempo by whole BPM — the one door every tempo key goes
-    /// through, so the change lands on the undo stack (one step per ride)
-    /// and the [`NavState::tempo_bpm`] mirror moves in the same breath,
-    /// which is what makes the mirror safe for undo to checkpoint from.
-    pub(crate) fn nudge_tempo(&mut self, delta: f64) {
-        let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Tempo);
-        let bpm = (self.engine.transport.tempo_bpm() + delta).max(20.0);
-        self.engine.transport.set_tempo(bpm);
-        self.nav.tempo_bpm = bpm as f32;
-        crate::debug_log::system(&format!("bpm={:.0}", bpm));
-        self.nav.commit_undo_coalesced(
-            before,
-            "tempo",
-            crate::state::undo::UndoGesture::Tempo,
-        );
-    }
-
     /// One press on a loop brace handle, captured for undo and synced to
     /// the transport. The *range* is an edit; the loop's on/off switch is
-    /// transport state and never comes through here.
-    pub(crate) fn edit_loop_range(&mut self, edit: impl FnOnce(&mut crate::state::LoopEditor)) {
+    /// transport state and never comes through here. The edit is handed the
+    /// song's tempo map, which is where the brace's bars and beats are.
+    pub(crate) fn edit_loop_range(
+        &mut self,
+        edit: impl FnOnce(&mut crate::state::LoopEditor, &phosphor_core::tempo_map::TempoMap),
+    ) {
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::LoopRange);
-        edit(&mut self.nav.loop_editor);
+        edit(&mut self.nav.loop_editor, &self.nav.tempo);
         self.nav.commit_undo_coalesced(
             before,
             "loop range",
@@ -174,7 +166,7 @@ impl App {
         dbg::system(&format!(
             "loop sync: editor_enabled={} transport_looping={} range={}..{} ticks (bars {})",
             le.enabled, self.engine.transport.is_looping(),
-            le.start_ticks(), le.end_ticks(), le.display(),
+            le.start_ticks(), le.end_ticks(), le.display(&self.nav.tempo),
         ));
     }
 
@@ -228,6 +220,10 @@ impl App {
             // Ensure this track is selected for MIDI
             self.nav.show_current_track_controls();
 
+            // An armed audio track with nothing to hear records silence;
+            // say so, and how to fix it, before the take rather than after.
+            self.warn_if_audio_has_no_input();
+
             // Sync loop range from editor to transport, then start
             self.sync_loop_to_transport();
             self.live_take_notes = 0;
@@ -254,7 +250,15 @@ impl App {
                 // R is record intent and play in one press, so the count-in's
                 // three conditions are all in hand; the countdown ends in the
                 // full loop-record start, on the audio thread, on the bar.
-                self.engine.transport.begin_count_in(true);
+                //
+                // The playhead goes to the loop start first, where the take
+                // will begin: the countdown clicks at the tempo and in the
+                // signature the take starts in, and the audio thread reads
+                // both where the playhead is.
+                let start = self.nav.loop_editor.start_ticks();
+                self.engine.transport.set_position(start);
+                let bar = self.nav.tempo.signature_at(start).bar_ticks();
+                self.engine.transport.begin_count_in(true, bar);
                 self.flash(format!(
                     "count-in \u{b7} {bars} bar{}",
                     if bars == 1 { "" } else { "s" }
@@ -264,8 +268,8 @@ impl App {
             }
             tracing::info!(
                 "Loop recording started: bars {}..{} (ticks {}..{})",
-                self.engine.transport.loop_start() / (Transport::PPQ * 4) + 1,
-                self.engine.transport.loop_end() / (Transport::PPQ * 4),
+                self.nav.tempo.bar_at(self.engine.transport.loop_start()) + 1,
+                self.nav.tempo.bar_at(self.engine.transport.loop_end()),
                 self.engine.transport.loop_start(),
                 self.engine.transport.loop_end(),
             );

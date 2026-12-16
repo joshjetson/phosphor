@@ -44,7 +44,8 @@ struct Cli {
     benchmark: bool,
 
     /// Render a session to an audio file and exit: `--export song.phos
-    /// song.wav` (or `.mp3`). Replaces OUT if it exists. Renders at the rate
+    /// song.wav` (or `.mp3`, or `.mid` for the notes as a MIDI file).
+    /// Replaces OUT if it exists. Renders at the rate
     /// saved with the song, else 48 kHz; --sample-rate overrides. .mp3 uses
     /// the song's saved bitrate. Ctrl+C stops it and writes nothing.
     #[arg(long, num_args = 2, value_names = ["SESSION", "OUT"])]

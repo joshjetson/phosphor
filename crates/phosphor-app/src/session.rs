@@ -10,7 +10,11 @@ use anyhow::Result;
 
 use crate::state::{FxInstance, GridResolution, InstrumentType, NavState, TrackState};
 use phosphor_core::fx::SendSlot;
+use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
+
+mod tempo;
+pub use tempo::{SessionSignature, SessionTempo, SessionTempoMap};
 
 // ── Session file format ──
 
@@ -50,8 +54,10 @@ pub struct SessionFile {
 pub struct SessionTransport {
     pub tempo_bpm: f64,
     pub loop_enabled: bool,
-    /// Legacy whole-bar markers; still read so old sessions load, no
-    /// longer authoritative when the tick fields are present.
+    /// Legacy whole-bar markers, in bars of 4/4 — the only bars there were
+    /// when they were the format. Still written, in those same 4/4 bars,
+    /// for older builds that read nothing else; still read so old sessions
+    /// load. Never authoritative when the tick fields are present.
     pub loop_start_bar: u32,
     pub loop_end_bar: u32,
     /// The markers in ticks — the form every save writes now, and the
@@ -73,9 +79,42 @@ pub struct SessionTransport {
     /// than layering onto it (overdub, the default and the absent value).
     #[serde(default)]
     pub record_replace: bool,
+    /// The tempo changes and signatures. Absent — not null — on a song of
+    /// one tempo in 4/4, which is every session written before the map
+    /// existed, so those load and save byte for byte as they did; the
+    /// song's tempo is `tempo_bpm` either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tempo_map: Option<SessionTempoMap>,
+}
+
+/// A new song's transport, as the application starts with one: 120 BPM in
+/// 4/4, the brace on bars 1 to 5 and off, no click, no count-in, overdub
+/// and no record quantize. What a song opened from a MIDI file starts from.
+impl Default for SessionTransport {
+    fn default() -> Self {
+        Self {
+            tempo_bpm: 120.0,
+            loop_enabled: false,
+            loop_start_bar: 1,
+            loop_end_bar: 5,
+            loop_start_ticks: None,
+            loop_end_ticks: None,
+            metronome: false,
+            count_in_bars: 0,
+            record_quantize: 0,
+            record_replace: false,
+            tempo_map: None,
+        }
+    }
 }
 
 impl SessionTransport {
+    /// The song's tempo map. See [`SessionTempoMap::to_map`].
+    #[must_use]
+    pub fn tempo_map(&self) -> TempoMap {
+        SessionTempoMap::to_map(self.tempo_map.as_ref(), self.tempo_bpm)
+    }
+
     /// The loop brace, in ticks. A session from before the brace went
     /// tick-native stored whole bars, counted from one.
     #[must_use]
@@ -160,6 +199,28 @@ pub struct SessionTrack {
     /// state. Absent on every other track — see [`crate::plugins::session`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<crate::plugins::session::SessionPlugin>,
+    /// An audio track's input, as `InputChoice::to_u8`. Absent at input 1,
+    /// which is every other track.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub input: u8,
+    /// Whether an audio track monitors its input. Absent when it does,
+    /// which is every other track.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub monitor: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` shape
+fn is_true(v: &bool) -> bool {
+    *v
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 /// One effect in a saved chain.
@@ -388,6 +449,10 @@ pub struct SessionClip {
     /// were recorded at all.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub controls: Vec<(i64, u8, u8, u8)>,
+    /// The recorded takes, on an audio track's clip. Absent on every clip
+    /// of notes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<crate::audio_track::session::SessionAudio>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -491,7 +556,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
     // saved tracks are numbered in the order they are written, so that is the
     // identity: this maps one to the other.
     let mut position: Vec<(usize, usize)> = Vec::new();
-    for track in nav.tracks.iter().filter(|t| t.instrument_type.is_some()) {
+    for track in nav.tracks.iter().filter(|t| !t.is_bus()) {
         if let Some(mixer_id) = track.mixer_id {
             position.push((mixer_id, position.len()));
         }
@@ -501,8 +566,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
     };
 
     for track in &nav.tracks {
-        // Only save instrument tracks (not bus tracks)
-        if track.instrument_type.is_none() {
+        // The buses are written below, as strips rather than tracks.
+        if track.is_bus() {
             continue;
         }
 
@@ -524,14 +589,16 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                     duration_frac: None,
                     muted: n.muted,
                 }).collect(),
+                audio: clip.audio.as_ref().map(crate::audio_track::session::SessionAudio::from_clip),
             }
         }).collect();
 
         tracks.push(SessionTrack {
             name: track.name.clone(),
-            instrument_type: track.instrument_type
-                .map(instrument_type_to_string)
-                .unwrap_or_default(),
+            instrument_type: track.instrument_type.map_or_else(
+                || crate::audio_track::KEY.to_string(),
+                instrument_type_to_string,
+            ),
             synth_params: track.synth_params.clone(),
             discrete: track.instrument_type
                 .map(|i| selectors_of(i, &track.synth_params))
@@ -568,6 +635,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             send_a: track.send(SendSlot::A),
             send_b: track.send(SendSlot::B),
             key_track: track.key_source.and_then(position_of),
+            input: track.input.to_u8(),
+            monitor: track.monitor,
         });
     }
 
@@ -576,8 +645,11 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
     SessionFile {
         version: FORMAT_VERSION,
         transport: SessionTransport {
-            tempo_bpm: transport.tempo_bpm(),
+            tempo_bpm: nav.tempo.base_bpm(),
+            tempo_map: SessionTempoMap::from_map(&nav.tempo),
             loop_enabled: nav.loop_editor.enabled,
+            // In 4/4 bars whatever the song's signatures: these are for
+            // builds older than the tick fields, which knew no others.
             loop_start_bar: (nav.loop_editor.start / (phosphor_core::transport::Transport::PPQ * 4)) as u32 + 1,
             loop_end_bar: (nav.loop_editor.end / (phosphor_core::transport::Transport::PPQ * 4)) as u32 + 1,
             loop_start_ticks: Some(nav.loop_editor.start),
@@ -776,6 +848,7 @@ mod tests {
                 count_in_bars: 0,
                 record_quantize: 0,
                 record_replace: false,
+                tempo_map: None,
             },
             buses: Some(SessionBuses {
                 send_a: vec![SessionFx {
@@ -831,6 +904,8 @@ mod tests {
                     send_b: 0.0,
                     key_track: Some(1),
                     plugin: None,
+                    input: 0,
+                    monitor: true,
                     clips: vec![
                         SessionClip {
                             start_tick: 0,
@@ -840,6 +915,7 @@ mod tests {
                                 SessionNote { note: 64, velocity: 80, start_tick: Some(960), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false },
                             ],
                             controls: Vec::new(),
+                            audio: None,
                         },
                     ],
                 },
@@ -901,6 +977,7 @@ mod tests {
                 count_in_bars: 0,
                 record_quantize: 0,
                 record_replace: false,
+                tempo_map: None,
             },
             buses: None,
             export: None,
@@ -925,10 +1002,12 @@ mod tests {
                 send_b: 0.0,
                 key_track: None,
                 plugin: None,
+                input: 0,
+                monitor: true,
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();
-        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"buses\"", "\"sampler\"", "\"kit\""] {
+        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\""] {
             assert!(
                 !json.contains(absent),
                 "an unused {absent} was written into the file:\n{json}"

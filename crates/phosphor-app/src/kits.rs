@@ -303,7 +303,7 @@ pub fn save(dir: &Path, name: &str, state: &SamplerState) -> Result<UserKit, Str
         layer.source = LayerSource::Take;
     }
     sidecar::write_takes(&path, &mut kit)?;
-    sidecar::prune_takes(&path, [&kit]);
+    sidecar::prune_takes(&path, [&kit], std::iter::empty());
 
     let file = KitFile {
         name: name.clone(),
@@ -334,7 +334,7 @@ pub fn save(dir: &Path, name: &str, state: &SamplerState) -> Result<UserKit, Str
 pub fn delete(dir: &Path, name: &str) -> Result<bool, String> {
     let Some(path) = file_of(dir, name) else { return Ok(false) };
     std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    sidecar::prune_takes(&path, std::iter::empty());
+    sidecar::prune_takes(&path, std::iter::empty(), std::iter::empty());
     let _ = std::fs::remove_dir(sidecar::sidecar_dir(&path));
     Ok(true)
 }

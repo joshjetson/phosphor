@@ -80,7 +80,7 @@ pub mod tests {
         t.do_action(Action::LoopEndLeft);
         t.do_action(Action::LoopEndLeft);
         assert_eq!(t.loop_editor().end, 2 * 3840);
-        assert_eq!(t.loop_editor().display(), "1-2");
+        assert_eq!(t.loop_editor().display(&t.app.nav.tempo), "1-2");
 
         // Activate the loop
         t.do_action(Action::LoopToggleEnabled);
@@ -114,7 +114,7 @@ pub mod tests {
 
         assert_eq!(t.loop_editor().start, 2 * 3840);
         assert_eq!(t.loop_editor().end, 4 * 3840);
-        assert_eq!(t.loop_editor().display(), "3-4");
+        assert_eq!(t.loop_editor().display(&t.app.nav.tempo), "3-4");
         assert!(t.is_looping());
 
         // Play

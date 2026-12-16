@@ -1,4 +1,5 @@
-//! `phosphor --export song.phos out.wav`: the same export, with no screen.
+//! `phosphor --export song.phos out.wav`: the same export, with no screen
+//! — and `out.mid` for the song as a MIDI file.
 //!
 //! For a render farm of one: a Raspberry Pi in a cupboard, a script that
 //! bounces every song in a folder, a machine reached over SSH. The session
@@ -63,21 +64,24 @@ pub fn export(
     let path = crate::paths::find_session(request.session);
     let file = crate::session::load(&path).map_err(|e| refuse(format!("{}: {e}", path.display())))?;
     let restored = crate::session_load::restore(&file, &crate::session_load::session_dir(&path));
-    if restored.missing_samples > 0 {
+    let mut settings = file.export.clone().unwrap_or_default();
+    settings.format = format_for(request.out, settings.format).map_err(refuse)?;
+    // A MIDI file is the notes: a missing sample costs it nothing.
+    if restored.missing_samples > 0 && settings.format.is_audio() {
         say(&format!(
             "{} sample file(s) are missing \u{00b7} their pads are silent in the export",
             restored.missing_samples
         ));
     }
-
-    let mut settings = file.export.clone().unwrap_or_default();
-    settings.format = format_for(request.out, settings.format).map_err(refuse)?;
     settings.what = if request.brace { What::Brace } else { What::Song };
     if let Some(rate) = request.rate {
         settings.rate = rate;
     }
     let brace_ticks = file.transport.loop_ticks();
-    let song = Song { tracks: crate::session_load::song_tracks(&file, restored), tempo_bpm: file.transport.tempo_bpm };
+    let song = Song {
+        tracks: crate::session_load::song_tracks(&file, restored),
+        tempo: Arc::new(file.transport.tempo_map()),
+    };
     let job = Job::new(song, &settings, HEADLESS_RATE, brace_ticks, request.out).map_err(|refused| {
         refuse(match refused {
             Refused::EmptyBrace => "the song's loop brace is empty \u{00b7} set it in phosphor (spc+l) and save, \
@@ -88,7 +92,11 @@ pub fn export(
         })
     })?;
 
-    say(&format!("exporting {} \u{00b7} rendering at {}", request.out.display(), khz(job.rate)));
+    if settings.format.is_audio() {
+        say(&format!("exporting {} \u{00b7} rendering at {}", request.out.display(), khz(job.rate)));
+    } else {
+        say(&format!("exporting {}", request.out.display()));
+    }
     let running = Running::for_job(&job, Arc::clone(progress));
     let done = AtomicBool::new(false);
     let outcome = std::thread::scope(|scope| {
@@ -118,9 +126,12 @@ pub fn export(
 }
 
 /// The format a file name asks for: an `.mp3` is an MP3 at the song's
-/// bitrate, a `.wav` is the song's WAV depth (24-bit unless it chose
-/// another).
+/// bitrate, a `.mid` a MIDI file, a `.wav` is the song's WAV depth (24-bit
+/// unless it chose another).
 fn format_for(out: &Path, remembered: Format) -> Result<Format, String> {
+    if crate::midi_file::is_midi_path(out) {
+        return Ok(Format::Midi);
+    }
     let ext = out.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
     match ext.as_deref() {
         Some("mp3") => Ok(Format::Mp3),
@@ -128,7 +139,7 @@ fn format_for(out: &Path, remembered: Format) -> Result<Format, String> {
             Format::Wav16 | Format::WavFloat => remembered,
             _ => ExportSettings::default().format,
         }),
-        _ => Err("end the file name in .wav or .mp3".to_string()),
+        _ => Err("end the file name in .wav, .mp3 or .mid".to_string()),
     }
 }
 
@@ -141,6 +152,8 @@ mod tests {
         assert_eq!(format_for(Path::new("a.mp3"), Format::Wav16), Ok(Format::Mp3));
         assert_eq!(format_for(Path::new("a.WAV"), Format::Wav16), Ok(Format::Wav16));
         assert_eq!(format_for(Path::new("a.wav"), Format::Mp3), Ok(Format::Wav24));
-        assert_eq!(format_for(Path::new("a.flac"), Format::Wav24), Err("end the file name in .wav or .mp3".into()));
+        assert_eq!(format_for(Path::new("a.MID"), Format::Wav24), Ok(Format::Midi));
+        assert_eq!(format_for(Path::new("a.midi"), Format::Mp3), Ok(Format::Midi));
+        assert_eq!(format_for(Path::new("a.flac"), Format::Wav24), Err("end the file name in .wav, .mp3 or .mid".into()));
     }
 }

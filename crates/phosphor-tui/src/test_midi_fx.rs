@@ -168,6 +168,7 @@ mod tests {
             }],
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         });
         app.nav.open_clip_view(ti, 0);
     }

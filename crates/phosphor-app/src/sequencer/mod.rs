@@ -320,10 +320,10 @@ impl SequencerState {
     /// The same arithmetic the audio thread does, on the same inputs, so the
     /// countdown on screen is not a message that may not have arrived yet.
     #[must_use]
-    pub fn countdown(&self, position: i64) -> Option<(u8, i64)> {
+    pub fn countdown(&self, position: i64, bars: &phosphor_core::tempo_map::TempoMap) -> Option<(u8, i64)> {
         let slot = self.pending?;
         let live = self.pattern_at(self.live as usize);
-        let at = self.switch_quant.boundary(position, live.length_ticks());
+        let at = self.switch_quant.boundary(position, live.length_ticks(), bars);
         Some((slot, (at - position).div_euclid(live.ticks_per_step())))
     }
 
@@ -722,13 +722,13 @@ impl SessionSequencer {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::ops::{dispatch, SeqOp};
     use super::*;
     use crate::state::TrackState;
     use phosphor_core::project::TrackKind;
 
-    pub(super) fn drum_track() -> TrackState {
+    pub(crate) fn drum_track() -> TrackState {
         let mut track = TrackState::new("seq", 0, false, TrackKind::Instrument, vec![]);
         track.instrument_type = Some(InstrumentType::DrumRack);
         track.synth_params = phosphor_dsp::drum_rack::PARAM_DEFAULTS.to_vec();
@@ -985,7 +985,7 @@ mod tests {
         let state = track.sequencer.as_ref().unwrap();
         // A 16-step sixteenth pattern is 3840 ticks; from step 12 that is
         // four steps to the end of it.
-        assert_eq!(state.countdown(2880), Some((1, 4)));
-        assert_eq!(state.countdown(3600), Some((1, 1)));
+        assert_eq!(state.countdown(2880, &phosphor_core::tempo_map::TempoMap::default()), Some((1, 4)));
+        assert_eq!(state.countdown(3600, &phosphor_core::tempo_map::TempoMap::default()), Some((1, 1)));
     }
 }

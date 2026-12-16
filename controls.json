@@ -8,7 +8,7 @@
     "Tab": "cycle panes / tabs",
     "Shift+Tab": "prev pane",
     "Esc": "back / close / clear / unlock",
-    "+/-": "adjust BPM",
+    "+/-": "adjust BPM — with tempo changes in the song, the one under the playhead (the flash says which: tempo at bar 17: 128)",
     "recording_automation": "mod wheel, pitch bend and channel aftertouch are recorded with the notes, survive every edit and the session file, and play back; X in the piano roll erases them from a clip",
     "sustain_pedal": "CC64 held during recording becomes note length at commit: releases under the pedal slide to the pedal-up"
   },
@@ -22,9 +22,10 @@
     "l": "edit loop region",
     "m": "toggle metronome",
     "!": "panic (kill all sound)",
-    "a": "add instrument track — the last row, plugins, lists the installed CLAP and VST3 instruments",
+    "a": "add a track — Audio track (voice, guitar, mic) is the first row, the instruments follow, and the last row, plugins, lists the installed CLAP and VST3 instruments",
     "s": "save project (save as, always) — opens the save picker: the folder listed, a name line to type into",
-    "o": "open project — opens the file picker on that same folder",
+    "o": "open project — opens the file picker on that same folder; a .mid there opens as a new, untitled song (ctrl+s offers its name). Asks first when the open song has unsaved changes",
+    "i": "import a MIDI file — its tracks join the song at the playhead's bar, as one undo step",
     "d": "delete selected track/clip",
     "e": "enter edit mode (piano roll)",
     "q": "quantize notes to grid",
@@ -32,7 +33,9 @@
     "v": "cycle color theme",
     "f": "fingers — the practice room",
     "c": "MIDI map — what your controller's knobs and pads do",
-    "b": "export — the song as a wav or mp3 file (opens on ▶ export, so Space B Enter exports again)",
+    "b": "export — the song as a wav, mp3 or midi file (opens on ▶ export, so Space B Enter exports again)",
+    "g": "audio setup — the input and output, the input's meters, the measured latency and its nudge, a test tone",
+    "t": "the ruler — tempo changes and time signatures above the tracks; Space T again closes it",
     "h": "help topics"
   },
   "preset_browser": {
@@ -61,10 +64,10 @@
     "window": "plugin windows do not open; the panel is the plugin"
   },
   "file_picker": {
-    "description": "the little file tree, opened by space+o (open a project), space+s and first-time ctrl+s (save a project), and a on a sampler pad (load a sound). One folder at a time, listed: no recursive search, no preview, and selecting a row plays nothing. Projects open AND save in one folder — <app dir>/sessions, which is ~/.phosphor/sessions on macOS and Linux and %APPDATA%\\phosphor\\sessions on Windows, whatever directory you started phosphor from; sounds open on <app dir>/samples.",
-    "listing": "folders first, then files, each half alphabetical and case-insensitive · dot-prefixed names are skipped · files are filtered by what the picker is for (.phos for projects, .wav for sounds, either case) and folders are ALWAYS shown, so you can walk anywhere from where it opened",
+    "description": "the little file tree, opened by space+o (open a project, or a .mid as a new song), space+i (import a .mid into the song), space+s and first-time ctrl+s (save a project), and a on a sampler pad (load a sound). One folder at a time, listed: no recursive search, no preview, and selecting a row plays nothing. Projects open AND save in one folder — <app dir>/sessions, which is ~/.phosphor/sessions on macOS and Linux and %APPDATA%\\phosphor\\sessions on Windows, whatever directory you started phosphor from; sounds open on <app dir>/samples.",
+    "listing": "folders first, then files, each half alphabetical and case-insensitive · dot-prefixed names are skipped · files are filtered by what the picker is for (.phos and .mid for opening, .mid and .midi for importing, .wav for sounds, either case) and folders are ALWAYS shown, so you can walk anywhere from where it opened",
     "j/k": "move the cursor (arrows too, and ctrl+n / ctrl+p) — while nothing has been typed, and never in the save picker, where every letter is part of the name",
-    "Enter": "a folder: walk into it · a file: open it (a project) or land it on the pad (a sound)",
+    "Enter": "a folder: walk into it · a file: open it (a project, or a .mid as a new song), import it (space+i) or land it on the pad (a sound)",
     "h": "up one folder (left arrow too) — stops at the top of the filesystem and says so. In the save picker it is a letter; the left arrow and backspace-on-an-empty-name do the walking",
     "g/G": "top / bottom of the list (open and sample pickers)",
     "typing": "letters, digits, space, . - and _ narrow the list live (case-insensitive substring); backspace widens it again. From the first letter typed, j/k/h/g/G are letters and the arrows move the cursor — the footer changes to say so. Backspace on an empty filter goes up a folder",
@@ -106,7 +109,9 @@
       "Esc": "deselect track",
       "Enter_on_volume": "lock fader (enter volume-locked mode)",
       "D": "duplicate the whole track — instrument, panel, effects, mix, clips — directly below (one undo step)",
-      "n": "on the label element: rename the track (trimmed, 8 chars max, undoable)"
+      "n": "on the label element: rename the track (trimmed, 8 chars max, undoable)",
+      "Enter_on_input": "audio tracks: the input it records — in1 → in2 → 1+2 (stereo); one undo step",
+      "i": "audio tracks: monitoring on/off — hear the input while armed; crossed out on the header when off"
     },
     "clip_locked": {
       "description": "Enter on a clip enters this mode. h/l moves clip, Shift stretches, Ctrl trims.",
@@ -117,6 +122,8 @@
       "p": "paste after (refuses to overlap)",
       "P": "paste to track",
       "d": "duplicate clip",
+      "[ / ]": "audio clips: play the take before / after (the newest is on top)",
+      "j/k": "audio clips: clip gain down / up by 1 dB (one undo step a ride)",
       "Esc": "unlock clip (back to element navigation)"
     },
     "volume_locked": {
@@ -226,10 +233,25 @@
     "Enter": "apply quantize (when on apply button)",
     "Esc": "close modal"
   },
+  "audio_tracks": {
+    "description": "Space+A, Audio track: a track that records the interface's input. Made armed on in1. Every armed audio track records when R starts a take; loop passes stack as takes on one clip, newest on top. Takes are 24-bit WAVs in <song>.samples beside the song once it is saved. A missing file keeps its clip, silent and red.",
+    "clip_view": "the [piano roll] tab of an audio track shows the input meter and the clip's takes, gain, file and waveform",
+    "[ / ]": "the take before / after",
+    "j/k": "clip gain down / up",
+    "i": "monitoring on/off",
+    "u_while_recording": "throws the pass in progress away and keeps recording"
+  },
+  "audio_setup": {
+    "description": "Space+G: the input and output devices, the input's two meters, the measured round trip and the nudge, a test tone.",
+    "h/l": "nudge the latency by 1 ms (positive lands recordings earlier) — kept for this machine",
+    "H/L": "nudge by 10 ms",
+    "t": "test tone on/off (440 Hz in both speakers; closing the card stops it)",
+    "Esc / q / g": "close"
+  },
   "export_panel": {
     "description": "Space+B opens the export panel, on ▶ export, with the settings and file name this song last exported with — they are saved in the session.",
-    "j/k": "move between rows: what, format, mp3, rate, to, ▶ export",
-    "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
+    "j/k": "move between rows: what, format, mp3, rate, to, ▶ export (no mp3 or rate for midi)",
+    "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 / midi · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
     "Enter": "on ▶ export: export (asks first if sounds are missing, or before replacing a file) · on to: the export list · on a setting: step it, round to the first",
     "Esc": "close the panel · while exporting: cancel, nothing written",
     "Enter (result card)": "back to the settings"
@@ -241,6 +263,22 @@
     "Left / Backspace on an empty name": "up a folder",
     "typing": "the file name (a dot is part of it: mix v1.2 is mix v1.2.wav)",
     "Esc": "back to the panel, nothing changed"
+  },
+  "ruler": {
+    "enter_via": "Space+T (mode tag -- RULER --; -- HOLD -- while a change is picked up)",
+    "h/l": "move the cursor a bar — a beat on the tempo row after g · while holding: carry the change (it cannot pass another; a carried signature walks the bars behind it)",
+    "j/k": "tempo row / signature row",
+    "a": "type a value at the cursor: a tempo (128, 92.5 — 20 to 999 bpm) or a signature (3/4, 7/8 — 1 to 32 over 2, 4, 8 or 16); on a change already there it gives it a new value; anything unreadable is refused in words",
+    "d": "delete the change under the cursor (y/n) · bar 1's tempo and signature stay",
+    "Enter": "pick the change under the cursor up · Enter or Esc puts it down",
+    "r": "the tempo from the change before the cursor ramps evenly, beat by beat, to the next change · r again: a jump",
+    "g": "the tempo row's cursor walks beats instead of bars",
+    "y": "copy the change under the cursor — or, with the loop brace on and no change there, every change on the row inside the brace",
+    "p": "paste at the cursor, keeping the spacing (asks before replacing a change)",
+    "+/-": "the tempo under the playhead",
+    "Esc": "close the ruler",
+    "what_changes": "notes stay on their beats; bars renumber after a signature; the metronome clicks every beat in x/4 and the groups in x/8 (6/8 in two, 7/8 as 2+2+3); delay sync, the arp and the sequencer follow; exports play the changes exactly; the top bar shows the tempo and signature at the playhead",
+    "saved": "with the song; a song of one tempo in 4/4 saves nothing new and older songs open unchanged"
   },
   "loop_editor": {
     "enter_via": "Space+L",

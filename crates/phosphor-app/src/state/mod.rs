@@ -8,6 +8,8 @@
 //!   Enter    → select / activate / open menus
 //!   Esc      → back out one level
 
+mod audio_clip;
+mod audio_landing;
 mod automation;
 mod midi_fx;
 mod section;
@@ -20,6 +22,7 @@ mod input_modal;
 mod picker_purpose;
 pub mod plugin_browser;
 mod quantize_modal;
+pub mod ruler;
 mod space_menu;
 mod input;
 mod loop_editor;
@@ -31,6 +34,8 @@ mod transport_ui;
 pub mod undo;
 mod whats_new;
 
+pub use audio_clip::{frames_between, tick_after_frames, AudioClip, AudioTake};
+pub use audio_landing::Placed;
 pub use automation::*;
 pub use midi_fx::*;
 pub use section::*;
@@ -141,6 +146,12 @@ pub struct NavState {
     pub loop_editor: LoopEditor,
     /// The stretch of the song the track lanes show.
     pub timeline: TimelineView,
+    /// The song's tempo and signature map — where the bars are, what the
+    /// tempo is where. The one copy the screen asks; the engine holds the
+    /// same `Arc`, sent whole whenever it changes.
+    pub tempo: std::sync::Arc<phosphor_core::tempo_map::TempoMap>,
+    /// The ruler strip: the tempo and signature rows, and their cursor.
+    pub ruler: ruler::Ruler,
     pub transport_ui: TransportUiState,
     pub tracks: Vec<TrackState>,
     /// Text input modal (for save/open file paths).
@@ -239,14 +250,15 @@ pub struct NavState {
     /// 44.1 and rendered at 48 is a different curve, most visibly in the top
     /// octave where every matched design bends. Set once, from the device.
     pub sample_rate: u32,
-    /// The transport's tempo, mirrored for the panels that have to *say* what
-    /// a setting means rather than only send it.
+    /// The tempo where the playhead is, mirrored for the panels that have to
+    /// *say* what a setting means rather than only send it.
     ///
-    /// The audio thread reads the tempo out of the transport itself, once a
-    /// block, and never from here — this is the copy the delay's panel uses to
-    /// answer "a dotted eighth is how many milliseconds?", which is a question
-    /// only a person asks. Refreshed every frame from the same snapshot the
-    /// top bar draws its BPM from, so the two can never disagree.
+    /// The audio thread reads the tempo from the transport and the map, once
+    /// a block, and never from here — this is the copy the delay's panel uses
+    /// to answer "a dotted eighth is how many milliseconds?", which is a
+    /// question only a person asks. Refreshed every frame from [`Self::tempo`]
+    /// at the playhead, the same map the top bar draws its BPM from, so the
+    /// two can never disagree.
     pub tempo_bpm: f32,
     /// The track whose sidechain key is being monitored in place of its own
     /// output, by mixer id.
@@ -282,6 +294,9 @@ pub struct NavState {
     /// Plugins picked recently, newest first — they lead the plugin lists.
     /// A preference of the machine's (`config.json`), not of the song.
     pub recent_plugins: Vec<crate::plugins::PluginId>,
+    /// The audio interface: devices, the input, how late it is. See
+    /// [`crate::audio_track::setup`].
+    pub audio_setup: crate::audio_track::setup::AudioSetup,
 }
 
 impl NavState {
@@ -302,6 +317,8 @@ impl NavState {
             instrument_modal: InstrumentModal::new(),
             loop_editor: LoopEditor::new(),
             timeline: TimelineView::default(),
+            tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()),
+            ruler: ruler::Ruler::default(),
             transport_ui: TransportUiState::new(),
             tracks,
             input_modal: InputModal::new(),
@@ -336,6 +353,7 @@ impl NavState {
             update_dismissed: false,
             plugin_scan: PluginScanView::default(),
             recent_plugins: Vec::new(),
+            audio_setup: crate::audio_track::setup::AudioSetup::silent(48_000, "no audio device"),
         }
     }
 
@@ -423,6 +441,15 @@ impl NavState {
         let (ti, _) = self.clip_view_target?;
         self.tracks.get(ti)
     }
+
+    /// Whether the clip view's main tab is an audio track's — its input
+    /// and takes rather than a piano roll. One answer for what is drawn,
+    /// what the keys do and what the bottom bar says.
+    #[must_use]
+    pub fn clip_view_is_audio(&self) -> bool {
+        self.clip_view.clip_tab == ClipTab::PianoRoll
+            && self.active_clip_track().or_else(|| self.current_track()).is_some_and(TrackState::is_audio)
+    }
 }
 
 #[cfg(test)]
@@ -448,8 +475,11 @@ mod tests {
         assert_eq!(TrackElement::Volume.move_right(3), TrackElement::Mute);
         assert_eq!(TrackElement::Mute.move_right(3), TrackElement::Solo);
         assert_eq!(TrackElement::Solo.move_right(3), TrackElement::RecordArm);
+        // An audio track's input sits beside its arm switch; the cursor
+        // steps over it on every other track (`NavState::move_right`).
+        assert_eq!(TrackElement::RecordArm.move_right(3), TrackElement::Input);
         // The routing cells come between the switches and the clips.
-        assert_eq!(TrackElement::RecordArm.move_right(3), TrackElement::Pan);
+        assert_eq!(TrackElement::Input.move_right(3), TrackElement::Pan);
         assert_eq!(TrackElement::Pan.move_right(3), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_right(3), TrackElement::SendB);
         assert_eq!(TrackElement::SendB.move_right(3), TrackElement::Clip(0));
@@ -464,7 +494,8 @@ mod tests {
         assert_eq!(TrackElement::Clip(0).move_left(), TrackElement::SendB);
         assert_eq!(TrackElement::SendB.move_left(), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_left(), TrackElement::Pan);
-        assert_eq!(TrackElement::Pan.move_left(), TrackElement::RecordArm);
+        assert_eq!(TrackElement::Pan.move_left(), TrackElement::Input);
+        assert_eq!(TrackElement::Input.move_left(), TrackElement::RecordArm);
         assert_eq!(TrackElement::RecordArm.move_left(), TrackElement::Solo);
         assert_eq!(TrackElement::Solo.move_left(), TrackElement::Mute);
         assert_eq!(TrackElement::Mute.move_left(), TrackElement::Volume);

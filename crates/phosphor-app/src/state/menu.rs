@@ -464,23 +464,51 @@ impl InstrumentModal {
         if self.cursor + 1 < self.row_count() { self.cursor += 1; }
     }
 
-    /// The instruments, and — on the add-track menu — a last row that opens
-    /// the installed plugins. A pad is not recorded from a plugin, so its
-    /// list has no such row.
+    /// Every row: the audio track and, last, the installed plugins on the
+    /// add-track menu, with the instruments between. A pad is recorded from
+    /// neither, so its list has only the instruments.
     #[must_use]
     pub fn row_count(&self) -> usize {
-        self.items().len() + usize::from(self.target == InstrumentPick::NewTrack)
+        self.audio_rows() + self.items().len() + usize::from(self.target == InstrumentPick::NewTrack)
     }
 
     /// Whether the cursor is on the `plugins` row.
     #[must_use]
     pub fn on_plugins_row(&self) -> bool {
-        self.target == InstrumentPick::NewTrack && self.cursor == self.items().len()
+        self.target == InstrumentPick::NewTrack && self.cursor == self.audio_rows() + self.items().len()
     }
 
+    /// Whether the menu leads with an audio track — a new track's menu
+    /// does, first, because recording a voice is the thing most people
+    /// reach for before any synth; a pad's source list does not.
+    #[must_use]
+    pub fn offers_audio_track(&self) -> bool {
+        self.target == InstrumentPick::NewTrack
+    }
+
+    /// Rows above the instruments: the audio track, when it is offered.
+    fn audio_rows(&self) -> usize {
+        usize::from(self.offers_audio_track())
+    }
+
+    /// Whether the cursor is on the audio track row.
+    #[must_use]
+    pub fn picks_audio_track(&self) -> bool {
+        self.offers_audio_track() && self.cursor == 0
+    }
+
+    /// The instrument row the cursor is on — or the first instrument, when
+    /// it is on the audio track row, which every caller asks about first.
     pub fn selected(&self) -> InstrumentType {
         let items = self.items();
-        items[self.cursor.min(items.len() - 1)]
+        items[self.cursor.saturating_sub(self.audio_rows()).min(items.len() - 1)]
+    }
+
+    /// The row the cursor is on, counting the instruments from zero — for
+    /// drawing, where the audio row is drawn on its own.
+    #[must_use]
+    pub fn instrument_cursor(&self) -> Option<usize> {
+        self.cursor.checked_sub(self.audio_rows())
     }
 }
 
@@ -674,6 +702,9 @@ pub enum ConfirmKind {
     /// stays up behind the question: `n` gives the name back to the player
     /// rather than the save back to the beginning.
     OverwriteSession,
+    /// Opening a song over one that has changed since it was saved or
+    /// opened: the changes would go with it.
+    OpenOverChanges,
     /// Forgetting what a controller's knob or pad was taught. A preference
     /// rather than song data, so it is not on the undo stack — which is why
     /// it asks.
@@ -686,6 +717,12 @@ pub enum ConfirmKind {
     /// A plugin crashed Phosphor while loading, last run: load it anyway?
     /// It is held back until the answer is yes.
     LoadCrashedPlugin,
+    /// Taking a tempo change or a signature off the ruler. Undoable, but
+    /// asked about for the effect's reason: `d` is one key from the ones
+    /// that walk the row.
+    DeleteRulerPoint,
+    /// Pasting points onto the ruler where some are already.
+    PasteRulerPoints,
 }
 
 #[derive(Debug)]

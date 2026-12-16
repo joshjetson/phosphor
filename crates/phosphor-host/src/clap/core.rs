@@ -14,12 +14,8 @@ use phosphor_plugin::{MidiEvent, TransportInfo};
 
 use super::handlers::PhosphorHost;
 use super::{Ports, Stopped};
+use crate::core::EVENTS;
 use crate::live::{self, Address, AudioConfig, ParamDesc, Returning};
-
-/// Events one block can carry to the plugin: notes, controllers and
-/// control changes together. Past this, a block's later events are dropped —
-/// a thousand in a few milliseconds is a stuck controller, not music.
-pub(crate) const EVENTS: usize = 1024;
 
 pub(crate) struct Core {
     processor: Option<PluginAudioProcessor<PhosphorHost>>,

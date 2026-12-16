@@ -10,7 +10,8 @@
 //! Neither face activates or initialises anything: the plugin was activated
 //! at home, at the rate and block size the engine runs at, before the box
 //! was sent. `init` only checks that the engine is still running at that
-//! rate, and if it is not, stays silent rather than playing out of tune.
+//! rate, and if it is not, stays silent rather than playing out of tune; a
+//! longer block than it was activated for is played in pieces.
 
 use phosphor_core::fx::{Effect, FxContext, FxParamInfo};
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
@@ -28,21 +29,61 @@ struct Hosted {
     latency: usize,
     /// The engine's rate does not match the plugin's: silent.
     wrong_rate: bool,
+    /// One piece's notes, when a block longer than the plugin was activated
+    /// for is played in pieces. Sized at load, never grown.
+    piece_midi: Vec<MidiEvent>,
 }
 
 impl Hosted {
     fn new(core: Core, params: Vec<ParamDesc>, latency: u32, config: AudioConfig) -> Self {
-        Self { core, params, rate: config.sample_rate, max_block: config.max_block, latency: latency as usize, wrong_rate: false }
+        Self {
+            core,
+            params,
+            rate: config.sample_rate,
+            max_block: config.max_block.max(1),
+            latency: latency as usize,
+            wrong_rate: false,
+            piece_midi: Vec::with_capacity(crate::core::EVENTS),
+        }
     }
 
-    fn init(&mut self, sample_rate: f64, max_buffer_size: usize) {
-        self.wrong_rate = (sample_rate - self.rate).abs() > 0.5 || max_buffer_size > self.max_block;
+    fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
+        self.wrong_rate = (sample_rate - self.rate).abs() > 0.5;
         if self.wrong_rate {
             tracing::warn!(
-                "a plugin was activated at {} Hz, {} frames and the engine runs at {sample_rate} Hz, {max_buffer_size} frames; it stays silent",
-                self.rate,
-                self.max_block
+                "a plugin was activated at {} Hz and the engine runs at {sample_rate} Hz; it stays silent",
+                self.rate
             );
+        }
+    }
+
+    /// One block through the plugin. A block longer than the plugin was
+    /// activated for — a device that hands over more than it promised, or a
+    /// render's larger blocks through a plugin built for playback — is
+    /// played in pieces of what it was activated for, each with its own
+    /// notes and the transport moved on to where the piece starts.
+    fn run(&mut self, effect: bool, (left, right): (&mut [f32], &mut [f32]), midi: &[MidiEvent], transport: &TransportInfo) {
+        let frames = left.len().min(right.len());
+        if frames <= self.max_block {
+            self.core.run(effect, (left, right), midi, transport);
+            return;
+        }
+        let mut start = 0;
+        while start < frames {
+            let end = (start + self.max_block).min(frames);
+            self.piece_midi.clear();
+            let room = self.piece_midi.capacity();
+            for event in midi.iter().filter(|e| (start..end).contains(&(e.sample_offset as usize))).take(room) {
+                self.piece_midi.push(MidiEvent { sample_offset: event.sample_offset - start as u32, ..*event });
+            }
+            let ahead = start as f64 / self.rate;
+            let piece = TransportInfo {
+                seconds: transport.seconds + ahead,
+                beats: transport.beats + ahead * transport.tempo_bpm / 60.0,
+                ..*transport
+            };
+            self.core.run(effect, (&mut left[start..end], &mut right[start..end]), &self.piece_midi, &piece);
+            start = end;
         }
     }
 }
@@ -85,7 +126,7 @@ impl Plugin for PluginInstrument {
             right.fill(0.0);
             return;
         }
-        self.hosted.core.run(false, (left, right), midi_events, &self.transport);
+        self.hosted.run(false, (left, right), midi_events, &self.transport);
     }
 
     fn parameter_count(&self) -> usize {
@@ -155,7 +196,7 @@ impl Effect for PluginEffect {
         };
         // In place: the core copies the block into its own input port before
         // it writes the plugin's output back over it.
-        self.hosted.core.run(true, (left, right), &[], &transport);
+        self.hosted.run(true, (left, right), &[], &transport);
     }
 
     fn reset(&mut self) {

@@ -7,11 +7,15 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 
 use phosphor_core::project::TrackKind;
-use phosphor_core::transport::{self, Transport, TransportSnapshot};
+use phosphor_core::tempo_map::TempoMap;
+use phosphor_core::transport::TransportSnapshot;
 
 use crate::state::*;
 use crate::theme;
 
+mod audio_panel;
+use audio_panel::*;
+mod audio_setup;
 mod bottom_bar;
 use bottom_bar::*;
 mod deck_strip;
@@ -39,6 +43,8 @@ mod plugin_panel;
 pub(crate) use plugin_panel::{missing_lines, missing_reason, missing_style, plugin_fx_hint};
 mod sequencer;
 use sequencer::*;
+mod ruler;
+use ruler::*;
 mod top_bar;
 use top_bar::*;
 mod tracks;
@@ -133,8 +139,10 @@ pub fn render(
     let actual_track_count = nav.visible_tracks().len().min(MAX_VISIBLE_TRACKS);
     let tracks_h = (actual_track_count as u16) * TRACK_H;
 
+    let strip_h = strip_height(nav, area.height);
     let mut constraints = vec![
         Constraint::Length(1),       // top bar (buffer 1)
+        Constraint::Length(strip_h), // the ruler's tempo and signature rows, while it is open
         Constraint::Length(1),       // ruler
         Constraint::Length(tracks_h), // tracks (buffer 2) — sized to actual content
     ];
@@ -156,6 +164,7 @@ pub fn render(
 
     let mut ci = 0;
     render_top_bar(frame, chunks[ci], nav, transport); ci += 1;
+    render_ruler_strip(frame, chunks[ci], nav, transport); ci += 1;
     render_ruler(frame, chunks[ci], nav, transport); ci += 1;
     render_tracks(frame, chunks[ci], nav, transport); ci += 1;
 
@@ -179,6 +188,9 @@ pub fn render(
     // draw over it from the chain below.
     if nav.export.open && !nav.whats_new.open {
         export::render_export(frame, nav);
+    }
+    if nav.audio_setup.open && !nav.whats_new.open {
+        audio_setup::render_audio_setup(frame, nav);
     }
     if nav.whats_new.open {
         render_whats_new(frame, nav);

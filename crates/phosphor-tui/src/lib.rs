@@ -11,6 +11,8 @@ pub mod state;
 #[cfg(test)]
 mod test_harness;
 #[cfg(test)]
+mod test_audio_tracks;
+#[cfg(test)]
 mod test_clips;
 #[cfg(test)]
 mod test_fader;
@@ -18,6 +20,8 @@ mod test_fader;
 mod test_engine_build;
 #[cfg(test)]
 mod test_export;
+#[cfg(test)]
+mod test_midi_files;
 #[cfg(test)]
 mod test_fx;
 #[cfg(test)]
@@ -42,6 +46,8 @@ mod test_midi_learn;
 mod test_plugins;
 #[cfg(test)]
 mod test_practice;
+#[cfg(test)]
+mod test_ruler;
 #[cfg(test)]
 mod test_section;
 #[cfg(test)]

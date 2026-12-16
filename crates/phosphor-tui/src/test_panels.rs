@@ -540,6 +540,23 @@ mod help {
         }
     }
 
+    /// On the smallest terminal the list is shorter than the topics: it
+    /// follows the cursor down, so the last topic can be reached and read.
+    #[test]
+    fn the_topic_list_scrolls_on_a_small_terminal() {
+        let last = HELP_TOPICS.len() - 1;
+        let app = open_list(last);
+        let backend = ratatui::backend::TestBackend::new(60, 16);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let snapshot = app.engine.transport.snapshot();
+        terminal.draw(|frame| crate::ui::render(frame, &snapshot, &app.nav, None)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let text: String = (0..16u16)
+            .map(|y| (0..60u16).map(|x| buffer[(x, y)].symbol()).collect::<String>() + "\n")
+            .collect();
+        assert!(text.contains(&format!("\u{25B6} {}", HELP_TOPICS[last].title)), "the last topic is off the screen:\n{text}");
+    }
+
     /// The topic list is the application as it is today. Two of the old ones
     /// described things that were never built — "plugins: loading and
     /// managing plugins" promised a runtime plugin loader — and the one a
@@ -564,6 +581,9 @@ mod help {
                 "controllers",
                 "presets & sessions",
                 "export",
+                "audio tracks",
+                "midi files",
+                "tempo & ruler",
                 "themes",
                 "shortcuts",
             ],

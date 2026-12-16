@@ -52,7 +52,13 @@ impl App {
         if self.nav.active_clip().is_none() {
             let start_tick = self.nav.loop_editor.start_ticks();
             let loop_len = self.nav.loop_editor.end_ticks() - start_tick;
-            let length_ticks = if loop_len > 0 { loop_len } else { Transport::PPQ * 4 * 4 };
+            let length_ticks = if loop_len > 0 {
+                loop_len
+            } else {
+                // Four of the song's bars from where it starts.
+                let map = &self.nav.tempo;
+                map.bar_start(map.bar_at(start_tick) + 4) - start_tick
+            };
 
             if let Some(track) = self.nav.tracks.get_mut(self.nav.track_cursor) {
                 let clip_number = track.clips.len() + 1;
@@ -66,6 +72,7 @@ impl App {
                     notes: Vec::new(),
                     hidden_notes: Vec::new(),
                     controls: Vec::new(),
+                    audio: None,
                 });
                 self.nav.clip_view_target = Some((self.nav.track_cursor, track.clips.len() - 1));
 
@@ -84,12 +91,12 @@ impl App {
                 // Say so. Drawing the first note on an empty track makes a
                 // clip out of nothing, and the only other sign of it is a
                 // block appearing in a pane the player is not looking at.
-                let bars = (length_ticks as f64 / (Transport::PPQ * 4) as f64).ceil() as i64;
+                let bars = phosphor_app::timeline::bars_spanned(&self.nav.tempo, start_tick, length_ticks);
                 self.status_message = Some((
                     format!(
                         "clip {clip_number} created \u{00B7} {bars} bar{} from bar {}",
                         if bars == 1 { "" } else { "s" },
-                        start_tick / (Transport::PPQ * 4) + 1,
+                        self.nav.tempo.bar_at(start_tick) + 1,
                     ),
                     std::time::Instant::now(),
                 ));

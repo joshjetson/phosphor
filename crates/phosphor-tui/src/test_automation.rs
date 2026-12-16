@@ -28,6 +28,7 @@ mod tests {
             notes: vec![NoteSnapshot { note: 60, velocity: 100, start_tick: 0, duration_ticks: 960, muted: false }],
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         });
         app.nav.open_clip_view(ti, 0);
         app.nav.clip_view.piano_roll.grid = GridResolution::Quarter;

@@ -44,12 +44,13 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
                 "exported",
                 theme::amber_bright().add_modifier(Modifier::BOLD),
             ))];
-            lines.extend(
-                report
-                    .lines()
-                    .into_iter()
-                    .map(|line| Line::from(Span::styled(elide_left(&line, text_width), theme::normal()))),
-            );
+            // The paths keep their ends — the file's name — and the rest of
+            // the lines their beginnings, where what matters is said first.
+            let paths = report.paths.len();
+            lines.extend(report.lines().into_iter().enumerate().map(|(i, line)| {
+                let shown = if i < paths { elide_left(&line, text_width) } else { elide_right(&line, text_width) };
+                Line::from(Span::styled(shown, theme::normal()))
+            }));
             lines.push(Line::from(""));
             lines.push(footer("enter back \u{00b7} esc close"));
             lines
@@ -76,7 +77,7 @@ pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
 /// The rows, the cursor's marked, and the mute/solo warning under them.
 fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
     let panel = &nav.export;
-    let brace = (nav.loop_editor.end > nav.loop_editor.start).then(|| nav.loop_editor.display());
+    let brace = (nav.loop_editor.end > nav.loop_editor.start).then(|| nav.loop_editor.display(&nav.tempo));
     let cursor = panel.row();
     let mut lines: Vec<Line<'static>> = panel
         .lines(&ExportView { brace })

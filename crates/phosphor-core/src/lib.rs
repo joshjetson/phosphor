@@ -1,6 +1,8 @@
 pub mod audio;
+pub mod audio_input;
 pub mod clip;
 pub mod cpal_backend;
+pub mod cpal_input;
 pub mod denormal;
 pub mod engine;
 pub mod fx;
@@ -11,6 +13,8 @@ pub mod parallel;
 pub mod realtime;
 pub mod pattern;
 pub mod project;
+pub mod record_tap;
+pub mod tempo_map;
 pub mod transport;
 
 use serde::{Deserialize, Serialize};

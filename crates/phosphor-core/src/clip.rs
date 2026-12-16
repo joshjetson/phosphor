@@ -2,6 +2,15 @@
 //!
 //! Clips are owned by the audio thread for recording and playback.
 //! The UI receives read-only snapshots via a channel.
+//!
+//! A clip on an audio track is the same clip — position, length, index —
+//! carrying a recording ([`ClipAudio`]) instead of events, so every road a
+//! clip already travels (move, trim, paste, undo, delete) carries the sound
+//! with it.
+
+use std::sync::Arc;
+
+use phosphor_plugin::sample::SamplePcm;
 
 /// A single MIDI event within a clip, positioned by tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +22,30 @@ pub struct ClipEvent {
     pub data2: u8,
 }
 
+/// The sound an audio clip plays.
+///
+/// The clip's own start and length place it; this says what is heard from
+/// its first tick: the buffer from `source_start` on, at `gain`. The
+/// recording plays at its own speed from that point — an audio clip does
+/// not follow the tempo — so the frame under any tick is a fact about time,
+/// not about beats.
+///
+/// The buffer travels behind an [`Arc`] under the ownership contract in
+/// [`phosphor_plugin::sample`]: the UI keeps a reference to every buffer
+/// it sends, so the clones and drops the audio thread makes are refcounts.
+#[derive(Debug, Clone)]
+pub struct ClipAudio {
+    pub pcm: Arc<SamplePcm>,
+    /// The frame of `pcm` heard at the clip's first tick, in the buffer's
+    /// own frames. A recording's latency compensation and a trimmed left
+    /// edge both live here. Negative when the recording begins after the
+    /// clip does — a later take stacked on an earlier one — which is
+    /// silence until it starts.
+    pub source_start: i64,
+    /// Clip gain, linear.
+    pub gain: f32,
+}
+
 /// A recorded MIDI clip.
 #[derive(Debug, Clone)]
 pub struct MidiClip {
@@ -22,12 +55,15 @@ pub struct MidiClip {
     pub length_ticks: i64,
     /// Events sorted by tick (relative to start_tick).
     pub events: Vec<ClipEvent>,
+    /// The recording, on an audio track's clip. `None` everywhere else.
+    pub audio: Option<ClipAudio>,
 }
 
-/// Which controller stream an event belongs to, for thinning: a control
-/// change is one stream per controller number, while pitch bend and channel
-/// pressure carry their value in the data bytes and are one stream each.
-fn control_stream(e: &ClipEvent) -> (u8, u8) {
+/// Which controller stream an event belongs to, for thinning and for
+/// chasing a controller's value into a range: a control change is one
+/// stream per controller number, while pitch bend and channel pressure
+/// carry their value in the data bytes and are one stream each.
+pub fn control_stream(e: &ClipEvent) -> (u8, u8) {
     match e.status & 0xF0 {
         0xB0 => (0xB0, e.data1),
         other => (other, 0),
@@ -50,7 +86,7 @@ pub fn same_tick_order(status: u8) -> u8 {
 impl MidiClip {
     pub fn new(start_tick: i64, length_ticks: i64, mut events: Vec<ClipEvent>) -> Self {
         events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
-        Self { start_tick, length_ticks, events }
+        Self { start_tick, length_ticks, events, audio: None }
     }
 
     /// End tick (exclusive).
@@ -202,28 +238,27 @@ impl RecordBuffer {
     /// The commit is where a raw performance becomes a clip that keeps its
     /// promises:
     ///
-    /// * **Bars.** The clip is widened to whole bars — start floored, end
-    ///   ceiled. A loop take is bar-aligned already, so this only moves a
-    ///   linear take recorded from mid-bar; without it the piano roll's
-    ///   grid and the quantize are both stretched against a fractional
-    ///   length and land every note somewhere musically wrong.
+    /// * **Bars.** The clip is widened to whole bars of the song's map —
+    ///   start floored, end ceiled. A loop take is bar-aligned already, so
+    ///   this only moves a linear take recorded from mid-bar; without it
+    ///   the piano roll's grid and the quantize are both stretched against
+    ///   a fractional length and land every note somewhere musically wrong.
     /// * **No held note is left open.** A note still down at the wrap or at
     ///   stop gets its off written at the clip's end. The snapshot always
     ///   drew it that way; the audio clip used to keep the raw dangling on
     ///   and drone it on every playback until the next panic.
     /// * **No note shorter than a 64th**, and no doubled note: two ons of
     ///   one pitch on one tick keep the harder hit.
-    pub fn commit(&mut self, end_tick: i64) -> Option<MidiClip> {
+    pub fn commit(&mut self, end_tick: i64, bars: &crate::tempo_map::TempoMap) -> Option<MidiClip> {
         self.active = false;
         if self.events.is_empty() {
             return None;
         }
 
-        let bar = crate::transport::Transport::PPQ * 4;
-        let snapped_start = (self.start_tick / bar) * bar;
+        let snapped_start = bars.bar_start(bars.bar_at(self.start_tick));
         let shift = self.start_tick - snapped_start;
         let raw_end = shift + (end_tick - self.start_tick).max(1);
-        let length = ((raw_end + bar - 1) / bar) * bar;
+        let length = bars.bar_at_or_after(snapped_start + raw_end) - snapped_start;
 
         // Pair the raw stream into notes: FIFO per pitch, held notes closed
         // at the clip's end. Controllers ride alongside, untouched but for
@@ -466,6 +501,11 @@ mod tests {
 
     const BAR: i64 = crate::transport::Transport::PPQ * 4;
 
+    /// Commit against plain 4/4.
+    fn commit(buf: &mut RecordBuffer, end_tick: i64) -> Option<MidiClip> {
+        buf.commit(end_tick, &crate::tempo_map::TempoMap::default())
+    }
+
     #[test]
     fn record_buffer_captures_events() {
         let mut buf = RecordBuffer::new();
@@ -474,7 +514,7 @@ mod tests {
         buf.record(200, 0x80, 60, 0);   // note off
         assert!(buf.is_active());
 
-        let clip = buf.commit(960).unwrap();
+        let clip = commit(&mut buf, 960).unwrap();
         assert_eq!(clip.events.len(), 2);
         assert_eq!(clip.start_tick, 0);
         // The clip is widened to whole bars, so the grid and quantize have
@@ -487,7 +527,7 @@ mod tests {
     fn record_buffer_empty_returns_none() {
         let mut buf = RecordBuffer::new();
         buf.start(0);
-        assert!(buf.commit(960).is_none());
+        assert!(commit(&mut buf, 960).is_none());
     }
 
     /// A linear take started mid-bar commits a clip floored to the bar
@@ -498,7 +538,7 @@ mod tests {
         buf.start(1000); // recording starts mid-bar
         buf.record(1500, 0x90, 60, 100);
         buf.record(1700, 0x80, 60, 0);
-        let clip = buf.commit(2000).unwrap();
+        let clip = commit(&mut buf, 2000).unwrap();
         assert_eq!(clip.start_tick, 0, "the clip start was not floored to the bar");
         assert_eq!(clip.length_ticks, BAR, "the clip end was not ceiled to the bar");
         // Absolute position preserved: bar start + event tick = 1500.
@@ -512,7 +552,7 @@ mod tests {
         let mut buf = RecordBuffer::new();
         buf.start(0);
         buf.record(100, 0x90, 60, 100); // never released
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
         let offs: Vec<_> = clip.events.iter().filter(|e| e.status == 0x80).collect();
         assert_eq!(offs.len(), 1, "the held note was left open");
         // One tick shy of the end — an off AT the end sits outside every
@@ -528,7 +568,7 @@ mod tests {
         buf.start(0);
         buf.record(100, 0x90, 60, 100);
         buf.record(100, 0x80, 60, 0); // same block, same tick
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
         let on = clip.events.iter().find(|e| e.status == 0x90).unwrap();
         let off = clip.events.iter().find(|e| e.status == 0x80).unwrap();
         assert!(
@@ -547,7 +587,7 @@ mod tests {
         buf.record(100, 0x90, 60, 110);
         buf.record(300, 0x80, 60, 0);
         buf.record(300, 0x80, 60, 0);
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
         let ons: Vec<_> = clip.events.iter().filter(|e| e.status == 0x90).collect();
         assert_eq!(ons.len(), 1, "the doubled note survived");
         assert_eq!(ons[0].data2, 110, "the softer hit won");
@@ -564,7 +604,7 @@ mod tests {
         buf.record(70, 0xD0, 80, 0);   // aftertouch
         buf.record(80, 0xA0, 60, 90);  // poly pressure — nothing plays it
         buf.record(90, 0xC0, 5, 0);    // program change — nothing plays it
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
         let kinds: Vec<u8> = clip.events.iter().map(|e| e.status & 0xF0).collect();
         assert!(kinds.contains(&0xB0), "the mod wheel was lost");
         assert!(kinds.contains(&0xE0), "the pitch bend was lost");
@@ -576,7 +616,7 @@ mod tests {
         buf.start(0);
         buf.record(100, 0x90, 60, 100);
         buf.record(200, 0x90, 60, 0); // running-status note-off
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
         assert_eq!(
             clip.events.iter().filter(|e| e.status == 0x80).count(),
             1,
@@ -595,7 +635,7 @@ mod tests {
         buf.record(100, 0xB0, 1, 40);
         buf.record(100, 0xB0, 1, 90);  // same tick, later word
         buf.record(100, 0xB0, 7, 120); // a different controller, same tick
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
         let mod_wheel: Vec<_> = clip
             .events
             .iter()
@@ -617,7 +657,7 @@ mod tests {
         buf.record(100, 0x90, 60, 100);
         buf.record(300, 0x80, 60, 0);
         buf.record(200, 0xB0, 1, 75);
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
         let snap = ClipSnapshot::from_clip(0, 0, &clip);
         assert_eq!(snap.notes.len(), 1);
         assert_eq!(snap.controls.len(), 1, "the controller missed the snapshot");
@@ -638,7 +678,7 @@ mod tests {
         buf.record(2000, 0xB0, 64, 0);     // pedal up
         buf.record(2500, 0x90, 62, 90);    // second note, pedal already up
         buf.record(2700, 0x80, 62, 0);     // its own release stands
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
 
         let off_60 = clip.events.iter().find(|e| e.status == 0x80 && e.data1 == 60).unwrap();
         assert_eq!(off_60.tick, 2000, "the pedalled release did not slide to the pedal-up");
@@ -660,7 +700,7 @@ mod tests {
         buf.record(100, 0x90, 60, 100);
         buf.record(200, 0x80, 60, 0);
         // pedal never lifts
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
         let off = clip.events.iter().find(|e| e.status == 0x80 && e.data1 == 60).unwrap();
         // BAR - 1: held to the end, placed where playback can deliver it.
         assert_eq!(off.tick, BAR - 1, "the never-lifted pedal did not hold to the end");
@@ -679,7 +719,7 @@ mod tests {
         assert_eq!(count, 1, "the anticipated note was not carried");
         assert_eq!(carried[0], (72, 90));
 
-        let clip = buf.commit(BAR).unwrap();
+        let clip = commit(&mut buf, BAR).unwrap();
         assert!(
             clip.events.iter().all(|e| e.data1 != 72),
             "the carried note also stayed in the old pass"
@@ -766,7 +806,7 @@ mod tests {
         buf.record(100, 0x90, 60, 100);
         buf.discard();
         assert!(!buf.is_active());
-        assert!(buf.commit(960).is_none());
+        assert!(commit(&mut buf, 960).is_none());
     }
 
     #[test]
@@ -839,7 +879,7 @@ mod tests {
         let mut buf = RecordBuffer::new();
         buf.start(0);
         buf.record(0, 0x90, 64, 100);
-        let clip = buf.commit(960).unwrap();
+        let clip = commit(&mut buf, 960).unwrap();
         let off = clip.events.iter().find(|e| e.status == 0x80).unwrap();
         assert!(
             off.tick < clip.length_ticks,

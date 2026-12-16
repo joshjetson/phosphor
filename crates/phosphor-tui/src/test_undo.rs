@@ -185,6 +185,7 @@ mod tests {
             notes: vec![note(48, 0)],
             hidden_notes: Vec::new(),
             controls: Vec::new(),
+            audio: None,
         });
         app.nav.commit_undo(before, "draw note");
         assert!(app.nav.undo_stack.can_undo());
@@ -722,8 +723,8 @@ mod tests {
         let mut app = app();
         let start = app.nav.loop_editor.end;
 
-        app.edit_loop_range(|l| l.move_end_left());
-        app.edit_loop_range(|l| l.move_end_left());
+        app.edit_loop_range(|l, m| l.move_end_left(m));
+        app.edit_loop_range(|l, m| l.move_end_left(m));
         assert_ne!(app.nav.loop_editor.end, start);
 
         // The player switches the loop on after the edit.

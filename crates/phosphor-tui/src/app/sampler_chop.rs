@@ -236,8 +236,8 @@ impl App {
     /// The piano roll is pointed at it, so the notes are what a player sees
     /// when they Tab over to move them — the bounce's courtesy.
     fn write_replay_clip(&mut self, track_idx: usize, plan: &ChopPlan, first: usize) -> Option<String> {
-        let bpm = self.engine.transport.tempo_bpm();
         let playhead = self.engine.transport.position_ticks();
+        let bpm = self.nav.tempo.bpm_at(playhead);
         let clips = &self.nav.tracks.get(track_idx)?.clips;
         let replay = phosphor_app::sampler::chop::replay::replay(
             plan.pcm(),
@@ -246,6 +246,7 @@ impl App {
             bpm,
             playhead,
             clips,
+            &self.nav.tempo,
         )?;
         let clip_index = clips.len();
         self.place_clip(track_idx, replay.clip());
@@ -256,11 +257,11 @@ impl App {
         // that says why it will not line up.
         let whole = (replay.bars_exact - replay.bars_exact.round()).abs() < 0.02;
         Some(if whole {
-            format!(" \u{00b7} clip at bar {}", replay.bar())
+            format!(" \u{00b7} clip at bar {}", replay.bar)
         } else {
             format!(
                 " \u{00b7} clip at bar {} \u{00b7} the break runs {:.2} bars at {bpm:.0} BPM",
-                replay.bar(),
+                replay.bar,
                 replay.bars_exact,
             )
         })

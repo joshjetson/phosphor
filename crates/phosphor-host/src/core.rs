@@ -4,6 +4,11 @@
 
 use phosphor_plugin::{MidiEvent, TransportInfo};
 
+/// Events one block can carry to a plugin: notes, controllers and control
+/// changes together. Past this, a block's later events are dropped — a
+/// thousand in a few milliseconds is a stuck controller, not music.
+pub(crate) const EVENTS: usize = 1024;
+
 pub(crate) enum Core {
     Clap(crate::clap::Core),
     Vst3(crate::vst::Core),

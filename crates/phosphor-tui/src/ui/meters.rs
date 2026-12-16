@@ -170,6 +170,32 @@ pub(crate) fn blink_on() -> bool {
     (start.elapsed().as_millis() / 500) % 2 == 0
 }
 
+/// The bottom of an input meter, −60 dBFS: an input is set up by watching
+/// quiet playing arrive as well as loud, so it reads further down than a
+/// track's three-cell meter does.
+const LEVEL_FLOOR_DB: f32 = -60.0;
+
+/// An input level as a bar `width` cells wide, −60 to 0 dBFS, its peak in
+/// dB after it — and `CLIP` in the record colour while a clip is being
+/// held. The audio track's panel and the setup card draw their inputs with
+/// this one meter.
+pub(crate) fn level_line<'a>(label: &str, level: f32, width: usize, clipped: bool) -> Line<'a> {
+    let db = if level > 0.0 { 20.0 * level.log10() } else { f32::NEG_INFINITY };
+    let fill = ((1.0 - db / LEVEL_FLOOR_DB).clamp(0.0, 1.0) * width as f32).round() as usize;
+    let bar = "\u{2588}".repeat(fill) + &"\u{2591}".repeat(width.saturating_sub(fill));
+    let hot = Style::default().fg(theme::rec_active_val());
+    let readout = if db.is_finite() && db > LEVEL_FLOOR_DB { format!(" {db:>4.0} dB") } else { "   -- dB".to_string() };
+    let mut spans = vec![
+        Span::styled(label.to_string(), theme::dim()),
+        Span::styled(bar, if clipped { hot } else { theme::amber() }),
+        Span::styled(readout, theme::dim()),
+    ];
+    if clipped {
+        spans.push(Span::styled(" CLIP", hot.add_modifier(Modifier::BOLD)));
+    }
+    Line::from(spans)
+}
+
 /// How wide the compressor panel's bar is drawn.
 pub(crate) const GR_PANEL_WIDTH: usize = 24;
 

@@ -74,6 +74,12 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         }
         MixerCommand::SetParameter { .. }
         | MixerCommand::UpdateClipPosition { .. }
+        // A recording handed to a clip is an `Arc` moved in and one
+        // dropped — refcounts under the ownership contract, never a free.
+        | MixerCommand::SetClipAudio { .. }
+        // A tap moves in by value, and one it replaces drops refcounts onto
+        // rings the screen keeps.
+        | MixerCommand::SetRecordTap { .. }
         // The insert layer's cheap half: a parameter is a store inside an
         // effect, a bypass is a bool, and a send level, a pan position and a
         // key source are one field each on a track that already exists.
@@ -83,6 +89,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetPan { .. }
         | MixerCommand::SetKeySource { .. }
         | MixerCommand::SetKeyListen { .. }
+        | MixerCommand::SetTestTone { .. }
         // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
         // a handful of note-offs into a buffer that already exists.
         | MixerCommand::SetMidiFxParam { .. }
@@ -128,7 +135,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // of them the allocating rate makes the bound hold for the one that
         // does; the copy itself is 2.4 kB, which is nothing next to a
         // `Plugin::init`.
-        | MixerCommand::SetPattern { .. } => HEAVY_COMMAND,
+        | MixerCommand::SetPattern { .. }
+        // A pointer swap that may free the map it replaces.
+        | MixerCommand::SetTempoMap(_) => HEAVY_COMMAND,
     }
 }
 
@@ -260,6 +269,13 @@ impl Mixer {
                     }
                 }
             }
+            MixerCommand::SetClipAudio { track_id, clip_index, audio } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(clip) = track.clips.get_mut(clip_index) {
+                        clip.audio = audio;
+                    }
+                }
+            }
             MixerCommand::DiscardRecording => {
                 self.discard_recording = true;
             }
@@ -319,6 +335,10 @@ impl Mixer {
                         s.fx.set_parameter(param_index, value);
                     }
                 }
+            }
+            MixerCommand::SetTempoMap(map) => {
+                self.tempo_map = map;
+                self.tempo_map_fresh = true;
             }
             MixerCommand::SetPracticeClick { bpm, pattern } => {
                 if bpm > 0.0 {
@@ -437,6 +457,14 @@ impl Mixer {
             // Setting one clears the other by construction — see the field.
             // A track the mixer has never heard of is refused rather than
             // stored, so the flag cannot outlive the track it names.
+            MixerCommand::SetRecordTap { track_id, tap } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    track.tap = Some(tap);
+                }
+            }
+            MixerCommand::SetTestTone { on } => {
+                self.test_tone = on.then(test_tone::TestTone::default);
+            }
             MixerCommand::SetKeyListen { track } => {
                 self.key_listen =
                     track.filter(|id| self.tracks.iter().any(|t| t.id == *id && !is_bus(t.kind)));

@@ -26,6 +26,7 @@
 //! at the top of the bar, so it goes into the take at offset zero. A key
 //! still held at the close is lifted there.
 
+use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 
 use crate::state::InstrumentType;
@@ -37,9 +38,6 @@ pub const MAX_FREE_SECONDS: f64 = 60.0;
 /// Longest bar-quantised take. Sixty-four bars is four times the longest
 /// loop anybody sequences into a pad.
 pub const MAX_BARS: u32 = 64;
-
-/// Ticks in one bar of 4/4 — the grid a rolling take is quantised to.
-const BAR_TICKS: i64 = Transport::PPQ * 4;
 
 /// One note event as the UI's MIDI tap saw it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,19 +127,27 @@ impl TakeCapture {
 
     /// Arm with the transport rolling. `now` and `position_ticks` are read
     /// in the same breath, so the bar line can be named in both clocks.
+    ///
+    /// The bar is the song's, from its map, at the tempo the map has there:
+    /// a take armed in a 7/8 section is bars of 7/8. It is the bar where the
+    /// take is armed that counts for the whole take: one that runs on across
+    /// a tempo or signature change is still measured in that first bar's
+    /// length and tempo, because the window is timed on the input clock and
+    /// has no transport to ask once it is open.
     #[must_use]
-    pub fn bars(now: u64, position_ticks: i64, tempo_bpm: f64, sample_rate: f32) -> Self {
-        let bpm = tempo_bpm.max(1.0);
+    pub fn bars(now: u64, position_ticks: i64, map: &TempoMap, sample_rate: f32) -> Self {
+        let bpm = map.bpm_at(position_ticks).max(1.0);
         let micros_per_tick = 60_000_000.0 / (bpm * Transport::PPQ as f64);
         // The first bar line at *or after* the arm: arming exactly on the
         // downbeat starts there rather than waiting a whole bar.
-        let into_bar = position_ticks.rem_euclid(BAR_TICKS);
-        let to_go = if into_bar == 0 { 0 } else { BAR_TICKS - into_bar };
+        let start_tick = map.bar_at_or_after(position_ticks);
+        let to_go = start_tick - position_ticks;
+        let bar_ticks = map.signature_at(start_tick).bar_ticks();
         Self {
             shape: Shape::Bars {
                 opens: now + (to_go as f64 * micros_per_tick) as u64,
-                bar_micros: BAR_TICKS as f64 * micros_per_tick,
-                start_tick: position_ticks + to_go,
+                bar_micros: bar_ticks as f64 * micros_per_tick,
+                start_tick,
             },
             tempo_bpm: bpm,
             sample_rate,
@@ -413,7 +419,7 @@ mod tests {
     fn a_rolling_take_is_whole_bars_from_the_next_bar_line() {
         // Half a bar in: 2 beats of 960 ticks. At 120 BPM a bar is 2 s.
         let pos = Transport::PPQ * 2;
-        let mut capture = TakeCapture::bars(0, pos, 120.0, SR);
+        let mut capture = TakeCapture::bars(0, pos, &TempoMap::default(), SR);
         assert!(!capture.open_at(500_000), "the window opened before the bar line");
         assert!(capture.open_at(1_000_000), "the window never opened");
         // The downbeat is one second away. Play a note on it and one a bar
@@ -430,7 +436,7 @@ mod tests {
 
     #[test]
     fn a_key_held_across_the_downbeat_is_in_the_take() {
-        let mut capture = TakeCapture::bars(0, Transport::PPQ * 2, 120.0, SR);
+        let mut capture = TakeCapture::bars(0, Transport::PPQ * 2, &TempoMap::default(), SR);
         capture.note(on(200_000, 55)); // pressed before the window opened
         capture.note(off(1_500_000, 55));
         let plan = capture.close(2_500_000).unwrap();
@@ -446,14 +452,14 @@ mod tests {
 
     #[test]
     fn disarming_before_the_downbeat_plans_nothing() {
-        let mut capture = TakeCapture::bars(0, Transport::PPQ * 2, 120.0, SR);
+        let mut capture = TakeCapture::bars(0, Transport::PPQ * 2, &TempoMap::default(), SR);
         capture.note(on(200_000, 55));
         assert!(capture.close(900_000).is_none());
     }
 
     #[test]
     fn arming_on_the_downbeat_opens_there_rather_than_a_bar_later() {
-        let capture = TakeCapture::bars(7_000, Transport::PPQ * 8, 120.0, SR);
+        let capture = TakeCapture::bars(7_000, Transport::PPQ * 8, &TempoMap::default(), SR);
         assert!(capture.open_at(7_000), "an arm on the bar line waited a whole bar");
     }
 
@@ -468,7 +474,7 @@ mod tests {
         assert_eq!(plan.frames, (MAX_FREE_SECONDS * f64::from(SR)) as u64);
 
         // And a rolling one stops at sixty-four bars.
-        let mut bars = TakeCapture::bars(0, 0, 120.0, SR);
+        let mut bars = TakeCapture::bars(0, 0, &TempoMap::default(), SR);
         bars.note(on(0, 60));
         let plan = bars.close(600_000_000).unwrap();
         assert!(plan.capped);
@@ -479,7 +485,7 @@ mod tests {
     /// window is a number of bars, not "everything I played".
     #[test]
     fn notes_past_the_close_are_not_in_the_take() {
-        let mut capture = TakeCapture::bars(0, 0, 120.0, SR);
+        let mut capture = TakeCapture::bars(0, 0, &TempoMap::default(), SR);
         capture.note(on(100_000, 60));
         capture.note(off(200_000, 60));
         // Disarm at 2.1 s: two bars. A note at 4.5 s could only arrive from
@@ -493,7 +499,7 @@ mod tests {
 
     #[test]
     fn the_note_count_ignores_lifts_and_anything_before_the_window() {
-        let mut capture = TakeCapture::bars(0, Transport::PPQ * 2, 120.0, SR);
+        let mut capture = TakeCapture::bars(0, Transport::PPQ * 2, &TempoMap::default(), SR);
         capture.note(on(100_000, 60)); // before the downbeat
         capture.note(off(200_000, 60));
         assert_eq!(capture.note_count(), 0);

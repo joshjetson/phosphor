@@ -12,6 +12,7 @@ dispatch_event	End	scroll shortcut: the arrows reach the same place
 dispatch_event	Home	scroll shortcut: the arrows reach the same place
 dispatch_event	PageDown	scroll shortcut: the arrows reach the same place
 dispatch_event	PageUp	scroll shortcut: the arrows reach the same place
+handle_audio_setup_keys	Char('q')	alias of Esc: BACK does the same
 handle_chop_keys	Char('q')	alias of Esc: BACK does the same
 handle_clip_view_keys	Char('0')	jump shortcut: the arrows reach the same place
 handle_clip_view_keys	Char('5')	jump shortcut: the arrows reach the same place
@@ -42,6 +43,7 @@ handle_plugin_fx_keys	Char('q')	alias of Esc: BACK does the same
 handle_practice_keys	Char('q')	alias of Esc: BACK does the same
 handle_prog_editor_keys	Char('q')	alias of Esc: BACK does the same
 handle_reverb_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_ruler_key	Char('=')	alias of +: the function knob's TEMPO sends +
 handle_sampler_keys	Char('5')	jump shortcut: the arrows reach the same place
 handle_sampler_keys	Char('6')	jump shortcut: the arrows reach the same place
 handle_sampler_keys	Char('7')	jump shortcut: the arrows reach the same place

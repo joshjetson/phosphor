@@ -1272,7 +1272,7 @@ fn the_count_in_clicks_and_then_the_take_rolls() {
 
     transport.set_loop_bars(1, 1);
     transport.set_count_in_bars(1);
-    transport.begin_count_in(true);
+    transport.begin_count_in(true, Transport::PPQ * 4);
 
     // First blocks of the countdown: the click sounds, nothing rolls.
     let mut click_peak = 0.0f32;
@@ -3998,4 +3998,49 @@ fn a_steady_signal_holds_the_meter_still() {
     // ...and a louder block is taken at once.
     publish_vu(&vu, 0.9, 0.9);
     assert_eq!(vu.get(), (0.9, 0.9));
+}
+
+/// The step clock follows the song's tempo map: a beat a half second
+/// apart at 120, then a quarter second apart once the map jumps to 240 —
+/// every hit played once, none lost or doubled where the change falls
+/// inside a block.
+#[test]
+fn the_sequencer_follows_a_tempo_change() {
+    use crate::tempo_map::{TempoMap, TempoPoint};
+    const RATE: u32 = 48_000;
+    let frames = 470usize;
+    let (mut mixer, tx, transport) = bare_mixer(RATE, 512);
+    let _track = add_track(&tx, 0);
+    tx.send(MixerCommand::SetPattern { track_id: 0, slot: 0, block: kick_pattern(&[0, 4, 8, 12]) }).unwrap();
+    let map = TempoMap::new(
+        vec![
+            TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+            TempoPoint { tick: 3840, centibpm: 24_000, ramp: false },
+        ],
+        Vec::new(),
+    );
+    tx.send(MixerCommand::SetTempoMap(Arc::new(map))).unwrap();
+    apply_all(&mut mixer);
+
+    transport.play();
+    let mut output = vec![0.0f32; frames * 2];
+    let mut hits = Vec::new();
+    let mut at = 0usize;
+    while at < RATE as usize * 3 {
+        mixer.process(&mut output, &[], &transport);
+        hits.extend(note_ons(&mixer.tracks[0]).map(|e| at + e.sample_offset as usize));
+        transport.advance_on(frames as u32, RATE, mixer.tempo_map());
+        at += frames;
+    }
+    let want = [0i64, 24_000, 48_000, 72_000, 96_000, 108_000, 120_000, 132_000, 144_000];
+    assert_eq!(hits.len(), want.len(), "hits at {hits:?}");
+    for (i, (got, want)) in hits.iter().zip(want).enumerate() {
+        // A tick is 25 frames at 120 and 12.5 at 240; a step lands a tick
+        // or two late at most. The one block that straddles the change
+        // places its events by the block's average tempo, which can put
+        // the downbeat of the change a few milliseconds either side.
+        let error = *got as i64 - want;
+        let (early, late) = if i == 4 { (160, 160) } else { (0, 51) };
+        assert!(error >= -early && error <= late, "hit {i} at {got}, wanted {want}: {hits:?}");
+    }
 }

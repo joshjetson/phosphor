@@ -31,7 +31,11 @@ impl App {
     pub(crate) fn open_export_panel(&mut self) {
         crate::debug_log::user("Space+b \u{2192} export panel");
         self.nav.export.folder = self.export_folder();
-        self.nav.export.default_stem = export::default_name(self.session_path.as_deref(), export::today());
+        // An untitled song opened from a MIDI file goes by that file's name.
+        self.nav.export.default_stem = match &self.untitled_stem {
+            Some(stem) if self.session_path.is_none() => stem.clone(),
+            _ => export::default_name(self.session_path.as_deref(), export::today()),
+        };
         self.nav.export.open(self.nav.sample_rate);
     }
 
@@ -83,7 +87,7 @@ impl App {
     fn open_export_picker(&mut self) {
         let target = self.nav.export.target();
         let folder = phosphor_app::paths::browse_dir(self.nav.export.folder.clone());
-        let purpose = PickerPurpose::ExportAudio(self.nav.export.settings.format);
+        let purpose = PickerPurpose::Export(self.nav.export.settings.format);
         self.nav.file_picker.show(purpose, folder, None);
         if let Some(stem) = target.file_stem() {
             self.nav.file_picker.suggest_name(&stem.to_string_lossy());
@@ -126,8 +130,10 @@ impl App {
         if let Err(refused) = Job::check(&self.nav.tracks, &self.nav.export.settings, self.nav.sample_rate, brace) {
             return self.flash(refused.sentence());
         }
+        // A MIDI file holds notes, not the samples behind them: a red pad
+        // costs it nothing.
         let missing = export_panel::missing_sounds(&self.nav.tracks);
-        if missing > 0 {
+        if missing > 0 && self.nav.export.settings.format.is_audio() {
             let message = format!(
                 "{missing} sound{} missing (red pad) \u{2014} export with {} silent?  y/n",
                 if missing == 1 { " is" } else { "s are" },
@@ -162,7 +168,7 @@ impl App {
         // carries, so that state is read from the live ones first: the file
         // is what was being heard.
         self.nav.refresh_plugins();
-        let song = Song { tracks: self.nav.tracks.clone(), tempo_bpm: self.engine.transport.tempo_bpm() };
+        let song = Song { tracks: self.nav.tracks.clone(), tempo: Arc::clone(&self.nav.tempo) };
         let brace = (self.nav.loop_editor.start, self.nav.loop_editor.end);
         let target = self.nav.export.target();
         let job = match Job::new(song, &self.nav.export.settings, self.nav.sample_rate, brace, &target) {
@@ -170,8 +176,12 @@ impl App {
             Err(refused) => return self.flash(refused.sentence()),
         };
         // An export is not heard: whatever was playing pauses where it is,
-        // the way it does for every other job that takes the song over.
-        self.stop_playback();
+        // the way it does for every other job that takes the song over. A
+        // MIDI file renders nothing, and is written before a pause would
+        // be noticed.
+        if self.nav.export.settings.format.is_audio() {
+            self.stop_playback();
+        }
 
         let progress = Arc::new(Progress::default());
         let running = Running::for_job(&job, Arc::clone(&progress));

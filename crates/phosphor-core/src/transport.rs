@@ -5,6 +5,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 
+use crate::tempo_map::TempoMap;
+
 /// Relaxed ordering — sufficient for single-producer (UI) single-consumer (audio)
 /// where we don't need happens-before guarantees across variables.
 const ORD: Ordering = Ordering::Relaxed;
@@ -42,6 +44,9 @@ pub struct Transport {
     /// A preference like the metronome switch, and like it, never on the
     /// undo stack and written into every session.
     count_in_bars: AtomicU32,
+    /// The whole countdown in ticks, as it was begun: the bars counted times
+    /// the length of a bar in the signature the take starts in.
+    count_in_total: AtomicI64,
     /// Ticks of count-in still to run. Above zero the transport is counting:
     /// not playing, not recording, only the click sounding. Consumed on the
     /// audio thread by [`Transport::consume_count_in`]; zeroed by a cancel.
@@ -80,11 +85,12 @@ impl Transport {
             looping: AtomicBool::new(false),
             metronome: AtomicBool::new(false),
             position_ticks: AtomicI64::new(0),
-            tempo_centibpm: AtomicU32::new((bpm * 100.0) as u32),
+            tempo_centibpm: AtomicU32::new(crate::tempo_map::centibpm(bpm)),
             loop_start_ticks: AtomicI64::new(0),
             loop_end_ticks: AtomicI64::new(Self::PPQ * 4 * 4), // default 4 bars
             tick_residual: AtomicU64::new(0),
             count_in_bars: AtomicU32::new(0),
+            count_in_total: AtomicI64::new(0),
             count_in_remaining: AtomicI64::new(0),
             count_in_then: AtomicU32::new(Self::THEN_NOTHING),
         }
@@ -134,7 +140,28 @@ impl Transport {
     }
 
     pub fn set_tempo(&self, bpm: f64) {
-        self.tempo_centibpm.store((bpm * 100.0) as u32, ORD);
+        self.tempo_centibpm.store(crate::tempo_map::centibpm(bpm), ORD);
+    }
+
+    /// The tempo in hundredths of a BPM, as the tempo map holds it. The
+    /// mixer keeps the transport's tempo on the map's value at the playhead
+    /// while the song's tempo changes, so everything that reads the one
+    /// number — the count-in, the effects, the screen — reads the tempo
+    /// where the music is.
+    pub fn set_tempo_centi(&self, centibpm: u32) {
+        self.tempo_centibpm.store(centibpm, ORD);
+    }
+
+    /// The tempo in hundredths of a BPM, as [`Transport::advance`] reads it.
+    pub fn tempo_centi(&self) -> u32 {
+        self.tempo_centibpm.load(ORD)
+    }
+
+    /// The fraction of a tick carried from block to block, over
+    /// `6000 × rate` — what a player that has to sit on the same frame as
+    /// the transport reads along with the position.
+    pub fn residual(&self) -> u64 {
+        self.tick_residual.load(ORD)
     }
 
     pub fn set_position(&self, ticks: i64) {
@@ -187,12 +214,17 @@ impl Transport {
     /// [`Transport::start_loop_record`] or [`Transport::play`] on the audio
     /// thread, which is what puts the first recorded downbeat exactly on
     /// the bar. A no-op when the setting is off.
-    pub fn begin_count_in(&self, then_loop_record: bool) {
+    ///
+    /// `bar_ticks` is one bar in the signature the take starts in, so a
+    /// count into a 7/8 counts bars of 7/8.
+    pub fn begin_count_in(&self, then_loop_record: bool, bar_ticks: i64) {
         let bars = self.count_in_bars() as i64;
         if bars == 0 {
             return;
         }
-        self.count_in_remaining.store(bars * Self::PPQ * 4, ORD);
+        let total = bars * bar_ticks.max(1);
+        self.count_in_total.store(total, ORD);
+        self.count_in_remaining.store(total, ORD);
         self.count_in_then.store(
             if then_loop_record { Self::THEN_LOOP_RECORD } else { Self::THEN_PLAY },
             ORD,
@@ -209,7 +241,7 @@ impl Transport {
 
     /// The whole countdown, in ticks, as it was begun.
     pub fn count_in_total_ticks(&self) -> i64 {
-        self.count_in_bars() as i64 * Self::PPQ * 4
+        self.count_in_total.load(ORD)
     }
 
     /// Abandon a running countdown. Nothing was playing or recording, so
@@ -333,17 +365,57 @@ impl Transport {
 
         let mut new_pos = self.position_ticks.load(ORD).saturating_add(delta);
 
-        // The wrap below is integer modulo on whole ticks and the residual is
+        // The wrap is integer modulo on whole ticks and the residual is
         // strictly sub-tick, so the carry survives a loop wrap untouched.
         if self.is_looping() {
-            let loop_end = self.loop_end_ticks.load(ORD);
-            let loop_start = self.loop_start_ticks.load(ORD);
-            if new_pos >= loop_end && loop_end > loop_start {
-                new_pos = loop_start + (new_pos - loop_end) % (loop_end - loop_start);
-            }
+            new_pos = self.wrapped(new_pos);
         }
 
         self.position_ticks.store(new_pos, ORD);
+    }
+
+    /// Advance through the song's tempo map: [`Transport::advance`] when the
+    /// tempo never changes — the same numbers it has always produced — and
+    /// the map's own exact arithmetic ([`TempoMap::advance`]) when it does.
+    /// Audio thread: no allocation, one binary search and a step or two of
+    /// integer arithmetic per block.
+    pub fn advance_on(&self, num_samples: u32, sample_rate: u32, map: &TempoMap) {
+        if map.is_constant() {
+            self.advance(num_samples, sample_rate);
+            return;
+        }
+        if !self.is_playing() || sample_rate == 0 {
+            return;
+        }
+        // Round the loop inside the map's arithmetic, so a loop that ends
+        // on a tempo change goes back to its start's tempo exactly rather
+        // than overshooting at the tempo after it and being folded back.
+        let looped = self.is_looping().then(|| (self.loop_start(), self.loop_end()));
+        let (mut new_pos, residual) = map.advance_looping(
+            self.position_ticks.load(ORD),
+            self.tick_residual.load(ORD),
+            u64::from(num_samples),
+            sample_rate,
+            looped,
+        );
+        self.tick_residual.store(residual, ORD);
+        if self.is_looping() {
+            // A playhead put past the loop's end is folded in, as ever.
+            new_pos = self.wrapped(new_pos);
+        }
+        self.position_ticks.store(new_pos, ORD);
+    }
+
+    /// A position past the loop's end folded back into it. Integer modulo
+    /// on whole ticks, so a carried fraction of a tick survives the wrap.
+    fn wrapped(&self, pos: i64) -> i64 {
+        let loop_end = self.loop_end_ticks.load(ORD);
+        let loop_start = self.loop_start_ticks.load(ORD);
+        if pos >= loop_end && loop_end > loop_start {
+            loop_start + (pos - loop_end) % (loop_end - loop_start)
+        } else {
+            pos
+        }
     }
 
     /// How many frames [`Transport::advance`] takes to move a playhead that
@@ -352,12 +424,7 @@ impl Transport {
     /// this many frames lands on the tick it was aiming at, not one short.
     #[must_use]
     pub fn frames_for_ticks(&self, ticks: i64, sample_rate: u32) -> u64 {
-        let per_tick = u128::from(self.tempo_centibpm.load(ORD)) * Self::PPQ as u128;
-        if ticks <= 0 || per_tick == 0 {
-            return 0;
-        }
-        let numer = ticks as u128 * 6000 * u128::from(sample_rate);
-        numer.div_ceil(per_tick).min(u128::from(u64::MAX)) as u64
+        crate::tempo_map::frames_for(ticks, self.tempo_centibpm.load(ORD), sample_rate)
     }
 
     /// Take a snapshot for the UI to display.
@@ -381,18 +448,6 @@ impl Default for Transport {
     fn default() -> Self {
         Self::new(120.0)
     }
-}
-
-/// Convert ticks to bar.beat.tick string (assumes 4/4 time).
-pub fn ticks_to_position_string(ticks: i64, ppq: i64) -> String {
-    let ticks_per_beat = ppq;
-    let ticks_per_bar = ppq * 4; // 4/4 time
-
-    let bar = ticks / ticks_per_bar + 1;
-    let beat = (ticks % ticks_per_bar) / ticks_per_beat + 1;
-    let tick = ticks % ticks_per_beat;
-
-    format!("{bar}.{beat}.{tick:03}")
 }
 
 /// Convert ticks to samples at a given tempo and sample rate.
@@ -485,14 +540,6 @@ mod tests {
     }
 
     #[test]
-    fn position_string_formatting() {
-        assert_eq!(ticks_to_position_string(0, 960), "1.1.000");
-        assert_eq!(ticks_to_position_string(960, 960), "1.2.000");
-        assert_eq!(ticks_to_position_string(3840, 960), "2.1.000");
-        assert_eq!(ticks_to_position_string(4000, 960), "2.1.160");
-    }
-
-    #[test]
     fn tick_sample_conversion_round_trip() {
         let bpm = 120.0;
         let sr = 44100.0;
@@ -514,7 +561,7 @@ mod tests {
         let t = Transport::new(120.0);
         t.set_loop_bars(1, 1);
         t.set_count_in_bars(1);
-        t.begin_count_in(true);
+        t.begin_count_in(true, Transport::PPQ * 4);
 
         assert!(t.is_counting_in());
         assert!(!t.is_playing(), "the countdown started playback early");
@@ -540,7 +587,7 @@ mod tests {
         let t = Transport::new(120.0);
         t.set_count_in_bars(1);
         t.toggle_record(); // the player armed the switch themselves
-        t.begin_count_in(false);
+        t.begin_count_in(false, Transport::PPQ * 4);
         while !t.consume_count_in(1024, 44100) {}
         assert!(t.is_playing());
         assert!(t.is_recording(), "the armed switch was lost in the countdown");
@@ -552,7 +599,7 @@ mod tests {
     fn count_in_cancel_and_off() {
         let t = Transport::new(120.0);
         t.set_count_in_bars(2);
-        t.begin_count_in(true);
+        t.begin_count_in(true, Transport::PPQ * 4);
         assert!(t.is_counting_in());
         t.cancel_count_in();
         assert!(!t.is_counting_in());
@@ -562,7 +609,7 @@ mod tests {
         assert!(!t.is_playing(), "a cancelled countdown still fired");
 
         t.set_count_in_bars(0);
-        t.begin_count_in(true);
+        t.begin_count_in(true, Transport::PPQ * 4);
         assert!(!t.is_counting_in(), "a zero-bar countdown began");
     }
 
@@ -828,5 +875,65 @@ mod tests {
         t.play();
         t.advance(512, 0);
         assert_eq!(t.position_ticks(), 0);
+    }
+
+    // ---- Through a tempo map ----
+
+    fn jump_at_bar_two() -> TempoMap {
+        use crate::tempo_map::TempoPoint;
+        TempoMap::new(
+            vec![
+                TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+                TempoPoint { tick: 4 * Transport::PPQ, centibpm: 24_000, ramp: false },
+                TempoPoint { tick: 6 * Transport::PPQ, centibpm: 9_750, ramp: true },
+                TempoPoint { tick: 10 * Transport::PPQ, centibpm: 17_430, ramp: false },
+            ],
+            Vec::new(),
+        )
+    }
+
+    fn feed_on(t: &Transport, map: &TempoMap, total: u64, block: u32, sr: u32) {
+        let mut fed = 0u64;
+        while fed < total {
+            let n = block.min((total - fed) as u32);
+            t.advance_on(n, sr, map);
+            fed += u64::from(n);
+        }
+    }
+
+    /// The live engine plays in the device's blocks and an export in its
+    /// own: across jumps and a ramp the playhead lands on the same tick, with
+    /// the same fraction carried, whichever it was.
+    #[test]
+    fn mismatched_block_sizes_land_on_the_same_tick_through_changes() {
+        let map = jump_at_bar_two();
+        let total = 48_000u64 * 9 + 123;
+        let live = Transport::new(120.0);
+        let export = Transport::new(120.0);
+        live.play();
+        export.play();
+        feed_on(&live, &map, total, 256, 48_000);
+        feed_on(&export, &map, total, 512, 48_000);
+        assert!(live.position_ticks() > 12 * Transport::PPQ, "the run did not reach past the changes");
+        assert_eq!(live.position_ticks(), export.position_ticks());
+        assert_eq!(live.tick_residual.load(ORD), export.tick_residual.load(ORD));
+    }
+
+    /// A loop that ends where the tempo doubles goes round at its own
+    /// tempo: a bar at 120 is two seconds, every time, and the playhead is
+    /// where the clock says after any number of wraps, whatever the block.
+    #[test]
+    fn a_loop_ending_on_a_tempo_change_goes_round_at_its_own_tempo() {
+        let map = jump_at_bar_two();
+        let bar = 4 * Transport::PPQ;
+        for block in [47u32, 256, 470, 512, 4096] {
+            let t = Transport::new(120.0);
+            t.set_loop_range(0, bar);
+            t.toggle_loop();
+            t.play();
+            // Three and a half times round: 7 s at 48 kHz.
+            feed_on(&t, &map, 48_000 * 7, block, 48_000);
+            assert_eq!(t.position_ticks(), bar / 2, "{block}-frame blocks went round at the wrong tempo");
+        }
     }
 }

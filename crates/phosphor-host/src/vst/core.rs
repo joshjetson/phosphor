@@ -21,10 +21,9 @@ use vst3::Steinberg::{kInvalidArgument, kResultFalse, kResultOk, tresult};
 use vst3::{Class, ComPtr, ComWrapper};
 
 use super::Stopped;
+use crate::core::EVENTS;
 use crate::live::{self, Address, AudioConfig, ParamDesc, Returning};
 
-/// Events and control changes one block can carry; see the CLAP core.
-pub(crate) const EVENTS: usize = 1024;
 /// Controllers per channel in a MIDI mapping: the 128 CCs, aftertouch and
 /// pitch bend.
 pub(crate) const CONTROLLERS: usize = 130;
