@@ -58,6 +58,8 @@ pub fn is_discrete(instrument: InstrumentType, param: usize) -> bool {
         // data, edited through `SeqOp`, and the panel the clip view shows on
         // one of its tracks belongs to the child instrument.
         InstrumentType::Sequencer => false,
+        // A plugin says which of its controls are stepped.
+        InstrumentType::Plugin(id) => crate::plugins::steps(id, param) > 1,
     }
 }
 
@@ -80,6 +82,7 @@ pub fn step(instrument: InstrumentType, param: usize, value: f32, up: bool) -> f
         InstrumentType::Prophet6 => phosphor_dsp::prophet6::step_discrete(param, value, up),
         InstrumentType::Teo5 => phosphor_dsp::teo5::step_discrete(param, value, up),
         InstrumentType::Sequencer => value,
+        InstrumentType::Plugin(id) => crate::plugins::step(id, param, value, up),
     }
 }
 
@@ -114,10 +117,12 @@ pub fn is_preset_selector(instrument: InstrumentType, param: usize) -> bool {
         | InstrumentType::Juno60
         | InstrumentType::Rhodes
         | InstrumentType::LittlePhatty => param == 0,
+        // A plugin's programs live inside it, behind its saved state.
         InstrumentType::Sampler
         | InstrumentType::DrumRack
         | InstrumentType::DX7
-        | InstrumentType::Sequencer => false,
+        | InstrumentType::Sequencer
+        | InstrumentType::Plugin(_) => false,
     }
 }
 
@@ -177,7 +182,8 @@ pub fn reload_panel_for_selector(
         InstrumentType::Sampler
         | InstrumentType::DrumRack
         | InstrumentType::DX7
-        | InstrumentType::Sequencer => return false,
+        | InstrumentType::Sequencer
+        | InstrumentType::Plugin(_) => return false,
     };
     for (slot, value) in params.iter_mut().zip(loaded) {
         *slot = value;

@@ -58,9 +58,9 @@ fn selectors(instrument: InstrumentType) -> Vec<usize> {
         InstrumentType::Teo5 => vec![teo5::P_BANK, teo5::P_PROGRAM],
         InstrumentType::DX7 => vec![dx7::P_BANK, dx7::P_PATCH],
         InstrumentType::DrumRack => vec![drum_rack::P_KIT],
-        // No factory set: the sampler plays what it is given, and the
-        // sequencer has no panel of its own.
-        InstrumentType::Sampler | InstrumentType::Sequencer => Vec::new(),
+        // No factory set: the sampler plays what it is given, the sequencer
+        // has no panel of its own, and a plugin's presets are its own.
+        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => Vec::new(),
     }
 }
 

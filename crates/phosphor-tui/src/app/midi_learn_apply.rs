@@ -185,7 +185,8 @@ impl App {
     fn say_control(&mut self, param: usize) {
         let Some(view) = self.nav.panel() else { return };
         let instrument = view.instrument;
-        let name = phosphor_app::preset::param_names(instrument).get(param).copied().unwrap_or("control");
+        let names = phosphor_app::preset::param_names(instrument);
+        let name = names.get(param).unwrap_or("control");
         // Read as the panel reads it, so the bottom bar and the panel say the
         // same thing.
         let reading = crate::ui::selector_label(&self.nav, Some(instrument), view.params, param)

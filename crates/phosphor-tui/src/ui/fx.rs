@@ -134,7 +134,14 @@ pub(super) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, foc
             let index_all = midi.len() + index;
             let here = focused && cursor == index_all;
             let open = nav.clip_view.fx.slot == Some(index);
-            let style = if here {
+            // A plugin that cannot be played is red wherever it is listed,
+            // the cursor included, so a silent slot is never mistaken for one
+            // that is working.
+            let missing = slot.fx_type.plugin().is_some_and(phosphor_app::plugins::is_missing);
+            let style = if missing {
+                let red = super::missing_style();
+                if here { red.add_modifier(Modifier::BOLD) } else { red }
+            } else if here {
                 theme::amber_bright().add_modifier(Modifier::BOLD)
             } else if slot.is_active() {
                 theme::normal()
@@ -280,6 +287,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
         FxType::Reverb => render_reverb(frame, area, nav, slot, index),
         FxType::Delay => render_delay(frame, area, nav, slot, index),
         FxType::Tape => render_tape(frame, area, nav, slot, index),
+        FxType::Plugin(id) => super::plugin_panel::render_fx(frame, area, nav, slot, id),
     }
 }
 

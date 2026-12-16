@@ -23,12 +23,14 @@ use crate::state::{Clip, FxInstance, TrackState};
 
 /// What a session file restores to, before any engine has heard of it.
 pub struct Restored {
-    /// Every saved track in the file's own order, `None` where this build
-    /// has no such instrument. Positions matter: sidechain keys are stored
-    /// as a position in this list.
-    pub tracks: Vec<Option<TrackState>>,
+    /// Every saved track in the file's own order. Positions matter:
+    /// sidechain keys are stored as a position in this list.
+    pub tracks: Vec<TrackState>,
     /// Layers whose sample file resolved nowhere. Their pads are kept.
     pub missing_samples: usize,
+    /// Instruments and effects this build does not have. They keep their
+    /// places, silent or passing audio through, and save back as they were.
+    pub unknown: usize,
     /// Selectors that pointed past the end of a bank that has shrunk.
     pub clamped_selectors: usize,
     /// The file stores its selectors as knob fractions only — see
@@ -44,6 +46,7 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
     let mut restored = Restored {
         tracks: Vec::with_capacity(file.tracks.len()),
         missing_samples: 0,
+        unknown: 0,
         clamped_selectors: 0,
         legacy_selectors: file.version < session::FORMAT_VERSION,
     };
@@ -63,8 +66,12 @@ fn restore_track(
     session_dir: &Path,
     wavs: &mut crate::sampler::wav::WavCache,
     restored: &mut Restored,
-) -> Option<TrackState> {
-    let instrument = session::parse_instrument_type(&st.instrument_type)?;
+) -> TrackState {
+    // An instrument this build does not have, or a plugin, comes back as a
+    // plugin entry: it keeps the track's place, silent if it cannot be
+    // built, and saves back exactly as it was read.
+    let (instrument, plugin) =
+        crate::plugins::session::instrument_from(&st.instrument_type, st.plugin.as_ref());
     // A sequencer is a track carrying a child, not an instrument of its own;
     // a file naming one outright gets the default child under it.
     let (instrument, default_sequencer) = if instrument.is_sequencer() {
@@ -79,14 +86,21 @@ fn restore_track(
     track.muted = st.muted;
     track.soloed = st.soloed;
     track.volume = st.volume;
+    track.plugin = plugin;
 
     // The block is positional, so a saved block of a different length is a
     // different panel — the Juno's grew from 16 controls to 25 when its
     // front panel was finished, and the Jupiter's from 16 to 32 — and
     // copying it in slot by slot would load every value into the wrong
     // control. A mismatch keeps the instrument's defaults instead.
+    //
+    // A plugin's block is kept as it was: its panel is whatever the plugin
+    // says when it is built — read back from its saved state, which is the
+    // truth — and until then these are the values to draw and to save.
     track.synth_params = crate::preset::defaults(instrument);
-    if st.synth_params.len() == track.synth_params.len() {
+    if instrument.plugin().is_some() {
+        track.synth_params.clone_from(&st.synth_params);
+    } else if st.synth_params.len() == track.synth_params.len() {
         track.synth_params.copy_from_slice(&st.synth_params);
         // ...then the selectors go where the session said, rather than where
         // their fractions land against today's bank.
@@ -142,17 +156,21 @@ fn restore_track(
     // existed, and absent means the defaults.
     track.pan = st.pan;
     track.sends = [st.send_a, st.send_b];
-    let (chain, dropped) = session::chain_from_session(&st.fx);
+    let (chain, unknown_fx) = session::chain_from_session(&st.fx);
     track.fx_chain = chain;
     let (rack, midi_dropped) = session::midi_fx_from_session(&st.midi_fx);
     track.midi_fx = rack;
-    if dropped + midi_dropped > 0 {
-        tracing::warn!(
-            "track '{}': {} effect(s) in the session are not in this build",
-            st.name,
-            dropped + midi_dropped
-        );
+    if unknown_fx > 0 {
+        tracing::warn!("track '{}': {unknown_fx} effect(s) are not in this build \u{2014} kept, passing audio through", st.name);
     }
+    if midi_dropped > 0 {
+        tracing::warn!("track '{}': {midi_dropped} MIDI effect(s) in the session are not in this build", st.name);
+    }
+    let unknown_instrument = instrument.plugin().is_some() && track.plugin.is_none();
+    if unknown_instrument {
+        tracing::warn!("track '{}': {} is not in this build \u{2014} kept, silent", st.name, st.instrument_type);
+    }
+    restored.unknown += unknown_fx + usize::from(unknown_instrument);
 
     track.sequencer = st
         .sequencer
@@ -189,7 +207,7 @@ fn restore_track(
         restored.missing_samples += state.missing_layers();
         track.kit = Some(std::sync::Arc::new(crate::kits::UserKit::new(stored.name.clone(), state)));
     }
-    Some(track)
+    track
 }
 
 /// Each keyed track and the track its key names, as the identities `ids`
@@ -245,9 +263,9 @@ pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<F
         // heard, so it plays as loud as it always did.
         (None, None) => (Vec::new(), 1.0, false),
     };
-    let (chain, dropped) = session::chain_from_session(&stored);
-    if dropped > 0 {
-        tracing::warn!("{dropped} bus effect(s) in the session are not in this build");
+    let (chain, unknown) = session::chain_from_session(&stored);
+    if unknown > 0 {
+        tracing::warn!("{unknown} bus effect(s) are not in this build \u{2014} kept, passing audio through");
     }
     Some((chain, level, muted))
 }
@@ -256,21 +274,16 @@ pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<F
 /// tracks take ids from zero in file order, the keys are resolved against
 /// those, and the bus strips follow with their chains and return levels.
 ///
-/// What the headless export renders. Tracks this build cannot make are left
-/// out, exactly as opening the file on the screen leaves them out.
+/// What the headless export renders. A track whose instrument this build
+/// cannot make is there and silent, exactly as opening the file on the
+/// screen leaves it.
 #[must_use]
 pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
-    let mut tracks = Vec::new();
-    let mut ids = Vec::with_capacity(restored.tracks.len());
-    for track in restored.tracks {
-        match track {
-            Some(mut track) => {
-                track.mixer_id = Some(tracks.len());
-                ids.push(track.mixer_id);
-                tracks.push(track);
-            }
-            None => ids.push(None),
-        }
+    let mut tracks = restored.tracks;
+    let mut ids = Vec::with_capacity(tracks.len());
+    for (id, track) in tracks.iter_mut().enumerate() {
+        track.mixer_id = Some(id);
+        ids.push(track.mixer_id);
     }
     for (track_id, key_id) in resolve_keys(file, &ids) {
         tracks[track_id].key_source = Some(key_id);

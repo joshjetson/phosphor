@@ -206,6 +206,7 @@ impl App {
                     "j/k picks a knob, h/l adjusts \u{00b7} key and klistn are the last two rows"
                         .into()
                 }
+                FxType::Plugin(id) => crate::ui::plugin_fx_hint(id),
             },
             std::time::Instant::now(),
         ));

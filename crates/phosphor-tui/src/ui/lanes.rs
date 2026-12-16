@@ -271,9 +271,19 @@ fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &TimelineView, track: &Trac
         Some(slot) => phosphor_app::fx::bus_label(&track.fx_chain, slot).to_string(),
         None => track.name.to_lowercase(),
     };
-    let name_s = Style::default()
-        .fg(if dim { theme::dim_color(tc, 30) } else { theme::dim_color(tc, 65) })
-        .bg(theme::bg_val());
+    // A track whose plugin cannot be played wears its name in red — the
+    // lane is silent, and this is where the eye is when it wonders why.
+    let missing = track
+        .instrument_type
+        .and_then(InstrumentType::plugin)
+        .is_some_and(phosphor_app::plugins::is_missing);
+    let name_s = if missing {
+        super::missing_style().bg(theme::bg_val())
+    } else {
+        Style::default()
+            .fg(if dim { theme::dim_color(tc, 30) } else { theme::dim_color(tc, 65) })
+            .bg(theme::bg_val())
+    };
     grid[last][0] = (' ', theme::bg());
     for (i, ch) in name.chars().enumerate().take(w.saturating_sub(2)) {
         grid[last][i + 1] = (ch, name_s);

@@ -286,8 +286,11 @@ mod tests {
         assert!(source.do_save(&path.display().to_string()), "the session did not save");
 
         // A sample that has gone missing since the save, and a track first
-        // in the file whose instrument this build does not have — a hole
-        // the sidechain key has to resolve past.
+        // in the file whose instrument this build does not have. It used to
+        // be a hole the sidechain key had to resolve past; it is kept now,
+        // silent in its place, with its clips and its chain — `SetInstrument
+        // t0 missing` in the fixture — so every track after it keeps its
+        // number.
         std::fs::remove_file(dir.join("gone.wav")).unwrap();
         let mut file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let tracks = file["tracks"].as_array_mut().unwrap();

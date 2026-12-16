@@ -717,12 +717,7 @@ mod tests {
 
     fn nav_with_fx() -> NavState {
         let mut nav = nav_with_clip();
-        nav.tracks[0].fx_chain.push(FxInstance {
-            fx_type: crate::state::FxType::Eq,
-            bypass: false,
-            params: vec![0.0, 1.0, 2.0],
-            gr: None,
-        });
+        nav.tracks[0].fx_chain.push(FxInstance::new(crate::state::FxType::Eq, vec![0.0, 1.0, 2.0]));
         nav
     }
 

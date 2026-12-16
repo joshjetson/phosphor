@@ -346,7 +346,7 @@ impl App {
     pub(crate) fn materialize_track(&mut self, track_idx: usize, saved: &crate::state::TrackState) {
         use crate::debug_log as dbg;
         let Some(instrument) = saved.instrument_type else { return };
-        self.create_instrument_track(instrument);
+        self.create_instrument_track_with(instrument, saved.plugin.as_ref());
 
         // The new track went in at the end of the instruments; the saved one
         // may have lived higher up. Put it back where it was so undo does

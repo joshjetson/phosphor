@@ -50,6 +50,9 @@ pub fn build(fx_type: FxType) -> Option<Box<dyn Effect>> {
         FxType::Reverb => Some(Box::new(Reverb::new())),
         FxType::Delay => Some(Box::new(Delay::new())),
         FxType::Tape => Some(Box::new(Tape::new())),
+        // Not one of this build's: a plugin is made from its saved state by
+        // `crate::plugins::build`, never from its type alone.
+        FxType::Plugin(_) => None,
     }
 }
 
@@ -180,7 +183,7 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
         FxType::Reverb => Some(phosphor_dsp::fx::reverb::PARAM_MIX),
         FxType::Delay => Some(phosphor_dsp::fx::delay::PARAM_MIX),
         FxType::Tape => Some(phosphor_dsp::fx::tape::PARAM_MIX),
-        FxType::Eq | FxType::Compressor => None,
+        FxType::Eq | FxType::Compressor | FxType::Plugin(_) => None,
     }
 }
 
@@ -190,12 +193,12 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
 /// reverb" is what the player calls that bus, and `snd a` is what a routing
 /// matrix calls it. An empty bus keeps its letter.
 #[must_use]
-pub fn bus_label(chain: &[FxInstance], slot: SendSlot) -> &'static str {
+pub fn bus_label(chain: &[FxInstance], slot: SendSlot) -> std::borrow::Cow<'static, str> {
     match chain.first() {
         Some(first) => first.fx_type.short(),
         None => match slot {
-            SendSlot::A => "snd a",
-            SendSlot::B => "snd b",
+            SendSlot::A => "snd a".into(),
+            SendSlot::B => "snd b".into(),
         },
     }
 }
@@ -211,7 +214,7 @@ mod tests {
             let effect = build(fx_type).expect("built");
             assert_eq!(effect.name(), fx_type.key());
             assert_eq!(params_of(effect.as_ref()), default_params(fx_type));
-            assert_eq!(build_by_name(fx_type.key()).map(|e| e.name()), Some(fx_type.key()));
+            assert_eq!(build_by_name(&fx_type.key()).map(|e| e.name()), Some(&*fx_type.key()));
         }
     }
 
@@ -220,13 +223,13 @@ mod tests {
     #[test]
     fn the_menu_is_the_five_real_effects() {
         assert_eq!(FxType::ALL.len(), 5);
-        let labels: Vec<&str> = FxType::ALL.iter().map(|f| f.label()).collect();
+        let labels: Vec<String> = FxType::ALL.iter().map(|f| f.label().into_owned()).collect();
         assert_eq!(labels, ["eq", "comp", "tape", "delay", "reverb"]);
-        assert!(!labels.contains(&"gate"), "the gate is not built");
-        assert!(!labels.contains(&"limiter"), "the limiter is not a slot");
+        assert!(!labels.iter().any(|l| l == "gate"), "the gate is not built");
+        assert!(!labels.iter().any(|l| l == "limiter"), "the limiter is not a slot");
         // The trim is real, and deliberately not in the menu.
         assert!(build_by_name(Gain::NAME).is_some());
-        assert!(!labels.contains(&Gain::NAME));
+        assert!(!labels.iter().any(|l| l == Gain::NAME));
     }
 
     /// Every menu entry has a stable on-disk name, and every name comes back
@@ -235,7 +238,7 @@ mod tests {
     fn names_round_trip() {
         for &fx_type in FxType::ALL {
             let key = fx_type.key();
-            assert_eq!(FxType::from_key(key), Some(fx_type), "key {key}");
+            assert_eq!(FxType::from_key(&key), Some(fx_type), "key {key}");
             assert!(!fx_type.short().is_empty());
         }
         assert_eq!(FxType::from_key("gate"), None);

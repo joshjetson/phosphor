@@ -2,16 +2,24 @@
 //! confirm modal. The space menu is `space_menu`, help is `help`, the text
 //! field is `input_modal`, quantize is `quantize_modal`.
 
+use std::borrow::Cow;
+
+use crate::plugins::PluginId;
+
 // ── FX System ──
 
 /// The effects a player can put in an insert slot.
 ///
-/// Five, and only the five that exist. The list used to carry a gate and a
-/// limiter that were never built; a menu entry for a thing that does nothing
-/// is worse than no entry, because the player spends the next minute
-/// wondering what they did wrong. The safety limiter on the master is not in
-/// here either: it is not a slot, it cannot be moved, and framing it as an
-/// effect invites someone to try to delete it.
+/// Five built in, and only the five that exist. The list used to carry a
+/// gate and a limiter that were never built; a menu entry for a thing that
+/// does nothing is worse than no entry, because the player spends the next
+/// minute wondering what they did wrong. The safety limiter on the master is
+/// not in here either: it is not a slot, it cannot be moved, and framing it
+/// as an effect invites someone to try to delete it.
+///
+/// Anything else — an installed plugin, or an effect a newer Phosphor wrote
+/// into a session — is a [`FxType::Plugin`], named through the registry in
+/// [`crate::plugins`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FxType {
     Eq,
@@ -19,48 +27,57 @@ pub enum FxType {
     Tape,
     Delay,
     Reverb,
+    Plugin(PluginId),
 }
 
 impl FxType {
     /// What the menu calls it.
-    pub fn label(self) -> &'static str {
-        match self {
+    pub fn label(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Self::Eq => "eq",
             Self::Compressor => "comp",
             Self::Tape => "tape",
             Self::Delay => "delay",
             Self::Reverb => "reverb",
-        }
+            Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
+        })
     }
 
     /// Three characters, for a track strip that has no room for more — a bus
     /// carrying a reverb reads `rvb` rather than `snd a`.
-    pub fn short(self) -> &'static str {
-        match self {
+    pub fn short(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Self::Eq => "eq",
             Self::Compressor => "cmp",
             Self::Tape => "tap",
             Self::Delay => "dly",
             Self::Reverb => "rvb",
-        }
+            Self::Plugin(id) => {
+                return Cow::Owned(crate::plugins::name(id).to_lowercase().chars().take(3).collect())
+            }
+        })
     }
 
     /// The stable name this effect is stored under in a session file.
     ///
     /// An identifier rather than a label: renaming a label is a cosmetic
     /// change, renaming this orphans every saved chain that contains one.
-    /// It is the same string the audio-thread effect answers to
-    /// [`phosphor_core::fx::Effect::name`] with.
-    pub fn key(self) -> &'static str {
-        match self {
+    /// For a built-in it is the same string the audio-thread effect answers
+    /// to [`phosphor_core::fx::Effect::name`] with; a plugin is stored as
+    /// `plugin` with a block of its own beside it, and an unknown effect as
+    /// the name it was read under.
+    pub fn key(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Self::Eq => "eq",
             Self::Compressor => "comp",
             Self::Tape => "tape",
             Self::Delay => "delay",
             Self::Reverb => "reverb",
-        }
+            Self::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
+        })
     }
 
+    /// The built-in effect stored under `key`.
     pub fn from_key(key: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|t| t.key() == key)
     }
@@ -72,6 +89,8 @@ impl FxType {
     /// it at its canonical position among the slots that are already there —
     /// but nothing already in the chain is ever moved by it, because a chain
     /// the player arranged is a decision and not a mistake to be corrected.
+    /// A plugin could be anything, so it goes on the end, which is where a
+    /// player who has just picked one looks for it.
     pub fn canonical_rank(self) -> u8 {
         match self {
             Self::Eq => 1,
@@ -79,9 +98,20 @@ impl FxType {
             Self::Tape => 3,
             Self::Delay => 4,
             Self::Reverb => 5,
+            Self::Plugin(_) => 6,
         }
     }
 
+    /// The plugin in this slot, when it holds one.
+    #[must_use]
+    pub fn plugin(self) -> Option<PluginId> {
+        match self {
+            Self::Plugin(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// The built-in effects, in menu order.
     pub const ALL: &[FxType] = &[
         Self::Eq,
         Self::Compressor,
@@ -119,6 +149,9 @@ pub struct FxInstance {
     /// copied, pasted or reloaded points at the effect that is actually in the
     /// signal path rather than at the one it was cloned from.
     pub gr: Option<std::sync::Arc<phosphor_core::fx::GrMeter>>,
+    /// A plugin's saved state, when this slot holds a plugin. `None` for the
+    /// built-ins, whose `params` are the whole of them.
+    pub plugin: Option<crate::plugins::PluginSlot>,
 }
 
 /// Two slots are the same slot when they hold the same effect at the same
@@ -133,13 +166,14 @@ impl PartialEq for FxInstance {
         self.fx_type == other.fx_type
             && self.bypass == other.bypass
             && self.params == other.params
+            && self.plugin == other.plugin
     }
 }
 
 impl FxInstance {
     #[must_use]
     pub fn new(fx_type: FxType, params: Vec<f32>) -> Self {
-        Self { fx_type, bypass: false, params, gr: None }
+        Self { fx_type, bypass: false, params, gr: None, plugin: None }
     }
 
     /// The same slot, watching a meter.
@@ -206,11 +240,16 @@ pub enum InstrumentType {
     Teo5,
     /// The step sequencer. Not an instrument: it drives one.
     Sequencer,
+    /// An installed plugin, or an instrument a newer Phosphor wrote into a
+    /// session — see [`crate::plugins`]. Never in [`InstrumentType::ALL`]:
+    /// the list of what is installed is the scan's, not this build's.
+    Plugin(PluginId),
 }
 
 impl InstrumentType {
-    pub fn label(self) -> &'static str {
-        match self {
+    pub fn label(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
+            Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
             Self::Synth => "Phosphor Synth",
             Self::DrumRack => "Drum Rack",
             Self::DX7 => "DX7",
@@ -223,11 +262,12 @@ impl InstrumentType {
             Self::Prophet6 => "Prophet-6",
             Self::Teo5 => "TEO-5",
             Self::Sequencer => "Step Sequencer",
-        }
+        })
     }
 
-    pub fn description(self) -> &'static str {
-        match self {
+    pub fn description(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
+            Self::Plugin(id) => return Cow::Owned(crate::plugins::description(id)),
             Self::Synth => "polyphonic subtractive synthesizer",
             Self::DrumRack => "drum machine with sample pads",
             Self::DX7 => "6-operator FM synthesizer",
@@ -240,6 +280,15 @@ impl InstrumentType {
             Self::Prophet6 => "six-voice analog poly with poly mod",
             Self::Teo5 => "five-voice analog with the SEM filter",
             Self::Sequencer => "pattern sequencer driving any instrument",
+        })
+    }
+
+    /// The plugin in this slot, when it holds one.
+    #[must_use]
+    pub fn plugin(self) -> Option<PluginId> {
+        match self {
+            Self::Plugin(id) => Some(id),
+            _ => None,
         }
     }
 
@@ -255,10 +304,12 @@ impl InstrumentType {
     ///
     /// The sequencer drives an instrument rather than being one, and a
     /// sampler recording itself is a feedback loop wearing a menu entry:
-    /// the pad being recorded would be playing into the take.
+    /// the pad being recorded would be playing into the take. A plugin is
+    /// not offered either: recording one onto a pad would build it without
+    /// the state the player gave it.
     #[must_use]
     pub const fn is_recordable_source(self) -> bool {
-        !matches!(self, Self::Sequencer | Self::Sampler)
+        !matches!(self, Self::Sequencer | Self::Sampler | Self::Plugin(_))
     }
 
     /// Whether picking this from the add-track menu builds a step sequencer

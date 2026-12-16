@@ -159,19 +159,24 @@ impl NavState {
         mixer_id: usize,
         handle: std::sync::Arc<phosphor_core::project::TrackHandle>,
     ) {
-        let name = match instrument {
-            InstrumentType::Synth => "synth",
-            InstrumentType::DrumRack => "drums",
-            InstrumentType::DX7 => "dx7",
-            InstrumentType::Jupiter8 => "jup8",
-            InstrumentType::Odyssey => "odyss",
-            InstrumentType::Juno60 => "juno",
-            InstrumentType::Rhodes => "rhode",
-            InstrumentType::Sampler => "smplr",
-            InstrumentType::LittlePhatty => "phaty",
-            InstrumentType::Prophet6 => "p6",
-            InstrumentType::Teo5 => "teo5",
-            InstrumentType::Sequencer => "seq",
+        let name: std::borrow::Cow<'static, str> = match instrument {
+            // A plugin is called what it calls itself, cut to the length the
+            // built-ins' short names are.
+            InstrumentType::Plugin(id) => {
+                crate::plugins::name(id).to_lowercase().chars().take(5).collect::<String>().into()
+            }
+            InstrumentType::Synth => "synth".into(),
+            InstrumentType::DrumRack => "drums".into(),
+            InstrumentType::DX7 => "dx7".into(),
+            InstrumentType::Jupiter8 => "jup8".into(),
+            InstrumentType::Odyssey => "odyss".into(),
+            InstrumentType::Juno60 => "juno".into(),
+            InstrumentType::Rhodes => "rhode".into(),
+            InstrumentType::Sampler => "smplr".into(),
+            InstrumentType::LittlePhatty => "phaty".into(),
+            InstrumentType::Prophet6 => "p6".into(),
+            InstrumentType::Teo5 => "teo5".into(),
+            InstrumentType::Sequencer => "seq".into(),
         };
 
         // Find insert position: before sends/master
@@ -180,7 +185,7 @@ impl NavState {
         }).unwrap_or(self.tracks.len());
 
         let color = insert_pos % 8;
-        let mut track = TrackState::new(name, color, true, TrackKind::Instrument, vec![]);
+        let mut track = TrackState::new(&name, color, true, TrackKind::Instrument, vec![]);
         track.mixer_id = Some(mixer_id);
         track.handle = Some(handle);
         track.instrument_type = Some(instrument);

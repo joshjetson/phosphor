@@ -34,6 +34,8 @@ pub(crate) use fx::is_wide as fx_panel_is_wide;
 pub(crate) use params::{selector_label, value_text};
 pub(crate) mod meters;
 mod params;
+mod plugin_panel;
+pub(crate) use plugin_panel::{missing_lines, missing_reason, missing_style, plugin_fx_hint};
 mod sequencer;
 use sequencer::*;
 mod top_bar;

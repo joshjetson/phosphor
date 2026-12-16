@@ -194,10 +194,12 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
         let instrument = view.as_ref().map(|v| v.instrument);
         let values: &[f32] = view.as_ref().map_or(&[], |v| v.params);
 
-        if values.is_empty() {
+        if let Some(reason) = instrument.and_then(InstrumentType::plugin).and_then(crate::ui::missing_reason) {
+            lines.extend(crate::ui::missing_lines(&reason, w));
+        } else if values.is_empty() {
             lines.push(Line::from(Span::styled("  (no instrument)", theme::dim())));
         } else {
-            let names = params::names(instrument);
+            let names = phosphor_app::param_names::panel_names(instrument);
             let count = values.len().min(names.len());
 
             let visible_rows = h.saturating_sub(2);
@@ -210,7 +212,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
 
             for (i, &val) in values[..count].iter().enumerate().skip(scroll_offset).take(visible_rows) {
                 let is_cur = focused && cursor == i;
-                let name = names.get(i).copied().unwrap_or("?");
+                let name = names.get(i).unwrap_or("?");
 
                 let indicator = if is_cur { "\u{25B6}" } else { " " };
                 let name_s = if is_cur { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
@@ -297,7 +299,11 @@ pub(super) fn render_inst_config(frame: &mut Frame, area: Rect, nav: &NavState) 
     let view = nav.panel();
     let instrument = view.as_ref().map(|v| v.instrument);
     let values: &[f32] = view.as_ref().map_or(&[], |v| v.params);
-    let names = params::names(instrument);
+    if let Some(reason) = instrument.and_then(InstrumentType::plugin).and_then(crate::ui::missing_reason) {
+        frame.render_widget(Paragraph::new(crate::ui::missing_lines(&reason, area.width as usize)), area);
+        return;
+    }
+    let names = phosphor_app::param_names::panel_names(instrument);
     let count = values.len().min(names.len());
     if count == 0 {
         frame.render_widget(
@@ -354,7 +360,7 @@ pub(super) fn render_inst_config(frame: &mut Frame, area: Rect, nav: &NavState) 
                 instrument,
                 values,
                 index,
-                names.get(index).copied().unwrap_or("?"),
+                names.get(index).unwrap_or("?"),
                 focused && index == cursor,
                 cell_w,
             ));
@@ -393,7 +399,7 @@ fn inst_header(
     pages: usize,
     focused: bool,
 ) -> Line<'static> {
-    let name = instrument.map_or("no instrument", InstrumentType::label);
+    let name = instrument.map_or("no instrument".into(), InstrumentType::label);
     let mut spans = vec![
         Span::styled(
             format!(" {name} "),

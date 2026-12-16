@@ -218,6 +218,10 @@ pub struct TrackState {
     /// knob's own position names. Shared rather than copied: a kit is many
     /// pads, and every undo step captures one of these.
     pub kit: Option<std::sync::Arc<crate::kits::UserKit>>,
+    /// The saved state of the plugin in this track's instrument slot, when
+    /// [`TrackState::instrument_type`] is one. `synth_params` is what the
+    /// panel draws; this is what the plugin is rebuilt from.
+    pub plugin: Option<crate::plugins::PluginSlot>,
 }
 
 impl TrackState {
@@ -278,6 +282,7 @@ impl TrackState {
             sequencer: None,
             sampler: None,
             kit: None,
+            plugin: None,
         }
     }
 
@@ -346,6 +351,7 @@ impl TrackState {
         // rather than with 88 empty pads.
         self.sampler = saved.sampler.clone();
         self.kit = saved.kit.clone();
+        self.plugin = saved.plugin.clone();
         self.sync_to_audio();
     }
 

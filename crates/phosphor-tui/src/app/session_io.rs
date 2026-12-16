@@ -345,22 +345,23 @@ impl App {
         let legacy_selectors = restored.legacy_selectors;
         let clamped_selectors = restored.clamped_selectors;
         let missing_samples = restored.missing_samples;
+        let unknown = restored.unknown;
         // The mixer id each saved track ended up with, in the file's own
-        // order and with a hole where a track was skipped. Sidechain keys are
-        // stored as a position in that list, so this is what turns them back
-        // into the identity the audio thread addresses.
+        // order. Sidechain keys are stored as a position in that list, so
+        // this is what turns them back into the identity the audio thread
+        // addresses.
         let mut created_ids: Vec<Option<usize>> = Vec::with_capacity(restored.tracks.len());
 
         // Recreate tracks from session: a fresh live track each, the saved
-        // content laid over it, and the whole of it told to the engine.
+        // content laid over it, and the whole of it told to the engine. A
+        // track whose instrument this build cannot make is made all the same
+        // — silent, in its place — so nothing in the song is lost.
         for saved in &restored.tracks {
-            let Some((saved, instrument)) =
-                saved.as_ref().and_then(|t| Some((t, t.instrument_type?)))
-            else {
+            let Some(instrument) = saved.instrument_type else {
                 created_ids.push(None);
-                continue; // skip unknown instruments
+                continue;
             };
-            self.create_instrument_track(instrument);
+            self.create_instrument_track_with(instrument, saved.plugin.as_ref());
             let track_idx = self.nav.track_cursor;
             created_ids.push(self.nav.tracks.get(track_idx).and_then(|t| t.mixer_id));
             if let Some(track) = self.nav.tracks.get_mut(track_idx) {
@@ -399,7 +400,11 @@ impl App {
         // Both notes are about the same thing — a patch that may not be the
         // one the session named — and the bottom bar is the only place the
         // player would ever find that out.
-        let note = if missing_samples > 0 {
+        let note = if unknown > 0 {
+            // A whole instrument or effect this build cannot play is the
+            // loudest news of all: the song does not sound as it was made.
+            " (some of it needs a newer Phosphor — kept in red, silent)"
+        } else if missing_samples > 0 {
             // The most actionable problem wins the one line there is: a
             // pad with no sound behind it is louder news than a renamed
             // patch.

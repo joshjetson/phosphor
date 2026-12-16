@@ -119,6 +119,19 @@ impl App {
     /// makes an ordinary instrument track carrying its default child, with a
     /// pattern player in front of it. See [`phosphor_app::sequencer`].
     pub(crate) fn create_instrument_track(&mut self, instrument: InstrumentType) {
+        self.create_instrument_track_with(instrument, None);
+    }
+
+    /// [`App::create_instrument_track`], with a plugin built from the saved
+    /// state in `plugin` — a track coming back from a session or an undo.
+    /// Built once, here: a plugin is slow to make, and making one at its
+    /// defaults only to throw it away for the saved one is a second chance
+    /// for it to crash.
+    pub(crate) fn create_instrument_track_with(
+        &mut self,
+        instrument: InstrumentType,
+        plugin: Option<&phosphor_app::plugins::PluginSlot>,
+    ) {
         use crate::debug_log as dbg;
         let sequencer = instrument.is_sequencer();
         let instrument = if sequencer {
@@ -135,7 +148,7 @@ impl App {
         handle.config.armed.store(true, Ordering::Relaxed);
 
         // The strip and its instrument, on the audio side.
-        self.send_built(|out| engine_build::head(track_id, handle.clone(), instrument, out));
+        self.send_built(|out| engine_build::head(track_id, handle.clone(), instrument, plugin, out));
         dbg::system("  AddTrack + SetInstrument sent");
 
         // Add to TUI track list with the handle wired in
@@ -492,16 +505,12 @@ impl App {
     /// compressor.
     fn adopt_chain(&mut self, track_index: usize, built: engine_build::ChainBuilt) {
         let engine_build::ChainBuilt { meters, missing } = built;
-        if missing > 0 {
-            // The mirror keeps only what actually reached the audio thread.
-            // A slot drawn on screen that is not in the signal path is worse
-            // than a missing slot, because it looks like it is working.
-            if let Some(track) = self.nav.tracks.get_mut(track_index) {
-                track.fx_chain.retain(|slot| phosphor_app::fx::is_built(slot.fx_type));
-            }
-        }
 
-        // The meters, in the order the slots that survived went out.
+        // The meters, in slot order. Every slot went out — one that cannot
+        // be played as a stand-in that passes sound through — so the mirror
+        // and the audio thread number their slots alike, and the slot stays
+        // where the player put it, drawn red, rather than vanishing from the
+        // song at the next save.
         if let Some(track) = self.nav.tracks.get_mut(track_index) {
             for (slot, meter) in track.fx_chain.iter_mut().zip(meters) {
                 slot.gr = meter;
@@ -510,9 +519,8 @@ impl App {
 
         if missing > 0 {
             let message = format!(
-                "{missing} effect{} in this session {} not in this build",
+                "{missing} effect{} can't be played \u{00b7} kept in red, passing sound through",
                 if missing == 1 { "" } else { "s" },
-                if missing == 1 { "is" } else { "are" },
             );
             crate::debug_log::log("FX", &message);
             self.status_message = Some((message, std::time::Instant::now()));

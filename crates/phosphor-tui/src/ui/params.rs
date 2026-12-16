@@ -9,30 +9,11 @@
 //! Nothing here decides anything. Every question is forwarded to the
 //! instrument that owns the parameter — the same functions the session
 //! format and the discrete-step logic consult — so a panel cannot disagree
-//! with the sound.
+//! with the sound. What each control is *called* is
+//! [`phosphor_app::param_names::panel_names`]'s answer, shared with the
+//! presets and MIDI learn.
 
 use super::*;
-
-/// The names of an instrument's controls, in panel order.
-pub(super) fn names(instrument: Option<InstrumentType>) -> &'static [&'static str] {
-    match instrument {
-        Some(InstrumentType::DrumRack) => &phosphor_dsp::drum_rack::PARAM_NAMES,
-        Some(InstrumentType::DX7) => &phosphor_dsp::dx7::PARAM_NAMES,
-        Some(InstrumentType::Jupiter8) => &phosphor_dsp::jupiter::PARAM_NAMES,
-        Some(InstrumentType::Odyssey) => &phosphor_dsp::odyssey::PARAM_NAMES,
-        Some(InstrumentType::Juno60) => &phosphor_dsp::juno::PARAM_NAMES,
-        Some(InstrumentType::Rhodes) => &phosphor_dsp::rhodes::PARAM_NAMES,
-        Some(InstrumentType::LittlePhatty) => &phosphor_dsp::phatty::PARAM_NAMES,
-        Some(InstrumentType::Prophet6) => &phosphor_dsp::prophet6::PARAM_NAMES,
-        Some(InstrumentType::Teo5) => &phosphor_dsp::teo5::PARAM_NAMES,
-        // The sampler's flat panel is its globals; the pads carry the rest.
-        Some(InstrumentType::Sampler) => &phosphor_dsp::sampler::PARAM_NAMES,
-        // A track with no instrument on it has no names of its own, and
-        // gets the phosphor synth's rather than an empty list, since it
-        // also has no values to draw under them.
-        _ => &phosphor_dsp::synth::PARAM_NAMES,
-    }
-}
 
 /// The word a control shows when it is a selector rather than a knob — a
 /// patch name, a waveform, a switch position — or `None` when it is a knob.
@@ -57,8 +38,9 @@ pub(super) fn discrete_label(
         Some(InstrumentType::Prophet6) => phosphor_dsp::prophet6::discrete_label(params, index),
         Some(InstrumentType::Teo5) => phosphor_dsp::teo5::discrete_label(params, index),
         // No selectors on the sampler's panel — falling through to the
-        // synth here made the level knob wear a patch name.
-        Some(InstrumentType::Sampler) => None,
+        // synth here made the level knob wear a patch name. A plugin's
+        // stepped controls read as numbers until it says otherwise.
+        Some(InstrumentType::Sampler | InstrumentType::Plugin(_)) => None,
         _ => phosphor_dsp::synth::discrete_label(index, value),
     }
 }
@@ -103,8 +85,9 @@ pub(crate) fn value_text(
     let seconds = match instrument {
         Some(InstrumentType::DX7) => None,
         // Level and velocity depth are both percentages; the synth's
-        // answer for the same indices is a time.
-        Some(InstrumentType::Sampler) => None,
+        // answer for the same indices is a time. A plugin's controls are a
+        // percentage of their travel here.
+        Some(InstrumentType::Sampler | InstrumentType::Plugin(_)) => None,
         Some(InstrumentType::Prophet6) => phosphor_dsp::prophet6::param_seconds(index, value),
         Some(InstrumentType::Teo5) => phosphor_dsp::teo5::param_seconds(index, value),
         Some(InstrumentType::Juno60) => phosphor_dsp::juno::param_seconds(index, value),

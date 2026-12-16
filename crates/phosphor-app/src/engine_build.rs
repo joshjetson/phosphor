@@ -28,9 +28,10 @@ use phosphor_core::fx::{FxTarget, GrMeter, SendSlot};
 use phosphor_core::mixer::MixerCommand;
 use phosphor_core::project::{TrackHandle, TrackKind};
 
+use crate::plugins::PluginSlot;
 use crate::sampler::{PadSource, SamplerState, NUM_PADS};
 use crate::sequencer::SequencerState;
-use crate::state::{Clip, FxInstance, InstrumentType, MidiFxInstance, TrackState};
+use crate::state::{Clip, FxInstance, FxType, InstrumentType, MidiFxInstance, TrackState};
 
 /// Where the commands of a build are collected.
 pub type Commands = Vec<MixerCommand>;
@@ -39,13 +40,15 @@ pub type Commands = Vec<MixerCommand>;
 ///
 /// The effects are built here, so their gain-reduction meters come from
 /// here: the panel has to watch the effect that is actually in the signal
-/// path. A slot whose effect this build cannot make is skipped, and counted
-/// so the frontend can drop it from the mirror and say so.
+/// path. A slot whose effect cannot be made — a plugin that is not
+/// installed, a name a newer build wrote — keeps its place with a stand-in
+/// that passes audio through, so the slots stay numbered as the mirror
+/// numbers them, and is counted so the frontend can say so.
 #[derive(Default)]
 pub struct ChainBuilt {
-    /// One per slot that was built, in slot order.
+    /// One per slot, in slot order.
     pub meters: Vec<Option<Arc<GrMeter>>>,
-    /// Slots skipped because this build has no such effect.
+    /// Slots standing in for an effect that could not be made.
     pub missing: usize,
 }
 
@@ -63,16 +66,28 @@ pub fn fresh_handle(track: &TrackState, id: usize) -> Arc<TrackHandle> {
     handle
 }
 
-/// A new instrument track: the strip, then the instrument in its slot.
-pub fn head(track_id: usize, handle: Arc<TrackHandle>, instrument: InstrumentType, out: &mut Commands) {
+/// A new instrument track: the strip, then the instrument in its slot — a
+/// plugin built from the state in `plugin`.
+pub fn head(
+    track_id: usize,
+    handle: Arc<TrackHandle>,
+    instrument: InstrumentType,
+    plugin: Option<&PluginSlot>,
+    out: &mut Commands,
+) {
     out.push(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle });
-    out.push(MixerCommand::SetInstrument {
-        track_id,
-        instrument: crate::instrument::build_plugin(instrument),
-    });
+    let instrument = match instrument.plugin() {
+        Some(id) => crate::plugins::build::instrument(id, plugin).engine,
+        None => crate::instrument::build_plugin(instrument),
+    };
+    out.push(MixerCommand::SetInstrument { track_id, instrument });
 }
 
 /// A whole panel into a track's plugin slot, one control at a time.
+///
+/// Not sent for a plugin: it was built from its saved state, which already
+/// holds every control, and a plugin with thousands of them should not be
+/// told each one again.
 pub fn params(track_id: usize, params: &[f32], out: &mut Commands) {
     out.extend(params.iter().enumerate().map(|(param_index, &value)| {
         MixerCommand::SetParameter { track_id, param_index, value }
@@ -95,18 +110,30 @@ pub fn clips(track_id: usize, clips: &[Clip], out: &mut Commands) {
 /// A whole insert chain onto a strip.
 ///
 /// Built here, on whatever thread asks, and handed over whole — nothing is
-/// ever built on the audio thread. Slots are numbered by what was built, so
-/// a missing effect does not leave a hole the next one falls into.
+/// ever built on the audio thread. A plugin is built from its saved state,
+/// which holds its controls; a built-in is told each of its own.
 pub fn chain(target: FxTarget, chain: &[FxInstance], out: &mut Commands) -> ChainBuilt {
     let mut built = ChainBuilt::default();
     for instance in chain {
-        let Some(mut effect) = crate::fx::build(instance.fx_type) else {
-            built.missing += 1;
-            continue;
+        let effect = match instance.fx_type {
+            FxType::Plugin(id) => {
+                let plugin = crate::plugins::build::effect(id, instance.plugin.as_ref());
+                built.missing += usize::from(plugin.missing);
+                plugin.engine
+            }
+            builtin => match crate::fx::build(builtin) {
+                Some(mut effect) => {
+                    for (index, &value) in instance.params.iter().enumerate() {
+                        effect.set_parameter(index, value);
+                    }
+                    effect
+                }
+                None => {
+                    built.missing += 1;
+                    Box::new(crate::plugins::missing::MissingEffect)
+                }
+            },
         };
-        for (index, &value) in instance.params.iter().enumerate() {
-            effect.set_parameter(index, value);
-        }
         let slot = built.meters.len();
         built.meters.push(effect.gr_meter());
         out.push(MixerCommand::AddFx { target, slot, effect });
@@ -217,7 +244,9 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     let (Some(track_id), Some(target)) = (track.mixer_id, track.fx_target()) else {
         return ChainBuilt::default();
     };
-    params(track_id, &track.synth_params, out);
+    if track.instrument_type.and_then(InstrumentType::plugin).is_none() {
+        params(track_id, &track.synth_params, out);
+    }
     clips(track_id, &track.clips, out);
     let built = chain(target, &track.fx_chain, out);
     for (slot, instance) in track.midi_fx.iter().enumerate() {
@@ -261,7 +290,7 @@ pub fn song(tracks: &[TrackState]) -> Commands {
         else {
             continue;
         };
-        head(track_id, handle, instrument, &mut out);
+        head(track_id, handle, instrument, track.plugin.as_ref(), &mut out);
         body(track, &mut out);
     }
     for bus in tracks.iter().filter(|t| t.is_bus()) {

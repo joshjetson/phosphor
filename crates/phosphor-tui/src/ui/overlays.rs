@@ -755,9 +755,10 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState) {
 
     let inner = Rect::new(mx + 1, my + 1, mw - 2, mh - 2);
 
-    let mut items: Vec<(&str, bool)> = FxType::ALL.iter().map(|f| (f.label(), false)).collect();
+    let mut items: Vec<(std::borrow::Cow<'static, str>, bool)> =
+        FxType::ALL.iter().map(|f| (f.label(), false)).collect();
     for m in crate::state::MidiFxType::ALL {
-        items.push((m.menu_label(), false));
+        items.push((m.menu_label().into(), false));
     }
 
     let mut lines: Vec<Line> = Vec::new();
@@ -769,7 +770,7 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState) {
         lines.push(Line::from(vec![
             Span::styled(indicator, s),
             Span::styled(check, if *active { theme::amber() } else { theme::dim() }),
-            Span::styled(*label, s),
+            Span::styled(label.clone(), s),
         ]));
     }
 

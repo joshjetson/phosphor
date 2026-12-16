@@ -3,11 +3,12 @@
 //! Serializes the full project state to a human-readable JSON file.
 //! Atomic writes (tmp + rename) prevent corruption.
 
+use std::borrow::Cow;
 use std::path::Path;
 use serde::{Serialize, Deserialize};
 use anyhow::Result;
 
-use crate::state::{FxInstance, FxType, GridResolution, InstrumentType, NavState, TrackState};
+use crate::state::{FxInstance, GridResolution, InstrumentType, NavState, TrackState};
 use phosphor_core::fx::SendSlot;
 use phosphor_core::transport::Transport;
 
@@ -155,14 +156,18 @@ pub struct SessionTrack {
     /// a position in the file is exactly as stable as the file is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_track: Option<usize>,
+    /// The plugin this track's `instrument_type: "plugin"` is, and its saved
+    /// state. Absent on every other track — see [`crate::plugins::session`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<crate::plugins::session::SessionPlugin>,
 }
 
 /// One effect in a saved chain.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct SessionFx {
     /// The effect's stable name — see [`FxType::key`]. A name this build does
-    /// not know is a slot that is dropped with a warning rather than a
-    /// session that will not open.
+    /// not know keeps its slot, passing audio through untouched, and is
+    /// written back as it was read.
     pub kind: String,
     /// Absent unless the slot is bypassed, which is the exception.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -177,6 +182,9 @@ pub struct SessionFx {
     /// The loaded progression's display name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub chords_name: String,
+    /// The plugin a `kind: "plugin"` slot holds, and its saved state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<crate::plugins::session::SessionPlugin>,
 }
 
 /// The send buses and the master.
@@ -268,39 +276,47 @@ pub fn chain_to_session(chain: &[FxInstance]) -> Vec<SessionFx> {
     chain
         .iter()
         .map(|slot| SessionFx {
-            kind: slot.fx_type.key().to_string(),
+            kind: slot.fx_type.key().into_owned(),
             bypass: slot.bypass,
             params: slot.params.clone(),
             chords: Vec::new(),
             chords_name: String::new(),
+            plugin: slot.fx_type.plugin().and_then(|id| {
+                crate::plugins::session::SessionPlugin::from_slot(id, slot.plugin.as_ref())
+            }),
         })
         .collect()
 }
 
 /// A chain as it comes back.
 ///
-/// Slots naming an effect this build does not have are dropped — the rest of
-/// the chain loads, and the caller is told how many went missing so it can
-/// say so rather than leaving the player to notice the reverb is gone.
+/// Nothing is dropped. A slot naming an effect this build does not have —
+/// or a plugin that is not installed — keeps its place and its settings and
+/// passes audio through untouched, so saving the song again writes it back.
+/// The count of those comes back so the caller can say so rather than
+/// leaving the player to wonder why the reverb is quiet.
 #[must_use]
 pub fn chain_from_session(stored: &[SessionFx]) -> (Vec<FxInstance>, usize) {
-    let mut chain = Vec::new();
-    let mut dropped = 0;
-    for slot in stored {
-        let Some(fx_type) = FxType::from_key(&slot.kind) else {
-            dropped += 1;
-            continue;
-        };
-        chain.push(FxInstance {
-            fx_type,
-            bypass: slot.bypass,
-            params: slot.params.clone(),
-            // Attached when the chain reaches the audio thread, which is
-            // where the effect that owns the meter is actually built.
-            gr: None,
-        });
-    }
-    (chain, dropped)
+    let mut unknown = 0;
+    let chain = stored
+        .iter()
+        .map(|slot| {
+            let (fx_type, plugin) = crate::plugins::session::effect_from(&slot.kind, slot.plugin.as_ref());
+            if plugin.is_none() && fx_type.plugin().is_some() {
+                unknown += 1;
+            }
+            FxInstance {
+                fx_type,
+                bypass: slot.bypass,
+                params: slot.params.clone(),
+                // Attached when the chain reaches the audio thread, which is
+                // where the effect that owns the meter is actually built.
+                gr: None,
+                plugin,
+            }
+        })
+        .collect();
+    (chain, unknown)
 }
 
 /// The MIDI rack as it is stored, and as it comes back. The same
@@ -319,6 +335,7 @@ pub fn midi_fx_to_session(rack: &[crate::state::MidiFxInstance]) -> Vec<SessionF
                 .map(crate::progressions::StoredChord::from_wire)
                 .collect(),
             chords_name: slot.custom_name.clone(),
+            plugin: None,
         })
         .collect()
 }
@@ -400,8 +417,11 @@ pub struct SessionNote {
 /// One source of truth: sessions store it per track, and the preset banks are
 /// named after it, so a rename here has to move both together rather than
 /// leaving one format reading files the other cannot write.
-pub fn instrument_key(t: InstrumentType) -> &'static str {
-    match t {
+pub fn instrument_key(t: InstrumentType) -> Cow<'static, str> {
+    Cow::Borrowed(match t {
+        // `plugin` for an installed one, whose own block names it; an
+        // unknown name as it was read.
+        InstrumentType::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
         InstrumentType::Synth => "synth",
         InstrumentType::DrumRack => "drums",
         InstrumentType::DX7 => "dx7",
@@ -414,13 +434,15 @@ pub fn instrument_key(t: InstrumentType) -> &'static str {
         InstrumentType::Prophet6 => "prophet6",
         InstrumentType::Teo5 => "teo5",
         InstrumentType::Sequencer => "sequencer",
-    }
+    })
 }
 
 fn instrument_type_to_string(t: InstrumentType) -> String {
-    instrument_key(t).to_string()
+    instrument_key(t).into_owned()
 }
 
+/// The built-in instrument stored under `s`. Plugins and unknown names are
+/// [`crate::plugins::session::instrument_from`]'s to resolve.
 fn string_to_instrument_type(s: &str) -> Option<InstrumentType> {
     match s {
         "synth" => Some(InstrumentType::Synth),
@@ -514,6 +536,9 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             discrete: track.instrument_type
                 .map(|i| selectors_of(i, &track.synth_params))
                 .unwrap_or_default(),
+            plugin: track.instrument_type.and_then(InstrumentType::plugin).and_then(|id| {
+                crate::plugins::session::SessionPlugin::from_slot(id, track.plugin.as_ref())
+            }),
             muted: track.muted,
             soloed: track.soloed,
             armed: track.armed,
@@ -621,6 +646,10 @@ pub fn parse_instrument_type(s: &str) -> Option<InstrumentType> {
 /// against is silent.
 #[must_use]
 pub fn selectors_of(instrument: InstrumentType, params: &[f32]) -> Vec<SessionSelector> {
+    // A plugin's saved state already says where its switches are.
+    if instrument.plugin().is_some() {
+        return Vec::new();
+    }
     (0..params.len())
         .filter(|&param| crate::discrete::is_discrete(instrument, param))
         .filter_map(|param| {
@@ -688,6 +717,7 @@ pub fn session_notes_to_snapshots(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::FxType;
 
     /// A session saved before the tick format stores notes as fractions.
     /// It must load with every note on the same tick it always played on.
@@ -754,11 +784,12 @@ mod tests {
                     params: vec![20.0, 1.8],
                     chords: Vec::new(),
                     chords_name: String::new(),
+                    plugin: None,
                 }],
                 send_b: Vec::new(),
                 master: vec![SessionFx { kind: "eq".into(), bypass: true, params: vec![0.0] ,
                     chords: Vec::new(),
-                    chords_name: String::new(),}],
+                    chords_name: String::new(), plugin: None }],
                 return_a: 0.8,
                 return_b: 1.0,
                 master_level: 1.0,
@@ -789,15 +820,17 @@ mod tests {
                             params: vec![120.0, 3.0],
                             chords: Vec::new(),
                             chords_name: String::new(),
+                            plugin: None,
                         },
                         SessionFx { kind: "comp".into(), bypass: true, params: vec![-18.0] ,
                     chords: Vec::new(),
-                    chords_name: String::new(),},
+                    chords_name: String::new(), plugin: None },
                     ],
                     pan: -0.5,
                     send_a: 0.5,
                     send_b: 0.0,
                     key_track: Some(1),
+                    plugin: None,
                     clips: vec![
                         SessionClip {
                             start_tick: 0,
@@ -891,6 +924,7 @@ mod tests {
                 send_a: 0.0,
                 send_b: 0.0,
                 key_track: None,
+                plugin: None,
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();
@@ -972,13 +1006,8 @@ mod tests {
     #[test]
     fn a_chain_round_trips_by_name() {
         let chain = vec![
-            FxInstance { fx_type: FxType::Eq, bypass: false, params: vec![120.0, 0.7], gr: None },
-            FxInstance {
-                fx_type: FxType::Delay,
-                bypass: true,
-                params: vec![0.375, 0.3],
-                gr: None,
-            },
+            FxInstance::new(FxType::Eq, vec![120.0, 0.7]),
+            FxInstance { bypass: true, ..FxInstance::new(FxType::Delay, vec![0.375, 0.3]) },
         ];
         let stored = chain_to_session(&chain);
         assert_eq!(stored[0].kind, "eq");
@@ -988,26 +1017,30 @@ mod tests {
         assert_eq!(back, chain);
     }
 
-    /// An effect this build has never heard of costs its own slot and
-    /// nothing else. The rest of the chain, and its order, survive.
+    /// An effect this build has never heard of keeps its slot, its settings
+    /// and its place in the order — passing audio through — and is written
+    /// back exactly as it was read. It used to be dropped, which lost it for
+    /// good the next time the song was saved.
     #[test]
-    fn an_unknown_effect_costs_one_slot() {
+    fn an_unknown_effect_keeps_its_slot() {
         let stored = vec![
             SessionFx { kind: "eq".into(), bypass: false, params: vec![] ,
                     chords: Vec::new(),
-                    chords_name: String::new(),},
+                    chords_name: String::new(), plugin: None },
             SessionFx { kind: "quantum-flanger".into(), bypass: false, params: vec![] ,
                     chords: Vec::new(),
-                    chords_name: String::new(),},
+                    chords_name: String::new(), plugin: None },
             SessionFx { kind: "reverb".into(), bypass: false, params: vec![] ,
                     chords: Vec::new(),
-                    chords_name: String::new(),},
+                    chords_name: String::new(), plugin: None },
         ];
-        let (chain, dropped) = chain_from_session(&stored);
-        assert_eq!(dropped, 1);
-        assert_eq!(chain.len(), 2);
+        let (chain, unknown) = chain_from_session(&stored);
+        assert_eq!(unknown, 1);
+        assert_eq!(chain.len(), 3);
         assert_eq!(chain[0].fx_type, FxType::Eq);
-        assert_eq!(chain[1].fx_type, FxType::Reverb);
+        assert_eq!(chain[1].fx_type.key(), "quantum-flanger");
+        assert_eq!(chain[2].fx_type, FxType::Reverb);
+        assert_eq!(chain_to_session(&chain), stored, "saved back as it was read");
     }
 
     #[test]

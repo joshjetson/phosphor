@@ -108,6 +108,7 @@ mod tests {
             params: vec![1.0],
             chords: Vec::new(),
             chords_name: String::new(),
+            plugin: None,
         };
         let (rack, dropped) = crate::session::midi_fx_from_session(&[alien]);
         assert!(rack.is_empty());
@@ -262,6 +263,7 @@ mod tests {
             params: vec![0.0, 0.0, 1.0, 0.0, 60.0, 1.0, 0.0],
             chords: Vec::new(),
             chords_name: String::new(),
+            plugin: None,
         };
         let (rack, dropped) = crate::session::midi_fx_from_session(&[old]);
         assert_eq!(dropped, 0);

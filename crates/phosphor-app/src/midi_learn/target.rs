@@ -132,7 +132,7 @@ impl Target {
             Self::Instrument { instrument, param } => {
                 let name = crate::preset::param_names(instrument)
                     .get(param)
-                    .map_or_else(|| format!("control {}", param + 1), |n| (*n).to_string());
+                    .map_or_else(|| format!("control {}", param + 1), str::to_string);
                 format!("{} {name}", instrument.label())
             }
             Self::Mix(mix) => mix.label().to_string(),
@@ -145,9 +145,7 @@ impl Target {
     #[must_use]
     pub fn key(self) -> String {
         match self {
-            Self::Instrument { instrument, param } => {
-                format!("instrument/{}/{param}", crate::session::instrument_key(instrument))
-            }
+            Self::Instrument { instrument, param } => format!("instrument/{}/{param}", instrument_word(instrument)),
             Self::Mix(mix) => format!("mix/{}", mix.key()),
             Self::Button(button) => format!("button/{}", button.key()),
         }
@@ -160,7 +158,7 @@ impl Target {
         let mut parts = key.split('/');
         let target = match (parts.next()?, parts.next()?) {
             ("instrument", instrument) => {
-                let instrument = crate::session::parse_instrument_type(instrument)?;
+                let instrument = instrument_from_word(instrument)?;
                 let param = parts.next()?.parse().ok()?;
                 Self::Instrument { instrument, param }
             }
@@ -172,9 +170,50 @@ impl Target {
     }
 }
 
+/// The word an instrument is learned under. A built-in's session key; a
+/// plugin's format and own id — `plugin:clap:com.u-he.diva` — because a
+/// knob learned on one plugin must not turn the same-numbered control on
+/// every other one.
+fn instrument_word(instrument: InstrumentType) -> String {
+    use crate::plugins::Origin;
+    match instrument.plugin().and_then(crate::plugins::origin) {
+        Some(Origin::Plugin(plugin)) => format!("plugin:{}:{}", plugin.format.key(), plugin.id),
+        _ => crate::session::instrument_key(instrument).into_owned(),
+    }
+}
+
+/// [`instrument_word`] read back: a built-in, or a plugin by its identity
+/// whether or not it is installed — the map belongs to the player, and a
+/// plugin that comes back next week should find its knobs still learned.
+fn instrument_from_word(word: &str) -> Option<InstrumentType> {
+    use crate::plugins::{Format, Origin, PluginRef};
+    let Some(rest) = word.strip_prefix("plugin:") else {
+        return crate::session::parse_instrument_type(word);
+    };
+    let (format, id) = rest.split_once(':')?;
+    let plugin = PluginRef {
+        format: Format::from_key(format)?,
+        id: id.to_string(),
+        name: String::new(),
+        vendor: String::new(),
+        version: String::new(),
+        path: std::path::PathBuf::new(),
+        instrument: true,
+    };
+    Some(InstrumentType::Plugin(crate::plugins::intern(Origin::Plugin(plugin))))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plugin_control_is_learned_by_the_plugins_own_id() {
+        let target = Target::Instrument { instrument: instrument_from_word("plugin:clap:test.learn.synth").unwrap(), param: 3 };
+        assert_eq!(target.key(), "instrument/plugin:clap:test.learn.synth/3");
+        assert_eq!(Target::from_key(&target.key()), Some(target));
+        assert_eq!(Target::from_key("instrument/plugin:au:x/1"), None, "not a format this build hosts");
+    }
 
     #[test]
     fn every_target_survives_its_own_name() {
@@ -196,7 +235,8 @@ mod tests {
     #[test]
     fn an_instrument_control_reads_by_its_panel_name() {
         let target = Target::Instrument { instrument: InstrumentType::Prophet6, param: 0 };
-        let first = crate::preset::param_names(InstrumentType::Prophet6)[0];
+        let names = crate::preset::param_names(InstrumentType::Prophet6);
+        let first = names.get(0).expect("a first control");
         assert_eq!(target.label(), format!("Prophet-6 {first}"));
     }
 }

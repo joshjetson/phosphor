@@ -39,6 +39,9 @@ pub fn build_plugin(instrument: InstrumentType) -> Box<dyn phosphor_plugin::Plug
         InstrumentType::Juno60 => Box::new(phosphor_dsp::juno::Juno60Synth::new()),
         InstrumentType::Rhodes => Box::new(phosphor_dsp::rhodes::RhodesPiano::new()),
         InstrumentType::LittlePhatty => Box::new(phosphor_dsp::phatty::LittlePhatty::new()),
+        // Fresh, at the plugin's own defaults. A track's plugin is rebuilt
+        // from its saved state by `engine_build::head` instead.
+        InstrumentType::Plugin(id) => crate::plugins::build::instrument(id, None).engine,
     }
 }
 

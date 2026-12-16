@@ -625,7 +625,7 @@ fn knob_of(seq: &Seq, knob: SeqKnob) -> Knob {
                 .child
                 .and_then(|c| choices.iter().position(|&x| x == c))
                 .unwrap_or(0);
-            let name = seq.child.map_or("—", InstrumentType::label);
+            let name = seq.child.map_or("—".into(), InstrumentType::label);
             Knob::at(label, name, at, choices.len())
         }
         SeqKnob::Pitch => {

@@ -162,29 +162,8 @@ pub enum StoreOutcome {
 
 // ── Parameter layout ──
 
-/// The parameter names for an instrument, in panel order.
-///
-/// The sampler's flat panel is only its globals — level and velocity
-/// depth. Everything per-pad travels outside the parameter system, the
-/// way the sequencer's patterns do.
-pub fn param_names(instrument: InstrumentType) -> &'static [&'static str] {
-    match instrument {
-        InstrumentType::Synth => &phosphor_dsp::synth::PARAM_NAMES,
-        InstrumentType::Sampler => &phosphor_dsp::sampler::PARAM_NAMES,
-        InstrumentType::DrumRack => &phosphor_dsp::drum_rack::PARAM_NAMES,
-        InstrumentType::DX7 => &phosphor_dsp::dx7::PARAM_NAMES,
-        InstrumentType::Jupiter8 => &phosphor_dsp::jupiter::PARAM_NAMES,
-        InstrumentType::Odyssey => &phosphor_dsp::odyssey::PARAM_NAMES,
-        InstrumentType::Juno60 => &phosphor_dsp::juno::PARAM_NAMES,
-        InstrumentType::Rhodes => &phosphor_dsp::rhodes::PARAM_NAMES,
-        InstrumentType::LittlePhatty => &phosphor_dsp::phatty::PARAM_NAMES,
-        InstrumentType::Prophet6 => &phosphor_dsp::prophet6::PARAM_NAMES,
-        InstrumentType::Teo5 => &phosphor_dsp::teo5::PARAM_NAMES,
-        // Nothing to save: a sequencer track's presets are its child's, and
-        // its own settings are pattern data in the session.
-        InstrumentType::Sequencer => &[],
-    }
-}
+/// The parameter names for an instrument — see [`crate::param_names`].
+pub use crate::param_names::param_names;
 
 /// A fingerprint of an instrument's parameter layout.
 ///
@@ -208,7 +187,7 @@ pub fn layout_fingerprint(instrument: InstrumentType) -> String {
     const PRIME: u64 = 0x0000_0100_0000_01b3;
 
     let mut hash = OFFSET;
-    for name in param_names(instrument) {
+    for name in param_names(instrument).iter() {
         // The separator keeps ["ab", "c"] from hashing as ["a", "bc"].
         for byte in name.bytes().chain(std::iter::once(0xff)) {
             hash ^= u64::from(byte);
@@ -248,6 +227,8 @@ pub fn defaults(instrument: InstrumentType) -> Vec<f32> {
         // The sequencer has no panel of its own: its controls are pattern
         // data, and the panel on one of its tracks belongs to the child.
         InstrumentType::Sequencer => Vec::new(),
+        // A plugin's are its own, once it has said what they are.
+        InstrumentType::Plugin(id) => crate::plugins::layout(id).map(|l| l.defaults()).unwrap_or_default(),
     }
 }
 
