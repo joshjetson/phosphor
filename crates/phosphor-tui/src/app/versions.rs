@@ -33,7 +33,8 @@ impl App {
             left.iter().filter_map(running::worth_offering).max_by_key(|v| v.at).map(|v| v.path)
         });
         let Some(path) = offer else { return false };
-        let question = format!("Phosphor closed unexpectedly \u{00b7} open {} copy?  y/n", which_copy(&path));
+        let which = versions::which_copy(&path, wall_clock::now());
+        let question = format!("Phosphor closed unexpectedly \u{00b7} open {which} copy?  y/n");
         self.pending_version = Some(path);
         self.nav.confirm_modal.show(ConfirmKind::OpenCrashCopy, &question);
         true
@@ -69,8 +70,18 @@ impl App {
     }
 
     /// Keep the song as it is now, for `reason`: the snapshot a save takes,
-    /// handed to the writer. Nothing else happens on this thread.
+    /// handed to the writer.
+    ///
+    /// The snapshot is the one part done on this thread, and it reads each
+    /// plugin's state as it sounds now (`refresh_plugins`), as a save does:
+    /// a heavy plugin can make the frame it happens on a little late, once
+    /// every five minutes of changes. Everything else is the writer's.
     pub(crate) fn keep_version(&mut self, reason: Reason) {
+        self.keep_version_sparing(reason, None);
+    }
+
+    /// [`App::keep_version`], with a version the prune after it must leave.
+    fn keep_version_sparing(&mut self, reason: Reason, spare: Option<PathBuf>) {
         if !self.versions.is_on() {
             return;
         }
@@ -89,8 +100,9 @@ impl App {
         }
         self.nav.refresh_plugins();
         let song = crate::session::snapshot(&self.nav, &self.engine.transport);
-        let now = wall_clock::now();
-        self.write_version(writer::Job { folder, at: now, now, reason, body: writer::Body::Song(Box::new(song)) });
+        let at = wall_clock::now();
+        self.write_version(writer::Job { folder, at, reason, body: writer::Body::Song(Box::new(song)), spare });
+        self.versions.kept(self.nav.undo_stack.edit_id(), Instant::now());
     }
 
     /// [`App::keep_version`], waited for: the version that holds the song
@@ -103,23 +115,23 @@ impl App {
     }
 
     /// A save is about to write over `song`: keep the file it replaces, as
-    /// it is, stamped with when it was written. Skipped by the writer when
-    /// the newest version already holds the same. Waited for — a copy of a
-    /// file the save is about to write anyway — because the save's sweep
-    /// must see it: the audio it names is kept by it.
+    /// it is, named for now like every other version. Skipped by the writer
+    /// when the newest version already holds the same. Waited for — a copy
+    /// of a file the save is about to write anyway — because the save's
+    /// sweep must see it: the audio it names is kept by it. Not counted as
+    /// keeping the song on the screen: that is the save's to say, if it
+    /// lands.
     pub(crate) fn keep_outgoing(&mut self, song: &Path) {
         if !self.versions.is_on() {
             return;
         }
         let Ok(bytes) = std::fs::read(song) else { return };
-        let written = std::fs::metadata(song).and_then(|m| m.modified()).map(wall_clock::of);
-        let now = wall_clock::now();
         self.write_version(writer::Job {
             folder: versions::folder_of(song),
-            at: written.unwrap_or(now),
-            now,
+            at: wall_clock::now(),
             reason: Reason::Saved,
             body: writer::Body::Bytes(bytes),
+            spare: None,
         });
         if let Some(done) = self.versions.wait() {
             self.hear_version(&done);
@@ -130,7 +142,6 @@ impl App {
         if let Some(done) = self.versions.start(job) {
             self.hear_version(&done);
         }
-        self.versions.kept(self.nav.undo_stack.edit_id(), Instant::now());
     }
 
     fn hear_version(&mut self, done: &writer::Done) {
@@ -144,25 +155,27 @@ impl App {
 
     /// The song's first save, as `song`: the versions it kept while it had
     /// no name move in beside it, before the save writes its recordings.
-    pub(crate) fn adopt_untitled_versions(&mut self, song: &Path) {
-        let Some(untitled) = self.versions.untitled().map(Path::to_path_buf) else { return };
+    /// Answers where they went; the save hands the keeper over to the song
+    /// only once it has landed (`versions.move_untitled`).
+    pub(crate) fn adopt_untitled_versions(&mut self, song: &Path) -> Option<PathBuf> {
+        let untitled = self.versions.untitled()?.to_path_buf();
         if let Some(done) = self.versions.wait() {
             self.hear_version(&done);
         }
-        match versions::audio::adopt(&untitled, song) {
-            Ok(()) => {
-                self.versions.take_untitled();
-            }
-            Err(why) => crate::debug_log::system(&format!("versions not moved beside the song: {why}")),
-        }
+        versions::audio::adopt(&untitled, song)
+            .map_err(|why| crate::debug_log::system(&format!("versions not moved beside the song: {why}")))
+            .ok()
     }
 
     /// The way out, whichever way it was taken: the write in flight is
     /// waited for, and this run's note goes — a quit has nothing to
-    /// recover. A hangup or a terminate with changes keeps them first, and
-    /// leaves the note: the player did not choose to leave, so the next
-    /// start offers them back.
+    /// recover. A hangup or a terminate keeps a take being recorded and
+    /// any changes first, and leaves the note: the player did not choose
+    /// to leave, so the next start offers them back.
     pub(crate) fn finish_versions(&mut self, hung_up: bool) {
+        if hung_up {
+            self.land_takes_before_leaving();
+        }
         let keep = hung_up && self.nav.undo_stack.is_changed();
         if keep {
             self.keep_version(Reason::Auto);
@@ -172,6 +185,25 @@ impl App {
         }
         if let Some(root) = self.versions.root().filter(|_| !keep) {
             running::remove(root);
+        }
+    }
+
+    /// A terminal closed mid-take: stop, so the take ends where it is, and
+    /// put it on the timeline — a MIDI pass from the engine, an audio take
+    /// from the writer, finished — so the version kept next holds it.
+    fn land_takes_before_leaving(&mut self) {
+        if self.engine.transport.is_recording() || self.engine.transport.is_playing() {
+            self.stop_playback();
+            self.engine.transport.stop_loop_record();
+            // The engine ends the pass on its next block or two.
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        while let Ok(snapshot) = self.clip_rx.try_recv() {
+            let _ = self.nav.receive_clip_snapshot(snapshot, false);
+        }
+        if let Some(recorder) = self.recorder.take() {
+            let events = recorder.finish();
+            self.hear_recorder(events);
         }
     }
 
@@ -186,7 +218,7 @@ impl App {
         };
         let rows = folder.as_deref().map(versions::list).unwrap_or_default();
         if rows.is_empty() {
-            return self.flash("No versions yet \u{00b7} one is kept every 5 min");
+            return self.flash("no versions yet \u{00b7} one is kept every 5 min");
         }
         let song = self
             .session_path
@@ -214,7 +246,7 @@ impl App {
     /// Ask before going back to the version at `path`: the list's Enter,
     /// and Space+O on a file inside a versions folder.
     pub(crate) fn ask_restore(&mut self, path: PathBuf) {
-        let question = format!("Go back to {}? Now is kept too  y/n", when_of(&path));
+        let question = format!("Go back to {}? Now is kept too  y/n", versions::when_named(&path, wall_clock::now()));
         self.pending_version = Some(path);
         self.nav.confirm_modal.show(ConfirmKind::RestoreVersion, &question);
     }
@@ -229,18 +261,17 @@ impl App {
     /// The version at `path` becomes the song — under the song's own name,
     /// with nothing to undo, and changed, so Ctrl+S is what makes it the
     /// song's file. The song as it was is kept first, when it has changes
-    /// its file does not hold. The one road back for the list, Space+O and
-    /// the question after a crash.
+    /// its file does not hold — and that write's prune leaves this version
+    /// alone. The one road back for the list, Space+O and the question
+    /// after a crash.
     pub(crate) fn restore_version(&mut self, path: &Path) {
         let Some(home) = versions::home_of(path) else { return self.do_load(&path.display().to_string()) };
-        // Read before anything is kept: the write that keeps the song as
-        // it is prunes the folder this version is in.
         let parsed = match crate::session::load(path) {
             Ok(parsed) => parsed,
             Err(e) => return self.flash(format!("couldn't open that version \u{00b7} {e}")),
         };
         if self.nav.undo_stack.is_changed() {
-            self.keep_version(Reason::BeforeRestore);
+            self.keep_version_sparing(Reason::BeforeRestore, Some(path.to_path_buf()));
         }
         self.open_session(path, parsed);
         let (song, untitled) = match home {
@@ -248,37 +279,14 @@ impl App {
             Home::Untitled(folder) => (None, Some(folder)),
         };
         self.versions.new_song(0, untitled);
+        // The song's file does not hold what is on the screen now, and the
+        // version it came from may be pruned away: the next turn of the
+        // clock keeps it again.
+        self.versions.unkept();
         self.set_session_path(song);
         self.nav.undo_stack.mark_changed();
         self.nav.versions.close();
-        self.flash(format!("Back to {} \u{00b7} Ctrl+S makes it the song", when_of(path)));
+        let when = versions::when_named(path, wall_clock::now());
+        self.flash(format!("back to {when} \u{00b7} Ctrl+S makes it the song"));
     }
-}
-
-/// Which copy the question after a crash offers, short enough for the
-/// smallest terminal: `the 14:32`, `yesterday's`, `the Dec 14`.
-fn which_copy(path: &Path) -> String {
-    let at = path.file_name().and_then(|n| n.to_str()).and_then(versions::parse_name).map(|(at, _)| at);
-    let now = wall_clock::now();
-    match at.map(|at| (now.div_euclid(wall_clock::DAY) - at.div_euclid(wall_clock::DAY), at)) {
-        Some((0, at)) => format!("the {}", versions::when(at, now)),
-        Some((1, _)) => "yesterday's".into(),
-        Some((_, at)) => {
-            let when = versions::when(at, now);
-            // The date without the time: `Dec 14`, `2025-12-14`.
-            format!("the {}", when.rsplit_once(' ').map_or(when.as_str(), |(date, _)| date))
-        }
-        None => "the last".into(),
-    }
-}
-
-/// When the version at `path` was kept, the way the questions say it:
-/// `14:32` today, `yesterday 23:05`, `Dec 14 18:40` — or `last` for a copy
-/// an older build saved aside before a plugin, which has no time in its
-/// name.
-fn when_of(path: &Path) -> String {
-    path.file_name()
-        .and_then(|n| n.to_str())
-        .and_then(versions::parse_name)
-        .map_or_else(|| "last".to_string(), |(at, _)| versions::when(at, wall_clock::now()))
 }

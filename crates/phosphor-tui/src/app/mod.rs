@@ -831,16 +831,17 @@ impl App {
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
         self.abandon_freeze();
-        // A version being written is finished — and a hangup's changes
-        // kept — before the recordings a version may name are touched.
+        // A version being written is finished — and a hangup's take and
+        // changes kept — before the recordings a version may name are
+        // touched.
         self.finish_versions(self.hangup.raised());
         // Recordings never saved into a song go with the run. The writer
         // finishes what it has first, so nothing is written into the
         // folder after it is removed.
         if let Some(recorder) = self.recorder.take() {
             recorder.finish();
-            phosphor_app::audio_track::scratch::remove(&self.untitled_audio());
         }
+        phosphor_app::audio_track::scratch::remove(|| self.untitled_audio());
 
         // Restore terminal — always runs even if main_loop errored
         let _ = terminal::disable_raw_mode();

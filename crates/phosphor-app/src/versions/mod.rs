@@ -143,10 +143,13 @@ pub enum Home {
 }
 
 /// What the `.phos` at `path` is a version of — `None` when it is not a
-/// version at all, but a song. Read from the folder it is in: a
-/// `<song>.versions` folder, or an untitled song's folder in `autosave`.
+/// version at all, but a song. A version is named as this module names
+/// one, and is in a `<song>.versions` folder or an untitled song's folder
+/// in `autosave`: a player's own folder that happens to end `.versions`
+/// holds songs, not versions.
 #[must_use]
 pub fn home_of(path: &Path) -> Option<Home> {
+    parse_name(path.file_name()?.to_str()?)?;
     let folder = path.parent()?;
     let name = folder.file_name()?.to_str()?;
     if let Some(stem) = name.strip_suffix(SUFFIX).filter(|s| !s.is_empty()) {
@@ -156,11 +159,11 @@ pub fn home_of(path: &Path) -> Option<Home> {
     (name.starts_with(UNTITLED) && in_autosave).then(|| Home::Untitled(folder.to_path_buf()))
 }
 
-/// Whether `folder` is a saved song's versions folder — where a version's
-/// paths are read from the folder above.
+/// Whether `path` is a saved song's version — whose paths are read from
+/// the song's folder, the one above its own.
 #[must_use]
-pub fn is_versions_folder(folder: &Path) -> bool {
-    folder.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.len() > SUFFIX.len() && n.ends_with(SUFFIX))
+pub fn is_song_version(path: &Path) -> bool {
+    matches!(home_of(path), Some(Home::Song(_)))
 }
 
 /// The file name a version kept at `at` for `reason` has.
@@ -198,8 +201,14 @@ pub fn list(folder: &Path) -> Vec<Version> {
             Some(Version { path: entry.path(), at, reason, bytes: meta.len() })
         })
         .collect();
-    versions.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.path.cmp(&a.path)));
+    newest_first(&mut versions);
     versions
+}
+
+/// The order every list of versions is in: newest first, and by name
+/// within one second.
+pub fn newest_first(versions: &mut [Version]) {
+    versions.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.path.cmp(&a.path)));
 }
 
 /// Which of `versions` (newest first) to delete at `now`: all but the
@@ -248,6 +257,34 @@ pub fn sweep_untitled(root: &Path, now: Local) -> usize {
         .filter(|folder| list(folder).first().is_some_and(|newest| now.div_euclid(DAY) - newest.at.div_euclid(DAY) >= DAYS))
         .filter(|folder| std::fs::remove_dir_all(folder).is_ok())
         .count()
+}
+
+/// When the version at `path` was kept, as the questions say it — `14:32`
+/// today, `yesterday 23:05`, `Dec 14 18:40` — or `last` for a copy an
+/// older build saved aside before a plugin, which has no time in its name.
+#[must_use]
+pub fn when_named(path: &Path, now: Local) -> String {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .and_then(parse_name)
+        .map_or_else(|| "last".to_string(), |(at, _)| when(at, now))
+}
+
+/// Which copy the question after a crash offers, short enough for the
+/// smallest terminal: `the 14:32`, `yesterday's`, `the Dec 14`.
+#[must_use]
+pub fn which_copy(path: &Path, now: Local) -> String {
+    let at = path.file_name().and_then(|n| n.to_str()).and_then(parse_name).map(|(at, _)| at);
+    match at.map(|at| (now.div_euclid(DAY) - at.div_euclid(DAY), at)) {
+        Some((0, at)) => format!("the {}", when(at, now)),
+        Some((1, _)) => "yesterday's".into(),
+        Some((_, at)) => {
+            let when = when(at, now);
+            // The date without the time: `Dec 14`, `2025-12-14`.
+            format!("the {}", when.rsplit_once(' ').map_or(when.as_str(), |(date, _)| date))
+        }
+        None => "the last".into(),
+    }
 }
 
 /// A list row: `today 14:32 · auto`.

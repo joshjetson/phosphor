@@ -27,6 +27,7 @@ pub mod param_names;
 pub mod paths;
 pub mod plugins;
 pub mod preset;
+pub mod process;
 pub mod practice;
 pub mod progressions;
 pub mod render;

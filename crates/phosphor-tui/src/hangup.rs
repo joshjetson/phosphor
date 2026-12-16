@@ -9,7 +9,9 @@
 //!   reader (crossterm's) spins on that inside its poll without returning.
 //!   So on a hangup the terminal's input is swapped for an empty pipe that
 //!   never ends: the poll times out as it always does, and the frame loop
-//!   gets its turn.
+//!   gets its turn. Its output goes to nowhere for the same reason: the
+//!   screen's last words on the way out are written to a terminal that is
+//!   not there, and a failed write to the error stream is a panic.
 //! * Anything else that keeps the screen's thread from leaving — a plugin
 //!   that will not finish loading — must not keep the process alive. Past a
 //!   grace period, or at a second signal, the process ends outright, as it
@@ -53,15 +55,20 @@ impl Hangup {
                         std::process::exit(1);
                     }
                     if signal == SIGHUP {
-                        unstick_input();
+                        unstick_terminal();
                     }
-                    let deadline = std::time::Instant::now() + GRACE;
-                    while !this.finished.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
-                        std::thread::sleep(std::time::Duration::from_millis(50));
-                    }
-                    if !this.finished.load(Ordering::Relaxed) {
-                        std::process::exit(1);
-                    }
+                    // The grace period runs on a thread of its own, so this
+                    // loop is free to hear a second signal meanwhile.
+                    let waiting = this.clone();
+                    let _ = std::thread::Builder::new().name("hangup-grace".into()).spawn(move || {
+                        let deadline = std::time::Instant::now() + GRACE;
+                        while !waiting.finished.load(Ordering::Relaxed) && std::time::Instant::now() < deadline {
+                            std::thread::sleep(std::time::Duration::from_millis(50));
+                        }
+                        if !waiting.finished.load(Ordering::Relaxed) {
+                            std::process::exit(1);
+                        }
+                    });
                 }
             });
         }
@@ -69,19 +76,28 @@ impl Hangup {
 }
 
 /// Put an empty pipe, never closed and never blocking, where the terminal's
-/// input was, so a read of it answers "nothing yet" instead of "ended".
+/// input was, so a read of it answers "nothing yet" instead of "ended" —
+/// and the null device where its output was, so writing to it is not an
+/// error.
 #[cfg(unix)]
-fn unstick_input() {
+fn unstick_terminal() {
     let mut ends = [0; 2];
     // SAFETY: `pipe` writes two descriptors into the array it is handed;
-    // `fcntl` and `dup2` act on descriptors this process owns. The writing
-    // end is left open on purpose — a pipe with no writer reads as ended.
+    // `open`, `fcntl` and `dup2` act on descriptors this process owns, and
+    // the path handed to `open` is a NUL-terminated literal. The pipe's
+    // writing end is left open on purpose — a pipe with no writer reads as
+    // ended.
     unsafe {
-        if libc::pipe(ends.as_mut_ptr()) != 0 {
-            return;
+        if libc::pipe(ends.as_mut_ptr()) == 0 {
+            libc::fcntl(ends[0], libc::F_SETFL, libc::O_NONBLOCK);
+            libc::dup2(ends[0], libc::STDIN_FILENO);
+            libc::close(ends[0]);
         }
-        libc::fcntl(ends[0], libc::F_SETFL, libc::O_NONBLOCK);
-        libc::dup2(ends[0], libc::STDIN_FILENO);
-        libc::close(ends[0]);
+        let null = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
+        if null >= 0 {
+            libc::dup2(null, libc::STDOUT_FILENO);
+            libc::dup2(null, libc::STDERR_FILENO);
+            libc::close(null);
+        }
     }
 }

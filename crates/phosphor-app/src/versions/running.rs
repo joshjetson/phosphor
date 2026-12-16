@@ -42,6 +42,11 @@ pub fn remove(root: &Path) {
 
 /// The notes left by runs that are no longer running, each taken away as
 /// it is read: a crash is offered back once.
+///
+/// Read before this run leaves its own, so a note under this run's own
+/// number is a previous run's: after a restart the system hands numbers
+/// out again from the start, and a Raspberry Pi often gives the next run
+/// the very number the crashed one had.
 #[must_use]
 pub fn leftovers(root: &Path) -> Vec<Note> {
     let Ok(entries) = std::fs::read_dir(root) else { return Vec::new() };
@@ -51,7 +56,7 @@ pub fn leftovers(root: &Path) -> Vec<Note> {
         .filter_map(|entry| {
             let name = entry.file_name();
             let pid: u32 = name.to_str()?.strip_prefix(PREFIX)?.strip_suffix(".json")?.parse().ok()?;
-            if pid == me || crate::audio_track::scratch::running(pid) {
+            if pid != me && crate::process::running(pid) {
                 return None;
             }
             let note = std::fs::read(entry.path()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());

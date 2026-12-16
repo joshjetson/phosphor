@@ -66,9 +66,7 @@ impl App {
         // a save over the wrong song, or over a better take of this one, is
         // one Space+U away from undone. Both before the sweep below, which
         // keeps every file a version names.
-        if self.session_path.is_none() {
-            self.adopt_untitled_versions(&path);
-        }
+        let adopted = if self.session_path.is_none() { self.adopt_untitled_versions(&path) } else { None };
         self.keep_outgoing(&path);
 
         // The takes go out first, and the save stops if they will not
@@ -84,6 +82,7 @@ impl App {
             Err(message) => {
                 self.status_message =
                     Some((format!("save failed: {message}"), std::time::Instant::now()));
+                self.lost_first_save(adopted);
                 return false;
             }
         }
@@ -93,6 +92,8 @@ impl App {
         self.nav.refresh_plugins();
         match crate::session::save(&path, &self.nav, &self.engine.transport) {
             Ok(()) => {
+                // The versions are the song's now, beside it.
+                self.versions.move_untitled(None);
                 self.set_session_path(Some(path.clone()));
                 self.untitled_stem = None;
                 self.nav.undo_stack.mark_saved();
@@ -108,8 +109,19 @@ impl App {
                     format!("save failed: {e}"),
                     std::time::Instant::now(),
                 ));
+                self.lost_first_save(adopted);
                 false
             }
+        }
+    }
+
+    /// A first save that failed after its versions had already moved in
+    /// beside the song it was going to be: the song still has no file, and
+    /// keeps its versions where they went — Space+U lists them, and the
+    /// next save takes them from there.
+    fn lost_first_save(&mut self, adopted: Option<std::path::PathBuf>) {
+        if adopted.is_some() {
+            self.versions.move_untitled(adopted);
         }
     }
 
@@ -284,6 +296,9 @@ impl App {
         // Nor does the old song's name for itself, nor its versions' clock.
         self.untitled_stem = None;
         self.versions.new_song(0, None);
+        // A plugin that crashes while this song opens must not offer the
+        // last song's copy back.
+        phosphor_app::plugins::crash::saved_aside(None);
 
         // The tempo map always goes to the engine, so what it plays is the
         // song just opened whatever it held before. A ruler point held

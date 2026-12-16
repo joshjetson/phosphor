@@ -26,12 +26,14 @@ pub enum Body {
 pub struct Job {
     /// The versions folder it goes in.
     pub folder: PathBuf,
-    /// The time its name carries.
+    /// When it was kept: the time its name carries, and the one the prune
+    /// counts days from.
     pub at: Local,
-    /// The time the prune counts days from.
-    pub now: Local,
     pub reason: Reason,
     pub body: Body,
+    /// A version the prune after this write must leave, whatever its age:
+    /// the one a restore is about to bring back.
+    pub spare: Option<PathBuf>,
 }
 
 /// How a write went.
@@ -60,6 +62,9 @@ impl Done {
 #[derive(Default)]
 pub struct Writer {
     running: Option<JoinHandle<Done>>,
+    /// An answer not yet heard that no thread holds: a write that could
+    /// not start.
+    unheard: Option<Done>,
 }
 
 impl Writer {
@@ -73,10 +78,9 @@ impl Writer {
     /// handed over while one runs waits for that one first.
     pub fn start(&mut self, job: Job) -> Option<Done> {
         let before = self.wait();
-        let spawned = std::thread::Builder::new().name("versions".into()).spawn(move || keep(job));
-        match spawned {
+        match std::thread::Builder::new().name("versions".into()).spawn(move || keep(job)) {
             Ok(handle) => self.running = Some(handle),
-            Err(e) => return Some(Done::Failed(e.to_string())),
+            Err(e) => self.unheard = Some(Done::Failed(e.to_string())),
         }
         before
     }
@@ -92,6 +96,9 @@ impl Writer {
 
     /// Wait for the write in flight, and answer how it went.
     pub fn wait(&mut self) -> Option<Done> {
+        if let Some(done) = self.unheard.take() {
+            return Some(done);
+        }
         let handle = self.running.take()?;
         Some(handle.join().unwrap_or_else(|_| Done::Failed("the writer stopped".into())))
     }
@@ -99,7 +106,8 @@ impl Writer {
 
 /// Write one version: skipped when the newest already holds the same
 /// bytes, named for its time (a second on when that name is taken), and
-/// the folder pruned after.
+/// the folder pruned after — never of the one just written, nor of the
+/// one the job spares.
 #[must_use]
 pub fn keep(job: Job) -> Done {
     let bytes = match job.body {
@@ -124,9 +132,11 @@ pub fn keep(job: Job) -> Done {
     }
     let mut kept = versions;
     kept.push(Version { path: path.clone(), at, reason: job.reason.words(), bytes: bytes.len() as u64 });
-    kept.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.path.cmp(&a.path)));
-    for old in super::prune(&kept, job.now) {
-        let _ = std::fs::remove_file(old);
+    super::newest_first(&mut kept);
+    for old in super::prune(&kept, job.at) {
+        if old != path && Some(&old) != job.spare.as_ref() {
+            let _ = std::fs::remove_file(old);
+        }
     }
     Done::Kept(path)
 }

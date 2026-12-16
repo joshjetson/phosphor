@@ -4,7 +4,7 @@
 //! A local time is kept as seconds since 1970 *on the player's clock* — the
 //! Unix time plus the zone's offset — so that dividing by a day gives the
 //! player's calendar day and comparing two is comparing what the player saw.
-//! Windows gets UTC: the time is only ever part of a file name.
+//! On Windows the zone's offset is the one in force now (see `utc_offset`).
 
 use std::time::SystemTime;
 
@@ -66,7 +66,28 @@ fn utc_offset(now: i64) -> i64 {
     offset
 }
 
-#[cfg(not(unix))]
+/// Windows says the zone's offset as it is now, not as it was at `now`:
+/// a time from the other side of a daylight-saving change reads an hour
+/// out, which is the price of not carrying a time zone database.
+#[cfg(windows)]
+fn utc_offset(_now: i64) -> i64 {
+    use windows_sys::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
+    /// `TIME_ZONE_ID_DAYLIGHT`, `TIME_ZONE_ID_INVALID`.
+    const DAYLIGHT: u32 = 2;
+    const INVALID: u32 = u32::MAX;
+    // SAFETY: `GetTimeZoneInformation` writes into the zeroed struct it is
+    // handed, which outlives the call.
+    let mut zone: TIME_ZONE_INFORMATION = unsafe { std::mem::zeroed() };
+    let which = unsafe { GetTimeZoneInformation(&mut zone) };
+    if which == INVALID {
+        return 0;
+    }
+    // The bias is minutes to add to local time to reach UTC.
+    let bias = zone.Bias + if which == DAYLIGHT { zone.DaylightBias } else { zone.StandardBias };
+    -i64::from(bias) * 60
+}
+
+#[cfg(not(any(unix, windows)))]
 fn utc_offset(_now: i64) -> i64 {
     0
 }

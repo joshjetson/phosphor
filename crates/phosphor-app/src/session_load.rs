@@ -395,7 +395,7 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
 #[must_use]
 pub fn session_dir(path: &Path) -> PathBuf {
     let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-    if crate::versions::is_versions_folder(&folder) {
+    if crate::versions::is_song_version(path) {
         return folder.parent().map_or_else(PathBuf::new, Path::to_path_buf);
     }
     folder
