@@ -63,6 +63,10 @@ rusty_mp3 = "1.2.5"
 # render rather than discovered at the end of one. Unix only; elsewhere the
 # write errors are the check.
 libc = "0.2"
+# Standard MIDI files, read and written. Pure Rust, public domain
+# (Unlicense); without its `parallel` feature, so no thread pool comes
+# with it.
+midly = { version = "0.5", default-features = false, features = ["std", "alloc"] }
 
 # Error handling
 anyhow = "1"

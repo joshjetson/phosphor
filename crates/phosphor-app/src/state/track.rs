@@ -238,6 +238,10 @@ impl TrackState {
     /// outright is `m`.
     pub const VOLUME_FLOOR_DB: f32 = -40.0;
 
+    /// The longest name a strip draws. A rename is cut to it, and so is a
+    /// name that arrives in a file.
+    pub const NAME_CHARS: usize = 8;
+
     /// The middle of the pan control.
     pub const CENTRE_PAN: f32 = 0.0;
 

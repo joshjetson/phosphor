@@ -107,6 +107,53 @@ pub fn sounds(instrument: InstrumentType) -> Vec<FactorySound> {
         .collect()
 }
 
+/// The name the factory sound at `index` — its place in [`sounds`] — goes
+/// by on the instrument's own panel: `PIANO   1`, `FAT BASS`, `808`.
+/// `None` past the end of the set, and for an instrument with none.
+///
+/// The one lookup from a place in a bank to its name, so that anything
+/// choosing a sound by name (the General MIDI table a MIDI file is read
+/// through) asks the same banks the panel draws.
+#[must_use]
+pub fn name(instrument: InstrumentType, index: usize) -> Option<&'static str> {
+    use phosphor_dsp::{drum_rack, dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5};
+    match instrument {
+        InstrumentType::Synth => synth::PATCH_NAMES.get(index).copied(),
+        InstrumentType::Jupiter8 => jupiter::PATCH_NAMES.get(index).copied(),
+        InstrumentType::Juno60 => juno::PATCH_NAMES.get(index).copied(),
+        InstrumentType::Odyssey => odyssey::PATCH_NAMES.get(index).copied(),
+        InstrumentType::Rhodes => rhodes::PATCH_NAMES.get(index).copied(),
+        InstrumentType::LittlePhatty => phatty::PATCH_NAMES.get(index).copied(),
+        InstrumentType::DrumRack => drum_rack::KIT_LABELS.get(index).copied(),
+        InstrumentType::DX7 => (index < dx7::VOICE_COUNT).then(|| dx7::voice_name(index)),
+        InstrumentType::Prophet6 => (index < prophet6::PROGRAM_COUNT).then(|| prophet6::program_name(index)),
+        InstrumentType::Teo5 => (index < teo5::PROGRAM_COUNT).then(|| teo5::program_name(index)),
+        InstrumentType::Sampler | InstrumentType::Sequencer => None,
+    }
+}
+
+/// The factory sound called `wanted`, exactly as the panel spells it —
+/// the first of that name, where a bank repeats one.
+#[must_use]
+pub fn find(instrument: InstrumentType, wanted: &str) -> Option<FactorySound> {
+    let index = (0..).map_while(|i| name(instrument, i)).position(|n| n == wanted)?;
+    sounds(instrument).into_iter().nth(index)
+}
+
+/// Which factory sound a panel's selectors point at, as its place in
+/// [`sounds`] — the inverse of the walk, read off the panel the way the
+/// instrument reads its own knobs. `None` for an instrument with no set.
+#[must_use]
+pub fn index_of(instrument: InstrumentType, params: &[f32]) -> Option<usize> {
+    let mut index = None;
+    for param in selectors(instrument) {
+        let at = discrete::positions(instrument, param)?;
+        let here = discrete::index_of(instrument, param, params.get(param).copied().unwrap_or(0.0))?;
+        index = Some(index.unwrap_or(0) * at.len() + here);
+    }
+    index
+}
+
 /// A fresh instrument at `sample_rate`, with `params` on its panel and
 /// nothing sounding: what a track holds the moment a patch is loaded, and
 /// what an offline render starts from.
@@ -165,6 +212,29 @@ mod tests {
                     assert_ne!(a.params, b.params, "{} and {}", a.name(instrument), b.name(instrument));
                 }
             }
+        }
+    }
+
+    /// Every sound's name is found again by [`find`], at its own place —
+    /// or, where a bank repeats a name, at the first of them — and
+    /// [`index_of`] reads the panel `find` loads back to that place.
+    #[test]
+    fn names_find_their_sounds_and_panels_their_places() {
+        for &instrument in InstrumentType::ALL.iter().filter(|i| !i.is_sequencer()) {
+            let all = sounds(instrument);
+            for (index, sound) in all.iter().enumerate() {
+                let Some(called) = name(instrument, index) else {
+                    assert_eq!(instrument, InstrumentType::Sampler);
+                    continue;
+                };
+                // Every few, not every one: each `find` walks the whole bank.
+                if index % 17 == 0 || index + 1 == all.len() {
+                    let first = (0..).map_while(|i| name(instrument, i)).position(|n| n == called).unwrap();
+                    assert_eq!(find(instrument, called).as_ref(), Some(&all[first]), "{called}");
+                }
+                assert_eq!(index_of(instrument, &sound.params), Some(index), "{}", sound.name(instrument));
+            }
+            assert_eq!(name(instrument, all.len()), None);
         }
     }
 }

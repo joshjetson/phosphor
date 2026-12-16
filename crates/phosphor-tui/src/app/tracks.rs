@@ -180,7 +180,7 @@ impl App {
     /// Apply a rename typed into the input modal, as one undo step. Names
     /// are trimmed and capped to the width a strip can draw.
     pub(crate) fn do_rename_track(&mut self, name: &str) {
-        let name: String = name.trim().chars().take(8).collect();
+        let name: String = name.trim().chars().take(crate::state::TrackState::NAME_CHARS).collect();
         if name.is_empty() {
             return;
         }

@@ -20,6 +20,7 @@ anyhow.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 rusty_mp3.workspace = true
+midly.workspace = true
 
 [features]
 # The engine's test-only reads, for the front end's tests — see

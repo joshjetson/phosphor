@@ -17,6 +17,7 @@ pub mod format;
 pub mod fx;
 pub mod instrument;
 pub mod kits;
+pub mod midi_file;
 pub mod midi_learn;
 pub mod paths;
 pub mod preset;
