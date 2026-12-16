@@ -7,6 +7,13 @@
 //! is what lets [`super::Mixer::process`] hand them to however many cores the
 //! machine has, and still sum them into the mix in track order.
 //!
+//! A strip nothing keys reads only its own track, so it is run in the same
+//! job as that track's instrument, the moment the instrument is done: one
+//! batch of work for most sessions rather than two, and nobody waiting at
+//! a barrier for the slowest instrument before the first insert can start.
+//! Only a keyed strip has to wait for the others, and those alone run
+//! afterwards, through [`Strips`].
+//!
 //! [`Strips`] is how the tracks are shared out to that work a field at a
 //! time: a job gets its own track's chain and work buffers to write, and
 //! every track's pass-one buffers to read. That split is the whole of the
@@ -16,7 +23,7 @@ use std::marker::PhantomData;
 use std::ptr::{addr_of, addr_of_mut};
 
 use super::{AudioTrack, BusStrip};
-use crate::fx::FxContext;
+use crate::fx::{FxChain, FxContext, FxScratch};
 
 /// The tracks, lent out to the insert jobs a field at a time.
 pub(super) struct Strips<'a> {
@@ -70,43 +77,77 @@ impl<'a> Strips<'a> {
         let track = self.tracks.add(i);
         let id = *addr_of!((*track).id);
         let key = (*addr_of!((*track).key_from)).map(|source| self.tap(source));
-        let (own_l, own_r) = self.tap(i);
+        let own = self.tap(i);
         let chain = &mut *addr_of_mut!((*track).chain);
         let work_l: &mut Vec<f32> = &mut *addr_of_mut!((*track).work_l);
         let work_r: &mut Vec<f32> = &mut *addr_of_mut!((*track).work_r);
-        let work_l = &mut work_l[..frames];
-        let work_r = &mut work_r[..frames];
         let scratch = &mut *addr_of_mut!((*track).fx_scratch);
+        run_strip(
+            chain,
+            own,
+            key,
+            (&mut work_l[..frames], &mut work_r[..frames]),
+            scratch,
+            self.key_listen == Some(id),
+            context,
+        );
+    }
 
-        // The inserts run on a copy so that `buf_l`/`buf_r` stay as the
-        // instrument left them — they are every keyed chain's tap.
-        work_l.copy_from_slice(own_l);
-        work_r.copy_from_slice(own_r);
-        if !chain.is_empty() {
-            let ctx = FxContext { key, ..*context };
-            chain.process(work_l, work_r, &ctx, scratch);
-        }
+    /// Whether track `i`'s chain is keyed off another track, and so has to
+    /// wait for every instrument before it can run.
+    pub(super) fn keyed(&self, i: usize) -> bool {
+        assert!(i < self.len);
+        // SAFETY: in bounds; `key_from` is only read while the strips are out.
+        unsafe { (*addr_of!((*self.tracks.add(i)).key_from)).is_some() }
+    }
+}
 
-        // ── Key listen ──
-        //
-        // The key replaces this track's signal, *after* the chain has run —
-        // so the gain-reduction meter goes on moving while the key is being
-        // auditioned, which is most of what the switch is for. What is heard
-        // is the key as the sidechain tap defines it: post-instrument,
-        // pre-insert, and this track's own signal when no other track has
-        // been named.
-        //
-        // It is here and not inside the compressor deliberately. A slot
-        // cannot replace the track's output, and a version that wrote the key
-        // into the buffer from inside the chain would make what you hear
-        // depend on which effects happen to sit after it. The cost is that
-        // the detector's high-pass is not in what you hear; the compensation
-        // is that what you hear does not change when you add a delay.
-        if self.key_listen == Some(id) {
-            let (left, right) = key.unwrap_or((own_l, own_r));
-            work_l.copy_from_slice(left);
-            work_r.copy_from_slice(right);
-        }
+/// One strip's inserts: the track's own pass-one output `own` through its
+/// chain into `work`, keyed by `key` when the chain is.
+///
+/// Both ways a strip is run come here — straight after its own instrument
+/// when nothing keys it, or once every instrument is done when something
+/// does — so the two cannot drift apart.
+pub(super) fn run_strip(
+    chain: &mut FxChain,
+    own: (&[f32], &[f32]),
+    key: Option<(&[f32], &[f32])>,
+    work: (&mut [f32], &mut [f32]),
+    scratch: &mut FxScratch,
+    listening: bool,
+    context: &FxContext<'_>,
+) {
+    let (own_l, own_r) = own;
+    let (work_l, work_r) = work;
+
+    // The inserts run on a copy so that `buf_l`/`buf_r` stay as the
+    // instrument left them — they are every keyed chain's tap.
+    work_l.copy_from_slice(own_l);
+    work_r.copy_from_slice(own_r);
+    if !chain.is_empty() {
+        let ctx = FxContext { key, ..*context };
+        chain.process(work_l, work_r, &ctx, scratch);
+    }
+
+    // ── Key listen ──
+    //
+    // The key replaces this track's signal, *after* the chain has run —
+    // so the gain-reduction meter goes on moving while the key is being
+    // auditioned, which is most of what the switch is for. What is heard
+    // is the key as the sidechain tap defines it: post-instrument,
+    // pre-insert, and this track's own signal when no other track has
+    // been named.
+    //
+    // It is here and not inside the compressor deliberately. A slot
+    // cannot replace the track's output, and a version that wrote the key
+    // into the buffer from inside the chain would make what you hear
+    // depend on which effects happen to sit after it. The cost is that
+    // the detector's high-pass is not in what you hear; the compensation
+    // is that what you hear does not change when you add a delay.
+    if listening {
+        let (left, right) = key.unwrap_or((own_l, own_r));
+        work_l.copy_from_slice(left);
+        work_r.copy_from_slice(right);
     }
 }
 

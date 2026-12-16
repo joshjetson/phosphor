@@ -78,6 +78,13 @@ command fails halfway with a wall of C errors. Debian/Ubuntu:
 `sudo dnf install alsa-lib-devel`. Arch: `sudo pacman -S alsa-lib`.
 Your files land in `~/.phosphor`.
 
+**Raspberry Pi 4 or 5** (or any other 64-bit ARM Linux) — no Rust
+needed. Every [release](https://github.com/joshjetson/phosphor/releases)
+has a ready-to-run `phosphor-<version>-linux-arm64.tar.gz`: unpack it,
+then `sudo install -m 755 phosphor /usr/local/bin/phosphor`. It needs a
+64-bit system — Raspberry Pi OS bookworm or later, Ubuntu 22.04 or
+later — and `phosphor --benchmark` tells you whether the board keeps up.
+
 Then, on every platform, the same command — and after it finishes, the
 program is simply `phosphor` in your terminal:
 

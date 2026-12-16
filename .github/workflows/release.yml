@@ -1,0 +1,139 @@
+# Ready-to-run Phosphor for the Raspberry Pi and other 64-bit ARM Linux.
+#
+# Everywhere else `cargo install` is a few minutes. On a Pi it is most of an
+# hour, needs the ALSA headers and a Rust toolchain first, and a 4 GB board
+# can run out of memory part way through linking. So for ARM Linux there is a
+# file to download instead: the `phosphor` program, built here and attached
+# to the release it belongs to.
+#
+# What it runs on: a Raspberry Pi 4 or 5 (or any other ARMv8 board) with a
+# 64-bit system — Raspberry Pi OS bookworm or later, Ubuntu 22.04 or later,
+# Debian 12 or later. It is built on Ubuntu 22.04 because a program built
+# against one C library runs on that one and every newer one, and 22.04's is
+# the oldest that is still supported. Older Pis, and 32-bit systems on any Pi,
+# are not served: a Pi 3 cannot make a busy song in time whatever it runs.
+#
+# It runs when a release is published, and adds the file to that release.
+# Run by hand (Actions → Release builds → Run workflow), it builds the same
+# file and keeps it with the run, touching no release — for trying a build
+# on a board before tagging anything.
+#
+# Only first-party actions, as in ci.yml; the one credential is the token
+# GitHub gives every run, used to attach the file.
+
+name: Release builds
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux-arm64:
+    name: Linux ARM64 (Raspberry Pi 4/5)
+    # A real ARM machine rather than a cross-compiler: the build is the same
+    # one a Pi would do, and the finished program can be run before it ships.
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same headers ci.yml installs: ALSA for sound and MIDI, the rest
+      # for the GUI crate, which has to compile even though the terminal is
+      # what runs. Only ALSA is needed to run the finished program.
+      - name: Install Linux audio and windowing headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libasound2-dev \
+            libudev-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libgl1-mesa-dev
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Build
+        run: cargo build --release --locked --bin phosphor
+
+      # Proof it runs before it is shipped, and that it asks for no newer C
+      # library than the oldest system it claims: a dependency that quietly
+      # needed one would otherwise only show up on someone's Pi.
+      - name: Check the program
+        run: |
+          strip target/release/phosphor
+          ./target/release/phosphor --version
+          newest=$(objdump -T target/release/phosphor | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "needs $newest"
+          if [ "$(printf '%s\nGLIBC_2.35\n' "$newest" | sort -V | tail -1)" != "GLIBC_2.35" ]; then
+            echo "::error::the program needs $newest, newer than Ubuntu 22.04's GLIBC_2.35"
+            exit 1
+          fi
+
+      # One folder in a tarball: the program, the licence, and a note saying
+      # what to do with it.
+      - name: Package
+        run: |
+          version=$(./target/release/phosphor --version | awk '{print $2}')
+          name="phosphor-${version}-linux-arm64"
+          mkdir "$name"
+          cp target/release/phosphor LICENSE "$name/"
+          cat > "$name/INSTALL.txt" <<EOF
+          Phosphor ${version} for 64-bit ARM Linux (Raspberry Pi 4 or 5).
+
+          Install:
+              sudo install -m 755 phosphor /usr/local/bin/phosphor
+
+          Then run it:
+              phosphor
+
+          It needs only the ALSA sound library, which every desktop system
+          already has. On a minimal one: sudo apt install libasound2
+          (libasound2t64 on Ubuntu 24.04 and Debian 13).
+
+          Will this board keep up? Run: phosphor --benchmark
+          EOF
+          tar -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          ls -la "$name.tar.gz"
+
+      - name: Keep the build with the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: phosphor-linux-arm64
+          path: |
+            phosphor-*-linux-arm64.tar.gz
+            phosphor-*-linux-arm64.tar.gz.sha256
+
+  attach:
+    name: Attach to the release
+    if: github.event_name == 'release'
+    needs: linux-arm64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: phosphor-linux-arm64
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release upload "$TAG" \
+            phosphor-*-linux-arm64.tar.gz phosphor-*-linux-arm64.tar.gz.sha256 \
+            --repo "$REPO" --clobber

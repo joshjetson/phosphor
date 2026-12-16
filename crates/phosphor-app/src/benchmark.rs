@@ -45,11 +45,14 @@ pub struct Timing {
 #[must_use]
 pub fn time_busy_song(threads: usize, blocks: usize) -> Timing {
     // The calling thread stands in for the audio callback, so it is
-    // scheduled the way the callback is: on Linux the engine promotes its own
-    // callback to real-time, and so does this; on macOS and Windows the
-    // system's audio thread arrives already promoted, by rules of its own,
-    // and this stays as it is. The helpers promote themselves everywhere.
-    #[cfg(target_os = "linux")]
+    // scheduled the way the callback is: real-time, everywhere. On Linux the
+    // engine promotes its own callback; on macOS and Windows the system's
+    // audio thread arrives already promoted — but this thread is not that
+    // one, so it asks for itself. Left as an ordinary thread on a Mac, the
+    // rests between blocks let the system park it on an efficiency core at a
+    // low clock, and the benchmark timed that: one block in a thousand at
+    // five times its budget on an M1 Max that plays the song with room to
+    // spare. The helpers promote themselves everywhere.
     promote_once();
     let mut song = BusySong::new(|mixer| mixer.set_threads(threads));
     let mut times = Vec::with_capacity(blocks);
@@ -82,7 +85,6 @@ pub fn time_busy_song(threads: usize, blocks: usize) -> Timing {
 }
 
 /// Ask for real-time scheduling for the calling thread, once per thread.
-#[cfg(target_os = "linux")]
 fn promote_once() {
     thread_local!(static PROMOTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
     PROMOTED.with(|done| {

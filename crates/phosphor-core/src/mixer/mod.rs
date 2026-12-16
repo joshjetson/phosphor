@@ -659,6 +659,22 @@ impl AudioTrack {
         }
     }
 
+    /// This track's inserts, when nothing keys them: they read only this
+    /// track, so they can follow its instrument in the same job. A keyed
+    /// strip waits for every instrument instead (see [`inserts`]).
+    fn render_unkeyed_strip(&mut self, frames: usize, key_listen: Option<usize>, context: &FxContext<'_>) {
+        debug_assert!(self.key_from.is_none());
+        inserts::run_strip(
+            &mut self.chain,
+            (&self.buf_l[..frames], &self.buf_r[..frames]),
+            None,
+            (&mut self.work_l[..frames], &mut self.work_r[..frames]),
+            &mut self.fx_scratch,
+            key_listen == Some(self.id),
+            context,
+        );
+    }
+
     pub fn new(handle: Arc<TrackHandle>, sample_rate: u32, max_buffer_size: usize) -> Self {
         Self {
             id: handle.id,
@@ -1265,15 +1281,58 @@ impl Mixer {
         }
         self.live_events = live_events;
 
-        // ── Every instrument, spread over the cores ──
+        // ── The sidechain keys ──
+        //
+        // Resolved from the stored identity to a position every block,
+        // never cached: a track that has been deleted must fall back to
+        // the internal key *this* block rather than reading whatever now
+        // sits where it used to. A key that names this same track is no
+        // key at all. Monitoring the key needs it resolved whether or not
+        // anything in the chain asked for one — the point of the switch
+        // is to hear what a compressor *would* be keying off, including
+        // on a track that has not got one yet.
+        //
+        // Settled before any sound is made, because it decides which
+        // strips can run alongside their own instrument.
+        let key_listen = self.key_listen;
+        for index in 0..self.tracks.len() {
+            let track = &self.tracks[index];
+            let listening = key_listen == Some(track.id);
+            let from = track
+                .key_source
+                .filter(|_| track.chain.wants_key() || listening)
+                .and_then(|id| self.tracks.iter().position(|t| t.id == id))
+                .filter(|&position| position != index);
+            let track = &mut self.tracks[index];
+            track.key_from = from;
+            if track.work_l.len() < num_frames {
+                track.work_l.resize(num_frames, 0.0);
+                track.work_r.resize(num_frames, 0.0);
+            }
+        }
+
+        let context = FxContext {
+            sample_rate: self.sample_rate as f32,
+            tempo_bpm: bpm as f32,
+            playing,
+            key: None,
+        };
+
+        // ── Every instrument, and every unkeyed strip, spread over the cores ──
         //
         // The events are assembled; what is left is the sound, and each
-        // track's touches only that track.
+        // track's touches only that track — its inserts too, unless another
+        // track keys them, so they run straight after its instrument in the
+        // same job.
         {
             let each = EachMut::new(&mut self.tracks);
             self.workers.for_each(each.len(), &|index| {
                 // SAFETY: the job's own index.
-                unsafe { each.get(index) }.render_instrument(num_frames);
+                let track = unsafe { each.get(index) };
+                track.render_instrument(num_frames);
+                if track.key_from.is_none() {
+                    track.render_unkeyed_strip(num_frames, key_listen, &context);
+                }
             });
         }
 
@@ -1304,20 +1363,12 @@ impl Mixer {
         master_l[..num_frames].fill(0.0);
         master_r[..num_frames].fill(0.0);
 
-        let context = FxContext {
-            sample_rate: self.sample_rate as f32,
-            tempo_bpm: bpm as f32,
-            playing,
-            key: None,
-        };
-
         {
             // Disjoint fields, borrowed at once: the track list is split
             // around the track being rendered so its key can be read out of
             // one of the halves, while the work buffers and the crossfade
             // scratch come from the mixer itself.
-            let Self { tracks, bus_a, bus_b, key_listen, workers, .. } = self;
-            let key_listen = *key_listen;
+            let Self { tracks, bus_a, bus_b, workers, .. } = self;
 
             for bus in [&mut *bus_a, &mut *bus_b] {
                 if bus.buf_l.len() < num_frames {
@@ -1329,38 +1380,19 @@ impl Mixer {
                 bus.fed = false;
             }
 
-            // ── The sidechain keys ──
+            // ── The keyed strips, spread over the cores ──
             //
-            // Resolved from the stored identity to a position every block,
-            // never cached: a track that has been deleted must fall back to
-            // the internal key *this* block rather than reading whatever now
-            // sits where it used to. A key that names this same track is no
-            // key at all. Monitoring the key needs it resolved whether or not
-            // anything in the chain asked for one — the point of the switch
-            // is to hear what a compressor *would* be keying off, including
-            // on a track that has not got one yet.
-            for index in 0..tracks.len() {
-                let track = &tracks[index];
-                let listening = key_listen == Some(track.id);
-                let from = track
-                    .key_source
-                    .filter(|_| track.chain.wants_key() || listening)
-                    .and_then(|id| tracks.iter().position(|t| t.id == id))
-                    .filter(|&position| position != index);
-                let track = &mut tracks[index];
-                track.key_from = from;
-                if track.work_l.len() < num_frames {
-                    track.work_l.resize(num_frames, 0.0);
-                    track.work_r.resize(num_frames, 0.0);
-                }
-            }
-
-            // ── Every strip's inserts, spread over the cores ──
-            {
+            // Every other strip ran beside its instrument. These read
+            // another track's instrument as well, so they wait until every
+            // instrument is done — and when nothing is keyed, which is most
+            // sessions, there is no second batch at all.
+            if tracks.iter().any(|t| t.key_from.is_some()) {
                 let strips = inserts::Strips::new(tracks, num_frames, key_listen);
                 workers.for_each(strips.len(), &|index| {
-                    // SAFETY: each index is one job.
-                    unsafe { strips.run(index, &context) };
+                    if strips.keyed(index) {
+                        // SAFETY: each index is one job.
+                        unsafe { strips.run(index, &context) };
+                    }
                 });
             }
 

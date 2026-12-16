@@ -1755,6 +1755,51 @@ impl DxPitchEnvelope {
 
 // ── FM Operator ──
 
+/// `x.sin()` for any `x`, without the C library.
+///
+/// The operator's sine is the instrument's hot path — six operators, every
+/// voice, every sample — and the system `sin` was half of all the time a held
+/// chord took. The hardware never computed one either: the OPS read a
+/// quarter-wave table. This folds `x` onto the quarter wave, `[-π/2, π/2]`,
+/// and sums the series to the `x^15` term, which is within 1e-11 of the true
+/// sine there — four decimal places finer than the `f32` the voice is written
+/// out as, so nothing that can be heard or measured downstream moves.
+///
+/// It is written for the speed it was brought in for. The operators of a
+/// voice feed one another sample by sample, so each sine waits on the one
+/// before it, and what counts is how long one takes from start to finish:
+/// no division, no branch — which side of a quarter-cycle a modulated phase
+/// lands on is a coin toss the processor would guess wrong half the time —
+/// and the series summed in pairs that run side by side rather than as one
+/// long chain.
+fn sine(x: f64) -> f64 {
+    const PER_CYCLE: f64 = 1.0 / TWO_PI;
+    let turns = x * PER_CYCLE;
+    // Onto one cycle centred on zero, then onto the quarter wave either side
+    // of it: the sine is symmetric about the quarter-cycle points, so a
+    // distance past one is the same distance short of it.
+    let r = turns - turns.round();
+    let r = (0.25 - (r.abs() - 0.25).abs()).copysign(r);
+    let x = r * TWO_PI;
+    // The series' coefficients, ±1/n! for odd n from 1 to 15.
+    const C: [f64; 8] = [
+        1.0,
+        -1.0 / 6.0,
+        1.0 / 120.0,
+        -1.0 / 5_040.0,
+        1.0 / 362_880.0,
+        -1.0 / 39_916_800.0,
+        1.0 / 6_227_020_800.0,
+        -1.0 / 1_307_674_368_000.0,
+    ];
+    let u = x * x;
+    let u2 = u * u;
+    let u4 = u2 * u2;
+    let low = (C[0] + C[1] * u) + (C[2] + C[3] * u) * u2;
+    let high = (C[4] + C[5] * u) + (C[6] + C[7] * u) * u2;
+    x * (low + high * u4)
+}
+
 #[derive(Debug, Clone)]
 struct Operator {
     phase: f64,
@@ -1801,7 +1846,7 @@ impl Operator {
     /// made every FM patch in the bank render as a near-pure sine.
     fn tick(&mut self, modulation: f64, sample_rate: f64, freq_ratio: f64, amp_gain: f64) -> f64 {
         let env = self.envelope.tick();
-        let mut out = (self.phase + modulation * TWO_PI).sin() * env * self.gain;
+        let mut out = sine(self.phase + modulation * TWO_PI) * env * self.gain;
         // Amplitude modulation attenuates the operator's whole output, so a
         // modulator loses depth as well as a carrier losing volume.
         if amp_gain != 1.0 { out *= amp_gain; }
@@ -4694,6 +4739,25 @@ mod tests {
             "the envelope has not opened: {} dB", op.envelope.atten_db);
         assert_eq!(op.phase, 0.0, "a DC operator must not accumulate phase");
         op
+    }
+
+    #[test]
+    fn the_operator_sine_is_the_true_sine() {
+        // Across many cycles either side of zero — feedback and deep
+        // modulation push the phase well outside one cycle — and at the fold
+        // points, where a slip would show as a step.
+        let mut worst: f64 = 0.0;
+        for i in -200_000..=200_000 {
+            let x = f64::from(i) * 0.000_731 * TWO_PI;
+            worst = worst.max((sine(x) - x.sin()).abs());
+        }
+        for quarter in -40..=40 {
+            let x = f64::from(quarter) * TWO_PI / 4.0;
+            for nudge in [-1e-9, 0.0, 1e-9] {
+                worst = worst.max((sine(x + nudge) - (x + nudge).sin()).abs());
+            }
+        }
+        assert!(worst < 1e-10, "the operator's sine is {worst} from the true sine");
     }
 
     #[test]
