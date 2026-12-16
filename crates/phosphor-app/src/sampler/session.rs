@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use phosphor_plugin::sample::{clamp_config, PadConfig, PhraseEvent, SamplePcm, TrigMode};
 
+use crate::stretch::{clamp_source_bpm, SyncMode};
+
 use super::{
     LayerSource, LayerState, MapMode, PadSource, PadState, PhraseState, SamplerState, TakeKind,
     Zone, MAX_PHRASES,
@@ -186,6 +188,14 @@ pub struct SessionLayer {
     pub mute: bool,
     pub vel_lo: u8,
     pub vel_hi: u8,
+    /// How the sound follows the tempo, and the tempo it was made at. Both
+    /// absent while sync is off, so a session that never used it reads back
+    /// byte for byte; the renders themselves are never saved — they are
+    /// made again on open.
+    #[serde(default, skip_serializing_if = "SyncMode::is_off")]
+    pub sync: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bpm: Option<f64>,
 }
 
 impl SessionPad {
@@ -256,6 +266,8 @@ impl SessionPad {
                     mute: l.mute,
                     vel_lo: l.vel_lo,
                     vel_hi: l.vel_hi,
+                    sync: if l.sync == SyncMode::Off { String::new() } else { l.sync.label().into() },
+                    bpm: l.bpm.filter(|_| l.sync != SyncMode::Off),
                 })
                 .collect(),
         }
@@ -311,6 +323,9 @@ impl SessionPad {
                     mute: l.mute,
                     vel_lo: l.vel_lo,
                     vel_hi: l.vel_hi,
+                    sync: SyncMode::from_label(&l.sync),
+                    bpm: l.bpm.map(clamp_source_bpm),
+                    follow: None,
                 }
             })
             .collect();
@@ -634,6 +649,9 @@ mod tests {
             mute: false,
             vel_lo: 0,
             vel_hi: 127,
+            sync: SyncMode::Off,
+            bpm: None,
+            follow: None,
         });
         let saved = SessionSampler::from_state(&state);
         let json = serde_json::to_string(&saved).unwrap();
@@ -645,6 +663,30 @@ mod tests {
         assert_eq!(restored.pads[0].layers[0].source, LayerSource::File);
         assert_eq!(restored.pads[0].layers[1].source, LayerSource::Take);
         assert_eq!(restored.takes().count(), 1);
+    }
+
+    /// A synced loop keeps its sync and its tempo; an unsynced sound writes
+    /// neither — not even a tempo it knows — so a session that never used
+    /// sync reads back byte for byte. The render is never written.
+    #[test]
+    fn sync_and_bpm_are_saved_only_when_sync_is_on() {
+        let mut state = SamplerState::new();
+        state.add_wav_layer(0, PathBuf::from("loop 100bpm.wav"), pcm(10)).unwrap();
+        state.add_wav_layer(1, PathBuf::from("kick.wav"), pcm(10)).unwrap();
+        let synced = &mut state.pads[0].layers[0];
+        synced.sync = SyncMode::Smooth;
+        synced.bpm = Some(100.0);
+        state.pads[1].layers[0].bpm = Some(93.0);
+        let json = serde_json::to_string(&SessionSampler::from_state(&state)).unwrap();
+        assert_eq!(json.matches("\"sync\"").count(), 1, "{json}");
+        assert_eq!(json.matches("\"bpm\"").count(), 1, "an unsynced tempo was written:\n{json}");
+
+        let back: SessionSampler = serde_json::from_str(&json).unwrap();
+        let restored = back.into_state(|_| Some(pcm(10)));
+        let (a, b) = (&restored.pads[0].layers[0], &restored.pads[1].layers[0]);
+        assert_eq!((a.sync, a.bpm), (SyncMode::Smooth, Some(100.0)));
+        assert_eq!((b.sync, b.bpm), (SyncMode::Off, None));
+        assert!(a.follow.is_none(), "a render came back from the file");
     }
 
     /// A pad's remembered source instrument survives, and one this build

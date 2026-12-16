@@ -118,6 +118,7 @@ impl App {
             }
         };
         let seconds = pcm.frames() as f32 / pcm.sample_rate.max(1.0);
+        let (song_bpm, quarters) = self.guess_context();
         let before = self.nav.undo_checkpoint(UndoScope::Sampler { track_idx: idx });
         let Some(sampler) = self.nav.tracks[idx].sampler.as_mut() else { return };
         // The session keeps the path as typed: a bare name stays a bare
@@ -130,6 +131,17 @@ impl App {
             }
         };
         let title = sampler.edit_title();
+        // A loop is told the tempo it was made at and starts synced; a
+        // one-shot starts as it always did. Part of the same undo step as
+        // the load: the sound arrives as one thing.
+        let tempo = sampler
+            .edited_mut()
+            .and_then(|state| state.layers.get_mut(landed))
+            .and_then(|layer| layer.guess_tempo(song_bpm, quarters))
+            .filter(|guess| guess.is_loop)
+            .map_or_else(String::new, |guess| {
+                format!(" \u{00b7} loop at {} bpm \u{00b7} sync beats", phosphor_core::tempo_map::bpm_words(phosphor_app::stretch::job::centi(guess.bpm)))
+            });
         let (name, count) = match sampler.edited() {
             Some(state) => (state.layers[landed].name.clone(), state.layers.len()),
             None => return,
@@ -157,7 +169,7 @@ impl App {
         self.nav.clip_view.sampler.layer = landed;
         self.sync_sampler_edit(idx);
         self.flash(format!(
-            "{title} \u{00b7} {name} \u{00b7} {seconds:.2}s \u{00b7} layer {count}/{}{learned}",
+            "{title} \u{00b7} {name} \u{00b7} {seconds:.2}s \u{00b7} layer {count}/{}{learned}{tempo}",
             phosphor_app::sampler::MAX_LAYERS,
         ));
     }

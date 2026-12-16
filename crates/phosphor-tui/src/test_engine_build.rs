@@ -360,6 +360,35 @@ mod tests {
         });
     }
 
+    /// The same, with a loop on a pad that follows the song's tempo: made
+    /// at 100 bpm, played at 120 by `beats`. Playback hears the render the
+    /// live worker made once it landed; the export makes its own, by the
+    /// same function, and the two are the same samples.
+    #[test]
+    fn an_export_with_a_stretched_loop_is_what_playback_plays() {
+        export_matches_playback("playback-stretch", |source| {
+            let dir = std::env::temp_dir().join(format!("phosphor-build-{}-loop", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let wav = dir.join("break 100bpm.wav");
+            let beat = 44_100.0 * 60.0 / 100.0;
+            let spec = hound::WavSpec { channels: 1, sample_rate: 44_100, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+            let mut w = hound::WavWriter::create(&wav, spec).unwrap();
+            for i in 0..(beat * 4.0) as usize {
+                let into = (i as f64 % beat) as f32;
+                w.write_sample(((-into / 600.0).exp() * (into * 0.15).sin() * 20_000.0) as i32).unwrap();
+            }
+            w.finalize().unwrap();
+            source.nav.track_cursor = index_of(source, InstrumentType::Sampler);
+            // The pad the clips' second note plays.
+            while phosphor_app::sampler::SamplerState::note_of_pad(source.nav.tracks[source.nav.track_cursor].sampler.as_deref().unwrap().cursor) < 64 {
+                source.move_sampler_pad(1);
+            }
+            source.do_load_sample(&wav.display().to_string());
+            let layer = &source.nav.tracks[source.nav.track_cursor].sampler.as_deref().unwrap().current().layers[0];
+            assert_eq!(layer.sync, phosphor_app::stretch::SyncMode::Beats, "the loop did not load synced");
+        });
+    }
+
     /// Open `shape`d rich session in a live engine and in the renderer and
     /// hold the two to the same samples.
     fn export_matches_playback(name: &str, shape: impl FnOnce(&mut App)) {
@@ -401,6 +430,7 @@ mod tests {
         // Opened, and everything the app has told its engine since it began.
         let mut app = app();
         app.do_load(&path.display().to_string());
+        crate::test_support::settle_stretch(&mut app);
         let commands = app.drain_mixer_commands();
         assert!(
             commands.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })),

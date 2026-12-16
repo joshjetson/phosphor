@@ -8,14 +8,21 @@
 //! recording it was made at, where its hits are — and the bookkeeping that
 //! keeps a render off the audio thread and hands it over when it is ready.
 
+pub mod follow;
 pub mod guess;
+pub mod job;
+pub mod renders;
+
+pub use follow::Follow;
+pub use job::{Job, RenderKey};
+pub use renders::Renders;
 
 /// How a sound follows the song's tempo.
 ///
 /// The names are the ones a player coming from Ableton already knows, and
 /// they are the setting's whole vocabulary: one word on the panel, one in
 /// the session file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SyncMode {
     /// Plays at its own speed whatever the tempo. What a one-shot and a
     /// recording made in this song are.

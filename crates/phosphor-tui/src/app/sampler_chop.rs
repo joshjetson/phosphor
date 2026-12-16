@@ -237,7 +237,10 @@ impl App {
     /// when they Tab over to move them — the bounce's courtesy.
     fn write_replay_clip(&mut self, track_idx: usize, plan: &ChopPlan, first: usize) -> Option<String> {
         let playhead = self.engine.transport.position_ticks();
-        let bpm = self.nav.tempo.bpm_at(playhead);
+        // A synced break plays its slices at the song's tempo, so they are
+        // timed at the break's own; an unsynced one plays at its own speed,
+        // so it is timed at the song's.
+        let bpm = plan.source().synced_bpm().unwrap_or_else(|| self.nav.tempo.bpm_at(playhead));
         let clips = &self.nav.tracks.get(track_idx)?.clips;
         let replay = phosphor_app::sampler::chop::replay::replay(
             plan.pcm(),
@@ -251,10 +254,10 @@ impl App {
         let clip_index = clips.len();
         self.place_clip(track_idx, replay.clip());
         self.nav.target_clip(track_idx, clip_index);
-        // A break at the song's tempo fills whole bars and loops on the bar
-        // line. One that does not still plays exactly as recorded — the
-        // slices are never stretched — and the player is owed the number
-        // that says why it will not line up.
+        // A break at the song's tempo — or synced to it — fills whole bars
+        // and loops on the bar line. One that does not still plays exactly
+        // as recorded, and the player is owed the number that says why it
+        // will not line up.
         let whole = (replay.bars_exact - replay.bars_exact.round()).abs() < 0.02;
         Some(if whole {
             format!(" \u{00b7} clip at bar {}", replay.bar)

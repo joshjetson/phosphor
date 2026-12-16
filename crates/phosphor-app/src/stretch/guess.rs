@@ -26,7 +26,7 @@ use std::ops::RangeInclusive;
 
 use phosphor_plugin::sample::SamplePcm;
 
-use crate::sampler::chop::onset::OnsetCurve;
+use crate::sampler::chop::onset::{OnsetCurve, DEFAULT_SENSITIVITY};
 use crate::sampler::chop::Band;
 
 /// The tempos a guess from the length or the beat may land on. Outside it,
@@ -53,6 +53,14 @@ const NAME_AGREES: f64 = 0.01;
 
 /// How close the beat's tempo must make the length to whole bars to snap.
 const SNAP: f64 = 0.02;
+
+/// How near the beat (or its half or double) a whole-bar tempo must be for
+/// the two to agree, as a ratio: 3 %, a little over the beat's own
+/// resolution at a 5 ms hop.
+const AGREES: f64 = 0.03;
+
+/// How far from the grid a hit may land and still be on it, in seconds.
+const GRID_SLACK: f64 = 0.020;
 
 /// Longer than this is a song, not a loop, and the beat is not listened
 /// for: the autocorrelation is the one part of a guess that costs, and it
@@ -108,13 +116,23 @@ pub fn guess(
     if let Some(bpm) = words.bare.into_iter().find(|&bpm| bars_near(bpm, seconds, quarters_per_bar, NAME_AGREES).is_some()) {
         return Some(Guess { bpm, is_loop: true, source: Source::Name });
     }
-    if let Some(bpm) = whole_bars(seconds, quarters_per_bar, song_bpm) {
+    // The hits are listened to once: for the beat they repeat at, and for
+    // where they fall — what a length that fits whole bars is checked
+    // against, and what finds the tempo when no length fits.
+    let curve = (seconds <= BEAT_LONGEST).then(|| OnsetCurve::analyse(pcm, start, end, Band::Full));
+    let heard = curve.as_ref().and_then(|c| beat_of(c, pcm.sample_rate, song_bpm));
+    let rate = f64::from(pcm.sample_rate.max(1.0));
+    let hits: Vec<f64> = curve.map_or_else(Vec::new, |c| {
+        c.pick(pcm, DEFAULT_SENSITIVITY).iter().map(|m| m.frame.saturating_sub(start) as f64 / rate).collect()
+    });
+    let fits = |bpm: f64| {
+        heard.is_none_or(|beat| [beat, beat * 2.0, beat / 2.0].iter().any(|b| apart(bpm, *b) < AGREES))
+            && on_grid(bpm, &hits)
+    };
+    if let Some(bpm) = whole_bars(seconds, quarters_per_bar, song_bpm, fits) {
         return Some(Guess { bpm, is_loop: true, source: Source::Bars });
     }
-    if seconds > BEAT_LONGEST {
-        return None;
-    }
-    let beat = beat_of(pcm, start, end, song_bpm)?;
+    let beat = heard?;
     Some(match bars_near(beat, seconds, quarters_per_bar, SNAP) {
         Some(bars) => Guess { bpm: tempo_of(bars, seconds, quarters_per_bar), is_loop: true, source: Source::Beat },
         None => Guess { bpm: (beat * 10.0).round() / 10.0, is_loop: false, source: Source::Beat },
@@ -134,15 +152,20 @@ fn bars_near(bpm: f64, seconds: f64, quarters_per_bar: f64, within: f64) -> Opti
     (whole >= 1.0 && (bars - whole).abs() <= whole * within).then_some(whole as u32)
 }
 
-/// The whole-bar tempo nearest `song_bpm` that `seconds` fits, if any.
-fn whole_bars(seconds: f64, quarters_per_bar: f64, song_bpm: f64) -> Option<f64> {
+/// The whole-bar tempo nearest `song_bpm` that `seconds` fits and the
+/// sound itself does not argue with (`fits`), if any.
+///
+/// A round length is not proof of a loop: a second and a half is one bar of
+/// 160, and so is a recording of four hits a quarter second apart, which is
+/// 120 and three quarters of a bar. The hits are what tell the two apart.
+fn whole_bars(seconds: f64, quarters_per_bar: f64, song_bpm: f64, fits: impl Fn(f64) -> bool) -> Option<f64> {
     BARS.iter().find_map(|counts| {
         counts
             .iter()
             .filter_map(|&bars| {
                 let whole = tempo_of(bars, seconds, quarters_per_bar).round();
                 let length = f64::from(bars) * quarters_per_bar * 60.0 / whole;
-                (GUESS_RANGE.contains(&whole) && (length - seconds).abs() <= FIT_SECONDS).then_some(whole)
+                (GUESS_RANGE.contains(&whole) && (length - seconds).abs() <= FIT_SECONDS && fits(whole)).then_some(whole)
             })
             // `min_by` keeps the first of equals: fewer bars wins a tie.
             .min_by(|&a, &b| apart(a, song_bpm).total_cmp(&apart(b, song_bpm)))
@@ -218,7 +241,20 @@ fn name_tempos(name: &str) -> NameTempos {
     out
 }
 
-/// The tempo the hits of `start..end` repeat at, if they clearly do.
+/// Whether the hits (seconds from the start) sit where a loop at `bpm`
+/// would put them: two in three within 20 ms of a sixteenth or a sixteenth
+/// triplet. Two in three, so a swung loop's late sixteenths do not count
+/// against it; nothing to check is no argument.
+fn on_grid(bpm: f64, hits: &[f64]) -> bool {
+    let near = |at: f64, unit: f64| {
+        let off = at % unit;
+        off.min(unit - off) <= GRID_SLACK
+    };
+    let on = hits.iter().filter(|&&at| near(at, 15.0 / bpm) || near(at, 10.0 / bpm)).count();
+    on * 3 >= hits.len() * 2
+}
+
+/// The tempo the hits repeat at, if they clearly do.
 ///
 /// The chop's onset curve — how far each 5 ms hop rises over the ones
 /// before it — compared with itself one beat later, for every beat length
@@ -227,10 +263,9 @@ fn name_tempos(name: &str) -> NameTempos {
 /// whole beat of it (three sixteenths between two kicks, say) repeats once
 /// and not over the bar. The comb's teeth have to carry a third of what the
 /// curve carries against itself, or nothing repeats.
-fn beat_of(pcm: &SamplePcm, start: u64, end: u64, song_bpm: f64) -> Option<f64> {
-    let curve = OnsetCurve::analyse(pcm, start, end, Band::Full);
+fn beat_of(curve: &OnsetCurve, sample_rate: f32, song_bpm: f64) -> Option<f64> {
     let (rise, hop) = curve.rises();
-    let hop_seconds = hop as f64 / f64::from(pcm.sample_rate.max(1.0));
+    let hop_seconds = hop as f64 / f64::from(sample_rate.max(1.0));
     let energy: f64 = rise.iter().map(|&r| f64::from(r) * f64::from(r)).sum::<f64>() / rise.len().max(1) as f64;
     if energy <= 0.0 {
         return None;
@@ -351,16 +386,42 @@ mod tests {
         for bars in [1u32, 2, 4, 8] {
             for bpm in [70.0, 85.0, 100.0, 128.0, 140.0, 174.0, 180.0] {
                 let seconds = f64::from(bars) * 4.0 * 60.0 / bpm;
-                let fits = whole_bars(seconds, 4.0, bpm);
+                let fits = whole_bars(seconds, 4.0, bpm, |_| true);
                 assert_eq!(fits, Some(bpm), "{bars} bars at {bpm}");
             }
         }
         // Two bars of 90 is also four of 180: the song decides.
         let seconds = 2.0 * 4.0 * 60.0 / 90.0;
-        assert_eq!(whole_bars(seconds, 4.0, 100.0), Some(90.0));
-        assert_eq!(whole_bars(seconds, 4.0, 170.0), Some(180.0));
+        assert_eq!(whole_bars(seconds, 4.0, 100.0, |_| true), Some(90.0));
+        assert_eq!(whole_bars(seconds, 4.0, 170.0, |_| true), Some(180.0));
         // In 6/8 a bar is three quarters.
-        assert_eq!(whole_bars(2.0 * 3.0 * 60.0 / 120.0, 3.0, 120.0), Some(120.0));
+        assert_eq!(whole_bars(2.0 * 3.0 * 60.0 / 120.0, 3.0, 120.0, |_| true), Some(120.0));
+        // A fit the sound argues with is no fit.
+        assert_eq!(whole_bars(1.5, 4.0, 120.0, |bpm| bpm != 160.0), None);
+    }
+
+    /// Four hits a quarter second apart in a second and a half: a round
+    /// length, one bar of 160 — but the hits say 120, and three quarters of
+    /// a bar is no loop.
+    #[test]
+    fn a_round_length_the_beat_disagrees_with_is_not_a_loop() {
+        let mut data = vec![0.0f32; (1.5 * SR) as usize];
+        for at in [0.1f32, 0.35, 0.6, 0.85] {
+            let hit = one_hit(Drum::Snare, (at * SR) as usize, data.len(), 1.0, SR);
+            data.iter_mut().zip(hit).for_each(|(d, h)| *d += h);
+        }
+        let pcm = SamplePcm { data, channels: 1, sample_rate: SR };
+        assert!(guess_of("break", &pcm, 120.0).is_none_or(|g| !g.is_loop), "{:?}", guess_of("break", &pcm, 120.0));
+    }
+
+    #[test]
+    fn hits_on_the_grid_are_on_it_and_a_swung_loop_still_is() {
+        // 120 bpm: a sixteenth is 125 ms.
+        assert!(on_grid(120.0, &[0.0, 0.25, 0.5, 0.625, 1.0]));
+        assert!(!on_grid(120.0, &[0.06, 0.31, 0.56, 0.81]));
+        // Every other sixteenth 30 ms late: swung, and still a loop.
+        assert!(on_grid(120.0, &[0.0, 0.155, 0.25, 0.405, 0.5, 0.625]));
+        assert!(on_grid(120.0, &[]));
     }
 
     #[test]

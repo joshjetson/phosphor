@@ -12,6 +12,7 @@ pub mod capture;
 pub mod chop;
 pub mod clipboard;
 pub mod knobs;
+mod layer;
 pub mod phrase;
 pub mod render;
 pub mod root;
@@ -28,6 +29,8 @@ use phosphor_plugin::sample::{PadConfig, PadLayer, PadPhrase, SamplePcm};
 
 use crate::state::InstrumentType;
 
+pub use layer::{LayerSource, LayerState};
+
 pub use phrase::{PadRow, PhraseState, RowKind, TakeKind, MAX_PHRASES};
 pub use zones::{MapMode, Zone, ZoneEdge};
 
@@ -40,183 +43,6 @@ pub use zones::{MapMode, Zone, ZoneEdge};
 /// all the same, so the player hears "pad full" instead of a silently dropped
 /// ninth layer.
 pub use phosphor_plugin::sample::{MAX_LAYERS, NUM_PADS, PAD_BASE_NOTE};
-
-/// Where a layer's audio came from.
-///
-/// The difference is what a session save has to do about it: a file layer
-/// is a reference to something the player already owns, and a take is
-/// audio that exists nowhere else until the save writes it out. It is also
-/// what the list calls the row, so a player can tell a loaded kick from
-/// one they played.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LayerSource {
-    /// A file on disk the player named. The default, so that every
-    /// session written before takes existed reads back unchanged.
-    #[default]
-    File,
-    /// A performance recorded through one of our own instruments and
-    /// rendered here. Its `path` is empty until a save gives it one.
-    Take,
-}
-
-/// A sound stacked on a pad, plus everything the UI knows that the
-/// engine does not need: where it came from, what to call it, and
-/// whether the file behind it was actually there on load.
-#[derive(Debug, Clone)]
-pub struct LayerState {
-    /// The path as the session stores it — what the player typed, not
-    /// what it resolved to, so a project that moves keeps its meaning.
-    /// Empty on a take that has never been saved.
-    pub path: PathBuf,
-    pub source: LayerSource,
-    /// Display name: the file stem.
-    pub name: String,
-    /// The decoded audio, or `None` when the file was missing on load.
-    /// A missing layer keeps its seat and its settings — dropping it
-    /// would punish the player for moving a folder.
-    pub pcm: Option<Arc<SamplePcm>>,
-    pub gain: f32,
-    pub pan: f32,
-    pub tune_st: i8,
-    pub tune_cents: i8,
-    pub start_frame: u64,
-    pub end_frame: u64,
-    pub reverse: bool,
-    pub mute: bool,
-    pub vel_lo: u8,
-    pub vel_hi: u8,
-}
-
-impl LayerState {
-    /// A fresh layer over the whole of `pcm`, at unity.
-    pub fn from_wav(path: PathBuf, pcm: Arc<SamplePcm>) -> Self {
-        let name = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "sample".into());
-        let end_frame = pcm.frames();
-        Self {
-            path,
-            source: LayerSource::File,
-            name,
-            pcm: Some(pcm),
-            gain: 1.0,
-            pan: 0.0,
-            tune_st: 0,
-            tune_cents: 0,
-            start_frame: 0,
-            end_frame,
-            reverse: false,
-            mute: false,
-            vel_lo: 0,
-            vel_hi: 127,
-        }
-    }
-
-    /// A layer holding a take that was just rendered, trimmed where the
-    /// render said and named for the pad it landed on.
-    ///
-    /// No path: a take exists in memory and nowhere else until a session
-    /// save writes it into the sidecar beside the file. See
-    /// [`super::sidecar`].
-    pub fn from_take(name: String, take: &render::RenderedTake) -> Self {
-        Self {
-            path: PathBuf::new(),
-            source: LayerSource::Take,
-            name,
-            pcm: Some(Arc::clone(&take.pcm)),
-            gain: 1.0,
-            pan: 0.0,
-            tune_st: 0,
-            tune_cents: 0,
-            start_frame: take.start_frame,
-            end_frame: take.end_frame,
-            reverse: false,
-            mute: false,
-            vel_lo: 0,
-            vel_hi: 127,
-        }
-    }
-
-    /// The loudest sample in the region that plays, linear — what a
-    /// normalize measures itself against. Zero for a layer with no audio
-    /// behind it.
-    pub fn region_peak(&self) -> f32 {
-        let (Some((start, end)), Some(pcm)) = (self.region(), self.pcm.as_ref()) else {
-            return 0.0;
-        };
-        let channels = usize::from(pcm.channels.max(1));
-        let (from, to) = (start as usize * channels, (end as usize * channels).min(pcm.data.len()));
-        render::peak_of(&pcm.data[from.min(to)..to])
-    }
-
-    /// How long the playable region lasts, in seconds — what the layer
-    /// list prints beside its name. Zero while the file is missing: there
-    /// is nothing to time.
-    pub fn seconds(&self) -> f32 {
-        let (Some((start, end)), Some(pcm)) = (self.region(), self.pcm.as_ref()) else {
-            return 0.0;
-        };
-        (end - start) as f32 / pcm.sample_rate.max(1.0)
-    }
-
-    /// The engine's view of this layer, or `None` while the file behind
-    /// it is missing.
-    ///
-    /// Clamped on the way out, through the table the engine clamps with. The
-    /// app's one door to a [`PadLayer`] is also the one place it can promise
-    /// a number the pad will not play, so it promises nothing the engine
-    /// would quietly change its mind about.
-    pub fn engine_layer(&self) -> Option<PadLayer> {
-        let pcm = self.pcm.as_ref()?;
-        Some(phosphor_plugin::sample::clamp_layer(PadLayer {
-            pcm: Arc::clone(pcm),
-            gain: self.gain,
-            pan: self.pan,
-            tune_st: self.tune_st,
-            tune_cents: self.tune_cents,
-            start_frame: self.start_frame,
-            end_frame: self.end_frame,
-            reverse: self.reverse,
-            mute: self.mute,
-            vel_lo: self.vel_lo,
-            vel_hi: self.vel_hi,
-            speed: 1.0,
-        }))
-    }
-}
-
-/// Two layers are the same layer when they point at the same buffer and
-/// carry the same settings.
-///
-/// Identity on the PCM, never contents: undo compares slices of this state
-/// on every commit, and comparing two takes sample by sample would walk
-/// megabytes to answer a question the pointer already answers. Two distinct
-/// decodes of one file are "different" under this rule, which costs one
-/// harmless undo step and never a missed one.
-impl PartialEq for LayerState {
-    fn eq(&self, other: &Self) -> bool {
-        let same_pcm = match (&self.pcm, &other.pcm) {
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            (None, None) => true,
-            _ => false,
-        };
-        same_pcm
-            && self.path == other.path
-            && self.source == other.source
-            && self.name == other.name
-            && self.gain == other.gain
-            && self.pan == other.pan
-            && self.tune_st == other.tune_st
-            && self.tune_cents == other.tune_cents
-            && self.start_frame == other.start_frame
-            && self.end_frame == other.end_frame
-            && self.reverse == other.reverse
-            && self.mute == other.mute
-            && self.vel_lo == other.vel_lo
-            && self.vel_hi == other.vel_hi
-    }
-}
 
 /// What a pad was last recorded from: the instrument, and the panel it
 /// was played with.
@@ -708,13 +534,12 @@ impl SamplerState {
     pub fn pcm_bytes(&self) -> usize {
         let mut seen: Vec<*const SamplePcm> = Vec::new();
         let mut total = 0usize;
-        for layer in self.all_layers() {
-            if let Some(pcm) = layer.pcm.as_ref() {
-                let ptr = Arc::as_ptr(pcm);
-                if !seen.contains(&ptr) {
-                    seen.push(ptr);
-                    total += pcm.data.len() * core::mem::size_of::<f32>();
-                }
+        // A loop's render is memory too, and as big as the loop.
+        for pcm in self.all_layers().flat_map(|l| l.pcm.iter().chain(l.follow.iter().map(|f| &f.pcm))) {
+            let ptr = Arc::as_ptr(pcm);
+            if !seen.contains(&ptr) {
+                seen.push(ptr);
+                total += pcm.data.len() * core::mem::size_of::<f32>();
             }
         }
         total

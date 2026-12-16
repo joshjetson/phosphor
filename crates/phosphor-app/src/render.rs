@@ -218,7 +218,12 @@ pub fn render(
     progress: &Progress,
     mut sink: impl FnMut(&[f32]) -> io::Result<()>,
 ) -> Result<Rendered, Stopped> {
-    let tracks = prepare(&song.tracks, span);
+    let mut tracks = prepare(&song.tracks, span);
+    // A loop still waiting for its render live is rendered here, by the
+    // same function, so the file holds what the song plays once it lands.
+    if !crate::stretch::follow::bring_current(&mut tracks, &song.tempo, &progress.cancel) {
+        return Err(Stopped::Cancelled);
+    }
     let mut engine = Engine::offline(rate, BLOCK, song.tempo.base_bpm(), threads);
     engine.send(MixerCommand::SetTempoMap(Arc::clone(&song.tempo)));
     for command in engine_build::song(&tracks) {

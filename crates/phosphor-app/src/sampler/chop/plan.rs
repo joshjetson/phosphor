@@ -106,6 +106,12 @@ impl ChopPlan {
     pub fn new(source: LayerState) -> Option<Self> {
         let pcm = Arc::clone(source.pcm.as_ref()?);
         let region = source.region()?;
+        // The grid's bar count starts from what the loop's tempo says its
+        // length is — the one tempo a sound has, guessed on load.
+        let bars = source.bpm.map_or(1, |bpm| {
+            let seconds = (region.1 - region.0) as f64 / f64::from(pcm.sample_rate.max(1.0));
+            ((seconds * bpm / 240.0).round() as u32).clamp(1, MAX_BARS)
+        });
         let mut plan = Self {
             markers: Markers::new(region.0, region.1, pcm.sample_rate),
             source,
@@ -115,7 +121,7 @@ impl ChopPlan {
             band: Band::default(),
             sensitivity: DEFAULT_SENSITIVITY,
             fit: None,
-            bars: 1,
+            bars,
             division: Division::default(),
             slices: DEFAULT_SLICES,
             first: SamplerState::pad_of_note(DEFAULT_FIRST_NOTE).unwrap_or(0),
