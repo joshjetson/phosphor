@@ -45,29 +45,47 @@ const VOICES: usize = 8;
 /// Cargo's own lock keeps two test programs building at once from racing,
 /// and a build that is already up to date costs a moment. A plain `cargo
 /// test` from a clean checkout needs nothing else.
-#[must_use]
-pub fn library() -> Option<std::path::PathBuf> {
-    static BUILT: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+/// # Errors
+///
+/// Why the library is not there: the build's command, its output and the
+/// path it was looked for at, so a failure on a machine nobody can reach
+/// says what went wrong.
+pub fn library() -> Result<std::path::PathBuf, String> {
+    static BUILT: std::sync::OnceLock<Result<std::path::PathBuf, String>> = std::sync::OnceLock::new();
     BUILT.get_or_init(build).clone()
 }
 
-fn build() -> Option<std::path::PathBuf> {
+fn build() -> Result<std::path::PathBuf, String> {
     let name = format!("{}phosphor_test_plugin{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
     // A test program lives in `<target>/<profile>/deps`.
-    let exe = std::env::current_exe().ok()?;
-    let profile_dir = exe.parent()?.parent()?;
-    let target_dir = profile_dir.parent()?;
+    let exe = std::env::current_exe().map_err(|e| format!("where this test program is: {e}"))?;
+    let profile_dir = exe.parent().and_then(std::path::Path::parent).ok_or("a test program outside a target folder")?;
+    let target_dir = profile_dir.parent().ok_or("a test program outside a target folder")?;
     let mut cargo = std::process::Command::new(env!("CARGO"));
     cargo
         .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .args(["build", "--quiet", "-p", "phosphor-test-plugin", "--target-dir"])
+        .args(["build", "-p", "phosphor-test-plugin", "--target-dir"])
         .arg(target_dir);
     if profile_dir.file_name().is_some_and(|p| p == "release") {
         cargo.arg("--release");
     }
-    let built = cargo.status().ok()?.success();
     let path = profile_dir.join(name);
-    (built && path.is_file()).then_some(path)
+    let output = cargo.output().map_err(|e| format!("{cargo:?} did not start: {e}"))?;
+    if output.status.success() && path.is_file() {
+        return Ok(path);
+    }
+    Err(format!(
+        "{cargo:?} ended {}; looked for {}\n--- stdout\n{}\n--- stderr\n{}",
+        output.status,
+        path.display(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    ))
+}
+
+/// The built library, or the reason it is not there, as a test's failure.
+fn built() -> std::path::PathBuf {
+    library().unwrap_or_else(|why| panic!("the test plugin did not build: {why}"))
 }
 
 /// The library copied into `dir` as a `.clap` file, the way a plugin is
@@ -79,7 +97,7 @@ fn build() -> Option<std::path::PathBuf> {
 /// asked for it cannot go on without it.
 #[must_use]
 pub fn install_into(dir: &std::path::Path) -> std::path::PathBuf {
-    let library = library().expect("the test plugin builds (cargo build -p phosphor-test-plugin)");
+    let library = built();
     std::fs::create_dir_all(dir).expect("a folder for the test plugin");
     let path = dir.join("Phosphor Test.clap");
     std::fs::copy(&library, &path).expect("the test plugin copies");
@@ -95,7 +113,7 @@ pub fn install_into(dir: &std::path::Path) -> std::path::PathBuf {
 /// As [`install_into`].
 #[must_use]
 pub fn install_vst3_into(dir: &std::path::Path) -> std::path::PathBuf {
-    let library = library().expect("the test plugin builds (cargo build -p phosphor-test-plugin)");
+    let library = built();
     let bundle = dir.join("Phosphor Test.vst3");
     let (folder, file) = match std::env::consts::OS {
         "macos" => ("MacOS".to_string(), "Phosphor Test".to_string()),
