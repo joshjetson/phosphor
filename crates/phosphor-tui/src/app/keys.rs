@@ -438,6 +438,18 @@ impl App {
             return;
         }
 
+        // A search for a control on a plugin's panel takes every key while it
+        // is typed — a space or a hyphen is part of a name, not the menu or
+        // the tempo — and `/` on a plugin's panel starts one. See
+        // `plugin_panel_keys`.
+        if self.nav.control_search.is_some() {
+            self.handle_control_search_key(key);
+            return;
+        }
+        if key.code == KeyCode::Char('/') && self.start_control_search() {
+            return;
+        }
+
         // Space → open space menu (blocked in edit mode when in clip view,
         // and while source mode has the track's plugin slot on loan).
         //

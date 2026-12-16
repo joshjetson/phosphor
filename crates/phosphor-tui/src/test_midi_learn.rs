@@ -361,4 +361,46 @@ mod tests {
         assert!(phosphor_app::midi_learn::MidiMap::load(&path).is_ok(), "the new map is not readable");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// `M` on an effect plugin's control teaches it by the plugin's own id
+    /// for it; the knob then turns it, picked up like any other, and the
+    /// bottom bar reads it in the plugin's own words.
+    #[test]
+    fn a_knob_learned_onto_an_effect_plugins_control_turns_it() {
+        use crate::test_plugins::tests::fixture_plugin_as;
+        use phosphor_app::state::FxType;
+        let gain = fixture_plugin_as(phosphor_app::plugins::Format::Clap, phosphor_test_plugin::GAIN_ID, false);
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let outcome = app.nav.add_fx(FxType::Plugin(gain));
+        app.apply_fx_add(outcome);
+        // Kept, as the engine would keep them: the plugin lives while they do.
+        let _engine = app.drain_mixer_commands();
+        app.nav.focus_pane(Pane::ClipView);
+        app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+        app.nav.clip_view.clip_tab = ClipTab::Fx;
+        app.nav.clip_view.fx.slot = Some(0);
+        app.nav.clip_view.fx.band = 0;
+
+        press_shift(&mut app, 'M');
+        let target = Target::Plugin { plugin: gain, param: 0 };
+        assert_eq!(app.nav.midi_learn.armed, Some(target), "learned by the plugin's own id");
+        let knobs = Controller::plug(&app, "Test Knobs");
+        knobs.cc(&mut app, 21, 10);
+        assert_eq!(app.nav.midi_learn.armed, None);
+
+        // 0 dB of -24..12 is knob position 85: a sweep up through it, then
+        // to the top, catches it and takes it to +12 dB.
+        for value in [80, 90, 127] {
+            knobs.cc(&mut app, 21, value);
+        }
+        let now = app.nav.current_track().unwrap().fx_chain[0].params[0];
+        assert!((now - 12.0).abs() < 1e-4, "the knob did not turn the gain: {now}");
+        assert_eq!(flash(&app), "gain: 12.0 dB", "read in the plugin's own words");
+
+        // On a track without the plugin the knob reaches nothing.
+        app.create_instrument_track(InstrumentType::Synth);
+        knobs.cc(&mut app, 21, 0);
+        assert!((app.nav.tracks.iter().find_map(|t| t.fx_chain.first()).unwrap().params[0] - 12.0).abs() < 1e-4);
+    }
 }

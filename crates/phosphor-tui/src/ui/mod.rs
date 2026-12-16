@@ -40,7 +40,7 @@ pub(crate) mod meters;
 mod params;
 mod plugin_browser;
 mod plugin_panel;
-pub(crate) use plugin_panel::{missing_lines, missing_reason, missing_style, plugin_fx_hint};
+pub(crate) use plugin_panel::{missing_lines, missing_reason, missing_style, plugin_fx_hint, plugin_value_text};
 mod sequencer;
 use sequencer::*;
 mod ruler;

@@ -11,6 +11,7 @@
 //! The first two are knobs; the switches are buttons, pressed by a pad, a
 //! key, or a button that sends a control change.
 
+use crate::plugins::PluginId;
 use crate::state::InstrumentType;
 
 /// A control on the selected track's strip.
@@ -40,6 +41,12 @@ pub enum Target {
     /// Control `param` of the panel, on whichever track is selected while it
     /// has this instrument.
     Instrument { instrument: InstrumentType, param: usize },
+    /// Control `param` of a hosted plugin — the plugin's own id for it, not
+    /// its place on the panel, so a plugin update that reorders its controls
+    /// keeps every knob on the control it was taught — on the selected
+    /// track: its instrument when that is the plugin, else the first insert
+    /// that holds it.
+    Plugin { plugin: PluginId, param: u32 },
     Mix(Mix),
     Button(Button),
 }
@@ -119,6 +126,18 @@ impl Target {
         Self::Mix(Mix::ALL[3]),
     ];
 
+    /// Whose panel the control is on — an instrument, or a plugin, as the
+    /// instrument entry it would be — when it is on one. A knob keeps one
+    /// control per owner.
+    #[must_use]
+    pub fn panel_owner(self) -> Option<InstrumentType> {
+        match self {
+            Self::Instrument { instrument, .. } => Some(instrument),
+            Self::Plugin { plugin, .. } => Some(InstrumentType::Plugin(plugin)),
+            Self::Mix(_) | Self::Button(_) => None,
+        }
+    }
+
     /// Pressed rather than turned.
     #[must_use]
     pub fn is_button(self) -> bool {
@@ -135,6 +154,12 @@ impl Target {
                     .map_or_else(|| format!("control {}", param + 1), str::to_string);
                 format!("{} {name}", instrument.label())
             }
+            Self::Plugin { plugin, param } => {
+                let name = crate::plugins::layout(plugin)
+                    .and_then(|layout| layout.index_of(param).map(|index| layout.params[index].name.clone()))
+                    .unwrap_or_else(|| format!("control {param}"));
+                format!("{} {name}", crate::plugins::name(plugin))
+            }
             Self::Mix(mix) => mix.label().to_string(),
             Self::Button(button) => button.label().to_string(),
         }
@@ -146,6 +171,7 @@ impl Target {
     pub fn key(self) -> String {
         match self {
             Self::Instrument { instrument, param } => format!("instrument/{}/{param}", instrument_word(instrument)),
+            Self::Plugin { plugin, param } => format!("plugin/{}/{param}", plugin_word(plugin).unwrap_or_default()),
             Self::Mix(mix) => format!("mix/{}", mix.key()),
             Self::Button(button) => format!("button/{}", button.key()),
         }
@@ -162,6 +188,7 @@ impl Target {
                 let param = parts.next()?.parse().ok()?;
                 Self::Instrument { instrument, param }
             }
+            ("plugin", word) => Self::Plugin { plugin: plugin_from_word(word)?, param: parts.next()?.parse().ok()? },
             ("mix", name) => Self::Mix(Mix::ALL.into_iter().find(|m| m.key() == name)?),
             ("button", name) => Self::Button(Button::ALL.into_iter().find(|b| b.key() == name)?),
             _ => return None,
@@ -175,22 +202,34 @@ impl Target {
 /// knob learned on one plugin must not turn the same-numbered control on
 /// every other one.
 fn instrument_word(instrument: InstrumentType) -> String {
-    use crate::plugins::Origin;
-    match instrument.plugin().and_then(crate::plugins::origin) {
-        Some(Origin::Plugin(plugin)) => format!("plugin:{}:{}", plugin.format.key(), plugin.id),
-        _ => crate::session::instrument_key(instrument).into_owned(),
+    match instrument.plugin().and_then(plugin_word) {
+        Some(word) => format!("plugin:{word}"),
+        None => crate::session::instrument_key(instrument).into_owned(),
     }
 }
 
-/// [`instrument_word`] read back: a built-in, or a plugin by its identity
-/// whether or not it is installed — the map belongs to the player, and a
-/// plugin that comes back next week should find its knobs still learned.
+/// [`instrument_word`] read back: a built-in, or a plugin by its identity.
 fn instrument_from_word(word: &str) -> Option<InstrumentType> {
+    match word.strip_prefix("plugin:") {
+        Some(rest) => plugin_from_word(rest).map(InstrumentType::Plugin),
+        None => crate::session::parse_instrument_type(word),
+    }
+}
+
+/// A plugin by its standard and its own id: `clap:com.u-he.diva`.
+fn plugin_word(plugin: PluginId) -> Option<String> {
+    match crate::plugins::origin(plugin)? {
+        crate::plugins::Origin::Plugin(plugin) => Some(format!("{}:{}", plugin.format.key(), plugin.id)),
+        crate::plugins::Origin::Unknown(_) => None,
+    }
+}
+
+/// [`plugin_word`] read back, whether or not the plugin is installed — the
+/// map belongs to the player, and a plugin that comes back next week should
+/// find its knobs still learned.
+fn plugin_from_word(word: &str) -> Option<PluginId> {
     use crate::plugins::{Format, Origin, PluginRef};
-    let Some(rest) = word.strip_prefix("plugin:") else {
-        return crate::session::parse_instrument_type(word);
-    };
-    let (format, id) = rest.split_once(':')?;
+    let (format, id) = word.split_once(':')?;
     let plugin = PluginRef {
         format: Format::from_key(format)?,
         id: id.to_string(),
@@ -200,7 +239,7 @@ fn instrument_from_word(word: &str) -> Option<InstrumentType> {
         path: std::path::PathBuf::new(),
         instrument: true,
     };
-    Some(InstrumentType::Plugin(crate::plugins::intern(Origin::Plugin(plugin))))
+    Some(crate::plugins::intern(Origin::Plugin(plugin)))
 }
 
 #[cfg(test)]
@@ -208,11 +247,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_plugin_control_is_learned_by_the_plugins_own_id() {
-        let target = Target::Instrument { instrument: instrument_from_word("plugin:clap:test.learn.synth").unwrap(), param: 3 };
-        assert_eq!(target.key(), "instrument/plugin:clap:test.learn.synth/3");
+    fn a_plugin_control_is_learned_by_the_plugins_own_ids() {
+        let plugin = plugin_from_word("vst3:0123456789ABCDEF0123456789ABCDEF").unwrap();
+        let target = Target::Plugin { plugin, param: 4_000_000_001 };
+        assert_eq!(target.key(), "plugin/vst3:0123456789ABCDEF0123456789ABCDEF/4000000001");
         assert_eq!(Target::from_key(&target.key()), Some(target));
-        assert_eq!(Target::from_key("instrument/plugin:au:x/1"), None, "not a format this build hosts");
+        assert_eq!(target.panel_owner(), Some(InstrumentType::Plugin(plugin)));
+        assert_eq!(Target::from_key("plugin/au:x/1"), None, "not a format this build hosts");
+        assert_eq!(Target::from_key("plugin/clap:x/-1"), None, "an id is never negative");
     }
 
     #[test]

@@ -40,9 +40,47 @@ pub(crate) fn missing_lines(reason: &str, width: usize) -> Vec<Line<'static>> {
         .collect()
 }
 
+thread_local! {
+    /// What each live plugin last called each control's value, by its key
+    /// and the control, with the value it was asked about. The panel is drawn
+    /// every frame and a plugin is only asked again when a value moves: one
+    /// lookup a row, rather than a call into the plugin's code a row a frame.
+    static TEXTS: std::cell::RefCell<std::collections::HashMap<(u64, usize), (u64, String)>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The most texts kept before the cache starts again: far more than any
+/// screen shows, so a long session's plugins cannot grow it without end.
+const TEXTS_KEPT: usize = 4096;
+
+/// What control `control` of the live plugin behind `key` reads as at
+/// `plain`, in the plugin's own words where it has them — `-6.0 dB`, `Saw`
+/// — and Phosphor's ([`Param::text`]) where it has none, or is not loaded.
+/// Asked of the plugin here, on the screen's thread, which is its home.
+pub(crate) fn plugin_value_text(key: Option<u64>, control: usize, param: &plugins::Param, plain: f64) -> String {
+    let Some(key) = key else { return param.text(plain) };
+    TEXTS.with(|texts| {
+        let mut texts = texts.borrow_mut();
+        if let Some((bits, text)) = texts.get(&(key, control)) {
+            if *bits == plain.to_bits() {
+                return text.clone();
+            }
+        }
+        let text = plugins::host::live::value_text(key, control, plain)
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| param.text(plain));
+        if texts.len() >= TEXTS_KEPT {
+            texts.clear();
+        }
+        texts.insert((key, control), (plain.to_bits(), text.clone()));
+        text
+    })
+}
+
 /// The bottom bar's word on opening an effect slot that holds a plugin.
 pub(crate) fn plugin_fx_hint(id: PluginId) -> String {
-    missing_reason(id).unwrap_or_else(|| "j/k picks a control, h/l adjusts, H/L strides, esc goes back".to_string())
+    missing_reason(id).unwrap_or_else(|| "j/k picks a control, h/l adjusts, H/L strides, / finds, esc goes back".to_string())
 }
 
 /// An insert slot holding a plugin: its controls, one a row — name, travel
@@ -71,6 +109,7 @@ pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, slot: &Fx
     let first = cursor.saturating_sub(rows - 1);
     let name_w = 16.min(width / 3);
     let bar_w = width.saturating_sub(name_w + 14).clamp(4, 24);
+    let key = slot.plugin.as_ref().and_then(|p| p.live);
     for (index, param) in layout.params.iter().enumerate().skip(first).take(rows) {
         let here = index == cursor;
         let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
@@ -79,7 +118,7 @@ pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, slot: &Fx
             Span::styled(if here { " \u{25B6} " } else { "   " }, style),
             Span::styled(format!("{:<name_w$}", elide_right(&param.name, name_w)), style),
             Span::styled(format!(" {} ", super::params::bar(param.normalise(plain), bar_w)), theme::muted()),
-            Span::styled(param.text(plain), style),
+            Span::styled(elide_right(&plugin_value_text(key, index, param, plain), 14), style),
         ]));
     }
     frame.render_widget(Paragraph::new(lines), area);

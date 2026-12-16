@@ -15,6 +15,8 @@ use super::*;
 
 use phosphor_app::midi_learn::ladder::{self, Ladder};
 use phosphor_app::midi_learn::{Button, Input, Mix, Move, Target};
+use phosphor_app::plugins::{self, PluginId};
+use phosphor_app::state::FxType;
 
 impl App {
     /// Binding `index`, resolved to `target` for the selected track, sent
@@ -47,6 +49,7 @@ impl App {
                 self.move_learned_control(index, target, param, position);
             }
             (Target::Instrument { param, .. }, Move::By(clicks)) => self.nudge_learned_control(param, clicks),
+            (Target::Plugin { plugin, param }, step) => self.move_learned_plugin(index, target, plugin, param, step),
             (Target::Button(_), _) => {}
         }
     }
@@ -180,6 +183,52 @@ impl App {
         self.say_control(param);
     }
 
+    /// A plugin's control, found by the plugin's own id: the selected
+    /// track's instrument's when that is the plugin, else the first insert
+    /// holding it, moved the way the panel's own keys move it.
+    fn move_learned_plugin(&mut self, index: usize, target: Target, plugin: PluginId, param: u32, step: Move) {
+        let Some(layout) = plugins::layout(plugin) else { return };
+        let Some(control) = layout.index_of(param) else { return };
+        let Some(track) = self.nav.current_track() else { return };
+        if track.instrument_type == Some(InstrumentType::Plugin(plugin)) {
+            return match step {
+                Move::To(position) => self.move_learned_control(index, target, control, position),
+                Move::By(clicks) => self.nudge_learned_control(control, clicks),
+            };
+        }
+        let Some(slot) = track.fx_chain.iter().position(|s| s.fx_type == FxType::Plugin(plugin)) else { return };
+        let Some(&plain) = track.fx_chain[slot].params.get(control) else { return };
+        let p = &layout.params[control];
+        let plain = f64::from(plain);
+        // A stepped control climbs its positions; any other its knob's 128.
+        let stride = if p.steps > 1 { (p.max - p.min) / f64::from(p.steps - 1) } else { (p.max - p.min) / 127.0 };
+        let (ladder, current) = if p.steps > 1 {
+            (Ladder::Choices(p.steps as usize), ((plain - p.min) / stride).round() as i32)
+        } else {
+            (Ladder::Knob, ladder::knob_rung(p.normalise(plain)))
+        };
+        let track_idx = self.nav.track_cursor;
+        let value = match step {
+            Move::To(position) => {
+                let Some(wanted) = self.take_over(index, target, position, ladder, current) else { return };
+                (wanted != current).then(|| p.min + f64::from(wanted) * stride)
+            }
+            Move::By(clicks) => Some(plain + f64::from(clicks) * stride),
+        };
+        if let Some(value) = value {
+            let value = value.clamp(p.min.min(p.max), p.max.max(p.min));
+            self.set_fx_param(track_idx, slot, control, value as f32);
+        }
+        let now = self.nav.current_track().and_then(|t| t.fx_chain.get(slot)?.params.get(control).copied());
+        if let Some(now) = now {
+            let rung = if p.steps > 1 { ((f64::from(now) - p.min) / stride).round() as i32 } else { ladder::knob_rung(p.normalise(f64::from(now))) };
+            self.leave_held(index, target, Some(rung));
+            let key = self.nav.current_track().and_then(|t| t.fx_chain.get(slot)?.plugin.as_ref()?.live);
+            let reading = crate::ui::plugin_value_text(key, control, p, f64::from(now));
+            self.flash(format!("{}: {reading}", p.name));
+        }
+    }
+
     /// The bottom bar's word on a control a knob just moved — the panel may
     /// be nowhere on screen.
     fn say_control(&mut self, param: usize) {
@@ -190,7 +239,7 @@ impl App {
         // Read as the panel reads it, so the bottom bar and the panel say the
         // same thing.
         let reading = crate::ui::selector_label(&self.nav, Some(instrument), view.params, param)
-            .unwrap_or_else(|| crate::ui::value_text(Some(instrument), view.params, param));
+            .unwrap_or_else(|| crate::ui::value_text(Some(instrument), view.params, param, view.plugin));
         self.flash(format!("{name}: {reading}"));
     }
 

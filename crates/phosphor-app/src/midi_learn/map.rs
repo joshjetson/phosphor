@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use super::source::{Kind, Source, Style, Watch};
 use super::target::Target;
+use crate::plugins::PluginId;
 use crate::state::InstrumentType;
 use crate::surface::fader::Pickup;
 
@@ -126,10 +127,7 @@ impl MidiMap {
     /// Bind `source` to `target` under the rules in the module notes. The
     /// caller has checked [`accepts`].
     pub fn learn(&mut self, source: Source, target: Target) {
-        let instrument = match target {
-            Target::Instrument { instrument, .. } => Some(instrument),
-            _ => None,
-        };
+        let ours = target.panel_owner();
         self.bindings.retain(|b| {
             if b.target == target {
                 return false;
@@ -137,10 +135,10 @@ impl MidiMap {
             if b.source != source {
                 return true;
             }
-            // The same control: it keeps its other instruments' controls
-            // only when it is being taught another instrument's.
-            match (b.target, instrument) {
-                (Target::Instrument { instrument: theirs, .. }, Some(ours)) => theirs != ours,
+            // The same control: it keeps its other instruments' and plugins'
+            // controls only when it is being taught another one's.
+            match (b.target.panel_owner(), ours) {
+                (Some(theirs), Some(ours)) => theirs != ours,
                 _ => false,
             }
         });
@@ -167,6 +165,9 @@ impl MidiMap {
         let mut fallback = None;
         for (index, binding) in self.bindings.iter().enumerate().filter(|(_, b)| b.source == *source) {
             match binding.target {
+                // A plugin's control is found by `find_plugin`, on a track
+                // that has the plugin, and nowhere else.
+                Target::Plugin { .. } => {}
                 Target::Instrument { instrument: taught, param } => {
                     if Some(taught) == instrument {
                         return Some((index, binding.target));
@@ -181,6 +182,21 @@ impl MidiMap {
         let (index, param) = fallback?;
         let instrument = instrument?;
         (param < panel_len).then_some((index, Target::Instrument { instrument, param }))
+    }
+
+    /// What `source` does on a track that has the plugins `here` — its
+    /// instrument and its inserts — when it was taught a control of one of
+    /// them: the binding, by index, and its target. Asked before
+    /// [`MidiMap::find`]: a knob taught a plugin's control moves that, where
+    /// the plugin is.
+    #[must_use]
+    pub fn find_plugin(&self, source: &Source, here: &[PluginId]) -> Option<(usize, Target)> {
+        self.bindings.iter().enumerate().find_map(|(index, binding)| match binding.target {
+            Target::Plugin { plugin, .. } if binding.source == *source && here.contains(&plugin) => {
+                Some((index, binding.target))
+            }
+            _ => None,
+        })
     }
 
     /// Whether `source` is learned at all, onto anything.
@@ -290,6 +306,35 @@ mod tests {
         map.learn(knob.clone(), inst(InstrumentType::Prophet6, 9));
         assert_eq!(map.bindings().len(), 2);
         assert_eq!(map.find(&knob, Some(InstrumentType::Prophet6), 40).unwrap().1, inst(InstrumentType::Prophet6, 9));
+    }
+
+    /// A knob taught a plugin's control reaches it on a track that has the
+    /// plugin — as its instrument or an insert — and nowhere else, beside
+    /// what it was taught on other panels.
+    #[test]
+    fn a_plugins_control_is_found_where_the_plugin_is() {
+        use crate::plugins::{intern, Format, Origin, PluginRef};
+        let plugin = |id: &str| {
+            intern(Origin::Plugin(PluginRef {
+                format: Format::Clap,
+                id: id.into(),
+                name: String::new(),
+                vendor: String::new(),
+                version: String::new(),
+                path: std::path::PathBuf::new(),
+                instrument: false,
+            }))
+        };
+        let (comp, verb) = (plugin("test.map.comp"), plugin("test.map.verb"));
+        let mut map = MidiMap::default();
+        let knob = cc("Knobs", 21);
+        map.learn(knob.clone(), Target::Plugin { plugin: comp, param: 1001 });
+        map.learn(knob.clone(), Target::Plugin { plugin: verb, param: 7 });
+        map.learn(knob.clone(), inst(InstrumentType::Rhodes, 2));
+        assert_eq!(map.bindings().len(), 3, "one control per plugin and per instrument");
+        assert_eq!(map.find_plugin(&knob, &[verb]).unwrap().1, Target::Plugin { plugin: verb, param: 7 });
+        assert_eq!(map.find_plugin(&knob, &[]), None, "not on a track without it");
+        assert_eq!(map.find(&knob, Some(InstrumentType::Rhodes), 10).unwrap().1, inst(InstrumentType::Rhodes, 2));
     }
 
     /// Never taught on the Juno: it moves the Juno's control in the place

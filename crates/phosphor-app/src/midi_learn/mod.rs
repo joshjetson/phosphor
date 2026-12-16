@@ -52,7 +52,8 @@ pub struct LearnState {
 
 impl LearnState {
     /// The list's rows: every switch and strip control that can be learned,
-    /// whether or not it has been, and then every instrument control that has.
+    /// whether or not it has been, and then every instrument and plugin
+    /// control that has.
     ///
     /// The fixed rows are there so the transport can be learned from one
     /// place — play and stop have no element of their own on the screen to
@@ -65,7 +66,7 @@ impl LearnState {
                 .bindings()
                 .iter()
                 .map(|b| b.target)
-                .filter(|t| matches!(t, Target::Instrument { .. })),
+                .filter(|t| t.panel_owner().is_some()),
         );
         rows
     }

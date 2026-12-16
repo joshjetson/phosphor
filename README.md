@@ -485,11 +485,15 @@ not load is listed under the rescan row with the reason, and is tried
 again on the next scan.
 
 **Play it.** A plugin's controls are an ordinary Phosphor panel: `j`/`k`
-pick one, `h`/`l` turn it, `H`/`L` stride, `Enter` holds it, `u` undoes; on
-an instrument, `M` teaches it to a knob on your controller. Controls a
-plugin keeps hidden or read-only are left out. `Space+W` keeps presets of
-the panel, a bank for each plugin. Plugin windows do not open — the panel
-is the plugin.
+pick one, `h`/`l` turn it, `H`/`L` stride, `Enter` holds it, `u` undoes,
+and `M` teaches it to a knob on your controller — on an instrument or an
+effect, and the knob keeps its control even if an update reorders the
+plugin's. Values read the way the plugin writes them ("-6.0 dB", "Saw").
+On a long panel, `/` finds a control as you type its name: the arrows go
+to the next match, `Enter` keeps it, `Esc` goes back. Controls a plugin
+keeps hidden or read-only are left out. `Space+W` keeps presets of the
+panel, a bank for each plugin. Plugin windows do not open — the panel is
+the plugin.
 
 **Latency.** Some plugins delay their sound — a look-ahead limiter, a
 linear-phase EQ. One that does says so ("1.5 ms delay") when you add it
@@ -1690,9 +1694,10 @@ band down every track, exactly as wide as it is, so a thirty-second is as
 visible as thirty-two bars; `z` zooms the lanes to fit it.
 
 **MIDI learn (your own controller)** — Point at a control (an instrument
-panel row, a track's `vol` / `pan` / `snd`, the transport's `rec` / `loop` /
-`met`), press `M`, move a knob or press a pad. `Space+C` lists what is
-learned; play, stop and next track are taught from there. See
+panel row, a plugin effect's panel row, a track's `vol` / `pan` / `snd`,
+the transport's `rec` / `loop` / `met`), press `M`, move a knob or press a
+pad. `Space+C` lists what is learned; play, stop and next track are taught
+from there. See
 [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m).
 
 **Metronome** — `Space+M` toggles the click while playing. The practice

@@ -38,17 +38,14 @@ impl App {
                 crate::state::TrackElement::SendB => Some(Target::Mix(Mix::SendB)),
                 _ => None,
             },
+            // A plugin's panel, an effect's or an instrument's: its control
+            // under the cursor, by the plugin's own id for it.
+            Pane::ClipView if self.plugin_panel_here().is_some() => {
+                let (plugin, at) = self.plugin_panel_here()?;
+                plugin_target(plugin, at)
+            }
             Pane::ClipView => {
-                // Either view of the instrument's panel — the strip on the
-                // left or the `[inst]` tab — as `send_synth_param_update`
-                // reads them.
-                let on_panel = match nav.clip_view.focus {
-                    ClipViewFocus::FxPanel => nav.clip_view.fx_panel_tab == FxPanelTab::Synth,
-                    ClipViewFocus::PianoRoll => {
-                        nav.clip_view.clip_tab == ClipTab::InstConfig && !nav.clip_view.piano_roll.edit_mode
-                    }
-                };
-                let view = nav.panel().filter(|_| on_panel)?;
+                let view = nav.panel().filter(|_| self.instrument_panel_has_keys())?;
                 let param = nav.clip_view.synth_param_cursor;
                 (param < view.params.len()).then_some(Target::Instrument { instrument: view.instrument, param })
             }
@@ -97,7 +94,11 @@ impl App {
         }
         let instrument = self.nav.panel().map(|view| view.instrument);
         let panel_len = self.nav.panel_len();
-        match self.nav.midi_learn.map.find(&source, instrument, panel_len) {
+        let map = &self.nav.midi_learn.map;
+        let found = map
+            .find_plugin(&source, &self.nav.plugins_here())
+            .or_else(|| map.find(&source, instrument, panel_len));
+        match found {
             Some((index, target)) => {
                 self.apply_learned(index, target, input);
                 self.after_input();
@@ -233,4 +234,11 @@ impl App {
             }
         }
     }
+}
+
+/// Control `index` of `plugin`'s panel, as a learn names it: by the
+/// plugin's own id for it.
+fn plugin_target(plugin: phosphor_app::plugins::PluginId, index: usize) -> Option<Target> {
+    let layout = phosphor_app::plugins::layout(plugin)?;
+    Some(Target::Plugin { plugin, param: layout.params.get(index)?.id })
 }

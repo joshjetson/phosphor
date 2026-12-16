@@ -47,6 +47,8 @@ pub(super) fn render_bottom_bar(
     // performance, and that is the one thing the player has to know.
     let (mt, ms) = if nav.midi_learn.armed.is_some() {
         ("-- LEARN --", blinking())
+    } else if nav.control_search.is_some() {
+        ("-- FIND --", theme::amber_bright())
     } else if nav.export.open {
         ("-- EXPORT --", theme::amber_bright())
     } else if nav.audio_setup.open {
@@ -170,6 +172,19 @@ pub(super) fn render_bottom_bar(
                     theme::amber_bright(),
                 ),
                 Span::styled("  \u{00b7} esc cancels", theme::dim()),
+            ])),
+            rest,
+        );
+        return;
+    }
+
+    // A control search says what has been typed, and the way on and out.
+    if let Some(search) = &nav.control_search {
+        let rest = Rect::new(cols[1].x, area.y, area.right().saturating_sub(cols[1].x), area.height);
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(format!("find: {}\u{2581}", search.text), theme::amber_bright()),
+                Span::styled("  \u{00b7} \u{2191}/\u{2193} next \u{00b7} enter keeps \u{00b7} esc goes back", theme::dim()),
             ])),
             rest,
         );

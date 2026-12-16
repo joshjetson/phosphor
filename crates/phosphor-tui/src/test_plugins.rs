@@ -155,15 +155,7 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
-    fn press(app: &mut App, code: crossterm::event::KeyCode) {
-        use crossterm::event::{Event, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
-        app.handle_event(Event::Key(KeyEvent {
-            code,
-            modifiers: KeyModifiers::NONE,
-            kind: KeyEventKind::Press,
-            state: KeyEventState::NONE,
-        }));
-    }
+    use crate::test_support::press;
 
     /// The last row of Space+A opens the installed instrument plugins in
     /// the same box; typing narrows them, and Esc steps back one thing at a
@@ -431,6 +423,42 @@ pub(crate) mod tests {
         app.toggle_fx_bypass(0);
         assert_eq!(total(&mut app), Some(0));
         assert_eq!(app.nav.audio_setup.plugin_delay, 0);
+    }
+
+    /// `/` on a plugin's panel finds a control by name as it is typed;
+    /// Enter keeps the cursor there, Esc puts it back, and while it is
+    /// typed every key is the search's — a space is not the menu.
+    #[test]
+    fn slash_finds_a_control_on_a_plugins_panel() {
+        use crossterm::event::KeyCode;
+        let sine = fixture_plugin(phosphor_test_plugin::SINE_ID, true);
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Plugin(sine));
+        let _engine = app.drain_mixer_commands();
+        app.nav.focus_pane(Pane::ClipView);
+        app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+        app.nav.clip_view.clip_tab = ClipTab::InstConfig;
+        app.nav.clip_view.synth_param_cursor = 0;
+
+        press(&mut app, KeyCode::Char('/'));
+        assert!(app.nav.control_search.is_some(), "the search did not start");
+        for ch in ['o', 'c', 't'] {
+            press(&mut app, KeyCode::Char(ch));
+        }
+        assert_eq!(app.nav.clip_view.synth_param_cursor, 1, "octave was not found");
+        let shown = crate::test_support::screen(&app, 120, 40);
+        assert!(shown.contains("-- FIND --") && shown.contains("find: oct"), "{shown}");
+        press(&mut app, KeyCode::Char(' '));
+        assert!(!app.nav.space_menu.open, "a space is part of the name being typed");
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.nav.clip_view.synth_param_cursor, 0, "esc puts the cursor back");
+        assert!(app.nav.control_search.is_none());
+
+        press(&mut app, KeyCode::Char('/'));
+        press(&mut app, KeyCode::Char('o'));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.clip_view.synth_param_cursor, 1, "enter keeps it");
+        assert!(app.nav.control_search.is_none());
     }
 
     /// Every plugin keeps its presets in a bank of its own: a session calls

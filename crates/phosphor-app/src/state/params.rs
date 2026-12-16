@@ -22,6 +22,9 @@ use super::*;
 pub struct PanelView<'a> {
     pub instrument: InstrumentType,
     pub params: &'a [f32],
+    /// The live plugin behind the panel, when the instrument is a plugin
+    /// loaded here — what its values are read in the plugin's own words from.
+    pub plugin: Option<u64>,
 }
 
 impl NavState {
@@ -43,10 +46,11 @@ impl NavState {
     #[must_use]
     pub fn panel(&self) -> Option<PanelView<'_>> {
         if let Some(mode) = self.panel_source() {
-            return Some(PanelView { instrument: mode.instrument, params: &mode.params });
+            return Some(PanelView { instrument: mode.instrument, params: &mode.params, plugin: None });
         }
         let track = self.tracks.get(self.track_cursor)?;
-        Some(PanelView { instrument: track.instrument_type?, params: &track.synth_params })
+        let plugin = track.plugin.as_ref().and_then(|p| p.live);
+        Some(PanelView { instrument: track.instrument_type?, params: &track.synth_params, plugin })
     }
 
     /// How many controls the panel has. Zero when there is no panel.

@@ -200,6 +200,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
         let view = nav.panel();
         let instrument = view.as_ref().map(|v| v.instrument);
         let values: &[f32] = view.as_ref().map_or(&[], |v| v.params);
+        let plugin = view.as_ref().and_then(|v| v.plugin);
 
         if let Some(reason) = instrument.and_then(InstrumentType::plugin).and_then(crate::ui::missing_reason) {
             lines.extend(crate::ui::missing_lines(&reason, w));
@@ -239,7 +240,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
                         Span::styled(format!(" {indicator} "), name_s),
                         Span::styled(format!("{name:<8}"), name_s),
                         Span::styled(params::bar(val, bar_w), if is_cur { theme::amber() } else { theme::muted() }),
-                        Span::styled(format!(" {}", params::value_text(instrument, values, i)), dim_s),
+                        Span::styled(format!(" {}", params::value_text(instrument, values, i, plugin)), dim_s),
                     ]));
                 }
             }
@@ -483,7 +484,7 @@ fn inst_cell(
             },
         ));
     } else {
-        let reading = params::value_text(instrument, values, index);
+        let reading = params::value_text(instrument, values, index, nav.panel().and_then(|v| v.plugin));
         let bar_w = value_w.saturating_sub(reading.chars().count() + 1).min(12);
         let value = values.get(index).copied().unwrap_or(0.0);
         spans.push(Span::styled(

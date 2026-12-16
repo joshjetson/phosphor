@@ -186,13 +186,23 @@ impl Param {
 pub struct Layout {
     pub params: Vec<Param>,
     pub names: Arc<[String]>,
+    /// Each control's place on the panel, by the plugin's own id for it.
+    by_id: std::collections::HashMap<u32, usize>,
 }
 
 impl Layout {
     #[must_use]
     pub fn new(params: Vec<Param>) -> Self {
         let names = params.iter().map(|p| p.name.clone()).collect();
-        Self { params, names }
+        let by_id = params.iter().enumerate().map(|(index, p)| (p.id, index)).collect();
+        Self { params, names, by_id }
+    }
+
+    /// Where on the panel the control the plugin calls `id` is: one lookup,
+    /// for a learned knob that names its control by the plugin's own id.
+    #[must_use]
+    pub fn index_of(&self, id: u32) -> Option<usize> {
+        self.by_id.get(&id).copied()
     }
 
     /// Every control at the plugin's own default, as knob positions.
@@ -250,8 +260,12 @@ pub fn intern(origin: Origin) -> PluginId {
             keep(&mut old.name, new.name);
             keep(&mut old.vendor, new.vendor);
             keep(&mut old.version, new.version);
+            // A reference with a file behind it — a scan's, a session's — is
+            // the one that knows what the plugin is; one made from a learned
+            // knob's name only guesses.
             if !new.path.as_os_str().is_empty() {
                 old.path = new.path;
+                old.instrument = new.instrument;
             }
         }
         return PluginId(at as u32);

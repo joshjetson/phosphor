@@ -80,12 +80,14 @@ pub(crate) fn value_text(
     instrument: Option<InstrumentType>,
     params: &[f32],
     index: usize,
+    plugin: Option<u64>,
 ) -> String {
     let value = params.get(index).copied().unwrap_or(0.0);
-    // A plugin's control reads in its own units.
+    // A plugin's control reads in its own units, in its own words where the
+    // live plugin behind the panel has them.
     if let Some(layout) = instrument.and_then(InstrumentType::plugin).and_then(phosphor_app::plugins::layout) {
         if let Some(param) = layout.params.get(index) {
-            return param.text(param.plain(value));
+            return super::plugin_value_text(plugin, index, param, param.plain(value));
         }
     }
     let seconds = match instrument {

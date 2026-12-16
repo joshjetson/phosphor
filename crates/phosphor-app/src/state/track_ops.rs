@@ -293,6 +293,15 @@ impl NavState {
         }
     }
 
+    /// The plugins on the selected track: its instrument, when it is one,
+    /// and its inserts — what a knob taught a plugin's control can reach.
+    #[must_use]
+    pub fn plugins_here(&self) -> Vec<crate::plugins::PluginId> {
+        let Some(track) = self.current_track() else { return Vec::new() };
+        let instrument = track.instrument_type.and_then(InstrumentType::plugin);
+        instrument.into_iter().chain(track.fx_chain.iter().filter_map(|slot| slot.fx_type.plugin())).collect()
+    }
+
     /// Put an effect in the current strip's chain at its canonical position.
     pub fn add_fx(&mut self, fx_type: FxType) -> FxAdd {
         let Some(track) = self.current_track() else {

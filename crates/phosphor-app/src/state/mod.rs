@@ -21,6 +21,7 @@ mod help;
 mod input_modal;
 mod picker_purpose;
 pub mod plugin_browser;
+pub mod control_search;
 mod quantize_modal;
 pub mod ruler;
 mod space_menu;
@@ -291,6 +292,9 @@ pub struct NavState {
     /// What the plugin scan last found, and its progress while one runs.
     /// Empty in every headless build: only the real launch scans.
     pub plugin_scan: PluginScanView,
+    /// A search for a control by name on a plugin's panel, while one is
+    /// being typed. See [`control_search`].
+    pub control_search: Option<control_search::ControlSearch>,
     /// Plugins picked recently, newest first — they lead the plugin lists.
     /// A preference of the machine's (`config.json`), not of the song.
     pub recent_plugins: Vec<crate::plugins::PluginId>,
@@ -352,6 +356,7 @@ impl NavState {
             update_available: None,
             update_dismissed: false,
             plugin_scan: PluginScanView::default(),
+            control_search: None,
             recent_plugins: Vec::new(),
             audio_setup: crate::audio_track::setup::AudioSetup::silent(48_000, "no audio device"),
         }
