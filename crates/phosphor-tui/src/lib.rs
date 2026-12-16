@@ -139,10 +139,18 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Resu
         default_hook(info);
     }));
 
+    // Listening for a hangup or a terminate before the screen is taken: a
+    // signal during the splash or the seconds of start-up would otherwise
+    // end the process with the terminal left in raw mode on the alternate
+    // screen. One that arrives then is acted on as soon as the run starts.
+    let hangup = hangup::Hangup::default();
+    hangup.watch();
+
     // From here until the run ends, what plugins print goes to the log,
     // not over the screen. Taken before anything can load one.
     let _console = console::take();
     let mut app = app::App::new_with_splash(request, enable_audio, enable_midi)?;
+    app.hangup = hangup;
     // Both notices are wired here, in the real launch, and never in `App::new`:
     // the card reads the last-seen file and the update check spawns a thread and
     // reaches the network — none of which a headless test may do. A test builds
@@ -153,6 +161,5 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Resu
     // child processes) and walks system folders, and the crash note and the
     // recent list are files in Phosphor's folder — only a real launch.
     app.start_plugins();
-    app.hangup.watch();
     app.run()
 }
