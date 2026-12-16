@@ -27,6 +27,7 @@ mod audio_clip_ops;
 mod audio_setup;
 mod capture;
 mod chords;
+mod clip_link;
 mod clip_loop;
 mod delete;
 mod edit_mode;
@@ -225,6 +226,9 @@ pub struct App {
     /// label. Each clip keeps its own `start_tick`, which is what lets `P`
     /// lay the set onto another track on exactly the bars it came from.
     pub(crate) yanked_clips: Vec<crate::state::Clip>,
+    /// Set by `Y`: the yanked clip is to be laid down linked to the clip
+    /// it came from. `y` clears it — a plain copy is the safe default.
+    pub(crate) yanked_link: Option<crate::state::LinkedYank>,
     /// One sequencer step, yanked with everything on it — chord, voicing,
     /// gate, accent — waiting for `p` on another grid position.
     pub(crate) seq_step_clip: Option<phosphor_core::pattern::Step>,
@@ -617,6 +621,7 @@ impl App {
             // over by the UI — and silence is how the mismatch went unnoticed.
             status_message: format_notice.map(|m| (m, std::time::Instant::now())),
             yanked_clips: Vec::new(),
+            yanked_link: None,
             sampler_clip: None,
             deck: deck::DeckState::default(),
             deck_pads,
@@ -897,6 +902,7 @@ impl App {
             let is_recording = self.engine.transport.is_recording();
             let mut committed_while_recording = false;
             while let Ok(snap) = self.clip_rx.try_recv() {
+                let take_track = snap.track_id;
                 if let Some((mid, absorbed)) = self.nav.receive_clip_snapshot(snap, is_recording) {
                     // Absorption changed the UI's clip list; rebuild the audio
                     // thread's copy, which still holds the absorbed clips too.
@@ -907,6 +913,8 @@ impl App {
                         self.resync_track_clips_to_audio(track_idx, ui_len + absorbed);
                     }
                 }
+                // An overdub into a linked copy went into every copy.
+                self.sync_take_copies(take_track);
                 // A commit emptied the recorder's buffer: the in-flight pass
                 // is whatever gets played from here on.
                 if is_recording {
@@ -918,6 +926,10 @@ impl App {
             // invisible take stack is a take stack nobody trusts.
             if committed_while_recording && self.nav.undo_stack.top_is_take() {
                 self.flash(format!("take {} · u undoes", self.nav.take_count));
+            }
+            // ...unless it took a clip out of its group, which is the news.
+            if let Some(words) = self.nav.take_left_link.take() {
+                self.flash(words);
             }
 
             let snapshot = self.engine.transport.snapshot();

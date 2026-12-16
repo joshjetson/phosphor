@@ -299,6 +299,7 @@ impl NavState {
                 controls: absorbed_controls,
                 audio: None,
                 loop_ticks: None,
+                link: None,
             });
             track.clips.sort_by_key(|c| c.start_tick);
             if !touched.contains(&track_idx) {
@@ -337,9 +338,9 @@ impl NavState {
         for clip in &mut track.clips {
             // The scissors cut what is heard: a looped clip they reach has
             // its repeats laid out as notes before any are taken.
-            if clip.loop_ticks.is_some() && clip.start_tick < end && start < clip.start_tick + clip.length_ticks {
+            let unrolled = clip.loop_ticks.is_some() && clip.start_tick < end && start < clip.start_tick + clip.length_ticks;
+            if unrolled {
                 clip.unroll();
-                changed = true;
             }
             let before = clip.notes.len() + clip.controls.len();
             clip.notes.retain(|n| {
@@ -350,7 +351,10 @@ impl NavState {
                 let abs = clip.start_tick + e.tick;
                 abs < start || abs >= end
             });
-            if clip.notes.len() + clip.controls.len() != before {
+            // A linked copy the scissors cut is a clip of its own: the cut
+            // is this place's, not every copy's.
+            if unrolled || clip.notes.len() + clip.controls.len() != before {
+                clip.link = None;
                 changed = true;
             }
         }
@@ -393,6 +397,7 @@ mod tests {
             controls: Vec::new(),
             audio: None,
             loop_ticks: None,
+            link: None,
         }
     }
 

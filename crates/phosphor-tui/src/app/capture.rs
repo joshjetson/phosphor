@@ -100,9 +100,11 @@ impl App {
         // The audio thread never had this take — it was not recorded there
         // — so its copy of the track is rebuilt from the clips it had.
         self.resync_track_clips_to_audio(index, on_audio);
+        self.sync_take_copies(mixer_id);
         let stack = &self.nav.undo_stack;
         self.nav.capture.mark_kept(stack.newest_id(), |id| stack.holds(id));
-        let words = kept_words(&self.nav.tempo, &take, &name, notes);
+        // A kept phrase that took a clip out of its group says that first.
+        let words = self.nav.take_left_link.take().unwrap_or_else(|| kept_words(&self.nav.tempo, &take, &name, notes));
         self.flash(words);
     }
 }

@@ -116,7 +116,10 @@ fn turning_the_loop_off_gives_back_the_hidden_notes_exactly() {
 #[test]
 fn turning_a_loop_on_changes_nothing_heard() {
     let mut clip = Clip::of_notes(0, 2 * BAR, vec![note(60, 0, BEAT), note(67, BAR + BEAT, 2 * BEAT)]);
+    // A controller on the clip's very last tick, which a plain clip plays.
+    clip.controls = vec![cc(BEAT, 10), cc(2 * BAR, 0)];
     let before = clip.events_for_audio();
+    assert!(before.iter().any(|e| e.tick == 2 * BAR && e.status == 0xB0));
     clip.toggle_loop();
     assert_eq!(clip.events_for_audio(), before);
 }
@@ -137,7 +140,10 @@ fn unrolling_plays_exactly_the_same() {
     let mut clip = looped(3);
     clip.hidden_notes.push(note(70, 2 * BAR, BEAT));
     clip.hidden_notes.push(note(71, -BEAT, BEAT));
+    // One on the loop's last tick: heard once, where the span ends.
+    clip.controls.push(cc(BAR, 0));
     let before = clip.events_for_audio();
+    assert_eq!(before.iter().filter(|e| e.status == 0xB0 && e.data2 == 0).map(|e| e.tick).collect::<Vec<_>>(), vec![3 * BAR]);
     clip.unroll();
     assert_eq!(clip.loop_ticks, None);
     assert_eq!(clip.events_for_audio(), before);
@@ -231,6 +237,20 @@ fn recording_onto_a_looped_clip_folds_into_it() {
     assert_eq!((clip.start_tick, clip.length_ticks), (0, 4 * BAR));
     assert!(clip.notes.iter().any(|n| n.note == 72 && n.start_tick == BEAT));
     assert_eq!(clip.tiled_notes().filter(|n| n.note == 72).count(), 4, "the overdub is not in every repeat");
+
+    // A take with a lead-in of its own, two bars before a looped clip,
+    // lays the loop out rather than folding the lead-in into it.
+    let mut ahead = nav_with({
+        let mut clip = looped(2);
+        clip.start_tick = 2 * BAR;
+        clip
+    });
+    ahead.land_take(take(0, 3 * BAR, vec![note(50, BEAT, BEAT)]));
+    let clip = &ahead.tracks[0].clips[0];
+    assert_eq!(clip.loop_ticks, None, "a lead-in was folded into the loop");
+    assert_eq!(clip.start_tick, 0);
+    assert!(clip.notes.iter().any(|n| n.note == 50 && n.start_tick == BEAT));
+    assert_eq!(clip.notes.iter().filter(|n| n.note == 60).count(), 2, "the repeats were not laid out");
 
     // A second clip after it, and a take across both.
     let mut later = Clip::of_notes(5 * BAR, BAR, vec![note(48, 0, BEAT)]);

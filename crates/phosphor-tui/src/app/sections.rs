@@ -101,6 +101,7 @@ impl App {
         let before = self.nav.undo_checkpoint(UndoScope::Arrangement);
         let counts = self.clip_counts();
         let chords = self.nav.chords.clone();
+        let linked = self.nav.linked_clip_count();
         match self.nav.swap_sections(index, later) {
             Ok(moved) => {
                 self.install_arrangement(moved.map, &moved.touched, &counts, &chords);
@@ -109,7 +110,14 @@ impl App {
                 self.nav.timeline.reveal(moved.at, moved.at + 1, &self.nav.tempo);
                 let span = self.nav.tempo.section_at(moved.at).and_then(|i| self.nav.section_span(i));
                 let words = span.map_or_else(|| name.to_string(), |s| span_words(&self.nav.tempo, &name, s));
-                self.flash(format!("{words} \u{00b7} u puts it back"));
+                // A linked clip that crossed a section's edge was cut with
+                // the music, and is a clip of its own now: said, not hidden.
+                let lost = linked.saturating_sub(self.nav.linked_clip_count());
+                self.flash(match lost {
+                    0 => format!("{words} \u{00b7} u puts it back"),
+                    1 => format!("{words} \u{00b7} a clip unlinked"),
+                    n => format!("{words} \u{00b7} {n} clips unlinked"),
+                });
             }
             Err(why) => self.flash(why),
         }

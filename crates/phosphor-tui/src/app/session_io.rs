@@ -293,6 +293,9 @@ impl App {
         // Nor does what was played to its tracks: Space+K keeps nothing
         // from before the open.
         self.nav.capture.clear();
+        // A linked yank names a clip of the song being closed: in the next
+        // one it would link a stranger. What was yanked stays, as a copy.
+        self.yanked_link = None;
         // Nor does the old song's name for itself, nor its versions' clock.
         self.untitled_stem = None;
         self.versions.new_song(0, None);

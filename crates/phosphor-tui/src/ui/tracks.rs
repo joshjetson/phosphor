@@ -71,6 +71,13 @@ fn fader_label(volume: f32) -> String {
 pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
     let shown = nav.shown_rows();
     let solo_on = nav.tracks.iter().any(|t| t.soloed);
+    let links = phosphor_app::state::LinkCensus::of(&nav.tracks);
+    let held_link = match nav.track_element {
+        TrackElement::Clip(i) if nav.focused_pane == Pane::Tracks && nav.track_selected => {
+            nav.tracks.get(nav.track_cursor).and_then(|t| t.clips.get(i)).and_then(|c| links.live(c))
+        }
+        _ => None,
+    };
 
     for (vi, &ai) in shown.iter().enumerate() {
         let track = &nav.tracks[ai];
@@ -85,6 +92,7 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
         let ctx = TrackCtx {
             track, index: ai, is_cursor: cur, is_selected: sel,
             is_dimmed: dim, vu_level: if dim { 0.0 } else { vu_l }, nav,
+            links: &links, held_link,
         };
 
         let r = Rect::new(area.x, y, area.width, TRACK_H);

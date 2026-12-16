@@ -168,6 +168,7 @@ mod tests {
             controls: Vec::new(),
             audio: None,
             loop_ticks: None,
+            link: None,
         });
         app.nav.open_clip_view(ti, 0);
     }

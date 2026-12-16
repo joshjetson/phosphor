@@ -366,6 +366,8 @@ impl App {
         // The copy must not steal the original's audio identity or double
         // its record arm; materialize gives it fresh ones.
         saved.armed = false;
+        // A copy of the part to make its own voice: its clips are its own.
+        saved.clips.iter_mut().for_each(|c| c.link = None);
 
         let dest = src_idx + 1;
         self.materialize_track(dest, &saved);

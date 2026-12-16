@@ -107,6 +107,11 @@ pub struct Clip {
     /// [`Clip::tiled_notes`]. Part of the clip's content, like its notes —
     /// a copy of the clip loops the same. See [`super::clip_loop`].
     pub loop_ticks: Option<i64>,
+    /// The group of linked copies this clip is one of (`D` or `Y` on a held
+    /// clip): every clip with the same id holds the same music, and an edit
+    /// to one is made to all. `None` on a clip of its own — and a group
+    /// down to one clip is one of its own too. See [`super::clip_link`].
+    pub link: Option<u32>,
 }
 
 impl Clip {
@@ -131,6 +136,7 @@ impl Clip {
             controls: Vec::new(),
             audio: None,
             loop_ticks: None,
+            link: None,
         }
     }
 
@@ -144,7 +150,7 @@ impl Clip {
     /// `length` long: the ones that start inside it, cut to fit, and the
     /// ones outside, whole — what a clip edge hides and later gives back.
     #[must_use]
-    pub fn split_at_length(
+    fn split_at_length(
         notes: Vec<phosphor_core::clip::NoteSnapshot>,
         length: i64,
     ) -> (Vec<phosphor_core::clip::NoteSnapshot>, Vec<phosphor_core::clip::NoteSnapshot>) {

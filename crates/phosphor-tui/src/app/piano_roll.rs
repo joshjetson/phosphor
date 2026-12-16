@@ -39,14 +39,9 @@ impl App {
         // Checkpointed before the implicit clip below, so that undoing the
         // first note drawn on an empty track takes the clip it conjured with
         // it rather than leaving an empty box on the timeline.
-        let undo_track = self
-            .nav
-            .clip_view_target
-            .map(|(ti, _)| ti)
-            .unwrap_or(self.nav.track_cursor);
-        let undo_before = self.nav.undo_checkpoint(
-            crate::state::undo::UndoScope::TrackClips { track_idx: undo_track },
-        );
+        let undo_before = self.checkpoint_viewed_track().unwrap_or_else(|| {
+            self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackClips { track_idx: self.nav.track_cursor })
+        });
 
         // If there's no clip yet, create one on both TUI and audio thread
         if self.nav.active_clip().is_none() {
@@ -77,6 +72,7 @@ impl App {
                     controls: Vec::new(),
                     audio: None,
                     loop_ticks: None,
+                    link: None,
                 });
                 self.nav.clip_view_target = Some((self.nav.track_cursor, track.clips.len() - 1));
 
@@ -136,7 +132,7 @@ impl App {
                 crate::debug_log::system(&format!("drew note {} at col {}", note_num, col));
             }
         }
-        self.nav.commit_undo(undo_before, label);
+        self.commit_viewed_track(Some(undo_before), label);
     }
 
     // ── Vertical navigation: snap between note-bearing pitches ──
@@ -373,6 +369,11 @@ impl App {
         use crate::debug_log as dbg;
         // The rack's ghost render reads the clip; it is stale now.
         self.nav.ghost_dirty = true;
+        // Every linked copy plays the edit too — the edits that take no
+        // undo step reach them here.
+        for (t, c) in self.spread_viewed_clip() {
+            self.sync_clip_to_audio(t, c);
+        }
         if let Some((track_idx, clip_idx)) = self.nav.clip_view_target {
             if let Some(track) = self.nav.tracks.get(track_idx) {
                 if let (Some(mixer_id), Some(clip)) = (track.mixer_id, track.clips.get(clip_idx)) {

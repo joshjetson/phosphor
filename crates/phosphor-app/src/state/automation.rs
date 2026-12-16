@@ -231,6 +231,7 @@ mod automation_tests {
             controls,
             audio: None,
             loop_ticks: None,
+            link: None,
         }
     }
 

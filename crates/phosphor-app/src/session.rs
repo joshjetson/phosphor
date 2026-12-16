@@ -519,6 +519,18 @@ pub struct SessionClip {
     /// before clips could loop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loop_ticks: Option<i64>,
+    /// Notes a shrink or a loop hides, in ticks from the clip's start, so
+    /// that stretching the clip or ending its loop after a reopen gives
+    /// them back as it would have before. Absent on every clip hiding
+    /// nothing, which is every clip written before they were kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<SessionNote>,
+    /// The group of linked copies the clip is one of. Absent on every clip
+    /// of its own, which is every clip written before clips could link;
+    /// each copy still holds its whole music, so a build without links
+    /// opens them as clips of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -656,6 +668,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
         position.iter().find(|(id, _)| *id == mixer_id).map(|(_, at)| *at)
     };
 
+    // Which clips are linked to another, counted once for the whole song.
+    let links = crate::state::LinkCensus::of(&nav.tracks);
     for track in &nav.tracks {
         // The buses and the groups are written below, as strips rather
         // than tracks.
@@ -672,18 +686,11 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                     .iter()
                     .map(|e| (e.tick, e.status, e.data1, e.data2))
                     .collect(),
-                notes: clip.notes.iter().map(|n| SessionNote {
-                    note: n.note,
-                    velocity: n.velocity,
-                    start_tick: Some(n.start_tick),
-                    duration_ticks: Some(n.duration_ticks),
-                    start_frac: None,
-                    duration_frac: None,
-                    muted: n.muted,
-                    chance: n.chance,
-                }).collect(),
+                notes: snapshots_to_session_notes(&clip.notes),
+                hidden: snapshots_to_session_notes(&clip.hidden_notes),
                 audio: clip.audio.as_ref().map(crate::audio_track::session::SessionAudio::from_clip),
                 loop_ticks: clip.loop_ticks,
+                link: links.live(clip),
             }
         }).collect();
 
@@ -891,6 +898,24 @@ pub fn apply_selectors(
 /// a note from an old fractional session is converted once, here, against
 /// the clip length it was saved with — the last fraction-to-tick sum in the
 /// application.
+/// A clip's notes as the session writes them — ticks, never fractions.
+/// The one way out, for the notes a clip shows and the ones it hides.
+fn snapshots_to_session_notes(notes: &[phosphor_core::clip::NoteSnapshot]) -> Vec<SessionNote> {
+    notes
+        .iter()
+        .map(|n| SessionNote {
+            note: n.note,
+            velocity: n.velocity,
+            start_tick: Some(n.start_tick),
+            duration_ticks: Some(n.duration_ticks),
+            start_frac: None,
+            duration_frac: None,
+            muted: n.muted,
+            chance: n.chance,
+        })
+        .collect()
+}
+
 pub fn session_notes_to_snapshots(
     notes: &[SessionNote],
     length_ticks: i64,
@@ -1075,6 +1100,8 @@ mod tests {
                             controls: Vec::new(),
                             audio: None,
                             loop_ticks: None,
+                            hidden: Vec::new(),
+                            link: None,
                         },
                     ],
                 },

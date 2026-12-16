@@ -12,6 +12,7 @@ pub mod arrange;
 mod audio_clip;
 mod audio_landing;
 mod clip_loop;
+pub mod clip_link;
 mod automation;
 pub mod groups;
 mod midi_fx;
@@ -41,6 +42,7 @@ mod whats_new;
 
 pub use audio_clip::{frames_between, tick_after_frames, AudioClip, AudioTake};
 pub use audio_landing::Placed;
+pub use clip_link::{LinkBlock, LinkCensus, LinkPaste, LinkedYank};
 pub use automation::*;
 pub use midi_fx::*;
 pub use section::*;
@@ -64,6 +66,7 @@ pub use whats_new::*;
 mod navigation;
 mod params;
 pub use params::PanelView;
+mod take;
 mod track_ops;
 pub use track_ops::{initial_tracks, FxAdd};
 
@@ -209,6 +212,10 @@ pub struct NavState {
     /// Decremented as each valid snapshot is accepted. Prevents stale snapshots
     /// while allowing final recording commits from all tracks to come through.
     pub recording_grace: usize,
+    /// Set when the last take landed over a linked clip and made it a clip
+    /// of its own — it ran past the clip, or a copy is frozen: the words
+    /// that say so, for the screen to show once.
+    pub take_left_link: Option<String>,
     /// Takes committed since this recording started — the "pass 3" the top
     /// of the roll reads out, so the layer stack has a visible depth.
     pub take_count: usize,
@@ -368,6 +375,7 @@ impl NavState {
             kit_library: Vec::new(),
             element_locked: false,
             recording_grace: 0,
+            take_left_link: None,
             take_count: 0,
             record_replace: false,
             capture: crate::capture::Capture::new(),

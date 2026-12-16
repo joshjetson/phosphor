@@ -247,7 +247,7 @@ impl App {
             }
             KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab
             | KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => true,
-            KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDny0123456789".contains(c),
+            KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDnyY0123456789".contains(c),
             _ => false,
         }
     }
@@ -298,9 +298,7 @@ impl App {
         landing: Option<&crate::state::SectionClipboard>,
     ) -> bool {
         let Some(name) = self.nav.frozen_music_in(start, end, landing) else { return false };
-        // Short enough to be whole beside the mode tag on the smallest
-        // screen: the way out is the end of it.
-        let words = format!("'{name}' is frozen \u{00b7} F on it unfreezes it");
+        let words = freeze::frozen_words(name);
         self.flash(words);
         true
     }

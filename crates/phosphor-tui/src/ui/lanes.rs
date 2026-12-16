@@ -39,7 +39,7 @@ pub(super) fn brace_shown(nav: &NavState) -> bool {
 }
 
 pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: &TransportSnapshot) {
-    let TrackCtx { track, is_selected: sel, is_dimmed: dim, nav, .. } = *ctx;
+    let TrackCtx { track, is_selected: sel, is_dimmed: dim, nav, links, held_link, .. } = *ctx;
     let tc = theme::track_color(track.color_index);
     let (w, h) = (area.width as usize, area.height as usize);
     if w == 0 || h == 0 {
@@ -68,7 +68,9 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         // A recording that is not there is the red of a missing sound.
         let missing = clip.audio.as_ref().is_some_and(phosphor_app::state::AudioClip::is_missing);
         let colour = if missing { theme::rec_active_val() } else { tc };
-        let look = ClipLook::new(colour, focused, dim, clip.has_content);
+        let mut look = ClipLook::new(colour, focused, dim, clip.has_content);
+        look.link = links.live(clip);
+        look.held_copy = !focused && look.link.is_some() && look.link == held_link;
         draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo);
     }
 
@@ -142,6 +144,11 @@ struct ClipLook {
     label: Style,
     /// The notes in the miniature.
     ink: Color,
+    /// The group a linked clip is in: it is labelled `≡A`, not numbered.
+    link: Option<u32>,
+    /// A copy of the clip the cursor holds: its top edge is drawn in the
+    /// cursor's colour, so every place an edit will land is in sight.
+    held_copy: bool,
 }
 
 impl ClipLook {
@@ -171,7 +178,7 @@ impl ClipLook {
         } else {
             theme::dim_color(tc, 90)
         };
-        Self { fill, edge, label, ink }
+        Self { fill, edge, label, ink, link: None, held_copy: false }
     }
 }
 
@@ -235,12 +242,27 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, lo
             format!("{} missing", clip.number)
         } else if phosphor_app::stretch::follow::clip_is_pending(clip, map) {
             format!("{} \u{2026}", clip.number)
+        } else if let Some(id) = look.link {
+            // The number first, so 1-9 still finds it, when there is room;
+            // the group's letters alone when there is not.
+            let group = format!("\u{2261}{}", phosphor_app::state::clip_link::letters(id));
+            let whole = format!("{}{group}", clip.number);
+            if b - a > whole.chars().count() + 1 { whole } else { group }
         } else {
             clip.number.to_string()
         };
-        if b - a > number.len() + 1 {
+        let label = if look.held_copy { look.label.fg(theme::amber_bright_val()) } else { look.label };
+        if b - a > number.chars().count() + 1 {
             for (i, ch) in number.chars().enumerate() {
-                grid[0][a + 1 + i] = (ch, look.label);
+                grid[0][a + 1 + i] = (ch, label);
+            }
+        }
+    }
+    if look.held_copy {
+        let edge = Style::default().fg(theme::amber_bright_val()).bg(look.fill);
+        for cell in &mut grid[0][a..b] {
+            if cell.0 == ' ' {
+                *cell = ('\u{2594}', edge);
             }
         }
     }
