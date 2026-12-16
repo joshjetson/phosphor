@@ -154,6 +154,13 @@ impl OnsetCurve {
         curve
     }
 
+    /// How far each hop rises over the ones before it, dB, and the hop's
+    /// length in frames — the curve a tempo guess looks for a beat in (see
+    /// [`crate::stretch::guess`]).
+    pub fn rises(&self) -> (&[f32], u64) {
+        (&self.rise, self.hop)
+    }
+
     /// The weight of the hit whose rise tops out at hop `n`: the level of
     /// what is still sounding from the hop after on.
     ///

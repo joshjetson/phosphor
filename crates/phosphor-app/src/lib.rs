@@ -30,6 +30,7 @@ pub mod sequencer;
 pub mod session;
 pub mod session_load;
 pub mod state;
+pub mod stretch;
 pub mod surface;
 pub mod timeline;
 pub mod version;

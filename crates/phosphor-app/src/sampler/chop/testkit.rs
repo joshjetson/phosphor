@@ -129,6 +129,23 @@ pub fn boom_bap(rate: f32) -> (SamplePcm, Vec<(usize, &'static [Drum])>) {
     (SamplePcm { data: out, channels: 1, sample_rate: rate }, hits)
 }
 
+/// The pattern played `bars` times at `bpm`, cut to exactly that many bars
+/// and starting on its first hit — a loop the way a sample pack ships one.
+pub fn loop_at(bpm: f64, bars: usize, rate: f32) -> SamplePcm {
+    let step = f64::from(rate) * 60.0 / bpm / 4.0;
+    let mut out = vec![0.0f32; (step * 16.0 * bars as f64).round() as usize];
+    let mut noise = Noise(0x1234_5678);
+    for bar in 0..bars {
+        for &(index, drums) in PATTERN {
+            let at = ((bar * 16 + index) as f64 * step).round() as usize;
+            for &drum in drums {
+                strike(&mut out, at, drum, 1.0, rate, &mut noise);
+            }
+        }
+    }
+    SamplePcm { data: out, channels: 1, sample_rate: rate }
+}
+
 /// The frames of the steps that carry `drum`.
 pub fn frames_with(hits: &[(usize, &[Drum])], drum: Drum) -> Vec<usize> {
     hits.iter().filter(|(_, d)| d.contains(&drum)).map(|&(f, _)| f).collect()
