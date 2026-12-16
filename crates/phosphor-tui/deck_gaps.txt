@@ -66,6 +66,7 @@ handle_tracks_keys	Char('Z')	zoom out: the lanes follow the cursor and the brace
 handle_tracks_keys	Char('q')	quit: deliberately not on the deck
 handle_tracks_keys	Ctrl+Left	alias of Ctrl+h: a held clip's TRIM ◀ action sends that
 handle_tracks_keys	Ctrl+Right	alias of Ctrl+l: a held clip's TRIM ▶ action sends that
+handle_tracks_keys	Char('F')	freeze: needs a keyboard; a frozen track plays and mixes the same from the deck
 handle_transport_keys	Char('q')	alias of Esc: BACK does the same
 handle_trim_keys	Char('q')	alias of Esc: BACK does the same
 sequencer_enter_key	Char('0')	jump shortcut: the arrows reach the same place

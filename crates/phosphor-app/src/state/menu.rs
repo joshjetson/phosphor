@@ -606,6 +606,8 @@ pub enum ConfirmKind {
     StampSection,
     /// Taking away a group that has effects on it: they go with it.
     Ungroup,
+    /// An edit reaching a frozen track: unfreeze it first?
+    Unfreeze,
 }
 
 #[derive(Debug)]

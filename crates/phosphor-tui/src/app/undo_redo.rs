@@ -257,6 +257,12 @@ impl App {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();
             }
+            StateSlice::Frozen { track_idx, frozen } => {
+                if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
+                    track.frozen = frozen.clone();
+                }
+                self.sync_frozen();
+            }
             StateSlice::Group { at, strip, held } => {
                 let strip = strip.as_deref().cloned();
                 self.apply_group_slice(*at, strip.as_ref(), *held);

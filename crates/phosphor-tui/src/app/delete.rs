@@ -79,6 +79,7 @@ impl App {
             ConfirmKind::PasteRulerPoints => self.paste_ruler_points(),
             ConfirmKind::StampSection => self.stamp_section_here(),
             ConfirmKind::Ungroup => self.ungroup_here(),
+            ConfirmKind::Unfreeze => self.unfreeze_current(),
         }
     }
 
@@ -183,7 +184,8 @@ impl App {
             | ConfirmKind::DeleteRulerPoint
             | ConfirmKind::PasteRulerPoints
             | ConfirmKind::StampSection
-            | ConfirmKind::Ungroup => {}
+            | ConfirmKind::Ungroup
+            | ConfirmKind::Unfreeze => {}
         }
     }
 

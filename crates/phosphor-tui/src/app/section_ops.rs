@@ -151,6 +151,9 @@ impl App {
     /// `x` in the loop editor: lift and remove — one undo step across
     /// every track it touches.
     pub(crate) fn cut_loop_section(&mut self) {
+        if self.refuse_if_frozen_music() {
+            return;
+        }
         let (start, end) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
         let section = self.nav.yank_section(start, end);
         if section.is_empty() {
@@ -180,6 +183,9 @@ impl App {
             self.flash("nothing lifted \u{00b7} y or x between the markers first");
             return;
         };
+        if self.refuse_if_frozen_music() {
+            return;
+        }
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Song);
         let counts = self.clip_counts();
         let mut touched: Vec<usize> = Vec::new();

@@ -409,6 +409,9 @@ impl App {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
         let built = self.send_built(|out| engine_build::body(track, out));
         self.adopt_chain(track_index, built);
+        // A track coming back frozen — an undo, a duplicate, a load — plays
+        // its frozen audio from the start.
+        self.sync_frozen();
         // A Drum Rack's user kit has just been handed over whole, so the
         // reconcile pass is told so rather than sending it again.
         self.note_kit_in_engine(track_index);

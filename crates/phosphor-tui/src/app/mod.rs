@@ -28,6 +28,7 @@ mod delete;
 mod edit_mode;
 mod export;
 mod file_picker;
+mod freeze;
 mod groups;
 mod keys;
 mod kits;
@@ -144,6 +145,13 @@ pub struct App {
     pub(crate) pending_save: Option<std::path::PathBuf>,
     /// The export rendering on its own thread, while one is. See `export`.
     pub(crate) export_job: Option<export::ExportJob>,
+    /// A track freezing on its own thread, while one is. See `freeze`.
+    pub(crate) freeze_job: Option<freeze::FreezeJob>,
+    /// Every frozen track's audio handed to the engine that it may still
+    /// hold — see `tempo_maps_sent`, and `freeze`.
+    pub(crate) frozen_sent: Vec<Arc<phosphor_plugin::sample::SamplePcm>>,
+    /// The tracks, by mixer id, the engine is playing frozen audio for.
+    pub(crate) engine_frozen: Vec<usize>,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -465,6 +473,9 @@ impl App {
             browse_samples: None,
             pending_save: None,
             export_job: None,
+            freeze_job: None,
+            frozen_sent: Vec::new(),
+            engine_frozen: Vec::new(),
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),
@@ -690,6 +701,7 @@ impl App {
         // Quitting mid-export: stop the render and wait for it, so its
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
+        self.abandon_freeze();
 
         // Restore terminal — always runs even if main_loop errored
         let _ = terminal::disable_raw_mode();
@@ -724,6 +736,7 @@ impl App {
             self.poll_audio_overruns();
             self.poll_update_notice();
             self.poll_export();
+            self.poll_freeze();
             for track in &self.nav.tracks {
                 track.sync_to_audio();
             }

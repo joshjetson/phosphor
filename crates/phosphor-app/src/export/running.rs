@@ -34,15 +34,22 @@ impl Running {
     /// The watch over `job`, reading `progress`.
     #[must_use]
     pub fn for_job(job: &Job, progress: Arc<Progress>) -> Self {
-        let tempo = Arc::clone(&job.song.tempo);
-        let first_bar = tempo.bar_at(job.span.start) + 1;
-        let last_bar = tempo.bar_at(job.span.end.max(job.span.start + 1) - 1) + 1;
+        Self::new(&job.song.tempo, job.span, job.rate, progress)
+    }
+
+    /// The watch over a render of `span` of a song of `tempo` at `rate` —
+    /// an export's, or a freeze's.
+    #[must_use]
+    pub fn new(tempo: &Arc<TempoMap>, span: crate::render::Span, rate: u32, progress: Arc<Progress>) -> Self {
+        let tempo = Arc::clone(tempo);
+        let first_bar = tempo.bar_at(span.start) + 1;
+        let last_bar = tempo.bar_at(span.end.max(span.start + 1) - 1) + 1;
         Self {
             progress,
-            rate: job.rate,
-            song_frames: crate::render::span_frames(job.span, job.rate, &tempo),
+            rate,
+            song_frames: crate::render::span_frames(span, rate, &tempo),
             tempo,
-            start: job.span.start,
+            start: span.start,
             first_bar,
             last_bar,
             started: Instant::now(),

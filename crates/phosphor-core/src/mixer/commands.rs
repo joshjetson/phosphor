@@ -86,6 +86,8 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // A membership is one field, and the positions it leads to are one
         // walk of the track list.
         | MixerCommand::SetGroup { .. }
+        // A frozen track's audio arrives built; this stores one pointer.
+        | MixerCommand::SetFrozen { .. }
         // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
         // a handful of note-offs into a buffer that already exists.
         | MixerCommand::SetMidiFxParam { .. }
@@ -448,6 +450,14 @@ impl Mixer {
                     // would read is its own pre-insert signal, which is the
                     // internal key by another name.
                     track.key_source = source.filter(|id| *id != track_id);
+                }
+            }
+            MixerCommand::SetFrozen { track_id, audio } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    // Swapped, not dropped here: the front end holds its
+                    // own reference to whatever this lets go of.
+                    track.frozen = audio;
+                    track.frozen_at = super::frozen::FIND_AGAIN;
                 }
             }
             MixerCommand::SetGroup { track_id, group } => {

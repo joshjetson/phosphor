@@ -178,6 +178,7 @@ mod tests {
             }
             MixerCommand::RemoveTrack { track_id } => format!("RemoveTrack t{track_id}"),
             MixerCommand::SetGroup { track_id, group } => format!("SetGroup t{track_id} {group:?}"),
+            MixerCommand::SetFrozen { track_id, audio } => format!("SetFrozen t{track_id} {}", audio.is_some()),
             MixerCommand::SetParameter { track_id, param_index, value } => {
                 format!("SetParameter t{track_id} {param_index}={value}")
             }

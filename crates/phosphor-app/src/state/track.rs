@@ -224,6 +224,9 @@ pub struct TrackState {
     pub group: Option<usize>,
     /// On a group: its tracks are hidden under it in the tracks pane.
     pub folded: bool,
+    /// The track's own sound, rendered, playing in place of its
+    /// instrument and inserts. See [`crate::freeze`].
+    pub frozen: Option<crate::freeze::Frozen>,
 }
 
 impl TrackState {
@@ -286,6 +289,7 @@ impl TrackState {
             kit: None,
             group: None,
             folded: false,
+            frozen: None,
         }
     }
 
@@ -356,6 +360,7 @@ impl TrackState {
         self.kit = saved.kit.clone();
         self.group = saved.group;
         self.folded = saved.folded;
+        self.frozen = saved.frozen.clone();
         self.sync_to_audio();
     }
 

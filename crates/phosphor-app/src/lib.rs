@@ -14,6 +14,7 @@ pub mod engine_build;
 pub mod export;
 pub mod factory;
 pub mod format;
+pub mod freeze;
 pub mod fx;
 pub mod instrument;
 pub mod kits;

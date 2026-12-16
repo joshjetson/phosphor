@@ -179,6 +179,10 @@ pub struct SessionTrack {
     /// a position in the file is exactly as stable as the file is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_track: Option<usize>,
+    /// The track's frozen audio, relative to the session's folder. Absent
+    /// on every track not frozen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen: Option<String>,
 }
 
 /// One effect in a saved chain.
@@ -567,6 +571,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             send_a: track.send(SendSlot::A),
             send_b: track.send(SendSlot::B),
             key_track: track.key_source.and_then(position_of),
+            frozen: track.frozen.as_ref().map(|f| f.path.to_string_lossy().into_owned()),
         });
     }
 
@@ -829,6 +834,7 @@ mod tests {
                     send_a: 0.5,
                     send_b: 0.0,
                     key_track: Some(1),
+                    frozen: None,
                     clips: vec![
                         SessionClip {
                             start_tick: 0,
@@ -924,6 +930,7 @@ mod tests {
                 send_a: 0.0,
                 send_b: 0.0,
                 key_track: None,
+                frozen: None,
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();

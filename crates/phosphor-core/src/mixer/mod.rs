@@ -320,6 +320,14 @@ pub enum MixerCommand {
         track_id: usize,
         group: Option<usize>,
     },
+    /// Play this audio in place of the track's instrument and inserts —
+    /// its own sound, frozen — or `None` to play them live again. The
+    /// front end keeps its own reference to the audio, so the one this
+    /// side lets go of is never the last.
+    SetFrozen {
+        track_id: usize,
+        audio: Option<Arc<phosphor_plugin::sample::SamplePcm>>,
+    },
 }
 
 
@@ -516,6 +524,10 @@ pub struct AudioTrack {
     /// [`groups`].
     group: Option<usize>,
     group_at: Option<usize>,
+    /// The track's own sound, rendered, playing in place of its instrument
+    /// and inserts — and the next frame of it to read. See [`frozen`].
+    frozen: Option<Arc<phosphor_plugin::sample::SamplePcm>>,
+    frozen_at: u64,
     /// Kept audible under solo by its family: a child whose group is
     /// soloed, a group with a soloed child. Set each block while anything
     /// is soloed in a song with groups.
@@ -580,6 +592,8 @@ impl AudioTrack {
             key_from: None,
             group: None,
             group_at: None,
+            frozen: None,
+            frozen_at: 0,
             solo_kin: false,
             plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
             midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
@@ -726,6 +740,10 @@ pub struct Mixer {
     /// here rather than in the UI because only this side sees every sample:
     /// see [`crate::fx::GrBallistics`].
     limiter_gr: GrBallistics,
+    /// Whether the limiter is in: always, but for an offline render of one
+    /// track on its own (a freeze), which has to be that track exactly and
+    /// gets a fader after it to tame it.
+    limiting: bool,
     limiter_gr_meter: Arc<GrMeter>,
     /// The two send buses, A and B.
     bus_a: BusStrip,
@@ -834,6 +852,7 @@ impl Mixer {
             last_window: None,
             limiter: MasterLimiter::new(sample_rate),
             limiter_gr: GrBallistics::new(),
+            limiting: true,
             limiter_gr_meter: Arc::new(GrMeter::new()),
             bus_a: BusStrip::new(sample_rate, max_buffer_size),
             bus_b: BusStrip::new(sample_rate, max_buffer_size),
@@ -849,6 +868,13 @@ impl Mixer {
             tempo_map_fresh: false,
             has_groups: false,
         }
+    }
+
+    /// Take the master limiter out, for an offline render of one track on
+    /// its own — see `limiting`. Never on the live engine: the limiter is
+    /// the one guarantee about what reaches the device.
+    pub fn without_limiter(&mut self) {
+        self.limiting = false;
     }
 
     /// The song's tempo and signature map, as the last
@@ -1269,6 +1295,7 @@ impl Mixer {
             if playing {
                 track.last_record_tick = current_tick;
             }
+            track.place_frozen(&window, playing, tempo_map, self.sample_rate);
         }
         self.live_events = live_events;
 
@@ -1289,9 +1316,11 @@ impl Mixer {
         for index in 0..self.tracks.len() {
             let track = &self.tracks[index];
             let listening = key_listen == Some(track.id);
+            // A frozen track's inserts are in its frozen audio: there is
+            // nothing left on it to key.
             let from = track
                 .key_source
-                .filter(|_| track.chain.wants_key() || listening)
+                .filter(|_| !track.is_frozen() && (track.chain.wants_key() || listening))
                 .and_then(|id| self.tracks.iter().position(|t| t.id == id))
                 .filter(|&position| position != index);
             let track = &mut self.tracks[index];
@@ -1320,6 +1349,10 @@ impl Mixer {
             self.workers.for_each(each.len(), &|index| {
                 // SAFETY: the job's own index.
                 let track = unsafe { each.get(index) };
+                if track.is_frozen() {
+                    track.play_frozen(num_frames, playing);
+                    return;
+                }
                 track.render_instrument(num_frames);
                 // A group's inserts wait for its children's sum.
                 if track.key_from.is_none() && track.kind != TrackKind::Group {
@@ -1526,7 +1559,9 @@ impl Mixer {
         // Everything that reaches the device passes through here, the
         // metronome included: it is summed on top of the track mix, so
         // limiting before it would leave a gap in the guarantee.
-        self.limiter.process(output);
+        if self.limiting {
+            self.limiter.process(output);
+        }
 
         // What it took off, as a number a meter can draw. Computed here
         // rather than in the UI because only this side sees every sample —
@@ -1845,6 +1880,7 @@ pub fn clip_snapshot_channel() -> (Sender<ClipSnapshot>, Receiver<ClipSnapshot>)
 }
 
 mod commands;
+mod frozen;
 mod groups;
 mod inserts;
 

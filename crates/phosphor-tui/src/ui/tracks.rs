@@ -174,8 +174,19 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
     if !is_special {
         let fx_f = sel && nav.track_element == TrackElement::Fx;
         let v_f = sel && nav.track_element == TrackElement::Volume;
-        r0.push(Span::styled("fx", theme::btn_style(!track.fx_chain.is_empty(), fx_f, tc)));
-        r0.push(Span::styled(" ", theme::bg()));
+        // A frozen track's inserts are in its frozen audio, so the cell
+        // says `frz` instead — red when the audio is missing or out of date
+        // and the track is playing live.
+        match &track.frozen {
+            Some(frozen) if frozen.audio_for(&nav.tempo).is_ok() => {
+                r0.push(Span::styled("frz", theme::btn_style(true, fx_f, tc)));
+            }
+            Some(_) => r0.push(Span::styled("frz", Style::default().fg(theme::rec_active_val()).bg(theme::bg_val()))),
+            None => {
+                r0.push(Span::styled("fx", theme::btn_style(!track.fx_chain.is_empty(), fx_f, tc)));
+                r0.push(Span::styled(" ", theme::bg()));
+            }
+        }
         r0.push(Span::styled(fader_label(track.volume), theme::btn_style(nav.element_locked && v_f, v_f, tc)));
         if track.is_group() {
             // A group records nothing; where its arm would be, its fold.

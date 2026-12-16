@@ -44,6 +44,9 @@ impl App {
         self.tempo_maps_sent.retain(|sent| Arc::strong_count(sent) > 1);
         self.tempo_maps_sent.push(Arc::clone(&map));
         let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetTempoMap(map));
+        // Frozen audio was rendered through a map; a track whose map this
+        // no longer is plays live until it is frozen again.
+        self.sync_frozen();
     }
 
     /// `+`/`-` (and the deck's tap): the tempo of the segment under the

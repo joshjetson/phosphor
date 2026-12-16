@@ -90,6 +90,10 @@ pub enum UndoScope {
     /// of the rows under it it holds. Grouping and ungrouping are each
     /// other's undo.
     Group { at: usize },
+    /// Whether a track is frozen, and with what audio. Freezing and
+    /// unfreezing are each other's undo; the audio rides along by `Arc`,
+    /// so a redo plays it again without rendering anything.
+    Frozen { track_idx: usize },
     /// The loop brace's *range*. Its on/off switch is transport state and
     /// stays off the stack: undoing an edit must not stop the loop.
     LoopRange,
@@ -156,6 +160,7 @@ pub enum StateSlice {
     /// right under it — a count, not identities, because a group that
     /// comes back comes back with a new mixer id.
     Group { at: usize, strip: Option<Box<TrackState>>, held: usize },
+    Frozen { track_idx: usize, frozen: Option<crate::freeze::Frozen> },
     LoopRange { start: i64, end: i64 },
 }
 
@@ -183,6 +188,10 @@ impl StateSlice {
             UndoScope::Arrangement => Self::Arrangement {
                 tracks: song_clips(nav),
                 map: std::sync::Arc::clone(&nav.tempo),
+            },
+            UndoScope::Frozen { track_idx } => Self::Frozen {
+                track_idx,
+                frozen: nav.tracks.get(track_idx).and_then(|t| t.frozen.clone()),
             },
             UndoScope::Group { at } => Self::Group {
                 at,
@@ -276,6 +285,7 @@ impl StateSlice {
             Self::Tempo { .. } => UndoScope::Tempo,
             Self::Arrangement { .. } => UndoScope::Arrangement,
             Self::Group { at, .. } => UndoScope::Group { at: *at },
+            Self::Frozen { track_idx, .. } => UndoScope::Frozen { track_idx: *track_idx },
             Self::LoopRange { .. } => UndoScope::LoopRange,
         }
     }
@@ -346,6 +356,9 @@ impl StateSlice {
             }
             (Self::Group { at: a, strip: sa, held: ha }, Self::Group { at: b, strip: sb, held: hb }) => {
                 a == b && sa.is_some() == sb.is_some() && ha == hb
+            }
+            (Self::Frozen { track_idx: a, frozen: fa }, Self::Frozen { track_idx: b, frozen: fb }) => {
+                a == b && fa == fb
             }
             (
                 Self::LoopRange { start: sa, end: ea },

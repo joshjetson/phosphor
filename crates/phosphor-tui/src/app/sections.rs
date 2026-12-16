@@ -93,6 +93,9 @@ impl App {
     /// it, music and all — one undo step. The cursor goes with it.
     fn move_section(&mut self, later: bool) {
         let Some((index, name)) = self.section_here() else { return };
+        if self.refuse_if_frozen_music() {
+            return;
+        }
         let before = self.nav.undo_checkpoint(UndoScope::Arrangement);
         let counts = self.clip_counts();
         match self.nav.swap_sections(index, later) {
@@ -154,6 +157,9 @@ impl App {
     /// Stamp the copied section at the cursor: one undo step.
     pub(crate) fn stamp_section_here(&mut self) {
         let Some(copy) = self.nav.ruler.section_clip.clone() else { return };
+        if self.refuse_if_frozen_music() {
+            return;
+        }
         let before = self.nav.undo_checkpoint(UndoScope::Arrangement);
         let counts = self.clip_counts();
         let stamped = self.nav.stamp_section(&copy, self.nav.ruler.cursor);

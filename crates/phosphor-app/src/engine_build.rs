@@ -151,6 +151,17 @@ pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
     }
 }
 
+/// Every frozen track's audio, for a song of `map` — or, where it is
+/// missing or out of date, nothing, and the track plays live. Last in a
+/// build, once every track exists.
+pub fn frozen(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, out: &mut Commands) {
+    for track in tracks {
+        if let (Some(track_id), Some(frozen)) = (track.mixer_id, &track.frozen) {
+            out.push(MixerCommand::SetFrozen { track_id, audio: frozen.audio_for(map).ok().cloned() });
+        }
+    }
+}
+
 /// A group's strip: the strip with nothing in its slot, its inserts, its
 /// pan and sends. Its tracks name it in their own routing.
 pub fn group(track: &TrackState, out: &mut Commands) -> ChainBuilt {

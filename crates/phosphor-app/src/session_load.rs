@@ -34,6 +34,8 @@ pub struct Restored {
     /// The file stores its selectors as knob fractions only — see
     /// [`crate::session::FORMAT_VERSION`].
     pub legacy_selectors: bool,
+    /// Frozen tracks whose audio was not found: they play live.
+    pub missing_frozen: usize,
 }
 
 /// Read every track out of `file`. Sample paths are resolved against
@@ -46,13 +48,23 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
         missing_samples: 0,
         clamped_selectors: 0,
         legacy_selectors: file.version < session::FORMAT_VERSION,
+        missing_frozen: 0,
     };
+    let map = std::sync::Arc::new(file.transport.tempo_map());
     // One decode per file for the whole open, shared across tracks: a break
     // chopped over the bed, or used by two samplers, comes back as the one
     // buffer it was saved as.
     let mut wavs = crate::sampler::wav::WavCache::new();
     for st in &file.tracks {
-        let track = restore_track(st, session_dir, &mut wavs, &mut restored);
+        let mut track = restore_track(st, session_dir, &mut wavs, &mut restored);
+        if let (Some(track), Some(stored)) = (track.as_mut(), st.frozen.as_deref()) {
+            let frozen = crate::freeze::load(session_dir, Path::new(stored), &map, &mut wavs);
+            if frozen.pcm.is_none() {
+                tracing::warn!("track '{}': its frozen audio {stored} was not found — it plays live", st.name);
+                restored.missing_frozen += 1;
+            }
+            track.frozen = Some(frozen);
+        }
         restored.tracks.push(track);
     }
     restored
