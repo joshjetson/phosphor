@@ -351,12 +351,13 @@ mod tests {
         let tempo = TempoMap::constant(12_000);
         assert_eq!(missing_plugins(std::slice::from_ref(&track), &tempo, &ChordMap::EMPTY), 2);
         let pcm = phosphor_plugin::sample::SamplePcm { data: vec![0.0; 8], channels: 2, sample_rate: 44_100.0 };
-        track.frozen = Some(crate::freeze::Frozen::new(
-            "song.samples/freeze/lead.wav".into(),
-            Some(Arc::new(pcm)),
-            Arc::new(tempo.clone()),
-            None,
-        ));
+        track.frozen = Some(crate::freeze::Frozen {
+            path: "song.samples/freeze/lead.wav".into(),
+            pcm: Some(Arc::new(pcm)),
+            map: Arc::new(tempo.clone()),
+            chords: None,
+            sounds_until: 0.0,
+        });
         assert_eq!(missing_plugins(std::slice::from_ref(&track), &tempo, &ChordMap::EMPTY), 0);
     }
 

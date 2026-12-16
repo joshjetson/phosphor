@@ -572,25 +572,9 @@ mod tests {
         crate::test_support::settle_stretch(&mut app);
         assert!(app.do_save(&path.display().to_string()));
         let second = std::fs::read_to_string(&path).unwrap();
-        // The instruments' own parameters are left out of the comparison:
-        // an open rewrites a few of them (the patch selector, defaults
-        // written short) — a matter for the instruments, not the arranging
-        // this holds to the byte.
-        let without_patches = |text: &str| {
-            let mut file: serde_json::Value = serde_json::from_str(text).unwrap();
-            for track in file["tracks"].as_array_mut().unwrap() {
-                let track = track.as_object_mut().unwrap();
-                track.remove("synth_params");
-                if let Some(seq) = track.get_mut("sequencer").and_then(serde_json::Value::as_object_mut) {
-                    seq.remove("child_params");
-                }
-            }
-            serde_json::to_string_pretty(&file).unwrap()
-        };
-        let (first_kept, second_kept) = (without_patches(&first), without_patches(&second));
-        if first_kept != second_kept {
-            std::fs::write(dir.join("first.json"), &first_kept).unwrap();
-            std::fs::write(dir.join("second.json"), &second_kept).unwrap();
+        if first != second {
+            std::fs::write(dir.join("first.json"), &first).unwrap();
+            std::fs::write(dir.join("second.json"), &second).unwrap();
             panic!("the second save differs from the first: diff {} {}", dir.join("first.json").display(), dir.join("second.json").display());
         }
         for word in ["\"intro\"", "\"verse\"", "Cm7", "frozen", "group 1"] {

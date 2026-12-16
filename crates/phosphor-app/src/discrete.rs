@@ -231,7 +231,12 @@ pub fn positions(instrument: InstrumentType, param: usize) -> Option<Vec<f32>> {
 /// the boundary between two centres is the boundary between two buckets.
 #[must_use]
 pub fn index_of(instrument: InstrumentType, param: usize, value: f32) -> Option<usize> {
-    let found = positions(instrument, param)?;
+    Some(nearest(&positions(instrument, param)?, value))
+}
+
+/// The entry of `found` — a selector's [`positions`] — nearest `value`.
+#[must_use]
+pub fn nearest(found: &[f32], value: f32) -> usize {
     let mut best = 0;
     let mut best_distance = f32::INFINITY;
     for (i, knob) in found.iter().enumerate() {
@@ -244,7 +249,7 @@ pub fn index_of(instrument: InstrumentType, param: usize, value: f32) -> Option<
             best_distance = distance;
         }
     }
-    Some(best)
+    best
 }
 
 /// The knob position that selects `index`, clamped to the last one when the
@@ -475,6 +480,75 @@ mod tests {
             drum_rack::discrete_label(drum_rack::P_KIT, fifteen_kit_knob),
             Some("909")
         );
+    }
+
+    /// Every built-in panel a session can hold — the defaults and every
+    /// factory sound — the way its selectors are written and read back.
+    fn every_panel() -> Vec<(InstrumentType, Vec<f32>)> {
+        InstrumentType::ALL
+            .iter()
+            .filter(|i| **i != InstrumentType::Sequencer)
+            .flat_map(|&i| {
+                let sounds = crate::factory::sounds(i).into_iter().map(|s| s.params);
+                std::iter::once(crate::preset::defaults(i)).chain(sounds).map(move |p| (i, p))
+            })
+            .collect()
+    }
+
+    /// A selector opens exactly where it was saved. A fresh panel's kit or
+    /// patch knob sits at 0.0, which selects the first position without
+    /// being its centre; reading the stored position back used to move it
+    /// to the centre, so the first reopen rewrote the file. The knob that
+    /// comes back is the same `f32`, so the instrument picks the same kit or
+    /// patch from it.
+    #[test]
+    fn a_selector_opens_exactly_where_it_was_saved() {
+        for (instrument, saved) in every_panel() {
+            let stored = crate::session::selectors_of(instrument, &saved);
+            let mut opened = saved.clone();
+            let clamped = crate::session::apply_selectors(instrument, &mut opened, &stored);
+            assert!(clamped.is_empty());
+            let bits = |p: &[f32]| p.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+            assert_eq!(bits(&opened), bits(&saved), "{instrument:?} moved a knob on open");
+        }
+        // The case that showed it: a new drum track is the 808 at 0.0, and
+        // it is the 808 at 0.0 after an open.
+        let mut kit = vec![0.0];
+        let stored = [crate::session::SessionSelector { param: drum_rack::P_KIT, index: 0 }];
+        crate::session::apply_selectors(InstrumentType::DrumRack, &mut kit, &stored);
+        assert_eq!(kit, [0.0]);
+        assert_eq!(drum_rack::discrete_label(drum_rack::P_KIT, 0.0), Some("808"));
+    }
+
+    /// A knob whose fraction names a different position than the one stored
+    /// — a session from before the bank grew — is still moved to the stored
+    /// one: keeping a knob as saved is only for a knob already pointing there.
+    #[test]
+    fn a_knob_from_a_smaller_bank_still_moves_to_its_position() {
+        let ten_kit_909 = 1.5 / 10.0;
+        let mut params = drum_rack::PARAM_DEFAULTS.to_vec();
+        params[drum_rack::P_KIT] = ten_kit_909;
+        let stored = [crate::session::SessionSelector { param: drum_rack::P_KIT, index: 1 }];
+        crate::session::apply_selectors(InstrumentType::DrumRack, &mut params, &stored);
+        assert_eq!(drum_rack::discrete_label(drum_rack::P_KIT, params[drum_rack::P_KIT]), Some("909"));
+    }
+
+    /// Every number a panel holds is written as the shortest text that reads
+    /// back as the same `f32`, and that text writes back unchanged — so a
+    /// default spelled short in the source (`0.166667`) is saved and reread
+    /// as `0.166667`, never widened to `0.16666667`.
+    #[test]
+    fn every_panel_value_round_trips_through_its_text() {
+        for (instrument, panel) in every_panel() {
+            for value in panel {
+                let text = serde_json::to_string(&value).unwrap();
+                let read: f32 = serde_json::from_str(&text).unwrap();
+                assert_eq!(read.to_bits(), value.to_bits(), "{instrument:?}: {value} read back as {read}");
+                assert_eq!(serde_json::to_string(&read).unwrap(), text, "{instrument:?}: {text} rewritten");
+            }
+        }
+        let read: f32 = serde_json::from_str("0.166667").unwrap();
+        assert_eq!(serde_json::to_string(&read).unwrap(), "0.166667");
     }
 
     /// Nothing in the walk can be made to hang or to index off the end by a

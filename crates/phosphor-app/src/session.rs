@@ -803,7 +803,14 @@ pub fn apply_selectors(
         if index != selector.index {
             clamped.push((selector.param, selector.index, index));
         }
-        params[selector.param] = knob;
+        // A knob that already selects the stored position is left exactly as
+        // it was saved: it is what the instrument was playing, and moving it
+        // to the middle of its step would make every open rewrite the file.
+        // The save wrote the position with `index_of`, so asking the same
+        // question here keeps the pair a fixed point.
+        if crate::discrete::nearest(&positions, params[selector.param]) != index {
+            params[selector.param] = knob;
+        }
     }
     clamped
 }

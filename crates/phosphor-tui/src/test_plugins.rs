@@ -31,11 +31,6 @@ pub(crate) mod tests {
     /// A song that uses a little of everything a session stores, and no
     /// plugin: reopened and saved, it is the same file — and nothing about
     /// plugins was written into it.
-    ///
-    /// Held from the second save, not the first: a brand-new track's
-    /// selector knobs sit at 0.0 and a reopened one's at the centre of the
-    /// same position, an old quirk of the selector format that settles on
-    /// the first reopen and is not what this test is about.
     #[test]
     fn a_song_without_plugins_saves_back_byte_for_byte() {
         let path = scratch("bytes");
@@ -46,16 +41,13 @@ pub(crate) mod tests {
         app.nav.tracks[track].fx_chain.push(FxInstance::new(FxType::Reverb, phosphor_app::fx::default_params(FxType::Reverb)));
         app.nav.tracks[track].pan = -0.25;
         app.do_save(path.to_str().unwrap());
+        let first = std::fs::read_to_string(&path).unwrap();
 
-        let resave = || {
-            let mut reopened = self::app();
-            reopened.do_load(path.to_str().unwrap());
-            reopened.do_save(path.to_str().unwrap());
-            std::fs::read_to_string(&path).unwrap()
-        };
-        let settled = resave();
-        let again = resave();
-        assert_eq!(settled, again, "reopening and saving changed the file");
+        let mut reopened = self::app();
+        reopened.do_load(path.to_str().unwrap());
+        reopened.do_save(path.to_str().unwrap());
+        let again = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(first, again, "reopening and saving changed the file");
         assert!(!again.contains("\"plugin\""), "a song with no plugin wrote a plugin field:\n{again}");
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
