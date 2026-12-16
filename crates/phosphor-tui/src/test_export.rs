@@ -390,7 +390,7 @@ mod tests {
         walk_to(&mut app, Row::To);
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.file_picker.open);
-        assert!(matches!(app.nav.file_picker.purpose, PickerPurpose::ExportAudio(Format::Wav24)));
+        assert!(matches!(app.nav.file_picker.purpose, PickerPurpose::Export(Format::Wav24)));
         assert!(app.nav.file_picker.on_here(), "it did not open on the here row");
         let text = screen(&app, 100, 30);
         assert!(text.contains("export here as untitled "), "{text}");

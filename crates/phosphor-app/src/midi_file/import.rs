@@ -32,9 +32,7 @@ pub struct Import {
 /// Make `song` into tracks for a song holding `existing`, whose map is
 /// `map` and whose playhead is at `playhead`. The error is a sentence.
 pub fn plan(song: &SongMidi, existing: &[TrackState], map: &TempoMap, playhead: i64) -> Result<Import, String> {
-    if song.parts.is_empty() {
-        return Err("the MIDI file has no notes in it \u{00b7} nothing imported".into());
-    }
+    check(song)?;
     let empty = crate::timeline::song_end(existing).is_none();
     let tempo = if empty { taken(song, map) } else { None };
     let in_force = tempo.as_ref().unwrap_or(map);
@@ -75,6 +73,14 @@ pub fn plan(song: &SongMidi, existing: &[TrackState], map: &TempoMap, playhead: 
         said.push(format!("{} it cannot count left out", counted(left.signatures, "signature", "signatures")));
     }
     Ok(Import { tracks, tempo, summary: said.join(" \u{00b7} ") })
+}
+
+/// Whether a read file has anything to import. The error is a sentence.
+pub fn check(song: &SongMidi) -> Result<(), String> {
+    if song.parts.is_empty() {
+        return Err("the MIDI file has no notes in it \u{00b7} nothing imported".into());
+    }
+    Ok(())
 }
 
 /// The map an empty song takes from the file: the file's tempos and its

@@ -140,6 +140,12 @@ pub enum StateSlice {
     TrackName { track_idx: usize, name: String },
     Tempo { map: std::sync::Arc<phosphor_core::tempo_map::TempoMap> },
     LoopRange { start: i64, end: i64 },
+    /// Several slices that change together, applied in order — a gesture
+    /// that makes many tracks at once (a MIDI file's import) and must come
+    /// back as one press of `u`. Built by hand for
+    /// [`NavState::push_undo_step`], never captured: removals go highest
+    /// index first so that taking one track out does not move the next.
+    Group(Vec<StateSlice>),
 }
 
 impl StateSlice {
@@ -257,6 +263,10 @@ impl StateSlice {
             Self::TrackName { track_idx, .. } => UndoScope::TrackName { track_idx: *track_idx },
             Self::Tempo { .. } => UndoScope::Tempo,
             Self::LoopRange { .. } => UndoScope::LoopRange,
+            // A group is never re-captured, so its scope is only ever asked
+            // by the fold check, which a hand-built step never reaches. Its
+            // first member's is the honest answer to give.
+            Self::Group(slices) => slices.first().map_or(UndoScope::Song, Self::scope),
         }
     }
 
@@ -325,6 +335,9 @@ impl StateSlice {
                 Self::LoopRange { start: sa, end: ea },
                 Self::LoopRange { start: sb, end: eb },
             ) => sa == sb && ea == eb,
+            (Self::Group(a), Self::Group(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.same_as(b))
+            }
             _ => false,
         }
     }

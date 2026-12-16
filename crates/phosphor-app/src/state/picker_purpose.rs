@@ -11,9 +11,12 @@ use std::path::Path;
 /// menu's two answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PickerPurpose {
-    /// Space+O: the answer is a session to open.
+    /// Space+O: the answer is a session to open — or a MIDI file, opened
+    /// as a new song.
     #[default]
     OpenSession,
+    /// Space+I: the answer is a MIDI file whose tracks join the song.
+    ImportMidi,
     /// `a` on the sampler: the answer is a sound for the pad under the
     /// caret.
     LoadSample,
@@ -26,7 +29,7 @@ pub enum PickerPurpose {
     SaveSession,
     /// The export panel's `to` row: a folder and a name for the file, in
     /// the format the panel is set to.
-    ExportAudio(crate::export::Format),
+    Export(crate::export::Format),
 }
 
 impl PickerPurpose {
@@ -35,8 +38,9 @@ impl PickerPurpose {
     pub const fn extension(self) -> &'static str {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_EXT,
+            Self::ImportMidi => crate::midi_file::EXTENSIONS[0],
             Self::LoadSample | Self::ChopSample => "wav",
-            Self::ExportAudio(format) => format.extension(),
+            Self::Export(format) => format.extension(),
         }
     }
 
@@ -45,8 +49,9 @@ impl PickerPurpose {
     pub const fn dot_extension(self) -> &'static str {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_DOT_EXT,
+            Self::ImportMidi => ".mid",
             Self::LoadSample | Self::ChopSample => ".wav",
-            Self::ExportAudio(format) => format.dot_extension(),
+            Self::Export(format) => format.dot_extension(),
         }
     }
 
@@ -56,25 +61,26 @@ impl PickerPurpose {
     #[must_use]
     pub fn file_named(self, path: std::path::PathBuf) -> std::path::PathBuf {
         match self {
-            Self::ExportAudio(format) => crate::export::with_audio_extension(&path, format.extension()),
+            Self::Export(format) => crate::export::with_audio_extension(&path, format.extension()),
             _ => crate::paths::with_session_extension(path),
         }
     }
 
-    /// Whether this purpose is about a session rather than a sound.
+    /// Whether this purpose is about a song rather than a sound.
     ///
     /// Which of the two folders the picker is remembered in hangs off this:
-    /// opening and saving share a folder — that is the point of them — and
-    /// the sampler keeps its own.
+    /// opening, saving and importing a MIDI file share a folder — songs
+    /// live together, and Space+O lists the same MIDI files — and the
+    /// sampler keeps its own.
     #[must_use]
     pub const fn is_session(self) -> bool {
-        matches!(self, Self::OpenSession | Self::SaveSession)
+        matches!(self, Self::OpenSession | Self::SaveSession | Self::ImportMidi)
     }
 
     /// Whether typing goes into a name rather than into the filter.
     #[must_use]
     pub const fn names_a_file(self) -> bool {
-        matches!(self, Self::SaveSession | Self::ExportAudio(_))
+        matches!(self, Self::SaveSession | Self::Export(_))
     }
 
     /// Whether a file of this name is one of ours.
@@ -82,11 +88,21 @@ impl PickerPurpose {
     /// Case-insensitive, because a WAV exported by another application is
     /// as likely to be `KICK.WAV` as `kick.wav`, and a kit that is invisible
     /// for that reason reads as a picker that cannot see the folder.
+    ///
+    /// Opening lists MIDI files beside the projects, since one opens as a
+    /// new song; importing lists only those.
     #[must_use]
     pub fn shows(self, name: &str) -> bool {
-        Path::new(name)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case(self.extension()))
+        let path = Path::new(name);
+        match self {
+            Self::OpenSession => self.has_extension(path) || crate::midi_file::is_midi_path(path),
+            Self::ImportMidi => crate::midi_file::is_midi_path(path),
+            _ => self.has_extension(path),
+        }
+    }
+
+    fn has_extension(self, path: &Path) -> bool {
+        path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(self.extension()))
     }
 
     /// What the title bar of the picker says it is for.
@@ -94,10 +110,11 @@ impl PickerPurpose {
     pub const fn title(self) -> &'static str {
         match self {
             Self::OpenSession => "open project",
+            Self::ImportMidi => "import midi",
             Self::LoadSample => "load sample",
             Self::ChopSample => "chop a recording",
             Self::SaveSession => "save project",
-            Self::ExportAudio(_) => "export to",
+            Self::Export(_) => "export to",
         }
     }
 
@@ -107,13 +124,14 @@ impl PickerPurpose {
     pub const fn empty_words(self) -> &'static str {
         match self {
             Self::OpenSession => "no projects yet \u{00b7} ctrl+s saves your first one here",
+            Self::ImportMidi => "no .mid files here \u{00b7} h goes up, / types a path",
             Self::LoadSample | Self::ChopSample => {
                 "drop .wav files in this folder, or press / to type a path"
             }
             // An empty folder is a perfectly good place to save into, so
             // this says that rather than reading as a dead end.
             Self::SaveSession => "nothing here yet \u{00b7} a name still saves into this folder",
-            Self::ExportAudio(_) => "nothing here yet \u{00b7} a name exports into this folder",
+            Self::Export(_) => "nothing here yet \u{00b7} a name exports into this folder",
         }
     }
 
@@ -145,7 +163,7 @@ impl PickerPurpose {
             // Enter means the row under the cursor — "here", or a folder.
             // No typed-path road: the export panel is behind the picker,
             // and the list reaches any folder there is.
-            (Self::ExportAudio(_), _) => &[
+            (Self::Export(_), _) => &[
                 ("\u{2191}\u{2193}", " move  "),
                 ("enter", " here / go in  "),
                 ("\u{2190}", " up  "),

@@ -14,6 +14,8 @@ pub enum SpaceAction {
     Panic,
     Save,
     Open,
+    /// A MIDI file's tracks, into the song.
+    Import,
     AddInstrument,
     Delete,
     CycleTheme,
@@ -183,7 +185,8 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+!", "panic",     "kill all sound immediately"),
     ("spc+a", "add instr", "add instrument track"),
     ("spc+s", "save",      "save project"),
-    ("spc+o", "open",      "open project"),
+    ("spc+o", "open",      "open project, or a .mid as a new song"),
+    ("spc+i", "import",    "a .mid file's tracks into the song"),
     ("spc+d", "delete",    "delete selected track/clip"),
     ("spc+e", "edit mode", "note-level piano roll editing"),
     ("spc+q", "quantize",  "snap notes to grid"),

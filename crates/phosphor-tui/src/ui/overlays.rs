@@ -379,6 +379,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::ProgressionName => " name progression ",
         InputModalKind::SamplePath => " load sample ",
         InputModalKind::ChopPath => " chop a recording ",
+        InputModalKind::MidiPath => " import midi ",
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => " tempo here ",
             crate::state::ruler::RulerRow::Signature => " signature here ",
@@ -399,7 +400,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::PresetName | InputModalKind::KitName => "name: ",
         InputModalKind::RenameTrack => "name: ",
         InputModalKind::ProgressionName => "name: ",
-        InputModalKind::SamplePath | InputModalKind::ChopPath => "path: ",
+        InputModalKind::SamplePath | InputModalKind::ChopPath | InputModalKind::MidiPath => "path: ",
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => "bpm: ",
             crate::state::ruler::RulerRow::Signature => "beats/note: ",

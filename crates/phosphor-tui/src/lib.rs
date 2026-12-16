@@ -19,6 +19,8 @@ mod test_engine_build;
 #[cfg(test)]
 mod test_export;
 #[cfg(test)]
+mod test_midi_files;
+#[cfg(test)]
 mod test_fx;
 #[cfg(test)]
 mod test_fx_comp;

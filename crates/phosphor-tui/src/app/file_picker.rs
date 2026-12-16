@@ -123,7 +123,7 @@ impl App {
             // The export folder is remembered when a file is chosen in it —
             // see `App::choose_export_target` — not on every folder walked
             // through on the way.
-            PickerPurpose::ExportAudio(_) => {}
+            PickerPurpose::Export(_) => {}
             _ => self.browse_samples = Some(dir),
         }
     }
@@ -197,7 +197,7 @@ impl App {
             // The typed-path road, kept open for the paths a list cannot
             // reach. The picker closes: one thing on the screen at a time.
             // A name half typed goes with it rather than being dropped.
-            KeyCode::Char('/') if !matches!(self.nav.file_picker.purpose, PickerPurpose::ExportAudio(_)) => {
+            KeyCode::Char('/') if !matches!(self.nav.file_picker.purpose, PickerPurpose::Export(_)) => {
                 let purpose = self.nav.file_picker.purpose;
                 let folder = self.nav.file_picker.dir.display().to_string();
                 let name = self.nav.file_picker.name.clone();
@@ -206,6 +206,7 @@ impl App {
                 dbg::user("file picker: / \u{2192} type a path");
                 match purpose {
                     PickerPurpose::OpenSession => self.nav.input_modal.open_load_in(&folder),
+                    PickerPurpose::ImportMidi => self.nav.input_modal.open_midi_path_in(&folder),
                     PickerPurpose::SaveSession => {
                         self.nav.input_modal.open_save_typed(&name, &folder);
                     }
@@ -213,7 +214,7 @@ impl App {
                     PickerPurpose::ChopSample => self.open_chop_typed_prompt(),
                     // Not offered on the export picker's footer: the panel
                     // is underneath, and the list walks to any folder.
-                    PickerPurpose::ExportAudio(_) => {}
+                    PickerPurpose::Export(_) => {}
                 }
             }
             // The way down a list that is being filtered, for hands that do
@@ -243,7 +244,7 @@ impl App {
                 // A separator is the one refusal worth a word: the player
                 // meant a folder, and there is a key for that.
                 if self.nav.file_picker.type_letter(ch) == TypedKey::Separator {
-                    if matches!(self.nav.file_picker.purpose, PickerPurpose::ExportAudio(_)) {
+                    if matches!(self.nav.file_picker.purpose, PickerPurpose::Export(_)) {
                         self.flash("a name cannot hold a folder \u{00b7} enter on a folder walks into it");
                     } else {
                         self.flash("a name cannot hold a folder \u{00b7} / types a whole path");
@@ -265,7 +266,7 @@ impl App {
 
     /// Enter: descend into a folder, or answer with a file.
     fn choose_in_picker(&mut self) {
-        if matches!(self.nav.file_picker.purpose, PickerPurpose::ExportAudio(_)) {
+        if matches!(self.nav.file_picker.purpose, PickerPurpose::Export(_)) {
             return self.enter_in_export_picker();
         }
         if self.nav.file_picker.purpose.names_a_file() {
@@ -283,11 +284,12 @@ impl App {
         crate::debug_log::user(&format!("file picker: chose {path}"));
         match purpose {
             PickerPurpose::OpenSession => self.do_load(&path),
+            PickerPurpose::ImportMidi => self.do_import_midi(&path),
             PickerPurpose::LoadSample => self.do_load_sample(&path),
             PickerPurpose::ChopSample => self.do_chop_file(&path),
             // Answered at the top of this function: a file row in the save
             // pickers is a name to take, not a file to open.
-            PickerPurpose::SaveSession | PickerPurpose::ExportAudio(_) => {}
+            PickerPurpose::SaveSession | PickerPurpose::Export(_) => {}
         }
     }
 

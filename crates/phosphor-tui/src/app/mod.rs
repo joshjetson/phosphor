@@ -31,6 +31,7 @@ mod file_picker;
 mod keys;
 mod kits;
 mod fx_keys;
+mod midi_files;
 mod midi_learn;
 mod midi_learn_apply;
 mod sequencer_bounce;

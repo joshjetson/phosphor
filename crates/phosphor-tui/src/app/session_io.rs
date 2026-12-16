@@ -145,7 +145,7 @@ impl App {
     /// A session that never touched them says nothing about them, and then
     /// the buses are whatever a new session starts with — which is the
     /// point of `phosphor_app::fx::bus_default_chain`.
-    fn restore_buses(&mut self, buses: Option<&crate::session::SessionBuses>) {
+    pub(crate) fn restore_buses(&mut self, buses: Option<&crate::session::SessionBuses>) {
         use phosphor_core::project::TrackKind;
 
         for kind in [TrackKind::SendA, TrackKind::SendB, TrackKind::Master] {
@@ -167,32 +167,13 @@ impl App {
         }
     }
 
-    pub(crate) fn do_load(&mut self, path_str: &str) {
-        // A relative path is tried against the working directory first, which
-        // is where it has always resolved, and then against the application
-        // directory — so `sessions/take3.phos` still opens once the player
-        // stops launching from a checkout. Saving does not do this: a write
-        // goes exactly where it was typed. See `phosphor_app::paths`.
-        let path = phosphor_app::paths::find_session(std::path::Path::new(path_str));
-
-        // Parse before anything is touched. A file that will not open must
-        // cost nothing — and the old order made it cost the sampler: source
-        // mode was abandoned before the parse, the parse failed, and nothing
-        // gave the plugin slot back, leaving the whole kit silent with a
-        // normal-looking pad map on the screen. Reading the file mutates no
-        // state, so doing it first closes that door without reopening the
-        // corruption one — the transport still stops before any state moves.
-        let parsed = match crate::session::load(&path) {
-            Ok(s) => s,
-            Err(e) => {
-                self.status_message = Some((
-                    format!("open failed: {e}"),
-                    std::time::Instant::now(),
-                ));
-                return;
-            }
-        };
-
+    /// Take the open song apart: stop everything, drop its history and
+    /// its instrument tracks, empty the bus chains, silence the engine and
+    /// throw away anything the audio thread still had in flight for it.
+    /// The first half of every load — a session's, and a MIDI file's
+    /// opened as a new song — so that what a load clears cannot differ
+    /// by which kind of file it opened.
+    pub(crate) fn clear_song(&mut self) {
         // Source mode belongs to a track that is about to stop existing,
         // and its plugin slot goes with it. Abandoned before the stop
         // below rather than after it, because a stop ends an armed take —
@@ -231,47 +212,12 @@ impl App {
         self.engine.transport.stop_loop_record();
         self.engine.transport.set_position(0);
 
-        // Where the file is, for the sample paths it names: a take's path
-        // is relative to the session it belongs to, so the project can be
-        // moved as a directory.
-        let session_dir = phosphor_app::session_load::session_dir(&path);
-
-        let session = parsed;
-
         // History does not cross a load. Every step on the stack captured
         // tracks that are about to stop existing; undoing one afterwards
         // would restore a piece of the old session into the new one.
         self.nav.undo_stack.clear();
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
-
-        // Apply transport settings. The tempo map goes to the engine only
-        // when it differs from the one it holds — a song of one tempo
-        // opened over another is the transport's own tempo, set here.
-        let tempo = session.transport.tempo_map();
-        if tempo == *self.nav.tempo {
-            self.engine.transport.set_tempo_centi(tempo.base_centibpm());
-        } else {
-            self.nav.tempo = Arc::new(tempo);
-            self.push_tempo_map();
-        }
-        self.engine.transport.set_count_in_bars(session.transport.count_in_bars);
-        self.nav.record_replace = session.transport.record_replace;
-        self.nav.clip_view.piano_roll.record_quantize = match session.transport.record_quantize {
-            1 => Some(crate::state::GridResolution::ThirtySecond),
-            2 => Some(crate::state::GridResolution::Sixteenth),
-            3 => Some(crate::state::GridResolution::Eighth),
-            _ => None,
-        };
-        if session.transport.metronome != self.engine.transport.is_metronome_on() {
-            self.engine.transport.toggle_metronome();
-        }
-        let (ls, le) = session.transport.loop_ticks();
-        self.nav.loop_editor.set_region(ls, le);
-        // How this song was last exported, and under what name.
-        self.nav.export.settings = session.export.clone().unwrap_or_default();
-        self.nav.loop_editor.enabled = session.transport.loop_enabled;
-        self.sync_loop_to_transport();
 
         // Remove existing instrument tracks (keep bus tracks)
         // First: tell the audio-thread mixer to drop each instrument track's
@@ -332,6 +278,75 @@ impl App {
         // receive_clip_snapshot gates on `!is_recording && recording_grace == 0`,
         // so zeroing this ensures late old-session snapshots are ignored.
         self.nav.recording_grace = 0;
+    }
+
+    pub(crate) fn do_load(&mut self, path_str: &str) {
+        // A relative path is tried against the working directory first, which
+        // is where it has always resolved, and then against the application
+        // directory — so `sessions/take3.phos` still opens once the player
+        // stops launching from a checkout. Saving does not do this: a write
+        // goes exactly where it was typed. See `phosphor_app::paths`.
+        let path = phosphor_app::paths::find_session(std::path::Path::new(path_str));
+        if phosphor_app::midi_file::is_midi_path(&path) {
+            return self.open_midi_song(&path);
+        }
+
+        // Parse before anything is touched. A file that will not open must
+        // cost nothing — and the old order made it cost the sampler: source
+        // mode was abandoned before the parse, the parse failed, and nothing
+        // gave the plugin slot back, leaving the whole kit silent with a
+        // normal-looking pad map on the screen. Reading the file mutates no
+        // state, so doing it first closes that door without reopening the
+        // corruption one — the transport still stops before any state moves.
+        let parsed = match crate::session::load(&path) {
+            Ok(s) => s,
+            Err(e) => {
+                self.status_message = Some((
+                    format!("open failed: {e}"),
+                    std::time::Instant::now(),
+                ));
+                return;
+            }
+        };
+
+        // Everything the old song had goes, in one place shared with
+        // opening a MIDI file as a new song — see [`App::clear_song`].
+        self.clear_song();
+
+        // Where the file is, for the sample paths it names: a take's path
+        // is relative to the session it belongs to, so the project can be
+        // moved as a directory.
+        let session_dir = phosphor_app::session_load::session_dir(&path);
+
+        let session = parsed;
+
+        // Apply transport settings. The tempo map goes to the engine only
+        // when it differs from the one it holds — a song of one tempo
+        // opened over another is the transport's own tempo, set here.
+        let tempo = session.transport.tempo_map();
+        if tempo == *self.nav.tempo {
+            self.engine.transport.set_tempo_centi(tempo.base_centibpm());
+        } else {
+            self.nav.tempo = Arc::new(tempo);
+            self.push_tempo_map();
+        }
+        self.engine.transport.set_count_in_bars(session.transport.count_in_bars);
+        self.nav.record_replace = session.transport.record_replace;
+        self.nav.clip_view.piano_roll.record_quantize = match session.transport.record_quantize {
+            1 => Some(crate::state::GridResolution::ThirtySecond),
+            2 => Some(crate::state::GridResolution::Sixteenth),
+            3 => Some(crate::state::GridResolution::Eighth),
+            _ => None,
+        };
+        if session.transport.metronome != self.engine.transport.is_metronome_on() {
+            self.engine.transport.toggle_metronome();
+        }
+        let (ls, le) = session.transport.loop_ticks();
+        self.nav.loop_editor.set_region(ls, le);
+        // How this song was last exported, and under what name.
+        self.nav.export.settings = session.export.clone().unwrap_or_default();
+        self.nav.loop_editor.enabled = session.transport.loop_enabled;
+        self.sync_loop_to_transport();
 
         // Version 1 stored every selector — the kit, the patch, the cartridge
         // — as the fraction of the knob's travel it sat at, and a fraction
@@ -417,7 +432,7 @@ impl App {
             ""
         };
         if !note.is_empty() {
-            dbg::system(&format!("session load:{note}"));
+            crate::debug_log::system(&format!("session load:{note}"));
         }
         self.status_message = Some((
             format!("opened: {}{note}", where_it_went(&path)),

@@ -256,6 +256,11 @@ impl App {
                 self.nav.loop_editor.set_region(*start, *end);
                 self.sync_loop_to_transport();
             }
+            StateSlice::Group(slices) => {
+                for slice in slices {
+                    self.apply_slice(slice);
+                }
+            }
         }
     }
 

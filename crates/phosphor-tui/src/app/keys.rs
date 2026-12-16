@@ -243,6 +243,7 @@ impl App {
                             }
                             InputModalKind::SamplePath => self.do_load_sample(&path),
                             InputModalKind::ChopPath => self.do_chop_file(&path),
+                            InputModalKind::MidiPath => self.do_import_midi(&path),
                             InputModalKind::RulerValue => self.ruler_value_typed(&path),
                         }
                     }

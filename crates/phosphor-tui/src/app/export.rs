@@ -83,7 +83,7 @@ impl App {
     fn open_export_picker(&mut self) {
         let target = self.nav.export.target();
         let folder = phosphor_app::paths::browse_dir(self.nav.export.folder.clone());
-        let purpose = PickerPurpose::ExportAudio(self.nav.export.settings.format);
+        let purpose = PickerPurpose::Export(self.nav.export.settings.format);
         self.nav.file_picker.show(purpose, folder, None);
         if let Some(stem) = target.file_stem() {
             self.nav.file_picker.suggest_name(&stem.to_string_lossy());
