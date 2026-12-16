@@ -55,6 +55,7 @@ mod sampler_source;
 mod sampler_trim;
 mod sampler_zones;
 mod section_ops;
+mod sections;
 mod tempo;
 mod tracks;
 mod transport;
@@ -213,6 +214,8 @@ pub struct App {
     /// The song's tempo map as it was when a ruler point was picked up:
     /// the one undo step a carry makes, committed when it is put down.
     pub(crate) ruler_hold_before: Option<crate::state::undo::StateSlice>,
+    /// `'` was pressed: the next digit jumps to that section.
+    pub(crate) jump_armed: bool,
     /// Every tempo map sent to the engine that it may still hold. The
     /// audio thread lets go of the old map when a new one arrives; while
     /// this side still holds a reference, that letting go is a count going
@@ -483,6 +486,7 @@ impl App {
             recorded_notes: Vec::new(),
             live_take_notes: 0,
             ruler_hold_before: None,
+            jump_armed: false,
             tempo_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
             audio_warn_until: None,

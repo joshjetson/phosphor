@@ -110,6 +110,9 @@ impl App {
         if self.nav.ruler.held && !carrying {
             return self.flash("holding \u{00b7} h/l move it \u{00b7} enter puts it down first");
         }
+        if self.nav.ruler.row == RulerRow::Section && self.handle_section_row_key(key) {
+            return;
+        }
         match key.code {
             KeyCode::Esc if self.nav.ruler.held => self.drop_ruler_point(),
             KeyCode::Esc => {
@@ -216,6 +219,8 @@ impl App {
             return self.flash("signatures go on bar lines");
         }
         let current = match self.nav.ruler.row {
+            // The sections row names rather than values: its `a` is its own.
+            RulerRow::Section => return,
             RulerRow::Tempo => bpm_words(map.centibpm_at(at)),
             RulerRow::Signature => map.signature_at(at).to_string(),
         };
@@ -227,6 +232,8 @@ impl App {
         let at = self.nav.ruler.cursor;
         let map = &self.nav.tempo;
         let (next, words) = match self.nav.ruler.row {
+            // Never asked for: see `ask_ruler_value`.
+            RulerRow::Section => return,
             RulerRow::Tempo => match parse_bpm(text) {
                 Ok(centi) => {
                     let next = ruler::set_tempo(map, at, centi);

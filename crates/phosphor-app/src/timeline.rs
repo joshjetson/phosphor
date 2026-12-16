@@ -116,9 +116,8 @@ pub fn place_in_bars(clips: &[Clip], playhead: i64, span: i64, map: &TempoMap) -
 /// the longest of them, chain and repeats included. A song with nothing in
 /// it has no end, and the caller says so rather than writing silence.
 ///
-/// One answer for everything that needs the length of the song, so that an
-/// export, a freeze and a brace around "the whole song" cannot disagree
-/// about where it stops.
+/// Everything that needs the length of the song asks [`arranged_end`],
+/// which puts the player's own end mark first.
 #[must_use]
 pub fn song_end(tracks: &[TrackState]) -> Option<i64> {
     let instruments = || tracks.iter().filter(|t| t.kind == TrackKind::Instrument);
@@ -134,6 +133,17 @@ pub fn song_end(tracks: &[TrackState]) -> Option<i64> {
             .map(crate::sequencer::SequencerState::pass_ticks)
             .max()
     })
+}
+
+/// Where the song ends as arranged: the `end` the player marked on the
+/// ruler's sections row, else where its music ends ([`song_end`]).
+///
+/// One answer for everything that needs the length of the song, so that an
+/// export, a freeze and a brace around "the whole song" cannot disagree
+/// about where it stops.
+#[must_use]
+pub fn arranged_end(tracks: &[TrackState], map: &TempoMap) -> Option<i64> {
+    map.end().or_else(|| song_end(tracks))
 }
 
 #[cfg(test)]

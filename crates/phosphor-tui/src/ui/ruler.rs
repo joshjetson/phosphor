@@ -1,5 +1,6 @@
-//! UI rendering: the ruler — bar numbers over the lanes, and the strip of
-//! tempo and signature rows above them while Space+T has it open.
+//! UI rendering: the ruler — bar numbers and section names over the lanes,
+//! and the strip of sections, tempo and signature rows above them while
+//! Space+T has it open.
 //!
 //! Everything is placed through the same [`LaneWindow`] the lanes draw
 //! with, so a tempo change is drawn over the bar it happens in.
@@ -96,6 +97,14 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         }
     }
 
+    // The song's sections, named where they start, in their colours — and
+    // the one the window opens in, at its left edge.
+    for (_, p) in sections_shown(&view, map) {
+        let x = view.column(p.tick, w).max(0) as usize;
+        let style = Style::default().fg(theme::section_color(&p.name)).add_modifier(Modifier::BOLD);
+        put(&mut cells, x, &p.name, style);
+    }
+
     if snap.playing {
         let px = view.column(snap.position_ticks, w);
         if (0..w as i64).contains(&px) {
@@ -164,11 +173,12 @@ pub(super) fn render_ruler_strip(frame: &mut Frame, area: Rect, nav: &NavState, 
 /// A label to write: the column its point is on, the text, its style.
 type Label = (usize, String, Style);
 
-/// One row's points across the window: `♩128` for a tempo, `7/8` for a
-/// signature, as labels for the caller to lay out; a ramp's stretch is
-/// drawn straight into the cells, a rising or falling line to the point it
-/// ramps to. What is in force at the window's left edge is shown there,
-/// dimmed, so the row never reads blank in the middle of a song.
+/// One row's points across the window: a section's name over a band of its
+/// colour, `♩128` for a tempo, `7/8` for a signature, as labels for the
+/// caller to lay out; a ramp's stretch is drawn straight into the cells, a
+/// rising or falling line to the point it ramps to. What is in force at the
+/// window's left edge is shown there, dimmed, so the row never reads blank
+/// in the middle of a song.
 fn draw_row(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, row: RulerRow) -> Vec<Label> {
     let w = cells.len();
     let map = &nav.tempo;
@@ -183,6 +193,22 @@ fn draw_row(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, row:
     };
     let mut labels = Vec::new();
     match row {
+        RulerRow::Section => {
+            for (i, p) in sections_shown(view, map) {
+                let colour = theme::section_color(&p.name);
+                let x = view.column(p.tick, w).max(0) as usize;
+                let stop = map.section_stop(i).map_or(w, |s| view.column(s, w).clamp(0, w as i64) as usize);
+                for cell in cells.iter_mut().take(stop).skip(x) {
+                    *cell = ('\u{2581}', Style::default().fg(colour).bg(theme::bg_val()));
+                }
+                let style = if p.tick < first { theme::dim() } else { Style::default().fg(colour).add_modifier(Modifier::BOLD) };
+                labels.push((x, p.name.to_string(), style));
+            }
+            if let Some(end) = map.end().filter(|&e| view.shows(e, e + 1)) {
+                let x = view.column(end, w).max(0) as usize;
+                labels.push((x, "end".to_string(), Style::default().fg(theme::rec_active_val()).add_modifier(Modifier::BOLD)));
+            }
+        }
         RulerRow::Tempo => {
             let points = map.tempos();
             let in_force = map.tempo_point_at(first);
@@ -219,6 +245,22 @@ fn draw_row(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, row:
     labels
 }
 
+/// The sections the window shows, with their indices: the one it opens
+/// in, and every one that starts inside it. A song has a handful, so the
+/// walk is over a handful.
+fn sections_shown<'a>(
+    view: &LaneWindow,
+    map: &'a phosphor_core::tempo_map::TempoMap,
+) -> impl Iterator<Item = (usize, &'a phosphor_core::tempo_map::SectionPoint)> {
+    let (first, end) = (view.first_tick(), view.end_tick());
+    let in_force = map.section_at(first);
+    map.sections()
+        .iter()
+        .enumerate()
+        .filter(move |(i, p)| p.tick >= first || Some(*i) == in_force)
+        .take_while(move |(_, p)| p.tick < end)
+}
+
 /// The cursor: a lit cell on its row, over whatever is there. A point
 /// under it is lit whole, so `d` and Enter show what they will take.
 fn draw_cursor(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, on_this_line: bool) {
@@ -229,8 +271,10 @@ fn draw_cursor(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, o
     let x = view.column(ruler.cursor, cells.len()).max(0) as usize;
     let lit = Style::default().fg(theme::bg_val()).bg(theme::amber_bright_val()).add_modifier(Modifier::BOLD);
     let width = if point_at(&nav.tempo, ruler.row, ruler.cursor).is_some() {
-        // The label, not the ramp's line that runs on from it.
-        cells[x..].iter().take_while(|c| !matches!(c.0, ' ' | '\u{2571}' | '\u{2572}')).count().max(1)
+        // The label, not the ramp's line or the section's band that runs
+        // on from it.
+        let label = |c: &&(char, Style)| !matches!(c.0, ' ' | '\u{2571}' | '\u{2572}' | '\u{2581}');
+        cells[x..].iter().take_while(label).count().max(1)
     } else {
         1
     };

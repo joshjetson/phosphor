@@ -602,6 +602,8 @@ pub enum ConfirmKind {
     DeleteRulerPoint,
     /// Pasting points onto the ruler where some are already.
     PasteRulerPoints,
+    /// Stamping a copied section over music or another section.
+    StampSection,
 }
 
 #[derive(Debug)]

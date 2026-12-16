@@ -244,6 +244,7 @@ impl App {
                             InputModalKind::SamplePath => self.do_load_sample(&path),
                             InputModalKind::ChopPath => self.do_chop_file(&path),
                             InputModalKind::RulerValue => self.ruler_value_typed(&path),
+                            InputModalKind::SectionName => self.section_name_typed(&path),
                         }
                     }
                 }
@@ -318,6 +319,27 @@ impl App {
         // question is raised from here and takes the keys while it is up.
         if self.nav.midi_learn.list_open {
             self.handle_midi_map_keys(key);
+            return;
+        }
+
+        // `'` and a digit: to that section, at the next bar line while the
+        // song plays. Ahead of the ruler and every pane, so it works from
+        // wherever the player is; Esc lets a waiting jump go.
+        if std::mem::take(&mut self.jump_armed) {
+            if let KeyCode::Char(c) = key.code {
+                if let Some(digit) = c.to_digit(10) {
+                    self.jump_to_section(digit);
+                    return;
+                }
+            }
+        }
+        if key.code == KeyCode::Char('\'') && !self.nav.space_menu.open {
+            self.jump_armed = true;
+            self.flash("' then 1-9 jumps to that section");
+            return;
+        }
+        if key.code == KeyCode::Esc && self.engine.transport.pending_jump().is_some() {
+            self.cancel_section_jump();
             return;
         }
 

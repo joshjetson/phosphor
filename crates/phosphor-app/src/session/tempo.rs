@@ -1,12 +1,13 @@
-//! The tempo map as a session keeps it.
+//! The tempo map as a session keeps it — with the song's sections and its
+//! end mark, which the map carries.
 //!
-//! Absent from every song of one tempo in 4/4, so those files are byte for
-//! byte what they were before maps existed; the song's tempo is the
-//! transport's `tempo_bpm` either way.
+//! Absent from every song of one tempo in 4/4 with no sections, so those
+//! files are byte for byte what they were before maps existed; the song's
+//! tempo is the transport's `tempo_bpm` either way.
 
 use serde::{Deserialize, Serialize};
 
-use phosphor_core::tempo_map::{centibpm, MeterPoint, Signature, TempoMap, TempoPoint};
+use phosphor_core::tempo_map::{centibpm, MeterPoint, SectionPoint, Signature, TempoMap, TempoPoint};
 
 /// Every tempo point and every signature, by tick. The tempo at tick 0 is
 /// written here too (and as `tempo_bpm`, for builds that know nothing of
@@ -17,6 +18,19 @@ pub struct SessionTempoMap {
     pub tempos: Vec<SessionTempo>,
     #[serde(default)]
     pub signatures: Vec<SessionSignature>,
+    /// The section boundaries. Absent when there are none, which is every
+    /// session written before sections existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<SessionSection>,
+    /// The song's end as the player marked it, in ticks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_tick: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionSection {
+    pub tick: i64,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -46,6 +60,8 @@ impl SessionTempoMap {
                 .iter()
                 .map(|m| SessionSignature { tick: m.tick, num: m.sig.num, den: m.sig.den })
                 .collect(),
+            sections: map.sections().iter().map(|s| SessionSection { tick: s.tick, name: s.name.to_string() }).collect(),
+            end_tick: map.end(),
         })
     }
 
@@ -70,7 +86,8 @@ impl SessionTempoMap {
             .iter()
             .filter_map(|s| Signature::new(s.num, s.den).map(|sig| MeterPoint { tick: s.tick, sig }))
             .collect();
-        TempoMap::new(tempos, meters)
+        let sections = saved.sections.iter().map(|s| SectionPoint { tick: s.tick, name: s.name.as_str().into() }).collect();
+        TempoMap::new(tempos, meters).with_sections(sections, saved.end_tick)
     }
 }
 

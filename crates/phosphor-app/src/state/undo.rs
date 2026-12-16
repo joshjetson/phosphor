@@ -81,6 +81,11 @@ pub enum UndoScope {
     /// keys ride and every point on the ruler. Captured as the `Arc` the
     /// screen holds, so a step costs a reference, not a copy.
     Tempo,
+    /// Every instrument track's clips and the tempo map together — a
+    /// section moved or stamped, which carries its notes, its tempo
+    /// changes, its signatures and its name in one gesture and must come
+    /// back the same way.
+    Arrangement,
     /// The loop brace's *range*. Its on/off switch is transport state and
     /// stays off the stack: undoing an edit must not stop the loop.
     LoopRange,
@@ -139,6 +144,10 @@ pub enum StateSlice {
     },
     TrackName { track_idx: usize, name: String },
     Tempo { map: std::sync::Arc<phosphor_core::tempo_map::TempoMap> },
+    Arrangement {
+        tracks: Vec<(usize, Vec<Clip>)>,
+        map: std::sync::Arc<phosphor_core::tempo_map::TempoMap>,
+    },
     LoopRange { start: i64, end: i64 },
 }
 
@@ -162,14 +171,10 @@ impl StateSlice {
                 track_idx,
                 chain: nav.tracks.get(track_idx).map(|t| t.midi_fx.clone()).unwrap_or_default(),
             },
-            UndoScope::Song => Self::Song {
-                tracks: nav
-                    .tracks
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, t)| t.mixer_id.is_some())
-                    .map(|(i, t)| (i, t.clips.clone()))
-                    .collect(),
+            UndoScope::Song => Self::Song { tracks: song_clips(nav) },
+            UndoScope::Arrangement => Self::Arrangement {
+                tracks: song_clips(nav),
+                map: std::sync::Arc::clone(&nav.tempo),
             },
             UndoScope::ClipsAndMidiFx { track_idx } => Self::ClipsAndMidiFx {
                 track_idx,
@@ -256,6 +261,7 @@ impl StateSlice {
             Self::SeqChild { track_idx, .. } => UndoScope::SeqChild { track_idx: *track_idx },
             Self::TrackName { track_idx, .. } => UndoScope::TrackName { track_idx: *track_idx },
             Self::Tempo { .. } => UndoScope::Tempo,
+            Self::Arrangement { .. } => UndoScope::Arrangement,
             Self::LoopRange { .. } => UndoScope::LoopRange,
         }
     }
@@ -321,6 +327,9 @@ impl StateSlice {
                 Self::TrackName { track_idx: b, name: nb },
             ) => a == b && na == nb,
             (Self::Tempo { map: a }, Self::Tempo { map: b }) => a == b,
+            (Self::Arrangement { tracks: ta, map: ma }, Self::Arrangement { tracks: tb, map: mb }) => {
+                ta == tb && ma == mb
+            }
             (
                 Self::LoopRange { start: sa, end: ea },
                 Self::LoopRange { start: sb, end: eb },
@@ -328,6 +337,17 @@ impl StateSlice {
             _ => false,
         }
     }
+}
+
+/// Every instrument track's clips, by index — what the section clipboard
+/// and the arranging moves land on.
+fn song_clips(nav: &NavState) -> Vec<(usize, Vec<Clip>)> {
+    nav.tracks
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.mixer_id.is_some())
+        .map(|(i, t)| (i, t.clips.clone()))
+        .collect()
 }
 
 /// Names the continuous control a step came from, so that a sweep — forty

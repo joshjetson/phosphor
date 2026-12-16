@@ -70,6 +70,7 @@ impl App {
             ConfirmKind::OverwriteExport => self.start_export(),
             ConfirmKind::DeleteRulerPoint => self.delete_ruler_point(),
             ConfirmKind::PasteRulerPoints => self.paste_ruler_points(),
+            ConfirmKind::StampSection => self.stamp_section_here(),
         }
     }
 
@@ -172,7 +173,8 @@ impl App {
             | ConfirmKind::ExportMissingSounds
             | ConfirmKind::OverwriteExport
             | ConfirmKind::DeleteRulerPoint
-            | ConfirmKind::PasteRulerPoints => {}
+            | ConfirmKind::PasteRulerPoints
+            | ConfirmKind::StampSection => {}
         }
     }
 

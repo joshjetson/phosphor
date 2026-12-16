@@ -116,18 +116,12 @@ impl App {
         self.flash(format!("brace on the clip \u{00b7} {}", self.nav.loop_editor.length_words(&self.nav.tempo)));
     }
 
-    /// `a`: the brace around the whole song, from the top to the end of the
-    /// last clip on any track, out to its bar line.
+    /// `a`: the brace around the whole song, from the top to where it ends
+    /// — the end mark, else the end of its music — out to its bar line.
     fn brace_to_song(&mut self) {
-        let end = self
-            .nav
-            .tracks
-            .iter()
-            .flat_map(|t| t.clips.iter())
-            .map(|c| c.start_tick + c.length_ticks)
-            .max();
+        let end = phosphor_app::timeline::arranged_end(&self.nav.tracks, &self.nav.tempo);
         let Some(end) = end.filter(|&e| e > 0) else {
-            self.flash("no clips yet \u{00b7} nothing to brace");
+            self.flash("no music yet \u{00b7} nothing to brace");
             return;
         };
         let end = self.nav.tempo.bar_at_or_after(end);
@@ -252,15 +246,20 @@ impl App {
 
     /// How many clips each track holds now — what the audio side has, for
     /// [`App::resync_track_clips_to_audio`] after an edit.
-    fn clip_counts(&self) -> Vec<usize> {
+    pub(crate) fn clip_counts(&self) -> Vec<usize> {
         self.nav.tracks.iter().map(|t| t.clips.len()).collect()
     }
 
-    fn resync_touched(&mut self, touched: &[usize], counts: &[usize]) {
+    /// Send each touched track's clips to the audio side again, and keep
+    /// the selection on a clip that still exists — an arranging move can
+    /// take emptied clips away.
+    pub(crate) fn resync_touched(&mut self, touched: &[usize], counts: &[usize]) {
         for &track_idx in touched {
             let audio_count = counts.get(track_idx).copied().unwrap_or(0);
+            self.nav.clamp_clip_selection(track_idx);
             self.resync_track_clips_to_audio(track_idx, audio_count);
         }
+        self.nav.sync_clip_view_target();
     }
 }
 

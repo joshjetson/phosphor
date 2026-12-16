@@ -248,6 +248,9 @@ pub(super) fn render_bottom_bar(
         }
     } else if nav.ruler.open && nav.ruler.held {
         vec![("hl","move it"),("enter","put down"),("esc","put down")]
+    } else if nav.ruler.open && nav.ruler.row == phosphor_app::state::ruler::RulerRow::Section {
+        vec![("hl","bar"),("jk","row"),("a","add"),("n","name"),("d","delete"),("esc","close"),
+             ("enter","brace"),("J/K","move"),("y/p","copy/stamp"),("e","end")]
     } else if nav.ruler.open {
         // The way out early, so a narrow terminal still shows it.
         let mut keys = vec![("hl","move"),("jk","row"),("a","add"),("d","delete"),("esc","close"),("enter","hold")];

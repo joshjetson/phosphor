@@ -1017,13 +1017,23 @@ impl Mixer {
         // pattern playback both take their events from this one value, which
         // is what makes them sample-identical on the same beat rather than
         // two implementations that have to be kept in agreement.
-        let window = PlaybackWindow::for_block(
-            current_tick,
-            num_frames as u32,
-            ticks_per_sample,
-            looping.then(|| (transport.loop_start(), loop_end)),
-            self.last_window,
-        );
+        //
+        // A section jump waiting on a bar line inside this block ends the
+        // window there, the way a loop's end does; the block after the jump
+        // starts where it landed.
+        let loop_region = looping.then(|| (transport.loop_start(), loop_end));
+        let reach = current_tick + (num_frames as f64 * ticks_per_sample) as i64;
+        let region = match transport.pending_jump() {
+            Some((at, to)) if at > current_tick && at <= reach && loop_region.is_none_or(|(_, end)| at < end) => {
+                Some((to, at))
+            }
+            _ => loop_region,
+        };
+        let mut window =
+            PlaybackWindow::for_block(current_tick, num_frames as u32, ticks_per_sample, region, self.last_window);
+        if let Some(landed) = transport.take_landing() {
+            window = window.landed(landed);
+        }
         self.last_window = playing.then_some(window);
 
         // Convert live MIDI to plugin events (reuse pre-allocated buffer).
@@ -1779,3 +1789,5 @@ use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_jump;

@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 
 use crate::tempo_map::TempoMap;
 
+mod jump;
+
 /// Relaxed ordering — sufficient for single-producer (UI) single-consumer (audio)
 /// where we don't need happens-before guarantees across variables.
 const ORD: Ordering = Ordering::Relaxed;
@@ -55,6 +57,12 @@ pub struct Transport {
     /// Decided by the gesture that began the count: `R` wants the full
     /// loop-record start, an armed `play` wants plain playback.
     count_in_then: AtomicU32,
+    /// A jump waiting for the playhead to reach a bar line: where, and
+    /// where to. See [`Transport::queue_jump`].
+    jump_at: AtomicI64,
+    jump_to: AtomicI64,
+    /// Where the last jump landed, until the mixer has read it.
+    jump_landed: AtomicI64,
 }
 
 /// Snapshot of transport state for the UI to display. Cheap to copy.
@@ -72,6 +80,8 @@ pub struct TransportSnapshot {
     pub count_in_bars: u32,
     /// Ticks of count-in still running; 0 when not counting.
     pub count_in_remaining: i64,
+    /// A section jump waiting for its bar line: where, and where to.
+    pub jump: Option<(i64, i64)>,
 }
 
 impl Transport {
@@ -93,6 +103,9 @@ impl Transport {
             count_in_total: AtomicI64::new(0),
             count_in_remaining: AtomicI64::new(0),
             count_in_then: AtomicU32::new(Self::THEN_NOTHING),
+            jump_at: AtomicI64::new(jump::NONE),
+            jump_to: AtomicI64::new(0),
+            jump_landed: AtomicI64::new(jump::NONE),
         }
     }
 
@@ -121,6 +134,7 @@ impl Transport {
         self.playing.store(false, ORD);
         self.position_ticks.store(0, ORD);
         self.clear_residual();
+        self.cancel_jump();
     }
 
     pub fn toggle_record(&self) {
@@ -351,7 +365,8 @@ impl Transport {
         let delta = (numer / den).min(i64::MAX as u128) as i64;
         self.tick_residual.store((numer % den) as u64, ORD);
 
-        let mut new_pos = self.position_ticks.load(ORD).saturating_add(delta);
+        let old_pos = self.position_ticks.load(ORD);
+        let mut new_pos = self.take_jump(old_pos, old_pos.saturating_add(delta));
 
         // The wrap is integer modulo on whole ticks and the residual is
         // strictly sub-tick, so the carry survives a loop wrap untouched.
@@ -379,13 +394,15 @@ impl Transport {
         // on a tempo change goes back to its start's tempo exactly rather
         // than overshooting at the tempo after it and being folded back.
         let looped = self.is_looping().then(|| (self.loop_start(), self.loop_end()));
-        let (mut new_pos, residual) = map.advance_looping(
-            self.position_ticks.load(ORD),
+        let old_pos = self.position_ticks.load(ORD);
+        let (new_pos, residual) = map.advance_looping(
+            old_pos,
             self.tick_residual.load(ORD),
             u64::from(num_samples),
             sample_rate,
             looped,
         );
+        let mut new_pos = self.take_jump(old_pos, new_pos);
         self.tick_residual.store(residual, ORD);
         if self.is_looping() {
             // A playhead put past the loop's end is folded in, as ever.
@@ -428,6 +445,7 @@ impl Transport {
             loop_end_ticks: self.loop_end_ticks.load(ORD),
             count_in_bars: self.count_in_bars(),
             count_in_remaining: self.count_in_remaining.load(ORD),
+            jump: self.pending_jump(),
         }
     }
 }

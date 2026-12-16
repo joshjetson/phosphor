@@ -13,7 +13,7 @@ use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 
 mod tempo;
-pub use tempo::{SessionSignature, SessionTempo, SessionTempoMap};
+pub use tempo::{SessionSection, SessionSignature, SessionTempo, SessionTempoMap};
 
 // ── Session file format ──
 

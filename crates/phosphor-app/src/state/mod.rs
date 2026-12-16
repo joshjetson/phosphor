@@ -8,6 +8,7 @@
 //!   Enter    → select / activate / open menus
 //!   Esc      → back out one level
 
+pub mod arrange;
 mod automation;
 mod midi_fx;
 mod section;
