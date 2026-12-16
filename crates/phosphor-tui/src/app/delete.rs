@@ -68,6 +68,7 @@ impl App {
             ConfirmKind::ForgetMidiMapping => self.forget_midi_row(),
             ConfirmKind::ExportMissingSounds => self.export_past_missing_sounds(),
             ConfirmKind::OverwriteExport => self.start_export(),
+            ConfirmKind::LoadCrashedPlugin => self.release_crashed_plugin(),
         }
     }
 
@@ -79,7 +80,10 @@ impl App {
                 if let Some(track) = self.nav.tracks.get(idx) {
                     if track.instrument_type.is_none() { return; }
 
-                    let saved = Box::new(track.clone());
+                    // Undo rebuilds the track's plugins from what it captures,
+                    // so they are captured as they sound now.
+                    self.nav.tracks[idx].refresh_plugins();
+                    let saved = Box::new(self.nav.tracks[idx].clone());
                     self.remove_instrument_track(idx);
                     self.nav.push_undo_step(
                         crate::state::undo::StateSlice::Track { track_idx: idx, track: Some(saved) },
@@ -168,7 +172,8 @@ impl App {
             | ConfirmKind::DeleteSamplerZone
             | ConfirmKind::ForgetMidiMapping
             | ConfirmKind::ExportMissingSounds
-            | ConfirmKind::OverwriteExport => {}
+            | ConfirmKind::OverwriteExport
+            | ConfirmKind::LoadCrashedPlugin => {}
         }
     }
 

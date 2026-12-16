@@ -216,10 +216,21 @@ pub fn render(
     mut sink: impl FnMut(&[f32]) -> io::Result<()>,
 ) -> Result<Rendered, Stopped> {
     let tracks = prepare(&song.tracks, span);
+    // Plugins are built fresh for the render, from their saved state, on
+    // this thread — which is their home for as long as the render runs —
+    // and told it is an offline render. The thread's own setting is put back
+    // after: a render can run on a thread that hosts the live song's too.
+    let live_config = crate::plugins::host::live::audio_config();
+    crate::plugins::host::live::set_audio_config(crate::plugins::host::AudioConfig {
+        sample_rate: f64::from(rate),
+        max_block: BLOCK,
+        offline: true,
+    });
     let mut engine = Engine::offline(rate, BLOCK, song.tempo_bpm, threads);
     for command in engine_build::song(&tracks) {
         engine.send(command);
     }
+    crate::plugins::host::live::set_audio_config(live_config);
     engine.apply_pending();
     // Building a big song is the one long step before the first block.
     if progress.cancel.load(Ordering::Relaxed) {

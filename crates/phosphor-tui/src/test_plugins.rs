@@ -224,6 +224,156 @@ mod tests {
         assert!(app.nav.fx_menu.open, "back in the insert menu");
     }
 
+    /// The test plugin, installed once for the run, and registered under
+    /// `id` — the scan's job in the real program.
+    fn fixture_plugin(id: &str, instrument: bool) -> plugins::PluginId {
+        static PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        let path = PATH
+            .get_or_init(|| {
+                phosphor_test_plugin::install_into(
+                    &std::env::temp_dir().join(format!("phosphor-tui-plugins-{}", std::process::id())),
+                )
+            })
+            .clone();
+        plugins::intern(plugins::Origin::Plugin(plugins::PluginRef {
+            format: plugins::Format::Clap,
+            id: id.into(),
+            name: if instrument { "Test Sine".into() } else { "Test Gain".into() },
+            vendor: "Phosphor".into(),
+            version: "1.0.0".into(),
+            path,
+            instrument,
+        }))
+    }
+
+    /// The fixture's own state format: its tag, then each control as a
+    /// little-endian number.
+    fn fixture_state(values: [f64; 2]) -> Vec<u8> {
+        let mut bytes = b"PHOSTEST".to_vec();
+        for v in values {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        bytes
+    }
+
+    /// Picking a plugin instrument makes a track playing it: its panel is
+    /// the plugin's own controls, at the plugin's own defaults, and its
+    /// instrument slot holds the hosted plugin rather than a stand-in.
+    #[test]
+    fn a_plugin_instrument_is_a_track_with_the_plugins_own_panel() {
+        let id = fixture_plugin(phosphor_test_plugin::SINE_ID, true);
+        let mut app = app();
+        let _ = app.drain_mixer_commands();
+        app.create_instrument_track_undoable(InstrumentType::Plugin(id));
+        let track = app.nav.current_track().expect("a track");
+        assert_eq!(track.instrument_type, Some(InstrumentType::Plugin(id)));
+        assert!(!plugins::is_missing(id), "{:?}", plugins::why_missing(id));
+        assert!(track.plugin.as_ref().and_then(|p| p.live).is_some(), "the mirror knows its live plugin");
+        assert_eq!(track.synth_params, [0.5, 0.5], "level 0.5, octave 0 of -2..=2");
+        let names = phosphor_app::param_names::param_names(InstrumentType::Plugin(id));
+        assert_eq!(names.iter().collect::<Vec<_>>(), ["level", "octave"]);
+        let sent = app.drain_mixer_commands();
+        let instrument = sent.iter().find_map(|c| match c {
+            phosphor_core::mixer::MixerCommand::SetInstrument { instrument, .. } => Some(instrument.info().name),
+            _ => None,
+        });
+        assert_eq!(instrument.as_deref(), Some("plugin"), "the hosted plugin, not a stand-in");
+        assert!(app.nav.undo_stack.can_undo(), "adding it is one undo step");
+    }
+
+    /// A plugin's saved state is the truth: a session holding one opens
+    /// with the plugin given that state, and the panel shows what the
+    /// plugin then holds — not the copy of the panel the file also keeps.
+    /// Saved again, the state is the plugin's own, read from it live.
+    #[test]
+    fn a_plugin_track_reopens_from_its_saved_state() {
+        use phosphor_app::plugins::session::SessionPlugin;
+        let id = fixture_plugin(phosphor_test_plugin::SINE_ID, true);
+        let path = scratch("plugin-state");
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        app.do_save(path.to_str().unwrap());
+
+        let mut file = read(&path);
+        let plugin = plugins::plugin_ref(id).unwrap();
+        file.tracks[0].instrument_type = "plugin".into();
+        file.tracks[0].synth_params = vec![0.9, 0.9]; // a stale panel, to be overruled
+        file.tracks[0].plugin = Some(SessionPlugin {
+            format: plugins::Format::Clap,
+            id: plugin.id.clone(),
+            name: plugin.name.clone(),
+            vendor: plugin.vendor.clone(),
+            version: plugin.version.clone(),
+            path: plugin.path.clone(),
+            state: plugins::base64::encode(&fixture_state([0.25, 1.0])),
+            controller_state: String::new(),
+        });
+        std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap()).unwrap();
+
+        let mut reopened = self::app();
+        reopened.do_load(path.to_str().unwrap());
+        let track = reopened.nav.tracks.iter().find(|t| t.instrument_type.is_some()).unwrap();
+        assert!(!plugins::is_missing(id), "{:?}", plugins::why_missing(id));
+        assert_eq!(track.synth_params, [0.25, 0.75], "read back from the plugin: level 0.25, octave +1");
+
+        reopened.do_save(path.to_str().unwrap());
+        let again = read(&path);
+        let state = plugins::base64::decode(&again.tracks[0].plugin.as_ref().unwrap().state).unwrap();
+        assert_eq!(state, fixture_state([0.25, 1.0]), "saved from the live plugin");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    /// An effect plugin goes in the chain like any effect: one slot, its
+    /// controls in its own units, saved and reopened by its state.
+    #[test]
+    fn a_plugin_effect_goes_in_the_chain_and_comes_back() {
+        let id = fixture_plugin(phosphor_test_plugin::GAIN_ID, false);
+        let path = scratch("plugin-fx");
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let outcome = app.nav.add_fx(FxType::Plugin(id));
+        app.apply_fx_add(outcome);
+        let slot = &app.nav.current_track().unwrap().fx_chain[0];
+        assert_eq!(slot.fx_type, FxType::Plugin(id));
+        assert_eq!(slot.params, [0.0], "the gain at 0 dB, in decibels");
+        app.do_save(path.to_str().unwrap());
+        let file = read(&path);
+        assert_eq!(file.tracks[0].fx[0].kind, "plugin");
+        assert_eq!(
+            plugins::base64::decode(&file.tracks[0].fx[0].plugin.as_ref().unwrap().state).unwrap(),
+            fixture_state([0.0, 0.0])
+        );
+
+        let mut reopened = self::app();
+        reopened.do_load(path.to_str().unwrap());
+        let slot = &reopened.nav.tracks.iter().find(|t| t.instrument_type.is_some()).unwrap().fx_chain[0];
+        assert_eq!(slot.fx_type, FxType::Plugin(id));
+        assert!(slot.plugin.as_ref().and_then(|p| p.live).is_some(), "rebuilt live, not a stand-in");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    /// A plugin that will not load is not added: no silent red track for a
+    /// sound the player just picked, and the bottom bar says why.
+    #[test]
+    fn a_plugin_that_will_not_load_is_not_added() {
+        let id = plugins::intern(plugins::Origin::Plugin(plugins::PluginRef {
+            format: plugins::Format::Clap,
+            id: "test.tui.absent".into(),
+            name: "Absent".into(),
+            vendor: String::new(),
+            version: String::new(),
+            path: "/nowhere/absent.clap".into(),
+            instrument: true,
+        }));
+        let mut app = app();
+        let before = app.nav.tracks.len();
+        app.create_instrument_track_undoable(InstrumentType::Plugin(id));
+        assert_eq!(app.nav.tracks.len(), before, "the failed track was taken back out");
+        assert!(!app.nav.undo_stack.can_undo());
+        let message = app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
+        assert!(message.starts_with("Absent would not load"), "{message}");
+    }
+
     /// The headless export plays the same song the screen opens: a track
     /// whose plugin is missing is there, and silent, not left out.
     #[test]

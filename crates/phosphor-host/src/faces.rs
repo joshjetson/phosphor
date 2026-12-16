@@ -1,0 +1,189 @@
+//! A loaded plugin, wearing the shape the engine already knows: an
+//! instrument ([`PluginInstrument`], a [`phosphor_plugin::Plugin`]) or an
+//! insert effect ([`PluginEffect`], a [`phosphor_core::fx::Effect`]).
+//!
+//! One core behind both. The engine needs no idea that either is anything
+//! but one of its own: it calls `process` on the audio thread, `set_parameter`
+//! between blocks, and drops the box when the slot is emptied — and that
+//! drop sends the plugin home to be put away (see [`crate::live`]).
+//!
+//! Neither face activates or initialises anything: the plugin was activated
+//! at home, at the rate and block size the engine runs at, before the box
+//! was sent. `init` only checks that the engine is still running at that
+//! rate, and if it is not, stays silent rather than playing out of tune.
+
+use phosphor_core::fx::{Effect, FxContext, FxParamInfo};
+use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
+
+use crate::clap::Core;
+use crate::live::{AudioConfig, ParamDesc};
+
+/// What both faces share: the core, the controls' ranges, and whether the
+/// engine is running at the rate the plugin was activated for.
+struct Hosted {
+    core: Core,
+    params: Vec<ParamDesc>,
+    rate: f64,
+    max_block: usize,
+    latency: usize,
+    /// The engine's rate does not match the plugin's: silent.
+    wrong_rate: bool,
+}
+
+impl Hosted {
+    fn new(core: Core, params: Vec<ParamDesc>, latency: u32, config: AudioConfig) -> Self {
+        Self { core, params, rate: config.sample_rate, max_block: config.max_block, latency: latency as usize, wrong_rate: false }
+    }
+
+    fn init(&mut self, sample_rate: f64, max_buffer_size: usize) {
+        self.wrong_rate = (sample_rate - self.rate).abs() > 0.5 || max_buffer_size > self.max_block;
+        if self.wrong_rate {
+            tracing::warn!(
+                "a plugin was activated at {} Hz, {} frames and the engine runs at {sample_rate} Hz, {max_buffer_size} frames; it stays silent",
+                self.rate,
+                self.max_block
+            );
+        }
+    }
+}
+
+/// A hosted instrument.
+pub struct PluginInstrument {
+    hosted: Hosted,
+    /// The panel's 0–1 values, mirrored so `get_parameter` can answer.
+    values: Vec<f32>,
+    transport: TransportInfo,
+}
+
+impl PluginInstrument {
+    pub(crate) fn new(core: Core, params: Vec<ParamDesc>, latency: u32, config: AudioConfig) -> Self {
+        let values = params.iter().map(|p| p.knob(p.default)).collect();
+        Self { hosted: Hosted::new(core, params, latency, config), values, transport: TransportInfo::default() }
+    }
+}
+
+impl Plugin for PluginInstrument {
+    fn info(&self) -> PluginInfo {
+        PluginInfo {
+            name: "plugin".to_string(),
+            version: String::new(),
+            author: String::new(),
+            category: PluginCategory::Instrument,
+        }
+    }
+
+    fn init(&mut self, sample_rate: f64, max_buffer_size: usize) {
+        self.hosted.init(sample_rate, max_buffer_size);
+    }
+
+    fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
+        let [left, right, ..] = outputs else {
+            return;
+        };
+        if self.hosted.wrong_rate {
+            left.fill(0.0);
+            right.fill(0.0);
+            return;
+        }
+        self.hosted.core.run(false, (left, right), midi_events, &self.transport);
+    }
+
+    fn parameter_count(&self) -> usize {
+        self.hosted.params.len()
+    }
+
+    fn parameter_info(&self, index: usize) -> Option<ParameterInfo> {
+        let p = self.hosted.params.get(index)?;
+        Some(ParameterInfo { name: p.name.clone(), min: 0.0, max: 1.0, default: p.knob(p.default), unit: String::new() })
+    }
+
+    fn get_parameter(&self, index: usize) -> f32 {
+        self.values.get(index).copied().unwrap_or(0.0)
+    }
+
+    fn set_parameter(&mut self, index: usize, value: f32) {
+        let (Some(slot), Some(param)) = (self.values.get_mut(index), self.hosted.params.get(index)) else { return };
+        *slot = value.clamp(0.0, 1.0);
+        self.hosted.core.queue(index, param.plain(*slot));
+    }
+
+    fn reset(&mut self) {
+        self.hosted.core.reset();
+    }
+
+    fn transport(&mut self, transport: &TransportInfo) {
+        self.transport = *transport;
+    }
+
+    fn latency(&self) -> usize {
+        self.hosted.latency
+    }
+}
+
+/// A hosted insert effect. Its controls are in the plugin's own units, as
+/// every effect's are.
+pub struct PluginEffect {
+    hosted: Hosted,
+    values: Vec<f32>,
+}
+
+impl PluginEffect {
+    pub(crate) fn new(core: Core, params: Vec<ParamDesc>, latency: u32, config: AudioConfig) -> Self {
+        let values = params.iter().map(|p| p.default as f32).collect();
+        Self { hosted: Hosted::new(core, params, latency, config), values }
+    }
+}
+
+impl Effect for PluginEffect {
+    fn name(&self) -> &'static str {
+        "plugin"
+    }
+
+    fn init(&mut self, sample_rate: f64, max_buffer_size: usize) {
+        self.hosted.init(sample_rate, max_buffer_size);
+    }
+
+    fn process(&mut self, left: &mut [f32], right: &mut [f32], ctx: &FxContext<'_>) {
+        if self.hosted.wrong_rate {
+            return;
+        }
+        let transport = TransportInfo {
+            tempo_bpm: f64::from(ctx.tempo_bpm),
+            playing: ctx.playing,
+            beats: ctx.beats,
+            seconds: ctx.seconds,
+        };
+        // In place: the core copies the block into its own input port before
+        // it writes the plugin's output back over it.
+        self.hosted.core.run(true, (left, right), &[], &transport);
+    }
+
+    fn reset(&mut self) {
+        self.hosted.core.reset();
+    }
+
+    fn parameter_count(&self) -> usize {
+        self.hosted.params.len()
+    }
+
+    /// `None`: a plugin's control names are not `'static`, so the panel
+    /// reads them from the registry instead.
+    fn parameter_info(&self, _index: usize) -> Option<FxParamInfo> {
+        None
+    }
+
+    fn get_parameter(&self, index: usize) -> f32 {
+        self.values.get(index).copied().unwrap_or(0.0)
+    }
+
+    fn set_parameter(&mut self, index: usize, value: f32) {
+        let (Some(slot), Some(param)) = (self.values.get_mut(index), self.hosted.params.get(index)) else { return };
+        let plain = f64::from(value).clamp(param.min.min(param.max), param.max.max(param.min));
+        *slot = plain as f32;
+        self.hosted.core.queue(index, plain);
+    }
+
+    fn latency(&self) -> usize {
+        self.hosted.latency
+    }
+}

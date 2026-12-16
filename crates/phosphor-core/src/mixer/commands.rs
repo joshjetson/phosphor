@@ -207,11 +207,21 @@ impl Mixer {
             MixerCommand::SetInstrument { track_id, mut instrument } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     instrument.init(self.sample_rate as f64, self.max_buffer_size);
-                    track.instrument = Some(instrument);
+                    if let Some(old) = track.instrument.replace(instrument) {
+                        self.retire(Retired::Instrument(old));
+                    }
                 }
             }
             MixerCommand::RemoveTrack { track_id } => {
-                self.tracks.retain(|t| t.id != track_id);
+                if let Some(at) = self.tracks.iter().position(|t| t.id == track_id) {
+                    let mut track = self.tracks.remove(at);
+                    if let Some(instrument) = track.instrument.take() {
+                        self.retire(Retired::Instrument(instrument));
+                    }
+                    while let Some(effect) = track.chain.remove(0) {
+                        self.retire(Retired::Effect(effect));
+                    }
+                }
             }
             MixerCommand::SetParameter { track_id, param_index, value } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
@@ -265,16 +275,18 @@ impl Mixer {
                 let (sample_rate, max_buffer_size) = (self.sample_rate, self.max_buffer_size);
                 if let Some(chain) = self.chain_mut(target) {
                     effect.init(f64::from(sample_rate), max_buffer_size);
-                    // A full chain hands the effect back, and it is dropped
-                    // here. The UI is expected to have refused already — this
+                    // A full chain hands the effect back, and it is sent
+                    // back. The UI is expected to have refused already — this
                     // is the audio thread declining to grow a `Vec` for a
                     // seventh effect it was told it would never be sent.
-                    drop(chain.insert(slot, effect));
+                    if let Some(refused) = chain.insert(slot, effect) {
+                        self.retire(Retired::Effect(refused));
+                    }
                 }
             }
             MixerCommand::RemoveFx { target, slot } => {
-                if let Some(chain) = self.chain_mut(target) {
-                    drop(chain.remove(slot));
+                if let Some(effect) = self.chain_mut(target).and_then(|chain| chain.remove(slot)) {
+                    self.retire(Retired::Effect(effect));
                 }
             }
             MixerCommand::AddMidiFx { track_id, slot, mut fx } => {

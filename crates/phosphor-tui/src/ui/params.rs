@@ -82,6 +82,12 @@ pub(crate) fn value_text(
     index: usize,
 ) -> String {
     let value = params.get(index).copied().unwrap_or(0.0);
+    // A plugin's control reads in its own units.
+    if let Some(layout) = instrument.and_then(InstrumentType::plugin).and_then(phosphor_app::plugins::layout) {
+        if let Some(param) = layout.params.get(index) {
+            return param.text(param.plain(value));
+        }
+    }
     let seconds = match instrument {
         Some(InstrumentType::DX7) => None,
         // Level and velocity depth are both percentages; the synth's

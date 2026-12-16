@@ -683,6 +683,9 @@ pub enum ConfirmKind {
     ExportMissingSounds,
     /// An export about to replace a file already in the folder.
     OverwriteExport,
+    /// A plugin crashed Phosphor while loading, last run: load it anyway?
+    /// It is held back until the answer is yes.
+    LoadCrashedPlugin,
 }
 
 #[derive(Debug)]

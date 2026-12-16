@@ -351,8 +351,22 @@ impl TrackState {
         // rather than with 88 empty pads.
         self.sampler = saved.sampler.clone();
         self.kit = saved.kit.clone();
-        self.plugin = saved.plugin.clone();
+        // The plugin's saved state, but this track's own live plugin — the
+        // one built for it, from that state — like its mixer id and handle.
+        let live = self.plugin.as_ref().and_then(|p| p.live);
+        self.plugin = saved.plugin.clone().map(|slot| crate::plugins::PluginSlot { live, ..slot });
         self.sync_to_audio();
+    }
+
+    /// Read every plugin on this track — its instrument, its inserts — back
+    /// into the saved state it carries. Before anything that rebuilds the
+    /// track from what it holds: a save, a deletion that undo may bring
+    /// back, a duplicate, an export. See [`crate::plugins::build::refresh`].
+    pub fn refresh_plugins(&mut self) {
+        let slots = self.plugin.iter_mut().chain(self.fx_chain.iter_mut().filter_map(|fx| fx.plugin.as_mut()));
+        for slot in slots {
+            crate::plugins::build::refresh(slot);
+        }
     }
 
     /// The fader position in dB relative to unity. `None` at the bottom of

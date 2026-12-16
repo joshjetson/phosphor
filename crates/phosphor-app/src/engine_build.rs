@@ -48,6 +48,9 @@ pub type Commands = Vec<MixerCommand>;
 pub struct ChainBuilt {
     /// One per slot, in slot order.
     pub meters: Vec<Option<Arc<GrMeter>>>,
+    /// One per slot: the key of a plugin's live half, for the mirror to
+    /// read its state back from.
+    pub keys: Vec<Option<u64>>,
     /// Slots standing in for an effect that could not be made.
     pub missing: usize,
 }
@@ -67,27 +70,40 @@ pub fn fresh_handle(track: &TrackState, id: usize) -> Arc<TrackHandle> {
 }
 
 /// A new instrument track: the strip, then the instrument in its slot — a
-/// plugin built from the state in `plugin`.
+/// plugin built from the state in `plugin`. A plugin that loaded answers
+/// with the key of its live half, for the mirror to keep.
 pub fn head(
     track_id: usize,
     handle: Arc<TrackHandle>,
     instrument: InstrumentType,
     plugin: Option<&PluginSlot>,
     out: &mut Commands,
-) {
+) -> Option<u64> {
     out.push(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle });
-    let instrument = match instrument.plugin() {
-        Some(id) => crate::plugins::build::instrument(id, plugin).engine,
-        None => crate::instrument::build_plugin(instrument),
+    let (instrument, key) = match instrument.plugin() {
+        Some(id) => {
+            let built = crate::plugins::build::instrument(id, plugin);
+            (built.engine, built.key)
+        }
+        None => (crate::instrument::build_plugin(instrument), None),
     };
     out.push(MixerCommand::SetInstrument { track_id, instrument });
+    key
 }
 
-/// A whole panel into a track's plugin slot, one control at a time.
-///
-/// Not sent for a plugin: it was built from its saved state, which already
-/// holds every control, and a plugin with thousands of them should not be
-/// told each one again.
+/// Whether a slot is told its panel control by control. A built-in always
+/// is. A plugin built from saved state of its own is not — that state holds
+/// every control and is the truth, so the panel is read back from the
+/// plugin instead, and a plugin with thousands of controls is not told each
+/// one again. A plugin with no saved state (never captured, or one that
+/// saves none) is told its panel like a built-in; a name with no plugin
+/// behind it (no slot at all) has nothing to tell.
+fn takes_panel(plugin: Option<crate::plugins::PluginId>, slot: Option<&PluginSlot>) -> bool {
+    plugin.is_none() || slot.is_some_and(|s| s.state.is_empty())
+}
+
+/// A whole panel into a track's plugin slot, one control at a time — see
+/// [`takes_panel`] for when.
 pub fn params(track_id: usize, params: &[f32], out: &mut Commands) {
     out.extend(params.iter().enumerate().map(|(param_index, &value)| {
         MixerCommand::SetParameter { track_id, param_index, value }
@@ -115,10 +131,17 @@ pub fn clips(track_id: usize, clips: &[Clip], out: &mut Commands) {
 pub fn chain(target: FxTarget, chain: &[FxInstance], out: &mut Commands) -> ChainBuilt {
     let mut built = ChainBuilt::default();
     for instance in chain {
+        let mut key = None;
         let effect = match instance.fx_type {
             FxType::Plugin(id) => {
-                let plugin = crate::plugins::build::effect(id, instance.plugin.as_ref());
-                built.missing += usize::from(plugin.missing);
+                let mut plugin = crate::plugins::build::effect(id, instance.plugin.as_ref());
+                built.missing += usize::from(plugin.key.is_none());
+                key = plugin.key;
+                if takes_panel(Some(id), instance.plugin.as_ref()) {
+                    for (index, &value) in instance.params.iter().enumerate() {
+                        plugin.engine.set_parameter(index, value);
+                    }
+                }
                 plugin.engine
             }
             builtin => match crate::fx::build(builtin) {
@@ -136,6 +159,7 @@ pub fn chain(target: FxTarget, chain: &[FxInstance], out: &mut Commands) -> Chai
         };
         let slot = built.meters.len();
         built.meters.push(effect.gr_meter());
+        built.keys.push(key);
         out.push(MixerCommand::AddFx { target, slot, effect });
         if instance.bypass {
             out.push(MixerCommand::SetFxBypass { target, slot, bypass: true });
@@ -244,7 +268,7 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     let (Some(track_id), Some(target)) = (track.mixer_id, track.fx_target()) else {
         return ChainBuilt::default();
     };
-    if track.instrument_type.and_then(InstrumentType::plugin).is_none() {
+    if takes_panel(track.instrument_type.and_then(InstrumentType::plugin), track.plugin.as_ref()) {
         params(track_id, &track.synth_params, out);
     }
     clips(track_id, &track.clips, out);

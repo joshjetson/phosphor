@@ -506,11 +506,17 @@ impl AudioTrack {
     /// Pass one's expensive half: this track's instrument, playing the
     /// events assembled for it, into its own buffers. Touches nothing but
     /// this track, so every track's can run at once.
-    fn render_instrument(&mut self, frames: usize) {
+    fn render_instrument(&mut self, frames: usize, context: &FxContext<'_>) {
         if let Some(ref mut instrument) = self.instrument {
             let out_l = &mut self.buf_l[..frames];
             let out_r = &mut self.buf_r[..frames];
             let mut out_slices: [&mut [f32]; 2] = [out_l, out_r];
+            instrument.transport(&phosphor_plugin::TransportInfo {
+                tempo_bpm: f64::from(context.tempo_bpm),
+                playing: context.playing,
+                beats: context.beats,
+                seconds: context.seconds,
+            });
             instrument.process(&[], &mut out_slices, &self.plugin_events);
         }
     }
@@ -731,6 +737,24 @@ pub struct Mixer {
     /// The threads the tracks' instruments and inserts are shared out to.
     /// See [`crate::parallel`].
     workers: Workers,
+    /// Where instruments and effects taken out of the mix are sent to be
+    /// dropped, when the front end gave somewhere — see [`Retired`].
+    retire: Option<Sender<Retired>>,
+}
+
+/// An instrument or effect the mix is done with, on its way back to the
+/// thread that built it.
+///
+/// Freeing one is not the audio thread's work: a built-in's buffers are a
+/// free the callback should not pay for, and a hosted plugin must be
+/// deactivated and destroyed on the thread it lives on. So a replaced
+/// instrument, a removed track's instrument and inserts, and a removed or
+/// refused effect are posted on a channel the front end drains — allocation
+/// free, lock free — and dropped there. With no channel, or a full one, they
+/// are dropped where they are, as they always were.
+pub enum Retired {
+    Instrument(Box<dyn Plugin + Send>),
+    Effect(Box<dyn crate::fx::Effect>),
 }
 
 impl Mixer {
@@ -808,6 +832,23 @@ impl Mixer {
             discard_recording: false,
             was_counting: false,
             workers,
+            retire: None,
+        }
+    }
+
+    /// Send what the mix is done with to `to` rather than dropping it on
+    /// the audio thread. Called once, before the mixer moves there; see
+    /// [`Retired`]. The channel should be bounded and made in advance.
+    pub fn retire_into(&mut self, to: Sender<Retired>) {
+        self.retire = Some(to);
+    }
+
+    /// Hand `item` back, or drop it here when there is nowhere to send it.
+    fn retire(&self, item: Retired) {
+        if let Some(to) = &self.retire {
+            // A full channel hands the item back, and it drops here — the
+            // old behaviour, kept as the fallback rather than a block.
+            let _ = to.try_send(item);
         }
     }
 
@@ -1199,10 +1240,13 @@ impl Mixer {
             }
         }
 
+        let beats = current_tick as f64 / Transport::PPQ as f64;
         let context = FxContext {
             sample_rate: self.sample_rate as f32,
             tempo_bpm: bpm as f32,
             playing,
+            beats,
+            seconds: if bpm > 0.0 { beats * 60.0 / bpm } else { 0.0 },
             key: None,
         };
 
@@ -1217,7 +1261,7 @@ impl Mixer {
             self.workers.for_each(each.len(), &|index| {
                 // SAFETY: the job's own index.
                 let track = unsafe { each.get(index) };
-                track.render_instrument(num_frames);
+                track.render_instrument(num_frames, &context);
                 if track.key_from.is_none() {
                     track.render_unkeyed_strip(num_frames, key_listen, &context);
                 }
@@ -1708,3 +1752,5 @@ use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod retire_tests;

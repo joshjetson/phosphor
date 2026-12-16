@@ -9,12 +9,51 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use phosphor_app::plugins::scan::{self, Scanning};
-use phosphor_app::state::plugin_browser::Row;
-use phosphor_app::state::PluginBrowser;
+use phosphor_app::plugins::{self, PluginId};
+use phosphor_app::state::plugin_browser::{Row, RECENT};
+use phosphor_app::state::{FxType, InstrumentType, PluginBrowser};
 
 use super::App;
 
+/// What the bottom bar says when a plugin the player picked would not load.
+pub(crate) fn plugin_failed(id: PluginId) -> String {
+    let why = plugins::why_missing(id).unwrap_or_else(|| "would not load".into());
+    format!("{} {why} \u{00b7} try again, or pick another", plugins::name(id))
+}
+
 impl App {
+    /// What the real launch does for plugins, and only the real launch: say
+    /// that this run may write what it learns into Phosphor's folder, bring
+    /// back the recent list, ask about a plugin that crashed the last run,
+    /// and start the background scan.
+    pub(crate) fn start_plugins(&mut self) {
+        plugins::arm();
+        self.nav.recent_plugins = plugins::recent::load();
+        if let Some((note, times)) = plugins::crash::last_run() {
+            // Held back unless the answer is yes: the safe answer is the one
+            // that needs no key.
+            plugins::crash::hold_back(&note);
+            if times >= 2 {
+                self.flash(format!(
+                    "{} crashed Phosphor again while loading \u{00b7} skipped until you rescan (Space A \u{203a} plugins)",
+                    note.name
+                ));
+            } else {
+                let question = format!("{} crashed Phosphor last time \u{2014} load it anyway?  y/n", note.name);
+                self.nav.confirm_modal.show(crate::state::ConfirmKind::LoadCrashedPlugin, &question);
+                self.crashed_plugin = Some(note);
+            }
+        }
+        self.start_plugin_scan(false);
+    }
+
+    /// The player said yes: the plugin that crashed last time may load.
+    pub(crate) fn release_crashed_plugin(&mut self) {
+        if let Some(note) = self.crashed_plugin.take() {
+            plugins::crash::release(&note);
+        }
+    }
+
     /// Start a scan of the plugin folders, unless one is running. The first
     /// one of a launch fills the menus from the cache before it starts, so
     /// they are full from the first frame. `manual` is the player asking —
@@ -31,9 +70,18 @@ impl App {
         self.plugin_scan = Some((scanning, manual));
     }
 
-    /// Called every frame: the progress line while a scan runs, and its
-    /// findings once it is done.
-    pub(crate) fn poll_plugin_scan(&mut self) {
+    /// Called every frame: the plugins' home duties (see
+    /// `phosphor_host::live::service`), the progress line while a scan
+    /// runs, and its findings once it is done.
+    pub(crate) fn poll_plugins(&mut self) {
+        // What the mix has finished with is dropped here, on the thread its
+        // plugins live on; then the plugins' own requests are answered.
+        if let Some(retired) = &self.retired {
+            while let Ok(done) = retired.try_recv() {
+                drop(done);
+            }
+        }
+        phosphor_app::plugins::host::live::service();
         let Some((scanning, manual)) = self.plugin_scan.take() else { return };
         if !scanning.is_finished() {
             self.nav.plugin_scan.running = Some(scanning.line());
@@ -117,11 +165,64 @@ impl App {
             }
             KeyCode::Enter => match self.nav.plugin_row() {
                 Some(Row::Rescan | Row::Skipped(_)) => self.start_plugin_scan(true),
-                Some(Row::Plugin(_)) | None => {}
+                Some(Row::Plugin(id)) => self.pick_plugin(id),
+                None => {}
             },
             _ => {}
         }
         true
+    }
+
+    /// The plugin under the cursor, picked: a new track playing it, from the
+    /// add-instrument menu, or an insert on the track under the cursor,
+    /// from the insert menu. Either way it goes to the top of the recent
+    /// ones.
+    fn pick_plugin(&mut self, id: PluginId) {
+        let instrument = self.nav.plugin_browser().is_some_and(|b| b.instrument);
+        self.close_plugin_browser();
+        self.autosave_before_plugin();
+        if instrument {
+            self.nav.instrument_modal.open = false;
+            self.create_instrument_track_undoable(InstrumentType::Plugin(id));
+        } else {
+            self.nav.fx_menu.open = false;
+            let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx {
+                track_idx: self.nav.track_cursor,
+            });
+            let outcome = self.nav.add_fx(FxType::Plugin(id));
+            self.apply_fx_add(outcome);
+            self.nav.commit_undo(before, "add effect");
+        }
+        if !plugins::is_missing(id) {
+            self.remember_plugin(id);
+        }
+    }
+
+    /// Save the song aside before a plugin is loaded into it — to
+    /// `autosave/<song>.phos` in Phosphor's folder, never over the song's
+    /// own file — because a plugin that crashes takes everything unsaved
+    /// with it, and there is no catching that afterwards.
+    fn autosave_before_plugin(&mut self) {
+        let Some(dir) = plugins::autosave_dir() else { return };
+        self.nav.refresh_plugins();
+        let name = self
+            .session_path
+            .as_deref()
+            .and_then(std::path::Path::file_stem)
+            .map_or_else(|| "untitled".to_string(), |s| s.to_string_lossy().into_owned());
+        let path = dir.join(format!("{name}.phos"));
+        if let Err(e) = crate::session::save(&path, &self.nav, &self.engine.transport) {
+            crate::debug_log::system(&format!("autosave before a plugin: {e}"));
+        }
+    }
+
+    /// Put `id` at the top of the recently used plugins, and keep the list.
+    fn remember_plugin(&mut self, id: PluginId) {
+        let recent = &mut self.nav.recent_plugins;
+        recent.retain(|&r| r != id);
+        recent.insert(0, id);
+        recent.truncate(RECENT);
+        plugins::recent::save(recent);
     }
 
     fn move_plugin_cursor(&mut self, delta: isize, rows: usize) {

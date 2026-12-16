@@ -55,6 +55,19 @@ pub struct MidiEvent {
     pub data2: u8,
 }
 
+/// Where the song is, for the block about to be rendered: what a plugin
+/// that syncs to the host — an arpeggiator, a tempo-locked LFO, a delay set
+/// in note values — needs to know.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct TransportInfo {
+    pub tempo_bpm: f64,
+    pub playing: bool,
+    /// The song position at the start of the block, in quarter notes.
+    pub beats: f64,
+    /// The same position in seconds.
+    pub seconds: f64,
+}
+
 /// Parameter descriptor for plugin parameters.
 #[derive(Debug, Clone)]
 pub struct ParameterInfo {
@@ -99,6 +112,17 @@ pub trait Plugin: Send {
 
     /// Reset internal state (clear delay lines, reset envelopes, etc).
     fn reset(&mut self);
+
+    /// Where the song is, told just before each [`Plugin::process`]. A
+    /// default no-op: the built-in instruments are told the tempo another
+    /// way, and only a hosted plugin passes this on.
+    fn transport(&mut self, _transport: &TransportInfo) {}
+
+    /// Samples of delay this instrument adds between a note and its sound.
+    /// Zero for everything built in.
+    fn latency(&self) -> usize {
+        0
+    }
 
     /// Hand a sampler one pad's configuration and layers. A default no-op,
     /// because most instruments have no notion of a pad.

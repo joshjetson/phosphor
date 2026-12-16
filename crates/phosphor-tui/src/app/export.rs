@@ -158,6 +158,10 @@ impl App {
 
     /// Pause the transport, snapshot the song, and render it on a thread.
     pub(crate) fn start_export(&mut self) {
+        // The render builds its own plugins from the state each slot
+        // carries, so that state is read from the live ones first: the file
+        // is what was being heard.
+        self.nav.refresh_plugins();
         let song = Song { tracks: self.nav.tracks.clone(), tempo_bpm: self.engine.transport.tempo_bpm() };
         let brace = (self.nav.loop_editor.start, self.nav.loop_editor.end);
         let target = self.nav.export.target();

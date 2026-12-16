@@ -209,7 +209,7 @@ impl App {
         ));
     }
 
-    fn toggle_fx_bypass(&mut self, slot: usize) {
+    pub(crate) fn toggle_fx_bypass(&mut self, slot: usize) {
         let index = self.nav.track_cursor;
         let Some(track) = self.nav.tracks.get(index) else { return };
         let Some(instance) = track.fx_chain.get(slot) else { return };
@@ -301,6 +301,11 @@ impl App {
     }
 
     fn remove_audio_fx_at(&mut self, index: usize, slot: usize) {
+        // An undo brings a plugin back from the state it was captured with,
+        // so it is captured as it sounds now.
+        if let Some(track) = self.nav.tracks.get_mut(index) {
+            track.refresh_plugins();
+        }
         let undo_before = self.nav.undo_checkpoint(
             crate::state::undo::UndoScope::TrackFx { track_idx: index },
         );
@@ -359,6 +364,10 @@ impl App {
             }
             Some(FxType::Tape) => {
                 self.handle_tape_panel_keys(key);
+                return;
+            }
+            Some(FxType::Plugin(id)) => {
+                self.handle_plugin_fx_keys(key, id);
                 return;
             }
             _ => {}

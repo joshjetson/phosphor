@@ -157,10 +157,12 @@ impl NavState {
         handle: std::sync::Arc<phosphor_core::project::TrackHandle>,
     ) {
         let name: std::borrow::Cow<'static, str> = match instrument {
-            // A plugin is called what it calls itself, cut to the length the
-            // built-ins' short names are.
+            // A plugin is called the first word of what it calls itself, cut
+            // to the length the built-ins' short names are: `Surge XT` is
+            // `surge`, `Diva` is `diva`.
             InstrumentType::Plugin(id) => {
-                crate::plugins::name(id).to_lowercase().chars().take(5).collect::<String>().into()
+                let name = crate::plugins::name(id).to_lowercase();
+                name.split_whitespace().next().unwrap_or("plug").chars().take(5).collect::<String>().into()
             }
             InstrumentType::Synth => "synth".into(),
             InstrumentType::DrumRack => "drums".into(),
@@ -235,6 +237,15 @@ impl NavState {
         self.add_fx(fx_type)
     }
 
+    /// Read every plugin in the song back into the state its slot carries —
+    /// see [`TrackState::refresh_plugins`]. Before a save or an export,
+    /// which write or rebuild the whole song from those slots.
+    pub fn refresh_plugins(&mut self) {
+        for track in &mut self.tracks {
+            track.refresh_plugins();
+        }
+    }
+
     /// Put an effect in the current strip's chain at its canonical position.
     pub fn add_fx(&mut self, fx_type: FxType) -> FxAdd {
         let Some(track) = self.current_track() else {
@@ -243,11 +254,23 @@ impl NavState {
         if track.fx_chain.len() >= phosphor_core::fx::MAX_FX_SLOTS {
             return FxAdd::ChainFull;
         }
-        let Some(effect) = crate::fx::build(fx_type) else {
-            return FxAdd::NotBuilt(fx_type);
-        };
         let Some(target) = track.fx_target() else {
             return FxAdd::Nothing;
+        };
+        // A plugin is loaded here, at its defaults, and its live half is
+        // what the new slot's mirror reads its controls from.
+        let (effect, key) = match fx_type.plugin() {
+            Some(id) => {
+                let built = crate::plugins::build::effect(id, None);
+                match built.key {
+                    Some(key) => (built.engine, Some(key)),
+                    None => return FxAdd::NotBuilt(fx_type),
+                }
+            }
+            None => match crate::fx::build(fx_type) {
+                Some(effect) => (effect, None),
+                None => return FxAdd::NotBuilt(fx_type),
+            },
         };
         let slot = crate::fx::insert_position(&track.fx_chain, fx_type);
         let params = crate::fx::params_of(effect.as_ref());
@@ -257,9 +280,9 @@ impl NavState {
         let meter = effect.gr_meter();
 
         if let Some(track) = self.current_track_mut() {
-            track
-                .fx_chain
-                .insert(slot, FxInstance::new(fx_type, params).with_meter(meter));
+            let mut instance = FxInstance::new(fx_type, params).with_meter(meter);
+            crate::plugins::build::attach_effect(&mut instance, key);
+            track.fx_chain.insert(slot, instance);
         }
         FxAdd::Added { target, slot, fx_type, effect }
     }

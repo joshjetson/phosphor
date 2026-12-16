@@ -28,9 +28,32 @@
 
 pub mod base64;
 pub mod build;
+pub mod crash;
 pub mod missing;
+pub mod recent;
 pub mod scan;
 pub mod session;
+
+/// Whether this run writes what it learns about plugins into Phosphor's
+/// folder — the crash note, the recent list. Only the real launch turns it
+/// on ([`arm`]), so no test ever writes into the player's own folder.
+static ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turn on writing. Called once, by the real launch.
+pub fn arm() {
+    ARMED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn armed() -> bool {
+    ARMED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Where a song is saved aside before a plugin is loaded into it, on a run
+/// that writes ([`arm`]).
+#[must_use]
+pub fn autosave_dir() -> Option<std::path::PathBuf> {
+    armed().then(crate::paths::app_dir).flatten().map(|dir| dir.join("autosave"))
+}
 
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
@@ -133,6 +156,24 @@ impl Param {
     pub fn plain(&self, knob: f32) -> f64 {
         self.min + f64::from(knob.clamp(0.0, 1.0)) * (self.max - self.min)
     }
+
+    /// A value in the plugin's units as the panel reads it: a stepped
+    /// control as its whole number, a 0–1 control as a percentage (the way
+    /// the built-ins' levels read, and short enough for the narrow strip),
+    /// anything else to the precision its range deserves.
+    #[must_use]
+    pub fn text(&self, plain: f64) -> String {
+        let span = (self.max - self.min).abs();
+        if self.steps <= 1 && self.min >= 0.0 && self.max <= 1.0 {
+            format!("{:.0}%", plain * 100.0)
+        } else if self.steps > 1 || span >= 100.0 {
+            format!("{plain:.0}")
+        } else if span >= 10.0 {
+            format!("{plain:.1}")
+        } else {
+            format!("{plain:.2}")
+        }
+    }
 }
 
 /// A plugin's whole panel, in the plugin's own order.
@@ -165,9 +206,10 @@ impl Layout {
 struct Entry {
     origin: Origin,
     layout: Option<Arc<Layout>>,
-    /// Whether the last attempt to build one failed — not installed, would
-    /// not load, or put on the skip list. Unknown names are always missing.
-    missing: bool,
+    /// Why the last attempt to build one failed — not installed, would not
+    /// load, held back after a crash — or `None` when it played. Unknown
+    /// names are always missing.
+    missing: Option<String>,
     /// Whether the last scan found it on this computer.
     installed: bool,
 }
@@ -214,7 +256,7 @@ pub fn intern(origin: Origin) -> PluginId {
         }
         return PluginId(at as u32);
     }
-    let missing = matches!(origin, Origin::Unknown(_));
+    let missing = matches!(origin, Origin::Unknown(_)).then(|| UNKNOWN.to_string());
     table.push(Entry { origin, layout: None, missing, installed: false });
     PluginId((table.len() - 1) as u32)
 }
@@ -243,7 +285,7 @@ pub fn adopt_scan<'a>(found: impl IntoIterator<Item = &'a host::scan::Found>) {
     for id in ids {
         let entry = &mut table[id.0 as usize];
         entry.installed = true;
-        entry.missing = false;
+        entry.missing = None;
     }
 }
 
@@ -344,28 +386,59 @@ pub fn set_layout(id: PluginId, layout: Layout) {
     });
 }
 
+/// Whether the last scan found it on this computer.
+#[must_use]
+pub fn is_installed(id: PluginId) -> bool {
+    read(id, |e| e.installed).unwrap_or(false)
+}
+
+/// Why an unknown name cannot be played.
+const UNKNOWN: &str = "needs a newer Phosphor";
+
 /// Whether the last attempt to build one failed, or it can never be built.
 #[must_use]
 pub fn is_missing(id: PluginId) -> bool {
-    read(id, |e| e.missing).unwrap_or(true)
+    read(id, |e| e.missing.is_some()).unwrap_or(true)
 }
 
-/// Record whether the last build worked. An unknown name stays missing.
-pub fn set_missing(id: PluginId, missing: bool) {
-    write(id, |e| e.missing = missing || matches!(e.origin, Origin::Unknown(_)));
+/// Why it cannot be played, in a few words — `None` when it plays.
+#[must_use]
+pub fn why_missing(id: PluginId) -> Option<String> {
+    read(id, |e| e.missing.clone()).flatten()
+}
+
+/// Record how the last build went: `None` when it loaded, the reason when
+/// it did not. An unknown name stays missing whatever is said.
+pub fn set_missing(id: PluginId, reason: Option<String>) {
+    write(id, |e| {
+        if !matches!(e.origin, Origin::Unknown(_)) {
+            e.missing = reason;
+        }
+    });
 }
 
 /// The saved state of one plugin instance: what it hands back when asked to
 /// save itself, kept as the plugin's own bytes.
 ///
 /// Shared rather than owned because a track is cloned whole for every undo
-/// step and a plugin's state can be megabytes.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// step and a plugin's state can be megabytes. Two slots are equal when
+/// their bytes are: the live plugin a slot is heard through is not part of
+/// what it *is*.
+#[derive(Debug, Clone, Default)]
 pub struct PluginSlot {
     /// The plugin's state (a CLAP's `state`, a VST3 component's).
     pub state: Arc<[u8]>,
     /// A VST3 edit controller's own state. Empty for CLAP.
     pub controller: Arc<[u8]>,
+    /// The live plugin this slot is heard through, on the thread that built
+    /// it — so its state can be read back before a save. Never saved.
+    pub live: Option<u64>,
+}
+
+impl PartialEq for PluginSlot {
+    fn eq(&self, other: &Self) -> bool {
+        self.state == other.state && self.controller == other.controller
+    }
 }
 
 #[cfg(test)]
@@ -397,8 +470,9 @@ mod tests {
     fn an_unknown_name_is_missing_whatever_is_said_about_it() {
         let id = intern(Origin::Unknown("test-kazoo".into()));
         assert!(is_missing(id));
-        set_missing(id, false);
+        set_missing(id, None);
         assert!(is_missing(id), "an unknown name can never be built");
+        assert_eq!(why_missing(id).as_deref(), Some(UNKNOWN));
         assert_eq!(name(id), "test-kazoo");
     }
 

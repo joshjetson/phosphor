@@ -1,6 +1,7 @@
 //! App methods: tracks.
 
 use super::*;
+use super::plugin_ops::plugin_failed;
 
 impl App {
 
@@ -148,11 +149,14 @@ impl App {
         handle.config.armed.store(true, Ordering::Relaxed);
 
         // The strip and its instrument, on the audio side.
-        self.send_built(|out| engine_build::head(track_id, handle.clone(), instrument, plugin, out));
+        let key = self.send_built(|out| engine_build::head(track_id, handle.clone(), instrument, plugin, out));
         dbg::system("  AddTrack + SetInstrument sent");
 
         // Add to TUI track list with the handle wired in
         self.nav.add_instrument_track(instrument, track_id, handle);
+        if let Some(track) = self.nav.tracks.get_mut(self.nav.track_cursor) {
+            phosphor_app::plugins::build::attach_instrument(track, key);
+        }
         dbg::system(&format!("  track added to TUI, params_len={}", self.nav.tracks[self.nav.track_cursor].synth_params.len()));
 
         if sequencer {
@@ -180,6 +184,14 @@ impl App {
         use crate::state::undo::StateSlice;
         self.create_instrument_track(instrument);
         let idx = self.nav.track_cursor;
+        // A plugin that would not load is not a new track: the player
+        // picked a sound, and a silent red lane is not one. Taken straight
+        // back out, and the reason said.
+        if let Some(id) = instrument.plugin().filter(|&id| phosphor_app::plugins::is_missing(id)) {
+            self.remove_instrument_track(idx);
+            self.flash(plugin_failed(id));
+            return;
+        }
         let Some(track) = self.nav.tracks.get(idx) else { return };
         let saved = Box::new(track.clone());
         self.nav.push_undo_step(
@@ -217,11 +229,13 @@ impl App {
     pub(crate) fn duplicate_current_track(&mut self) {
         use crate::state::undo::StateSlice;
         let src_idx = self.nav.track_cursor;
-        let Some(src) = self.nav.tracks.get(src_idx) else { return };
+        let Some(src) = self.nav.tracks.get_mut(src_idx) else { return };
         if !src.is_live() {
             self.flash("only instrument tracks duplicate");
             return;
         }
+        // The copy's plugins are built from the original's as they sound now.
+        src.refresh_plugins();
         let mut saved = src.clone();
         // A short name, like every track name here; the copy says it is one.
         saved.name = format!("{}2", saved.name.chars().take(4).collect::<String>());
@@ -421,6 +435,12 @@ impl App {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
         let built = self.send_built(|out| engine_build::body(track, out));
         self.adopt_chain(track_index, built);
+        // A plugin instrument was built from its saved state, which is the
+        // truth: the panel is read back from it, over the saved copy.
+        if let Some(track) = self.nav.tracks.get_mut(track_index) {
+            let key = track.plugin.as_ref().and_then(|p| p.live);
+            phosphor_app::plugins::build::attach_instrument(track, key);
+        }
         // A Drum Rack's user kit has just been handed over whole, so the
         // reconcile pass is told so rather than sending it again.
         self.note_kit_in_engine(track_index);
@@ -481,7 +501,10 @@ impl App {
                 "chain is full ({} slots) \u{b7} remove one first",
                 phosphor_core::fx::MAX_FX_SLOTS
             ),
-            FxAdd::NotBuilt(fx_type) => format!("{} is not built yet", fx_type.label()),
+            FxAdd::NotBuilt(fx_type) => match fx_type.plugin() {
+                Some(id) => plugin_failed(id),
+                None => format!("{} is not built yet", fx_type.label()),
+            },
             FxAdd::Nothing => return,
         };
         crate::debug_log::log("FX", &message);
@@ -509,7 +532,7 @@ impl App {
     /// path — a gain-reduction bar that never moves, which reads as a broken
     /// compressor.
     fn adopt_chain(&mut self, track_index: usize, built: engine_build::ChainBuilt) {
-        let engine_build::ChainBuilt { meters, missing } = built;
+        let engine_build::ChainBuilt { meters, keys, missing } = built;
 
         // The meters, in slot order. Every slot went out — one that cannot
         // be played as a stand-in that passes sound through — so the mirror
@@ -517,8 +540,9 @@ impl App {
         // where the player put it, drawn red, rather than vanishing from the
         // song at the next save.
         if let Some(track) = self.nav.tracks.get_mut(track_index) {
-            for (slot, meter) in track.fx_chain.iter_mut().zip(meters) {
+            for ((slot, meter), key) in track.fx_chain.iter_mut().zip(meters).zip(keys) {
                 slot.gr = meter;
+                phosphor_app::plugins::build::attach_effect(slot, key);
             }
         }
 

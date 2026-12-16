@@ -229,12 +229,7 @@ mod tests {
     }
 
     fn context<'a>(key: Option<(&'a [f32], &'a [f32])>) -> FxContext<'a> {
-        FxContext {
-            sample_rate: FS as f32,
-            tempo_bpm: 120.0,
-            playing: true,
-            key,
-        }
+        FxContext { tempo_bpm: 120.0, playing: true, key, ..FxContext::bare(FS as f32) }
     }
 
     fn peak(x: &[f32]) -> f64 {

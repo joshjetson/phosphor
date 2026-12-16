@@ -7,8 +7,71 @@
 //! computer ([`discover`]), what is in each one, found without trusting it
 //! ([`scan`]).
 
+mod clap;
 pub mod discover;
+pub mod faces;
+pub mod live;
 pub mod scan;
+#[cfg(test)]
+mod tests;
+
+pub use faces::{PluginEffect, PluginInstrument};
+pub use live::{AudioConfig, ParamDesc};
+
+/// A plugin loaded and ready for the engine.
+pub struct Loaded<T> {
+    /// The box the audio thread runs.
+    pub engine: T,
+    /// Its controls, in panel order.
+    pub params: Vec<ParamDesc>,
+    /// Samples of delay it adds.
+    pub latency: u32,
+    /// The key of its home half, for [`live::save_state`] and the rest.
+    pub key: u64,
+}
+
+/// Load plugin `id` of `format` from `path` as an instrument, from `state`
+/// (the plugin's own saved bytes, or empty for its defaults), activated for
+/// this thread's [`AudioConfig`].
+///
+/// # Errors
+///
+/// Why it could not be: a sentence for the player.
+pub fn load_instrument(format: Format, path: &std::path::Path, id: &str, state: &[u8]) -> Result<Loaded<PluginInstrument>, String> {
+    load(format, path, id, state, false, PluginInstrument::new)
+}
+
+/// [`load_instrument`], as an insert effect.
+///
+/// # Errors
+///
+/// Why it could not be: a sentence for the player.
+pub fn load_effect(format: Format, path: &std::path::Path, id: &str, state: &[u8]) -> Result<Loaded<PluginEffect>, String> {
+    load(format, path, id, state, true, PluginEffect::new)
+}
+
+fn load<T>(
+    format: Format,
+    path: &std::path::Path,
+    id: &str,
+    state: &[u8],
+    effect: bool,
+    face: fn(clap::Core, Vec<ParamDesc>, u32, AudioConfig) -> T,
+) -> Result<Loaded<T>, String> {
+    let config = live::audio_config();
+    match format {
+        Format::Clap => {
+            let loaded = clap::load(path, id, state, effect)?;
+            Ok(Loaded {
+                engine: face(loaded.core, loaded.params.clone(), loaded.latency, config),
+                params: loaded.params,
+                latency: loaded.latency,
+                key: loaded.key,
+            })
+        }
+        Format::Vst3 => Err("is a VST3, which this version cannot play yet".into()),
+    }
+}
 
 use serde::{Deserialize, Serialize};
 

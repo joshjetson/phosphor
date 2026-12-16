@@ -74,6 +74,9 @@ impl App {
             }
         }
 
+        // Every plugin's state as it sounds now: the file keeps what the
+        // plugins hold, not what they held when they were loaded.
+        self.nav.refresh_plugins();
         match crate::session::save(&path, &self.nav, &self.engine.transport) {
             Ok(()) => {
                 self.session_path = Some(path.clone());

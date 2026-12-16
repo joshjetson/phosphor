@@ -117,6 +117,9 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.dasp]
 opt-level = 3
+# The plugin host's audio-thread half, for the same reason.
+[profile.dev.package.phosphor-host]
+opt-level = 3
 
 # Root binary
 [package]

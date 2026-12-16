@@ -38,6 +38,7 @@ pub(crate) mod sequencer_keys;
 mod sequencer_record;
 mod piano_roll;
 mod plugin_ops;
+mod plugin_panel_keys;
 mod presets;
 mod session_io;
 mod clips;
@@ -146,6 +147,12 @@ pub struct App {
     /// the player asked for it (and so is owed the result). See
     /// `plugin_ops`.
     pub(crate) plugin_scan: Option<(phosphor_app::plugins::scan::Scanning, bool)>,
+    /// The plugin that crashed the last run, while the question of loading
+    /// it anyway is on the screen.
+    pub(crate) crashed_plugin: Option<phosphor_app::plugins::crash::Loading>,
+    /// Instruments and effects the mix is done with, sent back from the
+    /// audio thread to be dropped here. `None` with no audio device.
+    retired: Option<crossbeam_channel::Receiver<phosphor_core::mixer::Retired>>,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -237,6 +244,11 @@ pub struct App {
     #[cfg(test)]
     pub(crate) mixer_rx: Option<crossbeam_channel::Receiver<MixerCommand>>,
 }
+
+/// How many retired instruments and effects can be in flight back from the
+/// audio thread at once — a burst of deletions between two frames. One more
+/// is dropped on the audio thread, as everything was before.
+const RETIRE_CAPACITY: usize = 256;
 
 /// What the engine gets built from once the device has had its say.
 struct AudioFormat {
@@ -380,6 +392,7 @@ impl App {
         }
 
         // Start audio engine — flush any stale MIDI before first callback
+        let mut retired = None;
         if let Some(backend) = backend.as_mut() {
             let panic_flag = engine.panic_flag.clone();
             let vu_levels = engine.vu_levels.clone();
@@ -395,6 +408,12 @@ impl App {
                 max_buffer_frames,
             );
             mixer.set_limiter_gr_meter(limiter_gr.clone());
+            // What the mix is done with comes back here to be dropped,
+            // rather than being freed — or a plugin destroyed — on the
+            // audio thread. See `phosphor_core::mixer::Retired`.
+            let (retire_tx, retire_rx) = crossbeam_channel::bounded(RETIRE_CAPACITY);
+            mixer.retire_into(retire_tx);
+            retired = Some(retire_rx);
 
             let mut engine_audio = EngineAudio::with_mixer(
                 &config,
@@ -424,6 +443,14 @@ impl App {
         // track's meter: through a handle onto audio-thread state.
         nav.limiter_gr = limiter_gr.clone();
         nav.sample_rate = config.sample_rate;
+        // This thread is where the song's plugins live — see
+        // `phosphor_host::live` — and they are activated for what the
+        // engine actually runs at, before any of them is built.
+        phosphor_app::plugins::host::live::set_audio_config(phosphor_app::plugins::host::AudioConfig {
+            sample_rate: f64::from(config.sample_rate),
+            max_block: max_buffer_frames,
+            offline: false,
+        });
         // The two send buses and the master are strips in the mixer, not
         // tracks: the command carries their kind, and the mixer files each
         // one where it belongs. Without this the buses have no meters, no
@@ -457,6 +484,8 @@ impl App {
             pending_save: None,
             export_job: None,
             plugin_scan: None,
+            crashed_plugin: None,
+            retired,
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),
@@ -713,7 +742,7 @@ impl App {
             self.poll_audio_overruns();
             self.poll_update_notice();
             self.poll_export();
-            self.poll_plugin_scan();
+            self.poll_plugins();
             for track in &self.nav.tracks {
                 track.sync_to_audio();
             }

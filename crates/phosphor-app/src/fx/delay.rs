@@ -169,12 +169,7 @@ mod tests {
     }
 
     fn context(bpm: f32) -> FxContext<'static> {
-        FxContext {
-            sample_rate: FS as f32,
-            tempo_bpm: bpm,
-            playing: true,
-            key: None,
-        }
+        FxContext { tempo_bpm: bpm, playing: true, ..FxContext::bare(FS as f32) }
     }
 
     /// One impulse, then `blocks` of silence, at a tempo.

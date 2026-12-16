@@ -94,7 +94,7 @@ impl SessionPlugin {
                 Arc::from,
             )
         };
-        let slot = PluginSlot { state: decode(&self.state), controller: decode(&self.controller_state) };
+        let slot = PluginSlot { state: decode(&self.state), controller: decode(&self.controller_state), live: None };
         (id, slot)
     }
 }
