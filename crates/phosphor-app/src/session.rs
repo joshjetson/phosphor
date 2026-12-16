@@ -155,6 +155,28 @@ pub struct SessionTrack {
     /// a position in the file is exactly as stable as the file is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_track: Option<usize>,
+    /// An audio track's input, as `InputChoice::to_u8`. Absent at input 1,
+    /// which is every other track.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub input: u8,
+    /// Whether an audio track monitors its input. Absent when it does,
+    /// which is every other track.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub monitor: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` shape
+fn is_true(v: &bool) -> bool {
+    *v
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 /// One effect in a saved chain.
@@ -549,6 +571,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             send_a: track.send(SendSlot::A),
             send_b: track.send(SendSlot::B),
             key_track: track.key_source.and_then(position_of),
+            input: track.input.to_u8(),
+            monitor: track.monitor,
         });
     }
 
@@ -804,6 +828,8 @@ mod tests {
                     send_a: 0.5,
                     send_b: 0.0,
                     key_track: Some(1),
+                    input: 0,
+                    monitor: true,
                     clips: vec![
                         SessionClip {
                             start_tick: 0,
@@ -898,10 +924,12 @@ mod tests {
                 send_a: 0.0,
                 send_b: 0.0,
                 key_track: None,
+                input: 0,
+                monitor: true,
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();
-        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"buses\"", "\"sampler\"", "\"kit\""] {
+        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\""] {
             assert!(
                 !json.contains(absent),
                 "an unused {absent} was written into the file:\n{json}"

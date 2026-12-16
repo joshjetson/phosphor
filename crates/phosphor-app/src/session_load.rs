@@ -72,6 +72,8 @@ fn restore_track(
     track.muted = st.muted;
     track.soloed = st.soloed;
     track.volume = st.volume;
+    track.input = phosphor_core::audio_input::InputChoice::from_u8(st.input);
+    track.monitor = st.monitor;
 
     // A recording that resolves nowhere keeps its take and its clip with no
     // audio behind it — silent, drawn red, counted with the missing samples.

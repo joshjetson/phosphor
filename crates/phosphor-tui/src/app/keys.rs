@@ -348,9 +348,7 @@ impl App {
                     // One menu, two answers. Which one this is was decided
                     // by the door that opened it — see `InstrumentPick`.
                     match target {
-                        crate::state::InstrumentPick::NewTrack => {
-                            self.create_instrument_track_undoable(instrument);
-                        }
+                        crate::state::InstrumentPick::NewTrack => self.add_chosen_track(),
                         pick => self.enter_sampler_source(pick, instrument),
                     }
                 }

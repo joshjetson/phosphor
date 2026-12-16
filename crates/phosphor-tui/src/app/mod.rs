@@ -24,6 +24,7 @@ use phosphor_midi::ring::midi_ring_buffer;
 use phosphor_app::engine_build;
 
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
+mod audio_setup;
 mod delete;
 mod edit_mode;
 mod export;
@@ -87,6 +88,12 @@ pub struct App {
     pub(crate) nav: NavState,
     pub(crate) running: bool,
     _audio_backend: Option<CpalBackend>,
+    /// The interface's input stream, once something has opened it — see
+    /// `audio_setup`. Held so it keeps running.
+    pub(crate) audio_input: Option<phosphor_core::cpal_input::CpalInput>,
+    /// Where an opened input is handed to the audio callback. `None` with
+    /// no audio device, which is every test.
+    pub(crate) input_handoff: Option<crossbeam_channel::Sender<phosphor_core::audio_input::InputReceiver>>,
     _midi_status: Arc<MidiStatus>,
     /// Every MIDI input, opened as it appears. `None` when MIDI is off.
     midi_inputs: Option<crate::midi_in::MidiInputs>,
@@ -377,6 +384,17 @@ impl App {
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
 
+        // What the interface is, for the setup card and the recorder. The
+        // input is opened later, by whatever first needs it.
+        let mut audio_setup = phosphor_app::audio_track::setup::AudioSetup::silent(
+            config.sample_rate,
+            if enable_audio {
+                "no audio device \u{b7} check the output and start again"
+            } else {
+                "audio is off \u{b7} start without --no-audio to record"
+            },
+        );
+        let mut input_handoff = None;
         // Start audio engine — flush any stale MIDI before first callback
         if let Some(backend) = backend.as_mut() {
             let panic_flag = engine.panic_flag.clone();
@@ -408,16 +426,30 @@ impl App {
             engine_audio.wire_overruns(engine.shared.overruns.clone());
             // Drain and discard any MIDI events that arrived during init
             engine_audio.flush_midi();
+            let (handoff, takes_input) = crossbeam_channel::bounded(1);
+            engine_audio.take_input_from(takes_input);
+            input_handoff = Some(handoff);
+            audio_setup.output = Some(backend.device_name());
+            audio_setup.no_input = None;
             let transport_clone = transport.clone();
 
-            if let Err(e) = backend.start(move |data: &mut [f32]| {
+            if let Err(e) = backend.start(move |data: &mut [f32], heard_in| {
+                engine_audio.set_heard_in(heard_in);
                 engine_audio.process(data, &transport_clone);
             }) {
                 tracing::warn!("Failed to start audio stream: {e}");
             }
         }
 
+        audio_setup.nudge_ms = if cfg!(test) {
+            0
+        } else {
+            phosphor_app::config::read(phosphor_app::audio_track::setup::NUDGE_KEY)
+                .and_then(|v| v.as_i64())
+                .map_or(0, |ms| ms as i32)
+        };
         let mut nav = NavState::new(state::initial_tracks());
+        nav.audio_setup = audio_setup;
         // The UI reads the limiter's gain reduction the same way it reads a
         // track's meter: through a handle onto audio-thread state.
         nav.limiter_gr = limiter_gr.clone();
@@ -437,6 +469,8 @@ impl App {
             nav,
             running: true,
             _audio_backend: backend,
+            audio_input: None,
+            input_handoff,
             _midi_status: midi_status,
             midi_inputs,
             deck_out: enable_midi.then(crate::deck_out::DeckOut::start),
@@ -623,9 +657,8 @@ impl App {
                 self.nav.instrument_modal.open_for_track();
             }
             Action::InstrumentSelect => {
-                let instrument = self.nav.instrument_modal.selected();
                 self.nav.instrument_modal.open = false;
-                self.create_instrument_track_undoable(instrument);
+                self.add_chosen_track();
             }
             Action::InstrumentCancel => {
                 self.nav.instrument_modal.open = false;

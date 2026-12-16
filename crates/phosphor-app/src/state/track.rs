@@ -238,6 +238,10 @@ pub struct TrackState {
     /// knob's own position names. Shared rather than copied: a kit is many
     /// pads, and every undo step captures one of these.
     pub kit: Option<std::sync::Arc<crate::kits::UserKit>>,
+    /// Which of the interface's inputs an audio track records.
+    pub input: phosphor_core::audio_input::InputChoice,
+    /// Whether an armed audio track lets its input through to the speakers.
+    pub monitor: bool,
 }
 
 impl TrackState {
@@ -298,6 +302,8 @@ impl TrackState {
             sequencer: None,
             sampler: None,
             kit: None,
+            input: phosphor_core::audio_input::InputChoice::One,
+            monitor: true,
         }
     }
 
@@ -337,6 +343,8 @@ impl TrackState {
         handle.config.soloed.store(self.soloed, Relaxed);
         handle.config.armed.store(self.armed, Relaxed);
         handle.config.set_volume(self.volume);
+        handle.config.input.store(self.input.to_u8(), Relaxed);
+        handle.config.monitor.store(self.monitor, Relaxed);
     }
 
     /// Lay a saved track's content over this one, keeping this one's
@@ -366,6 +374,8 @@ impl TrackState {
         // rather than with 88 empty pads.
         self.sampler = saved.sampler.clone();
         self.kit = saved.kit.clone();
+        self.input = saved.input;
+        self.monitor = saved.monitor;
         self.sync_to_audio();
     }
 

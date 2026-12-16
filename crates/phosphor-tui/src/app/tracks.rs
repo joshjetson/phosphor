@@ -170,6 +170,51 @@ impl App {
         self.nav.add_audio_track(track_id, handle);
     }
 
+    /// The new track the Space A menu's cursor is on: an audio track, or
+    /// an instrument.
+    pub(crate) fn add_chosen_track(&mut self) {
+        if self.nav.instrument_modal.picks_audio_track() {
+            self.add_audio_track_undoable();
+        } else {
+            self.create_instrument_track_undoable(self.nav.instrument_modal.selected());
+        }
+    }
+
+    /// [`App::create_audio_track`], as the player's own act from Space A:
+    /// the input opens if it is not open yet, a computer's own mic and
+    /// speakers start with monitoring off and say why, and the new track
+    /// goes on the undo stack.
+    pub(crate) fn add_audio_track_undoable(&mut self) {
+        use crate::state::undo::StateSlice;
+        let has_input = self.ensure_input();
+        self.create_audio_track();
+        let idx = self.nav.track_cursor;
+        let risk = self.nav.audio_setup.feedback_risk();
+        if let Some(track) = self.nav.tracks.get_mut(idx) {
+            track.monitor = risk.is_none();
+            track.sync_to_audio();
+        }
+        let Some(track) = self.nav.tracks.get(idx) else { return };
+        let saved = Box::new(track.clone());
+        self.nav.push_undo_step(
+            StateSlice::Track { track_idx: idx, track: None },
+            StateSlice::Track { track_idx: idx, track: Some(saved) },
+            "add track",
+        );
+        match (risk, has_input) {
+            (Some(reason), _) => self.flash(reason),
+            (None, true) => self.flash("audio track armed on in1 \u{b7} R records"),
+            // Whatever there is to say about the input: a refusal to open
+            // has said it already; no audio at all says so here.
+            (None, false) => {
+                if self.input_handoff.is_none() {
+                    let why = self.nav.audio_setup.no_input.clone().unwrap_or_default();
+                    self.flash(format!("audio track added \u{b7} no input: {why}"));
+                }
+            }
+        }
+    }
+
     /// A fresh live track of the same kind as `saved` — the same instrument,
     /// or an audio track — for a rebuild to lay `saved` over. Answers
     /// whether one was made: an instrument this build does not have is not.

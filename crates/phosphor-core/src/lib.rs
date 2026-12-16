@@ -1,6 +1,8 @@
 pub mod audio;
+pub mod audio_input;
 pub mod clip;
 pub mod cpal_backend;
+pub mod cpal_input;
 pub mod denormal;
 pub mod engine;
 pub mod fx;

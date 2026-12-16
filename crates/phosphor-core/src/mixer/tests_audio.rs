@@ -203,3 +203,110 @@ fn an_instrument_track_does_not_play_a_recording() {
     mixer.process(&mut out, &[], &transport);
     assert!(out.iter().all(|&s| s == 0.0));
 }
+
+// ── The input ──
+
+/// One block of input on input 1 (`a`) and input 2 (`b`), through the
+/// mixer the way the engine hands it over.
+fn feed(rig: &mut Rig, a: f32, b: f32, frames: usize) -> Vec<f32> {
+    let block = rig.mixer.input_block(frames);
+    for pair in block.as_chunks_mut::<2>().0 {
+        pair[0] = a;
+        pair[1] = b;
+    }
+    let mut out = vec![0.0f32; frames * 2];
+    rig.mixer.process(&mut out, &[], &rig.transport);
+    out
+}
+
+/// Armed and monitoring, the track plays its input through its strip; the
+/// meter reads it armed or not; disarmed or monitoring off, nothing of it
+/// is heard.
+#[test]
+fn an_armed_audio_track_hears_its_input_and_always_meters_it() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut rig = Rig::new();
+    rig.mixer.apply_pending();
+    let handle = rig.mixer.tracks[0].handle.clone();
+
+    let quiet = feed(&mut rig, 0.25, 0.5, 64);
+    assert!(quiet.iter().all(|&s| s == 0.0), "a disarmed track was heard");
+    assert!((handle.input_vu.get().0 - 0.25).abs() < 1e-6, "the input meter did not read");
+
+    handle.config.armed.store(true, Relaxed);
+    let heard = feed(&mut rig, 0.25, 0.5, 64);
+    assert!((heard[0] - 0.25).abs() < 1e-6 && (heard[1] - 0.25).abs() < 1e-6, "input 1 is heard in the middle");
+
+    handle.config.input.store(crate::audio_input::InputChoice::Stereo.to_u8(), Relaxed);
+    let stereo = feed(&mut rig, 0.25, 0.5, 64);
+    assert!((stereo[0] - 0.25).abs() < 1e-6 && (stereo[1] - 0.5).abs() < 1e-6, "the pair is not left and right");
+
+    handle.config.monitor.store(false, Relaxed);
+    let off = feed(&mut rig, 0.25, 0.5, 64);
+    assert!(off.iter().all(|&s| s == 0.0), "monitoring off was heard");
+    assert!(!handle.input_clipped.load(Relaxed));
+    feed(&mut rig, 1.0, 0.0, 64);
+    assert!(handle.input_clipped.load(Relaxed), "a full-scale input did not light the clip");
+}
+
+/// A block nobody filled has no input: a render, or an engine with no
+/// interface, never hears the last block's input again.
+#[test]
+fn input_is_good_for_one_block_only() {
+    let mut rig = Rig::new();
+    rig.mixer.apply_pending();
+    let handle = rig.mixer.tracks[0].handle.clone();
+    handle.config.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+    feed(&mut rig, 0.25, 0.25, 64);
+    let mut out = vec![0.0f32; 128];
+    rig.mixer.process(&mut out, &[], &rig.transport);
+    assert!(out.iter().all(|&s| s == 0.0), "a stale block of input was heard again");
+}
+
+#[test]
+fn the_test_tone_sounds_in_both_speakers_until_it_is_turned_off() {
+    let mut rig = Rig::new();
+    rig.tx.send(MixerCommand::SetTestTone { on: true }).unwrap();
+    rig.mixer.apply_pending();
+    let mut out = vec![0.0f32; 2_048];
+    rig.mixer.process(&mut out, &[], &rig.transport);
+    let peak = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!((0.1..0.13).contains(&peak), "the tone peaked at {peak}");
+    assert!(out.as_chunks::<2>().0.iter().all(|f| f[0] == f[1]));
+    rig.tx.send(MixerCommand::SetTestTone { on: false }).unwrap();
+    rig.mixer.apply_pending();
+    rig.mixer.process(&mut out, &[], &rig.transport);
+    assert!(out.iter().all(|&s| s == 0.0));
+}
+
+/// The engine takes the input once it is handed over, and from then on a
+/// block of it each block: what is pushed in on input 1 is what an armed
+/// track plays.
+#[test]
+fn the_engine_takes_its_input_from_the_handoff() {
+    use crate::engine::EngineAudio;
+    use std::time::Duration;
+    let (tx, rx) = mixer_command_channel();
+    let (clip_tx, _clip_rx) = clip_snapshot_channel();
+    let mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, RATE, 512, 1);
+    let config = crate::EngineConfig { buffer_size: 64, sample_rate: RATE };
+    let mut engine = EngineAudio::with_mixer(&config, mixer, None, Arc::default(), Arc::new(VuLevels::new()));
+    let handle = Arc::new(TrackHandle::new(0, TrackKind::Audio));
+    handle.config.set_volume(1.0);
+    handle.config.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+    tx.send(MixerCommand::AddTrack { kind: TrackKind::Audio, handle }).unwrap();
+    let (handoff, takes) = crossbeam_channel::bounded(1);
+    engine.take_input_from(takes);
+    let transport = Transport::new(120.0);
+
+    let mut out = vec![0.0f32; 128];
+    engine.process(&mut out, &transport);
+    assert!(out.iter().all(|&s| s == 0.0), "sound with no input");
+
+    let (mut sender, receiver, status) = crate::audio_input::input_ring(RATE);
+    handoff.send(receiver).unwrap();
+    sender.push(&[0.125; 64], 1, Duration::ZERO);
+    engine.process(&mut out, &transport);
+    assert!(out.iter().all(|&s| (s - 0.125).abs() < 1e-6), "the input was not heard: {:?}", &out[..4]);
+    assert_eq!(status.underruns.load(std::sync::atomic::Ordering::Relaxed), 0);
+}

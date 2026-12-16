@@ -10,6 +10,7 @@
 
 pub mod pins;
 pub mod session;
+pub mod setup;
 
 /// The on-disk spelling of an audio track's `instrument_type`.
 ///

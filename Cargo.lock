@@ -3186,6 +3186,7 @@ dependencies = [
  "phosphor-midi",
  "phosphor-plugin",
  "proptest",
+ "ringbuf",
  "serde",
  "thiserror 2.0.18",
  "tracing",

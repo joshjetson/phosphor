@@ -86,6 +86,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetPan { .. }
         | MixerCommand::SetKeySource { .. }
         | MixerCommand::SetKeyListen { .. }
+        | MixerCommand::SetTestTone { .. }
         // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
         // a handful of note-offs into a buffer that already exists.
         | MixerCommand::SetMidiFxParam { .. }
@@ -435,6 +436,9 @@ impl Mixer {
             // Setting one clears the other by construction — see the field.
             // A track the mixer has never heard of is refused rather than
             // stored, so the flag cannot outlive the track it names.
+            MixerCommand::SetTestTone { on } => {
+                self.test_tone = on.then(test_tone::TestTone::default);
+            }
             MixerCommand::SetKeyListen { track } => {
                 self.key_listen =
                     track.filter(|id| self.tracks.iter().any(|t| t.id == *id && !is_bus(t.kind)));

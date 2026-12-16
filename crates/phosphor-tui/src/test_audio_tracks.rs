@@ -47,6 +47,28 @@ mod tests {
         app.nav.tracks.iter().position(|t| t.kind == TrackKind::Audio).expect("an audio track")
     }
 
+    /// Space A leads with an audio track; Enter on it makes one, as one
+    /// undo step. With no interface there is no input, and nothing about
+    /// the track is refused — it plays recordings all the same.
+    #[test]
+    fn space_a_offers_an_audio_track_first() {
+        let mut app = app();
+        app.nav.instrument_modal.open_for_track();
+        assert!(app.nav.instrument_modal.picks_audio_track());
+        crate::test_support::press(&mut app, crossterm::event::KeyCode::Enter);
+        let index = audio_track(&app);
+        assert!(app.nav.tracks[index].armed);
+        assert!(app.nav.audio_setup.input.is_none());
+        app.perform_undo();
+        assert!(app.nav.tracks.iter().all(|t| t.kind != TrackKind::Audio), "undo left the track");
+
+        // One row down is the first instrument, as it always was.
+        app.nav.instrument_modal.open_for_track();
+        crate::test_support::press(&mut app, crossterm::event::KeyCode::Char('j'));
+        assert_eq!(app.nav.instrument_modal.selected(), InstrumentType::ALL[0]);
+        assert!(!app.nav.instrument_modal.picks_audio_track());
+    }
+
     /// A new audio track is a strip with nothing in its slot, armed, and the
     /// engine is told exactly that.
     #[test]
@@ -83,6 +105,8 @@ mod tests {
         first.trim = 10;
         let second = AudioClip::of_take(take("gone.wav", Some(pcm)));
         source.nav.tracks[index].name = "vox".into();
+        source.nav.tracks[index].input = phosphor_core::audio_input::InputChoice::Stereo;
+        source.nav.tracks[index].monitor = false;
         source.nav.tracks[index].clips =
             vec![Clip::of_audio(0, 3840, first.clone()), Clip::of_audio(7680, 3840, second)];
         let path = dir.join("song.phos");
@@ -96,6 +120,11 @@ mod tests {
         let track = &app.nav.tracks[index];
         assert_eq!(track.name, "vox");
         assert!(track.instrument_type.is_none());
+        assert_eq!(track.input, phosphor_core::audio_input::InputChoice::Stereo);
+        assert!(!track.monitor, "monitoring came back on");
+        let handle = track.handle.as_ref().unwrap();
+        assert_eq!(handle.config.input(), phosphor_core::audio_input::InputChoice::Stereo, "the engine records the wrong input");
+        assert!(!handle.config.is_monitoring());
         assert_eq!(track.clips.len(), 2);
         let back = track.clips[0].audio.as_ref().unwrap();
         assert_eq!((back.active, back.trim, back.takes.len()), (0, 10, 2));

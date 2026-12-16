@@ -268,6 +268,7 @@ mod tests {
                 format!("SetKeySource t{track_id} {source:?}")
             }
             MixerCommand::SetKeyListen { track } => format!("SetKeyListen {track:?}"),
+            MixerCommand::SetTestTone { on } => format!("SetTestTone {on}"),
         }
     }
 

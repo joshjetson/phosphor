@@ -1,0 +1,123 @@
+//! What the application knows about the audio interface: which devices are
+//! in use, whether there is an input and why not, how late recordings
+//! arrive, and the player's own correction to that. What the audio setup
+//! card (Space G) shows, and what a recording is placed by.
+
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+use phosphor_core::audio_input::InputStatus;
+
+/// The config key the latency nudge is kept under: it belongs to this
+/// machine and its interface, not to any song.
+pub const NUDGE_KEY: &str = "latency_nudge_ms";
+
+/// How far the nudge goes either way, in milliseconds.
+pub const NUDGE_RANGE_MS: i32 = 100;
+
+/// The input, once it has been opened.
+#[derive(Debug, Clone)]
+pub struct OpenInput {
+    pub name: String,
+    pub channels: u16,
+    pub status: Arc<InputStatus>,
+}
+
+/// The interface, as the application sees it.
+#[derive(Debug, Clone, Default)]
+pub struct AudioSetup {
+    /// The output device's name; `None` with no audio at all.
+    pub output: Option<String>,
+    /// The rate everything runs at.
+    pub sample_rate: u32,
+    /// The input, when it is open.
+    pub input: Option<OpenInput>,
+    /// Why there is no input, in words — set when opening one failed, or
+    /// when there is no audio to open one beside.
+    pub no_input: Option<String>,
+    /// The player's correction to the measured latency, in milliseconds:
+    /// positive moves recordings earlier.
+    pub nudge_ms: i32,
+    /// Whether the card's test tone is sounding.
+    pub test_tone: bool,
+}
+
+impl AudioSetup {
+    /// The setup with no audio device at all, and why in words.
+    #[must_use]
+    pub fn silent(sample_rate: u32, why: &str) -> Self {
+        Self { sample_rate, no_input: Some(why.into()), ..Self::default() }
+    }
+
+    /// How late a recording arrives, in frames: the measured round trip
+    /// plus the nudge, never below zero.
+    #[must_use]
+    pub fn latency_frames(&self) -> u64 {
+        let measured = self.input.as_ref().map_or(0, |i| i.status.round_trip.load(Ordering::Relaxed));
+        let nudge = i64::from(self.nudge_ms) * i64::from(self.sample_rate) / 1000;
+        (i64::from(measured) + nudge).max(0) as u64
+    }
+
+    /// The measured round trip alone, in milliseconds — `None` until there
+    /// is one.
+    #[must_use]
+    pub fn measured_ms(&self) -> Option<f32> {
+        let frames = self.input.as_ref()?.status.round_trip.load(Ordering::Relaxed);
+        (frames > 0).then(|| frames as f32 * 1000.0 / self.sample_rate.max(1) as f32)
+    }
+
+    /// Move the nudge by `steps` milliseconds, inside its range. Answers
+    /// the new value.
+    pub fn step_nudge(&mut self, steps: i32) -> i32 {
+        self.nudge_ms = (self.nudge_ms + steps).clamp(-NUDGE_RANGE_MS, NUDGE_RANGE_MS);
+        self.nudge_ms
+    }
+
+    /// Why a new audio track should not monitor by default, if it should
+    /// not: a computer's own microphone hears its own speakers, and an
+    /// armed track that played what it heard would howl.
+    #[must_use]
+    pub fn feedback_risk(&self) -> Option<&'static str> {
+        let input = self.input.as_ref()?.name.to_lowercase();
+        let output = self.output.as_deref()?.to_lowercase();
+        let built_in = |name: &str| ["built-in", "internal", "macbook", "imac"].iter().any(|w| name.contains(w));
+        (built_in(&input) && built_in(&output) && output.contains("speaker"))
+            .then_some("monitoring off \u{b7} the built-in mic would hear the speakers \u{b7} use headphones, then i turns it on")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_input(input: &str, output: &str) -> AudioSetup {
+        let (_, _, status) = phosphor_core::audio_input::input_ring(48_000);
+        AudioSetup {
+            output: Some(output.into()),
+            sample_rate: 48_000,
+            input: Some(OpenInput { name: input.into(), channels: 1, status }),
+            ..AudioSetup::default()
+        }
+    }
+
+    #[test]
+    fn a_laptops_own_mic_and_speakers_do_not_monitor() {
+        assert!(with_input("MacBook Pro Microphone", "MacBook Pro Speakers").feedback_risk().is_some());
+        assert!(with_input("MacBook Pro Microphone", "MacBook Pro Headphones").feedback_risk().is_none());
+        assert!(with_input("Scarlett 2i2 USB", "MacBook Pro Speakers").feedback_risk().is_none());
+        assert!(with_input("Scarlett 2i2 USB", "Scarlett 2i2 USB").feedback_risk().is_none());
+    }
+
+    #[test]
+    fn the_nudge_moves_the_latency_and_stays_in_its_range() {
+        let mut setup = with_input("in", "out");
+        setup.input.as_ref().unwrap().status.round_trip.store(480, Ordering::Relaxed);
+        assert_eq!(setup.latency_frames(), 480);
+        setup.step_nudge(5);
+        assert_eq!(setup.latency_frames(), 480 + 240);
+        assert_eq!(setup.step_nudge(1_000), NUDGE_RANGE_MS);
+        setup.nudge_ms = -NUDGE_RANGE_MS;
+        assert_eq!(setup.latency_frames(), 0, "a recording placed before it was made");
+        assert!((setup.measured_ms().unwrap() - 10.0).abs() < 1e-3);
+    }
+}

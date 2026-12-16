@@ -315,6 +315,10 @@ pub enum MixerCommand {
     SetKeyListen {
         track: Option<usize>,
     },
+    /// The audio setup card's test tone, on or off.
+    SetTestTone {
+        on: bool,
+    },
 }
 
 
@@ -520,9 +524,10 @@ impl AudioTrack {
     /// an audio track, its instrument playing the events assembled for it
     /// on any other — into its own buffers. Touches nothing but this track,
     /// so every track's can run at once.
-    fn render_source(&mut self, frames: usize, audio: &audio_clips::AudioBlock) {
+    fn render_source(&mut self, frames: usize, audio: &audio_clips::AudioBlock, input: &[f32]) {
         if self.kind == TrackKind::Audio {
             self.playhead.render(&self.clips, audio, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
+            self.take_input(input, frames);
         }
         if let Some(ref mut instrument) = self.instrument {
             let out_l = &mut self.buf_l[..frames];
@@ -698,6 +703,15 @@ pub struct Mixer {
     scratch_r: Vec<f32>,
     /// Pre-allocated buffer for live MIDI conversion.
     live_events: Vec<(MidiEvent, i64)>,
+    /// This block of the interface's input, inputs 1 and 2 interleaved —
+    /// see [`crate::audio_input`]. Filled through [`Mixer::input_block`]
+    /// before `process`, and only good for the block it was filled for.
+    input: Vec<f32>,
+    /// How many frames of `input` this block has; none when the engine
+    /// has no input.
+    input_frames: usize,
+    /// The setup card's test tone, while it is on.
+    test_tone: Option<test_tone::TestTone>,
     /// One scratch buffer for the whole MIDI-FX layer. Pass 1 is
     /// sequential, so one is enough for every track's chain.
     midi_fx_scratch: Vec<MidiEvent>,
@@ -811,6 +825,9 @@ impl Mixer {
             scratch_l: vec![0.0; max_buffer_size],
             scratch_r: vec![0.0; max_buffer_size],
             live_events: Vec::with_capacity(256),
+            input: vec![0.0; max_buffer_size * crate::audio_input::CHANNELS],
+            input_frames: 0,
+            test_tone: None,
             midi_fx_scratch: Vec::with_capacity(crate::midi_fx::MIDI_FX_EVENT_CAPACITY),
             last_window: None,
             limiter: MasterLimiter::new(sample_rate),
@@ -864,6 +881,20 @@ impl Mixer {
     /// build a mixer for at all — so this is how the two are joined.
     pub fn set_limiter_gr_meter(&mut self, meter: Arc<GrMeter>) {
         self.limiter_gr_meter = meter;
+    }
+
+    /// Where the next block's input goes: `frames` frames of inputs 1 and
+    /// 2, interleaved. The engine fills it from the interface just before
+    /// `process`; a block nobody filled has no input at all.
+    pub fn input_block(&mut self, frames: usize) -> &mut [f32] {
+        let len = frames * crate::audio_input::CHANNELS;
+        // A driver past its own stated maximum, as for every other buffer
+        // here: one allocation is a glitch, the alternative is a panic.
+        if self.input.len() < len {
+            self.input.resize(len, 0.0);
+        }
+        self.input_frames = frames;
+        &mut self.input[..len]
     }
 
     /// The insert chain a command is addressed to, if it exists.
@@ -1241,11 +1272,15 @@ impl Mixer {
         // track keys them, so they run straight after its instrument in the
         // same job.
         {
+            // This block's input, or nothing: a block the engine did not
+            // fill — no interface, or a render — has none.
+            let input_len = if self.input_frames == num_frames { num_frames * crate::audio_input::CHANNELS } else { 0 };
+            let input = &self.input[..input_len];
             let each = EachMut::new(&mut self.tracks);
             self.workers.for_each(each.len(), &|index| {
                 // SAFETY: the job's own index.
                 let track = unsafe { each.get(index) };
-                track.render_source(num_frames, &audio_block);
+                track.render_source(num_frames, &audio_block, input);
                 if track.key_from.is_none() {
                     track.render_unkeyed_strip(num_frames, key_listen, &context);
                 }
@@ -1431,6 +1466,12 @@ impl Mixer {
             output[i * 2] = master_l[i];
             output[i * 2 + 1] = master_r[i];
         }
+        // The setup card's tone, after the master fader so a muted song
+        // still sounds it — it is a test of the speakers, not of the song.
+        if let Some(tone) = self.test_tone.as_mut() {
+            tone.add(&mut output[..num_frames * 2], self.sample_rate);
+        }
+        self.input_frames = 0;
 
         // Return scratch buffers to self (no allocation, just moves)
         self.scratch_l = master_l;
@@ -1604,7 +1645,7 @@ fn is_audible(kind: TrackKind, muted: bool, soloed: bool, any_solo: bool) -> boo
 /// between the true peak and 85% of it forever — a needle that flickers on a
 /// tone that is not moving. Holding on equality cannot make a meter read
 /// high: it only ever holds a level the signal is still producing.
-fn publish_vu(vu: &VuLevels, peak_l: f32, peak_r: f32) {
+pub(crate) fn publish_vu(vu: &VuLevels, peak_l: f32, peak_r: f32) {
     let (old_l, old_r) = vu.get();
     let decay = 0.85f32;
     vu.set(
@@ -1732,6 +1773,8 @@ pub fn clip_snapshot_channel() -> (Sender<ClipSnapshot>, Receiver<ClipSnapshot>)
 mod audio_clips;
 mod commands;
 mod inserts;
+mod test_tone;
+mod track_input;
 
 #[cfg(test)]
 use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS_PER_HEAVY};

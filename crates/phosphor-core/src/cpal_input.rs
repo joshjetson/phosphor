@@ -1,0 +1,126 @@
+//! The interface's input stream, opened beside the output.
+//!
+//! The default input device, at its own setting, when that is the rate the
+//! output already runs at. A device at another rate is refused, in words,
+//! rather than resampled behind the player's back or switched to the
+//! output's rate — pinning a rate on CoreAudio changes it for every other
+//! application as well, and recording is not consent to that.
+//!
+//! On macOS the first input stream an application opens is what makes the
+//! system ask for microphone access. Until the player says yes the stream
+//! runs and delivers silence, which the setup card's meters make visible.
+
+use std::sync::Arc;
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{SampleFormat, Stream, StreamConfig};
+
+use crate::audio_input::{input_ring, InputReceiver, InputStatus};
+
+/// What input was opened.
+#[derive(Debug, Clone)]
+pub struct InputDevice {
+    /// The device's name, as the system calls it.
+    pub name: String,
+    /// Its own channel count; the tracks see its first two.
+    pub channels: u16,
+    pub sample_rate: u32,
+}
+
+/// A running input stream. Dropping it stops the input.
+pub struct CpalInput {
+    _stream: Stream,
+    pub device: InputDevice,
+}
+
+/// The largest device block the conversion scratch is sized for up front.
+const SCRATCH_FRAMES: usize = 8192;
+
+impl CpalInput {
+    /// Open the default input at `rate` and push every block it delivers
+    /// into a ring of its own. The error is a sentence for the player.
+    pub fn open(rate: u32) -> Result<(Self, InputReceiver, Arc<InputStatus>), String> {
+        let host = cpal::default_host();
+        let device = host
+            .default_input_device()
+            .ok_or("no input found \u{b7} plug in an interface or a microphone")?;
+        let name = device.name().unwrap_or_else(|_| "input".into());
+        let default = device.default_input_config().map_err(|e| format!("{name}: {e}"))?;
+        if default.sample_rate().0 != rate {
+            return Err(format!(
+                "{name} runs at {} Hz and the output at {rate} Hz \u{b7} set both to the same rate",
+                default.sample_rate().0
+            ));
+        }
+        let (channels, format) = (default.channels(), default.sample_format());
+        if !matches!(format, SampleFormat::F32 | SampleFormat::I16) {
+            return Err(format!("{name} sends {format:?} samples, which this build cannot read"));
+        }
+
+        let config = StreamConfig {
+            channels,
+            sample_rate: cpal::SampleRate(rate),
+            buffer_size: cpal::BufferSize::Default,
+        };
+        let (mut tx, rx, status) = input_ring(rate);
+        let width = usize::from(channels.max(1));
+        let mut promoted = false;
+        let mut promote = move |frames: usize| {
+            // The same request the output callback makes for itself on
+            // Linux, once, from the only place that is this thread.
+            if !promoted {
+                promoted = true;
+                #[cfg(target_os = "linux")]
+                crate::realtime::promote_current_thread(frames as u32, rate);
+                #[cfg(not(target_os = "linux"))]
+                let _ = frames;
+            }
+        };
+        let error = |e| tracing::error!("Audio input error: {e}");
+        let stream = match format {
+            SampleFormat::F32 => device.build_input_stream(
+                &config,
+                move |data: &[f32], info: &cpal::InputCallbackInfo| {
+                    promote(data.len() / width);
+                    tx.push(data, width, captured_ago(info));
+                },
+                error,
+                None,
+            ),
+            _ => {
+                // Converted into a scratch made here, never in the callback.
+                let mut scratch = vec![0.0f32; SCRATCH_FRAMES * width];
+                device.build_input_stream(
+                    &config,
+                    move |data: &[i16], info: &cpal::InputCallbackInfo| {
+                        promote(data.len() / width);
+                        // A device past its own block size: one allocation
+                        // rather than a lost block.
+                        if scratch.len() < data.len() {
+                            scratch.resize(data.len(), 0.0);
+                        }
+                        let floats = &mut scratch[..data.len()];
+                        for (f, &s) in floats.iter_mut().zip(data) {
+                            *f = f32::from(s) / 32_768.0;
+                        }
+                        tx.push(floats, width, captured_ago(info));
+                    },
+                    error,
+                    None,
+                )
+            }
+        }
+        .map_err(|e| format!("{name}: {e}"))?;
+        stream.play().map_err(|e| format!("{name}: {e}"))?;
+        tracing::info!("Audio input: {name}, {channels} channel(s) at {rate} Hz");
+        let device = InputDevice { name, channels, sample_rate: rate };
+        Ok((Self { _stream: stream, device }, rx, status))
+    }
+}
+
+/// How long ago the first frame of this block was captured, by the
+/// device's own stamps.
+fn captured_ago(info: &cpal::InputCallbackInfo) -> std::time::Duration {
+    let stamp = info.timestamp();
+    stamp.callback.duration_since(&stamp.capture).unwrap_or_default()
+}

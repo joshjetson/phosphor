@@ -276,6 +276,9 @@ pub struct NavState {
     /// notice is a courtesy, not an alarm; once waved away it stays away until
     /// the next launch.
     pub update_dismissed: bool,
+    /// The audio interface: devices, the input, how late it is. See
+    /// [`crate::audio_track::setup`].
+    pub audio_setup: crate::audio_track::setup::AudioSetup,
 }
 
 impl NavState {
@@ -328,6 +331,7 @@ impl NavState {
             whats_new: WhatsNewCard::new(),
             update_available: None,
             update_dismissed: false,
+            audio_setup: crate::audio_track::setup::AudioSetup::silent(48_000, "no audio device"),
         }
     }
 
