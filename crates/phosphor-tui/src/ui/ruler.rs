@@ -7,6 +7,7 @@
 
 use super::*;
 use phosphor_app::state::ruler::{self as ruler_edits, point_at, RulerRow};
+use phosphor_app::state::elide_right;
 use phosphor_core::tempo_map::bpm_words;
 
 /// Rows the strip takes: one per ruler row when the terminal has room for
@@ -325,4 +326,51 @@ fn put(cells: &mut [(char, Style)], x: usize, text: &str, style: Style) {
 
 fn spans_of(cells: Vec<(char, Style)>) -> Vec<Span<'static>> {
     cells.into_iter().map(|(ch, st)| Span::styled(ch.to_string(), st)).collect()
+}
+
+// ── The progression list `P` opens ──
+
+/// The progressions `P` can stamp, as a list over the screen: each one's
+/// name and its chords in the key on offer, the one Enter would stamp
+/// marked. It scrolls to keep that one in view and fits the smallest
+/// terminal.
+pub(super) fn render_stamp_list(frame: &mut Frame, pick: &phosphor_app::state::ruler::StampPick) {
+    let area = frame.area();
+    let width = 58u16.min(area.width.saturating_sub(2)).max(20);
+    // A row per progression, the borders, and the line of keys.
+    let wanted = pick.list.len() as u16 + 3;
+    let height = wanted.min(area.height.saturating_sub(2)).max(4);
+    let x = (area.width.saturating_sub(width)) / 2;
+    let y = (area.height.saturating_sub(height)) / 2;
+    let boxed = Rect::new(x, y, width, height);
+    frame.render_widget(Clear, boxed);
+    let title = format!(" stamp a progression \u{00b7} key {} ", phosphor_app::chords::key_name(pick.key));
+    frame.render_widget(
+        Block::default()
+            .style(Style::default().bg(theme::overlay_bg()))
+            .borders(ratatui::widgets::Borders::ALL)
+            .border_style(theme::border_style())
+            .title(Span::styled(title, theme::amber_bright().add_modifier(Modifier::BOLD))),
+        boxed,
+    );
+    let inner = Rect::new(x + 1, y + 1, width.saturating_sub(2), height.saturating_sub(2));
+    let rows = usize::from(inner.height.saturating_sub(1)).max(1);
+    let first = pick.index.saturating_sub(rows - 1).min(pick.list.len().saturating_sub(rows));
+    let text_w = usize::from(inner.width);
+    let name_w = pick.list.iter().map(|p| p.name.chars().count()).max().unwrap_or(0).min(12);
+    let mut lines: Vec<Line> = (first..pick.list.len().min(first + rows))
+        .map(|i| {
+            let here = i == pick.index;
+            let marker = if here { "\u{25B6} " } else { "  " };
+            let name = elide_right(&pick.list[i].name, name_w);
+            let text = elide_right(&format!("{marker}{name:<name_w$}  {}", pick.line_of(i)), text_w);
+            let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
+            Line::from(Span::styled(text, style))
+        })
+        .collect();
+    lines.push(Line::from(Span::styled(
+        elide_right("j/k pick \u{00b7} h/l key \u{00b7} enter stamps \u{00b7} esc", text_w),
+        theme::dim(),
+    )));
+    frame.render_widget(Paragraph::new(lines), inner);
 }

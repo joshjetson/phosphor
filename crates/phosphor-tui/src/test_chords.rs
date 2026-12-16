@@ -224,6 +224,11 @@ mod tests {
     fn r_learns_a_chord_from_the_keyboard() {
         use phosphor_midi::message::MidiMessageType;
         let mut app = on_chord_row();
+        // No keyboard: said, and no listening for one.
+        press(&mut app, KeyCode::Char('r'));
+        assert_eq!(status(&app), "no MIDI keyboard connected \u{00b7} a types a chord");
+        assert!(app.nav.ruler.learn.is_none(), "listened with nothing to listen to");
+        app.midi_keyboard_stand_in = true;
         press(&mut app, KeyCode::Char('r'));
         let shown = screen(&app, 120, 30);
         assert!(shown.contains("-- LISTEN --"), "{shown}");
@@ -251,7 +256,23 @@ mod tests {
         let mut app = on_chord_row();
         press(&mut app, KeyCode::Char('P'));
         assert!(status(&app).starts_with("stamp 2-5-1 in C: Dm9 G13 Cmaj9"), "{}", status(&app));
-        assert!(screen(&app, 120, 30).contains("-- STAMP --"));
+        let shown = screen(&app, 120, 30);
+        assert!(shown.contains("-- STAMP --"));
+        // The bank as a list: every progression, the cursor on the first.
+        assert!(shown.contains("stamp a progression \u{00b7} key C"), "{shown}");
+        assert!(shown.contains("\u{25B6} 2-5-1") && shown.contains("gospel v"), "{shown}");
+        // In the smallest terminal it still draws, the cursor row in view.
+        press(&mut app, KeyCode::Char('l'));
+        for _ in 0..7 {
+            press(&mut app, KeyCode::Char('j'));
+        }
+        let small = screen(&app, 60, 16);
+        assert!(small.contains("key C#") || small.contains("key Db"), "{small}");
+        assert!(small.contains("\u{25B6} quality"), "{small}");
+        for _ in 0..7 {
+            press(&mut app, KeyCode::Char('k'));
+        }
+        press(&mut app, KeyCode::Char('h'));
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Char('k'));
         press(&mut app, KeyCode::Enter);

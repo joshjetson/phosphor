@@ -110,6 +110,10 @@ pub struct App {
     _midi_status: Arc<MidiStatus>,
     /// Every MIDI input, opened as it appears. `None` when MIDI is off.
     midi_inputs: Option<crate::midi_in::MidiInputs>,
+    /// Tests play a keyboard through `handle_tap_event` with no port open:
+    /// this stands in for one, so learning from the keys can be driven.
+    #[cfg(test)]
+    pub(crate) midi_keyboard_stand_in: bool,
     /// The deck's lights, when there is MIDI at all. `None` when MIDI is off.
     pub(crate) deck_out: Option<crate::deck_out::DeckOut>,
     next_track_id: usize,
@@ -561,6 +565,8 @@ impl App {
             input_handoff,
             _midi_status: midi_status,
             midi_inputs,
+            #[cfg(test)]
+            midi_keyboard_stand_in: false,
             deck_out: enable_midi.then(crate::deck_out::DeckOut::start),
             next_track_id: 0,
             clip_rx,

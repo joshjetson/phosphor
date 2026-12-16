@@ -182,14 +182,25 @@ impl StampPick {
     /// The progression under the cursor, in the chosen key.
     #[must_use]
     pub fn chords(&self) -> Vec<Chord> {
-        self.current().chords.iter().map(|c| c.in_key(self.key, self.key)).collect()
+        self.chords_of(self.index)
+    }
+
+    /// Progression `index` of the list, in the chosen key.
+    #[must_use]
+    pub fn chords_of(&self, index: usize) -> Vec<Chord> {
+        self.list.get(index).map_or_else(Vec::new, |p| p.chords.iter().map(|c| c.in_key(self.key, self.key)).collect())
+    }
+
+    /// Progression `index`'s chords as a line: "Gm9 C13 Fmaj9".
+    #[must_use]
+    pub fn line_of(&self, index: usize) -> String {
+        self.chords_of(index).iter().map(Chord::name).collect::<Vec<_>>().join(" ")
     }
 
     /// "2-5-1 in F: Gm9 C13 Fmaj9".
     #[must_use]
     pub fn words(&self) -> String {
-        let names: Vec<String> = self.chords().iter().map(Chord::name).collect();
-        format!("{} in {}: {}", self.current().name, crate::chords::key_name(self.key), names.join(" "))
+        format!("{} in {}: {}", self.current().name, crate::chords::key_name(self.key), self.line_of(self.index))
     }
 }
 
