@@ -224,26 +224,32 @@ pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, us
 /// opening an old file does not leave the previous session's reverb sitting
 /// on the send.
 #[must_use]
-pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<FxInstance>, f32)> {
+pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<FxInstance>, f32, bool)> {
     let slot = match kind {
         TrackKind::SendA => Some(SendSlot::A),
         TrackKind::SendB => Some(SendSlot::B),
         TrackKind::Master => None,
         TrackKind::Instrument | TrackKind::Audio => return None,
     };
-    let (stored, level) = match (buses, slot) {
-        (Some(buses), Some(slot)) => (buses.send(slot).to_vec(), buses.return_level(slot)),
-        (Some(buses), None) => (buses.master.clone(), buses.master_level),
-        (None, Some(slot)) => (session::chain_to_session(&crate::fx::bus_default_chain(slot)), 1.0),
-        // A session from before the bus section: the master at unity, so
-        // it plays as loud as it always did.
-        (None, None) => (Vec::new(), 1.0),
+    let (stored, level, muted) = match (buses, slot) {
+        (Some(buses), Some(slot)) => {
+            let muted = match slot {
+                SendSlot::A => buses.mute_a,
+                SendSlot::B => buses.mute_b,
+            };
+            (buses.send(slot).to_vec(), buses.return_level(slot), muted)
+        }
+        (Some(buses), None) => (buses.master.clone(), buses.master_level, buses.master_muted),
+        (None, Some(slot)) => (session::chain_to_session(&crate::fx::bus_default_chain(slot)), 1.0, false),
+        // A session from before the bus section: the master at unity and
+        // heard, so it plays as loud as it always did.
+        (None, None) => (Vec::new(), 1.0, false),
     };
     let (chain, dropped) = session::chain_from_session(&stored);
     if dropped > 0 {
         tracing::warn!("{dropped} bus effect(s) in the session are not in this build");
     }
-    Some((chain, level))
+    Some((chain, level, muted))
 }
 
 /// A whole song from a file, numbered for a mixer of its own: instrument
@@ -270,9 +276,10 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
         tracks[track_id].key_source = Some(key_id);
     }
     for mut bus in crate::state::initial_tracks() {
-        if let Some((chain, level)) = bus_strip(file.buses.as_ref(), bus.kind) {
+        if let Some((chain, level, muted)) = bus_strip(file.buses.as_ref(), bus.kind) {
             bus.fx_chain = chain;
             bus.volume = level;
+            bus.muted = muted;
         }
         tracks.push(bus);
     }

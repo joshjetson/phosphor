@@ -68,6 +68,35 @@ mod tests {
 
     /// The obvious case, and the one nobody thought needed a test: choose a
     /// kit, save, reopen, and the same kit is loaded.
+    /// The master's and the sends' mutes belong to the song. Muting the
+    /// master in one song and opening another used to leave the second one
+    /// silent: the mute was never saved, so the load never set it.
+    #[test]
+    fn opening_a_song_sets_the_master_and_send_mutes_it_was_saved_with() {
+        use phosphor_core::project::TrackKind;
+        let muted_of = |app: &App, kind: TrackKind| {
+            app.nav.tracks.iter().find(|t| t.kind == kind).map(|t| t.muted).unwrap()
+        };
+        let mut app = app();
+        add_track(&mut app, InstrumentType::Synth);
+        let heard = scratch("heard-master");
+        app.do_save(heard.to_str().unwrap());
+
+        for kind in [TrackKind::Master, TrackKind::SendB] {
+            app.nav.tracks.iter_mut().find(|t| t.kind == kind).unwrap().muted = true;
+        }
+        let muted = scratch("muted-master");
+        app.do_save(muted.to_str().unwrap());
+
+        app.do_load(heard.to_str().unwrap());
+        assert!(!muted_of(&app, TrackKind::Master), "a song saved heard opened with the last song's muted master");
+        assert!(!muted_of(&app, TrackKind::SendB));
+        app.do_load(muted.to_str().unwrap());
+        assert!(muted_of(&app, TrackKind::Master), "the master's mute was not kept with the song");
+        assert!(muted_of(&app, TrackKind::SendB));
+        assert!(!muted_of(&app, TrackKind::SendA));
+    }
+
     #[test]
     fn a_drum_kit_survives_a_save_and_load() {
         let path = scratch("kit");

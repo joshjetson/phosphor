@@ -152,15 +152,16 @@ impl App {
             let Some(index) = self.nav.tracks.iter().position(|t| t.kind == kind) else {
                 continue;
             };
-            let Some((chain, level)) = phosphor_app::session_load::bus_strip(buses, kind) else {
+            let Some((chain, level, muted)) = phosphor_app::session_load::bus_strip(buses, kind) else {
                 continue;
             };
             if let Some(track) = self.nav.tracks.get_mut(index) {
                 track.fx_chain = chain;
                 track.volume = level;
-                if let Some(handle) = &track.handle {
-                    handle.config.set_volume(level);
-                }
+                track.muted = muted;
+                // Level and mute both reach the engine through the strip's
+                // own switches, the same road a keypress takes.
+                track.sync_to_audio();
             }
             self.install_chain(index);
         }

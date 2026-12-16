@@ -197,6 +197,14 @@ pub struct SessionBuses {
     /// every session written before the master fader was heard opens.
     #[serde(default = "unity", skip_serializing_if = "is_unity")]
     pub master_level: f32,
+    /// Whether each strip is muted. Saved so that opening a song sets them,
+    /// rather than leaving the last song's muted master silencing this one.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub mute_a: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub mute_b: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub master_muted: bool,
 }
 
 impl SessionBuses {
@@ -208,6 +216,7 @@ impl SessionBuses {
             && is_unity(&self.return_a)
             && is_unity(&self.return_b)
             && is_unity(&self.master_level)
+            && !(self.mute_a || self.mute_b || self.master_muted)
     }
 
     /// The chain for one of the two sends.
@@ -581,6 +590,9 @@ fn extract_buses(nav: &NavState) -> SessionBuses {
         return_a: send_a.map_or(1.0, |t| t.volume),
         return_b: send_b.map_or(1.0, |t| t.volume),
         master_level: master.map_or(1.0, |t| t.volume),
+        mute_a: send_a.is_some_and(|t| t.muted),
+        mute_b: send_b.is_some_and(|t| t.muted),
+        master_muted: master.is_some_and(|t| t.muted),
     }
 }
 
@@ -750,6 +762,9 @@ mod tests {
                 return_a: 0.8,
                 return_b: 1.0,
                 master_level: 1.0,
+                mute_a: false,
+                mute_b: false,
+                master_muted: false,
             }),
             export: None,
             tracks: vec![
@@ -925,6 +940,17 @@ mod tests {
 
     /// The master fader is kept, and a file that never wrote it — every
     /// session from before the master fader was heard — opens at unity.
+    #[test]
+    fn the_bus_and_master_mutes_round_trip_and_default_to_heard() {
+        let old: SessionBuses = serde_json::from_str("{}").unwrap();
+        assert!(!old.mute_a && !old.mute_b && !old.master_muted, "an old session opened muted");
+        let kept = SessionBuses { mute_b: true, master_muted: true, ..unity_buses() };
+        let json = serde_json::to_string(&kept).unwrap();
+        let back: SessionBuses = serde_json::from_str(&json).unwrap();
+        assert!(!back.mute_a && back.mute_b && back.master_muted);
+        assert!(!serde_json::to_string(&unity_buses()).unwrap().contains("mute"));
+    }
+
     #[test]
     fn the_master_level_round_trips_and_defaults_to_unity() {
         let old: SessionBuses = serde_json::from_str(r#"{"return_a": 0.5}"#).unwrap();
