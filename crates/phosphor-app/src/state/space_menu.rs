@@ -194,7 +194,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+v", "vibe",      "cycle color theme"),
     ("spc+f", "fingers",   "practice room: technique drills"),
     ("spc+c", "midi map",  "what your controller's knobs do"),
-    ("spc+b", "export",    "the song as a wav or mp3 file"),
+    ("spc+b", "export",    "the song as a wav, mp3 or midi file"),
     ("spc+t", "ruler",     "tempo changes and time signatures"),
     ("spc+h", "help",      "open help topics"),
 ];

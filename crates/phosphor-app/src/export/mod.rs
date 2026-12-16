@@ -1,4 +1,4 @@
-//! Export: the song as an audio file.
+//! Export: the song as an audio file, or as a MIDI file.
 //!
 //! One render ([`crate::render`]) feeds every file the player asked for —
 //! a WAV, an MP3, or both from the same pass — and a loudness meter on the
@@ -6,6 +6,10 @@
 //! reading the file back. Each file is written under a `.part` name and
 //! only takes its real one when every file is whole
 //! ([`crate::audio_file::PartFile`]).
+//!
+//! A MIDI file takes the other road: no render at all, the notes written
+//! as the engine plays them ([`crate::midi_file::export`]), under the same
+//! `.part` rule and onto the same result card.
 //!
 //! The settings are the song's: they are saved in the session, so a second
 //! export is Space B Enter. Where the files go is the player's, kept in
@@ -47,10 +51,12 @@ pub enum Format {
     WavFloat,
     Mp3,
     WavAndMp3,
+    /// A Standard MIDI File: the notes, not the sound.
+    Midi,
 }
 
 impl Format {
-    pub const ALL: [Self; 5] = [Self::Wav24, Self::Wav16, Self::WavFloat, Self::Mp3, Self::WavAndMp3];
+    pub const ALL: [Self; 6] = [Self::Wav24, Self::Wav16, Self::WavFloat, Self::Mp3, Self::WavAndMp3, Self::Midi];
 
     /// The WAV this format writes, if it writes one. The pair writes the
     /// default WAV beside its MP3.
@@ -60,8 +66,14 @@ impl Format {
             Self::Wav24 | Self::WavAndMp3 => Some(Depth::Int24),
             Self::Wav16 => Some(Depth::Int16),
             Self::WavFloat => Some(Depth::Float32),
-            Self::Mp3 => None,
+            Self::Mp3 | Self::Midi => None,
         }
+    }
+
+    /// Whether this writes sound — a render — rather than notes.
+    #[must_use]
+    pub const fn is_audio(self) -> bool {
+        !matches!(self, Self::Midi)
     }
 
     #[must_use]
@@ -73,13 +85,21 @@ impl Format {
     /// there is one.
     #[must_use]
     pub const fn extension(self) -> &'static str {
-        if matches!(self, Self::Mp3) { "mp3" } else { "wav" }
+        match self {
+            Self::Mp3 => "mp3",
+            Self::Midi => "mid",
+            _ => "wav",
+        }
     }
 
     /// [`Format::extension`] with its dot, as the picker's name line shows it.
     #[must_use]
     pub const fn dot_extension(self) -> &'static str {
-        if matches!(self, Self::Mp3) { ".mp3" } else { ".wav" }
+        match self {
+            Self::Mp3 => ".mp3",
+            Self::Midi => ".mid",
+            _ => ".wav",
+        }
     }
 }
 
@@ -126,6 +146,7 @@ const MP3_RATES: [u32; 2] = [44_100, 48_000];
 pub enum Kind {
     Wav(Depth),
     Mp3,
+    Midi,
 }
 
 /// One file an export writes.
@@ -153,16 +174,20 @@ impl ExportSettings {
         if self.format.mp3() {
             out.push(Target { path: with_audio_extension(named, "mp3"), kind: Kind::Mp3 });
         }
+        if self.format == Format::Midi {
+            out.push(Target { path: with_audio_extension(named, "mid"), kind: Kind::Midi });
+        }
         out
     }
 }
 
-/// `path` ending in `.ext` (`wav` or `mp3`), by the one naming rule —
-/// [`crate::paths::with_extension_for`]: `mix v1.2` is `mix v1.2.wav`, and
-/// a `.wav` on the name of the MP3 of a pair is swapped.
+/// `path` ending in `.ext` (`wav`, `mp3` or `mid`), by the one naming
+/// rule — [`crate::paths::with_extension_for`]: `mix v1.2` is
+/// `mix v1.2.wav`, and a `.wav` on the name of the MP3 of a pair is
+/// swapped, as is a `.mid` or `.midi` on a name the panel moved to audio.
 #[must_use]
 pub fn with_audio_extension(path: &Path, ext: &str) -> PathBuf {
-    crate::paths::with_extension_for(path.to_path_buf(), ext, &["wav", "mp3"])
+    crate::paths::with_extension_for(path.to_path_buf(), ext, &["wav", "mp3", "mid", "midi"])
 }
 
 /// `44.1 kHz`, `48 kHz`.
@@ -276,6 +301,8 @@ pub struct Report {
     /// Integrated loudness, LUFS; `None` when nothing was loud enough.
     pub lufs: Option<f64>,
     pub tail_cut: bool,
+    /// What a MIDI export wrote, in place of the sound's numbers.
+    pub midi: Option<crate::midi_file::export::MidiSummary>,
 }
 
 impl Report {
@@ -287,6 +314,10 @@ impl Report {
         let mut lines: Vec<String> = self.paths.iter().map(|p| p.display().to_string()).collect();
         let total = self.seconds.round() as u64;
         let length = format!("{}:{:02}", total / 60, total % 60);
+        if let Some(midi) = &self.midi {
+            lines.extend(midi.lines(length));
+            return lines;
+        }
         match self.peak_db {
             Some(db) => {
                 let mut facts = vec![length, format!("peak {} dBFS", signed(f64::from(db)))];
@@ -427,6 +458,8 @@ impl Job {
             .map(|target| match target.kind {
                 Kind::Wav(depth) => wav_bytes(frames, 2, depth),
                 Kind::Mp3 => frames * u64::from(self.mp3_kbps) * 125 / u64::from(self.rate.max(1)) + 4096,
+                // Notes, not sound: a few bytes each, never worth a check.
+                Kind::Midi => 0,
             })
             .sum()
     }
@@ -435,6 +468,9 @@ impl Job {
     /// file is closed under its `.part` name first, and only then do they
     /// all take their real names.
     pub fn run(&self, progress: &Progress) -> Result<Report, Failed> {
+        if let Some(target) = self.targets.iter().find(|t| t.kind == Kind::Midi) {
+            return self.write_midi(&target.path);
+        }
         if let Some(first) = self.targets.first() {
             if let Some(free) = free_space(&first.path) {
                 let needed = self.bytes_needed();
@@ -451,6 +487,8 @@ impl Job {
                 Kind::Mp3 => {
                     mp3::Mp3File::create(&target.path, self.rate, self.mp3_kbps, &self.title).map(|file| Sink::Mp3(Box::new(file)))
                 }
+                // Answered at the top of `run`.
+                Kind::Midi => continue,
             };
             sinks.push(sink.map_err(|e| shown(&target.path, e))?);
         }
@@ -489,6 +527,25 @@ impl Job {
             peak_db: phosphor_dsp::meter::db_of(meter.peak()),
             lufs: meter.integrated(),
             tail_cut: rendered.tail_cut,
+            midi: None,
+        })
+    }
+
+    /// The MIDI file: written whole in one go — there is nothing to render —
+    /// and committed the way every export is. Milliseconds, so it runs
+    /// where the render would and nothing waits on it.
+    fn write_midi(&self, path: &Path) -> Result<Report, Failed> {
+        let (bytes, summary) =
+            crate::midi_file::export::song_to_midi(&self.song.tracks, &self.song.tempo, self.span, &self.title);
+        let written = crate::midi_file::export::write(path, &bytes)
+            .map_err(|e| Failed::Write(format!("{}: {e}", path.display())))?;
+        Ok(Report {
+            paths: vec![written],
+            seconds: self.song.tempo.seconds_at(self.span.end) - self.song.tempo.seconds_at(self.span.start),
+            peak_db: None,
+            lufs: None,
+            tail_cut: false,
+            midi: Some(summary),
         })
     }
 }

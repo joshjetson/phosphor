@@ -1,4 +1,6 @@
 //! The export panel (Space+B): its rows, what they say, and the run.
+//! Audio or MIDI: the format row picks, and a MIDI file has no rate to
+//! choose.
 //!
 //! The quantize panel's grammar: j/k walk the rows, h/l change the one the
 //! cursor is on, Enter acts, Esc backs out. It opens on "▶ export", so a
@@ -19,14 +21,16 @@ pub enum Row {
     Format,
     /// The MP3's bitrate; only there while the format writes an MP3.
     Bitrate,
+    /// Not there for a MIDI file, which has no sound to sample.
     Rate,
     To,
     Export,
 }
 
-/// The rows, without and with the bitrate.
+/// The rows, without and with the bitrate, and for a MIDI file.
 const ROWS: [Row; 5] = [Row::What, Row::Format, Row::Rate, Row::To, Row::Export];
 const ROWS_MP3: [Row; 6] = [Row::What, Row::Format, Row::Bitrate, Row::Rate, Row::To, Row::Export];
+const ROWS_MIDI: [Row; 4] = [Row::What, Row::Format, Row::To, Row::Export];
 
 /// What the panel is showing.
 #[derive(Debug, Default)]
@@ -99,10 +103,15 @@ impl ExportPanel {
         self.phase = Phase::Settings;
     }
 
-    /// The rows, in order: the bitrate only while there is an MP3 to have one.
+    /// The rows, in order: the bitrate only while there is an MP3 to have
+    /// one, the rate only while there is sound.
     #[must_use]
     pub fn rows(&self) -> &'static [Row] {
-        if self.settings.format.mp3() { &ROWS_MP3 } else { &ROWS }
+        match self.settings.format {
+            Format::Midi => &ROWS_MIDI,
+            format if format.mp3() => &ROWS_MP3,
+            _ => &ROWS,
+        }
     }
 
     /// The row under the cursor.
@@ -145,8 +154,8 @@ impl ExportPanel {
             Row::Rate => s.rate = step(&rates, s.rate, delta, wrap),
             Row::To | Row::Export => {}
         }
-        // The bitrate row comes and goes with the format; the cursor stays
-        // on the row it was on.
+        // The bitrate and rate rows come and go with the format; the cursor
+        // stays on the row it was on.
         if let Some(at) = self.rows().iter().position(|r| *r == row) {
             self.cursor = at;
         }
@@ -207,6 +216,7 @@ pub fn format_label(format: Format) -> &'static str {
         Format::WavFloat => "wav 32-bit float",
         Format::Mp3 => "mp3",
         Format::WavAndMp3 => "wav + mp3",
+        Format::Midi => "midi \u{00b7} type 1",
     }
 }
 

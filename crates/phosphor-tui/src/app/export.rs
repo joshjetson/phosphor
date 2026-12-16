@@ -126,8 +126,10 @@ impl App {
         if let Err(refused) = Job::check(&self.nav.tracks, &self.nav.export.settings, self.nav.sample_rate, brace) {
             return self.flash(refused.sentence());
         }
+        // A MIDI file holds notes, not the samples behind them: a red pad
+        // costs it nothing.
         let missing = export_panel::missing_sounds(&self.nav.tracks);
-        if missing > 0 {
+        if missing > 0 && self.nav.export.settings.format.is_audio() {
             let message = format!(
                 "{missing} sound{} missing (red pad) \u{2014} export with {} silent?  y/n",
                 if missing == 1 { " is" } else { "s are" },
@@ -166,8 +168,12 @@ impl App {
             Err(refused) => return self.flash(refused.sentence()),
         };
         // An export is not heard: whatever was playing pauses where it is,
-        // the way it does for every other job that takes the song over.
-        self.stop_playback();
+        // the way it does for every other job that takes the song over. A
+        // MIDI file renders nothing, and is written before a pause would
+        // be noticed.
+        if self.nav.export.settings.format.is_audio() {
+            self.stop_playback();
+        }
 
         let progress = Arc::new(Progress::default());
         let running = Running::for_job(&job, Arc::clone(&progress));

@@ -190,6 +190,84 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Space+B, format `midi`: the rate row goes (a MIDI file has no
+    /// sound to sample), the file is written whole under its own name with
+    /// no `.part` left, and the result card counts tracks and notes rather
+    /// than peak and loudness. Exporting again asks before writing over it.
+    #[test]
+    fn the_export_panel_writes_a_midi_file() {
+        use phosphor_app::export::Format;
+        use phosphor_app::state::export_panel::{Phase, Row};
+        let dir = scratch("export");
+        let mut app = app_in(&dir);
+        app.create_instrument_track(InstrumentType::Synth);
+        app.nav.tracks[0].clips = vec![Clip::of_notes(0, BAR, vec![note(0), note(960)])];
+        app.resync_track_clips_to_audio(0, 0);
+        app.nav.export.settings.name = Some("tune".into());
+
+        space(&mut app, 'b');
+        for _ in 0..5 {
+            press(&mut app, KeyCode::Char('k'));
+        }
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.nav.export.row(), Row::Format);
+        for _ in 0..8 {
+            press(&mut app, KeyCode::Char('l'));
+        }
+        assert_eq!(app.nav.export.settings.format, Format::Midi);
+        assert_eq!(app.nav.export.rows(), &[Row::What, Row::Format, Row::To, Row::Export]);
+        let text = crate::test_support::screen(&app, 80, 24);
+        assert!(text.contains("midi \u{00b7} type 1") && !text.contains("rate"), "{text}");
+        assert_eq!(app.nav.export.target(), dir.join("tune.mid"));
+        for _ in 0..5 {
+            press(&mut app, KeyCode::Char('j'));
+        }
+        press(&mut app, KeyCode::Enter);
+        for _ in 0..400 {
+            app.poll_export();
+            if app.export_job.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let Phase::Done(report) = &app.nav.export.phase else { panic!("no result: {}", status(&app)) };
+        assert_eq!(report.lines()[1], "0:02 \u{00b7} 1 track \u{00b7} 2 notes");
+        let names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["tune.mid"], "nothing but the file");
+        let back = phosphor_app::midi_file::read::read(&std::fs::read(dir.join("tune.mid")).unwrap()).unwrap();
+        assert_eq!(back.note_count(), 2);
+        assert_eq!(back.parts[0].name.as_deref(), Some("synth"));
+
+        press(&mut app, KeyCode::Enter);
+        assert!(matches!(app.nav.export.phase, Phase::Settings));
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.confirm_modal.open, "no question before writing over tune.mid");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `phosphor --export song.phos out.mid` writes the same file with no
+    /// screen, and says what it wrote.
+    #[test]
+    fn the_headless_export_writes_midi_from_the_name() {
+        use phosphor_app::export::headless::{export, Request};
+        let dir = scratch("headless");
+        let mut app = app_in(&dir);
+        app.create_instrument_track(InstrumentType::Synth);
+        app.nav.tracks[0].clips = vec![Clip::of_notes(0, BAR, vec![note(0), note(960)])];
+        let session = dir.join("jam.phos");
+        assert!(app.do_save(&session.display().to_string()));
+        let out = dir.join("jam.mid");
+        let mut said = Vec::new();
+        let request = Request { session: &session, out: &out, brace: false, rate: None };
+        let progress = std::sync::Arc::new(phosphor_app::render::Progress::default());
+        assert!(export(&request, &progress, |line| said.push(line.to_string()), None).is_ok());
+        assert_eq!(said[0], format!("exporting {}", out.display()));
+        assert_eq!(said.last().unwrap(), "0:02 \u{00b7} 1 track \u{00b7} 2 notes");
+        let back = phosphor_app::midi_file::read::read(&std::fs::read(&out).unwrap()).unwrap();
+        assert_eq!(back.note_count(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A file with nothing to import costs the open song nothing.
     #[test]
     fn opening_an_empty_midi_file_leaves_the_song_alone() {
