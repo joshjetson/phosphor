@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.113 — Plugins, tested against Steinberg's own
+
+Phosphor's VST3 hosting has now been tested against all 56 of Steinberg's official example plugins, and Steinberg's Host Checker reports no errors. That testing found and fixed: releasing one note of a chord ending the whole chord on some synths; a reopened song's plugins showing (and re-saving) their default settings; a newly added plugin's panel showing values it didn't actually start with; plugins with names in other languages not appearing at all; plugin scans taking the slow path for every plugin built with Steinberg's tools. Messages that plugins print no longer scribble over Phosphor's screen (on macOS and Linux they go to Phosphor's debug log), plugin readings are never cut mid-number, and the rescan says how many instruments and effects it found. Also: closing the terminal or a shutdown signal during start-up now always hands the terminal back cleanly.
+
 ## 0.3.112 — Join the Phosphor Discord
 
 Phosphor has a Discord: https://discord.gg/q5xbq8wSY — the place to talk music and Phosphor, ask for new features, report bugs and share what you've made. Come say hello. The README now opens with it, and with a short tour of everything new: your own VST3 and CLAP plugins, audio recording, export to WAV, MP3 and MIDI, tempo changes, MIDI files, time-stretch, arranging, the chord track, keep-what-you-played, saved versions, undo history and chance. Also fixed: `phosphor --export` now renders at the song's own sample rate, the one it was last played at, so it writes the same file the export panel does.
