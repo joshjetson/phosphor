@@ -266,5 +266,5 @@ Plug it in. That's your Deck.
 
 - The board's own design notes: [`deck-pcb/README.md`](deck-pcb/README.md)
 - The firmware: [`../firmware/README.md`](../firmware/README.md)
-- How every control is wired: the [schematics page](https://claude.ai/artifact/MBqEaC5GCFRR43pibKT7Mb)
+- How every control is wired: the board itself, `deck-pcb/deck.kicad_pcb`, opens in KiCad
 - Open an issue on GitHub with a photo of the problem.
