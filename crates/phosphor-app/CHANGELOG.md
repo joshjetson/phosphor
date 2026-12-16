@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.116 — Linked clips
+
+Clips can now be linked: one part, in many places. Hold a clip and press D to lay a linked copy right after it, or Y to yank a linked copy and p or P to lay it down on any track. Edit any copy — notes, length, its loop — and every copy changes with it, in one undo step. Linked clips show their number and a group letter (3≡A), and holding one lights up its copies. Press c on a held copy to print it as a clip of its own. The plain y, p and d still make independent copies, so nothing links unless you ask.
+
 ## 0.3.115 — A song key, and looping clips
 
 Your song can now have a key. On the transport, the key cell next to the tempo sets one (like D dorian, or C minor pentatonic); any track whose follow cell is set to scale then stays in it, wherever the chord track has no chord of its own. The piano roll shades the key's notes, and f folds it down to just those rows, so every note you draw is in key; notes already outside it stay, shown in red. New scales: locrian, major and minor pentatonic, and blues. Clips can now loop: hold a clip and press o, then stretch it with L and its first bars repeat across the whole length, so a 3-bar idea can run against 4-bar sections. Edit the loop once and every repeat changes. Also: notes hidden by shortening a clip are now kept when you save, so stretching it again brings them back even after reopening the song.
