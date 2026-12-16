@@ -59,6 +59,11 @@ hound = "3"
 # an MIT binary — every other encoder on crates.io binds LAME or ports shine,
 # both LGPL.
 rusty_mp3 = "1.2.5"
+# The `smooth` time-stretch: a pure-Rust port of Signalsmith Stretch, MIT,
+# no C or C++ toolchain. Pinned exactly: it is young, and a render that
+# changes under a minor update would make an old export differ from what
+# the same song plays today.
+audio-stretch = "=0.1.0"
 # The free space on the export's disk (`statvfs`), checked before a long
 # render rather than discovered at the end of one. Unix only; elsewhere the
 # write errors are the check.

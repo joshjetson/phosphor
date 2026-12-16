@@ -181,6 +181,7 @@ impl LayerState {
             mute: self.mute,
             vel_lo: self.vel_lo,
             vel_hi: self.vel_hi,
+            speed: 1.0,
         }))
     }
 }

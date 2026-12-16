@@ -11,6 +11,7 @@ readme = "../../README.md"
 phosphor-plugin.workspace = true
 dasp.workspace = true
 tracing.workspace = true
+audio-stretch.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true

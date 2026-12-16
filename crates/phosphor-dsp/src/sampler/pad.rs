@@ -60,6 +60,7 @@ pub(crate) struct LayerSlot {
     pub mute: bool,
     pub vel_lo: u8,
     pub vel_hi: u8,
+    pub speed: f64,
 }
 
 impl LayerSlot {
@@ -89,6 +90,7 @@ impl LayerSlot {
             mute: layer.mute,
             vel_lo: layer.vel_lo,
             vel_hi: layer.vel_hi,
+            speed: f64::from(layer.speed),
         })
     }
 
@@ -103,6 +105,7 @@ impl LayerSlot {
             start: self.start,
             end: self.end,
             reverse: self.reverse,
+            speed: self.speed,
         }
     }
 
