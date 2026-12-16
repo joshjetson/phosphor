@@ -212,6 +212,7 @@ mod tests {
                 format!("SetMidiFxBypass t{track_id} slot{slot} {bypassed}")
             }
             MixerCommand::SetPracticeClick { bpm, pattern } => format!("SetPracticeClick {bpm} {pattern}"),
+            MixerCommand::SetLfo { track_id, slot, spec } => format!("SetLfo t{track_id} slot{slot} {spec:?}"),
             MixerCommand::SetTempoMap(map) => format!("SetTempoMap {map:?}"),
             MixerCommand::SetChordMap(map) => format!("SetChordMap {map:?}"),
             MixerCommand::SetMidiFxProgression { track_id, slot, chords } => {

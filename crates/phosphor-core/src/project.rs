@@ -238,6 +238,10 @@ pub struct TrackHandle {
     /// Set when that input touched full scale; the screen clears it once it
     /// has held the warning up long enough to be read.
     pub input_clipped: AtomicBool,
+    /// Where each of the track's LFOs has put its control this block, as a
+    /// knob position (f32 bits), for the moving marker on the knob. Written
+    /// once a block by the engine, read once a frame by the screen.
+    pub lfo: [AtomicU32; crate::modulation::MAX_LFOS],
 }
 
 impl TrackHandle {
@@ -250,6 +254,7 @@ impl TrackHandle {
             pattern: PatternStatus::new(),
             input_vu: VuLevels::new(),
             input_clipped: AtomicBool::new(false),
+            lfo: std::array::from_fn(|_| AtomicU32::new(0)),
         }
     }
 }

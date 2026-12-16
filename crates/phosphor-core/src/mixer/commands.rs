@@ -5,6 +5,7 @@
 //! [`Mixer::drain_commands`] once a block is in `mod.rs`.
 
 use super::*;
+use crate::modulation::{ChainEdit, Target};
 
 // ── Command budget ──
 //
@@ -105,6 +106,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // parameter pays, under a different name.
         | MixerCommand::SetSamplerChildParam { .. }
         | MixerCommand::SetPracticeClick { .. }
+        // An LFO is a copy into a slot the track already has, and a store
+        // into the control it lets go of.
+        | MixerCommand::SetLfo { .. }
         // Clearing a record buffer keeps its capacity: a store and a length
         // reset, nothing for the allocator.
         | MixerCommand::DiscardRecording => 1,
@@ -255,6 +259,7 @@ impl Mixer {
                     if let Some(ref mut inst) = track.instrument {
                         inst.set_parameter(param_index, value);
                     }
+                    track.rebase_lfos(Target::Instrument(param_index), value);
                 }
             }
             MixerCommand::CreateClip { track_id, start_tick, length_ticks } => {
@@ -313,14 +318,16 @@ impl Mixer {
                     // back. The UI is expected to have refused already — this
                     // is the audio thread declining to grow a `Vec` for a
                     // seventh effect it was told it would never be sent.
-                    if let Some(refused) = chain.insert(slot, effect) {
-                        self.retire(Retired::Effect(refused));
+                    match chain.insert(slot, effect) {
+                        Some(refused) => self.retire(Retired::Effect(refused)),
+                        None => self.follow_chain(target, ChainEdit::Insert(slot)),
                     }
                 }
             }
             MixerCommand::RemoveFx { target, slot } => {
                 if let Some(effect) = self.chain_mut(target).and_then(|chain| chain.remove(slot)) {
                     self.retire(Retired::Effect(effect));
+                    self.follow_chain(target, ChainEdit::Remove(slot));
                 }
             }
             MixerCommand::AddMidiFx { track_id, slot, mut fx } => {
@@ -441,13 +448,18 @@ impl Mixer {
                 }
             }
             MixerCommand::MoveFx { target, from, to } => {
-                if let Some(chain) = self.chain_mut(target) {
-                    chain.move_slot(from, to);
+                if self.chain_mut(target).is_some_and(|chain| chain.move_slot(from, to)) {
+                    self.follow_chain(target, ChainEdit::Move { from, to });
                 }
             }
             MixerCommand::SetFxParam { target, slot, param, value } => {
                 if let Some(chain) = self.chain_mut(target) {
                     chain.set_parameter(slot, param, value);
+                }
+                if let FxTarget::Track(id) = target {
+                    if let Some(track) = self.tracks.iter_mut().find(|t| t.id == id) {
+                        track.rebase_lfos(Target::Effect { slot, param }, value);
+                    }
                 }
             }
             MixerCommand::SetFxBypass { target, slot, bypass } => {
@@ -464,15 +476,19 @@ impl Mixer {
                     // every sample of a bus feed, and a UI arithmetic slip
                     // would otherwise be a full-scale burst.
                     let gain = if gain.is_nan() { 0.0 } else { gain.clamp(0.0, 1.0) };
-                    track.send[match send {
-                        SendSlot::A => 0,
-                        SendSlot::B => 1,
-                    }] = gain;
+                    track.send[lfo::send_index(send)] = gain;
+                    track.rebase_lfos(Target::Send(send), gain);
                 }
             }
             MixerCommand::SetPan { track_id, pan } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     track.pan = if pan.is_nan() { 0.0 } else { pan.clamp(-1.0, 1.0) };
+                    track.rebase_lfos(Target::Pan, track.pan);
+                }
+            }
+            MixerCommand::SetLfo { track_id, slot, spec } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    track.set_lfo(slot, spec);
                 }
             }
             // Setting one clears the other by construction — see the field.

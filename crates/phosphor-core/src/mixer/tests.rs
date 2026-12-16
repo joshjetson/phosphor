@@ -1556,7 +1556,7 @@ fn adding_tracks_does_not_grow_the_track_list() {
 
 /// A plugin that writes whatever it is told to, so the limiter can be
 /// driven with signals no real instrument would produce.
-struct FixedOutput(f32);
+pub(super) struct FixedOutput(pub(super) f32);
 
 impl Plugin for FixedOutput {
     fn info(&self) -> phosphor_plugin::PluginInfo {
@@ -1580,7 +1580,7 @@ impl Plugin for FixedOutput {
     fn reset(&mut self) {}
 }
 
-fn add_fixed_track(tx: &Sender<MixerCommand>, id: usize, value: f32) -> Arc<TrackHandle> {
+pub(super) fn add_fixed_track(tx: &Sender<MixerCommand>, id: usize, value: f32) -> Arc<TrackHandle> {
     let handle = Arc::new(TrackHandle::new(id, TrackKind::Instrument));
     handle.config.set_volume(1.0);
     tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle: handle.clone() }).unwrap();

@@ -12,6 +12,7 @@ pub mod fx;
 pub mod metronome;
 pub mod midi_fx;
 pub mod mixer;
+pub mod modulation;
 pub mod parallel;
 pub mod realtime;
 pub mod pattern;

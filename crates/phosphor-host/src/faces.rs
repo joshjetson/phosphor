@@ -91,12 +91,7 @@ impl Hosted {
             for event in midi.iter().filter(|e| (start..end).contains(&(e.sample_offset as usize))).take(room) {
                 self.piece_midi.push(MidiEvent { sample_offset: event.sample_offset - start as u32, ..*event });
             }
-            let ahead = start as f64 / self.rate;
-            let piece = TransportInfo {
-                seconds: transport.seconds + ahead,
-                beats: transport.beats + ahead * transport.tempo_bpm / 60.0,
-                ..*transport
-            };
+            let piece = transport.ahead(start as f64 / self.rate);
             self.core.run(effect, (&mut left[start..end], &mut right[start..end]), &self.piece_midi, &piece);
             start = end;
         }

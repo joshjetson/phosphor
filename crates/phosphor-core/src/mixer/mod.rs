@@ -368,6 +368,14 @@ pub enum MixerCommand {
     /// to the latest, made off the audio thread. The mixer swaps them in and
     /// retires the plan with the lines it replaced. See [`compensation`].
     SetCompensation(Box<Compensation>),
+    /// Put an LFO in one of a track's eight LFO slots, or take it away with
+    /// `None`. The spec travels by value — a few dozen bytes into a slot
+    /// the track already has. See [`lfo`].
+    SetLfo {
+        track_id: usize,
+        slot: usize,
+        spec: Option<crate::modulation::LfoSpec>,
+    },
 }
 
 
@@ -596,6 +604,8 @@ pub struct AudioTrack {
     /// How far the track is held back, after its inserts, to meet the
     /// latest track. See [`compensation`].
     pdc: Option<compensation::DelayLine>,
+    /// The LFOs on the track's controls. See [`lfo`].
+    lfos: lfo::TrackLfos,
 }
 
 impl AudioTrack {
@@ -614,7 +624,9 @@ impl AudioTrack {
             self.playhead.render(&self.clips, audio, None, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
             self.take_input(input, frames);
         }
-        if let Some(ref mut instrument) = self.instrument {
+        if self.lfos.steps_instrument() {
+            self.play_stepped(frames, context);
+        } else if let Some(ref mut instrument) = self.instrument {
             let out_l = &mut self.buf_l[..frames];
             let out_r = &mut self.buf_r[..frames];
             let mut out_slices: [&mut [f32]; 2] = [out_l, out_r];
@@ -676,6 +688,7 @@ impl AudioTrack {
             midi_fx_owed: Vec::with_capacity(128),
             follower: crate::midi_fx::Follower::new(),
             pdc: None,
+            lfos: lfo::TrackLfos::default(),
         }
     }
 }
@@ -895,6 +908,9 @@ pub struct Mixer {
     /// Whether any track is a group, so a song without one takes exactly
     /// the path it always did. Kept with the groups' positions.
     has_groups: bool,
+    /// Frames rendered with the transport stopped: what the LFOs free-run
+    /// on until the song plays. See [`lfo`].
+    lfo_free_frames: u64,
 }
 
 /// An instrument or effect the mix is done with, on its way back to the
@@ -1007,6 +1023,7 @@ impl Mixer {
             tempo_map_fresh: false,
             chord_map: Arc::new(crate::chord_map::ChordMap::default()),
             has_groups: false,
+            lfo_free_frames: 0,
         }
     }
 
@@ -1322,6 +1339,18 @@ impl Mixer {
             }
         }
 
+        // Where the LFOs are, for the whole block: read off the song while
+        // it plays, off the engine's own count while it is stopped.
+        let lfo_clock = lfo::LfoClock::of(
+            playing,
+            (transport.position_exact(self.sample_rate), ticks_per_sample, bpm),
+            &self.tempo_map,
+            (num_frames, self.lfo_free_frames, self.sample_rate),
+        );
+        if !playing {
+            self.lfo_free_frames = self.lfo_free_frames.wrapping_add(num_frames as u64);
+        }
+
         let live_events = std::mem::take(&mut self.live_events);
         let clip_tx = &self.clip_tx;
         let tempo_map = &*self.tempo_map;
@@ -1345,6 +1374,7 @@ impl Mixer {
             track.buf_l[..num_frames].fill(0.0);
             track.buf_r[..num_frames].fill(0.0);
             track.plugin_events.clear();
+            track.run_lfos(&lfo_clock);
 
             // An audio track records here, before anything is heard: the
             // input raw, the edges as marks. See `track_record`.
@@ -2058,6 +2088,7 @@ mod frozen;
 mod groups;
 mod mix;
 mod inserts;
+mod lfo;
 mod test_tone;
 mod track_input;
 mod track_record;
@@ -2083,3 +2114,5 @@ mod compensation_tests;
 mod tests_follow;
 #[cfg(test)]
 mod tests_chance;
+#[cfg(test)]
+mod tests_lfo;

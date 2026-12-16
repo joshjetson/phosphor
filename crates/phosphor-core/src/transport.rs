@@ -348,6 +348,14 @@ impl Transport {
         self.position_ticks.load(ORD)
     }
 
+    /// The position with its carried fraction of a tick — what something
+    /// that moves smoothly from block to block reads, so the end of one
+    /// block meets the start of the next.
+    pub fn position_exact(&self, sample_rate: u32) -> f64 {
+        let fraction = self.residual() as f64 / (6000.0 * f64::from(sample_rate.max(1)));
+        self.position_ticks() as f64 + fraction
+    }
+
     pub fn tempo_bpm(&self) -> f64 {
         self.tempo_centibpm.load(ORD) as f64 / 100.0
     }
