@@ -31,6 +31,7 @@
 - [Features](#features)
 - [Plugins — CLAP and VST3](#plugins--clap-and-vst3)
 - [Saved versions — Space+U](#saved-versions--spaceu)
+- [Undo history — Space+Z](#undo-history--spacez)
 - [Export — the song as a file](#export--the-song-as-a-file)
 - [Keep what you just played (Space+K)](#keep-what-you-just-played-spacek)
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
@@ -430,6 +431,7 @@ program with `program`.
 - A sweep of one knob, or a whole run of trim nudges, folds into a single step
 - Full track restoration on undo (instruments, params, clips, audio routing)
 - 100-action undo stack
+- `Space+Z` lists every step and moves the song to any of them — see [Undo history](#undo-history--spacez)
 
 **Themes**
 - 9 built-in color themes (see [Themes](#themes))
@@ -566,6 +568,42 @@ since the last save: "Phosphor closed unexpectedly · open the 14:32 copy?".
 A sampler take recorded since the last save lives only in memory until a
 save writes it, so a version made before that save names it but cannot
 bring its sound back. Save after recording takes you want to keep.
+
+---
+
+## Undo history — Space+Z
+
+`u` takes back one step at a time. When the thing you want back is ten
+steps ago, `Space+Z` lists every step instead, newest first:
+
+```
+history · 23 steps · 2 undone
+  draw note                     redo  15 s
+  move note                     redo  22 s
+▶ mute                         ● now  40 s
+  print into the clip                  3 min
+  take                         saved   5 min
+  …
+  the song as opened
+```
+
+**Going to a step.** `j`/`k` to it (`g`/`G` for the top and bottom) and
+`Enter`: the song moves there, as if you had pressed `u` or `Ctrl+R` that
+many times, and the status bar says it once — `back 4 steps to "mute" · an
+edit now drops the 4 above`. The jump is not a step of its own: the steps
+you passed stay in the list, dimmed above now, and `Enter` on one (or
+`Ctrl+R`) goes forward again. A new edit drops them, as it does after `u`.
+
+**What the rows say.** `● now` is where the song is; `saved` is the step
+your last save left; the times are how long ago each step was made (on a
+terminal narrower than 70 columns they are left out). The bottom row is the
+song as you opened it — or "older steps forgotten" once more than 100 steps
+have been made and the oldest have gone.
+
+`u` and `Ctrl+R` still step one at a time with the list open, and `Esc` or
+`Space+Z` closes it. While recording the list is only to look at: `u` still
+scraps the pass in progress. For whole earlier copies of the song, not
+steps, see [Saved versions](#saved-versions--spaceu) (`Space+U`).
 
 ---
 
@@ -1969,6 +2007,9 @@ tracks, `g` groups them under one fader, `f` folds the group, `G` ungroups.
 **Help** — `Space+H` from anywhere. `j`/`k` picks a topic, `Enter` opens
 it, `Esc` closes.
 
+**History** — `Space+Z`: every undo step, newest first; `Enter` on one moves
+the song there. Full section: [Undo history](#undo-history--spacez).
+
 **Jump to a section** — `'` then the section's number (`0` is the tenth),
 from any pane: at the next bar while playing, at once when stopped. `Esc` cancels a jump that is waiting.
 
@@ -2209,7 +2250,7 @@ three rows tall under the controls.
 **Undo** — `u`, for everything: notes, knobs, effects, takes, cuts,
 stamps, pads and zones. A sweep of one knob folds into a single step. While recording,
 `u` scraps the in-flight pass first, then peels committed takes
-newest-first.
+newest-first. `Space+Z` lists every step to go back to any of them.
 
 **Velocity** — Notes draw brighter the harder they were hit, so dynamics
 are visible at a glance. To change them: edit mode (see Edit notes),
@@ -2287,7 +2328,8 @@ session keeps both. Full section:
 | `Space` `g` | Audio setup — input, output, latency and its nudge, test tone; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) |
 | `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
 | `Space` `u` | Saved versions — the song as it was, kept on its own; `Enter` goes back to one; see [Saved versions](#saved-versions--spaceu) |
-| `Space` `h` | Open help — twenty-one topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `z` | Undo history — every step, newest first; `Enter` moves the song to one; see [Undo history](#undo-history--spacez) |
+| `Space` `h` | Open help — twenty-two topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 

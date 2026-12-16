@@ -529,10 +529,14 @@ pub struct UndoStep {
     /// recording, `u` peels takes and only takes — it must not reach past
     /// the recording and eat an edit made before it.
     pub is_take: bool,
-    /// The continuous control this step came from and when it last moved,
-    /// for steps that are part of a sweep. `None` for discrete edits, which
-    /// never fold into anything.
-    gesture: Option<(UndoGesture, std::time::Instant)>,
+    /// The continuous control this step came from, for steps that are part
+    /// of a sweep. `None` for discrete edits, which never fold into
+    /// anything — and for a step undo or redo has passed over, whose sweep
+    /// is over: see [`UndoStack::pop_undo`].
+    gesture: Option<UndoGesture>,
+    /// When the step was made, or last moved by the sweep folding into it:
+    /// the gesture window's clock, and the age the undo history shows.
+    pub at: std::time::Instant,
     /// Which state of the song this step leaves it in, unique for the life
     /// of the stack — see [`UndoStack::is_changed`]. Given by the stack.
     id: u64,
@@ -561,7 +565,7 @@ impl NavState {
         if before.same_as(&after) {
             return;
         }
-        self.undo_stack.push(UndoStep { before, after, label, is_take, gesture: None, id: 0 });
+        self.undo_stack.push(UndoStep::new(before, after, label, is_take, None));
     }
 
     /// [`Self::commit_undo`] for a continuous control: successive commits
@@ -584,16 +588,16 @@ impl NavState {
         }
         let now = std::time::Instant::now();
         if let Some(top) = self.undo_stack.top_mut() {
-            if let Some((key, at)) = top.gesture {
+            if let Some(key) = top.gesture {
                 // The scope check is belt and braces: gesture keys carry
                 // their scope in practice, but a fold across two different
                 // slices would weld half of one change onto half of another.
                 if key == gesture
-                    && now.duration_since(at) <= GESTURE_WINDOW
+                    && now.duration_since(top.at) <= GESTURE_WINDOW
                     && top.before.scope() == before.scope()
                 {
                     top.after = after;
-                    top.gesture = Some((gesture, now));
+                    top.at = now;
                     if top.before.same_as(&top.after) {
                         self.undo_stack.drop_top();
                     } else {
@@ -605,14 +609,7 @@ impl NavState {
                 }
             }
         }
-        self.undo_stack.push(UndoStep {
-            before,
-            after,
-            label,
-            is_take: false,
-            gesture: Some((gesture, now)),
-            id: 0,
-        });
+        self.undo_stack.push(UndoStep::new(before, after, label, false, Some(gesture)));
     }
 
     /// Push a step whose two sides the caller built by hand.
@@ -623,7 +620,20 @@ impl NavState {
     /// would redo into the wrong track. Deleting and creating construct
     /// their `Some`/`None` sides explicitly instead.
     pub fn push_undo_step(&mut self, before: StateSlice, after: StateSlice, label: &'static str) {
-        self.undo_stack.push(UndoStep { before, after, label, is_take: false, gesture: None, id: 0 });
+        self.undo_stack.push(UndoStep::new(before, after, label, false, None));
+    }
+}
+
+impl UndoStep {
+    /// A step made now. Its id is the stack's to give.
+    fn new(
+        before: StateSlice,
+        after: StateSlice,
+        label: &'static str,
+        is_take: bool,
+        gesture: Option<UndoGesture>,
+    ) -> Self {
+        Self { before, after, label, is_take, gesture, at: std::time::Instant::now(), id: 0 }
     }
 }
 
@@ -644,6 +654,9 @@ pub struct UndoStack {
     last_id: u64,
     /// The state that was saved or opened.
     saved: u64,
+    /// Whether steps have fallen off the far end since the song was opened:
+    /// the bottom of the undo history is then not the song as opened.
+    trimmed: bool,
 }
 
 impl UndoStack {
@@ -660,22 +673,37 @@ impl UndoStack {
         step.id = self.last_id;
         self.undo.push(step);
         self.redo.clear();
-        if self.undo.len() > Self::MAX {
-            self.undo.remove(0);
-        }
+        self.trim();
     }
 
-    /// Push to undo stack WITHOUT clearing redo (used during redo).
-    pub fn push_undo_only(&mut self, step: UndoStep) {
+    /// Push to undo stack WITHOUT clearing redo (used during redo). A
+    /// redone step's sweep is over, as an undone one's is.
+    pub fn push_undo_only(&mut self, mut step: UndoStep) {
+        step.gesture = None;
         self.undo.push(step);
+        self.trim();
+    }
+
+    /// Let the oldest step fall off the far end once there are too many.
+    fn trim(&mut self) {
         if self.undo.len() > Self::MAX {
             self.undo.remove(0);
+            self.trimmed = true;
         }
     }
 
     /// Pop the last step (for undoing).
+    ///
+    /// The step it uncovers is closed to folding: a knob touched right
+    /// after an undo is a new change, not more of the sweep underneath. A
+    /// fold never clears redo, so folding into the uncovered step would
+    /// leave a redo that puts back a song which no longer exists.
     pub fn pop_undo(&mut self) -> Option<UndoStep> {
-        self.undo.pop()
+        let step = self.undo.pop();
+        if let Some(top) = self.undo.last_mut() {
+            top.gesture = None;
+        }
+        step
     }
 
     /// The newest step, for a gesture deciding whether to fold into it.
@@ -746,6 +774,7 @@ impl UndoStack {
         self.undo.clear();
         self.redo.clear();
         self.saved = 0;
+        self.trimmed = false;
     }
 
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
@@ -771,14 +800,38 @@ impl UndoStack {
     pub fn top_is_take(&self) -> bool {
         self.undo.last().is_some_and(|s| s.is_take)
     }
+
+    /// The steps in the song, oldest first — for the undo history.
+    #[must_use]
+    pub fn done(&self) -> &[UndoStep] {
+        &self.undo
+    }
+
+    /// The steps undone and waiting for a redo, the furthest forward first.
+    #[must_use]
+    pub fn undone(&self) -> &[UndoStep] {
+        &self.redo
+    }
+
+    /// Whether `step` leaves the song as it was last saved or opened.
+    #[must_use]
+    pub fn is_saved(&self, step: &UndoStep) -> bool {
+        step.id == self.saved
+    }
+
+    /// Whether old steps have fallen off the far end.
+    #[must_use]
+    pub fn trimmed(&self) -> bool {
+        self.trimmed
+    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::state::initial_tracks;
 
-    fn nav_with_clip() -> NavState {
+    pub(crate) fn nav_with_clip() -> NavState {
         let mut nav = NavState::new(initial_tracks());
         let mut track = TrackState::new(
             "synth", 0, true, phosphor_core::project::TrackKind::Instrument, vec![],
@@ -1081,6 +1134,41 @@ mod tests {
             depth += 1;
         }
         assert_eq!(depth, 3, "the sweep folded across a discrete edit");
+    }
+
+    /// A knob turned right after an undo starts a new step. The step the
+    /// undo uncovered may be a sweep of that same knob still inside its
+    /// window, but folding into it would leave the redo standing — a redo
+    /// that puts back the other knob's whole chain over this change.
+    #[test]
+    fn a_sweep_after_an_undo_does_not_fold_under_the_redo() {
+        let mut nav = nav_with_fx();
+        turn_knob(&mut nav, 1.0);
+        let before = nav.undo_checkpoint(UndoScope::TrackFx { track_idx: 0 });
+        nav.tracks[0].fx_chain[0].params[1] = 9.0;
+        nav.commit_undo_coalesced(before, "adjust effect", UndoGesture::FxSlot { track_idx: 0, slot: 1 });
+
+        let undone = nav.undo_stack.pop_undo().unwrap();
+        nav.undo_stack.push_redo(undone);
+        nav.tracks[0].fx_chain[0].params[1] = 0.0;
+        turn_knob(&mut nav, 2.0);
+
+        assert!(!nav.undo_stack.can_redo(), "a change after an undo left the redo standing");
+        assert_eq!(nav.undo_stack.done().len(), 2, "the knob folded into the step the undo uncovered");
+    }
+
+    /// A redone sweep is over too: the same knob touched straight after is
+    /// a step of its own.
+    #[test]
+    fn a_redone_sweep_is_closed() {
+        let mut nav = nav_with_fx();
+        turn_knob(&mut nav, 1.0);
+        let step = nav.undo_stack.pop_undo().unwrap();
+        nav.undo_stack.push_redo(step);
+        let step = nav.undo_stack.pop_redo().unwrap();
+        nav.undo_stack.push_undo_only(step);
+        turn_knob(&mut nav, 2.0);
+        assert_eq!(nav.undo_stack.done().len(), 2, "a touch after a redo folded into the redone step");
     }
 
     /// History is bounded; the far end falls off first.

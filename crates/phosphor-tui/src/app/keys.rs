@@ -132,6 +132,7 @@ impl App {
             && !self.nav.preset_modal.open
             && !self.nav.midi_learn.list_open
             && !self.nav.versions.open
+            && !self.nav.history.open
             && !self.nav.prog_editor.open
             && !self.nav.practice.open
             && !self.nav.export.open
@@ -354,6 +355,13 @@ impl App {
         // going back is raised from here.
         if self.nav.versions.open {
             self.handle_versions_keys(key);
+            return;
+        }
+
+        // The undo history: its own u and Ctrl+R keep its cursor on now.
+        // Space goes past it to the menu, as it does past the ruler.
+        if self.nav.history.open && !self.nav.space_menu.open && key.code != KeyCode::Char(' ') {
+            self.handle_history_key(key);
             return;
         }
 

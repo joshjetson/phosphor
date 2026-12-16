@@ -20,6 +20,7 @@ mod chop_view;
 pub mod export_panel;
 mod file_picker;
 mod help;
+pub mod history;
 mod input_modal;
 mod picker_purpose;
 pub mod plugin_browser;
@@ -297,6 +298,8 @@ pub struct NavState {
     pub midi_learn: crate::midi_learn::LearnState,
     /// The saved versions list behind Space+U, while it is up.
     pub versions: crate::versions::Browser,
+    /// The undo history behind Space+Z, while it is up.
+    pub history: history::UndoHistory,
     /// The "what's new" card, shown once after an update.
     ///
     /// Closed and empty in every headless build: it is filled only by the real
@@ -380,6 +383,7 @@ impl NavState {
             key_listen: None,
             midi_learn: crate::midi_learn::LearnState::default(),
             versions: crate::versions::Browser::default(),
+            history: history::UndoHistory::default(),
             whats_new: WhatsNewCard::new(),
             update_available: None,
             update_dismissed: false,

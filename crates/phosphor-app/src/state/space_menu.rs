@@ -39,6 +39,23 @@ pub enum SpaceAction {
     FocusClipView,
     /// The song's saved versions: browse them and go back to one.
     Versions,
+    /// The undo history: every step, and a jump to any of them.
+    UndoHistory,
+}
+
+impl SpaceAction {
+    /// Whether the action leaves a card that is up where it is: the
+    /// transport's keys, which a player reaches for while looking at
+    /// something else. Everything else opens a mode or a menu of its own
+    /// that wants the keys.
+    #[must_use]
+    pub fn keeps_cards_open(self) -> bool {
+        matches!(
+            self,
+            Self::PlayPause | Self::Stop | Self::ToggleRecord | Self::KeepPlayed
+                | Self::ToggleMetronome | Self::Panic | Self::CycleTheme
+        )
+    }
 }
 
 /// The space menu: press Space to open, Space again to close.
@@ -208,5 +225,6 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+g", "audio",     "input, latency, test tone"),
     ("spc+t", "ruler",     "sections, tempo, signatures, chords"),
     ("spc+u", "versions",  "saved versions: go back to one"),
+    ("spc+z", "history",   "undo history: go back to any step"),
     ("spc+h", "help",      "open help topics"),
 ];
