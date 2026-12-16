@@ -271,6 +271,10 @@ impl App {
         let notes =
             crate::state::rendered_events_to_notes(events, clip.length_ticks.max(1));
         let count = notes.len();
+        // The rack and the follow go off for the whole track, so its clips
+        // stop sounding like their linked copies elsewhere: each leaves its
+        // group first, and the printed notes stay here.
+        let unlinked = self.nav.unlink_track(ti);
         if let Some(clip) = self
             .nav
             .tracks
@@ -304,6 +308,10 @@ impl App {
         let others = self.nav.tracks.get(ti).map_or(0, |t| {
             t.clips.iter().enumerate().filter(|&(i, c)| i != ci && !c.notes.is_empty()).count()
         });
+        if unlinked > 0 {
+            self.flash(format!("printed \u{00b7} {count} notes \u{00b7} {what} \u{00b7} unlinked"));
+            return;
+        }
         // A print is one time through: notes left to chance were thrown
         // as the first pass plays them, and that is the news.
         if rolled > 0 {

@@ -85,6 +85,7 @@ Tell us what you think, and what you make, on
 - [Undo history — Space+Z](#undo-history--spacez)
 - [Export — the song as a file](#export--the-song-as-a-file)
 - [Clip loop — a clip that repeats its start (`o`)](#clip-loop--a-clip-that-repeats-its-start-o)
+- [Linked clips — one clip in several places (`D`, `Y`)](#linked-clips--one-clip-in-several-places-d-y)
 - [Keep what you just played (Space+K)](#keep-what-you-just-played-spacek)
 - [Chance — notes that sometimes play](#chance--notes-that-sometimes-play)
 - [Euclidean rhythms — spread hits evenly with one knob](#euclidean-rhythms--spread-hits-evenly-with-one-knob)
@@ -756,6 +757,48 @@ Good to know:
 - Exports, freezes and MIDI files have every repeat in them.
 - Audio clips can't loop yet.
 - `u` undoes each step.
+
+---
+
+## Linked clips — one clip in several places (`D`, `Y`)
+
+Put the same chorus riff in four places and fix a wrong note once:
+
+1. Select the track, `h`/`l` to the clip, `Enter` to hold it.
+2. `D` — a linked copy lands straight after it. Or `Y`, move to another
+   spot or another track, and `p` (after a clip) or `P` (same bars).
+3. Edit any copy. Every copy changes with it.
+
+Linked copies show `≡A` (or `≡B`, …) where the clip number would be. Hold
+one and the others get a bright line along their top, so you can see
+everywhere an edit will land. The piano roll's header says `linked ×4`.
+
+What every copy shares: the notes, the clip's length, its loop, and what you
+record into it. What each copy keeps for itself: where it sits. Move one with
+`h`/`l` and the rest stay put.
+
+`c` on a held copy unlinks it: it keeps the notes it has, and its edits stay
+there from then on.
+
+Good to know:
+
+- `y`, `p` and `d` still make plain copies. Linking is only ever `D` or `Y`.
+- If stretching or trimming one copy would make another run into a clip,
+  nothing changes and the message says which clip is in the way.
+- If a copy is on a frozen track, edits are refused until you unfreeze it
+  (`F` on that track).
+- The loop brace's `y`, `x` and `p`, and stamping a section, make clips of
+  their own. Moving sections with `J`/`K` keeps links, as long as no clip
+  on that track crosses a section's edge.
+- `D` on the tracks pane (copying a whole track) gives the new track clips
+  of its own.
+- Printing MIDI effects into a clip (`c` on `[trk fx]`) unlinks that track's
+  clips first.
+- Deleting one copy deletes only that one.
+- Audio clips can't link yet.
+- Links are saved with the song. An older Phosphor opens the copies as
+  ordinary clips.
+- `u` undoes each step, even when the copies are on different tracks.
 
 ---
 
@@ -2253,6 +2296,12 @@ bare name like `kick` still looks in `<app dir>/samples/` and tries `.wav`.
 The sound lands as a new layer and the panel points at it. WAV files only, up
 to ten minutes. See [Sampler](#sampler--a-sound-on-every-key).
 
+**Linked clips** — Select the track, `h`/`l` to a clip of notes, `Enter`
+to hold it, `D`: a linked copy lands straight after it. Or `Y`, then `p` or
+`P` somewhere else. Edit one and every copy changes. `c` on a held copy
+unlinks it. Full section:
+[Linked clips](#linked-clips--one-clip-in-several-places-d-y).
+
 **Loop** — `Space+L` from anywhere focuses the loop brace; `Enter` toggles
 looping on/off. `h`/`l` move the start marker, `H`/`L` the end, and `g`
 cycles the marker grid — bar → beat → 1/8 → 1/16 → 1/32 — so the brace can
@@ -2856,6 +2905,9 @@ in a mix.
 | `p` | Paste clip after current clip |
 | `P` | Paste clip to same position on another track |
 | `d` | Duplicate clip (copy + paste next to it) |
+| `D` | Linked copy next to it — edit one, every copy changes |
+| `Y` | Yank a linked copy — `p` / `P` lays it down |
+| `c` | Unlink this copy (it keeps its notes) |
 | `o` | Clip loop on/off — then `L` repeats the start across the clip |
 | `[` / `]` | Audio clips: the take before / after |
 | `j` / `k` | Audio clips: clip gain down / up by 1 dB |

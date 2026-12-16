@@ -528,6 +528,31 @@ mod tests {
         });
     }
 
+    /// Linked copies — one on every instrument track after its own clips,
+    /// all one group, then edited through one of them — play in an export
+    /// as they play live, after a save and an open that keeps the links.
+    #[test]
+    fn an_export_with_linked_clips_is_what_playback_plays() {
+        export_matches_playback("playback-linked", |source| {
+            let id = source.nav.fresh_link_id();
+            let rows: Vec<usize> = (0..source.nav.tracks.len())
+                .filter(|&t| source.nav.tracks[t].kind == phosphor_core::project::TrackKind::Instrument)
+                .filter(|&t| !source.nav.tracks[t].clips.is_empty())
+                .collect();
+            let model = source.nav.tracks[rows[0]].clips[0].clone();
+            for &t in &rows {
+                let track = &mut source.nav.tracks[t];
+                let end = track.clips.iter().map(|c| c.start_tick + c.length_ticks).max().unwrap_or(0);
+                track.clips[0].link = Some(id);
+                let number = track.clips.len() + 1;
+                track.clips.push(Clip { start_tick: end, number, link: Some(id), ..model.clone() });
+            }
+            let ppq = phosphor_core::transport::Transport::PPQ;
+            source.nav.tracks[rows[0]].clips[0].notes.push(phosphor_core::clip::NoteSnapshot::new(67, 90, ppq, ppq));
+            assert_eq!(source.nav.spread_link(rows[0], 0).len(), 2 * rows.len() - 1);
+        });
+    }
+
     /// A group holding two tracks — its own reverb, its fader down — plays
     /// in an export exactly as it plays live, after a save and an open.
     #[test]

@@ -456,6 +456,8 @@ impl NavState {
                         track.clips[i + 1].unroll();
                         let absorbed: Vec<_> = track.clips[i + 1].notes.clone();
                         track.clips[i].notes.extend(absorbed);
+                        // Music its copies do not have: its own now.
+                        track.clips[i].link = None;
                     }
                     tracing::debug!(
                         "dedup: absorbed clip #{} (len={}) into clip #{} (len={}) on '{}'",
@@ -573,9 +575,13 @@ impl NavState {
         // layer it peels after the stop. One rule for both, so the habit a
         // player learns while jamming does not change meaning when they
         // stop. Committed below, after the merge.
-        let undo_before = self.undo_checkpoint(
-            crate::state::undo::UndoScope::TrackClips { track_idx },
-        );
+        // An overdub inside a linked copy is the group's: every copy takes
+        // it, in the same undo step.
+        let into = self.take_into_link(track_idx, snap.start_tick, snap.start_tick + snap.length_ticks);
+        let undo_before = self.undo_checkpoint(match into {
+            Some((clip_idx, ..)) => self.clip_edit_scope(track_idx, clip_idx),
+            None => crate::state::undo::UndoScope::TrackClips { track_idx },
+        });
 
         let mut absorbed_count = 0usize;
         {
@@ -684,6 +690,7 @@ impl NavState {
                 controls: all_controls,
                 audio: None,
                 loop_ticks: fold_into.map(|(_, period)| period),
+                link: into.filter(|&(_, span, _)| span == (union_start, union_len)).map(|(.., id)| id),
             });
             if let Some(clip) = track.clips.last_mut() {
                 clip.fold_in(take_notes, take_controls);
@@ -698,6 +705,8 @@ impl NavState {
         // Absorption may have shortened the clip list out from under the
         // cursor and the clip view.
         self.clamp_clip_selection(track_idx);
+        let landed = self.tracks[track_idx].clips.len() - 1;
+        self.spread_link(track_idx, landed);
 
         // The take goes on the stack. An empty pass never gets here — the
         // recorder commits nothing when nothing was played — and if one

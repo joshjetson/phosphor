@@ -77,17 +77,29 @@ impl App {
     /// roll's edits have nothing to land on. Pair with
     /// [`App::commit_viewed_track`].
     pub(crate) fn checkpoint_viewed_track(&self) -> Option<StateSlice> {
-        let (track_idx, _) = self.nav.clip_view_target?;
-        Some(self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackClips { track_idx }))
+        let (track_idx, clip_idx) = self.nav.clip_view_target?;
+        // The whole song's clips when a linked copy is on another track.
+        Some(self.nav.undo_checkpoint(self.nav.clip_edit_scope(track_idx, clip_idx)))
     }
 
+    /// Commit a piano roll edit — after the viewed clip's linked copies
+    /// have taken it, so its undo step puts them back too.
     pub(crate) fn commit_viewed_track(
         &mut self,
         before: Option<StateSlice>,
         label: &'static str,
     ) {
+        self.spread_viewed_clip();
         if let Some(before) = before {
             self.nav.commit_undo(before, label);
+        }
+    }
+
+    /// Give the viewed clip's linked copies its music. Returns them.
+    pub(crate) fn spread_viewed_clip(&mut self) -> Vec<(usize, usize)> {
+        match self.nav.clip_view_target {
+            Some((t, c)) => self.nav.spread_link(t, c),
+            None => Vec::new(),
         }
     }
 
@@ -100,6 +112,7 @@ impl App {
         label: &'static str,
         gesture: crate::state::undo::UndoGesture,
     ) {
+        self.spread_viewed_clip();
         if let Some(before) = before {
             self.nav.commit_undo_coalesced(before, label, gesture);
         }

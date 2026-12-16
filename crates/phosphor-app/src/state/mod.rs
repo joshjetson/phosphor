@@ -12,6 +12,7 @@ pub mod arrange;
 mod audio_clip;
 mod audio_landing;
 mod clip_loop;
+pub mod clip_link;
 mod automation;
 pub mod groups;
 mod midi_fx;
@@ -41,6 +42,7 @@ mod whats_new;
 
 pub use audio_clip::{frames_between, tick_after_frames, AudioClip, AudioTake};
 pub use audio_landing::Placed;
+pub use clip_link::{LinkBlock, LinkCensus, LinkPaste, LinkedYank};
 pub use automation::*;
 pub use midi_fx::*;
 pub use section::*;

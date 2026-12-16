@@ -105,6 +105,10 @@ struct TrackCtx<'a> {
     is_dimmed: bool,
     vu_level: f32,
     nav: &'a NavState,
+    /// Which clips are linked, counted once a frame for every row.
+    links: &'a phosphor_app::state::LinkCensus,
+    /// The group of the clip the cursor holds, whose copies are marked.
+    held_link: Option<u32>,
 }
 
 /// Draw a frame.
