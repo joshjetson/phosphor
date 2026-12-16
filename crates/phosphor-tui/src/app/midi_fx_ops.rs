@@ -234,18 +234,21 @@ impl App {
         self.nav.ghost_dirty = true;
     }
 
-    /// Print the rack into the viewed clip: the notes the devices would
-    /// play become the clip's real, editable notes, and every device is
-    /// bypassed so the sound does not transform twice. One undo step brings
-    /// back both the played notes and the live rack.
+    /// Print the rack — and the chord follow in front of it — into the
+    /// viewed clip: the notes the track would play become the clip's real,
+    /// editable notes, every device is bypassed and following is switched
+    /// off, so the sound does not transform twice. One undo step brings
+    /// back the played notes, the live rack and the follow mode.
     pub(crate) fn commit_midi_fx(&mut self) {
         let Some((ti, ci)) = self.nav.clip_view_target else {
             self.flash("open a clip first");
             return;
         };
         let Some(track) = self.nav.tracks.get(ti) else { return };
-        if !track.midi_fx.iter().any(|s| !s.bypass) {
-            self.flash("no active midi fx to commit");
+        let follow = self.print_follow(track);
+        let rack = track.midi_fx.iter().any(|s| !s.bypass);
+        if !rack && follow == phosphor_core::midi_fx::Follow::Off {
+            self.flash("nothing to print \u{00b7} no active midi fx or chord follow");
             return;
         }
         let Some(clip) = track.clips.get(ci) else { return };
@@ -259,6 +262,7 @@ impl App {
         let events = crate::state::render_clip_through_rack(
             clip,
             &track.midi_fx,
+            (follow, &self.chord_map),
             clip.start_tick,
             self.engine.config.sample_rate as f32,
             self.engine.transport.tempo_bpm(),
@@ -278,11 +282,18 @@ impl App {
         for slot in 0..slots {
             self.write_midi_fx_bypass(ti, slot, true);
         }
+        let following = follow != phosphor_core::midi_fx::Follow::Off;
+        if following {
+            self.write_follow(ti, phosphor_core::midi_fx::Follow::Off);
+        }
         self.nav.commit_undo(before, "commit midi fx");
         self.send_clip_update();
-        self.flash(format!(
-            "committed \u{00b7} {count} notes \u{00b7} rack bypassed \u{00b7} u undoes"
-        ));
+        let what = match (rack, following) {
+            (true, true) => " \u{00b7} rack bypassed \u{00b7} follow off",
+            (true, false) => " \u{00b7} rack bypassed",
+            _ => " \u{00b7} follow off",
+        };
+        self.flash(format!("printed \u{00b7} {count} notes{what} \u{00b7} u undoes"));
     }
 
     /// Open the progression editor over a chord slot, seeded from what the
@@ -393,7 +404,8 @@ impl App {
         self.nav.ghost_notes.clear();
         let Some((ti, ci)) = target else { return };
         let Some(track) = self.nav.tracks.get(ti) else { return };
-        if !track.midi_fx.iter().any(|s| !s.bypass) {
+        let follow = self.print_follow(track);
+        if !track.midi_fx.iter().any(|s| !s.bypass) && follow == phosphor_core::midi_fx::Follow::Off {
             return;
         }
         let Some(clip) = track.clips.get(ci) else { return };
@@ -424,6 +436,7 @@ impl App {
         let events = crate::state::render_clip_through_rack(
             clip,
             &track.midi_fx,
+            (follow, &self.chord_map),
             clip.start_tick,
             self.engine.config.sample_rate as f32,
             self.engine.transport.tempo_bpm(),

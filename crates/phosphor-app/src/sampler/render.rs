@@ -280,6 +280,9 @@ fn through_midi_rack(plan: &TakePlan, rack: &[MidiFxInstance]) -> Vec<RenderEven
             block_start_tick: plan.start_tick.unwrap_or(0)
                 + (start as f64 * ticks_per_sample) as i64,
             ticks_per_sample,
+            // A sampler plays pads and keys by their own map, which never
+            // follows the chord track.
+            chord: None,
         };
         buf_a.clear();
         buf_a.extend_from_slice(&feed);

@@ -282,12 +282,23 @@ mod tests {
         press(&mut app, KeyCode::Char('i'));
         assert!(app.nav.tracks[index].monitor);
 
-        // On an instrument track the cursor goes straight from arm to pan.
+        // On an audio track the cursor steps from the input past the
+        // instrument rows' chord follow, straight to pan.
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(app.nav.track_element, TrackElement::Pan);
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(app.nav.track_element, TrackElement::Input);
+
+        // On an instrument track the cursor steps over the input: from arm
+        // to its chord follow, then to pan.
         app.create_instrument_track(InstrumentType::Synth);
         app.nav.track_selected = true;
         app.nav.track_element = TrackElement::RecordArm;
         press(&mut app, KeyCode::Char('l'));
+        assert_eq!(app.nav.track_element, TrackElement::Follow);
+        press(&mut app, KeyCode::Char('l'));
         assert_eq!(app.nav.track_element, TrackElement::Pan);
+        press(&mut app, KeyCode::Char('h'));
         press(&mut app, KeyCode::Char('h'));
         assert_eq!(app.nav.track_element, TrackElement::RecordArm);
     }

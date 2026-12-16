@@ -47,6 +47,10 @@ pub struct SessionFile {
     /// written before export existed, and every one never exported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export: Option<crate::export::ExportSettings>,
+    /// The chord track, each chord by name. Absent when the song has none,
+    /// which is every session written before the chord track existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chords: Vec<crate::chords::SessionChord>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -202,6 +206,10 @@ pub struct SessionTrack {
     /// which is every other track.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub monitor: bool,
+    /// How the track follows the chord track, as `Follow::to_u8`. Absent
+    /// when off, which is every track written before following existed.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub follow: u8,
 }
 
 fn yes() -> bool {
@@ -612,6 +620,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             key_track: track.key_source.and_then(position_of),
             input: track.input.to_u8(),
             monitor: track.monitor,
+            follow: track.follow.to_u8(),
         });
     }
 
@@ -643,6 +652,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
         buses: (!buses.is_default()).then_some(buses),
         export: (nav.export.settings != crate::export::ExportSettings::default())
             .then(|| nav.export.settings.clone()),
+        chords: nav.chords.to_session(),
     }
 }
 
@@ -840,6 +850,10 @@ mod tests {
                 master_muted: false,
             }),
             export: None,
+            chords: vec![
+                crate::chords::SessionChord { tick: 0, chord: "Cm7".into() },
+                crate::chords::SessionChord { tick: 1920, chord: "F7".into() },
+            ],
             tracks: vec![
                 SessionTrack {
                     name: "synth".into(),
@@ -873,6 +887,7 @@ mod tests {
                     key_track: Some(1),
                     input: 0,
                     monitor: true,
+                    follow: 2,
                     clips: vec![
                         SessionClip {
                             start_tick: 0,
@@ -916,6 +931,10 @@ mod tests {
         assert_eq!(loaded.tracks[0].send_a, 0.5);
         assert_eq!(loaded.tracks[0].send_b, 0.0);
         assert_eq!(loaded.tracks[0].key_track, Some(1));
+        // The chord track by name, and the track's follow.
+        assert_eq!(loaded.tracks[0].follow, 2);
+        assert_eq!(loaded.chords.len(), 2);
+        assert_eq!(loaded.chords[1].chord, "F7");
 
         let buses = loaded.buses.expect("the buses were written");
         assert_eq!(buses.send(SendSlot::A)[0].kind, "reverb");
@@ -948,6 +967,7 @@ mod tests {
             },
             buses: None,
             export: None,
+            chords: Vec::new(),
             tracks: vec![SessionTrack {
                 name: "synth".into(),
                 instrument_type: "synth".into(),
@@ -970,10 +990,11 @@ mod tests {
                 key_track: None,
                 input: 0,
                 monitor: true,
+                follow: 0,
             }],
         };
         let json = serde_json::to_string_pretty(&session).unwrap();
-        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\""] {
+        for absent in ["\"fx\"", "\"pan\"", "\"send_a\"", "\"send_b\"", "\"key_track\"", "\"buses\"", "\"sampler\"", "\"kit\"", "\"input\"", "\"monitor\"", "\"audio\"", "\"follow\"", "\"chords\""] {
             assert!(
                 !json.contains(absent),
                 "an unused {absent} was written into the file:\n{json}"

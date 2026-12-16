@@ -181,19 +181,21 @@ impl App {
             StateSlice::TrackFx { track_idx, chain } => {
                 self.apply_fx_slice(*track_idx, chain);
             }
-            StateSlice::TrackMidiFx { track_idx, chain } => {
+            StateSlice::TrackMidiFx { track_idx, chain, follow } => {
                 let chain = chain.clone();
                 self.apply_midi_fx_slice(*track_idx, &chain);
+                self.write_follow(*track_idx, *follow);
             }
             StateSlice::Song { tracks } => {
                 for (track_idx, clips) in tracks.clone() {
                     self.apply_clips_slice(track_idx, &clips);
                 }
             }
-            StateSlice::ClipsAndMidiFx { track_idx, clips, chain } => {
+            StateSlice::ClipsAndMidiFx { track_idx, clips, chain, follow } => {
                 self.apply_clips_slice(*track_idx, clips);
                 let chain = chain.clone();
                 self.apply_midi_fx_slice(*track_idx, &chain);
+                self.write_follow(*track_idx, *follow);
             }
             StateSlice::SynthParams { track_idx, params, kit } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {

@@ -284,6 +284,8 @@ pub(super) fn render_bottom_bar(
                 vec![("hl","move"),("[]","take"),("jk","gain"),("y/p","copy"),("esc","release")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
+            Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>
+                vec![("enter","follow"),("spc t","chords"),("hl","cell"),("esc","back")],
             Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("z/Z","zoom"),("[]","scroll")],
             // An audio track's clip view: its takes and its gain.

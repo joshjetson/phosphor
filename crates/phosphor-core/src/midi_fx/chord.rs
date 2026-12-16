@@ -21,6 +21,7 @@ use phosphor_plugin::MidiEvent;
 use crate::fx::FxParamInfo;
 
 use super::{MidiEffect, MidiFxContext};
+use crate::chord_map::{ChordTones, MAX_SCALE};
 
 /// The scales the device harmonizes in, as semitone steps from the root.
 const SCALES: [[i32; 7]; 8] = [
@@ -180,6 +181,23 @@ impl UserChord {
     }
 }
 
+/// A factory progression's chords in wire form, spelled in C, each with
+/// its own voicing — the bank the chord device's prog knob walks, handed
+/// to anything else that stamps progressions (the chord track). `None`
+/// past the end of the bank.
+#[must_use]
+pub fn factory_progression(index: usize) -> Option<Vec<UserChord>> {
+    let prog = PROGRESSIONS.get(index)?;
+    Some(
+        prog.iter()
+            .map(|chord| {
+                let intervals: Vec<i8> = chord.intervals.iter().map(|&i| i as i8).collect();
+                UserChord::learned(chord.root as i8, &intervals, chord.bass.map_or(-1, |b| b as i8))
+            })
+            .collect(),
+    )
+}
+
 /// How many chords a user progression holds — one per white key.
 pub const MAX_USER_CHORDS: usize = 7;
 
@@ -189,6 +207,10 @@ pub const PROG_LABELS: [&str; 8] =
 
 /// Panel names for the mode switch.
 pub const MODE_LABELS: [&str; 2] = ["scale", "prog"];
+
+/// Panel names for where the key comes from: the root and scale knobs, or
+/// the chord track's chord under the playhead.
+pub const KEY_LABELS: [&str; 2] = ["knobs", "chord track"];
 
 const P_ROOT: usize = 0;
 const P_SCALE: usize = 1;
@@ -200,9 +222,10 @@ const P_STRUM: usize = 6;
 const P_MODE: usize = 7;
 const P_PROG: usize = 8;
 const P_HUMAN: usize = 9;
+const P_KEY: usize = 10;
 
 /// The chord device's parameter table, exported for the panel.
-pub const CHORD_PARAMS: [FxParamInfo; 10] = [
+pub const CHORD_PARAMS: [FxParamInfo; 11] = [
     FxParamInfo { name: "root", unit: "", min: 0.0, max: 11.0, default: 0.0 },
     FxParamInfo { name: "scale", unit: "", min: 0.0, max: 7.0, default: 0.0 },
     // Sevenths by default — the whole genre starts there.
@@ -218,6 +241,9 @@ pub const CHORD_PARAMS: [FxParamInfo; 10] = [
     FxParamInfo { name: "prog", unit: "", min: 0.0, max: 8.0, default: 0.0 },
     // Appended after v0.3.59; old sessions load with it at zero.
     FxParamInfo { name: "human", unit: "%", min: 0.0, max: 100.0, default: 0.0 },
+    // Appended with the chord track; old sessions load with the knobs in
+    // charge, which is the old behaviour exactly.
+    FxParamInfo { name: "key", unit: "", min: 0.0, max: 1.0, default: 0.0 },
 ];
 
 /// The most notes one key can sound: seven stack tones, a doubled top,
@@ -265,6 +291,12 @@ pub struct ChordDevice {
     /// next block re-voices them in place, so the panel is live under held
     /// keys instead of waiting for the next note-on.
     revoice: bool,
+    /// The key comes from the chord track rather than the root and scale
+    /// knobs.
+    key_from_track: bool,
+    /// The chord track's chord where this block starts, read from the
+    /// context; `None` when there is none, and the knobs stand in.
+    track_chord: Option<ChordTones>,
 
     active: [ActiveChord; MAX_ACTIVE],
     active_len: usize,
@@ -296,6 +328,8 @@ impl ChordDevice {
             human_pct: 0.0,
             rng: 0x2545_F491,
             revoice: false,
+            key_from_track: false,
+            track_chord: None,
             active: [ActiveChord { key: 0, vel: 0, notes: [0; MAX_CHORD], count: 0 }; MAX_ACTIVE],
             active_len: 0,
             strum_pending: [(0, 0, 0); MAX_STRUM_PENDING],
@@ -303,14 +337,36 @@ impl ChordDevice {
         }
     }
 
+    /// The key the device harmonizes in: its root and its scale's steps.
+    /// The knobs' own, or — set to follow — the chord track's chord root
+    /// and the scale that chord implies, which may hold six notes or eight
+    /// rather than seven.
+    fn key(&self) -> (i32, [i32; MAX_SCALE], usize) {
+        let mut steps = [0i32; MAX_SCALE];
+        match self.track_chord.filter(|_| self.key_from_track) {
+            Some(chord) => {
+                let scale = chord.scale_steps();
+                for (slot, &s) in steps.iter_mut().zip(scale) {
+                    *slot = i32::from(s);
+                }
+                (i32::from(chord.root), steps, scale.len().max(1))
+            }
+            None => {
+                let own = &SCALES[self.scale.min(SCALES.len() - 1)];
+                steps[..7].copy_from_slice(own);
+                (self.root, steps, 7)
+            }
+        }
+    }
+
     /// The scale degree a played pitch class names, snapping a chromatic
     /// note to the degree below it — the nearest thing to what was asked.
     fn degree_of(&self, note: u8) -> (usize, i32) {
-        let steps = &SCALES[self.scale.min(SCALES.len() - 1)];
-        let rel = (i32::from(note) - self.root).rem_euclid(12);
-        let octave = (i32::from(note) - self.root).div_euclid(12);
+        let (root, steps, len) = self.key();
+        let rel = (i32::from(note) - root).rem_euclid(12);
+        let octave = (i32::from(note) - root).div_euclid(12);
         let mut degree = 0;
-        for (d, &s) in steps.iter().enumerate() {
+        for (d, &s) in steps[..len].iter().enumerate() {
             if s <= rel {
                 degree = d;
             }
@@ -320,9 +376,10 @@ impl ChordDevice {
 
     /// The stacked-thirds pitch set for a degree, in semitones from the
     /// scale root, reaching as far up as the color asks: 3 notes for a
-    /// triad, 4 for a 7th, 5 for a 9th, 7 for the full 9/11/13.
+    /// triad, 4 for a 7th, 5 for a 9th, 7 for the full 9/11/13. A third
+    /// is every other step of whatever scale is in force.
     fn stack(&self, degree: usize) -> ([i32; 7], usize) {
-        let steps = &SCALES[self.scale.min(SCALES.len() - 1)];
+        let (_, steps, len) = self.key();
         let count = match self.color {
             0 => 3,
             1 => 4,
@@ -332,7 +389,7 @@ impl ChordDevice {
         let mut out = [0i32; 7];
         for (k, slot) in out.iter_mut().enumerate().take(count) {
             let pos = degree + 2 * k;
-            *slot = steps[pos % 7] + 12 * (pos / 7) as i32;
+            *slot = steps[pos % len] + 12 * (pos / len) as i32;
         }
         (out, count)
     }
@@ -416,7 +473,7 @@ impl ChordDevice {
         }
         let (degree, octave) = self.degree_of(key);
         let (stack, n) = self.stack(degree);
-        let chord_root = self.root + stack[0] + 12 * octave;
+        let chord_root = self.key().0 + stack[0] + 12 * octave;
         let (offsets, count) = self.voice(&stack[..n], stack[0]);
         self.place(chord_root, &offsets[..count], None)
     }
@@ -428,6 +485,9 @@ impl ChordDevice {
     /// heard — the register lock does, exactly as in scale mode.
     fn build_prog(&mut self, key: u8) -> ([u8; MAX_CHORD], usize) {
         const WHITE_MAP: [usize; 12] = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+        // A progression is spelled from the key's root: the knob's, or the
+        // chord track's.
+        let root = self.key().0;
         // Past the factory bank sits the user's own progression, supplied
         // over a command and held here in wire form.
         if self.prog >= PROGRESSIONS.len() {
@@ -437,7 +497,7 @@ impl ChordDevice {
             }
             let slot = WHITE_MAP[usize::from(key % 12)] % self.custom_len;
             let chord = self.custom[slot];
-            let chord_root = 48 + self.root + i32::from(chord.root);
+            let chord_root = 48 + root + i32::from(chord.root);
             let mut offsets = [0i32; MAX_CHORD];
             let count;
             if chord.quality == LEARNED_QUALITY {
@@ -452,7 +512,7 @@ impl ChordDevice {
                 offsets[..count].copy_from_slice(&intervals[..count]);
             }
             let bass_override = (chord.bass >= 0)
-                .then(|| 48 + self.root + i32::from(chord.bass));
+                .then(|| 48 + root + i32::from(chord.bass));
             return self.place(chord_root, &offsets[..count], bass_override);
         }
         let prog = PROGRESSIONS[self.prog.min(PROGRESSIONS.len() - 1)];
@@ -463,11 +523,11 @@ impl ChordDevice {
         let chord = &prog[slot];
         // Build near the middle of the keyboard; the register lock places
         // it properly from there.
-        let chord_root = 48 + self.root + chord.root;
+        let chord_root = 48 + root + chord.root;
         let mut offsets = [0i32; MAX_CHORD];
         let count = chord.intervals.len().min(MAX_CHORD);
         offsets[..count].copy_from_slice(&chord.intervals[..count]);
-        let bass_override = chord.bass.map(|b| 48 + self.root + b);
+        let bass_override = chord.bass.map(|b| 48 + root + b);
         self.place(chord_root, &offsets[..count], bass_override)
     }
 
@@ -655,6 +715,13 @@ impl MidiEffect for ChordDevice {
     fn init(&mut self, _sample_rate: f64, _max_block: usize) {}
 
     fn process(&mut self, input: &[MidiEvent], out: &mut Vec<MidiEvent>, ctx: &MidiFxContext) {
+        // Following the chord track, a new chord under held keys re-voices
+        // them the way a turned knob does: the harmony moves now, not at
+        // the next key.
+        if ctx.chord != self.track_chord {
+            self.track_chord = ctx.chord;
+            self.revoice |= self.key_from_track;
+        }
         if self.revoice {
             self.revoice = false;
             self.revoice_active(out);
@@ -791,6 +858,7 @@ impl MidiEffect for ChordDevice {
             P_MODE => self.mode as f32,
             P_PROG => self.prog as f32,
             P_HUMAN => self.human_pct,
+            P_KEY => f32::from(u8::from(self.key_from_track)),
             _ => 0.0,
         }
     }
@@ -815,6 +883,7 @@ impl MidiEffect for ChordDevice {
             P_MODE => self.mode = (value.round() as usize).min(1),
             P_PROG => self.prog = (value.round() as usize).min(8),
             P_HUMAN => self.human_pct = value.clamp(0.0, 100.0),
+            P_KEY => self.key_from_track = value >= 0.5,
             _ => {}
         }
         // A shape-changing knob re-voices what is sounding, so the panel is
@@ -822,7 +891,7 @@ impl MidiEffect for ChordDevice {
         // shape future presses only.
         let shapes = matches!(
             index,
-            P_ROOT | P_SCALE | P_COLOR | P_VOICING | P_BASS | P_MODE | P_PROG
+            P_ROOT | P_SCALE | P_COLOR | P_VOICING | P_BASS | P_MODE | P_PROG | P_KEY
         );
         if shapes && (self.get_parameter(index) - before).abs() > f32::EPSILON {
             self.revoice = true;
@@ -1334,5 +1403,54 @@ mod tests {
             again, first,
             "the same key voiced differently after a walk — the register drifted"
         );
+    }
+
+    /// Key from the chord track: the keys name degrees of the chord in
+    /// force, and a chord change under a held key re-voices it at once.
+    #[test]
+    fn the_key_can_come_from_the_chord_track() {
+        let mixo = [0, 2, 4, 5, 7, 9, 10];
+        let f = ChordTones::new(5, 5, &[0, 4, 7], &[0, 2, 4, 5, 7, 9, 11]);
+        let d7 = ChordTones::new(2, 2, &[0, 4, 7, 10], &mixo);
+        let mut dev = ChordDevice::new();
+        dev.set_parameter(P_BASS, 0.0);
+        dev.set_parameter(P_KEY, 1.0);
+        let mut ctx = MidiFxContext::bare(SR, BLOCK);
+        ctx.chord = Some(f);
+        let mut out = Vec::with_capacity(64);
+        let mut sounding: Vec<u8> = Vec::new();
+        let track = |out: &Vec<MidiEvent>, sounding: &mut Vec<u8>| {
+            for e in out {
+                match e.status {
+                    0x90 => sounding.push(e.data1),
+                    0x80 => sounding.retain(|&n| n != e.data1),
+                    _ => {}
+                }
+            }
+        };
+        // F is the I of F: Fmaj7.
+        dev.process(&[on(53, 100)], &mut out, &ctx);
+        track(&out, &mut sounding);
+        assert_eq!(pitch_classes(&sounding), vec![0, 4, 5, 9], "not Fmaj7: {sounding:?}");
+        // D7 arrives under the held key: F is now between degrees of D
+        // mixolydian and names the one below, E — Em7.
+        ctx.chord = Some(d7);
+        out.clear();
+        dev.process(&[], &mut out, &ctx);
+        track(&out, &mut sounding);
+        assert_eq!(pitch_classes(&sounding), vec![2, 4, 7, 11], "not Em7: {sounding:?}");
+
+        // With the knobs in charge the chord track is ignored: C major's IV.
+        let mut dev = ChordDevice::new();
+        dev.set_parameter(P_BASS, 0.0);
+        let mut ctx = MidiFxContext::bare(SR, BLOCK);
+        ctx.chord = Some(d7);
+        assert_eq!(pitch_classes(&chord_for_in(&mut dev, 53, &ctx)), vec![0, 4, 5, 9]);
+    }
+
+    fn chord_for_in(dev: &mut ChordDevice, key: u8, ctx: &MidiFxContext) -> Vec<u8> {
+        let mut out = Vec::with_capacity(64);
+        dev.process(&[on(key, 100)], &mut out, ctx);
+        out.iter().filter(|e| e.status == 0x90).map(|e| e.data1).collect()
     }
 }

@@ -1,5 +1,6 @@
 pub mod audio;
 pub mod audio_input;
+pub mod chord_map;
 pub mod clip;
 pub mod cpal_backend;
 pub mod cpal_input;

@@ -782,6 +782,15 @@ impl App {
                 dbg::user("Enter → choose fx");
                 self.fx_menu_choose();
             }
+            // The follow cell steps its mode, as the input cell steps its
+            // input — but with an undo step and a reason when refused, which
+            // are the app's to give.
+            KeyCode::Enter
+                if self.nav.track_selected && self.nav.track_element == crate::state::TrackElement::Follow =>
+            {
+                dbg::user("Enter → chord follow");
+                self.cycle_follow();
+            }
             KeyCode::Enter => {
                 dbg::user(&format!("Enter → select (track_selected={})", self.nav.track_selected));
                 self.nav.enter();

@@ -536,7 +536,7 @@ impl Job {
     /// where the render would and nothing waits on it.
     fn write_midi(&self, path: &Path) -> Result<Report, Failed> {
         let (bytes, summary) =
-            crate::midi_file::export::song_to_midi(&self.song.tracks, &self.song.tempo, self.span, &self.title);
+            crate::midi_file::export::song_to_midi(&self.song.tracks, &self.song.tempo, &self.song.chords, self.span, &self.title);
         let written = crate::midi_file::export::write(path, &bytes)
             .map_err(|e| Failed::Write(format!("{}: {e}", path.display())))?;
         Ok(Report {
@@ -621,7 +621,11 @@ mod tests {
         );
         synth.mixer_id = Some(0);
         tracks.insert(0, synth);
-        let song = Song { tracks, tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()) };
+        let song = Song {
+            tracks,
+            tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()),
+            chords: std::sync::Arc::default(),
+        };
         let mp3 = ExportSettings { format: Format::Mp3, ..ExportSettings::default() };
         let refused = Job::new(song.clone(), &mp3, 96_000, (0, 0), Path::new("/m/a.mp3")).err();
         assert_eq!(refused, Some(Refused::Mp3Rate));

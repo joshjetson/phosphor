@@ -51,6 +51,9 @@ pub struct TrackConfig {
     /// Whether an armed audio track lets its input through to the speakers.
     /// On by default; off where the input would hear the speakers.
     pub monitor: AtomicBool,
+    /// How this track's notes follow the chord track, as
+    /// [`crate::midi_fx::Follow::to_u8`]. Off unless the player asks.
+    pub follow: AtomicU8,
 }
 
 impl TrackConfig {
@@ -87,6 +90,7 @@ impl TrackConfig {
             volume: AtomicU32::new(Self::DEFAULT_VOLUME.to_bits()),
             input: AtomicU8::new(0),
             monitor: AtomicBool::new(true),
+            follow: AtomicU8::new(0),
         }
     }
 

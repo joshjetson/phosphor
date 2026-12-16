@@ -26,6 +26,7 @@ use phosphor_app::engine_build;
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
 mod audio_clip_ops;
 mod audio_setup;
+mod chords;
 mod delete;
 mod edit_mode;
 mod export;
@@ -240,6 +241,11 @@ pub struct App {
     /// down rather than a free on the audio thread. A map is dropped from
     /// here once this is the only reference left.
     pub(crate) tempo_maps_sent: Vec<Arc<phosphor_core::tempo_map::TempoMap>>,
+    /// The chord track's engine form as last sent, which the ghost notes
+    /// and a print read, and every one the engine may still hold — kept for
+    /// the same reason as `tempo_maps_sent`.
+    pub(crate) chord_map: Arc<phosphor_core::chord_map::ChordMap>,
+    pub(crate) chord_maps_sent: Vec<Arc<phosphor_core::chord_map::ChordMap>>,
     /// The overrun count last read from the engine, and how long the top
     /// bar keeps warning after it moves. A single overrun is a spike; the
     /// warning holding for a few seconds is what makes a *pattern* of them
@@ -544,6 +550,8 @@ impl App {
             live_take_notes: 0,
             ruler_hold_before: None,
             tempo_maps_sent: Vec::new(),
+            chord_map: Arc::default(),
+            chord_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
             audio_warn_until: None,
             update_notice: std::sync::Arc::new(std::sync::Mutex::new(None)),

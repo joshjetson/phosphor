@@ -36,7 +36,11 @@ fn song(bars: i64) -> Song {
     synth.clips = (0..bars).map(|bar| chord_clip(bar * TICKS_PER_BAR)).collect();
     let mut tracks = vec![synth];
     tracks.extend(initial_tracks());
-    Song { tracks, tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::constant(12_000)) }
+    Song {
+        tracks,
+        tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::constant(12_000)),
+        chords: std::sync::Arc::default(),
+    }
 }
 
 fn render_all(song: &Song, span: Span, threads: usize) -> (Vec<f32>, render::Rendered) {

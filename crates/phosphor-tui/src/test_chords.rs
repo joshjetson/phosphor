@@ -1,0 +1,174 @@
+//! The chord track and chord follow, driven the way the front end drives
+//! them: following set and refused, printed into a clip, heard in a render,
+//! saved and opened.
+
+#[cfg(test)]
+mod tests {
+    use phosphor_app::chords::{parse, ChordPoint, ChordTrack};
+    use phosphor_core::clip::NoteSnapshot;
+    use phosphor_core::midi_fx::Follow;
+    use phosphor_core::transport::Transport;
+    use phosphor_core::EngineConfig;
+
+    use crate::app::App;
+    use crate::state::{Clip, InstrumentType, TrackElement};
+
+    const BAR: i64 = Transport::PPQ * 4;
+
+    fn app() -> App {
+        App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false)
+    }
+
+    fn app_with(instrument: InstrumentType) -> (App, usize) {
+        let mut app = app();
+        app.create_instrument_track(instrument);
+        let ti = app.nav.track_cursor;
+        (app, ti)
+    }
+
+    /// `names` a bar each from bar 1.
+    fn chords(app: &mut App, names: &[&str]) {
+        app.nav.chords = ChordTrack::new(
+            names
+                .iter()
+                .enumerate()
+                .map(|(i, name)| ChordPoint { tick: i as i64 * BAR, chord: parse(name).unwrap() })
+                .collect(),
+        );
+        app.push_chord_map();
+    }
+
+    /// A clip of one-beat notes, one on the downbeat of each bar.
+    fn clip_of(app: &mut App, ti: usize, notes: &[u8]) {
+        let bars = notes.len() as i64;
+        app.nav.tracks[ti].clips.push(Clip {
+            number: 1,
+            width: 4,
+            has_content: true,
+            start_tick: 0,
+            length_ticks: bars * BAR,
+            notes: notes
+                .iter()
+                .enumerate()
+                .map(|(i, &note)| NoteSnapshot {
+                    note,
+                    velocity: 100,
+                    start_tick: i as i64 * BAR,
+                    duration_ticks: Transport::PPQ,
+                    muted: false,
+                })
+                .collect(),
+            hidden_notes: Vec::new(),
+            controls: Vec::new(),
+            audio: None,
+        });
+        app.nav.open_clip_view(ti, 0);
+    }
+
+    fn pitches(app: &App, ti: usize) -> Vec<u8> {
+        app.nav.tracks[ti].clips[0].notes.iter().map(|n| n.note).collect()
+    }
+
+    /// Enter on the follow cell walks off → scale → chords → voicing → off,
+    /// each step undoable, and the engine's switch moves with it.
+    #[test]
+    fn the_follow_cell_steps_and_undoes() {
+        let (mut app, ti) = app_with(InstrumentType::Synth);
+        app.nav.track_element = TrackElement::Follow;
+        let engine = |app: &App| {
+            Follow::from_u8(
+                app.nav.tracks[ti].handle.as_ref().unwrap().config.follow.load(std::sync::atomic::Ordering::Relaxed),
+            )
+        };
+        for want in [Follow::Scale, Follow::Chords, Follow::Voicing, Follow::Off] {
+            app.cycle_follow();
+            assert_eq!(app.nav.tracks[ti].follow, want);
+            assert_eq!(engine(&app), want, "the audio thread was not told");
+        }
+        app.perform_undo();
+        assert_eq!(app.nav.tracks[ti].follow, Follow::Voicing, "undo did not step back");
+        assert_eq!(engine(&app), Follow::Voicing);
+        app.perform_redo();
+        assert_eq!(app.nav.tracks[ti].follow, Follow::Off);
+    }
+
+    /// A Drum Rack's keys are sounds, not pitches: following is refused in
+    /// words, and even a mode that reached it some other way is never
+    /// heard.
+    #[test]
+    fn drums_never_follow() {
+        let (mut app, ti) = app_with(InstrumentType::DrumRack);
+        app.cycle_follow();
+        assert_eq!(app.nav.tracks[ti].follow, Follow::Off, "a Drum Rack took a follow mode");
+        let said = app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
+        assert!(said.contains("Drum Rack"), "the refusal did not say why: {said}");
+
+        app.nav.tracks[ti].follow = Follow::Chords;
+        app.nav.tracks[ti].sync_to_audio();
+        assert_eq!(app.nav.tracks[ti].engine_follow(), Follow::Off);
+        let heard = app.nav.tracks[ti].handle.as_ref().unwrap().config.follow.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(heard, 0, "the drums were told to follow");
+
+        // A sampler's pads are a map too; its keys mode is an instrument.
+        let (mut app, ti) = app_with(InstrumentType::Sampler);
+        app.cycle_follow();
+        assert_eq!(app.nav.tracks[ti].follow, Follow::Off, "a pad map took a follow mode");
+    }
+
+    /// `c` prints the followed notes into the clip — E under C stays E,
+    /// under F it becomes F — switches following off so nothing bends
+    /// twice, and one undo brings back both the played notes and the mode.
+    #[test]
+    fn a_print_writes_the_followed_notes_as_one_undo_step() {
+        let (mut app, ti) = app_with(InstrumentType::Synth);
+        chords(&mut app, &["C", "F", "Bbmaj7"]);
+        clip_of(&mut app, ti, &[64, 64, 64]);
+        app.nav.tracks[ti].follow = Follow::Chords;
+        app.nav.tracks[ti].sync_to_audio();
+
+        app.refresh_ghost_notes();
+        let ghosts: Vec<u8> = app.nav.ghost_notes.iter().map(|n| n.note).collect();
+        assert_eq!(ghosts, vec![64, 65, 65], "the ghosts are not the followed notes");
+
+        app.commit_midi_fx();
+        assert_eq!(pitches(&app, ti), vec![64, 65, 65], "the print is not the followed notes");
+        assert_eq!(app.nav.tracks[ti].follow, Follow::Off, "following stayed on after the print");
+        let starts: Vec<i64> = app.nav.tracks[ti].clips[0].notes.iter().map(|n| n.start_tick).collect();
+        assert_eq!(starts, vec![0, BAR, 2 * BAR], "the print moved notes in time");
+
+        app.perform_undo();
+        assert_eq!(pitches(&app, ti), vec![64, 64, 64], "undo did not bring the played notes back");
+        assert_eq!(app.nav.tracks[ti].follow, Follow::Chords, "undo did not bring following back");
+    }
+
+    /// The chords and every track's follow mode cross a save and an open
+    /// unchanged, and reach the engine on the way in.
+    #[test]
+    fn the_chord_track_and_follow_survive_a_save() {
+        let dir = std::env::temp_dir().join(format!("phosphor-chords-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("chords.phos");
+        let (mut app, ti) = app_with(InstrumentType::Synth);
+        chords(&mut app, &["Cm7", "F7", "Bbmaj7"]);
+        app.nav.tracks[ti].follow = Follow::Voicing;
+        assert!(app.do_save(&path.display().to_string()));
+
+        let mut opened = self::app();
+        opened.do_load(&path.display().to_string());
+        assert_eq!(opened.nav.chords, app.nav.chords);
+        let names: Vec<String> = opened.nav.chords.points().iter().map(ChordPoint::name).collect();
+        assert_eq!(names, vec!["Cm7", "F7", "Bbmaj7"]);
+        let track = opened.nav.tracks.iter().find(|t| t.instrument_type == Some(InstrumentType::Synth)).unwrap();
+        assert_eq!(track.follow, Follow::Voicing);
+        assert_eq!(opened.chord_map.at(BAR).map(|c| c.root), Some(5), "the engine's map is not the song's");
+
+        // And a song without chords opened over it takes them away.
+        let empty = dir.join("empty.phos");
+        let mut blank = self::app();
+        assert!(blank.do_save(&empty.display().to_string()));
+        opened.do_load(&empty.display().to_string());
+        assert!(opened.nav.chords.is_empty());
+        assert!(opened.chord_map.is_empty(), "the old song's chords stayed in the engine");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

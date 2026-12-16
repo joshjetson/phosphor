@@ -10,7 +10,8 @@
 //! as the audio export honours them: a track you cannot hear is not in the
 //! file. What cannot be written is counted on the result rather than
 //! dropped in silence — a stopped pattern, a track whose MIDI effects
-//! change what it plays.
+//! change what it plays. A track following the chord track is written as
+//! it follows.
 //!
 //! **Ramps.** MIDI has no tempo ramp, so a ramp is written as a step a
 //! quarter note, each step the average tempo of its quarter: every beat of
@@ -19,6 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
+use phosphor_core::chord_map::ChordMap;
 use phosphor_core::clip::{control_stream, same_tick_order, ClipEvent};
 use phosphor_core::project::TrackKind;
 use phosphor_core::tempo_map::TempoMap;
@@ -99,7 +101,13 @@ struct Lane {
 /// The song — `tracks` under `map` — from `span.start` to `span.end`, as
 /// the bytes of a MIDI file whose conductor track is named `title`.
 #[must_use]
-pub fn song_to_midi(tracks: &[TrackState], map: &TempoMap, span: Span, title: &str) -> (Vec<u8>, MidiSummary) {
+pub fn song_to_midi(
+    tracks: &[TrackState],
+    map: &TempoMap,
+    chords: &ChordMap,
+    span: Span,
+    title: &str,
+) -> (Vec<u8>, MidiSummary) {
     // A solo on any track — an audio track's included — is a solo: what
     // the render would play is what the file holds.
     let any_solo = tracks.iter().any(|t| !t.is_bus() && t.soloed);
@@ -112,7 +120,7 @@ pub fn song_to_midi(tracks: &[TrackState], map: &TempoMap, span: Span, title: &s
     let mut lanes = Vec::new();
     let mut melodic = 0usize;
     for track in audible {
-        let (events, stopped) = played(track, span);
+        let (events, stopped) = played(track, chords, span);
         summary.stopped_patterns += usize::from(stopped);
         if events.is_empty() {
             continue;
@@ -177,7 +185,7 @@ fn melodic_channel(n: usize) -> u8 {
 /// Each clip is fitted to the span the way a render fits it
 /// ([`crate::render::fit_to_span`]), so a pad held into the brace is in
 /// the file of the brace as it is in its audio.
-fn played(track: &TrackState, span: Span) -> (Vec<ClipEvent>, bool) {
+fn played(track: &TrackState, chords: &ChordMap, span: Span) -> (Vec<ClipEvent>, bool) {
     let mut events: Vec<ClipEvent> = Vec::new();
     for clip in &track.clips {
         let mut fitted = clip.clone();
@@ -200,6 +208,9 @@ fn played(track: &TrackState, span: Span) -> (Vec<ClipEvent>, bool) {
         }
     }
     events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
+    // Chord follow is written as it plays: the same stage, in ticks, over
+    // the song's own positions.
+    let events = crate::state::follow_clip_events(&events, track.engine_follow(), chords, 0);
     (cut(&events, span), stopped)
 }
 
@@ -405,7 +416,7 @@ mod tests {
             vec![TempoPoint { tick: 0, centibpm: 11_000, ramp: false }, TempoPoint { tick: BAR, centibpm: 9_000, ramp: false }],
             vec![MeterPoint { tick: 0, sig: Signature::COMMON }, MeterPoint { tick: BAR, sig: Signature { num: 3, den: 4 } }],
         );
-        let (bytes, summary) = song_to_midi(&tracks, &map, whole(3 * BAR), "song");
+        let (bytes, summary) = song_to_midi(&tracks, &map, &ChordMap::EMPTY, whole(3 * BAR), "song");
         assert_eq!(summary, MidiSummary { tracks: 2, notes: 5, ..MidiSummary::default() });
 
         let file = read::read(&bytes).unwrap();
@@ -425,7 +436,7 @@ mod tests {
 
         let mut again = back.clone();
         again.extend(crate::state::initial_tracks());
-        let (twice, _) = song_to_midi(&again, &map, whole(3 * BAR), "song");
+        let (twice, _) = song_to_midi(&again, &map, &ChordMap::EMPTY, whole(3 * BAR), "song");
         assert_eq!(read::read(&twice).unwrap(), file);
     }
 
@@ -459,7 +470,7 @@ mod tests {
             notes.sort_by_key(|n| (n.start_tick, n.note, n.velocity));
             let mut tracks = vec![track("t", InstrumentType::Synth, vec![Clip::of_notes(0, 5 * BAR, notes.clone())])];
             tracks.extend(crate::state::initial_tracks());
-            let (bytes, _) = song_to_midi(&tracks, &TempoMap::default(), whole(5 * BAR), "t");
+            let (bytes, _) = song_to_midi(&tracks, &TempoMap::default(), &ChordMap::EMPTY, whole(5 * BAR), "t");
             let back = read::read(&bytes).unwrap();
             let mut got = back.parts[0].notes.clone();
             got.sort_by_key(|n| (n.start_tick, n.note, n.velocity));
@@ -485,7 +496,7 @@ mod tests {
         ];
         let mut tracks = vec![track("t", InstrumentType::Synth, vec![clip])];
         tracks.extend(crate::state::initial_tracks());
-        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), Span { start: BAR, end: 2 * BAR, tail: false }, "t");
+        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), &ChordMap::EMPTY, Span { start: BAR, end: 2 * BAR, tail: false }, "t");
         assert_eq!(summary.notes, 3);
         let file = read::read(&bytes).unwrap();
         let got: Vec<_> = file.parts[0].notes.iter().map(|n| (n.note, n.start_tick, n.duration_ticks)).collect();
@@ -521,7 +532,7 @@ mod tests {
         let pads = track("pads", InstrumentType::Sampler, vec![Clip::of_notes(0, BAR, vec![note(60, 0, 100)])]);
         let mut tracks = vec![audio, pads];
         tracks.extend(crate::state::initial_tracks());
-        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), whole(BAR), "t");
+        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), &ChordMap::EMPTY, whole(BAR), "t");
         assert_eq!((summary.tracks, summary.audio_tracks), (1, 1));
         let file = read::read(&bytes).unwrap();
         assert_eq!((file.parts[0].name.as_deref(), file.parts[0].program), (Some("pads"), None));
@@ -529,7 +540,7 @@ mod tests {
         // A solo on the vocal is a solo: the render plays only the vocal,
         // so the file holds no instrument at all.
         tracks[0].soloed = true;
-        let (_, summary) = song_to_midi(&tracks, &TempoMap::default(), whole(BAR), "t");
+        let (_, summary) = song_to_midi(&tracks, &TempoMap::default(), &ChordMap::EMPTY, whole(BAR), "t");
         assert_eq!((summary.tracks, summary.audio_tracks), (0, 1));
     }
 
@@ -542,7 +553,7 @@ mod tests {
         tracks.extend(crate::state::initial_tracks());
         tracks[0].muted = true;
         let names = |tracks: &[TrackState]| {
-            let (bytes, _) = song_to_midi(tracks, &TempoMap::default(), whole(BAR), "t");
+            let (bytes, _) = song_to_midi(tracks, &TempoMap::default(), &ChordMap::EMPTY, whole(BAR), "t");
             read::read(&bytes).unwrap().parts.iter().map(|p| p.name.clone().unwrap()).collect::<Vec<_>>()
         };
         assert_eq!(names(&tracks), vec!["b", "c"]);
@@ -564,14 +575,14 @@ mod tests {
         dispatch(&mut seq, SeqOp::SetPlaying(false));
         let mut tracks = vec![seq];
         tracks.extend(crate::state::initial_tracks());
-        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), whole(2 * BAR), "t");
+        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), &ChordMap::EMPTY, whole(2 * BAR), "t");
         assert_eq!(summary.stopped_patterns, 1);
         assert_eq!(summary.tracks, 0);
         assert!(read::read(&bytes).unwrap().parts.is_empty());
 
         dispatch(&mut tracks[0], SeqOp::SetPlaying(true));
         assert!(tracks[0].sequencer.as_ref().unwrap().is_playing());
-        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), whole(2 * BAR), "t");
+        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), &ChordMap::EMPTY, whole(2 * BAR), "t");
         assert_eq!(summary.stopped_patterns, 0);
         let file = read::read(&bytes).unwrap();
         assert_eq!(file.parts[0].channel, DRUM_CHANNEL);

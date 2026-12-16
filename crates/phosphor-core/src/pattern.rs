@@ -1285,6 +1285,16 @@ impl PlaybackWindow {
         let samples = (offset as f64 / self.ticks_per_sample) as i64;
         u32::try_from(samples).unwrap_or(last).min(last)
     }
+
+    /// The song tick a sample in this block stands for: [`Self::sample_offset`]
+    /// turned round. Rounded up, less a hair for the float, so an event put
+    /// on a tick reads back as that same tick rather than the one before —
+    /// which matters exactly on a chord change, where one tick early is the
+    /// previous chord.
+    #[must_use]
+    pub fn tick_at(&self, offset: u32) -> i64 {
+        self.from + (f64::from(offset) * self.ticks_per_sample - 1e-6).ceil().max(0.0) as i64
+    }
 }
 
 // ── Pending note-offs ──

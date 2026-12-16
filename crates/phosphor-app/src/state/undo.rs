@@ -40,7 +40,8 @@ pub enum UndoScope {
     /// The bus strips are rows in the same list, so one scope covers a
     /// track's inserts and a bus's alike.
     TrackFx { track_idx: usize },
-    /// A track's pre-instrument MIDI effects.
+    /// A track's pre-instrument MIDI effects, and how it follows the chord
+    /// track — the stage in front of them.
     TrackMidiFx { track_idx: usize },
     /// Every instrument track's clips at once — the section clipboard's
     /// scope, whose cut and paste land on all tracks in one gesture and
@@ -95,11 +96,16 @@ pub enum StateSlice {
     /// (before: none, after: some) without either being a special case.
     Track { track_idx: usize, track: Option<Box<TrackState>> },
     TrackFx { track_idx: usize, chain: Vec<FxInstance> },
-    TrackMidiFx { track_idx: usize, chain: Vec<super::MidiFxInstance> },
+    TrackMidiFx {
+        track_idx: usize,
+        chain: Vec<super::MidiFxInstance>,
+        follow: phosphor_core::midi_fx::Follow,
+    },
     ClipsAndMidiFx {
         track_idx: usize,
         clips: Vec<Clip>,
         chain: Vec<super::MidiFxInstance>,
+        follow: phosphor_core::midi_fx::Follow,
     },
     Song {
         tracks: Vec<(usize, Vec<Clip>)>,
@@ -176,6 +182,7 @@ impl StateSlice {
             UndoScope::TrackMidiFx { track_idx } => Self::TrackMidiFx {
                 track_idx,
                 chain: nav.tracks.get(track_idx).map(|t| t.midi_fx.clone()).unwrap_or_default(),
+                follow: nav.tracks.get(track_idx).map(|t| t.follow).unwrap_or_default(),
             },
             UndoScope::Song => Self::Song {
                 tracks: nav
@@ -190,6 +197,7 @@ impl StateSlice {
                 track_idx,
                 clips: nav.tracks.get(track_idx).map(|t| t.clips.clone()).unwrap_or_default(),
                 chain: nav.tracks.get(track_idx).map(|t| t.midi_fx.clone()).unwrap_or_default(),
+                follow: nav.tracks.get(track_idx).map(|t| t.follow).unwrap_or_default(),
             },
             UndoScope::SynthParams { track_idx } => Self::SynthParams {
                 track_idx,
@@ -298,13 +306,13 @@ impl StateSlice {
                 Self::TrackFx { track_idx: b, chain: cb },
             ) => a == b && ca == cb,
             (
-                Self::TrackMidiFx { track_idx: a, chain: ca },
-                Self::TrackMidiFx { track_idx: b, chain: cb },
-            ) => a == b && ca == cb,
+                Self::TrackMidiFx { track_idx: a, chain: ca, follow: fa },
+                Self::TrackMidiFx { track_idx: b, chain: cb, follow: fb },
+            ) => a == b && ca == cb && fa == fb,
             (
-                Self::ClipsAndMidiFx { track_idx: a, clips: la, chain: ca },
-                Self::ClipsAndMidiFx { track_idx: b, clips: lb, chain: cb },
-            ) => a == b && la == lb && ca == cb,
+                Self::ClipsAndMidiFx { track_idx: a, clips: la, chain: ca, follow: fa },
+                Self::ClipsAndMidiFx { track_idx: b, clips: lb, chain: cb, follow: fb },
+            ) => a == b && la == lb && ca == cb && fa == fb,
             (Self::Song { tracks: a }, Self::Song { tracks: b }) => a == b,
             // A kit by its identity: two captures of one kit are the same
             // kit, and its pads are never walked to find that out.

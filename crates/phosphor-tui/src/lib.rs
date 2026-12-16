@@ -13,6 +13,8 @@ mod test_harness;
 #[cfg(test)]
 mod test_audio_tracks;
 #[cfg(test)]
+mod test_chords;
+#[cfg(test)]
 mod test_clips;
 #[cfg(test)]
 mod test_fader;

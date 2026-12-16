@@ -16,6 +16,10 @@ pub enum TrackElement {
     /// Which of the interface's inputs an audio track records. Only on
     /// audio tracks: the cursor steps over it everywhere else.
     Input,
+    /// How an instrument track follows the chord track. In the input's
+    /// place on an instrument row: the cursor steps over it on audio tracks
+    /// and buses, as it steps over the input everywhere but audio.
+    Follow,
     /// Where the track sits in the stereo field.
     Pan,
     /// How much of it goes to send bus A, and to B.
@@ -38,7 +42,8 @@ impl TrackElement {
             // The routing comes after the switches and before the clips: the
             // order the switches are in is muscle memory, and the three new
             // cells are a group of their own on the row below them.
-            Self::Input => Self::Pan,
+            Self::Input => Self::Follow,
+            Self::Follow => Self::Pan,
             Self::Pan => Self::SendA,
             Self::SendA => Self::SendB,
             Self::SendB => {
@@ -59,7 +64,8 @@ impl TrackElement {
             Self::Solo => Self::Mute,
             Self::RecordArm => Self::Solo,
             Self::Input => Self::RecordArm,
-            Self::Pan => Self::Input,
+            Self::Follow => Self::Input,
+            Self::Pan => Self::Follow,
             Self::SendA => Self::Pan,
             Self::SendB => Self::SendA,
             Self::Clip(0) => Self::SendB,
@@ -249,6 +255,9 @@ pub struct TrackState {
     pub input: phosphor_core::audio_input::InputChoice,
     /// Whether an armed audio track lets its input through to the speakers.
     pub monitor: bool,
+    /// How this track's notes follow the chord track. Off unless asked,
+    /// and only ever heard where [`TrackState::follow_refusal`] allows.
+    pub follow: phosphor_core::midi_fx::Follow,
 }
 
 impl TrackState {
@@ -322,6 +331,7 @@ impl TrackState {
             kit: None,
             input: phosphor_core::audio_input::InputChoice::One,
             monitor: true,
+            follow: phosphor_core::midi_fx::Follow::Off,
         }
     }
 
@@ -363,6 +373,40 @@ impl TrackState {
         handle.config.set_volume(self.volume);
         handle.config.input.store(self.input.to_u8(), Relaxed);
         handle.config.monitor.store(self.monitor, Relaxed);
+        handle.config.follow.store(self.engine_follow().to_u8(), Relaxed);
+    }
+
+    /// Why this track's notes cannot follow the chord track, in words, or
+    /// `None` when they can. A drum kit's keys name sounds, not pitches —
+    /// bending a kick onto a chord tone would play the snare — and the same
+    /// is true of a sampler's pads; audio and the buses have no notes.
+    #[must_use]
+    pub fn follow_refusal(&self) -> Option<&'static str> {
+        use super::InstrumentType;
+        if self.is_bus() || self.is_audio() {
+            return Some("only instrument tracks follow chords");
+        }
+        match self.instrument_type {
+            Some(InstrumentType::DrumRack) => Some("a Drum Rack plays drums by key \u{00b7} it never follows chords"),
+            Some(InstrumentType::Sampler)
+                if self.sampler.as_ref().is_none_or(|s| s.mode == crate::sampler::MapMode::Pads) =>
+            {
+                Some("a sampler's pads are a map \u{00b7} they never follow chords \u{00b7} keys mode can")
+            }
+            _ => None,
+        }
+    }
+
+    /// The follow mode the engine plays: the track's own, or off wherever
+    /// following is refused — so a track whose instrument became a Drum
+    /// Rack stops bending notes without anyone having to remember to.
+    #[must_use]
+    pub fn engine_follow(&self) -> phosphor_core::midi_fx::Follow {
+        if self.follow_refusal().is_some() {
+            phosphor_core::midi_fx::Follow::Off
+        } else {
+            self.follow
+        }
     }
 
     /// Lay a saved track's content over this one, keeping this one's
@@ -394,6 +438,7 @@ impl TrackState {
         self.kit = saved.kit.clone();
         self.input = saved.input;
         self.monitor = saved.monitor;
+        self.follow = saved.follow;
         self.sync_to_audio();
     }
 

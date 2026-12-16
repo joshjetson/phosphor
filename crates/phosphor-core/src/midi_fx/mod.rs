@@ -23,9 +23,11 @@ use crate::fx::FxParamInfo;
 
 mod arp;
 mod chord;
+mod follow;
 
 pub use arp::{Arpeggiator, ARP_PARAMS, RATE_LABELS, STYLE_LABELS};
-pub use chord::{ChordDevice, UserChord, CHORD_PARAMS, LEARNED_QUALITY, COLOR_LABELS, MAX_USER_CHORDS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, QUALITIES, SCALE_LABELS, VOICING_LABELS};
+pub use follow::{Follow, Follower};
+pub use chord::{factory_progression, ChordDevice, UserChord, CHORD_PARAMS, KEY_LABELS, LEARNED_QUALITY, COLOR_LABELS, MAX_USER_CHORDS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, QUALITIES, SCALE_LABELS, VOICING_LABELS};
 
 /// How many MIDI effects one track holds. Two is the canonical chain —
 /// a chord device feeding an arpeggiator — and what fits on the panel.
@@ -54,6 +56,10 @@ pub struct MidiFxContext {
     pub block_start_tick: i64,
     /// Ticks per sample at this block's tempo.
     pub ticks_per_sample: f64,
+    /// The chord-track chord in force where the block starts, if the song
+    /// has one there. A chord device set to take its key from the chord
+    /// track reads it; nothing else does.
+    pub chord: Option<crate::chord_map::ChordTones>,
 }
 
 impl MidiFxContext {
@@ -67,6 +73,7 @@ impl MidiFxContext {
             num_frames,
             block_start_tick: 0,
             ticks_per_sample: 0.0,
+            chord: None,
         }
     }
 }
