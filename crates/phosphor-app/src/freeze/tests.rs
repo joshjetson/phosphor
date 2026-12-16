@@ -48,8 +48,8 @@ fn render_all(tracks: Vec<TrackState>, map: &Arc<TempoMap>, end: i64) -> Vec<f32
     out
 }
 
-/// Frames of the audio player's edge fade at this rate, which a start, a
-/// jump and a loop's seam are given and a live instrument is not.
+/// Frames of the audio player's fade at this rate, which a loop's seam is
+/// given and a live instrument is not.
 const FADE: usize = (RATE as usize * 5).div_ceil(1000);
 
 /// The first sample at which `a` and `b` differ, outside the stretches in
@@ -60,44 +60,32 @@ fn differs(a: &[f32], b: &[f32], edges: &[(usize, usize)]) -> Option<usize> {
 }
 
 /// The freeze promise: a frozen track sounds exactly as it did live — its
-/// delay baked in, its fader and pan still working on the frozen audio —
-/// sample for sample through the whole song, but for the five milliseconds
-/// the audio player fades in when playback starts. With a reverb send the
-/// reverb carries that fade on in its tail, so there the two are held to
-/// a measured tolerance instead.
+/// delay baked in, its fader, pan and reverb send still working on the
+/// frozen audio — sample for sample through the whole song, from the very
+/// first frame: a render's own ends are not faded the way a recording's
+/// are.
 #[test]
 fn a_frozen_track_plays_exactly_what_it_played_live() {
     let dir = scratch("same");
     let session = dir.join("song.phos");
     let map = Arc::new(TempoMap::constant(12_000));
-    let mut tracks = song(2);
-    tracks[0].sends = [0.0; 2];
+    let tracks = song(2);
     let frozen = Job::new(&tracks, 0, &map, RATE, &session).unwrap().run(&Progress::default()).unwrap();
     assert!(dir.join(&frozen.path).is_file(), "no frozen file at {}", frozen.path.display());
     assert_eq!(frozen.path, Path::new("song.samples/freeze/synth.wav"));
 
-    let frozen_song = |mut tracks: Vec<TrackState>| {
-        tracks[0].frozen = Some(frozen.clone());
-        // The instrument and the delay are not what plays now: change them
-        // and the frozen track must not.
-        tracks[0].synth_params[0] = 1.0 - tracks[0].synth_params[0];
-        tracks[0].fx_chain.clear();
-        tracks
-    };
     let live = render_all(tracks.clone(), &map, 2 * BAR);
-    let played = render_all(frozen_song(tracks.clone()), &map, 2 * BAR);
+    let mut frozen_tracks = tracks;
+    frozen_tracks[0].frozen = Some(frozen);
+    // The instrument and the delay are not what plays now: change them and
+    // the frozen track must not.
+    frozen_tracks[0].synth_params[0] = 1.0 - frozen_tracks[0].synth_params[0];
+    frozen_tracks[0].fx_chain.clear();
+    let played = render_all(frozen_tracks, &map, 2 * BAR);
     let loud = live.iter().filter(|s| s.abs() > 0.01).count();
     assert!(loud > live.len() / 10, "the song is mostly silence");
-    let first = differs(&live, &played, &[(0, FADE)]);
+    let first = differs(&live, &played, &[]);
     assert_eq!(first, None, "the frozen track left the live one at sample {first:?}");
-
-    // Sending to the reverb: within a thousandth of full scale on the
-    // reverb's tail of the fade-in, exact on the dry path.
-    tracks[0].sends = [0.4, 0.0];
-    let live = render_all(tracks.clone(), &map, 2 * BAR);
-    let played = render_all(frozen_song(tracks), &map, 2 * BAR);
-    let worst = live.iter().zip(&played).skip(FADE * 2).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
-    assert!(worst < 1.0e-3, "the frozen track's reverb strayed by {worst}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
