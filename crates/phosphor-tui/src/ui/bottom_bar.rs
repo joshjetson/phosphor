@@ -420,10 +420,12 @@ pub(super) fn render_bottom_bar(
         Span::styled(*k, theme::dim()),
         Span::styled(format!("{d}{v}  "), theme::muted()),
     ]).collect();
-    // The ruler owns every key but Space while it is up, so the pane jumps
-    // are no use there: its own keys take the whole bar, which is what lets
-    // them be read in a 60-column terminal.
-    if nav.ruler.open {
+    // The keys of the mode at hand matter more than the pane jumps, which
+    // Space+H also lists: when the keys do not fit their share of the bar —
+    // a 60-column terminal, or a mode with many keys — they take the whole
+    // bar. The ruler owns every key but Space, so it always does.
+    let keys_width: usize = ks.iter().map(|s| s.content.chars().count()).sum();
+    if nav.ruler.open || keys_width > usize::from(cols[1].width) {
         let rest = Rect::new(cols[1].x, area.y, area.right().saturating_sub(cols[1].x), area.height);
         frame.render_widget(Paragraph::new(Line::from(ks)), rest);
         return;
