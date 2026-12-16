@@ -256,7 +256,7 @@ fn render_through(
     }
     engine.send(MixerCommand::SetTempoMap(Arc::clone(&song.tempo)));
     let mut commands = engine_build::song(&tracks);
-    engine_build::frozen(&tracks, &song.tempo, &mut commands);
+    engine_build::frozen(&tracks, &song.tempo, &[], &mut commands);
     for command in commands {
         engine.send(command);
     }

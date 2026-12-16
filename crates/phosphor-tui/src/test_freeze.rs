@@ -126,6 +126,8 @@ mod tests {
         let mut app = song(&dir, 400);
         press_shift(&mut app, 'F');
         press(&mut app, KeyCode::Esc);
+        assert!(app.nav.confirm_modal.open, "Esc stopped the freeze without asking");
+        press(&mut app, KeyCode::Char('y'));
         wait(&mut app);
         assert!(app.nav.tracks[0].frozen.is_none());
         assert_eq!(status(&app), "freeze cancelled \u{00b7} nothing written");
@@ -246,6 +248,82 @@ mod tests {
         press(&mut app, KeyCode::Char('u'));
         let sent = app.drain_mixer_commands();
         assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { region: Some(_), .. })), "undoing the tempo did not bring the frozen audio back");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Frozen audio gone out of date stays out of date through a save and
+    /// an open: it plays live, red, and says why.
+    #[test]
+    fn a_stale_freeze_stays_stale_across_a_save() {
+        let dir = scratch("stale");
+        let mut app = song(&dir, 1);
+        press_shift(&mut app, 'F');
+        wait(&mut app);
+        press(&mut app, KeyCode::Char('+'));
+        let path = dir.join("song.phos");
+        assert!(app.do_save(&path.display().to_string()));
+        let mut back = self::app();
+        let _ = back.drain_mixer_commands();
+        back.do_load(&path.display().to_string());
+        let sent = back.drain_mixer_commands();
+        assert!(!sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { region: Some(_), .. })), "the stale audio came back to life");
+        assert!(screen(&back, 160, 30).contains("tempo changed since freezing"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A tempo map change that leaves frozen audio as it was — a section
+    /// named — does not tell the engine anything about it.
+    #[test]
+    fn frozen_audio_is_not_resent_when_nothing_about_it_changed() {
+        let dir = scratch("resend");
+        let mut app = song(&dir, 1);
+        press_shift(&mut app, 'F');
+        wait(&mut app);
+        let _ = app.drain_mixer_commands();
+        let map = crate::state::arrange::name_section(&app.nav.tempo, 0, "intro");
+        app.change_tempo_map(map, "add section", None);
+        let sent = app.drain_mixer_commands();
+        assert!(!sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { .. })), "the frozen audio was sent again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The tracks pane's keys that would change a frozen track ask; P onto
+    /// its label, Space+D on its clip, a lifted section stamped onto it.
+    #[test]
+    fn every_road_onto_a_frozen_track_asks_or_refuses() {
+        let dir = scratch("roads");
+        let mut app = song(&dir, 1);
+        press_shift(&mut app, 'F');
+        wait(&mut app);
+        // P on the label.
+        press(&mut app, KeyCode::Enter);
+        press_shift(&mut app, 'P');
+        assert!(app.nav.confirm_modal.open, "P onto a frozen track did not ask");
+        press(&mut app, KeyCode::Char('n'));
+        // Space+D on its clip.
+        app.nav.track_element = crate::state::TrackElement::Clip(0);
+        app.handle_delete_request();
+        assert!(app.nav.confirm_modal.message.contains("unfreeze"), "{}", app.nav.confirm_modal.message);
+        press(&mut app, KeyCode::Char('n'));
+        // A lifted bar stamped onto an empty stretch of it.
+        app.nav.loop_editor.set_region(0, 3840);
+        app.yank_loop_section();
+        app.nav.loop_editor.set_region(8 * 3840, 9 * 3840);
+        app.paste_loop_section(true, 1);
+        assert_eq!(status(&app), "'synth' is frozen there \u{00b7} F on it unfreezes it, then try again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An edit made while the render ran: nothing frozen, and it says so.
+    #[test]
+    fn a_track_changed_while_freezing_is_not_frozen() {
+        let dir = scratch("changed");
+        let mut app = song(&dir, 200);
+        press_shift(&mut app, 'F');
+        app.nav.tracks[0].synth_params[0] = 1.0 - app.nav.tracks[0].synth_params[0];
+        wait(&mut app);
+        assert!(app.nav.tracks[0].frozen.is_none());
+        assert_eq!(status(&app), "synth changed while freezing \u{00b7} F again");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

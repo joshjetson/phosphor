@@ -16,6 +16,16 @@ impl App {
             return;
         }
 
+        // A clip of a frozen track is in its frozen audio.
+        let on_clip = matches!(self.nav.track_element, crate::state::TrackElement::Clip(_));
+        if self.nav.focused_pane == Pane::Tracks
+            && self.nav.track_selected
+            && on_clip
+            && self.ask_unfreeze_to_edit(self.nav.track_cursor)
+        {
+            return;
+        }
+
         // What are we deleting? Depends on context.
         if self.nav.focused_pane == Pane::Tracks && self.nav.track_selected {
             // Check if we're on a clip element
@@ -81,6 +91,7 @@ impl App {
             ConfirmKind::StampSection => self.stamp_section_here(),
             ConfirmKind::Ungroup => self.ungroup_here(),
             ConfirmKind::Unfreeze => self.unfreeze_current(),
+            ConfirmKind::CancelFreeze => self.cancel_freeze(),
         }
     }
 
@@ -187,7 +198,8 @@ impl App {
             | ConfirmKind::PasteRulerPoints
             | ConfirmKind::StampSection
             | ConfirmKind::Ungroup
-            | ConfirmKind::Unfreeze => {}
+            | ConfirmKind::Unfreeze
+            | ConfirmKind::CancelFreeze => {}
         }
     }
 

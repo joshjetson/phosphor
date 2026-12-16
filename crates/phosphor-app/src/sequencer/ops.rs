@@ -146,6 +146,13 @@ pub enum SeqOp {
 }
 
 impl SeqOp {
+    /// Whether this only moves the step grid's cursor — what a frozen
+    /// track allows without asking.
+    #[must_use]
+    pub fn only_moves(&self) -> bool {
+        matches!(self, Self::SelectSlot(_) | Self::SelectLane(_) | Self::MoveLane(_) | Self::SelectStep(_) | Self::MoveStep(_))
+    }
+
     /// Whether this operation writes *music* — the ones undo captures.
     ///
     /// Cursor moves and the performance controls stay off the stack: `u`

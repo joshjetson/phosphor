@@ -49,7 +49,7 @@ impl NavState {
             return Err("already in a group \u{00b7} G takes it out");
         }
         if !rows.iter().all(groupable) {
-            return Err("only instrument tracks group \u{00b7} the buses and the master are the mix's own");
+            return Err("buses and the master can't be grouped");
         }
         Ok(())
     }
@@ -82,6 +82,20 @@ impl NavState {
         self.track_cursor = index.min(self.tracks.len().saturating_sub(1));
         self.keep_cursor_in_view();
         Some((group, held))
+    }
+
+    /// A track brought back by undo may name a group that is gone — one
+    /// ungrouped and grouped again since, under a new identity. It joins
+    /// the group it now sits in (the row above it is that group, or one of
+    /// its tracks), or plays to the master.
+    pub fn repair_group(&mut self, index: usize) {
+        let Some(id) = self.tracks.get(index).and_then(|t| t.group) else { return };
+        if self.tracks.iter().any(|t| t.is_group() && t.mixer_id == Some(id)) {
+            return;
+        }
+        let above = index.checked_sub(1).and_then(|i| self.tracks.get(i));
+        let joins = above.and_then(|t| if t.is_group() { t.mixer_id } else { t.group });
+        self.tracks[index].group = joins;
     }
 
     /// The group row a row belongs to: itself when it is a group, its
@@ -170,6 +184,13 @@ impl NavState {
             }
             !(track.group.is_some() && folded == Some(track.group))
         })
+    }
+
+    /// Every row the pane shows, top to bottom — a folded group's tracks
+    /// left out. What a controller's track buttons walk.
+    #[must_use]
+    pub fn shown_tracks(&self) -> Vec<usize> {
+        self.shown_from(0).collect()
     }
 
     /// The next shown row after `index`.

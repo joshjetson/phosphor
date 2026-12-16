@@ -618,7 +618,7 @@ its notes. Without the screen: `phosphor --export song.phos song.mid`.
 ## Tempo changes and time signatures — the ruler
 
 A song can speed up, slow down and change its time signature. Press
-**`Space+T`**: a strip opens above the tracks with three rows — **parts**
+**`Space+T`**: a strip opens above the tracks with three rows — **sections**
 (the song's sections, see [Arranging](#arranging--sections-groups-freeze)),
 **tempo** and **sig** — and a cursor on the bar the playhead is in. The top bar always
 shows the tempo and signature where the playhead is (`bpm:128  7/8`).
@@ -669,7 +669,7 @@ Three tools for shaping a whole song.
 Name the parts of your song — intro, verse, chorus — on the ruler, then
 move them around with everything in them.
 
-1. **`Space+T`** opens the ruler; **`k`** goes up to the **parts** row.
+1. **`Space+T`** opens the ruler; **`k`** goes up to the **sections** row.
 2. Walk to a bar with **`h`/`l`** and press **`a`**. It offers a name
    (intro, verse, chorus, bridge, outro, then "section 6"…): `Enter` takes
    it, or type your own. A section runs until the next one starts.
@@ -721,7 +721,7 @@ give your computer a rest.
 
 - Save the song first (the audio is kept beside it), then stand on the
   track in the tracks pane and press **`F`**. The bottom bar shows how far
-  it has got; `Esc` stops it.
+  it has got; `Esc` asks whether to stop it.
 - The track now plays its own sound, rendered: its instrument and effects
   are switched off, and the row says **`frz`**. Its fader, pan, mute, solo
   and sends still work.
@@ -1652,7 +1652,7 @@ strides, `Enter` holds a knob, `Esc` releases then closes), `m` mutes the
 effect in place, `[`/`]` reorder audio effects, `d` removes with a
 confirmation, `c` prints the MIDI effects into the clip as real notes.
 
-**End of the song** — `Space+T`, `k` to the parts row, walk to the bar,
+**End of the song** — `Space+T`, `k` to the sections row, walk to the bar,
 `e`. Exports, freezes and the whole-song brace stop there; `e` again on the
 same bar takes the mark away.
 
@@ -1678,7 +1678,7 @@ clean reps in a row raise the tempo 5 BPM; your best clean tempo is
 remembered per drill, per key, per hand.
 
 **Freeze a track** — Save the song, then in the tracks pane stand on the
-track and press `F`; `Esc` cancels while it renders. The row says `frz`.
+track and press `F`; `Esc` while it renders asks whether to cancel. The row says `frz`.
 `F` again (or `u`) unfreezes.
 
 **Grid and snap** — Select the track, `Space+3`, `Tab` until `[settings]`:
@@ -1843,7 +1843,7 @@ with the remembered row marked. A take becomes a file the next time you save
 — into `<session>.samples/`, which is the first row of the `a` list from then
 on, so a take is reachable from any other pad in one `Enter`.
 
-**Sections (song parts)** — `Space+T`, `k` to the parts row, `a` on a bar
+**Sections (song parts)** — `Space+T`, `k` to the sections row, `a` on a bar
 names a section there. `J`/`K` move it with its music, `Enter` loops it,
 `y`/`p` copy and stamp it, `n` renames, `d` deletes. See
 [Arranging](#arranging--sections-groups-freeze).

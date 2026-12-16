@@ -54,12 +54,12 @@ mod tests {
         out
     }
 
-    /// Space+T, up to the parts row, and `a` with a name at each of the
+    /// Space+T, up to the sections row, and `a` with a name at each of the
     /// given bars (counted from one).
     fn name_parts(app: &mut App, parts: &[(i64, &str)]) {
         space(app, 't');
         press(app, KeyCode::Char('k'));
-        assert_eq!(app.nav.ruler.row, crate::state::ruler::RulerRow::Section, "k did not reach the parts row");
+        assert_eq!(app.nav.ruler.row, crate::state::ruler::RulerRow::Section, "k did not reach the sections row");
         for &(bar, name) in parts {
             app.nav.ruler.cursor = (bar - 1) * BAR;
             press(app, KeyCode::Char('a'));
@@ -78,7 +78,7 @@ mod tests {
         name_parts(&mut app, &[(1, "intro"), (3, "verse")]);
         assert_eq!(sections(&app), vec![(0, "intro".into()), (2 * BAR, "verse".into())]);
         let shown = screen(&app, 120, 30);
-        assert!(shown.contains("parts") && shown.contains("intro") && shown.contains("verse"), "{shown}");
+        assert!(shown.contains("sections") && shown.contains("intro") && shown.contains("verse"), "{shown}");
 
         // `a` on a boundary says to rename instead; the field's suggestion
         // is the next usual name.
@@ -234,5 +234,20 @@ mod tests {
         name_parts(&mut app, &[(1, "intro"), (3, "verse")]);
         let shown = screen(&app, 60, 16);
         assert!(shown.contains("intro"), "{shown}");
+    }
+
+    /// While recording a section jump is refused: the take would land in
+    /// the wrong bars.
+    #[test]
+    fn a_jump_is_refused_while_recording() {
+        let (mut app, _) = song();
+        name_parts(&mut app, &[(1, "intro"), (3, "verse")]);
+        press(&mut app, KeyCode::Esc);
+        app.engine.transport.play();
+        app.engine.transport.toggle_record();
+        press(&mut app, KeyCode::Char('\''));
+        press(&mut app, KeyCode::Char('2'));
+        assert_eq!(app.engine.transport.pending_jump(), None);
+        assert_eq!(status(&app), "stop recording to jump");
     }
 }

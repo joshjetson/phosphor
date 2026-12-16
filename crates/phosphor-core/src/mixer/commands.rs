@@ -89,8 +89,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetPan { .. }
         | MixerCommand::SetKeySource { .. }
         | MixerCommand::SetKeyListen { .. }
-        // A membership is one field, and the positions it leads to are one
-        // walk of the track list.
+        // A membership is one field; finding every group's position after
+        // it is a walk of the list per track — n² comparisons, a few
+        // thousand for the few dozen tracks a song has, a few microseconds.
         | MixerCommand::SetGroup { .. }
         // A frozen track's audio arrives built; this stores one pointer.
         | MixerCommand::SetFrozen { .. }

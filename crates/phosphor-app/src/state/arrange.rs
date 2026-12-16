@@ -266,23 +266,31 @@ impl NavState {
         let (_, e) = self
             .section_span(second)
             .filter(|_| map.end().is_none_or(|end| end > m))
-            .ok_or("the last section has no music yet \u{00b7} e marks where the song ends")?;
+            .ok_or("the last section is empty \u{00b7} e marks the end")?;
         Ok((s, m, e))
     }
 
-    /// The first frozen track with a note starting in `start..end` — music
-    /// an arranging edit there would move while its frozen audio played on.
+    /// The first frozen track an edit over `start..end` would change: one
+    /// with a note starting there, or one `landing` — a section on its way
+    /// in — carries music for. Its frozen audio would play on unchanged.
     #[must_use]
-    pub fn frozen_music_in(&self, start: i64, end: i64) -> Option<&str> {
+    pub fn frozen_music_in(&self, start: i64, end: i64, landing: Option<&SectionClipboard>) -> Option<&str> {
+        let lands_on = |index: usize| {
+            landing.is_some_and(|section| {
+                section.tracks.iter().any(|part| part.track_idx == index && !(part.notes.is_empty() && part.controls.is_empty()))
+            })
+        };
         self.tracks
             .iter()
-            .filter(|t| t.frozen.is_some())
-            .find(|t| {
-                t.clips.iter().any(|c| {
-                    c.notes.iter().any(|n| (start..end).contains(&(c.start_tick + n.start_tick)))
-                })
+            .enumerate()
+            .filter(|(_, t)| t.frozen.is_some())
+            .find(|&(index, t)| {
+                lands_on(index)
+                    || t.clips.iter().any(|c| {
+                        c.notes.iter().any(|n| (start..end).contains(&(c.start_tick + n.start_tick)))
+                    })
             })
-            .map(|t| t.name.as_str())
+            .map(|(_, t)| t.name.as_str())
     }
 
     /// `y` on the sections row: section `index`, music and all.
@@ -290,7 +298,7 @@ impl NavState {
         let point = self.tempo.sections().get(index).ok_or("no section here")?;
         let (start, end) = self
             .section_span(index)
-            .ok_or("this section has no music yet \u{00b7} e marks where the song ends")?;
+            .ok_or("this section is empty \u{00b7} e marks the end")?;
         Ok(SectionCopy {
             name: point.name.clone(),
             len: end - start,

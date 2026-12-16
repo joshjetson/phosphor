@@ -54,15 +54,26 @@ impl SessionTempoMap {
     #[must_use]
     pub fn from_map(map: &TempoMap) -> Option<Self> {
         (!map.is_plain()).then(|| Self {
+            sections: map.sections().iter().map(|s| SessionSection { tick: s.tick, name: s.name.to_string() }).collect(),
+            end_tick: map.end(),
+            ..Self::timing(map)
+        })
+    }
+
+    /// `map`'s tempos and signatures alone, written whatever they are —
+    /// what a frozen track remembers of the song it was rendered in.
+    #[must_use]
+    pub fn timing(map: &TempoMap) -> Self {
+        Self {
             tempos: map.tempos().iter().map(|p| SessionTempo { tick: p.tick, bpm: p.bpm(), ramp: p.ramp }).collect(),
             signatures: map
                 .meters()
                 .iter()
                 .map(|m| SessionSignature { tick: m.tick, num: m.sig.num, den: m.sig.den })
                 .collect(),
-            sections: map.sections().iter().map(|s| SessionSection { tick: s.tick, name: s.name.to_string() }).collect(),
-            end_tick: map.end(),
-        })
+            sections: Vec::new(),
+            end_tick: None,
+        }
     }
 
     /// The song's map from what a session saved: `saved`, or — with none —
