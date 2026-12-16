@@ -511,6 +511,23 @@ mod tests {
         });
     }
 
+    /// Clips that loop — a beat and a half of each instrument's clip
+    /// repeating across it, a note cut at every loop end — play in an
+    /// export as they play live, after a save and an open.
+    #[test]
+    fn an_export_with_looped_clips_is_what_playback_plays() {
+        export_matches_playback("playback-clip-loop", |source| {
+            for track in source.nav.tracks.iter_mut().filter(|t| t.kind == phosphor_core::project::TrackKind::Instrument) {
+                for clip in &mut track.clips {
+                    let length = clip.length_ticks;
+                    clip.set_length(3 * phosphor_core::transport::Transport::PPQ / 2);
+                    clip.toggle_loop();
+                    clip.set_length(length);
+                }
+            }
+        });
+    }
+
     /// A group holding two tracks — its own reverb, its fader down — plays
     /// in an export exactly as it plays live, after a save and an open.
     #[test]

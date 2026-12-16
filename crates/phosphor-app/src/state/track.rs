@@ -101,6 +101,12 @@ pub struct Clip {
     /// The recorded takes, on an audio track's clip; `None` on every clip
     /// of notes.
     pub audio: Option<super::AudioClip>,
+    /// How much of the clip's start repeats across its span, when it loops
+    /// (`o` on a held clip): its notes and controllers live in the first
+    /// `loop_ticks`, and every reader that plays them tiles them through
+    /// [`Clip::tiled_notes`]. Part of the clip's content, like its notes —
+    /// a copy of the clip loops the same. See [`super::clip_loop`].
+    pub loop_ticks: Option<i64>,
 }
 
 impl Clip {
@@ -124,6 +130,7 @@ impl Clip {
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
+            loop_ticks: None,
         }
     }
 
@@ -149,6 +156,30 @@ impl Clip {
         (visible, hidden)
     }
 
+    /// Two strikes of one key on one tick are one note: keep the harder.
+    /// The rule a take obeys when its notes are pulled onto a grid, and
+    /// when they fold into a loop.
+    pub fn dedup_strikes(notes: &mut Vec<phosphor_core::clip::NoteSnapshot>) {
+        notes.sort_by(|a, b| {
+            a.note
+                .cmp(&b.note)
+                .then(a.start_tick.cmp(&b.start_tick))
+                .then(b.velocity.cmp(&a.velocity))
+        });
+        notes.dedup_by(|a, b| a.note == b.note && a.start_tick == b.start_tick);
+    }
+
+    /// Split every note the clip holds — shown and hidden — again against
+    /// `length`: what an edge that moved, or a loop that ended, leaves in
+    /// view. Notes past it are hidden whole, in ticks from the clip's
+    /// start, so they come back from any number of moves exactly as they
+    /// went, mute and chance included.
+    pub fn resplit(&mut self, length: i64) {
+        let mut all = std::mem::take(&mut self.notes);
+        all.append(&mut self.hidden_notes);
+        (self.notes, self.hidden_notes) = Self::split_at_length(all, length);
+    }
+
     /// Whether this clip has something to play: a note that is not muted,
     /// or a take whose audio is there.
     #[must_use]
@@ -168,13 +199,12 @@ impl Clip {
     #[must_use]
     pub fn events_for_audio(&self) -> Vec<phosphor_core::clip::ClipEvent> {
         use phosphor_core::clip::{same_tick_order, NoteSnapshot};
-        let mut events = NoteSnapshot::to_clip_events(&self.notes, self.length_ticks);
-        events.extend(
-            self.controls
-                .iter()
-                .filter(|e| e.tick >= 0 && e.tick <= self.length_ticks)
-                .copied(),
-        );
+        // Tiled when the clip loops: every repeat is in the events, so the
+        // audio thread, a render and a file all play them without knowing
+        // a loop exists.
+        let notes: Vec<NoteSnapshot> = self.tiled_notes().collect();
+        let mut events = NoteSnapshot::to_clip_events(&notes, self.length_ticks);
+        events.extend(self.tiled_controls());
         events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
         events
     }

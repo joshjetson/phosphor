@@ -186,6 +186,7 @@ mod tests {
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
+            loop_ticks: None,
         });
         app.nav.commit_undo(before, "draw note");
         assert!(app.nav.undo_stack.can_undo());

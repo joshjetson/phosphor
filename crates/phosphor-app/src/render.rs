@@ -415,6 +415,9 @@ pub fn prepare(tracks: &[TrackState], span: Span) -> Vec<TrackState> {
 /// thrown at its onset.
 pub(crate) fn fit_to_span(clip: &mut crate::state::Clip, span: Span, seat: u32) {
     use phosphor_core::chance::{plays, Dice, ALWAYS};
+    // A looped clip's repeats are notes like any other here: one held into
+    // the span from the repeat before is chased as the engine plays it.
+    clip.unroll();
     let last = span.end - 1;
     for note in &mut clip.notes {
         let start = clip.start_tick + note.start_tick;

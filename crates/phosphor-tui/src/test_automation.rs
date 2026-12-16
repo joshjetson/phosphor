@@ -29,6 +29,7 @@ mod tests {
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
+            loop_ticks: None,
         });
         app.nav.open_clip_view(ti, 0);
         app.nav.clip_view.piano_roll.grid = GridResolution::Quarter;

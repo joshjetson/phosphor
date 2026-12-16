@@ -110,7 +110,7 @@ impl Clip {
     #[must_use]
     pub fn column_tick(&self, col: usize, col_count: usize) -> i64 {
         if col_count == 0 { return 0; }
-        (col as i64 * self.length_ticks) / col_count as i64
+        (col as i64 * self.content_ticks()) / col_count as i64
     }
 
     /// The value `stream` holds during column `col`: the last event of the
@@ -195,7 +195,7 @@ impl Clip {
             .filter(|e| stream.matches(e) && e.tick < start)
             .max_by_key(|e| e.tick)?;
         let (prev_tick, from_value) = (prev.tick, stream.value_of(prev));
-        let prev_col = ((prev_tick * col_count as i64) / self.length_ticks.max(1)) as usize;
+        let prev_col = ((prev_tick * col_count as i64) / self.content_ticks().max(1)) as usize;
         if prev_col + 1 >= col {
             return Some(0);
         }
@@ -230,6 +230,7 @@ mod automation_tests {
             hidden_notes: Vec::new(),
             controls,
             audio: None,
+            loop_ticks: None,
         }
     }
 

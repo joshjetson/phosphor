@@ -109,22 +109,29 @@ impl NavState {
                     piece
                 })
                 .collect();
+            // What each clip plays, repeats and all: a looped clip's
+            // section is the music heard there.
             for clip in &track.clips {
-                for n in &clip.notes {
+                for mut n in clip.tiled_notes() {
                     let abs = clip.start_tick + n.start_tick;
                     if abs >= start && abs < end {
-                        let mut n = *n;
                         n.start_tick = abs - start;
                         notes.push(n);
                     }
                 }
-                for e in &clip.controls {
+                let mut lift = |mut e: ClipEvent| {
                     let abs = clip.start_tick + e.tick;
                     if abs >= start && abs < end {
-                        let mut e = *e;
                         e.tick = abs - start;
                         controls.push(e);
                     }
+                };
+                // A clip that does not loop is lifted as it always was,
+                // every controller it holds; a looped one as it plays.
+                if clip.loop_ticks.is_some() {
+                    clip.tiled_controls().for_each(&mut lift);
+                } else {
+                    clip.controls.iter().copied().for_each(&mut lift);
                 }
             }
             if !notes.is_empty() || !controls.is_empty() || !audio.is_empty() {
@@ -241,6 +248,9 @@ impl NavState {
                     union_end = union_end.max(c.start_tick + c.length_ticks);
                 }
             }
+            // A looped clip the paste lands on is laid out first: the
+            // union is one clip of real notes.
+            track.clips.iter_mut().filter(|c| overlaps(c, span.0, span.1)).for_each(|c| c.unroll());
             track.clips.retain(|c| {
                 if !overlaps(c, span.0, span.1) {
                     return true;
@@ -288,6 +298,7 @@ impl NavState {
                 hidden_notes: absorbed_hidden,
                 controls: absorbed_controls,
                 audio: None,
+                loop_ticks: None,
             });
             track.clips.sort_by_key(|c| c.start_tick);
             if !touched.contains(&track_idx) {
@@ -324,6 +335,12 @@ impl NavState {
             changed = true;
         }
         for clip in &mut track.clips {
+            // The scissors cut what is heard: a looped clip they reach has
+            // its repeats laid out as notes before any are taken.
+            if clip.loop_ticks.is_some() && clip.start_tick < end && start < clip.start_tick + clip.length_ticks {
+                clip.unroll();
+                changed = true;
+            }
             let before = clip.notes.len() + clip.controls.len();
             clip.notes.retain(|n| {
                 let abs = clip.start_tick + n.start_tick;
@@ -375,6 +392,7 @@ mod tests {
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
+            loop_ticks: None,
         }
     }
 

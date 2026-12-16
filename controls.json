@@ -141,6 +141,7 @@
       "p": "paste after (refuses to overlap)",
       "P": "paste to track",
       "d": "duplicate clip",
+      "o": "clip loop on/off (clips of notes; audio clips refuse) — on, the loop is the clip's length now and nothing changes until Shift+L stretches it: the start repeats across the span, drawn dimmer with ┊ where each repeat starts; the piano roll shows one time round (header: loop 3 bars ×4) and edits play in every repeat; off, the span stays, the start plays once and notes a shrink hid inside it come back; Shift+H under the loop shortens it; Ctrl+H/L refuses while it loops; the loop brace's y/x/p unroll the repeats they cut into real notes; recording onto the clip folds the take into the loop; renders, freezes and MIDI export hold the repeats; one undo step",
       "[ / ]": "audio clips: play the take before / after (the newest is on top)",
       "j/k": "audio clips: clip gain down / up by 1 dB (one undo step a ride)",
       "w / W": "audio clips: sync — off → beats → smooth → repitch → off, round (W the other way); a recording starts off, and on it follows every tempo change in the song, ramps included",

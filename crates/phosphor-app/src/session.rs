@@ -509,6 +509,11 @@ pub struct SessionClip {
     /// of notes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<crate::audio_track::session::SessionAudio>,
+    /// How much of the clip's start repeats across it, when it loops.
+    /// Absent on every clip that does not, which is every clip written
+    /// before clips could loop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_ticks: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -673,6 +678,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
                     chance: n.chance,
                 }).collect(),
                 audio: clip.audio.as_ref().map(crate::audio_track::session::SessionAudio::from_clip),
+                loop_ticks: clip.loop_ticks,
             }
         }).collect();
 
@@ -1061,6 +1067,7 @@ mod tests {
                             ],
                             controls: Vec::new(),
                             audio: None,
+                            loop_ticks: None,
                         },
                     ],
                 },

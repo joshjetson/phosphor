@@ -75,6 +75,7 @@ pub(crate) mod tests {
             notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
+            loop_ticks: None,
         });
         std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap()).unwrap();
 

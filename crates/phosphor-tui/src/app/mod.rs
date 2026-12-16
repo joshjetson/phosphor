@@ -27,6 +27,7 @@ mod audio_clip_ops;
 mod audio_setup;
 mod capture;
 mod chords;
+mod clip_loop;
 mod delete;
 mod edit_mode;
 mod export;
@@ -972,7 +973,7 @@ impl App {
             // Set column count based on actual clip length (beats)
             let ppq = phosphor_core::transport::Transport::PPQ;
             let total_beats = self.nav.active_clip()
-                .map(|c| ((c.length_ticks as f64) / ppq as f64).ceil() as usize)
+                .map(|c| ((c.content_ticks() as f64) / ppq as f64).ceil() as usize)
                 .unwrap_or(16)
                 .max(1);
             self.nav.clip_view.piano_roll.total_beats = total_beats;

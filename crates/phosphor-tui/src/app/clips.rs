@@ -87,15 +87,10 @@ impl App {
                 let track = self.nav.tracks.get_mut(track_idx).unwrap();
                 let clip = track.clips.get_mut(clip_idx).unwrap();
 
-                // Every note — the visible ones and those an earlier shrink
-                // hid — is split again against the new length. Notes past
-                // it are hidden whole, in ticks from the clip's start, so
-                // they come back from any number of shrinks and stretches
-                // exactly as they went, mute and chance included.
-                let mut all = std::mem::take(&mut clip.notes);
-                all.append(&mut clip.hidden_notes);
-                (clip.notes, clip.hidden_notes) = crate::state::Clip::split_at_length(all, new_len);
-                clip.length_ticks = new_len;
+                // What the new length shows: every note split again
+                // against it, or — on a looped clip — more or fewer times
+                // round the loop.
+                clip.set_length(new_len);
                 let beats = (new_len as f64 / ppq as f64).ceil() as u16;
                 clip.width = beats.max(2);
 
@@ -106,10 +101,14 @@ impl App {
 
                 self.nav.commit_undo(undo_before, "resize clip");
                 self.sync_clip_to_audio(track_idx, clip_idx);
-                self.status_message = Some((
-                    format!("clip length: {} beats", new_len / ppq),
-                    std::time::Instant::now(),
-                ));
+                // A looped clip's length is how often it plays its loop.
+                let clip = &self.nav.tracks[track_idx].clips[clip_idx];
+                let repeats = if clip.loop_ticks.is_some() {
+                    format!(" \u{b7} loop {}", clip.repeats_words())
+                } else {
+                    String::new()
+                };
+                self.flash(format!("clip length: {} beats{repeats}", new_len / ppq));
             }
         }
     }
@@ -123,6 +122,13 @@ impl App {
         let track_idx = self.nav.track_cursor;
         if let Some(track) = self.nav.tracks.get(track_idx) {
             if let Some(clip) = track.clips.get(clip_idx) {
+                // A loop repeats from the clip's start: trimming the front
+                // would move what every repeat plays from.
+                if clip.loop_ticks.is_some() {
+                    let number = clip.number;
+                    self.flash(format!("clip {number} loops \u{b7} o turns it off, then trim"));
+                    return;
+                }
                 let old_start = clip.start_tick;
                 let old_len = clip.length_ticks;
                 let end_tick = old_start + old_len;
@@ -154,12 +160,10 @@ impl App {
                 // Every note, hidden ones included, moves to ticks from the
                 // new start — negative for those trimmed off the front —
                 // and is split again; the ones outside are hidden whole.
-                let mut all = std::mem::take(&mut clip.notes);
-                all.append(&mut clip.hidden_notes);
-                for n in &mut all {
+                for n in clip.notes.iter_mut().chain(&mut clip.hidden_notes) {
                     n.start_tick += old_start - new_start;
                 }
-                (clip.notes, clip.hidden_notes) = crate::state::Clip::split_at_length(all, new_len);
+                clip.resplit(new_len);
                 // The controllers ride ticks-from-clip-start, so a moved
                 // start shifts them the opposite way; ones trimmed off the
                 // front keep negative ticks and come back if the edge does.
