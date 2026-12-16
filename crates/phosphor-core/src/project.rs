@@ -240,7 +240,9 @@ pub struct TrackHandle {
     pub input_clipped: AtomicBool,
     /// Where each of the track's LFOs has put its control this block, as a
     /// knob position (f32 bits), for the moving marker on the knob. Written
-    /// once a block by the engine, read once a frame by the screen.
+    /// once a block by the engine, read once a frame by the screen; NaN
+    /// until the engine has said, so an engine that is not running (no
+    /// audio device) draws no marker rather than one at the bottom.
     pub lfo: [AtomicU32; crate::modulation::MAX_LFOS],
 }
 
@@ -254,7 +256,7 @@ impl TrackHandle {
             pattern: PatternStatus::new(),
             input_vu: VuLevels::new(),
             input_clipped: AtomicBool::new(false),
-            lfo: std::array::from_fn(|_| AtomicU32::new(0)),
+            lfo: std::array::from_fn(|_| AtomicU32::new(f32::NAN.to_bits())),
         }
     }
 }

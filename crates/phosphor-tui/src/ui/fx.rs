@@ -296,7 +296,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
         FxType::Reverb => render_reverb(frame, area, nav, slot, index),
         FxType::Delay => render_delay(frame, area, nav, slot, index),
         FxType::Tape => render_tape(frame, area, nav, slot, index),
-        FxType::Plugin(id) => super::plugin_panel::render_fx(frame, area, nav, slot, id),
+        FxType::Plugin(id) => super::plugin_panel::render_fx(frame, area, nav, (slot, index), id),
     }
 }
 
@@ -835,7 +835,7 @@ fn render_reverb(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstanc
             let live = algorithm.uses(control);
             let name = reverb_param(control).map_or("", |p| p.name);
             spans.push(Span::styled(
-                format!("{}{name:<7}", if here { "\u{25B8}" } else { " " }),
+                row_name(nav, index, control, name, here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
             ));
             spans.push(Span::styled(
@@ -862,6 +862,15 @@ fn render_reverb(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstanc
 
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// A row's name on a list panel — `▸decay  ` — with the `∿` its control
+/// carries when an LFO is on it. `slot` is the effect's place in the chain.
+fn row_name(nav: &NavState, slot: usize, control: usize, name: &str, here: bool) -> String {
+    let mark = nav.current_track().map_or_else(Default::default, |track| {
+        super::lfo::Mark::of(track, phosphor_app::lfo::Target::Effect { slot, param: control })
+    });
+    format!("{}{}", if here { "\u{25B8}" } else { " " }, mark.name(name, 7))
 }
 
 /// The algorithm a parameter vector names.
@@ -1003,7 +1012,7 @@ fn render_delay(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance
             let live = delay_uses(params, control);
             let name = delay_param(control).map_or("", |p| p.name);
             spans.push(Span::styled(
-                format!("{}{name:<7}", if here { "\u{25B8}" } else { " " }),
+                row_name(nav, index, control, name, here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
             ));
             spans.push(Span::styled(
@@ -1209,7 +1218,7 @@ fn render_tape(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance,
             let live = tape_uses(params, control);
             let name = tape_param(control).map_or("", |p| p.name);
             spans.push(Span::styled(
-                format!("{}{name:<7}", if here { "\u{25B8}" } else { " " }),
+                row_name(nav, index, control, name, here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
             ));
             spans.push(Span::styled(
@@ -1623,7 +1632,7 @@ fn render_comp(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance,
             let here = cursor == control;
             let live = comp_row_live(nav, params, control);
             spans.push(Span::styled(
-                format!("{}{:<7}", if here { "\u{25B8}" } else { " " }, comp_row_name(control)),
+                row_name(nav, index, control, comp_row_name(control), here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
             ));
             let listening = control == COMP_ROW_KEY_LISTEN

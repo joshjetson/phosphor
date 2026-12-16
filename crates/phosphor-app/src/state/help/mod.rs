@@ -44,6 +44,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::chance::TOPIC,
     topics::fingers::TOPIC,
     topics::effects::TOPIC,
+    topics::lfo::TOPIC,
     topics::instruments::TOPIC,
     topics::plugins::TOPIC,
     topics::controllers::TOPIC,

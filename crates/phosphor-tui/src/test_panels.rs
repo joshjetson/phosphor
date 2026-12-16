@@ -577,6 +577,7 @@ mod help {
                 "chance",
                 "fingers",
                 "effects",
+                "lfo",
                 "instruments",
                 "plugins",
                 "controllers",

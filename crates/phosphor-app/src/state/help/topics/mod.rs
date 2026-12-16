@@ -9,6 +9,7 @@ pub(super) mod step_sequencer;
 pub(super) mod chance;
 pub(super) mod fingers;
 pub(super) mod effects;
+pub(super) mod lfo;
 pub(super) mod instruments;
 pub(super) mod plugins;
 pub(super) mod controllers;

@@ -349,6 +349,31 @@ mod tests {
         assert!(!text.contains("lfos"), "{text}");
     }
 
+    /// The knob says it has an LFO, and — once the engine has said where —
+    /// where the LFO has it now; the strip reads a moving pan where it is,
+    /// and the setting while the cursor is on it.
+    #[test]
+    fn a_knob_with_an_lfo_shows_it_and_where_it_is() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut app = synth_on(P_CUTOFF);
+        tilde(&mut app);
+        let shown = screen(&app, 120, 40);
+        assert!(shown.contains("cutoff\u{223F}"), "{shown}");
+        assert!(!shown.contains('\u{2592}'), "a marker before the engine said where:\n{shown}");
+        let handle = app.nav.current_track().unwrap().handle.clone().unwrap();
+        handle.lfo[0].store(0.95f32.to_bits(), Relaxed);
+        assert!(screen(&app, 120, 40).contains('\u{2592}'), "no marker where the LFO has the knob");
+
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_selected = true;
+        app.nav.track_element = TrackElement::Pan;
+        tilde(&mut app);
+        handle.lfo[1].store(1.0f32.to_bits(), Relaxed);
+        assert!(!screen(&app, 120, 40).contains("R100"), "the cursor on the pan reads the swing, not its setting");
+        app.nav.track_element = TrackElement::Volume;
+        assert!(screen(&app, 120, 40).contains("R100"), "a moving pan reads where it is");
+    }
+
     #[test]
     fn the_panel_fits_the_smallest_screen() {
         let mut app = synth_on(P_CUTOFF);

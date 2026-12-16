@@ -246,10 +246,11 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
                     let reading = params::fit_reading(&params::value_text(instrument, values, i, plugin), w.saturating_sub(12 + bar_w));
                     // A number that still will not fit takes its room from the bar.
                     let bar_w = bar_w.min(w.saturating_sub(12 + reading.chars().count()));
+                    let mark = super::lfo::Mark::on_panel(nav, i);
                     lines.push(Line::from(vec![
                         Span::styled(format!(" {indicator} "), name_s),
-                        Span::styled(format!("{name:<8}"), name_s),
-                        Span::styled(params::bar(val, bar_w), if is_cur { theme::amber() } else { theme::muted() }),
+                        Span::styled(mark.name(name, 8), name_s),
+                        Span::styled(params::bar(val, bar_w, mark.swing), if is_cur { theme::amber() } else { theme::muted() }),
                         Span::styled(format!(" {reading}"), dim_s),
                     ]));
                 }
@@ -479,9 +480,10 @@ fn inst_cell(
     const GUTTER: usize = 3; // indicator and its spaces
     let value_w = cell_w.saturating_sub(NAME_W + GUTTER + 1);
 
+    let mark = super::lfo::Mark::on_panel(nav, index);
     let mut spans = vec![
         Span::styled(format!("{indicator} "), name_style),
-        Span::styled(format!("{name:<NAME_W$} "), name_style),
+        Span::styled(format!("{} ", mark.name(name, NAME_W)), name_style),
     ];
 
     if let Some(label) = params::selector_label(nav, instrument, values, index) {
@@ -499,7 +501,7 @@ fn inst_cell(
         let bar_w = value_w.saturating_sub(reading.chars().count() + 1).min(12);
         let value = values.get(index).copied().unwrap_or(0.0);
         spans.push(Span::styled(
-            params::bar(value, bar_w),
+            params::bar(value, bar_w, mark.swing),
             if selected { theme::amber() } else { theme::muted() },
         ));
         let pad = value_w.saturating_sub(bar_w + reading.chars().count() + 1);

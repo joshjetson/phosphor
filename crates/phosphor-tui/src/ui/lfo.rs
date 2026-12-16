@@ -18,8 +18,9 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
     let Some(lfo) = track.lfos.get(open.slot) else { return };
     let area = frame.area();
     let rows = Row::ALL.len() as u16;
-    // Header, the rows, a blank, two lines of keys, and the border.
-    let mh = (rows + 6).min(area.height.saturating_sub(2));
+    // Header, the control's travel, the rows, a blank, two lines of keys,
+    // and the border.
+    let mh = (rows + 7).min(area.height.saturating_sub(2));
     let mw = PANEL_WIDTH.min(area.width.saturating_sub(4));
     let mx = (area.width.saturating_sub(mw)) / 2;
     let my = if nav.focused_pane == Pane::Tracks {
@@ -52,6 +53,13 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
         Span::styled(phosphor_app::state::elide_right(&format!("\u{223F} {name}"), width.saturating_sub(state.chars().count())), header_style),
         Span::styled(state, theme::dim()),
     ])];
+    // The control's travel, filled to its setting, the swing on it: what is
+    // being shaped, moving, wherever its own knob is on the screen.
+    let setting = lfo::taper(track, lfo.target).ok().zip(lfo::base(track, lfo.target)).map(|(t, b)| t.position(b));
+    if let Some(setting) = setting {
+        let bar = super::params::bar(setting, width.saturating_sub(2).min(30), Mark::of(track, lfo.target).swing);
+        lines.push(Line::from(Span::styled(format!("  {bar}"), theme::muted())));
+    }
     for row in Row::ALL {
         let here = open.row == row;
         let value_style = if here && open.held {
@@ -75,6 +83,59 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
     lines.push(Line::from(Span::styled("m mute \u{00b7} d remove \u{00b7} y/p \u{00b7} esc", theme::dim())));
     lines.truncate(inner.height as usize);
     frame.render_widget(Paragraph::new(lines), inner);
+}
+
+/// What an LFO adds to how its control is drawn: a `∿` after its name, and
+/// a `▒` on its bar where the swing has it now.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Mark {
+    pub carries: bool,
+    /// The knob position the engine last put the control at; `None` while
+    /// the LFO is muted or its control is not playing.
+    pub swing: Option<f32>,
+}
+
+impl Mark {
+    /// `target` on `track`, as the engine last moved it. A scan of the
+    /// track's eight LFO places, per control drawn.
+    pub fn of(track: &TrackState, target: phosphor_app::lfo::Target) -> Self {
+        let Some(slot) = track.lfos.slot_of(target) else { return Self::default() };
+        let Some(lfo) = track.lfos.get(slot) else { return Self::default() };
+        let swing = (!lfo.muted && lfo::is_live(track, lfo))
+            .then_some(track.handle.as_ref())
+            .flatten()
+            .and_then(|handle| handle.lfo.get(slot))
+            .map(|at| f32::from_bits(at.load(std::sync::atomic::Ordering::Relaxed)))
+            .filter(|at| !at.is_nan());
+        Self { carries: true, swing }
+    }
+
+    /// A control of the panel the keys are on: none in source mode, whose
+    /// panel is another instrument's for the moment.
+    pub fn on_panel(nav: &NavState, param: usize) -> Self {
+        match nav.current_track().filter(|_| nav.panel_source().is_none()) {
+            Some(track) => Self::of(track, phosphor_app::lfo::Target::Instrument(param)),
+            None => Self::default(),
+        }
+    }
+
+    /// A strip cell's value: where the swing has the control now, in the
+    /// control's own units, while an LFO moves it — or `base`, the setting,
+    /// while the cursor is on the cell, where h and l turn the setting.
+    pub fn strip_value(track: &TrackState, target: phosphor_app::lfo::Target, base: f32, focused: bool) -> f32 {
+        let swing = Self::of(track, target).swing.filter(|_| !focused);
+        swing.zip(lfo::taper(track, target).ok()).map_or(base, |(at, taper)| taper.value(at))
+    }
+
+    /// `name` left-aligned in `width` cells, ending in `∿` when its control
+    /// carries an LFO.
+    pub fn name(self, name: &str, width: usize) -> String {
+        if !self.carries {
+            return format!("{name:<width$}");
+        }
+        let kept: String = name.chars().take(width.saturating_sub(1)).collect();
+        format!("{:<width$}", format!("{kept}\u{223F}"))
+    }
 }
 
 /// An LFO's row under the effects in `[trk fx]`: `∿ cutoff 1/1 ±25%`, red
