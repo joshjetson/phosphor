@@ -71,6 +71,26 @@ impl App {
         }
     }
 
+    /// Put back a track's renders from the table at once, before what was
+    /// restored goes to the engine — an undo, a redo, a track brought back.
+    ///
+    /// Undo history keeps no renders (see `StateSlice::capture`), so a
+    /// restored loop arrives with none. Left to the next frame's pass, the
+    /// engine would be handed the plain recording first and the render a
+    /// frame later: a loop that lurches. A render the table has is a lookup;
+    /// one it lacks is asked for by that next pass, and until it lands the
+    /// sound plays as before.
+    pub(crate) fn resolve_follows(&mut self, track_idx: usize) {
+        let map = Arc::clone(&self.nav.tempo);
+        let digest = phosphor_app::stretch::clip::digest(&map);
+        let Some(track) = self.nav.tracks.get_mut(track_idx) else { return };
+        let mut asks = follow::Asks::default();
+        if let Some(sampler) = track.sampler.as_deref_mut() {
+            follow::follow_sampler(sampler, map.base_bpm(), &self.stretch, &mut asks);
+        }
+        follow::follow_clips(&mut track.clips, &map, digest, &self.stretch, &mut asks);
+    }
+
     /// A digit (or a point) on a held `bpm`: the field, opened with it
     /// already typed — the number goes straight in, the way it does on
     /// any DAW's tempo box.

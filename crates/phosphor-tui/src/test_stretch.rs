@@ -370,4 +370,39 @@ mod tests {
         let next = out[first + 3_000..].iter().position(|s| s.abs() > 0.05).unwrap() + first + 3_000;
         assert!(next.abs_diff(want + SR / 2) < 120, "the next hit is at {next}");
     }
+
+    /// Undo on a synced layer whose render the table has: the engine is
+    /// handed the render in the same step — never the plain recording
+    /// first and the render a frame later.
+    #[test]
+    fn an_undo_hands_the_engine_the_render_at_once() {
+        use phosphor_app::sampler::knobs::PadKnob;
+        let dir = scratch("undo-render");
+        let wav = dir.join("loop 100bpm.wav");
+        write_loop(&wav, 100.0);
+        let mut app = sampler_app();
+        load_typed(&mut app, &wav);
+        settle_stretch(&mut app);
+        let render = Arc::clone(&layer(&app).follow.as_ref().unwrap().pcm);
+        // A turn of the layer's level: an undo step that keeps the render.
+        to_knob(&mut app, PadKnob::PAD_CONTROLS);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Esc);
+        let _ = app.drain_mixer_commands();
+        app.perform_undo();
+        let sent: Vec<PadLayer> = app
+            .drain_mixer_commands()
+            .iter()
+            .filter_map(|c| match c {
+                MixerCommand::SetSamplerPad { layers, .. } => Some(layers.clone()),
+                MixerCommand::SetSamplerRange { pads, .. } => pads.first().map(|p| p.2.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert!(!sent.is_empty(), "the undo sent the engine nothing");
+        assert!(sent.iter().all(|l| Arc::ptr_eq(&l.pcm, &render)), "the undo sent the plain recording first");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -721,6 +721,7 @@ impl App {
         }
         let Some(track) = self.nav.tracks.get_mut(track_idx) else { return };
         track.sampler = sampler.clone();
+        self.resolve_follows(track_idx);
         if child_changed {
             self.sync_sampler_child(track_idx);
         }
