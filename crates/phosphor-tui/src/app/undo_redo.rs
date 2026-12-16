@@ -20,37 +20,51 @@ impl App {
     // ── Undo / Redo ──
 
     pub(crate) fn perform_undo(&mut self) {
-        use crate::debug_log as dbg;
         // A carry on the ruler becomes its undo step first, so this `u`
         // takes it back whole.
         self.drop_ruler_hold();
         if self.undo_while_recording() {
             return;
         }
-        let Some(step) = self.nav.undo_stack.pop_undo() else {
-            dbg::system("undo: stack empty");
-            self.flash("nothing to undo");
-            return;
-        };
-        dbg::system(&format!("undo: {}", step.label));
-        self.apply_slice(&step.before);
-        self.open_input_if_armed();
-        self.flash(format!("undo: {}", step.label));
-        self.nav.undo_stack.push_redo(step);
+        match self.step_back() {
+            Some(label) => self.flash(format!("undo: {label}")),
+            None => {
+                crate::debug_log::system("undo: stack empty");
+                self.flash("nothing to undo");
+            }
+        }
     }
 
     pub(crate) fn perform_redo(&mut self) {
-        use crate::debug_log as dbg;
         self.drop_ruler_hold();
-        let Some(step) = self.nav.undo_stack.pop_redo() else {
-            self.flash("nothing to redo");
-            return;
-        };
-        dbg::system(&format!("redo: {}", step.label));
+        match self.step_forward() {
+            Some(label) => self.flash(format!("redo: {label}")),
+            None => self.flash("nothing to redo"),
+        }
+    }
+
+    /// One step back, without a word on the status bar: the road `u` and
+    /// the undo history's jump both take. Answers the step's label, or
+    /// `None` when there was nothing to undo.
+    pub(crate) fn step_back(&mut self) -> Option<&'static str> {
+        let step = self.nav.undo_stack.pop_undo()?;
+        crate::debug_log::system(&format!("undo: {}", step.label));
+        self.apply_slice(&step.before);
+        self.open_input_if_armed();
+        let label = step.label;
+        self.nav.undo_stack.push_redo(step);
+        Some(label)
+    }
+
+    /// [`Self::step_back`]'s other direction: one redo.
+    pub(crate) fn step_forward(&mut self) -> Option<&'static str> {
+        let step = self.nav.undo_stack.pop_redo()?;
+        crate::debug_log::system(&format!("redo: {}", step.label));
         self.apply_slice(&step.after);
         self.open_input_if_armed();
-        self.flash(format!("redo: {}", step.label));
+        let label = step.label;
         self.nav.undo_stack.push_undo_only(step);
+        Some(label)
     }
 
     /// Put a brief line on the status bar.
@@ -116,8 +130,7 @@ impl App {
     ///
     /// Returns true when the press was handled here.
     fn undo_while_recording(&mut self) -> bool {
-        let transport = &self.engine.transport;
-        if !(transport.is_recording() && transport.is_playing()) {
+        if !self.recording_rolls() {
             return false;
         }
         if !self.nav.tracks.iter().any(|t| t.armed && t.is_live()) {
@@ -140,15 +153,20 @@ impl App {
         }
 
         if self.nav.undo_stack.top_is_take() {
-            let step = self.nav.undo_stack.pop_undo().expect("top_is_take saw one");
-            self.apply_slice(&step.before);
-            self.nav.undo_stack.push_redo(step);
+            self.step_back();
             crate::debug_log::system("undo: peeled last take");
             self.flash("undo: take removed · still recording");
         } else {
             self.flash("nothing recorded to undo · stop to undo edits");
         }
         true
+    }
+
+    /// Whether a take is being made: recording, with the transport
+    /// rolling. Armed and stopped records nothing.
+    pub(crate) fn recording_rolls(&self) -> bool {
+        let transport = &self.engine.transport;
+        transport.is_recording() && transport.is_playing()
     }
 
     /// Whether the playhead is within the first eighth of the loop — the

@@ -29,6 +29,17 @@ impl App {
         if edits_track && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
             return;
         }
+        // The two lists of the song's past hold the keys while they are up;
+        // anything but the transport opens something that wants them
+        // instead — the other list included.
+        if !action.leaves_lists_open() {
+            if action != SpaceAction::UndoHistory {
+                self.nav.history.close();
+            }
+            if action != SpaceAction::Versions {
+                self.nav.versions.close();
+            }
+        }
         match action {
             SpaceAction::Stop => {
                 use crate::debug_log as dbg;
@@ -116,6 +127,7 @@ impl App {
             SpaceAction::AudioSetup => self.open_audio_setup(),
             SpaceAction::Ruler => self.toggle_ruler(),
             SpaceAction::Versions => self.open_versions(),
+            SpaceAction::UndoHistory => self.toggle_history(),
             SpaceAction::FocusClipView => self.focus_clip_view(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {

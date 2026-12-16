@@ -15,8 +15,19 @@ use phosphor_app::state::{FxType, InstrumentType, PluginBrowser};
 
 use super::App;
 
+/// A plugin about to load, held for one frame so the screen can say so
+/// first: a pick from the list, or a jump forward through the undo history
+/// over a step that brings one back.
+pub(crate) enum PluginWait {
+    /// A new track playing it (`instrument`), or an insert on the track
+    /// under the cursor.
+    Pick { id: PluginId, instrument: bool },
+    /// That many redos, the first plugin among them `id`.
+    Forward { id: PluginId, steps: usize },
+}
+
 /// A plugin's name as a short message carries it.
-fn short_name(id: PluginId) -> String {
+pub(crate) fn short_name(id: PluginId) -> String {
     phosphor_app::state::elide_right(&plugins::name(id), 20)
 }
 
@@ -239,20 +250,28 @@ impl App {
     /// A plugin can take seconds to load, and the screen cannot draw while
     /// it does, so the pick is only noted here, with "loading …" on the
     /// bottom bar: the frame loop draws that, then loads it
-    /// ([`App::load_picked_plugin`]).
+    /// ([`App::load_waiting_plugin`]).
     fn pick_plugin(&mut self, id: PluginId) {
         let instrument = self.nav.plugin_browser().is_some_and(|b| b.instrument);
         self.close_plugin_browser();
         self.nav.instrument_modal.open = false;
         self.nav.fx_menu.open = false;
         self.flash(format!("loading {}\u{2026}", short_name(id)));
-        self.picked_plugin = Some((id, instrument));
+        self.plugin_wait = Some(PluginWait::Pick { id, instrument });
     }
 
-    /// The plugin picked a frame ago, loaded now that the screen says so:
-    /// a new track playing it, or an insert on the track under the cursor.
-    pub(crate) fn load_picked_plugin(&mut self) {
-        let Some((id, instrument)) = self.picked_plugin.take() else { return };
+    /// The plugin waiting a frame, loaded now that the screen says so: a
+    /// new track playing it, an insert on the track under the cursor, or
+    /// the steps of a history jump that bring it back.
+    pub(crate) fn load_waiting_plugin(&mut self) {
+        let Some(wait) = self.plugin_wait.take() else { return };
+        let (id, instrument) = match wait {
+            PluginWait::Pick { id, instrument } => (id, instrument),
+            PluginWait::Forward { id, steps } => {
+                self.keep_before_plugin(id);
+                return self.move_through_history(phosphor_app::state::history::Jump::Forward(steps));
+            }
+        };
         self.keep_before_plugin(id);
         if instrument {
             self.create_instrument_track_undoable(InstrumentType::Plugin(id));

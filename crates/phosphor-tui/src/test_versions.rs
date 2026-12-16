@@ -365,3 +365,36 @@ fn a_failed_first_save_keeps_its_versions_in_reach() {
     assert!(app.nav.versions.open, "the versions went out of reach");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The two lists of the song's past reach each other: Space goes past
+/// either to the menu, Space+Z from the versions opens the history and
+/// Space+U from the history opens the versions, one closing as the other
+/// opens. The transport's keys leave either up.
+#[test]
+fn space_u_and_space_z_switch_between_the_lists() {
+    let dir = folder("switch");
+    let song = dir.join("neon.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    change(&mut app);
+    assert!(app.do_save(&song.display().to_string()));
+
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('u'));
+    assert!(app.nav.versions.open);
+    press(&mut app, KeyCode::Char(' '));
+    assert!(app.nav.space_menu.open, "Space did not reach the menu over the versions");
+    let shown = screen(&app, 60, 16);
+    assert!(shown.contains("[actions]"), "the menu is not drawn over the versions:\n{shown}");
+    press(&mut app, KeyCode::Char('z'));
+    assert!(app.nav.history.open && !app.nav.versions.open, "Space+Z did not switch to the history");
+
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('u'));
+    assert!(app.nav.versions.open && !app.nav.history.open, "Space+U did not switch to the versions");
+
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('m'));
+    assert!(app.nav.versions.open, "the metronome closed the versions");
+    let _ = std::fs::remove_dir_all(&dir);
+}

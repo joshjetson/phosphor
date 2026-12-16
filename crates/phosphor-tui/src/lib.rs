@@ -88,6 +88,8 @@ mod test_stretch;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
+mod test_history;
+#[cfg(test)]
 mod test_session;
 #[cfg(test)]
 mod test_undo;

@@ -588,6 +588,7 @@ mod help {
                 "time-stretch",
                 "arranging",
                 "chord track",
+                "undo history",
                 "themes",
                 "shortcuts",
             ],
