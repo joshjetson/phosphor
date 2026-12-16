@@ -308,8 +308,17 @@ impl App {
         let others = self.nav.tracks.get(ti).map_or(0, |t| {
             t.clips.iter().enumerate().filter(|&(i, c)| i != ci && !c.notes.is_empty()).count()
         });
+        // A print that took linked clips out of their groups says so in
+        // place of the rack's words, keeping the warning that matters most
+        // — and short enough to be whole on the smallest screen.
         if unlinked > 0 {
-            self.flash(format!("printed \u{00b7} {count} notes \u{00b7} {what} \u{00b7} unlinked"));
+            self.flash(match (rolled, others) {
+                (1, _) => "printed, unlinked \u{00b7} 1 chance note rolled".to_string(),
+                (r, _) if r > 1 => format!("printed, unlinked \u{00b7} {r} chance notes rolled"),
+                (_, 0) => format!("printed, unlinked \u{00b7} {count} notes \u{00b7} u undoes"),
+                (_, 1) => "printed, unlinked \u{00b7} 1 other clip changes".to_string(),
+                (_, n) => format!("printed, unlinked \u{00b7} {n} other clips change"),
+            });
             return;
         }
         // A print is one time through: notes left to chance were thrown

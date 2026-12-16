@@ -769,16 +769,18 @@ Put the same chorus riff in four places and fix a wrong note once:
    spot or another track, and `p` (after a clip) or `P` (same bars).
 3. Edit any copy. Every copy changes with it.
 
-Linked copies show `≡A` (or `≡B`, …) where the clip number would be. Hold
-one and the others get a bright line along their top, so you can see
-everywhere an edit will land. The piano roll's header says `linked ×4`.
+Linked copies show their number and a group letter, like `3≡A` (just `≡A`
+when the clip is too narrow). Hold one and the others get a bright line
+along their top, so you can see everywhere an edit will land. The piano
+roll's header says `linked ×4`.
 
-What every copy shares: the notes, the clip's length, its loop, and what you
-record into it. What each copy keeps for itself: where it sits. Move one with
-`h`/`l` and the rest stay put.
+What every copy shares: the notes (hidden ones too, the ones a shrink
+tucked away), the recorded controllers (mod wheel, pitch bend), the clip's
+length, its loop, and what you record into it. What each copy keeps for
+itself: where it sits. Move one with `h`/`l` and the rest stay put.
 
-`c` on a held copy unlinks it: it keeps the notes it has, and its edits stay
-there from then on.
+`c` on a held copy prints it as a clip of its own: it keeps the notes it
+has, and its edits stay there from then on.
 
 Good to know:
 
@@ -787,9 +789,11 @@ Good to know:
   nothing changes and the message says which clip is in the way.
 - If a copy is on a frozen track, edits are refused until you unfreeze it
   (`F` on that track).
+- Recording that runs past the end of a linked clip makes it a clip of its
+  own, and the message says so.
 - The loop brace's `y`, `x` and `p`, and stamping a section, make clips of
   their own. Moving sections with `J`/`K` keeps links, as long as no clip
-  on that track crosses a section's edge.
+  on that track crosses a section's edge; the message says when one did.
 - `D` on the tracks pane (copying a whole track) gives the new track clips
   of its own.
 - Printing MIDI effects into a clip (`c` on `[trk fx]`) unlinks that track's
@@ -2299,7 +2303,7 @@ to ten minutes. See [Sampler](#sampler--a-sound-on-every-key).
 **Linked clips** — Select the track, `h`/`l` to a clip of notes, `Enter`
 to hold it, `D`: a linked copy lands straight after it. Or `Y`, then `p` or
 `P` somewhere else. Edit one and every copy changes. `c` on a held copy
-unlinks it. Full section:
+prints it as a clip of its own. Full section:
 [Linked clips](#linked-clips--one-clip-in-several-places-d-y).
 
 **Loop** — `Space+L` from anywhere focuses the loop brace; `Enter` toggles
@@ -2907,7 +2911,7 @@ in a mix.
 | `d` | Duplicate clip (copy + paste next to it) |
 | `D` | Linked copy next to it — edit one, every copy changes |
 | `Y` | Yank a linked copy — `p` / `P` lays it down |
-| `c` | Unlink this copy (it keeps its notes) |
+| `c` | Print this linked copy as a clip of its own (it keeps its notes) |
 | `o` | Clip loop on/off — then `L` repeats the start across the clip |
 | `[` / `]` | Audio clips: the take before / after |
 | `j` / `k` | Audio clips: clip gain down / up by 1 dB |

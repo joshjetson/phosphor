@@ -388,8 +388,15 @@ impl App {
 
     /// Every instrument track's clips put back, as the section clipboard
     /// and the arranging moves captured them.
+    ///
+    /// Only the tracks the step changed are rebuilt on the audio thread: a
+    /// song-wide step — a linked edit, the brace's scissors — usually
+    /// touches a few, and every other track is left playing undisturbed.
     fn apply_song_clips(&mut self, tracks: &[(usize, Vec<crate::state::Clip>)]) {
         for (track_idx, clips) in tracks {
+            if self.nav.tracks.get(*track_idx).is_some_and(|t| t.clips == *clips) {
+                continue;
+            }
             self.apply_clips_slice(*track_idx, clips);
         }
     }

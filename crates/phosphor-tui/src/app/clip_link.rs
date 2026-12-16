@@ -89,13 +89,14 @@ impl App {
         let number = self.nav.tracks[track_idx].clips[new_idx].number;
         // On the same track the clip it is linked to; on another, that
         // track — a clip number alone would name a clip on this one.
-        let to = if t == track_idx {
-            format!("clip {}", self.nav.tracks[t].clips[c].number)
-        } else {
-            self.nav.tracks[t].name.clone()
-        };
         let all = if size == 2 { "both".to_string() } else { format!("all {size}") };
-        self.flash(format!("clip {number} linked to {to} \u{b7} edits show in {all}"));
+        let words = |to: &str| format!("clip {number} linked to {to} \u{b7} edits show in {all}");
+        let words = if t == track_idx {
+            words(&format!("clip {}", self.nav.tracks[t].clips[c].number))
+        } else {
+            phosphor_app::state::clip_link::fit_name(&self.nav.tracks[t].name, words)
+        };
+        self.flash(words);
     }
 
     /// Whether an edit moving this clip's start by `shift` and making it

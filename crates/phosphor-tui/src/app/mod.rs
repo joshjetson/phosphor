@@ -926,6 +926,10 @@ impl App {
             if committed_while_recording && self.nav.undo_stack.top_is_take() {
                 self.flash(format!("take {} · u undoes", self.nav.take_count));
             }
+            // ...unless it took a clip out of its group, which is the news.
+            if let Some(words) = self.nav.take_left_link.take() {
+                self.flash(words);
+            }
 
             let snapshot = self.engine.transport.snapshot();
 

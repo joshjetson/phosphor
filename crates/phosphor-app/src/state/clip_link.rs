@@ -85,10 +85,30 @@ impl LinkCensus {
     }
 }
 
-/// The letter a group is drawn with, `≡A` on each copy.
+/// The letters a group is drawn with, `≡A` on each copy: A to Z, then AA,
+/// AB and on, the way spreadsheet columns go, so no two groups share them.
 #[must_use]
-pub fn letter(id: u32) -> char {
-    char::from(b'A' + ((id.saturating_sub(1)) % 26) as u8)
+pub fn letters(id: u32) -> String {
+    let mut n = id.max(1);
+    let mut out = Vec::new();
+    while n > 0 {
+        n -= 1;
+        out.push(char::from(b'A' + (n % 26) as u8));
+        n /= 26;
+    }
+    out.iter().rev().collect()
+}
+
+/// How wide a message may be: whole beside the mode tag on the smallest
+/// screen.
+const MESSAGE_ROOM: usize = 44;
+
+/// Words built around a track's name, the name cut short — with an
+/// ellipsis — so the whole fits [`MESSAGE_ROOM`].
+#[must_use]
+pub fn fit_name(name: &str, words: impl Fn(&str) -> String) -> String {
+    let room = MESSAGE_ROOM.saturating_sub(words("").chars().count()).max(1);
+    words(&super::elide_right(name, room))
 }
 
 /// The last id handed out. Never reused while the app runs: a group whose
@@ -119,6 +139,29 @@ pub struct LinkPaste {
     pub fresh: bool,
 }
 
+/// A linked clip a take may land on: where it is, its number, and the
+/// frozen track under one of its copies, if one is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedClip {
+    span: (i64, i64),
+    number: usize,
+    frozen: Option<String>,
+}
+
+/// What a take that landed as a clip of its own over a linked clip says:
+/// the first of `linked` inside the take's `span` left its group, because
+/// the take ran past it or a copy of it is frozen. `None` when it reached
+/// no linked clip.
+#[must_use]
+pub fn take_left_words(linked: &[LinkedClip], (start, end): (i64, i64)) -> Option<String> {
+    let clip = linked.iter().find(|l| l.span.0 < end && start < l.span.1)?;
+    let number = clip.number;
+    Some(match &clip.frozen {
+        Some(name) => fit_name(name, |n| format!("clip {number} is its own now \u{b7} '{n}' is frozen")),
+        None => format!("clip {number} is its own now \u{b7} the take ran past it"),
+    })
+}
+
 /// Why an edit that changes a group's length or place cannot be made to
 /// every copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,9 +179,11 @@ impl LinkBlock {
     #[must_use]
     pub fn words(&self, verb: &str) -> String {
         match self {
-            Self::Frozen(name) => crate::freeze::frozen_words(name),
-            Self::InTheWay { clip, track } => format!("clip {clip} on {track} in the way \u{b7} can't {verb}"),
-            Self::AtStart { clip, track } => format!("clip {clip} on {track} hits bar 1 \u{b7} can't {verb}"),
+            Self::Frozen(name) => fit_name(name, crate::freeze::frozen_words),
+            Self::InTheWay { clip, track } => {
+                fit_name(track, |t| format!("clip {clip} on {t} in the way \u{b7} can't {verb}"))
+            }
+            Self::AtStart { clip, track } => fit_name(track, |t| format!("clip {clip} on {t} hits bar 1 \u{b7} can't {verb}")),
         }
     }
 }
@@ -254,6 +299,24 @@ impl NavState {
         self.frozen_copy(track_idx, c).is_none().then_some((c, (clip.start_tick, clip.length_ticks), id))
     }
 
+    /// The linked clips on this track, as a take landing on them sees them.
+    #[must_use]
+    pub(super) fn linked_on(&self, track_idx: usize) -> Vec<LinkedClip> {
+        let census = LinkCensus::of(&self.tracks);
+        let Some(track) = self.tracks.get(track_idx) else { return Vec::new() };
+        (0..track.clips.len())
+            .filter(|&c| census.live(&track.clips[c]).is_some())
+            .map(|c| {
+                let clip = &track.clips[c];
+                LinkedClip {
+                    span: (clip.start_tick, clip.start_tick + clip.length_ticks),
+                    number: clip.number,
+                    frozen: self.frozen_copy(track_idx, c).map(str::to_string),
+                }
+            })
+            .collect()
+    }
+
     /// Move every copy of this clip — not the clip itself — by `shift`
     /// ticks: the other half of a trim at the front, whose music moves with
     /// the edge.
@@ -289,6 +352,14 @@ impl NavState {
             track.clips.iter().position(|clip| clip.link == Some(id)).map(|c| (t, c))
         })?;
         Some(LinkPaste { source, id, fresh: false })
+    }
+
+    /// How many clips in the song are linked to another: what an arranging
+    /// move compares before and after, to say when it cut a link.
+    #[must_use]
+    pub fn linked_clip_count(&self) -> usize {
+        let census = LinkCensus::of(&self.tracks);
+        self.tracks.iter().flat_map(|t| &t.clips).filter(|c| census.live(c).is_some()).count()
     }
 
     /// Take every clip on this track out of its group — before something
@@ -371,10 +442,21 @@ pub fn verify(tracks: &mut [TrackState]) {
             first.push((id, clip.clone()));
         }
     }
+    // What is left, numbered 1, 2, 3 in the order the song meets them, so
+    // a song's groups read A, B, C however long the app that saved it ran;
+    // ids handed out from here on start past them.
     let census = LinkCensus::of(tracks);
+    let mut order: Vec<u32> = Vec::new();
     for clip in tracks.iter_mut().flat_map(|t| t.clips.iter_mut()) {
-        clip.link = census.live(clip);
+        clip.link = census.live(clip).map(|id| {
+            let at = order.iter().position(|&o| o == id).unwrap_or_else(|| {
+                order.push(id);
+                order.len() - 1
+            });
+            at as u32 + 1
+        });
     }
+    LAST_ID.fetch_max(order.len() as u32, Ordering::Relaxed);
 }
 
 #[cfg(test)]

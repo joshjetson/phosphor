@@ -148,9 +148,37 @@ fn ids_are_never_handed_out_twice() {
     let a = nav.fresh_link_id();
     let b = nav.fresh_link_id();
     assert_ne!(a, b);
-    assert_eq!(letter(1), 'A');
-    assert_eq!(letter(27), 'A');
-    assert_eq!(letter(2), 'B');
+}
+
+#[test]
+fn letters_go_past_z_without_repeating() {
+    let names: Vec<String> = [1, 2, 26, 27, 28, 52, 53, 702, 703].into_iter().map(letters).collect();
+    assert_eq!(names, ["A", "B", "Z", "AA", "AB", "AZ", "BA", "ZZ", "AAA"]);
+}
+
+#[test]
+fn a_song_opens_with_its_groups_numbered_from_one_and_new_ids_past_them() {
+    let mut nav = two_tracks();
+    let late = |start| Clip { link: Some(900), ..Clip::of_notes(start, BAR, riff()) };
+    let later = |start| Clip { link: Some(7), ..Clip::of_notes(start, BAR, Vec::new()) };
+    nav.tracks[0].clips = vec![later(0), late(BAR)];
+    nav.tracks[1].clips = vec![late(0), later(BAR)];
+    verify(&mut nav.tracks);
+    // In the order the song meets them: the group at Bass bar 1 is A.
+    assert_eq!(nav.tracks[0].clips[0].link, Some(1));
+    assert_eq!(nav.tracks[1].clips[1].link, Some(1));
+    assert_eq!(nav.tracks[0].clips[1].link, Some(2));
+    assert_eq!(nav.tracks[1].clips[0].link, Some(2));
+    assert!(nav.fresh_link_id() > 2);
+}
+
+#[test]
+fn a_long_track_name_is_cut_so_the_words_fit() {
+    let block = LinkBlock::InTheWay { clip: 12, track: "Keyboards and more".into() };
+    let words = block.words("stretch");
+    assert!(words.chars().count() <= 44, "{words}");
+    assert!(words.starts_with("clip 12 on Keyb") && words.contains('\u{2026}'), "{words}");
+    assert_eq!(LinkBlock::InTheWay { clip: 2, track: "Keys".into() }.words("trim"), "clip 2 on Keys in the way \u{b7} can't trim");
 }
 
 #[test]
@@ -160,8 +188,10 @@ fn a_file_whose_copy_differs_loses_that_link_and_lone_ones_clear() {
     // Hand-edited: Keys' copy has another note.
     nav.tracks[1].clips[0].notes[0].note = 61;
     verify(&mut nav.tracks);
-    assert_eq!(nav.tracks[0].clips[0].link, Some(id));
-    assert_eq!(nav.tracks[0].clips[1].link, Some(id));
+    // The two left are the song's first group, so they read A.
+    let _ = id;
+    assert_eq!(nav.tracks[0].clips[0].link, Some(1));
+    assert_eq!(nav.tracks[0].clips[1].link, Some(1));
     assert_eq!(nav.tracks[1].clips[0].link, None);
     // Now one of the two left differs: both are clips of their own.
     nav.tracks[0].clips[1].notes.clear();
@@ -195,6 +225,7 @@ fn an_overdub_inside_a_copy_lands_in_every_copy() {
     let mut nav = two_tracks();
     group_of_three(&mut nav);
     nav.land_take(take(1, 4 * BAR, 2 * BAR, vec![NoteSnapshot::new(72, 100, BEAT, BEAT)]));
+    assert_eq!(nav.take_left_link, None, "an overdub inside says nothing");
     let take = nav.tracks[1].clips.last().unwrap().clone();
     assert!(take.notes.iter().any(|n| n.note == 72));
     assert!(take.link.is_some(), "the overdub left the group");
@@ -210,10 +241,30 @@ fn a_take_that_reaches_past_a_copy_makes_it_its_own() {
     let mut nav = two_tracks();
     let id = group_of_three(&mut nav);
     nav.land_take(take(1, 5 * BAR, 2 * BAR, vec![NoteSnapshot::new(72, 100, 0, BEAT)]));
+    assert_eq!(nav.take_left_link.as_deref(), Some("clip 1 is its own now \u{b7} the take ran past it"));
     let take = nav.tracks[1].clips.last().unwrap();
     assert_eq!(take.link, None);
     assert_eq!(nav.tracks[0].clips[0].link, Some(id));
     assert!(!nav.tracks[0].clips[0].notes.iter().any(|n| n.note == 72));
+}
+
+#[test]
+fn a_take_onto_a_copy_with_a_frozen_copy_says_which_track() {
+    let mut nav = two_tracks();
+    group_of_three(&mut nav);
+    nav.tracks[0].name = "Keyboard".into();
+    nav.tracks[0].frozen = Some(crate::freeze::Frozen {
+        path: "bass.wav".into(),
+        pcm: None,
+        map: std::sync::Arc::clone(&nav.tempo),
+        chords: None,
+        sounds_until: 0.0,
+    });
+    nav.land_take(take(1, 4 * BAR, BAR, vec![NoteSnapshot::new(72, 100, 0, BEAT)]));
+    let words = nav.take_left_link.clone().unwrap();
+    assert_eq!(words, "clip 1 is its own now \u{b7} 'Keyboard' is frozen");
+    assert!(words.chars().count() <= 44);
+    assert_eq!(nav.tracks[1].clips.last().unwrap().link, None);
 }
 
 #[test]

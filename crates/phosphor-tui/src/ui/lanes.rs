@@ -243,7 +243,11 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, lo
         } else if phosphor_app::stretch::follow::clip_is_pending(clip, map) {
             format!("{} \u{2026}", clip.number)
         } else if let Some(id) = look.link {
-            format!("\u{2261}{}", phosphor_app::state::clip_link::letter(id))
+            // The number first, so 1-9 still finds it, when there is room;
+            // the group's letters alone when there is not.
+            let group = format!("\u{2261}{}", phosphor_app::state::clip_link::letters(id));
+            let whole = format!("{}{group}", clip.number);
+            if b - a > whole.chars().count() + 1 { whole } else { group }
         } else {
             clip.number.to_string()
         };

@@ -289,7 +289,8 @@ mod tests {
         app.add_midi_fx(a, MidiFxType::Arp);
         app.nav.target_clip(a, 0);
         app.commit_midi_fx();
-        assert!(said(&app).ends_with("\u{b7} unlinked"), "{}", said(&app));
+        assert!(said(&app).starts_with("printed, unlinked \u{b7} "), "{}", said(&app));
+        assert!(said(&app).chars().count() <= 44, "{}", said(&app));
         assert_eq!(app.nav.tracks[a].clips[0].link, None);
         assert!(app.nav.link_copies(b, 0).is_empty());
         app.perform_undo();
@@ -340,6 +341,39 @@ mod tests {
         assert!(opened.nav.tracks.iter().flat_map(|t| &t.clips).all(|c| c.link.is_none()));
     }
 
+    /// A Y yank does not outlive its song: after a new one opens, p lays a
+    /// plain copy.
+    #[test]
+    fn a_linked_yank_does_not_cross_into_the_next_song() {
+        let (mut app, a, _) = two_tracks();
+        press_shift(&mut app, 'Y');
+        assert!(app.yanked_link.is_some());
+        app.clear_song(phosphor_core::tempo_map::TempoMap::constant(12_000));
+        assert!(app.yanked_link.is_none());
+        let _ = a;
+    }
+
+    /// Undoing an edit to linked copies rebuilds the tracks holding them
+    /// on the audio thread, and leaves every other track playing.
+    #[test]
+    fn undoing_a_linked_edit_rebuilds_only_the_tracks_it_changed() {
+        let (mut app, a, b) = two_tracks();
+        let c = synth_track(&mut app);
+        app.place_clip(c, Clip::of_notes(0, BAR, Vec::new()));
+        link_across(&mut app, a, b);
+        app.nav.target_clip(b, 0);
+        app.draw_note(3, 72);
+        let _ = app.drain_mixer_commands();
+        app.perform_undo();
+        let sent = app.drain_mixer_commands();
+        let rebuilt = |track: usize| {
+            let id = app.nav.tracks[track].mixer_id;
+            sent.iter().any(|m| matches!(m, phosphor_core::mixer::MixerCommand::RemoveClip { track_id, .. } if Some(*track_id) == id))
+        };
+        assert!(rebuilt(a) && rebuilt(b));
+        assert!(!rebuilt(c), "a track the edit never touched was rebuilt");
+    }
+
     /// The held copy's group is drawn on the smallest screen without
     /// trouble.
     #[test]
@@ -349,5 +383,7 @@ mod tests {
         hold(&mut app, a, 0);
         let shown = screen(&app, 60, 16);
         assert!(shown.contains('\u{2261}'), "{shown}");
+        // With room, the number stays in front of the group's letters.
+        assert!(screen(&app, 120, 32).contains("1\u{2261}"));
     }
 }

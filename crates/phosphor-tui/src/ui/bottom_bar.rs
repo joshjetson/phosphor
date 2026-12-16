@@ -195,9 +195,9 @@ pub(super) fn render_bottom_bar(
             // A linked one: the way out of its group is one key.
             Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_))
                 && nav.clip_view_target.is_some_and(|(t, c)| !nav.link_copies(t, c).is_empty()) =>
-                vec![("hl","move"),("H/L","end"),("c","unlink"),("o","loop"),("y/p","copy"),("D","link"),("esc","release")],
+                vec![("hl","move"),("H/L","end"),("c","own"),("esc","release"),("ctrl hl","start"),("o","loop"),("y/p","copy"),("D","link")],
             Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_)) =>
-                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("o","loop"),("y/p","copy"),("d","dup"),("D","link"),("esc","release")],
+                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("o","loop"),("y/p","copy"),("d","dup"),("D","link")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>
