@@ -356,7 +356,7 @@ mod tests {
         space(&mut app, 'b');
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.confirm_modal.open, "it exported past a missing sound without asking");
-        assert_eq!(app.nav.confirm_modal.message, "1 sound is missing (red pad) \u{2014} export with it silent?  y/n");
+        assert_eq!(app.nav.confirm_modal.message, "1 sound is missing (drawn red) \u{2014} export with it silent?  y/n");
         press(&mut app, KeyCode::Char('n'));
         assert!(app.export_job.is_none());
         press(&mut app, KeyCode::Enter);

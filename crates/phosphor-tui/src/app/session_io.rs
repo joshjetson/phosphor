@@ -139,7 +139,11 @@ impl App {
             .iter_mut()
             .flat_map(|t| t.clips.iter_mut())
             .filter_map(|c| c.audio.as_mut());
-        written += phosphor_app::sampler::sidecar::write_recordings(path, recordings)?;
+        written += phosphor_app::sampler::sidecar::write_recordings(
+            path,
+            &phosphor_app::audio_track::scratch::folder(),
+            recordings,
+        )?;
         // One sweep for the whole sidecar, told about every pad and every
         // recording: a sweep that knew only the pads would delete takes.
         // None at all while a take is being recorded: the one in progress
@@ -447,6 +451,8 @@ impl App {
 
         self.session_path = Some(path.clone());
         self.point_recorder_at_song();
+        self.open_input_if_armed();
+        let howl = self.guard_monitoring();
         // Both notes are about the same thing — a patch that may not be the
         // one the session named — and the bottom bar is the only place the
         // player would ever find that out.
@@ -465,8 +471,9 @@ impl App {
         if !note.is_empty() {
             crate::debug_log::system(&format!("session load:{note}"));
         }
+        let howl = howl.map(|reason| format!(" \u{b7} {reason}")).unwrap_or_default();
         self.status_message = Some((
-            format!("opened: {}{note}", where_it_went(&path)),
+            format!("opened: {}{note}{howl}", where_it_went(&path)),
             std::time::Instant::now(),
         ));
     }

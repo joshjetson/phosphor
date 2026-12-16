@@ -796,7 +796,11 @@ impl App {
                 if self.nav.track_element == crate::state::TrackElement::Input {
                     if let Some(track) = self.nav.current_track() {
                         let word = phosphor_app::audio_track::setup::input_label(track.input);
-                        self.flash(format!("records {word} \u{b7} Enter for the next input"));
+                        let message = match self.nav.audio_setup.missing_input(track.input) {
+                            Some(why) => format!("{word} records silence \u{b7} {why} \u{b7} Enter for the next input"),
+                            None => format!("records {word} \u{b7} Enter for the next input"),
+                        };
+                        self.flash(message);
                     }
                 }
                 // An audio clip locks for moving, trimming, its takes and
@@ -825,7 +829,7 @@ impl App {
             }
             KeyCode::Char('r') if !self.nav.fx_menu.open => {
                 dbg::user("r → toggle arm");
-                self.nav.toggle_arm();
+                self.toggle_arm();
             }
             KeyCode::Char('R') if !self.nav.fx_menu.open => {
                 dbg::user("R → toggle loop record");
@@ -983,6 +987,15 @@ impl App {
                 (KeyCode::Char('k') | KeyCode::Up, Some(clip)) => self.step_clip_gain(clip, 1),
                 (KeyCode::Char('h') | KeyCode::Left, _) => self.nav.move_left(),
                 (KeyCode::Char('i'), _) => self.toggle_monitoring(),
+                // What the panel offers when there is no clip yet, for the
+                // track the panel shows.
+                (KeyCode::Char('r'), _) => {
+                    self.toggle_arm_at(self.nav.clip_view_target.map_or(self.nav.track_cursor, |(t, _)| t));
+                }
+                (KeyCode::Char('R'), _) => {
+                    self.toggle_loop_record();
+                    self.log_transport_state();
+                }
                 _ => {}
             }
             return;

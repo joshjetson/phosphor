@@ -34,6 +34,7 @@ impl App {
         };
         dbg::system(&format!("undo: {}", step.label));
         self.apply_slice(&step.before);
+        self.open_input_if_armed();
         self.flash(format!("undo: {}", step.label));
         self.nav.undo_stack.push_redo(step);
     }
@@ -47,6 +48,7 @@ impl App {
         };
         dbg::system(&format!("redo: {}", step.label));
         self.apply_slice(&step.after);
+        self.open_input_if_armed();
         self.flash(format!("redo: {}", step.label));
         self.nav.undo_stack.push_undo_only(step);
     }

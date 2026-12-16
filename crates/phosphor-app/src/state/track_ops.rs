@@ -53,7 +53,12 @@ impl NavState {
 
 
     pub fn toggle_arm(&mut self) {
-        if let Some(t) = self.current_track_mut() {
+        self.toggle_arm_at(self.track_cursor);
+    }
+
+    /// Arm or disarm the track at `track_idx`.
+    pub fn toggle_arm_at(&mut self, track_idx: usize) {
+        if let Some(t) = self.tracks.get_mut(track_idx) {
             t.armed = !t.armed;
             t.sync_to_audio();
         }

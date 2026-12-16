@@ -406,7 +406,7 @@ impl App {
             if enable_audio {
                 "no audio device \u{b7} check the output and start again"
             } else {
-                "audio is off \u{b7} start without --no-audio to record"
+                "no audio (--no-audio) \u{b7} armed audio tracks can't record"
             },
         );
         let mut input_handoff = None;
@@ -486,10 +486,13 @@ impl App {
             _audio_backend: backend,
             audio_input: None,
             recorder: input_handoff.is_some().then(|| {
-                phosphor_app::audio_track::recorder::Recorder::start(
-                    config.sample_rate,
-                    audio_setup::scratch_recordings(),
-                )
+                use phosphor_app::audio_track::scratch;
+                // A run that crashed left its unsaved recordings behind.
+                let swept = scratch::sweep_stale();
+                if swept > 0 {
+                    crate::debug_log::log("RECORD", &format!("{swept} old scratch folder(s) swept"));
+                }
+                phosphor_app::audio_track::recorder::Recorder::start(config.sample_rate, scratch::folder())
             }),
             input_handoff,
             _midi_status: midi_status,
@@ -672,7 +675,7 @@ impl App {
             // Track controls
             Action::ToggleMute => { self.nav.toggle_mute(); }
             Action::ToggleSolo => { self.nav.toggle_solo(); }
-            Action::ToggleArm => { self.nav.toggle_arm(); }
+            Action::ToggleArm => { self.toggle_arm(); }
             Action::ToggleLoopRecord => { self.toggle_loop_record(); }
 
             // Instrument
@@ -733,6 +736,13 @@ impl App {
         // Quitting mid-export: stop the render and wait for it, so its
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
+        // Recordings never saved into a song go with the run. The writer
+        // finishes what it has first, so nothing is written into the
+        // folder after it is removed.
+        if let Some(recorder) = self.recorder.take() {
+            recorder.finish();
+            phosphor_app::audio_track::scratch::remove();
+        }
 
         // Restore terminal — always runs even if main_loop errored
         let _ = terminal::disable_raw_mode();

@@ -401,4 +401,72 @@ mod tests {
         app.paste_clip_to_track();
         assert_eq!(app.nav.tracks[voice].clips.len(), 1, "notes landed on an audio track");
     }
+
+    /// One take of `value` through the real writer, into `folder`.
+    fn record_take(
+        writer: &mut phosphor_app::audio_track::recorder::TrackWriter,
+        tap: &mut phosphor_core::record_tap::RecordTap,
+        folder: &Path,
+        value: f32,
+    ) -> phosphor_app::audio_track::recorder::Landed {
+        use phosphor_app::audio_track::recorder::Event;
+        use phosphor_core::record_tap::TakeMark;
+        tap.mark(TakeMark::Start { frame: tap.frame(), tick: 0, channels: 1 });
+        for _ in 0..4_410 {
+            tap.push(value, value);
+        }
+        tap.mark(TakeMark::Stop { frame: tap.frame() });
+        let events = writer.service(folder, Some(0), 44_100);
+        events
+            .into_iter()
+            .find_map(|e| match e {
+                Event::Landed(landed) => Some(landed),
+                _ => None,
+            })
+            .expect("the take did not land")
+    }
+
+    /// A save must not sweep a take that undo can still bring back, nor
+    /// give its name to the next take: record A, delete its clip, save,
+    /// record B, undo twice to bring A back, save, reopen — and A is A.
+    #[test]
+    fn a_take_brought_back_by_undo_keeps_its_own_file() {
+        let dir = scratch("undo-file");
+        let path = dir.join("song.phos");
+        let mut app = app();
+        app.create_audio_track();
+        let index = audio_track(&app);
+        let mixer_id = app.nav.tracks[index].mixer_id.unwrap();
+        assert!(app.do_save(&path.display().to_string()));
+        let folder = phosphor_app::sampler::sidecar::sidecar_dir(&path);
+        let (mut tap, reader, _keep) = phosphor_core::record_tap::record_tap(44_100);
+        let mut writer = phosphor_app::audio_track::recorder::TrackWriter::new(mixer_id, reader);
+
+        let a = record_take(&mut writer, &mut tap, &folder, 0.25);
+        app.land_audio_take(a);
+        app.nav.track_cursor = index;
+        app.nav.track_element = TrackElement::Clip(0);
+        app.execute_delete(ConfirmKind::DeleteClip);
+        assert!(app.nav.tracks[index].clips.is_empty());
+        assert!(app.do_save(&path.display().to_string()));
+
+        let b = record_take(&mut writer, &mut tap, &folder, -0.5);
+        let b_name = b.take.path.file_name().unwrap().to_owned();
+        app.land_audio_take(b);
+        app.perform_undo();
+        app.perform_undo();
+        let clips = &app.nav.tracks[index].clips;
+        assert_eq!(clips.len(), 1, "undo did not bring A back");
+        let a_take = &clips[0].audio.as_ref().unwrap().takes[0];
+        assert_ne!(a_take.path.file_name().unwrap(), b_name, "B was given A's name");
+        assert!(app.do_save(&path.display().to_string()));
+
+        let mut reopened = self::app();
+        reopened.do_load(&path.display().to_string());
+        let index = audio_track(&reopened);
+        let back = reopened.nav.tracks[index].clips[0].audio.as_ref().unwrap();
+        let pcm = back.takes[0].pcm.as_ref().expect("A's file is gone");
+        assert!(pcm.data.iter().all(|&s| (s - 0.25).abs() < 1e-6), "A plays something else");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

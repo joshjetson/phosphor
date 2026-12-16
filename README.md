@@ -490,8 +490,8 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
   count-in are never in the file.
 - **Nothing is overwritten without asking.** If a file is already there,
   it asks — `Overwrite song.wav and song.mp3?  y/n` for the pair. If any
-  sample files are missing (red pads), it asks before exporting with them
-  silent.
+  samples or recordings are missing (drawn red), it asks before exporting
+  with them silent.
 - **`Esc` cancels** and writes nothing; an older file of the same name is
   left exactly as it was. Quitting during an export does the same.
 - The song keeps its export settings and its file name, so the next export
@@ -542,7 +542,8 @@ off, because they would howl. While the track is armed, the little meter
 beside `in1` is the input, and it goes red for a moment if you clip.
 
 **Every armed audio track records**, whichever track you are on — arm two
-and record a singer and a guitar at once.
+and record a singer and a guitar at once. A take recorded across two clips
+folds them into one clip, their takes kept in its stack.
 
 **`Space+G` — audio setup** shows the input and output, the input's meters,
 how late recordings arrive (measured by itself, every time) and a test
@@ -551,7 +552,11 @@ millisecond (`H`/`L` by ten); the nudge is kept for this computer.
 
 - Recordings are 24-bit WAV files in `<song>.samples` beside the song once
   it is saved. Before the first save they wait in a scratch folder and the
-  save copies them in.
+  save moves them in; quitting without saving lets them go.
+- If the disk can't keep up, the part of a take it lost is silence and the
+  bottom bar says how many milliseconds; the rest stays in time.
+- Use one interface for both input and output if you can: two separate
+  devices run on two clocks that drift apart, which you hear as clicks.
 - A recording whose file has gone missing keeps its clip, drawn red and
   silent, and the song says so when it opens.
 - The input must run at the same rate as the output; if it does not, the

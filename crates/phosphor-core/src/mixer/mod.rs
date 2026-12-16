@@ -1092,9 +1092,8 @@ impl Mixer {
         // The same block, as audio clips read it: the transport's position
         // to the fraction of a tick, and the song's clock — its one tempo,
         // or the map — which they move through themselves, splitting at the
-        // loop wrap. The map is held by a refcount for the block, never
-        // dropped last here: the mixer keeps its own.
-        let clock_map = Arc::clone(&self.tempo_map);
+        // loop wrap. The map is borrowed for the block, not counted.
+        let clock_map: &crate::tempo_map::TempoMap = &self.tempo_map;
         let audio_block = audio_clips::AudioBlock {
             frames: num_frames,
             playing,
@@ -1103,7 +1102,7 @@ impl Mixer {
             clock: if clock_map.is_constant() {
                 audio_clips::Clock::Steady(transport.tempo_centi())
             } else {
-                audio_clips::Clock::Map(&clock_map)
+                audio_clips::Clock::Map(clock_map)
             },
             loop_region: looping.then(|| (transport.loop_start(), loop_end)),
             sample_rate: self.sample_rate,

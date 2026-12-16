@@ -8,9 +8,11 @@
 //! [`crate::state::AudioClip`]; this module is everything else the
 //! application knows about them.
 
+pub mod files;
 pub mod peaks;
 pub mod pins;
 pub mod recorder;
+pub mod scratch;
 pub mod session;
 pub mod setup;
 
@@ -21,7 +23,10 @@ pub mod setup;
 /// from before audio tracks skips the track rather than misreading it.
 pub const KEY: &str = "audio";
 
-/// The longest recording an audio track opens, in frames: half an hour at
-/// 48 kHz. Long enough for a whole take of a whole song; a bound all the
-/// same, because the decode lands in memory on the screen's thread.
-pub const MAX_FRAMES: u32 = 48_000 * 60 * 30;
+/// The longest recording an audio track opens, in frames: as long as a WAV
+/// can be. A recording is held whole in memory while it is made, so one
+/// that could be recorded can be opened in the same memory; a ceiling below
+/// that would make a long take record and then refuse to come back. Not
+/// split into takes at a ceiling either — that saves no memory, and puts
+/// seams in a performance.
+pub const MAX_FRAMES: u32 = u32::MAX;
