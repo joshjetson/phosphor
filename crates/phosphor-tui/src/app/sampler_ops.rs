@@ -118,6 +118,7 @@ impl App {
             }
         };
         let seconds = pcm.frames() as f32 / pcm.sample_rate.max(1.0);
+        let (song_bpm, quarters) = self.guess_context();
         let before = self.nav.undo_checkpoint(UndoScope::Sampler { track_idx: idx });
         let Some(sampler) = self.nav.tracks[idx].sampler.as_mut() else { return };
         // The session keeps the path as typed: a bare name stays a bare
@@ -130,6 +131,21 @@ impl App {
             }
         };
         let title = sampler.edit_title();
+        // A loop is told the tempo it was made at and starts synced; a
+        // one-shot starts as it always did. Part of the same undo step as
+        // the load: the sound arrives as one thing.
+        let tempo = sampler
+            .edited_mut()
+            .and_then(|state| state.layers.get_mut(landed))
+            .and_then(|layer| layer.guess_tempo(song_bpm, quarters))
+            .filter(|guess| guess.is_loop)
+            .map_or_else(String::new, |guess| {
+                format!(
+                    " \u{00b7} {} bpm ({}) \u{00b7} beats",
+                    phosphor_app::stretch::bpm_label(guess.bpm),
+                    guess.source.words()
+                )
+            });
         let (name, count) = match sampler.edited() {
             Some(state) => (state.layers[landed].name.clone(), state.layers.len()),
             None => return,
@@ -156,8 +172,11 @@ impl App {
         // a player is about to trim, turn down or take off again.
         self.nav.clip_view.sampler.layer = landed;
         self.sync_sampler_edit(idx);
+        // A loop says its tempo where a one-shot says its length — the
+        // tempo is what a loop's length means, and the line fits 60 columns.
+        let length = if tempo.is_empty() { format!(" \u{00b7} {seconds:.2}s") } else { tempo };
         self.flash(format!(
-            "{title} \u{00b7} {name} \u{00b7} {seconds:.2}s \u{00b7} layer {count}/{}{learned}",
+            "{title} \u{00b7} {name}{length} \u{00b7} layer {count}/{}{learned}",
             phosphor_app::sampler::MAX_LAYERS,
         ));
     }
@@ -544,6 +563,7 @@ impl App {
             return;
         }
 
+        let (song_bpm, quarters) = self.guess_context();
         let before = self.nav.undo_checkpoint(UndoScope::Sampler { track_idx });
         let Some(sampler) = self.nav.tracks[track_idx].sampler.as_mut() else { return };
         let Some((lo, hi)) = sampler.edit_span() else {
@@ -552,8 +572,15 @@ impl App {
         };
         let title = sampler.edit_title();
         let Some(state) = sampler.edited_mut() else { return };
+        // Sync and tempo need a tempo to start from: the guess's, or the
+        // song's when the sound says none — and then the player is told.
+        let unknown = matches!(knob, PadKnob::LayerSync | PadKnob::LayerBpm)
+            && state.layers.get_mut(layer).is_some_and(|l| l.ensure_tempo(song_bpm, quarters));
         knob.adjust(state, layer, delta, stride);
-        let shown = knob.value(state, state.row(layer), None);
+        let mut shown = knob.value(state, state.row(layer), None);
+        if unknown {
+            shown.push_str(phosphor_app::stretch::UNKNOWN_TEMPO);
+        }
         // The gesture is named for the first key of what is being edited,
         // so a sweep on one zone never folds into a sweep on the next.
         self.nav.commit_undo_coalesced(
@@ -694,6 +721,7 @@ impl App {
         }
         let Some(track) = self.nav.tracks.get_mut(track_idx) else { return };
         track.sampler = sampler.clone();
+        self.resolve_follows(track_idx);
         if child_changed {
             self.sync_sampler_child(track_idx);
         }

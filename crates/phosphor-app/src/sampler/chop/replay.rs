@@ -9,12 +9,13 @@
 //!
 //! # Time
 //!
-//! Seconds become ticks at the tempo the song is at now. The slices play at
-//! their own speed whatever the tempo — the sampler does not stretch them —
-//! so this is the one placement under which the replay sounds exactly like
-//! the recording. A break recorded at another tempo still plays right; it
-//! only lines up with the song's bars when the song is at its tempo, which
-//! is what [`Replay::bars_exact`] is for telling the player.
+//! Seconds become ticks at the tempo the slices play at: the song's now,
+//! for a break that plays at its own speed, or the break's own when it is
+//! synced and the sampler stretches it onto the song's. Either way this is
+//! the one placement under which the replay sounds exactly like the
+//! recording. An unsynced break at another tempo still plays right; it only
+//! lines up with the song's bars when the song is at its tempo, which is
+//! what [`Replay::bars_exact`] is for telling the player.
 //!
 //! The first slice is time zero, not the recording's first frame: the clip
 //! starts on a bar line, and the first hit belongs on it rather than after

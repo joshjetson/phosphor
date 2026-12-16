@@ -64,6 +64,9 @@ impl Running {
         if self.cancelling {
             return "cancelling\u{2026}".to_string();
         }
+        if self.progress.stretching.load(Ordering::Relaxed) {
+            return "stretching loops to the tempo\u{2026}".to_string();
+        }
         let frames = self.progress.frames.load(Ordering::Relaxed);
         let elapsed = self.started.elapsed().as_secs_f64();
         let speed = if elapsed > 0.05 {

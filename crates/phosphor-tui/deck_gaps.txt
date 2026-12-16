@@ -1,6 +1,9 @@
 # Keys the app answers that the Phosphor Deck cannot send.
 # One per line: handler<TAB>key<TAB>reason. Kept true by test_deck_coverage.
 
+audio_clip_tempo_key	Char('0')	typing a tempo: needs the on-screen keyboard; < > and { } reach any tempo
+audio_clip_tempo_key	Char('9')	typing a tempo: needs the on-screen keyboard; < > and { } reach any tempo
+audio_clip_tempo_key	Char('W')	sync a step back: w goes round the same four
 dispatch_event	Backspace	typing: needs the on-screen keyboard
 dispatch_event	Char('M')	MIDI learn: teaches another controller's knob, which needs that controller and a keyboard; the deck's own controls are never learned
 dispatch_event	Char('G')	scroll shortcut: the arrows reach the same place
@@ -43,10 +46,12 @@ handle_practice_keys	Char('q')	alias of Esc: BACK does the same
 handle_prog_editor_keys	Char('q')	alias of Esc: BACK does the same
 handle_reverb_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_ruler_key	Char('=')	alias of +: the function knob's TEMPO sends +
+handle_sampler_keys	Char('0')	typing a tempo: needs the on-screen keyboard; h/l and H/L reach any tempo
 handle_sampler_keys	Char('5')	jump shortcut: the arrows reach the same place
 handle_sampler_keys	Char('6')	jump shortcut: the arrows reach the same place
 handle_sampler_keys	Char('7')	jump shortcut: the arrows reach the same place
 handle_sampler_keys	Char('8')	jump shortcut: the arrows reach the same place
+handle_sampler_keys	Char('9')	typing a tempo: needs the on-screen keyboard; h/l and H/L reach any tempo
 handle_sampler_keys	Char('q')	alias of Esc: BACK does the same
 handle_sequencer_keys	Char('0')	jump shortcut: the arrows reach the same place
 handle_sequencer_keys	Char('5')	jump shortcut: the arrows reach the same place

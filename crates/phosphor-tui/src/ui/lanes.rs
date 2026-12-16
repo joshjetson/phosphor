@@ -208,7 +208,15 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, lo
             row[a] = ('\u{258E}', Style::default().fg(look.edge).bg(look.fill));
         }
         let missing = clip.audio.as_ref().is_some_and(phosphor_app::state::AudioClip::is_missing);
-        let number = if missing { format!("{} missing", clip.number) } else { clip.number.to_string() };
+        // A synced recording whose render for this tempo is still being
+        // made says so where its number is: it plays as it did until then.
+        let number = if missing {
+            format!("{} missing", clip.number)
+        } else if phosphor_app::stretch::follow::clip_is_pending(clip, map) {
+            format!("{} \u{2026}", clip.number)
+        } else {
+            clip.number.to_string()
+        };
         if b - a > number.len() + 1 {
             for (i, ch) in number.chars().enumerate() {
                 grid[0][a + 1 + i] = (ch, look.label);
@@ -232,20 +240,19 @@ pub(super) fn wave_dots(
     map: &phosphor_core::tempo_map::TempoMap,
 ) -> Vec<Vec<u8>> {
     let mut dots = vec![vec![0u8; w]; rows];
-    let Some((take, pcm)) = audio.active_take().and_then(|t| Some((t, t.pcm.as_ref()?))) else {
+    // What plays, not what was recorded: a clip following the tempo is
+    // drawn from its render, where its hits now are.
+    let Some(heard) = audio.engine() else {
         return dots;
     };
+    let pcm = &heard.pcm;
     // Until its pyramid is made — off this thread, see `peaks` — a take is
     // a thread through the middle of the clip.
     let peaks = phosphor_app::audio_track::peaks::of(pcm);
     let scale = peaks.as_ref().map_or(0.0, |p| 1.0 / p.peak.max(1e-4));
     // The frame of the take heard at a tick: the recording keeps its own
     // clock, so this is time, not beats.
-    let at = |tick: i64| {
-        take.skip
-            + audio.trim
-            + phosphor_app::state::frames_between(map, clip.start_tick, tick, pcm.sample_rate)
-    };
+    let at = |tick: i64| heard.source_start + phosphor_app::state::frames_between(map, clip.start_tick, tick, pcm.sample_rate);
     let levels = rows * 4;
     let middle = levels as f32 / 2.0;
     let end = clip.start_tick + clip.length_ticks;

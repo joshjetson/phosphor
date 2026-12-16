@@ -16,7 +16,15 @@ use super::super::knobs::{window, Knob, Panel};
 
 fn knob_of(map: &Map, pad: &PadState, knob: PadKnob) -> Knob {
     let (row, zone) = (map.row(), map.zone());
-    Knob::new(knob.label(), knob.value(pad, row, zone), knob.frac(pad, row, zone))
+    let mut value = knob.value(pad, row, zone);
+    // A sync whose render is still being made says so beside its word: the
+    // loop plays as it did until the render lands.
+    if knob == PadKnob::LayerSync
+        && matches!(row, Some(PadRow::Layer(layer)) if phosphor_app::stretch::follow::is_pending(layer, map.song_bpm))
+    {
+        value.push_str(" \u{2026}");
+    }
+    Knob::new(knob.label(), value, knob.frac(pad, row, zone))
 }
 
 /// The pad's own controls, the selected layer's under them, and the layer

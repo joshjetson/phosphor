@@ -343,22 +343,70 @@ mod tests {
     /// the map's arithmetic lands both on the same ticks.
     #[test]
     fn an_export_with_tempo_changes_is_what_playback_plays() {
-        use phosphor_core::tempo_map::{MeterPoint, Signature, TempoMap, TempoPoint};
         export_matches_playback("playback-tempo", |source| {
-            let bar = 4 * phosphor_core::transport::Transport::PPQ;
-            let map = TempoMap::new(
-                vec![
-                    TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
-                    TempoPoint { tick: bar / 2, centibpm: 14_350, ramp: false },
-                    TempoPoint { tick: bar, centibpm: 9_000, ramp: true },
-                    TempoPoint { tick: 2 * bar, centibpm: 17_000, ramp: false },
-                ],
-                vec![
-                    MeterPoint { tick: 0, sig: Signature::COMMON },
-                    MeterPoint { tick: bar, sig: Signature::new(7, 8).unwrap() },
-                ],
-            );
-            source.change_tempo_map(map, "tempo", None);
+            source.change_tempo_map(changing_map(), "tempo", None);
+        });
+    }
+
+    /// A jump on beat 3 of bar 1, a ramp across bar 2 into bar 3, and 7/8
+    /// from bar 2.
+    fn changing_map() -> phosphor_core::tempo_map::TempoMap {
+        use phosphor_core::tempo_map::{MeterPoint, Signature, TempoMap, TempoPoint};
+        let bar = 4 * phosphor_core::transport::Transport::PPQ;
+        TempoMap::new(
+            vec![
+                TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+                TempoPoint { tick: bar / 2, centibpm: 14_350, ramp: false },
+                TempoPoint { tick: bar, centibpm: 9_000, ramp: true },
+                TempoPoint { tick: 2 * bar, centibpm: 17_000, ramp: false },
+            ],
+            vec![
+                MeterPoint { tick: 0, sig: Signature::COMMON },
+                MeterPoint { tick: bar, sig: Signature::new(7, 8).unwrap() },
+            ],
+        )
+    }
+
+    /// The same, with the recording synced: made at 100 bpm and stretched
+    /// smooth along every change of that map — the jump, the ramp — as the
+    /// live worker renders it and as the export does.
+    #[test]
+    fn an_export_with_a_recording_following_the_map_is_what_playback_plays() {
+        export_matches_playback("playback-clip-stretch", |source| {
+            source.change_tempo_map(changing_map(), "tempo", None);
+            let voice = source.nav.tracks.iter().position(|t| t.kind == phosphor_core::project::TrackKind::Audio).unwrap();
+            let audio = source.nav.tracks[voice].clips[0].audio.as_mut().unwrap();
+            audio.sync = phosphor_app::stretch::SyncMode::Smooth;
+            audio.bpm = Some(100.0);
+        });
+    }
+
+    /// The same, with a loop on a pad that follows the song's tempo: made
+    /// at 100 bpm, played at 120 by `beats`. Playback hears the render the
+    /// live worker made once it landed; the export makes its own, by the
+    /// same function, and the two are the same samples.
+    #[test]
+    fn an_export_with_a_stretched_loop_is_what_playback_plays() {
+        export_matches_playback("playback-stretch", |source| {
+            let dir = std::env::temp_dir().join(format!("phosphor-build-{}-loop", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let wav = dir.join("break 100bpm.wav");
+            let beat = 44_100.0 * 60.0 / 100.0;
+            let spec = hound::WavSpec { channels: 1, sample_rate: 44_100, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+            let mut w = hound::WavWriter::create(&wav, spec).unwrap();
+            for i in 0..(beat * 4.0) as usize {
+                let into = (i as f64 % beat) as f32;
+                w.write_sample(((-into / 600.0).exp() * (into * 0.15).sin() * 20_000.0) as i32).unwrap();
+            }
+            w.finalize().unwrap();
+            source.nav.track_cursor = index_of(source, InstrumentType::Sampler);
+            // The pad the clips' second note plays.
+            while phosphor_app::sampler::SamplerState::note_of_pad(source.nav.tracks[source.nav.track_cursor].sampler.as_deref().unwrap().cursor) < 64 {
+                source.move_sampler_pad(1);
+            }
+            source.do_load_sample(&wav.display().to_string());
+            let layer = &source.nav.tracks[source.nav.track_cursor].sampler.as_deref().unwrap().current().layers[0];
+            assert_eq!(layer.sync, phosphor_app::stretch::SyncMode::Beats, "the loop did not load synced");
         });
     }
 
@@ -385,7 +433,6 @@ mod tests {
 
         let dir = scratch(name);
         let mut source = rich_session(&dir);
-        shape(&mut source);
         // Something to hear on every track, one of them muted, so the mix
         // has every instrument, its effects and a mute in it.
         let clips = source.nav.tracks[index_of(&source, InstrumentType::Synth)].clips.clone();
@@ -411,12 +458,14 @@ mod tests {
         source.nav.tracks[voice].clips = vec![Clip::of_audio(half_beat, 8 * phosphor_core::transport::Transport::PPQ, audio)];
         source.nav.tracks[voice].pan = -0.4;
         source.nav.tracks[voice].fx_chain = vec![FxInstance::new(FxType::Eq, phosphor_app::fx::default_params(FxType::Eq))];
+        shape(&mut source);
         let path = dir.join("rich.phos");
         assert!(source.do_save(&path.display().to_string()));
 
         // Opened, and everything the app has told its engine since it began.
         let mut app = app();
         app.do_load(&path.display().to_string());
+        crate::test_support::settle_stretch(&mut app);
         let commands = app.drain_mixer_commands();
         assert!(
             commands.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })),
@@ -450,7 +499,11 @@ mod tests {
         let loud = played.iter().filter(|s| s.abs() > 0.01).count();
         assert!(loud > compared / 10, "playback was mostly silence");
 
-        let song = Song { tracks: app.nav.tracks.clone(), tempo: std::sync::Arc::clone(&app.nav.tempo) };
+        // The export makes its own renders from nothing, so it is held to
+        // playback as audio, not as the same buffers handed over.
+        let mut tracks = app.nav.tracks.clone();
+        tracks.iter_mut().for_each(phosphor_app::stretch::follow::forget);
+        let song = Song { tracks, tempo: std::sync::Arc::clone(&app.nav.tempo) };
         for threads in [1, 4] {
             let mut exported = Vec::new();
             render::render(&song, Span { start: 0, end, tail: true }, rate, threads, &Progress::default(), |block| {

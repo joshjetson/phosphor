@@ -103,7 +103,14 @@ impl App {
         match phosphor_app::sampler::wav::load_wav(&resolved) {
             // The path as typed, as a pad load keeps it: a bare name stays a
             // bare name in the session, and keeps resolving on any machine.
-            Ok(pcm) => self.open_chop_screen(track_idx, LayerState::from_wav(PathBuf::from(typed), pcm)),
+            // A loop chopped from a file learns its tempo the way one put
+            // on a pad does, so its slices start synced.
+            Ok(pcm) => {
+                let mut source = LayerState::from_wav(PathBuf::from(typed), pcm);
+                let (song_bpm, quarters) = self.guess_context();
+                source.guess_tempo(song_bpm, quarters);
+                self.open_chop_screen(track_idx, source);
+            }
             Err(message) => self.flash(&message),
         }
     }
@@ -118,6 +125,7 @@ impl App {
         if let Some(sampler) = self.nav.tracks[track_idx].sampler.as_deref() {
             plan.place(sampler);
         }
+        plan.bars_from_tempo(self.guess_context().1);
         // One mode on the map at a time: a trim strip left open under the
         // chop would take the keys back the moment the chop closed.
         self.nav.clip_view.sampler.trim = None;
@@ -237,7 +245,10 @@ impl App {
     /// when they Tab over to move them — the bounce's courtesy.
     fn write_replay_clip(&mut self, track_idx: usize, plan: &ChopPlan, first: usize) -> Option<String> {
         let playhead = self.engine.transport.position_ticks();
-        let bpm = self.nav.tempo.bpm_at(playhead);
+        // A synced break plays its slices at the song's tempo, so they are
+        // timed at the break's own; an unsynced one plays at its own speed,
+        // so it is timed at the song's.
+        let bpm = plan.source().synced_bpm().unwrap_or_else(|| self.nav.tempo.bpm_at(playhead));
         let clips = &self.nav.tracks.get(track_idx)?.clips;
         let replay = phosphor_app::sampler::chop::replay::replay(
             plan.pcm(),
@@ -251,10 +262,10 @@ impl App {
         let clip_index = clips.len();
         self.place_clip(track_idx, replay.clip());
         self.nav.target_clip(track_idx, clip_index);
-        // A break at the song's tempo fills whole bars and loops on the bar
-        // line. One that does not still plays exactly as recorded — the
-        // slices are never stretched — and the player is owed the number
-        // that says why it will not line up.
+        // A break at the song's tempo — or synced to it — fills whole bars
+        // and loops on the bar line. One that does not still plays exactly
+        // as recorded, and the player is owed the number that says why it
+        // will not line up.
         let whole = (replay.bars_exact - replay.bars_exact.round()).abs() < 0.02;
         Some(if whole {
             format!(" \u{00b7} clip at bar {}", replay.bar)

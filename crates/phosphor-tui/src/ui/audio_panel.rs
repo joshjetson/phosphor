@@ -53,6 +53,7 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
                     theme::normal(),
                 ),
             ]));
+            lines.push(sync_line(clip, audio, nav));
             let path = match take {
                 Some(t) if t.path.as_os_str().is_empty() => "not on disk yet \u{b7} the next save writes it".to_string(),
                 Some(t) => t.path.display().to_string(),
@@ -88,12 +89,25 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
     // The keys this view answers, at the bottom when there is room.
     if lines.len() < h {
         lines.push(Line::from(Span::styled(
-            " [ ] take \u{b7} j/k gain \u{b7} r arm \u{b7} R record \u{b7} i monitoring \u{b7} spc+g audio setup",
+            " [ ] take \u{b7} j/k gain \u{b7} r arm \u{b7} R record \u{b7} i monitoring \u{b7} spc+g audio setup \u{b7} w sync \u{b7} < > bpm",
             theme::muted(),
         )));
     }
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// How the clip follows the tempo: its sync, the tempo it was made at, and
+/// a "…" while its render is being made.
+fn sync_line<'a>(clip: &Clip, audio: &phosphor_app::state::AudioClip, nav: &NavState) -> Line<'a> {
+    use phosphor_app::stretch::SyncMode;
+    let waiting = phosphor_app::stretch::follow::clip_is_pending(clip, &nav.tempo);
+    let text = format!(
+        " {}{}",
+        phosphor_app::stretch::sync_words(audio.sync, audio.bpm),
+        if waiting { " \u{b7} \u{2026}" } else { "" }
+    );
+    Line::from(Span::styled(text, if audio.sync == SyncMode::Off { theme::dim() } else { theme::normal() }))
 }
 
 /// A clip gain as the panel says it.

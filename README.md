@@ -33,6 +33,7 @@
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
 - [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
+- [Time-stretch — loops follow the tempo](#time-stretch--loops-follow-the-tempo)
 - [Arranging — sections, groups, freeze](#arranging--sections-groups-freeze)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
 - [Fingers — the practice room](#fingers--the-practice-room)
@@ -568,7 +569,9 @@ millisecond (`H`/`L` by ten); the nudge is kept for this computer.
   with every take. Pasted recordings replace what they land on — `P` does
   not layer audio.
 - A clip starts on its bar wherever a tempo change moves that bar; the
-  recording then plays at its own speed — it is not stretched.
+  recording then plays at its own speed — unless you turn its sync on
+  (`w`), when it follows the tempo: see
+  [Time-stretch](#time-stretch--loops-follow-the-tempo).
 
 ## MIDI files — bring a song in, send one out
 
@@ -657,6 +660,60 @@ starts a fresh bar — nothing moves, and the ruler tells you which bar.
 
 The changes are saved with the song. A song without any opens exactly as
 it always did.
+
+---
+
+## Time-stretch — loops follow the tempo
+
+Put a drum loop on a sampler pad and it plays in time with your song,
+whatever tempo the song is at. Change the tempo and the loop follows.
+
+**Loading a loop.** Press `a` on a pad and pick `loop 100bpm.wav`. The
+sampler works out the tempo the loop was made at — from the number beside
+"bpm" in the file name, or else from its length (a whole number of bars
+between 70 and 180 bpm, the one nearest your song's tempo) — and the flash
+says so, and how it knew: `100 bpm (name) · beats`. A kick, a crash or anything else
+that is not a loop is left alone.
+
+**The two controls** are at the bottom of the sound's controls on the
+panel (`j`/`k` to reach them, `Enter` to hold one, `Esc` to let go):
+
+- **`sync`** — how the sound follows the tempo. `h`/`l` step through:
+  - `off` — plays at its own speed, as a sampler always has;
+  - `beats` — cut at each hit, every hit played at its own speed and moved
+    to where the new tempo puts it. Best for drums. A loop starts here.
+  - `smooth` — stretched with the pitch kept. Best for pads, chords and
+    voices.
+  - `repitch` — faster is higher and slower is lower, like a record.
+- **`bpm`** — the tempo the loop was made at. `h`/`l` move it by 1,
+  `H`/`L` halve or double it (the usual mistake: a 170 loop read as 85).
+  Type a number to set it exactly — press a digit while it is held, type
+  `92.5`, `Enter`.
+
+While a loop is being stretched to a new tempo a `…` shows beside its
+sync, and you keep hearing it as it was. The new version takes over at the
+next hit of the pad, usually well under a second later.
+
+**Audio clips** on an audio track have the same two settings. A recording
+starts with sync off — it was played to the song — but you can turn it on
+to make it follow later tempo changes: lock the clip (or open its view)
+and press **`w`** to step sync round — beats, smooth, repitch, off (`W`
+the other way) — **`<`**/**`>`** to move its
+tempo by 1, **`{`**/**`}`** to halve or double it, or a digit to type it.
+A synced recording follows every tempo change in the song exactly, ramps
+included.
+
+Good to know:
+
+- A pad follows the song's first tempo. An audio clip follows every change.
+- `tune` and keytrack still change a sound's speed, as on any hardware
+  sampler; sync only fixes its length to the tempo.
+- Chopping a synced loop gives slices that follow the tempo too, and the
+  replay clip lines up with your bars.
+- Every change is undone with `u`, and copying a sound copies its sync.
+- The song file keeps each sound's sync and tempo; the stretched audio is
+  made again when the song opens, never saved. An export plays exactly
+  what you hear.
 
 ---
 
@@ -1320,6 +1377,7 @@ per kit.
 | *play a key* | Jump the caret to that pad |
 | `j` / `k` | Pick a control |
 | `Enter` | Hold the control — now `h`/`l` turn it, `H`/`L` stride |
+| `0`–`9` (on a held `bpm`) | Type the loop's tempo — `Enter` keeps it |
 | `Esc` (held) | Let go of the control — `Enter` releases it too |
 | `[` / `]` | Pick which sound on the pad the row controls address — layers first, phrases after |
 | `1`–`8` | Jump to that sound, and play it |
@@ -1885,6 +1943,14 @@ change. Full section: [the ruler](#tempo-changes-and-time-signatures--the-ruler)
 
 **Theme** — `Space+V` cycles the color theme.
 
+**Time-stretch (loops follow the tempo)** — Load a loop onto a sampler pad
+(`a`): it learns its tempo and follows the song's. Open the pad map, `j`/`k`
+to the sound's `sync` (off · beats · smooth · repitch) or `bpm`, `Enter` to
+hold it, `h`/`l` to change it — on `bpm`, `H`/`L` halve or double, a digit
+types it. On a locked audio clip: `w` sync, `<`/`>` its tempo, `{`/`}`
+half/double. Full section:
+[Time-stretch](#time-stretch--loops-follow-the-tempo).
+
 **Time signature** — `Space+T` opens the ruler, `j` to the sig row,
 `h`/`l` to the bar, `a`, type `7/8` (or `3/4`, `6/8`…), `Enter`. The bars
 after it renumber and the metronome follows.
@@ -2286,6 +2352,10 @@ in a mix.
 | `d` | Duplicate clip (copy + paste next to it) |
 | `[` / `]` | Audio clips: the take before / after |
 | `j` / `k` | Audio clips: clip gain down / up by 1 dB |
+| `w` / `W` | Audio clips: sync — follow the tempo by beats, smooth, repitch, or off |
+| `<` / `>` | Audio clips: the tempo it was made at, down / up by 1 |
+| `{` / `}` | Audio clips: that tempo halved / doubled |
+| `0`–`9` | Audio clips: type that tempo |
 | `Esc` | Unlock clip (back to element navigation) |
 
 Clip operations include collision detection — clips cannot overlap. Moving, stretching, and trimming all respect adjacent clip boundaries. Note positions are automatically rescaled when stretching or trimming to preserve their absolute timeline positions. All changes sync to the audio thread in real time.

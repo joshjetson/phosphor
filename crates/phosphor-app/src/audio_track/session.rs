@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use phosphor_plugin::sample::SamplePcm;
 
 use crate::state::{AudioClip, AudioTake};
+use crate::stretch::SyncMode;
 
 /// One take as the file stores it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -39,6 +40,13 @@ pub struct SessionAudio {
     /// Clip gain, linear. Absent at unity.
     #[serde(default = "unity", skip_serializing_if = "is_unity")]
     pub gain: f32,
+    /// How the recording follows the tempo, and the tempo it was made at —
+    /// the sampler's two fields, kept the same way: both absent while sync
+    /// is off, and the render never written.
+    #[serde(default, skip_serializing_if = "SyncMode::is_off")]
+    pub sync: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bpm: Option<f64>,
 }
 
 fn unity() -> f32 {
@@ -63,6 +71,7 @@ fn is_zero_index(v: &usize) -> bool {
 impl SessionAudio {
     #[must_use]
     pub fn from_clip(clip: &AudioClip) -> Self {
+        let (sync, bpm) = crate::stretch::to_session(clip.sync, clip.bpm);
         Self {
             takes: clip
                 .takes
@@ -75,6 +84,8 @@ impl SessionAudio {
             active: clip.active,
             trim: clip.trim,
             gain: clip.gain,
+            sync,
+            bpm,
         }
     }
 
@@ -89,11 +100,15 @@ impl SessionAudio {
                 AudioTake { pcm: decode(&path), path, skip: t.skip }
             })
             .collect();
+        let (sync, bpm) = crate::stretch::from_session(&self.sync, self.bpm);
         AudioClip {
             active: self.active.min(takes.len().saturating_sub(1)),
             takes,
             trim: self.trim,
             gain: if self.gain.is_finite() { self.gain.clamp(0.0, AudioClip::MAX_GAIN) } else { 1.0 },
+            sync,
+            bpm,
+            follow: None,
         }
     }
 }
@@ -143,7 +158,27 @@ mod tests {
             active: 0,
             trim: 0,
             gain: 1.0,
+            sync: String::new(),
+            bpm: None,
         };
         assert_eq!(serde_json::to_string(&stored).unwrap(), r#"{"takes":[{"path":"a.wav"}]}"#);
+    }
+
+    /// A synced clip keeps its sync and its tempo; turned off, it keeps
+    /// only the tempo, and the render is never written either way.
+    #[test]
+    fn sync_and_bpm_are_kept_while_sync_is_on() {
+        let pcm = Arc::new(SamplePcm { data: vec![0.25; 8], channels: 1, sample_rate: 48_000.0 });
+        let mut clip = AudioClip::of_take(AudioTake { path: PathBuf::from("a.wav"), pcm: Some(pcm.clone()), skip: 0 });
+        clip.sync = SyncMode::Smooth;
+        clip.bpm = Some(92.5);
+        let json = serde_json::to_string(&SessionAudio::from_clip(&clip)).unwrap();
+        let back: SessionAudio = serde_json::from_str(&json).unwrap();
+        let restored = back.to_clip(&mut |_: &Path| Some(pcm.clone()));
+        assert_eq!((restored.sync, restored.bpm), (SyncMode::Smooth, Some(92.5)));
+        assert!(restored.follow.is_none());
+        clip.sync = SyncMode::Off;
+        let json = serde_json::to_string(&SessionAudio::from_clip(&clip)).unwrap();
+        assert!(!json.contains("sync") && json.contains("\"bpm\":92.5"), "{json}");
     }
 }

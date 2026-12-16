@@ -118,6 +118,9 @@ struct Map<'a> {
     rate: f32,
     /// The chop screen, when it is open on this track.
     chop: Option<&'a phosphor_app::state::ChopScreen>,
+    /// The tempo pads follow: what tells a synced layer it is still
+    /// waiting for its render.
+    song_bpm: f64,
 }
 
 impl Map<'_> {
@@ -426,6 +429,7 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState) {
             .filter(|mode| mode.track_idx == nav.track_cursor),
         rate: nav.sample_rate as f32,
         chop: nav.chop_here(),
+        song_bpm: nav.tempo.base_bpm(),
     };
 
     let mut body = area;
@@ -626,6 +630,7 @@ pub(super) mod tests {
             source: None,
             rate: 44_100.0,
             chop: None,
+            song_bpm: 120.0,
         }
     }
 

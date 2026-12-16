@@ -44,6 +44,7 @@ mod sequencer_record;
 mod piano_roll;
 mod presets;
 mod session_io;
+mod stretch_ops;
 mod clips;
 mod deck;
 mod deck_bank;
@@ -166,6 +167,11 @@ pub struct App {
     pub(crate) pending_save: Option<std::path::PathBuf>,
     /// The export rendering on its own thread, while one is. See `export`.
     pub(crate) export_job: Option<export::ExportJob>,
+    /// The loops' tempo renders: made on a thread of their own, kept for
+    /// the sounds that play them. See `stretch_ops`.
+    pub(crate) stretch: phosphor_app::stretch::Renders,
+    /// Whose tempo the open "bpm" field is for. See `stretch_ops`.
+    pub(crate) loop_tempo_for: Option<stretch_ops::TempoField>,
     /// A track freezing on its own thread, while one is. See `freeze`.
     pub(crate) freeze_job: Option<freeze::FreezeJob>,
     /// The tracks, by mixer id, the engine is playing frozen audio for.
@@ -530,6 +536,8 @@ impl App {
             browse_samples: None,
             pending_save: None,
             export_job: None,
+            stretch: phosphor_app::stretch::Renders::default(),
+            loop_tempo_for: None,
             freeze_job: None,
             engine_frozen: Vec::new(),
             export_dir: cfg!(test).then(|| {
@@ -798,6 +806,7 @@ impl App {
             self.poll_audio_overruns();
             self.poll_update_notice();
             self.poll_export();
+            self.follow_tempo();
             self.poll_freeze();
             self.poll_recorder();
             self.poll_input_clips();

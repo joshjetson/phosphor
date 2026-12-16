@@ -582,6 +582,7 @@ mod help {
                 "audio tracks",
                 "midi files",
                 "tempo & ruler",
+                "time-stretch",
                 "arranging",
                 "themes",
                 "shortcuts",

@@ -412,6 +412,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
             crate::state::ruler::RulerRow::Tempo => " tempo here ",
             _ => " signature here ",
         },
+        InputModalKind::LoopTempo => " the loop's own tempo ",
         InputModalKind::SectionName => " name section ",
     };
     let block = Block::default()
@@ -434,6 +435,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
             crate::state::ruler::RulerRow::Tempo => "bpm: ",
             _ => "beats/note: ",
         },
+        InputModalKind::LoopTempo => "bpm: ",
         InputModalKind::SectionName => "name: ",
     };
 
