@@ -104,6 +104,17 @@ impl App {
             }
             return;
         }
+        // The ruler's chord row takes it while it listens for a chord: a
+        // chord played to be named should not also step-record.
+        if self.nav.ruler.learn.is_some() {
+            match event {
+                MidiMessageType::NoteOn { note, velocity: 0, .. }
+                | MidiMessageType::NoteOff { note, .. } => self.chord_learn_note(note, false),
+                MidiMessageType::NoteOn { note, .. } => self.chord_learn_note(note, true),
+                _ => {}
+            }
+            return;
+        }
         // The progression editor's learn mode takes the stream while it
         // is listening — a chord played to be captured should not also
         // step-record.

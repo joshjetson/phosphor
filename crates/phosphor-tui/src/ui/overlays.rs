@@ -411,6 +411,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => " tempo here ",
             crate::state::ruler::RulerRow::Signature => " signature here ",
+            crate::state::ruler::RulerRow::Chords => " chord here ",
         },
     };
     let block = Block::default()
@@ -432,6 +433,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => "bpm: ",
             crate::state::ruler::RulerRow::Signature => "beats/note: ",
+            crate::state::ruler::RulerRow::Chords => "chord: ",
         },
     };
 

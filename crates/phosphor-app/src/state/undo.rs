@@ -43,9 +43,9 @@ pub enum UndoScope {
     /// A track's pre-instrument MIDI effects, and how it follows the chord
     /// track — the stage in front of them.
     TrackMidiFx { track_idx: usize },
-    /// Every instrument track's clips at once — the section clipboard's
-    /// scope, whose cut and paste land on all tracks in one gesture and
-    /// must come back the same way.
+    /// Every instrument track's clips at once, and the chord track — the
+    /// section clipboard's scope, whose cut and paste land on all tracks
+    /// and the chords in one gesture and must come back the same way.
     Song,
     /// A track's clips and its MIDI rack together — the commit gesture,
     /// which prints the rack's output into a clip and bypasses the rack in
@@ -85,6 +85,8 @@ pub enum UndoScope {
     /// The loop brace's *range*. Its on/off switch is transport state and
     /// stays off the stack: undoing an edit must not stop the loop.
     LoopRange,
+    /// The chord track, whole — every chord on the ruler's chord row.
+    Chords,
 }
 
 /// A captured slice: the scope plus everything that was in it.
@@ -109,6 +111,7 @@ pub enum StateSlice {
     },
     Song {
         tracks: Vec<(usize, Vec<Clip>)>,
+        chords: crate::chords::ChordTrack,
     },
     /// The panel, and the user drum kit a Drum Rack is playing: the kit
     /// knob walks from the machines into the player's own kits, so one turn
@@ -155,6 +158,7 @@ pub enum StateSlice {
     TrackName { track_idx: usize, name: String },
     Tempo { map: std::sync::Arc<phosphor_core::tempo_map::TempoMap> },
     LoopRange { start: i64, end: i64 },
+    Chords { track: crate::chords::ChordTrack },
     /// Several slices that change together, applied in order — a gesture
     /// that makes many tracks at once (a MIDI file's import) and must come
     /// back as one press of `u`. Built by hand for
@@ -192,6 +196,7 @@ impl StateSlice {
                     .filter(|(_, t)| t.mixer_id.is_some())
                     .map(|(i, t)| (i, t.clips.clone()))
                     .collect(),
+                chords: nav.chords.clone(),
             },
             UndoScope::ClipsAndMidiFx { track_idx } => Self::ClipsAndMidiFx {
                 track_idx,
@@ -255,6 +260,7 @@ impl StateSlice {
                 start: nav.loop_editor.start,
                 end: nav.loop_editor.end,
             },
+            UndoScope::Chords => Self::Chords { track: nav.chords.clone() },
         }
     }
 
@@ -281,6 +287,7 @@ impl StateSlice {
             Self::TrackName { track_idx, .. } => UndoScope::TrackName { track_idx: *track_idx },
             Self::Tempo { .. } => UndoScope::Tempo,
             Self::LoopRange { .. } => UndoScope::LoopRange,
+            Self::Chords { .. } => UndoScope::Chords,
             // A group is never re-captured, so its scope is only ever asked
             // by the fold check, which a hand-built step never reaches. Its
             // first member's is the honest answer to give.
@@ -313,7 +320,8 @@ impl StateSlice {
                 Self::ClipsAndMidiFx { track_idx: a, clips: la, chain: ca, follow: fa },
                 Self::ClipsAndMidiFx { track_idx: b, clips: lb, chain: cb, follow: fb },
             ) => a == b && la == lb && ca == cb && fa == fb,
-            (Self::Song { tracks: a }, Self::Song { tracks: b }) => a == b,
+            (Self::Song { tracks: a, chords: ca }, Self::Song { tracks: b, chords: cb }) => a == b && ca == cb,
+            (Self::Chords { track: a }, Self::Chords { track: b }) => a == b,
             // A kit by its identity: two captures of one kit are the same
             // kit, and its pads are never walked to find that out.
             (

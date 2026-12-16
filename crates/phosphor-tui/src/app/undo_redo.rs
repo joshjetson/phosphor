@@ -186,11 +186,13 @@ impl App {
                 self.apply_midi_fx_slice(*track_idx, &chain);
                 self.write_follow(*track_idx, *follow);
             }
-            StateSlice::Song { tracks } => {
+            StateSlice::Song { tracks, chords } => {
                 for (track_idx, clips) in tracks.clone() {
                     self.apply_clips_slice(track_idx, &clips);
                 }
+                self.apply_chords_slice(chords);
             }
+            StateSlice::Chords { track } => self.apply_chords_slice(track),
             StateSlice::ClipsAndMidiFx { track_idx, clips, chain, follow } => {
                 self.apply_clips_slice(*track_idx, clips);
                 let chain = chain.clone();

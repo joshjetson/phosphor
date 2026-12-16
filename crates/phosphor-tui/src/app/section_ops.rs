@@ -164,8 +164,10 @@ impl App {
         }
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Song);
         let counts = self.clip_counts();
+        let chords = self.nav.chords.clone();
         let touched = self.nav.remove_section(start, end);
         self.resync_touched(&touched, &counts);
+        self.resync_chords(&chords);
         let cargo = cargo_words(&section);
         self.nav.section_clip = Some(section);
         self.nav.commit_undo(before, "cut section");
@@ -184,11 +186,12 @@ impl App {
         };
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Song);
         let counts = self.clip_counts();
+        let chords = self.nav.chords.clone();
         let mut touched: Vec<usize> = Vec::new();
         for _ in 0..times {
             let at = self.nav.loop_editor.start;
             let landed = self.nav.paste_section(&section, at, replace);
-            if landed.is_empty() {
+            if landed.is_empty() && section.chords.is_empty() {
                 break;
             }
             for track_idx in landed {
@@ -201,11 +204,12 @@ impl App {
             let (s, e) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
             self.nav.loop_editor.set_region(s + len, e + len);
         }
-        if touched.is_empty() {
+        if touched.is_empty() && self.nav.chords == chords {
             self.flash("the lifted tracks are gone");
             return;
         }
         self.resync_touched(&touched, &counts);
+        self.resync_chords(&chords);
         self.nav.commit_undo(before, "paste section");
         self.sync_loop_to_transport();
         let copies = if times == 1 { String::new() } else { format!("{times} copies ") };
@@ -264,10 +268,14 @@ impl App {
 /// when it has any.
 fn cargo_words(section: &crate::state::SectionClipboard) -> String {
     let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
-    match section.recording_count() {
+    let mut words = match section.recording_count() {
         0 => plural(section.note_count(), "note"),
         r => format!("{}, {}", plural(section.note_count(), "note"), plural(r, "recording")),
+    };
+    if !section.chords.is_empty() {
+        words = format!("{words}, {}", plural(section.chords.len(), "chord"));
     }
+    words
 }
 
 /// "1 bar", "16 bars".

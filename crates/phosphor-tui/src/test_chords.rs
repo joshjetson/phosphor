@@ -141,6 +141,172 @@ mod tests {
         assert_eq!(app.nav.tracks[ti].follow, Follow::Chords, "undo did not bring following back");
     }
 
+    // ── The ruler's chord row, by the keys ──
+
+    use crate::test_support::{press, press_ctrl, screen, type_line};
+    use crossterm::event::KeyCode;
+
+    fn on_chord_row() -> App {
+        let mut app = app();
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('t'));
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.nav.ruler.row, crate::state::ruler::RulerRow::Chords);
+        app
+    }
+
+    fn add(app: &mut App, name: &str) {
+        press(app, KeyCode::Char('a'));
+        type_line(app, name);
+        press(app, KeyCode::Enter);
+    }
+
+    fn names(app: &App) -> Vec<(i64, String)> {
+        app.nav.chords.points().iter().map(|p| (p.tick, p.name())).collect()
+    }
+
+    fn status(app: &App) -> String {
+        app.live_status().unwrap_or_default().to_string()
+    }
+
+    /// Cm7 | F7 | Bbmaj7 typed on the chord row, a bad name refused in
+    /// words, F7 held and stretched with L, put down, undone, deleted.
+    #[test]
+    fn a_chord_row_journey_types_stretches_deletes_and_undoes() {
+        let mut app = on_chord_row();
+        let _ = app.drain_mixer_commands();
+        add(&mut app, "Cm7");
+        press(&mut app, KeyCode::Char('l'));
+        add(&mut app, "F7");
+        press(&mut app, KeyCode::Char('l'));
+        add(&mut app, "Bbmaj7");
+        assert_eq!(names(&app), vec![(0, "Cm7".into()), (BAR, "F7".into()), (2 * BAR, "Bbmaj7".into())]);
+        assert_eq!(status(&app), "Bbmaj7 at bar 3");
+        let sent = app.drain_mixer_commands();
+        assert!(
+            sent.iter().any(|c| matches!(c, phosphor_core::mixer::MixerCommand::SetChordMap(m) if m.at(BAR).is_some())),
+            "the engine never heard the chords"
+        );
+        let shown = screen(&app, 120, 30);
+        assert!(shown.contains("Cm7") && shown.contains("Bbmaj7"), "the chord row is not drawn:\n{shown}");
+        assert!(shown.contains("chords"), "the row has no name:\n{shown}");
+
+        add(&mut app, "Hx");
+        assert_eq!(status(&app), "can't read 'Hx' \u{00b7} try Cm7 or F#maj9 \u{00b7} a to try again");
+        assert_eq!(app.nav.chords.points().len(), 3, "a refused name changed the chords");
+
+        // Hold F7 and give it two bars: Bbmaj7 moves to bar 4.
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.ruler.held);
+        press(&mut app, KeyCode::Char('L'));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(names(&app)[2], (3 * BAR, "Bbmaj7".into()));
+        // One u takes the whole stretch back.
+        app.perform_undo();
+        assert_eq!(names(&app)[2], (2 * BAR, "Bbmaj7".into()));
+
+        // d asks, by name; y deletes; u brings it back.
+        press(&mut app, KeyCode::Char('d'));
+        assert!(screen(&app, 120, 30).contains("Delete F7 at bar 2?"), "the question does not name the chord");
+        press(&mut app, KeyCode::Char('y'));
+        assert_eq!(app.nav.chords.points().len(), 2);
+        press(&mut app, KeyCode::Char('u'));
+        assert_eq!(app.nav.chords.points().len(), 3);
+        press_ctrl(&mut app, 'r');
+        assert_eq!(app.nav.chords.points().len(), 2);
+    }
+
+    /// `r` listens to the keyboard; Enter names what was played and puts it
+    /// at the cursor.
+    #[test]
+    fn r_learns_a_chord_from_the_keyboard() {
+        use phosphor_midi::message::MidiMessageType;
+        let mut app = on_chord_row();
+        press(&mut app, KeyCode::Char('r'));
+        let shown = screen(&app, 120, 30);
+        assert!(shown.contains("-- LISTEN --"), "{shown}");
+        for note in [57, 60, 64, 67] {
+            app.handle_tap_event(MidiMessageType::NoteOn { channel: 0, note, velocity: 90 }, None);
+        }
+        assert!(status(&app).starts_with("hearing Am7"), "{}", status(&app));
+        for note in [57, 60, 64, 67] {
+            app.handle_tap_event(MidiMessageType::NoteOff { channel: 0, note, velocity: 0 }, None);
+        }
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(names(&app), vec![(0, "Am7".into())]);
+        assert!(app.nav.ruler.learn.is_none());
+        // Esc lets a learn go with nothing changed.
+        press(&mut app, KeyCode::Char('r'));
+        press(&mut app, KeyCode::Esc);
+        assert!(app.nav.ruler.learn.is_none());
+        assert!(app.nav.ruler.open, "Esc out of a learn closed the ruler");
+    }
+
+    /// `P` picks a saved progression with j/k and Enter stamps it a bar a
+    /// chord from the cursor — one undo step.
+    #[test]
+    fn p_stamps_a_saved_progression() {
+        let mut app = on_chord_row();
+        press(&mut app, KeyCode::Char('P'));
+        assert!(status(&app).starts_with("stamp 2-5-1: Dm9 G13 Cmaj9"), "{}", status(&app));
+        assert!(screen(&app, 120, 30).contains("-- STAMP --"));
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('k'));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(names(&app), vec![(0, "Dm9".into()), (BAR, "G13".into()), (2 * BAR, "Cmaj9".into())]);
+        assert!(status(&app).starts_with("stamped 2-5-1"), "{}", status(&app));
+        app.perform_undo();
+        assert!(app.nav.chords.is_empty(), "the stamp was not one undo step");
+        // p with nothing copied points at P.
+        press(&mut app, KeyCode::Char('p'));
+        assert!(status(&app).contains("P stamps"), "{}", status(&app));
+    }
+
+    /// y/p copy a chord along the row.
+    #[test]
+    fn chords_copy_and_paste_on_the_row() {
+        let mut app = on_chord_row();
+        add(&mut app, "Ebmaj9");
+        press(&mut app, KeyCode::Char('y'));
+        press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Char('p'));
+        assert_eq!(names(&app), vec![(0, "Ebmaj9".into()), (2 * BAR, "Ebmaj9".into())]);
+    }
+
+    /// The loop brace's section copy carries the chords with the notes, and
+    /// one undo takes both back.
+    #[test]
+    fn a_section_copy_carries_its_chords() {
+        let (mut app, ti) = app_with(InstrumentType::Synth);
+        chords(&mut app, &["Cm7", "F7"]);
+        clip_of(&mut app, ti, &[60]);
+        app.nav.loop_editor.set_region(0, BAR);
+        app.yank_loop_section();
+        app.nav.loop_editor.set_region(4 * BAR, 5 * BAR);
+        app.paste_loop_section(true, 1);
+        assert_eq!(app.nav.chords.chord_at(4 * BAR).unwrap().name(), "Cm7", "the chord did not travel");
+        assert_eq!(app.nav.chords.chord_at(5 * BAR).unwrap().name(), "F7", "what followed the paste was lost");
+        assert_eq!(app.chord_map.at(4 * BAR).map(|c| c.root), Some(0), "the engine was not told");
+        app.perform_undo();
+        assert_eq!(app.nav.chords.chord_at(4 * BAR).unwrap().name(), "F7", "undo left the pasted chord");
+    }
+
+    /// The smallest terminal: three rows fold onto one line and nothing
+    /// falls over; the top bar names the chord at the playhead.
+    #[test]
+    fn the_chord_row_draws_in_a_small_terminal() {
+        let mut app = on_chord_row();
+        add(&mut app, "Cm7");
+        let shown = screen(&app, 60, 16);
+        assert!(shown.contains("Cm7"), "{shown}");
+        for (w, h) in [(60, 16), (40, 10), (200, 60)] {
+            let _ = screen(&app, w, h);
+        }
+    }
+
     /// The chords and every track's follow mode cross a save and an open
     /// unchanged, and reach the engine on the way in.
     #[test]

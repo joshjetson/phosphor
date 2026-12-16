@@ -147,6 +147,50 @@ impl ChordTrack {
         self.in_force(tick).and_then(|p| p.chord)
     }
 
+    /// `[start, end)` as a slab of time: the chords that begin inside it,
+    /// ticks from `start`, led by whatever is in force at `start` so the
+    /// slab carries its own harmony from its first beat. What the loop
+    /// brace's section copy lifts.
+    #[must_use]
+    pub fn lift(&self, start: i64, end: i64) -> Vec<ChordPoint> {
+        let mut lifted: Vec<ChordPoint> = self
+            .points
+            .iter()
+            .filter(|p| p.tick >= start && p.tick < end)
+            .map(|p| ChordPoint { tick: p.tick - start, ..*p })
+            .collect();
+        if lifted.first().is_none_or(|p| p.tick > 0) {
+            if let Some(in_force) = self.in_force(start) {
+                lifted.insert(0, ChordPoint { tick: 0, chord: in_force.chord });
+            }
+        }
+        lifted
+    }
+
+    /// `[start, end)` emptied of chords without moving anything outside
+    /// it: "no chord" from `start`, and whatever was in force at `end` put
+    /// back there, so the song after the span still hears what it did.
+    pub fn clear(&mut self, start: i64, end: i64) {
+        let at_end = self.in_force(end).copied();
+        let had_any = self.in_force(start).is_some() || self.points.iter().any(|p| p.tick >= start && p.tick < end);
+        self.points.retain(|p| p.tick < start || p.tick >= end);
+        if had_any {
+            self.points.push(ChordPoint { tick: start, chord: None });
+        }
+        if let Some(p) = at_end.filter(|p| p.tick < end) {
+            self.points.push(ChordPoint { tick: end, chord: p.chord });
+        }
+        *self = Self::new(std::mem::take(&mut self.points));
+    }
+
+    /// `lifted` (ticks from 0) laid at `at`, each replacing any chord on
+    /// its tick.
+    pub fn lay(&mut self, lifted: &[ChordPoint], at: i64) {
+        let mut points = std::mem::take(&mut self.points);
+        points.extend(lifted.iter().map(|p| ChordPoint { tick: p.tick + at, ..*p }));
+        *self = Self::new(points);
+    }
+
     /// The audio thread's form.
     #[must_use]
     pub fn to_engine(&self) -> ChordMap {

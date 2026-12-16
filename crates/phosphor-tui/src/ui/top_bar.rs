@@ -184,6 +184,13 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         Span::styled(format!("  {bpm_label}"), theme::normal()),
         Span::styled(bpm, Style::default().fg(bpm_fg).bg(bpm_bg)),
         Span::styled(format!("  {}  ", map.signature_at(here)), theme::normal()),
+    ];
+    // The chord at the playhead, beside the tempo and signature it shares
+    // the ruler with — only once the song has a chord track.
+    if let Some(point) = nav.chords.in_force(here) {
+        middle.push(Span::styled(format!("{}  ", point.name()), theme::amber()));
+    }
+    middle.extend([
         rec,
         Span::styled("  ", theme::bg()),
         lp,
@@ -191,7 +198,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         met,
         Span::styled("  ", theme::bg()),
         cnt,
-    ];
+    ]);
     if let Some(take) = take {
         middle.push(Span::styled("  ", theme::bg()));
         middle.push(take);

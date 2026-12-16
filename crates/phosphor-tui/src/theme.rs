@@ -479,6 +479,12 @@ pub fn selection_cursor_bg() -> Color {
     blend(p.bg, p.amber, 45)
 }
 
+/// Piano-roll cells under the chord track: the chord's own tones, and the
+/// rest of the scale it implies. A cool tint, so it never reads as the
+/// amber of a selection.
+pub fn chord_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 22) }
+pub fn scale_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 9) }
+
 /// Gridline colors (major / minor).
 pub fn grid_major() -> Color { lighten(palette().bg, 10) }
 pub fn grid_minor() -> Color { lighten(palette().bg, 6) }
