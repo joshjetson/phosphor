@@ -1,7 +1,7 @@
 {
   "global": {
     "Space": "open command menu",
-    "Ctrl+C": "quit",
+    "Ctrl+C": "quit — with changes since the song was saved or opened it asks first (Unsaved changes — quit anyway?  y/n); a second Ctrl+C at the question is yes",
     "Ctrl+S": "save — straight back to the open file; on a session that has never been saved it opens the save picker",
     "u": "undo (works everywhere except menus, modals and text entry — a name or value field, a picker's typed name, a plugin list's search, the find on a plugin's panel; while recording, scraps the newest layer — the in-flight pass first, then committed takes one per press — and the transport keeps rolling)",
     "Ctrl+R": "redo (a peeled take included; recording new material clears redo)",
@@ -9,7 +9,7 @@
     "Shift+Tab": "prev pane",
     "Esc": "back / close / clear / unlock",
     "+/-": "adjust BPM — with tempo changes in the song, the one under the playhead (the flash says which: tempo at bar 17: 128)",
-    "'": "then 1-9 (0 is the tenth): jump to that song section, from any pane — at the next bar line while playing, at once when stopped; the top bar shows where it is going; Esc cancels a jump that waits; not while typing a name or a search, where ' is a letter",
+    "'": "then 1-9 (0 is the tenth): jump to that song section, from any pane — at the next bar line while playing, at once when stopped (even outside the loop brace; while playing with the loop on, a section outside it is refused); the top bar shows where it is going; Esc cancels a jump that waits; not while typing a name or a search, where ' is a letter",
     "recording_automation": "mod wheel, pitch bend and channel aftertouch are recorded with the notes, survive every edit and the session file, and play back; X in the piano roll erases them from a clip",
     "sustain_pedal": "CC64 held during recording becomes note length at commit: releases under the pedal slide to the pedal-up"
   },
@@ -55,12 +55,12 @@
     "description": "CLAP and VST3 instruments and effects, from the usual folders and CLAP_PATH. The last row of Space+A (instruments) and of the effect menu (effects) is plugins; the first time it is opened Phosphor scans, each file in a process of its own so a plugin that crashes is skipped, and keeps what it found in plugins.json",
     "typing": "narrows the list (name or maker); backspace widens it again",
     "j/k": "move, while nothing has been typed — the arrows and ctrl+n / ctrl+p always",
-    "Enter": "pick the plugin under the cursor: a new track playing it, or an insert on the track · on the rescan row (below the plugins, at the bottom of the list), or on a skipped file under it: scan again",
+    "Enter": "pick the plugin under the cursor: a new track playing it, or an insert on the track · on the rescan row (below the plugins, at the bottom of the list, counting the list's own kind: 1 instrument · 2 skipped), or on a skipped file under it: scan again",
     "Esc": "stop a running scan, then clear the search, then back to the menu",
     "recent": "the last eight plugins picked sit at the top",
     "panel": "a plugin's controls are an ordinary panel — j/k pick, h/l turn (H/L stride on an effect's, as on every built-in effect), Enter holds, b bypasses an effect, u undoes, M teaches a knob (instrument or effect, kept by the plugin's own id for the control, so a reordered update keeps it); values read in the plugin's own words; hidden and read-only controls are left out",
     "/": "on a plugin's panel: find a control by name as it is typed (-- FIND --) — ↑/↓ or ctrl+n/ctrl+p the next or previous match, Enter keeps the cursor there, Esc puts it back; every key is the search's while it runs",
-    "latency": "a plugin that delays its sound says so (\"1.5 ms delay\") when it is added and beside its name in its panel; every other track and bus is held back to match, always, and the metronome with them; exports start on the song's first sample; the track being played live (the armed one the keyboard plays, a monitored armed audio track) is not held back; a bypassed plugin is out of the reckoning; Space+G shows how late the whole mix is heard, and audio and MIDI recordings are placed with it; sidechain keys and the sends of a track in a late group are not compensated",
+    "latency": "a plugin that delays its sound says so (\"1.5 ms delay\") when it is added and beside its name in its panel; every other track and bus is held back to match, always, and the metronome with them; exports start on the song's first sample; the track being played live (the armed one the keyboard plays, a monitored armed audio track) skips the hold-back only while the transport is stopped or recording — during playback every track stays in time; the count-in's click waits for the plugin delay too; a bypassed plugin is out of the reckoning; Space+G shows how late the whole mix is heard, and audio and MIDI recordings are placed with it; sidechain keys and the sends of a track in a late group are not compensated",
     "missing": "a plugin that is not installed, or will not load, keeps its slot red and silent with its state kept, and says why; d removes it",
     "crash": "the song is saved to <app dir>/autosave before a plugin loads; after a plugin took Phosphor down while loading, the next start offers to open that copy (y/n), then asks before loading the plugin again (y/n); a second crash skips it until a rescan; a clean load forgives it",
     "window": "plugin windows do not open; the panel is the plugin"
@@ -95,17 +95,17 @@
       "j/k": "navigate between tracks (a folded group's tracks are passed over)",
       "Enter": "select track",
       "J/K": "Shift+J/K: select a run of tracks from the cursor",
-      "g": "group the selection (or the track under the cursor) under a new group strip above it — fader at 0 dB, mute, solo, pan, sends, inserts; its tracks play into it and still send to the buses themselves (one undo step)",
+      "g": "group the selection (or the track under the cursor) under a new group strip above it — fader at 0 dB, mute, solo, pan, sends, inserts; its tracks play into it and still send to the buses themselves (one undo step); a group, like a bus, holds no clips and is never armed",
       "G": "ungroup the group under the cursor (or the one the cursor's track is in): its tracks stay; asks first when the group has effects (one undo step)",
       "f": "fold the group's tracks out of sight, and back (saved with the song, not an undo step)",
-      "F": "freeze the track: rendered on its own thread from bar 1 to the song's end and its tail, into <song>.samples/freeze/; the track then plays that audio with its instrument and inserts resting, its fader, pan, mute, solo and sends live; the row says frz (red when the audio is missing or the tempo changed since: it plays live). F on a frozen track unfreezes it. Esc while a freeze renders asks whether to cancel it. The song must be saved first",
-      "q": "quit"
+      "F": "freeze the track: rendered on its own thread from bar 1 to the song's end and its tail, into <song>.samples/freeze/; the track then plays that audio with its instrument and inserts resting, its fader, pan, mute, solo and sends live; the row says frz (red when the audio is missing or the tempo changed since: it plays live). F on a frozen track unfreezes it. Esc on that track's row while a freeze renders asks whether to cancel it (elsewhere Esc does what it always does). A track keyed from a frozen track hears its frozen sound; frozen tracks ring out on export. The song must be saved first",
+      "q": "quit (asks first over unsaved changes)"
     },
     "selected": {
       "h/l": "navigate elements (label→fx→vol→mute→solo→arm→clips)",
       "Enter_on_clip": "lock clip (enter clip-locked mode)",
       "m": "toggle mute",
-      "s": "toggle solo",
+      "s": "toggle solo — for listening, like arm: not on the undo stack (mute is)",
       "r": "toggle record arm",
       "R": "toggle loop record",
       "y": "yank (copy) clip (on a clip element); on the label: yank the track's whole arrangement",
@@ -267,7 +267,7 @@
     "description": "Space+B opens the export panel, on ▶ export, with the settings and file name this song last exported with — they are saved in the session.",
     "j/k": "move between rows: what, format, mp3, rate, to, ▶ export (no mp3 or rate for midi)",
     "h/l": "change the row under the cursor, stopping at the ends: song / loop brace · wav 24-bit / 16-bit dithered / 32-bit float / mp3 / wav + mp3 / midi · 320 / 256 / 192 / 128 kbps · the song's rate / 44.1 / 48 kHz",
-    "Enter": "on ▶ export: export (asks first if sounds are missing, or before replacing a file) · on to: the export list · on a setting: step it, round to the first",
+    "Enter": "on ▶ export: export (asks first if sounds are missing, or plugins on an audio export — 2 plugins missing (drawn red) — export without them?  y/n, frozen tracks that are up to date not counted — or before replacing a file) · on to: the export list · on a setting: step it, round to the first",
     "Esc": "close the panel · while exporting: cancel, nothing written",
     "Enter (result card)": "back to the settings"
   },
@@ -285,8 +285,8 @@
     "j/k": "sections row / tempo row / signature row / chord row",
     "chord_row": {
       "a": "type a chord name at the cursor: C, Cm7, F#maj9, Bb7b9, Dsus4, C/E, N.C. (a rest) and the usual other spellings (CM7, C-7, CΔ, Cø, C°7); anything unreadable is refused: can't read 'Hx' · try Cm7 or F#maj9",
-      "r": "learn: play a chord on the MIDI keyboard; the bottom line names what it hears; Enter puts it at the cursor, Esc cancels",
-      "P": "progression: pick a saved one — the chord fx's factory bank, then your own library: j/k pick, h/l its key, Enter puts it in a bar a chord from the cursor (replacing the chords there, putting back the one that followed), Esc cancels; one undo step",
+      "r": "learn: play a chord on the MIDI keyboard; the bottom line names what it hears; Enter puts it at the cursor, Esc cancels · with no MIDI keyboard open it says so and does not listen",
+      "P": "opens the progression bank as a list — the chord fx's factory progressions, then your own — each with its chords in the key shown in the title (it starts on the root of the chord at the cursor): j/k pick, h/l change the key, Enter puts it in a bar a chord from the cursor (replacing the chords there, putting back the one that followed), Esc cancels; one undo step",
       "Enter": "hold the chord under the cursor: h/l move it, H/L move its end (the next chord's start; the last chord gets an N.C.), Enter or Esc puts it down — one undo step",
       "d": "delete the chord here (asks, by name) — bar 1's chord can go too",
       "y/p": "copy the chord here (or every chord inside the loop brace) / paste at the cursor (asks before replacing)",
@@ -310,7 +310,7 @@
       "Enter": "the loop brace round the section, loop on — so the loop editor's y/x/p work on it",
       "J/K": "swap the section with the next / previous one: its notes, tempo changes, signatures, chords and name travel together, each keeping its own tempo and signature (one undo step)",
       "y": "copy the section with its music",
-      "p": "stamp the copied section at the cursor, replacing what is there (asks when it lands on music or another section); a section it lands inside carries on after it (one undo step)",
+      "p": "stamp the copied section at the cursor, replacing what is there (asks when it lands on music or another section); a section it lands inside carries on after it; one that runs past the song's end mark moves the mark to its end (one undo step)",
       "e": "the song ends on this bar — export, freeze and the loop editor's whole-song brace stop there; e again on the same bar takes the mark away",
       "shown": "section names on the lanes' bar line in their colours (every section of one name shares a colour); the top bar names the section at the playhead (verse 2 when a name repeats)",
       "frozen": "moving or stamping a section is refused when it would move a frozen track's notes, naming the track: unfreeze it first; anywhere else it goes ahead"

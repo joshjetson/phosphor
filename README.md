@@ -483,9 +483,10 @@ keys) to move, `Enter` to pick. The ones you used last sit at the top.
 on Linux `~/.clap`, `~/.vst3`, `/usr/lib/clap` and `/usr/lib/vst3`; on
 Windows the Common Files `CLAP` and `VST3` folders — plus every folder in
 `CLAP_PATH`. Installed something new? Pick **rescan** at the bottom of
-the list, or press `s` on the audio setup card (`Space+G`). A file that will
-not load is listed under the rescan row with the reason, and is tried
-again on the next scan.
+the list — it counts the list's own kind, `1 instrument · 2 skipped` — or
+press `s` on the audio setup card (`Space+G`). A file that will not load is
+listed under the rescan row with the reason, and is tried again on the next
+scan.
 
 **Play it.** A plugin's controls are an ordinary Phosphor panel: `j`/`k`
 pick one, `h`/`l` turn it (`H`/`L` stride on an effect's), `Enter` holds
@@ -506,7 +507,9 @@ song's first sample all the same, and the metronome is held back with the
 music. The audio setup card (`Space+G`) shows how late the whole mix is
 heard, and recordings — audio and MIDI — are placed with that in mind. The
 track you are playing live (the armed one your keyboard plays, or an armed
-audio track you are monitoring) is not held back, so it stays playable. A
+audio track you are monitoring) skips the hold-back while the transport is
+stopped or recording, so it stays playable; during playback every track
+stays in time. The count-in's click waits for the plugin delay too. A
 bypassed plugin is out of the path, and out of the reckoning. Two things
 are not compensated yet: a sidechain key, and the sends of a track in a
 group whose own effects add delay.
@@ -553,7 +556,11 @@ to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
 - **Nothing is overwritten without asking.** If a file is already there,
   it asks — `Overwrite song.wav and song.mp3?  y/n` for the pair. If any
   samples or recordings are missing (drawn red), it asks before exporting
-  with them silent.
+  with them silent, and an audio export asks the same about plugins that
+  will not load — `2 plugins missing (drawn red) — export without them?  y/n`.
+  A track playing frozen audio that is up to date does not count. The
+  headless export says so and goes on.
+- Frozen tracks ring out in an export as they do when you play.
 - **`Esc` cancels** and writes nothing; an older file of the same name is
   left exactly as it was. Quitting during an export does the same.
 - The song keeps its export settings and its file name, so the next export
@@ -799,7 +806,8 @@ move them around with everything in them.
    - **`Enter`** puts the loop brace round it and turns the loop on, so
      you hear it go round — and the loop editor's `y`/`x`/`p` work on it.
    - **`y`** copies it with its music; walk to another bar and **`p`**
-     stamps the copy there, replacing what was there (it asks first).
+     stamps the copy there, replacing what was there (it asks first). A
+     stamp past the song's end mark moves the mark to its end.
    - **`n`** renames it, **`d`** deletes its start (it asks; the bars join
      the section before).
    - **`e`** marks the end of the song on this bar. Exports, freezes and
@@ -814,7 +822,10 @@ section the playhead is in — "verse 2" when there are two verses. Every
 second section, `'0` to the tenth. It works from any pane (not while you are
 typing a name or a search, where `'` is just a letter). While the song plays it waits for the next bar line so it
 stays in time, and the top bar shows `→ chorus at bar 9` until it happens;
-`Esc` changes your mind. When the song is stopped it goes there at once.
+`Esc` changes your mind. When the song is stopped it goes there at once,
+even outside the loop brace — play starts there and the loop takes over
+when it gets to it; while playing with the loop on, a section outside the
+loop is refused (turn the loop off to go there).
 
 ### Groups
 
@@ -830,7 +841,8 @@ Put several tracks under one fader — drums, say, or all the backing vocals.
   effects on it, it asks first.
 
 Muting the group mutes everything in it; soloing the group keeps its
-tracks; soloing one track keeps its group. The tracks still send to the
+tracks; soloing one track keeps its group. A group, like a send bus, holds
+no clips and is never armed — its tracks do the recording. The tracks still send to the
 reverb and delay themselves. Groups are saved with the song, undo with
 `u`, and an export plays them exactly as you hear them.
 
@@ -841,7 +853,8 @@ give your computer a rest.
 
 - Save the song first (the audio is kept beside it), then stand on the
   track in the tracks pane and press **`F`**. The bottom bar shows how far
-  it has got; `Esc` asks whether to stop it.
+  it has got; `Esc` on that track's row asks whether to stop it (anywhere
+  else `Esc` does what it always does).
 - The track now plays its own sound, rendered: its instrument and effects
   are switched off, and the row says **`frz`**. Its fader, pan, mute, solo
   and sends still work.
@@ -849,7 +862,9 @@ give your computer a rest.
   "unfreeze it to edit? y/n" — moving the cursor around it does not.
   **`F`** again, or `u`, unfreezes it. A frozen track can't be armed or
   recorded on, and moving a section or cutting the loop brace over its
-  notes is refused until it is unfrozen (it says which track).
+  notes is refused until it is unfrozen (it says which track). A track
+  whose sidechain key comes from a frozen track hears that track's frozen
+  sound.
 
 The audio lives in `<song>.samples/freeze/`. If that file goes missing,
 or you change the song's tempo after freezing, the track plays live
@@ -870,11 +885,13 @@ with them. Change a chord later and every part that follows it changes too.
   too (`CM7`, `C-7`, `CΔ`, `Cø`). A name it can't read is refused in
   words — `can't read 'Hx' · try Cm7 or F#maj9` — and nothing changes.
 - **`r`** listens: play the chord on your MIDI keyboard, watch the bottom
-  line name it (`hearing Cm7`), press **`Enter`** to put it at the cursor.
-- **`P`** puts in a saved **progression** — the chord fx's own (2-5-1, gospel,
-  backdoor…) and any you saved yourself. The bar reads `-- PROG --`;
-  `j`/`k` choose, `h`/`l` change its key, `Enter` puts it in a bar a chord
-  from the cursor, `Esc` cancels.
+  line name it (`hearing Cm7`), press **`Enter`** to put it at the cursor
+  (it needs a MIDI keyboard plugged in — without one, `a` types the chord).
+- **`P`** opens a list of saved **progressions** — the chord fx's own
+  (2-5-1, gospel, backdoor…) and any you saved yourself — with their chords
+  in a key you choose (it starts on the root of the chord at the cursor).
+  The bar reads `-- PROG --`; `j`/`k` pick one, `h`/`l` change the key,
+  `Enter` puts it in a bar a chord from the cursor, `Esc` cancels.
 - A chord lasts until the next one. **`Enter`** holds a chord: `h`/`l`
   move it, **`H`/`L`** move where it ends, `Enter` puts it down.
 - **`d`** deletes (it asks), **`y`**/**`p`** copy and paste, **`g`** lets
@@ -1869,7 +1886,7 @@ after the arm switch (`fol`), `Enter` steps off → scale → chords →
 voicing. `c` on the `[trk fx]` tab prints the followed notes into the clip.
 
 **Freeze a track** — Save the song, then in the tracks pane stand on the
-track and press `F`; `Esc` while it renders asks whether to cancel. The row says `frz`.
+track and press `F`; `Esc` on its row while it renders asks whether to cancel. The row says `frz`.
 `F` again (or `u`) unfreezes.
 
 **Grid and snap** — Select the track, `Space+3`, `Tab` until `[settings]`:
@@ -2009,6 +2026,10 @@ between grid, strength (25–100%) and apply, `h`/`l` adjusts, `Enter` on
 apply commits. To quantize *as you record*, set record quantize in the
 `[settings]` tab.
 
+**Quit** — `Ctrl+C` anywhere, or `q` in the tracks pane. With changes since
+the song was saved or opened it asks `Unsaved changes — quit anyway?  y/n`
+first; a second `Ctrl+C` there is yes.
+
 **Record** — Arm a track (see Arm), press `Space+R` to arm the transport,
 then `Space+P` to roll — with a count-in first if you set one. `R` on a
 selected track starts loop-recording; `R` while already playing punches in
@@ -2072,7 +2093,9 @@ copy a whole pattern — onto another sequencer track too. `t` runs/stops,
 `r` step-records from your controller (`.` writes a rest, `_` ties), `b`
 bounces the pattern to a clip, `X` clears the pattern.
 
-**Solo** — `s`, on a selected track or a sequencer lane.
+**Solo** — `s`, on a selected track or a sequencer lane. Solo is for
+listening, like arm and the click: it is not on the undo stack, so `u`
+never un-solos. Mute is part of the mix and undoes like any other change.
 
 **Tempo** — `+`/`-` from anywhere. Or `Space+1`, `Enter` on the BPM
 element, `h`/`l` to walk it, `Esc` to release. With tempo changes in the
@@ -2148,7 +2171,7 @@ session keeps both. Full section:
 | Key | Action |
 |-----|--------|
 | `Space` | Open command menu |
-| `Ctrl+C` | Quit |
+| `Ctrl+C` | Quit — with unsaved changes it asks first (`y`/`n`; a second `Ctrl+C` is yes) |
 | `Ctrl+S` | Save — straight back to the open file; on a new session it opens the save picker |
 | `u` | Undo last action (not while typing a name or a search, where it is a letter) |
 | `Ctrl+R` | Redo |
@@ -2742,7 +2765,7 @@ On the chord row:
 |-----|--------|
 | `a` | Type a chord here: `Cm7`, `F#maj9`, `C/E`, `N.C.` |
 | `r` | Learn a chord from the MIDI keyboard · `Enter` takes it · `Esc` cancels |
-| `P` | Progression: pick a saved one with `j`/`k`, its key with `h`/`l`; `Enter` puts it in, a bar a chord · `Esc` cancels |
+| `P` | Pick a saved progression from a list: `j`/`k` pick, `h`/`l` key, `Enter` puts it in, a bar a chord · `Esc` cancels |
 | `Enter` | Hold the chord · `h`/`l` move it · `H`/`L` move its end · `Enter` or `Esc` puts it down |
 | `d` | Delete the chord here (asks) |
 | `y` / `p` | Copy the chord here (or every chord in the loop brace) / paste |
