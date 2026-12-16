@@ -395,6 +395,9 @@ impl TrackState {
     #[must_use]
     pub fn follow_refusal(&self) -> Option<&'static str> {
         use super::InstrumentType;
+        if self.is_group() {
+            return Some("a group has no notes \u{00b7} follow its tracks");
+        }
         if self.is_bus() || self.is_audio() {
             return Some("only instrument tracks follow chords");
         }
@@ -403,7 +406,7 @@ impl TrackState {
             Some(InstrumentType::Sampler)
                 if self.sampler.as_ref().is_none_or(|s| s.mode == crate::sampler::MapMode::Pads) =>
             {
-                Some("a sampler's pads are a map \u{00b7} they never follow chords \u{00b7} keys mode can")
+                Some("sampler pads never follow chords \u{00b7} keys mode (K) can")
             }
             _ => None,
         }
@@ -419,6 +422,19 @@ impl TrackState {
         } else {
             self.follow
         }
+    }
+
+    /// Whether what this track plays depends on the chord track: it
+    /// follows it, or a live chord effect takes its key from it. A frozen
+    /// track that hears the chords goes out of date when they change.
+    #[must_use]
+    pub fn hears_chords(&self) -> bool {
+        self.engine_follow() != phosphor_core::midi_fx::Follow::Off
+            || self.midi_fx.iter().any(|fx| {
+                !fx.bypass
+                    && fx.fx_type == super::MidiFxType::Chord
+                    && fx.params.get(phosphor_core::midi_fx::CHORD_KEY_PARAM).is_some_and(|&v| v >= 0.5)
+            })
     }
 
     /// Lay a saved track's content over this one, keeping this one's

@@ -151,7 +151,7 @@ impl App {
     /// every track it touches.
     pub(crate) fn cut_loop_section(&mut self) {
         let (start, end) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
-        if self.refuse_if_frozen_music((start, end)) {
+        if self.refuse_if_frozen_music((start, end), None) {
             return;
         }
         let section = self.nav.yank_section(start, end);
@@ -182,7 +182,7 @@ impl App {
             return;
         };
         let at = self.nav.loop_editor.start;
-        if self.refuse_if_frozen_music((at, at + section.len_ticks * i64::from(times))) {
+        if self.refuse_if_frozen_music((at, at + section.len_ticks * i64::from(times)), Some(&section)) {
             return;
         }
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Song);

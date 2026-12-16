@@ -121,7 +121,7 @@ fn a_swap_that_cannot_happen_says_why() {
     assert!(nav.swap_sections(0, false).unwrap_err().starts_with("this is the first section"));
     // A third section past the music: no length to move.
     nav.tempo = Arc::new(name_section(&nav.tempo, 8 * BAR, "outro"));
-    assert!(nav.swap_sections(1, true).unwrap_err().starts_with("the last section has no music yet"));
+    assert!(nav.swap_sections(1, true).unwrap_err().starts_with("the last section is empty"));
 }
 
 /// A clip that spanned both sections is split between them by the move,

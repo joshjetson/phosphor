@@ -222,7 +222,9 @@ const P_STRUM: usize = 6;
 const P_MODE: usize = 7;
 const P_PROG: usize = 8;
 const P_HUMAN: usize = 9;
-const P_KEY: usize = 10;
+/// The key knob's index: 0 the root and scale knobs, 1 the chord track.
+pub const CHORD_KEY_PARAM: usize = 10;
+const P_KEY: usize = CHORD_KEY_PARAM;
 
 /// The chord device's parameter table, exported for the panel.
 pub const CHORD_PARAMS: [FxParamInfo; 11] = [

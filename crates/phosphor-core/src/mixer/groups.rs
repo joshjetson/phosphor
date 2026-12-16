@@ -50,12 +50,19 @@ pub(super) fn mark_solo_kin(tracks: &mut [AudioTrack]) {
     }
 }
 
-/// The fader a strip plays at this block: its volume, or nothing when it is
-/// muted or soloed out.
-pub(super) fn strip_volume(track: &AudioTrack, any_solo: bool) -> f32 {
-    let muted = track.handle.config.is_muted();
-    let soloed = track.handle.config.is_soloed() || track.solo_kin;
-    if is_audible(track.kind, muted, soloed, any_solo) {
+/// The fader the strip at `index` plays at this block: its volume, or
+/// nothing when it is muted or soloed out — or when the group it plays in
+/// is, so a muted group silences its tracks' sends as well as their sum.
+/// One look at the group, by position.
+pub(super) fn strip_volume(tracks: &[AudioTrack], index: usize, any_solo: bool) -> f32 {
+    let heard = |track: &AudioTrack| {
+        let muted = track.handle.config.is_muted();
+        let soloed = track.handle.config.is_soloed() || track.solo_kin;
+        is_audible(track.kind, muted, soloed, any_solo)
+    };
+    let track = &tracks[index];
+    let group_heard = track.group_at.is_none_or(|g| heard(&tracks[g]));
+    if heard(track) && group_heard {
         track.handle.config.get_volume()
     } else {
         0.0
@@ -129,9 +136,24 @@ mod tests {
     /// group open; soloing the group keeps its children.
     #[test]
     fn mute_and_solo_follow_the_family() {
-        let (mut mixer, _tx, transport, [group, a, b]) = grouped();
+        let (mut mixer, tx, transport, [group, a, b]) = grouped();
         group.config.muted.store(true, std::sync::atomic::Ordering::Relaxed);
+        // Sending to a bus too: a muted group silences its tracks' sends.
+        for track_id in [0, 1] {
+            tx.send(MixerCommand::SetSendLevel { track_id, send: crate::fx::SendSlot::A, gain: 0.5 }).unwrap();
+        }
         assert!(peak(&mut mixer, &transport, &[a.clone(), b.clone()]) < 1.0e-6, "a muted group let its children through");
+
+        // A group soloed out goes quiet with its sends too: a track outside
+        // it is soloed.
+        let (mut mixer, tx, transport, [_group, a, b]) = grouped();
+        let outside = add_armed_synth(&tx, 2);
+        outside.config.soloed.store(true, std::sync::atomic::Ordering::Relaxed);
+        outside.config.set_volume(0.0);
+        for track_id in [0, 1] {
+            tx.send(MixerCommand::SetSendLevel { track_id, send: crate::fx::SendSlot::A, gain: 0.5 }).unwrap();
+        }
+        assert!(peak(&mut mixer, &transport, &[a.clone(), b.clone()]) < 1.0e-6, "a soloed-out group's sends sounded");
 
         let (mut mixer, _tx, transport, [_group, a, b]) = grouped();
         a.config.soloed.store(true, std::sync::atomic::Ordering::Relaxed);

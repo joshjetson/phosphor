@@ -1435,7 +1435,7 @@ impl App {
         let Some(track) = self.nav.tracks.get(self.nav.track_cursor) else { return };
         if !matches!(track.kind, TrackKind::Instrument | TrackKind::Audio) {
             self.status_message =
-                Some(("a bus has no key \u{2014} put the compressor on a track".into(),
+                Some((format!("{} has no key \u{2014} put the compressor on a track", if track.is_group() { "a group" } else { "a bus" }),
                       std::time::Instant::now()));
             return;
         }
@@ -1503,7 +1503,7 @@ impl App {
         let Some(track) = self.nav.current_track() else { return };
         if !matches!(track.kind, TrackKind::Instrument | TrackKind::Audio) {
             self.status_message = Some((
-                "a bus has no key to listen to".into(),
+                format!("{} has no key to listen to", if track.is_group() { "a group" } else { "a bus" }),
                 std::time::Instant::now(),
             ));
             return;

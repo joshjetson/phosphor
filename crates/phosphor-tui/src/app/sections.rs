@@ -80,7 +80,7 @@ impl App {
     fn brace_section(&mut self) {
         let Some((index, name)) = self.section_here() else { return };
         let Some((start, end)) = self.nav.section_span(index) else {
-            return self.flash("this section has no music yet \u{00b7} e marks where the song ends");
+            return self.flash("this section is empty \u{00b7} e marks the end");
         };
         self.edit_loop_range(|l, _| l.set_region(start, end));
         self.nav.loop_editor.enabled = true;
@@ -94,7 +94,7 @@ impl App {
     fn move_section(&mut self, later: bool) {
         let Some((index, name)) = self.section_here() else { return };
         if let Ok((start, _, end)) = self.nav.swap_bounds(index, later) {
-            if self.refuse_if_frozen_music((start, end)) {
+            if self.refuse_if_frozen_music((start, end), None) {
                 return;
             }
         }
@@ -151,8 +151,8 @@ impl App {
         let Some(copy) = self.nav.ruler.section_clip.as_ref() else {
             return self.flash("nothing copied \u{00b7} y on a section first");
         };
-        let (at, len) = (self.nav.ruler.cursor, copy.len);
-        if self.refuse_if_frozen_music((at, at + len)) {
+        let (at, len, music) = (self.nav.ruler.cursor, copy.len, copy.music.clone());
+        if self.refuse_if_frozen_music((at, at + len), Some(&music)) {
             return;
         }
         let Some(copy) = self.nav.ruler.section_clip.as_ref() else { return };
@@ -202,7 +202,7 @@ impl App {
         let index = if digit == 0 { 9 } else { digit as usize - 1 };
         let map = Arc::clone(&self.nav.tempo);
         let Some(point) = map.sections().get(index) else {
-            return self.flash(format!("no section {} \u{00b7} spc+t, then a on the parts row adds one", index + 1));
+            return self.flash(format!("no section {} \u{00b7} spc+t, then a on the sections row adds one", index + 1));
         };
         let target = point.tick;
         let le = &self.nav.loop_editor;
@@ -210,12 +210,22 @@ impl App {
             return self.flash(format!("{} is outside the loop \u{00b7} turn the loop off to go there", point.name));
         }
         let transport = &self.engine.transport;
+        // A take is laid down where the playhead goes; one that jumped
+        // mid-pass would land its notes and audio in the wrong bars.
+        if transport.is_recording() && transport.is_playing() {
+            return self.flash("stop recording to jump");
+        }
         if !transport.is_playing() {
             transport.set_position(target);
             self.nav.timeline.reveal(target, target + 1, &map);
             return self.flash(format!("at {} \u{00b7} {}", point.name, ruler::at_words(&map, target)));
         }
-        let at = map.next_bar_line(transport.position_ticks());
+        // The next bar line — or, with the loop on and its end coming
+        // first, the loop's end, where the song would otherwise go round.
+        let mut at = map.next_bar_line(transport.position_ticks());
+        if le.enabled && le.end > transport.position_ticks() {
+            at = at.min(le.end);
+        }
         transport.queue_jump(at, target);
         crate::debug_log::system(&format!("jump queued: {at} -> {target}"));
         self.flash(format!("{} at {} \u{00b7} esc cancels", point.name, ruler::at_words(&map, at)));

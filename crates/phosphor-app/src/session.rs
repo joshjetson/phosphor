@@ -208,6 +208,17 @@ pub struct SessionTrack {
     /// on every track not frozen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frozen: Option<String>,
+    /// The tempos and signatures the frozen audio was rendered through,
+    /// when they are not the song's — so audio gone out of date stays out
+    /// of date across a save and plays live. Absent when they are the
+    /// song's, and on every track not frozen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen_map: Option<SessionTempoMap>,
+    /// The chords the frozen audio was rendered through, when the track
+    /// hears the chord track and they are not the song's — so audio a
+    /// chord change made out of date stays out of date across a save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen_chords: Option<Vec<crate::chords::SessionChord>>,
     /// An audio track's input, as `InputChoice::to_u8`. Absent at input 1,
     /// which is every other track.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -630,6 +641,17 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             send_b: track.send(SendSlot::B),
             key_track: track.key_source.and_then(position_of),
             frozen: track.frozen.as_ref().map(|f| f.path.to_string_lossy().into_owned()),
+            frozen_map: track
+                .frozen
+                .as_ref()
+                .filter(|f| !f.timed_by(&nav.tempo))
+                .map(|f| SessionTempoMap::timing(&f.map)),
+            frozen_chords: track
+                .frozen
+                .as_ref()
+                .filter(|f| !f.chorded_by(&nav.chord_map))
+                .and_then(|f| f.chords.as_ref())
+                .map(|followed| followed.names.to_session()),
             input: track.input.to_u8(),
             monitor: track.monitor,
             follow: track.follow.to_u8(),
@@ -901,6 +923,8 @@ mod tests {
                     send_b: 0.0,
                     key_track: Some(1),
                     frozen: None,
+                    frozen_map: None,
+                    frozen_chords: None,
                     input: 0,
                     monitor: true,
                     follow: 2,
@@ -1006,6 +1030,8 @@ mod tests {
                 send_b: 0.0,
                 key_track: None,
                 frozen: None,
+                frozen_map: None,
+                    frozen_chords: None,
                 input: 0,
                 monitor: true,
                 follow: 0,

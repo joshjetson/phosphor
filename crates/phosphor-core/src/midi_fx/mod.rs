@@ -27,7 +27,7 @@ mod follow;
 
 pub use arp::{Arpeggiator, ARP_PARAMS, RATE_LABELS, STYLE_LABELS};
 pub use follow::{Follow, Follower};
-pub use chord::{factory_progression, ChordDevice, UserChord, CHORD_PARAMS, KEY_LABELS, LEARNED_QUALITY, COLOR_LABELS, MAX_USER_CHORDS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, QUALITIES, SCALE_LABELS, VOICING_LABELS};
+pub use chord::{factory_progression, ChordDevice, UserChord, CHORD_KEY_PARAM, CHORD_PARAMS, KEY_LABELS, LEARNED_QUALITY, COLOR_LABELS, MAX_USER_CHORDS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, QUALITIES, SCALE_LABELS, VOICING_LABELS};
 
 /// How many MIDI effects one track holds. Two is the canonical chain —
 /// a chord device feeding an arpeggiator — and what fits on the panel.

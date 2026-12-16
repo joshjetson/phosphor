@@ -13,7 +13,7 @@
 //! song opens leaves the track playing live and says so. Audio rendered
 //! through tempos and signatures the song no longer has is out of date: the
 //! track plays live until it is frozen again. So is the audio of a track
-//! that follows the chord track, once the chords change.
+//! that hears the chord track, once the chords change.
 //!
 //! The track a frozen track's sidechain names goes into the render with
 //! it, muted, so the key it heard is in the frozen audio.
@@ -44,10 +44,27 @@ pub struct Frozen {
     pub pcm: Option<Arc<SamplePcm>>,
     /// The map it was rendered through.
     pub map: Arc<TempoMap>,
-    /// The chords it followed, when the track follows the chord track:
-    /// its notes were bent onto these, and other chords would bend them
-    /// elsewhere. `None` for a track that does not follow.
-    pub chords: Option<Arc<ChordMap>>,
+    /// The chords it was rendered through, when the track hears the chord
+    /// track (it follows it, or a chord effect takes its key from it):
+    /// other chords would have made other notes. `None` for a track that
+    /// does not hear them — chords or none, its audio is the same.
+    pub chords: Option<Followed>,
+}
+
+/// The chords a frozen track was rendered through: by name, for the
+/// session to keep, and in the engine's form, to compare with the song's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Followed {
+    pub names: crate::chords::ChordTrack,
+    pub map: Arc<ChordMap>,
+}
+
+impl Followed {
+    #[must_use]
+    pub fn of(names: crate::chords::ChordTrack) -> Self {
+        let map = Arc::new(names.to_engine());
+        Self { names, map }
+    }
 }
 
 impl PartialEq for Frozen {
@@ -70,7 +87,7 @@ pub enum Live {
     Missing,
     /// The song's tempos or signatures have changed since.
     OutOfDate,
-    /// The track follows the chord track, and the chords have changed since.
+    /// The track hears the chord track, and the chords have changed since.
     ChordsChanged,
 }
 
@@ -90,17 +107,32 @@ impl Frozen {
     /// The audio the engine plays for this track in a song of `map` and
     /// `chords`, or why it plays live. Only the tempos and signatures
     /// matter of the map — moving or naming a section does not move the
-    /// music the audio holds — and the chords only to a track that
-    /// followed them.
+    /// music the audio holds — and the chords only to a track that hears
+    /// them.
     pub fn audio_for(&self, map: &TempoMap, chords: &ChordMap) -> Result<&Arc<SamplePcm>, Live> {
         let pcm = self.pcm.as_ref().ok_or(Live::Missing)?;
-        if self.map.tempos() != map.tempos() || self.map.meters() != map.meters() {
+        if !self.timed_by(map) {
             return Err(Live::OutOfDate);
         }
-        if self.chords.as_deref().is_some_and(|followed| followed != chords) {
+        if !self.chorded_by(chords) {
             return Err(Live::ChordsChanged);
         }
         Ok(pcm)
+    }
+
+    /// Whether the audio was rendered through `chords` — always, for a
+    /// track that does not hear the chord track.
+    #[must_use]
+    pub fn chorded_by(&self, chords: &ChordMap) -> bool {
+        self.chords.as_ref().is_none_or(|followed| *followed.map == *chords)
+    }
+
+    /// Whether the audio was rendered through `map`'s tempos and
+    /// signatures. Sections do not count: moving or naming one does not
+    /// move the music the audio holds.
+    #[must_use]
+    pub fn timed_by(&self, map: &TempoMap) -> bool {
+        self.map.tempos() == map.tempos() && self.map.meters() == map.meters()
     }
 
     /// What the engine plays for this track in a song of `map`: the audio
@@ -155,21 +187,32 @@ pub struct Job {
     /// The file to write, and the path the session will name it by.
     target: PathBuf,
     stored: PathBuf,
+    /// The chords the render plays through, when the track hears them.
+    followed: Option<Followed>,
 }
 
 impl Job {
     /// Freeze the track at `index` of `tracks` into the sidecar of the
     /// session at `session`, at `rate`. The song plays from bar 1 to its
-    /// end — the end mark, else the end of its music — and rings out.
+    /// end — the furthest of the end mark, the music and its own pattern
+    /// chain — and rings out.
     pub fn new(
         tracks: &[TrackState],
         index: usize,
-        (map, chords): (&Arc<TempoMap>, &Arc<ChordMap>),
+        (map, names, chords): (&Arc<TempoMap>, &crate::chords::ChordTrack, &Arc<ChordMap>),
         rate: u32,
         session: &Path,
     ) -> Result<Self, String> {
         let track = tracks.get(index).ok_or("no track here")?;
-        let end = crate::timeline::arranged_end(tracks, map)
+        // As far as anything could ask it to play: the end mark, the end of
+        // the song's music — music after the mark included, since a loop or
+        // a jump can still reach it — and the end of this track's own pattern
+        // chain when its sequencer runs.
+        let own_chain = track.sequencer.as_deref().filter(|s| s.is_playing()).map(crate::sequencer::SequencerState::pass_ticks);
+        let end = [map.end(), crate::timeline::song_end(tracks), own_chain]
+            .into_iter()
+            .flatten()
+            .max()
             .ok_or("nothing to freeze yet \u{00b7} the song has no music")?;
         let dir = freeze_dir(session);
         let file = free_file(&dir, &track.name);
@@ -180,6 +223,7 @@ impl Job {
             rate,
             target: dir.join(file),
             stored,
+            followed: track.hears_chords().then(|| Followed { names: names.clone(), map: Arc::clone(chords) }),
         })
     }
 
@@ -207,14 +251,7 @@ impl Job {
         }
         sidecar::write_wav(&self.target, &pcm, Depth::Float32)?;
         files::note(&self.target, &pcm);
-        let follows = !self.song.chords.is_empty()
-            && self.song.tracks.first().is_some_and(|t| t.engine_follow() != phosphor_core::midi_fx::Follow::Off);
-        Ok(Frozen {
-            path: self.stored,
-            pcm: Some(pcm),
-            map: Arc::clone(&self.song.tempo),
-            chords: follows.then(|| Arc::clone(&self.song.chords)),
-        })
+        Ok(Frozen { path: self.stored, pcm: Some(pcm), map: Arc::clone(&self.song.tempo), chords: self.followed })
     }
 }
 
@@ -267,13 +304,13 @@ pub fn write_and_sweep<'a>(session: &Path, tracks: impl IntoIterator<Item = &'a 
 }
 
 /// The audio a session names for a track, found beside the session: `None`
-/// when it is not there, and the track plays live.
+/// when it is not there, and the track plays live. `followed` are the
+/// chords it was rendered through, when the track hears them.
 #[must_use]
-/// `chords` are the song's, given when the track follows them.
 pub fn load(
     session_dir: &Path,
     stored: &Path,
-    (map, chords): (&Arc<TempoMap>, Option<&Arc<ChordMap>>),
+    (map, followed): (&Arc<TempoMap>, Option<Followed>),
     wavs: &mut crate::sampler::wav::WavCache,
 ) -> Frozen {
     let at = session_dir.join(stored);
@@ -282,7 +319,7 @@ pub fn load(
     if let Some(pcm) = &pcm {
         files::note(&at, pcm);
     }
-    Frozen { path: stored.to_path_buf(), pcm, map: Arc::clone(map), chords: chords.map(Arc::clone) }
+    Frozen { path: stored.to_path_buf(), pcm, map: Arc::clone(map), chords: followed }
 }
 
 #[cfg(test)]

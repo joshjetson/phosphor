@@ -51,7 +51,7 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
         missing_frozen: 0,
     };
     let map = std::sync::Arc::new(file.transport.tempo_map());
-    let chords = std::sync::Arc::new(crate::chords::ChordTrack::from_session(&file.chords).to_engine());
+    let chords = crate::freeze::Followed::of(crate::chords::ChordTrack::from_session(&file.chords));
     // One decode per file for the whole open, shared across tracks: a break
     // chopped over the bed, or used by two samplers, comes back as the one
     // buffer it was saved as.
@@ -59,8 +59,19 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
     for st in &file.tracks {
         let mut track = restore_track(st, session_dir, &mut wavs, &mut restored);
         if let (Some(track), Some(stored)) = (track.as_mut(), st.frozen.as_deref()) {
-            let follows = !chords.is_empty() && track.engine_follow() != phosphor_core::midi_fx::Follow::Off;
-            let frozen = crate::freeze::load(session_dir, Path::new(stored), (&map, follows.then_some(&chords)), &mut wavs);
+            // Rendered through other tempos than the song's: it stays out
+            // of date, and plays live, as it did when it was saved.
+            let rendered_in = st
+                .frozen_map
+                .as_ref()
+                .map(|saved| std::sync::Arc::new(session::SessionTempoMap::to_map(Some(saved), file.transport.tempo_bpm)));
+            // The chords it followed, when it hears the chord track: the
+            // ones saved with it when they were not the song's, else the
+            // song's own.
+            let followed = track.hears_chords().then(|| {
+                st.frozen_chords.as_ref().map_or_else(|| chords.clone(), |saved| crate::freeze::Followed::of(crate::chords::ChordTrack::from_session(saved)))
+            });
+            let frozen = crate::freeze::load(session_dir, Path::new(stored), (rendered_in.as_ref().unwrap_or(&map), followed), &mut wavs);
             if frozen.pcm.is_none() {
                 tracing::warn!("track '{}': its frozen audio {stored} was not found — it plays live", st.name);
                 restored.missing_frozen += 1;

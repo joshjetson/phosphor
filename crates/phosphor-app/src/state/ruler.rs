@@ -43,7 +43,7 @@ impl RulerRow {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Section => "parts",
+            Self::Section => "sections",
             Self::Tempo => "tempo",
             Self::Signature => "sig",
             Self::Chords => "chords",

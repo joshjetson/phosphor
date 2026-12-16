@@ -1165,12 +1165,11 @@ impl Mixer {
         // starts where it landed.
         let loop_region = looping.then(|| (transport.loop_start(), loop_end));
         let reach = current_tick + (num_frames as f64 * ticks_per_sample) as i64;
-        let region = match transport.pending_jump() {
-            Some((at, to)) if at > current_tick && at <= reach && loop_region.is_none_or(|(_, end)| at < end) => {
-                Some((to, at))
-            }
-            _ => loop_region,
-        };
+        let jump = transport
+            .pending_jump()
+            .filter(|&(at, _)| at > current_tick && at <= reach && loop_region.is_none_or(|(_, end)| at <= end))
+            .map(|(at, to)| (to, at));
+        let region = jump.or(loop_region);
         let mut window =
             PlaybackWindow::for_block(current_tick, num_frames as u32, ticks_per_sample, region, self.last_window);
         if let Some(landed) = transport.take_landing() {
@@ -1192,7 +1191,11 @@ impl Mixer {
             } else {
                 audio_clips::Clock::Map(clock_map)
             },
-            loop_region: looping.then(|| (transport.loop_start(), loop_end)),
+            // A jump back to an earlier section is a wrap from its bar line
+            // to its target for this one block, so audio is split on the
+            // very frame the transport jumps. A jump forward is played as
+            // a jump: the next block finds the new place and fades to it.
+            loop_region: jump.filter(|&(to, at)| to < at).or(loop_region),
             sample_rate: self.sample_rate,
         };
         // This block's input, or nothing: a block the engine did not
@@ -1564,50 +1567,15 @@ impl Mixer {
                 });
             }
 
-            // ── Fader, pan, meter, sends — into the master or a group ──
-            //
-            // In track order, which keeps the summing order and with it the
-            // mix bit-identical however the inserts above were run. A track
-            // in a group adds into the group's buffers instead of the
-            // master; the groups take their turn once every track is in.
-            if has_groups && any_solo {
-                groups::mark_solo_kin(tracks);
-            }
-            for index in 0..tracks.len() {
-                if has_groups && tracks[index].kind == TrackKind::Group {
-                    continue;
-                }
-                let volume = groups::strip_volume(&tracks[index], any_solo);
-                match tracks[index].group_at {
-                    Some(group) => {
-                        let (track, group) = groups::with_group(tracks, index, group);
-                        let sum = (&mut group.buf_l[..num_frames], &mut group.buf_r[..num_frames]);
-                        mix_strip(track, volume, num_frames, sum, [&mut *bus_a, &mut *bus_b]);
-                    }
-                    None => {
-                        let sum = (&mut master_l[..num_frames], &mut master_r[..num_frames]);
-                        mix_strip(&mut tracks[index], volume, num_frames, sum, [&mut *bus_a, &mut *bus_b]);
-                    }
-                }
-            }
-
-            // ── The groups: their inserts on their children's sum, then
-            // their own fader into the master ──
-            if has_groups {
-                let each = EachMut::new(tracks);
-                workers.for_each(each.len(), &|index| {
-                    // SAFETY: the job's own index.
-                    let track = unsafe { each.get(index) };
-                    if track.kind == TrackKind::Group {
-                        track.render_unkeyed_strip(num_frames, key_listen, &context);
-                    }
-                });
-                for track in tracks.iter_mut().filter(|t| t.kind == TrackKind::Group) {
-                    let volume = groups::strip_volume(track, any_solo);
-                    let sum = (&mut master_l[..num_frames], &mut master_r[..num_frames]);
-                    mix_strip(track, volume, num_frames, sum, [&mut *bus_a, &mut *bus_b]);
-                }
-            }
+            // ── Fader, pan, meter, sends — into the master or the groups,
+            // and the groups into the master. See [`mix`].
+            mix::mix_tracks(
+                tracks,
+                [&mut *bus_a, &mut *bus_b],
+                workers,
+                (&mut master_l[..num_frames], &mut master_r[..num_frames]),
+                &mix::Pass { frames: num_frames, any_solo, has_groups, key_listen, context: &context },
+            );
 
             // ── The buses ──
             //
@@ -1812,65 +1780,6 @@ impl Mixer {
 
 /// Whether a track kind is one of the strips the mix returns *into*, rather
 /// than one that feeds it.
-/// One strip through its fader, pan and meter into `sum` — the master, or
-/// the group the track plays into — and out of its sends into the buses.
-///
-/// Mute and solo are applied here, at the fader (`volume` is already
-/// nothing when either silences the strip), which is what makes them kill
-/// the sends as well: everything downstream reads the post-fader signal.
-fn mix_strip(track: &mut AudioTrack, volume: f32, frames: usize, sum: (&mut [f32], &mut [f32]), buses: [&mut BusStrip; 2]) {
-    let (sum_l, sum_r) = sum;
-    let work_l = &mut track.work_l;
-    let work_r = &mut track.work_r;
-    let (pan_l, pan_r) = pan_gains(track.pan);
-    let gain_l = volume * pan_l;
-    let gain_r = volume * pan_r;
-
-    // A silent strip is skipped rather than multiplied by zero. Not for the
-    // cycles: `NaN * 0.0` is `NaN`, so a muted track whose instrument has
-    // diverged would otherwise take the whole mix with it — the limiter
-    // would render the *master* as silence rather than the one track the
-    // user muted.
-    if volume == 0.0 {
-        publish_vu(&track.handle.vu, 0.0, 0.0);
-        return;
-    }
-
-    let mut peak_l = 0.0f32;
-    let mut peak_r = 0.0f32;
-    for i in 0..frames {
-        let l = work_l[i] * gain_l;
-        let r = work_r[i] * gain_r;
-        work_l[i] = l;
-        work_r[i] = r;
-        peak_l = peak_l.max(l.abs());
-        peak_r = peak_r.max(r.abs());
-        sum_l[i] += l;
-        sum_r[i] += r;
-    }
-
-    // The channel meter reads here — after the inserts, the fader and the
-    // pan — so that pulling the fader down moves it. It used to read the
-    // instrument's raw output, which meant the meter showed what the track
-    // *would* have been.
-    publish_vu(&track.handle.vu, peak_l, peak_r);
-
-    // ── Sends ──
-    //
-    // Post-fader and post-pan, so a track that is muted, soloed out or
-    // faded down goes quiet in the reverb too.
-    for (level, bus) in track.send.into_iter().zip(buses) {
-        if level <= 0.0 {
-            continue;
-        }
-        bus.fed = true;
-        for i in 0..frames {
-            bus.buf_l[i] += work_l[i] * level;
-            bus.buf_r[i] += work_r[i] * level;
-        }
-    }
-}
-
 fn is_bus(kind: TrackKind) -> bool {
     matches!(kind, TrackKind::SendA | TrackKind::SendB | TrackKind::Master)
 }
@@ -2041,6 +1950,7 @@ mod audio_clips;
 mod commands;
 mod frozen;
 mod groups;
+mod mix;
 mod inserts;
 mod test_tone;
 mod track_input;

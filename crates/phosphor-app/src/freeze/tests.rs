@@ -1,4 +1,5 @@
 use super::*;
+use crate::chords::ChordTrack;
 use phosphor_core::chord_map::ChordMap;
 use crate::state::{initial_tracks, Clip, FxInstance, FxType, InstrumentType};
 use phosphor_core::clip::NoteSnapshot;
@@ -71,7 +72,7 @@ fn a_frozen_track_plays_exactly_what_it_played_live() {
     let session = dir.join("song.phos");
     let map = Arc::new(TempoMap::constant(12_000));
     let tracks = song(2);
-    let frozen = Job::new(&tracks, 0, (&map, &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
     assert!(dir.join(&frozen.path).is_file(), "no frozen file at {}", frozen.path.display());
     assert_eq!(frozen.path, Path::new("song.samples/freeze/synth.wav"));
 
@@ -103,14 +104,14 @@ fn a_frozen_track_goes_round_a_loop_exactly() {
     let map = Arc::new(TempoMap::constant(12_000));
     let mut tracks = song(2);
     tracks[0].sends = [0.0; 2];
-    let frozen = Job::new(&tracks, 0, (&map, &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
     tracks[0].frozen = Some(frozen);
 
     let tracks = render::prepare(&tracks, Span { start: 0, end: 2 * BAR, tail: false });
     let mut engine = render::Engine::offline(RATE, render::BLOCK, 120.0, 1);
     engine.send(phosphor_core::mixer::MixerCommand::SetTempoMap(Arc::clone(&map)));
     let mut commands = crate::engine_build::song(&tracks);
-    crate::engine_build::frozen(&tracks, &map, &ChordMap::EMPTY, &mut commands);
+    crate::engine_build::frozen(&tracks, &map, &ChordMap::EMPTY, &[], &mut commands);
     for command in commands {
         engine.send(command);
     }
@@ -178,7 +179,7 @@ fn a_save_writes_what_is_missing_and_sweeps_what_is_not_named() {
     let session = dir.join("song.phos");
     let map = Arc::new(TempoMap::constant(12_000));
     let mut tracks = song(1);
-    let frozen = Job::new(&tracks, 0, (&map, &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
     std::fs::write(freeze_dir(&session).join("orphan.wav"), b"x").unwrap();
     std::fs::write(freeze_dir(&session).join("notes.txt"), b"mine").unwrap();
     tracks[0].frozen = Some(frozen);
@@ -209,9 +210,66 @@ fn a_cancelled_freeze_writes_nothing() {
     let map = Arc::new(TempoMap::constant(12_000));
     let progress = Progress::default();
     progress.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-    let outcome = Job::new(&song(4), 0, (&map, &Arc::default()), RATE, &session).unwrap().run(&progress);
+    let outcome = Job::new(&song(4), 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&progress);
     assert_eq!(outcome.unwrap_err(), "freeze cancelled \u{00b7} nothing written");
     let left = std::fs::read_dir(freeze_dir(&session)).map(|d| d.count()).unwrap_or(0);
     assert_eq!(left, 0, "a cancelled freeze left a file behind");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A song with a group and a frozen track in it renders the same samples on
+/// any number of threads: the group's inserts run beside the other strips,
+/// and the frozen region is read in the same order whatever runs it.
+#[test]
+fn a_group_and_a_frozen_track_render_the_same_on_any_number_of_threads() {
+    let dir = scratch("threads");
+    let session = dir.join("song.phos");
+    let map = Arc::new(TempoMap::constant(12_000));
+    let mut tracks = song(2);
+    let mut second = tracks[0].clone();
+    second.mixer_id = Some(1);
+    second.name = "synth2".into();
+    second.synth_params[0] = 1.0 - second.synth_params[0];
+    tracks.insert(1, second);
+    let mut group = TrackState::new("group 1", 0, false, TrackKind::Group, Vec::new());
+    group.mixer_id = Some(9);
+    group.volume = 0.7;
+    group.fx_chain = vec![FxInstance::new(FxType::Delay, crate::fx::default_params(FxType::Delay))];
+    tracks[0].group = Some(9);
+    tracks[1].group = Some(9);
+    tracks.insert(0, group);
+    let frozen = Job::new(&tracks, 1, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    tracks[1].frozen = Some(frozen);
+
+    let song = Song { tracks, tempo: Arc::clone(&map), chords: Arc::default() };
+    let render_on = |threads: usize| {
+        let mut out = Vec::new();
+        render::render(&song, Span { start: 0, end: 2 * BAR, tail: false }, RATE, threads, &Progress::default(), |block| {
+            out.extend_from_slice(block);
+            Ok(())
+        })
+        .expect("the render finishes");
+        out
+    };
+    let one = render_on(1);
+    assert!(one.iter().filter(|s| s.abs() > 0.01).count() > one.len() / 20, "the song is mostly silence");
+    for threads in [2, 3, 4, 8] {
+        let again = render_on(threads);
+        assert_eq!(differs(&one, &again, &[]), None, "{threads} threads rendered another song");
+        assert_eq!(again.len(), one.len());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A freeze reaches as far as anything could play: music past the end mark
+/// is in it, since a loop or a jump can still get there.
+#[test]
+fn a_freeze_reaches_past_the_end_mark_to_the_music() {
+    let dir = scratch("reach");
+    let session = dir.join("song.phos");
+    let map = TempoMap::constant(12_000);
+    let map = Arc::new(map.clone().with_sections(Vec::new(), Some(BAR)));
+    let job = Job::new(&song(2), 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap();
+    assert_eq!(job.span.end, 2 * BAR, "the freeze stopped at the end mark");
     let _ = std::fs::remove_dir_all(&dir);
 }

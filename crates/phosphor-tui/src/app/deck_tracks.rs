@@ -18,24 +18,26 @@ use phosphor_app::surface::layout::COLUMNS;
 const BANK: usize = COLUMNS as usize;
 
 impl App {
-    /// The tracks the columns hold, left to right.
+    /// The tracks the columns hold, left to right: the rows the tracks
+    /// pane shows, so a folded group's tracks are passed over as the
+    /// cursor passes them.
     pub(crate) fn deck_bank_tracks(&self) -> impl Iterator<Item = usize> {
         let first = self.deck.track_bank * BANK;
-        first..(first + BANK).min(self.nav.tracks.len())
+        self.nav.shown_tracks().into_iter().skip(first).take(BANK)
     }
 
     /// The track under column `n`, if there is one.
     fn column_track(&self, n: u8) -> Option<usize> {
-        let idx = self.deck.track_bank * BANK + usize::from(n);
-        (idx < self.nav.tracks.len()).then_some(idx)
+        self.deck_bank_tracks().nth(usize::from(n))
     }
 
     /// TRACKS ◀ ▶: the next eight tracks.
     pub(crate) fn deck_track_bank(&mut self, delta: i8) {
-        let banks = self.nav.tracks.len().div_ceil(BANK).max(1);
+        let shown = self.nav.shown_tracks().len();
+        let banks = shown.div_ceil(BANK).max(1);
         let at = (self.deck.track_bank as i32 + i32::from(delta)).clamp(0, banks as i32 - 1) as usize;
         self.deck.track_bank = at;
-        let last = ((at + 1) * BANK).min(self.nav.tracks.len());
+        let last = ((at + 1) * BANK).min(shown);
         self.flash(format!("columns: tracks {}-{last}", at * BANK + 1));
     }
 
