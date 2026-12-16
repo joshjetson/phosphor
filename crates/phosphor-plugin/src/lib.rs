@@ -140,6 +140,11 @@ pub trait Plugin: Send {
         0
     }
 
+    /// The mix is done with this instrument: called on the audio thread
+    /// before it is sent away to be dropped, for whatever must stop there —
+    /// a hosted plugin's processing. A no-op for every instrument built in.
+    fn release(&mut self) {}
+
     /// Hand a sampler one pad's configuration and layers. A default no-op,
     /// because most instruments have no notion of a pad.
     ///

@@ -809,6 +809,10 @@ pub struct Mixer {
     /// track on its own (a freeze), which has to be that track exactly and
     /// gets a fader after it to tame it.
     limiting: bool,
+    /// Whether someone may be playing along live: the live engine, not an
+    /// offline render. A track being played live is then not held back by
+    /// the delay compensation. See [`compensation::is_monitored`].
+    live_input: bool,
     limiter_gr_meter: Arc<GrMeter>,
     /// The two send buses, A and B.
     bus_a: BusStrip,
@@ -849,6 +853,9 @@ pub struct Mixer {
     /// How far the tracks' direct sum to the master is held back, to meet
     /// the latest bus's return. See [`compensation`].
     direct_pdc: Option<compensation::DelayLine>,
+    /// How late the mix is heard because of the compensation: what the
+    /// metronome is held back by.
+    pdc_total: usize,
     /// The song's tempo and signature map. See [`MixerCommand::SetTempoMap`].
     tempo_map: Arc<TempoMap>,
     /// A map arrived since the last block. When it is one of a single
@@ -912,7 +919,10 @@ impl Mixer {
         threads: usize,
     ) -> Self {
         let workers = Workers::new(threads, None);
-        Self::with_workers(command_rx, master_vu, clip_tx, sample_rate, max_buffer_size, workers)
+        let mut mixer = Self::with_workers(command_rx, master_vu, clip_tx, sample_rate, max_buffer_size, workers);
+        // Nobody plays along with a render: every track is held back.
+        mixer.live_input = false;
+        mixer
     }
 
     fn with_workers(
@@ -944,6 +954,7 @@ impl Mixer {
             limiter: MasterLimiter::new(sample_rate),
             limiter_gr: GrBallistics::new(),
             limiting: true,
+            live_input: true,
             limiter_gr_meter: Arc::new(GrMeter::new()),
             bus_a: BusStrip::new(sample_rate, max_buffer_size),
             bus_b: BusStrip::new(sample_rate, max_buffer_size),
@@ -957,6 +968,7 @@ impl Mixer {
             workers,
             retire: None,
             direct_pdc: None,
+            pdc_total: 0,
             tempo_map: Arc::new(TempoMap::default()),
             tempo_map_fresh: false,
             has_groups: false,
@@ -971,7 +983,14 @@ impl Mixer {
     }
 
     /// Hand `item` back, or drop it here when there is nowhere to send it.
-    fn retire(&self, item: Retired) {
+    /// It is told it is done with first, here on the audio thread, where a
+    /// hosted plugin's processing has to stop.
+    fn retire(&self, mut item: Retired) {
+        match &mut item {
+            Retired::Instrument(instrument) => instrument.release(),
+            Retired::Effect(effect) => effect.release(),
+            Retired::Compensation(_) => {}
+        }
         if let Some(to) = &self.retire {
             // A full channel hands the item back, and it drops here — the
             // old behaviour, kept as the fallback rather than a block.
@@ -1348,12 +1367,16 @@ impl Mixer {
             // by the event's age, clamped to the take's start so a note
             // struck just before the loop wrapped lands on the downbeat
             // instead of before the take exists.
+            //
+            // And back by the plugins' delay too: the player kept time with
+            // a mix heard that much late. See [`compensation`].
             if is_midi_active {
+                let heard_late = (self.pdc_total as f64 * ticks_per_sample).round() as i64;
                 for (ev, age_ticks) in &live_events {
                     track.plugin_events.push(*ev);
                     if should_record {
                         let played_tick =
-                            (current_tick - age_ticks).max(track.record_buf.start_tick());
+                            (current_tick - age_ticks - heard_late).max(track.record_buf.start_tick());
                         track.record_buf.record(played_tick, ev.status, ev.data1, ev.data2);
                     }
                 }
@@ -1552,8 +1575,8 @@ impl Mixer {
             // around the track being rendered so its key can be read out of
             // one of the halves, while the work buffers and the crossfade
             // scratch come from the mixer itself.
-            let Self { tracks, bus_a, bus_b, workers, has_groups, direct_pdc, .. } = self;
-            let has_groups = *has_groups;
+            let Self { tracks, bus_a, bus_b, workers, has_groups, direct_pdc, live_input, .. } = self;
+            let (has_groups, live_input) = (*has_groups, *live_input);
 
             for bus in [&mut *bus_a, &mut *bus_b] {
                 if bus.buf_l.len() < num_frames {
@@ -1599,11 +1622,11 @@ impl Mixer {
                     Some(group) => {
                         let (track, group) = groups::with_group(tracks, index, group);
                         let sum = (&mut group.buf_l[..num_frames], &mut group.buf_r[..num_frames]);
-                        mix_strip(track, volume, num_frames, sum, [&mut *bus_a, &mut *bus_b]);
+                        mix_strip(track, volume, num_frames, sum, [&mut *bus_a, &mut *bus_b], live_input);
                     }
                     None => {
                         let sum = (&mut master_l[..num_frames], &mut master_r[..num_frames]);
-                        mix_strip(&mut tracks[index], volume, num_frames, sum, [&mut *bus_a, &mut *bus_b]);
+                        mix_strip(&mut tracks[index], volume, num_frames, sum, [&mut *bus_a, &mut *bus_b], live_input);
                     }
                 }
             }
@@ -1622,7 +1645,7 @@ impl Mixer {
                 for track in tracks.iter_mut().filter(|t| t.kind == TrackKind::Group) {
                     let volume = groups::strip_volume(track, any_solo);
                     let sum = (&mut master_l[..num_frames], &mut master_r[..num_frames]);
-                    mix_strip(track, volume, num_frames, sum, [&mut *bus_a, &mut *bus_b]);
+                    mix_strip(track, volume, num_frames, sum, [&mut *bus_a, &mut *bus_b], live_input);
                 }
             }
 
@@ -1722,7 +1745,7 @@ impl Mixer {
             self.practice_beat_phase = phase;
         } else {
             self.was_counting = false;
-            self.metronome.process(output, transport, &self.tempo_map, ticks_per_sample);
+            self.metronome.process(output, transport, &self.tempo_map, ticks_per_sample, self.pdc_total);
         }
 
         // ── Master limiter ──
@@ -1839,14 +1862,22 @@ impl Mixer {
 /// Mute and solo are applied here, at the fader (`volume` is already
 /// nothing when either silences the strip), which is what makes them kill
 /// the sends as well: everything downstream reads the post-fader signal.
-fn mix_strip(track: &mut AudioTrack, volume: f32, frames: usize, sum: (&mut [f32], &mut [f32]), buses: [&mut BusStrip; 2]) {
+fn mix_strip(
+    track: &mut AudioTrack,
+    volume: f32,
+    frames: usize,
+    sum: (&mut [f32], &mut [f32]),
+    buses: [&mut BusStrip; 2],
+    live_input: bool,
+) {
     let (sum_l, sum_r) = sum;
     let work_l = &mut track.work_l;
     let work_r = &mut track.work_r;
     // Held back to meet the latest path before anything else, so the sends
     // are in time too, and every block — a muted track's line keeps moving
-    // rather than replaying old sound when it comes back.
-    if let Some(line) = track.pdc.as_mut() {
+    // rather than replaying old sound when it comes back. A track being
+    // played live is not held back. See [`compensation`].
+    if let Some(line) = track.pdc.as_mut().filter(|_| !(live_input && compensation::is_monitored(&track.handle, track.kind))) {
         line.process(&mut work_l[..frames], &mut work_r[..frames]);
     }
     let (pan_l, pan_r) = pan_gains(track.pan);

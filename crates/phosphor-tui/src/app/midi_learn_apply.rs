@@ -201,7 +201,7 @@ impl App {
         let p = &layout.params[control];
         let plain = f64::from(plain);
         // A stepped control climbs its positions; any other its knob's 128.
-        let stride = if p.steps > 1 { (p.max - p.min) / f64::from(p.steps - 1) } else { (p.max - p.min) / 127.0 };
+        let stride = p.stride(127.0);
         let (ladder, current) = if p.steps > 1 {
             (Ladder::Choices(p.steps as usize), ((plain - p.min) / stride).round() as i32)
         } else {

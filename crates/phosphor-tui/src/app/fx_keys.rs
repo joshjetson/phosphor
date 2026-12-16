@@ -203,7 +203,10 @@ impl App {
                     "j/k picks a knob, h/l adjusts \u{00b7} key and klistn are the last two rows"
                         .into()
                 }
-                FxType::Plugin(id) => crate::ui::plugin_fx_hint(id),
+                FxType::Plugin(id) => {
+                    let live = self.nav.current_track().and_then(|t| t.fx_chain.get(slot)?.plugin.as_ref()?.live);
+                    crate::ui::plugin_fx_hint(id, live)
+                }
             },
             std::time::Instant::now(),
         ));
@@ -301,11 +304,6 @@ impl App {
     }
 
     fn remove_audio_fx_at(&mut self, index: usize, slot: usize) {
-        // An undo brings a plugin back from the state it was captured with,
-        // so it is captured as it sounds now.
-        if let Some(track) = self.nav.tracks.get_mut(index) {
-            track.refresh_plugins();
-        }
         let undo_before = self.nav.undo_checkpoint(
             crate::state::undo::UndoScope::TrackFx { track_idx: index },
         );

@@ -13,7 +13,7 @@ use phosphor_plugin::Plugin;
 
 use super::host::{self, Loaded, ParamDesc};
 use super::missing::{MissingEffect, MissingInstrument};
-use super::{crash, plugin_ref, set_layout, set_missing, Layout, Param, PluginId, PluginSlot};
+use super::{crash, plugin_ref, set_layout, set_missing, Layout, PluginId, PluginSlot};
 
 /// What building a plugin slot gave the engine.
 pub struct Built<T> {
@@ -53,7 +53,7 @@ fn load<T>(id: PluginId, slot: Option<&PluginSlot>, loader: Loader<T>) -> Option
     let saved = slot.map_or_else(host::Saved::default, |s| host::Saved { state: &s.state, controller: &s.controller });
     crash::begin(&plugin);
     let loaded = loader(plugin.format, &plugin.path, &plugin.id, saved);
-    crash::end();
+    crash::end(&plugin, loaded.is_ok());
     match loaded {
         Ok(loaded) => {
             set_layout(id, layout_of(&loaded.params));
@@ -69,12 +69,7 @@ fn load<T>(id: PluginId, slot: Option<&PluginSlot>, loader: Loader<T>) -> Option
 }
 
 fn layout_of(params: &[ParamDesc]) -> Layout {
-    Layout::new(
-        params
-            .iter()
-            .map(|p| Param { id: p.id, name: p.name.clone(), min: p.min, max: p.max, default: p.default, steps: p.steps })
-            .collect(),
-    )
+    Layout::new(params.to_vec())
 }
 
 /// The panel as the live plugin `key` has it now, as knob positions — what
@@ -98,7 +93,14 @@ pub fn plain(key: u64) -> Option<Vec<f32>> {
 /// slot with no saved state keeps its panel: that is what the plugin was
 /// told.
 pub fn attach_effect(slot: &mut crate::state::FxInstance, key: Option<u64>) {
-    let Some(key) = key else { return };
+    // A slot built as a stand-in points at no plugin — not at the one a
+    // copy of it was made from.
+    let Some(key) = key else {
+        if let Some(state) = slot.plugin.as_mut() {
+            state.live = None;
+        }
+        return;
+    };
     let slot_state = slot.plugin.get_or_insert_with(PluginSlot::default);
     slot_state.live = Some(key);
     let fresh = slot_state.state.is_empty();
@@ -110,6 +112,9 @@ pub fn attach_effect(slot: &mut crate::state::FxInstance, key: Option<u64>) {
 /// The same for a track's instrument.
 pub fn attach_instrument(track: &mut crate::state::TrackState, key: Option<u64>) {
     let (Some(key), Some(id)) = (key, track.instrument_type.and_then(crate::state::InstrumentType::plugin)) else {
+        if let Some(state) = track.plugin.as_mut() {
+            state.live = None;
+        }
         return;
     };
     let slot = track.plugin.get_or_insert_with(PluginSlot::default);

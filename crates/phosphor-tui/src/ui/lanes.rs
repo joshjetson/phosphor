@@ -366,10 +366,8 @@ fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, track: &TrackS
 
     // A track whose plugin cannot be played wears its name in red — the
     // lane is silent, and this is where the eye is when it wonders why.
-    let missing = track
-        .instrument_type
-        .and_then(InstrumentType::plugin)
-        .is_some_and(phosphor_app::plugins::is_missing);
+    let missing = track.instrument_type.and_then(InstrumentType::plugin).is_some()
+        && phosphor_app::plugins::slot_is_silent(track.plugin.as_ref());
     let name_s = if missing {
         super::missing_style().bg(theme::bg_val())
     } else {

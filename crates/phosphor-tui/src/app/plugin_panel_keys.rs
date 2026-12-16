@@ -144,12 +144,7 @@ impl App {
         let Some(param) = layout.params.get(control) else { return };
         let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
         let Some(current) = self.fx_params().and_then(|p| p.get(control).copied()) else { return };
-        let span = param.max - param.min;
-        let step = if param.steps > 1 {
-            span / f64::from(param.steps - 1)
-        } else {
-            span / if coarse { 10.0 } else { 100.0 }
-        };
+        let step = param.stride(if coarse { 10.0 } else { 100.0 });
         let value = (f64::from(current) + f64::from(delta) * step).clamp(param.min.min(param.max), param.max.max(param.min));
         self.set_fx_param(track, slot, control, value as f32);
     }

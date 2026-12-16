@@ -172,9 +172,13 @@ pub struct App {
     /// the player asked for it (and so is owed the result). See
     /// `plugin_ops`.
     pub(crate) plugin_scan: Option<(phosphor_app::plugins::scan::Scanning, bool)>,
-    /// The plugin that crashed the last run, while the question of loading
-    /// it anyway is on the screen.
-    pub(crate) crashed_plugin: Option<phosphor_app::plugins::crash::Loading>,
+    /// The plugin that crashed the last run, while the questions about it
+    /// are on the screen, and whether it may still be asked about (a second
+    /// crash skips it instead).
+    pub(crate) crashed_plugin: Option<(phosphor_app::plugins::crash::Loading, bool)>,
+    /// A plugin picked from the list, and whether as an instrument, waiting
+    /// one frame so "loading …" is on the screen while it loads.
+    pub(crate) picked_plugin: Option<(phosphor_app::plugins::PluginId, bool)>,
     /// Instruments and effects the mix is done with, sent back from the
     /// audio thread to be dropped here. `None` with no audio device.
     retired: Option<crossbeam_channel::Receiver<phosphor_core::mixer::Retired>>,
@@ -567,6 +571,7 @@ impl App {
             export_job: None,
             plugin_scan: None,
             crashed_plugin: None,
+            picked_plugin: None,
             retired,
             compensated: phosphor_core::mixer::Latencies::default(),
             freeze_job: None,
@@ -941,6 +946,8 @@ impl App {
             terminal.draw(|frame| {
                 ui::render(frame, &snapshot, &self.nav, status);
             })?;
+            // After the draw, which showed that it is loading.
+            self.load_picked_plugin();
 
             frame_count += 1;
 

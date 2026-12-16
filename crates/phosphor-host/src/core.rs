@@ -24,6 +24,14 @@ impl Core {
         }
     }
 
+    /// Stop processing, on the audio thread, before being sent away.
+    pub fn release(&mut self) {
+        match self {
+            Self::Clap(core) => core.release(),
+            Self::Vst3(core) => core.release(),
+        }
+    }
+
     pub fn reset(&mut self) {
         match self {
             Self::Clap(core) => core.reset(),

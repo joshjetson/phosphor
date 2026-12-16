@@ -202,7 +202,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
         let values: &[f32] = view.as_ref().map_or(&[], |v| v.params);
         let plugin = view.as_ref().and_then(|v| v.plugin);
 
-        if let Some(reason) = instrument.and_then(InstrumentType::plugin).and_then(crate::ui::missing_reason) {
+        if let Some(reason) = instrument.and_then(InstrumentType::plugin).and_then(|id| crate::ui::missing_reason(id, plugin)) {
             lines.extend(crate::ui::missing_lines(&reason, w));
         } else if values.is_empty() {
             let audio = nav.current_track().is_some_and(|t| t.is_audio());
@@ -309,7 +309,8 @@ pub(super) fn render_inst_config(frame: &mut Frame, area: Rect, nav: &NavState) 
     let view = nav.panel();
     let instrument = view.as_ref().map(|v| v.instrument);
     let values: &[f32] = view.as_ref().map_or(&[], |v| v.params);
-    if let Some(reason) = instrument.and_then(InstrumentType::plugin).and_then(crate::ui::missing_reason) {
+    let live = view.as_ref().and_then(|v| v.plugin);
+    if let Some(reason) = instrument.and_then(InstrumentType::plugin).and_then(|id| crate::ui::missing_reason(id, live)) {
         frame.render_widget(Paragraph::new(crate::ui::missing_lines(&reason, area.width as usize)), area);
         return;
     }

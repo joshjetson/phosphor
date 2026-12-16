@@ -7,7 +7,11 @@
 //! and taken away once it has loaded. A note still there at the next launch
 //! means the last run died loading that plugin, and the player is asked
 //! before it is loaded again. A plugin that crashes Phosphor twice goes on
-//! the skip list, where a rescan can bring it back.
+//! the skip list, where a rescan can bring it back; one that loads cleanly
+//! starts its count again.
+//!
+//! Each thread that loads plugins leaves its own note — the screen's, an
+//! export's, a freeze's — so one finishing never takes away another's.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -25,10 +29,55 @@ pub struct Loading {
     pub id: String,
     pub name: String,
     pub path: PathBuf,
+    /// An instrument, or an effect.
+    #[serde(default)]
+    pub instrument: bool,
+    /// The copy of the song saved aside before it loaded, when there was one.
+    #[serde(default)]
+    pub autosave: Option<PathBuf>,
 }
 
+/// This thread's note: `loading.json` for the thread that started the
+/// program, `loading-<n>.json` for any other.
 fn marker() -> Option<PathBuf> {
-    super::armed().then(crate::paths::app_dir).flatten().map(|dir| dir.join("loading.json"))
+    let dir = super::armed().then(crate::paths::app_dir).flatten()?;
+    let thread = std::thread::current();
+    Some(if thread.name() == Some("main") {
+        dir.join("loading.json")
+    } else {
+        let number: String = format!("{:?}", thread.id()).chars().filter(char::is_ascii_digit).collect();
+        dir.join(format!("loading-{number}.json"))
+    })
+}
+
+/// Every note any thread left, from the last run.
+fn markers() -> Vec<PathBuf> {
+    let Some(dir) = super::armed().then(crate::paths::app_dir).flatten() else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("loading") && n.ends_with(".json"))
+        })
+        .collect()
+}
+
+/// The copy of the song last saved aside before a plugin was loaded into
+/// it, which a crash note names.
+static SAVED_ASIDE: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+/// The song was saved aside at `path`, before a plugin loads into it.
+pub fn saved_aside(path: PathBuf) {
+    *SAVED_ASIDE.write().unwrap_or_else(PoisonError::into_inner) = Some(path);
+}
+
+fn key_of(format: super::Format, id: &str) -> String {
+    format!("{}:{id}", format.key())
+}
+
+fn read_counts(path: &std::path::Path) -> HashMap<String, u32> {
+    std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
 }
 
 fn crash_counts() -> Option<PathBuf> {
@@ -40,7 +89,14 @@ fn crash_counts() -> Option<PathBuf> {
 /// the process.
 pub fn begin(plugin: &PluginRef) {
     let Some(path) = marker() else { return };
-    let note = Loading { format: plugin.format, id: plugin.id.clone(), name: plugin.name.clone(), path: plugin.path.clone() };
+    let note = Loading {
+        format: plugin.format,
+        id: plugin.id.clone(),
+        name: plugin.name.clone(),
+        path: plugin.path.clone(),
+        instrument: plugin.instrument,
+        autosave: SAVED_ASIDE.read().unwrap_or_else(PoisonError::into_inner).clone(),
+    };
     let Ok(json) = serde_json::to_vec(&note) else { return };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -51,10 +107,17 @@ pub fn begin(plugin: &PluginRef) {
     }
 }
 
-/// Take the note away: it loaded.
-pub fn end() {
-    if let Some(path) = marker() {
-        let _ = std::fs::remove_file(path);
+/// Take the note away: `plugin` is done loading. One that loaded cleanly
+/// after crashing before starts its count again.
+pub fn end(plugin: &PluginRef, loaded: bool) {
+    let Some(path) = marker() else { return };
+    let _ = std::fs::remove_file(path);
+    let Some(counts_path) = crash_counts().filter(|_| loaded) else { return };
+    let mut counts = read_counts(&counts_path);
+    if counts.remove(&key_of(plugin.format, &plugin.id)).is_some() {
+        if let Ok(json) = serde_json::to_vec_pretty(&counts) {
+            let _ = std::fs::write(&counts_path, json);
+        }
     }
 }
 
@@ -63,16 +126,19 @@ pub fn end() {
 /// on the skip list, and the answer says so.
 #[must_use]
 pub fn last_run() -> Option<(Loading, u32)> {
-    let path = marker()?;
-    let note: Loading = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
-    let _ = std::fs::remove_file(&path);
+    let notes: Vec<Loading> = markers()
+        .into_iter()
+        .filter_map(|path| {
+            let note = std::fs::read(&path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+            let _ = std::fs::remove_file(&path);
+            note
+        })
+        .collect();
+    // A process dies once: whichever note it left is the plugin that took it.
+    let note = notes.into_iter().next()?;
     let counts_path = crash_counts()?;
-    let mut counts: HashMap<String, u32> = std::fs::read(&counts_path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    let key = format!("{}:{}", note.format.key(), note.id);
-    let count = counts.entry(key).or_insert(0);
+    let mut counts = read_counts(&counts_path);
+    let count = counts.entry(key_of(note.format, &note.id)).or_insert(0);
     *count += 1;
     let times = *count;
     if let Ok(json) = serde_json::to_vec_pretty(&counts) {
@@ -107,7 +173,7 @@ fn id_of(note: &Loading) -> PluginId {
         vendor: String::new(),
         version: String::new(),
         path: note.path.clone(),
-        instrument: true,
+        instrument: note.instrument,
     }))
 }
 

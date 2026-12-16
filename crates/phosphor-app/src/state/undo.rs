@@ -181,6 +181,11 @@ pub enum StateSlice {
 
 impl StateSlice {
     /// Clone the current contents of `scope` out of the navigation state.
+    ///
+    /// A track or a chain is taken with its plugins' state read from the
+    /// live plugins, here, in the one place every step is captured: undoing
+    /// it rebuilds those plugins from what it kept, and a knob turned since
+    /// the last save must come back turned.
     pub fn capture(nav: &NavState, scope: UndoScope) -> Self {
         match scope {
             UndoScope::TrackClips { track_idx } => Self::TrackClips {
@@ -189,11 +194,19 @@ impl StateSlice {
             },
             UndoScope::Track { track_idx } => Self::Track {
                 track_idx,
-                track: nav.tracks.get(track_idx).map(|t| Box::new(t.clone())),
+                track: nav.tracks.get(track_idx).map(|t| Box::new(t.with_plugins_read())),
             },
             UndoScope::TrackFx { track_idx } => Self::TrackFx {
                 track_idx,
-                chain: nav.tracks.get(track_idx).map(|t| t.fx_chain.clone()).unwrap_or_default(),
+                chain: nav
+                    .tracks
+                    .get(track_idx)
+                    .map(|t| {
+                        let mut chain = t.fx_chain.clone();
+                        super::track::refresh_chain(&mut chain);
+                        chain
+                    })
+                    .unwrap_or_default(),
             },
             UndoScope::TrackMidiFx { track_idx } => Self::TrackMidiFx {
                 track_idx,
@@ -210,7 +223,7 @@ impl StateSlice {
             },
             UndoScope::TrackGroup { at } => Self::TrackGroup {
                 at,
-                strip: nav.tracks.get(at).filter(|t| t.is_group()).map(|t| Box::new(t.clone())),
+                strip: nav.tracks.get(at).filter(|t| t.is_group()).map(|t| Box::new(t.with_plugins_read())),
                 held: nav.group_members(at).len(),
             },
             UndoScope::ClipsAndMidiFx { track_idx } => Self::ClipsAndMidiFx {

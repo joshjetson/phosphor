@@ -285,7 +285,8 @@ impl App {
             "add track",
         );
         if let Some(late) = late {
-            self.flash(format!("{}: {late}, the mix kept in time", instrument.label()));
+            let name = phosphor_app::state::elide_right(&instrument.label(), 20);
+            self.flash(format!("{name}: {late}, the mix kept in time"));
         }
     }
 
@@ -580,8 +581,11 @@ impl App {
         let message = match outcome {
             FxAdd::Added { target, slot, fx_type, effect } => {
                 // A plugin that delays what passes through it says so: the
-                // whole mix is held back that much to keep it in time.
-                let late = phosphor_app::plugins::latency::words(effect.latency() as u32, self.nav.sample_rate);
+                // whole mix is held back that much to keep it in time. Read
+                // from the slot's live plugin, as the compensation reads it.
+                use phosphor_app::plugins::latency;
+                let instance = self.nav.tracks.iter().find(|t| t.fx_target() == Some(target)).and_then(|t| t.fx_chain.get(slot));
+                let late = latency::words(latency::of_slot(instance.and_then(|i| i.plugin.as_ref())), self.nav.sample_rate);
                 let _ = self
                     .engine
                     .shared
@@ -591,9 +595,11 @@ impl App {
                 // its canonical place in the chain rather than appended, so
                 // "added reverb" alone would leave the player looking for it
                 // at the bottom.
+                // A plugin's name can be long; the bar is not.
+                let name = phosphor_app::state::elide_right(&fx_type.label(), 24);
                 match late {
-                    Some(late) => format!("{} added at slot {} \u{b7} {late}", fx_type.label(), slot + 1),
-                    None => format!("{} added at slot {}", fx_type.label(), slot + 1),
+                    Some(late) => format!("{name} added at slot {} \u{b7} {late}", slot + 1),
+                    None => format!("{name} added at slot {}", slot + 1),
                 }
             }
             FxAdd::ChainFull => format!(
@@ -647,7 +653,7 @@ impl App {
 
         if missing > 0 {
             let message = format!(
-                "{missing} effect{} can't be played \u{00b7} kept in red, passing sound through",
+                "{missing} effect{} can't play \u{00b7} kept in red, passing sound",
                 if missing == 1 { "" } else { "s" },
             );
             crate::debug_log::log("FX", &message);

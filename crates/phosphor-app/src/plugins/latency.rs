@@ -66,6 +66,9 @@ impl Gather {
     /// One strip — a track, a group, a bus or the master — and how late its
     /// own instrument and inserts make it.
     pub fn strip(&mut self, track: &TrackState, frames: usize) {
+        // A frozen track plays its frozen audio, rendered already in time,
+        // and its instrument and inserts rest: nothing on its path is late.
+        let frames = if track.frozen.is_some() { 0 } else { frames };
         match track.kind {
             TrackKind::SendA => self.latencies.buses[0] = frames,
             TrackKind::SendB => self.latencies.buses[1] = frames,

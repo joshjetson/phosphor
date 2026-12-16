@@ -158,7 +158,13 @@ impl App {
                     self.execute_confirm(kind);
                 }
                 KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+                    let kind = self.nav.confirm_modal.kind;
                     self.nav.confirm_modal.close();
+                    // Not opening the copy still leaves the crashed plugin
+                    // to ask about.
+                    if kind == ConfirmKind::OpenCrashCopy {
+                        self.ask_about_crashed_plugin();
+                    }
                     // Whatever the answer was about is no longer pending.
                     // The picker underneath, if there is one, is left exactly
                     // as it was — name and all — because "no" means "not that

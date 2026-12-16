@@ -449,6 +449,12 @@ mod tests {
         source.nav.tracks[voice].clips = vec![Clip::of_audio(half_beat, 8 * phosphor_core::transport::Transport::PPQ, audio)];
         source.nav.tracks[voice].pan = -0.4;
         source.nav.tracks[voice].fx_chain = vec![FxInstance::new(FxType::Eq, phosphor_app::fx::default_params(FxType::Eq))];
+        // Nobody playing along: an armed track being played live is heard
+        // ahead of the delay compensation on purpose, which an export —
+        // with nobody playing — never is.
+        for track in &mut source.nav.tracks {
+            track.armed = false;
+        }
         let path = dir.join("rich.phos");
         assert!(source.do_save(&path.display().to_string()));
 
@@ -460,6 +466,15 @@ mod tests {
             commands.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })),
             "the recording did not reach the engine"
         );
+        // Playback is heard as late as the plugins make the mix; the export
+        // starts that much in, so its frame 0 is the song's.
+        let late = commands
+            .iter()
+            .find_map(|c| match c {
+                MixerCommand::SetCompensation(plan) => Some(plan.total * 2),
+                _ => None,
+            })
+            .unwrap_or(0);
 
         // Playback: the live engine's mixer, real-time workers and all, on
         // the same harness the busy song plays through.
@@ -481,9 +496,10 @@ mod tests {
         let last_bar = app.nav.tempo.prev_bar_line(end);
         let compared = app.nav.tempo.frames_between(0, last_bar, rate) as usize * 2;
         let mut played = Vec::new();
-        while played.len() < compared {
+        while played.len() < compared + late {
             played.extend_from_slice(live.block(render::BLOCK, &[]));
         }
+        played.drain(..late);
         played.truncate(compared);
         let loud = played.iter().filter(|s| s.abs() > 0.01).count();
         assert!(loud > compared / 10, "playback was mostly silence");

@@ -50,6 +50,10 @@ impl App {
             return self.flash("save the song first (ctrl+s) \u{00b7} frozen audio lives beside it");
         };
         let (Some(track_id), name) = (track.mixer_id, track.name.clone()) else { return };
+        // The freeze builds its own plugins from the state each slot holds,
+        // so that state is read from the live ones first: what freezes is
+        // what was being heard.
+        self.nav.refresh_plugins();
         let job = match freeze::Job::new(&self.nav.tracks, index, &self.nav.tempo, self.nav.sample_rate, &session) {
             Ok(job) => job,
             Err(why) => return self.flash(why),

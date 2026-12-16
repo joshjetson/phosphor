@@ -248,15 +248,29 @@ fn prepare(main: &Main, state: &[u8], controller_state: &[u8], effect: bool, con
     }
 
     let processor = component.cast::<IAudioProcessor>().ok_or("is not an audio plugin")?;
-    let buses = (bus_channels(component, BusDirections_::kInput), bus_channels(component, BusDirections_::kOutput));
+    let mut buses = (bus_channels(component, BusDirections_::kInput), bus_channels(component, BusDirections_::kOutput));
     let arrangement = |channels: &[usize]| -> Vec<SpeakerArrangement> {
         channels.iter().map(|&c| if c == 1 { SpeakerArr::kMono } else { SpeakerArr::kStereo }).collect()
     };
     let (mut ins, mut outs) = (arrangement(&buses.0), arrangement(&buses.1));
     unsafe {
-        // A plugin that wants another layout says so here and is given ours
-        // anyway: its buses were read from it, so this is what it offered.
-        processor.setBusArrangements(ins.as_mut_ptr(), ins.len() as i32, outs.as_mut_ptr(), outs.len() as i32);
+        // A plugin that will not take the layout its own buses described
+        // keeps its own: read back, the buffers are sized to it — mono or
+        // stereo, which is all a track has — and anything wider is refused.
+        let taken = processor.setBusArrangements(ins.as_mut_ptr(), ins.len() as i32, outs.as_mut_ptr(), outs.len() as i32);
+        if taken != kResultTrue && taken != kResultOk {
+            for (direction, channels) in [(BusDirections_::kInput, &mut buses.0), (BusDirections_::kOutput, &mut buses.1)] {
+                for (index, count) in channels.iter_mut().enumerate() {
+                    let mut actual: SpeakerArrangement = 0;
+                    if processor.getBusArrangement(direction as i32, index as i32, &mut actual) == kResultOk {
+                        match actual.count_ones() {
+                            n @ 0..=2 => *count = n as usize,
+                            n => return Err(format!("wants {n} channels on a bus, and a track has two")),
+                        }
+                    }
+                }
+            }
+        }
         for (direction, count) in [(BusDirections_::kInput, buses.0.len()), (BusDirections_::kOutput, buses.1.len())] {
             if count > 0 {
                 component.activateBus(MediaTypes_::kAudio as i32, direction as i32, 0, 1);

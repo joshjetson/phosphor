@@ -77,6 +77,7 @@ impl App {
             ConfirmKind::ExportMissingSounds => self.export_past_missing_sounds(),
             ConfirmKind::OverwriteExport => self.start_export(),
             ConfirmKind::LoadCrashedPlugin => self.release_crashed_plugin(),
+            ConfirmKind::OpenCrashCopy => self.open_crash_copy(),
             ConfirmKind::DeleteRulerPoint => self.delete_ruler_point(),
             ConfirmKind::PasteRulerPoints => self.paste_ruler_points(),
             ConfirmKind::StampSection => self.stamp_section_here(),
@@ -95,8 +96,7 @@ impl App {
 
                     // Undo rebuilds the track's plugins from what it captures,
                     // so they are captured as they sound now.
-                    self.nav.tracks[idx].refresh_plugins();
-                    let saved = Box::new(self.nav.tracks[idx].clone());
+                    let saved = Box::new(track.with_plugins_read());
                     self.remove_track(idx);
                     self.nav.push_undo_step(
                         crate::state::undo::StateSlice::Track { track_idx: idx, track: Some(saved) },
@@ -188,6 +188,7 @@ impl App {
             | ConfirmKind::ExportMissingSounds
             | ConfirmKind::OverwriteExport
             | ConfirmKind::LoadCrashedPlugin
+            | ConfirmKind::OpenCrashCopy
             | ConfirmKind::DeleteRulerPoint
             | ConfirmKind::PasteRulerPoints
             | ConfirmKind::StampSection

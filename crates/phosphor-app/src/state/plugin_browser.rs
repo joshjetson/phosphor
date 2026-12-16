@@ -46,6 +46,31 @@ pub struct PluginScanView {
     pub running: Option<String>,
 }
 
+/// The insert menu's way into the effect plugins: its last row.
+impl super::FxMenu {
+    /// Open from the top, with the plugin list put away.
+    pub fn open_at_top(&mut self) {
+        self.open = true;
+        self.cursor = 0;
+        self.plugins = None;
+    }
+
+    /// Whether the cursor is on the last row, the way into the plugins.
+    #[must_use]
+    pub fn on_plugins_row(&self) -> bool {
+        self.cursor + 1 == self.item_count()
+    }
+}
+
+/// The add-track menu's way into the instrument plugins: its last row.
+impl super::InstrumentModal {
+    /// Whether the cursor is on the `plugins` row.
+    #[must_use]
+    pub fn on_plugins_row(&self) -> bool {
+        self.target == super::InstrumentPick::NewTrack && self.cursor + 1 == self.row_count()
+    }
+}
+
 impl PluginScanView {
     /// What there is to say about it in a line: the progress while a scan
     /// runs, what the last one found otherwise.

@@ -124,57 +124,9 @@ impl Origin {
     }
 }
 
-/// One control of a plugin, as its panel needs it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Param {
-    /// The plugin's own, stable id for it.
-    pub id: u32,
-    pub name: String,
-    /// The plugin's own range, in its own units. The panel's 0–1 knob maps
-    /// onto it linearly.
-    pub min: f64,
-    pub max: f64,
-    pub default: f64,
-    /// How many positions a stepped control has (an on/off switch has 2),
-    /// or 0 for a continuous one.
-    pub steps: u32,
-}
-
-impl Param {
-    /// A value in the plugin's units as the panel's 0–1 knob position.
-    #[must_use]
-    pub fn normalise(&self, plain: f64) -> f32 {
-        let span = self.max - self.min;
-        if span <= 0.0 {
-            return 0.0;
-        }
-        (((plain - self.min) / span).clamp(0.0, 1.0)) as f32
-    }
-
-    /// A 0–1 knob position in the plugin's own units.
-    #[must_use]
-    pub fn plain(&self, knob: f32) -> f64 {
-        self.min + f64::from(knob.clamp(0.0, 1.0)) * (self.max - self.min)
-    }
-
-    /// A value in the plugin's units as the panel reads it: a stepped
-    /// control as its whole number, a 0–1 control as a percentage (the way
-    /// the built-ins' levels read, and short enough for the narrow strip),
-    /// anything else to the precision its range deserves.
-    #[must_use]
-    pub fn text(&self, plain: f64) -> String {
-        let span = (self.max - self.min).abs();
-        if self.steps <= 1 && self.min >= 0.0 && self.max <= 1.0 {
-            format!("{:.0}%", plain * 100.0)
-        } else if self.steps > 1 || span >= 100.0 {
-            format!("{plain:.0}")
-        } else if span >= 10.0 {
-            format!("{plain:.1}")
-        } else {
-            format!("{plain:.2}")
-        }
-    }
-}
+/// One control of a plugin, as its panel needs it: the host's own
+/// description, one type from the plugin to the screen.
+pub use host::live::ParamDesc as Param;
 
 /// A plugin's whole panel, in the plugin's own order.
 ///
@@ -296,11 +248,19 @@ pub fn adopt_scan<'a>(found: impl IntoIterator<Item = &'a host::scan::Found>) {
     for entry in table.iter_mut() {
         entry.installed = false;
     }
+    // Installed is not playing: why the last build failed is kept until a
+    // build succeeds, so a slot still silent still says why.
     for id in ids {
-        let entry = &mut table[id.0 as usize];
-        entry.installed = true;
-        entry.missing = None;
+        table[id.0 as usize].installed = true;
     }
+}
+
+/// Whether the plugin in a slot is silent: built as a stand-in, or never
+/// built on this thread. Each slot answers for itself — one instance of a
+/// plugin can fail where another of it plays.
+#[must_use]
+pub fn slot_is_silent(slot: Option<&PluginSlot>) -> bool {
+    slot.and_then(|s| s.live).is_none()
 }
 
 /// The installed instruments (or effects), for a menu: one row per plugin,

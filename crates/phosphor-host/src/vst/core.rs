@@ -258,6 +258,12 @@ impl Core {
         }
     }
 
+    /// Stop processing on the audio thread before being sent away — the
+    /// same stop a reset makes.
+    pub fn release(&mut self) {
+        self.reset();
+    }
+
     /// One block into `io`; an effect reads it first. See the CLAP core.
     pub fn run(&mut self, effect: bool, io: (&mut [f32], &mut [f32]), midi: &[MidiEvent], transport: &TransportInfo) {
         let frames = io.0.len().min(io.1.len()).min(self.max);
@@ -384,14 +390,20 @@ impl Core {
 
     fn context_for(&mut self, transport: &TransportInfo) {
         use ProcessContext_::StatesAndFlags_ as flags;
-        let mut state = flags::kTempoValid | flags::kTimeSigValid | flags::kProjectTimeMusicValid | flags::kBarPositionValid;
+        let mut state = flags::kTempoValid
+            | flags::kTimeSigValid
+            | flags::kProjectTimeMusicValid
+            | flags::kBarPositionValid
+            | flags::kContTimeValid;
         if transport.playing {
             state |= flags::kPlaying;
         }
         let context = &mut self.context;
         // Unsigned here, signed on Windows: the field's own type, inferred.
         context.state = state as _;
-        context.projectTimeSamples = self.position;
+        // Where the song is, in samples, through its tempo changes; the
+        // samples this plugin has run is the clock that only ever moves on.
+        context.projectTimeSamples = (transport.seconds * context.sampleRate).round() as i64;
         context.continousTimeSamples = self.position;
         context.projectTimeMusic = transport.beats;
         context.barPositionMusic = transport.bar_beats;

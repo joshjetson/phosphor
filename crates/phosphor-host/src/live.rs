@@ -76,9 +76,36 @@ impl ParamDesc {
 
     /// A value in the plugin's units as a 0–1 knob position.
     #[must_use]
-    pub fn knob(&self, plain: f64) -> f32 {
+    pub fn normalise(&self, plain: f64) -> f32 {
         let span = self.max - self.min;
         if span <= 0.0 { 0.0 } else { ((plain - self.min) / span).clamp(0.0, 1.0) as f32 }
+    }
+
+    /// One step of the control, in its own units: a position of a stepped
+    /// one, else `1 / fine` of a continuous one's travel.
+    #[must_use]
+    pub fn stride(&self, fine: f64) -> f64 {
+        let span = self.max - self.min;
+        if self.steps > 1 { span / f64::from(self.steps - 1) } else { span / fine }
+    }
+
+    /// A value in the plugin's units as Phosphor reads it when the plugin
+    /// has no words of its own: a stepped control as its whole number, a
+    /// 0–1 control as a percentage (the way the built-ins' levels read, and
+    /// short enough for the narrow strip), anything else to the precision
+    /// its range deserves.
+    #[must_use]
+    pub fn text(&self, plain: f64) -> String {
+        let span = (self.max - self.min).abs();
+        if self.steps <= 1 && self.min >= 0.0 && self.max <= 1.0 {
+            format!("{:.0}%", plain * 100.0)
+        } else if self.steps > 1 || span >= 100.0 {
+            format!("{plain:.0}")
+        } else if span >= 10.0 {
+            format!("{plain:.1}")
+        } else {
+            format!("{plain:.2}")
+        }
     }
 }
 

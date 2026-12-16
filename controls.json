@@ -59,9 +59,9 @@
     "recent": "the last eight plugins picked sit at the top",
     "panel": "a plugin's controls are an ordinary panel — j/k pick, h/l turn, H/L stride, Enter holds, b bypasses an effect, u undoes, M teaches a knob (instrument or effect, kept by the plugin's own id for the control, so a reordered update keeps it); values read in the plugin's own words; hidden and read-only controls are left out",
     "/": "on a plugin's panel: find a control by name as it is typed (-- FIND --) — ↑/↓ or ctrl+n/ctrl+p the next or previous match, Enter keeps the cursor there, Esc puts it back; every key is the search's while it runs",
-    "latency": "a plugin that delays its sound says so (\"1.5 ms delay\") when it is added and beside its name in its panel; every other track and bus is held back to match, always, in playback and in exports; a bypassed plugin is out of the reckoning; Space+G shows how late the whole mix is heard, and recordings are placed with it",
+    "latency": "a plugin that delays its sound says so (\"1.5 ms delay\") when it is added and beside its name in its panel; every other track and bus is held back to match, always, and the metronome with them; exports start on the song's first sample; the track being played live (the armed one the keyboard plays, a monitored armed audio track) is not held back; a bypassed plugin is out of the reckoning; Space+G shows how late the whole mix is heard, and audio and MIDI recordings are placed with it; sidechain keys and the sends of a track in a late group are not compensated",
     "missing": "a plugin that is not installed, or will not load, keeps its slot red and silent with its state kept, and says why; d removes it",
-    "crash": "the song is saved to <app dir>/autosave before a plugin loads; a plugin that took Phosphor down while loading is asked about (y/n) before it is loaded again",
+    "crash": "the song is saved to <app dir>/autosave before a plugin loads; after a plugin took Phosphor down while loading, the next start offers to open that copy (y/n), then asks before loading the plugin again (y/n); a second crash skips it until a rescan; a clean load forgives it",
     "window": "plugin windows do not open; the panel is the plugin"
   },
   "file_picker": {

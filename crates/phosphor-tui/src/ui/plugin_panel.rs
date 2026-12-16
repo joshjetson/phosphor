@@ -19,9 +19,13 @@ pub(crate) fn missing_style() -> Style {
 }
 
 /// The sentence for a plugin slot that is silent, or `None` when it plays:
-/// what is wrong, and what to do about it.
-pub(crate) fn missing_reason(id: PluginId) -> Option<String> {
-    let why = plugins::why_missing(id)?;
+/// what is wrong, and what to do about it. Whether it plays is the slot's
+/// own answer; why not is the registry's record of the last failed build.
+pub(crate) fn missing_reason(id: PluginId, live: Option<u64>) -> Option<String> {
+    if live.is_some() {
+        return None;
+    }
+    let why = plugins::why_missing(id).unwrap_or_else(|| "would not load".into());
     let name = plugins::name(id);
     Some(match plugins::origin(id) {
         Some(Origin::Unknown(_)) => format!("{name} needs a newer Phosphor \u{00b7} update it, or d removes it"),
@@ -79,15 +83,16 @@ pub(crate) fn plugin_value_text(key: Option<u64>, control: usize, param: &plugin
 }
 
 /// The bottom bar's word on opening an effect slot that holds a plugin.
-pub(crate) fn plugin_fx_hint(id: PluginId) -> String {
-    missing_reason(id).unwrap_or_else(|| "j/k picks a control, h/l adjusts, H/L strides, / finds, esc goes back".to_string())
+pub(crate) fn plugin_fx_hint(id: PluginId, live: Option<u64>) -> String {
+    missing_reason(id, live).unwrap_or_else(|| "j/k pick \u{b7} h/l turn \u{b7} H/L stride \u{b7} / find \u{b7} esc back".to_string())
 }
 
 /// An insert slot holding a plugin: its controls, one a row — name, travel
 /// and value — scrolled to keep the cursor in view.
 pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, id: PluginId) {
     let width = area.width as usize;
-    if let Some(reason) = missing_reason(id) {
+    let key = slot.plugin.as_ref().and_then(|p| p.live);
+    if let Some(reason) = missing_reason(id, key) {
         frame.render_widget(Paragraph::new(missing_lines(&reason, width)), area);
         return;
     }
@@ -109,7 +114,6 @@ pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, slot: &Fx
     let first = cursor.saturating_sub(rows - 1);
     let name_w = 16.min(width / 3);
     let bar_w = width.saturating_sub(name_w + 14).clamp(4, 24);
-    let key = slot.plugin.as_ref().and_then(|p| p.live);
     for (index, param) in layout.params.iter().enumerate().skip(first).take(rows) {
         let here = index == cursor;
         let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };

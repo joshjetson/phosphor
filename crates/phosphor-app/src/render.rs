@@ -267,6 +267,16 @@ fn render_through(
     engine.send(MixerCommand::SetTempoMap(Arc::clone(&song.tempo)));
     let mut commands = engine_build::song(&tracks);
     engine_build::frozen(&tracks, &song.tempo, &mut commands);
+    // How late the plugins make the mix: the render starts that many frames
+    // in and runs that many on past the end, so the file is the song from
+    // its first sample rather than the song after a gap.
+    let late = commands
+        .iter()
+        .find_map(|c| match c {
+            MixerCommand::SetCompensation(plan) => Some(plan.total as u64),
+            _ => None,
+        })
+        .unwrap_or(0);
     for command in commands {
         engine.send(command);
     }
@@ -280,13 +290,21 @@ fn render_through(
     engine.transport.play();
 
     let mut written = 0u64;
+    let mut skip = late;
     let mut emit = |engine: &mut Engine, frames: usize| -> Result<f32, Stopped> {
         if progress.cancel.load(Ordering::Relaxed) {
             return Err(Stopped::Cancelled);
         }
         let out = engine.block(frames, &[]);
-        sink(out).map_err(Stopped::Sink)?;
-        written += frames as u64;
+        // The plugins the render built answer their requests between
+        // blocks, as the screen's do between frames.
+        crate::plugins::host::live::service();
+        let dropped = skip.min(frames as u64) as usize;
+        skip -= dropped as u64;
+        if dropped < frames {
+            sink(&out[dropped * 2..]).map_err(Stopped::Sink)?;
+        }
+        written += (frames - dropped) as u64;
         progress.frames.store(written, Ordering::Relaxed);
         Ok(phosphor_dsp::meter::peak(out))
     };
@@ -303,7 +321,15 @@ fn render_through(
     // left to ring.
     engine.transport.pause();
     let mut tail_cut = false;
-    if span.tail {
+    if !span.tail {
+        // The last of the song still in the delay lines.
+        let mut left = late;
+        while left > 0 {
+            let frames = (left as usize).min(BLOCK);
+            emit(&mut engine, frames)?;
+            left -= frames as u64;
+        }
+    } else {
         progress.ringing.store(true, Ordering::Relaxed);
         let hold = (TAIL_HOLD_SECONDS * f64::from(rate)) as u64;
         let cap = (TAIL_CAP_SECONDS * f64::from(rate)) as u64;
@@ -317,7 +343,8 @@ fn render_through(
             let frames = ((cap - rung) as usize).min(BLOCK);
             let peak = emit(&mut engine, frames)?;
             rung += frames as u64;
-            if silence.feed(peak, frames as u64) {
+            // Never before the delay lines have given back the song's end.
+            if silence.feed(peak, frames as u64) && rung >= late {
                 break;
             }
         }

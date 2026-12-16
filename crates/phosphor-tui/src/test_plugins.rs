@@ -94,7 +94,7 @@ pub(crate) mod tests {
         assert_eq!(track.synth_params, [0.1, 0.2, 0.3]);
         assert_eq!(track.clips.len(), 1);
         assert_eq!(track.fx_chain.len(), 1, "the unknown effect lost its slot");
-        assert!(crate::ui::missing_reason(id).is_some_and(|r| r.contains("newer Phosphor")));
+        assert!(crate::ui::missing_reason(id, track.plugin.as_ref().and_then(|p| p.live)).is_some_and(|r| r.contains("newer Phosphor")));
 
         reopened.do_save(path.to_str().unwrap());
         let again = read(&path);
@@ -146,7 +146,7 @@ pub(crate) mod tests {
         let id = track.instrument_type.and_then(InstrumentType::plugin).expect("dropped");
         assert!(plugins::is_missing(id));
         assert_eq!(&*track.plugin.as_ref().unwrap().state, b"synth state \x00\xff");
-        assert!(crate::ui::missing_reason(id).is_some_and(|r| r.starts_with("Nowhere is missing")));
+        assert!(crate::ui::missing_reason(id, track.plugin.as_ref().and_then(|p| p.live)).is_some_and(|r| r.starts_with("Nowhere is missing")));
 
         reopened.do_save(path.to_str().unwrap());
         let again = read(&path);
@@ -387,6 +387,118 @@ pub(crate) mod tests {
 
     /// A plugin that delays its track says so when it is added, and its
     /// panel keeps saying so.
+    /// The live plugin a command just sent to the engine carries, turned
+    /// and run a block as the audio thread would, so its state moves away
+    /// from what the slot last saved.
+    fn turn_live(sent: &mut [phosphor_core::mixer::MixerCommand], value: f32) {
+        use phosphor_core::mixer::MixerCommand;
+        let (mut left, mut right) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        for command in sent.iter_mut() {
+            match command {
+                MixerCommand::SetInstrument { instrument, .. } => {
+                    instrument.set_parameter(0, value);
+                    instrument.process(&[], &mut [&mut left, &mut right], &[]);
+                }
+                MixerCommand::AddFx { effect, .. } => {
+                    effect.set_parameter(0, value);
+                    effect.process(&mut left, &mut right, &phosphor_core::fx::FxContext::bare(44_100.0));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// A knob turned on a plugin since the song was opened is in what a
+    /// freeze renders: the freeze reads the live plugins first.
+    #[test]
+    fn a_freeze_renders_the_plugin_as_it_sounds_now() {
+        use phosphor_core::clip::NoteSnapshot;
+        let sine = fixture_plugin(phosphor_test_plugin::SINE_ID, true);
+        let path = scratch("plugin-freeze");
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Plugin(sine));
+        let notes = vec![NoteSnapshot { note: 69, velocity: 127, start_tick: 0, duration_ticks: 1800, muted: false }];
+        app.nav.tracks[0].clips = vec![Clip::of_notes(0, 3840, notes)];
+        assert!(app.do_save(path.to_str().unwrap()));
+        let mut engine = app.drain_mixer_commands();
+        turn_live(&mut engine, 0.1); // the level, from 0.5
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_selected = false;
+        app.nav.track_cursor = 0;
+        crate::test_support::press_shift(&mut app, 'F');
+        for _ in 0..4000 {
+            app.poll_freeze();
+            if app.freeze_job.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let frozen = app.nav.tracks[0].frozen.clone().expect("the track froze");
+        let peak = frozen.pcm.expect("its audio").data.iter().fold(0.0f32, |p, s| p.max(s.abs()));
+        // One voice at full velocity is a quarter of the level: 0.025 at
+        // the turned level, 0.125 at the saved one.
+        assert!(peak > 0.01 && peak < 0.05, "the freeze played the saved level: peak {peak}");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    /// Undoing an effect added after a plugin's knob was turned brings the
+    /// chain back with the knob as it was turned, not as last saved.
+    #[test]
+    fn undo_after_adding_an_effect_keeps_a_plugins_turned_knob() {
+        let gain = fixture_plugin(phosphor_test_plugin::GAIN_ID, false);
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let outcome = app.nav.add_fx(FxType::Plugin(gain));
+        app.apply_fx_add(outcome);
+        let mut engine = app.drain_mixer_commands();
+        turn_live(&mut engine, -6.0);
+        let index = app.nav.track_cursor;
+        let before = app.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: index });
+        let outcome = app.nav.add_fx(FxType::Reverb);
+        app.apply_fx_add(outcome);
+        app.nav.commit_undo(before, "add effect");
+        press(&mut app, crossterm::event::KeyCode::Char('u'));
+        let chain = &app.nav.tracks[index].fx_chain;
+        assert_eq!(chain.len(), 1, "the reverb came back out");
+        let state = &chain[0].plugin.as_ref().unwrap().state;
+        assert_eq!(&state[..], &fixture_state([-6.0, 0.0])[..], "the turned gain was lost");
+    }
+
+    /// An export of a song with a late plugin starts on the song's first
+    /// sample, not after the delay compensation's gap: a note at the top
+    /// on a track with no latency sounds from the very start of the file.
+    #[test]
+    fn an_export_starts_on_the_songs_first_sample_whatever_the_plugins_delay() {
+        use phosphor_app::render::{self, Progress, Song, Span};
+        use phosphor_core::clip::NoteSnapshot;
+        let sine = fixture_plugin(phosphor_test_plugin::SINE_ID, true);
+        let delay = fixture_plugin(phosphor_test_plugin::DELAY_ID, false);
+        let mut app = app();
+        let bar = 4 * phosphor_core::transport::Transport::PPQ;
+        let note = || vec![NoteSnapshot { note: 69, velocity: 127, start_tick: 0, duration_ticks: bar / 2, muted: false }];
+        for late in [false, true] {
+            app.create_instrument_track(InstrumentType::Plugin(sine));
+            if late {
+                let outcome = app.nav.add_fx(FxType::Plugin(delay));
+                app.apply_fx_add(outcome);
+            }
+            app.nav.current_track_mut().unwrap().clips = vec![Clip::of_notes(0, bar, note())];
+        }
+        let _engine = app.drain_mixer_commands();
+        app.nav.refresh_plugins();
+        let song = Song { tracks: app.nav.tracks.clone(), tempo: std::sync::Arc::clone(&app.nav.tempo) };
+        let mut out = Vec::new();
+        let span = Span { start: 0, end: bar, tail: false };
+        let done = render::render(&song, span, 44_100, 1, &Progress::default(), |block| {
+            out.extend_from_slice(block);
+            Ok(())
+        })
+        .unwrap();
+        let first = out.chunks(2).position(|f| f[0].abs() > 1e-6).unwrap();
+        assert!(first < 4, "the song starts {first} frames into the file");
+        assert_eq!(done.frames, render::span_frames(span, 44_100, &app.nav.tempo), "and lasts the song, no more");
+    }
+
     #[test]
     fn a_plugin_with_latency_says_so_and_the_mix_is_kept_in_time() {
         use phosphor_core::mixer::MixerCommand;

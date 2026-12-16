@@ -53,11 +53,16 @@ impl Metronome {
     /// Generate metronome audio for one buffer and mix it into the output.
     /// `output` is interleaved stereo [L, R, L, R, ...]. `ticks_per_sample`
     /// is the block's, as the mixer worked it out from the map.
-    pub fn process(&mut self, output: &mut [f32], transport: &Transport, map: &TempoMap, ticks_per_sample: f64) {
+    ///
+    /// `lag` is how many frames late the mix is heard because of its
+    /// plugins' delay compensation: the click is held back as much, so it
+    /// stays on the beat of the music rather than ahead of it.
+    pub fn process(&mut self, output: &mut [f32], transport: &Transport, map: &TempoMap, ticks_per_sample: f64, lag: usize) {
         if !transport.is_metronome_on() || !transport.is_playing() {
             return;
         }
-        self.render(output, transport.position_ticks(), ticks_per_sample, |tick| map.beat_at(tick));
+        let behind = (lag as f64 * ticks_per_sample).round() as i64;
+        self.render(output, transport.position_ticks() - behind, ticks_per_sample, |tick| map.beat_at(tick));
     }
 
     /// The count-in's bars of click, on the countdown's own timeline.
@@ -197,7 +202,7 @@ mod tests {
     /// One block of the song's click at the transport's tempo, in 4/4.
     fn click(met: &mut Metronome, output: &mut [f32], transport: &Transport) {
         let tps = transport.tempo_bpm() * Transport::PPQ as f64 / (60.0 * met.sample_rate);
-        met.process(output, transport, &TempoMap::default(), tps);
+        met.process(output, transport, &TempoMap::default(), tps, 0);
     }
 
     #[test]

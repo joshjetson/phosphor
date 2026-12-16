@@ -499,10 +499,15 @@ the plugin.
 **Latency.** Some plugins delay their sound — a look-ahead limiter, a
 linear-phase EQ. One that does says so ("1.5 ms delay") when you add it
 and beside its name in its panel, and Phosphor holds every other track and
-bus back to match, always, so the mix stays in time; exports do the same.
-The audio setup card (`Space+G`) shows how late the whole mix is heard,
-and recordings are placed with that in mind. A bypassed plugin is out of
-the path, and out of the reckoning.
+bus back to match, always, so the mix stays in time. Exports start on the
+song's first sample all the same, and the metronome is held back with the
+music. The audio setup card (`Space+G`) shows how late the whole mix is
+heard, and recordings — audio and MIDI — are placed with that in mind. The
+track you are playing live (the armed one your keyboard plays, or an armed
+audio track you are monitoring) is not held back, so it stays playable. A
+bypassed plugin is out of the path, and out of the reckoning. Two things
+are not compensated yet: a sidechain key, and the sends of a track in a
+group whose own effects add delay.
 
 **Saved with the song.** The song keeps each plugin's own state, so it opens
 sounding the same, and an export builds its plugins fresh from that state.
@@ -512,7 +517,9 @@ red and silent, until it is back — nothing is lost.
 **When one crashes.** Scanning tries each file on its own, so a plugin that
 crashes there is skipped, not Phosphor. Before a plugin loads into a song,
 the song is saved aside to `~/.phosphor/autosave`. If a plugin takes
-Phosphor down while loading, the next start asks before loading it again.
+Phosphor down while loading, the next start offers to open that copy, then
+asks before loading the plugin again; one that crashes twice is skipped
+until you rescan. A plugin that loads cleanly afterwards is forgiven.
 
 ---
 

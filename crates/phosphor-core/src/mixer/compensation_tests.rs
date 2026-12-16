@@ -90,6 +90,11 @@ fn mix(plan: Option<Latencies>, send_through_late_bus: bool) -> Vec<usize> {
     let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), clip_tx, 44_100, 128);
     for id in 0..2 {
         let handle = Arc::new(TrackHandle::new(id, TrackKind::Instrument));
+        // Track 1 is the one being played live in `played_live` runs.
+        if id == 1 && PLAYED_LIVE.with(std::cell::Cell::get) {
+            handle.config.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+            handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
         tx.send(MixerCommand::SetInstrument { track_id: id, instrument: Box::new(Click(false)) }).unwrap();
     }
@@ -110,6 +115,25 @@ fn mix(plan: Option<Latencies>, send_through_late_bus: bool) -> Vec<usize> {
     mixer.process(first, &[], &transport);
     mixer.process(second, &[], &transport);
     sounding(&out)
+}
+
+thread_local! {
+    /// Whether [`mix`] arms track 1 as the one the keyboard plays.
+    static PLAYED_LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The track being played live is not held back: it is heard as it is
+/// played, and only the rest of the mix waits.
+#[test]
+fn the_track_being_played_live_is_not_held_back() {
+    PLAYED_LIVE.with(|p| p.set(true));
+    let latencies = Latencies {
+        tracks: vec![TrackLatency { track_id: 0, frames: 32 }, TrackLatency { track_id: 1, frames: 0 }],
+        ..Latencies::default()
+    };
+    let heard = mix(Some(latencies), false);
+    PLAYED_LIVE.with(|p| p.set(false));
+    assert_eq!(heard, [0, 32], "the played track waited for the late one");
 }
 
 #[test]

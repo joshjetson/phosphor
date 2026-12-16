@@ -70,6 +70,42 @@ pub struct Compensation {
     pub total: usize,
 }
 
+/// Put `plan` in `mixer`'s strips. Every line swapped, none made or freed:
+/// the plan goes back holding the lines it replaced — or, where a strip's
+/// line is already the length the plan wants, the plan's own unused one, so
+/// a re-plan that changes nothing for a strip leaves its sound alone. A
+/// track the plan does not name keeps its line until the next plan does.
+/// A walk of the tracks per track the plan names: tens, once per change.
+pub(super) fn apply(mixer: &mut super::Mixer, plan: &mut Compensation) {
+    fn take(slot: &mut Option<DelayLine>, new: &mut Option<DelayLine>) {
+        if slot.as_ref().map(DelayLine::frames) != new.as_ref().map(DelayLine::frames) {
+            std::mem::swap(slot, new);
+        }
+    }
+    for (id, line) in &mut plan.tracks {
+        if let Some(track) = mixer.tracks.iter_mut().find(|t| t.id == *id) {
+            take(&mut track.pdc, line);
+        }
+    }
+    take(&mut mixer.direct_pdc, &mut plan.direct);
+    take(&mut mixer.bus_a.pdc, &mut plan.buses[0]);
+    take(&mut mixer.bus_b.pdc, &mut plan.buses[1]);
+    mixer.pdc_total = plan.total;
+}
+
+/// Whether a track is being played live through — the armed track the
+/// keyboard plays, or an armed audio track monitoring its input. Such a
+/// track is not held back: what is played has to be heard as it is played,
+/// as other DAWs keep monitoring free of compensation.
+pub(super) fn is_monitored(handle: &crate::project::TrackHandle, kind: crate::project::TrackKind) -> bool {
+    let config = &handle.config;
+    config.is_armed()
+        && match kind {
+            crate::project::TrackKind::Audio => config.is_monitoring(),
+            _ => config.is_midi_active(),
+        }
+}
+
 /// One track's latency, as [`Compensation::plan`] reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrackLatency {

@@ -19,6 +19,19 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 use crate::core::Core;
 use crate::live::{AudioConfig, ParamDesc};
 
+/// The last plugin found made for another rate than the engine runs at: its
+/// rate and the engine's, packed in one word so the audio thread can note
+/// it without a lock. Zero when there is nothing to say.
+static MISMATCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A plugin that stays silent because it was made for another rate: its
+/// rate and the engine's, once, for the screen to say.
+#[must_use]
+pub fn rate_mismatch() -> Option<(u32, u32)> {
+    let packed = MISMATCH.swap(0, std::sync::atomic::Ordering::Relaxed);
+    (packed != 0).then_some(((packed >> 32) as u32, packed as u32))
+}
+
 /// What both faces share: the core, the controls' ranges, and whether the
 /// engine is running at the rate the plugin was activated for.
 struct Hosted {
@@ -50,9 +63,11 @@ impl Hosted {
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
         self.wrong_rate = (sample_rate - self.rate).abs() > 0.5;
         if self.wrong_rate {
-            tracing::warn!(
-                "a plugin was activated at {} Hz and the engine runs at {sample_rate} Hz; it stays silent",
-                self.rate
+            // Said on the screen as well as in the log: noted here, where
+            // nothing may be allocated, and read by `rate_mismatch`.
+            MISMATCH.store(
+                (self.rate as u64) << 32 | sample_rate as u64,
+                std::sync::atomic::Ordering::Relaxed,
             );
         }
     }
@@ -98,7 +113,7 @@ pub struct PluginInstrument {
 
 impl PluginInstrument {
     pub(crate) fn new(core: Core, params: Vec<ParamDesc>, latency: u32, config: AudioConfig) -> Self {
-        let values = params.iter().map(|p| p.knob(p.default)).collect();
+        let values = params.iter().map(|p| p.normalise(p.default)).collect();
         Self { hosted: Hosted::new(core, params, latency, config), values, transport: TransportInfo::default() }
     }
 }
@@ -135,7 +150,7 @@ impl Plugin for PluginInstrument {
 
     fn parameter_info(&self, index: usize) -> Option<ParameterInfo> {
         let p = self.hosted.params.get(index)?;
-        Some(ParameterInfo { name: p.name.clone(), min: 0.0, max: 1.0, default: p.knob(p.default), unit: String::new() })
+        Some(ParameterInfo { name: p.name.clone(), min: 0.0, max: 1.0, default: p.normalise(p.default), unit: String::new() })
     }
 
     fn get_parameter(&self, index: usize) -> f32 {
@@ -150,6 +165,10 @@ impl Plugin for PluginInstrument {
 
     fn reset(&mut self) {
         self.hosted.core.reset();
+    }
+
+    fn release(&mut self) {
+        self.hosted.core.release();
     }
 
     fn transport(&mut self, transport: &TransportInfo) {
@@ -195,6 +214,10 @@ impl Effect for PluginEffect {
 
     fn reset(&mut self) {
         self.hosted.core.reset();
+    }
+
+    fn release(&mut self) {
+        self.hosted.core.release();
     }
 
     fn parameter_count(&self) -> usize {

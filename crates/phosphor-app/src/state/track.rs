@@ -426,10 +426,19 @@ impl TrackState {
     /// track from what it holds: a save, a deletion that undo may bring
     /// back, a duplicate, an export. See [`crate::plugins::build::refresh`].
     pub fn refresh_plugins(&mut self) {
-        let slots = self.plugin.iter_mut().chain(self.fx_chain.iter_mut().filter_map(|fx| fx.plugin.as_mut()));
-        for slot in slots {
+        if let Some(slot) = self.plugin.as_mut() {
             crate::plugins::build::refresh(slot);
         }
+        refresh_chain(&mut self.fx_chain);
+    }
+
+    /// A copy of the track with its plugins' state read back into it: what
+    /// an undo step keeps, so the track it rebuilds sounds as this one does.
+    #[must_use]
+    pub fn with_plugins_read(&self) -> Self {
+        let mut copy = self.clone();
+        copy.refresh_plugins();
+        copy
     }
 
     /// The fader position in dB relative to unity. `None` at the bottom of
@@ -560,5 +569,13 @@ impl TrackState {
     /// A send's linear gain.
     pub fn send(&self, slot: SendSlot) -> f32 {
         self.sends[send_index(slot)]
+    }
+}
+
+/// Read every plugin in an insert chain back into the state its slot
+/// carries. See [`TrackState::refresh_plugins`].
+pub fn refresh_chain(chain: &mut [super::FxInstance]) {
+    for slot in chain.iter_mut().filter_map(|fx| fx.plugin.as_mut()) {
+        crate::plugins::build::refresh(slot);
     }
 }

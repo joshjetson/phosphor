@@ -273,12 +273,18 @@ pub trait Effect: Send {
         None
     }
 
-    /// Samples of delay this effect adds. Zero for every effect built in;
-    /// a hosted plugin reports its own. Nothing compensates for it yet: the
-    /// front end tells the player how late the track sounds instead.
+    /// Samples of delay this effect adds. Zero for every effect built in,
+    /// which their tests hold them to; a hosted plugin reports its own, and
+    /// the front end compensates for it from the plugin's own report (see
+    /// `phosphor_app::plugins::latency`).
     fn latency(&self) -> usize {
         0
     }
+
+    /// The mix is done with this effect: called on the audio thread before
+    /// it is sent away to be dropped, for whatever must stop there — a
+    /// hosted plugin's processing. A no-op for every effect built in.
+    fn release(&mut self) {}
 }
 
 // ── A slot ──
@@ -518,12 +524,6 @@ impl FxChain {
     #[must_use]
     pub fn gr_meter(&self, index: usize) -> Option<Arc<GrMeter>> {
         self.slots.get(index).and_then(|s| s.effect.gr_meter())
-    }
-
-    /// Total latency of the chain: the place a delay compensator would read.
-    #[must_use]
-    pub fn latency(&self) -> usize {
-        self.slots.iter().map(|s| s.effect.latency()).sum()
     }
 
     /// Run every slot, in order.

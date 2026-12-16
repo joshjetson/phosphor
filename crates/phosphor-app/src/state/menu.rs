@@ -213,22 +213,9 @@ impl FxMenu {
         Self { open: false, cursor: 0, plugins: None }
     }
 
-    /// Open from the top, with the plugin list put away.
-    pub fn open_at_top(&mut self) {
-        self.open = true;
-        self.cursor = 0;
-        self.plugins = None;
-    }
-
     /// The built-in effects, the MIDI effects, and the `plugins` row.
     pub fn item_count(&self) -> usize {
         FxType::ALL.len() + super::MidiFxType::ALL.len() + 1
-    }
-
-    /// Whether the cursor is on the last row, the way into the plugins.
-    #[must_use]
-    pub fn on_plugins_row(&self) -> bool {
-        self.cursor + 1 == self.item_count()
     }
 
     pub fn move_up(&mut self) {
@@ -472,12 +459,6 @@ impl InstrumentModal {
         self.audio_rows() + self.items().len() + usize::from(self.target == InstrumentPick::NewTrack)
     }
 
-    /// Whether the cursor is on the `plugins` row.
-    #[must_use]
-    pub fn on_plugins_row(&self) -> bool {
-        self.target == InstrumentPick::NewTrack && self.cursor == self.audio_rows() + self.items().len()
-    }
-
     /// Whether the menu leads with an audio track — a new track's menu
     /// does, first, because recording a voice is the thing most people
     /// reach for before any synth; a pad's source list does not.
@@ -717,6 +698,9 @@ pub enum ConfirmKind {
     /// A plugin crashed Phosphor while loading, last run: load it anyway?
     /// It is held back until the answer is yes.
     LoadCrashedPlugin,
+    /// After such a crash: open the copy of the song saved just before the
+    /// plugin loaded?
+    OpenCrashCopy,
     /// Taking a tempo change or a signature off the ruler. Undoable, but
     /// asked about for the effect's reason: `d` is one key from the ones
     /// that walk the row.

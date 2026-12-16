@@ -137,7 +137,7 @@ pub(super) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, foc
             // A plugin that cannot be played is red wherever it is listed,
             // the cursor included, so a silent slot is never mistaken for one
             // that is working.
-            let missing = slot.fx_type.plugin().is_some_and(phosphor_app::plugins::is_missing);
+            let missing = slot.fx_type.plugin().is_some() && phosphor_app::plugins::slot_is_silent(slot.plugin.as_ref());
             let style = if missing {
                 let red = super::missing_style();
                 if here { red.add_modifier(Modifier::BOLD) } else { red }

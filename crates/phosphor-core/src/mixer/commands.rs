@@ -475,17 +475,7 @@ impl Mixer {
                 }
             }
             MixerCommand::SetCompensation(mut plan) => {
-                // Every line swapped, none made or freed: the plan goes back
-                // holding the lines it replaced. A track the plan does not
-                // name keeps its line until the next plan does.
-                for (id, line) in &mut plan.tracks {
-                    if let Some(track) = self.tracks.iter_mut().find(|t| t.id == *id) {
-                        std::mem::swap(&mut track.pdc, line);
-                    }
-                }
-                std::mem::swap(&mut self.direct_pdc, &mut plan.direct);
-                std::mem::swap(&mut self.bus_a.pdc, &mut plan.buses[0]);
-                std::mem::swap(&mut self.bus_b.pdc, &mut plan.buses[1]);
+                compensation::apply(self, &mut plan);
                 self.retire(Retired::Compensation(plan));
             }
             MixerCommand::SetTestTone { on } => {

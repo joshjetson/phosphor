@@ -95,6 +95,14 @@ impl Core {
         }
     }
 
+    /// Stop processing, here on the audio thread where the standard wants
+    /// it, before the core is sent away to be dropped.
+    pub fn release(&mut self) {
+        if let Some(processor) = self.processor.take() {
+            self.processor = Some(processor.into_stopped().into());
+        }
+    }
+
     /// One block into `io`, with `midi` played at its offsets and the
     /// transport as it stands. An effect (`effect`) reads `io` as its input
     /// first and writes over it; an instrument only writes.
@@ -109,13 +117,14 @@ impl Core {
 
         let transport = clap_transport(transport);
         let Self { processor, in_ports, out_ports, ins, outs, in_channels, out_channels, events, max, broken, steady, .. } = self;
-        let started = match processor.as_mut().map(PluginAudioProcessor::ensure_processing_started) {
-            Some(Ok(started)) if !*broken => Some(started),
+        // A plugin that refused to start is not asked again every block.
+        let started = match processor.as_mut().filter(|_| !*broken).map(PluginAudioProcessor::ensure_processing_started) {
+            Some(Ok(started)) => Some(started),
             Some(Err(_)) => {
                 *broken = true;
                 None
             }
-            _ => None,
+            None => None,
         };
         if let Some(started) = started {
             let max = *max;
@@ -201,7 +210,8 @@ impl Core {
     /// silence from a plugin that has no output at all.
     fn write_outputs(&self, out: (&mut [f32], &mut [f32]), frames: usize) {
         let (left, right) = out;
-        let Some(main) = self.main_out else {
+        // A main port with no channels in it is no output either.
+        let Some(main) = self.main_out.filter(|&main| self.out_channels[main] > 0) else {
             left[..frames].fill(0.0);
             right[..frames].fill(0.0);
             return;

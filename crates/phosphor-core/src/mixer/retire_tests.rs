@@ -7,7 +7,8 @@ use std::sync::Arc;
 use super::*;
 use crate::fx::Gain;
 
-/// An instrument that counts its own drops.
+/// An instrument that counts its own drops, and its releases in the
+/// hundreds.
 struct Probe(Arc<AtomicUsize>);
 
 impl Drop for Probe {
@@ -38,6 +39,9 @@ impl Plugin for Probe {
     }
     fn set_parameter(&mut self, _: usize, _: f32) {}
     fn reset(&mut self) {}
+    fn release(&mut self) {
+        self.0.fetch_add(100, Ordering::SeqCst);
+    }
 }
 
 #[test]
@@ -59,11 +63,11 @@ fn replaced_and_removed_things_come_back_rather_than_being_dropped_in_the_mix() 
     tx.send(MixerCommand::RemoveTrack { track_id: 0 }).unwrap();
     mixer.apply_pending();
 
-    assert_eq!(drops.load(Ordering::SeqCst), 0, "an instrument was dropped inside the mix");
+    assert_eq!(drops.load(Ordering::SeqCst), 200, "each was released in the mix, and none dropped there");
     let back: Vec<Retired> = retired.try_iter().collect();
     let instruments = back.iter().filter(|r| matches!(r, Retired::Instrument(_))).count();
     let effects = back.iter().filter(|r| matches!(r, Retired::Effect(_))).count();
     assert_eq!((instruments, effects), (2, 2), "the replaced one, the removed track's, and both effects");
     drop(back);
-    assert_eq!(drops.load(Ordering::SeqCst), 2, "dropped where they were received");
+    assert_eq!(drops.load(Ordering::SeqCst), 202, "dropped where they were received");
 }

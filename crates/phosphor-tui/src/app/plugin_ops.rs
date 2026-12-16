@@ -15,10 +15,17 @@ use phosphor_app::state::{FxType, InstrumentType, PluginBrowser};
 
 use super::App;
 
-/// What the bottom bar says when a plugin the player picked would not load.
+/// A plugin's name as a short message carries it.
+fn short_name(id: PluginId) -> String {
+    phosphor_app::state::elide_right(&plugins::name(id), 20)
+}
+
+/// What the bottom bar says when a plugin the player picked would not load:
+/// its name and the reason, kept to what a small terminal shows.
 pub(crate) fn plugin_failed(id: PluginId) -> String {
     let why = plugins::why_missing(id).unwrap_or_else(|| "would not load".into());
-    format!("{} {why} \u{00b7} try again, or pick another", plugins::name(id))
+    let line = format!("{} {why}", short_name(id));
+    format!("{} \u{00b7} pick another", phosphor_app::state::elide_right(&line, 44))
 }
 
 impl App {
@@ -33,23 +40,48 @@ impl App {
             // Held back unless the answer is yes: the safe answer is the one
             // that needs no key.
             plugins::crash::hold_back(&note);
-            if times >= 2 {
-                self.flash(format!(
-                    "{} crashed Phosphor again while loading \u{00b7} skipped until you rescan (Space A \u{203a} plugins)",
-                    note.name
-                ));
+            let name = phosphor_app::state::elide_right(&note.name, 20);
+            let copy = note.autosave.clone().filter(|p| p.is_file());
+            self.crashed_plugin = Some((note, times < 2));
+            if copy.is_some() {
+                let question = format!("{name} crashed Phosphor \u{00b7} open the copy? y/n");
+                self.nav.confirm_modal.show(crate::state::ConfirmKind::OpenCrashCopy, &question);
             } else {
-                let question = format!("{} crashed Phosphor last time \u{2014} load it anyway?  y/n", note.name);
-                self.nav.confirm_modal.show(crate::state::ConfirmKind::LoadCrashedPlugin, &question);
-                self.crashed_plugin = Some(note);
+                self.ask_about_crashed_plugin();
             }
         }
         self.start_plugin_scan(false);
     }
 
+    /// The second question after a crash, or the first when no copy was
+    /// saved: may the plugin load? A plugin that crashed twice is not asked
+    /// about — it is skipped until a rescan, and the bar says so.
+    pub(crate) fn ask_about_crashed_plugin(&mut self) {
+        let Some((note, ask)) = &self.crashed_plugin else { return };
+        let name = phosphor_app::state::elide_right(&note.name, 20);
+        if *ask {
+            let question = format!("load {name} anyway? it crashed Phosphor  y/n");
+            self.nav.confirm_modal.show(crate::state::ConfirmKind::LoadCrashedPlugin, &question);
+        } else {
+            self.flash(format!("{name} crashed again \u{00b7} skipped until a rescan (spc+a)"));
+            self.crashed_plugin = None;
+        }
+    }
+
+    /// The player said yes: open the copy of the song saved just before the
+    /// plugin loaded — with the plugin still held back, so it opens safely —
+    /// and then ask about the plugin.
+    pub(crate) fn open_crash_copy(&mut self) {
+        let copy = self.crashed_plugin.as_ref().and_then(|(note, _)| note.autosave.clone());
+        if let Some(copy) = copy {
+            self.do_load(&copy.display().to_string());
+        }
+        self.ask_about_crashed_plugin();
+    }
+
     /// The player said yes: the plugin that crashed last time may load.
     pub(crate) fn release_crashed_plugin(&mut self) {
-        if let Some(note) = self.crashed_plugin.take() {
+        if let Some((note, _)) = self.crashed_plugin.take() {
             plugins::crash::release(&note);
         }
     }
@@ -70,9 +102,6 @@ impl App {
         self.plugin_scan = Some((scanning, manual));
     }
 
-    /// Called every frame: the plugins' home duties (see
-    /// `phosphor_host::live::service`), the progress line while a scan
-    /// runs, and its findings once it is done.
     /// Keep the engine's delay compensation matching the mix: when how late
     /// any path is has changed, plan new delay lines here and send them.
     ///
@@ -92,6 +121,9 @@ impl App {
         self.compensated = now;
     }
 
+    /// Called every frame: the plugins' home duties (see
+    /// `phosphor_host::live::service`), the delay compensation, the
+    /// progress line while a scan runs, and its findings once it is done.
     pub(crate) fn poll_plugins(&mut self) {
         // What the mix has finished with is dropped here, on the thread its
         // plugins live on; then the plugins' own requests are answered.
@@ -102,6 +134,9 @@ impl App {
         }
         phosphor_app::plugins::host::live::service();
         self.sync_compensation();
+        if let Some((made, runs)) = phosphor_app::plugins::host::faces::rate_mismatch() {
+            self.flash(format!("a plugin made for {made} Hz is silent at {runs} \u{00b7} reopen"));
+        }
         let Some((scanning, manual)) = self.plugin_scan.take() else { return };
         if !scanning.is_finished() {
             self.nav.plugin_scan.running = Some(scanning.line());
@@ -114,7 +149,7 @@ impl App {
         // A background scan speaks only when it has news: plugins that were
         // not there before. One the player started always answers.
         let message = if report.stopped {
-            Some(format!("scan stopped \u{00b7} {} \u{00b7} rescan finishes the rest", report.summary()))
+            Some(format!("scan stopped \u{00b7} {} \u{00b7} rescan for the rest", report.summary()))
         } else if manual || report.found > before {
             Some(format!("found {}", report.summary()))
         } else {
@@ -197,15 +232,28 @@ impl App {
     /// add-instrument menu, or an insert on the track under the cursor,
     /// from the insert menu. Either way it goes to the top of the recent
     /// ones.
+    ///
+    /// A plugin can take seconds to load, and the screen cannot draw while
+    /// it does, so the pick is only noted here, with "loading …" on the
+    /// bottom bar: the frame loop draws that, then loads it
+    /// ([`App::load_picked_plugin`]).
     fn pick_plugin(&mut self, id: PluginId) {
         let instrument = self.nav.plugin_browser().is_some_and(|b| b.instrument);
         self.close_plugin_browser();
+        self.nav.instrument_modal.open = false;
+        self.nav.fx_menu.open = false;
+        self.flash(format!("loading {}\u{2026}", short_name(id)));
+        self.picked_plugin = Some((id, instrument));
+    }
+
+    /// The plugin picked a frame ago, loaded now that the screen says so:
+    /// a new track playing it, or an insert on the track under the cursor.
+    pub(crate) fn load_picked_plugin(&mut self) {
+        let Some((id, instrument)) = self.picked_plugin.take() else { return };
         self.autosave_before_plugin();
         if instrument {
-            self.nav.instrument_modal.open = false;
             self.create_instrument_track_undoable(InstrumentType::Plugin(id));
         } else {
-            self.nav.fx_menu.open = false;
             let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx {
                 track_idx: self.nav.track_cursor,
             });
@@ -231,8 +279,9 @@ impl App {
             .and_then(std::path::Path::file_stem)
             .map_or_else(|| "untitled".to_string(), |s| s.to_string_lossy().into_owned());
         let path = dir.join(format!("{name}.phos"));
-        if let Err(e) = crate::session::save(&path, &self.nav, &self.engine.transport) {
-            crate::debug_log::system(&format!("autosave before a plugin: {e}"));
+        match crate::session::save(&path, &self.nav, &self.engine.transport) {
+            Ok(_) => plugins::crash::saved_aside(path),
+            Err(e) => crate::debug_log::system(&format!("autosave before a plugin: {e}")),
         }
     }
 
