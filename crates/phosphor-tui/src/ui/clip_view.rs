@@ -638,9 +638,10 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         .collect();
 
     // The chord track under the roll: for each column, the chord in force
-    // there — its tones and its scale as pitch-class masks — worked out once
-    // per frame, so a row asks one bit per cell. Only on an instrument whose
-    // notes are pitches: a drum kit's rows are sounds.
+    // there — its tones and its scale as pitch-class masks, the song key's
+    // scale where there is no chord — worked out once per frame, so a row
+    // asks one bit per cell. Only on an instrument whose notes are pitches:
+    // a drum kit's rows are sounds.
     let harmony: Vec<(u16, u16)> = if clip.is_some() && !nav.chord_map.is_empty() && track.follow_refusal().is_none() {
         let scroll_frac = if column_count > 0 { scroll_offset as f64 / column_count as f64 } else { 0.0 };
         let visible_frac = if column_count > 0 { visible_cols as f64 / column_count as f64 } else { 1.0 };
@@ -648,20 +649,25 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             .map(|x| {
                 let frac = scroll_frac + (x as f64 + 0.5) / note_w as f64 * visible_frac;
                 let tick = clip_start + (frac * clip_len as f64) as i64;
-                nav.chord_map.at(tick).map_or((0, 0), |c| (c.tones, c.scale_mask))
+                (nav.chord_map.at(tick).map_or(0, |c| c.tones), nav.chord_map.scale_at(tick))
             })
             .collect()
     } else {
         Vec::new()
     };
 
+    // The rows the window holds, lowest first: every pitch, or folded, the
+    // key's and the clip's own. Short at the top of the range, where the
+    // rows above are drawn blank.
+    let window: Vec<u8> = pr.window(rows_for_notes).collect();
+    // Folded, a row outside the key holds a note — named in the warning
+    // colour, so the out-of-key note is seen rather than hidden.
+    let key_mask = nav.chords.key().filter(|_| pr.rows != phosphor_app::state::ALL_ROWS).map_or(0x0FFF, |k| k.mask());
     for row in 0..rows_for_notes {
-        let note_i = pr.view_bottom_note as i16 + (rows_for_notes as i16 - 1 - row as i16);
-        if !(0..=127).contains(&note_i) {
+        let Some(&note) = window.get(rows_for_notes - 1 - row) else {
             lines.push(Line::from(Span::styled(" ".repeat(w), theme::bg())));
             continue;
-        }
-        let note = note_i as u8;
+        };
         let is_cur = focused && note == pr.cursor_note;
         let black = is_black_key(note);
 
@@ -678,7 +684,15 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         } else {
             theme::piano_white_bg()
         };
-        let key_fg = if is_cur { theme::amber_bright_val() } else if note % 12 == 0 { theme::normal_val() } else { theme::dim_val() };
+        let key_fg = if key_mask & (1 << (note % 12)) == 0 {
+            theme::rec_active_val()
+        } else if is_cur {
+            theme::amber_bright_val()
+        } else if note % 12 == 0 {
+            theme::normal_val()
+        } else {
+            theme::dim_val()
+        };
 
         let mut spans: Vec<Span> = Vec::new();
         spans.push(Span::styled(format!("{:>5} ", phosphor_app::format::note_name(note)), Style::default().fg(key_fg).bg(key_bg)));

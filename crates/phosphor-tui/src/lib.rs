@@ -61,6 +61,8 @@ mod test_ruler;
 #[cfg(test)]
 mod test_section;
 #[cfg(test)]
+mod test_song_key;
+#[cfg(test)]
 mod test_sections;
 #[cfg(test)]
 mod test_panels;

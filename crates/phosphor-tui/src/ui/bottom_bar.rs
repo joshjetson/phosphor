@@ -175,6 +175,8 @@ pub(super) fn render_bottom_bar(
         ]
     } else {
         match nav.focused_pane {
+            Pane::Transport if nav.transport_ui.editing && nav.transport_ui.element == TransportElement::Key =>
+                vec![("hl","tonic"),("jk","scale"),("enter","done"),("esc","done")],
             Pane::Transport if nav.transport_ui.editing => vec![("hl","adjust"),("enter","done"),("esc","done")],
             Pane::Transport if matches!(nav.transport_ui.element,
                 TransportElement::Record | TransportElement::Keep | TransportElement::Loop | TransportElement::Metronome) =>
@@ -344,7 +346,8 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.piano_roll.focus == PianoRollFocus::Selected =>
                 vec![("hl","left\u{2194}"),("H/L","right\u{2194}"),("jk","\u{2193}row"),("esc","nav")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll =>
-                vec![("hl","col"),("H/L","highlight"),("d","del hl"),("1-9","jump"),("enter","sel")],
+                vec![("hl","col"),("H/L","highlight"),("d","del hl"),("1-9","jump"),("enter","sel"),
+                     ("f", if nav.clip_view.piano_roll.folded { "unfold" } else { "fold" })],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::Synth =>
                 vec![("jk","nav"),("hl","panel"),("M","learn"),("tab","tabs"),("esc","back")],
@@ -505,7 +508,11 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     } else if nav.loop_editor.active {
         ("-- LOOP --", Style::default().fg(Color::Rgb(80, 180, 80)).bg(theme::bg_val()))
     } else if nav.focused_pane == Pane::Transport && nav.transport_ui.editing {
-        ("-- EDIT --", theme::amber_bright())
+        if nav.transport_ui.element == TransportElement::Key {
+            ("-- KEY --", theme::amber_bright())
+        } else {
+            ("-- EDIT --", theme::amber_bright())
+        }
     } else if nav.focused_pane == Pane::Transport {
         ("-- TRANSPORT --", theme::amber_bright())
     } else if in_source && nav.focused_pane == Pane::ClipView {

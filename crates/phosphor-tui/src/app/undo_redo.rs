@@ -20,9 +20,9 @@ impl App {
     // ── Undo / Redo ──
 
     pub(crate) fn perform_undo(&mut self) {
-        // A carry on the ruler becomes its undo step first, so this `u`
-        // takes it back whole.
-        self.drop_ruler_hold();
+        // A carry on the ruler, or a held key, becomes its undo step first,
+        // so this `u` takes it back whole.
+        self.drop_held_edit();
         if self.undo_while_recording() {
             return;
         }
@@ -36,7 +36,7 @@ impl App {
     }
 
     pub(crate) fn perform_redo(&mut self) {
-        self.drop_ruler_hold();
+        self.drop_held_edit();
         match self.step_forward() {
             Some(label) => self.flash(format!("redo: {label}")),
             None => self.flash("nothing to redo"),

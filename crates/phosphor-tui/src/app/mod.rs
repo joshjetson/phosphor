@@ -48,6 +48,7 @@ pub(crate) mod plugin_ops;
 mod plugin_panel_keys;
 mod presets;
 mod session_io;
+mod song_key;
 mod stretch_ops;
 mod clips;
 mod deck;
@@ -278,9 +279,10 @@ pub struct App {
     /// armed track a note landed on — and the cost of being wrong is one
     /// press of `u` peeling the other layer first.
     pub(crate) live_take_notes: usize,
-    /// The song's tempo map as it was when a ruler point was picked up:
-    /// the one undo step a carry makes, committed when it is put down.
-    pub(crate) ruler_hold_before: Option<crate::state::undo::StateSlice>,
+    /// A held edit's one undo step: the song as it was when a ruler point
+    /// was picked up or the key cell locked, and what to call the step,
+    /// committed when it is let go — see [`App::drop_held_edit`].
+    pub(crate) held_edit: Option<(crate::state::undo::StateSlice, &'static str)>,
     /// `'` was pressed: the next digit jumps to that section.
     pub(crate) jump_armed: bool,
     /// Every tempo map sent to the engine that it may still hold. The
@@ -626,7 +628,7 @@ impl App {
             held_notes: Vec::new(),
             recorded_notes: Vec::new(),
             live_take_notes: 0,
-            ruler_hold_before: None,
+            held_edit: None,
             jump_armed: false,
             tempo_maps_sent: Vec::new(),
             chord_maps_sent: Vec::new(),
@@ -962,8 +964,10 @@ impl App {
             // here rather than a clear on each of the half-dozen ways out of a
             // panel — see `App::enforce_key_listen`.
             self.enforce_key_listen();
+            self.enforce_key_lock();
             let piano_h = term_h.saturating_sub(30).max(6) as u8;
             self.nav.clip_view.piano_roll.set_view_height(piano_h);
+            self.nav.refresh_piano_rows();
 
             // Set column count based on actual clip length (beats)
             let ppq = phosphor_core::transport::Transport::PPQ;

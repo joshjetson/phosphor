@@ -76,7 +76,7 @@ pub fn export(
     let song = Song {
         tracks: crate::session_load::song_tracks(&file, restored),
         tempo: Arc::new(file.transport.tempo_map()),
-        chords: Arc::new(crate::chords::ChordTrack::from_session(&file.chords).to_engine()),
+        chords: Arc::new(crate::chords::ChordTrack::from_saved(&file.chords, file.key.as_ref()).to_engine()),
     };
     let plugins = crate::state::export_panel::missing_plugins(&song.tracks, &song.tempo, &song.chords);
     if plugins > 0 && settings.format.is_audio() {

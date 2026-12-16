@@ -61,7 +61,7 @@ impl App {
     /// laid — or `None`, having said why nothing went in.
     fn import_midi(&mut self, song: &SongMidi) -> Option<midi_file::import::Import> {
         // A held ruler point is put down first, its carry a step of its own.
-        self.drop_ruler_hold();
+        self.drop_held_edit();
         let playhead = self.engine.transport.position_ticks();
         let plan = match midi_file::import::plan(song, &self.nav.tracks, &self.nav.tempo, playhead) {
             Ok(plan) => plan,

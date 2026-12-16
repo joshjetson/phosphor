@@ -440,13 +440,7 @@ impl App {
     }
 
     fn auto_scroll_edit_cursor(&mut self) {
-        let pr = &mut self.nav.clip_view.piano_roll;
-        let top = pr.view_bottom_note.saturating_add(pr.view_height);
-        if pr.cursor_note < pr.view_bottom_note {
-            pr.view_bottom_note = pr.cursor_note;
-        } else if pr.cursor_note >= top {
-            pr.view_bottom_note = pr.cursor_note - pr.view_height + 1;
-        }
+        self.nav.clip_view.piano_roll.keep_cursor_in_view();
     }
 
     /// Move all selected notes by grid steps horizontally and semitones vertically.

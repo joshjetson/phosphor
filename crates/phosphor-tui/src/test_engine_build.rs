@@ -427,6 +427,27 @@ mod tests {
         });
     }
 
+    /// The same, for a song with a key and one chord that starts late and
+    /// stops: every instrument follows the scale — the key's before the
+    /// chord and under its N.C., the chord's under it.
+    #[test]
+    fn an_export_with_a_song_key_is_what_playback_plays() {
+        use phosphor_app::chords::{parse, ChordPoint, ChordTrack, SongKey};
+        use phosphor_core::midi_fx::Follow;
+        export_matches_playback("playback-key", |source| {
+            let bar = 4 * phosphor_core::transport::Transport::PPQ;
+            source.nav.chords = ChordTrack::new(vec![
+                ChordPoint { tick: bar, chord: parse("F7").unwrap() },
+                ChordPoint { tick: 2 * bar, chord: None },
+            ])
+            .keyed(Some(SongKey { tonic: 1, scale: 11 }));
+            source.push_chord_map();
+            for track in source.nav.tracks.iter_mut().filter(|t| !t.is_bus()) {
+                track.follow = Follow::Scale;
+            }
+        });
+    }
+
     /// The same, with plugins in the song — a CLAP sine through a CLAP
     /// gain, a VST3 sine through a VST3 delay that reports latency — and a
     /// tempo change: playback runs the plugins the open built, the export
