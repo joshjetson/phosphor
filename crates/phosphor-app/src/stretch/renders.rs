@@ -21,7 +21,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -39,8 +39,11 @@ pub const DEBOUNCE: Duration = Duration::from_millis(250);
 const UNUSED_BYTES: usize = 128 << 20;
 
 struct Done {
-    /// Held so the key's address cannot be reused while the key is here.
-    _source: Arc<SamplePcm>,
+    /// Held so the key's address cannot be reused while the key is here —
+    /// weakly, which keeps the address without keeping the recording: a
+    /// render is derived and never saved, so it must not count as a use
+    /// of the source's file when a save sweeps the sidecar.
+    _source: Weak<SamplePcm>,
     made: Made,
     stamp: u64,
 }
@@ -153,7 +156,7 @@ impl Renders {
         match running.thread.join() {
             Ok(Some(made)) => {
                 self.stamp += 1;
-                let done = Done { _source: running.source, made, stamp: self.stamp };
+                let done = Done { _source: Arc::downgrade(&running.source), made, stamp: self.stamp };
                 self.done.insert(running.key, done);
                 // A render landing is when another one stops being played:
                 // the moment to let go of what nothing holds any more.
@@ -235,6 +238,20 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_render_does_not_keep_its_recordings_file_in_use() {
+        let source = loop_pcm();
+        let path = std::env::temp_dir().join(format!("phosphor-render-held-{}/audio-1.wav", std::process::id()));
+        crate::audio_track::files::note(&path, &source);
+        let mut renders = Renders::default();
+        let job = Job::for_tempo(&source, SyncMode::Repitch, 100.0, 110.0);
+        let made = Made { pcm: loop_pcm(), warp: job.warp.clone() };
+        renders.done.insert(job.key, Done { _source: Arc::downgrade(&source), made, stamp: 1 });
+        // The job asked for it goes too, as a finished job does.
+        drop((source, job));
+        assert!(!crate::audio_track::files::in_use(&path), "a derived render kept a deleted recording's file");
+    }
+
+    #[test]
     fn a_wanted_render_waits_for_the_list_to_settle_then_lands() {
         let source = loop_pcm();
         let job = Job::for_tempo(&source, SyncMode::Smooth, 100.0, 120.0);
@@ -278,7 +295,7 @@ mod tests {
             if to == 0 {
                 held = Some(Arc::clone(&made.pcm));
             }
-            renders.done.insert(job.key, Done { _source: Arc::clone(&source), made, stamp: renders.stamp });
+            renders.done.insert(job.key, Done { _source: Arc::downgrade(&source), made, stamp: renders.stamp });
         }
         renders.forget_unused();
         assert_eq!(renders.done.len(), 3);
