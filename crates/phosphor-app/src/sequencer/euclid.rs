@@ -28,9 +28,15 @@ pub fn rhythm(hits: usize, steps: usize) -> u32 {
     // dealing the remainder groups onto the front ones until at most one
     // remainder is left. Each group is a run of steps, held as bits and a
     // length so a whole group can be appended in one shift.
+    //
+    // The first deal always happens when there is any rest at all: with a
+    // single rest to begin with, skipping it would leave that rest at the
+    // end (E(3,4) as x x x . rather than Toussaint's x . x x).
     let mut front: Vec<(u32, usize)> = vec![(1, 1); hits];
     let mut back: Vec<(u32, usize)> = vec![(0, 1); steps - hits];
-    while back.len() > 1 {
+    let mut first = true;
+    while back.len() > 1 || (first && !back.is_empty()) {
+        first = false;
         let paired = front.len().min(back.len());
         let rest = if front.len() > paired { front.split_off(paired) } else { back.split_off(paired) };
         for (group, tail) in front.iter_mut().zip(&back) {
@@ -77,6 +83,9 @@ pub fn spread(lane: &mut Lane, hits: usize, steps: usize, default_gate: u8) {
         accent: false,
         gate: default_gate,
         chance: chance::ALWAYS,
+        // The byte kept for ratchets is the first hit's own setting, not
+        // its note, so a new hit starts without it as `n` would.
+        reserved: Step::silent().reserved,
         ..first
     };
     let lit = rhythm(hits, steps);
@@ -116,6 +125,10 @@ mod tests {
     #[test]
     fn the_rhythms_are_toussaints() {
         for (hits, steps, expected) in [
+            (2, 3, "x.x"),
+            (3, 4, "x.xx"),
+            (5, 6, "x.xxxx"),
+            (7, 8, "x.xxxxxx"),
             (2, 5, "x.x.."),
             (3, 7, "x.x.x.."),
             (3, 8, "x..x..x."),
@@ -128,6 +141,33 @@ mod tests {
             (4, 16, "x...x...x...x..."),
         ] {
             assert_eq!(drawn(rhythm(hits, steps), steps), expected, "E({hits},{steps})");
+        }
+    }
+
+    /// The same algorithm written the plain way, with groups as lists of
+    /// characters, so the bit packing above has something to answer to.
+    fn by_lists(hits: usize, steps: usize) -> String {
+        let mut front: Vec<String> = vec!["x".into(); hits];
+        let mut back: Vec<String> = vec![".".into(); steps - hits];
+        let mut first = true;
+        while back.len() > 1 || (first && !back.is_empty()) {
+            first = false;
+            let paired = front.len().min(back.len());
+            let joined: Vec<String> =
+                front.iter().zip(&back).map(|(a, b)| format!("{a}{b}")).collect();
+            let rest = if front.len() > paired { front[paired..].to_vec() } else { back[paired..].to_vec() };
+            front = joined;
+            back = rest;
+        }
+        front.concat() + &back.concat()
+    }
+
+    #[test]
+    fn every_size_matches_the_plain_list_version() {
+        for steps in 1..=MAX_STEPS {
+            for hits in 1..=steps {
+                assert_eq!(drawn(rhythm(hits, steps), steps), by_lists(hits, steps), "E({hits},{steps})");
+            }
         }
     }
 
@@ -158,7 +198,7 @@ mod tests {
     fn a_kept_hit_keeps_everything_and_a_new_one_copies_the_first() {
         // Hits on 1 and 5, both tuned by hand.
         let mut lane = lane_with(&[0, 4]);
-        lane.steps[0] = Step { on: true, octave: 3, key: 7, chord: 2, voicing: 1, accent: true, gate: 120, chance: 40, ..Step::silent() };
+        lane.steps[0] = Step { on: true, octave: 3, key: 7, chord: 2, voicing: 1, accent: true, gate: 120, chance: 40, reserved: [3] };
         lane.steps[4] = Step { on: true, octave: 4, key: 2, accent: true, chance: 75, ..Step::silent() };
         let kept_first = lane.steps[0];
         let kept_fifth = lane.steps[4];
@@ -174,6 +214,7 @@ mod tests {
             assert!(!step.accent);
             assert_eq!(step.gate, 65, "the pattern's default gate");
             assert_eq!(step.chance, chance::ALWAYS);
+            assert_eq!(step.reserved, Step::silent().reserved, "the ratchet byte is not copied");
         }
     }
 

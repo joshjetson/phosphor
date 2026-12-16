@@ -167,3 +167,78 @@ fn the_knobs_show_on_the_smallest_screen() {
         assert!(text.contains("\u{25c2} \u{25b8}"), "{child:?} at 60x16:\n{text}");
     }
 }
+
+/// Spreading the hits and then turning the row are two decisions, so they
+/// are two presses of `u` even when made in one breath.
+#[test]
+fn hits_then_rot_are_two_undo_steps() {
+    let mut app = grid_app();
+    hold(&mut app, SeqKnob::Hits);
+    press(&mut app, KeyCode::Char('l'));
+    press(&mut app, KeyCode::Char('l'));
+    press(&mut app, KeyCode::Esc);
+    hold(&mut app, SeqKnob::Rot);
+    press(&mut app, KeyCode::Char('l'));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(drawn(&app), ".x.......x......");
+
+    press(&mut app, KeyCode::Char('u'));
+    assert_eq!(drawn(&app), "x.......x.......", "the first u takes back the turn only");
+    press(&mut app, KeyCode::Char('u'));
+    assert_eq!(drawn(&app), "................");
+}
+
+/// The same turn on two rows is two changes, one per row.
+#[test]
+fn a_turn_on_two_rows_is_two_undo_steps() {
+    let mut app = grid_app();
+    for lane in [0, 1] {
+        app.sequencer_op(SeqOp::SelectLane(lane));
+        app.sequencer_op(SeqOp::SelectStep(0));
+        app.sequencer_op(SeqOp::ToggleStep);
+    }
+    app.sequencer_op(SeqOp::SelectLane(0));
+    press(&mut app, KeyCode::Char('>'));
+    app.sequencer_op(SeqOp::SelectLane(1));
+    press(&mut app, KeyCode::Char('>'));
+    let on = |app: &App, lane: usize, step: usize| state(app).pattern().lanes[lane].steps[step].on;
+    assert!(on(&app, 0, 1) && on(&app, 1, 1));
+
+    press(&mut app, KeyCode::Char('u'));
+    assert!(on(&app, 0, 1) && on(&app, 1, 0), "the first u takes back the second row only");
+    press(&mut app, KeyCode::Char('u'));
+    assert!(on(&app, 0, 0) && on(&app, 1, 0));
+}
+
+#[test]
+fn a_full_row_has_nothing_to_turn() {
+    let mut app = grid_app();
+    app.sequencer_op(SeqOp::Euclid { hits: 16 });
+    let before = lane(&app);
+    press(&mut app, KeyCode::Char('>'));
+    assert_eq!(lane(&app), before);
+    assert_eq!(flash(&app), "every step of BD plays \u{00b7} nothing to turn");
+}
+
+/// A frozen track asks before its music changes, and asking changes
+/// nothing: not the row, not the undo stack.
+#[test]
+fn a_frozen_track_asks_before_a_turn() {
+    use phosphor_app::freeze::Frozen;
+    let mut app = grid_app();
+    app.sequencer_op(SeqOp::Euclid { hits: 3 });
+    let ti = app.nav.track_cursor;
+    app.nav.tracks[ti].frozen = Some(Frozen::new(
+        std::path::PathBuf::from("song.samples/freeze/seq.wav"),
+        None,
+        std::sync::Arc::clone(&app.nav.tempo),
+        None,
+    ));
+    let before = lane(&app);
+    let newest = app.nav.undo_stack.newest_id();
+
+    press(&mut app, KeyCode::Char('>'));
+    assert!(app.nav.confirm_modal.open, "no unfreeze question");
+    assert_eq!(lane(&app), before);
+    assert_eq!(app.nav.undo_stack.newest_id(), newest, "the question landed on undo");
+}

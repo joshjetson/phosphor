@@ -57,6 +57,10 @@ pub enum UndoGesture {
     Routing { track_idx: usize },
     /// A sequencer's grid and knobs.
     Sequencer { track_idx: usize },
+    /// One sequencer row's hits, or its rotation. Narrower than the rest of
+    /// the sequencer on purpose: spreading the hits and then turning the
+    /// row are two decisions, and so are the same turn on two rows.
+    SeqLaneShape { track_idx: usize, lane: usize, rotate: bool },
     /// A pad's controls, and the controls of the layers on it. The whole
     /// panel is one gesture, the way an effect slot's is: a player nudging
     /// the decay and then the level has made one adjustment to one pad, and

@@ -258,34 +258,41 @@ impl App {
     /// the lane's own name — the hits knob, the rot knob and `<`/`>` all come
     /// through here, so they cannot word the same change two ways.
     pub(crate) fn shape_lane(&mut self, op: SeqOp) {
-        let lane_now = |app: &Self| {
-            app.nav
-                .current_track()
-                .and_then(|t| t.sequencer.as_deref())
-                .map(|s| s.pattern().lanes[s.lane_cursor()])
+        let Some(state) = self.nav.current_track().and_then(|t| t.sequencer.as_deref()) else {
+            return;
         };
-        let before = lane_now(self);
+        let name = crate::ui::lane_label(state, state.lane_cursor());
+        let steps = state.pattern().step_count();
+        let hits = phosphor_app::sequencer::euclid::hit_count(state.lane(), steps);
+        // At the ends there is nothing to do, and saying why beats a knob
+        // that silently stops: nothing is sent, so nothing lands on undo.
+        let refusal = match op {
+            SeqOp::Euclid { hits: wanted } if usize::from(wanted) == hits && hits == steps => {
+                Some(format!("{steps} hits is every step"))
+            }
+            SeqOp::Euclid { hits: 0 } if hits == 0 => {
+                Some(format!("{name} has no hits \u{00b7} l adds one"))
+            }
+            SeqOp::RotateLane(_) if hits == 0 => {
+                Some(format!("nothing on {name} to turn \u{00b7} n writes a step"))
+            }
+            SeqOp::RotateLane(_) if hits == steps => {
+                Some(format!("every step of {name} plays \u{00b7} nothing to turn"))
+            }
+            _ => None,
+        };
+        if let Some(words) = refusal {
+            self.flash(words);
+            return;
+        }
         self.sequencer_op(op);
         // A frozen track was asked about instead; the question is the answer.
         if self.nav.confirm_modal.open {
             return;
         }
-        let Some(state) = self.nav.current_track().and_then(|t| t.sequencer.as_deref()) else {
-            return;
-        };
-        let changed = before != lane_now(self);
-        let name = crate::ui::lane_label(state, state.lane_cursor());
-        let steps = state.pattern().step_count();
         let message = match op {
-            SeqOp::Euclid { hits } if !changed && usize::from(hits) >= steps => {
-                format!("{steps} hits is every step")
-            }
-            SeqOp::Euclid { .. } if !changed => format!("{name} has no hits \u{00b7} l adds one"),
             SeqOp::Euclid { hits } => {
                 format!("{name} \u{00b7} {hits} hits over {steps} \u{00b7} u undoes")
-            }
-            SeqOp::RotateLane(_) if !changed => {
-                format!("nothing on {name} to turn \u{00b7} n writes a step")
             }
             SeqOp::RotateLane(by) => {
                 let to = i32::from(by).rem_euclid(steps as i32) + 1;

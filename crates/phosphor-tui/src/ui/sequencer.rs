@@ -753,17 +753,14 @@ fn step_rows(seq: &Seq) -> (Vec<Line<'static>>, usize) {
         .iter()
         .map(|&knob| knob_of(seq, knob))
         .collect();
-    let title = if seq.lane().is_pitched() {
-        format!("step {}", seq.state.step_cursor() + 1)
-    } else {
-        // The step's number too: the chance knob at the end is the step's,
-        // not the lane's.
-        format!(
-            "lane {} \u{00b7} step {}",
-            lane_label(seq.state, seq.state.lane_cursor()),
-            seq.state.step_cursor() + 1
-        )
-    };
+    // Both the row and the step, on either kind of row: the panel holds
+    // knobs for each (hits and rot turn the row; chance, and on a synth row
+    // the pitch, belong to the step).
+    let title = format!(
+        "lane {} \u{00b7} step {}",
+        lane_label(seq.state, seq.state.lane_cursor()),
+        seq.state.step_cursor() + 1
+    );
     seq.knob_rows(&title, &knobs, SeqBand::Step)
 }
 

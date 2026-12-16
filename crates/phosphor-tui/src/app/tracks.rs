@@ -467,11 +467,20 @@ impl App {
                     UndoGesture::ChildSwap { track_idx },
                 );
             } else if op.is_sweep() {
-                self.nav.commit_undo_coalesced(
-                    before,
-                    op.undo_label(),
-                    UndoGesture::Sequencer { track_idx },
-                );
+                use phosphor_app::sequencer::ops::SeqOp;
+                let gesture = match op {
+                    SeqOp::Euclid { .. } | SeqOp::RotateLane(_) => UndoGesture::SeqLaneShape {
+                        track_idx,
+                        lane: self
+                            .nav
+                            .current_track()
+                            .and_then(|t| t.sequencer.as_deref())
+                            .map_or(0, |s| s.lane_cursor()),
+                        rotate: matches!(op, SeqOp::RotateLane(_)),
+                    },
+                    _ => UndoGesture::Sequencer { track_idx },
+                };
+                self.nav.commit_undo_coalesced(before, op.undo_label(), gesture);
             } else {
                 self.nav.commit_undo(before, op.undo_label());
             }
