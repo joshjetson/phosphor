@@ -39,6 +39,8 @@ pub(crate) struct Loaded {
 pub(crate) struct Main {
     instance: PluginInstance<PhosphorHost>,
     params: Vec<ParamDesc>,
+    /// Samples of delay it reported when it was activated.
+    pub latency: u32,
 }
 
 impl Main {
@@ -114,7 +116,7 @@ pub(crate) fn load(path: &Path, id: &str, state: &[u8], effect: bool) -> Result<
     let plugin_id = CString::new(id).map_err(|_| "has an id Phosphor cannot read".to_string())?;
     let mut instance = PluginInstance::<PhosphorHost>::new(
         |_| Shared::default(),
-        |_| MainThread::default(),
+        |_| MainThread,
         &entry,
         &plugin_id,
         &host_info(),
@@ -129,7 +131,6 @@ pub(crate) fn load(path: &Path, id: &str, state: &[u8], effect: bool) -> Result<
     let params = read_params(&handle);
     let ports = Ports::read(&handle);
     let note_port = if effect { None } else { note_port(&handle) };
-    let latency = handle.get_extension::<PluginLatency>().map_or(0, |ext| ext.get(&handle));
     if config.offline {
         if let Some(render) = handle.get_extension::<PluginRender>() {
             let _ = render.set(&handle, RenderMode::Offline);
@@ -142,7 +143,11 @@ pub(crate) fn load(path: &Path, id: &str, state: &[u8], effect: bool) -> Result<
         max_frames_count: config.max_block as u32,
     };
     let stopped = instance.activate(|_, _| (), audio).map_err(|e| format!("would not activate ({e})"))?;
-    let address = live::adopt(live::Main::Clap(Main { instance, params: params.clone() }));
+    // Asked once it is active, which is when the standard says the answer
+    // holds.
+    let handle = instance.plugin_handle();
+    let latency = handle.get_extension::<PluginLatency>().map_or(0, |ext| ext.get(&handle));
+    let address = live::adopt(live::Main::Clap(Main { instance, params: params.clone(), latency }));
     let key = address.key;
     let core = Core::new(stopped, address, &ports, note_port, &params, config);
     Ok(Loaded { core, params, latency, key })

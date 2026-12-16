@@ -274,9 +274,9 @@ pub trait Effect: Send {
         None
     }
 
-    /// Samples of delay this effect adds. Zero for everything built so far,
-    /// and the reason there is no delay compensation to go with it: nothing
-    /// in the box has any latency to compensate.
+    /// Samples of delay this effect adds. Zero for every effect built in;
+    /// a hosted plugin reports its own. Nothing compensates for it yet: the
+    /// front end tells the player how late the track sounds instead.
     fn latency(&self) -> usize {
         0
     }
@@ -521,8 +521,7 @@ impl FxChain {
         self.slots.get(index).and_then(|s| s.effect.gr_meter())
     }
 
-    /// Total latency of the chain. Zero today; the place a delay compensator
-    /// would read.
+    /// Total latency of the chain: the place a delay compensator would read.
     #[must_use]
     pub fn latency(&self) -> usize {
         self.slots.iter().map(|s| s.effect.latency()).sum()

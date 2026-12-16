@@ -279,6 +279,16 @@ pub fn values(key: u64) -> Option<Vec<f64>> {
     })
 }
 
+/// Samples of delay the plugin reported when it was activated: a lookup,
+/// cheap enough to draw from.
+#[must_use]
+pub fn latency(key: u64) -> Option<u32> {
+    with_main(key, |main| match main {
+        Main::Clap(main) => main.latency,
+        Main::Vst3(main) => main.latency,
+    })
+}
+
 /// What the plugin calls `value` of control `index`: `-6.0 dB`, `Saw`.
 #[must_use]
 pub fn value_text(key: u64, index: usize, value: f64) -> Option<String> {

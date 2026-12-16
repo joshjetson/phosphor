@@ -194,11 +194,17 @@ impl App {
         }
         let Some(track) = self.nav.tracks.get(idx) else { return };
         let saved = Box::new(track.clone());
+        let late = instrument.plugin().and_then(|_| {
+            phosphor_app::plugins::build::lateness(phosphor_app::plugins::build::latency(track.plugin.as_ref()), self.nav.sample_rate)
+        });
         self.nav.push_undo_step(
             StateSlice::Track { track_idx: idx, track: None },
             StateSlice::Track { track_idx: idx, track: Some(saved) },
             "add track",
         );
+        if let Some(late) = late {
+            self.flash(format!("{} {late}", instrument.label()));
+        }
     }
 
     /// Apply a rename typed into the input modal, as one undo step. Names
@@ -486,6 +492,9 @@ impl App {
         use phosphor_app::state::FxAdd;
         let message = match outcome {
             FxAdd::Added { target, slot, fx_type, effect } => {
+                // A plugin that delays what passes through it says so: the
+                // track will sound that much behind the others.
+                let late = phosphor_app::plugins::build::lateness(effect.latency() as u32, self.nav.sample_rate);
                 let _ = self
                     .engine
                     .shared
@@ -495,7 +504,10 @@ impl App {
                 // its canonical place in the chain rather than appended, so
                 // "added reverb" alone would leave the player looking for it
                 // at the bottom.
-                format!("{} added at slot {}", fx_type.label(), slot + 1)
+                match late {
+                    Some(late) => format!("{} added at slot {} \u{b7} the track {late}", fx_type.label(), slot + 1),
+                    None => format!("{} added at slot {}", fx_type.label(), slot + 1),
+                }
             }
             FxAdd::ChainFull => format!(
                 "chain is full ({} slots) \u{b7} remove one first",

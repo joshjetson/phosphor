@@ -1,13 +1,12 @@
 //! What Phosphor answers when a CLAP plugin asks its host something.
 //!
 //! Small on purpose. A plugin may ask for a main-thread callback (it gets
-//! one on the home's next service), say its state or latency changed (noted),
-//! log (to the debug log), and ask which thread it is on (the home thread is
-//! the main thread; any other is audio). What Phosphor does not do yet —
-//! restarting a plugin with a new configuration, rescanning its parameters
-//! while it runs — is answered politely and ignored.
+//! one on the home's next service), log (to the debug log), and ask which
+//! thread it is on (the home thread is the main thread; any other is audio).
+//! What Phosphor does not do yet — restarting a plugin with a new
+//! configuration or latency, rescanning its parameters while it runs — is
+//! answered politely and ignored.
 
-use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use clack_extensions::audio_ports::{AudioPortRescanFlags, HostAudioPorts, HostAudioPortsImpl};
@@ -80,27 +79,20 @@ impl HostParamsImplShared for Shared {
     fn request_flush(&self) {}
 }
 
-/// What only the home thread touches.
-#[derive(Default)]
-pub(crate) struct MainThread {
-    /// The plugin's state changed since it was last saved.
-    pub dirty: Cell<bool>,
-    /// The plugin's latency changed.
-    pub latency_changed: Cell<bool>,
-}
+/// What only the home thread touches. Nothing yet: Phosphor reads a
+/// plugin's state before every save rather than waiting to be told it
+/// changed, and takes its latency once, when it is activated. The
+/// extensions are still offered, because plugins expect a host to have them.
+pub(crate) struct MainThread;
 
 impl MainThreadHandler<'_> for MainThread {}
 
 impl HostStateImpl for MainThread {
-    fn mark_dirty(&self) {
-        self.dirty.set(true);
-    }
+    fn mark_dirty(&self) {}
 }
 
 impl HostLatencyImpl for MainThread {
-    fn changed(&self) {
-        self.latency_changed.set(true);
-    }
+    fn changed(&self) {}
 }
 
 impl HostParamsImplMainThread for MainThread {

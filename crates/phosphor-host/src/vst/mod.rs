@@ -53,6 +53,8 @@ pub(crate) struct Main {
     separate: bool,
     connected: Option<(ComPtr<IConnectionPoint>, ComPtr<IConnectionPoint>)>,
     params: Vec<ParamDesc>,
+    /// Samples of delay it reported when it was activated.
+    pub latency: u32,
     _host: ComWrapper<HostApplication>,
     _handler: ComWrapper<ComponentHandler>,
     _module: Arc<module::Module>,
@@ -198,6 +200,7 @@ pub(crate) fn load(path: &Path, id: &str, state: &[u8], controller_state: &[u8],
         separate,
         connected,
         params: Vec::new(),
+        latency: 0,
         _host: host,
         _handler: handler,
         _module: module,
@@ -216,6 +219,7 @@ pub(crate) fn load(path: &Path, id: &str, state: &[u8], controller_state: &[u8],
     let params = main.params.clone();
     let midi_map = midi_map(main.controller.as_ref());
     let latency = unsafe { processor.getLatencySamples() };
+    main.latency = latency;
     let address = live::adopt(live::Main::Vst3(main));
     let key = address.key;
     let core = Core::new(processor, address, buses, &params, midi_map, !effect, config);
