@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.115 — A song key, and looping clips
+
+Your song can now have a key. On the transport, the key cell next to the tempo sets one (like D dorian, or C minor pentatonic); any track whose follow cell is set to scale then stays in it, wherever the chord track has no chord of its own. The piano roll shades the key's notes, and f folds it down to just those rows, so every note you draw is in key; notes already outside it stay, shown in red. New scales: locrian, major and minor pentatonic, and blues. Clips can now loop: hold a clip and press o, then stretch it with L and its first bars repeat across the whole length, so a 3-bar idea can run against 4-bar sections. Edit the loop once and every repeat changes. Also: notes hidden by shortening a clip are now kept when you save, so stretching it again brings them back even after reopening the song.
+
 ## 0.3.114 — Euclidean rhythms
 
 Every row of the step sequencer can now spread its hits evenly, Euclidean style: on the row's panel, the hits knob turns 3 hits over 8 steps into the classic tresillo, 5 over 16 into a rolling groove, and so on — the patterns found in rhythms all over the world. The rot knob, or < and > on the grid, slides the whole row a step at a time, with every hit keeping its pitch, accent and chance. The result is ordinary steps, so you can still edit any of them by hand, and every turn undoes.
