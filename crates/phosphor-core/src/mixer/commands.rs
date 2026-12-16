@@ -113,6 +113,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // allocator's business.
         | MixerCommand::AddFx { .. }
         | MixerCommand::RemoveFx { .. }
+        // Swaps, and a walk of the tracks per track it names; its old lines
+        // are freed here only when there is no channel to send them home by.
+        | MixerCommand::SetCompensation(..)
         | MixerCommand::AddMidiFx { .. }
         | MixerCommand::RemoveMidiFx { .. }
         | MixerCommand::SetMidiFxProgression { .. }
@@ -461,6 +464,20 @@ impl Mixer {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     track.tap = Some(tap);
                 }
+            }
+            MixerCommand::SetCompensation(mut plan) => {
+                // Every line swapped, none made or freed: the plan goes back
+                // holding the lines it replaced. A track the plan does not
+                // name keeps its line until the next plan does.
+                for (id, line) in &mut plan.tracks {
+                    if let Some(track) = self.tracks.iter_mut().find(|t| t.id == *id) {
+                        std::mem::swap(&mut track.pdc, line);
+                    }
+                }
+                std::mem::swap(&mut self.direct_pdc, &mut plan.direct);
+                std::mem::swap(&mut self.bus_a.pdc, &mut plan.buses[0]);
+                std::mem::swap(&mut self.bus_b.pdc, &mut plan.buses[1]);
+                self.retire(Retired::Compensation(plan));
             }
             MixerCommand::SetTestTone { on } => {
                 self.test_tone = on.then(test_tone::TestTone::default);

@@ -271,6 +271,7 @@ mod tests {
             MixerCommand::SetKeyListen { track } => format!("SetKeyListen {track:?}"),
             MixerCommand::SetTestTone { on } => format!("SetTestTone {on}"),
             MixerCommand::SetRecordTap { track_id, .. } => format!("SetRecordTap t{track_id}"),
+            MixerCommand::SetCompensation(plan) => format!("SetCompensation total={}", plan.total),
         }
     }
 

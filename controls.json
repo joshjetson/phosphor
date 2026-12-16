@@ -58,7 +58,7 @@
     "Esc": "stop a running scan, then clear the search, then back to the menu",
     "recent": "the last eight plugins picked sit at the top",
     "panel": "a plugin's controls are an ordinary panel — j/k pick, h/l turn, H/L stride, Enter holds, b bypasses an effect, u undoes, and on an instrument M teaches a knob; hidden and read-only controls are left out",
-    "latency": "a plugin that delays its sound says how late it makes its track (\"1.5 ms late\"), when it is added and beside its name in its panel; the other tracks are not held back to match yet",
+    "latency": "a plugin that delays its sound says so (\"1.5 ms delay\") when it is added and beside its name in its panel; every other track and bus is held back to match, always, in playback and in exports; a bypassed plugin is out of the reckoning; Space+G shows how late the whole mix is heard, and recordings are placed with it",
     "missing": "a plugin that is not installed, or will not load, keeps its slot red and silent with its state kept, and says why; d removes it",
     "crash": "the song is saved to <app dir>/autosave before a plugin loads; a plugin that took Phosphor down while loading is asked about (y/n) before it is loaded again",
     "window": "plugin windows do not open; the panel is the plugin"
@@ -242,7 +242,7 @@
     "u_while_recording": "throws the pass in progress away and keeps recording"
   },
   "audio_setup": {
-    "description": "Space+G: the input and output devices, the input's two meters, the measured round trip and the nudge, a test tone.",
+    "description": "Space+G: the input and output devices, the input's two meters, the measured round trip and the nudge, how late plugins make the mix (the delay row, shown when they do), the plugin scan, a test tone.",
     "h/l": "nudge the latency by 1 ms (positive lands recordings earlier) — kept for this machine",
     "H/L": "nudge by 10 ms",
     "t": "test tone on/off (440 Hz in both speakers; closing the card stops it)",

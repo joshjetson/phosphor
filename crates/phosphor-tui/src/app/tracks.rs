@@ -268,7 +268,8 @@ impl App {
         let Some(track) = self.nav.tracks.get(idx) else { return };
         let saved = Box::new(track.clone());
         let late = instrument.plugin().and_then(|_| {
-            phosphor_app::plugins::build::lateness(phosphor_app::plugins::build::latency(track.plugin.as_ref()), self.nav.sample_rate)
+            use phosphor_app::plugins::latency;
+            latency::words(latency::of_slot(track.plugin.as_ref()), self.nav.sample_rate)
         });
         self.nav.push_undo_step(
             StateSlice::Track { track_idx: idx, track: None },
@@ -276,7 +277,7 @@ impl App {
             "add track",
         );
         if let Some(late) = late {
-            self.flash(format!("{} is {late}", instrument.label()));
+            self.flash(format!("{}: {late}, the mix kept in time", instrument.label()));
         }
     }
 
@@ -568,8 +569,8 @@ impl App {
         let message = match outcome {
             FxAdd::Added { target, slot, fx_type, effect } => {
                 // A plugin that delays what passes through it says so: the
-                // track will sound that much behind the others.
-                let late = phosphor_app::plugins::build::lateness(effect.latency() as u32, self.nav.sample_rate);
+                // whole mix is held back that much to keep it in time.
+                let late = phosphor_app::plugins::latency::words(effect.latency() as u32, self.nav.sample_rate);
                 let _ = self
                     .engine
                     .shared

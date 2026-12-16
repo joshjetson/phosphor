@@ -53,7 +53,7 @@ pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, slot: &Fx
         frame.render_widget(Paragraph::new(missing_lines(&reason, width)), area);
         return;
     }
-    let late = plugins::build::lateness(plugins::build::latency(slot.plugin.as_ref()), nav.sample_rate);
+    let late = plugins::latency::words(plugins::latency::of_slot(slot.plugin.as_ref()), nav.sample_rate);
     let mut lines = vec![Line::from(vec![
         Span::styled(format!(" {}", plugins::name(id)), theme::amber_bright().add_modifier(Modifier::BOLD)),
         Span::styled(if slot.bypass { "  bypassed" } else { "" }, theme::dim()),

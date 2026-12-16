@@ -487,6 +487,9 @@ impl App {
 
         // Clean up any phantom/duplicate clips
         self.sync_dedup_to_audio();
+        // The song's delay compensation goes with the song, not a frame
+        // later: from its first block it plays in time.
+        self.sync_compensation();
 
         self.set_session_path(Some(path.clone()));
         // Both notes are about the same thing — a patch that may not be the

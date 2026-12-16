@@ -396,17 +396,41 @@ pub(crate) mod tests {
     /// A plugin that delays its track says so when it is added, and its
     /// panel keeps saying so.
     #[test]
-    fn a_plugin_with_latency_says_how_late_its_track_sounds() {
+    fn a_plugin_with_latency_says_so_and_the_mix_is_kept_in_time() {
+        use phosphor_core::mixer::MixerCommand;
         let delay = fixture_plugin(phosphor_test_plugin::DELAY_ID, false);
         let mut app = app();
         app.create_instrument_track(InstrumentType::Synth);
+        // What was sent is kept, as an engine would keep it: a plugin
+        // dropped with its command is put away, and its delay with it.
+        let mut engine = app.drain_mixer_commands();
         let outcome = app.nav.add_fx(FxType::Plugin(delay));
         app.apply_fx_add(outcome);
         let message = app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
         // 64 samples at 44.1 kHz.
-        assert!(message.ends_with("added at slot 1 \u{b7} 1.5 ms late"), "{message}");
+        assert!(message.ends_with("added at slot 1 \u{b7} 1.5 ms delay"), "{message}");
         let slot = &app.nav.current_track().unwrap().fx_chain[0];
-        assert_eq!(plugins::build::latency(slot.plugin.as_ref()), phosphor_test_plugin::DELAY_LATENCY);
+        assert_eq!(plugins::latency::of_slot(slot.plugin.as_ref()), phosphor_test_plugin::DELAY_LATENCY);
+
+        // The next frame plans the compensation: every other track waits.
+        let mut total = |app: &mut App| {
+            app.sync_compensation();
+            let sent = app.drain_mixer_commands();
+            let total = sent.iter().find_map(|c| match c {
+                MixerCommand::SetCompensation(plan) => Some(plan.total),
+                _ => None,
+            });
+            engine.extend(sent);
+            total
+        };
+        assert_eq!(total(&mut app), Some(phosphor_test_plugin::DELAY_LATENCY as usize));
+        assert_eq!(app.nav.audio_setup.plugin_delay, phosphor_test_plugin::DELAY_LATENCY as usize);
+        assert_eq!(total(&mut app), None, "nothing changed, nothing sent");
+
+        // Bypassed, the delay is off the path, and so is its compensation.
+        app.toggle_fx_bypass(0);
+        assert_eq!(total(&mut app), Some(0));
+        assert_eq!(app.nav.audio_setup.plugin_delay, 0);
     }
 
     /// Every plugin keeps its presets in a bank of its own: a session calls

@@ -73,6 +73,25 @@ impl App {
     /// Called every frame: the plugins' home duties (see
     /// `phosphor_host::live::service`), the progress line while a scan
     /// runs, and its findings once it is done.
+    /// Keep the engine's delay compensation matching the mix: when how late
+    /// any path is has changed, plan new delay lines here and send them.
+    ///
+    /// Read once a frame from the mirror — a lookup per plugin slot, tens to
+    /// a few hundred on the screen's thread — rather than flagged at each of
+    /// the dozen places a chain, an instrument or a bypass changes, where
+    /// one missed would leave the mix out of time with nothing to show it.
+    pub(crate) fn sync_compensation(&mut self) {
+        use phosphor_core::mixer::{Compensation, MixerCommand};
+        let now = phosphor_app::plugins::latency::of_mirror(&self.nav.tracks);
+        if now == self.compensated || !(now.is_late() || self.compensated.is_late()) {
+            return;
+        }
+        let plan = Compensation::plan(&now);
+        self.nav.audio_setup.plugin_delay = plan.total;
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetCompensation(Box::new(plan)));
+        self.compensated = now;
+    }
+
     pub(crate) fn poll_plugins(&mut self) {
         // What the mix has finished with is dropped here, on the thread its
         // plugins live on; then the plugins' own requests are answered.
@@ -82,6 +101,7 @@ impl App {
             }
         }
         phosphor_app::plugins::host::live::service();
+        self.sync_compensation();
         let Some((scanning, manual)) = self.plugin_scan.take() else { return };
         if !scanning.is_finished() {
             self.nav.plugin_scan.running = Some(scanning.line());

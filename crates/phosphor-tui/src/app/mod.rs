@@ -175,6 +175,9 @@ pub struct App {
     /// Instruments and effects the mix is done with, sent back from the
     /// audio thread to be dropped here. `None` with no audio device.
     retired: Option<crossbeam_channel::Receiver<phosphor_core::mixer::Retired>>,
+    /// How late each path of the mix was when the engine was last sent delay
+    /// compensation for it. See `sync_compensation`.
+    pub(crate) compensated: phosphor_core::mixer::Latencies,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -553,6 +556,7 @@ impl App {
             plugin_scan: None,
             crashed_plugin: None,
             retired,
+            compensated: phosphor_core::mixer::Latencies::default(),
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),

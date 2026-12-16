@@ -29,6 +29,7 @@
 pub mod base64;
 pub mod build;
 pub mod crash;
+pub mod latency;
 pub mod missing;
 pub mod recent;
 pub mod scan;

@@ -26,7 +26,9 @@
 use std::sync::Arc;
 
 use phosphor_core::fx::{FxTarget, GrMeter, SendSlot};
-use phosphor_core::mixer::MixerCommand;
+use phosphor_core::mixer::{Compensation, MixerCommand};
+
+use crate::plugins::latency;
 use phosphor_core::project::{TrackHandle, TrackKind};
 
 use crate::plugins::PluginSlot;
@@ -325,6 +327,7 @@ pub fn keys(tracks: &[TrackState], out: &mut Commands) {
 /// [`fresh_handle`] first.
 pub fn song(tracks: &[TrackState]) -> Commands {
     let mut out = Commands::new();
+    let mut late = latency::Gather::default();
     for track in tracks.iter().filter(|t| !t.is_bus()) {
         let (Some(track_id), Some(handle)) = (track.mixer_id, track.handle.clone()) else {
             continue;
@@ -334,13 +337,23 @@ pub fn song(tracks: &[TrackState]) -> Commands {
         if track.kind == TrackKind::Instrument && track.instrument_type.is_none() {
             continue;
         }
-        head(track_id, handle, track.instrument_type, track.plugin.as_ref(), &mut out);
-        body(track, &mut out);
+        let instrument = head(track_id, handle, track.instrument_type, track.plugin.as_ref(), &mut out);
+        let built = body(track, &mut out);
+        late.strip(track, latency::path(instrument, &track.fx_chain, built.keys));
     }
     for bus in tracks.iter().filter(|t| t.is_bus()) {
         let (Some(handle), Some(target)) = (bus.handle.clone(), bus.fx_target()) else { continue };
         out.push(MixerCommand::AddTrack { kind: bus.kind, handle });
-        chain(target, &bus.fx_chain, &mut out);
+        let built = chain(target, &bus.fx_chain, &mut out);
+        late.strip(bus, latency::path(None, &bus.fx_chain, built.keys));
+    }
+    // Read from the plugins just built, on this thread — their home — so a
+    // render compensates for exactly what it plays.
+    // A mix with no latency asks for no compensation, and is the same
+    // commands it always was.
+    let late = late.finish();
+    if late.is_late() {
+        out.push(MixerCommand::SetCompensation(Box::new(Compensation::plan(&late))));
     }
     out
 }

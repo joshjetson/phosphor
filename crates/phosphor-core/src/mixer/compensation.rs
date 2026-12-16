@@ -1,0 +1,152 @@
+//! Plugin delay compensation: every path through the mix held back to the
+//! latest one, so a track through a plugin that delays its sound stays in
+//! time with the rest.
+//!
+//! Three places a path can be late, and three places it is evened out:
+//!
+//! * **Tracks.** A track's instrument and inserts can delay it. Each track
+//!   is held back to the latest track, after its inserts and before its
+//!   fader, so its sends arrive at the buses in time as well.
+//! * **Buses.** A bus's inserts delay what comes back from it. Each bus is
+//!   held back to the latest bus, and the tracks' direct sum to the master
+//!   is held back by that same latest bus, so the returns land on it.
+//! * **The master.** Its own inserts delay everything equally, which needs
+//!   no evening out; it is only counted, in [`Compensation::total`].
+//!
+//! The plan is made off the audio thread, where its delay lines are sized,
+//! and handed over whole by [`super::MixerCommand::SetCompensation`]. The
+//! mixer swaps the new lines in for its old ones and sends the plan, now
+//! holding the old lines, back to be dropped (see [`super::Retired`]): the
+//! audio thread never allocates or frees one. A mix with no latency anywhere
+//! has no lines at all, and is the very same samples it always was.
+
+/// A stereo delay of a fixed number of frames.
+pub struct DelayLine {
+    left: Vec<f32>,
+    right: Vec<f32>,
+    at: usize,
+}
+
+impl DelayLine {
+    /// A line delaying by `frames`, which must be more than zero.
+    pub(super) fn new(frames: usize) -> Self {
+        Self { left: vec![0.0; frames], right: vec![0.0; frames], at: 0 }
+    }
+
+    /// How many frames it delays by.
+    #[must_use]
+    pub fn frames(&self) -> usize {
+        self.left.len()
+    }
+
+    /// Delay a block in place: each sample out is the one that went in
+    /// [`DelayLine::frames`] samples ago.
+    pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let len = self.left.len();
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            std::mem::swap(l, &mut self.left[self.at]);
+            std::mem::swap(r, &mut self.right[self.at]);
+            self.at += 1;
+            if self.at == len {
+                self.at = 0;
+            }
+        }
+    }
+}
+
+/// One plan: the line each track, each bus and the tracks' direct sum is
+/// held back by — `None` where nothing is.
+pub struct Compensation {
+    /// Every track's line, by the mixer's track id. Every track is named,
+    /// so the old lines of tracks that no longer need one have somewhere to
+    /// go back in.
+    pub(super) tracks: Vec<(usize, Option<DelayLine>)>,
+    /// The tracks' direct sum to the master, held back by the latest bus.
+    pub(super) direct: Option<DelayLine>,
+    /// Send A's and send B's returns.
+    pub(super) buses: [Option<DelayLine>; 2],
+    /// How late everything is heard, in frames: the latest track, the latest
+    /// bus and the master's own inserts. What the screen reports.
+    pub total: usize,
+}
+
+/// One track's latency, as [`Compensation::plan`] reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackLatency {
+    pub track_id: usize,
+    pub frames: usize,
+}
+
+/// The latency of every path in a mix, as [`Compensation::plan`] reads it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Latencies {
+    pub tracks: Vec<TrackLatency>,
+    /// Send A's and send B's inserts.
+    pub buses: [usize; 2],
+    /// The master's inserts.
+    pub master: usize,
+}
+
+impl Latencies {
+    /// Whether any path is late at all. A mix where none is needs no lines.
+    #[must_use]
+    pub fn is_late(&self) -> bool {
+        self.master > 0 || self.buses.iter().any(|&b| b > 0) || self.tracks.iter().any(|t| t.frames > 0)
+    }
+}
+
+impl Compensation {
+    /// The lines that even out `latencies`. Allocates: call it anywhere but
+    /// the audio thread.
+    #[must_use]
+    pub fn plan(latencies: &Latencies) -> Self {
+        let line = |frames: usize| (frames > 0).then(|| DelayLine::new(frames));
+        let latest_track = latencies.tracks.iter().map(|t| t.frames).max().unwrap_or(0);
+        let latest_bus = latencies.buses.iter().copied().max().unwrap_or(0);
+        Self {
+            tracks: latencies.tracks.iter().map(|t| (t.track_id, line(latest_track - t.frames))).collect(),
+            direct: line(latest_bus),
+            buses: latencies.buses.map(|frames| line(latest_bus - frames)),
+            total: latest_track + latest_bus + latencies.master,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_delays_by_its_length_across_blocks() {
+        let mut line = DelayLine::new(3);
+        let mut left: Vec<f32> = (1..=5).map(|i| i as f32).collect();
+        let mut right = left.clone();
+        line.process(&mut left[..2], &mut right[..2]);
+        line.process(&mut left[2..], &mut right[2..]);
+        assert_eq!(left, [0.0, 0.0, 0.0, 1.0, 2.0]);
+        assert_eq!(left, right);
+    }
+
+    #[test]
+    fn every_path_is_held_back_to_the_latest() {
+        let latencies = Latencies {
+            tracks: vec![TrackLatency { track_id: 4, frames: 64 }, TrackLatency { track_id: 7, frames: 0 }],
+            buses: [10, 0],
+            master: 5,
+        };
+        let plan = Compensation::plan(&latencies);
+        let frames = |line: &Option<DelayLine>| line.as_ref().map_or(0, DelayLine::frames);
+        assert_eq!(plan.tracks.iter().map(|(id, l)| (*id, frames(l))).collect::<Vec<_>>(), [(4, 0), (7, 64)]);
+        assert_eq!(frames(&plan.direct), 10, "the direct sum waits for the latest bus");
+        assert_eq!(plan.buses.each_ref().map(frames), [0, 10]);
+        assert_eq!(plan.total, 64 + 10 + 5);
+    }
+
+    #[test]
+    fn a_mix_with_no_latency_has_no_lines() {
+        let latencies = Latencies { tracks: vec![TrackLatency { track_id: 0, frames: 0 }], buses: [0, 0], master: 0 };
+        let plan = Compensation::plan(&latencies);
+        assert!(plan.tracks.iter().all(|(_, l)| l.is_none()) && plan.direct.is_none());
+        assert!(plan.buses.iter().all(Option::is_none) && plan.total == 0);
+    }
+}

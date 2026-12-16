@@ -38,6 +38,10 @@ pub struct AudioSetup {
     /// The player's correction to the measured latency, in milliseconds:
     /// positive moves recordings earlier.
     pub nudge_ms: i32,
+    /// How late the mix is heard because of its plugins, in frames — the
+    /// delay compensation's total. A player keeping time with that sound
+    /// records this much later too, so recordings are placed by it as well.
+    pub plugin_delay: usize,
     /// Whether the card's test tone is sounding.
     pub test_tone: bool,
     /// Whether the card (Space G) is on the screen.
@@ -74,13 +78,20 @@ impl AudioSetup {
         Self { sample_rate, no_input: Some(why.into()), ..Self::default() }
     }
 
-    /// How late a recording arrives, in frames: the measured round trip
-    /// plus the nudge, never below zero.
+    /// How late a recording arrives, in frames: the measured round trip,
+    /// the plugins' delay the player heard the song through, and the nudge,
+    /// never below zero.
     #[must_use]
     pub fn latency_frames(&self) -> u64 {
         let measured = self.input.as_ref().map_or(0, |i| i.status.round_trip.load(Ordering::Relaxed));
         let nudge = i64::from(self.nudge_ms) * i64::from(self.sample_rate) / 1000;
-        (i64::from(measured) + nudge).max(0) as u64
+        (i64::from(measured) + self.plugin_delay as i64 + nudge).max(0) as u64
+    }
+
+    /// [`AudioSetup::plugin_delay`] in milliseconds.
+    #[must_use]
+    pub fn plugin_delay_ms(&self) -> f32 {
+        self.plugin_delay as f32 * 1000.0 / self.sample_rate.max(1) as f32
     }
 
     /// The measured round trip alone, in milliseconds — `None` until there

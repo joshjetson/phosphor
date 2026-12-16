@@ -157,6 +157,12 @@ pub(super) fn run_strip(
 /// is what keeps a session with no sends bit-identical to one from before
 /// they existed.
 pub(super) fn run_bus(bus: &mut BusStrip, frames: usize, context: &FxContext<'_>) {
+    // A bus held back for another bus's latency runs every block, fed or
+    // not, so what is in its line still comes out after the sends stop.
+    if let Some(line) = bus.pdc.as_mut() {
+        line.process(&mut bus.buf_l[..frames], &mut bus.buf_r[..frames]);
+        bus.fed = true;
+    }
     if !bus.fed && bus.chain.is_empty() {
         return;
     }

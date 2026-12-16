@@ -92,22 +92,6 @@ pub fn plain(key: u64) -> Option<Vec<f32>> {
     host::live::values(key).map(|values| values.into_iter().map(|v| v as f32).collect())
 }
 
-/// Samples the live plugin behind `slot` delays its track by: zero for a
-/// stand-in, or a slot not loaded on this thread.
-#[must_use]
-pub fn latency(slot: Option<&PluginSlot>) -> u32 {
-    slot.and_then(|s| s.live).and_then(host::live::latency).unwrap_or(0)
-}
-
-/// What `samples` of plugin latency mean to the player at `rate`: how late
-/// the track sounds — Phosphor does not yet hold the other tracks back to
-/// match. Short, to fit the bottom bar of a small terminal. `None` when
-/// there is none.
-#[must_use]
-pub fn lateness(samples: u32, rate: u32) -> Option<String> {
-    (samples > 0 && rate > 0).then(|| format!("{:.1} ms late", f64::from(samples) * 1000.0 / f64::from(rate)))
-}
-
 /// Point an effect slot's mirror at the live plugin `key` just built for
 /// it, and — when it was built from saved state, which is the truth — read
 /// the plugin's controls back, so the panel draws what the plugin holds. A

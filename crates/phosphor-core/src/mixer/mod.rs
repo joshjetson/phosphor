@@ -337,6 +337,10 @@ pub enum MixerCommand {
         track_id: usize,
         tap: crate::record_tap::RecordTap,
     },
+    /// Plugin delay compensation: the delay lines that hold every path back
+    /// to the latest, made off the audio thread. The mixer swaps them in and
+    /// retires the plan with the lines it replaced. See [`compensation`].
+    SetCompensation(Box<Compensation>),
 }
 
 
@@ -539,6 +543,9 @@ pub struct AudioTrack {
     /// Note-offs owed by a slot that was just bypassed or removed, played
     /// into the instrument on the next block so nothing hangs.
     midi_fx_owed: Vec<MidiEvent>,
+    /// How far the track is held back, after its inserts, to meet the
+    /// latest track. See [`compensation`].
+    pdc: Option<compensation::DelayLine>,
 }
 
 impl AudioTrack {
@@ -603,6 +610,7 @@ impl AudioTrack {
             plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
             midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
             midi_fx_owed: Vec::with_capacity(64),
+            pdc: None,
         }
     }
 }
@@ -684,6 +692,9 @@ struct BusStrip {
     /// and nothing fed to it is skipped entirely, which is what keeps a
     /// session with no sends bit-identical to one from before they existed.
     fed: bool,
+    /// How far the bus is held back to meet a later bus. See
+    /// [`compensation`].
+    pdc: Option<compensation::DelayLine>,
 }
 
 impl BusStrip {
@@ -695,6 +706,7 @@ impl BusStrip {
             buf_r: vec![0.0; max_buffer_size],
             fx_scratch: FxScratch::new(max_buffer_size),
             fed: false,
+            pdc: None,
         }
     }
 
@@ -791,6 +803,9 @@ pub struct Mixer {
     /// Where instruments and effects taken out of the mix are sent to be
     /// dropped, when the front end gave somewhere — see [`Retired`].
     retire: Option<Sender<Retired>>,
+    /// How far the tracks' direct sum to the master is held back, to meet
+    /// the latest bus's return. See [`compensation`].
+    direct_pdc: Option<compensation::DelayLine>,
     /// The song's tempo and signature map. See [`MixerCommand::SetTempoMap`].
     tempo_map: Arc<TempoMap>,
     /// A map arrived since the last block. When it is one of a single
@@ -811,6 +826,8 @@ pub struct Mixer {
 pub enum Retired {
     Instrument(Box<dyn Plugin + Send>),
     Effect(Box<dyn crate::fx::Effect>),
+    /// A compensation plan, holding the delay lines it replaced.
+    Compensation(Box<Compensation>),
 }
 
 impl Mixer {
@@ -892,6 +909,7 @@ impl Mixer {
             was_counting: false,
             workers,
             retire: None,
+            direct_pdc: None,
             tempo_map: Arc::new(TempoMap::default()),
             tempo_map_fresh: false,
         }
@@ -1459,7 +1477,7 @@ impl Mixer {
             // around the track being rendered so its key can be read out of
             // one of the halves, while the work buffers and the crossfade
             // scratch come from the mixer itself.
-            let Self { tracks, bus_a, bus_b, workers, .. } = self;
+            let Self { tracks, bus_a, bus_b, workers, direct_pdc, .. } = self;
 
             for bus in [&mut *bus_a, &mut *bus_b] {
                 if bus.buf_l.len() < num_frames {
@@ -1490,6 +1508,13 @@ impl Mixer {
             for track in tracks.iter_mut() {
                 let work_l = &mut track.work_l;
                 let work_r = &mut track.work_r;
+                // Held back to the latest track before anything else, so
+                // the sends are in time too, and every block — a muted
+                // track's line keeps moving rather than replaying old sound
+                // when it comes back.
+                if let Some(line) = track.pdc.as_mut() {
+                    line.process(&mut work_l[..num_frames], &mut work_r[..num_frames]);
+                }
                 // ── Fader, pan, meter ──
                 //
                 // Mute and solo are applied here, at the fader, which is what
@@ -1565,6 +1590,11 @@ impl Mixer {
                     // SAFETY: the job's own index.
                     inserts::run_bus(unsafe { each.get(index) }, num_frames, &context);
                 });
+            }
+            // The master holds only the tracks' direct sum so far: held back
+            // here to meet the latest bus's return.
+            if let Some(line) = direct_pdc.as_mut() {
+                line.process(&mut master_l[..num_frames], &mut master_r[..num_frames]);
             }
             for bus in [&mut *bus_a, &mut *bus_b] {
                 return_bus(bus, &mut master_l[..num_frames], &mut master_r[..num_frames]);
@@ -1926,6 +1956,8 @@ mod inserts;
 mod test_tone;
 mod track_input;
 mod track_record;
+pub mod compensation;
+pub use compensation::{Compensation, Latencies, TrackLatency};
 
 #[cfg(test)]
 use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS_PER_HEAVY};
@@ -1936,3 +1968,5 @@ mod tests;
 mod retire_tests;
 #[cfg(test)]
 mod tests_audio;
+#[cfg(test)]
+mod compensation_tests;

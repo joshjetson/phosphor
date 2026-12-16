@@ -491,9 +491,13 @@ plugin keeps hidden or read-only are left out. `Space+W` keeps presets of
 the panel, a bank for each plugin. Plugin windows do not open — the panel
 is the plugin.
 
-**Latency.** A plugin that delays its sound says how late it makes its
-track — "1.5 ms late" — when you add it and beside its name in its panel.
-Phosphor does not hold the other tracks back to match yet.
+**Latency.** Some plugins delay their sound — a look-ahead limiter, a
+linear-phase EQ. One that does says so ("1.5 ms delay") when you add it
+and beside its name in its panel, and Phosphor holds every other track and
+bus back to match, always, so the mix stays in time; exports do the same.
+The audio setup card (`Space+G`) shows how late the whole mix is heard,
+and recordings are placed with that in mind. A bypassed plugin is out of
+the path, and out of the reckoning.
 
 **Saved with the song.** The song keeps each plugin's own state, so it opens
 sounding the same, and an export builds its plugins fresh from that state.
