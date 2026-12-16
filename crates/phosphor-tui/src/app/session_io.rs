@@ -113,6 +113,12 @@ impl App {
     /// file that was about to be written again would otherwise be deleted
     /// and rewritten for nothing.
     fn write_take_sidecars(&mut self, path: &std::path::Path) -> Result<usize, String> {
+        // Frozen audio first, by the same rule: what the song names is on
+        // disk before the song says so, and what it no longer names goes.
+        let swept = phosphor_app::freeze::write_and_sweep(path, self.nav.tracks.iter_mut())?;
+        if swept > 0 {
+            crate::debug_log::log("FREEZE", &format!("{swept} unreferenced frozen file(s) swept"));
+        }
         let mut written = 0usize;
         for index in 0..self.nav.tracks.len() {
             let track = &mut self.nav.tracks[index];
@@ -297,6 +303,7 @@ impl App {
         }
         // Now clear the tracks from TUI state, keeping the buses
         self.nav.tracks.retain(crate::state::TrackState::is_bus);
+        self.nav.track_anchor = None;
         self.nav.track_cursor = 0;
         self.nav.track_scroll = 0;
         self.nav.track_selected = false;
@@ -450,6 +457,7 @@ impl App {
         let legacy_selectors = restored.legacy_selectors;
         let clamped_selectors = restored.clamped_selectors;
         let missing_samples = restored.missing_samples;
+        let restored_frozen_missing = restored.missing_frozen;
         // The mixer id each saved track ended up with, in the file's own
         // order and with a hole where a track was skipped. Sidechain keys are
         // stored as a position in that list, so this is what turns them back
@@ -492,6 +500,29 @@ impl App {
         }
         self.send_built(|out| engine_build::keys(&self.nav.tracks, out));
 
+        // ── Groups ──
+        //
+        // Each above the first of its tracks, which come right after it.
+        // Bottom-up, so putting one in never moves the rows of the next.
+        let mut groups = phosphor_app::session_load::groups(&session, &created_ids);
+        groups.sort_by_key(|(_, held)| std::cmp::Reverse(self.nav.tracks.iter().position(|t| t.mixer_id == held.first().copied())));
+        for (strip, held) in groups {
+            let rows: Vec<usize> = held.iter().filter_map(|id| self.nav.tracks.iter().position(|t| t.mixer_id == Some(*id))).collect();
+            if let (Some(&first), Some(&last)) = (rows.iter().min(), rows.iter().max()) {
+                self.build_group(strip, (first, last));
+            }
+        }
+        self.nav.track_cursor = 0;
+        self.nav.track_scroll = 0;
+
+        // ── Frozen tracks ──
+        //
+        // Their audio was read with the tracks; the engine is told once
+        // every track exists, and a freeze whose file was not found plays
+        // live and is said below.
+        self.engine_frozen.clear();
+        self.sync_frozen();
+
         // ── The buses ──
         self.restore_buses(session.buses.as_ref());
 
@@ -504,7 +535,9 @@ impl App {
         // Both notes are about the same thing — a patch that may not be the
         // one the session named — and the bottom bar is the only place the
         // player would ever find that out.
-        let note = if missing_samples > 0 {
+        let note = if restored_frozen_missing > 0 {
+            " (frozen audio missing — those tracks play live; F freezes them again)"
+        } else if missing_samples > 0 {
             // The most actionable problem wins the one line there is: a
             // pad with no sound behind it is louder news than a renamed
             // patch.

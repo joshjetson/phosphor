@@ -1,0 +1,289 @@
+//! Freezing a track: its sound rendered once, so its instrument and its
+//! inserts can rest.
+//!
+//! `F` renders the track with the one offline renderer ([`crate::render`])
+//! — on its own, at unity, centred, from bar 1 to where the song ends and
+//! on until it has rung out — and the track then plays that audio instead
+//! (`phosphor_core::mixer::frozen`). Pre-fader, as Ableton and Logic
+//! freeze: the fader, pan, mute, solo and sends go on working live.
+//!
+//! The audio is written beside the session, in `<session>.samples/freeze/`,
+//! whole or not at all, the way the sampler's takes are; a session names
+//! it relative to its own folder. A freeze file that is not found when the
+//! song opens leaves the track playing live and says so. Audio rendered
+//! through tempos and signatures the song no longer has is out of date: the
+//! track plays live until it is frozen again. So is the audio of a track
+//! that follows the chord track, once the chords change.
+//!
+//! The track a frozen track's sidechain names goes into the render with
+//! it, muted, so the key it heard is in the frozen audio.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use phosphor_core::chord_map::ChordMap;
+use phosphor_core::clip::{ClipAudio, MidiClip};
+use phosphor_core::tempo_map::TempoMap;
+use phosphor_plugin::sample::SamplePcm;
+
+use crate::audio_file::Depth;
+use crate::audio_track::files;
+use crate::render::{self, Progress, Song, Span};
+use crate::sampler::sidecar::{self, sidecar_dir};
+use crate::state::TrackState;
+
+/// A track's frozen audio, as the track keeps it.
+#[derive(Debug, Clone)]
+pub struct Frozen {
+    /// The file, relative to the session's folder:
+    /// `song.samples/freeze/synth.wav`.
+    pub path: PathBuf,
+    /// The audio; `None` when the file was not found, and the track plays
+    /// live.
+    pub pcm: Option<Arc<SamplePcm>>,
+    /// The map it was rendered through.
+    pub map: Arc<TempoMap>,
+    /// The chords it followed, when the track follows the chord track:
+    /// its notes were bent onto these, and other chords would bend them
+    /// elsewhere. `None` for a track that does not follow.
+    pub chords: Option<Arc<ChordMap>>,
+}
+
+impl PartialEq for Frozen {
+    /// The same file, the same audio by identity — never compared sample
+    /// by sample.
+    fn eq(&self, other: &Self) -> bool {
+        let same_audio = match (&self.pcm, &other.pcm) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        self.path == other.path && same_audio
+    }
+}
+
+/// Why a frozen track is playing live instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Live {
+    /// Its file was not found when the song opened.
+    Missing,
+    /// The song's tempos or signatures have changed since.
+    OutOfDate,
+    /// The track follows the chord track, and the chords have changed since.
+    ChordsChanged,
+}
+
+impl Live {
+    /// The words for the track's row and the status line.
+    #[must_use]
+    pub fn sentence(self) -> &'static str {
+        match self {
+            Self::Missing => "frozen audio not found \u{00b7} playing live \u{00b7} F refreezes",
+            Self::OutOfDate => "tempo changed since freezing \u{00b7} F refreezes",
+            Self::ChordsChanged => "chords changed since freezing \u{00b7} F refreezes",
+        }
+    }
+}
+
+impl Frozen {
+    /// The audio the engine plays for this track in a song of `map` and
+    /// `chords`, or why it plays live. Only the tempos and signatures
+    /// matter of the map — moving or naming a section does not move the
+    /// music the audio holds — and the chords only to a track that
+    /// followed them.
+    pub fn audio_for(&self, map: &TempoMap, chords: &ChordMap) -> Result<&Arc<SamplePcm>, Live> {
+        let pcm = self.pcm.as_ref().ok_or(Live::Missing)?;
+        if self.map.tempos() != map.tempos() || self.map.meters() != map.meters() {
+            return Err(Live::OutOfDate);
+        }
+        if self.chords.as_deref().is_some_and(|followed| followed != chords) {
+            return Err(Live::ChordsChanged);
+        }
+        Ok(pcm)
+    }
+
+    /// What the engine plays for this track in a song of `map`: the audio
+    /// as one region from the top of the song, played by the audio tracks'
+    /// own player — or why the track plays live. The region runs as long
+    /// as the audio, through the map it was rendered with.
+    pub fn region_for(&self, map: &TempoMap, chords: &ChordMap) -> Result<MidiClip, Live> {
+        let pcm = self.audio_for(map, chords)?;
+        let seconds = pcm.frames() as f64 / f64::from(pcm.sample_rate.max(1.0));
+        let length = self.map.tick_at_seconds(seconds) + 1;
+        let mut region = MidiClip::new(0, length.max(1), Vec::new());
+        region.audio = Some(ClipAudio { pcm: Arc::clone(pcm), source_start: 0, gain: 1.0 });
+        // A render, not a recording: its ends are the song's, not cuts.
+        region.edge_fades = false;
+        Ok(region)
+    }
+}
+
+// ── Rendering ──
+
+/// The song a freeze renders: the track alone at unity, centred, unmuted
+/// and in no group, with no sends — and the track its sidechain names, muted,
+/// so the key is the one it hears in the song.
+#[must_use]
+pub fn stem(tracks: &[TrackState], index: usize) -> Vec<TrackState> {
+    let Some(track) = tracks.get(index) else { return Vec::new() };
+    let mut alone = track.clone();
+    alone.volume = 1.0;
+    alone.pan = TrackState::CENTRE_PAN;
+    alone.sends = [0.0; 2];
+    alone.muted = false;
+    alone.soloed = false;
+    alone.group = None;
+    alone.frozen = None;
+    let mut stem = vec![alone];
+    if let Some(key) = track.key_source.and_then(|id| tracks.iter().find(|t| t.mixer_id == Some(id))) {
+        let mut key = key.clone();
+        key.muted = true;
+        key.soloed = false;
+        key.group = None;
+        key.frozen = None;
+        stem.push(key);
+    }
+    stem
+}
+
+/// A freeze to run: the stem, the stretch, where it goes.
+pub struct Job {
+    song: Song,
+    span: Span,
+    rate: u32,
+    /// The file to write, and the path the session will name it by.
+    target: PathBuf,
+    stored: PathBuf,
+}
+
+impl Job {
+    /// Freeze the track at `index` of `tracks` into the sidecar of the
+    /// session at `session`, at `rate`. The song plays from bar 1 to its
+    /// end — the end mark, else the end of its music — and rings out.
+    pub fn new(
+        tracks: &[TrackState],
+        index: usize,
+        (map, chords): (&Arc<TempoMap>, &Arc<ChordMap>),
+        rate: u32,
+        session: &Path,
+    ) -> Result<Self, String> {
+        let track = tracks.get(index).ok_or("no track here")?;
+        let end = crate::timeline::arranged_end(tracks, map)
+            .ok_or("nothing to freeze yet \u{00b7} the song has no music")?;
+        let dir = freeze_dir(session);
+        let file = free_file(&dir, &track.name);
+        let stored = freeze_dir(Path::new(session.file_name().unwrap_or_default())).join(&file);
+        Ok(Self {
+            song: Song { tracks: stem(tracks, index), tempo: Arc::clone(map), chords: Arc::clone(chords) },
+            span: Span { start: 0, end, tail: true },
+            rate,
+            target: dir.join(file),
+            stored,
+        })
+    }
+
+    /// The progress line's watch over this job.
+    #[must_use]
+    pub fn running(&self, progress: Arc<Progress>) -> crate::export::Running {
+        crate::export::Running::new(&self.song.tempo, self.span, self.rate, progress)
+    }
+
+    /// Render, write the file whole, and hand back what the track will
+    /// play. Nothing is left behind unless everything is.
+    pub fn run(self, progress: &Progress) -> Result<Frozen, String> {
+        let mut data = Vec::new();
+        render::render_unlimited(&self.song, self.span, self.rate, 1, progress, |block| {
+            data.extend_from_slice(block);
+            Ok(())
+        })
+        .map_err(|stopped| match stopped {
+            render::Stopped::Cancelled => "freeze cancelled \u{00b7} nothing written".to_string(),
+            render::Stopped::Sink(e) => e.to_string(),
+        })?;
+        let pcm = Arc::new(SamplePcm { data, channels: 2, sample_rate: self.rate as f32 });
+        if let Some(dir) = self.target.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        sidecar::write_wav(&self.target, &pcm, Depth::Float32)?;
+        files::note(&self.target, &pcm);
+        let follows = !self.song.chords.is_empty()
+            && self.song.tracks.first().is_some_and(|t| t.engine_follow() != phosphor_core::midi_fx::Follow::Off);
+        Ok(Frozen {
+            path: self.stored,
+            pcm: Some(pcm),
+            map: Arc::clone(&self.song.tempo),
+            chords: follows.then(|| Arc::clone(&self.song.chords)),
+        })
+    }
+}
+
+// ── Beside the session ──
+
+/// Where a session's frozen audio lives: `<session>.samples/freeze/`.
+#[must_use]
+pub fn freeze_dir(session: &Path) -> PathBuf {
+    sidecar_dir(session).join("freeze")
+}
+
+/// A free file for a track's audio in `dir`, after the track's name — kept
+/// to letters and digits, so any name makes a file name.
+fn free_file(dir: &Path, name: &str) -> PathBuf {
+    let stem: String = name.chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+    sidecar::free_file(dir, if stem.is_empty() { "track" } else { &stem })
+}
+
+/// A save: every frozen track's audio written into this session's own
+/// sidecar where it is not there already — a Save As to a new name, or a
+/// file that holds other audio by now — and then the files no track names
+/// any more swept out. Each track's path is pointed at the file it now
+/// has. The files registry ([`files`]) knows which audio each file holds,
+/// so a freeze held only by the undo history or a clipboard keeps its file
+/// through the sweep, the same guarantee recordings have.
+pub fn write_and_sweep<'a>(session: &Path, tracks: impl IntoIterator<Item = &'a mut TrackState>) -> Result<usize, String> {
+    let dir = freeze_dir(session);
+    let home = freeze_dir(Path::new(session.file_name().unwrap_or_default()));
+    let base = crate::session_load::session_dir(session);
+    let mut kept: Vec<OsString> = Vec::new();
+    for track in tracks {
+        let Some(frozen) = track.frozen.as_mut() else { continue };
+        let at = base.join(&frozen.path);
+        let here = frozen.path.parent() == Some(home.as_path())
+            && at.is_file()
+            && frozen.pcm.as_ref().is_none_or(|pcm| files::may_hold(&at, pcm));
+        if !here {
+            let Some(pcm) = frozen.pcm.as_ref() else { continue };
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let file = free_file(&dir, &track.name);
+            sidecar::write_wav(&dir.join(&file), pcm, Depth::Float32)?;
+            files::note(&dir.join(&file), pcm);
+            frozen.path = home.join(file);
+        }
+        if let Some(name) = frozen.path.file_name() {
+            kept.push(name.to_os_string());
+        }
+    }
+    Ok(sidecar::sweep(&dir, &kept, |name| name.ends_with(".wav")))
+}
+
+/// The audio a session names for a track, found beside the session: `None`
+/// when it is not there, and the track plays live.
+#[must_use]
+/// `chords` are the song's, given when the track follows them.
+pub fn load(
+    session_dir: &Path,
+    stored: &Path,
+    (map, chords): (&Arc<TempoMap>, Option<&Arc<ChordMap>>),
+    wavs: &mut crate::sampler::wav::WavCache,
+) -> Frozen {
+    let at = session_dir.join(stored);
+    // A song's length of audio, not a pad's: the audio tracks' own limit.
+    let pcm = wavs.load_up_to(&at, crate::audio_track::MAX_FRAMES).ok();
+    if let Some(pcm) = &pcm {
+        files::note(&at, pcm);
+    }
+    Frozen { path: stored.to_path_buf(), pcm, map: Arc::clone(map), chords: chords.map(Arc::clone) }
+}
+
+#[cfg(test)]
+mod tests;

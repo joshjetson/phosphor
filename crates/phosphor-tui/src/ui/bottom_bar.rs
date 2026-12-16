@@ -268,6 +268,9 @@ pub(super) fn render_bottom_bar(
         } else {
             vec![("hl","move it"),("enter","put down"),("esc","put down")]
         }
+    } else if nav.ruler.open && nav.ruler.row == phosphor_app::state::ruler::RulerRow::Section {
+        vec![("hl","bar"),("jk","row"),("a","add"),("n","name"),("d","delete"),("esc","close"),
+             ("enter","brace"),("J/K","move"),("y/p","copy/stamp"),("e","end")]
     } else if nav.ruler.open {
         use phosphor_app::state::ruler::RulerRow;
         // The way out early, so a narrow terminal still shows it.
@@ -275,7 +278,8 @@ pub(super) fn render_bottom_bar(
         match nav.ruler.row {
             RulerRow::Tempo => keys.extend([("r","ramp"),("g","beats")]),
             RulerRow::Chords => keys.extend([("r","learn"),("P","stamp"),("g","beats")]),
-            RulerRow::Signature => {}
+            // The sections row has its own keys, above.
+            RulerRow::Signature | RulerRow::Section => {}
         }
         keys.extend([("y/p","copy/paste"),("+/-","bpm")]);
         keys
@@ -306,7 +310,9 @@ pub(super) fn render_bottom_bar(
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>
                 vec![("enter","follow"),("spc t","chords"),("hl","cell"),("esc","back")],
             Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back")],
-            Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("z/Z","zoom"),("[]","scroll")],
+            Pane::Tracks if nav.track_anchor.is_some() => vec![("J/K","widen"),("g","group"),("esc","clear")],
+            Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
+                                 ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll")],
             // An audio track's clip view: its takes and its gain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
                 vec![("[]","take"),("jk","gain"),("r","arm"),("R","rec"),("i","monitor"),("spc g","setup"),("esc","back")],

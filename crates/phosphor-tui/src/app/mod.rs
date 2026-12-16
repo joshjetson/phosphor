@@ -31,6 +31,8 @@ mod delete;
 mod edit_mode;
 mod export;
 mod file_picker;
+mod freeze;
+mod groups;
 mod keys;
 mod kits;
 mod fx_keys;
@@ -59,6 +61,7 @@ mod sampler_source;
 mod sampler_trim;
 mod sampler_zones;
 mod section_ops;
+mod sections;
 mod tempo;
 mod tracks;
 mod transport;
@@ -164,6 +167,10 @@ pub struct App {
     pub(crate) pending_save: Option<std::path::PathBuf>,
     /// The export rendering on its own thread, while one is. See `export`.
     pub(crate) export_job: Option<export::ExportJob>,
+    /// A track freezing on its own thread, while one is. See `freeze`.
+    pub(crate) freeze_job: Option<freeze::FreezeJob>,
+    /// The tracks, by mixer id, the engine is playing frozen audio for.
+    pub(crate) engine_frozen: Vec<usize>,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -235,16 +242,16 @@ pub struct App {
     /// The song's tempo map as it was when a ruler point was picked up:
     /// the one undo step a carry makes, committed when it is put down.
     pub(crate) ruler_hold_before: Option<crate::state::undo::StateSlice>,
+    /// `'` was pressed: the next digit jumps to that section.
+    pub(crate) jump_armed: bool,
     /// Every tempo map sent to the engine that it may still hold. The
     /// audio thread lets go of the old map when a new one arrives; while
     /// this side still holds a reference, that letting go is a count going
     /// down rather than a free on the audio thread. A map is dropped from
     /// here once this is the only reference left.
     pub(crate) tempo_maps_sent: Vec<Arc<phosphor_core::tempo_map::TempoMap>>,
-    /// The chord track's engine form as last sent, which the ghost notes
-    /// and a print read, and every one the engine may still hold — kept for
-    /// the same reason as `tempo_maps_sent`.
-    pub(crate) chord_map: Arc<phosphor_core::chord_map::ChordMap>,
+    /// Every chord map the engine may still hold — kept for the same
+    /// reason as `tempo_maps_sent`.
     pub(crate) chord_maps_sent: Vec<Arc<phosphor_core::chord_map::ChordMap>>,
     /// The overrun count last read from the engine, and how long the top
     /// bar keeps warning after it moves. A single overrun is a spike; the
@@ -527,6 +534,8 @@ impl App {
             browse_samples: None,
             pending_save: None,
             export_job: None,
+            freeze_job: None,
+            engine_frozen: Vec::new(),
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),
@@ -549,8 +558,8 @@ impl App {
             recorded_notes: Vec::new(),
             live_take_notes: 0,
             ruler_hold_before: None,
+            jump_armed: false,
             tempo_maps_sent: Vec::new(),
-            chord_map: Arc::default(),
             chord_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
             audio_warn_until: None,
@@ -752,6 +761,7 @@ impl App {
         // Quitting mid-export: stop the render and wait for it, so its
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
+        self.abandon_freeze();
         // Recordings never saved into a song go with the run. The writer
         // finishes what it has first, so nothing is written into the
         // folder after it is removed.
@@ -793,6 +803,7 @@ impl App {
             self.poll_audio_overruns();
             self.poll_update_notice();
             self.poll_export();
+            self.poll_freeze();
             self.poll_recorder();
             self.poll_input_clips();
             self.audio_pins.release_unused();

@@ -17,9 +17,11 @@ impl App {
         // Kept until the engine has let go of them — see `chord_maps_sent`.
         self.chord_maps_sent.retain(|sent| Arc::strong_count(sent) > 1);
         self.chord_maps_sent.push(Arc::clone(&map));
-        self.chord_map = Arc::clone(&map);
+        self.nav.chord_map = Arc::clone(&map);
         self.nav.ghost_dirty = true;
         let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetChordMap(map));
+        // A frozen track that follows was rendered through the old chords.
+        self.sync_frozen();
     }
 
     /// Make `track` the song's chord track, as one undo step.
@@ -59,7 +61,7 @@ impl App {
     /// The follow a print and the ghost notes apply on `track`: its own
     /// mode, when there are chords to follow.
     pub(crate) fn print_follow(&self, track: &crate::state::TrackState) -> Follow {
-        if self.chord_map.is_empty() {
+        if self.nav.chord_map.is_empty() {
             Follow::Off
         } else {
             track.engine_follow()

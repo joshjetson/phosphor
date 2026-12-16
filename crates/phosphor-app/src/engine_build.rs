@@ -156,13 +156,45 @@ pub fn midi_fx_slot(track_id: usize, slot: usize, instance: &MidiFxInstance, out
     }
 }
 
-/// Pan, both sends and the sidechain key.
+/// Pan, both sends, the sidechain key and the group it plays into.
 pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
     out.push(MixerCommand::SetPan { track_id, pan: track.pan });
     for send in SendSlot::ALL {
         out.push(MixerCommand::SetSendLevel { track_id, send, gain: track.send(send) });
     }
     out.push(MixerCommand::SetKeySource { track_id, source: track.key_source });
+    // A fresh strip plays to the master, so only a membership is news.
+    if let Some(group) = track.group {
+        out.push(MixerCommand::SetGroup { track_id, group: Some(group) });
+    }
+}
+
+/// Every frozen track's audio, for a song of `map` — or, where it is
+/// missing or out of date, nothing, and the track plays live. Last in a
+/// build, once every track exists.
+pub fn frozen(
+    tracks: &[TrackState],
+    map: &phosphor_core::tempo_map::TempoMap,
+    chords: &phosphor_core::chord_map::ChordMap,
+    out: &mut Commands,
+) {
+    for track in tracks {
+        if let (Some(track_id), Some(frozen)) = (track.mixer_id, &track.frozen) {
+            out.push(MixerCommand::SetFrozen { track_id, region: frozen.region_for(map, chords).ok() });
+        }
+    }
+}
+
+/// A group's strip: the strip with nothing in its slot, its inserts, its
+/// pan and sends. Its tracks name it in their own routing.
+pub fn group(track: &TrackState, out: &mut Commands) -> ChainBuilt {
+    let (Some(track_id), Some(handle), Some(target)) = (track.mixer_id, track.handle.clone(), track.fx_target()) else {
+        return ChainBuilt::default();
+    };
+    head(track_id, handle, None, out);
+    let built = chain(target, &track.fx_chain, out);
+    routing(track_id, track, out);
+    built
 }
 
 /// All eight of a sequencer's patterns.
@@ -260,7 +292,8 @@ pub fn keys(tracks: &[TrackState], out: &mut Commands) {
     }
 }
 
-/// A whole song into an empty mixer: every instrument and audio track,
+/// A whole song into an empty mixer: every instrument and audio track and
+/// every group,
 /// then the buses and the master with their chains.
 ///
 /// No pass of [`keys`]: each track's routing already carries its key, and
@@ -273,7 +306,10 @@ pub fn keys(tracks: &[TrackState], out: &mut Commands) {
 /// [`fresh_handle`] first.
 pub fn song(tracks: &[TrackState]) -> Commands {
     let mut out = Commands::new();
-    for track in tracks.iter().filter(|t| !t.is_bus()) {
+    for track in tracks.iter().filter(|t| t.is_group()) {
+        group(track, &mut out);
+    }
+    for track in tracks.iter().filter(|t| !t.is_bus() && !t.is_group()) {
         let (Some(track_id), Some(handle)) = (track.mixer_id, track.handle.clone()) else {
             continue;
         };

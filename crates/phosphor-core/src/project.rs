@@ -25,6 +25,10 @@ pub enum TrackKind {
     SendB,
     /// Master output bus.
     Master,
+    /// A summing folder: no instrument of its own; the tracks grouped in it
+    /// play into it, and it plays — through its own inserts, fader, pan and
+    /// sends — into the master.
+    Group,
 }
 
 /// Audio-thread-safe track configuration.

@@ -187,9 +187,7 @@ impl App {
                 self.write_follow(*track_idx, *follow);
             }
             StateSlice::Song { tracks, chords } => {
-                for (track_idx, clips) in tracks.clone() {
-                    self.apply_clips_slice(track_idx, &clips);
-                }
+                self.apply_song_clips(tracks);
                 self.apply_chords_slice(chords);
             }
             StateSlice::Chords { track } => self.apply_chords_slice(track),
@@ -266,6 +264,22 @@ impl App {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();
             }
+            StateSlice::Arrangement { tracks, map, chords } => {
+                self.apply_song_clips(tracks);
+                self.nav.tempo = Arc::clone(map);
+                self.push_tempo_map();
+                self.apply_chords_slice(chords);
+            }
+            StateSlice::Frozen { track_idx, frozen } => {
+                if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
+                    track.frozen = frozen.clone();
+                }
+                self.sync_frozen();
+            }
+            StateSlice::TrackGroup { at, strip, held } => {
+                let strip = strip.as_deref().cloned();
+                self.apply_group_slice(*at, strip.as_ref(), *held);
+            }
             StateSlice::LoopRange { start, end } => {
                 self.nav.loop_editor.set_region(*start, *end);
                 self.sync_loop_to_transport();
@@ -332,6 +346,14 @@ impl App {
                 self.nav.clip_view.clip_tab = crate::state::ClipTab::InstConfig;
                 self.nav.clip_view.focus = crate::state::ClipViewFocus::FxPanel;
             }
+        }
+    }
+
+    /// Every instrument track's clips put back, as the section clipboard
+    /// and the arranging moves captured them.
+    fn apply_song_clips(&mut self, tracks: &[(usize, Vec<crate::state::Clip>)]) {
+        for (track_idx, clips) in tracks {
+            self.apply_clips_slice(*track_idx, clips);
         }
     }
 

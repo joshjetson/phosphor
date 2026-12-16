@@ -22,8 +22,16 @@
 //! earlier in the song changes; if that leaves a later point part-way into
 //! a bar, the bar before it is cut short and the point starts a fresh one.
 //! Bars are numbered from zero here; the screen adds one.
+//!
+//! **Sections.** The song's named stretches — intro, verse, chorus — and
+//! where it ends, kept here beside the tempo and the signatures so that
+//! moving a verse carries its tempo changes with it as one new map, one
+//! undo step. The engine never reads them; see [`SectionPoint`].
 
 use crate::transport::Transport;
+
+mod sections;
+pub use sections::SectionPoint;
 
 const PPQ: i64 = Transport::PPQ;
 
@@ -252,6 +260,10 @@ pub struct TempoMap {
     meters: Vec<MeterPoint>,
     steps: Vec<Step>,
     runs: Vec<BarRun>,
+    /// Section boundaries, in order, on bar lines.
+    sections: Vec<SectionPoint>,
+    /// Where the player says the song ends, if they have said.
+    end: Option<i64>,
 }
 
 impl Default for TempoMap {
@@ -347,7 +359,7 @@ impl TempoMap {
             }
         }
 
-        Self { tempos, meters, steps, runs }
+        Self { tempos, meters, steps, runs, sections: Vec::new(), end: None }
     }
 
     // ── The points ──
@@ -383,7 +395,11 @@ impl TempoMap {
     /// Nothing but a tempo and 4/4 — what a session need not write down.
     #[must_use]
     pub fn is_plain(&self) -> bool {
-        self.is_constant() && self.meters.len() == 1 && self.meters[0].sig == Signature::COMMON
+        self.is_constant()
+            && self.meters.len() == 1
+            && self.meters[0].sig == Signature::COMMON
+            && self.sections.is_empty()
+            && self.end.is_none()
     }
 
     // ── Tempo ──

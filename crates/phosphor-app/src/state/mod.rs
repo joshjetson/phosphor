@@ -8,9 +8,11 @@
 //!   Enter    → select / activate / open menus
 //!   Esc      → back out one level
 
+pub mod arrange;
 mod audio_clip;
 mod audio_landing;
 mod automation;
+mod groups;
 mod midi_fx;
 mod section;
 mod clip_view;
@@ -129,6 +131,10 @@ pub struct NavState {
     pub audio_struggling: bool,
     pub focused_pane: Pane,
     pub track_cursor: usize,
+    /// Where a Shift+J/K selection of tracks began; the cursor is its other
+    /// end. `None` when nothing beyond the cursor's row is selected.
+    pub track_anchor: Option<usize>,
+    /// The first row the tracks pane shows.
     pub track_scroll: usize,
     pub track_selected: bool,
     pub track_element: TrackElement,
@@ -151,6 +157,10 @@ pub struct NavState {
     /// The song's chord track, as the ruler edits it. The engine's form is
     /// built from it on every change.
     pub chords: crate::chords::ChordTrack,
+    /// The chord track's engine form as last sent to the engine — what the
+    /// ghost notes, a print, a render and a freeze read. Set only where the
+    /// front end sends it, so it is never out of step with what plays.
+    pub chord_map: std::sync::Arc<phosphor_core::chord_map::ChordMap>,
     /// The ruler strip: the tempo and signature rows, and their cursor.
     pub ruler: ruler::Ruler,
     pub transport_ui: TransportUiState,
@@ -300,6 +310,7 @@ impl NavState {
             audio_struggling: false,
             focused_pane: Pane::Tracks,
             track_cursor: 0,
+            track_anchor: None,
             track_scroll: 0,
             track_selected: false,
             track_element: TrackElement::Label,
@@ -314,6 +325,7 @@ impl NavState {
             timeline: TimelineView::default(),
             tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()),
             chords: crate::chords::ChordTrack::default(),
+            chord_map: std::sync::Arc::default(),
             ruler: ruler::Ruler::default(),
             transport_ui: TransportUiState::new(),
             tracks,
@@ -404,16 +416,7 @@ impl NavState {
             .find(|t| t.mixer_id == Some(id))
             .map(|t| t.name.as_str())
     }
-    pub fn visible_tracks(&self) -> &[TrackState] {
-        let end = (self.track_scroll + MAX_VISIBLE_TRACKS).min(self.tracks.len());
-        &self.tracks[self.track_scroll..end]
-    }
-
     pub fn can_scroll_up(&self) -> bool { self.track_scroll > 0 }
-
-    pub fn can_scroll_down(&self) -> bool {
-        self.track_scroll + MAX_VISIBLE_TRACKS < self.tracks.len()
-    }
 
     pub fn current_track(&self) -> Option<&TrackState> { self.tracks.get(self.track_cursor) }
 

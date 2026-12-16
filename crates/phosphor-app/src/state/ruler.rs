@@ -1,19 +1,21 @@
-//! The ruler: the strip above the lanes where the song's tempo changes,
-//! time signatures and chords live (Space+T).
+//! The ruler: the strip above the lanes where the song's sections, tempo
+//! changes, time signatures and chords live (Space+T).
 //!
-//! One row per kind of thing that sits on the song's timeline: tempo,
-//! signature and the chord track, walked with the same cursor and edited
-//! with the same letters — `a` add, `d` delete, Enter hold and move,
-//! `y`/`p` copy and paste. A further row (the arranging work's sections)
-//! is a [`RulerRow`] variant and a [`RowPoint`] impl for its kind of
-//! point; every edit below is written once against that trait.
+//! One row per kind of thing that sits on the song's timeline — sections,
+//! tempo, signature and the chord track's chords — rows of the same
+//! [`RulerRow`], walked with the same cursor and edited with the same
+//! letters: `a` add, `d` delete, `y`/`p` copy and paste, Enter hold and
+//! move. On the sections row Enter braces the section instead, and the
+//! moves that carry a section's music with it are [`super::arrange`]'s.
 //!
 //! Everything here is UI-free: the cursor, and the edits, each a function
 //! from what the row lives in — the song's [`TempoMap`], or its
-//! [`ChordTrack`] — to the next one, or a sentence saying why not. The
+//! [`ChordTrack`] — to the next one or a sentence saying why not. The
 //! front end owns the keys, the undo step and telling the engine.
 
-use phosphor_core::tempo_map::{bpm_words, MeterPoint, Signature, TempoMap, TempoPoint, MAX_CENTIBPM, MIN_CENTIBPM};
+use phosphor_core::tempo_map::{
+    bpm_words, MeterPoint, SectionPoint, Signature, TempoMap, TempoPoint, MAX_CENTIBPM, MIN_CENTIBPM,
+};
 
 use super::loop_editor::position_words;
 use crate::chords::{ChordPoint, ChordTrack};
@@ -25,18 +27,23 @@ pub use chords::*;
 /// A row of the ruler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RulerRow {
+    Section,
     Tempo,
     Signature,
     Chords,
 }
 
 impl RulerRow {
-    /// Top to bottom.
-    pub const ALL: [RulerRow; 3] = [RulerRow::Tempo, RulerRow::Signature, RulerRow::Chords];
+    /// Top to bottom: the song's shape over its tempo over its bars, the
+    /// way Logic stacks its arrangement track over the global tracks.
+    /// The chords sit under the bars, the way Cubase and Logic put the
+    /// chord track under the global tracks.
+    pub const ALL: [RulerRow; 4] = [RulerRow::Section, RulerRow::Tempo, RulerRow::Signature, RulerRow::Chords];
 
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
+            Self::Section => "parts",
             Self::Tempo => "tempo",
             Self::Signature => "sig",
             Self::Chords => "chords",
@@ -47,6 +54,7 @@ impl RulerRow {
     #[must_use]
     pub fn noun(self) -> &'static str {
         match self {
+            Self::Section => "section",
             Self::Tempo => "tempo change",
             Self::Signature => "signature",
             Self::Chords => "chord",
@@ -54,21 +62,28 @@ impl RulerRow {
     }
 
     /// What bar 1's point on this row is: the song's own tempo or
-    /// signature. The chord row has none of its own.
+    /// signature. (No section has to start at bar 1.)
     #[must_use]
     pub fn first_noun(self) -> &'static str {
         match self {
+            Self::Section => "section",
             Self::Tempo => "tempo",
             Self::Signature => "signature",
             Self::Chords => "chord",
         }
     }
 
-    /// Whether the cursor on this row may stop between bar lines (`g`).
-    /// Signatures begin bars, so their row never does.
+    /// Whether this row's points sit on bar lines only.
+    #[must_use]
+    pub fn on_bars(self) -> bool {
+        matches!(self, Self::Section | Self::Signature)
+    }
+
+    /// Whether the cursor on this row may stop between bar lines (`g`):
+    /// every row whose points are not bar-line-only.
     #[must_use]
     pub fn walks_beats(self) -> bool {
-        self != Self::Signature
+        !self.on_bars()
     }
 
     fn step(self, delta: isize) -> Self {
@@ -119,13 +134,16 @@ pub struct Ruler {
     /// The cursor, in ticks. Always on the row's grid.
     pub cursor: i64,
     /// The tempo and chord rows walk by beats instead of bars (`g`).
-    /// Signatures are on bar lines only, so their row always walks by bars.
+    /// Signatures and sections are on bar lines only, so their rows always
+    /// walk by bars.
     pub beats: bool,
     /// A point picked up with Enter, which h/l now carry. Its tick is the
     /// cursor's.
     pub held: bool,
-    /// What `y` lifted.
+    /// What `y` lifted on the tempo or signature row.
     pub clip: Option<RulerClip>,
+    /// What `y` lifted on the sections row: a section with its music.
+    pub section_clip: Option<super::arrange::SectionCopy>,
     /// `r` on the chord row: the keyboard is being listened to for a chord.
     pub learn: Option<ChordLearn>,
     /// `P` on the chord row: the progressions to pick from and which one
@@ -142,6 +160,7 @@ impl Default for Ruler {
             beats: false,
             held: false,
             clip: None,
+            section_clip: None,
             learn: None,
             stamp: None,
         }
@@ -167,6 +186,17 @@ impl Ruler {
     /// walks beats, with beats on — the signature's beats.
     fn step(&self, map: &TempoMap, tick: i64) -> Option<i64> {
         (self.beats && self.row.walks_beats()).then(|| map.signature_at(tick).beat_ticks())
+    }
+
+    /// Where H (back) or L (on) takes a held chord's end from `end`: a
+    /// step of the row's grid, as h and l take the cursor.
+    #[must_use]
+    pub fn next_end(&self, map: &TempoMap, end: i64, forward: bool) -> i64 {
+        if forward {
+            grid_after(map, end, self.step(map, end))
+        } else {
+            grid_before(map, end, self.step(map, end - 1)).max(0)
+        }
     }
 
     /// Where h (back) or l (on) takes the cursor. Never before the song.
@@ -195,26 +225,15 @@ impl Ruler {
         }
     }
 
-    /// Where H (back) or L (on) takes a held chord's end from `end`: a
-    /// step of the row's grid, as h and l take the cursor.
-    #[must_use]
-    pub fn next_end(&self, map: &TempoMap, end: i64, forward: bool) -> i64 {
-        if forward {
-            grid_after(map, end, self.step(map, end))
-        } else {
-            grid_before(map, end, self.step(map, end - 1)).max(0)
-        }
-    }
-
     /// j/k: the next row down or up. A held point stays on its row.
     pub fn change_row(&mut self, down: bool, map: &TempoMap) {
         if self.held {
             return;
         }
         self.row = self.row.step(if down { 1 } else { -1 });
-        if self.row == RulerRow::Signature {
-            // Signatures sit on bar lines: a cursor on a beat goes back to
-            // its bar.
+        if self.row.on_bars() {
+            // Signatures and sections sit on bar lines: a cursor on a beat
+            // goes back to its bar.
             self.cursor = map.bar_start(map.bar_at(self.cursor));
         }
     }
@@ -229,30 +248,40 @@ impl Ruler {
 // ── The points a row holds ──
 
 /// One kind of thing a ruler row holds — a tempo change, a signature, a
-/// chord, and later a section — and the little the row's edits need to
-/// know of it: where it is, and what it lives in. Every edit below is
-/// written once against this, so a new row is an impl, not a new copy of
-/// each edit.
-pub trait RowPoint: Copy {
+/// section, a chord — and the little the row's edits need to know of it:
+/// where it is, what it lives in (the tempo map, or the chord track), and
+/// what is in force at a tick. Every edit below, and the arranging moves in
+/// [`super::arrange`], is written once against this, so a new row is an
+/// impl, not a new copy of each edit.
+pub trait RowPoint: Clone {
     /// The row this kind sits on.
     const ROW: RulerRow;
-    /// Whether the row's first point is the song's own — bar 1's tempo and
-    /// signature — which stays where it is.
-    const FIRST_STAYS: bool;
+    /// Whether the row holds a value at every tick — a tempo, a signature
+    /// — rather than marking places, as sections do. A value row always
+    /// has its point at bar 1, the song's own, which no edit takes away;
+    /// and a point on it that says what the one before it says, says
+    /// nothing. A mark is a thing of its own wherever it is.
+    const HOLDS_VALUE: bool = true;
     /// What this kind's points live in: the tempo map, the chord track.
     type Store;
     fn tick(&self) -> i64;
     /// The same point at another tick.
+    #[must_use]
     fn at(self, tick: i64) -> Self;
     /// This kind's points in `store`, in order.
     fn of(store: &Self::Store) -> &[Self];
     /// `store` with this kind's points replaced by `points`.
     fn into_store(store: &Self::Store, points: Vec<Self>) -> Self::Store;
+    /// A point at `tick` holding whatever is in force there, so a stretch
+    /// lifted out of the song takes its tempo, signature or section name
+    /// with it. `None` where nothing is.
+    fn in_force(store: &Self::Store, tick: i64) -> Option<Self>;
+    /// Whether two points say the same thing, wherever they are.
+    fn same(&self, other: &Self) -> bool;
 }
 
 impl RowPoint for TempoPoint {
     const ROW: RulerRow = RulerRow::Tempo;
-    const FIRST_STAYS: bool = true;
     type Store = TempoMap;
     fn tick(&self) -> i64 {
         self.tick
@@ -264,13 +293,19 @@ impl RowPoint for TempoPoint {
         map.tempos()
     }
     fn into_store(map: &TempoMap, points: Vec<Self>) -> TempoMap {
-        TempoMap::new(points, map.meters().to_vec())
+        map.with_points(points, map.meters().to_vec())
+    }
+    /// Partway up a ramp, the stair it is on, held.
+    fn in_force(map: &TempoMap, tick: i64) -> Option<Self> {
+        Some(Self { tick, centibpm: map.centibpm_at(tick), ramp: false })
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.centibpm == other.centibpm && self.ramp == other.ramp
     }
 }
 
 impl RowPoint for MeterPoint {
     const ROW: RulerRow = RulerRow::Signature;
-    const FIRST_STAYS: bool = true;
     type Store = TempoMap;
     fn tick(&self) -> i64 {
         self.tick
@@ -282,13 +317,45 @@ impl RowPoint for MeterPoint {
         map.meters()
     }
     fn into_store(map: &TempoMap, points: Vec<Self>) -> TempoMap {
-        TempoMap::new(map.tempos().to_vec(), points)
+        map.with_points(map.tempos().to_vec(), points)
+    }
+    fn in_force(map: &TempoMap, tick: i64) -> Option<Self> {
+        Some(Self { tick, sig: map.signature_at(tick) })
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.sig == other.sig
+    }
+}
+
+impl RowPoint for SectionPoint {
+    const ROW: RulerRow = RulerRow::Section;
+    const HOLDS_VALUE: bool = false;
+    type Store = TempoMap;
+    fn tick(&self) -> i64 {
+        self.tick
+    }
+    fn at(self, tick: i64) -> Self {
+        Self { tick, ..self }
+    }
+    fn of(map: &TempoMap) -> &[Self] {
+        map.sections()
+    }
+    fn into_store(map: &TempoMap, points: Vec<Self>) -> TempoMap {
+        map.clone().with_sections(points, map.end())
+    }
+    fn in_force(map: &TempoMap, tick: i64) -> Option<Self> {
+        map.section_at(tick).map(|i| Self { tick, name: map.sections()[i].name.clone() })
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.name == other.name
     }
 }
 
 impl RowPoint for ChordPoint {
     const ROW: RulerRow = RulerRow::Chords;
-    const FIRST_STAYS: bool = false;
+    /// A chord marks a place, like a section: the first one is the
+    /// player's, and can go.
+    const HOLDS_VALUE: bool = false;
     type Store = ChordTrack;
     fn tick(&self) -> i64 {
         self.tick
@@ -302,10 +369,16 @@ impl RowPoint for ChordPoint {
     fn into_store(_: &ChordTrack, points: Vec<Self>) -> ChordTrack {
         ChordTrack::new(points)
     }
+    fn in_force(track: &ChordTrack, tick: i64) -> Option<Self> {
+        track.in_force(tick).map(|p| Self { tick, chord: p.chord })
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.chord == other.chord
+    }
 }
 
 /// The index of the point of kind `P` exactly at `tick`.
-fn index_at<P: RowPoint>(store: &P::Store, tick: i64) -> Option<usize> {
+pub(super) fn index_at<P: RowPoint>(store: &P::Store, tick: i64) -> Option<usize> {
     P::of(store).iter().position(|p| p.tick() == tick)
 }
 
@@ -313,6 +386,7 @@ fn index_at<P: RowPoint>(store: &P::Store, tick: i64) -> Option<usize> {
 #[must_use]
 pub fn point_at(map: &TempoMap, row: RulerRow, tick: i64) -> Option<usize> {
     match row {
+        RulerRow::Section => index_at::<SectionPoint>(map, tick),
         RulerRow::Tempo => index_at::<TempoPoint>(map, tick),
         RulerRow::Signature => index_at::<MeterPoint>(map, tick),
         // Chords are not in the map: see [`chord_index_at`].
@@ -353,9 +427,11 @@ pub fn set_signature(map: &TempoMap, tick: i64, sig: Signature) -> TempoMap {
 }
 
 /// The point on `row` at `tick` taken out. Bar 1's tempo and signature are
-/// the song's own and stay.
+/// the song's own and stay; a section boundary taken out hands its bars to
+/// the section before it.
 pub fn delete(map: &TempoMap, row: RulerRow, tick: i64) -> Result<TempoMap, String> {
     match row {
+        RulerRow::Section => remove::<SectionPoint>(map, tick),
         RulerRow::Tempo => remove::<TempoPoint>(map, tick),
         RulerRow::Signature => remove::<MeterPoint>(map, tick),
         // Chords live on the chord track: see [`delete_chord`].
@@ -365,7 +441,7 @@ pub fn delete(map: &TempoMap, row: RulerRow, tick: i64) -> Result<TempoMap, Stri
 
 fn remove<P: RowPoint>(store: &P::Store, tick: i64) -> Result<P::Store, String> {
     let index = index_at::<P>(store, tick).ok_or_else(|| format!("no {} here", P::ROW.noun()))?;
-    if index == 0 && P::FIRST_STAYS {
+    if index == 0 && P::HOLDS_VALUE {
         return Err(format!("bar 1 always has a {} \u{00b7} a changes it", P::ROW.first_noun()));
     }
     let mut points = P::of(store).to_vec();
@@ -383,13 +459,16 @@ pub fn toggle_ramp(map: &TempoMap, tick: i64) -> Result<(TempoMap, bool), String
     let mut tempos = map.tempos().to_vec();
     tempos[index].ramp = !tempos[index].ramp;
     let ramp = tempos[index].ramp;
-    Ok((TempoMap::new(tempos, map.meters().to_vec()), ramp))
+    Ok((map.with_points(tempos, map.meters().to_vec()), ramp))
 }
 
 /// Carry the point on `row` at `from` to `to`. It cannot pass the points
 /// either side of it — two changes never swap places — and bar 1's stay.
+/// Sections are not carried this way: Enter on their row braces one, and
+/// J/K move one with its music ([`super::arrange`]).
 pub fn move_point(map: &TempoMap, row: RulerRow, from: i64, to: i64) -> Result<TempoMap, String> {
     match row {
+        RulerRow::Section => Err("sections move with their music \u{00b7} J/K".to_string()),
         RulerRow::Tempo => carry::<TempoPoint>(map, map, from, to),
         RulerRow::Signature => carry::<MeterPoint>(map, map, from, to),
         // Chords live on the chord track: see [`move_chord`].
@@ -401,7 +480,7 @@ pub fn move_point(map: &TempoMap, row: RulerRow, from: i64, to: i64) -> Result<T
 fn carry<P: RowPoint>(store: &P::Store, map: &TempoMap, from: i64, to: i64) -> Result<P::Store, String> {
     let row = P::ROW;
     let index = index_at::<P>(store, from).ok_or_else(|| format!("no {} here", row.noun()))?;
-    if index == 0 && P::FIRST_STAYS {
+    if index == 0 && P::HOLDS_VALUE {
         return Err(format!("bar 1's {} stays at bar 1", row.first_noun()));
     }
     let points = P::of(store);
@@ -414,7 +493,7 @@ fn carry<P: RowPoint>(store: &P::Store, map: &TempoMap, from: i64, to: i64) -> R
         return Err(format!("another {} at {}", row.noun(), at_words(map, p.tick())));
     }
     let mut points = points.to_vec();
-    points[index] = points[index].at(to.max(0));
+    points[index] = points[index].clone().at(to.max(0));
     Ok(P::into_store(store, points))
 }
 
@@ -426,7 +505,7 @@ pub fn nudge(map: &TempoMap, tick: i64, delta_centi: i64) -> (TempoMap, usize) {
     let mut tempos = map.tempos().to_vec();
     let next = i64::from(tempos[index].centibpm) + delta_centi;
     tempos[index].centibpm = next.clamp(i64::from(MIN_CENTIBPM), i64::from(MAX_CENTIBPM)) as u32;
-    (TempoMap::new(tempos, map.meters().to_vec()), index)
+    (map.with_points(tempos, map.meters().to_vec()), index)
 }
 
 /// The words for a tempo point: "tempo at bar 17: 128", with "(ramps to
@@ -469,6 +548,7 @@ pub fn copy(map: &TempoMap, row: RulerRow, cursor: i64, brace: Option<(i64, i64)
         None => brace?,
     };
     Some(match row {
+        RulerRow::Section => return None,
         RulerRow::Tempo => RulerClip::Tempos(lift(map, span)?),
         RulerRow::Signature => RulerClip::Signatures(lift(map, span)?),
         // Chords live on the chord track: see [`copy_chords`].
@@ -478,9 +558,17 @@ pub fn copy(map: &TempoMap, row: RulerRow, cursor: i64, brace: Option<(i64, i64)
 
 /// The points of kind `P` in `from..to`, ticks counted from the first.
 fn lift<P: RowPoint>(store: &P::Store, (from, to): (i64, i64)) -> Option<Vec<P>> {
-    let points: Vec<P> = P::of(store).iter().filter(|p| p.tick() >= from && p.tick() < to).copied().collect();
+    let points: Vec<P> = P::of(store).iter().filter(|p| p.tick() >= from && p.tick() < to).cloned().collect();
     let first = points.first()?.tick();
-    Some(points.into_iter().map(|p| p.at(p.tick() - first)).collect())
+    Some(
+        points
+            .into_iter()
+            .map(|p| {
+                let tick = p.tick() - first;
+                p.at(tick)
+            })
+            .collect(),
+    )
 }
 
 /// How many of `points` laid at `at` would land on one already there.
@@ -495,7 +583,7 @@ fn lay<P: RowPoint>(store: &P::Store, lifted: &[P], at: i64) -> P::Store {
     for p in lifted {
         let tick = at + p.tick();
         points.retain(|q| q.tick() != tick);
-        points.push(p.at(tick));
+        points.push(p.clone().at(tick));
     }
     P::into_store(store, points)
 }

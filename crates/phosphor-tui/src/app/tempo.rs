@@ -44,6 +44,9 @@ impl App {
         self.tempo_maps_sent.retain(|sent| Arc::strong_count(sent) > 1);
         self.tempo_maps_sent.push(Arc::clone(&map));
         let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetTempoMap(map));
+        // Frozen audio was rendered through a map; a track whose map this
+        // no longer is plays live until it is frozen again.
+        self.sync_frozen();
     }
 
     /// `+`/`-` (and the deck's tap): the tempo of the segment under the
@@ -119,6 +122,9 @@ impl App {
         ) || (chords && matches!(key.code, KeyCode::Char('H') | KeyCode::Char('L')));
         if self.nav.ruler.held && !carrying {
             return self.flash("holding \u{00b7} h/l move it \u{00b7} enter puts it down first");
+        }
+        if self.nav.ruler.row == RulerRow::Section && self.handle_section_row_key(key) {
+            return;
         }
         match key.code {
             KeyCode::Esc if self.nav.ruler.held => self.drop_ruler_point(),
@@ -255,6 +261,8 @@ impl App {
             return self.flash("signatures go on bar lines");
         }
         let current = match self.nav.ruler.row {
+            // The sections row names rather than values: its `a` is its own.
+            RulerRow::Section => return,
             RulerRow::Tempo => bpm_words(map.centibpm_at(at)),
             RulerRow::Signature => map.signature_at(at).to_string(),
             // The chord in force here, ready to be changed — or nothing to
@@ -269,6 +277,8 @@ impl App {
         let at = self.nav.ruler.cursor;
         let map = &self.nav.tempo;
         let (next, words) = match self.nav.ruler.row {
+            // Never asked for: see `ask_ruler_value`.
+            RulerRow::Section => return,
             RulerRow::Tempo => match parse_bpm(text) {
                 Ok(centi) => {
                     let next = ruler::set_tempo(map, at, centi);

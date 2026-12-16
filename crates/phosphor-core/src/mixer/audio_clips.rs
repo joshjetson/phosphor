@@ -29,7 +29,10 @@
 //! playback starts mid-clip or jumps, and the frames after a stop that is
 //! not a panic (a panic is a hard cut, see `Mixer::reset_all`) — so a
 //! recording cut anywhere never clicks. The same idea as the sampler
-//! voice's edge fade, at the length a clip edge wants.
+//! voice's edge fade, at the length a clip edge wants. A region whose ends
+//! are not cuts — a frozen track's render, which begins with the song —
+//! says so (`MidiClip::edge_fades`), and keeps only the transport's fades:
+//! a start inside it, a jump, a seam, a stop.
 
 use crate::clip::MidiClip;
 use crate::tempo_map::TempoMap;
@@ -336,12 +339,20 @@ impl Span {
         }
         // A clip running across a loop seam is faded at the seam, so the
         // wrap is a seam rather than a click.
+        //
+        // Which of the two ends is a seam is remembered: a seam always
+        // fades, a region's own edge only when the region asks for it.
+        let (mut seam_from, mut seam_to) = (false, false);
         if let Some((loop_start, loop_end)) = looped {
             if clip_start < loop_start && clip_end > loop_start {
-                from = from.max(clock.frames(clip_start, loop_start, rate));
+                let seam = clock.frames(clip_start, loop_start, rate);
+                seam_from = seam >= from;
+                from = from.max(seam);
             }
             if clip_end > loop_end && clip_start < loop_end {
-                to = to.min(clock.frames(clip_start, loop_end, rate));
+                let seam = clock.frames(clip_start, loop_end, rate);
+                seam_to = seam <= to;
+                to = to.min(seam);
             }
         }
         if to <= at || from >= at + self.frames as f64 {
@@ -353,9 +364,15 @@ impl Span {
             if offset < from || offset >= to {
                 continue;
             }
-            let into = offset - from;
-            let left = to - offset;
-            let mut edge = into.min(left).min(self.since_start + i as f64) / fade;
+            let into = if clip.edge_fades || seam_from { offset - from } else { f64::INFINITY };
+            let left = if clip.edge_fades || seam_to { to - offset } else { f64::INFINITY };
+            // A start of playback fades in — unless, on a region with no
+            // edge fades, it started on the region's own first frame,
+            // where nothing was cut.
+            let since = self.since_start + i as f64;
+            let cut_in = clip.edge_fades || offset - since > from;
+            let started = if cut_in { since } else { f64::INFINITY };
+            let mut edge = into.min(left).min(started) / fade;
             if let Some(tail) = self.tail {
                 edge = edge.min((tail - i as f64) / fade);
             }

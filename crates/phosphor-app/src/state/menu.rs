@@ -633,6 +633,12 @@ pub enum ConfirmKind {
     DeleteRulerPoint,
     /// Pasting points onto the ruler where some are already.
     PasteRulerPoints,
+    /// Stamping a copied section over music or another section.
+    StampSection,
+    /// Taking away a group that has effects on it: they go with it.
+    Ungroup,
+    /// An edit reaching a frozen track: unfreeze it first?
+    Unfreeze,
 }
 
 #[derive(Debug)]

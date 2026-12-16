@@ -289,7 +289,7 @@ mod tests {
         app.paste_loop_section(true, 1);
         assert_eq!(app.nav.chords.chord_at(4 * BAR).unwrap().name(), "Cm7", "the chord did not travel");
         assert_eq!(app.nav.chords.chord_at(5 * BAR).unwrap().name(), "F7", "what followed the paste was lost");
-        assert_eq!(app.chord_map.at(4 * BAR).map(|c| c.root), Some(0), "the engine was not told");
+        assert_eq!(app.nav.chord_map.at(4 * BAR).map(|c| c.root), Some(0), "the engine was not told");
         app.perform_undo();
         assert_eq!(app.nav.chords.chord_at(4 * BAR).unwrap().name(), "F7", "undo left the pasted chord");
     }
@@ -326,7 +326,7 @@ mod tests {
         assert_eq!(names, vec!["Cm7", "F7", "Bbmaj7"]);
         let track = opened.nav.tracks.iter().find(|t| t.instrument_type == Some(InstrumentType::Synth)).unwrap();
         assert_eq!(track.follow, Follow::Voicing);
-        assert_eq!(opened.chord_map.at(BAR).map(|c| c.root), Some(5), "the engine's map is not the song's");
+        assert_eq!(opened.nav.chord_map.at(BAR).map(|c| c.root), Some(5), "the engine's map is not the song's");
 
         // And a song without chords opened over it takes them away.
         let empty = dir.join("empty.phos");
@@ -334,7 +334,7 @@ mod tests {
         assert!(blank.do_save(&empty.display().to_string()));
         opened.do_load(&empty.display().to_string());
         assert!(opened.nav.chords.is_empty());
-        assert!(opened.chord_map.is_empty(), "the old song's chords stayed in the engine");
+        assert!(opened.nav.chord_map.is_empty(), "the old song's chords stayed in the engine");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

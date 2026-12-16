@@ -400,7 +400,7 @@ impl Job {
     /// `song_rate` and whose loop brace is `brace` — into the files named
     /// after `named`.
     ///
-    /// The song plays from bar 1 to where it ends ([`crate::timeline::song_end`])
+    /// The song plays from bar 1 to where it ends ([`crate::timeline::arranged_end`])
     /// and rings out; the brace plays exactly the brace.
     pub fn new(
         song: Song,
@@ -409,7 +409,7 @@ impl Job {
         brace: (i64, i64),
         named: &Path,
     ) -> Result<Self, Refused> {
-        let span = Self::check(&song.tracks, settings, song_rate, brace)?;
+        let span = Self::check(&song.tracks, &song.tempo, settings, song_rate, brace)?;
         let rate = settings.render_rate(song_rate);
         let title = named.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         Ok(Self {
@@ -428,6 +428,7 @@ impl Job {
     /// refusal is the first thing said rather than the last.
     pub fn check(
         tracks: &[crate::state::TrackState],
+        map: &phosphor_core::tempo_map::TempoMap,
         settings: &ExportSettings,
         song_rate: u32,
         brace: (i64, i64),
@@ -437,7 +438,7 @@ impl Job {
         }
         match settings.what {
             What::Song => {
-                let end = crate::timeline::song_end(tracks).ok_or(Refused::EmptySong)?;
+                let end = crate::timeline::arranged_end(tracks, map).ok_or(Refused::EmptySong)?;
                 Ok(Span { start: 0, end, tail: true })
             }
             What::Brace if brace.1 <= brace.0 => Err(Refused::EmptyBrace),

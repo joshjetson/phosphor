@@ -251,6 +251,15 @@ pub struct TrackState {
     /// knob's own position names. Shared rather than copied: a kit is many
     /// pads, and every undo step captures one of these.
     pub kit: Option<std::sync::Arc<crate::kits::UserKit>>,
+    /// The group this track plays into, by the group's mixer id — an
+    /// identity, like `key_source`. `None` plays straight to the master.
+    /// See [`super::groups`].
+    pub group: Option<usize>,
+    /// On a group: its tracks are hidden under it in the tracks pane.
+    pub folded: bool,
+    /// The track's own sound, rendered, playing in place of its
+    /// instrument and inserts. See [`crate::freeze`].
+    pub frozen: Option<crate::freeze::Frozen>,
     /// Which of the interface's inputs an audio track records.
     pub input: phosphor_core::audio_input::InputChoice,
     /// Whether an armed audio track lets its input through to the speakers.
@@ -329,6 +338,9 @@ impl TrackState {
             sequencer: None,
             sampler: None,
             kit: None,
+            group: None,
+            folded: false,
+            frozen: None,
             input: phosphor_core::audio_input::InputChoice::One,
             monitor: true,
             follow: phosphor_core::midi_fx::Follow::Off,
@@ -436,6 +448,9 @@ impl TrackState {
         // rather than with 88 empty pads.
         self.sampler = saved.sampler.clone();
         self.kit = saved.kit.clone();
+        self.group = saved.group;
+        self.folded = saved.folded;
+        self.frozen = saved.frozen.clone();
         self.input = saved.input;
         self.monitor = saved.monitor;
         self.follow = saved.follow;
@@ -492,6 +507,12 @@ impl TrackState {
         self.handle.is_some() && !self.is_bus()
     }
 
+    /// Whether this strip is a group: a summing folder for the tracks
+    /// under it.
+    pub fn is_group(&self) -> bool {
+        self.kind == TrackKind::Group
+    }
+
     /// Whether this is an audio track: recordings on its clips, nothing in
     /// its slot.
     pub fn is_audio(&self) -> bool {
@@ -525,7 +546,7 @@ impl TrackState {
             TrackKind::SendA => Some(FxTarget::BusA),
             TrackKind::SendB => Some(FxTarget::BusB),
             TrackKind::Master => Some(FxTarget::Master),
-            TrackKind::Instrument | TrackKind::Audio => self.mixer_id.map(FxTarget::Track),
+            TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => self.mixer_id.map(FxTarget::Track),
         }
     }
 

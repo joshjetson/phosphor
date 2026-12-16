@@ -69,7 +69,7 @@ fn fader_label(volume: f32) -> String {
 }
 
 pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
-    let vis = nav.visible_tracks();
+    let shown = nav.shown_rows();
 
     if nav.can_scroll_up() {
         frame.render_widget(
@@ -79,14 +79,14 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
 
     let solo_on = nav.tracks.iter().any(|t| t.soloed);
 
-    for (vi, track) in vis.iter().enumerate() {
-        let ai = nav.track_scroll + vi;
+    for (vi, &ai) in shown.iter().enumerate() {
+        let track = &nav.tracks[ai];
         let y = area.y + vi as u16 * TRACK_H;
         if y + TRACK_H > area.y + area.height { break; }
 
         let cur = nav.focused_pane == Pane::Tracks && nav.track_cursor == ai;
         let sel = cur && nav.track_selected;
-        let dim = track.muted || (solo_on && !track.soloed);
+        let dim = track.muted || (solo_on && !nav.heard_under_solo(ai));
         let (vu_l, _) = track.vu_levels();
 
         let ctx = TrackCtx {
@@ -98,7 +98,7 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
         render_track_row(frame, r, &ctx, snap);
     }
 
-    if nav.can_scroll_down() {
+    if nav.more_rows_below() {
         let y = area.y + area.height - 1;
         frame.render_widget(
             Paragraph::new(Span::styled("\u{25BC} more", theme::dim())).alignment(Alignment::Center),
@@ -181,10 +181,19 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
     let id = (b'A' + index as u8) as char;
     let is_special = matches!(track.kind, TrackKind::SendA | TrackKind::SendB | TrackKind::Master);
 
-    // Accent bar style
-    let ac = if sel { "\u{2588}" } else { "\u{2590}" };
-    let ac_s = if cur || sel { Style::default().fg(tc).bg(theme::bg_val()) }
-        else { Style::default().fg(theme::dim_color(tc, if dim { 15 } else { 30 })).bg(theme::bg_val()) };
+    // Accent bar style. A track in a group wears its group's colour in a
+    // thin bar, so the folder reads down the pane; a row in the Shift+J/K
+    // selection is drawn solid, the way a selected row is.
+    let in_sel = nav.in_track_selection(index);
+    let group_tc = nav.group_row(index).filter(|&g| g != index).map(|g| theme::track_color(nav.tracks[g].color_index));
+    let ac = match (sel || in_sel, group_tc) {
+        (true, _) => "\u{2588}",
+        (false, Some(_)) => "\u{258C}",
+        (false, None) => "\u{2590}",
+    };
+    let ac_tc = group_tc.unwrap_or(tc);
+    let ac_s = if cur || sel || in_sel { Style::default().fg(ac_tc).bg(theme::bg_val()) }
+        else { Style::default().fg(theme::dim_color(ac_tc, if dim { 15 } else { 30 })).bg(theme::bg_val()) };
     let id_s = Style::default().fg(theme::dim_color(tc, if dim { 20 } else { 40 })).bg(theme::bg_val());
 
     // VU — horizontal bar on row 1
@@ -218,10 +227,26 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
     if !is_special {
         let fx_f = sel && nav.track_element == TrackElement::Fx;
         let v_f = sel && nav.track_element == TrackElement::Volume;
-        r0.push(Span::styled("fx", theme::btn_style(!track.fx_chain.is_empty(), fx_f, tc)));
-        r0.push(Span::styled(" ", theme::bg()));
+        // A frozen track's inserts are in its frozen audio, so the cell
+        // says `frz` instead — red when the audio is missing or out of date
+        // and the track is playing live.
+        match &track.frozen {
+            Some(frozen) if frozen.audio_for(&nav.tempo, &nav.chord_map).is_ok() => {
+                r0.push(Span::styled("frz", theme::btn_style(true, fx_f, tc)));
+            }
+            Some(_) => r0.push(Span::styled("frz", Style::default().fg(theme::rec_active_val()).bg(theme::bg_val()))),
+            None => {
+                r0.push(Span::styled("fx", theme::btn_style(!track.fx_chain.is_empty(), fx_f, tc)));
+                r0.push(Span::styled(" ", theme::bg()));
+            }
+        }
         r0.push(Span::styled(fader_label(track.volume), theme::btn_style(nav.element_locked && v_f, v_f, tc)));
-        r0.push(Span::styled(if track.armed { " \u{25CF}" } else { "  " }, arm_s));
+        if track.is_group() {
+            // A group records nothing; where its arm would be, its fold.
+            r0.push(Span::styled(if track.folded { " \u{25B8}" } else { " \u{25BE}" }, Style::default().fg(tc).bg(theme::bg_val())));
+        } else {
+            r0.push(Span::styled(if track.armed { " \u{25CF}" } else { "  " }, arm_s));
+        }
     }
 
     // Row 1: [accent]  [m][s] [VU]

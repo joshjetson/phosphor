@@ -21,6 +21,9 @@ pub enum InputModalKind {
     /// A value for the ruler's point at the cursor: a tempo ("128") on the
     /// tempo row, a signature ("7/8") on the signature row.
     RulerValue,
+    /// A name for the section boundary at the ruler's cursor — a new one
+    /// (`a`) or one renamed (`n`).
+    SectionName,
 }
 
 #[derive(Debug)]

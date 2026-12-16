@@ -412,6 +412,14 @@ pub fn track_color(index: usize) -> Color {
     p.track_colors[index % p.track_colors.len()]
 }
 
+/// A section's colour, from its name: every "chorus" in a song is the same
+/// colour, so the song's shape reads at a glance. The track palette, picked
+/// by a small hash of the name (FNV-1a).
+pub fn section_color(name: &str) -> Color {
+    let hash = name.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    track_color(hash as usize)
+}
+
 // ── Convenience styles (now theme-aware) ──
 
 pub fn bg() -> Style {

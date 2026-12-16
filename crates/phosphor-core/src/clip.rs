@@ -57,6 +57,12 @@ pub struct MidiClip {
     pub events: Vec<ClipEvent>,
     /// The recording, on an audio track's clip. `None` everywhere else.
     pub audio: Option<ClipAudio>,
+    /// Whether the region's own first and last frames fade — on for a
+    /// recording, whose ends are cuts through a sound; off for a render
+    /// (a frozen track), whose ends are the song's. The fades a playback
+    /// start inside it, a jump, a loop's seam and a stop make are the
+    /// transport's and happen either way. See `mixer::audio_clips`.
+    pub edge_fades: bool,
 }
 
 /// Which controller stream an event belongs to, for thinning and for
@@ -86,7 +92,7 @@ pub fn same_tick_order(status: u8) -> u8 {
 impl MidiClip {
     pub fn new(start_tick: i64, length_ticks: i64, mut events: Vec<ClipEvent>) -> Self {
         events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
-        Self { start_tick, length_ticks, events, audio: None }
+        Self { start_tick, length_ticks, events, audio: None, edge_fades: true }
     }
 
     /// End tick (exclusive).

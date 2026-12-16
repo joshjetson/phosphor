@@ -262,7 +262,7 @@ impl App {
         let events = crate::state::render_clip_through_rack(
             clip,
             &track.midi_fx,
-            (follow, &self.chord_map),
+            (follow, &self.nav.chord_map),
             clip.start_tick,
             self.engine.config.sample_rate as f32,
             self.engine.transport.tempo_bpm(),
@@ -436,7 +436,7 @@ impl App {
         let events = crate::state::render_clip_through_rack(
             clip,
             &track.midi_fx,
-            (follow, &self.chord_map),
+            (follow, &self.nav.chord_map),
             clip.start_tick,
             self.engine.config.sample_rate as f32,
             self.engine.transport.tempo_bpm(),
