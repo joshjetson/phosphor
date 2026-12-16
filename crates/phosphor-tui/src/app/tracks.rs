@@ -28,7 +28,7 @@ impl App {
             SpaceAction::ToggleRecord => {
                 use crate::debug_log as dbg;
                 let was_recording = self.engine.transport.is_recording();
-                if !was_recording && self.refuse_frozen_recording() {
+                if !was_recording && self.refuse_frozen_recording(None) {
                     return;
                 }
                 self.engine.transport.toggle_record();
@@ -357,6 +357,11 @@ impl App {
     /// the tests in `test_sequencer` drive the same route.
     pub(crate) fn sequencer_op(&mut self, op: phosphor_app::sequencer::ops::SeqOp) {
         use crate::state::undo::{UndoGesture, UndoScope};
+        // A frozen track's patterns are in its frozen audio — a switch as
+        // much as an edit; only the cursor moves without asking.
+        if !op.only_moves() && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+            return;
+        }
         // Content ops land on the undo stack; cursor moves and the
         // performance controls never do — see `SeqOp::edits_content`. The
         // knob-like ops fold per sweep, so thirty presses on the swing are

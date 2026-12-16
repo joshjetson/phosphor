@@ -83,10 +83,18 @@ impl Frozen {
     /// naming a section does not move the music the audio holds.
     pub fn audio_for(&self, map: &TempoMap) -> Result<&Arc<SamplePcm>, Live> {
         let pcm = self.pcm.as_ref().ok_or(Live::Missing)?;
-        if self.map.tempos() != map.tempos() || self.map.meters() != map.meters() {
+        if !self.timed_by(map) {
             return Err(Live::OutOfDate);
         }
         Ok(pcm)
+    }
+
+    /// Whether the audio was rendered through `map`'s tempos and
+    /// signatures. Sections do not count: moving or naming one does not
+    /// move the music the audio holds.
+    #[must_use]
+    pub fn timed_by(&self, map: &TempoMap) -> bool {
+        self.map.tempos() == map.tempos() && self.map.meters() == map.meters()
     }
 
     /// What the engine plays for this track in a song of `map`: the audio
@@ -146,10 +154,19 @@ pub struct Job {
 impl Job {
     /// Freeze the track at `index` of `tracks` into the sidecar of the
     /// session at `session`, at `rate`. The song plays from bar 1 to its
-    /// end — the end mark, else the end of its music — and rings out.
+    /// end — the furthest of the end mark, the music and its own pattern
+    /// chain — and rings out.
     pub fn new(tracks: &[TrackState], index: usize, map: &Arc<TempoMap>, rate: u32, session: &Path) -> Result<Self, String> {
         let track = tracks.get(index).ok_or("no track here")?;
-        let end = crate::timeline::arranged_end(tracks, map)
+        // As far as anything could ask it to play: the end mark, the end of
+        // the song's music — music after the mark included, since a loop or
+        // a jump can still reach it — and the end of this track's own pattern
+        // chain when its sequencer runs.
+        let own_chain = track.sequencer.as_deref().filter(|s| s.is_playing()).map(crate::sequencer::SequencerState::pass_ticks);
+        let end = [map.end(), crate::timeline::song_end(tracks), own_chain]
+            .into_iter()
+            .flatten()
+            .max()
             .ok_or("nothing to freeze yet \u{00b7} the song has no music")?;
         let dir = freeze_dir(session);
         let file = free_file(&dir, &track.name);

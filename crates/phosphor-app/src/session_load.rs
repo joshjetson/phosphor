@@ -58,7 +58,13 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
     for st in &file.tracks {
         let mut track = restore_track(st, session_dir, &mut wavs, &mut restored);
         if let (Some(track), Some(stored)) = (track.as_mut(), st.frozen.as_deref()) {
-            let frozen = crate::freeze::load(session_dir, Path::new(stored), &map, &mut wavs);
+            // Rendered through other tempos than the song's: it stays out
+            // of date, and plays live, as it did when it was saved.
+            let rendered_in = st
+                .frozen_map
+                .as_ref()
+                .map(|saved| std::sync::Arc::new(session::SessionTempoMap::to_map(Some(saved), file.transport.tempo_bpm)));
+            let frozen = crate::freeze::load(session_dir, Path::new(stored), rendered_in.as_ref().unwrap_or(&map), &mut wavs);
             if frozen.pcm.is_none() {
                 tracing::warn!("track '{}': its frozen audio {stored} was not found — it plays live", st.name);
                 restored.missing_frozen += 1;

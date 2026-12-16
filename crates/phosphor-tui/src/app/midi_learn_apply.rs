@@ -33,6 +33,11 @@ impl App {
             }
             return;
         }
+        // A learned knob on a frozen track's patch asks to unfreeze it; on
+        // the mix it is live.
+        if matches!(target, Target::Instrument { .. }) && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+            return;
+        }
         let Some(binding) = self.nav.midi_learn.map.binding_mut(index) else { return };
         let (step, settled) = binding.watch.read(&mut binding.style, value);
         if settled {
@@ -79,16 +84,13 @@ impl App {
     /// The next or previous track, selected as Enter on its label selects
     /// it, so the keyboard plays it.
     fn step_learned_track(&mut self, delta: i32) {
-        let last = self.nav.tracks.len().saturating_sub(1) as i32;
-        let idx = (self.nav.track_cursor as i32 + delta).clamp(0, last) as usize;
+        // Over the rows the pane shows, as j/k walk them: a folded group's
+        // tracks are passed over.
+        let here = self.nav.track_cursor;
+        let next = if delta > 0 { self.nav.next_shown(here) } else { self.nav.prev_shown(here) };
+        let idx = next.unwrap_or(here);
         self.select_track(idx);
-        // Keep it on screen: the list shows a window of tracks.
-        let visible = crate::state::MAX_VISIBLE_TRACKS;
-        if idx < self.nav.track_scroll {
-            self.nav.track_scroll = idx;
-        } else if idx >= self.nav.track_scroll + visible {
-            self.nav.track_scroll = idx + 1 - visible;
-        }
+        self.nav.keep_cursor_in_view();
         let name = self.nav.tracks.get(idx).map_or_else(String::new, |t| t.name.clone());
         self.flash(format!("track {}: {name}", idx + 1));
     }

@@ -164,4 +164,28 @@ mod tests {
         assert!(groups(&back).is_empty(), "the old song's group stayed");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Undo bringing back a track whose group was ungrouped and grouped
+    /// again since: it joins the group it sits in, never a dead one.
+    #[test]
+    fn undo_never_leaves_a_track_in_a_dead_group() {
+        let mut app = three_tracks();
+        press_shift(&mut app, 'J');
+        press_shift(&mut app, 'J');
+        press(&mut app, KeyCode::Char('g'));
+        // Delete the last track in it.
+        app.nav.track_cursor = 3;
+        app.nav.confirm_modal.show(crate::state::ConfirmKind::DeleteTrack, "x");
+        press(&mut app, KeyCode::Char('y'));
+        // Ungroup, then undo the ungroup (a new group) and the delete.
+        app.nav.track_cursor = 0;
+        press(&mut app, KeyCode::Char('G'));
+        press(&mut app, KeyCode::Char('u'));
+        press(&mut app, KeyCode::Char('u'));
+        let live: Vec<Option<usize>> = app.nav.tracks.iter().filter(|t| t.is_group()).map(|t| t.mixer_id).collect();
+        for track in app.nav.tracks.iter().filter(|t| t.group.is_some()) {
+            assert!(live.contains(&track.group), "'{}' names a group that is gone", track.name);
+        }
+        assert_eq!(groups(&app), vec![(0, 3)], "the track did not come back into its group");
+    }
 }

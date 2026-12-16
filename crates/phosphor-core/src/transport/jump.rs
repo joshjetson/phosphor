@@ -65,6 +65,7 @@ impl Transport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tempo_map::TempoMap;
 
     const BAR: i64 = Transport::PPQ * 4;
 
@@ -109,5 +110,42 @@ mod tests {
         t.queue_jump(BAR, 0);
         t.stop();
         assert_eq!(t.pending_jump(), None);
+    }
+
+    /// With the loop on, a jump queued at the loop's end fires there
+    /// instead of the loop going round first — on one tempo and through a
+    /// map of several alike.
+    #[test]
+    fn a_jump_at_the_loop_end_wins_over_the_wrap() {
+        let changing = TempoMap::new(
+            vec![
+                crate::tempo_map::TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+                crate::tempo_map::TempoPoint { tick: 16 * BAR, centibpm: 9_000, ramp: false },
+            ],
+            Vec::new(),
+        );
+        for map in [TempoMap::constant(12_000), changing] {
+            let t = Transport::new(120.0);
+            t.set_loop_range(0, 2 * BAR);
+            t.toggle_loop();
+            t.play();
+            t.set_position(2 * BAR - 10);
+            t.queue_jump(2 * BAR, BAR);
+            t.advance_on(480, 48_000, &map);
+            assert_eq!(t.position_ticks(), BAR + 9, "the loop went round before the jump");
+        }
+    }
+
+    /// Moving the playhead forgets a jump that was waiting on it, and so
+    /// does arming a recording.
+    #[test]
+    fn moving_the_playhead_forgets_the_jump() {
+        let t = Transport::new(120.0);
+        t.queue_jump(BAR, 0);
+        t.set_position(3 * BAR);
+        assert_eq!(t.pending_jump(), None);
+        t.queue_jump(BAR, 0);
+        t.toggle_record();
+        assert_eq!(t.pending_jump(), None, "arming the recording kept a jump");
     }
 }

@@ -82,7 +82,7 @@
       "g": "group the selection (or the track under the cursor) under a new group strip above it — fader at 0 dB, mute, solo, pan, sends, inserts; its tracks play into it and still send to the buses themselves (one undo step)",
       "G": "ungroup the group under the cursor (or the one the cursor's track is in): its tracks stay; asks first when the group has effects (one undo step)",
       "f": "fold the group's tracks out of sight, and back (saved with the song, not an undo step)",
-      "F": "freeze the track: rendered on its own thread from bar 1 to the song's end and its tail, into <song>.samples/freeze/; the track then plays that audio with its instrument and inserts resting, its fader, pan, mute, solo and sends live; the row says frz (red when the audio is missing or the tempo changed since: it plays live). F on a frozen track unfreezes it. Esc cancels a freeze that is rendering. The song must be saved first",
+      "F": "freeze the track: rendered on its own thread from bar 1 to the song's end and its tail, into <song>.samples/freeze/; the track then plays that audio with its instrument and inserts resting, its fader, pan, mute, solo and sends live; the row says frz (red when the audio is missing or the tempo changed since: it plays live). F on a frozen track unfreezes it. Esc while a freeze renders asks whether to cancel it. The song must be saved first",
       "'": "then 1-9 (0 is the tenth): jump to that song section — at the next bar line while playing, at once when stopped; the top bar shows where it is going; Esc cancels a jump that waits",
       "q": "quit"
     },
@@ -265,8 +265,8 @@
   "ruler": {
     "enter_via": "Space+T (mode tag -- RULER --; -- HOLD -- while a change is picked up)",
     "h/l": "move the cursor a bar — a beat on the tempo row after g · while holding: carry the change (it cannot pass another; a carried signature walks the bars behind it)",
-    "j/k": "parts row / tempo row / signature row",
-    "a": "parts row: a section starts on this bar — its name is asked (intro, verse, chorus, bridge, outro, then section N are offered). Tempo and signature rows: type a value at the cursor: a tempo (128, 92.5 — 20 to 999 bpm) or a signature (3/4, 7/8 — 1 to 32 over 2, 4, 8 or 16); on a change already there it gives it a new value; anything unreadable is refused in words",
+    "j/k": "sections row / tempo row / signature row",
+    "a": "sections row: a section starts on this bar — its name is asked (intro, verse, chorus, bridge, outro, then section N are offered). Tempo and signature rows: type a value at the cursor: a tempo (128, 92.5 — 20 to 999 bpm) or a signature (3/4, 7/8 — 1 to 32 over 2, 4, 8 or 16); on a change already there it gives it a new value; anything unreadable is refused in words",
     "d": "delete the change under the cursor (y/n) · bar 1's tempo and signature stay",
     "Enter": "pick the change under the cursor up · Enter or Esc puts it down",
     "r": "the tempo from the change before the cursor ramps evenly, beat by beat, to the next change · r again: a jump",
@@ -277,7 +277,7 @@
     "Esc": "close the ruler",
     "what_changes": "notes stay on their beats; bars renumber after a signature; the metronome clicks every beat in x/4 and the groups in x/8 (6/8 in two, 7/8 as 2+2+3); delay sync, the arp and the sequencer follow; exports play the changes exactly; the top bar shows the tempo and signature at the playhead",
     "saved": "with the song; a song of one tempo in 4/4 saves nothing new and older songs open unchanged",
-    "parts_row": {
+    "sections_row": {
       "a": "a section starts on this bar (asks its name)",
       "n": "rename the section the cursor is in",
       "d": "delete the boundary under the cursor (y/n): its bars join the section before",

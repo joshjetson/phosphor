@@ -399,6 +399,7 @@ impl App {
         if let Some(track) = self.nav.tracks.get_mut(final_idx) {
             track.adopt(saved);
         }
+        self.nav.repair_group(final_idx);
         self.install_track(final_idx);
 
         // Its own key first, then anyone who was keying off it.

@@ -200,6 +200,11 @@ impl App {
     }
 
     fn turn_ctl(&mut self, ctl: Ctl, detents: i8) {
+        // A knob on a frozen track's patch, inserts, pads or patterns would
+        // change what its frozen audio already holds; the mix is live.
+        if !matches!(ctl, Ctl::Mix { .. }) && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+            return;
+        }
         let sign = i32::from(detents.signum());
         let presses = detents.unsigned_abs();
         let key = if detents >= 0 { 'l' } else { 'h' };

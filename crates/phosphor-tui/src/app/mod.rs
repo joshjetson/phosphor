@@ -175,7 +175,7 @@ pub struct App {
     /// A track freezing on its own thread, while one is. See `freeze`.
     pub(crate) freeze_job: Option<freeze::FreezeJob>,
     /// The tracks, by mixer id, the engine is playing frozen audio for.
-    pub(crate) engine_frozen: Vec<usize>,
+    pub(crate) engine_frozen: engine_build::FrozenHeld,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no

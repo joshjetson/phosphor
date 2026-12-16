@@ -137,8 +137,13 @@ impl Transport {
         self.cancel_jump();
     }
 
+    /// Arm or disarm recording. Arming forgets a section jump waiting for
+    /// its bar line: a take is laid down where the playhead goes, and one
+    /// that jumped mid-pass would land in the wrong bars.
     pub fn toggle_record(&self) {
-        self.recording.fetch_xor(true, ORD);
+        if !self.recording.fetch_xor(true, ORD) {
+            self.cancel_jump();
+        }
     }
 
     pub fn toggle_loop(&self) {
@@ -178,9 +183,12 @@ impl Transport {
         self.tick_residual.load(ORD)
     }
 
+    /// Put the playhead at `ticks`. A section jump that was waiting for a
+    /// bar line is forgotten: the playhead it was waiting on has moved.
     pub fn set_position(&self, ticks: i64) {
         self.position_ticks.store(ticks, ORD);
         self.clear_residual();
+        self.cancel_jump();
     }
 
     pub fn set_loop_range(&self, start_ticks: i64, end_ticks: i64) {
@@ -306,6 +314,7 @@ impl Transport {
         self.clear_residual(); // playhead jumps to the loop start
         self.recording.store(true, ORD);
         self.playing.store(true, ORD);
+        self.cancel_jump();
     }
 
     /// Stop loop recording. Disables record, stops playback.
@@ -405,8 +414,13 @@ impl Transport {
         // Round the loop inside the map's arithmetic, so a loop that ends
         // on a tempo change goes back to its start's tempo exactly rather
         // than overshooting at the tempo after it and being folded back.
-        let looped = self.is_looping().then(|| (self.loop_start(), self.loop_end()));
         let old_pos = self.position_ticks.load(ORD);
+        // A jump waiting at or before the loop's end is reached before the
+        // loop would wrap: this block is not rounded, so the jump sees its
+        // bar line go by (a playhead it leaves past the end is folded in
+        // below).
+        let jump_first = self.pending_jump().is_some_and(|(at, _)| at > old_pos && at <= self.loop_end());
+        let looped = (self.is_looping() && !jump_first).then(|| (self.loop_start(), self.loop_end()));
         let (new_pos, residual) = map.advance_looping(
             old_pos,
             self.tick_residual.load(ORD),
