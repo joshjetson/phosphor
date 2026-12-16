@@ -300,6 +300,36 @@ pub fn forget_in_sampler(state: &mut SamplerState) {
     }
 }
 
+/// Hand restored clips the renders the clips they replace were playing,
+/// where the two play the same recording and the restored one came back
+/// with none — what an undo does to a clip whose render is not in the
+/// table any more (a song whose tempo changes keys a clip's render by where
+/// it sits, and a long clip's render at its old place may have been let go).
+/// The next lookup replaces it with the right render when the table has it;
+/// until then the clip plays as it did a moment ago, near, never plain.
+pub fn carry_clips(outgoing: &[Clip], restored: &mut [Clip]) {
+    let playing: Vec<&Follow> = outgoing.iter().filter_map(|c| c.audio.as_ref()?.follow.as_ref()).collect();
+    for audio in restored.iter_mut().filter_map(|c| c.audio.as_mut()) {
+        if audio.follow.is_some() || audio.sync == SyncMode::Off {
+            continue;
+        }
+        let Some(source) = audio.active_take().and_then(|t| t.pcm.clone()) else { continue };
+        audio.follow = playing.iter().find(|f| f.is_of(&source)).map(|f| (*f).clone());
+    }
+}
+
+/// The same for a sampler's layers, matched by their recording.
+pub fn carry_sampler(outgoing: &SamplerState, restored: &mut SamplerState) {
+    let playing: Vec<&Follow> = outgoing.all_layers().filter_map(|l| l.follow.as_ref()).collect();
+    for layer in restored.all_layers_mut() {
+        if layer.follow.is_some() || layer.sync == SyncMode::Off {
+            continue;
+        }
+        let Some(source) = layer.pcm.as_ref() else { continue };
+        layer.follow = playing.iter().find(|f| f.is_of(source)).map(|f| (*f).clone());
+    }
+}
+
 pub fn forget_in_clips(clips: &mut [Clip]) {
     for audio in clips.iter_mut().filter_map(|c| c.audio.as_mut()) {
         audio.follow = None;

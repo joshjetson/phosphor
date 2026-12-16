@@ -362,7 +362,11 @@ impl App {
         // What the audio thread holds right now is what the UI held a moment
         // ago — the resync needs that count to clear it fully.
         let audio_clip_count = track.clips.len();
-        track.clips = clips.to_vec();
+        let outgoing = std::mem::replace(&mut track.clips, clips.to_vec());
+        // What the clips were playing, carried to the same recordings
+        // before the lookup: a render the table no longer has must not
+        // leave a synced clip playing at its own speed.
+        phosphor_app::stretch::follow::carry_clips(&outgoing, &mut track.clips);
         self.resolve_follows(track_idx);
         self.nav.clamp_clip_selection(track_idx);
         self.nav.sync_clip_view_target();

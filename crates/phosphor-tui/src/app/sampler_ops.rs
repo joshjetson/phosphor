@@ -720,7 +720,13 @@ impl App {
             }
         }
         let Some(track) = self.nav.tracks.get_mut(track_idx) else { return };
-        track.sampler = sampler.clone();
+        let outgoing = std::mem::replace(&mut track.sampler, sampler.clone());
+        // What the layers were playing, carried to the same recordings
+        // before the lookup below: a render the table has let go of must not
+        // leave a synced loop playing at its own speed.
+        if let (Some(outgoing), Some(restored)) = (outgoing.as_deref(), track.sampler.as_deref_mut()) {
+            phosphor_app::stretch::follow::carry_sampler(outgoing, restored);
+        }
         // Pads or keys decides whether the track may follow the chord
         // track: the engine hears the answer with the kit.
         track.sync_to_audio();
