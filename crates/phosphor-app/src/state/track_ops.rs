@@ -53,7 +53,13 @@ impl NavState {
 
 
     pub fn toggle_arm(&mut self) {
-        if let Some(t) = self.current_track_mut() {
+        self.toggle_arm_at(self.track_cursor);
+    }
+
+    /// Arm or disarm the track at `track_idx`. A group records nothing: it
+    /// has nothing to play into.
+    pub fn toggle_arm_at(&mut self, track_idx: usize) {
+        if let Some(t) = self.tracks.get_mut(track_idx).filter(|t| !t.is_group()) {
             t.armed = !t.armed;
             t.sync_to_audio();
         }
@@ -245,9 +251,7 @@ impl NavState {
 
         // Move cursor to the new track and open clip view with synth controls
         self.track_cursor = insert_pos;
-        if self.track_cursor >= self.track_scroll + MAX_VISIBLE_TRACKS {
-            self.track_scroll = self.track_cursor + 1 - MAX_VISIBLE_TRACKS;
-        }
+        self.keep_cursor_in_view();
 
         // Select the track, show synth controls, and route MIDI to it
         self.track_selected = true;

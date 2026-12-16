@@ -1240,6 +1240,14 @@ impl PlaybackWindow {
         Self { from, to: to.max(from), ..*self }
     }
 
+    /// This window starting from `tick`, where a section jump has just put
+    /// the playhead: the downbeat it landed on plays, and whatever was
+    /// sounding before the jump is turned off, as after a loop's wrap.
+    #[must_use]
+    pub fn landed(&self, tick: i64) -> Self {
+        Self { from: tick, to: self.to.max(tick), continuous: false, ..*self }
+    }
+
     #[must_use]
     pub const fn from(&self) -> i64 {
         self.from

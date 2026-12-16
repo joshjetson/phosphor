@@ -13,8 +13,10 @@ use phosphor_core::fx::SendSlot;
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 
+mod groups;
 mod tempo;
-pub use tempo::{SessionSignature, SessionTempo, SessionTempoMap};
+pub use groups::SessionGroup;
+pub use tempo::{SessionSection, SessionSignature, SessionTempo, SessionTempoMap};
 
 // ── Session file format ──
 
@@ -48,6 +50,10 @@ pub struct SessionFile {
     /// written before export existed, and every one never exported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export: Option<crate::export::ExportSettings>,
+    /// The groups, each naming a run of the tracks above. Absent when there
+    /// are none — every session written before groups existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<SessionGroup>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -199,6 +205,10 @@ pub struct SessionTrack {
     /// state. Absent on every other track — see [`crate::plugins::session`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<crate::plugins::session::SessionPlugin>,
+    /// The track's frozen audio, relative to the session's folder. Absent
+    /// on every track not frozen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen: Option<String>,
     /// An audio track's input, as `InputChoice::to_u8`. Absent at input 1,
     /// which is every other track.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -556,7 +566,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
     // saved tracks are numbered in the order they are written, so that is the
     // identity: this maps one to the other.
     let mut position: Vec<(usize, usize)> = Vec::new();
-    for track in nav.tracks.iter().filter(|t| !t.is_bus()) {
+    for track in nav.tracks.iter().filter(|t| !t.is_bus() && !t.is_group()) {
         if let Some(mixer_id) = track.mixer_id {
             position.push((mixer_id, position.len()));
         }
@@ -566,8 +576,9 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
     };
 
     for track in &nav.tracks {
-        // The buses are written below, as strips rather than tracks.
-        if track.is_bus() {
+        // The buses and the groups are written below, as strips rather
+        // than tracks.
+        if track.is_bus() || track.is_group() {
             continue;
         }
 
@@ -635,12 +646,14 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             send_a: track.send(SendSlot::A),
             send_b: track.send(SendSlot::B),
             key_track: track.key_source.and_then(position_of),
+            frozen: track.frozen.as_ref().map(|f| f.path.to_string_lossy().into_owned()),
             input: track.input.to_u8(),
             monitor: track.monitor,
         });
     }
 
     let buses = extract_buses(nav);
+    let groups = SessionGroup::all(nav, position_of);
 
     SessionFile {
         version: FORMAT_VERSION,
@@ -668,6 +681,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
         buses: (!buses.is_default()).then_some(buses),
         export: (nav.export.settings != crate::export::ExportSettings::default())
             .then(|| nav.export.settings.clone()),
+        groups,
     }
 }
 
@@ -871,6 +885,7 @@ mod tests {
                 master_muted: false,
             }),
             export: None,
+            groups: Vec::new(),
             tracks: vec![
                 SessionTrack {
                     name: "synth".into(),
@@ -904,6 +919,7 @@ mod tests {
                     send_b: 0.0,
                     key_track: Some(1),
                     plugin: None,
+                    frozen: None,
                     input: 0,
                     monitor: true,
                     clips: vec![
@@ -981,6 +997,7 @@ mod tests {
             },
             buses: None,
             export: None,
+            groups: Vec::new(),
             tracks: vec![SessionTrack {
                 name: "synth".into(),
                 instrument_type: "synth".into(),
@@ -1002,6 +1019,7 @@ mod tests {
                 send_b: 0.0,
                 key_track: None,
                 plugin: None,
+                frozen: None,
                 input: 0,
                 monitor: true,
             }],

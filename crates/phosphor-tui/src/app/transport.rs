@@ -201,6 +201,9 @@ impl App {
             self.live_take_notes = 0;
             self.engine.panic(); // silence all notes
         } else {
+            if self.refuse_frozen_recording() {
+                return;
+            }
             // Make sure current track is armed and has a synth
             if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
                 if !track.is_live() {
@@ -222,7 +225,8 @@ impl App {
 
             // An armed audio track with nothing to hear records silence;
             // say so, and how to fix it, before the take rather than after.
-            self.warn_if_audio_has_no_input();
+            let warned = self.warn_if_audio_has_no_input();
+            let audio = if warned { String::new() } else { self.audio_takes_note() };
 
             // Sync loop range from editor to transport, then start
             self.sync_loop_to_transport();
@@ -240,7 +244,9 @@ impl App {
             // where it is. No rewind, no count-in; the band was the count.
             if self.engine.transport.is_playing() {
                 self.engine.transport.toggle_record();
-                self.flash("punched in \u{00b7} recording");
+                if !warned {
+                    self.flash(format!("punched in \u{00b7} recording{audio}"));
+                }
                 self.log_transport_state();
                 return;
             }
@@ -259,12 +265,14 @@ impl App {
                 self.engine.transport.set_position(start);
                 let bar = self.nav.tempo.signature_at(start).bar_ticks();
                 self.engine.transport.begin_count_in(true, bar);
-                self.flash(format!(
-                    "count-in \u{b7} {bars} bar{}",
-                    if bars == 1 { "" } else { "s" }
-                ));
+                if !warned {
+                    self.flash(format!("count-in \u{b7} {bars} bar{}{audio}", if bars == 1 { "" } else { "s" }));
+                }
             } else {
                 self.engine.transport.start_loop_record();
+                if !audio.is_empty() {
+                    self.flash(format!("recording{audio}"));
+                }
             }
             tracing::info!(
                 "Loop recording started: bars {}..{} (ticks {}..{})",

@@ -116,18 +116,12 @@ impl App {
         self.flash(format!("brace on the clip \u{00b7} {}", self.nav.loop_editor.length_words(&self.nav.tempo)));
     }
 
-    /// `a`: the brace around the whole song, from the top to the end of the
-    /// last clip on any track, out to its bar line.
+    /// `a`: the brace around the whole song, from the top to where it ends
+    /// — the end mark, else the end of its music — out to its bar line.
     fn brace_to_song(&mut self) {
-        let end = self
-            .nav
-            .tracks
-            .iter()
-            .flat_map(|t| t.clips.iter())
-            .map(|c| c.start_tick + c.length_ticks)
-            .max();
+        let end = phosphor_app::timeline::arranged_end(&self.nav.tracks, &self.nav.tempo);
         let Some(end) = end.filter(|&e| e > 0) else {
-            self.flash("no clips yet \u{00b7} nothing to brace");
+            self.flash("no music yet \u{00b7} nothing to brace");
             return;
         };
         let end = self.nav.tempo.bar_at_or_after(end);
@@ -157,6 +151,9 @@ impl App {
     /// every track it touches.
     pub(crate) fn cut_loop_section(&mut self) {
         let (start, end) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
+        if self.refuse_if_frozen_music((start, end)) {
+            return;
+        }
         let section = self.nav.yank_section(start, end);
         if section.is_empty() {
             self.flash("nothing between the markers");
@@ -182,6 +179,10 @@ impl App {
             self.flash("nothing lifted \u{00b7} y or x between the markers first");
             return;
         };
+        let at = self.nav.loop_editor.start;
+        if self.refuse_if_frozen_music((at, at + section.len_ticks * i64::from(times))) {
+            return;
+        }
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Song);
         let counts = self.clip_counts();
         let mut touched: Vec<usize> = Vec::new();
@@ -248,19 +249,23 @@ impl App {
 
     /// How many clips each track holds now — what the audio side has, for
     /// [`App::resync_track_clips_to_audio`] after an edit.
-    fn clip_counts(&self) -> Vec<usize> {
+    pub(crate) fn clip_counts(&self) -> Vec<usize> {
         self.nav.tracks.iter().map(|t| t.clips.len()).collect()
     }
 
-    fn resync_touched(&mut self, touched: &[usize], counts: &[usize]) {
+    /// Send each touched track's clips to the audio side again, and keep
+    /// the selection on a clip that still exists — an arranging move can
+    /// take emptied clips away.
+    pub(crate) fn resync_touched(&mut self, touched: &[usize], counts: &[usize]) {
         for &track_idx in touched {
             let audio_count = counts.get(track_idx).copied().unwrap_or(0);
+            self.nav.clamp_clip_selection(track_idx);
             self.resync_track_clips_to_audio(track_idx, audio_count);
         }
+        self.nav.sync_clip_view_target();
     }
 }
 
-/// "1 bar", "16 bars".
 /// What a lifted section holds, in words: its notes, and its recordings
 /// when it has any.
 fn cargo_words(section: &crate::state::SectionClipboard) -> String {
@@ -271,6 +276,7 @@ fn cargo_words(section: &crate::state::SectionClipboard) -> String {
     }
 }
 
+/// "1 bar", "16 bars".
 fn bars_words(bars: i64) -> String {
     format!("{bars} bar{}", if bars == 1 { "" } else { "s" })
 }

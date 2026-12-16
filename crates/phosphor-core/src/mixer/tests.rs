@@ -4,7 +4,7 @@ use crate::project::TrackConfig;
 use phosphor_dsp::synth::PhosphorSynth;
 use phosphor_midi::message::{MidiMessage, MidiMessageType};
 
-fn make_note_on(note: u8, vel: u8) -> MidiMessage {
+pub(super) fn make_note_on(note: u8, vel: u8) -> MidiMessage {
     MidiMessage {
         received_micros: None,
         message_type: MidiMessageType::NoteOn { channel: 0, note, velocity: vel },
@@ -45,7 +45,7 @@ fn make_note_off(note: u8) -> MidiMessage {
     }
 }
 
-fn setup_mixer() -> (Mixer, Sender<MixerCommand>, Receiver<ClipSnapshot>, Arc<Transport>) {
+pub(super) fn setup_mixer() -> (Mixer, Sender<MixerCommand>, Receiver<ClipSnapshot>, Arc<Transport>) {
     let (tx, rx) = mixer_command_channel();
     let (clip_tx, clip_rx) = clip_snapshot_channel();
     let master_vu = Arc::new(VuLevels::new());
@@ -54,7 +54,7 @@ fn setup_mixer() -> (Mixer, Sender<MixerCommand>, Receiver<ClipSnapshot>, Arc<Tr
     (mixer, tx, clip_rx, transport)
 }
 
-fn add_armed_synth(tx: &Sender<MixerCommand>, id: usize) -> Arc<TrackHandle> {
+pub(super) fn add_armed_synth(tx: &Sender<MixerCommand>, id: usize) -> Arc<TrackHandle> {
     let handle = Arc::new(TrackHandle::new(id, TrackKind::Instrument));
     handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
     handle.config.armed.store(true, std::sync::atomic::Ordering::Relaxed);

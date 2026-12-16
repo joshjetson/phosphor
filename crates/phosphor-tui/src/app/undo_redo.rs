@@ -34,6 +34,7 @@ impl App {
         };
         dbg::system(&format!("undo: {}", step.label));
         self.apply_slice(&step.before);
+        self.open_input_if_armed();
         self.flash(format!("undo: {}", step.label));
         self.nav.undo_stack.push_redo(step);
     }
@@ -47,6 +48,7 @@ impl App {
         };
         dbg::system(&format!("redo: {}", step.label));
         self.apply_slice(&step.after);
+        self.open_input_if_armed();
         self.flash(format!("redo: {}", step.label));
         self.nav.undo_stack.push_undo_only(step);
     }
@@ -183,11 +185,7 @@ impl App {
                 let chain = chain.clone();
                 self.apply_midi_fx_slice(*track_idx, &chain);
             }
-            StateSlice::Song { tracks } => {
-                for (track_idx, clips) in tracks.clone() {
-                    self.apply_clips_slice(track_idx, &clips);
-                }
-            }
+            StateSlice::Song { tracks } => self.apply_song_clips(tracks),
             StateSlice::ClipsAndMidiFx { track_idx, clips, chain } => {
                 self.apply_clips_slice(*track_idx, clips);
                 let chain = chain.clone();
@@ -260,6 +258,21 @@ impl App {
                 self.nav.tempo = Arc::clone(map);
                 self.push_tempo_map();
             }
+            StateSlice::Arrangement { tracks, map } => {
+                self.apply_song_clips(tracks);
+                self.nav.tempo = Arc::clone(map);
+                self.push_tempo_map();
+            }
+            StateSlice::Frozen { track_idx, frozen } => {
+                if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
+                    track.frozen = frozen.clone();
+                }
+                self.sync_frozen();
+            }
+            StateSlice::TrackGroup { at, strip, held } => {
+                let strip = strip.as_deref().cloned();
+                self.apply_group_slice(*at, strip.as_ref(), *held);
+            }
             StateSlice::LoopRange { start, end } => {
                 self.nav.loop_editor.set_region(*start, *end);
                 self.sync_loop_to_transport();
@@ -326,6 +339,14 @@ impl App {
                 self.nav.clip_view.clip_tab = crate::state::ClipTab::InstConfig;
                 self.nav.clip_view.focus = crate::state::ClipViewFocus::FxPanel;
             }
+        }
+    }
+
+    /// Every instrument track's clips put back, as the section clipboard
+    /// and the arranging moves captured them.
+    fn apply_song_clips(&mut self, tracks: &[(usize, Vec<crate::state::Clip>)]) {
+        for (track_idx, clips) in tracks {
+            self.apply_clips_slice(*track_idx, clips);
         }
     }
 

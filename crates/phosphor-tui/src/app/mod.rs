@@ -30,6 +30,8 @@ mod delete;
 mod edit_mode;
 mod export;
 mod file_picker;
+mod freeze;
+mod groups;
 mod keys;
 mod kits;
 mod fx_keys;
@@ -60,6 +62,7 @@ mod sampler_source;
 mod sampler_trim;
 mod sampler_zones;
 mod section_ops;
+mod sections;
 mod tempo;
 mod tracks;
 mod transport;
@@ -178,6 +181,10 @@ pub struct App {
     /// How late each path of the mix was when the engine was last sent delay
     /// compensation for it. See `sync_compensation`.
     pub(crate) compensated: phosphor_core::mixer::Latencies,
+    /// A track freezing on its own thread, while one is. See `freeze`.
+    pub(crate) freeze_job: Option<freeze::FreezeJob>,
+    /// The tracks, by mixer id, the engine is playing frozen audio for.
+    pub(crate) engine_frozen: Vec<usize>,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -249,6 +256,8 @@ pub struct App {
     /// The song's tempo map as it was when a ruler point was picked up:
     /// the one undo step a carry makes, committed when it is put down.
     pub(crate) ruler_hold_before: Option<crate::state::undo::StateSlice>,
+    /// `'` was pressed: the next digit jumps to that section.
+    pub(crate) jump_armed: bool,
     /// Every tempo map sent to the engine that it may still hold. The
     /// audio thread lets go of the old map when a new one arrives; while
     /// this side still holds a reference, that letting go is a count going
@@ -432,7 +441,7 @@ impl App {
             if enable_audio {
                 "no audio device \u{b7} check the output and start again"
             } else {
-                "audio is off \u{b7} start without --no-audio to record"
+                "no audio (--no-audio) \u{b7} armed audio tracks can't record"
             },
         );
         let mut input_handoff = None;
@@ -527,10 +536,13 @@ impl App {
             _audio_backend: backend,
             audio_input: None,
             recorder: input_handoff.is_some().then(|| {
-                phosphor_app::audio_track::recorder::Recorder::start(
-                    config.sample_rate,
-                    audio_setup::scratch_recordings(),
-                )
+                use phosphor_app::audio_track::scratch;
+                // A run that crashed left its unsaved recordings behind.
+                let swept = scratch::sweep_stale();
+                if swept > 0 {
+                    crate::debug_log::log("RECORD", &format!("{swept} old scratch folder(s) swept"));
+                }
+                phosphor_app::audio_track::recorder::Recorder::start(config.sample_rate, scratch::folder())
             }),
             input_handoff,
             _midi_status: midi_status,
@@ -557,6 +569,8 @@ impl App {
             crashed_plugin: None,
             retired,
             compensated: phosphor_core::mixer::Latencies::default(),
+            freeze_job: None,
+            engine_frozen: Vec::new(),
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),
@@ -579,6 +593,7 @@ impl App {
             recorded_notes: Vec::new(),
             live_take_notes: 0,
             ruler_hold_before: None,
+            jump_armed: false,
             tempo_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
             audio_warn_until: None,
@@ -719,7 +734,7 @@ impl App {
             // Track controls
             Action::ToggleMute => { self.nav.toggle_mute(); }
             Action::ToggleSolo => { self.nav.toggle_solo(); }
-            Action::ToggleArm => { self.nav.toggle_arm(); }
+            Action::ToggleArm => { self.toggle_arm(); }
             Action::ToggleLoopRecord => { self.toggle_loop_record(); }
 
             // Instrument
@@ -780,6 +795,14 @@ impl App {
         // Quitting mid-export: stop the render and wait for it, so its
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
+        self.abandon_freeze();
+        // Recordings never saved into a song go with the run. The writer
+        // finishes what it has first, so nothing is written into the
+        // folder after it is removed.
+        if let Some(recorder) = self.recorder.take() {
+            recorder.finish();
+            phosphor_app::audio_track::scratch::remove();
+        }
 
         // Restore terminal — always runs even if main_loop errored
         let _ = terminal::disable_raw_mode();
@@ -815,6 +838,7 @@ impl App {
             self.poll_update_notice();
             self.poll_export();
             self.poll_plugins();
+            self.poll_freeze();
             self.poll_recorder();
             self.poll_input_clips();
             self.audio_pins.release_unused();

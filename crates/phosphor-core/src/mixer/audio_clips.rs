@@ -29,7 +29,10 @@
 //! playback starts mid-clip or jumps, and the frames after a stop that is
 //! not a panic (a panic is a hard cut, see `Mixer::reset_all`) — so a
 //! recording cut anywhere never clicks. The same idea as the sampler
-//! voice's edge fade, at the length a clip edge wants.
+//! voice's edge fade, at the length a clip edge wants. A region whose ends
+//! are not cuts — a frozen track's render, which begins with the song —
+//! says so (`MidiClip::edge_fades`), and keeps only the transport's fades:
+//! a start inside it, a jump, a seam, a stop.
 
 use crate::clip::MidiClip;
 use crate::tempo_map::TempoMap;
@@ -101,21 +104,41 @@ impl Clock<'_> {
     /// The fewest frames that take a playhead at `position`, carrying
     /// `residual`, to `target` or past it — guessed from the clock and
     /// settled against [`Clock::advance`], so it is the frame the transport
-    /// arrives on.
+    /// arrives on. The guess is all but always right; settling it gallops
+    /// out from it and halves back in, so even a wild guess costs a few
+    /// dozen steps rather than one per frame it was out.
     pub(crate) fn frames_until(self, position: i64, residual: u64, target: i64, rate: u32) -> u64 {
         if target <= position {
             return 0;
         }
-        let reaches = |n: u64| self.advance(position, residual, n, rate, None).0 >= target;
+        // No frames never reach a target ahead; `hi` always does.
+        let reaches = |n: u64| n > 0 && self.advance(position, residual, n, rate, None).0 >= target;
         let guess = (self.frames(position, target, rate) - self.residual_frames(position, residual)).ceil();
-        let mut n = guess.max(1.0) as u64;
-        while n > 1 && reaches(n - 1) {
-            n -= 1;
+        let guess = guess.max(1.0) as u64;
+        let (mut lo, mut hi) = (guess - 1, guess);
+        let mut step = 1u64;
+        if reaches(lo) {
+            while reaches(lo) {
+                hi = lo;
+                step = step.saturating_mul(2);
+                lo = lo.saturating_sub(step);
+            }
+        } else {
+            while !reaches(hi) {
+                lo = hi;
+                step = step.saturating_mul(2);
+                hi = hi.saturating_add(step);
+            }
         }
-        while !reaches(n) {
-            n += 1;
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if reaches(mid) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
         }
-        n
+        hi
     }
 }
 
@@ -191,6 +214,13 @@ impl AudioPlayhead {
         if block.playing {
             let start = (block.position, block.residual);
             if self.cursor != Some(start) {
+                // A jump while playing: where it was fades out under where
+                // it lands fading in, rather than being cut mid-waveform.
+                // Only on a jump, and only the fade's few milliseconds.
+                if let Some(old) = self.cursor {
+                    let owed = fade.min(frames as f64).ceil() as usize;
+                    self.read(clips, block, old, owed, fade, Some(fade), out_l, out_r);
+                }
                 self.since_start = 0.0;
             }
             self.tail = fade;
@@ -290,7 +320,13 @@ impl Span {
         // Everything in frames since the clip's first tick: where the run
         // starts, and the stretch of the clip that sounds.
         let (clip_start, clip_end) = (clip.start_tick, clip.start_tick + clip.length_ticks);
-        let at = clock.frames(clip_start, self.tick, rate) + clock.residual_frames(self.tick, self.residual);
+        let mut at = clock.frames(clip_start, self.tick, rate) + clock.residual_frames(self.tick, self.residual);
+        // A recording at the device's own rate is read sample for sample:
+        // the playhead's fraction of a frame is rounded away rather than
+        // interpolated, which would soften the top end of every take.
+        if ratio == 1.0 {
+            at = at.round();
+        }
         let mut from = 0.0f64;
         let mut to = clock.frames(clip_start, clip_end, rate);
         // The recording runs out before the clip does when the clip was
@@ -303,12 +339,20 @@ impl Span {
         }
         // A clip running across a loop seam is faded at the seam, so the
         // wrap is a seam rather than a click.
+        //
+        // Which of the two ends is a seam is remembered: a seam always
+        // fades, a region's own edge only when the region asks for it.
+        let (mut seam_from, mut seam_to) = (false, false);
         if let Some((loop_start, loop_end)) = looped {
             if clip_start < loop_start && clip_end > loop_start {
-                from = from.max(clock.frames(clip_start, loop_start, rate));
+                let seam = clock.frames(clip_start, loop_start, rate);
+                seam_from = seam >= from;
+                from = from.max(seam);
             }
             if clip_end > loop_end && clip_start < loop_end {
-                to = to.min(clock.frames(clip_start, loop_end, rate));
+                let seam = clock.frames(clip_start, loop_end, rate);
+                seam_to = seam <= to;
+                to = to.min(seam);
             }
         }
         if to <= at || from >= at + self.frames as f64 {
@@ -320,9 +364,15 @@ impl Span {
             if offset < from || offset >= to {
                 continue;
             }
-            let into = offset - from;
-            let left = to - offset;
-            let mut edge = into.min(left).min(self.since_start + i as f64) / fade;
+            let into = if clip.edge_fades || seam_from { offset - from } else { f64::INFINITY };
+            let left = if clip.edge_fades || seam_to { to - offset } else { f64::INFINITY };
+            // A start of playback fades in — unless, on a region with no
+            // edge fades, it started on the region's own first frame,
+            // where nothing was cut.
+            let since = self.since_start + i as f64;
+            let cut_in = clip.edge_fades || offset - since > from;
+            let started = if cut_in { since } else { f64::INFINITY };
+            let mut edge = into.min(left).min(started) / fade;
             if let Some(tail) = self.tail {
                 edge = edge.min((tail - i as f64) / fade);
             }

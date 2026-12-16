@@ -11,6 +11,10 @@ pub mod state;
 #[cfg(test)]
 mod test_harness;
 #[cfg(test)]
+mod test_freeze;
+#[cfg(test)]
+mod test_groups;
+#[cfg(test)]
 mod test_audio_tracks;
 #[cfg(test)]
 mod test_clips;
@@ -50,6 +54,8 @@ mod test_practice;
 mod test_ruler;
 #[cfg(test)]
 mod test_section;
+#[cfg(test)]
+mod test_sections;
 #[cfg(test)]
 mod test_panels;
 #[cfg(test)]

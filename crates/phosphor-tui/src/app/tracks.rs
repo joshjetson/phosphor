@@ -6,6 +6,11 @@ use super::plugin_ops::plugin_failed;
 impl App {
 
     pub(crate) fn handle_space_action(&mut self, action: SpaceAction) {
+        // Editing a frozen track's notes or its patch asks to unfreeze it.
+        let edits_track = matches!(action, SpaceAction::EditMode | SpaceAction::Presets | SpaceAction::Quantize);
+        if edits_track && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+            return;
+        }
         match action {
             SpaceAction::Stop => {
                 use crate::debug_log as dbg;
@@ -24,6 +29,9 @@ impl App {
             SpaceAction::ToggleRecord => {
                 use crate::debug_log as dbg;
                 let was_recording = self.engine.transport.is_recording();
+                if !was_recording && self.refuse_frozen_recording() {
+                    return;
+                }
                 self.engine.transport.toggle_record();
                 let now_recording = self.engine.transport.is_recording();
                 if was_recording && !now_recording {
@@ -310,8 +318,8 @@ impl App {
         use crate::state::undo::StateSlice;
         let src_idx = self.nav.track_cursor;
         let Some(src) = self.nav.tracks.get_mut(src_idx) else { return };
-        if !src.is_live() {
-            self.flash("only instrument tracks duplicate");
+        if !src.is_live() || src.is_group() {
+            self.flash("only instrument and audio tracks duplicate");
             return;
         }
         // The copy's plugins are built from the original's as they sound now.
@@ -523,6 +531,9 @@ impl App {
             let key = track.plugin.as_ref().and_then(|p| p.live);
             phosphor_app::plugins::build::attach_instrument(track, key);
         }
+        // A track coming back frozen — an undo, a duplicate, a load — plays
+        // its frozen audio from the start.
+        self.sync_frozen();
         // A Drum Rack's user kit has just been handed over whole, so the
         // reconcile pass is told so rather than sending it again.
         self.note_kit_in_engine(track_index);
@@ -619,7 +630,7 @@ impl App {
     /// leave the panel watching an effect that is no longer in the signal
     /// path — a gain-reduction bar that never moves, which reads as a broken
     /// compressor.
-    fn adopt_chain(&mut self, track_index: usize, built: engine_build::ChainBuilt) {
+    pub(crate) fn adopt_chain(&mut self, track_index: usize, built: engine_build::ChainBuilt) {
         let engine_build::ChainBuilt { meters, keys, missing } = built;
 
         // The meters, in slot order. Every slot went out — one that cannot

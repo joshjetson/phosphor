@@ -36,6 +36,8 @@ pub struct Restored {
     /// The file stores its selectors as knob fractions only — see
     /// [`crate::session::FORMAT_VERSION`].
     pub legacy_selectors: bool,
+    /// Frozen tracks whose audio was not found: they play live.
+    pub missing_frozen: usize,
 }
 
 /// Read every track out of `file`. Sample paths are resolved against
@@ -49,13 +51,23 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
         unknown: 0,
         clamped_selectors: 0,
         legacy_selectors: file.version < session::FORMAT_VERSION,
+        missing_frozen: 0,
     };
+    let map = std::sync::Arc::new(file.transport.tempo_map());
     // One decode per file for the whole open, shared across tracks: a break
     // chopped over the bed, or used by two samplers, comes back as the one
     // buffer it was saved as.
     let mut wavs = crate::sampler::wav::WavCache::new();
     for st in &file.tracks {
-        let track = restore_track(st, session_dir, &mut wavs, &mut restored);
+        let mut track = restore_track(st, session_dir, &mut wavs, &mut restored);
+        if let Some(stored) = st.frozen.as_deref() {
+            let frozen = crate::freeze::load(session_dir, Path::new(stored), &map, &mut wavs);
+            if frozen.pcm.is_none() {
+                tracing::warn!("track '{}': its frozen audio {stored} was not found — it plays live", st.name);
+                restored.missing_frozen += 1;
+            }
+            track.frozen = Some(frozen);
+        }
         restored.tracks.push(track);
     }
     restored
@@ -83,6 +95,9 @@ fn restore_track(
     let mut decode = |path: &Path| {
         let pcm = decode(wavs, session_dir, path, crate::audio_track::MAX_FRAMES, &st.name);
         restored.missing_samples += usize::from(pcm.is_none());
+        if let Some(pcm) = pcm.as_ref() {
+            crate::audio_track::files::note(&session_dir.join(path), pcm);
+        }
         pcm
     };
     track.clips = st
@@ -280,7 +295,7 @@ pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<F
         TrackKind::SendA => Some(SendSlot::A),
         TrackKind::SendB => Some(SendSlot::B),
         TrackKind::Master => None,
-        TrackKind::Instrument | TrackKind::Audio => return None,
+        TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => return None,
     };
     let (stored, level, muted) = match (buses, slot) {
         (Some(buses), Some(slot)) => {
@@ -303,9 +318,26 @@ pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<F
     Some((chain, level, muted))
 }
 
+/// Each group in `file` with the rows of its tracks, as the identities
+/// `ids` gave the file's tracks: the group's strip (no id yet), and the
+/// ids of the tracks it holds. A track that did not load is left out; a
+/// group none of whose tracks loaded is too.
+#[must_use]
+pub fn groups(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(TrackState, Vec<usize>)> {
+    file.groups
+        .iter()
+        .map(|g| {
+            let held = (g.first..g.first + g.count).filter_map(|p| ids.get(p).copied().flatten()).collect();
+            (g.strip(), held)
+        })
+        .filter(|(_, held): &(TrackState, Vec<usize>)| !held.is_empty())
+        .collect()
+}
+
 /// A whole song from a file, numbered for a mixer of its own: instrument
 /// tracks take ids from zero in file order, the keys are resolved against
-/// those, and the bus strips follow with their chains and return levels.
+/// those, the groups follow with the next ids, and the bus strips with
+/// their chains and return levels.
 ///
 /// What the headless export renders. A track whose instrument this build
 /// cannot make is there and silent, exactly as opening the file on the
@@ -320,6 +352,14 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
     }
     for (track_id, key_id) in resolve_keys(file, &ids) {
         tracks[track_id].key_source = Some(key_id);
+    }
+    for (mut group, held) in groups(file, &ids) {
+        let id = tracks.len();
+        group.mixer_id = Some(id);
+        for &member in &held {
+            tracks[member].group = Some(id);
+        }
+        tracks.push(group);
     }
     for mut bus in crate::state::initial_tracks() {
         if let Some((chain, level, muted)) = bus_strip(file.buses.as_ref(), bus.kind) {

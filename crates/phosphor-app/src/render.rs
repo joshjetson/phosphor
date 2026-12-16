@@ -101,6 +101,11 @@ impl Engine {
         self.commands.len()
     }
 
+    /// The master limiter out — see [`Mixer::without_limiter`].
+    pub fn without_limiter(&mut self) {
+        self.mixer.without_limiter();
+    }
+
     /// Apply everything queued now. See [`Mixer::apply_pending`].
     pub fn apply_pending(&mut self) {
         self.mixer.apply_pending();
@@ -216,6 +221,32 @@ pub fn render(
     rate: u32,
     threads: usize,
     progress: &Progress,
+    sink: impl FnMut(&[f32]) -> io::Result<()>,
+) -> Result<Rendered, Stopped> {
+    render_through(song, span, rate, threads, true, progress, sink)
+}
+
+/// [`render`] with the master's limiter out: a track on its own, as its
+/// strip makes it, for a freeze — the frozen audio goes back through the
+/// track's fader and the live master's own limiter when it plays.
+pub fn render_unlimited(
+    song: &Song,
+    span: Span,
+    rate: u32,
+    threads: usize,
+    progress: &Progress,
+    sink: impl FnMut(&[f32]) -> io::Result<()>,
+) -> Result<Rendered, Stopped> {
+    render_through(song, span, rate, threads, false, progress, sink)
+}
+
+fn render_through(
+    song: &Song,
+    span: Span,
+    rate: u32,
+    threads: usize,
+    limited: bool,
+    progress: &Progress,
     mut sink: impl FnMut(&[f32]) -> io::Result<()>,
 ) -> Result<Rendered, Stopped> {
     let tracks = prepare(&song.tracks, span);
@@ -230,8 +261,13 @@ pub fn render(
         offline: true,
     });
     let mut engine = Engine::offline(rate, BLOCK, song.tempo.base_bpm(), threads);
+    if !limited {
+        engine.without_limiter();
+    }
     engine.send(MixerCommand::SetTempoMap(Arc::clone(&song.tempo)));
-    for command in engine_build::song(&tracks) {
+    let mut commands = engine_build::song(&tracks);
+    engine_build::frozen(&tracks, &song.tempo, &mut commands);
+    for command in commands {
         engine.send(command);
     }
     crate::plugins::host::live::set_audio_config(live_config);

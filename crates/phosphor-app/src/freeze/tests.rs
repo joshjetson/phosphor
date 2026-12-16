@@ -1,0 +1,216 @@
+use super::*;
+use crate::state::{initial_tracks, Clip, FxInstance, FxType, InstrumentType};
+use phosphor_core::clip::NoteSnapshot;
+use phosphor_core::project::TrackKind;
+
+const RATE: u32 = 48_000;
+const BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
+
+fn scratch(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("phosphor-freeze-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A synth playing a chord a bar for `bars` bars through a delay, its fader
+/// down and panned, sending to the reverb — then the buses and the master.
+fn song(bars: i64) -> Vec<TrackState> {
+    let mut synth = TrackState::new("synth", 0, false, TrackKind::Instrument, Vec::new());
+    synth.mixer_id = Some(0);
+    synth.instrument_type = Some(InstrumentType::Synth);
+    synth.synth_params = crate::preset::defaults(InstrumentType::Synth);
+    let chord = |bar: i64| {
+        let notes = [60u8, 64, 67]
+            .iter()
+            .map(|&note| NoteSnapshot { note, velocity: 100, start_tick: 0, duration_ticks: 1920, muted: false })
+            .collect();
+        Clip::of_notes(bar * BAR, BAR, notes)
+    };
+    synth.clips = (0..bars).map(chord).collect();
+    synth.fx_chain = vec![FxInstance::new(FxType::Delay, crate::fx::default_params(FxType::Delay))];
+    synth.volume = 0.6;
+    synth.pan = -0.3;
+    synth.sends = [0.4, 0.0];
+    let mut tracks = vec![synth];
+    tracks.extend(initial_tracks());
+    tracks
+}
+
+fn render_all(tracks: Vec<TrackState>, map: &Arc<TempoMap>, end: i64) -> Vec<f32> {
+    let song = Song { tracks, tempo: Arc::clone(map) };
+    let mut out = Vec::new();
+    render::render(&song, Span { start: 0, end, tail: false }, RATE, 1, &Progress::default(), |block| {
+        out.extend_from_slice(block);
+        Ok(())
+    })
+    .expect("the render finishes");
+    out
+}
+
+/// Frames of the audio player's fade at this rate, which a loop's seam is
+/// given and a live instrument is not.
+const FADE: usize = (RATE as usize * 5).div_ceil(1000);
+
+/// The first sample at which `a` and `b` differ, outside the stretches in
+/// `edges` (first and last frame, either side of a fade).
+fn differs(a: &[f32], b: &[f32], edges: &[(usize, usize)]) -> Option<usize> {
+    let skip = |i: usize| edges.iter().any(|&(from, to)| (from..to).contains(&(i / 2)));
+    a.iter().zip(b).enumerate().find(|&(i, (x, y))| !skip(i) && x.to_bits() != y.to_bits()).map(|(i, _)| i)
+}
+
+/// The freeze promise: a frozen track sounds exactly as it did live — its
+/// delay baked in, its fader, pan and reverb send still working on the
+/// frozen audio — sample for sample through the whole song, from the very
+/// first frame: a render's own ends are not faded the way a recording's
+/// are.
+#[test]
+fn a_frozen_track_plays_exactly_what_it_played_live() {
+    let dir = scratch("same");
+    let session = dir.join("song.phos");
+    let map = Arc::new(TempoMap::constant(12_000));
+    let tracks = song(2);
+    let frozen = Job::new(&tracks, 0, &map, RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    assert!(dir.join(&frozen.path).is_file(), "no frozen file at {}", frozen.path.display());
+    assert_eq!(frozen.path, Path::new("song.samples/freeze/synth.wav"));
+
+    let live = render_all(tracks.clone(), &map, 2 * BAR);
+    let mut frozen_tracks = tracks;
+    frozen_tracks[0].frozen = Some(frozen);
+    // The instrument and the delay are not what plays now: change them and
+    // the frozen track must not.
+    frozen_tracks[0].synth_params[0] = 1.0 - frozen_tracks[0].synth_params[0];
+    frozen_tracks[0].fx_chain.clear();
+    let played = render_all(frozen_tracks, &map, 2 * BAR);
+    let loud = live.iter().filter(|s| s.abs() > 0.01).count();
+    assert!(loud > live.len() / 10, "the song is mostly silence");
+    let first = differs(&live, &played, &[]);
+    assert_eq!(first, None, "the frozen track left the live one at sample {first:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Through a loop: the frozen audio goes round on the very frame the
+/// transport does — the audio player splits the block there — so every
+/// pass is the first one, sample for sample, but for the fades at the
+/// seam. The blocks do not divide a pass, so each wrap falls inside one.
+/// (A live instrument goes round on a block's edge, so this is where
+/// frozen audio is the more exact of the two.)
+#[test]
+fn a_frozen_track_goes_round_a_loop_exactly() {
+    let dir = scratch("loop");
+    let session = dir.join("song.phos");
+    let map = Arc::new(TempoMap::constant(12_000));
+    let mut tracks = song(2);
+    tracks[0].sends = [0.0; 2];
+    let frozen = Job::new(&tracks, 0, &map, RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    tracks[0].frozen = Some(frozen);
+
+    let tracks = render::prepare(&tracks, Span { start: 0, end: 2 * BAR, tail: false });
+    let mut engine = render::Engine::offline(RATE, render::BLOCK, 120.0, 1);
+    engine.send(phosphor_core::mixer::MixerCommand::SetTempoMap(Arc::clone(&map)));
+    let mut commands = crate::engine_build::song(&tracks);
+    crate::engine_build::frozen(&tracks, &map, &mut commands);
+    for command in commands {
+        engine.send(command);
+    }
+    engine.apply_pending();
+    engine.transport.set_loop_range(0, 2 * BAR);
+    engine.transport.toggle_loop();
+    engine.transport.play();
+    // Two bars at 120 are four seconds; three passes, in blocks of 441.
+    let pass = RATE as usize * 4;
+    let mut played = Vec::new();
+    while played.len() < pass * 3 * 2 {
+        played.extend_from_slice(engine.block(441, &[]));
+    }
+    let loud = played[..pass * 2].iter().filter(|s| s.abs() > 0.01).count();
+    assert!(loud > pass / 10, "the first pass is mostly silence");
+    for k in 1..3 {
+        let again = &played[k * pass * 2..(k + 1) * pass * 2];
+        let first = differs(&played[..pass * 2], again, &[(0, FADE), (pass - FADE, pass)]);
+        assert_eq!(first, None, "pass {} left the first at sample {first:?}", k + 1);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The stem is the track on its own at unity, and the track its key names,
+/// muted.
+#[test]
+fn the_stem_is_the_track_alone_with_its_key() {
+    let mut tracks = song(1);
+    let mut kick = tracks[0].clone();
+    kick.mixer_id = Some(7);
+    kick.name = "kick".into();
+    tracks.push(kick);
+    tracks[0].key_source = Some(7);
+    tracks[0].group = Some(3);
+    let stem = stem(&tracks, 0);
+    assert_eq!(stem.len(), 2);
+    let (alone, key) = (&stem[0], &stem[1]);
+    assert_eq!((alone.volume, alone.pan, alone.sends, alone.group), (1.0, 0.0, [0.0; 2], None));
+    assert_eq!(key.name, "kick");
+    assert!(key.muted);
+}
+
+/// Audio rendered through other tempos plays live; a section edit does not
+/// matter; missing audio plays live.
+#[test]
+fn frozen_audio_goes_out_of_date_with_the_tempo_not_the_sections() {
+    let map = Arc::new(TempoMap::constant(12_000));
+    let pcm = Arc::new(SamplePcm { data: vec![0.0; 4], channels: 2, sample_rate: RATE as f32 });
+    let frozen = Frozen { path: PathBuf::from("x.wav"), pcm: Some(pcm), map: Arc::clone(&map) };
+    assert!(frozen.audio_for(&map).is_ok());
+    let named = crate::state::arrange::name_section(&map, 0, "intro");
+    assert!(frozen.audio_for(&named).is_ok(), "a section made the audio out of date");
+    let faster = crate::state::ruler::set_tempo(&map, BAR, 14_000);
+    assert_eq!(frozen.audio_for(&faster).unwrap_err(), Live::OutOfDate);
+    let gone = Frozen { pcm: None, ..frozen };
+    assert_eq!(gone.audio_for(&map).unwrap_err(), Live::Missing);
+}
+
+/// A save writes the audio a track names where it is not on disk — a Save
+/// As, a file swept while undo still held it — and sweeps the files no
+/// track names; a file the player put there is left alone.
+#[test]
+fn a_save_writes_what_is_missing_and_sweeps_what_is_not_named() {
+    let dir = scratch("save");
+    let session = dir.join("song.phos");
+    let map = Arc::new(TempoMap::constant(12_000));
+    let mut tracks = song(1);
+    let frozen = Job::new(&tracks, 0, &map, RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    std::fs::write(freeze_dir(&session).join("orphan.wav"), b"x").unwrap();
+    std::fs::write(freeze_dir(&session).join("notes.txt"), b"mine").unwrap();
+    tracks[0].frozen = Some(frozen);
+
+    let swept = write_and_sweep(&session, tracks.iter_mut()).unwrap();
+    assert_eq!(swept, 1, "the unnamed wav was not swept");
+    assert!(freeze_dir(&session).join("notes.txt").is_file(), "a file that is not ours went");
+
+    // Saved under another name: a copy in the new sidecar, named by it.
+    let other = dir.join("other.phos");
+    write_and_sweep(&other, tracks.iter_mut()).unwrap();
+    let path = &tracks[0].frozen.as_ref().unwrap().path;
+    assert_eq!(path, Path::new("other.samples/freeze/synth.wav"));
+    assert!(dir.join(path).is_file());
+
+    // Read back beside the session; not there, it plays live.
+    let mut wavs = crate::sampler::wav::WavCache::new();
+    assert!(load(&dir, path, &map, &mut wavs).pcm.is_some());
+    assert!(load(&dir, Path::new("gone.wav"), &map, &mut wavs).pcm.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A cancelled freeze writes nothing.
+#[test]
+fn a_cancelled_freeze_writes_nothing() {
+    let dir = scratch("cancel");
+    let session = dir.join("song.phos");
+    let map = Arc::new(TempoMap::constant(12_000));
+    let progress = Progress::default();
+    progress.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    let outcome = Job::new(&song(4), 0, &map, RATE, &session).unwrap().run(&progress);
+    assert_eq!(outcome.unwrap_err(), "freeze cancelled \u{00b7} nothing written");
+    let left = std::fs::read_dir(freeze_dir(&session)).map(|d| d.count()).unwrap_or(0);
+    assert_eq!(left, 0, "a cancelled freeze left a file behind");
+    let _ = std::fs::remove_dir_all(&dir);
+}

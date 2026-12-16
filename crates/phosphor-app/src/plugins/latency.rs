@@ -45,29 +45,47 @@ pub fn words(samples: u32, rate: u32) -> Option<String> {
 
 /// Gathers the paths of a mix into what the planner reads, a strip at a
 /// time, in whatever order they are built.
+///
+/// A track in a group reaches the master through the group's inserts as
+/// well, so its path is its own latency and its group's. The track, not
+/// the group, is held back for it: the group's children then arrive at
+/// the group together and the group's output lands with every other path.
+/// (A child's sends leave before its group's inserts, so with a late
+/// group they reach the buses that much early.)
 #[derive(Default)]
 pub struct Gather {
     latencies: Latencies,
+    /// Each track's own latency and the group it plays into, until the
+    /// groups' are known.
+    tracks: Vec<(usize, usize, Option<usize>)>,
+    /// Each group's own inserts' latency, by its mixer id.
+    groups: Vec<(usize, usize)>,
 }
 
 impl Gather {
-    /// One strip — a track, a bus or the master — and how late it is.
+    /// One strip — a track, a group, a bus or the master — and how late its
+    /// own instrument and inserts make it.
     pub fn strip(&mut self, track: &TrackState, frames: usize) {
         match track.kind {
             TrackKind::SendA => self.latencies.buses[0] = frames,
             TrackKind::SendB => self.latencies.buses[1] = frames,
             TrackKind::Master => self.latencies.master = frames,
+            TrackKind::Group => self.groups.extend(track.mixer_id.map(|id| (id, frames))),
             TrackKind::Instrument | TrackKind::Audio => {
-                if let Some(track_id) = track.mixer_id {
-                    self.latencies.tracks.push(TrackLatency { track_id, frames });
-                }
+                self.tracks.extend(track.mixer_id.map(|id| (id, frames, track.group)));
             }
         }
     }
 
-    /// What was gathered.
+    /// What was gathered: each track's whole path to the master.
     #[must_use]
-    pub fn finish(self) -> Latencies {
+    pub fn finish(mut self) -> Latencies {
+        let group_of = |id: Option<usize>| id.and_then(|id| self.groups.iter().find(|(g, _)| *g == id)).map_or(0, |(_, f)| *f);
+        self.latencies.tracks = self
+            .tracks
+            .iter()
+            .map(|&(track_id, own, group)| TrackLatency { track_id, frames: own + group_of(group) })
+            .collect();
         self.latencies
     }
 }
@@ -83,4 +101,31 @@ pub fn of_mirror(tracks: &[TrackState]) -> Latencies {
         gather.strip(track, path(instrument, &track.fx_chain, keys));
     }
     gather.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strip(kind: TrackKind, id: usize, group: Option<usize>) -> TrackState {
+        let mut track = TrackState::new("t", 0, false, kind, Vec::new());
+        track.mixer_id = Some(id);
+        track.group = group;
+        track
+    }
+
+    /// A track in a late group carries the group's latency on its path; the
+    /// group itself is held back by nobody.
+    #[test]
+    fn a_tracks_path_runs_through_its_group() {
+        let mut gather = Gather::default();
+        gather.strip(&strip(TrackKind::Instrument, 1, Some(9)), 10);
+        gather.strip(&strip(TrackKind::Group, 9, None), 30);
+        gather.strip(&strip(TrackKind::Audio, 2, None), 5);
+        gather.strip(&strip(TrackKind::SendA, 3, None), 7);
+        let late = gather.finish();
+        let paths: Vec<_> = late.tracks.iter().map(|t| (t.track_id, t.frames)).collect();
+        assert_eq!(paths, [(1, 40), (2, 5)], "the group's own strip has no line of its own");
+        assert_eq!(late.buses, [7, 0]);
+    }
 }

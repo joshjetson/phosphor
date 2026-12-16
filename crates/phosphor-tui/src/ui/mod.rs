@@ -136,7 +136,7 @@ pub fn render(
         return;
     }
 
-    let actual_track_count = nav.visible_tracks().len().min(MAX_VISIBLE_TRACKS);
+    let actual_track_count = nav.shown_rows().len();
     let tracks_h = (actual_track_count as u16) * TRACK_H;
 
     let strip_h = strip_height(nav, area.height);

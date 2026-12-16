@@ -28,7 +28,13 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
             theme::normal(),
         ),
     ]));
-    lines.push(input_meter_line(track, nav, w));
+    match nav.audio_setup.missing_input(track.input) {
+        Some(why) => lines.push(Line::from(Span::styled(
+            format!(" {} records silence \u{b7} {why} \u{b7} Enter on the input picks another", input_label(track.input)),
+            Style::default().fg(theme::rec_active_val()),
+        ))),
+        None => lines.push(input_meter_line(track, nav, w)),
+    }
 
     let clip = nav.active_clip().filter(|c| c.audio.is_some());
     match clip.and_then(|c| Some((c, c.audio.as_ref()?))) {
@@ -47,7 +53,11 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
                     theme::normal(),
                 ),
             ]));
-            let path = take.map_or_else(String::new, |t| t.path.display().to_string());
+            let path = match take {
+                Some(t) if t.path.as_os_str().is_empty() => "not on disk yet \u{b7} the next save writes it".to_string(),
+                Some(t) => t.path.display().to_string(),
+                None => String::new(),
+            };
             lines.push(if audio.is_missing() {
                 Line::from(Span::styled(
                     format!(" file missing: {path} \u{b7} put it back and open the song again"),
@@ -78,7 +88,7 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
     // The keys this view answers, at the bottom when there is room.
     if lines.len() < h {
         lines.push(Line::from(Span::styled(
-            " [ ] take \u{b7} j/k gain \u{b7} i monitoring \u{b7} spc+g audio setup",
+            " [ ] take \u{b7} j/k gain \u{b7} r arm \u{b7} R record \u{b7} i monitoring \u{b7} spc+g audio setup",
             theme::muted(),
         )));
     }
@@ -99,7 +109,7 @@ fn gain_label(gain: f32) -> String {
 /// With no input to read, why not, in words.
 fn input_meter_line<'a>(track: &TrackState, nav: &NavState, w: usize) -> Line<'a> {
     if nav.audio_setup.input.is_none() {
-        let why = nav.audio_setup.no_input.as_deref().unwrap_or("the input opens with the first audio track");
+        let why = nav.audio_setup.no_input.as_deref().unwrap_or("arming the track opens it");
         return Line::from(Span::styled(format!(" no input \u{b7} {why}"), theme::dim()));
     }
     let level = track.handle.as_ref().map_or(0.0, |h| h.input_vu.get().0);

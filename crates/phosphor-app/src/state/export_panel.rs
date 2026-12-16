@@ -259,15 +259,34 @@ fn strip_name(strip: &TrackState) -> &'static str {
     }
 }
 
-/// Sounds the song names that did not load: their pads are silent.
+/// Sounds the song names that did not load, and so export silent: a
+/// sampler's layers, and the audio clips whose take is missing. Both are
+/// drawn red.
 #[must_use]
 pub fn missing_sounds(tracks: &[TrackState]) -> usize {
-    tracks.iter().filter_map(TrackState::engine_sampler).map(crate::sampler::SamplerState::missing_layers).sum()
+    let layers: usize =
+        tracks.iter().filter_map(TrackState::engine_sampler).map(crate::sampler::SamplerState::missing_layers).sum();
+    let recordings = tracks
+        .iter()
+        .flat_map(|t| t.clips.iter())
+        .filter(|c| c.audio.as_ref().is_some_and(crate::state::AudioClip::is_missing))
+        .count();
+    layers + recordings
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A recording that did not load is a missing sound like a pad's.
+    #[test]
+    fn a_missing_recording_counts_as_a_missing_sound() {
+        use crate::state::{AudioClip, AudioTake, Clip};
+        let mut track = TrackState::new("vox", 0, true, phosphor_core::project::TrackKind::Audio, Vec::new());
+        let take = AudioTake { path: "gone.wav".into(), pcm: None, skip: 0 };
+        track.clips = vec![Clip::of_audio(0, 960, AudioClip::of_take(take))];
+        assert_eq!(missing_sounds(&[track]), 1);
+    }
 
     /// It opens on export; the bitrate row is there only with an MP3, and
     /// the cursor keeps its row as the bitrate comes and goes. h/l stop at
