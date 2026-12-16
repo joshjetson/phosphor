@@ -273,11 +273,10 @@ impl App {
     /// because the mixer's buses hold no clips — and the same goes for a
     /// recording on an instrument track, or notes on an audio track.
     fn track_takes_clips(&mut self, track_idx: usize, clips: &[crate::state::Clip]) -> bool {
-        let Some(track) = self.nav.tracks.get(track_idx) else { return false };
-        if !track.is_live() {
-            self.flash("clips live on instrument and audio tracks");
+        if self.refuse_clipless(track_idx) {
             return false;
         }
+        let Some(track) = self.nav.tracks.get(track_idx) else { return false };
         let audio_track = track.is_audio();
         if clips.iter().any(|c| c.audio.is_some() != audio_track) {
             self.flash(if audio_track {
@@ -287,6 +286,23 @@ impl App {
             });
             return false;
         }
+        true
+    }
+
+    /// A track that holds no clips — a group, a bus — refused in words.
+    /// The one gate every road that makes a clip goes through: a paste,
+    /// the piano roll's first note, a recording. A clip there would draw
+    /// and save and never play.
+    pub(crate) fn refuse_clipless(&mut self, track_idx: usize) -> bool {
+        let Some(track) = self.nav.tracks.get(track_idx) else { return true };
+        if track.is_live() {
+            return false;
+        }
+        self.flash(if track.is_group() {
+            "a group holds no clips \u{00b7} its tracks play the music"
+        } else {
+            "clips live on instrument and audio tracks"
+        });
         true
     }
 

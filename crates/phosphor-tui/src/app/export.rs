@@ -132,15 +132,13 @@ impl App {
             return self.flash(refused.sentence());
         }
         // A MIDI file holds notes, not the sounds behind them: a missing
-        // sample or recording costs it nothing.
-        let missing = export_panel::missing_sounds(&self.nav.tracks);
-        if missing > 0 && self.nav.export.settings.format.is_audio() {
-            let message = format!(
-                "{missing} sound{} missing (drawn red) \u{2014} export with {} silent?  y/n",
-                if missing == 1 { " is" } else { "s are" },
-                if missing == 1 { "it" } else { "them" },
-            );
-            self.nav.confirm_modal.show(ConfirmKind::ExportMissingSounds, &message);
+        // sample, recording or plugin costs it nothing.
+        let sounds = export_panel::missing_sounds(&self.nav.tracks);
+        let plugins = export_panel::missing_plugins(&self.nav.tracks, &self.nav.tempo, &self.nav.chord_map);
+        if let Some(question) = export_panel::missing_question(sounds, plugins)
+            .filter(|_| self.nav.export.settings.format.is_audio())
+        {
+            self.nav.confirm_modal.show(ConfirmKind::ExportMissingSounds, &question);
             return;
         }
         self.export_past_missing_sounds();

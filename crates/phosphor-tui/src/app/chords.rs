@@ -25,6 +25,8 @@ impl App {
 
     /// Make `track` the song's chord track, as one undo step.
     pub(crate) fn change_chords(&mut self, track: phosphor_app::chords::ChordTrack, label: &'static str) {
+        // A held point is put down first, its carry a step of its own.
+        self.drop_ruler_hold();
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::Chords);
         self.nav.chords = track;
         self.push_chord_map();
@@ -146,8 +148,21 @@ impl App {
         }
     }
 
+    /// Whether a MIDI keyboard is plugged in and open to play into.
+    fn midi_keyboard_connected(&self) -> bool {
+        #[cfg(test)]
+        if self.midi_keyboard_stand_in {
+            return true;
+        }
+        self.midi_inputs.as_ref().is_some_and(crate::midi_in::MidiInputs::any)
+    }
+
     /// `r` on the chord row: listen to the keyboard for a chord.
     pub(crate) fn start_chord_learn(&mut self) {
+        // Listening with nothing to listen to would wait forever.
+        if !self.midi_keyboard_connected() {
+            return self.flash("no MIDI keyboard connected \u{00b7} a types a chord");
+        }
         self.nav.ruler.learn = Some(ruler::ChordLearn::default());
         self.flash("play a chord \u{00b7} enter puts it here");
     }

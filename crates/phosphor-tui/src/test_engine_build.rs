@@ -178,7 +178,7 @@ mod tests {
             }
             MixerCommand::RemoveTrack { track_id } => format!("RemoveTrack t{track_id}"),
             MixerCommand::SetGroup { track_id, group } => format!("SetGroup t{track_id} {group:?}"),
-            MixerCommand::SetFrozen { track_id, region } => format!("SetFrozen t{track_id} {}", region.is_some()),
+            MixerCommand::SetFrozen { track_id, region, .. } => format!("SetFrozen t{track_id} {}", region.is_some()),
             MixerCommand::SetParameter { track_id, param_index, value } => {
                 format!("SetParameter t{track_id} {param_index}={value}")
             }
@@ -488,6 +488,116 @@ mod tests {
         });
     }
 
+    /// Everything the arranging tools add, in one song: tempo changes,
+    /// sections and an end mark, chords, a group with a plugin on it, a
+    /// frozen track and a recording that follows the tempo. `session` is
+    /// where the song is saved — a freeze needs it, to put its audio
+    /// beside it.
+    fn everything(source: &mut App, session: &std::path::Path) {
+        use crate::test_plugins::tests::fixture_plugin_as;
+        use phosphor_app::chords::{parse, ChordPoint, ChordTrack};
+        use phosphor_app::plugins::Format;
+        let bar = 4 * phosphor_core::transport::Transport::PPQ;
+        source.change_tempo_map(changing_map(), "tempo", None);
+        let map = phosphor_app::state::arrange::name_section(&source.nav.tempo, 0, "intro");
+        let map = phosphor_app::state::arrange::name_section(&map, 2 * bar, "verse");
+        let sections = map.sections().to_vec();
+        source.change_tempo_map(map.with_sections(sections, Some(4 * bar)), "sections", None);
+        source.nav.chords = ChordTrack::new(
+            ["Cm7", "F7"].iter().enumerate().map(|(i, name)| ChordPoint { tick: i as i64 * bar, chord: parse(name).unwrap() }).collect(),
+        );
+        source.push_chord_map();
+
+        // A group round the synth and the track under it, a plugin on it.
+        let first = index_of(source, InstrumentType::Synth);
+        let strip = crate::state::TrackState::new("group 1", 0, false, phosphor_core::project::TrackKind::Group, vec![]);
+        source.build_group(strip, (first, first + 1));
+        source.nav.track_cursor = first;
+        let gain = fixture_plugin_as(Format::Clap, phosphor_test_plugin::GAIN_ID, false);
+        let outcome = source.nav.add_fx(FxType::Plugin(gain));
+        source.apply_fx_add(outcome);
+        source.nav.tracks[first].volume = 0.6;
+
+        // The recording follows the map.
+        let voice = source.nav.tracks.iter().position(|t| t.kind == phosphor_core::project::TrackKind::Audio).unwrap();
+        let audio = source.nav.tracks[voice].clips[0].audio.as_mut().unwrap();
+        audio.sync = phosphor_app::stretch::SyncMode::Smooth;
+        audio.bpm = Some(100.0);
+
+        // And the DX7 frozen.
+        assert!(source.do_save(&session.display().to_string()));
+        source.nav.track_cursor = index_of(source, InstrumentType::DX7);
+        source.freeze_or_unfreeze();
+        for _ in 0..4000 {
+            source.poll_freeze();
+            if source.freeze_job.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let dx7 = &source.nav.tracks[source.nav.track_cursor];
+        assert!(dx7.frozen.as_ref().is_some_and(|f| f.pcm.is_some()), "the DX7 did not freeze");
+    }
+
+    /// Everything at once — after a save and an open, playback and the
+    /// export are the same samples.
+    #[test]
+    fn an_export_of_everything_is_what_playback_plays() {
+        let name = "playback-everything";
+        let session = std::env::temp_dir().join(format!("phosphor-build-{}-{name}", std::process::id())).join("rich.phos");
+        export_matches_playback(name, |source| everything(source, &session));
+    }
+
+    /// Everything at once survives a save, an open and a save again, byte
+    /// for byte.
+    #[test]
+    fn everything_saves_opens_and_saves_the_same() {
+        let dir = scratch("resave");
+        let mut source = rich_session(&dir);
+        write_wav(&dir.join("voice.wav"), 44_100 * 3);
+        source.create_audio_track();
+        let voice = source.nav.track_cursor;
+        let take = AudioTake {
+            path: std::path::PathBuf::from("voice.wav"),
+            pcm: Some(phosphor_app::sampler::wav::load_wav(&dir.join("voice.wav")).unwrap()),
+            skip: 0,
+        };
+        source.nav.tracks[voice].clips = vec![Clip::of_audio(0, 8 * phosphor_core::transport::Transport::PPQ, AudioClip::of_take(take))];
+        let path = dir.join("rich.phos");
+        everything(&mut source, &path);
+        assert!(source.do_save(&path.display().to_string()));
+        let first = std::fs::read_to_string(&path).unwrap();
+        let mut app = app();
+        app.do_load(&path.display().to_string());
+        crate::test_support::settle_stretch(&mut app);
+        assert!(app.do_save(&path.display().to_string()));
+        let second = std::fs::read_to_string(&path).unwrap();
+        // The instruments' own parameters are left out of the comparison:
+        // an open rewrites a few of them (the patch selector, defaults
+        // written short) — a matter for the instruments, not the arranging
+        // this holds to the byte.
+        let without_patches = |text: &str| {
+            let mut file: serde_json::Value = serde_json::from_str(text).unwrap();
+            for track in file["tracks"].as_array_mut().unwrap() {
+                let track = track.as_object_mut().unwrap();
+                track.remove("synth_params");
+                if let Some(seq) = track.get_mut("sequencer").and_then(serde_json::Value::as_object_mut) {
+                    seq.remove("child_params");
+                }
+            }
+            serde_json::to_string_pretty(&file).unwrap()
+        };
+        let (first_kept, second_kept) = (without_patches(&first), without_patches(&second));
+        if first_kept != second_kept {
+            std::fs::write(dir.join("first.json"), &first_kept).unwrap();
+            std::fs::write(dir.join("second.json"), &second_kept).unwrap();
+            panic!("the second save differs from the first: diff {} {}", dir.join("first.json").display(), dir.join("second.json").display());
+        }
+        for word in ["\"intro\"", "\"verse\"", "Cm7", "frozen", "group 1"] {
+            assert!(first.contains(word), "{word} was not saved");
+        }
+    }
+
     /// Open `shape`d rich session in a live engine and in the renderer and
     /// hold the two to the same samples.
     fn export_matches_playback(name: &str, shape: impl FnOnce(&mut App)) {
@@ -522,12 +632,6 @@ mod tests {
         source.nav.tracks[voice].clips = vec![Clip::of_audio(half_beat, 8 * phosphor_core::transport::Transport::PPQ, audio)];
         source.nav.tracks[voice].pan = -0.4;
         source.nav.tracks[voice].fx_chain = vec![FxInstance::new(FxType::Eq, phosphor_app::fx::default_params(FxType::Eq))];
-        // Nobody playing along: an armed track being played live is heard
-        // ahead of the delay compensation on purpose, which an export —
-        // with nobody playing — never is.
-        for track in &mut source.nav.tracks {
-            track.armed = false;
-        }
         shape(&mut source);
         let path = dir.join("rich.phos");
         assert!(source.do_save(&path.display().to_string()));
@@ -559,6 +663,13 @@ mod tests {
             Mixer::new(rx, vu, takes, rate, render::BLOCK)
         });
         for command in commands {
+            // Every track armed and played by the keyboard, as the one under
+            // the cursor is: while the song plays back, that changes nothing
+            // the mix is heard as — its clips stay in time.
+            if let MixerCommand::AddTrack { handle, .. } = &command {
+                handle.config.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+                handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
             live.send(command);
         }
         // The callback's budgeted drain, with no time passing: what a song

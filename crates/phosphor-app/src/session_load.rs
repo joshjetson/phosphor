@@ -109,9 +109,6 @@ fn restore_track(
     let mut decode = |path: &Path| {
         let pcm = decode(wavs, session_dir, path, crate::audio_track::MAX_FRAMES, &st.name);
         restored.missing_samples += usize::from(pcm.is_none());
-        if let Some(pcm) = pcm.as_ref() {
-            crate::audio_track::files::note(&session_dir.join(path), pcm);
-        }
         pcm
     };
     track.clips = st
@@ -173,9 +170,14 @@ fn decode(
     track: &str,
 ) -> Option<std::sync::Arc<phosphor_plugin::sample::SamplePcm>> {
     let resolved = crate::sampler::sidecar::find_layer_file(session_dir, path);
-    wavs.load_up_to(&resolved, max_frames)
+    let pcm = wavs
+        .load_up_to(&resolved, max_frames)
         .map_err(|message| tracing::warn!("track '{track}': sound not loaded — {message}"))
-        .ok()
+        .ok()?;
+    // Every file read is known by its sound, so a save can tell it from
+    // another recording given its name — a sampler's take or a track's.
+    crate::audio_track::files::note(&resolved, &pcm);
+    Some(pcm)
 }
 
 /// What only an instrument track has: the instrument, its panel, its

@@ -205,13 +205,8 @@ impl App {
             if self.refuse_frozen_recording(Some(self.nav.track_cursor)) {
                 return;
             }
-            // Make sure current track is armed and has a synth
-            if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
-                if !track.is_live() {
-                    tracing::info!("Cannot record on a non-instrument track");
-                    return;
-                }
-            } else {
+            // Make sure current track is one a take can land on.
+            if self.refuse_clipless(self.nav.track_cursor) {
                 return;
             }
 

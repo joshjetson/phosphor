@@ -193,7 +193,13 @@ pub fn write_takes(session: &Path, state: &mut SamplerState) -> Result<usize, St
         return Ok(0);
     }
     let place = Home::of(session);
-    let (dir, already) = (&place.dir, |path: &Path| place.holds(path));
+    // In the sidecar under this layer's name, and holding this layer's
+    // sound: a file swept and its name given to a later take is not this
+    // take's file, however it is named (see `crate::audio_track::files`).
+    let already = |path: &Path, pcm: &Arc<SamplePcm>| {
+        place.holds(path) && crate::audio_track::files::may_hold(&place.base.join(path), pcm)
+    };
+    let dir = &place.dir;
 
     // One file per recording, not per layer. A take chopped across thirty
     // keys is thirty layers holding one buffer, and writing each of them
@@ -204,7 +210,7 @@ pub fn write_takes(session: &Path, state: &mut SamplerState) -> Result<usize, St
     let mut file_of: HashMap<*const SamplePcm, PathBuf> = HashMap::new();
     for &addr in &takes {
         if let Some(layer) = state.layer_at(addr) {
-            if let (Some(pcm), true) = (&layer.pcm, already(&layer.path)) {
+            if let Some(pcm) = layer.pcm.as_ref().filter(|pcm| already(&layer.path, pcm)) {
                 file_of.entry(Arc::as_ptr(pcm)).or_insert_with(|| layer.path.clone());
             }
         }
@@ -215,15 +221,15 @@ pub fn write_takes(session: &Path, state: &mut SamplerState) -> Result<usize, St
 
     for addr in takes {
         let Some(layer) = state.layer_at(addr) else { continue };
-        if already(&layer.path) {
-            continue;
-        }
         let Some(pcm) = layer.pcm.clone() else {
             // A take whose audio is gone is a take that was loaded from a
             // sidecar that has since been deleted. It keeps its seat and
             // its path; there is nothing to write.
             continue;
         };
+        if already(&layer.path, &pcm) {
+            continue;
+        }
         let key = Arc::as_ptr(&pcm);
         if let Some(path) = file_of.get(&key).cloned() {
             if let Some(layer) = state.layer_at_mut(addr) {
@@ -241,6 +247,7 @@ pub fn write_takes(session: &Path, state: &mut SamplerState) -> Result<usize, St
         // settles it, exactly as it does for two takes on one pad.
         let file = free_name(dir, &state.addr_label(addr), addr.layer() + 1);
         write_wav(&dir.join(&file), &pcm, crate::audio_file::Depth::Float32)?;
+        crate::audio_track::files::note(&dir.join(&file), &pcm);
         // Relative to the session, which is the whole point: the project
         // is a directory that can be moved.
         let path = place.stored(&file);
@@ -299,14 +306,23 @@ pub fn prune_takes<'a>(
         .filter(|path| path.parent() == Some(home.as_path()))
         .filter_map(|path| path.file_name().map(std::ffi::OsStr::to_os_string))
         .collect();
-    sweep(&dir, &kept, is_take_name)
+    sweep(&dir, &kept, is_take_name, true)
+}
+
+/// Delete every take in the sidecar of `owner` — a kit being deleted, whose
+/// sounds go with it even while a track still holds them: the track keeps
+/// its own copy in memory, and its song writes its own file. Answers how
+/// many went.
+pub fn delete_takes(owner: &Path) -> usize {
+    sweep(&sidecar_dir(owner), &[], is_take_name, false)
 }
 
 /// The files in `dir` that `ours` says this module could have written and
 /// `kept` does not name, deleted. Never a directory, never a file named
-/// otherwise: what the player put there is not ours to touch. Shared by
-/// the takes and the frozen tracks' audio (`crate::freeze`).
-pub(crate) fn sweep(dir: &Path, kept: &[std::ffi::OsString], ours: impl Fn(&str) -> bool) -> usize {
+/// otherwise: what the player put there is not ours to touch. With
+/// `spare_held`, never a file whose sound is still held in memory either.
+/// Shared by the takes and the frozen tracks' audio (`crate::freeze`).
+pub(crate) fn sweep(dir: &Path, kept: &[std::ffi::OsString], ours: impl Fn(&str) -> bool, spare_held: bool) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
     let mut removed = 0usize;
     for entry in entries.flatten() {
@@ -322,7 +338,7 @@ pub(crate) fn sweep(dir: &Path, kept: &[std::ffi::OsString], ours: impl Fn(&str)
         // a recording still held somewhere — an undo step, a clipboard —
         // keeps its file.
         let path = entry.path();
-        if !path.is_file() || crate::audio_track::files::in_use(&path) {
+        if !path.is_file() || (spare_held && crate::audio_track::files::in_use(&path)) {
             continue;
         }
         if std::fs::remove_file(&path).is_ok() {
@@ -377,7 +393,9 @@ fn free_name(dir: &Path, pad: &str, take: usize) -> PathBuf {
 pub(crate) fn free_file(dir: &Path, stem: &str) -> PathBuf {
     let mut name = format!("{stem}.wav");
     let mut n = 2;
-    while dir.join(&name).exists() {
+    // Nor a name a sound still held in memory names: undo would bring it
+    // back pointing at this one's.
+    while dir.join(&name).exists() || crate::audio_track::files::in_use(&dir.join(&name)) {
         name = format!("{stem}-{n}.wav");
         n += 1;
         if n > 999 {
@@ -452,6 +470,38 @@ mod tests {
             PathBuf::from("/songs/neon.samples"),
         );
         assert_eq!(sidecar_dir(Path::new("neon.phos")), PathBuf::from("neon.samples"));
+    }
+
+    /// A pad's take, cleared and swept by a save, then a new take on the
+    /// same pad, then undo twice and a save: the first take keeps its own
+    /// file and sound — the new one was not given its name, and the save
+    /// does not take the new one's file for it.
+    #[test]
+    fn a_take_brought_back_by_undo_keeps_its_own_file() {
+        let dir = scratch("undo-take");
+        let session = dir.join("kit.phos");
+        let pad = SamplerState::pad_of_note(60).unwrap();
+        let mut state = SamplerState::new();
+        state.add_take_layer(pad, &take(100)).unwrap();
+        write_takes(&session, &mut state).unwrap();
+        // The undo history keeps the pad as it was; the pad is cleared and
+        // the song saved, which sweeps what no layer names.
+        let before_clear = state.clone();
+        state.pads[pad].layers.clear();
+        write_takes(&session, &mut state).unwrap();
+        prune_takes(&session, [&state], std::iter::empty());
+        // A new take on the same pad, saved.
+        state.add_take_layer(pad, &take(300)).unwrap();
+        write_takes(&session, &mut state).unwrap();
+        let second = state.pads[pad].layers[0].path.clone();
+        // Undo twice: the first take is back, and saved.
+        let mut state = before_clear;
+        write_takes(&session, &mut state).unwrap();
+        let first = state.pads[pad].layers[0].path.clone();
+        assert_ne!(first, second, "two takes share one file");
+        let back = crate::sampler::wav::load_wav(&dir.join(&first)).unwrap();
+        assert_eq!(back.frames(), 100, "the first take's file holds another sound");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

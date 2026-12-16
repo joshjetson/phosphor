@@ -15,8 +15,13 @@ pub(super) struct Pass<'a> {
     pub has_groups: bool,
     pub key_listen: Option<usize>,
     pub context: &'a FxContext<'a>,
-    /// Whether someone may be playing along: a track being played live
-    /// is then not held back. See [`compensation::is_monitored`].
+    /// Whether someone may be playing along: the live engine, with the
+    /// transport stopped or recording. A track being played live is then
+    /// not held back (see [`compensation::is_monitored`]). Its keys and its
+    /// clips reach one instrument, and a monitored input and its clips one
+    /// buffer, so the two cannot be told apart on the strip: while the song
+    /// only plays back, every track is held back, so its clips stay in time
+    /// wherever the cursor is.
     pub live_input: bool,
 }
 
@@ -94,9 +99,15 @@ fn mix_strip(
     // Held back to meet the latest path before anything else, so the sends
     // are in time too, and every block — a muted track's line keeps moving
     // rather than replaying old sound when it comes back. A track being
-    // played live is not held back. See [`compensation`].
-    if let Some(line) = track.pdc.as_mut().filter(|_| !(live_input && compensation::is_monitored(&track.handle, track.kind))) {
-        line.process(&mut work_l[..frames], &mut work_r[..frames]);
+    // played live is not held back, but its line still takes its sound, so
+    // it holds what the track just played when the track is held back again.
+    // See [`compensation`].
+    if let Some(line) = track.pdc.as_mut() {
+        if live_input && compensation::is_monitored(&track.handle, track.kind) {
+            line.feed(&work_l[..frames], &work_r[..frames]);
+        } else {
+            line.process(&mut work_l[..frames], &mut work_r[..frames]);
+        }
     }
     let (pan_l, pan_r) = pan_gains(track.pan);
     let gain_l = volume * pan_l;

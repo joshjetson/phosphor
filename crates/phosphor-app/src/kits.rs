@@ -252,7 +252,10 @@ pub fn load(path: &Path) -> Result<UserKit, String> {
     let mut state = file.sampler.into_state(|stored| {
         let resolved = dir.join(stored);
         match wavs.load(&resolved) {
-            Ok(pcm) => Some(pcm),
+            Ok(pcm) => {
+                crate::audio_track::files::note(&resolved, &pcm);
+                Some(pcm)
+            }
             Err(message) => {
                 tracing::warn!("drum kit '{name}': sample not loaded — {message}");
                 None
@@ -328,13 +331,13 @@ pub fn save(dir: &Path, name: &str, state: &SamplerState) -> Result<UserKit, Str
 /// Delete the kit called `name`: its file, and the sounds in its folder.
 ///
 /// Only the sound files this module could have written are removed — the
-/// sidecar's own rule ([`sidecar::prune_takes`] with nothing kept) — and the
+/// sidecar's own rule ([`sidecar::delete_takes`]) — and the
 /// folder goes only once it is empty, so a file the player put in there by
 /// hand survives. Answers whether there was a kit to delete.
 pub fn delete(dir: &Path, name: &str) -> Result<bool, String> {
     let Some(path) = file_of(dir, name) else { return Ok(false) };
     std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    sidecar::prune_takes(&path, std::iter::empty(), std::iter::empty());
+    sidecar::delete_takes(&path);
     let _ = std::fs::remove_dir(sidecar::sidecar_dir(&path));
     Ok(true)
 }

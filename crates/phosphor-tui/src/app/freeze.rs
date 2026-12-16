@@ -69,7 +69,7 @@ impl App {
             return self.flash("only instrument tracks freeze");
         }
         if self.freeze_job.is_some() {
-            return self.flash("a freeze is already running \u{00b7} esc cancels it");
+            return self.flash("a freeze is already running \u{00b7} esc on its row cancels it");
         }
         if self.engine.transport.is_recording() {
             return self.flash("stop recording first (spc+r) \u{00b7} then freeze");
@@ -101,11 +101,28 @@ impl App {
         }
     }
 
-    /// "freezing synth · bar 12 of 48 · esc cancels".
+    /// "freezing synth · bar 12 of 48 · esc on its row cancels".
     fn say_freeze_progress(&mut self) {
         let Some(job) = &self.freeze_job else { return };
-        let words = format!("freezing {} \u{00b7} {} \u{00b7} esc cancels", job.name, job.running.line());
+        let words = format!("freezing {} \u{00b7} {} \u{00b7} esc on its row cancels", job.name, job.running.line());
         self.flash(words);
+    }
+
+    /// Whether Esc is for the running freeze: the cursor on the freezing
+    /// track's row in the tracks pane, nothing selected, locked or open
+    /// that Esc would back out of first.
+    pub(crate) fn esc_reaches_freeze(&self) -> bool {
+        let Some(job) = &self.freeze_job else { return false };
+        let nav = &self.nav;
+        let on_row = nav.tracks.get(nav.track_cursor).is_some_and(|t| t.mixer_id == Some(job.track_id));
+        on_row
+            && nav.focused_pane == crate::state::Pane::Tracks
+            && !nav.track_selected
+            && !nav.element_locked
+            && !nav.space_menu.open
+            && !nav.fx_menu.open
+            && !nav.ruler.open
+            && !nav.confirm_modal.open
     }
 
     /// Esc while a freeze renders: stop it. It notices within a block and
@@ -154,18 +171,18 @@ impl App {
         }
         let before = self.nav.undo_checkpoint(UndoScope::Frozen { track_idx: index });
         self.nav.tracks[index].frozen = Some(frozen);
-        self.sync_frozen();
-        self.nav.commit_undo(before, "freeze");
-        // A frozen track records nothing: its arm goes, as a switch, not an
-        // edit.
+        // A frozen track records nothing: its arm goes, in the same step,
+        // so undoing the freeze arms it again.
         if self.nav.tracks[index].armed {
             self.nav.toggle_arm_at(index);
         }
-        // A track keyed off this one hears its sound before its effects;
-        // frozen, there is only the sound after them to hear.
+        self.sync_frozen();
+        self.nav.commit_undo(before, "freeze");
+        // A track keyed off this one heard its sound before its effects;
+        // frozen, that is gone, and the engine keys it off its own sound.
         let keyed = self.nav.tracks.iter().find(|t| t.key_source == Some(job.track_id)).map(|t| t.name.clone());
         self.flash(match keyed {
-            Some(other) => format!("{} frozen \u{00b7} '{other}' keys off it and now hears its effects too", job.name),
+            Some(other) => format!("{} frozen \u{00b7} '{other}' keys off its own sound till F unfreezes", job.name),
             None => format!("{} frozen \u{00b7} its instrument and effects rest \u{00b7} F unfreezes", job.name),
         });
     }

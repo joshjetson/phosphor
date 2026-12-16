@@ -369,10 +369,10 @@ impl App {
             self.cancel_section_jump();
             return;
         }
-        // Esc while a freeze renders asks before stopping it: Esc is also
-        // the key that backs out of everything else, and a freeze half
-        // done is work thrown away.
-        if key.code == KeyCode::Esc && self.freeze_job.is_some() {
+        // Esc on the freezing track's row, with nothing else open to back
+        // out of, asks before stopping the freeze: a freeze half done is
+        // work thrown away. Anywhere else Esc does what it always does.
+        if key.code == KeyCode::Esc && self.esc_reaches_freeze() {
             self.nav.confirm_modal.show(ConfirmKind::CancelFreeze, "Cancel the freeze?  y/n");
             return;
         }
@@ -865,7 +865,7 @@ impl App {
                 && !self.nav.fx_menu.open =>
             {
                 if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
-                    if track.is_live() {
+                    if track.is_live() || track.is_group() {
                         let current = track.name.clone();
                         self.nav.input_modal.open_rename(&current);
                     }

@@ -12,7 +12,7 @@ pub mod arrange;
 mod audio_clip;
 mod audio_landing;
 mod automation;
-mod groups;
+pub mod groups;
 mod midi_fx;
 mod section;
 mod clip_view;
@@ -659,12 +659,12 @@ mod tests {
 
     #[test]
     fn arm_toggle() {
+        // A bus holds no clips, so nothing can be recorded on it: it never
+        // arms.
         let mut nav = NavState::new(initial_tracks());
-        assert!(!nav.tracks[0].armed); // bus tracks start unarmed
-        nav.toggle_arm();
-        assert!(nav.tracks[0].armed);
-        nav.toggle_arm();
         assert!(!nav.tracks[0].armed);
+        nav.toggle_arm();
+        assert!(!nav.tracks[0].armed, "a bus armed");
     }
 
     #[test]

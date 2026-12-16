@@ -374,6 +374,21 @@ impl TempoMap {
         &self.meters
     }
 
+    /// Whether `other` keeps time exactly as this map does from the top of
+    /// the song to `tick`: the same tempos and signatures up to it — and,
+    /// where the tempo in force there ramps, the point it ramps to, which
+    /// shapes the ramp before it. What happens after `tick` is not asked.
+    #[must_use]
+    pub fn same_timing_through(&self, other: &Self, tick: i64) -> bool {
+        let upto = |m: &Self| m.tempos.partition_point(|p| p.tick <= tick);
+        let (a, b) = (upto(self), upto(other));
+        let ramps = self.tempos[..a].last().is_some_and(|p| p.ramp);
+        let tempos = self.tempos[..a] == other.tempos[..b]
+            && (!ramps || self.tempos.get(a) == other.tempos.get(b));
+        let meters_upto = |m: &Self| m.meters.partition_point(|p| p.tick <= tick);
+        tempos && self.meters[..meters_upto(self)] == other.meters[..meters_upto(other)]
+    }
+
     /// The song's tempo: the one at the top.
     #[must_use]
     pub fn base_centibpm(&self) -> u32 {

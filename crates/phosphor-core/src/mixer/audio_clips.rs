@@ -200,11 +200,23 @@ impl AudioPlayhead {
 
     /// Add this block of the track's audio clips into `out_l`/`out_r`.
     ///
+    /// `ring_from`: a stop at or after this tick lets the clips play on to
+    /// their end instead of fading — a frozen track's region, where past
+    /// the track's last note all that is left is the ring its instrument
+    /// and inserts would go on making live. `None` on recordings.
+    ///
     /// The clip scan is linear in the track's clips, once per block — the
     /// same walk MIDI clip playback makes — with a few binary searches of
     /// the tempo map each; then constant work per frame for each clip
     /// actually sounding.
-    pub(crate) fn render(&mut self, clips: &[MidiClip], block: &AudioBlock, out_l: &mut [f32], out_r: &mut [f32]) {
+    pub(crate) fn render(
+        &mut self,
+        clips: &[MidiClip],
+        block: &AudioBlock,
+        ring_from: Option<i64>,
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+    ) {
         let fade = (CLIP_FADE_MS * 1e-3 * f64::from(block.sample_rate)).max(1.0);
         let frames = block.frames.min(out_l.len()).min(out_r.len());
         if frames == 0 {
@@ -223,8 +235,11 @@ impl AudioPlayhead {
                 }
                 self.since_start = 0.0;
             }
-            self.tail = fade;
-            self.cursor = Some(self.read(clips, block, start, frames, fade, None, out_l, out_r));
+            let end = self.read(clips, block, start, frames, fade, None, out_l, out_r);
+            // Stopped from here, the ring plays out whole; anywhere else,
+            // a few milliseconds of fade.
+            self.tail = if ring_from.is_some_and(|from| end.0 >= from) { f64::INFINITY } else { fade };
+            self.cursor = Some(end);
             return;
         }
 
@@ -239,7 +254,11 @@ impl AudioPlayhead {
         }
         let end = self.read(clips, block, start, owed, fade, Some(self.tail), out_l, out_r);
         self.tail -= owed as f64;
-        self.cursor = (self.tail > 0.0).then_some(end);
+        // A ring ends where the clips do. One clip on a frozen track, so
+        // the walk is one comparison.
+        let rung_out = self.tail.is_infinite()
+            && clips.iter().all(|c| end.0 >= c.start_tick + c.length_ticks);
+        self.cursor = (self.tail > 0.0 && !rung_out).then_some(end);
     }
 
     /// Read `frames` frames from `start`, splitting at the loop wrap, and

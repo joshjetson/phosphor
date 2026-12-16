@@ -665,7 +665,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             send_a: track.send(SendSlot::A),
             send_b: track.send(SendSlot::B),
             key_track: track.key_source.and_then(position_of),
-            frozen: track.frozen.as_ref().map(|f| f.path.to_string_lossy().into_owned()),
+            // `/` between the parts on every host, like every sidecar path.
+            frozen: track.frozen.as_ref().map(|f| crate::sampler::session::portable_path(&f.path)),
             frozen_map: track
                 .frozen
                 .as_ref()

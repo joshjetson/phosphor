@@ -52,6 +52,22 @@ impl DelayLine {
             }
         }
     }
+
+    /// Take a block in without giving one out: what a strip heard ahead of
+    /// the compensation still goes through its line, so the line holds the
+    /// strip's own recent sound — not what it held when it was last used —
+    /// the moment the strip is held back again.
+    pub fn feed(&mut self, left: &[f32], right: &[f32]) {
+        let len = self.left.len();
+        for (&l, &r) in left.iter().zip(right) {
+            self.left[self.at] = l;
+            self.right[self.at] = r;
+            self.at += 1;
+            if self.at == len {
+                self.at = 0;
+            }
+        }
+    }
 }
 
 /// One plan: the line each track, each bus and the tracks' direct sum is
@@ -95,8 +111,9 @@ pub(super) fn apply(mixer: &mut super::Mixer, plan: &mut Compensation) {
 
 /// Whether a track is being played live through — the armed track the
 /// keyboard plays, or an armed audio track monitoring its input. Such a
-/// track is not held back: what is played has to be heard as it is played,
-/// as other DAWs keep monitoring free of compensation.
+/// track is not held back while someone can be playing along on it (see
+/// [`super::mix::Pass::live_input`]): what is played has to be heard as it
+/// is played, as other DAWs keep monitoring free of compensation.
 pub(super) fn is_monitored(handle: &crate::project::TrackHandle, kind: crate::project::TrackKind) -> bool {
     let config = &handle.config;
     config.is_armed()

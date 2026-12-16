@@ -49,7 +49,15 @@ pub struct Frozen {
     /// other chords would have made other notes. `None` for a track that
     /// does not hear them — chords or none, its audio is the same.
     pub chords: Option<Followed>,
+    /// Seconds from the top to the audio's last audible frame. Past it the
+    /// audio is silence, which no tempo change can move: only the map up
+    /// to here decides whether the audio is still in time.
+    pub sounds_until: f64,
 }
+
+/// Below this a frame is silence (−100 dB): the far end of a ring that no
+/// one hears, wherever it lands.
+const SILENT: f32 = 1e-5;
 
 /// The chords a frozen track was rendered through: by name, for the
 /// session to keep, and in the engine's form, to compare with the song's.
@@ -104,6 +112,18 @@ impl Live {
 }
 
 impl Frozen {
+    /// A track's frozen audio, found where it sounds last — once, here,
+    /// rather than whenever its timing is asked.
+    #[must_use]
+    pub fn new(path: PathBuf, pcm: Option<Arc<SamplePcm>>, map: Arc<TempoMap>, chords: Option<Followed>) -> Self {
+        let sounds_until = pcm.as_deref().map_or(0.0, |pcm| {
+            let channels = usize::from(pcm.channels.max(1));
+            let last = pcm.data.iter().rposition(|s| s.abs() > SILENT).map_or(0, |i| i / channels + 1);
+            last as f64 / f64::from(pcm.sample_rate.max(1.0))
+        });
+        Self { path, pcm, map, chords, sounds_until }
+    }
+
     /// The audio the engine plays for this track in a song of `map` and
     /// `chords`, or why it plays live. Only the tempos and signatures
     /// matter of the map — moving or naming a section does not move the
@@ -128,11 +148,13 @@ impl Frozen {
     }
 
     /// Whether the audio was rendered through `map`'s tempos and
-    /// signatures. Sections do not count: moving or naming one does not
-    /// move the music the audio holds.
+    /// signatures — over the stretch it sounds in, from bar 1 to its last
+    /// audible frame: a tempo change after the track has rung out moves
+    /// nothing in it. Sections do not count either: moving or naming one
+    /// does not move the music the audio holds.
     #[must_use]
     pub fn timed_by(&self, map: &TempoMap) -> bool {
-        self.map.tempos() == map.tempos() && self.map.meters() == map.meters()
+        self.map.same_timing_through(map, self.map.tick_at_seconds(self.sounds_until))
     }
 
     /// What the engine plays for this track in a song of `map`: the audio
@@ -251,7 +273,7 @@ impl Job {
         }
         sidecar::write_wav(&self.target, &pcm, Depth::Float32)?;
         files::note(&self.target, &pcm);
-        Ok(Frozen { path: self.stored, pcm: Some(pcm), map: Arc::clone(&self.song.tempo), chords: self.followed })
+        Ok(Frozen::new(self.stored, Some(pcm), Arc::clone(&self.song.tempo), self.followed))
     }
 }
 
@@ -300,7 +322,7 @@ pub fn write_and_sweep<'a>(session: &Path, tracks: impl IntoIterator<Item = &'a 
             kept.push(name.to_os_string());
         }
     }
-    Ok(sidecar::sweep(&dir, &kept, |name| name.ends_with(".wav")))
+    Ok(sidecar::sweep(&dir, &kept, |name| name.ends_with(".wav"), true))
 }
 
 /// The audio a session names for a track, found beside the session: `None`
@@ -319,7 +341,7 @@ pub fn load(
     if let Some(pcm) = &pcm {
         files::note(&at, pcm);
     }
-    Frozen { path: stored.to_path_buf(), pcm, map: Arc::clone(map), chords: followed }
+    Frozen::new(stored.to_path_buf(), pcm, Arc::clone(map), followed)
 }
 
 #[cfg(test)]

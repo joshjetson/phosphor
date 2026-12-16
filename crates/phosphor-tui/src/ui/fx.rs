@@ -1420,6 +1420,11 @@ pub(crate) fn comp_key_label(nav: &NavState) -> String {
         return "internal".to_string();
     };
     match nav.tracks.iter().find(|t| t.mixer_id == Some(id)) {
+        // A frozen track's own sound is gone into its frozen audio: the
+        // engine keys this strip off its own track until it is unfrozen.
+        Some(source) if source.frozen.as_ref().is_some_and(|f| f.audio_for(&nav.tempo, &nav.chord_map).is_ok()) => {
+            format!("{} (frozen \u{00b7} own sound)", source.name)
+        }
         Some(source) => source.name.clone(),
         None => match &track.key_source_name {
             Some(name) => format!("{name} (missing)"),

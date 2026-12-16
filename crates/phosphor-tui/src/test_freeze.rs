@@ -79,7 +79,7 @@ mod tests {
         assert!(dir.join(&frozen.path).is_file());
         let id = app.nav.tracks[0].mixer_id.unwrap();
         let sent = app.drain_mixer_commands();
-        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { track_id, region: Some(_) } if *track_id == id)));
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { track_id, region: Some(_), .. } if *track_id == id)));
         assert!(screen(&app, 120, 30).contains("frz"), "the row does not say frz");
 
         press(&mut app, KeyCode::Char('u'));
@@ -324,6 +324,43 @@ mod tests {
         wait(&mut app);
         assert!(app.nav.tracks[0].frozen.is_none());
         assert_eq!(status(&app), "synth changed while freezing \u{00b7} F again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Freezing disarms the track, and undoing the freeze arms it again.
+    #[test]
+    fn undoing_a_freeze_arms_the_track_again() {
+        let dir = scratch("arm");
+        let mut app = song(&dir, 1);
+        if !app.nav.tracks[0].armed {
+            app.nav.toggle_arm_at(0);
+        }
+        press_shift(&mut app, 'F');
+        wait(&mut app);
+        assert!(!app.nav.tracks[0].armed, "a frozen track stayed armed");
+        press(&mut app, KeyCode::Char('u'));
+        assert!(app.nav.tracks[0].frozen.is_none());
+        assert!(app.nav.tracks[0].armed, "the undo left the track disarmed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Esc away from the freezing track's row does what Esc does there;
+    /// only on the row does it ask about the freeze.
+    #[test]
+    fn esc_asks_about_the_freeze_only_on_its_row() {
+        let dir = scratch("escrow");
+        let mut app = song(&dir, 400);
+        press_shift(&mut app, 'F');
+        app.nav.focused_pane = Pane::ClipView;
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.confirm_modal.open, "Esc in another pane asked about the freeze");
+        app.nav.focused_pane = Pane::Tracks;
+        app.nav.track_selected = false;
+        press(&mut app, KeyCode::Esc);
+        assert!(app.nav.confirm_modal.open, "Esc on the freezing row did not ask");
+        press(&mut app, KeyCode::Char('y'));
+        wait(&mut app);
+        assert!(app.nav.tracks[0].frozen.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

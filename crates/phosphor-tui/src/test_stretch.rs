@@ -444,4 +444,62 @@ mod tests {
             assert!(found.is_some_and(|f| f.abs_diff(want) <= 96), "click {k} at {found:?}, wanted {want}");
         }
     }
+
+    /// In a song whose tempo changes, a synced clip moved and the move
+    /// undone: the engine is never handed the plain recording — not when
+    /// the old place's render is still in the table, and not when it has
+    /// been let go, when the clip plays the render it had until the right
+    /// one is made again.
+    #[test]
+    fn undoing_a_synced_clip_move_never_plays_it_plain() {
+        use phosphor_app::state::{AudioClip, AudioTake, Clip};
+        use phosphor_core::tempo_map::{MeterPoint, Signature, TempoPoint};
+        const SR: usize = 48_000;
+        let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: SR as u32 }, false, false);
+        app.create_audio_track();
+        let index = app.nav.tracks.iter().position(|t| t.kind == phosphor_core::project::TrackKind::Audio).unwrap();
+        let map = TempoMap::new(
+            vec![TempoPoint { tick: 0, centibpm: 12_000, ramp: false }, TempoPoint { tick: 4 * 960, centibpm: 9_000, ramp: false }],
+            vec![MeterPoint { tick: 0, sig: Signature::COMMON }],
+        );
+        app.change_tempo_map(map, "tempo", None);
+        let data: Vec<f32> = (0..SR * 2).map(|i| 0.3 * (i as f32 * 0.05).sin()).collect();
+        let recording = Arc::new(SamplePcm { data, channels: 1, sample_rate: SR as f32 });
+        let mut audio = AudioClip::of_take(AudioTake { path: "pad.wav".into(), pcm: Some(Arc::clone(&recording)), skip: 0 });
+        audio.sync = SyncMode::Smooth;
+        audio.bpm = Some(100.0);
+        app.nav.tracks[index].clips = vec![Clip::of_audio(0, 4 * 960, audio)];
+        app.nav.track_cursor = index;
+        let settle_clip = |app: &mut App| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            while follow::clip_is_pending(&app.nav.tracks[index].clips[0], &app.nav.tempo) {
+                app.follow_tempo();
+                assert!(std::time::Instant::now() < deadline, "the render never landed");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            app.follow_tempo();
+        };
+        let plain_sends = |app: &App| {
+            app.drain_mixer_commands()
+                .iter()
+                .filter(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(a), .. } if Arc::ptr_eq(&a.pcm, &recording)))
+                .count()
+        };
+        settle_clip(&mut app);
+        app.move_clip(0, 1);
+        settle_clip(&mut app);
+        let _ = app.drain_mixer_commands();
+        app.perform_undo();
+        assert_eq!(plain_sends(&app), 0, "the undo played the clip plain with its render in the table");
+        assert_eq!(app.nav.tracks[index].clips[0].start_tick, 0);
+
+        // Again, with the table emptied as a long evening empties it.
+        app.perform_redo();
+        settle_clip(&mut app);
+        app.stretch = phosphor_app::stretch::Renders::default();
+        let _ = app.drain_mixer_commands();
+        app.perform_undo();
+        assert_eq!(plain_sends(&app), 0, "the undo played the clip plain once its render was let go");
+        assert!(app.nav.tracks[index].clips[0].audio.as_ref().unwrap().follow.is_some());
+    }
 }

@@ -240,6 +240,11 @@ mod tests {
     fn r_learns_a_chord_from_the_keyboard() {
         use phosphor_midi::message::MidiMessageType;
         let mut app = on_chord_row();
+        // No keyboard: said, and no listening for one.
+        press(&mut app, KeyCode::Char('r'));
+        assert_eq!(status(&app), "no MIDI keyboard connected \u{00b7} a types a chord");
+        assert!(app.nav.ruler.learn.is_none(), "listened with nothing to listen to");
+        app.midi_keyboard_stand_in = true;
         press(&mut app, KeyCode::Char('r'));
         let shown = screen(&app, 120, 30);
         assert!(shown.contains("-- LISTEN --"), "{shown}");
@@ -267,7 +272,23 @@ mod tests {
         let mut app = on_chord_row();
         press(&mut app, KeyCode::Char('P'));
         assert!(status(&app).starts_with("progression 2-5-1 in C: Dm9 G13 Cmaj9"), "{}", status(&app));
-        assert!(screen(&app, 120, 30).contains("-- PROG --"));
+        let shown = screen(&app, 120, 30);
+        assert!(shown.contains("-- PROG --"));
+        // The bank as a list: every progression, the cursor on the first.
+        assert!(shown.contains("pick a progression \u{00b7} key C"), "{shown}");
+        assert!(shown.contains("\u{25B6} 2-5-1") && shown.contains("gospel v"), "{shown}");
+        // In the smallest terminal it still draws, the cursor row in view.
+        press(&mut app, KeyCode::Char('l'));
+        for _ in 0..7 {
+            press(&mut app, KeyCode::Char('j'));
+        }
+        let small = screen(&app, 60, 16);
+        assert!(small.contains("key C#") || small.contains("key Db"), "{small}");
+        assert!(small.contains("\u{25B6} quality"), "{small}");
+        for _ in 0..7 {
+            press(&mut app, KeyCode::Char('k'));
+        }
+        press(&mut app, KeyCode::Char('h'));
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Char('k'));
         press(&mut app, KeyCode::Enter);
@@ -390,12 +411,12 @@ mod tests {
         chords(&mut app, &["Cm7"]);
         app.nav.tracks[ti].follow = Follow::Chords;
         let heard = ChordTrack::new(vec![ChordPoint { tick: 0, chord: parse("F7").unwrap() }]);
-        app.nav.tracks[ti].frozen = Some(Frozen {
-            path: std::path::PathBuf::from("stale.samples/freeze/synth.wav"),
-            pcm: None,
-            map: std::sync::Arc::clone(&app.nav.tempo),
-            chords: Some(Followed::of(heard.clone())),
-        });
+        app.nav.tracks[ti].frozen = Some(Frozen::new(
+            std::path::PathBuf::from("stale.samples/freeze/synth.wav"),
+            None,
+            std::sync::Arc::clone(&app.nav.tempo),
+            Some(Followed::of(heard.clone())),
+        ));
         assert!(app.do_save(&path.display().to_string()));
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("frozen_chords"), "the chords it heard were not saved");

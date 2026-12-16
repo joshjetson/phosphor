@@ -14,6 +14,9 @@ impl App {
     /// Make `map` the song's tempo map: one undo step (folded into the last
     /// when it is the same `gesture`), and the engine told.
     pub(crate) fn change_tempo_map(&mut self, map: TempoMap, label: &'static str, gesture: Option<UndoGesture>) {
+        // A point still held on the ruler is put down first: its carry is
+        // its own undo step, and this change must not fold into it.
+        self.drop_ruler_hold();
         let before = self.nav.undo_checkpoint(UndoScope::Tempo);
         self.nav.tempo = Arc::new(map);
         self.push_tempo_map();

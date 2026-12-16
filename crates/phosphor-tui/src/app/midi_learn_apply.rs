@@ -35,9 +35,9 @@ impl App {
             }
             return;
         }
-        // A learned knob on a frozen track's patch asks to unfreeze it; on
-        // the mix it is live.
-        if matches!(target, Target::Instrument { .. }) && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+        // A learned knob on a frozen track's patch or plugin asks to
+        // unfreeze it; on the mix it is live.
+        if target.panel_owner().is_some() && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
             return;
         }
         let Some(binding) = self.nav.midi_learn.map.binding_mut(index) else { return };

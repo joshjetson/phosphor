@@ -225,6 +225,9 @@ impl App {
         // and rendering one onto a pad in the session being closed is work
         // thrown away at best.
         self.abandon_sampler_source();
+        // A freeze still rendering is of a track about to stop existing:
+        // stopped, and its part file with it, before the song goes.
+        self.abandon_freeze();
 
         // Stop the transport before touching any session state. If playback
         // or recording was rolling, the audio thread keeps advancing the
