@@ -19,7 +19,7 @@ pub const ALL_ROWS: u128 = u128::MAX;
 /// notes are `pitches`: every pitch in the key, and every pitch a note is
 /// on whether it is in the key or not.
 #[must_use]
-pub fn fold_rows(key: u16, pitches: impl Iterator<Item = u8>) -> u128 {
+fn fold_rows(key: u16, pitches: impl Iterator<Item = u8>) -> u128 {
     let mut rows = 0u128;
     for pitch in 0..128u8 {
         if key & (1 << (pitch % 12)) != 0 {

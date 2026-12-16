@@ -18,6 +18,8 @@ mod tests {
         app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default()
     }
 
+    const BAR: i64 = phosphor_core::transport::Transport::PPQ * 4;
+
     /// D dorian: the tonic two semitones up, the third scale in the list.
     const D_DORIAN: SongKey = SongKey { tonic: 2, scale: 2 };
 
@@ -73,9 +75,75 @@ mod tests {
 
         press(&mut app, KeyCode::Char('u'));
         assert_eq!(app.nav.chords.key(), None, "one u did not undo the whole lock");
-        assert!(app.nav.chord_map.is_empty(), "the engine kept the key");
+        assert!(app.nav.chord_map.nothing_to_follow(), "the engine kept the key");
         press_ctrl(&mut app, 'r');
         assert_eq!(app.nav.chords.key(), Some(SongKey { tonic: 2, scale: 0 }));
+    }
+
+    fn lock_key_cell(app: &mut App) {
+        app.nav.focus_pane(Pane::Transport);
+        app.nav.transport_ui.element = TransportElement::Key;
+        press(app, KeyCode::Enter);
+    }
+
+    /// A `u` inside the lock puts the key back, and j/k then step from the
+    /// key it put back, not the tonic the undone turn left behind.
+    #[test]
+    fn an_undo_inside_the_lock_steps_from_the_key_it_restored() {
+        let (mut app, _) = app_with(InstrumentType::Synth);
+        let e_minor = SongKey { tonic: 4, scale: 1 };
+        set_key(&mut app, Some(e_minor));
+        lock_key_cell(&mut app);
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(app.nav.chords.key(), Some(SongKey { tonic: 5, scale: 1 }));
+        press(&mut app, KeyCode::Char('u'));
+        assert_eq!(app.nav.chords.key(), Some(e_minor));
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.nav.chords.key(), Some(SongKey { tonic: 4, scale: 2 }), "j stepped from the undone tonic");
+    }
+
+    /// A key turned in the lock, then a chord carried on the ruler: two
+    /// steps, each undone on its own — the carry never swallows the key.
+    #[test]
+    fn a_ruler_hold_after_a_key_change_is_its_own_step() {
+        let (mut app, _) = app_with(InstrumentType::Synth);
+        chords(&mut app, &["C"]);
+        set_key(&mut app, Some(SongKey::C_MAJOR));
+        lock_key_cell(&mut app);
+        press(&mut app, KeyCode::Char('l'));
+        let turned = app.nav.chords.key();
+        app.toggle_ruler();
+        assert!(!app.nav.transport_ui.editing, "opening the ruler left the key cell locked");
+        for key in [KeyCode::Char('j'), KeyCode::Char('j'), KeyCode::Enter, KeyCode::Char('l'), KeyCode::Enter] {
+            press(&mut app, key);
+        }
+        assert_eq!(app.nav.chords.points()[0].tick, BAR, "the chord was not carried");
+        app.perform_undo();
+        assert_eq!(app.nav.chords.points()[0].tick, 0, "the carry did not undo");
+        assert_eq!(app.nav.chords.key(), turned, "the carry's undo took the key with it");
+        app.perform_undo();
+        assert_eq!(app.nav.chords.key(), Some(SongKey::C_MAJOR), "the key change was lost from the history");
+    }
+
+    /// A key change leaves a frozen track that follows chord tones in date;
+    /// one that follows the scale goes out of date.
+    #[test]
+    fn only_a_track_that_hears_the_key_goes_stale_when_it_changes() {
+        use phosphor_app::freeze::{Followed, Frozen};
+        let (mut app, _) = app_with(InstrumentType::Synth);
+        chords(&mut app, &["C"]);
+        let frozen = |app: &App, hears_key: bool| {
+            Frozen::new(
+                std::path::PathBuf::from("x.wav"),
+                None,
+                std::sync::Arc::clone(&app.nav.tempo),
+                Some(Followed::of(app.nav.chords.clone()).hearing_key(hears_key)),
+            )
+        };
+        let (tones, scale) = (frozen(&app, false), frozen(&app, true));
+        set_key(&mut app, Some(D_DORIAN));
+        assert!(tones.chorded_by(&app.nav.chord_map), "a key change made a chord-tone freeze stale");
+        assert!(!scale.chorded_by(&app.nav.chord_map), "a scale freeze stayed in date under a new key");
     }
 
     /// An off key's first Enter starts from the chord track's first chord.
@@ -148,7 +216,7 @@ mod tests {
         // Opening a song without a key takes the old one away.
         opened.do_load(&plain.display().to_string());
         assert_eq!(opened.nav.chords.key(), None);
-        assert!(opened.nav.chord_map.is_empty(), "the old key stayed in the engine");
+        assert!(opened.nav.chord_map.nothing_to_follow(), "the old key stayed in the engine");
 
         // Frozen through D dorian, the key since removed: stale, and stale
         // again after the file.

@@ -48,7 +48,7 @@ pub fn build_offline_rack(
 /// as notes struck on one sample are on the audio thread.
 #[must_use]
 pub fn follow_clip_events(events: &[ClipEvent], mode: Follow, chords: &ChordMap, clip_start_tick: i64) -> Vec<ClipEvent> {
-    if mode == Follow::Off || chords.is_empty() {
+    if mode == Follow::Off || chords.nothing_to_follow() {
         return events.to_vec();
     }
     // The whole clip through the stage at once, each event's "sample" its

@@ -125,8 +125,15 @@ impl ChordMap {
     /// Whether there is nothing here to follow: no chords and no key. A
     /// follow stage over an empty map plays every note as it came.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub fn nothing_to_follow(&self) -> bool {
         self.ticks.is_empty() && self.key.is_none()
+    }
+
+    /// Whether `other` holds the same chords in the same places, whatever
+    /// either's key.
+    #[must_use]
+    pub fn same_chords(&self, other: &Self) -> bool {
+        self.ticks == other.ticks && self.chords == other.chords
     }
 
     /// The chord in force at `tick`. A binary search, so it is fit for the
@@ -144,7 +151,8 @@ impl ChordMap {
     /// search, like [`Self::at`].
     #[must_use]
     pub fn scale_at(&self, tick: i64) -> u16 {
-        self.at(tick).map_or(self.key.unwrap_or(0), |c| c.scale_mask)
+        // A chord with no scale of its own stands on the key too.
+        self.at(tick).map(|c| c.scale_mask).filter(|&m| m != 0).unwrap_or(self.key.unwrap_or(0))
     }
 }
 
@@ -213,8 +221,13 @@ mod tests {
         assert_eq!(map.scale_at(1920), f.scale_mask, "the chord wins");
         assert_eq!(map.scale_at(3840), key, "under no chord");
         assert_eq!(map.at(0), None, "the key is not a chord");
-        assert!(!ChordMap::EMPTY.with_key(Some(key)).is_empty(), "a key alone is something to follow");
+        assert!(!ChordMap::EMPTY.with_key(Some(key)).nothing_to_follow(), "a key alone is something to follow");
         assert_eq!(ChordMap::new(vec![(0, None)]).scale_at(0), 0, "no chord, no key: nothing");
-        assert!(ChordMap::EMPTY.is_empty());
+        assert!(ChordMap::EMPTY.nothing_to_follow());
+        // A chord that implies no scale stands on the key.
+        let bare = ChordTones::new(0, 0, &[0, 4, 7], &[]);
+        assert_eq!(ChordMap::new(vec![(0, Some(bare))]).with_key(Some(key)).scale_at(0), key);
+        // The same chords over another key are the same chords.
+        assert!(map.same_chords(&map.clone().with_key(None)));
     }
 }

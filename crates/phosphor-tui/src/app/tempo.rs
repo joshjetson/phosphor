@@ -81,8 +81,10 @@ impl App {
             return;
         }
         // One cursor at a time: the brace's editor and the ruler both own
-        // h and l.
+        // h and l — and so does a locked key cell, whose turns become their
+        // own undo step here.
         self.nav.loop_editor.unfocus();
+        self.release_key_lock();
         let playhead = self.engine.transport.position_ticks();
         self.nav.ruler.open_at(playhead, &self.nav.tempo);
         self.reveal_ruler_cursor();
@@ -219,6 +221,8 @@ impl App {
             }
             Some(_) => {
                 let scope = if chords { UndoScope::Chords } else { UndoScope::Tempo };
+                // Whatever was held before is a step of its own first.
+                self.drop_held_edit();
                 self.held_edit = Some((self.nav.undo_checkpoint(scope), "move on the ruler"));
                 self.nav.ruler.held = true;
                 self.flash(if chords {

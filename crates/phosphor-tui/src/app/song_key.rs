@@ -33,7 +33,9 @@ impl App {
 
     /// Keys while the key cell is locked.
     pub(crate) fn handle_key_lock(&mut self, key: crossterm::event::KeyEvent) {
-        let tonic = self.nav.transport_ui.key_tonic;
+        // The live key's tonic, so a `u` or Ctrl+R inside the lock is the
+        // key j/k step from; the remembered one only while it is off.
+        let tonic = self.nav.chords.key().map_or(self.nav.transport_ui.key_tonic, |k| k.tonic);
         // The list j/k walk: `off`, then every scale.
         let at = self.nav.chords.key().map_or(0, |k| k.scale + 1);
         let listed = |i: usize| i.checked_sub(1).map(|scale| SongKey { tonic, scale });
@@ -67,8 +69,16 @@ impl App {
     /// jumps to another pane has let go of it, and its step is committed
     /// then rather than whenever the next edit happens to come along.
     pub(crate) fn enforce_key_lock(&mut self) {
+        if self.nav.focused_pane != Pane::Transport {
+            self.release_key_lock();
+        }
+    }
+
+    /// Let go of the key cell if it is locked: a mode opened over it, or
+    /// the pane left behind.
+    pub(crate) fn release_key_lock(&mut self) {
         let tu = &self.nav.transport_ui;
-        if tu.editing && tu.element == TransportElement::Key && self.nav.focused_pane != Pane::Transport {
+        if tu.editing && tu.element == TransportElement::Key {
             self.release_song_key();
         }
     }

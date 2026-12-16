@@ -650,7 +650,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // scale where there is no chord — worked out once per frame, so a row
     // asks one bit per cell. Only on an instrument whose notes are pitches:
     // a drum kit's rows are sounds.
-    let harmony: Vec<(u16, u16)> = if clip.is_some() && !nav.chord_map.is_empty() && track.follow_refusal().is_none() {
+    let harmony: Vec<(u16, u16)> = if clip.is_some() && !nav.chord_map.nothing_to_follow() && track.follow_refusal().is_none() {
         let scroll_frac = if column_count > 0 { scroll_offset as f64 / column_count as f64 } else { 0.0 };
         let visible_frac = if column_count > 0 { visible_cols as f64 / column_count as f64 } else { 1.0 };
         (0..note_w)

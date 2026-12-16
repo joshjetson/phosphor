@@ -505,6 +505,13 @@ impl TrackState {
             })
     }
 
+    /// Whether what this track plays depends on the song's key: only scale
+    /// follow snaps to it.
+    #[must_use]
+    pub fn hears_key(&self) -> bool {
+        self.engine_follow() == phosphor_core::midi_fx::Follow::Scale
+    }
+
     /// Lay a saved track's content over this one, keeping this one's
     /// identity: its mixer id, its handle and its kind.
     ///

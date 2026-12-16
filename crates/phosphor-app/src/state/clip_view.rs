@@ -3,7 +3,7 @@
 use super::SamplerView;
 
 mod fold;
-pub use fold::{fold_rows, ALL_ROWS};
+pub use fold::ALL_ROWS;
 
 /// Which sub-panel of the clip view has focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

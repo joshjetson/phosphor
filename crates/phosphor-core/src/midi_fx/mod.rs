@@ -68,7 +68,7 @@ impl MidiFxContext<'_> {
     /// The chord-track chord in force at sample `offset` of this block.
     #[must_use]
     pub fn chord_at(&self, offset: u32) -> Option<crate::chord_map::ChordTones> {
-        if self.chords.is_empty() {
+        if self.chords.nothing_to_follow() {
             return None;
         }
         let tick = crate::pattern::tick_at_offset(self.first_tick, self.ticks_per_sample, offset);

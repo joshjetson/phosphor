@@ -366,7 +366,7 @@ pub(crate) mod tests {
         assert!(blank.do_save(&empty.display().to_string()));
         opened.do_load(&empty.display().to_string());
         assert!(opened.nav.chords.is_empty());
-        assert!(opened.nav.chord_map.is_empty(), "the old song's chords stayed in the engine");
+        assert!(opened.nav.chord_map.nothing_to_follow(), "the old song's chords stayed in the engine");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

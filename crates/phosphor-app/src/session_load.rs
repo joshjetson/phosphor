@@ -72,10 +72,13 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
             // ones saved with it when they were not the song's, else the
             // song's own.
             let followed = track.hears_chords().then(|| {
-                st.frozen_chords.as_ref().map_or_else(
-                    || chords.clone(),
-                    |saved| crate::freeze::Followed::of(crate::chords::ChordTrack::from_saved(saved, st.frozen_key.as_ref())),
-                )
+                st.frozen_chords
+                    .as_ref()
+                    .map_or_else(
+                        || chords.clone(),
+                        |saved| crate::freeze::Followed::of(crate::chords::ChordTrack::from_saved(saved, st.frozen_key.as_ref())),
+                    )
+                    .hearing_key(track.hears_key())
             });
             let frozen = crate::freeze::load(session_dir, Path::new(stored), (rendered_in.as_ref().unwrap_or(&map), followed), &mut wavs);
             if frozen.pcm.is_none() {

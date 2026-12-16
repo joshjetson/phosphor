@@ -65,13 +65,24 @@ const SILENT: f32 = 1e-5;
 pub struct Followed {
     pub names: crate::chords::ChordTrack,
     pub map: Arc<ChordMap>,
+    /// Whether the song's key reached the notes: only scale follow hears
+    /// it, so for any other track a new key leaves the audio in date.
+    pub hears_key: bool,
 }
 
 impl Followed {
+    /// The chords in `names`, the key counted until
+    /// [`Self::hearing_key`] says otherwise.
     #[must_use]
     pub fn of(names: crate::chords::ChordTrack) -> Self {
         let map = Arc::new(names.to_engine());
-        Self { names, map }
+        Self { names, map, hears_key: true }
+    }
+
+    /// The same, with whether the track hears the key.
+    #[must_use]
+    pub fn hearing_key(self, hears_key: bool) -> Self {
+        Self { hears_key, ..self }
     }
 }
 
@@ -141,10 +152,17 @@ impl Frozen {
     }
 
     /// Whether the audio was rendered through `chords` — always, for a
-    /// track that does not hear the chord track.
+    /// track that does not hear the chord track; the key counted only for
+    /// a track that hears it.
     #[must_use]
     pub fn chorded_by(&self, chords: &ChordMap) -> bool {
-        self.chords.as_ref().is_none_or(|followed| *followed.map == *chords)
+        self.chords.as_ref().is_none_or(|followed| {
+            if followed.hears_key {
+                *followed.map == *chords
+            } else {
+                followed.map.same_chords(chords)
+            }
+        })
     }
 
     /// Whether the audio was rendered through `map`'s tempos and
@@ -245,7 +263,9 @@ impl Job {
             rate,
             target: dir.join(file),
             stored,
-            followed: track.hears_chords().then(|| Followed { names: names.clone(), map: Arc::clone(chords) }),
+            followed: track
+                .hears_chords()
+                .then(|| Followed { names: names.clone(), map: Arc::clone(chords), hears_key: track.hears_key() }),
         })
     }
 

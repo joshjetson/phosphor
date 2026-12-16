@@ -262,7 +262,7 @@ fn through_midi_rack(plan: &TakePlan, rack: Rack<'_>) -> Vec<RenderEvent> {
     use phosphor_core::midi_fx::{Follow, Follower, MidiFxContext};
 
     let mut chain = crate::state::build_offline_rack(rack.fx, plan.sample_rate, BLOCK);
-    let following = rack.follow != Follow::Off && !rack.chords.is_empty();
+    let following = rack.follow != Follow::Off && !rack.chords.nothing_to_follow();
     if chain.is_empty() && !following {
         return plan.events.clone();
     }

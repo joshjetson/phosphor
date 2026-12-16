@@ -1207,7 +1207,10 @@ is used. Drum Racks and sampler pads never snap.
 **`f`** to fold the rows down to just the key's notes — `j`/`k` then step
 one scale note at a time and `n` draws on them. A row outside the key
 that already holds a note stays, its name in red, so nothing is hidden.
-**`f`** again unfolds.
+**`f`** again unfolds. One thing folding can hide: under a chord whose
+scale leaves the key, a faint ghost note (what the track will play after
+following) can land on a folded-away row — your real notes always keep
+their row.
 
 The key is saved with the song; songs without one open exactly as before.
 

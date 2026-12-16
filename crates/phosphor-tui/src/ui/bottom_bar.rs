@@ -346,8 +346,11 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.piano_roll.focus == PianoRollFocus::Selected =>
                 vec![("hl","left\u{2194}"),("H/L","right\u{2194}"),("jk","\u{2193}row"),("esc","nav")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll =>
-                vec![("hl","col"),("H/L","highlight"),("d","del hl"),("1-9","jump"),("enter","sel"),
-                     ("f", if nav.clip_view.piano_roll.folded { "unfold" } else { "fold" })],
+                // The fold early, so the smallest terminal still shows it —
+                // a folded roll must always say how to unfold.
+                vec![("hl","col"),("H/L","highlight"),
+                     ("f", if nav.clip_view.piano_roll.folded { "unfold" } else { "fold" }),
+                     ("d","del hl"),("1-9","jump"),("enter","sel")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::Synth =>
                 vec![("jk","nav"),("hl","panel"),("M","learn"),("tab","tabs"),("esc","back")],

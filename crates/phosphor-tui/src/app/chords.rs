@@ -62,7 +62,7 @@ impl App {
     /// The follow a print and the ghost notes apply on `track`: its own
     /// mode, when there are chords to follow.
     pub(crate) fn print_follow(&self, track: &crate::state::TrackState) -> Follow {
-        if self.nav.chord_map.is_empty() {
+        if self.nav.chord_map.nothing_to_follow() {
             Follow::Off
         } else {
             track.engine_follow()
