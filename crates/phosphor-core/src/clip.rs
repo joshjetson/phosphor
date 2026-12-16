@@ -59,10 +59,11 @@ pub struct MidiClip {
     pub audio: Option<ClipAudio>,
 }
 
-/// Which controller stream an event belongs to, for thinning: a control
-/// change is one stream per controller number, while pitch bend and channel
-/// pressure carry their value in the data bytes and are one stream each.
-fn control_stream(e: &ClipEvent) -> (u8, u8) {
+/// Which controller stream an event belongs to, for thinning and for
+/// chasing a controller's value into a range: a control change is one
+/// stream per controller number, while pitch bend and channel pressure
+/// carry their value in the data bytes and are one stream each.
+pub fn control_stream(e: &ClipEvent) -> (u8, u8) {
     match e.status & 0xF0 {
         0xB0 => (0xB0, e.data1),
         other => (other, 0),

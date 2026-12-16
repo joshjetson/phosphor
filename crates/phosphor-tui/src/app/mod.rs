@@ -109,6 +109,12 @@ pub struct App {
     clip_rx: crossbeam_channel::Receiver<ClipSnapshot>,
     /// Last saved/loaded file path for Ctrl+S quick save.
     pub(crate) session_path: Option<std::path::PathBuf>,
+    /// The name a song with no file yet goes by — the MIDI file it was
+    /// opened from — offered by the save list and the export. Cleared by
+    /// any load and by the first save.
+    pub(crate) untitled_stem: Option<String>,
+    /// The song the unsaved-changes question is about to open.
+    pub(crate) pending_open: Option<String>,
     /// Where user preset banks are kept — `~/.phosphor/presets` on Unix,
     /// `%APPDATA%\phosphor\presets` on Windows, or `None` when the
     /// environment names no home directory at all. A field rather than a call
@@ -498,6 +504,8 @@ impl App {
             next_track_id: 0,
             clip_rx,
             session_path: None,
+            untitled_stem: None,
+            pending_open: None,
             preset_dir: phosphor_app::preset::default_dir(),
             // Not read under test: a suite run by someone with kits of their
             // own would otherwise find them on every Drum Rack's kit knob.

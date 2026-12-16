@@ -31,7 +31,11 @@ impl App {
     pub(crate) fn open_export_panel(&mut self) {
         crate::debug_log::user("Space+b \u{2192} export panel");
         self.nav.export.folder = self.export_folder();
-        self.nav.export.default_stem = export::default_name(self.session_path.as_deref(), export::today());
+        // An untitled song opened from a MIDI file goes by that file's name.
+        self.nav.export.default_stem = match &self.untitled_stem {
+            Some(stem) if self.session_path.is_none() => stem.clone(),
+            _ => export::default_name(self.session_path.as_deref(), export::today()),
+        };
         self.nav.export.open(self.nav.sample_rate);
     }
 

@@ -544,6 +544,23 @@ mod help {
     /// described things that were never built — "plugins: loading and
     /// managing plugins" promised a runtime plugin loader — and the one a
     /// player asks for first was not there at all.
+    /// On the smallest terminal the list is shorter than the topics: it
+    /// follows the cursor down, so the last topic can be reached and read.
+    #[test]
+    fn the_topic_list_scrolls_on_a_small_terminal() {
+        let last = HELP_TOPICS.len() - 1;
+        let app = open_list(last);
+        let backend = ratatui::backend::TestBackend::new(60, 16);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let snapshot = app.engine.transport.snapshot();
+        terminal.draw(|frame| crate::ui::render(frame, &snapshot, &app.nav, None)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let text: String = (0..16u16)
+            .map(|y| (0..60u16).map(|x| buffer[(x, y)].symbol()).collect::<String>() + "\n")
+            .collect();
+        assert!(text.contains(&format!("\u{25B6} {}", HELP_TOPICS[last].title)), "the last topic is off the screen:\n{text}");
+    }
+
     #[test]
     fn the_topics_are_the_ones_the_application_has() {
         let titles: Vec<&str> = HELP_TOPICS.iter().map(|topic| topic.title).collect();

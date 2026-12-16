@@ -86,6 +86,27 @@ pub struct SessionTransport {
     pub tempo_map: Option<SessionTempoMap>,
 }
 
+/// A new song's transport, as the application starts with one: 120 BPM in
+/// 4/4, the brace on bars 1 to 5 and off, no click, no count-in, overdub
+/// and no record quantize. What a song opened from a MIDI file starts from.
+impl Default for SessionTransport {
+    fn default() -> Self {
+        Self {
+            tempo_bpm: 120.0,
+            loop_enabled: false,
+            loop_start_bar: 1,
+            loop_end_bar: 5,
+            loop_start_ticks: None,
+            loop_end_ticks: None,
+            metronome: false,
+            count_in_bars: 0,
+            record_quantize: 0,
+            record_replace: false,
+            tempo_map: None,
+        }
+    }
+}
+
 impl SessionTransport {
     /// The song's tempo map. See [`SessionTempoMap::to_map`].
     #[must_use]

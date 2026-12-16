@@ -49,7 +49,7 @@ impl PickerPurpose {
     pub const fn dot_extension(self) -> &'static str {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_DOT_EXT,
-            Self::ImportMidi => ".mid",
+            Self::ImportMidi => crate::midi_file::DOT_EXTENSION,
             Self::LoadSample | Self::ChopSample => ".wav",
             Self::Export(format) => format.dot_extension(),
         }

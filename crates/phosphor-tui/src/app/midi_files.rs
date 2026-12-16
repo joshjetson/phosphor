@@ -52,14 +52,14 @@ impl App {
         let path = Path::new(path);
         crate::debug_log::user(&format!("import midi \u{2192} {}", path.display()));
         let Some(song) = self.read_midi(path) else { return };
-        if let Some(summary) = self.import_midi(&song) {
-            self.flash(summary);
+        if let Some(plan) = self.import_midi(&song) {
+            self.flash(plan.summary());
         }
     }
 
-    /// Lay a read file into the song as one undo step, answering what
-    /// happened in words — or `None`, having said why nothing did.
-    fn import_midi(&mut self, song: &SongMidi) -> Option<String> {
+    /// Lay a read file into the song as one undo step, answering what it
+    /// laid — or `None`, having said why nothing went in.
+    fn import_midi(&mut self, song: &SongMidi) -> Option<midi_file::import::Import> {
         let playhead = self.engine.transport.position_ticks();
         let plan = match midi_file::import::plan(song, &self.nav.tracks, &self.nav.tempo, playhead) {
             Ok(plan) => plan,
@@ -73,9 +73,9 @@ impl App {
         let first = self.nav.tracks.iter().position(|t| t.is_bus()).unwrap_or(self.nav.tracks.len());
         let mut before = Vec::new();
         let mut after = Vec::new();
-        if let Some(map) = plan.tempo {
+        if let Some(map) = &plan.tempo {
             before.push(StateSlice::Tempo { map: Arc::clone(&self.nav.tempo) });
-            self.nav.tempo = Arc::new(map);
+            self.nav.tempo = Arc::new(map.clone());
             self.push_tempo_map();
             after.push(StateSlice::Tempo { map: Arc::clone(&self.nav.tempo) });
         }
@@ -91,7 +91,7 @@ impl App {
         let made = after.iter().filter(|s| matches!(s, StateSlice::Track { .. })).count();
         before.extend((first..first + made).rev().map(|track_idx| StateSlice::Track { track_idx, track: None }));
         self.nav.push_undo_step(StateSlice::Group(before), StateSlice::Group(after), "import midi");
-        Some(plan.summary)
+        Some(plan)
     }
 
     /// Space+O on a MIDI file: a new song holding nothing but the file —
@@ -107,15 +107,22 @@ impl App {
         // A new song starts from the default map; the import gives it the
         // file's, which a file with no tempo in it leaves at 120 and 4/4.
         self.clear_song(phosphor_core::tempo_map::TempoMap::default());
+        self.apply_transport(&crate::session::SessionTransport::default());
         self.restore_buses(None);
         self.nav.export.settings = phosphor_app::export::ExportSettings::default();
-        self.session_path = None;
+        self.set_session_path(None);
+        self.untitled_stem = path.file_stem().map(|s| s.to_string_lossy().into_owned());
         let imported = self.import_midi(&song);
         // Like any load, the song starts with no history.
         self.nav.undo_stack.clear();
-        if imported.is_some() {
+        if let Some(plan) = imported {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            self.flash(format!("opened {name} as a new song \u{00b7} ctrl+s saves it as a project"));
+            let tracks = phosphor_app::midi_file::counted(plan.tracks.len(), "track", "tracks");
+            let mut said = format!("opened {name} \u{00b7} {tracks} \u{00b7} ctrl+s names it");
+            if let Some(first) = plan.left_out.first() {
+                said = format!("{said} \u{00b7} {first}");
+            }
+            self.flash(said);
         }
     }
 }

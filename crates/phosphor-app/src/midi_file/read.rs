@@ -45,6 +45,15 @@ pub fn read(bytes: &[u8]) -> Result<SongMidi, String> {
     if timecode {
         song.tempos.clear();
     }
+    // Until a file says otherwise it plays at 120 in 4/4 — the standard's
+    // own rule. A first change part-way in is a change, not the song's
+    // start: left alone, the map would slide it back to bar 1.
+    if song.tempos.iter().all(|t| t.tick > 0) && !song.tempos.is_empty() {
+        song.tempos.insert(0, TempoPoint { tick: 0, centibpm: 12_000, ramp: false });
+    }
+    if song.meters.iter().all(|m| m.tick > 0) && !song.meters.is_empty() {
+        song.meters.insert(0, MeterPoint { tick: 0, sig: Signature::COMMON });
+    }
     Ok(song)
 }
 
@@ -363,6 +372,23 @@ mod tests {
         assert!(song.timecode);
         assert!(song.tempos.is_empty());
         assert_eq!(song.parts[0].notes[0].duration_ticks, 1920);
+    }
+
+    /// A file whose first tempo and signature come part-way in plays at
+    /// 120 in 4/4 until then, as the standard says, rather than having its
+    /// change slid back to the top.
+    #[test]
+    fn a_late_first_change_keeps_the_standard_start() {
+        let track = vec![
+            ev(960, TrackEventKind::Meta(MetaMessage::Tempo(625_000.into()))),
+            ev(0, TrackEventKind::Meta(MetaMessage::TimeSignature(3, 2, 24, 8))),
+        ];
+        let song = read(&smf(midly::Format::Parallel, Timing::Metrical(960.into()), vec![track])).unwrap();
+        assert_eq!(
+            song.tempos,
+            vec![TempoPoint { tick: 0, centibpm: 12_000, ramp: false }, TempoPoint { tick: 960, centibpm: 9_600, ramp: false }]
+        );
+        assert_eq!(song.meters, vec![MeterPoint { tick: 0, sig: Signature::COMMON }, MeterPoint { tick: 960, sig: Signature { num: 3, den: 4 } }]);
     }
 
     #[test]

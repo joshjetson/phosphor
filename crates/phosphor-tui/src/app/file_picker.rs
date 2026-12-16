@@ -97,6 +97,11 @@ impl App {
         // retype), and typing replaces it for a spin-off. This is the
         // common case — save what I just changed — and it should cost the
         // one key the player reached for.
+        // A song opened from a MIDI file has no file of its own yet, but
+        // it has a name: the MIDI file's.
+        if let Some(stem) = self.session_path.is_none().then(|| self.untitled_stem.clone()).flatten() {
+            self.nav.file_picker.suggest_name(&stem);
+        }
         if let Some(open) = self.session_path.clone() {
             if let Some(stem) = open.file_stem().map(|s| s.to_string_lossy().into_owned()) {
                 self.nav.file_picker.suggest_name(&stem);
@@ -283,7 +288,7 @@ impl App {
         let path = path.display().to_string();
         crate::debug_log::user(&format!("file picker: chose {path}"));
         match purpose {
-            PickerPurpose::OpenSession => self.do_load(&path),
+            PickerPurpose::OpenSession => self.request_open(&path),
             PickerPurpose::ImportMidi => self.do_import_midi(&path),
             PickerPurpose::LoadSample => self.do_load_sample(&path),
             PickerPurpose::ChopSample => self.do_chop_file(&path),

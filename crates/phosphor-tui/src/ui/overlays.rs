@@ -83,7 +83,11 @@ pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
         }
         SpaceMenuSection::Help => {
             let mut lines: Vec<Line> = Vec::new();
-            for (i, topic) in HELP_TOPICS.iter().enumerate() {
+            // The list scrolls to keep the cursor on the screen: on a short
+            // terminal the last topics are below the box's bottom edge.
+            let rows = usize::from(list_area.height).max(1);
+            let first = (nav.space_menu.cursor + 1).saturating_sub(rows);
+            for (i, topic) in HELP_TOPICS.iter().enumerate().skip(first).take(rows) {
                 let is_cur = nav.space_menu.cursor == i;
                 let indicator = if is_cur { "\u{25B6} " } else { "  " };
                 let s = if is_cur {

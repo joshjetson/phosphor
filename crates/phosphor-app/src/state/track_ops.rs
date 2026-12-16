@@ -232,7 +232,7 @@ impl NavState {
     ) {
         // Find insert position: before sends/master
         let insert_pos = self.tracks.iter().position(TrackState::is_bus).unwrap_or(self.tracks.len());
-        track.color_index = insert_pos % 8;
+        track.color_index = TrackState::colour_at(insert_pos);
         track.mixer_id = Some(mixer_id);
         track.handle = Some(handle);
         // Sync the initial armed state to audio

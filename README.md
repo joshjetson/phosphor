@@ -587,15 +587,21 @@ folder opens (`/` types a path instead). Pick one and press `Enter`:
 
 **Open one as a new song — `Space+O`.** The open list shows `.mid` files
 beside your projects. `Enter` on one closes the current song and opens the
-file as a new one, with no name yet: `Ctrl+S` asks for a name, so the `.mid`
-itself is never written over.
+file as a new one — 120 BPM and 4/4 unless the file says otherwise, the
+loop brace off. It has no project file yet: `Ctrl+S` offers the `.mid`'s
+name for one, so the `.mid` itself is never written over. If the song you
+had open has changes you have not saved, `Space+O` asks first
+(`Unsaved changes — open anyway?  y/n`), whatever you are opening.
 
 **Send one out — `Space+B`, format `midi`.** Set the `format` row to
 **midi** and press `Enter` on `▶ export`. You get a standard (type 1) MIDI
 file another DAW can open: a named track per instrument, the tempo and time
 signatures, and the notes, mod, bend and pressure exactly as they play —
-the whole song or just the loop brace. As with audio, muted tracks are
-left out and a solo is honoured. Running patterns are written as notes. A
+the whole song or just the loop brace — a note held into the brace starts
+at its first tick, and the mod wheel and bend come in at the values they
+had there. As with audio, muted tracks are left out and a solo is
+honoured; audio tracks are sound, not notes, so they are left out too and
+the card says so. Running patterns are written as notes. A
 **stopped** pattern, or a track whose MIDI effects (arp, chords) change
 what it plays, is named on the result card rather than quietly left out —
 print the effect into the clip first (`c` on the effect chain) if you want
@@ -1854,7 +1860,7 @@ session keeps both. Full section:
 | `Space` `!` | Panic — kill all sound |
 | `Space` `a` | Add a track — Audio track first, then the instruments |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
-| `Space` `o` | Open project — a list of that same folder; `/` types a path instead. A `.mid` there opens as a new song |
+| `Space` `o` | Open project — a list of that same folder; `/` types a path instead. A `.mid` there opens as a new song. Asks first if the open song has unsaved changes |
 | `Space` `i` | Import a MIDI file — its tracks join the song; see [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
 | `Space` `d` | Delete selected track/clip (with confirmation) |
 | `Space` `e` | Enter edit mode (note-level piano roll editing) |

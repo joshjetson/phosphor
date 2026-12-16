@@ -269,6 +269,13 @@ impl TrackState {
     /// outright is `m`.
     pub const VOLUME_FLOOR_DB: f32 = -40.0;
 
+    /// The colour a new track takes at `position` in the list: the palette
+    /// walked in order, so neighbours never match.
+    #[must_use]
+    pub const fn colour_at(position: usize) -> usize {
+        position % 8
+    }
+
     /// The longest name a strip draws. A rename is cut to it, and so is a
     /// name that arrives in a file.
     pub const NAME_CHARS: usize = 8;

@@ -423,6 +423,9 @@ pub struct UndoStep {
     /// for steps that are part of a sweep. `None` for discrete edits, which
     /// never fold into anything.
     gesture: Option<(UndoGesture, std::time::Instant)>,
+    /// Which state of the song this step leaves it in, unique for the life
+    /// of the stack — see [`UndoStack::is_changed`]. Given by the stack.
+    id: u64,
 }
 
 impl NavState {
@@ -448,7 +451,7 @@ impl NavState {
         if before.same_as(&after) {
             return;
         }
-        self.undo_stack.push(UndoStep { before, after, label, is_take, gesture: None });
+        self.undo_stack.push(UndoStep { before, after, label, is_take, gesture: None, id: 0 });
     }
 
     /// [`Self::commit_undo`] for a continuous control: successive commits
@@ -483,6 +486,10 @@ impl NavState {
                     top.gesture = Some((gesture, now));
                     if top.before.same_as(&top.after) {
                         self.undo_stack.drop_top();
+                    } else {
+                        // A different state from the one the step left
+                        // before the fold — which a save may have marked.
+                        self.undo_stack.renew_top();
                     }
                     return;
                 }
@@ -494,6 +501,7 @@ impl NavState {
             label,
             is_take: false,
             gesture: Some((gesture, now)),
+            id: 0,
         });
     }
 
@@ -505,15 +513,27 @@ impl NavState {
     /// would redo into the wrong track. Deleting and creating construct
     /// their `Some`/`None` sides explicitly instead.
     pub fn push_undo_step(&mut self, before: StateSlice, after: StateSlice, label: &'static str) {
-        self.undo_stack.push(UndoStep { before, after, label, is_take: false, gesture: None });
+        self.undo_stack.push(UndoStep { before, after, label, is_take: false, gesture: None, id: 0 });
     }
 }
 
 /// Undo/redo stack.
+///
+/// It also answers whether the song has changed since it was last saved
+/// or opened: every step pushed gets an id of its own, the song's state is
+/// the id of the step on top (none, after a load), and a save remembers
+/// that id. Undoing back to the saved state is "unchanged" again; a new
+/// edit after an undo is a new id, so a different song with the same
+/// number of steps never passes for the saved one. Only what is on the
+/// stack counts — solo, arm and the like are audition, not the song.
 #[derive(Debug, Default)]
 pub struct UndoStack {
     undo: Vec<UndoStep>,
     redo: Vec<UndoStep>,
+    /// The id the next step gets; ids start at 1, so 0 is "no step".
+    last_id: u64,
+    /// The state that was saved or opened.
+    saved: u64,
 }
 
 impl UndoStack {
@@ -525,7 +545,9 @@ impl UndoStack {
     }
 
     /// Push a new step. Clears the redo stack (new timeline branch).
-    pub fn push(&mut self, step: UndoStep) {
+    pub fn push(&mut self, mut step: UndoStep) {
+        self.last_id += 1;
+        step.id = self.last_id;
         self.undo.push(step);
         self.redo.clear();
         if self.undo.len() > Self::MAX {
@@ -557,6 +579,31 @@ impl UndoStack {
         self.undo.pop();
     }
 
+    /// Give the newest step a fresh id: a fold changed where it leaves
+    /// the song.
+    fn renew_top(&mut self) {
+        self.last_id += 1;
+        if let Some(top) = self.undo.last_mut() {
+            top.id = self.last_id;
+        }
+    }
+
+    /// The song's state, as the id of the step that made it.
+    fn state(&self) -> u64 {
+        self.undo.last().map_or(0, |s| s.id)
+    }
+
+    /// Remember the song as it is now as the saved one.
+    pub fn mark_saved(&mut self) {
+        self.saved = self.state();
+    }
+
+    /// Whether the song has changed since it was saved or opened.
+    #[must_use]
+    pub fn is_changed(&self) -> bool {
+        self.state() != self.saved
+    }
+
     /// Push a step to the redo stack (after undoing it).
     pub fn push_redo(&mut self, step: UndoStep) {
         self.redo.push(step);
@@ -574,6 +621,7 @@ impl UndoStack {
     pub fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();
+        self.saved = 0;
     }
 
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
@@ -610,6 +658,38 @@ mod tests {
         });
         nav.tracks.insert(0, track);
         nav
+    }
+
+    /// "Changed since saved" follows the song, not the count of steps: an
+    /// undo back to the saved state is unchanged, a different edit in its
+    /// place is not, and a load starts unchanged.
+    #[test]
+    fn the_saved_state_is_known_through_undo_and_redo() {
+        let mut nav = nav_with_clip();
+        let edit = |nav: &mut NavState, note: u8| {
+            let before = nav.undo_checkpoint(UndoScope::TrackClips { track_idx: 0 });
+            nav.tracks[0].clips[0].notes[0].note = note;
+            nav.commit_undo(before, "edit");
+        };
+        assert!(!nav.undo_stack.is_changed());
+        edit(&mut nav, 61);
+        assert!(nav.undo_stack.is_changed());
+        nav.undo_stack.mark_saved();
+        assert!(!nav.undo_stack.is_changed());
+        edit(&mut nav, 62);
+        let step = nav.undo_stack.pop_undo().unwrap();
+        nav.undo_stack.push_redo(step);
+        assert!(!nav.undo_stack.is_changed(), "undone back to what was saved");
+        edit(&mut nav, 63);
+        let step = nav.undo_stack.pop_undo().unwrap();
+        nav.undo_stack.push_redo(step);
+        let step = nav.undo_stack.pop_undo().unwrap();
+        nav.undo_stack.push_redo(step);
+        assert!(nav.undo_stack.is_changed(), "undone past the save");
+        edit(&mut nav, 64);
+        assert!(nav.undo_stack.is_changed(), "a new edit in the saved one's place");
+        nav.undo_stack.clear();
+        assert!(!nav.undo_stack.is_changed(), "a load starts unchanged");
     }
 
     /// The capture/commit pair records exactly the states either side of

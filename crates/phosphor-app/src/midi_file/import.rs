@@ -7,7 +7,7 @@
 //!
 //! **Where it lands.** Into an empty song at bar 1, and the song takes the
 //! file's tempo and signatures with it. Into a song with music in it, at
-//! the first bar line at or after the playhead, keeping the song's own map:
+//! the start of the bar the playhead is in, keeping the song's own map:
 //! the notes are musical ticks, so they land on the same beats either way,
 //! and the result says what tempo the file had.
 
@@ -25,8 +25,26 @@ pub struct Import {
     pub tracks: Vec<TrackState>,
     /// The map the song takes — the file's — when it takes one.
     pub tempo: Option<TempoMap>,
-    /// What happened, in one line.
-    pub summary: String,
+    /// What came in and where: "2 tracks at bar 6".
+    pub headline: String,
+    /// Whose tempo the song now has, when that is worth saying. Each line
+    /// here is short: the status bar is sixty columns on the smallest
+    /// screen and cuts from the right, so what matters most goes first.
+    pub tempo_note: Option<String>,
+    /// What the file held that did not come in as it was, in words.
+    pub left_out: Vec<String>,
+}
+
+impl Import {
+    /// The whole result in one line.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        std::iter::once(self.headline.as_str())
+            .chain(self.tempo_note.as_deref())
+            .chain(self.left_out.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" \u{00b7} ")
+    }
 }
 
 /// Make `song` into tracks for a song holding `existing`, whose map is
@@ -36,43 +54,42 @@ pub fn plan(song: &SongMidi, existing: &[TrackState], map: &TempoMap, playhead: 
     let empty = crate::timeline::song_end(existing).is_none();
     let tempo = if empty { taken(song, map) } else { None };
     let in_force = tempo.as_ref().unwrap_or(map);
-    let at = if empty { 0 } else { map.bar_at_or_after(playhead.max(0)) };
-    let first_colour = existing.iter().filter(|t| t.kind == TrackKind::Instrument).count();
+    let at = if empty { 0 } else { map.bar_start(map.bar_at(playhead.max(0))) };
+    // New tracks go in before the buses, and take the colours of the
+    // places they land in.
+    let first = existing.iter().position(TrackState::is_bus).unwrap_or(existing.len());
     let tracks = song
         .parts
         .iter()
         .enumerate()
-        .map(|(i, part)| track_of(part, at, in_force, (first_colour + i) % 8))
+        .map(|(i, part)| track_of(part, at, in_force, TrackState::colour_at(first + i)))
         .collect();
 
-    let mut said = vec![format!(
-        "imported {} \u{00b7} {} at bar {}",
-        counted(song.parts.len(), "track", "tracks"),
-        counted(song.note_count(), "note", "notes"),
-        in_force.bar_at(at) + 1
-    )];
-    let file_tempo = song.tempos.first().map(|t| t.centibpm);
-    match (&tempo, file_tempo) {
-        (Some(_), Some(file)) => said.push(format!("{} bpm from the file", bpm_words(file))),
+    let headline = format!("{} at bar {}", counted(song.parts.len(), "track", "tracks"), in_force.bar_at(at) + 1);
+    // The file's tempo is the one at its top.
+    let file_tempo = song.tempos.iter().min_by_key(|t| t.tick).map(|t| t.centibpm);
+    let tempo_note = match (&tempo, file_tempo) {
+        (Some(_), Some(file)) => Some(format!("{} bpm from the file", bpm_words(file))),
         (None, Some(file)) if !empty && file != map.base_centibpm() => {
-            said.push(format!("kept your {} bpm \u{00b7} the file's was {}", bpm_words(map.base_centibpm()), bpm_words(file)));
+            Some(format!("kept {} bpm (file: {})", bpm_words(map.base_centibpm()), bpm_words(file)))
         }
-        _ => {}
-    }
+        _ => None,
+    };
+    let mut notes = Vec::new();
     if song.timecode {
-        said.push("timed in frames, laid out at 120 bpm".into());
+        notes.push("frame-timed: laid out at 120 bpm".into());
     }
     let left = song.left_out;
     if left.program_changes > 0 {
-        said.push(format!("{} ignored", counted(left.program_changes, "program change", "program changes")));
+        notes.push(format!("{} skipped", counted(left.program_changes, "program change", "program changes")));
     }
     if left.silent_parts > 0 {
-        said.push(format!("{} with no notes left out", counted(left.silent_parts, "channel", "channels")));
+        notes.push(format!("{} skipped", counted(left.silent_parts, "silent channel", "silent channels")));
     }
     if left.signatures > 0 {
-        said.push(format!("{} it cannot count left out", counted(left.signatures, "signature", "signatures")));
+        notes.push(format!("{} skipped", counted(left.signatures, "odd signature", "odd signatures")));
     }
-    Ok(Import { tracks, tempo, summary: said.join(" \u{00b7} ") })
+    Ok(Import { tracks, tempo, headline, tempo_note, left_out: notes })
 }
 
 /// Whether a read file has anything to import. The error is a sentence.
@@ -185,7 +202,7 @@ mod tests {
     fn an_empty_song_takes_the_files_map() {
         let file = song(vec![part(0, Some(0), Some("Grand Piano"), &[(2880, 960)])]);
         let made = plan(&file, &crate::state::initial_tracks(), &TempoMap::default(), 99_999).unwrap();
-        let map = made.tempo.expect("the file's map");
+        let map = made.tempo.clone().expect("the file's map");
         assert_eq!(map.base_centibpm(), 9_600);
         assert_eq!(map.signature_at(0), Signature { num: 3, den: 4 });
         let track = &made.tracks[0];
@@ -194,11 +211,11 @@ mod tests {
         // In 3/4 the note at the second bar's top is in a clip of that bar.
         assert_eq!((track.clips[0].start_tick, track.clips[0].length_ticks), (2880, 2880));
         assert_eq!(track.clips[0].notes[0].start_tick, 0);
-        assert_eq!(made.summary, "imported 1 track \u{00b7} 1 note at bar 1 \u{00b7} 96 bpm from the file");
+        assert_eq!(made.summary(), "1 track at bar 1 \u{00b7} 96 bpm from the file");
     }
 
     /// A song with music keeps its own map, says what the file's was, and
-    /// takes the music at the playhead's next bar line.
+    /// takes the music at the start of the bar the playhead is in.
     #[test]
     fn a_busy_song_keeps_its_map_and_takes_the_music_at_the_playhead() {
         let file = song(vec![part(9, Some(25), None, &[(0, 240)]), part(1, Some(33), None, &[(960, 960)])]);
@@ -207,15 +224,15 @@ mod tests {
         assert!(made.tempo.is_none());
         let drums = &made.tracks[0];
         assert_eq!((drums.name.as_str(), drums.instrument_type), ("drums", Some(InstrumentType::DrumRack)));
-        assert_eq!(drums.clips[0].start_tick, 3840 * 5);
+        assert_eq!(drums.clips[0].start_tick, 3840 * 4, "the bar the playhead is in");
         let bass = &made.tracks[1];
         assert_eq!(bass.name, "bass");
-        assert_eq!(bass.clips[0].start_tick, 3840 * 5);
+        assert_eq!(bass.clips[0].start_tick, 3840 * 4);
         assert_eq!(bass.clips[0].notes[0].start_tick, 960);
         assert_eq!((drums.color_index, bass.color_index), (1, 2), "colours carry on from the song's tracks");
         assert_eq!(
-            made.summary,
-            "imported 2 tracks \u{00b7} 2 notes at bar 6 \u{00b7} kept your 128 bpm \u{00b7} the file's was 96"
+            made.summary(),
+            "2 tracks at bar 5 \u{00b7} kept 128 bpm (file: 96)"
         );
     }
 
@@ -316,10 +333,10 @@ mod tests {
         let kit = crate::factory::index_of(I::DrumRack, &made.tracks[3].synth_params);
         assert_eq!(kit.and_then(|k| crate::factory::name(I::DrumRack, k)), Some("808"));
         assert_eq!(made.tracks[0].clips[0].controls, vec![ClipEvent { tick: 0, status: 0xB0, data1: 64, data2: 127 }]);
-        let map = made.tempo.unwrap();
+        let map = made.tempo.clone().unwrap();
         assert_eq!(map.tempos().iter().map(|t| (t.tick, t.centibpm)).collect::<Vec<_>>(), vec![(0, 9_600), (2 * 3840, 10_400)]);
         assert_eq!(map.signature_at(2 * 3840), Signature { num: 2, den: 4 });
-        assert_eq!(made.summary, "imported 6 tracks \u{00b7} 21 notes at bar 1 \u{00b7} 96 bpm from the file");
+        assert_eq!(made.summary(), "6 tracks at bar 1 \u{00b7} 96 bpm from the file");
     }
 
     #[test]

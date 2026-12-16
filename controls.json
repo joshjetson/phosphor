@@ -24,7 +24,7 @@
     "!": "panic (kill all sound)",
     "a": "add a track — Audio track (voice, guitar, mic) is the first row, the instruments follow",
     "s": "save project (save as, always) — opens the save picker: the folder listed, a name line to type into",
-    "o": "open project — opens the file picker on that same folder; a .mid there opens as a new, untitled song",
+    "o": "open project — opens the file picker on that same folder; a .mid there opens as a new, untitled song (ctrl+s offers its name). Asks first when the open song has unsaved changes",
     "i": "import a MIDI file — its tracks join the song at the playhead's bar, as one undo step",
     "d": "delete selected track/clip",
     "e": "enter edit mode (piano roll)",

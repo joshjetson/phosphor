@@ -97,7 +97,7 @@ mod tests {
         assert!(!app.nav.file_picker.open);
         assert_eq!(instruments(&app), vec!["synth", "piano", "drums"]);
         assert_eq!(app.nav.tempo.base_centibpm(), 12_000, "a song with music keeps its tempo");
-        assert_eq!(status(&app), "imported 2 tracks \u{00b7} 4 notes at bar 1 \u{00b7} kept your 120 bpm \u{00b7} the file's was 96");
+        assert_eq!(status(&app), "2 tracks at bar 1 \u{00b7} kept 120 bpm (file: 96)");
         let drums = &app.nav.tracks[2];
         assert_eq!(drums.instrument_type, Some(InstrumentType::DrumRack));
         assert!(drums.mixer_id.is_some() && drums.handle.is_some(), "the import plays");
@@ -156,8 +156,10 @@ mod tests {
     }
 
     /// Space+O lists MIDI files beside the projects, and one opens as a new
-    /// song with no name: Ctrl+S asks for one, and the `.mid` is never
-    /// written over. Nothing from the old song survives, history included.
+    /// song with no project file: Ctrl+S offers the file's name, and the
+    /// `.mid` is never written over. Nothing from the old song survives —
+    /// history, loop brace, click — and since it had unsaved changes, the
+    /// open asked first; `n` would have kept it.
     #[test]
     fn space_o_opens_a_midi_file_as_an_untitled_song() {
         let dir = scratch("open");
@@ -172,13 +174,23 @@ mod tests {
         let mut files: Vec<&str> = app.nav.file_picker.entries.iter().filter(|e| !e.is_dir).map(|e| e.name.as_str()).collect();
         files.sort_unstable();
         assert_eq!(files, vec!["jam.phos", "tune.mid"]);
+        app.nav.loop_editor.set_region(8 * BAR, 9 * BAR);
+        app.nav.loop_editor.enabled = true;
         app.nav.file_picker.focus_named("tune.mid");
         press(&mut app, KeyCode::Enter);
+        assert!(app.nav.confirm_modal.open, "unsaved changes were about to go without a word");
+        press(&mut app, KeyCode::Char('n'));
+        assert_eq!(instruments(&app), vec!["juno"], "no kept the song");
+        space(&mut app, 'o');
+        app.nav.file_picker.focus_named("tune.mid");
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('y'));
 
         assert_eq!(instruments(&app), vec!["piano", "drums"]);
         assert_eq!(app.session_path, None);
         assert_eq!(app.nav.tempo.base_centibpm(), 9_600);
-        assert_eq!(status(&app), "opened tune.mid as a new song \u{00b7} ctrl+s saves it as a project");
+        assert!(!app.nav.loop_editor.enabled && app.nav.loop_editor.start == 0, "the old song's brace came along");
+        assert_eq!(status(&app), "opened tune.mid \u{00b7} 2 tracks \u{00b7} ctrl+s names it");
         press(&mut app, KeyCode::Char('u'));
         assert_eq!(instruments(&app), vec!["piano", "drums"], "a new song has no history to undo");
 
@@ -186,7 +198,11 @@ mod tests {
         press_ctrl(&mut app, 's');
         assert!(app.nav.file_picker.open);
         assert_eq!(app.nav.file_picker.purpose, PickerPurpose::SaveSession);
+        assert_eq!(app.nav.file_picker.name, "tune", "the save offers the file's name");
         assert_eq!(std::fs::read(&path).unwrap(), original, "the .mid is untouched");
+        press(&mut app, KeyCode::Esc);
+        space(&mut app, 'b');
+        assert_eq!(app.nav.export.target().file_stem().unwrap(), "tune", "the export goes by the file's name too");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

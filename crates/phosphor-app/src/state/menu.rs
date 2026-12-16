@@ -615,6 +615,9 @@ pub enum ConfirmKind {
     /// stays up behind the question: `n` gives the name back to the player
     /// rather than the save back to the beginning.
     OverwriteSession,
+    /// Opening a song over one that has changed since it was saved or
+    /// opened: the changes would go with it.
+    OpenOverChanges,
     /// Forgetting what a controller's knob or pad was taught. A preference
     /// rather than song data, so it is not on the undo stack — which is why
     /// it asks.

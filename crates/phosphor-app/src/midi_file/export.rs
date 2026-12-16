@@ -19,7 +19,7 @@
 use std::path::{Path, PathBuf};
 
 use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
-use phosphor_core::clip::{same_tick_order, ClipEvent};
+use phosphor_core::clip::{control_stream, same_tick_order, ClipEvent};
 use phosphor_core::project::TrackKind;
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
@@ -43,10 +43,14 @@ pub struct MidiSummary {
     pub midi_fx_tracks: usize,
     /// More melodic tracks than MIDI has channels: some share one.
     pub shared_channels: bool,
+    /// Audio tracks with something on them: sound, which a MIDI file
+    /// cannot hold.
+    pub audio_tracks: usize,
 }
 
 impl MidiSummary {
-    /// The card's lines after the file's name, the length first.
+    /// The card's lines after the file's name, the length first. Each fits
+    /// the card on the smallest screen: 52 columns.
     #[must_use]
     pub fn lines(&self, length: String) -> Vec<String> {
         let mut lines = vec![format!(
@@ -55,17 +59,22 @@ impl MidiSummary {
             counted(self.notes, "note", "notes")
         )];
         if self.stopped_patterns > 0 {
+            let them = if self.stopped_patterns == 1 { "it" } else { "them" };
             lines.push(format!(
-                "{} not included \u{00b7} start {} to export {}",
-                counted(self.stopped_patterns, "stopped pattern", "stopped patterns"),
-                if self.stopped_patterns == 1 { "it" } else { "them" },
-                if self.stopped_patterns == 1 { "it" } else { "them" },
+                "{} left out \u{00b7} start {them} first",
+                counted(self.stopped_patterns, "stopped pattern", "stopped patterns")
             ));
         }
         if self.midi_fx_tracks > 0 {
             lines.push(format!(
-                "{} MIDI effects \u{00b7} the notes before them were written",
-                counted(self.midi_fx_tracks, "track uses", "tracks use")
+                "{} MIDI effects not printed \u{00b7} c prints them",
+                counted(self.midi_fx_tracks, "track's", "tracks'")
+            ));
+        }
+        if self.audio_tracks > 0 {
+            lines.push(format!(
+                "{} left out \u{00b7} a .mid holds notes only",
+                counted(self.audio_tracks, "audio track", "audio tracks")
             ));
         }
         if self.shared_channels {
@@ -79,7 +88,10 @@ impl MidiSummary {
 struct Lane {
     name: String,
     channel: u8,
-    program: u8,
+    /// `None` for a sampler: it plays whatever is on its pads, which no
+    /// General MIDI program names, and program 0 would tell the next
+    /// application "piano".
+    program: Option<u8>,
     /// In ticks from the start of the span, channel nibble clear.
     events: Vec<ClipEvent>,
 }
@@ -88,11 +100,15 @@ struct Lane {
 /// the bytes of a MIDI file whose conductor track is named `title`.
 #[must_use]
 pub fn song_to_midi(tracks: &[TrackState], map: &TempoMap, span: Span, title: &str) -> (Vec<u8>, MidiSummary) {
-    let instruments: Vec<&TrackState> = tracks.iter().filter(|t| t.kind == TrackKind::Instrument).collect();
-    let any_solo = instruments.iter().any(|t| t.soloed);
-    let audible = instruments.iter().copied().filter(|t| !t.muted && (!any_solo || t.soloed));
+    // A solo on any track — an audio track's included — is a solo: what
+    // the render would play is what the file holds.
+    let any_solo = tracks.iter().any(|t| !t.is_bus() && t.soloed);
+    let audible = tracks.iter().filter(|t| t.kind == TrackKind::Instrument && !t.muted && (!any_solo || t.soloed));
 
-    let mut summary = MidiSummary::default();
+    let mut summary = MidiSummary {
+        audio_tracks: tracks.iter().filter(|t| t.is_audio() && t.clips.iter().any(|c| c.sounds())).count(),
+        ..MidiSummary::default()
+    };
     let mut lanes = Vec::new();
     let mut melodic = 0usize;
     for track in audible {
@@ -112,7 +128,8 @@ pub fn song_to_midi(tracks: &[TrackState], map: &TempoMap, span: Span, title: &s
             melodic_channel(melodic - 1)
         };
         summary.notes += events.iter().filter(|e| e.status == 0x90).count();
-        lanes.push(Lane { name: track.name.clone(), channel, program: gm::program_for(instrument, &track.synth_params), events });
+        let program = (instrument != InstrumentType::Sampler).then(|| gm::program_for(instrument, &track.synth_params));
+        lanes.push(Lane { name: track.name.clone(), channel, program, events });
     }
     summary.tracks = lanes.len();
     summary.shared_channels = melodic > MELODIC_CHANNELS;
@@ -156,12 +173,17 @@ fn melodic_channel(n: usize) -> u8 {
 
 /// What a track plays within `span`, from the span's start, and whether
 /// it has a stopped pattern that would have played something.
+///
+/// Each clip is fitted to the span the way a render fits it
+/// ([`crate::render::fit_to_span`]), so a pad held into the brace is in
+/// the file of the brace as it is in its audio.
 fn played(track: &TrackState, span: Span) -> (Vec<ClipEvent>, bool) {
-    let mut events: Vec<ClipEvent> = track
-        .clips
-        .iter()
-        .flat_map(|clip| clip.events_for_audio().into_iter().map(move |e| ClipEvent { tick: e.tick + clip.start_tick, ..e }))
-        .collect();
+    let mut events: Vec<ClipEvent> = Vec::new();
+    for clip in &track.clips {
+        let mut fitted = clip.clone();
+        crate::render::fit_to_span(&mut fitted, span);
+        events.extend(fitted.events_for_audio().into_iter().map(|e| ClipEvent { tick: e.tick + clip.start_tick, ..e }));
+    }
     let mut stopped = false;
     if let Some(sequencer) = track.sequencer.as_deref() {
         let (pass, length) = crate::sequencer::compile::compile_pass(sequencer);
@@ -181,36 +203,63 @@ fn played(track: &TrackState, span: Span) -> (Vec<ClipEvent>, bool) {
     (cut(&events, span), stopped)
 }
 
-/// `events` within `span`, moved to start at its start. A note struck
-/// before the span is left out; a note still sounding at its end is let go
-/// there. Every status loses its channel.
+/// `events`, sorted, within `span` and moved to start at its start; every
+/// status loses its channel.
+///
+/// What the span begins in the middle of comes in at its start, as it is
+/// heard there: a note struck before it and still held is struck at the
+/// start (a clip's notes arrive already fitted; this does the same for a
+/// pattern's), and each controller, the bend and the pressure take the
+/// last value they were given before it. A note still sounding at the end
+/// is let go there.
 fn cut(events: &[ClipEvent], span: Span) -> Vec<ClipEvent> {
     let inside = |tick: i64| tick >= span.start && tick < span.end;
+    let from_start = |e: &ClipEvent, tick: i64, kind: u8| ClipEvent { tick: tick - span.start, status: kind, ..*e };
     let mut held = [0u32; 128];
+    // Strikes before the span, oldest first, waiting for their releases.
+    let mut early: Vec<ClipEvent> = Vec::new();
+    let mut chased: Vec<ClipEvent> = Vec::new();
     let mut out = Vec::with_capacity(events.len());
     for e in events {
         let kind = e.status & 0xF0;
         let key = usize::from(e.data1 & 0x7F);
-        let tick = match kind {
+        match kind {
+            0x90 if e.tick < span.start => early.push(*e),
             0x90 if inside(e.tick) => {
                 held[key] += 1;
-                e.tick
+                out.push(from_start(e, e.tick, kind));
             }
-            0x80 if held[key] > 0 => {
-                held[key] -= 1;
-                e.tick.min(span.end)
+            // A release goes to the oldest strike of its key, as a player's
+            // keyboard pairs them: one from before the span first.
+            0x80 => {
+                if let Some(at) = early.iter().position(|on| on.data1 == e.data1) {
+                    let on = early.remove(at);
+                    if e.tick > span.start {
+                        out.push(from_start(&on, span.start, 0x90));
+                        out.push(from_start(e, e.tick.min(span.end), kind));
+                    }
+                } else if held[key] > 0 {
+                    held[key] -= 1;
+                    out.push(from_start(e, e.tick.min(span.end), kind));
+                }
             }
-            0x90 | 0x80 => continue,
-            _ if inside(e.tick) => e.tick,
-            _ => continue,
-        };
-        out.push(ClipEvent { tick: tick - span.start, status: kind, ..*e });
+            0x90 => {}
+            _ if e.tick < span.start => {
+                let stream = control_stream(e);
+                chased.retain(|c| control_stream(c) != stream);
+                chased.push(*e);
+            }
+            _ if inside(e.tick) => out.push(from_start(e, e.tick, kind)),
+            _ => {}
+        }
     }
     for (key, &count) in held.iter().enumerate() {
         for _ in 0..count {
             out.push(ClipEvent { tick: span.end - span.start, status: 0x80, data1: key as u8, data2: 0 });
         }
     }
+    out.extend(chased.iter().map(|e| from_start(e, span.start, e.status & 0xF0)));
+    out.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
     out
 }
 
@@ -269,10 +318,10 @@ fn in_span<T: Copy>(points: &[(i64, T)], span: Span) -> Vec<(i64, T)> {
 /// One instrument's track: its name, its program, its events.
 fn instrument_track(lane: &Lane, length: i64) -> Vec<TrackEvent<'_>> {
     let channel = lane.channel.into();
-    let mut events = vec![
-        (0, TrackEventKind::Meta(MetaMessage::TrackName(lane.name.as_bytes()))),
-        (0, TrackEventKind::Midi { channel, message: MidiMessage::ProgramChange { program: lane.program.into() } }),
-    ];
+    let mut events = vec![(0, TrackEventKind::Meta(MetaMessage::TrackName(lane.name.as_bytes())))];
+    if let Some(program) = lane.program {
+        events.push((0, TrackEventKind::Midi { channel, message: MidiMessage::ProgramChange { program: program.into() } }));
+    }
     for e in &lane.events {
         let message = match e.status {
             0x90 => MidiMessage::NoteOn { key: e.data1.into(), vel: e.data2.into() },
@@ -421,18 +470,67 @@ mod tests {
         }
     }
 
-    /// The brace: a note struck before it is out, one still ringing at its
-    /// end is let go there, and the file starts at the brace.
+    /// The brace, as its render plays it: a note held into it is struck at
+    /// its start with what is left of it, one still ringing at its end is
+    /// let go one tick short of it, and the file starts at the brace. The
+    /// mod wheel and the bend come in at the values they had there.
     #[test]
-    fn the_brace_cuts_the_file() {
-        let clip = Clip::of_notes(0, 4 * BAR, vec![note(60, 0, 2 * BAR), note(62, BAR, 960), note(64, 2 * BAR - 480, 960)]);
+    fn the_brace_cuts_the_file_and_carries_in_what_is_held() {
+        let mut clip = Clip::of_notes(0, 4 * BAR, vec![note(60, 0, 2 * BAR), note(62, BAR, 960), note(64, 2 * BAR - 480, 960), note(65, 0, 480)]);
+        clip.controls = vec![
+            ClipEvent { tick: 10, status: 0xB0, data1: 1, data2: 20 },
+            ClipEvent { tick: 20, status: 0xB0, data1: 1, data2: 90 },
+            ClipEvent { tick: 30, status: 0xE0, data1: 0, data2: 70 },
+            ClipEvent { tick: BAR + 5, status: 0xB0, data1: 1, data2: 100 },
+        ];
         let mut tracks = vec![track("t", InstrumentType::Synth, vec![clip])];
         tracks.extend(crate::state::initial_tracks());
         let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), Span { start: BAR, end: 2 * BAR, tail: false }, "t");
-        assert_eq!(summary.notes, 2);
+        assert_eq!(summary.notes, 3);
         let file = read::read(&bytes).unwrap();
         let got: Vec<_> = file.parts[0].notes.iter().map(|n| (n.note, n.start_tick, n.duration_ticks)).collect();
-        assert_eq!(got, vec![(62, 0, 960), (64, BAR - 480, 480)]);
+        assert_eq!(got, vec![(60, 0, BAR - 1), (62, 0, 960), (64, BAR - 480, 479)]);
+        assert_eq!(
+            file.parts[0].controls,
+            vec![
+                ClipEvent { tick: 0, status: 0xB0, data1: 1, data2: 90 },
+                ClipEvent { tick: 0, status: 0xE0, data1: 0, data2: 70 },
+                ClipEvent { tick: 5, status: 0xB0, data1: 1, data2: 100 },
+            ]
+        );
+    }
+
+    /// A pattern's note held into the span is struck at its start, as a
+    /// clip's is; one released before the span is not there at all.
+    #[test]
+    fn a_patterns_held_note_is_carried_in() {
+        let on = |tick, key| ClipEvent { tick, status: 0x90, data1: key, data2: 99 };
+        let off = |tick, key| ClipEvent { tick, status: 0x80, data1: key, data2: 0 };
+        let span = Span { start: BAR, end: 2 * BAR, tail: false };
+        let got = cut(&[on(BAR - 100, 70), on(BAR - 50, 72), off(BAR - 10, 72), off(BAR + 200, 70)], span);
+        assert_eq!(got, vec![on(0, 70), off(200, 70)]);
+    }
+
+    /// Audio tracks are sound, not notes: left out of the file, and said
+    /// so in a line of the card. A sampler is written with no program,
+    /// since no General MIDI number names what is on its pads.
+    #[test]
+    fn audio_tracks_are_left_out_and_a_sampler_names_no_program() {
+        let mut audio = TrackState::new("vox", 0, false, TrackKind::Audio, vec![Clip::of_notes(0, BAR, vec![note(60, 0, 100)])]);
+        audio.instrument_type = None;
+        let pads = track("pads", InstrumentType::Sampler, vec![Clip::of_notes(0, BAR, vec![note(60, 0, 100)])]);
+        let mut tracks = vec![audio, pads];
+        tracks.extend(crate::state::initial_tracks());
+        let (bytes, summary) = song_to_midi(&tracks, &TempoMap::default(), whole(BAR), "t");
+        assert_eq!((summary.tracks, summary.audio_tracks), (1, 1));
+        let file = read::read(&bytes).unwrap();
+        assert_eq!((file.parts[0].name.as_deref(), file.parts[0].program), (Some("pads"), None));
+
+        // A solo on the vocal is a solo: the render plays only the vocal,
+        // so the file holds no instrument at all.
+        tracks[0].soloed = true;
+        let (_, summary) = song_to_midi(&tracks, &TempoMap::default(), whole(BAR), "t");
+        assert_eq!((summary.tracks, summary.audio_tracks), (0, 1));
     }
 
     /// What you hear: a muted track is not written, and with a solo on
@@ -508,15 +606,19 @@ mod tests {
 
     #[test]
     fn the_card_says_what_was_written_and_what_was_not() {
-        let summary = MidiSummary { tracks: 3, notes: 1204, stopped_patterns: 1, midi_fx_tracks: 2, shared_channels: true };
+        let summary = MidiSummary { tracks: 3, notes: 1204, stopped_patterns: 1, midi_fx_tracks: 2, shared_channels: true, audio_tracks: 2 };
+        let lines = summary.lines("2:05".into());
         assert_eq!(
-            summary.lines("2:05".into()),
+            lines,
             vec![
                 "2:05 \u{00b7} 3 tracks \u{00b7} 1,204 notes".to_string(),
-                "1 stopped pattern not included \u{00b7} start it to export it".to_string(),
-                "2 tracks use MIDI effects \u{00b7} the notes before them were written".to_string(),
+                "1 stopped pattern left out \u{00b7} start it first".to_string(),
+                "2 tracks' MIDI effects not printed \u{00b7} c prints them".to_string(),
+                "2 audio tracks left out \u{00b7} a .mid holds notes only".to_string(),
                 "more than 15 tracks \u{00b7} some share a MIDI channel".to_string(),
             ]
         );
+        let worst = MidiSummary { stopped_patterns: 12, midi_fx_tracks: 12, audio_tracks: 12, ..summary };
+        assert!(worst.lines("12:05".into()).iter().all(|l| l.chars().count() <= 52), "a line overflows the smallest card");
     }
 }

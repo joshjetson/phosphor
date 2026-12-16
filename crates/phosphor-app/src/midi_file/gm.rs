@@ -66,7 +66,7 @@ const PROGRAMS: [(InstrumentType, &str); 128] = [
     (Synth, "KALIMBA"), (Juno, "REED 3"), (Jup, "VIOLIN"), (DX7, "OBOE"),
     // Percussive
     (DX7, "BELLS"), (DX7, "COW BELL"), (DX7, "STEEL DRUM"), (DX7, "BLOCK"),
-    (Phatty, "Kick Drum"), (Phatty, "Tom Hit"), (Juno, "SYNTHESIZER DRUM"), (Synth, "Reverse Lead"),
+    (Phatty, "Kick Drum"), (Phatty, "Tom Hit"), (Juno, "SYNTHESIZER DRUM"), (Phatty, "Wind Tunnel"),
     // Sound effects
     (Synth, "Noisy Hit"), (Synth, "BREATH PAD"), (Juno, "SURF"), (Jup, "BIRDS"),
     (Phatty, "Alarm"), (DX7, "TAKE OFF"), (Jup, "HANDCLAPS"), (DX7, "EXPLOSION"),
@@ -83,8 +83,13 @@ const FAMILIES: [&str; 16] = [
 /// nearer answer for.
 const STANDARD_KIT: &str = "studio";
 
-/// The program each of the kits General MIDI names is written back as.
-const KITS: [(u8, &str); 4] = [(8, "funk"), (24, "909"), (25, "808"), (32, "jazz")];
+/// The kits General MIDI names, as the channel-10 programs that pick each
+/// one: its room kits the funk kit, its electronic kit the 909, the 808
+/// and its variations the 808, its jazz and brush kits the jazz kit. Any
+/// other program — standard, power, orchestra — is the studio kit. Each
+/// kit is written back as the first program of its range.
+const KITS: [(std::ops::RangeInclusive<u8>, &str); 4] =
+    [(8..=15, "funk"), (24..=24, "909"), (25..=31, "808"), (32..=47, "jazz")];
 
 /// The sound a channel and its first program choose: the drum kit on
 /// channel 10, the program's row anywhere else, and the Phosphor Synth's
@@ -115,18 +120,9 @@ pub fn panel_for(channel: u8, program: Option<u8>) -> (InstrumentType, Vec<f32>)
     (instrument, params)
 }
 
-/// The drum kit a channel-10 program picks: General MIDI's room kits
-/// play the funk kit, its electronic kit the 909, the 808 and its
-/// variations the 808, its jazz and brush kits the jazz kit, and the rest
-/// — standard, power, orchestra — the studio kit.
+/// The drum kit a channel-10 program picks — see [`KITS`].
 fn kit_for(program: u8) -> &'static str {
-    match program {
-        8..=15 => "funk",
-        24 => "909",
-        25..=31 => "808",
-        32..=47 => "jazz",
-        _ => STANDARD_KIT,
-    }
+    KITS.iter().find(|(programs, _)| programs.contains(&program)).map_or(STANDARD_KIT, |(_, kit)| kit)
 }
 
 /// The word for a track the file did not name.
@@ -146,7 +142,7 @@ pub fn family(channel: u8, program: Option<u8>) -> &'static str {
 pub fn program_for(instrument: InstrumentType, params: &[f32]) -> u8 {
     let on = factory::index_of(instrument, params).and_then(|index| factory::name(instrument, index));
     if instrument == InstrumentType::DrumRack {
-        return KITS.iter().find(|(_, kit)| Some(*kit) == on).map_or(0, |(program, _)| *program);
+        return KITS.iter().find(|(_, kit)| Some(*kit) == on).map_or(0, |(programs, _)| *programs.start());
     }
     if let Some(row) = PROGRAMS.iter().position(|&(i, name)| i == instrument && Some(name) == on) {
         return row as u8;

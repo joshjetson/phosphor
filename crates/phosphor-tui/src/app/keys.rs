@@ -232,7 +232,7 @@ impl App {
                             InputModalKind::SaveAs => {
                                 self.do_save(&path);
                             }
-                            InputModalKind::Open => self.do_load(&path),
+                            InputModalKind::Open => self.request_open(&path),
                             InputModalKind::PresetName => self.request_preset_save(&path),
                             InputModalKind::KitName => self.request_kit_save(&path),
                             InputModalKind::RenameTrack => self.do_rename_track(&path),

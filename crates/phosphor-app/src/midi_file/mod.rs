@@ -27,8 +27,12 @@ use phosphor_core::tempo_map::{MeterPoint, TempoPoint};
 /// player calls channel 10.
 pub const DRUM_CHANNEL: u8 = 9;
 
-/// The extensions a MIDI file goes by, lower case.
+/// The extensions a MIDI file goes by, lower case; the first is the one a
+/// written file gets.
 pub const EXTENSIONS: [&str; 2] = ["mid", "midi"];
+
+/// [`EXTENSIONS`]' first with its dot, as a name line shows it.
+pub const DOT_EXTENSION: &str = ".mid";
 
 /// Whether a path names a MIDI file, by its extension.
 #[must_use]

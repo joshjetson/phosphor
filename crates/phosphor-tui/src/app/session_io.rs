@@ -79,8 +79,9 @@ impl App {
 
         match crate::session::save(&path, &self.nav, &self.engine.transport) {
             Ok(()) => {
-                self.session_path = Some(path.clone());
-                self.point_recorder_at_song();
+                self.set_session_path(Some(path.clone()));
+                self.untitled_stem = None;
+                self.nav.undo_stack.mark_saved();
                 self.status_message = Some((
                     format!("saved: {}", where_it_went(&path)),
                     std::time::Instant::now(),
@@ -249,6 +250,8 @@ impl App {
         self.nav.undo_stack.clear();
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
+        // Nor does the old song's name for itself.
+        self.untitled_stem = None;
 
         // The tempo map always goes to the engine, so what it plays is the
         // song just opened whatever it held before. A ruler point held
@@ -321,6 +324,56 @@ impl App {
         self.nav.recording_grace = 0;
     }
 
+    /// Name the file the song is — or `None`, a song with no file yet — and
+    /// point the recorder at where that song keeps its takes. One door, so
+    /// the song's file and its takes' folder cannot disagree.
+    pub(crate) fn set_session_path(&mut self, path: Option<std::path::PathBuf>) {
+        self.session_path = path;
+        self.point_recorder_at_song();
+    }
+
+    /// The rest of a song's transport, after [`App::clear_song`] has given
+    /// the engine its map: the count-in, record mode and quantize, the
+    /// click, and the loop brace. A session's own, or a new song's
+    /// (`SessionTransport::default`) for a MIDI file opened as one — so
+    /// nothing of the song that was open is left behind in either.
+    pub(crate) fn apply_transport(&mut self, transport: &crate::session::SessionTransport) {
+        self.engine.transport.set_count_in_bars(transport.count_in_bars);
+        self.nav.record_replace = transport.record_replace;
+        self.nav.clip_view.piano_roll.record_quantize = match transport.record_quantize {
+            1 => Some(crate::state::GridResolution::ThirtySecond),
+            2 => Some(crate::state::GridResolution::Sixteenth),
+            3 => Some(crate::state::GridResolution::Eighth),
+            _ => None,
+        };
+        if transport.metronome != self.engine.transport.is_metronome_on() {
+            self.engine.transport.toggle_metronome();
+        }
+        let (ls, le) = transport.loop_ticks();
+        self.nav.loop_editor.set_region(ls, le);
+        self.nav.loop_editor.enabled = transport.loop_enabled;
+        self.sync_loop_to_transport();
+    }
+
+    /// Space+O's answer, from the list or the typed path: open it — after
+    /// asking, when the song has changed since it was last saved or
+    /// opened, since opening another throws those changes away.
+    pub(crate) fn request_open(&mut self, path: &str) {
+        if self.nav.undo_stack.is_changed() {
+            self.pending_open = Some(path.to_string());
+            self.nav.confirm_modal.show(ConfirmKind::OpenOverChanges, "Unsaved changes \u{2014} open anyway?  y/n");
+            return;
+        }
+        self.do_load(path);
+    }
+
+    /// The unsaved-changes question, answered yes.
+    pub(crate) fn open_past_changes(&mut self) {
+        if let Some(path) = self.pending_open.take() {
+            self.do_load(&path);
+        }
+    }
+
     pub(crate) fn do_load(&mut self, path_str: &str) {
         // A relative path is tried against the working directory first, which
         // is where it has always resolved, and then against the application
@@ -361,24 +414,9 @@ impl App {
 
         let session = parsed;
 
-        // The rest of the transport settings.
-        self.engine.transport.set_count_in_bars(session.transport.count_in_bars);
-        self.nav.record_replace = session.transport.record_replace;
-        self.nav.clip_view.piano_roll.record_quantize = match session.transport.record_quantize {
-            1 => Some(crate::state::GridResolution::ThirtySecond),
-            2 => Some(crate::state::GridResolution::Sixteenth),
-            3 => Some(crate::state::GridResolution::Eighth),
-            _ => None,
-        };
-        if session.transport.metronome != self.engine.transport.is_metronome_on() {
-            self.engine.transport.toggle_metronome();
-        }
-        let (ls, le) = session.transport.loop_ticks();
-        self.nav.loop_editor.set_region(ls, le);
+        self.apply_transport(&session.transport);
         // How this song was last exported, and under what name.
         self.nav.export.settings = session.export.clone().unwrap_or_default();
-        self.nav.loop_editor.enabled = session.transport.loop_enabled;
-        self.sync_loop_to_transport();
 
         // Version 1 stored every selector — the kit, the patch, the cartridge
         // — as the fraction of the knob's travel it sat at, and a fraction
@@ -445,8 +483,7 @@ impl App {
         // Clean up any phantom/duplicate clips
         self.sync_dedup_to_audio();
 
-        self.session_path = Some(path.clone());
-        self.point_recorder_at_song();
+        self.set_session_path(Some(path.clone()));
         // Both notes are about the same thing — a patch that may not be the
         // one the session named — and the bottom bar is the only place the
         // player would ever find that out.

@@ -60,6 +60,7 @@ impl App {
                 self.do_save_preset(&name);
             }
             ConfirmKind::OverwriteSession => self.overwrite_from_save_picker(),
+            ConfirmKind::OpenOverChanges => self.open_past_changes(),
             ConfirmKind::OverwriteKit => {
                 let name = std::mem::take(&mut self.nav.preset_modal.pending_name);
                 self.do_save_kit(&name);
@@ -165,6 +166,7 @@ impl App {
             | ConfirmKind::OverwriteKit
             | ConfirmKind::DeleteKit
             | ConfirmKind::OverwriteSession
+            | ConfirmKind::OpenOverChanges
             | ConfirmKind::DeleteFx
             | ConfirmKind::DeleteSamplerLayer
             | ConfirmKind::DeleteSamplerZone
