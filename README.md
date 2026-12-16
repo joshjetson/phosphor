@@ -31,6 +31,7 @@
 - [Features](#features)
 - [Export — the song as a file](#export--the-song-as-a-file)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
+- [Arranging — sections, groups, freeze](#arranging--sections-groups-freeze)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
 - [Fingers — the practice room](#fingers--the-practice-room)
 - [The Phosphor Deck — an optional controller](#the-phosphor-deck--an-optional-controller)
@@ -515,8 +516,9 @@ It replaces the file if it is there, renders at the rate the song saved
 ## Tempo changes and time signatures — the ruler
 
 A song can speed up, slow down and change its time signature. Press
-**`Space+T`**: a strip opens above the tracks with two rows, **tempo** and
-**sig**, and a cursor on the bar the playhead is in. The top bar always
+**`Space+T`**: a strip opens above the tracks with three rows — **parts**
+(the song's sections, see [Arranging](#arranging--sections-groups-freeze)),
+**tempo** and **sig** — and a cursor on the bar the playhead is in. The top bar always
 shows the tempo and signature where the playhead is (`bpm:128  7/8`).
 
 - **`h`/`l`** move along by bars, **`j`/`k`** change row.
@@ -553,6 +555,80 @@ starts a fresh bar — nothing moves, and the ruler tells you which bar.
 
 The changes are saved with the song. A song without any opens exactly as
 it always did.
+
+---
+
+## Arranging — sections, groups, freeze
+
+Three tools for shaping a whole song.
+
+### Sections
+
+Name the parts of your song — intro, verse, chorus — on the ruler, then
+move them around with everything in them.
+
+1. **`Space+T`** opens the ruler; **`k`** goes up to the **parts** row.
+2. Walk to a bar with **`h`/`l`** and press **`a`**. It offers a name
+   (intro, verse, chorus, bridge, outro, then "section 6"…): `Enter` takes
+   it, or type your own. A section runs until the next one starts.
+3. Now, with the cursor in a section:
+   - **`J`** swaps it with the next section, **`K`** with the one before.
+     Its notes, tempo changes, signatures and name all move together, and
+     the other section closes up behind it. One `u` puts it back.
+   - **`Enter`** puts the loop brace round it and turns the loop on, so
+     you hear it go round — and the loop editor's `y`/`x`/`p` work on it.
+   - **`y`** copies it with its music; walk to another bar and **`p`**
+     stamps the copy there, replacing what was there (it asks first).
+   - **`n`** renames it, **`d`** deletes its start (it asks; the bars join
+     the section before).
+   - **`e`** marks the end of the song on this bar. Exports, freezes and
+     the loop editor's whole-song brace stop there. `e` on the same bar
+     takes the mark away.
+
+Section names show along the top of the lanes, and the top bar names the
+section the playhead is in — "verse 2" when there are two verses. Every
+"chorus" gets the same colour.
+
+**Jump to a section:** press **`'`** and then a number — `'2` goes to the
+second section. While the song plays it waits for the next bar line so it
+stays in time, and the top bar shows `→ chorus at bar 9` until it happens;
+`Esc` changes your mind. When the song is stopped it goes there at once.
+
+### Groups
+
+Put several tracks under one fader — drums, say, or all the backing vocals.
+
+- In the tracks pane, hold **Shift** and press **`J`** or **`K`** to
+  select a run of tracks (or just stand on one).
+- **`g`** makes a group above them. The group has its own fader, mute,
+  solo, pan, sends and effects, and everything in it plays through it.
+  Its fader starts at 0 dB, so grouping changes nothing until you move it.
+- **`f`** folds the group's tracks out of sight (and back).
+- **`G`** ungroups: the group goes, the tracks stay. If the group had
+  effects on it, it asks first.
+
+Muting the group mutes everything in it; soloing the group keeps its
+tracks; soloing one track keeps its group. The tracks still send to the
+reverb and delay themselves. Groups are saved with the song, undo with
+`u`, and an export plays them exactly as you hear them.
+
+### Freeze
+
+A heavy instrument with heavy effects can be turned into plain audio to
+give your computer a rest.
+
+- Save the song first (the audio is kept beside it), then stand on the
+  track in the tracks pane and press **`F`**. The bottom bar shows how far
+  it has got; `Esc` stops it.
+- The track now plays its own sound, rendered: its instrument and effects
+  are switched off, and the row says **`frz`**. Its fader, pan, mute, solo
+  and sends still work.
+- Trying to change its notes, its sounds or its effects asks
+  "unfreeze it to edit? y/n". **`F`** again, or `u`, unfreezes it.
+
+The audio lives in `<song>.samples/freeze/`. If that file goes missing,
+or you change the song's tempo after freezing, the track plays live
+again, shows `frz` in red, and says so — press `F` to freeze it again.
 
 ---
 
@@ -1459,6 +1535,10 @@ strides, `Enter` holds a knob, `Esc` releases then closes), `m` mutes the
 effect in place, `[`/`]` reorder audio effects, `d` removes with a
 confirmation, `c` prints the MIDI effects into the clip as real notes.
 
+**End of the song** — `Space+T`, `k` to the parts row, walk to the bar,
+`e`. Exports, freezes and the whole-song brace stop there; `e` again on the
+same bar takes the mark away.
+
 **Export (the song as a file)** — `Space+B` from anywhere, then `Enter`:
 the song goes to `~/Music/Phosphor/<song name>.wav`. `j`/`k` picks a row,
 `h`/`l` changes it — the whole song or the loop brace, WAV or MP3 or both,
@@ -1474,13 +1554,23 @@ rolls and you're judged), `c` cycles the click (every beat / 2&4 / off),
 clean reps in a row raise the tempo 5 BPM; your best clean tempo is
 remembered per drill, per key, per hand.
 
+**Freeze a track** — Save the song, then in the tracks pane stand on the
+track and press `F`; `Esc` cancels while it renders. The row says `frz`.
+`F` again (or `u`) unfreezes.
+
 **Grid and snap** — Select the track, `Space+3`, `Tab` until `[settings]`:
 `j`/`k` between grid, snap, default velocity and record quantize; `h`/`l`
 change each. The loop brace's own grid is `g` inside the loop editor (see
 Loop).
 
+**Group tracks** — In the tracks pane, `Shift+J`/`Shift+K` select a run of
+tracks, `g` groups them under one fader, `f` folds the group, `G` ungroups.
+
 **Help** — `Space+H` from anywhere. `j`/`k` picks a topic, `Enter` opens
 it, `Esc` closes.
+
+**Jump to a section** — `'` then the section's number: at the next bar
+while playing, at once when stopped. `Esc` cancels a jump that is waiting.
 
 **Jump** — In the piano roll, `g` jumps the cursor to the playhead's
 column, landing on a sounding note. Digits `1`–`9` jump straight to a
@@ -1630,6 +1720,11 @@ with the remembered row marked. A take becomes a file the next time you save
 — into `<session>.samples/`, which is the first row of the `a` list from then
 on, so a take is reachable from any other pad in one `Enter`.
 
+**Sections (song parts)** — `Space+T`, `k` to the parts row, `a` on a bar
+names a section there. `J`/`K` move it with its music, `Enter` loops it,
+`y`/`p` copy and stamp it, `n` renames, `d` deletes. See
+[Arranging](#arranging--sections-groups-freeze).
+
 **Sampler** — `Space+A` and choose *Sampler*: the track arrives with its pad
 map open and the keyboard drawn across it, eighty-eight pads, one per key.
 `h`/`l` walk the bed and `H`/`L` an octave — or play a key and the caret goes
@@ -1754,8 +1849,8 @@ session keeps both. Full section:
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` | Export — the song as a WAV or MP3 file; see [Export](#export--the-song-as-a-file) |
-| `Space` `t` | The ruler — tempo changes and time signatures; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) |
-| `Space` `h` | Open help — fifteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `t` | The ruler — song sections, tempo changes and time signatures; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
+| `Space` `h` | Open help — sixteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 
@@ -2020,6 +2115,12 @@ step), `_` ties the previous step. `r` again to disarm.
 | `r` | Toggle record arm |
 | `R` | Toggle loop record |
 | `1-9` | Jump to clip by number |
+| `Shift+J` / `Shift+K` | Select a run of tracks |
+| `g` | Group the selected tracks (or the one under the cursor) |
+| `G` | Ungroup — the tracks stay |
+| `f` | Fold / unfold a group's tracks |
+| `F` | Freeze the track / unfreeze it |
+| `'` then `1-9` | Jump to that song section (at the next bar while playing) |
 | `z` / `Z` | Zoom the lanes in / out (1 to 128 bars across) |
 | `[` / `]` | Scroll the lanes back / forward by half a screen |
 

@@ -279,7 +279,9 @@ pub(super) fn render_bottom_bar(
                 TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
                 vec![("hl","clip"),("M","learn knob"),("m","mute"),("s","solo"),("r","arm"),("esc","back")],
             Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back")],
-            Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("z/Z","zoom"),("[]","scroll")],
+            Pane::Tracks if nav.track_anchor.is_some() => vec![("J/K","widen"),("g","group"),("esc","clear")],
+            Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
+                                 ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll")],
             // The effect chain, and the panel behind a slot.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>

@@ -563,6 +563,7 @@ mod help {
                 "presets & sessions",
                 "export",
                 "tempo & ruler",
+                "arranging",
                 "themes",
                 "shortcuts",
             ],
