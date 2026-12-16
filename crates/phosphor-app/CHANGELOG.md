@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.107 — Beats stretch every loop
+
+A loop set to beats sync now always follows the song's tempo. Very short hits — clicks, rimshots, tight hats — weren't being found, so a loop made of them played at its own speed; they are found now, and a loop with no clear hits at all (held chords, a pad) is cut on its own beats instead, so it still follows.
+
 ## 0.3.106 — Plugins: CLAP and VST3
 
 Phosphor now plays third-party plugins — CLAP and VST3 instruments and effects. Space+A lists "plugins" at the bottom, and the effect menu does too: type to filter, Enter adds one. The first time, Phosphor scans your plugin folders safely, one plugin at a time in a separate process, so a broken plugin is skipped with a reason rather than taking Phosphor down; Space+G rescans. A plugin's controls appear in the ordinary Phosphor panel, in the plugin's own words ("12.0 dB"): j/k pick, h/l turn, `/` finds a control by name, M learns any control to a MIDI knob, every change undoes, and Space+W keeps presets per plugin. Plugins save their full state with the song; a plugin that isn't installed keeps its place in red, silent, with its settings kept for when it is. Plugins that add delay (look-ahead limiters, linear-phase EQs) are compensated automatically, so every track stays in time — except the track you're playing live, which stays immediate. Plugins follow the tempo map and the chord track like built-in instruments, and exports and freezes match playback exactly. If a plugin crashes Phosphor while loading, the next start offers the copy of your song saved just before and asks before loading that plugin again. Native plugin windows aren't shown; the panel is the plugin.
