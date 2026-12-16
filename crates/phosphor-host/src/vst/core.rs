@@ -360,7 +360,9 @@ impl Core {
         list.clear();
         for event in midi {
             let channel = usize::from(event.status & 0x0F);
-            let channel = if channel < self.event_channels { channel } else { 0 };
+            // Folded only where the plugin said how many channels it takes:
+            // an effect's controllers keep theirs.
+            let channel = if self.event_channels == 0 || channel < self.event_channels { channel } else { 0 };
             let mapped = |controller: usize| self.midi_map.get(channel * CONTROLLERS + controller).copied().filter(|&p| p != NO_PARAM);
             match event.status & 0xF0 {
                 0x90 | 0x80 if self.instrument && list.len() < list.capacity() => {

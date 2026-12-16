@@ -7,7 +7,7 @@
 //! Logs to: phosphor_debug.log — see [`log_candidates`] for where.
 
 use std::fs::{File, OpenOptions};
-use std::io::{Seek, SeekFrom, Write};
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -27,27 +27,23 @@ const LOG_NAME: &str = "phosphor_debug.log";
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
 
 struct DebugLogger {
+    /// Opened to append: what plugins print reaches the same file through
+    /// descriptors of its own (see [`crate::console`]), and appending is
+    /// what keeps two writers from writing over each other.
     file: File,
     start: Instant,
-    /// Bytes in the file, so the cap does not need a `metadata` call per line.
-    written: u64,
 }
 
 impl DebugLogger {
     fn write_line(&mut self, line: &str) {
-        let len = line.len() as u64;
-        if self.written + len > MAX_BYTES {
-            // Truncate *and* seek: `set_len` alone leaves the cursor past the
-            // new end, and the next write would leave a hole of that many
-            // zero bytes in front of it.
-            if self.file.set_len(0).is_err() || self.file.seek(SeekFrom::Start(0)).is_err() {
-                return;
-            }
-            self.written = 0;
+        // The file's own length, not a count of this logger's writes: the
+        // plugins' lines are in it too. A `metadata` call a line is cheap
+        // here, and the logger is never on the audio thread.
+        let len = self.file.metadata().map_or(0, |m| m.len());
+        if len + line.len() as u64 > MAX_BYTES && self.file.set_len(0).is_err() {
+            return;
         }
-        if self.file.write_all(line.as_bytes()).is_ok() {
-            self.written += len;
-        }
+        let _ = self.file.write_all(line.as_bytes());
         let _ = self.file.flush();
     }
 }
@@ -76,8 +72,11 @@ fn open_log() -> Option<(PathBuf, File)> {
                 let _ = std::fs::create_dir_all(parent);
             }
         }
-        if let Ok(file) = OpenOptions::new().create(true).write(true).truncate(true).open(&path) {
-            return Some((path, file));
+        // Appending, emptied once here: a run's log starts over.
+        if let Ok(file) = OpenOptions::new().create(true).append(true).open(&path) {
+            if file.set_len(0).is_ok() {
+                return Some((path, file));
+            }
         }
     }
     None
@@ -101,11 +100,7 @@ pub fn init() {
     };
 
     let mut logger = LOGGER.lock().unwrap_or_else(|e| e.into_inner());
-    *logger = Some(DebugLogger {
-        file,
-        start: Instant::now(),
-        written: 0,
-    });
+    *logger = Some(DebugLogger { file, start: Instant::now() });
 
     drop(logger);
     log("INIT", &format!("Debug logging started: {}", path.display()));
@@ -151,29 +146,27 @@ mod tests {
     use super::*;
 
     /// The log stops at its ceiling instead of growing without bound. It
-    /// reached a gigabyte before there was one.
+    /// reached a gigabyte before there was one. What a plugin prints into
+    /// the same file, through a descriptor of its own, counts too.
     #[test]
     fn the_log_starts_over_rather_than_growing_forever() {
         let path = std::env::temp_dir().join(format!("phosphor-log-cap-{}", std::process::id()));
-        let file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&path)
-            .unwrap();
-        let mut logger = DebugLogger { file, start: Instant::now(), written: 0 };
+        let _ = std::fs::remove_file(&path);
+        let file = OpenOptions::new().create(true).append(true).open(&path).unwrap();
+        let mut plugin = file.try_clone().unwrap();
+        let mut logger = DebugLogger { file, start: Instant::now() };
 
         // A line big enough that a few hundred of them pass the ceiling.
         let line = format!("{}\n", "x".repeat(64 * 1024));
         let lines = (MAX_BYTES / line.len() as u64) + 8;
         for _ in 0..lines {
             logger.write_line(&line);
+            plugin.write_all(b"plugin chatter\n").unwrap();
         }
 
         let size = std::fs::metadata(&path).unwrap().len();
-        assert!(size <= MAX_BYTES, "the log grew to {size} bytes, past its {MAX_BYTES} ceiling");
+        assert!(size <= MAX_BYTES + 16, "the log grew to {size} bytes, past its {MAX_BYTES} ceiling");
         assert!(size > 0, "the log stopped recording instead of starting over");
-        assert_eq!(size, logger.written, "the byte count drifted from the file");
 
         // The bytes past the restart are real content, not a hole of zeroes
         // left by truncating without seeking.

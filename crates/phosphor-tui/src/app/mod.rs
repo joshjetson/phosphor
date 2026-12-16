@@ -1,6 +1,5 @@
 //! TUI application — wires up audio engine, MIDI input, and the terminal UI.
 
-use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -818,15 +817,9 @@ impl App {
         // Install panic hook that restores terminal before printing the panic
         let original_hook = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            // The terminal back on standard output first, so the message
-            // below reaches it rather than the log.
-            crate::console::restore();
-            let _ = terminal::disable_raw_mode();
-            let _ = execute!(
-                io::stdout(),
-                LeaveAlternateScreen,
-                crossterm::cursor::Show
-            );
+            // The terminal back first, so the message below reaches it
+            // rather than the log.
+            crate::console::leave();
             original_hook(info);
         }));
 

@@ -163,7 +163,9 @@ impl App {
         // A background scan speaks only when it has news: plugins that were
         // not there before. One the player started always answers.
         let message = if report.stopped {
-            Some(format!("scan stopped \u{00b7} {} \u{00b7} rescan for the rest", report.summary()))
+            // Short enough for the narrowest screen: the counts are on the
+            // rescan row.
+            Some("scan stopped \u{00b7} rescan for the rest".to_string())
         } else if manual || report.found > before {
             Some(format!("found {}", report.summary()))
         } else {

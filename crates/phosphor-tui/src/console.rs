@@ -74,14 +74,25 @@ pub(crate) fn restore() {
         for (kept, fd) in [(&SCREEN, libc::STDOUT_FILENO), (&ERROR, libc::STDERR_FILENO)] {
             let old = kept.swap(-1, Ordering::SeqCst);
             if old >= 0 {
-                // SAFETY: `old` is the copy `take` kept, owned here alone.
-                unsafe {
-                    libc::dup2(old, fd);
-                    libc::close(old);
-                }
+                // The copy is left open, not closed: a panic on another
+                // thread can land here while the screen's thread is
+                // writing to it, and a closed number could be handed to
+                // the next file opened — a recording — and written into.
+                // SAFETY: `old` is the copy `take` kept.
+                unsafe { libc::dup2(old, fd) };
             }
         }
     }
+}
+
+/// Hand the terminal back as it was found: descriptors restored, raw mode
+/// off, the alternate screen left and the cursor shown. For every way out
+/// that is not the end of the screen's own run: a panic, and a hangup
+/// that gives up waiting.
+pub(crate) fn leave() {
+    restore();
+    let _ = crossterm::terminal::disable_raw_mode();
+    let _ = crossterm::execute!(io::stdout(), crossterm::terminal::LeaveAlternateScreen, crossterm::cursor::Show);
 }
 
 /// The terminal has gone (a hangup): what the screen still draws on the

@@ -52,6 +52,7 @@ impl Hangup {
             let _ = std::thread::Builder::new().name("hangup".into()).spawn(move || {
                 for signal in signals.forever() {
                     if this.raised.swap(true, Ordering::Relaxed) {
+                        crate::console::leave();
                         std::process::exit(1);
                     }
                     if signal == SIGHUP {
@@ -66,6 +67,7 @@ impl Hangup {
                             std::thread::sleep(std::time::Duration::from_millis(50));
                         }
                         if !waiting.finished.load(Ordering::Relaxed) {
+                            crate::console::leave();
                             std::process::exit(1);
                         }
                     });

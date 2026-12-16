@@ -133,8 +133,9 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Resu
         let bt = std::backtrace::Backtrace::force_capture();
         debug_log::log("PANIC", &format!("{msg} at {location}"));
         debug_log::log("PANIC", &format!("backtrace:\n{bt}"));
-        // The message is for the terminal, not for the log plugins print to.
-        console::restore();
+        // The message is for the terminal, not for the log plugins print to,
+        // and the terminal is handed back first, even from the splash.
+        console::leave();
         default_hook(info);
     }));
 

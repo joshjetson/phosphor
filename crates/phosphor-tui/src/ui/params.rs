@@ -147,11 +147,21 @@ pub(crate) fn fit_reading(text: &str, room: usize) -> String {
         return elide_right(text, room);
     };
     let decimals = text[..number_len].split_once('.').map_or(0, |(_, d)| d.len());
+    let plus = if text.starts_with('+') { "+" } else { "" };
+    let written = |places: usize| {
+        let shown = format!("{number:.places$}");
+        // A value that rounds to zero reads 0, never -0 or +0.
+        if shown.trim_start_matches('-').chars().all(|c| c == '0' || c == '.') {
+            shown.trim_start_matches('-').to_string()
+        } else {
+            format!("{plus}{shown}")
+        }
+    };
     (0..=decimals)
         .rev()
-        .map(|places| format!("{number:.places$}"))
+        .map(written)
         .find(|shorter| shorter.chars().count() <= room)
-        .unwrap_or_else(|| format!("{number:.0}"))
+        .unwrap_or_else(|| written(0))
 }
 
 #[cfg(test)]
@@ -169,5 +179,7 @@ mod tests {
         assert_eq!(fit_reading("Poly-Legato", 6).chars().count(), 6, "words are shortened");
         assert_eq!(fit_reading("5th Sweep Pad", 6).chars().count(), 6, "a name that starts with a number is words");
         assert_eq!(fit_reading("100%", 3), "100");
+        assert_eq!(fit_reading("+12.0 dB", 4), "+12", "a plus is kept");
+        assert_eq!(fit_reading("-0.04", 2), "0", "never -0");
     }
 }
