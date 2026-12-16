@@ -105,9 +105,9 @@ fn writing_a_version_never_touches_the_song_and_keeps_one_of_the_same() {
     let job = |at: Local| Job {
         folder: folder_of(&song),
         at,
-        now: at,
         reason: Reason::Auto,
         body: Body::Song(Box::new(serde_json::from_str(&song_naming(&["neon.samples/audio-1.wav"])).unwrap())),
+        spare: None,
     };
     let at = moment(16, 14);
     let Done::Kept(first) = keep(job(at)) else { panic!("not kept") };
@@ -208,11 +208,10 @@ fn a_run_that_did_not_exit_offers_its_newest_version_once() {
     // No process runs as the largest number a pid can be.
     let note = running::Note { song: Some(song.clone()), untitled: None };
     std::fs::write(root.join(format!("running-{}.json", i32::MAX)), serde_json::to_vec(&note).unwrap()).unwrap();
-    running::write(&root, &running::Note::default());
 
     let left = running::leftovers(&root);
-    if cfg!(unix) {
-        assert_eq!(left, std::slice::from_ref(&note), "the dead run's note was not found, or this run's was");
+    if cfg!(any(unix, windows)) {
+        assert_eq!(left, std::slice::from_ref(&note), "the dead run's note was not found");
         assert_eq!(running::worth_offering(&left[0]).map(|v| v.path), Some(newer.clone()));
         assert!(running::leftovers(&root).is_empty(), "a crash was offered twice");
     }
@@ -223,4 +222,84 @@ fn a_run_that_did_not_exit_offers_its_newest_version_once() {
     running::remove(&root);
     assert!(!root.join(format!("running-{}.json", std::process::id())).exists(), "a clean exit left its note");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// After a restart the system hands out process numbers again, and the
+/// next run can be given the crashed one's: a note under this run's own
+/// number, found before this run has left one, is a crash all the same.
+#[test]
+fn a_note_under_this_runs_own_number_is_a_crash_too() {
+    let root = scratch("own-pid");
+    let note = running::Note { song: None, untitled: Some(root.join("untitled-2026-12-16-1432")) };
+    running::write(&root, &note);
+    assert_eq!(running::leftovers(&root), [note], "a crash under a reused number was not offered");
+    assert!(!root.join(format!("running-{}.json", std::process::id())).exists(), "the note stayed");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The prune after a write never takes the version just written, however
+/// old its name — nor the one the job spares, which a restore is about to
+/// bring back.
+#[test]
+fn the_prune_spares_what_was_just_written_and_what_a_restore_needs() {
+    let dir = scratch("spare");
+    let folder = dir.join("neon.versions");
+    let now = moment(30, 20);
+    // Twenty-five newer than the old day being written into, so the prune
+    // would take anything else from it.
+    for i in 0..25 {
+        crate::session::write_bytes(&folder.join(file_name(now - i * 60, &Reason::Auto)), format!("{i}").as_bytes()).unwrap();
+    }
+    // The day's last is kept by the rule; the two before it are not.
+    crate::session::write_bytes(&folder.join(file_name(moment(2, 9), &Reason::Auto)), b"later").unwrap();
+    let chosen = folder.join(file_name(moment(2, 7), &Reason::Auto));
+    crate::session::write_bytes(&chosen, b"the one going back to").unwrap();
+    let old = moment(2, 8);
+    let job = Job { folder: folder.clone(), at: old, reason: Reason::BeforeRestore, body: Body::Bytes(b"now".to_vec()), spare: Some(chosen.clone()) };
+    let Done::Kept(written) = keep(job) else { panic!("not kept") };
+    assert!(written.exists(), "the prune took the version it had just written");
+    assert!(chosen.exists(), "the prune took the version being gone back to");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A player's own folder whose name happens to end `.versions` holds
+/// songs: they open from it as songs, reading their audio beside
+/// themselves.
+#[test]
+fn a_players_own_versions_folder_holds_songs() {
+    let song = Path::new("/music/beats.versions/groove.phos");
+    assert_eq!(home_of(song), None, "a song in the player's folder passed for a version");
+    assert_eq!(crate::session_load::session_dir(song), PathBuf::from("/music/beats.versions"));
+}
+
+/// Untitled songs' folders nothing has been kept in for two weeks go at
+/// launch; a recent one stays.
+#[test]
+fn old_untitled_folders_are_swept_and_recent_ones_stay() {
+    let root = scratch("untitled-sweep");
+    let now = wall_clock::now();
+    let old = root.join("untitled-2026-11-01-0900");
+    let recent = root.join("untitled-2026-12-15-0900");
+    crate::session::write_bytes(&old.join(file_name(now - (DAYS + 1) * DAY, &Reason::Auto)), b"old").unwrap();
+    crate::session::write_bytes(&recent.join(file_name(now - DAY, &Reason::Auto)), b"recent").unwrap();
+    assert_eq!(sweep_untitled(&root, now), 1);
+    assert!(!old.exists() && recent.exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A new recording is never given a name a kept version still names, even
+/// when its file is gone: the version would come back playing the new one.
+#[test]
+fn a_name_a_version_holds_is_not_given_again() {
+    let dir = scratch("free-name");
+    let song = dir.join("neon.phos");
+    let samples = dir.join("neon.samples");
+    std::fs::create_dir_all(&samples).unwrap();
+    crate::session::write_bytes(
+        &folder_of(&song).join(file_name(moment(16, 14), &Reason::Auto)),
+        song_naming(&["neon.samples/audio-1.wav"]).as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(crate::audio_track::recorder::free_name(&samples), samples.join("audio-2.wav"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

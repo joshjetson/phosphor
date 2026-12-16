@@ -590,7 +590,11 @@ pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
     file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
-    part.commit()?;
+    let path = part.commit()?;
+    // The new name on the disk too, not only the bytes.
+    if let Some(folder) = path.parent() {
+        crate::audio_file::sync_folder(folder);
+    }
     Ok(())
 }
 

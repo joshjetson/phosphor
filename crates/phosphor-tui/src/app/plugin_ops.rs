@@ -51,7 +51,7 @@ impl App {
         }
         // A run that crashed left its unsaved recordings behind: they go,
         // but for the ones a saved version can still bring back.
-        let swept = phosphor_app::audio_track::scratch::sweep_stale(&self.untitled_audio());
+        let swept = phosphor_app::audio_track::scratch::sweep_stale(|| self.untitled_audio());
         if swept > 0 {
             crate::debug_log::log("RECORD", &format!("{swept} old scratch folder(s) swept"));
         }

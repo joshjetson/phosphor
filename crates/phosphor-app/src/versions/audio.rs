@@ -80,6 +80,20 @@ pub fn named_by(song: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Every file the kept versions name of the song whose sidecar holds
+/// `dir`, as whole paths: names a new recording, take or freeze must not
+/// be given, or a version whose file went would come back playing another
+/// sound. Nothing for a folder that is not in a song's sidecar.
+#[must_use]
+pub fn named_beside(dir: &Path) -> Vec<PathBuf> {
+    let Some(samples) = dir.ancestors().find(|a| a.extension().is_some_and(|x| x == "samples")) else {
+        return Vec::new();
+    };
+    let song = samples.with_extension("phos");
+    let base = crate::session_load::session_dir(&song);
+    named_by(&song).into_iter().map(|path| base.join(path)).collect()
+}
+
 /// Every file named by the versions of every untitled song in `root`, the
 /// autosave folder: the recordings waiting for a first save that must not
 /// be removed while a version can still be opened.
@@ -99,17 +113,17 @@ pub(crate) fn untitled_folders(root: &Path) -> Vec<PathBuf> {
 }
 
 /// An untitled song's first save, as `song`: its versions move from
-/// `untitled` into the song's versions folder. Every recording they name
-/// that is still waiting in a run's scratch folder — this run's, or a
-/// crashed one's a recovered version names — moves into the song's
-/// sidecar first,
-/// and the versions are rewritten to name it there — relative, as the song
-/// names its own. Run before the save writes its own recordings, which
-/// then find the ones moved here by their sound (`audio_track::files`).
+/// `untitled` into the song's versions folder, which is answered. Every
+/// recording they name that is still waiting in a run's scratch folder —
+/// this run's, or a crashed one's a recovered version names — moves into
+/// the song's sidecar first, and the versions are rewritten to name it
+/// there, relative, as the song names its own. Run before the save writes
+/// its own recordings, which then find the ones moved here by their sound
+/// (`audio_track::files`).
 ///
 /// A version that will not read moves as it is.
-pub fn adopt(untitled: &Path, song: &Path) -> Result<(), String> {
-    use crate::audio_track::files;
+pub fn adopt(untitled: &Path, song: &Path) -> Result<PathBuf, String> {
+    use crate::sampler::sidecar::move_file;
     let shown = |e: std::io::Error| format!("{}: {e}", untitled.display());
     let target = super::folder_of(song);
     std::fs::create_dir_all(&target).map_err(shown)?;
@@ -118,7 +132,7 @@ pub fn adopt(untitled: &Path, song: &Path) -> Result<(), String> {
     for version in super::list(untitled) {
         let to = target.join(version.path.file_name().unwrap_or_default());
         let Ok(mut file) = crate::session::load(&version.path) else {
-            std::fs::rename(&version.path, &to).map_err(shown)?;
+            move_file(&version.path, &to)?;
             continue;
         };
         let mut changed = false;
@@ -132,10 +146,7 @@ pub fn adopt(untitled: &Path, song: &Path) -> Result<(), String> {
             } else if from.is_file() {
                 std::fs::create_dir_all(&sidecar).map_err(shown)?;
                 let at = crate::audio_track::recorder::free_name(&sidecar);
-                std::fs::rename(&from, &at)
-                    .or_else(|_| std::fs::copy(&from, &at).map(drop))
-                    .map_err(|e| format!("{}: {e}", at.display()))?;
-                files::moved(&from, &at);
+                move_file(&from, &at)?;
                 moved.push((from, at.clone()));
                 at
             } else {
@@ -149,9 +160,9 @@ pub fn adopt(untitled: &Path, song: &Path) -> Result<(), String> {
             crate::session::write(&to, &file).map_err(|e| e.to_string())?;
             let _ = std::fs::remove_file(&version.path);
         } else {
-            std::fs::rename(&version.path, &to).map_err(shown)?;
+            move_file(&version.path, &to)?;
         }
     }
     let _ = std::fs::remove_dir(untitled);
-    Ok(())
+    Ok(target)
 }

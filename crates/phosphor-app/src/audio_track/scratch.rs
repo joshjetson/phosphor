@@ -19,17 +19,19 @@ pub fn folder() -> PathBuf {
 
 /// Remove this run's folder and whatever is left in it — at a clean exit,
 /// where a recording never saved into a song is one the player let go.
-/// Unless one of `named`, the recordings saved versions name, is in it:
-/// then the folder waits.
-pub fn remove(named: &[PathBuf]) {
-    if !held_by_versions(&folder(), named) {
-        let _ = std::fs::remove_dir_all(folder());
+/// Unless one of `named` — the recordings saved versions name, asked for
+/// only when there is a folder to remove — is in it: then it waits.
+pub fn remove(named: impl FnOnce() -> Vec<PathBuf>) {
+    let folder = folder();
+    if folder.exists() && !held_by_versions(&folder, &named()) {
+        let _ = std::fs::remove_dir_all(folder);
     }
 }
 
 /// Remove the folders of runs that ended without removing their own —
-/// those holding none of `named`. Answers how many went.
-pub fn sweep_stale(named: &[PathBuf]) -> usize {
+/// those holding none of `named`, asked for only when there is one to
+/// remove. Answers how many went.
+pub fn sweep_stale(named: impl FnOnce() -> Vec<PathBuf>) -> usize {
     sweep_in_keeping(&std::env::temp_dir(), named)
 }
 
@@ -48,42 +50,30 @@ fn held_by_versions(folder: &Path, named: &[PathBuf]) -> bool {
 
 #[cfg(test)]
 fn sweep_in(temp: &Path) -> usize {
-    sweep_in_keeping(temp, &[])
+    sweep_in_keeping(temp, Vec::new)
 }
 
-fn sweep_in_keeping(temp: &Path, named: &[PathBuf]) -> usize {
+fn sweep_in_keeping(temp: &Path, named: impl FnOnce() -> Vec<PathBuf>) -> usize {
     let Ok(entries) = std::fs::read_dir(temp) else { return 0 };
     let own = std::process::id();
-    entries
+    let stale: Vec<PathBuf> = entries
         .flatten()
         .filter(|entry| {
             let name = entry.file_name();
             let pid = name.to_str().and_then(|n| n.strip_prefix(PREFIX)).and_then(|n| n.parse::<u32>().ok());
-            pid.is_some_and(|pid| pid != own && !running(pid)) && !held_by_versions(&entry.path(), named)
+            pid.is_some_and(|pid| pid != own && !crate::process::running(pid))
         })
-        .filter(|entry| std::fs::remove_dir_all(entry.path()).is_ok())
+        .map(|entry| entry.path())
+        .collect();
+    if stale.is_empty() {
+        return 0;
+    }
+    let named = named();
+    stale
+        .iter()
+        .filter(|folder| !held_by_versions(folder, &named))
+        .filter(|folder| std::fs::remove_dir_all(folder).is_ok())
         .count()
-}
-
-/// Whether a process numbered `pid` is running. Where that cannot be asked
-/// the answer is yes, and the folder is left alone. Shared with the notes
-/// running copies leave for the saved versions (`crate::versions::running`).
-pub(crate) fn running(pid: u32) -> bool {
-    #[cfg(unix)]
-    {
-        let Ok(pid) = libc::pid_t::try_from(pid) else { return true };
-        // Signal 0 checks without sending: refused for want of permission
-        // still means someone is running under that number.
-        // SAFETY: `kill` with signal 0 reads nothing of ours and changes
-        // nothing; it only answers.
-        let alive = unsafe { libc::kill(pid, 0) } == 0;
-        alive || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = pid;
-        true
-    }
 }
 
 #[cfg(test)]

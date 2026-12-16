@@ -140,7 +140,7 @@ fn space_u_goes_back_to_a_version_and_keeps_now() {
     assert!(app.nav.undo_stack.is_changed(), "a restored version is not marked changed");
     assert!(!app.nav.undo_stack.can_undo(), "undo reaches back past a restore");
     assert!(!app.nav.versions.open);
-    assert!(app.live_status().is_some_and(|s| s.starts_with("Back to ") && s.ends_with("Ctrl+S makes it the song")));
+    assert!(app.live_status().is_some_and(|s| s.starts_with("back to ") && s.ends_with("Ctrl+S makes it the song")));
     let reasons: Vec<String> = kept(&song).into_iter().map(|v| v.reason).collect();
     assert!(reasons.contains(&"before restore".to_string()), "now was not kept: {reasons:?}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -153,7 +153,7 @@ fn space_u_with_nothing_kept_says_when_one_will_be() {
     press(&mut app, KeyCode::Char(' '));
     press(&mut app, KeyCode::Char('u'));
     assert!(!app.nav.versions.open);
-    assert_eq!(app.live_status(), Some("No versions yet \u{00b7} one is kept every 5 min"));
+    assert_eq!(app.live_status(), Some("no versions yet \u{00b7} one is kept every 5 min"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -251,9 +251,11 @@ fn a_run_that_did_not_exit_is_offered_back() {
     assert_eq!(app.session_path.as_deref(), Some(song.as_path()));
     assert!(app.nav.undo_stack.is_changed());
 
+    // A clean exit: the next start has nothing to offer.
+    app.finish_versions(false);
     let mut again = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
     assert!(!again.start_versions(Some(root.clone()), None), "a crash was offered twice");
-    app.finish_versions(false);
+    again.finish_versions(false);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -276,5 +278,90 @@ fn the_list_fits_sixty_by_sixteen() {
     let shown = screen(&app, 60, 16);
     assert!(shown.contains("esc close"), "the way out is off the screen:\n{shown}");
     assert!(shown.contains("\u{25B6}"), "the cursor's row is off the screen:\n{shown}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A closed terminal or a terminate: the changes are kept, and this run's
+/// note stays, so the next start offers them back.
+#[test]
+fn a_hangup_keeps_the_changes_and_leaves_the_note() {
+    let dir = folder("hangup");
+    let song = dir.join("neon.phos");
+    let mut app = keeping(&dir);
+    assert!(app.do_save(&song.display().to_string()));
+    change(&mut app);
+    app.finish_versions(true);
+    let after = kept(&song);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].reason, "auto");
+    let note = dir.join("autosave").join(format!("running-{}.json", std::process::id()));
+    assert!(note.exists(), "a hangup took away the note that offers its changes back");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A song with one audio track whose clip plays `take`, relative to it.
+fn song_with_take(take: &str) -> String {
+    format!(
+        r#"{{"version":2,"transport":{{"tempo_bpm":120.0,"loop_enabled":false,"loop_start_bar":1,"loop_end_bar":3,"metronome":false}},
+        "tracks":[{{"name":"Voice","instrument_type":"audio","synth_params":[],"muted":false,"soloed":false,"armed":false,
+        "volume":0.75,"color_index":0,"clips":[{{"start_tick":0,"length_ticks":3840,"notes":[],"audio":{{"takes":[{{"path":"{take}"}}]}}}}]}}]}}"#
+    )
+}
+
+/// A take the song let go of but a version still names survives the
+/// save; going back to that version and saving names the same file again
+/// — no copy, nothing missing.
+#[test]
+fn going_back_and_saving_keeps_the_versions_audio() {
+    let dir = folder("restore-audio");
+    let song = dir.join("neon.phos");
+    let take = dir.join("neon.samples/audio-1.wav");
+    std::fs::create_dir_all(take.parent().unwrap()).unwrap();
+    let spec = hound::WavSpec { channels: 1, sample_rate: 44100, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+    let mut wav = hound::WavWriter::create(&take, spec).unwrap();
+    for i in 0..4410 {
+        wav.write_sample((i as f32 * 0.01).sin() * 0.5).unwrap();
+    }
+    wav.finalize().unwrap();
+    std::fs::write(&song, song_with_take("neon.samples/audio-1.wav")).unwrap();
+
+    let mut app = keeping(&dir);
+    app.do_load(&song.display().to_string());
+    let voice = app.nav.tracks.iter().position(|t| !t.clips.is_empty()).expect("the audio track did not open");
+    assert!(app.nav.tracks[voice].clips[0].audio.as_ref().unwrap().takes[0].pcm.is_some(), "the take did not load");
+    let version = app.keep_version_now(Reason::Auto).expect("no version kept");
+
+    app.nav.tracks[voice].clips.clear();
+    assert!(app.do_save(&song.display().to_string()));
+    assert!(take.exists(), "the save swept a take a version names");
+
+    app.restore_version(&version);
+    assert!(app.do_save(&song.display().to_string()));
+    let saved = std::fs::read_to_string(&song).unwrap();
+    assert!(saved.contains("neon.samples/audio-1.wav"), "the song does not name its take:\n{saved}");
+    assert!(take.exists());
+    assert!(!dir.join("neon.samples/audio-2.wav").exists(), "the take was copied instead of shared");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A first save whose versions had already moved in beside the song, and
+/// that then failed: they stay where they went, the song keeps using them,
+/// and Space+U still lists them.
+#[test]
+fn a_failed_first_save_keeps_its_versions_in_reach() {
+    let dir = folder("failed-first");
+    let song = dir.join("neon.phos");
+    let mut app = keeping(&dir);
+    change(&mut app);
+    app.keep_version_now(Reason::Auto).expect("no version kept");
+    // A folder where the song's file would go: the write cannot land.
+    std::fs::create_dir_all(&song).unwrap();
+    assert!(!app.do_save(&song.display().to_string()));
+    assert!(app.session_path.is_none());
+    assert_eq!(app.versions.untitled(), Some(versions::folder_of(&song).as_path()));
+    assert_eq!(kept(&song).len(), 1);
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('u'));
+    assert!(app.nav.versions.open, "the versions went out of reach");
     let _ = std::fs::remove_dir_all(&dir);
 }

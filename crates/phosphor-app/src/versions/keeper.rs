@@ -18,10 +18,10 @@ use super::writer::{Done, Job, Writer};
 pub const INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 /// Said once a run, when a version would not write.
-pub const FAILED: &str = "Couldn't keep a version \u{00b7} check disk space";
+pub const FAILED: &str = "couldn't keep a version \u{00b7} check disk space";
 
 /// Said once a run, when an untitled song has nowhere to keep versions.
-pub const NO_HOME: &str = "Can't keep versions \u{00b7} no home folder";
+pub const NO_HOME: &str = "can't keep versions \u{00b7} no home folder";
 
 pub struct Keeper {
     /// Whether this run keeps versions at all — only the real launch does,
@@ -121,9 +121,19 @@ impl Keeper {
         self.kept(edit, Instant::now());
     }
 
-    /// The untitled song's folder, handed over at its first save.
-    pub fn take_untitled(&mut self) -> Option<PathBuf> {
-        self.untitled.take()
+    /// Where the song with no file keeps its versions from now on: `None`
+    /// once its first save has moved them in beside it, or the folder they
+    /// were moved to when that save then failed — so they are not lost
+    /// track of, and the next save takes them from there.
+    pub fn move_untitled(&mut self, folder: Option<PathBuf>) {
+        self.untitled = folder;
+    }
+
+    /// The song on the screen is not one any version holds — a version
+    /// brought back, which its file does not hold either: the next turn of
+    /// the clock keeps it.
+    pub fn unkept(&mut self) {
+        self.kept = u64::MAX;
     }
 
     /// Start writing `job`; whatever was in flight finishes first, and its
@@ -153,7 +163,7 @@ impl Keeper {
     /// run — a disk that is full stays full, and one line is enough.
     pub fn heard(&mut self, done: &Done) -> Option<&'static str> {
         matches!(done, Done::Failed(_)).then_some(())?;
-        self.kept = u64::MAX;
+        self.unkept();
         (!std::mem::replace(&mut self.said_failed, true)).then_some(FAILED)
     }
 }

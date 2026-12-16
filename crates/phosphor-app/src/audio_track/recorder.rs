@@ -114,12 +114,15 @@ impl Recorder {
     }
 
     /// Stop the writer, and wait while it finishes every take still open.
-    pub fn finish(self) {
-        let Self { orders, thread, .. } = self;
+    /// Answers what it had to say that was not yet heard — the takes it
+    /// finished last among it.
+    pub fn finish(self) -> Vec<Event> {
+        let Self { orders, thread, events, .. } = self;
         drop(orders);
         if let Some(thread) = thread {
             let _ = thread.join();
         }
+        events.try_iter().collect()
     }
 
     /// Start reading an audio track's recordings.
@@ -300,11 +303,15 @@ fn refused(track_id: usize, error: &io::Error) -> Event {
 
 /// The first `audio-<n>.wav` in `folder` that neither exists, nor is being
 /// written, nor is named by a recording still held in memory — an undo
-/// step's take whose file a save swept still names it.
+/// step's take whose file a save swept still names it — nor by a saved
+/// version of the song.
 pub(crate) fn free_name(folder: &Path) -> PathBuf {
+    let versions = crate::versions::audio::named_beside(folder);
     (1u32..)
         .map(|n| folder.join(format!("{NAME}-{n}.wav")))
-        .find(|p| !p.exists() && !crate::audio_file::part_path(p).exists() && !super::files::in_use(p))
+        .find(|p| {
+            !p.exists() && !crate::audio_file::part_path(p).exists() && !super::files::in_use(p) && !versions.contains(p)
+        })
         .unwrap_or_else(|| folder.join(format!("{NAME}.wav")))
 }
 

@@ -109,6 +109,12 @@ impl App {
         while let Some(event) = recorder.try_event() {
             events.push(event);
         }
+        self.hear_recorder(events);
+    }
+
+    /// What the writer said: takes onto the timeline, and the trouble it
+    /// had in words.
+    pub(crate) fn hear_recorder(&mut self, events: Vec<Event>) {
         for event in events {
             match event {
                 Event::Landed(landed) => self.land_audio_take(landed),

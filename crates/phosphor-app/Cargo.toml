@@ -30,3 +30,9 @@ test-introspection = ["phosphor-core/test-introspection"]
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
+
+# Whether a crashed run is still running, and the player's time zone, for
+# the saved versions. Already in the tree through the audio and terminal
+# crates.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Time"] }

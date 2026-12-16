@@ -159,13 +159,15 @@ pub fn write_recordings<'a>(
 }
 
 /// Move a finished file: a rename on the same disk, a copy and a delete
-/// across two.
-fn move_file(from: &Path, to: &Path) -> Result<(), String> {
+/// across two. The files registry follows it, so a recording is still
+/// found by its sound where it went. Shared with an untitled song's first
+/// save (`crate::versions::audio::adopt`).
+pub(crate) fn move_file(from: &Path, to: &Path) -> Result<(), String> {
     if std::fs::rename(from, to).is_err() {
         copy_file(from, to)?;
         let _ = std::fs::remove_file(from);
     }
-    crate::audio_track::files::forget(from);
+    crate::audio_track::files::moved(from, to);
     Ok(())
 }
 
@@ -401,8 +403,10 @@ pub(crate) fn free_file(dir: &Path, stem: &str) -> PathBuf {
     let mut name = format!("{stem}.wav");
     let mut n = 2;
     // Nor a name a sound still held in memory names: undo would bring it
-    // back pointing at this one's.
-    while dir.join(&name).exists() || crate::audio_track::files::in_use(&dir.join(&name)) {
+    // back pointing at this one's. Nor one a saved version names.
+    let versions = crate::versions::audio::named_beside(dir);
+    let taken = |at: &Path| at.exists() || crate::audio_track::files::in_use(at) || versions.iter().any(|v| v == at);
+    while taken(&dir.join(&name)) {
         name = format!("{stem}-{n}.wav");
         n += 1;
         if n > 999 {
