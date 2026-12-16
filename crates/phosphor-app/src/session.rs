@@ -95,6 +95,24 @@ pub struct SessionTransport {
     /// song's tempo is `tempo_bpm` either way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tempo_map: Option<SessionTempoMap>,
+    /// The rate the song was last played at: what the export panel calls
+    /// "the song's" rate. Saved so that `phosphor --export`, with no
+    /// device to ask, renders the very file the panel would. Absent at
+    /// 48 kHz, which is also what a song saved before it existed means —
+    /// so those load and save byte for byte as they did.
+    #[serde(default = "default_rate", skip_serializing_if = "is_default_rate")]
+    pub sample_rate: u32,
+}
+
+/// The rate a song plays at when nothing says otherwise.
+pub const DEFAULT_RATE: u32 = 48_000;
+
+fn default_rate() -> u32 {
+    DEFAULT_RATE
+}
+
+fn is_default_rate(rate: &u32) -> bool {
+    *rate == DEFAULT_RATE
 }
 
 /// A new song's transport, as the application starts with one: 120 BPM in
@@ -114,6 +132,7 @@ impl Default for SessionTransport {
             record_quantize: 0,
             record_replace: false,
             tempo_map: None,
+            sample_rate: DEFAULT_RATE,
         }
     }
 }
@@ -718,6 +737,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
         transport: SessionTransport {
             tempo_bpm: nav.tempo.base_bpm(),
             tempo_map: SessionTempoMap::from_map(&nav.tempo),
+            sample_rate: nav.sample_rate,
             loop_enabled: nav.loop_editor.enabled,
             // In 4/4 bars whatever the song's signatures: these are for
             // builds older than the tick fields, which knew no others.
@@ -948,6 +968,7 @@ mod tests {
                 record_quantize: 0,
                 record_replace: false,
                 tempo_map: None,
+                sample_rate: DEFAULT_RATE,
             },
             buses: Some(SessionBuses {
                 send_a: vec![SessionFx {
@@ -1090,6 +1111,7 @@ mod tests {
                 record_quantize: 0,
                 record_replace: false,
                 tempo_map: None,
+                sample_rate: DEFAULT_RATE,
             },
             buses: None,
             export: None,

@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.112 — Join the Phosphor Discord
+
+Phosphor has a Discord: https://discord.gg/q5xbq8wSY — the place to talk music and Phosphor, ask for new features, report bugs and share what you've made. Come say hello. The README now opens with it, and with a short tour of everything new: your own VST3 and CLAP plugins, audio recording, export to WAV, MP3 and MIDI, tempo changes, MIDI files, time-stretch, arranging, the chord track, keep-what-you-played, saved versions, undo history and chance. Also fixed: `phosphor --export` now renders at the song's own sample rate, the one it was last played at, so it writes the same file the export panel does.
+
 ## 0.3.111 — Chance: notes that sometimes play
 
 Notes and sequencer steps can now play only some of the time, to keep a pattern alive. In the piano roll's edit mode (Space+E), `%` steps the note (or the selection) through 100, 90, 75, 50, 25 and 10 percent; on the step grid `%` does the same for a step, and the step panel has a chance knob. A note left to chance draws shaded. The dice are fair but not random: play from the top and you hear the same notes every time, and each time round the loop they're thrown again — so an export, a freeze, a print and a MIDI file all hold exactly what the first pass played. A chord step comes or goes whole. Old songs open and save unchanged. Also fixed: stretching a clip back after shrinking it now keeps its notes' mute.

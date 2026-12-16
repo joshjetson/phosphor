@@ -16,11 +16,6 @@ use super::{khz, ExportSettings, Format, Job, Refused, What};
 use crate::render::{Progress, Song};
 use super::Running;
 
-/// The rate a song renders at when there is no audio device to ask and the
-/// song saved none: the screen's "the song's" means the engine's, and here
-/// there is none.
-const HEADLESS_RATE: u32 = 48_000;
-
 /// The rates `--sample-rate` is taken at for an export.
 const RATE_RANGE: std::ops::RangeInclusive<u32> = 8_000..=192_000;
 
@@ -89,7 +84,9 @@ pub fn export(
             "{plugins} plugin(s) are missing \u{00b7} the export plays without them (their instruments silent)"
         ));
     }
-    let job = Job::new(song, &settings, HEADLESS_RATE, brace_ticks, request.out).map_err(|refused| {
+    // "The song's" rate is the one it was last played at, saved with it —
+    // so this renders the very file the export panel would.
+    let job = Job::new(song, &settings, file.transport.sample_rate, brace_ticks, request.out).map_err(|refused| {
         refuse(match refused {
             Refused::EmptyBrace => "the song's loop brace is empty \u{00b7} set it in phosphor (spc+l) and save, \
                                     or leave out --range loop"

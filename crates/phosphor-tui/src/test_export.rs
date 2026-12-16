@@ -190,6 +190,33 @@ mod tests {
         assert!(!app.nav.export.open);
     }
 
+    /// `phosphor --export` renders at the rate the song was played at —
+    /// the panel's "the song's" — so the two routes write the same file.
+    /// A song saved before the rate was kept still renders at 48 kHz.
+    #[test]
+    fn the_headless_export_renders_at_the_songs_own_rate() {
+        use phosphor_app::export::headless::{export, Request};
+        let dir = scratch("headless-rate");
+        let mut app = song_app(&dir, 1);
+        let session = dir.join("jam.phos");
+        assert!(app.do_save(&session.display().to_string()));
+        let mut saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&session).unwrap()).unwrap();
+        assert_eq!(saved["transport"]["sample_rate"], 44_100, "the song did not keep its rate");
+
+        let headless = |out: &std::path::Path| {
+            let request = Request { session: &session, out, brace: false, rate: None };
+            assert!(export(&request, &std::sync::Arc::new(Progress::default()), |_| {}, None).is_ok());
+            hound::WavReader::open(out).unwrap().spec().sample_rate
+        };
+        assert_eq!(headless(&dir.join("a.wav")), 44_100, "headless ignored the song's rate");
+
+        // Without the field — every song saved before it existed — 48 kHz.
+        saved["transport"].as_object_mut().unwrap().remove("sample_rate");
+        std::fs::write(&session, saved.to_string()).unwrap();
+        assert_eq!(headless(&dir.join("b.wav")), 48_000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// An empty song says so rather than writing silence.
     #[test]
     fn an_empty_song_says_so() {

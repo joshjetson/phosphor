@@ -5,11 +5,20 @@
 <p align="center">
   <a href="https://github.com/joshjetson/phosphor/actions/workflows/ci.yml"><img src="https://github.com/joshjetson/phosphor/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
   <a href="https://crates.io/crates/phosphor-studio"><img src="https://img.shields.io/crates/v/phosphor-studio.svg?color=4fe3c0&label=crates.io" alt="crates.io"/></a>
+  <a href="https://discord.gg/q5xbq8wSY"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Join the Phosphor Discord"/></a>
+</p>
+
+<h2 align="center">💬 <a href="https://discord.gg/q5xbq8wSY">Join the Phosphor Discord</a></h2>
+
+<p align="center">
+  <strong>The home of the Phosphor community.</strong> Come talk music and Phosphor, ask for new features,<br/>
+  report bugs, and share what you've made with it. Everyone's welcome.<br/>
+  👉 <a href="https://discord.gg/q5xbq8wSY"><strong>discord.gg/q5xbq8wSY</strong></a>
 </p>
 
 <p align="center">
   <strong>A terminal-native DAW built in Rust</strong><br/>
-  9 built-in synthesizers, 18 drum kits, a sampler, 1,531 patches, 9 color themes, animated splash screen, session save/load, undo/redo, and a plugin system designed for extensibility.
+  9 built-in synthesizers, 18 drum kits, a sampler, 1,531 patches, <strong>your own VST3 and CLAP plugins</strong>, audio recording, MIDI files, tempo changes, a chord track, time-stretch and export to WAV, MP3 and MIDI — in 9 color themes, with undo for everything.
 </p>
 
 <p align="center">
@@ -23,8 +32,50 @@
 
 ---
 
+## What's new
+
+The biggest update Phosphor has ever had. Everything below is in
+**0.3.100 to 0.3.112** — `cargo install phosphor-studio --locked` to get it.
+
+- 🔌 **Your plugins, in Phosphor.** VST3 and CLAP instruments and effects
+  load right in the terminal: `Space+A` → plugins, or the effect menu.
+  Their controls appear in the normal Phosphor panel, `M` learns any of them
+  to a MIDI knob, plugin delay is compensated so every track stays in time,
+  songs save the plugins' full settings, and a plugin that crashes can't take
+  your song with it. [More…](#plugins--clap-and-vst3)
+- 🎙️ **Record real audio.** A voice, a guitar, any mic: `Space+A` → Audio
+  track, then `R`. Loop passes stack as takes, and latency is measured and
+  corrected for you. [More…](#audio-tracks--record-a-voice-a-guitar-a-mic)
+- 💾 **Export your song** to WAV, MP3 or MIDI with `Space+B` — or
+  `phosphor --export song.phos song.wav` with no screen at all.
+  [More…](#export--the-song-as-a-file)
+- 🎚️ **Tempo changes and time signatures** on a ruler (`Space+T`): ramps,
+  7/8, the lot. [More…](#tempo-changes-and-time-signatures--the-ruler)
+- 🎹 **MIDI files** in and out: `Space+I` imports, the export panel writes
+  them. [More…](#midi-files--bring-a-song-in-send-one-out)
+- 🔁 **Loops follow the tempo** — time-stretch that keeps the pitch and
+  keeps the hits on the grid. [More…](#time-stretch--loops-follow-the-tempo)
+- 🧱 **Arranging:** song sections you can move and jump between, track
+  groups, and freeze. [More…](#arranging--sections-groups-freeze)
+- 🎼 **A chord track** the other tracks can follow — type `Cm7`, and every
+  part bends to it. [More…](#chord-track--chords-the-other-tracks-can-follow)
+- ✋ **Keep what you just played** — `Space+Shift+K` saves the idea you
+  played without recording. [More…](#keep-what-you-just-played-spacek)
+- 🛟 **Never lose a song:** automatic saved versions (`Space+U`), crash
+  recovery, and a visible undo history (`Space+Z`).
+  [More…](#saved-versions--spaceu)
+- 🎲 **Chance:** notes and steps that only sometimes play — and exports
+  that still match exactly what you heard.
+  [More…](#chance--notes-that-sometimes-play)
+
+Tell us what you think, and what you make, on
+**[the Discord](https://discord.gg/q5xbq8wSY)**.
+
+---
+
 ## Index
 
+- [What's new](#whats-new)
 - [Overview](#overview)
 - [Quick Start](#quick-start)
 - [Instruments](#instruments)
@@ -659,8 +710,10 @@ phosphor --export song.phos chorus.wav --range loop
 phosphor --export song.phos song.wav --sample-rate 44100
 ```
 
-It replaces the file if it is there, renders at the rate the song saved
-(48 kHz if it saved none), and an `.mp3` uses the song's saved bitrate.
+It replaces the file if it is there, and renders at the song's own rate —
+the one it was last played at, which the song keeps when you save — so it
+writes the same file the export panel would (a song saved by an older
+Phosphor renders at 48 kHz). An `.mp3` uses the song's saved bitrate.
 `Ctrl+C` stops it and writes nothing.
 
 ---
@@ -3277,6 +3330,11 @@ Theme selection is saved to `<app dir>/config.json` and automatically loaded on 
 ---
 
 ## Contributing
+
+Ideas, bug reports and questions are all welcome on
+**[the Phosphor Discord](https://discord.gg/q5xbq8wSY)** — the place for
+community discussion, new feature requests, bug reports and sharing what
+you've made. Bugs can also go in [GitHub issues](https://github.com/joshjetson/phosphor/issues).
 
 Phosphor uses a modular plugin architecture. The `Plugin` trait in `phosphor-plugin` is the contract for all instruments and effects:
 
