@@ -377,7 +377,7 @@ fn plugins_row(nav: &NavState, here: bool, described: bool) -> Vec<Line<'static>
         Span::styled("plugins \u{203a}", style),
     ])];
     if described {
-        let about = nav.plugin_scan.running.clone().unwrap_or_else(|| nav.plugin_scan.report.summary());
+        let about = nav.plugin_scan.line();
         lines.push(Line::from(vec![Span::styled("    ", theme::bg()), Span::styled(about, theme::dim())]));
     }
     lines

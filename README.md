@@ -480,8 +480,9 @@ keys) to move, `Enter` to pick. The ones you used last sit at the top.
 on Linux `~/.clap`, `~/.vst3`, `/usr/lib/clap` and `/usr/lib/vst3`; on
 Windows the Common Files `CLAP` and `VST3` folders — plus every folder in
 `CLAP_PATH`. Installed something new? Pick **rescan** at the top of the
-list. A file that will not load is listed under it with the reason, and is
-tried again on the next rescan.
+list, or press `s` on the audio setup card (`Space+G`). A file that will
+not load is listed under the rescan row with the reason, and is tried
+again on the next scan.
 
 **Play it.** A plugin's controls are an ordinary Phosphor panel: `j`/`k`
 pick one, `h`/`l` turn it, `H`/`L` stride, `Enter` holds it, `u` undoes; on

@@ -555,12 +555,7 @@ impl AudioTrack {
             let out_l = &mut self.buf_l[..frames];
             let out_r = &mut self.buf_r[..frames];
             let mut out_slices: [&mut [f32]; 2] = [out_l, out_r];
-            instrument.transport(&phosphor_plugin::TransportInfo {
-                tempo_bpm: f64::from(context.tempo_bpm),
-                playing: context.playing,
-                beats: context.beats,
-                seconds: context.seconds,
-            });
+            instrument.transport(&context.transport);
             instrument.process(&[], &mut out_slices, &self.plugin_events);
         }
     }
@@ -1402,13 +1397,14 @@ impl Mixer {
             }
         }
 
-        let beats = current_tick as f64 / Transport::PPQ as f64;
+        // Where the song is, for whatever syncs to it: a few binary searches
+        // of the map, once a block. A song of one tempo is the transport's
+        // own tempo, which the map need not know about yet.
         let context = FxContext {
             sample_rate: self.sample_rate as f32,
             tempo_bpm: bpm as f32,
             playing,
-            beats,
-            seconds: if bpm > 0.0 { beats * 60.0 / bpm } else { 0.0 },
+            transport: self.tempo_map.transport_at(current_tick, bpm, playing),
             key: None,
         };
 

@@ -235,7 +235,7 @@ fn playing_a_hosted_plugin_allocates_nothing_on_the_audio_thread() {
                 MidiEvent { sample_offset: 60, status: 0xE0, data1: 0, data2: 80 },
                 MidiEvent { sample_offset: 100, status: 0x80, data1: 60, data2: 0 },
             ];
-            let transport = TransportInfo { tempo_bpm: 120.0, playing: true, beats: 4.0, seconds: 2.0 };
+            let transport = TransportInfo { playing: true, beats: 4.0, seconds: 2.0, bar: 1, bar_beats: 4.0, ..TransportInfo::default() };
             // One block to start processing, which is the plugin's first call.
             synth.process(&[], &mut [&mut left, &mut right], &[]);
             let before = ALLOCATIONS.with(std::cell::Cell::get);

@@ -188,15 +188,9 @@ impl Effect for PluginEffect {
         if self.hosted.wrong_rate {
             return;
         }
-        let transport = TransportInfo {
-            tempo_bpm: f64::from(ctx.tempo_bpm),
-            playing: ctx.playing,
-            beats: ctx.beats,
-            seconds: ctx.seconds,
-        };
         // In place: the core copies the block into its own input port before
         // it writes the plugin's output back over it.
-        self.hosted.run(true, (left, right), &[], &transport);
+        self.hosted.run(true, (left, right), &[], &ctx.transport);
     }
 
     fn reset(&mut self) {

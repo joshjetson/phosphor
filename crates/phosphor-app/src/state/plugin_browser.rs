@@ -46,6 +46,15 @@ pub struct PluginScanView {
     pub running: Option<String>,
 }
 
+impl PluginScanView {
+    /// What there is to say about it in a line: the progress while a scan
+    /// runs, what the last one found otherwise.
+    #[must_use]
+    pub fn line(&self) -> String {
+        self.running.clone().unwrap_or_else(|| self.report.summary())
+    }
+}
+
 impl PluginBrowser {
     #[must_use]
     pub fn new(instrument: bool) -> Self {

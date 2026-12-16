@@ -15,7 +15,7 @@ pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState) {
     let area = frame.area();
     let width = WIDTH.min(area.width.saturating_sub(2)).max(20);
     let text = usize::from(width.saturating_sub(4));
-    let lines = card_lines(&nav.audio_setup, text);
+    let lines = card_lines(nav, text);
     let height = (lines.len() as u16 + 2).min(area.height);
     let x = area.width.saturating_sub(width) / 2;
     let y = area.height.saturating_sub(height) / 2;
@@ -33,7 +33,8 @@ pub(super) fn render_audio_setup(frame: &mut Frame, nav: &NavState) {
 
 /// The card's rows, `width` columns wide. The most useful first, so a short
 /// terminal cuts the least useful.
-fn card_lines(setup: &AudioSetup, width: usize) -> Vec<Line<'static>> {
+fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
+    let setup: &AudioSetup = &nav.audio_setup;
     let row = |label: &str, value: String| {
         Line::from(vec![
             Span::styled(format!("{label:<9}"), theme::dim()),
@@ -69,6 +70,7 @@ fn card_lines(setup: &AudioSetup, width: usize) -> Vec<Line<'static>> {
     let measured = setup.measured_ms().map_or_else(|| "not measured yet".to_string(), |ms| format!("{ms:.1} ms"));
     lines.push(row("latency", format!("{measured} \u{b7} nudge {:+} ms", setup.nudge_ms)));
     lines.push(row("tone", if setup.test_tone { "on \u{b7} 440 Hz".into() } else { "off".into() }));
+    lines.push(row("plugins", nav.plugin_scan.line()));
     if setup.input.is_some() && cfg!(target_os = "macos") {
         lines.push(Line::from(Span::styled(
             elide_right("silent input? allow the terminal in Privacy \u{b7} Microphone", width),
@@ -76,7 +78,7 @@ fn card_lines(setup: &AudioSetup, width: usize) -> Vec<Line<'static>> {
         )));
     }
     lines.push(Line::from(Span::styled(
-        elide_right("h/l nudge \u{b7} H/L by 10 \u{b7} t tone \u{b7} esc close", width),
+        elide_right("h/l nudge \u{b7} H/L by 10 \u{b7} t tone \u{b7} s scan plugins \u{b7} esc close", width),
         theme::muted(),
     )));
     lines

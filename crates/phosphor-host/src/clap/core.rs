@@ -232,7 +232,6 @@ fn clap_transport(info: &TransportInfo) -> TransportEvent {
     if info.playing {
         flags |= TransportFlags::IS_PLAYING;
     }
-    let bar_start = (info.beats / 4.0).floor() * 4.0;
     TransportEvent {
         header: EventHeader::new_core(0, EventFlags::empty()),
         flags,
@@ -244,9 +243,9 @@ fn clap_transport(info: &TransportInfo) -> TransportEvent {
         loop_end_beats: BeatTime::from_float(0.0),
         loop_start_seconds: SecondsTime::from_float(0.0),
         loop_end_seconds: SecondsTime::from_float(0.0),
-        bar_start: BeatTime::from_float(bar_start),
-        bar_number: (bar_start / 4.0) as i32,
-        time_signature_numerator: 4,
-        time_signature_denominator: 4,
+        bar_start: BeatTime::from_float(info.bar_beats),
+        bar_number: info.bar as i32,
+        time_signature_numerator: u16::from(info.beats_per_bar),
+        time_signature_denominator: u16::from(info.beat_unit),
     }
 }

@@ -184,10 +184,10 @@ pub struct FxContext<'a> {
     pub tempo_bpm: f32,
     /// Whether the transport is rolling.
     pub playing: bool,
-    /// Where the song is at the start of the block, in quarter notes and in
-    /// seconds — for a hosted plugin that syncs to the song.
-    pub beats: f64,
-    pub seconds: f64,
+    /// Where the song is at the start of the block, its tempo and its
+    /// signature there — for a hosted plugin that syncs to the song. Made
+    /// once a block, for the instruments and the effects alike.
+    pub transport: phosphor_plugin::TransportInfo,
     /// The resolved sidechain key, left and right, or `None` when this chain
     /// asked for none or the track it named is gone. Both slices are exactly
     /// as long as the block being rendered.
@@ -203,8 +203,7 @@ impl FxContext<'_> {
             sample_rate,
             tempo_bpm: 120.0,
             playing: false,
-            beats: 0.0,
-            seconds: 0.0,
+            transport: phosphor_plugin::TransportInfo::default(),
             key: None,
         }
     }

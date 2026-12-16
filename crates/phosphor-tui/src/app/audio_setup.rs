@@ -164,10 +164,16 @@ impl App {
         self.nav.audio_setup.open = true;
     }
 
-    /// The card's keys: the nudge, the tone, and out. Closing it stops the
+    /// The card's keys: the nudge, the tone, a plugin scan, and out. Closing it stops the
     /// tone — a tone left sounding under the song is nobody's intention.
     pub(crate) fn handle_audio_setup_keys(&mut self, key: crossterm::event::KeyEvent) {
         match key.code {
+            // A scan started here is stopped here first, as in the list.
+            KeyCode::Esc if self.plugin_scan.is_some() => {
+                if let Some((scanning, _)) = &self.plugin_scan {
+                    scanning.cancel();
+                }
+            }
             KeyCode::Esc | KeyCode::Char('q' | 'g') => {
                 if self.nav.audio_setup.test_tone {
                     self.toggle_test_tone();
@@ -179,6 +185,8 @@ impl App {
             KeyCode::Char('H') => self.step_latency_nudge(-10),
             KeyCode::Char('L') => self.step_latency_nudge(10),
             KeyCode::Char('t') => self.toggle_test_tone(),
+            // The same scan as the rescan row at the top of the plugin list.
+            KeyCode::Char('s') => self.start_plugin_scan(true),
             _ => {}
         }
     }

@@ -643,6 +643,34 @@ impl TempoMap {
         }
     }
 
+    /// Where the song is at `tick`, for a plugin that syncs to it: the
+    /// position in quarter notes and seconds, the bar it is in and that
+    /// bar's signature, at `bpm` — the block's tempo, which a song of one
+    /// tempo keeps in the transport rather than in the map.
+    #[must_use]
+    pub fn transport_at(&self, tick: i64, bpm: f64, playing: bool) -> phosphor_plugin::TransportInfo {
+        let ppq = Transport::PPQ as f64;
+        let beats = tick as f64 / ppq;
+        let run = self.runs[self.run_index(tick)];
+        let bars_in = (tick - run.tick).div_euclid(run.sig.bar_ticks());
+        let bar_start = run.tick + bars_in * run.sig.bar_ticks();
+        let seconds = if self.is_constant() {
+            if bpm > 0.0 { beats * 60.0 / bpm } else { 0.0 }
+        } else {
+            self.seconds_at(tick)
+        };
+        phosphor_plugin::TransportInfo {
+            tempo_bpm: bpm,
+            playing,
+            beats,
+            seconds,
+            bar: run.bar + bars_in,
+            bar_beats: bar_start as f64 / ppq,
+            beats_per_bar: run.sig.num,
+            beat_unit: run.sig.den,
+        }
+    }
+
     /// The beat a tick is in, and whether the metronome clicks on it.
     #[must_use]
     pub fn beat_at(&self, tick: i64) -> Beat {

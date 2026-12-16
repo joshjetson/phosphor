@@ -250,3 +250,24 @@ fn the_clock_reads_back_to_the_tick() {
         assert!((back - tick).abs() <= 1, "{tick} read back as {back}");
     }
 }
+
+/// What a plugin is told: the bar it is in and that bar's signature, its
+/// start in quarter notes, and the clock through the tempo changes.
+#[test]
+fn a_plugin_is_told_the_bar_the_signature_and_the_clock() {
+    // Two bars of 4/4 at 120, then 7/8 at 60.
+    let map = TempoMap::new(vec![tempo(0, 120.0, false), tempo(2 * BAR, 60.0, false)], vec![meter(0, 4, 4), meter(2 * BAR, 7, 8)]);
+    let seven_eight = 7 * PPQ / 2;
+    let tick = 2 * BAR + seven_eight + PPQ; // a beat into the second 7/8 bar
+    let info = map.transport_at(tick, 60.0, true);
+    assert_eq!((info.beats_per_bar, info.beat_unit), (7, 8));
+    assert_eq!(info.bar, 3, "bars from zero: two of 4/4, one of 7/8, then this one");
+    assert!((info.bar_beats - (2 * BAR + seven_eight) as f64 / PPQ as f64).abs() < 1e-9);
+    assert!((info.seconds - (4.0 + 3.5 + 1.0)).abs() < 1e-6, "{}", info.seconds);
+    assert!(info.playing && (info.tempo_bpm - 60.0).abs() < 1e-9);
+
+    // A song of one tempo keeps its tempo in the transport, not the map.
+    let plain = TempoMap::default().transport_at(4 * PPQ, 90.0, false);
+    assert!((plain.seconds - 4.0 * 60.0 / 90.0).abs() < 1e-9);
+    assert_eq!((plain.beats_per_bar, plain.beat_unit, plain.bar), (4, 4, 1));
+}

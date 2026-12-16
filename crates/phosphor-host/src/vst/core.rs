@@ -394,10 +394,10 @@ impl Core {
         context.projectTimeSamples = self.position;
         context.continousTimeSamples = self.position;
         context.projectTimeMusic = transport.beats;
-        context.barPositionMusic = (transport.beats / 4.0).floor() * 4.0;
+        context.barPositionMusic = transport.bar_beats;
         context.tempo = transport.tempo_bpm;
-        context.timeSigNumerator = 4;
-        context.timeSigDenominator = 4;
+        context.timeSigNumerator = i32::from(transport.beats_per_bar);
+        context.timeSigDenominator = i32::from(transport.beat_unit);
     }
 }
 

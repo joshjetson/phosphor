@@ -58,14 +58,30 @@ pub struct MidiEvent {
 /// Where the song is, for the block about to be rendered: what a plugin
 /// that syncs to the host — an arpeggiator, a tempo-locked LFO, a delay set
 /// in note values — needs to know.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TransportInfo {
+    /// The tempo at the start of the block, through any changes the song has.
     pub tempo_bpm: f64,
     pub playing: bool,
     /// The song position at the start of the block, in quarter notes.
     pub beats: f64,
     /// The same position in seconds.
     pub seconds: f64,
+    /// The bar the block starts in, from zero, and where it began, in
+    /// quarter notes.
+    pub bar: i64,
+    pub bar_beats: f64,
+    /// The time signature in force at the start of the block: `beats_per_bar`
+    /// notes of value `1 / beat_unit` to the bar.
+    pub beats_per_bar: u8,
+    pub beat_unit: u8,
+}
+
+impl Default for TransportInfo {
+    /// Stopped at the top of a 4/4 song at 120.
+    fn default() -> Self {
+        Self { tempo_bpm: 120.0, playing: false, beats: 0.0, seconds: 0.0, bar: 0, bar_beats: 0.0, beats_per_bar: 4, beat_unit: 4 }
+    }
 }
 
 /// Parameter descriptor for plugin parameters.
