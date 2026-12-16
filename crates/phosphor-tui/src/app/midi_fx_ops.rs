@@ -437,22 +437,7 @@ impl App {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
         let Some(track_id) = track.mixer_id else { return };
         let Some(instance) = track.midi_fx.get(slot) else { return };
-        let Some(mut fx) = phosphor_core::midi_fx::build_midi_fx(instance.fx_type.key()) else {
-            return;
-        };
-        for (index, &value) in instance.params.iter().enumerate() {
-            fx.set_parameter(index, value);
-        }
-        let bypassed = instance.bypass;
-        let chords = instance.custom_chords.clone();
-        let tx = &self.engine.shared.mixer_command_tx;
-        let _ = tx.send(MixerCommand::AddMidiFx { track_id, slot, fx });
-        if !chords.is_empty() {
-            let _ = tx.send(MixerCommand::SetMidiFxProgression { track_id, slot, chords });
-        }
-        if bypassed {
-            let _ = tx.send(MixerCommand::SetMidiFxBypass { track_id, slot, bypassed: true });
-        }
+        self.send_built(|out| engine_build::midi_fx_slot(track_id, slot, instance, out));
     }
 
     /// Load a user progression into a chord slot, on both sides, as one

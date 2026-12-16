@@ -47,6 +47,8 @@ pub(super) fn render_bottom_bar(
     // performance, and that is the one thing the player has to know.
     let (mt, ms) = if nav.midi_learn.armed.is_some() {
         ("-- LEARN --", blinking())
+    } else if nav.export.open {
+        ("-- EXPORT --", theme::amber_bright())
     } else if nav.key_listen.is_some() {
         (
             "-- KEY LISTEN --",
@@ -233,7 +235,14 @@ pub(super) fn render_bottom_bar(
     }
 
     let d = "\u{00B7}";
-    let keys: Vec<(&str, &str)> = if nav.loop_editor.active {
+    let keys: Vec<(&str, &str)> = if nav.export.open {
+        use phosphor_app::state::export_panel::Phase;
+        match nav.export.phase {
+            Phase::Settings => vec![("jk","row"),("hl","change"),("enter","go"),("esc","close")],
+            Phase::Running(_) => vec![("esc","cancel")],
+            Phase::Done(_) => vec![("enter","back"),("esc","close")],
+        }
+    } else if nav.loop_editor.active {
         let toggle = if nav.loop_editor.enabled { "off" } else { "on" };
         vec![
             ("hl","start"),("H/L","end"),("jk","slide"),("g","grid"),("c","clip"),("a","all"),

@@ -151,6 +151,29 @@ pub fn kits_dir() -> Option<PathBuf> {
     app_dir().map(|dir| dir.join("kits"))
 }
 
+/// Where exports go until the player picks somewhere else: a `Phosphor`
+/// folder in their music folder, where they will look for it.
+///
+/// The music folder is `XDG_MUSIC_DIR` when the environment names one (a
+/// Linux desktop's own setting), otherwise `~/Music` — which is the
+/// platform's own on macOS — and `%USERPROFILE%\Music` on Windows. Never
+/// inside the application folder: a song the player made does not belong
+/// somewhere hidden.
+#[must_use]
+pub fn export_dir() -> Option<PathBuf> {
+    export_dir_in(NATIVE, |key| std::env::var(key).ok())
+}
+
+/// [`export_dir`] with the platform and the environment supplied.
+pub fn export_dir_in(convention: Convention, env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let var = |key: &str| env(key).filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+    let music = match convention {
+        Convention::Unix => var("XDG_MUSIC_DIR").or_else(|| Some(var("HOME")?.join("Music"))),
+        Convention::Windows => Some(var("USERPROFILE")?.join("Music")),
+    }?;
+    Some(music.join("Phosphor"))
+}
+
 /// Where to look for a sample the player named in the pad prompt.
 ///
 /// The same shape as [`find_session`], with the sampler's own homes: as
@@ -302,16 +325,29 @@ pub fn save_target(input: &str) -> PathBuf {
 /// on the way to disk is a surprise nobody asked for.
 #[must_use]
 pub fn with_session_extension(path: PathBuf) -> PathBuf {
-    if is_session_file(&path) {
-        return path;
-    }
-    path.with_extension(SESSION_EXT)
+    with_extension_of(path, SESSION_EXT)
 }
 
 /// Whether `path` already ends in the session extension, in any case.
 #[must_use]
 pub fn is_session_file(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(SESSION_EXT))
+    has_extension(path, SESSION_EXT)
+}
+
+/// `path` carrying `ext` — the session rule above, for any kind of file
+/// the picker names: an export's `.wav` follows it too.
+#[must_use]
+pub fn with_extension_of(path: PathBuf, ext: &str) -> PathBuf {
+    if has_extension(&path, ext) {
+        return path;
+    }
+    path.with_extension(ext)
+}
+
+/// Whether `path` already ends in `ext`, in any case.
+#[must_use]
+pub fn has_extension(path: &Path, ext: &str) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
 /// [`save_target`] with the sessions folder supplied.
@@ -398,6 +434,27 @@ pub fn find_session_in(input: &Path, app: Option<&Path>) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Exports go into the player's music folder, by each platform's rule.
+    #[test]
+    fn exports_go_to_the_music_folder() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| (*v).to_string())
+        };
+        assert_eq!(
+            export_dir_in(Convention::Unix, env(&[("HOME", "/home/a")])),
+            Some(PathBuf::from("/home/a/Music/Phosphor"))
+        );
+        assert_eq!(
+            export_dir_in(Convention::Unix, env(&[("HOME", "/home/a"), ("XDG_MUSIC_DIR", "/data/tunes")])),
+            Some(PathBuf::from("/data/tunes/Phosphor"))
+        );
+        assert_eq!(
+            export_dir_in(Convention::Windows, env(&[("USERPROFILE", "C:\\Users\\a")])),
+            Some(PathBuf::from("C:\\Users\\a").join("Music").join("Phosphor"))
+        );
+        assert_eq!(export_dir_in(Convention::Unix, env(&[])), None);
+    }
 
     /// An environment with exactly these variables in it and nothing else.
     fn env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {

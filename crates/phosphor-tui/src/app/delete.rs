@@ -66,6 +66,8 @@ impl App {
             }
             ConfirmKind::DeleteKit => self.do_delete_kit(),
             ConfirmKind::ForgetMidiMapping => self.forget_midi_row(),
+            ConfirmKind::ExportMissingSounds => self.export_past_missing_sounds(),
+            ConfirmKind::OverwriteExport => self.start_export(),
         }
     }
 
@@ -164,7 +166,9 @@ impl App {
             | ConfirmKind::DeleteFx
             | ConfirmKind::DeleteSamplerLayer
             | ConfirmKind::DeleteSamplerZone
-            | ConfirmKind::ForgetMidiMapping => {}
+            | ConfirmKind::ForgetMidiMapping
+            | ConfirmKind::ExportMissingSounds
+            | ConfirmKind::OverwriteExport => {}
         }
     }
 

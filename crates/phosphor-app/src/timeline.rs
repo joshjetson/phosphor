@@ -4,9 +4,10 @@
 //! bounce, a chop's replay clip — and by the loop editor's grid, so there is
 //! one bar length and one answer to "where does this go" in the crate.
 
+use phosphor_core::project::TrackKind;
 use phosphor_core::transport::Transport;
 
-use crate::state::Clip;
+use crate::state::{Clip, TrackState};
 
 /// One bar in ticks, 4/4 — the transport has no time signature to ask.
 pub const TICKS_PER_BAR: i64 = Transport::PPQ * 4;
@@ -53,6 +54,34 @@ pub fn next_free_bar(clips: &[Clip], playhead: i64, length: i64) -> i64 {
         }
     }
     start
+}
+
+/// Where the song ends: the tick the last sounding clip ends on.
+///
+/// A clip sounds when it has a note that is not muted; an empty clip, or
+/// one holding only controller moves, is not music to wait for. A song of
+/// patterns alone — sequencers running, no clips — ends after one pass of
+/// the longest of them, chain and repeats included. A song with nothing in
+/// it has no end, and the caller says so rather than writing silence.
+///
+/// One answer for everything that needs the length of the song, so that an
+/// export, a freeze and a brace around "the whole song" cannot disagree
+/// about where it stops.
+#[must_use]
+pub fn song_end(tracks: &[TrackState]) -> Option<i64> {
+    let instruments = || tracks.iter().filter(|t| t.kind == TrackKind::Instrument);
+    let clips = instruments()
+        .flat_map(|t| t.clips.iter())
+        .filter(|c| c.notes.iter().any(|n| !n.muted))
+        .map(|c| c.start_tick + c.length_ticks)
+        .max();
+    clips.or_else(|| {
+        instruments()
+            .filter_map(|t| t.sequencer.as_deref())
+            .filter(|s| s.is_playing())
+            .map(crate::sequencer::SequencerState::pass_ticks)
+            .max()
+    })
 }
 
 #[cfg(test)]
@@ -105,5 +134,64 @@ mod tests {
         let found = next_free_bar(&awkward, 0, 3840);
         assert_eq!(found % TICKS_PER_BAR, 0);
         assert!(found >= 103_840);
+    }
+
+    // ── Where the song ends ──
+
+    fn note(start_tick: i64, muted: bool) -> phosphor_core::clip::NoteSnapshot {
+        phosphor_core::clip::NoteSnapshot { note: 60, velocity: 100, start_tick, duration_ticks: 480, muted }
+    }
+
+    fn track_with(clips: Vec<Clip>) -> TrackState {
+        TrackState::new("t", 0, false, TrackKind::Instrument, clips)
+    }
+
+    fn drum_sequencer() -> TrackState {
+        let mut track = track_with(Vec::new());
+        track.instrument_type = Some(crate::state::InstrumentType::DrumRack);
+        track.sequencer = Some(Box::new(crate::sequencer::SequencerState::new(
+            crate::state::InstrumentType::DrumRack,
+        )));
+        track
+    }
+
+    /// The end of the last clip with a note that sounds — not the last note,
+    /// and not an empty or all-muted clip further on.
+    #[test]
+    fn the_song_ends_where_its_last_sounding_clip_ends() {
+        let mut sounding = clip(3840, 7680);
+        sounding.notes = vec![note(0, false)];
+        let mut silent = clip(30_000, 3840);
+        silent.notes = vec![note(0, true)];
+        let empty = clip(50_000, 3840);
+        let mut early = clip(0, 3840);
+        early.notes = vec![note(100, false)];
+        let tracks = vec![track_with(vec![early]), track_with(vec![sounding, silent, empty])];
+        assert_eq!(song_end(&tracks), Some(3840 + 7680));
+    }
+
+    /// Patterns alone: one time through the longest, its chain and repeats
+    /// included, and only sequencers that are running.
+    #[test]
+    fn a_song_of_patterns_ends_after_one_pass() {
+        use crate::sequencer::ops::{dispatch, SeqOp};
+        let mut chained = drum_sequencer();
+        dispatch(&mut chained, SeqOp::PushChainEntry { slot: 0, repeats: 2 });
+        dispatch(&mut chained, SeqOp::PushChainEntry { slot: 1, repeats: 1 });
+        let plain = drum_sequencer();
+        assert_eq!(song_end(std::slice::from_ref(&plain)), Some(TICKS_PER_BAR));
+        assert_eq!(song_end(&[plain.clone(), chained.clone()]), Some(TICKS_PER_BAR * 3));
+
+        let mut stopped = chained;
+        dispatch(&mut stopped, SeqOp::SetPlaying(false));
+        assert_eq!(song_end(&[plain, stopped]), Some(TICKS_PER_BAR));
+    }
+
+    /// Nothing to play is no song, and the bus strips are not tracks.
+    #[test]
+    fn an_empty_song_has_no_end() {
+        assert_eq!(song_end(&[]), None);
+        assert_eq!(song_end(&crate::state::initial_tracks()), None);
+        assert_eq!(song_end(&[track_with(vec![clip(0, 3840)])]), None);
     }
 }

@@ -305,11 +305,48 @@ impl TrackState {
     /// Sync mute/solo/arm/volume to the audio thread handle (if wired up).
     pub fn sync_to_audio(&self) {
         if let Some(ref h) = self.handle {
-            h.config.muted.store(self.muted, std::sync::atomic::Ordering::Relaxed);
-            h.config.soloed.store(self.soloed, std::sync::atomic::Ordering::Relaxed);
-            h.config.armed.store(self.armed, std::sync::atomic::Ordering::Relaxed);
-            h.config.set_volume(self.volume);
+            self.write_switches(h);
         }
+    }
+
+    /// Mute, solo, arm and the fader, written into `handle` — this track's
+    /// own, or a fresh one an offline mixer is given in its place.
+    pub fn write_switches(&self, handle: &phosphor_core::project::TrackHandle) {
+        use std::sync::atomic::Ordering::Relaxed;
+        handle.config.muted.store(self.muted, Relaxed);
+        handle.config.soloed.store(self.soloed, Relaxed);
+        handle.config.armed.store(self.armed, Relaxed);
+        handle.config.set_volume(self.volume);
+    }
+
+    /// Lay a saved track's content over this one, keeping this one's
+    /// identity: its mixer id, its handle and its kind.
+    ///
+    /// The shared step of every rebuild — a session load, an undo bringing
+    /// a track back, a duplicate — which all make a fresh live track and
+    /// then give it what the player made. The sidechain key is left out:
+    /// it names another track by identity, and only the caller knows what
+    /// that identity has become.
+    pub fn adopt(&mut self, saved: &TrackState) {
+        self.name = saved.name.clone();
+        self.muted = saved.muted;
+        self.soloed = saved.soloed;
+        self.armed = saved.armed;
+        self.volume = saved.volume;
+        self.color_index = saved.color_index;
+        self.pan = saved.pan;
+        self.sends = saved.sends;
+        self.synth_params = saved.synth_params.clone();
+        self.clips = saved.clips.clone();
+        self.fx_chain = saved.fx_chain.clone();
+        self.midi_fx = saved.midi_fx.clone();
+        self.sequencer = saved.sequencer.clone();
+        // The buffers behind a sampler's layers and a kit's sounds are
+        // `Arc`s, so a track that comes back comes back with its sounds
+        // rather than with 88 empty pads.
+        self.sampler = saved.sampler.clone();
+        self.kit = saved.kit.clone();
+        self.sync_to_audio();
     }
 
     /// The fader position in dB relative to unity. `None` at the bottom of

@@ -15,6 +15,10 @@ mod test_clips;
 #[cfg(test)]
 mod test_fader;
 #[cfg(test)]
+mod test_engine_build;
+#[cfg(test)]
+mod test_export;
+#[cfg(test)]
 mod test_fx;
 #[cfg(test)]
 mod test_fx_comp;

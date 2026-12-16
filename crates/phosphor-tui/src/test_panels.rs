@@ -561,6 +561,7 @@ mod help {
                 "instruments",
                 "controllers",
                 "presets & sessions",
+                "export",
                 "themes",
                 "shortcuts",
             ],

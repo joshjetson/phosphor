@@ -882,12 +882,51 @@ pub struct Mixer {
 }
 
 impl Mixer {
+    /// The mixer the audio callback runs: its worker threads ask to be
+    /// scheduled as real-time audio. Starts threads, so it is built before
+    /// the mixer moves to the audio thread, never on it.
     pub fn new(
         command_rx: Receiver<MixerCommand>,
         master_vu: Arc<VuLevels>,
         clip_tx: Sender<ClipSnapshot>,
         sample_rate: u32,
         max_buffer_size: usize,
+    ) -> Self {
+        let workers = Workers::new(
+            crate::parallel::audio_threads(),
+            Some((max_buffer_size as u32, sample_rate)),
+        );
+        Self::with_workers(command_rx, master_vu, clip_tx, sample_rate, max_buffer_size, workers)
+    }
+
+    /// A mixer for rendering a song to a file rather than to a device.
+    ///
+    /// The same mixer in every respect but one: its worker threads are
+    /// ordinary threads. An export runs as fast as the machine allows while
+    /// the screen keeps drawing, and real-time priority on a job with no
+    /// deadline would only take cores from everything else.
+    ///
+    /// `threads` counts the calling thread, as [`Mixer::set_threads`] does;
+    /// [`crate::parallel::audio_threads`] is what the live engine uses.
+    pub fn offline(
+        command_rx: Receiver<MixerCommand>,
+        master_vu: Arc<VuLevels>,
+        clip_tx: Sender<ClipSnapshot>,
+        sample_rate: u32,
+        max_buffer_size: usize,
+        threads: usize,
+    ) -> Self {
+        let workers = Workers::new(threads, None);
+        Self::with_workers(command_rx, master_vu, clip_tx, sample_rate, max_buffer_size, workers)
+    }
+
+    fn with_workers(
+        command_rx: Receiver<MixerCommand>,
+        master_vu: Arc<VuLevels>,
+        clip_tx: Sender<ClipSnapshot>,
+        sample_rate: u32,
+        max_buffer_size: usize,
+        workers: Workers,
     ) -> Self {
         Self {
             tracks: Vec::with_capacity(TRACK_CAPACITY),
@@ -916,10 +955,7 @@ impl Mixer {
             was_playing: false,
             discard_recording: false,
             was_counting: false,
-            workers: Workers::new(
-                crate::parallel::audio_threads(),
-                Some((max_buffer_size as u32, sample_rate)),
-            ),
+            workers,
         }
     }
 
@@ -1637,6 +1673,19 @@ impl Mixer {
     /// immediately, so `AddTrack` before `SetInstrument` for the same track
     /// cannot be seen the other way round even when the two land in different
     /// callbacks.
+    /// Apply every queued command now, however many there are.
+    ///
+    /// For an offline mixer only: a render builds its whole song before the
+    /// first block and has no deadline to spread the work over. **Never call
+    /// this on the audio thread** — it is unbounded, and loading a song here
+    /// allocates instruments, delay lines and pads by the dozen. The
+    /// callback's own [`Mixer::process`] drains under a budget instead.
+    pub fn apply_pending(&mut self) {
+        while let Ok(cmd) = self.command_rx.try_recv() {
+            self.apply_command(cmd);
+        }
+    }
+
     fn drain_commands(&mut self) -> u32 {
         let mut spent = 0;
         while spent < COMMAND_BUDGET {

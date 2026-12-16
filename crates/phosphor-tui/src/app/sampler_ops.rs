@@ -3,7 +3,7 @@
 //!
 //! The state of record is [`phosphor_app::sampler::SamplerState`] on the
 //! track; the engine holds a real-time copy. Every edit goes state first,
-//! then [`App::sync_sampler_pad`] ships that one pad whole — config plus
+//! then [`App::sync_sampler_pads`] ships that one pad whole — config plus
 //! layers — so the two can never disagree about anything but time. Nothing
 //! outside this file writes a pad, for the reason the sequencer's ops
 //! exist: an edit that changes the screen and not the signal is the hardest
@@ -31,7 +31,7 @@ use phosphor_app::sampler::knobs::PadKnob;
 use phosphor_app::sampler::{
     LayerState, MapMode, PadRow, PadState, SamplerState, ZoneEdge,
 };
-use phosphor_plugin::sample::{PadConfig, PadLayer, PadPhrase, PreviewLayer, PreviewMode};
+use phosphor_plugin::sample::{PreviewLayer, PreviewMode};
 use crate::state::undo::{UndoGesture, UndoScope};
 
 impl App {
@@ -162,24 +162,6 @@ impl App {
         ));
     }
 
-    /// Ship one pad's current truth to the engine, whole: its settings, its
-    /// sampled layers and its phrases.
-    ///
-    /// All three together, because they are one pad. A sync that shipped the
-    /// layers and not the phrases would leave a performance playing on a key
-    /// the player has just emptied.
-    ///
-    /// Every sync in this file reads [`TrackState::engine_sampler`] — a
-    /// sampler's own pads, or the user kit a Drum Rack is playing — so the
-    /// two reach the audio thread by the one road.
-    pub(crate) fn sync_sampler_pad(&mut self, track_idx: usize, pad: usize) {
-        let Some(track) = self.nav.tracks.get(track_idx) else { return };
-        let (Some(mixer_id), Some(sampler)) = (track.mixer_id, track.engine_sampler()) else {
-            return;
-        };
-        self.send_sampler_pads(mixer_id, sampler, &[pad]);
-    }
-
     /// Hand the engine `pads` exactly as `state` has them, addressed to the
     /// mixer track `mixer_id`: one pad on its own pair of commands, two or
     /// more as one range — see [`App::sync_sampler_pads`] for why.
@@ -188,33 +170,7 @@ impl App {
     /// caller has none to read: a Drum Rack stepping off a user kit empties
     /// the pads the kit was using, from an empty sampler.
     pub(crate) fn send_sampler_pads(&self, mixer_id: usize, state: &SamplerState, pads: &[usize]) {
-        let tx = &self.engine.shared.mixer_command_tx;
-        if let [pad] = *pads {
-            let Some(engine) = state.engine_pad(pad) else { return };
-            let _ = tx.send(MixerCommand::SetSamplerPad {
-                track_id: mixer_id,
-                pad: pad as u8,
-                config: engine.config,
-                layers: engine.layers,
-            });
-            let _ = tx.send(MixerCommand::SetSamplerPhrases {
-                track_id: mixer_id,
-                pad: pad as u8,
-                phrases: engine.phrases,
-            });
-            return;
-        }
-        if pads.is_empty() {
-            return;
-        }
-        let carried: Vec<(u8, PadConfig, Vec<PadLayer>, Vec<PadPhrase>)> = pads
-            .iter()
-            .filter_map(|&pad| {
-                let engine = state.engine_pad(pad)?;
-                Some((pad as u8, engine.config, engine.layers, engine.phrases))
-            })
-            .collect();
-        let _ = tx.send(MixerCommand::SetSamplerRange { track_id: mixer_id, pads: carried });
+        self.send_built(|out| engine_build::sampler_pads(mixer_id, state, pads, out));
     }
 
     /// Ship the sampler's one child instrument, with its whole panel behind
@@ -239,21 +195,14 @@ impl App {
         track_id: usize,
         child: Option<&phosphor_app::sampler::PadSource>,
     ) {
-        let tx = &self.engine.shared.mixer_command_tx;
-        let _ = tx.send(MixerCommand::SetSamplerChild {
-            track_id,
-            child: child.map(|c| phosphor_app::instrument::build_plugin(c.instrument)),
-        });
-        for (param_index, &value) in child.iter().flat_map(|c| c.params.iter()).enumerate() {
-            let _ = tx.send(MixerCommand::SetSamplerChildParam { track_id, param_index, value });
-        }
+        self.send_built(|out| engine_build::sampler_child(track_id, child, out));
     }
 
     /// Ship every key an edit under the cursor can be heard on: the one
     /// pad in pads mode, the whole zone in keys mode.
     ///
     /// The door every edit leaves by, so that no caller has to remember
-    /// which mode it is in — the same reason [`App::sync_sampler_pad`] is
+    /// which mode it is in — the same reason [`App::sync_sampler_pads`] is
     /// the only thing that writes to the engine at all.
     pub(crate) fn sync_sampler_edit(&mut self, track_idx: usize) {
         let span = self
@@ -283,21 +232,22 @@ impl App {
     /// [`MixerCommand::SetSamplerRange`] is one command for all of them, and
     /// it is charged for what it carries.
     ///
-    /// One pad still goes the old way: the range command's own `Vec` is not
-    /// free, and a knob turn on a pad is the commonest edit there is.
+    /// One pad still goes the old way — see
+    /// [`phosphor_app::engine_build::sampler_pads`], which decides — and
+    /// every pad goes whole: its settings, its sampled layers and its
+    /// phrases, because they are one pad. A sync that shipped the layers and
+    /// not the phrases would leave a performance playing on a key the player
+    /// has just emptied.
+    ///
+    /// Every sync in this file reads [`TrackState::engine_sampler`] — a
+    /// sampler's own pads, or the user kit a Drum Rack is playing — so the
+    /// two reach the audio thread by the one road.
     pub(crate) fn sync_sampler_pads(
         &mut self,
         track_idx: usize,
         pads: impl IntoIterator<Item = usize>,
     ) {
-        let wanted: Vec<usize> =
-            pads.into_iter().filter(|pad| *pad < phosphor_app::sampler::NUM_PADS).collect();
-        // One pad is the commonest edit in the sampler — every knob turn in
-        // pads mode — and it has a door already. Two or more travel together.
-        if let [pad] = wanted[..] {
-            self.sync_sampler_pad(track_idx, pad);
-            return;
-        }
+        let wanted: Vec<usize> = pads.into_iter().collect();
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
         let (Some(track_id), Some(sampler)) = (track.mixer_id, track.engine_sampler()) else {
             return;
@@ -317,15 +267,10 @@ impl App {
     /// every phrase on the kit silently inert — the one failure the engine
     /// has no way to complain about.
     pub(crate) fn restore_sampler_pads(&mut self, track_idx: usize) {
-        self.sync_sampler_child(track_idx);
-        let pads: Vec<usize> = self
-            .nav
-            .tracks
-            .get(track_idx)
-            .and_then(|t| t.engine_sampler())
-            .map(SamplerState::sounding_pads)
-            .unwrap_or_default();
-        self.sync_sampler_pads(track_idx, pads);
+        let Some(track) = self.nav.tracks.get(track_idx) else { return };
+        if let (Some(track_id), Some(sampler)) = (track.mixer_id, track.engine_sampler()) {
+            self.send_built(|out| engine_build::sampler(track_id, sampler, out));
+        }
         // A Drum Rack's user kit has just been handed over whole, so the
         // reconcile pass is told so rather than sending it again.
         self.note_kit_in_engine(track_idx);
@@ -466,7 +411,7 @@ impl App {
 
     /// Sound the layer under the layer cursor, on its own.
     ///
-    /// The engine's second door, beside [`App::sync_sampler_pad`]: this one
+    /// The engine's second door, beside [`App::sync_sampler_pads`]: this one
     /// makes a sound rather than changing one. Both are here because
     /// everything that touches a pad's audio should be findable in one file
     /// — an audition that fires from three places is an audition nobody can

@@ -239,19 +239,14 @@ fn free_name(dir: &Path, pad: &str, take: usize) -> PathBuf {
 
 /// Write PCM as a 32-bit float WAV.
 fn write_wav(path: &Path, pcm: &SamplePcm) -> Result<(), String> {
-    let spec = hound::WavSpec {
-        channels: pcm.channels.max(1),
-        sample_rate: pcm.sample_rate.max(1.0) as u32,
-        bits_per_sample: 32,
-        sample_format: hound::SampleFormat::Float,
-    };
-    let shown = path.display();
-    let mut writer =
-        hound::WavWriter::create(path, spec).map_err(|e| format!("{shown}: {e}"))?;
-    for &sample in &pcm.data {
-        writer.write_sample(sample).map_err(|e| format!("{shown}: {e}"))?;
-    }
-    writer.finalize().map_err(|e| format!("{shown}: {e}"))
+    use crate::export::wav::{Depth, WavFile};
+    let shown = |e: std::io::Error| format!("{}: {e}", path.display());
+    let rate = pcm.sample_rate.max(1.0) as u32;
+    // The export's writer: whole or not there, so a save that fails half
+    // way leaves no truncated take behind for the next open to trip on.
+    let mut file = WavFile::create(path, rate, pcm.channels.max(1), Depth::Float32).map_err(shown)?;
+    file.write(&pcm.data).map_err(shown)?;
+    file.finish().map(drop).map_err(shown)
 }
 
 /// Where to look for a layer's audio when a session is opened.

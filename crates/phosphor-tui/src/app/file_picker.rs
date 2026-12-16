@@ -118,10 +118,13 @@ impl App {
     /// and the folder the player walked to is theirs either way.
     fn remember_picker_dir(&mut self) {
         let dir = self.nav.file_picker.dir.clone();
-        if self.nav.file_picker.purpose.is_session() {
-            self.browse_sessions = Some(dir);
-        } else {
-            self.browse_samples = Some(dir);
+        match self.nav.file_picker.purpose {
+            purpose if purpose.is_session() => self.browse_sessions = Some(dir),
+            // The export folder is remembered when a file is chosen in it —
+            // see `App::choose_export_target` — not on every folder walked
+            // through on the way.
+            PickerPurpose::ExportAudio(_) => {}
+            _ => self.browse_samples = Some(dir),
         }
     }
 
@@ -194,7 +197,7 @@ impl App {
             // The typed-path road, kept open for the paths a list cannot
             // reach. The picker closes: one thing on the screen at a time.
             // A name half typed goes with it rather than being dropped.
-            KeyCode::Char('/') => {
+            KeyCode::Char('/') if !matches!(self.nav.file_picker.purpose, PickerPurpose::ExportAudio(_)) => {
                 let purpose = self.nav.file_picker.purpose;
                 let folder = self.nav.file_picker.dir.display().to_string();
                 let name = self.nav.file_picker.name.clone();
@@ -208,6 +211,9 @@ impl App {
                     }
                     PickerPurpose::LoadSample => self.open_sample_typed_prompt(),
                     PickerPurpose::ChopSample => self.open_chop_typed_prompt(),
+                    // Not offered on the export picker's footer: the panel
+                    // is underneath, and the list walks to any folder.
+                    PickerPurpose::ExportAudio(_) => {}
                 }
             }
             // The way down a list that is being filtered, for hands that do
@@ -237,7 +243,11 @@ impl App {
                 // A separator is the one refusal worth a word: the player
                 // meant a folder, and there is a key for that.
                 if self.nav.file_picker.type_letter(ch) == TypedKey::Separator {
-                    self.flash("a name cannot hold a folder \u{00b7} / types a whole path");
+                    if matches!(self.nav.file_picker.purpose, PickerPurpose::ExportAudio(_)) {
+                        self.flash("a name cannot hold a folder \u{00b7} enter on a folder walks into it");
+                    } else {
+                        self.flash("a name cannot hold a folder \u{00b7} / types a whole path");
+                    }
                 }
             }
             _ => {}
@@ -255,7 +265,7 @@ impl App {
 
     /// Enter: descend into a folder, or answer with a file.
     fn choose_in_picker(&mut self) {
-        if self.nav.file_picker.purpose == PickerPurpose::SaveSession {
+        if self.nav.file_picker.purpose.names_a_file() {
             return self.enter_in_save_picker();
         }
         let Some(entry) = self.nav.file_picker.selected() else { return };
@@ -273,8 +283,8 @@ impl App {
             PickerPurpose::LoadSample => self.do_load_sample(&path),
             PickerPurpose::ChopSample => self.do_chop_file(&path),
             // Answered at the top of this function: a file row in the save
-            // picker is a name to take, not a file to open.
-            PickerPurpose::SaveSession => {}
+            // pickers is a name to take, not a file to open.
+            PickerPurpose::SaveSession | PickerPurpose::ExportAudio(_) => {}
         }
     }
 
@@ -311,6 +321,12 @@ impl App {
         let Some(path) = self.nav.file_picker.save_path() else {
             return self.flash("type a name \u{00b7} or enter on a folder to go in");
         };
+        // An export's name is only a name until the export runs, and that
+        // is where the overwrite question is asked — once, about the file
+        // the render is about to replace.
+        if matches!(self.nav.file_picker.purpose, PickerPurpose::ExportAudio(_)) {
+            return self.choose_export_target(path);
+        }
         // Saving over the session you already have open is not clobbering
         // someone's work — it is the point of saving. The overwrite question
         // is for a *different* existing file, so a name that resolves to the

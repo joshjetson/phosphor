@@ -33,7 +33,7 @@
 
 use std::sync::Arc;
 
-use phosphor_core::fx::db_to_gain;
+use phosphor_dsp::meter::SilenceWatch;
 use phosphor_plugin::sample::{PhraseEvent, SamplePcm};
 use phosphor_plugin::MidiEvent;
 
@@ -60,19 +60,11 @@ const LEAD_BACKOFF_MS: f32 = 8.0;
 /// release fading into nothing is part of the sound.
 const TAIL_FLOOR_DB: f32 = -60.0;
 
-/// A level being *measured*, in linear terms.
-///
-/// Deliberately not [`db_to_gain`]. That one converts a **control**, where
-/// the bottom of a fader has to be silence rather than −60 dB of signal, so
-/// it answers exactly zero at [`phosphor_core::fx::SILENT_DB`] — which is
-/// where [`TAIL_FLOOR_DB`] sits. A threshold of zero is matched by every
-/// sample in the file, including the silent ones, so the tail search found
-/// the last frame of the buffer every time and the documented −60 dB out
-/// never actually came off anything. Measuring a level and setting one are
-/// different jobs; this is the first.
-fn floor_of(db: f32) -> f32 {
-    10.0f32.powf(db / 20.0)
-}
+/// A level being *measured* — see [`phosphor_dsp::meter::level_of`] for why
+/// that is not the fader's conversion. The tail search once used the
+/// fader's, which answers exactly zero at [`TAIL_FLOOR_DB`], matched every
+/// sample in the file, and never took the documented −60 dB off anything.
+use phosphor_dsp::meter::level_of as floor_of;
 
 /// How much room the tail keeps past the last audible sample.
 const TAIL_PAD_MS: f32 = 20.0;
@@ -349,10 +341,10 @@ fn through_instrument(
     let mut feed: Vec<MidiEvent> = Vec::with_capacity(64);
     let mut cursor = 0usize;
     let performance = plan.frames as usize;
-    // How long the instrument has been under the silence floor, in frames.
-    let mut quiet = 0usize;
-    let silent_for = (SILENCE_MS / 1000.0 * plan.sample_rate) as usize;
-    let floor = db_to_gain(SILENCE_DB);
+    // The same fader-versus-measurement trap as the trim's floor: this
+    // once used the fader's conversion, which is zero at −90 dB, so the
+    // tail never ended early and every free take ran to its cap.
+    let mut silence = SilenceWatch::new(SILENCE_DB, (SILENCE_MS / 1000.0 * plan.sample_rate) as u64);
 
     let mut frame = 0usize;
     while frame < total {
@@ -385,19 +377,11 @@ fn through_instrument(
 
         // Past the performance, a free take runs until the instrument has
         // gone quiet — a release, a delay, a reverb tail — and no further.
-        if frame >= performance && matches!(plan.tail, Tail::ToSilence { .. }) {
-            let loud = left[..block]
-                .iter()
-                .chain(right[..block].iter())
-                .fold(0.0f32, |m, s| m.max(s.abs()));
-            if loud < floor {
-                quiet += block;
-                if quiet >= silent_for {
-                    break;
-                }
-            } else {
-                quiet = 0;
-            }
+        if frame >= performance
+            && matches!(plan.tail, Tail::ToSilence { .. })
+            && silence.feed(peak_of(&left[..block]).max(peak_of(&right[..block])), block as u64)
+        {
+            break;
         }
     }
 
@@ -453,15 +437,13 @@ pub fn audible_region(pcm: &SamplePcm) -> Option<(u64, u64)> {
 }
 
 /// The loudest sample in a buffer, linear.
-#[must_use]
-pub fn peak_of(data: &[f32]) -> f32 {
-    data.iter().fold(0.0f32, |m, s| m.max(s.abs()))
-}
+pub use phosphor_dsp::meter::peak as peak_of;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::sampler::capture::{CapturedEvent, TakeCapture};
+    use phosphor_core::fx::db_to_gain;
     use crate::state::MidiFxType;
 
     const SR: f32 = 44_100.0;

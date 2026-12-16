@@ -16,6 +16,7 @@ mod bottom_bar;
 use bottom_bar::*;
 mod deck_strip;
 use deck_strip::*;
+mod export;
 mod clip_view;
 use clip_view::*;
 mod overlays;
@@ -170,6 +171,11 @@ pub fn render(
     // Overlays. The what's-new card is checked first: it is shown at startup,
     // before the player has touched anything, and takes the screen until it is
     // dismissed — nothing else can be open beneath it.
+    // The export panel sits under its own questions and its picker, which
+    // draw over it from the chain below.
+    if nav.export.open && !nav.whats_new.open {
+        export::render_export(frame, nav);
+    }
     if nav.whats_new.open {
         render_whats_new(frame, nav);
     } else if nav.confirm_modal.open {

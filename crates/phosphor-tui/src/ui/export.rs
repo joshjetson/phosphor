@@ -1,0 +1,102 @@
+//! The export panel (Space+B): its rows, the render's progress, and what
+//! the render made. The state and every word on it are
+//! [`phosphor_app::state::export_panel`]'s; this only lays them out.
+
+use super::*;
+
+use phosphor_app::state::elide_left;
+use phosphor_app::state::export_panel::{mix_warning, ExportView, Phase, Row};
+
+/// The panel's width: wide enough for a path, never wider than the screen.
+const WIDTH: u16 = 64;
+
+pub(super) fn render_export(frame: &mut Frame, nav: &NavState) {
+    let area = frame.area();
+    let width = WIDTH.min(area.width.saturating_sub(4)).max(20);
+    let text_width = usize::from(width.saturating_sub(4));
+    let lines = match &nav.export.phase {
+        Phase::Settings => settings_lines(nav, text_width),
+        Phase::Running(running) => {
+            let name = nav.export.target().file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            let filled = (running.fraction() * text_width as f64).round() as usize;
+            vec![
+                Line::from(Span::styled(format!("exporting {name}"), theme::normal())),
+                Line::from(vec![
+                    Span::styled("\u{2588}".repeat(filled), theme::amber_bright()),
+                    Span::styled("\u{2591}".repeat(text_width.saturating_sub(filled)), theme::dim()),
+                ]),
+                Line::from(Span::styled(running.line(), theme::amber_bright())),
+                Line::from(""),
+                Line::from(Span::styled("esc cancels \u{00b7} nothing is written until it is done", theme::dim())),
+            ]
+        }
+        Phase::Done(report) => {
+            let mut lines = vec![Line::from(Span::styled(
+                "exported",
+                theme::amber_bright().add_modifier(Modifier::BOLD),
+            ))];
+            lines.extend(
+                report
+                    .lines()
+                    .into_iter()
+                    .map(|line| Line::from(Span::styled(elide_left(&line, text_width), theme::normal()))),
+            );
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled("enter \u{2014} back \u{00b7} esc \u{2014} close", theme::dim())));
+            lines
+        }
+    };
+
+    let height = (lines.len() as u16 + 2).min(area.height.saturating_sub(2)).max(3);
+    let x = (area.width.saturating_sub(width)) / 2;
+    let y = (area.height.saturating_sub(height)) / 2;
+    let rect = Rect::new(x, y, width, height);
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Block::default()
+            .style(Style::default().bg(theme::overlay_bg()))
+            .borders(ratatui::widgets::Borders::ALL)
+            .border_style(theme::border_style())
+            .title(Span::styled(" export ", theme::amber_bright().add_modifier(Modifier::BOLD))),
+        rect,
+    );
+    let inner = Rect::new(x + 2, y + 1, width.saturating_sub(4), height.saturating_sub(2));
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
+/// The rows, the cursor's marked, and the mute/solo warning under them.
+fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
+    let panel = &nav.export;
+    let view = ExportView {
+        song_rate: nav.sample_rate,
+        brace: (nav.loop_editor.start, nav.loop_editor.end),
+    };
+    let cursor = panel.row();
+    let mut lines: Vec<Line<'static>> = panel
+        .lines(&view)
+        .into_iter()
+        .map(|(row, label, value)| {
+            let here = row == cursor;
+            let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
+            let marker = if here { "\u{25b6} " } else { "  " };
+            match row {
+                Row::Export => Line::from(vec![Span::styled(marker, style), Span::styled(value, style)]),
+                Row::To | Row::Files => Line::from(vec![
+                    Span::styled(marker, style),
+                    Span::styled(format!("{label:<8}"), theme::dim()),
+                    Span::styled(elide_left(&value, width.saturating_sub(10)), style),
+                ]),
+                _ => Line::from(vec![
+                    Span::styled(marker, style),
+                    Span::styled(format!("{label:<8}"), theme::dim()),
+                    Span::styled(format!("\u{25c0} {value} \u{25b6}"), style),
+                ]),
+            }
+        })
+        .collect();
+    if let Some(warning) = mix_warning(&nav.tracks) {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(elide_left(&warning, width), theme::amber())));
+    }
+    lines
+}

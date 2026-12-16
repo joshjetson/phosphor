@@ -29,6 +29,7 @@
 - [Quick Start](#quick-start)
 - [Instruments](#instruments)
 - [Features](#features)
+- [Export — the song as a file](#export--the-song-as-a-file)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
 - [Fingers — the practice room](#fingers--the-practice-room)
 - [The Phosphor Deck — an optional controller](#the-phosphor-deck--an-optional-controller)
@@ -457,6 +458,47 @@ program with `program`.
 - Command channel pattern for UI-to-audio communication
 - Plugin trait for instruments and effects — same interface for built-in and third-party
 - 2,047+ tests covering DSP, MIDI, engine, mixer, navigation, and persistence, run on Linux, macOS and Windows in CI
+
+---
+
+## Export — the song as a file
+
+Press **`Space+B`**, then **`Enter`**. The song is written to
+`~/Music/Phosphor/<song name>.wav` — a 24-bit WAV, from bar 1 to the end
+of the last clip, with the reverb and delay tails left to ring out. The
+panel says where the file went, how long it is, its loudest peak and how
+loud it is in LUFS (the number streaming services use).
+
+The panel opens on **▶ export**, so most of the time that is all there is
+to it. To change something, `j`/`k` picks a row and `h`/`l` changes it:
+
+| Row | Choices |
+|-----|---------|
+| `what` | **song** (bar 1 to the end, then the tail) or **loop brace** (exactly the brace, no tail — notes already held when the brace starts are still heard) |
+| `format` | **wav 24-bit** · **wav 16-bit** (dithered, for CDs) · **wav 32-bit float** · **mp3** · **wav + mp3** (both from one render) |
+| `mp3` | 320, 256, 192 or 128 kbps — shown only when the format has an MP3 |
+| `rate` | the song's own rate, 44.1 kHz or 48 kHz |
+| `to` | `Enter` opens the save list: walk to a folder, type a name, `Enter` |
+
+- **What you hear is what you get.** Muted tracks stay muted and a solo
+  stays soloed — the panel warns you when any are. The metronome and the
+  count-in are never in the file.
+- **Nothing is overwritten without asking.** If the file is already there,
+  it asks `Overwrite song.wav?  y/n`. If any sample files are missing (red
+  pads), it asks before exporting with them silent.
+- **`Esc` cancels at once** and writes nothing; an older file of the same
+  name is left exactly as it was.
+- The song keeps its export settings, so the next export is just
+  `Space+B` `Enter`. The folder you picked is remembered for every song.
+- An export plays the song faster than real time, on its own; playback
+  stops while it runs, and you cannot export while recording.
+
+**Without the screen** — over SSH, on a Raspberry Pi, or in a script:
+
+```bash
+phosphor --export song.phos song.wav        # or song.mp3
+phosphor --export song.phos chorus.wav --range loop
+```
 
 ---
 
@@ -1363,6 +1405,12 @@ strides, `Enter` holds a knob, `Esc` releases then closes), `m` mutes the
 effect in place, `[`/`]` reorder audio effects, `d` removes with a
 confirmation, `c` prints the MIDI effects into the clip as real notes.
 
+**Export (the song as a file)** — `Space+B` from anywhere, then `Enter`:
+the song goes to `~/Music/Phosphor/<song name>.wav`. `j`/`k` picks a row,
+`h`/`l` changes it — the whole song or the loop brace, WAV or MP3 or both,
+the rate — and `Enter` on `to` picks the folder and name. `Esc` cancels a
+running export. Full section: [Export](#export--the-song-as-a-file).
+
 **Fingers (practice room)** — Select an instrument track, then `Space+F`
 from anywhere. `j`/`k` pick a drill, `<`/`>` walk the key through the
 circle of fourths, `h` cycles RH → LH → hands together, `w` toggles wait
@@ -1640,8 +1688,10 @@ session keeps both. Full section:
 | `Space` `q` | Quantize notes to grid |
 | `Space` `w` | Instrument presets — save / load / delete |
 | `Space` `v` | Cycle color theme |
+| `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
-| `Space` `h` | Open help — thirteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `b` | Export — the song as a WAV or MP3 file; see [Export](#export--the-song-as-a-file) |
+| `Space` `h` | Open help — fourteen topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 
@@ -2125,6 +2175,17 @@ Opens a modal that snaps the selected clip's notes to the grid. Requires a selec
 
 Strength runs from 25% to 100%. At 100% notes land exactly on the grid; below that they move proportionally toward it, so you can tighten a performance without flattening its feel. Quantize is a single undoable action — `u` restores the original positions.
 
+### Export (Space+B)
+
+Opens the export panel on `▶ export`. See [Export](#export--the-song-as-a-file).
+
+| Key | Action |
+|-----|--------|
+| `j` / `k` | Move between rows (what, format, mp3, rate, files, to, export) |
+| `h` / `l` | Change the row under the cursor |
+| `Enter` | On `▶ export`: export · on `to`: choose folder and name · on a setting: step it |
+| `Esc` | Close · while exporting: cancel, nothing written |
+
 ### Loop Editor (Space+L)
 
 | Key | Action |
@@ -2418,6 +2479,10 @@ Options:
     --sample-rate <N>     Request a sample rate in Hz
     --no-audio            Disable audio output
     --no-midi             Disable MIDI input
+    --export <SESSION> <OUT>
+                          Render a session to OUT (.wav or .mp3) and exit
+    --range <song|loop>   With --export: the whole song (default) or the loop brace
+    --benchmark           Time how fast this computer makes Phosphor's sound, and exit
     -h, --help            Print help
     -V, --version         Print version
 ```
@@ -2462,7 +2527,7 @@ is capped at 8 MB and starts over rather than growing without bound.
 
 ### Theme Persistence
 
-Theme selection is saved to `<app dir>/config.json` and automatically loaded on startup.
+Theme selection is saved to `<app dir>/config.json` and automatically loaded on startup. The folder you last exported into is kept there too.
 
 ---
 

@@ -1,0 +1,132 @@
+//! Writing a file that is either whole or not there at all.
+//!
+//! An export writes to `<name>.part` beside the file it is making, and the
+//! name only becomes the real one when the last byte is down: a cancel, a
+//! full disk or a crash leaves the old file exactly as it was and no half
+//! of a new one under its name. And it asks the disk first, so a long
+//! render does not end in "no space left" ten minutes later.
+
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// A file being written under a `.part` name until it is committed.
+///
+/// Dropped without [`PartFile::commit`] — a cancel, an error, a panic — it
+/// takes the `.part` with it.
+#[derive(Debug)]
+pub struct PartFile {
+    part: PathBuf,
+    target: PathBuf,
+    committed: bool,
+}
+
+impl PartFile {
+    /// Start writing what will become `target`. The folder is made if it is
+    /// missing.
+    pub fn create(target: &Path) -> io::Result<(Self, File)> {
+        if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)?;
+        }
+        let part = part_path(target);
+        let file = File::create(&part)?;
+        Ok((Self { part, target: target.to_path_buf(), committed: false }, file))
+    }
+
+    /// Give the finished file its real name, replacing whatever had it.
+    pub fn commit(mut self) -> io::Result<PathBuf> {
+        std::fs::rename(&self.part, &self.target)?;
+        self.committed = true;
+        Ok(self.target.clone())
+    }
+}
+
+impl Drop for PartFile {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = std::fs::remove_file(&self.part);
+        }
+    }
+}
+
+/// `song.wav` → `song.wav.part`.
+#[must_use]
+pub fn part_path(target: &Path) -> PathBuf {
+    let mut name = target.as_os_str().to_os_string();
+    name.push(".part");
+    PathBuf::from(name)
+}
+
+/// Bytes free for this user on the disk `path` is on (or would be on —
+/// the nearest folder that exists is asked), or `None` where this platform
+/// cannot say. Then the write errors are the check.
+#[must_use]
+pub fn free_space(path: &Path) -> Option<u64> {
+    let existing = path.ancestors().find(|p| p.is_dir())?;
+    free_space_of(existing)
+}
+
+#[cfg(unix)]
+fn free_space_of(dir: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let name = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `statvfs` writes into the zeroed struct it is handed and reads
+    // only the NUL-terminated path, which outlives the call.
+    let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(name.as_ptr(), &mut stats) } != 0 {
+        return None;
+    }
+    // Both fields' types differ between platforms; widened, not narrowed.
+    #[allow(clippy::unnecessary_cast)]
+    Some(stats.f_bavail as u64 * stats.f_frsize as u64)
+}
+
+#[cfg(not(unix))]
+fn free_space_of(_dir: &Path) -> Option<u64> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("phosphor-part-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Committed, the file has its name and no `.part` is left; abandoned,
+    /// the file that had the name before is untouched and the `.part` is
+    /// gone.
+    #[test]
+    fn a_part_file_is_whole_or_not_there() {
+        let dir = scratch("whole");
+        let target = dir.join("song.wav");
+        std::fs::write(&target, b"the old take").unwrap();
+
+        let (part, mut file) = PartFile::create(&target).unwrap();
+        file.write_all(b"half of a new one").unwrap();
+        drop(file);
+        drop(part);
+        assert_eq!(std::fs::read(&target).unwrap(), b"the old take");
+        assert!(!part_path(&target).exists(), "a cancelled write left its .part");
+
+        let (part, mut file) = PartFile::create(&target).unwrap();
+        file.write_all(b"the new one").unwrap();
+        drop(file);
+        assert_eq!(part.commit().unwrap(), target);
+        assert_eq!(std::fs::read(&target).unwrap(), b"the new one");
+        assert!(!part_path(&target).exists());
+    }
+
+    #[test]
+    fn the_disk_says_how_much_room_there_is() {
+        let dir = scratch("room");
+        if cfg!(unix) {
+            assert!(free_space(&dir.join("not/yet/made.wav")).is_some_and(|b| b > 0));
+        }
+    }
+}

@@ -38,33 +38,15 @@ pub fn next_theme() {
 /// Load theme preference from the application directory's config.json on
 /// startup — `~/.phosphor` on Unix, `%APPDATA%\phosphor` on Windows.
 pub fn load_preference() {
-    if let Some(home) = dirs_path() {
-        let config = home.join("config.json");
-        if let Ok(data) = std::fs::read_to_string(&config) {
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&data) {
-                if let Some(idx) = val.get("theme").and_then(|v| v.as_u64()) {
-                    ACTIVE_THEME.store((idx as usize % THEME_COUNT) as u8, Ordering::Relaxed);
-                }
-            }
-        }
+    if let Some(idx) = phosphor_app::config::read("theme").and_then(|v| v.as_u64()) {
+        ACTIVE_THEME.store((idx as usize % THEME_COUNT) as u8, Ordering::Relaxed);
     }
 }
 
-/// Save theme preference to the application directory's config.json.
+/// Save theme preference to the application directory's config.json,
+/// beside whatever else is kept there — see [`phosphor_app::config`].
 fn save_preference() {
-    if let Some(dir) = dirs_path() {
-        let _ = std::fs::create_dir_all(&dir);
-        let config = dir.join("config.json");
-        let val = serde_json::json!({ "theme": current_theme() });
-        let _ = std::fs::write(&config, serde_json::to_string_pretty(&val).unwrap_or_default());
-    }
-}
-
-/// Where the preference file lives. This read `HOME` directly, which Windows
-/// does not set — so the theme silently never stuck there. One rule for every
-/// file phosphor owns now lives in `phosphor_app::paths`.
-fn dirs_path() -> Option<std::path::PathBuf> {
-    phosphor_app::paths::app_dir()
+    phosphor_app::config::write("theme", serde_json::Value::from(current_theme()));
 }
 
 pub fn theme_name() -> &'static str {

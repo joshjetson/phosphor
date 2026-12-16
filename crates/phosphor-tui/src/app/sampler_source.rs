@@ -28,7 +28,7 @@
 //!
 //! Everything that changes a pad still goes through
 //! [`super::sampler_ops`]'s rule: state, then the undo step, then
-//! [`App::sync_sampler_pad`]. A landed take is one step, and the step
+//! [`App::sync_sampler_pads`]. A landed take is one step, and the step
 //! holds the only other reference to the audio, which is what the buffer
 //! lifetime contract requires of anything that can be undone.
 

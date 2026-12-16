@@ -21,10 +21,12 @@ use phosphor_core::transport::Transport;
 use phosphor_core::project::{TrackHandle, TrackKind};
 use phosphor_core::{AudioRequest, EngineConfig};
 use phosphor_midi::ring::midi_ring_buffer;
+use phosphor_app::engine_build;
 
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
 mod delete;
 mod edit_mode;
+mod export;
 mod file_picker;
 mod keys;
 mod kits;
@@ -137,6 +139,13 @@ pub struct App {
     /// that was named — not whatever the picker's name line says a moment
     /// later.
     pub(crate) pending_save: Option<std::path::PathBuf>,
+    /// The export rendering on its own thread, while one is. See `export`.
+    pub(crate) export_job: Option<export::ExportJob>,
+    /// Where exports go: the folder last chosen in the export picker, or
+    /// `None` for `config.json`'s, then the music folder. A field for the
+    /// reason `preset_dir` is one — under test it is a scratch folder, so no
+    /// suite run writes into a player's music.
+    pub(crate) export_dir: Option<std::path::PathBuf>,
     /// Status message shown briefly at bottom of screen.
     pub(crate) status_message: Option<(String, std::time::Instant)>,
     /// Yanked (copied) clips, for paste and for cross-track layering. One
@@ -441,6 +450,10 @@ impl App {
             browse_sessions: None,
             browse_samples: None,
             pending_save: None,
+            export_job: None,
+            export_dir: cfg!(test).then(|| {
+                std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
+            }),
             // A device that would not take the requested format says so on the
             // bottom bar. Stderr is not available here — it would be painted
             // over by the UI — and silence is how the mismatch went unnoticed.
@@ -690,6 +703,7 @@ impl App {
             self.poll_step_record();
             self.poll_audio_overruns();
             self.poll_update_notice();
+            self.poll_export();
             for track in &self.nav.tracks {
                 track.sync_to_audio();
             }

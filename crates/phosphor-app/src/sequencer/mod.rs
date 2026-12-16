@@ -231,6 +231,19 @@ impl SequencerState {
         &self.chain[..(self.chain_len as usize).min(MAX_CHAIN)]
     }
 
+    /// How long one time through takes as it plays: the whole chain with
+    /// its repeats when there is one, otherwise the live pattern once.
+    #[must_use]
+    pub fn pass_ticks(&self) -> i64 {
+        if !self.is_chained() {
+            return self.block(self.live as usize).length_ticks();
+        }
+        self.chain()
+            .iter()
+            .map(|entry| self.block(entry.slot as usize).length_ticks() * i64::from(entry.repeats.max(1)))
+            .sum()
+    }
+
     /// Whether a chain is running. A chain owns the slot outright, so
     /// queueing one by hand does nothing until the chain is cleared.
     #[must_use]
@@ -376,6 +389,16 @@ impl PatternSync {
     }
 }
 
+/// The blocks an effect asks to be sent, for a sequencer addressed as the
+/// mixer track `track_id`.
+pub fn pattern_syncs(
+    track_id: usize,
+    state: &SequencerState,
+    effect: ops::SeqEffect,
+) -> impl Iterator<Item = PatternSync> + '_ {
+    effect.slots().map(move |slot| PatternSync { track_id, slot, block: state.block(slot as usize) })
+}
+
 impl crate::state::NavState {
     /// Apply a sequencer op to the track under the cursor, and say what the
     /// audio thread now needs.
@@ -399,10 +422,7 @@ impl crate::state::NavState {
         let (Some(state), Some(track_id)) = (track.sequencer.as_ref(), track.mixer_id) else {
             return Vec::new();
         };
-        effect
-            .slots()
-            .map(|slot| PatternSync { track_id, slot, block: state.block(slot as usize) })
-            .collect()
+        pattern_syncs(track_id, state, effect).collect()
     }
 
     /// Paste a whole pattern block into a track's selected slot and hand

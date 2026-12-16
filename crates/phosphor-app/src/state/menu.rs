@@ -580,6 +580,8 @@ pub enum SpaceAction {
     Fingers,
     /// The list of what the player's controllers have been taught.
     MidiMap,
+    /// The export panel: the song as an audio file.
+    Export,
 }
 
 // ── Confirmation Modal ──
@@ -616,6 +618,11 @@ pub enum ConfirmKind {
     /// rather than song data, so it is not on the undo stack — which is why
     /// it asks.
     ForgetMidiMapping,
+    /// Exporting a song some of whose sounds did not load: their pads would
+    /// be silent in the file.
+    ExportMissingSounds,
+    /// An export about to replace a file already in the folder.
+    OverwriteExport,
 }
 
 #[derive(Debug)]
@@ -1073,6 +1080,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+v", "vibe",      "cycle color theme"),
     ("spc+f", "fingers",   "practice room: technique drills"),
     ("spc+c", "midi map",  "what your controller's knobs do"),
+    ("spc+b", "export",    "the song as a wav or mp3 file"),
     ("spc+h", "help",      "open help topics"),
 ];
 
@@ -1623,6 +1631,31 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
             Note("Linux, %APPDATA%\\phosphor on Windows. Saving and"),
             Note("opening both start there. Presets and the theme"),
             Note("preference live there too."),
+        ],
+    },
+    HelpTopic {
+        title: "export",
+        summary: "the song as a wav or mp3 file",
+        body: &[
+            Key("spc+b", "open the export panel, on \u{25b6} export"),
+            Key("enter", "export \u{2014} or, on to, choose folder and name"),
+            Key("j / k", "pick a row"),
+            Key("h / l", "change it"),
+            Key("esc", "close \u{00b7} while exporting: cancel"),
+            Gap,
+            Heading("the rows"),
+            Note("what: the song, bar 1 to its end and the tail \u{2014}"),
+            Note("or the loop brace, exactly, with held notes kept."),
+            Note("format: wav 24-bit, 16-bit (dithered), 32-bit"),
+            Note("float, mp3, or wav + mp3 from one render."),
+            Note("rate: the song's own, 44.1 or 48 kHz."),
+            Gap,
+            Note("Files go to ~/Music/Phosphor unless you pick"),
+            Note("another folder. Mutes and solos play as they are;"),
+            Note("the metronome never does. It asks before writing"),
+            Note("over a file, and esc leaves the old one alone."),
+            Note("The song keeps its settings: next time it is"),
+            Note("spc+b enter. Headless: phosphor --export a.phos a.wav"),
         ],
     },
     HelpTopic {

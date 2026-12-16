@@ -38,6 +38,11 @@ pub struct SessionFile {
     /// makes this addition invisible to `session_digest`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buses: Option<SessionBuses>,
+    /// How this song was last exported, so the next export is Space B
+    /// Enter. Absent while the settings are the defaults — every session
+    /// written before export existed, and every one never exported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export: Option<crate::export::ExportSettings>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -67,6 +72,24 @@ pub struct SessionTransport {
     /// than layering onto it (overdub, the default and the absent value).
     #[serde(default)]
     pub record_replace: bool,
+}
+
+impl SessionTransport {
+    /// The loop brace, in ticks. A session from before the brace went
+    /// tick-native stored whole bars, counted from one.
+    #[must_use]
+    pub fn loop_ticks(&self) -> (i64, i64) {
+        match (self.loop_start_ticks, self.loop_end_ticks) {
+            (Some(start), Some(end)) => (start, end),
+            _ => {
+                let bar = Transport::PPQ * 4;
+                (
+                    (i64::from(self.loop_start_bar) - 1) * bar,
+                    (i64::from(self.loop_end_bar) - 1) * bar,
+                )
+            }
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -532,6 +555,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
         },
         tracks,
         buses: (!buses.is_default()).then_some(buses),
+        export: (nav.export.settings != crate::export::ExportSettings::default())
+            .then_some(nav.export.settings),
     }
 }
 
@@ -720,6 +745,7 @@ mod tests {
                 return_a: 0.8,
                 return_b: 1.0,
             }),
+            export: None,
             tracks: vec![
                 SessionTrack {
                     name: "synth".into(),
@@ -823,6 +849,7 @@ mod tests {
                 record_replace: false,
             },
             buses: None,
+            export: None,
             tracks: vec![SessionTrack {
                 name: "synth".into(),
                 instrument_type: "synth".into(),

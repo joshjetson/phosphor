@@ -1,0 +1,313 @@
+//! The one offline renderer: a song through a mixer of its own, as fast as
+//! the machine allows, into whatever wants the samples.
+//!
+//! What you hear is what you get. The song is put into its mixer by
+//! [`crate::engine_build`] — the same commands a session load sends the live
+//! engine — and played by the same [`Mixer::process`] the audio callback
+//! runs, so a render is playback with the device taken away, and the tests
+//! hold it to that sample for sample.
+//!
+//! What it deliberately does not share with playback:
+//!
+//! * **Handles.** Every track gets a [`engine_build::fresh_handle`] carrying
+//!   its mute, solo and fader. The live ones would leak meters, the
+//!   sequencer's playhead and any switch the player flips mid-export.
+//! * **Workers.** Ordinary threads ([`Mixer::offline`]): no deadline, no
+//!   business taking real-time priority.
+//! * **The build's pace.** Commands are applied whole before the transport
+//!   starts ([`Mixer::apply_pending`]); the live callback spreads them over
+//!   blocks under a budget.
+//! * **Anything not in the song.** A fresh [`Transport`]: no metronome, no
+//!   count-in, no loop, no recording, and no live MIDI.
+
+use std::io;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+
+use crossbeam_channel::{Receiver, Sender};
+use phosphor_core::clip::ClipSnapshot;
+use phosphor_core::engine::VuLevels;
+use phosphor_core::mixer::{clip_snapshot_channel, mixer_command_channel, Mixer, MixerCommand};
+use phosphor_core::transport::Transport;
+use phosphor_dsp::meter::SilenceWatch;
+use phosphor_midi::MidiMessage;
+
+use crate::engine_build;
+use crate::state::TrackState;
+
+// ── The engine ──
+
+/// A mixer, its transport and its command channel, run block by block on
+/// the calling thread.
+///
+/// The harness under every offline use of the engine: the renderer below,
+/// and the busy song the engine's own tests and the benchmark play
+/// ([`crate::busy_song`]).
+pub struct Engine {
+    mixer: Mixer,
+    pub transport: Transport,
+    commands: Sender<MixerCommand>,
+    takes: Receiver<ClipSnapshot>,
+    master_vu: Arc<VuLevels>,
+    out: Vec<f32>,
+    rate: u32,
+}
+
+impl Engine {
+    /// An engine whose mixer `build` makes from the channel ends, at `rate`,
+    /// in blocks of up to `frames`, stopped at the top of a song at `bpm`.
+    pub fn with_mixer(
+        rate: u32,
+        frames: usize,
+        bpm: f64,
+        build: impl FnOnce(Receiver<MixerCommand>, Arc<VuLevels>, Sender<ClipSnapshot>) -> Mixer,
+    ) -> Self {
+        let (commands, rx) = mixer_command_channel();
+        let (clip_tx, takes) = clip_snapshot_channel();
+        let master_vu = Arc::new(VuLevels::new());
+        let mixer = build(rx, Arc::clone(&master_vu), clip_tx);
+        Self {
+            mixer,
+            transport: Transport::new(bpm),
+            commands,
+            takes,
+            master_vu,
+            out: vec![0.0; frames * 2],
+            rate,
+        }
+    }
+
+    /// An engine for rendering: an offline mixer over `threads` threads.
+    #[must_use]
+    pub fn offline(rate: u32, frames: usize, bpm: f64, threads: usize) -> Self {
+        Self::with_mixer(rate, frames, bpm, |rx, vu, tx| {
+            Mixer::offline(rx, vu, tx, rate, frames, threads)
+        })
+    }
+
+    /// The mixer itself, for configuring before the first block.
+    pub fn mixer_mut(&mut self) -> &mut Mixer {
+        &mut self.mixer
+    }
+
+    /// Queue a command. Applied at the top of the next block, under the
+    /// mixer's budget — or all at once by [`Engine::apply_pending`].
+    pub fn send(&self, command: MixerCommand) {
+        // The engine holds the receiver for as long as it holds the sender.
+        let _ = self.commands.send(command);
+    }
+
+    /// Apply everything queued now. See [`Mixer::apply_pending`].
+    pub fn apply_pending(&mut self) {
+        self.mixer.apply_pending();
+    }
+
+    /// Render the next `frames` frames with `midi` arriving at the top, move
+    /// the transport on, and return the interleaved output.
+    pub fn block(&mut self, frames: usize, midi: &[MidiMessage]) -> &[f32] {
+        let out = &mut self.out[..frames * 2];
+        out.fill(0.0);
+        self.mixer.process(out, midi, &self.transport);
+        self.transport.advance(frames as u32, self.rate);
+        out
+    }
+
+    /// The master meter, as the last block left it.
+    #[must_use]
+    pub fn master_vu(&self) -> &VuLevels {
+        &self.master_vu
+    }
+
+    /// Every take the recorder has committed and nobody has read yet.
+    pub fn takes(&self) -> impl Iterator<Item = ClipSnapshot> + '_ {
+        self.takes.try_iter()
+    }
+}
+
+// ── The song ──
+
+/// Everything a render needs, owned: the tracks as the session has them —
+/// instruments, the two sends and the master — and the tempo.
+///
+/// A clone of the live tracks is cheap where it matters: sampled audio is
+/// behind `Arc`s, so a snapshot copies handles to it, never the audio.
+#[derive(Clone)]
+pub struct Song {
+    pub tracks: Vec<TrackState>,
+    pub tempo_bpm: f64,
+}
+
+/// Which stretch of the song to render, in ticks, and what happens after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span {
+    pub start: i64,
+    pub end: i64,
+    pub tail: bool,
+}
+
+/// How quiet the master has to get before a tail is over…
+pub const TAIL_FLOOR_DB: f32 = -80.0;
+/// …for how long…
+pub const TAIL_HOLD_SECONDS: f64 = 0.5;
+/// …and the most a tail is ever given, so a self-oscillating delay cannot
+/// run an export forever.
+pub const TAIL_CAP_SECONDS: f64 = 10.0;
+
+/// The block a render is cut into. Larger than a device's — there is no
+/// latency to keep down — and a fixed size, so two renders of the same
+/// song are the same samples.
+pub const BLOCK: usize = 512;
+
+/// A render's progress, for whoever is watching it from another thread,
+/// and the switch that stops it.
+#[derive(Debug, Default)]
+pub struct Progress {
+    /// Frames written so far, tail included.
+    pub frames: AtomicU64,
+    /// Set once the song itself is done and the tail is ringing out.
+    pub ringing: AtomicBool,
+    /// Set by the watcher to stop the render at the next block.
+    pub cancel: AtomicBool,
+}
+
+/// What a finished render produced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rendered {
+    /// Frames written, tail included.
+    pub frames: u64,
+    /// The tail was still sounding at [`TAIL_CAP_SECONDS`] and was cut.
+    pub tail_cut: bool,
+}
+
+/// Why a render stopped before the end.
+#[derive(Debug)]
+pub enum Stopped {
+    /// [`Progress::cancel`] was set.
+    Cancelled,
+    /// The sink refused a block.
+    Sink(io::Error),
+}
+
+/// Frames the song part of `span` lasts at `rate` and `bpm` — what the
+/// progress bar measures against before the tail.
+#[must_use]
+pub fn span_frames(span: Span, rate: u32, bpm: f64) -> u64 {
+    Transport::new(bpm).frames_for_ticks(span.end - span.start, rate)
+}
+
+/// Render `span` of `song` at `rate` over `threads` threads, handing each
+/// block of interleaved stereo to `sink` as it is made.
+///
+/// The song plays from `span.start` until the playhead reaches `span.end`,
+/// then the transport stops — notes held across the edges are dealt with by
+/// [`fit_to_span`] — and, with `span.tail`, the mix rings on until it has
+/// been under [`TAIL_FLOOR_DB`] for [`TAIL_HOLD_SECONDS`], or for at most
+/// [`TAIL_CAP_SECONDS`].
+pub fn render(
+    song: &Song,
+    span: Span,
+    rate: u32,
+    threads: usize,
+    progress: &Progress,
+    mut sink: impl FnMut(&[f32]) -> io::Result<()>,
+) -> Result<Rendered, Stopped> {
+    let tracks = prepare(&song.tracks, span);
+    let mut engine = Engine::offline(rate, BLOCK, song.tempo_bpm, threads);
+    for command in engine_build::song(&tracks) {
+        engine.send(command);
+    }
+    engine.apply_pending();
+    engine.transport.set_position(span.start);
+    engine.transport.play();
+
+    let mut written = 0u64;
+    let mut emit = |engine: &mut Engine, frames: usize| -> Result<f32, Stopped> {
+        if progress.cancel.load(Ordering::Relaxed) {
+            return Err(Stopped::Cancelled);
+        }
+        let out = engine.block(frames, &[]);
+        sink(out).map_err(Stopped::Sink)?;
+        written += frames as u64;
+        progress.frames.store(written, Ordering::Relaxed);
+        Ok(phosphor_dsp::meter::peak(out))
+    };
+
+    let song_frames = engine.transport.frames_for_ticks(span.end - span.start, rate);
+    let mut left = song_frames;
+    while left > 0 {
+        let frames = (left as usize).min(BLOCK);
+        emit(&mut engine, frames)?;
+        left -= frames as u64;
+    }
+
+    // The song is over: the transport stops, which is what releases the
+    // sequencers' held steps and flushes the MIDI effects, and the mix is
+    // left to ring.
+    engine.transport.pause();
+    let mut tail_cut = false;
+    if span.tail {
+        progress.ringing.store(true, Ordering::Relaxed);
+        let hold = (TAIL_HOLD_SECONDS * f64::from(rate)) as u64;
+        let cap = (TAIL_CAP_SECONDS * f64::from(rate)) as u64;
+        let mut silence = SilenceWatch::new(TAIL_FLOOR_DB, hold);
+        let mut rung = 0u64;
+        loop {
+            if rung >= cap {
+                tail_cut = true;
+                break;
+            }
+            let frames = ((cap - rung) as usize).min(BLOCK);
+            let peak = emit(&mut engine, frames)?;
+            rung += frames as u64;
+            if silence.feed(peak, frames as u64) {
+                break;
+            }
+        }
+    }
+    Ok(Rendered { frames: written, tail_cut })
+}
+
+/// The tracks a render plays: fresh handles throughout, and every note
+/// fitted to the span.
+///
+/// Notes that start before the span and are still held at its start are
+/// chased — moved onto the start with what is left of them — so a brace
+/// that begins in the middle of a pad still has the pad in it. Notes still
+/// held at the end are let go one tick before it: the transport stops
+/// there, and a stop does not send a clip's note-offs, so without this the
+/// last chord would hang into the tail and never finish.
+#[must_use]
+pub fn prepare(tracks: &[TrackState], span: Span) -> Vec<TrackState> {
+    let mut tracks = tracks.to_vec();
+    for track in &mut tracks {
+        let id = track.mixer_id.or_else(|| track.handle.as_ref().map(|h| h.id)).unwrap_or(usize::MAX);
+        track.handle = Some(engine_build::fresh_handle(track, id));
+        for clip in &mut track.clips {
+            fit_to_span(clip, span);
+        }
+    }
+    tracks
+}
+
+/// One clip's notes, fitted to `span` — see [`prepare`].
+fn fit_to_span(clip: &mut crate::state::Clip, span: Span) {
+    let last = span.end - 1;
+    for note in &mut clip.notes {
+        let start = clip.start_tick + note.start_tick;
+        let end = start + note.duration_ticks;
+        if start < span.start && end > span.start {
+            note.start_tick = span.start - clip.start_tick;
+            note.duration_ticks = end - span.start;
+        }
+        let start = clip.start_tick + note.start_tick;
+        if start < span.end && end >= span.end {
+            if start < last {
+                note.duration_ticks = last - start;
+            } else {
+                // Struck on the very last tick, with nowhere to let go of
+                // it inside the span: it does not sound at all.
+                note.muted = true;
+            }
+        }
+    }
+}

@@ -13,6 +13,7 @@ mod midi_fx;
 mod section;
 mod clip_view;
 mod chop_view;
+pub mod export_panel;
 mod file_picker;
 mod input;
 mod loop_editor;
@@ -144,6 +145,8 @@ pub struct NavState {
     pub undo_stack: undo::UndoStack,
     /// Quantize modal state.
     pub quantize_modal: QuantizeModal,
+    /// The export panel (Space+B) and the export it may be running.
+    pub export: export_panel::ExportPanel,
     /// User preset browser for the track under the cursor.
     pub preset_modal: PresetModal,
     /// The player's own drum kits, in list order — what a Drum Rack's kit
@@ -288,6 +291,7 @@ impl NavState {
             confirm_modal: ConfirmModal::new(),
             undo_stack: undo::UndoStack::new(),
             quantize_modal: QuantizeModal::new(),
+            export: export_panel::ExportPanel::default(),
             preset_modal: PresetModal::new(),
             kit_library: Vec::new(),
             element_locked: false,

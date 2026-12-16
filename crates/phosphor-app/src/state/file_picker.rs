@@ -84,6 +84,9 @@ pub enum PickerPurpose {
     /// Space+S, and Ctrl+S on a session that has never been saved: the
     /// answer is a folder and a name to write into it.
     SaveSession,
+    /// The export panel's `to` row: a folder and a name for the file, in
+    /// the format the panel is set to.
+    ExportAudio(crate::export::Format),
 }
 
 impl PickerPurpose {
@@ -93,6 +96,17 @@ impl PickerPurpose {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_EXT,
             Self::LoadSample | Self::ChopSample => "wav",
+            Self::ExportAudio(format) => format.extension(),
+        }
+    }
+
+    /// [`PickerPurpose::extension`] with its dot, as the name line shows it.
+    #[must_use]
+    pub const fn dot_extension(self) -> &'static str {
+        match self.extension().as_bytes() {
+            b"wav" => ".wav",
+            b"mp3" => ".mp3",
+            _ => crate::paths::SESSION_DOT_EXT,
         }
     }
 
@@ -109,7 +123,7 @@ impl PickerPurpose {
     /// Whether typing goes into a name rather than into the filter.
     #[must_use]
     pub const fn names_a_file(self) -> bool {
-        matches!(self, Self::SaveSession)
+        matches!(self, Self::SaveSession | Self::ExportAudio(_))
     }
 
     /// Whether a file of this name is one of ours.
@@ -132,6 +146,7 @@ impl PickerPurpose {
             Self::LoadSample => "load sample",
             Self::ChopSample => "chop a recording",
             Self::SaveSession => "save project",
+            Self::ExportAudio(_) => "export to",
         }
     }
 
@@ -147,6 +162,7 @@ impl PickerPurpose {
             // An empty folder is a perfectly good place to save into, so
             // this says that rather than reading as a dead end.
             Self::SaveSession => "nothing here yet \u{00b7} a name still saves into this folder",
+            Self::ExportAudio(_) => "nothing here yet \u{00b7} a name exports into this folder",
         }
     }
 
@@ -172,6 +188,21 @@ impl PickerPurpose {
                 ("\u{2190}", " up  "),
                 ("type", " name  "),
                 ("/", " path  "),
+                ("esc", " cancel"),
+            ],
+            // No typed-path road here: the export panel is behind the
+            // picker, and the list reaches any folder it can.
+            (Self::ExportAudio(_), false) => &[
+                ("\u{2191}\u{2193}", " move  "),
+                ("enter", " go in  "),
+                ("\u{2190}", " up  "),
+                ("type", " name  "),
+                ("esc", " cancel"),
+            ],
+            (Self::ExportAudio(_), true) => &[
+                ("\u{2191}\u{2193}", " move  "),
+                ("enter", " use it  "),
+                ("bksp", " edit  "),
                 ("esc", " cancel"),
             ],
             (Self::SaveSession, true) => &[
@@ -693,7 +724,7 @@ impl FilePicker {
         if name.is_empty() {
             return None;
         }
-        Some(crate::paths::with_session_extension(self.dir.join(name)))
+        Some(crate::paths::with_extension_of(self.dir.join(name), self.purpose.extension()))
     }
 
     /// The `.phos` drawn dim after the cursor on the name line, or nothing
@@ -701,10 +732,10 @@ impl FilePicker {
     /// `jam.phos.phos` while saving `jam.phos`.
     #[must_use]
     pub fn name_suffix(&self) -> &'static str {
-        if crate::paths::is_session_file(Path::new(self.name.trim())) {
+        if crate::paths::has_extension(Path::new(self.name.trim()), self.purpose.extension()) {
             return "";
         }
-        crate::paths::SESSION_DOT_EXT
+        self.purpose.dot_extension()
     }
 
     /// The cursor after the list under it changed length.

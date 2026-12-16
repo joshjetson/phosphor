@@ -122,6 +122,7 @@ impl App {
             && !self.nav.file_picker.open
             && !self.nav.prog_editor.open
             && !self.nav.practice.open
+            && !self.nav.export.open
             && !self.nav.clip_view.piano_roll.edit_mode
         {
             if key.code == KeyCode::Char('u') && !key.modifiers.contains(KeyModifiers::SHIFT) {
@@ -175,6 +176,7 @@ impl App {
         if self.nav.practice.open
             && !self.nav.input_modal.open
             && !self.nav.file_picker.open
+            && !self.nav.export.open
             && !self.nav.space_menu.open
             && self.handle_practice_keys(key)
         {
@@ -266,6 +268,14 @@ impl App {
         // would be a `d` inside a filename deleting something.
         if self.nav.file_picker.open {
             self.handle_file_picker_keys(key);
+            return;
+        }
+
+        // The export panel, under the picker and the questions it raises:
+        // every key is its own while it is up — Esc cancels a render at
+        // once, and nothing reaches the song underneath.
+        if self.nav.export.open {
+            self.handle_export_keys(key);
             return;
         }
 

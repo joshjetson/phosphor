@@ -54,6 +54,15 @@ serde_json = "1"
 # WAV decode for the sampler. Lives in phosphor-app only: the DSP crate
 # stays free of IO, and the audio thread never sees a file.
 hound = "3"
+# MP3 encode for the export. Pure Rust and Apache-2.0: no C toolchain or
+# system library on any platform the release builds for, and no copyleft in
+# an MIT binary — every other encoder on crates.io binds LAME or ports shine,
+# both LGPL.
+rusty_mp3 = "1.2.5"
+# The free space on the export's disk (`statvfs`), checked before a long
+# render rather than discovered at the end of one. Unix only; elsewhere the
+# write errors are the check.
+libc = "0.2"
 
 # Error handling
 anyhow = "1"

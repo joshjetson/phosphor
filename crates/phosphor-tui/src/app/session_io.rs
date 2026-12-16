@@ -146,39 +146,15 @@ impl App {
     /// the buses are whatever a new session starts with — which is the
     /// point of `phosphor_app::fx::bus_default_chain`.
     fn restore_buses(&mut self, buses: Option<&crate::session::SessionBuses>) {
-        use phosphor_core::fx::SendSlot;
         use phosphor_core::project::TrackKind;
 
-        for (kind, slot) in [
-            (TrackKind::SendA, Some(SendSlot::A)),
-            (TrackKind::SendB, Some(SendSlot::B)),
-            (TrackKind::Master, None),
-        ] {
+        for kind in [TrackKind::SendA, TrackKind::SendB, TrackKind::Master] {
             let Some(index) = self.nav.tracks.iter().position(|t| t.kind == kind) else {
                 continue;
             };
-            let (stored, level) = match (buses, slot) {
-                // The file has a bus section: it is the whole truth about
-                // these strips, empty chains included.
-                (Some(buses), Some(slot)) => {
-                    (buses.send(slot).to_vec(), Some(buses.return_level(slot)))
-                }
-                (Some(buses), None) => (buses.master.clone(), None),
-                // No bus section — a session from before the insert layer.
-                // The buses go back to what a new session starts with, so
-                // that opening an old file does not leave the previous
-                // session's reverb sitting on the send.
-                (None, Some(slot)) => (
-                    crate::session::chain_to_session(&phosphor_app::fx::bus_default_chain(slot)),
-                    Some(1.0),
-                ),
-                (None, None) => (Vec::new(), None),
+            let Some((chain, level)) = phosphor_app::session_load::bus_strip(buses, kind) else {
+                continue;
             };
-
-            let (chain, dropped) = crate::session::chain_from_session(&stored);
-            if dropped > 0 {
-                tracing::warn!("{dropped} bus effect(s) in the session are not in this build");
-            }
             if let Some(track) = self.nav.tracks.get_mut(index) {
                 track.fx_chain = chain;
                 if let Some(level) = level {
@@ -259,8 +235,7 @@ impl App {
         // Where the file is, for the sample paths it names: a take's path
         // is relative to the session it belongs to, so the project can be
         // moved as a directory.
-        let session_dir =
-            path.parent().map_or_else(std::path::PathBuf::new, std::path::Path::to_path_buf);
+        let session_dir = phosphor_app::session_load::session_dir(&path);
 
         let session = parsed;
 
@@ -287,16 +262,12 @@ impl App {
         if session.transport.metronome != self.engine.transport.is_metronome_on() {
             self.engine.transport.toggle_metronome();
         }
-        let bar = phosphor_core::transport::Transport::PPQ * 4;
-        let (ls, le) = match (session.transport.loop_start_ticks, session.transport.loop_end_ticks) {
-            (Some(s), Some(e)) => (s, e),
-            // A session from before the brace went tick-native: bars.
-            _ => (
-                (i64::from(session.transport.loop_start_bar) - 1) * bar,
-                (i64::from(session.transport.loop_end_bar) - 1) * bar,
-            ),
-        };
+        let (ls, le) = session.transport.loop_ticks();
         self.nav.loop_editor.set_region(ls, le);
+        // How this song was last exported; a file named for another song
+        // is not this one's.
+        self.nav.export.settings = session.export.unwrap_or_default();
+        self.nav.export.named = None;
         self.nav.loop_editor.enabled = session.transport.loop_enabled;
         self.sync_loop_to_transport();
 
@@ -369,230 +340,57 @@ impl App {
         // fraction is the only evidence of what the player chose and it is
         // right whenever the bank has not moved — but it is not loaded
         // quietly. See `crate::session::FORMAT_VERSION`.
-        let legacy_selectors = session.version < crate::session::FORMAT_VERSION;
-        let mut clamped_selectors = 0usize;
-        let mut missing_samples = 0usize;
-        // One decode per file for the whole open, shared across tracks: a
-        // break chopped over the bed, or used by two samplers, comes back as
-        // the one buffer it was saved as.
-        let mut wavs = phosphor_app::sampler::wav::WavCache::new();
+        //
+        // Reading the tracks out of the file is the half of a load that
+        // needs no engine, shared with the headless export — see
+        // `phosphor_app::session_load`.
+        let restored = phosphor_app::session_load::restore(&session, &session_dir);
+        let legacy_selectors = restored.legacy_selectors;
+        let clamped_selectors = restored.clamped_selectors;
+        let missing_samples = restored.missing_samples;
         // The mixer id each saved track ended up with, in the file's own
         // order and with a hole where a track was skipped. Sidechain keys are
         // stored as a position in that list, so this is what turns them back
         // into the identity the audio thread addresses.
-        let mut created_ids: Vec<Option<usize>> = Vec::with_capacity(session.tracks.len());
+        let mut created_ids: Vec<Option<usize>> = Vec::with_capacity(restored.tracks.len());
 
-        // Recreate tracks from session
-        for st in &session.tracks {
-            let instrument = match crate::session::parse_instrument_type(&st.instrument_type) {
-                Some(i) => i,
-                None => {
-                    created_ids.push(None);
-                    continue; // skip unknown instruments
-                }
+        // Recreate tracks from session: a fresh live track each, the saved
+        // content laid over it, and the whole of it told to the engine.
+        for saved in &restored.tracks {
+            let Some((saved, instrument)) =
+                saved.as_ref().and_then(|t| Some((t, t.instrument_type?)))
+            else {
+                created_ids.push(None);
+                continue; // skip unknown instruments
             };
-
             self.create_instrument_track(instrument);
-
-            // Restore track state
             let track_idx = self.nav.track_cursor;
             created_ids.push(self.nav.tracks.get(track_idx).and_then(|t| t.mixer_id));
             if let Some(track) = self.nav.tracks.get_mut(track_idx) {
-                track.name = st.name.clone();
-                track.muted = st.muted;
-                track.soloed = st.soloed;
-                track.armed = st.armed;
-                track.volume = st.volume;
-                track.color_index = st.color_index;
-
-                // Restore synth params. The block is positional, so a saved
-                // block of a different length is a different panel — the
-                // Juno's grew from 16 controls to 25 when its front panel was
-                // finished, and the Jupiter's from 16 to 32 — and copying it
-                // in slot by slot would load every value into the wrong
-                // control. A mismatch keeps the instrument's defaults instead.
-                if st.synth_params.len() == track.synth_params.len() {
-                    track.synth_params.copy_from_slice(&st.synth_params);
-
-                    // ...then put the selectors where the session said, rather
-                    // than where their fractions land against today's bank.
-                    for (param, wanted, given) in crate::session::apply_selectors(
-                        instrument,
-                        &mut track.synth_params,
-                        &st.discrete,
-                    ) {
-                        clamped_selectors += 1;
-                        tracing::warn!(
-                            "track '{}': control {param} was at position {wanted}, \
-                             which this build no longer has — loading {given}",
-                            st.name
-                        );
-                    }
-                } else {
-                    tracing::warn!(
-                        "track '{}': saved {} parameters, instrument has {} — \
-                         loading its defaults",
-                        st.name, st.synth_params.len(), track.synth_params.len()
-                    );
-                }
-
-                // Send all params to audio thread
-                if let Some(mixer_id) = track.mixer_id {
-                    for (i, &val) in track.synth_params.iter().enumerate() {
-                        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetParameter {
-                            track_id: mixer_id,
-                            param_index: i,
-                            value: val,
-                        });
-                    }
-                }
-
-                // Restore clips
-                track.clips.clear();
-                for sc in &st.clips {
-                    let notes = crate::session::session_notes_to_snapshots(&sc.notes, sc.length_ticks);
-                    let clip = crate::state::Clip {
-                        number: track.clips.len() + 1,
-                        width: 4, // will be recalculated by renderer
-                        has_content: !notes.is_empty(),
-                        start_tick: sc.start_tick,
-                        length_ticks: sc.length_ticks,
-                        notes,
-                        hidden_notes: Vec::new(),
-                        controls: sc
-                            .controls
-                            .iter()
-                            .map(|&(tick, status, data1, data2)| {
-                                phosphor_core::clip::ClipEvent { tick, status, data1, data2 }
-                            })
-                            .collect(),
-                    };
-
-                    // Send clip to audio thread: create then update events
-                    if let Some(mixer_id) = track.mixer_id {
-                        let clip_idx = track.clips.len();
-                        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::CreateClip {
-                            track_id: mixer_id,
-                            start_tick: sc.start_tick,
-                            length_ticks: sc.length_ticks,
-                        });
-                        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::UpdateClip {
-                            track_id: mixer_id,
-                            clip_index: clip_idx,
-                            events: clip.events_for_audio(),
-                        });
-                    }
-                    track.clips.push(clip);
-                }
-
-                // ── Routing and inserts ──
-                //
-                // Pan and the sends are plain values; the chain is a list of
-                // effects to build. Both are absent from a session written
-                // before the insert layer existed, and absent means the
-                // defaults, which is what the track already has.
-                track.pan = st.pan;
-                track.sends = [st.send_a, st.send_b];
-                let (chain, dropped) = crate::session::chain_from_session(&st.fx);
-                track.fx_chain = chain;
-                let (rack, midi_dropped) = crate::session::midi_fx_from_session(&st.midi_fx);
-                track.midi_fx = rack;
-                if dropped + midi_dropped > 0 {
-                    tracing::warn!(
-                        "track '{}': {} effect(s) in the session are not in this build",
-                        st.name,
-                        dropped + midi_dropped
-                    );
-                }
-
-                track.sync_to_audio();
+                track.adopt(saved);
             }
-            self.install_chain(track_idx);
-            self.install_midi_fx(track_idx);
-            self.sync_routing(track_idx);
-
-            // The sequencer last, so that it is attached to a track whose
-            // child instrument and panel are already in place.
-            if let Some(stored) = &st.sequencer {
-                for sync in self.nav.attach_sequencer(stored.to_state()) {
-                    let _ = self.engine.shared.mixer_command_tx.send(sync.command());
-                }
-            }
-
-            // The sampler's pads: decode every layer's file and replay the
-            // occupied pads to the engine. A path that resolves nowhere
-            // keeps its layer with no PCM behind it — the pad stays, with
-            // its settings, and the count reaches the status bar. Dropping
-            // it would punish the player for moving a folder.
-            //
-            // Beside the session first: that is where a recorded take lives,
-            // and where a project's own samples folder would be. Then the
-            // usual chain, so a bare name still finds the shared samples
-            // directory. A Drum Rack's own kit is read by the same rule,
-            // because its sounds were copied into the same sidecar.
-            let mut decode = |path: &std::path::Path| {
-                let resolved = phosphor_app::sampler::sidecar::find_layer_file(&session_dir, path);
-                match wavs.load(&resolved) {
-                    Ok(pcm) => Some(pcm),
-                    Err(message) => {
-                        tracing::warn!("track '{}': sample not loaded — {message}", st.name);
-                        None
-                    }
-                }
-            };
-            if let Some(stored) = &st.sampler {
-                let state = stored.into_state(&mut decode);
-                missing_samples += state.missing_layers();
-                if let Some(track) = self.nav.tracks.get_mut(track_idx) {
-                    track.sampler = Some(Box::new(state));
-                }
-                self.restore_sampler_pads(track_idx);
-            }
-            if let Some(stored) = &st.kit {
-                let state = stored.sampler.into_state(&mut decode);
-                missing_samples += state.missing_layers();
-                let kit = phosphor_app::kits::UserKit::new(stored.name.clone(), state);
-                if let Some(track) = self.nav.tracks.get_mut(track_idx) {
-                    track.kit = Some(Arc::new(kit));
-                }
-                self.restore_sampler_pads(track_idx);
-            }
+            self.install_track(track_idx);
         }
 
         // ── Sidechain keys ──
         //
         // Last, and in a pass of their own: a key names another track, and
         // until every track exists there is nothing to name.
-        for (position, st) in session.tracks.iter().enumerate() {
-            let (Some(Some(track_id)), Some(key_position)) =
-                (created_ids.get(position), st.key_track)
-            else {
-                continue;
-            };
-            let Some(Some(key_id)) = created_ids.get(key_position).copied() else {
-                // The track it keyed off is not in this build's idea of the
-                // session — an unknown instrument, most likely. The key falls
-                // back to internal rather than pointing at the wrong track.
-                tracing::warn!("track '{}': its sidechain key track did not load", st.name);
-                continue;
-            };
+        for (track_id, key_id) in phosphor_app::session_load::resolve_keys(&session, &created_ids) {
             let key_name = self
                 .nav
                 .tracks
                 .iter()
                 .find(|t| t.mixer_id == Some(key_id))
                 .map(|t| t.name.clone());
-            if let Some(track) = self.nav.tracks.iter_mut().find(|t| t.mixer_id == Some(*track_id)) {
+            if let Some(track) = self.nav.tracks.iter_mut().find(|t| t.mixer_id == Some(track_id)) {
                 track.key_source = Some(key_id);
                 // Remembered so that a key whose track is deleted later in
                 // this session can still say which one it was.
                 track.key_source_name = key_name;
             }
-            let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetKeySource {
-                track_id: *track_id,
-                source: Some(key_id),
-            });
         }
+        self.send_built(|out| engine_build::keys(&self.nav.tracks, out));
 
         // ── The buses ──
         self.restore_buses(session.buses.as_ref());

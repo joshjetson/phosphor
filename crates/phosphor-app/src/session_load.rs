@@ -1,0 +1,289 @@
+//! A `.phos` file turned back into tracks — the half of opening a session
+//! that needs no engine and no screen.
+//!
+//! Two callers. The application's open (`do_load` in the terminal front
+//! end) lays each of these over a fresh live track and tells its engine;
+//! the headless export (`phosphor --export`) numbers them itself and hands
+//! the whole song to [`crate::render`]. One reading of the file for both,
+//! so a song exported from the command line is the song the screen opens.
+//!
+//! Everything a file can disagree with this build about is handled here,
+//! the way it always has been: a selector the bank no longer reaches lands
+//! on its nearest entry, an effect this build does not have costs its own
+//! slot, and a sample that resolves nowhere keeps its pad with no sound
+//! behind it. The counts come back in [`Restored`] so the caller can say so.
+
+use std::path::{Path, PathBuf};
+
+use phosphor_core::fx::SendSlot;
+use phosphor_core::project::TrackKind;
+
+use crate::session::{self, SessionBuses, SessionFile, SessionTrack};
+use crate::state::{Clip, FxInstance, TrackState};
+
+/// What a session file restores to, before any engine has heard of it.
+pub struct Restored {
+    /// Every saved track in the file's own order, `None` where this build
+    /// has no such instrument. Positions matter: sidechain keys are stored
+    /// as a position in this list.
+    pub tracks: Vec<Option<TrackState>>,
+    /// Layers whose sample file resolved nowhere. Their pads are kept.
+    pub missing_samples: usize,
+    /// Selectors that pointed past the end of a bank that has shrunk.
+    pub clamped_selectors: usize,
+    /// The file stores its selectors as knob fractions only — see
+    /// [`crate::session::FORMAT_VERSION`].
+    pub legacy_selectors: bool,
+}
+
+/// Read every track out of `file`. Sample paths are resolved against
+/// `session_dir` first — a take lives beside its session — and then the
+/// usual chain.
+#[must_use]
+pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
+    let mut restored = Restored {
+        tracks: Vec::with_capacity(file.tracks.len()),
+        missing_samples: 0,
+        clamped_selectors: 0,
+        legacy_selectors: file.version < session::FORMAT_VERSION,
+    };
+    // One decode per file for the whole open, shared across tracks: a break
+    // chopped over the bed, or used by two samplers, comes back as the one
+    // buffer it was saved as.
+    let mut wavs = crate::sampler::wav::WavCache::new();
+    for st in &file.tracks {
+        let track = restore_track(st, session_dir, &mut wavs, &mut restored);
+        restored.tracks.push(track);
+    }
+    restored
+}
+
+fn restore_track(
+    st: &SessionTrack,
+    session_dir: &Path,
+    wavs: &mut crate::sampler::wav::WavCache,
+    restored: &mut Restored,
+) -> Option<TrackState> {
+    let instrument = session::parse_instrument_type(&st.instrument_type)?;
+    // A sequencer is a track carrying a child, not an instrument of its own;
+    // a file naming one outright gets the default child under it.
+    let (instrument, default_sequencer) = if instrument.is_sequencer() {
+        let child = crate::sequencer::DEFAULT_CHILD;
+        (child, Some(crate::sequencer::SequencerState::new(child)))
+    } else {
+        (instrument, None)
+    };
+
+    let mut track = TrackState::new(&st.name, st.color_index, st.armed, TrackKind::Instrument, Vec::new());
+    track.instrument_type = Some(instrument);
+    track.muted = st.muted;
+    track.soloed = st.soloed;
+    track.volume = st.volume;
+
+    // The block is positional, so a saved block of a different length is a
+    // different panel — the Juno's grew from 16 controls to 25 when its
+    // front panel was finished, and the Jupiter's from 16 to 32 — and
+    // copying it in slot by slot would load every value into the wrong
+    // control. A mismatch keeps the instrument's defaults instead.
+    track.synth_params = crate::preset::defaults(instrument);
+    if st.synth_params.len() == track.synth_params.len() {
+        track.synth_params.copy_from_slice(&st.synth_params);
+        // ...then the selectors go where the session said, rather than where
+        // their fractions land against today's bank.
+        for (param, wanted, given) in
+            session::apply_selectors(instrument, &mut track.synth_params, &st.discrete)
+        {
+            restored.clamped_selectors += 1;
+            tracing::warn!(
+                "track '{}': control {param} was at position {wanted}, \
+                 which this build no longer has — loading {given}",
+                st.name
+            );
+        }
+    } else {
+        tracing::warn!(
+            "track '{}': saved {} parameters, instrument has {} — loading its defaults",
+            st.name,
+            st.synth_params.len(),
+            track.synth_params.len()
+        );
+    }
+
+    track.clips = st
+        .clips
+        .iter()
+        .enumerate()
+        .map(|(index, sc)| {
+            let notes = session::session_notes_to_snapshots(&sc.notes, sc.length_ticks);
+            Clip {
+                number: index + 1,
+                width: 4, // recalculated by the renderer
+                has_content: !notes.is_empty(),
+                start_tick: sc.start_tick,
+                length_ticks: sc.length_ticks,
+                notes,
+                hidden_notes: Vec::new(),
+                controls: sc
+                    .controls
+                    .iter()
+                    .map(|&(tick, status, data1, data2)| phosphor_core::clip::ClipEvent {
+                        tick,
+                        status,
+                        data1,
+                        data2,
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+
+    // Pan and the sends are plain values; the chains are lists of effects to
+    // build. All are absent from a session written before the insert layer
+    // existed, and absent means the defaults.
+    track.pan = st.pan;
+    track.sends = [st.send_a, st.send_b];
+    let (chain, dropped) = session::chain_from_session(&st.fx);
+    track.fx_chain = chain;
+    let (rack, midi_dropped) = session::midi_fx_from_session(&st.midi_fx);
+    track.midi_fx = rack;
+    if dropped + midi_dropped > 0 {
+        tracing::warn!(
+            "track '{}': {} effect(s) in the session are not in this build",
+            st.name,
+            dropped + midi_dropped
+        );
+    }
+
+    track.sequencer = st
+        .sequencer
+        .as_ref()
+        .map(crate::sequencer::SessionSequencer::to_state)
+        .or(default_sequencer)
+        .map(Box::new);
+
+    // The sampler's pads: decode every layer's file. A path that resolves
+    // nowhere keeps its layer with no PCM behind it — the pad stays, with
+    // its settings, and the count reaches the status bar. Dropping it would
+    // punish the player for moving a folder. A Drum Rack's own kit is read
+    // by the same rule, because its sounds were copied into the same
+    // sidecar.
+    let mut decode = |path: &Path| {
+        let resolved = crate::sampler::sidecar::find_layer_file(session_dir, path);
+        match wavs.load(&resolved) {
+            Ok(pcm) => Some(pcm),
+            Err(message) => {
+                tracing::warn!("track '{}': sample not loaded — {message}", st.name);
+                None
+            }
+        }
+    };
+    if let Some(stored) = &st.sampler {
+        let state = stored.into_state(&mut decode);
+        restored.missing_samples += state.missing_layers();
+        track.sampler = Some(Box::new(state));
+    } else if instrument == crate::state::InstrumentType::Sampler {
+        track.sampler = Some(Box::new(crate::sampler::SamplerState::new()));
+    }
+    if let Some(stored) = &st.kit {
+        let state = stored.sampler.into_state(&mut decode);
+        restored.missing_samples += state.missing_layers();
+        track.kit = Some(std::sync::Arc::new(crate::kits::UserKit::new(stored.name.clone(), state)));
+    }
+    Some(track)
+}
+
+/// Each keyed track and the track its key names, as the identities `ids`
+/// gave the file's tracks — `ids[position]`, `None` where a track was not
+/// created.
+///
+/// Resolved in a pass of its own, after every track exists: a key names
+/// another track, and until every track exists there is nothing to name. A
+/// key whose track did not load falls back to internal rather than pointing
+/// at the wrong track.
+#[must_use]
+pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, usize)> {
+    let mut keys = Vec::new();
+    for (position, st) in file.tracks.iter().enumerate() {
+        let (Some(Some(track_id)), Some(key_position)) = (ids.get(position), st.key_track) else {
+            continue;
+        };
+        match ids.get(key_position).copied().flatten() {
+            Some(key_id) => keys.push((*track_id, key_id)),
+            None => tracing::warn!("track '{}': its sidechain key track did not load", st.name),
+        }
+    }
+    keys
+}
+
+/// What a bus strip of `kind` holds after opening a file with `buses` in it:
+/// its chain, how many effects this build could not read, and — on the two
+/// sends — its return level.
+///
+/// A file with a bus section is the whole truth about these strips, empty
+/// chains included. A file with none is a session from before the insert
+/// layer, and its buses go back to what a new session starts with — so that
+/// opening an old file does not leave the previous session's reverb sitting
+/// on the send.
+#[must_use]
+pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<FxInstance>, Option<f32>)> {
+    let slot = match kind {
+        TrackKind::SendA => Some(SendSlot::A),
+        TrackKind::SendB => Some(SendSlot::B),
+        TrackKind::Master => None,
+        TrackKind::Instrument | TrackKind::Audio => return None,
+    };
+    let (stored, level) = match (buses, slot) {
+        (Some(buses), Some(slot)) => (buses.send(slot).to_vec(), Some(buses.return_level(slot))),
+        (Some(buses), None) => (buses.master.clone(), None),
+        (None, Some(slot)) => {
+            (session::chain_to_session(&crate::fx::bus_default_chain(slot)), Some(1.0))
+        }
+        (None, None) => (Vec::new(), None),
+    };
+    let (chain, dropped) = session::chain_from_session(&stored);
+    if dropped > 0 {
+        tracing::warn!("{dropped} bus effect(s) in the session are not in this build");
+    }
+    Some((chain, level))
+}
+
+/// A whole song from a file, numbered for a mixer of its own: instrument
+/// tracks take ids from zero in file order, the keys are resolved against
+/// those, and the bus strips follow with their chains and return levels.
+///
+/// What the headless export renders. Tracks this build cannot make are left
+/// out, exactly as opening the file on the screen leaves them out.
+#[must_use]
+pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
+    let mut tracks = Vec::new();
+    let mut ids = Vec::with_capacity(restored.tracks.len());
+    for track in restored.tracks {
+        match track {
+            Some(mut track) => {
+                track.mixer_id = Some(tracks.len());
+                ids.push(track.mixer_id);
+                tracks.push(track);
+            }
+            None => ids.push(None),
+        }
+    }
+    for (track_id, key_id) in resolve_keys(file, &ids) {
+        tracks[track_id].key_source = Some(key_id);
+    }
+    for mut bus in crate::state::initial_tracks() {
+        if let Some((chain, level)) = bus_strip(file.buses.as_ref(), bus.kind) {
+            bus.fx_chain = chain;
+            if let Some(level) = level {
+                bus.volume = level;
+            }
+        }
+        tracks.push(bus);
+    }
+    tracks
+}
+
+/// Where a session's own files are found from: the folder it is in.
+#[must_use]
+pub fn session_dir(path: &Path) -> PathBuf {
+    path.parent().map_or_else(PathBuf::new, Path::to_path_buf)
+}

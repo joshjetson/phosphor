@@ -1,0 +1,299 @@
+//! Measuring a stream of audio: how loud it is, its loudest sample, and when
+//! it has gone quiet.
+//!
+//! Three questions an offline render asks of what it has just made — the
+//! export's result card wants the first two, and both the export's tail and
+//! the sampler's free take want the third. Each is constant work per sample
+//! and needs nothing but the samples, so it runs while the audio streams to
+//! disk rather than over a finished buffer.
+
+/// The loudest sample in `samples`, linear.
+#[must_use]
+pub fn peak(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0f32, |m, s| m.max(s.abs()))
+}
+
+/// A level being measured, in linear terms.
+///
+/// Deliberately not a fader's conversion: a control has to reach true
+/// silence at the bottom of its travel, so it answers exactly zero below
+/// its floor — and a threshold of zero is one that every sample, silent ones
+/// included, sits on or above. A measurement has no floor.
+#[must_use]
+pub fn level_of(db: f32) -> f32 {
+    10.0f32.powf(db / 20.0)
+}
+
+// ── Silence ──
+
+/// Whether a stream has stayed under a floor for long enough to call it
+/// finished.
+///
+/// Fed one block at a time with the block's peak. Any block at or over the
+/// floor starts the count again, so a delay's next repeat after a gap keeps
+/// the stream alive — the gap has to outlast `hold` to end it.
+#[derive(Debug, Clone)]
+pub struct SilenceWatch {
+    floor: f32,
+    hold: u64,
+    quiet: u64,
+}
+
+impl SilenceWatch {
+    /// Silent once under `floor_db` for `hold_frames` frames running.
+    #[must_use]
+    pub fn new(floor_db: f32, hold_frames: u64) -> Self {
+        Self { floor: level_of(floor_db), hold: hold_frames, quiet: 0 }
+    }
+
+    /// One block of `frames` frames whose loudest sample was `peak`.
+    /// Answers whether the stream is now silent.
+    pub fn feed(&mut self, peak: f32, frames: u64) -> bool {
+        if peak < self.floor {
+            self.quiet += frames;
+        } else {
+            self.quiet = 0;
+        }
+        self.is_silent()
+    }
+
+    /// Whether the stream has been under the floor for the whole hold.
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        self.quiet >= self.hold
+    }
+}
+
+// ── Loudness ──
+
+/// One second-order section, transposed direct form II.
+#[derive(Debug, Clone, Copy, Default)]
+struct Biquad {
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+    z1: f64,
+    z2: f64,
+}
+
+impl Biquad {
+    fn run(&mut self, x: f64) -> f64 {
+        let y = self.b0 * x + self.z1;
+        self.z1 = self.b1 * x - self.a1 * y + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        y
+    }
+}
+
+/// The two stages of ITU-R BS.1770's K-weighting at `rate`: a high shelf
+/// that models the head, and a high-pass that discounts the lows the ear
+/// barely hears as loudness.
+///
+/// The standard publishes coefficients for 48 kHz only. These are the
+/// analogue prototypes behind them, mapped to any rate by the bilinear
+/// transform — at 48 kHz they reproduce the published values.
+fn k_weighting(rate: f64) -> [Biquad; 2] {
+    let shelf = {
+        let f0 = 1_681.974_450_955_533;
+        let gain_db = 3.999_843_853_973_347;
+        let q = 0.707_175_236_955_419_6;
+        let k = (std::f64::consts::PI * f0 / rate).tan();
+        let vh = 10f64.powf(gain_db / 20.0);
+        let vb = vh.powf(0.499_666_774_154_541_6);
+        let a0 = 1.0 + k / q + k * k;
+        Biquad {
+            b0: (vh + vb * k / q + k * k) / a0,
+            b1: 2.0 * (k * k - vh) / a0,
+            b2: (vh - vb * k / q + k * k) / a0,
+            a1: 2.0 * (k * k - 1.0) / a0,
+            a2: (1.0 - k / q + k * k) / a0,
+            ..Biquad::default()
+        }
+    };
+    let high_pass = {
+        let f0 = 38.135_470_876_024_44;
+        let q = 0.500_327_037_323_877_3;
+        let k = (std::f64::consts::PI * f0 / rate).tan();
+        let a0 = 1.0 + k / q + k * k;
+        Biquad {
+            b0: 1.0,
+            b1: -2.0,
+            b2: 1.0,
+            a1: 2.0 * (k * k - 1.0) / a0,
+            a2: (1.0 - k / q + k * k) / a0,
+            ..Biquad::default()
+        }
+    };
+    [shelf, high_pass]
+}
+
+/// Integrated loudness and sample peak of a stereo stream, per ITU-R
+/// BS.1770-4 / EBU R 128.
+///
+/// Gated in the standard's 400 ms blocks overlapping by 75 %: the stream is
+/// summed in 100 ms quarters, and every four consecutive quarters are one
+/// block. A block under −70 LUFS is silence and does not count; of the
+/// rest, a block more than 10 LU under their average is a quiet passage and
+/// does not count either. What is left, averaged, is the answer.
+///
+/// Constant work per sample — two filters per channel and a sum. The blocks
+/// are kept, ten a second, which is a few kilobytes for an hour of music:
+/// the relative gate needs every one of them once the stream has ended.
+#[derive(Debug, Clone)]
+pub struct LoudnessMeter {
+    filters: [[Biquad; 2]; 2],
+    /// Frames in one 100 ms quarter.
+    quarter_frames: u64,
+    /// The quarter being summed: weighted energy, and frames in it so far.
+    energy: f64,
+    frames: u64,
+    /// The last four quarters' energies, oldest first.
+    quarters: [f64; 4],
+    filled: usize,
+    /// Every block's mean energy.
+    blocks: Vec<f64>,
+    peak: f32,
+}
+
+/// Blocks under this are silence (BS.1770-4's absolute gate).
+const ABSOLUTE_GATE_LUFS: f64 = -70.0;
+/// Blocks this far under the ungated average are a quiet passage.
+const RELATIVE_GATE_LU: f64 = -10.0;
+
+fn lufs_of(energy: f64) -> f64 {
+    -0.691 + 10.0 * energy.log10()
+}
+
+impl LoudnessMeter {
+    #[must_use]
+    pub fn new(sample_rate: u32) -> Self {
+        let rate = f64::from(sample_rate.max(1));
+        let k = k_weighting(rate);
+        Self {
+            filters: [k, k],
+            quarter_frames: (rate / 10.0).round().max(1.0) as u64,
+            energy: 0.0,
+            frames: 0,
+            quarters: [0.0; 4],
+            filled: 0,
+            blocks: Vec::new(),
+            peak: 0.0,
+        }
+    }
+
+    /// Interleaved stereo frames, in order.
+    pub fn feed(&mut self, interleaved: &[f32]) {
+        // A trailing half frame cannot happen — the mixer writes whole
+        // frames — and is skipped if it ever did.
+        for frame in interleaved.chunks(2).filter(|f| f.len() == 2) {
+            self.peak = self.peak.max(frame[0].abs()).max(frame[1].abs());
+            let mut sum = 0.0;
+            for (channel, &sample) in frame.iter().enumerate() {
+                let [shelf, high_pass] = &mut self.filters[channel];
+                let weighted = high_pass.run(shelf.run(f64::from(sample)));
+                sum += weighted * weighted;
+            }
+            self.energy += sum;
+            self.frames += 1;
+            if self.frames == self.quarter_frames {
+                self.close_quarter();
+            }
+        }
+    }
+
+    fn close_quarter(&mut self) {
+        let mean = self.energy / self.frames as f64;
+        self.energy = 0.0;
+        self.frames = 0;
+        self.quarters.rotate_left(1);
+        self.quarters[3] = mean;
+        self.filled = (self.filled + 1).min(4);
+        if self.filled == 4 {
+            self.blocks.push(self.quarters.iter().sum::<f64>() / 4.0);
+        }
+    }
+
+    /// The loudest sample so far, linear.
+    #[must_use]
+    pub fn peak(&self) -> f32 {
+        self.peak
+    }
+
+    /// Integrated loudness in LUFS, or `None` when nothing has been loud
+    /// enough to measure — silence, or a stream shorter than one block.
+    #[must_use]
+    pub fn integrated(&self) -> Option<f64> {
+        let floor = 10f64.powf((ABSOLUTE_GATE_LUFS + 0.691) / 10.0);
+        let audible: Vec<f64> = self.blocks.iter().copied().filter(|&e| e > floor).collect();
+        if audible.is_empty() {
+            return None;
+        }
+        let ungated = lufs_of(audible.iter().sum::<f64>() / audible.len() as f64);
+        let relative = 10f64.powf((ungated + RELATIVE_GATE_LU + 0.691) / 10.0);
+        let kept: Vec<f64> = audible.into_iter().filter(|&e| e > relative).collect();
+        (!kept.is_empty()).then(|| lufs_of(kept.iter().sum::<f64>() / kept.len() as f64))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sine(rate: u32, seconds: f32, freq: f32, peak_db: f32) -> Vec<f32> {
+        let amp = level_of(peak_db);
+        let frames = (rate as f32 * seconds) as usize;
+        (0..frames)
+            .flat_map(|i| {
+                let s = amp * (std::f32::consts::TAU * freq * i as f32 / rate as f32).sin();
+                [s, s]
+            })
+            .collect()
+    }
+
+    /// EBU Tech 3341's first case: a stereo 1 kHz sine at −23 dBFS reads
+    /// −23 LUFS, at either of the rates an export renders at.
+    #[test]
+    fn a_minus_23_sine_reads_minus_23_lufs() {
+        for rate in [44_100, 48_000] {
+            let mut meter = LoudnessMeter::new(rate);
+            meter.feed(&sine(rate, 20.0, 1000.0, -23.0));
+            let lufs = meter.integrated().expect("a tone is loud enough to measure");
+            assert!((lufs + 23.0).abs() < 0.1, "{rate} Hz read {lufs:.2} LUFS");
+        }
+    }
+
+    /// The gates: silence does not drag the reading down, and neither does
+    /// a passage 20 dB under the rest.
+    #[test]
+    fn silence_and_quiet_passages_are_gated_out() {
+        let rate = 48_000;
+        let mut meter = LoudnessMeter::new(rate);
+        meter.feed(&sine(rate, 10.0, 1000.0, -23.0));
+        meter.feed(&vec![0.0; rate as usize * 2 * 10]);
+        meter.feed(&sine(rate, 10.0, 1000.0, -43.0));
+        let lufs = meter.integrated().unwrap();
+        assert!((lufs + 23.0).abs() < 0.2, "the gates let quiet in: {lufs:.2} LUFS");
+    }
+
+    #[test]
+    fn silence_has_no_loudness_and_the_peak_is_the_loudest_sample() {
+        let mut meter = LoudnessMeter::new(48_000);
+        meter.feed(&vec![0.0; 48_000 * 2]);
+        assert_eq!(meter.integrated(), None);
+        meter.feed(&[0.25, -0.5]);
+        assert_eq!(meter.peak(), 0.5);
+    }
+
+    /// Silent once under the floor for the whole hold — and a sound in the
+    /// middle of the wait starts it again.
+    #[test]
+    fn silence_has_to_last_the_whole_hold() {
+        let mut watch = SilenceWatch::new(-80.0, 1000);
+        assert!(!watch.feed(0.0, 600));
+        assert!(!watch.feed(0.5, 100), "a loud block did not reset the wait");
+        assert!(!watch.feed(level_of(-90.0), 600));
+        assert!(watch.feed(0.0, 400));
+    }
+}

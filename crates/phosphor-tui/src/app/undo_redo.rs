@@ -359,43 +359,12 @@ impl App {
         }
         self.nav.track_cursor = final_idx;
 
+        // The kit, the sequencer and the sounds travel with the track; the
+        // fresh engine is handed all of it in one build.
         if let Some(track) = self.nav.tracks.get_mut(final_idx) {
-            track.name = saved.name.clone();
-            track.muted = saved.muted;
-            track.soloed = saved.soloed;
-            track.armed = saved.armed;
-            track.volume = saved.volume;
-            track.color_index = saved.color_index;
-            track.pan = saved.pan;
-            track.sends = saved.sends;
-            track.synth_params = saved.synth_params.clone();
-            track.clips = saved.clips.clone();
-            track.fx_chain = saved.fx_chain.clone();
-            track.midi_fx = saved.midi_fx.clone();
-            // The kit travels with the track. The buffers are `Arc`s the
-            // captured state has been holding all along, so a sampler track
-            // that comes back from the undo stack comes back with its
-            // sounds rather than with 88 empty pads.
-            track.sampler = saved.sampler.clone();
-            // And a Drum Rack's own kit, for the same reason; the restore
-            // below hands it to the fresh engine.
-            track.kit = saved.kit.clone();
-            track.sync_to_audio();
+            track.adopt(saved);
         }
-        self.push_params_to_audio(final_idx);
-        self.restore_sampler_pads(final_idx);
-
-        // The freshly created track has no clips on the audio side yet.
-        self.resync_track_clips_to_audio(final_idx, 0);
-        self.install_chain(final_idx);
-        self.install_midi_fx(final_idx);
-        self.sync_routing(final_idx);
-
-        if let Some(sequencer) = saved.sequencer.clone() {
-            for sync in self.nav.attach_sequencer(*sequencer) {
-                let _ = self.engine.shared.mixer_command_tx.send(sync.command());
-            }
-        }
+        self.install_track(final_idx);
 
         // Its own key first, then anyone who was keying off it.
         if let Some(source) = saved.key_source {

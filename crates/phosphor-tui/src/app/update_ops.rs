@@ -43,6 +43,7 @@ impl App {
             && !n.preset_modal.open
             && !n.prog_editor.open
             && !n.quantize_modal.open
+            && !n.export.open
             && !n.practice.open
             && !n.question_is_up()
     }

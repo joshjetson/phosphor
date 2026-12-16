@@ -436,20 +436,14 @@ impl App {
         use crate::debug_log as dbg;
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
         let Some(mixer_id) = track.mixer_id else { return };
-        let tx = &self.engine.shared.mixer_command_tx;
-        for i in (0..audio_clip_count).rev() {
-            let _ = tx.send(MixerCommand::RemoveClip { track_id: mixer_id, clip_index: i });
-        }
-        for (ci, clip) in track.clips.iter().enumerate() {
-            let _ = tx.send(MixerCommand::CreateClip {
-                track_id: mixer_id,
-                start_tick: clip.start_tick,
-                length_ticks: clip.length_ticks,
-            });
-            let _ = tx.send(MixerCommand::UpdateClip {
-                track_id: mixer_id, clip_index: ci, events: clip.events_for_audio(),
-            });
-        }
+        self.send_built(|out| {
+            out.extend(
+                (0..audio_clip_count)
+                    .rev()
+                    .map(|clip_index| MixerCommand::RemoveClip { track_id: mixer_id, clip_index }),
+            );
+            engine_build::clips(mixer_id, &track.clips, out);
+        });
         dbg::system(&format!(
             "clip resync: track={} removed {} rebuilt {}",
             mixer_id, audio_clip_count, track.clips.len()

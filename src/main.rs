@@ -41,6 +41,16 @@ struct Cli {
     /// it keeps up, then exit. Takes about half a minute.
     #[arg(long)]
     benchmark: bool,
+
+    /// Render a session to an audio file and exit: `--export song.phos
+    /// song.wav` (or `.mp3`). The song from bar 1 to its end and its tail,
+    /// with the settings it was last exported with.
+    #[arg(long, num_args = 2, value_names = ["SESSION", "OUT"])]
+    export: Option<Vec<std::path::PathBuf>>,
+
+    /// With --export: `loop` exports the loop brace instead of the song.
+    #[arg(long, requires = "export", value_parser = ["song", "loop"])]
+    range: Option<String>,
 }
 
 fn main() -> Result<()> {
@@ -49,6 +59,12 @@ fn main() -> Result<()> {
     if cli.deck_layout {
         println!("{}", phosphor_app::surface::layout::layout_json());
         return Ok(());
+    }
+
+    if let Some(paths) = cli.export.as_deref() {
+        let brace = cli.range.as_deref() == Some("loop");
+        return phosphor_app::export::headless::export(&paths[0], &paths[1], brace, |line| println!("{line}"))
+            .map_err(anyhow::Error::msg);
     }
 
     if cli.benchmark {

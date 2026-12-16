@@ -84,6 +84,7 @@ impl App {
                 self.open_practice();
             }
             SpaceAction::MidiMap => self.open_midi_map(),
+            SpaceAction::Export => self.open_export_panel(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {
                     let grid = self.nav.clip_view.piano_roll.grid;
@@ -134,20 +135,9 @@ impl App {
         let handle = Arc::new(TrackHandle::new(track_id, TrackKind::Instrument));
         handle.config.armed.store(true, Ordering::Relaxed);
 
-        // Send AddTrack command to the audio mixer
-        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::AddTrack {
-            kind: TrackKind::Instrument,
-            handle: handle.clone(),
-        });
-        dbg::system("  AddTrack sent");
-
-        // Send SetInstrument command based on selection
-        dbg::system("  plugin created");
-        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetInstrument {
-            track_id,
-            instrument: build_plugin(instrument),
-        });
-        dbg::system("  SetInstrument sent");
+        // The strip and its instrument, on the audio side.
+        self.send_built(|out| engine_build::head(track_id, handle.clone(), instrument, out));
+        dbg::system("  AddTrack + SetInstrument sent");
 
         // Add to TUI track list with the handle wired in
         self.nav.add_instrument_track(instrument, track_id, handle);
@@ -390,18 +380,38 @@ impl App {
         };
         // A fresh plugin holds no user kit, whatever the old one held.
         self.forget_engine_kit(track_id);
-        let tx = &self.engine.shared.mixer_command_tx;
-        let _ = tx.send(MixerCommand::SetInstrument {
-            track_id,
-            instrument: build_plugin(instrument),
+        self.send_built(|out| {
+            out.push(MixerCommand::SetInstrument { track_id, instrument: build_plugin(instrument) });
+            engine_build::params(track_id, params, out);
         });
-        for (index, &value) in params.iter().enumerate() {
-            let _ = tx.send(MixerCommand::SetParameter {
-                track_id,
-                param_index: index,
-                value,
-            });
+    }
+
+    /// Build with [`engine_build`] and hand the audio thread the result, in
+    /// order — answering whatever the build had to say back.
+    pub(crate) fn send_built<R>(&self, build: impl FnOnce(&mut engine_build::Commands) -> R) -> R {
+        let mut commands = engine_build::Commands::new();
+        let answer = build(&mut commands);
+        let tx = &self.engine.shared.mixer_command_tx;
+        for command in commands {
+            let _ = tx.send(command);
         }
+        answer
+    }
+
+    /// Tell the audio thread everything a track that has just been given a
+    /// live identity carries — the whole of [`engine_build::body`] — and
+    /// point the mirror at what was built.
+    ///
+    /// The rebuild every road shares: a session load, an undo bringing a
+    /// track back, a duplicate. Each makes a fresh track, lays the saved
+    /// content over it (`TrackState::adopt`) and comes here.
+    pub(crate) fn install_track(&mut self, track_index: usize) {
+        let Some(track) = self.nav.tracks.get(track_index) else { return };
+        let built = self.send_built(|out| engine_build::body(track, out));
+        self.adopt_chain(track_index, built);
+        // A Drum Rack's user kit has just been handed over whole, so the
+        // reconcile pass is told so rather than sending it again.
+        self.note_kit_in_engine(track_index);
     }
 
     // ── Inserts ──
@@ -470,38 +480,19 @@ impl App {
     pub(crate) fn install_chain(&mut self, track_index: usize) {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
         let Some(target) = track.fx_target() else { return };
-        let chain = track.fx_chain.clone();
+        let built = self.send_built(|out| engine_build::chain(target, &track.fx_chain, out));
+        self.adopt_chain(track_index, built);
+    }
 
-        let mut installed = 0usize;
-        let mut missing = 0usize;
-        let mut meters: Vec<Option<std::sync::Arc<phosphor_core::fx::GrMeter>>> =
-            Vec::with_capacity(chain.len());
-        for slot in &chain {
-            let Some(mut effect) = phosphor_app::fx::build(slot.fx_type) else {
-                missing += 1;
-                continue;
-            };
-            for (index, &value) in slot.params.iter().enumerate() {
-                effect.set_parameter(index, value);
-            }
-            // The mirror's meter follows the effect that is going into the
-            // slot. Without this a chain that was pasted, reloaded or
-            // reinstalled would leave the panel watching an effect that is no
-            // longer in the signal path — a gain-reduction bar that never
-            // moves, which reads as a broken compressor.
-            meters.push(effect.gr_meter());
-            let tx = &self.engine.shared.mixer_command_tx;
-            let _ = tx.send(MixerCommand::AddFx { target, slot: installed, effect });
-            if slot.bypass {
-                let _ = tx.send(MixerCommand::SetFxBypass {
-                    target,
-                    slot: installed,
-                    bypass: true,
-                });
-            }
-            installed += 1;
-        }
-
+    /// Point a strip's mirror at the chain that was just built for it.
+    ///
+    /// The mirror's meters follow the effects that went into the slots.
+    /// Without this a chain that was pasted, reloaded or reinstalled would
+    /// leave the panel watching an effect that is no longer in the signal
+    /// path — a gain-reduction bar that never moves, which reads as a broken
+    /// compressor.
+    fn adopt_chain(&mut self, track_index: usize, built: engine_build::ChainBuilt) {
+        let engine_build::ChainBuilt { meters, missing } = built;
         if missing > 0 {
             // The mirror keeps only what actually reached the audio thread.
             // A slot drawn on screen that is not in the signal path is worse
@@ -626,19 +617,7 @@ impl App {
     pub(crate) fn sync_routing(&self, track_index: usize) {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
         let Some(track_id) = track.mixer_id else { return };
-        let tx = &self.engine.shared.mixer_command_tx;
-        let _ = tx.send(MixerCommand::SetPan { track_id, pan: track.pan });
-        for slot in phosphor_core::fx::SendSlot::ALL {
-            let _ = tx.send(MixerCommand::SetSendLevel {
-                track_id,
-                send: slot,
-                gain: track.send(slot),
-            });
-        }
-        let _ = tx.send(MixerCommand::SetKeySource {
-            track_id,
-            source: track.key_source,
-        });
+        self.send_built(|out| engine_build::routing(track_id, track, out));
     }
 
     // ── Delete ──

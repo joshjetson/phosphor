@@ -1,0 +1,380 @@
+//! What a session load and a track rebuild tell the audio thread.
+//!
+//! Both are built from `phosphor_app::engine_build`, which is also what the
+//! offline renderer builds its own mixer from — so the stream of commands a
+//! load sends is the thing an export has to agree with. A rich session
+//! (every instrument, clips with controllers, insert chains with a bypassed
+//! slot, both MIDI effects with a progression, a sequencer, a sampler with a
+//! pad, a Drum Rack on the player's own kit, sends, a sidechain key, and
+//! chains on a bus and the master) is saved, opened in a fresh app, and the
+//! commands it sent are written out one per line and held to the fixture
+//! beside this file. A change to what a load sends shows up as a diff of
+//! that fixture, which is where it can be read and judged.
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use phosphor_core::mixer::MixerCommand;
+    use phosphor_core::EngineConfig;
+
+    use crate::app::App;
+    use crate::state::*;
+
+    fn app() -> App {
+        App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false)
+    }
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("phosphor-build-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_wav(path: &std::path::Path, frames: usize) {
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 44_100,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(path, spec).unwrap();
+        for i in 0..frames {
+            let s = (core::f32::consts::TAU * 220.0 * i as f32 / 44_100.0).sin();
+            w.write_sample((s * 20_000.0) as i32).unwrap();
+        }
+        w.finalize().unwrap();
+    }
+
+    fn index_of(app: &App, instrument: InstrumentType) -> usize {
+        app.nav
+            .tracks
+            .iter()
+            .position(|t| t.instrument_type == Some(instrument) && t.sequencer.is_none())
+            .expect("the track is there")
+    }
+
+    /// Every instrument, and every kind of thing a track can carry.
+    fn rich_session(dir: &std::path::Path) -> App {
+        let mut app = app();
+        for &instrument in InstrumentType::ALL {
+            app.create_instrument_track(instrument);
+        }
+
+        // The sampler, with a sound on the pad under the caret.
+        let wav = dir.join("kick.wav");
+        write_wav(&wav, 4_410);
+        app.nav.track_cursor = index_of(&app, InstrumentType::Sampler);
+        app.nav.focused_pane = Pane::ClipView;
+        app.do_load_sample(&wav.display().to_string());
+        let sampler_state = app.nav.tracks[index_of(&app, InstrumentType::Sampler)]
+            .sampler
+            .as_deref()
+            .cloned()
+            .expect("a sampler");
+        assert!(!sampler_state.sounding_pads().is_empty(), "the sample did not land");
+
+        // A Drum Rack on the player's own kit.
+        let drums = index_of(&app, InstrumentType::DrumRack);
+        app.nav.tracks[drums].kit =
+            Some(Arc::new(phosphor_app::kits::UserKit::new("mine", sampler_state)));
+
+        // The synth: clips with controllers, a chain with a bypassed slot,
+        // both MIDI effects, pan, sends and a key off the drums.
+        let synth = index_of(&app, InstrumentType::Synth);
+        let drums_id = app.nav.tracks[drums].mixer_id;
+        {
+            let track = &mut app.nav.tracks[synth];
+            let notes = vec![
+                phosphor_core::clip::NoteSnapshot {
+                    note: 60,
+                    velocity: 100,
+                    start_tick: 0,
+                    duration_ticks: 960,
+                    muted: false,
+                },
+                phosphor_core::clip::NoteSnapshot {
+                    note: 64,
+                    velocity: 90,
+                    start_tick: 960,
+                    duration_ticks: 1920,
+                    muted: false,
+                },
+            ];
+            let mut clip = Clip::of_notes(0, 3840, notes.clone());
+            clip.controls =
+                vec![phosphor_core::clip::ClipEvent { tick: 480, status: 0xB0, data1: 1, data2: 64 }];
+            clip.number = 1;
+            let mut second = Clip::of_notes(7680, 3840, notes);
+            second.number = 2;
+            track.clips = vec![clip, second];
+            let mut comp = FxInstance::new(
+                FxType::Compressor,
+                phosphor_app::fx::default_params(FxType::Compressor),
+            );
+            comp.bypass = true;
+            track.fx_chain = vec![
+                FxInstance::new(FxType::Eq, phosphor_app::fx::default_params(FxType::Eq)),
+                comp,
+                FxInstance::new(FxType::Delay, phosphor_app::fx::default_params(FxType::Delay)),
+            ];
+            let mut chord = MidiFxInstance::new(MidiFxType::Chord);
+            chord.custom_chords = vec![phosphor_core::midi_fx::UserChord {
+                root: 2,
+                quality: 1,
+                bass: 0,
+                custom: [0; 8],
+                custom_len: 0,
+            }];
+            chord.custom_name = "two".into();
+            let mut arp = MidiFxInstance::new(MidiFxType::Arp);
+            arp.bypass = true;
+            track.midi_fx = vec![chord, arp];
+            track.pan = -0.25;
+            track.sends = [0.5, 0.25];
+            track.key_source = drums_id;
+            track.muted = true;
+            track.volume = 0.5;
+        }
+
+        // A bus and the master with chains of their own, and a return level.
+        for kind in [phosphor_core::project::TrackKind::SendA, phosphor_core::project::TrackKind::Master] {
+            let bus = app.nav.tracks.iter().position(|t| t.kind == kind).unwrap();
+            app.nav.tracks[bus].fx_chain =
+                vec![FxInstance::new(FxType::Reverb, phosphor_app::fx::default_params(FxType::Reverb))];
+            app.nav.tracks[bus].volume = 0.8;
+        }
+        app
+    }
+
+    /// One command as a line: its kind, who it is addressed to, and the part
+    /// of its payload that can be compared.
+    fn describe(cmd: &MixerCommand) -> String {
+        use std::sync::atomic::Ordering::Relaxed;
+        match cmd {
+            MixerCommand::AddTrack { kind, handle } => format!(
+                "AddTrack {kind:?} id={} muted={} soloed={} armed={} volume={}",
+                handle.id,
+                handle.config.muted.load(Relaxed),
+                handle.config.soloed.load(Relaxed),
+                handle.config.armed.load(Relaxed),
+                handle.config.get_volume(),
+            ),
+            MixerCommand::SetInstrument { track_id, instrument } => {
+                format!("SetInstrument t{track_id} {}", instrument.info().name)
+            }
+            MixerCommand::RemoveTrack { track_id } => format!("RemoveTrack t{track_id}"),
+            MixerCommand::SetParameter { track_id, param_index, value } => {
+                format!("SetParameter t{track_id} {param_index}={value}")
+            }
+            MixerCommand::CreateClip { track_id, start_tick, length_ticks } => {
+                format!("CreateClip t{track_id} {start_tick}+{length_ticks}")
+            }
+            MixerCommand::UpdateClip { track_id, clip_index, events } => {
+                format!("UpdateClip t{track_id} #{clip_index} {events:?}")
+            }
+            MixerCommand::UpdateClipPosition { track_id, clip_index, start_tick, length_ticks } => {
+                format!("UpdateClipPosition t{track_id} #{clip_index} {start_tick}+{length_ticks}")
+            }
+            MixerCommand::RemoveClip { track_id, clip_index } => {
+                format!("RemoveClip t{track_id} #{clip_index}")
+            }
+            MixerCommand::DiscardRecording => "DiscardRecording".into(),
+            MixerCommand::SetPattern { track_id, slot, block } => {
+                format!("SetPattern t{track_id} slot{slot} {block:?}")
+            }
+            MixerCommand::AddFx { target, slot, effect } => {
+                let params: Vec<f32> =
+                    (0..effect.parameter_count()).map(|i| effect.get_parameter(i)).collect();
+                format!("AddFx {target:?} slot{slot} {} {params:?}", effect.name())
+            }
+            MixerCommand::AddMidiFx { track_id, slot, fx } => {
+                let params: Vec<f32> =
+                    (0..fx.parameter_count()).map(|i| fx.get_parameter(i)).collect();
+                format!("AddMidiFx t{track_id} slot{slot} {} {params:?}", fx.name())
+            }
+            MixerCommand::RemoveMidiFx { track_id, slot } => format!("RemoveMidiFx t{track_id} slot{slot}"),
+            MixerCommand::SetMidiFxParam { track_id, slot, param_index, value } => {
+                format!("SetMidiFxParam t{track_id} slot{slot} {param_index}={value}")
+            }
+            MixerCommand::SetMidiFxBypass { track_id, slot, bypassed } => {
+                format!("SetMidiFxBypass t{track_id} slot{slot} {bypassed}")
+            }
+            MixerCommand::SetPracticeClick { bpm, pattern } => format!("SetPracticeClick {bpm} {pattern}"),
+            MixerCommand::SetMidiFxProgression { track_id, slot, chords } => {
+                format!("SetMidiFxProgression t{track_id} slot{slot} {chords:?}")
+            }
+            MixerCommand::SetSamplerPad { track_id, pad, config, layers } => format!(
+                "SetSamplerPad t{track_id} pad{pad} {config:?} layers={}",
+                layers.len()
+            ),
+            MixerCommand::SetSamplerRange { track_id, pads } => {
+                let pads: Vec<String> = pads
+                    .iter()
+                    .map(|(pad, config, layers, phrases)| {
+                        format!("{pad}:{config:?}/{}/{}", layers.len(), phrases.len())
+                    })
+                    .collect();
+                format!("SetSamplerRange t{track_id} {}", pads.join(" "))
+            }
+            MixerCommand::SetSamplerPreview { track_id, preview } => {
+                format!("SetSamplerPreview t{track_id} {}", preview.is_some())
+            }
+            MixerCommand::SetSamplerChild { track_id, child } => format!(
+                "SetSamplerChild t{track_id} {}",
+                child.as_ref().map_or_else(|| "none".to_string(), |c| c.info().name)
+            ),
+            MixerCommand::SetSamplerChildParam { track_id, param_index, value } => {
+                format!("SetSamplerChildParam t{track_id} {param_index}={value}")
+            }
+            MixerCommand::SetSamplerPhrases { track_id, pad, phrases } => {
+                format!("SetSamplerPhrases t{track_id} pad{pad} {}", phrases.len())
+            }
+            MixerCommand::RemoveFx { target, slot } => format!("RemoveFx {target:?} slot{slot}"),
+            MixerCommand::MoveFx { target, from, to } => format!("MoveFx {target:?} {from}->{to}"),
+            MixerCommand::SetFxParam { target, slot, param, value } => {
+                format!("SetFxParam {target:?} slot{slot} {param}={value}")
+            }
+            MixerCommand::SetFxBypass { target, slot, bypass } => {
+                format!("SetFxBypass {target:?} slot{slot} {bypass}")
+            }
+            MixerCommand::SetSendLevel { track_id, send, gain } => {
+                format!("SetSendLevel t{track_id} {send:?}={gain}")
+            }
+            MixerCommand::SetPan { track_id, pan } => format!("SetPan t{track_id} {pan}"),
+            MixerCommand::SetKeySource { track_id, source } => {
+                format!("SetKeySource t{track_id} {source:?}")
+            }
+            MixerCommand::SetKeyListen { track } => format!("SetKeyListen {track:?}"),
+        }
+    }
+
+    /// The commands as text, one per line.
+    fn listing(cmds: &[MixerCommand]) -> String {
+        cmds.iter().map(describe).collect::<Vec<_>>().join("\n") + "\n"
+    }
+
+    /// The fixture, or — when it does not match — the listing written beside
+    /// the scratch directory so the difference can be read with `diff`.
+    fn hold_to(fixture: &str, got: &str, name: &str, dir: &std::path::Path) {
+        if fixture != got {
+            let out = dir.join(name);
+            std::fs::write(&out, got).unwrap();
+            panic!("{name} differs from the fixture; what was sent is in {}", out.display());
+        }
+    }
+
+    #[test]
+    fn a_session_load_sends_what_it_always_sent() {
+        let dir = scratch("load");
+        let mut source = rich_session(&dir);
+        let path = dir.join("rich.phos");
+        assert!(source.do_save(&path.display().to_string()), "the session did not save");
+
+        let mut app = app();
+        let _ = app.drain_mixer_commands();
+        app.do_load(&path.display().to_string());
+        let got = listing(&app.drain_mixer_commands());
+        hold_to(include_str!("fixtures/load_commands.txt"), &got, "load_commands.txt", &dir);
+    }
+
+    /// What you hear is what you get: the rich session, opened, played by a
+    /// live engine's mixer fed exactly what the open sent it — drained under
+    /// the callback's own budget — and exported by the offline renderer, are
+    /// the same samples, bit for bit, on one thread or several.
+    ///
+    /// Compared up to the last bar: at the very end an export lets go of the
+    /// held notes and rings out, where playback simply carries on.
+    #[test]
+    fn an_export_is_what_playback_plays() {
+        use phosphor_app::render::{self, Progress, Song, Span};
+        use phosphor_core::engine::VuLevels;
+        use phosphor_core::mixer::{clip_snapshot_channel, mixer_command_channel, Mixer};
+        use phosphor_core::project::TrackKind;
+        use phosphor_core::transport::Transport;
+
+        let dir = scratch("playback");
+        let mut source = rich_session(&dir);
+        // Something to hear on every track, one of them muted, so the mix
+        // has every instrument, its effects and a mute in it.
+        let clips = source.nav.tracks[index_of(&source, InstrumentType::Synth)].clips.clone();
+        for track in source.nav.tracks.iter_mut().filter(|t| t.kind == TrackKind::Instrument) {
+            if track.clips.is_empty() {
+                track.clips = clips.clone();
+            }
+            track.muted = track.instrument_type == Some(InstrumentType::Rhodes);
+        }
+        let path = dir.join("rich.phos");
+        assert!(source.do_save(&path.display().to_string()));
+
+        // Opened, and everything the app has told its engine since it began.
+        let mut app = app();
+        app.do_load(&path.display().to_string());
+        let commands = app.drain_mixer_commands();
+
+        // Playback: the live engine's mixer, real-time workers and all.
+        let rate = 44_100;
+        let tempo = app.engine.transport.tempo_bpm();
+        let (tx, rx) = mixer_command_channel();
+        let (takes_tx, _takes) = clip_snapshot_channel();
+        let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), takes_tx, rate, render::BLOCK);
+        for command in commands {
+            tx.send(command).unwrap();
+        }
+        let transport = Transport::new(tempo);
+        // The callback's budgeted drain, with no time passing: what a song
+        // sounds like does not depend on how many callbacks it took to load.
+        while !tx.is_empty() {
+            mixer.process(&mut [], &[], &transport);
+        }
+        transport.play();
+        let end = phosphor_app::timeline::song_end(&app.nav.tracks).expect("the song has an end");
+        let compared =
+            transport.frames_for_ticks(end - phosphor_app::timeline::TICKS_PER_BAR, rate) as usize * 2;
+        let mut played = Vec::new();
+        let mut out = vec![0.0f32; render::BLOCK * 2];
+        while played.len() < compared {
+            out.fill(0.0);
+            mixer.process(&mut out, &[], &transport);
+            transport.advance(render::BLOCK as u32, rate);
+            played.extend_from_slice(&out);
+        }
+        played.truncate(compared);
+        let loud = played.iter().filter(|s| s.abs() > 0.01).count();
+        assert!(loud > compared / 10, "playback was mostly silence");
+
+        let song = Song { tracks: app.nav.tracks.clone(), tempo_bpm: tempo };
+        for threads in [1, 4] {
+            let mut exported = Vec::new();
+            render::render(&song, Span { start: 0, end, tail: true }, rate, threads, &Progress::default(), |block| {
+                exported.extend_from_slice(block);
+                Ok(())
+            })
+            .expect("the export finishes");
+            exported.truncate(compared);
+            let first_difference = played.iter().zip(&exported).position(|(a, b)| a.to_bits() != b.to_bits());
+            assert_eq!(first_difference, None, "{threads} thread(s): the export left playback here");
+            assert_eq!(exported.len(), played.len());
+        }
+    }
+
+    /// Undo bringing a track back and a duplicate are the same build as a
+    /// load. When they became one, a rebuild's sampler commands moved from
+    /// before the clips to the load's place, after the routing — the same
+    /// commands, to a track no other command touches, so the same sound.
+    #[test]
+    fn a_track_rebuild_sends_what_it_always_sent() {
+        let dir = scratch("rebuild");
+        let mut app = rich_session(&dir);
+        let _ = app.drain_mixer_commands();
+        let mut got = String::new();
+        for instrument in [InstrumentType::Synth, InstrumentType::Sampler, InstrumentType::DrumRack] {
+            app.nav.track_cursor = index_of(&app, instrument);
+            app.duplicate_current_track();
+            got += &listing(&app.drain_mixer_commands());
+        }
+        hold_to(include_str!("fixtures/rebuild_commands.txt"), &got, "rebuild_commands.txt", &dir);
+    }
+}

@@ -346,6 +346,20 @@ impl Transport {
         self.position_ticks.store(new_pos, ORD);
     }
 
+    /// How many frames [`Transport::advance`] takes to move a playhead that
+    /// has just been placed (no carried fraction) on by at least `ticks`, at
+    /// the current tempo — the same exact arithmetic, so a render that plays
+    /// this many frames lands on the tick it was aiming at, not one short.
+    #[must_use]
+    pub fn frames_for_ticks(&self, ticks: i64, sample_rate: u32) -> u64 {
+        let per_tick = u128::from(self.tempo_centibpm.load(ORD)) * Self::PPQ as u128;
+        if ticks <= 0 || per_tick == 0 {
+            return 0;
+        }
+        let numer = ticks as u128 * 6000 * u128::from(sample_rate);
+        numer.div_ceil(per_tick).min(u128::from(u64::MAX)) as u64
+    }
+
     /// Take a snapshot for the UI to display.
     pub fn snapshot(&self) -> TransportSnapshot {
         TransportSnapshot {

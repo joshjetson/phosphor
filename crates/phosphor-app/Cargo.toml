@@ -19,3 +19,7 @@ hound.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+rusty_mp3.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

@@ -1,0 +1,267 @@
+//! A song, told to a mixer: tracks in, [`MixerCommand`]s out.
+//!
+//! The one place the order of a mixer's build is written down. A session
+//! load, an undo that brings a track back, a duplicated track and an export
+//! all have to put the same song into a mixer, and they used to do it as
+//! three hand-written sequences of sends that had already drifted apart. Now
+//! each of them asks this module for the commands and sends them wherever
+//! its mixer is: the live one's channel, or an offline mixer of its own (see
+//! [`crate::render`]).
+//!
+//! Pure: nothing here sends anything, owns a channel or touches the screen.
+//! What a frontend has to do *about* a build — attach the meters of the
+//! effects it built, say that an effect is missing — comes back as a value.
+//!
+//! # The order
+//!
+//! Per instrument track: `AddTrack` → `SetInstrument` → the panel → clips →
+//! insert chain → MIDI effects → pan, sends and key → the sequencer's eight
+//! patterns → the sampler's child and pads. Then, once every track exists,
+//! the sidechain keys (a key names another track, which has to be there),
+//! and last the buses and the master. The mixer applies commands strictly in
+//! the order they were sent, so this order is also the order the audio
+//! thread sees.
+
+use std::sync::Arc;
+
+use phosphor_core::fx::{FxTarget, GrMeter, SendSlot};
+use phosphor_core::mixer::MixerCommand;
+use phosphor_core::project::{TrackHandle, TrackKind};
+
+use crate::sampler::{PadSource, SamplerState, NUM_PADS};
+use crate::sequencer::SequencerState;
+use crate::state::{Clip, FxInstance, InstrumentType, MidiFxInstance, TrackState};
+
+/// Where the commands of a build are collected.
+pub type Commands = Vec<MixerCommand>;
+
+/// What putting a chain on a strip leaves for the mirror to do.
+///
+/// The effects are built here, so their gain-reduction meters come from
+/// here: the panel has to watch the effect that is actually in the signal
+/// path. A slot whose effect this build cannot make is skipped, and counted
+/// so the frontend can drop it from the mirror and say so.
+#[derive(Default)]
+pub struct ChainBuilt {
+    /// One per slot that was built, in slot order.
+    pub meters: Vec<Option<Arc<GrMeter>>>,
+    /// Slots skipped because this build has no such effect.
+    pub missing: usize,
+}
+
+/// A handle carrying the track's mute, solo, arm and fader — and nothing
+/// else of the live one's.
+///
+/// An offline mixer must never share a live handle: its meters, its
+/// sequencer playhead and every switch the player flips during an export
+/// would leak between the two engines. The values are read from the mirror,
+/// which is what the live handle is synced from (`TrackState::sync_to_audio`).
+#[must_use]
+pub fn fresh_handle(track: &TrackState, id: usize) -> Arc<TrackHandle> {
+    let handle = Arc::new(TrackHandle::new(id, track.kind));
+    track.write_switches(&handle);
+    handle
+}
+
+/// A new instrument track: the strip, then the instrument in its slot.
+pub fn head(track_id: usize, handle: Arc<TrackHandle>, instrument: InstrumentType, out: &mut Commands) {
+    out.push(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle });
+    out.push(MixerCommand::SetInstrument {
+        track_id,
+        instrument: crate::instrument::build_plugin(instrument),
+    });
+}
+
+/// A whole panel into a track's plugin slot, one control at a time.
+pub fn params(track_id: usize, params: &[f32], out: &mut Commands) {
+    out.extend(params.iter().enumerate().map(|(param_index, &value)| {
+        MixerCommand::SetParameter { track_id, param_index, value }
+    }));
+}
+
+/// Every clip, created and then filled, in the mirror's order — the order
+/// the mixer's clip indices follow.
+pub fn clips(track_id: usize, clips: &[Clip], out: &mut Commands) {
+    for (clip_index, clip) in clips.iter().enumerate() {
+        out.push(MixerCommand::CreateClip {
+            track_id,
+            start_tick: clip.start_tick,
+            length_ticks: clip.length_ticks,
+        });
+        out.push(MixerCommand::UpdateClip { track_id, clip_index, events: clip.events_for_audio() });
+    }
+}
+
+/// A whole insert chain onto a strip.
+///
+/// Built here, on whatever thread asks, and handed over whole — nothing is
+/// ever built on the audio thread. Slots are numbered by what was built, so
+/// a missing effect does not leave a hole the next one falls into.
+pub fn chain(target: FxTarget, chain: &[FxInstance], out: &mut Commands) -> ChainBuilt {
+    let mut built = ChainBuilt::default();
+    for instance in chain {
+        let Some(mut effect) = crate::fx::build(instance.fx_type) else {
+            built.missing += 1;
+            continue;
+        };
+        for (index, &value) in instance.params.iter().enumerate() {
+            effect.set_parameter(index, value);
+        }
+        let slot = built.meters.len();
+        built.meters.push(effect.gr_meter());
+        out.push(MixerCommand::AddFx { target, slot, effect });
+        if instance.bypass {
+            out.push(MixerCommand::SetFxBypass { target, slot, bypass: true });
+        }
+    }
+    built
+}
+
+/// One MIDI effect, with its progression and its bypass switch.
+pub fn midi_fx_slot(track_id: usize, slot: usize, instance: &MidiFxInstance, out: &mut Commands) {
+    let Some(mut fx) = phosphor_core::midi_fx::build_midi_fx(instance.fx_type.key()) else {
+        return;
+    };
+    for (index, &value) in instance.params.iter().enumerate() {
+        fx.set_parameter(index, value);
+    }
+    out.push(MixerCommand::AddMidiFx { track_id, slot, fx });
+    if !instance.custom_chords.is_empty() {
+        out.push(MixerCommand::SetMidiFxProgression {
+            track_id,
+            slot,
+            chords: instance.custom_chords.clone(),
+        });
+    }
+    if instance.bypass {
+        out.push(MixerCommand::SetMidiFxBypass { track_id, slot, bypassed: true });
+    }
+}
+
+/// Pan, both sends and the sidechain key.
+pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
+    out.push(MixerCommand::SetPan { track_id, pan: track.pan });
+    for send in SendSlot::ALL {
+        out.push(MixerCommand::SetSendLevel { track_id, send, gain: track.send(send) });
+    }
+    out.push(MixerCommand::SetKeySource { track_id, source: track.key_source });
+}
+
+/// All eight of a sequencer's patterns.
+pub fn patterns(track_id: usize, state: &SequencerState, out: &mut Commands) {
+    out.extend(
+        crate::sequencer::pattern_syncs(track_id, state, crate::sequencer::ops::SeqEffect::all_slots())
+            .map(crate::sequencer::PatternSync::command),
+    );
+}
+
+/// The sampler's one child instrument with its whole panel, or none.
+pub fn sampler_child(track_id: usize, child: Option<&PadSource>, out: &mut Commands) {
+    out.push(MixerCommand::SetSamplerChild {
+        track_id,
+        child: child.map(|c| crate::instrument::build_plugin(c.instrument)),
+    });
+    for (param_index, &value) in child.iter().flat_map(|c| c.params.iter()).enumerate() {
+        out.push(MixerCommand::SetSamplerChildParam { track_id, param_index, value });
+    }
+}
+
+/// `pads` exactly as `state` has them.
+///
+/// One pad on its own pair of commands — the commonest edit there is, every
+/// knob turn in pads mode — and two or more as one range, which the mixer
+/// charges for what it carries. Keys past the bed are not pads.
+pub fn sampler_pads(track_id: usize, state: &SamplerState, pads: &[usize], out: &mut Commands) {
+    let pads: Vec<usize> = pads.iter().copied().filter(|&pad| pad < NUM_PADS).collect();
+    match pads[..] {
+        [] => {}
+        [pad] => {
+            let Some(engine) = state.engine_pad(pad) else { return };
+            out.push(MixerCommand::SetSamplerPad {
+                track_id,
+                pad: pad as u8,
+                config: engine.config,
+                layers: engine.layers,
+            });
+            out.push(MixerCommand::SetSamplerPhrases { track_id, pad: pad as u8, phrases: engine.phrases });
+        }
+        _ => {
+            let carried = pads
+                .iter()
+                .filter_map(|&pad| {
+                    let engine = state.engine_pad(pad)?;
+                    Some((pad as u8, engine.config, engine.layers, engine.phrases))
+                })
+                .collect();
+            out.push(MixerCommand::SetSamplerRange { track_id, pads: carried });
+        }
+    }
+}
+
+/// Everything a fresh sampler engine could be sounding: the child first —
+/// a fresh sampler has none, and a phrase with no child is silently inert —
+/// then every pad either mode plays.
+pub fn sampler(track_id: usize, state: &SamplerState, out: &mut Commands) {
+    sampler_child(track_id, state.child.as_ref(), out);
+    sampler_pads(track_id, state, &state.sounding_pads(), out);
+}
+
+/// Everything an instrument track carries after its `head`, in the order
+/// this module's header gives.
+///
+/// The track's own `key_source` goes out with its routing; a build of a
+/// whole song sends the keys again once every track exists — see [`keys`].
+pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
+    let (Some(track_id), Some(target)) = (track.mixer_id, track.fx_target()) else {
+        return ChainBuilt::default();
+    };
+    params(track_id, &track.synth_params, out);
+    clips(track_id, &track.clips, out);
+    let built = chain(target, &track.fx_chain, out);
+    for (slot, instance) in track.midi_fx.iter().enumerate() {
+        midi_fx_slot(track_id, slot, instance, out);
+    }
+    routing(track_id, track, out);
+    if let Some(state) = track.sequencer.as_deref() {
+        patterns(track_id, state, out);
+    }
+    if let Some(state) = track.engine_sampler() {
+        sampler(track_id, state, out);
+    }
+    built
+}
+
+/// Every sidechain key, once every track it could name exists.
+pub fn keys(tracks: &[TrackState], out: &mut Commands) {
+    for track in tracks {
+        if let (Some(track_id), Some(source)) = (track.mixer_id, track.key_source) {
+            out.push(MixerCommand::SetKeySource { track_id, source: Some(source) });
+        }
+    }
+}
+
+/// A whole song into an empty mixer: every instrument track, the keys, then
+/// the buses and the master with their chains.
+///
+/// The tracks are taken as they are — ids, handles and all — so the caller
+/// decides whose handles these are. [`crate::render`] gives every track a
+/// [`fresh_handle`] first.
+pub fn song(tracks: &[TrackState]) -> Commands {
+    let mut out = Commands::new();
+    for track in tracks.iter().filter(|t| t.kind == TrackKind::Instrument) {
+        let (Some(track_id), Some(handle), Some(instrument)) =
+            (track.mixer_id, track.handle.clone(), track.instrument_type)
+        else {
+            continue;
+        };
+        head(track_id, handle, instrument, &mut out);
+        body(track, &mut out);
+    }
+    keys(tracks, &mut out);
+    for bus in tracks.iter().filter(|t| t.is_bus()) {
+        let (Some(handle), Some(target)) = (bus.handle.clone(), bus.fx_target()) else { continue };
+        out.push(MixerCommand::AddTrack { kind: bus.kind, handle });
+        chain(target, &bus.fx_chain, &mut out);
+    }
+    out
+}

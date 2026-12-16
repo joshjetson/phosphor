@@ -335,16 +335,6 @@ impl App {
         let Some(mixer_id) = self.nav.tracks.get(track_idx).and_then(|t| t.mixer_id) else {
             return;
         };
-        for (i, &value) in params.iter().enumerate() {
-            let _ = self
-                .engine
-                .shared
-                .mixer_command_tx
-                .send(MixerCommand::SetParameter {
-                    track_id: mixer_id,
-                    param_index: i,
-                    value,
-                });
-        }
+        self.send_built(|out| engine_build::params(mixer_id, params, out));
     }
 }

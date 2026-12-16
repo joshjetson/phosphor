@@ -11,6 +11,7 @@ pub mod juno;
 pub mod jupiter;
 pub mod level;
 pub mod memo;
+pub mod meter;
 pub mod odyssey;
 pub mod oscillator;
 pub mod phatty;
