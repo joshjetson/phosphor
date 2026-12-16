@@ -143,7 +143,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // `Plugin::init`.
         | MixerCommand::SetPattern { .. }
         // A pointer swap that may free the map it replaces.
-        | MixerCommand::SetTempoMap(_) => HEAVY_COMMAND,
+        | MixerCommand::SetTempoMap(_)
+        // The same pointer swap, for the chord track.
+        | MixerCommand::SetChordMap(_) => HEAVY_COMMAND,
     }
 }
 
@@ -337,6 +339,9 @@ impl Mixer {
             MixerCommand::SetTempoMap(map) => {
                 self.tempo_map = map;
                 self.tempo_map_fresh = true;
+            }
+            MixerCommand::SetChordMap(map) => {
+                self.chord_map = map;
             }
             MixerCommand::SetPracticeClick { bpm, pattern } => {
                 if bpm > 0.0 {

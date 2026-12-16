@@ -348,7 +348,7 @@ fn lane_name(ctx: &TrackCtx) -> String {
             let fold = if track.folded { '\u{25B8}' } else { '\u{25BE}' };
             format!("{fold} {} \u{00b7} {held} track{}", track.name.to_lowercase(), if held == 1 { "" } else { "s" })
         }
-        None => match track.frozen.as_ref().map(|f| f.audio_for(&ctx.nav.tempo)) {
+        None => match track.frozen.as_ref().map(|f| f.audio_for(&ctx.nav.tempo, &ctx.nav.chord_map)) {
             Some(Ok(_)) => format!("{} \u{00b7} frozen", track.name.to_lowercase()),
             Some(Err(live)) => format!("{} \u{00b7} {}", track.name.to_lowercase(), live.sentence()),
             None => track.name.to_lowercase(),

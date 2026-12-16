@@ -26,6 +26,7 @@ use phosphor_app::engine_build;
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
 mod audio_clip_ops;
 mod audio_setup;
+mod chords;
 mod delete;
 mod edit_mode;
 mod export;
@@ -255,6 +256,9 @@ pub struct App {
     /// down rather than a free on the audio thread. A map is dropped from
     /// here once this is the only reference left.
     pub(crate) tempo_maps_sent: Vec<Arc<phosphor_core::tempo_map::TempoMap>>,
+    /// Every chord map the engine may still hold — kept for the same
+    /// reason as `tempo_maps_sent`.
+    pub(crate) chord_maps_sent: Vec<Arc<phosphor_core::chord_map::ChordMap>>,
     /// The overrun count last read from the engine, and how long the top
     /// bar keeps warning after it moves. A single overrun is a spike; the
     /// warning holding for a few seconds is what makes a *pattern* of them
@@ -564,6 +568,7 @@ impl App {
             ruler_hold_before: None,
             jump_armed: false,
             tempo_maps_sent: Vec::new(),
+            chord_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
             audio_warn_until: None,
             update_notice: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -919,6 +924,14 @@ impl App {
         }
         Ok(())
     }
+}
+
+/// Keep `next` — a map about to go to the engine — until the engine has
+/// let go of it, and let go of the ones it has finished with: what the
+/// audio thread drops is then a count going down, never a free.
+pub(crate) fn hold_until_released<T>(sent: &mut Vec<Arc<T>>, next: &Arc<T>) {
+    sent.retain(|held| Arc::strong_count(held) > 1);
+    sent.push(Arc::clone(next));
 }
 
 #[cfg(test)]

@@ -40,11 +40,12 @@ pub enum UndoScope {
     /// The bus strips are rows in the same list, so one scope covers a
     /// track's inserts and a bus's alike.
     TrackFx { track_idx: usize },
-    /// A track's pre-instrument MIDI effects.
+    /// A track's pre-instrument MIDI effects, and how it follows the chord
+    /// track — the stage in front of them.
     TrackMidiFx { track_idx: usize },
-    /// Every instrument track's clips at once — the section clipboard's
-    /// scope, whose cut and paste land on all tracks in one gesture and
-    /// must come back the same way.
+    /// Every instrument track's clips at once, and the chord track — the
+    /// section clipboard's scope, whose cut and paste land on all tracks
+    /// and the chords in one gesture and must come back the same way.
     Song,
     /// A track's clips and its MIDI rack together — the commit gesture,
     /// which prints the rack's output into a clip and bypasses the rack in
@@ -81,10 +82,10 @@ pub enum UndoScope {
     /// keys ride and every point on the ruler. Captured as the `Arc` the
     /// screen holds, so a step costs a reference, not a copy.
     Tempo,
-    /// Every instrument track's clips and the tempo map together — a
-    /// section moved or stamped, which carries its notes, its tempo
-    /// changes, its signatures and its name in one gesture and must come
-    /// back the same way.
+    /// Every instrument track's clips, the tempo map and the chord track
+    /// together — a section moved or stamped, which carries its notes, its
+    /// tempo changes, its signatures, its chords and its name in one
+    /// gesture and must come back the same way.
     Arrangement,
     /// A group at row `at`: whether it is there, its strip, and how many
     /// of the rows under it it holds. Grouping and ungrouping are each
@@ -97,6 +98,8 @@ pub enum UndoScope {
     /// The loop brace's *range*. Its on/off switch is transport state and
     /// stays off the stack: undoing an edit must not stop the loop.
     LoopRange,
+    /// The chord track, whole — every chord on the ruler's chord row.
+    Chords,
 }
 
 /// A captured slice: the scope plus everything that was in it.
@@ -108,14 +111,20 @@ pub enum StateSlice {
     /// (before: none, after: some) without either being a special case.
     Track { track_idx: usize, track: Option<Box<TrackState>> },
     TrackFx { track_idx: usize, chain: Vec<FxInstance> },
-    TrackMidiFx { track_idx: usize, chain: Vec<super::MidiFxInstance> },
+    TrackMidiFx {
+        track_idx: usize,
+        chain: Vec<super::MidiFxInstance>,
+        follow: phosphor_core::midi_fx::Follow,
+    },
     ClipsAndMidiFx {
         track_idx: usize,
         clips: Vec<Clip>,
         chain: Vec<super::MidiFxInstance>,
+        follow: phosphor_core::midi_fx::Follow,
     },
     Song {
         tracks: Vec<(usize, Vec<Clip>)>,
+        chords: crate::chords::ChordTrack,
     },
     /// The panel, and the user drum kit a Drum Rack is playing: the kit
     /// knob walks from the machines into the player's own kits, so one turn
@@ -164,6 +173,7 @@ pub enum StateSlice {
     Arrangement {
         tracks: Vec<(usize, Vec<Clip>)>,
         map: std::sync::Arc<phosphor_core::tempo_map::TempoMap>,
+        chords: crate::chords::ChordTrack,
     },
     /// `None` when no group stands at `at`. Its tracks are the `held` rows
     /// right under it — a count, not identities, because a group that
@@ -171,6 +181,7 @@ pub enum StateSlice {
     TrackGroup { at: usize, strip: Option<Box<TrackState>>, held: usize },
     Frozen { track_idx: usize, frozen: Option<crate::freeze::Frozen> },
     LoopRange { start: i64, end: i64 },
+    Chords { track: crate::chords::ChordTrack },
     /// Several slices that change together, applied in order — a gesture
     /// that makes many tracks at once (a MIDI file's import) and must come
     /// back as one press of `u`. Built by hand for
@@ -195,7 +206,7 @@ impl StateSlice {
         use crate::stretch::follow::{forget, forget_in_clips, forget_in_sampler};
         match self {
             Self::TrackClips { clips, .. } | Self::ClipsAndMidiFx { clips, .. } => forget_in_clips(clips),
-            Self::Song { tracks } | Self::Arrangement { tracks, .. } => {
+            Self::Song { tracks, .. } | Self::Arrangement { tracks, .. } => {
                 tracks.iter_mut().for_each(|(_, clips)| forget_in_clips(clips));
             }
             Self::Track { track: Some(track), .. } | Self::TrackGroup { strip: Some(track), .. } => forget(track),
@@ -228,11 +239,13 @@ impl StateSlice {
             UndoScope::TrackMidiFx { track_idx } => Self::TrackMidiFx {
                 track_idx,
                 chain: nav.tracks.get(track_idx).map(|t| t.midi_fx.clone()).unwrap_or_default(),
+                follow: nav.tracks.get(track_idx).map(|t| t.follow).unwrap_or_default(),
             },
-            UndoScope::Song => Self::Song { tracks: song_clips(nav) },
+            UndoScope::Song => Self::Song { tracks: song_clips(nav), chords: nav.chords.clone() },
             UndoScope::Arrangement => Self::Arrangement {
                 tracks: song_clips(nav),
                 map: std::sync::Arc::clone(&nav.tempo),
+                chords: nav.chords.clone(),
             },
             UndoScope::Frozen { track_idx } => Self::Frozen {
                 track_idx,
@@ -247,6 +260,7 @@ impl StateSlice {
                 track_idx,
                 clips: nav.tracks.get(track_idx).map(|t| t.clips.clone()).unwrap_or_default(),
                 chain: nav.tracks.get(track_idx).map(|t| t.midi_fx.clone()).unwrap_or_default(),
+                follow: nav.tracks.get(track_idx).map(|t| t.follow).unwrap_or_default(),
             },
             UndoScope::SynthParams { track_idx } => Self::SynthParams {
                 track_idx,
@@ -304,6 +318,7 @@ impl StateSlice {
                 start: nav.loop_editor.start,
                 end: nav.loop_editor.end,
             },
+            UndoScope::Chords => Self::Chords { track: nav.chords.clone() },
         }
     }
 
@@ -333,6 +348,7 @@ impl StateSlice {
             Self::TrackGroup { at, .. } => UndoScope::TrackGroup { at: *at },
             Self::Frozen { track_idx, .. } => UndoScope::Frozen { track_idx: *track_idx },
             Self::LoopRange { .. } => UndoScope::LoopRange,
+            Self::Chords { .. } => UndoScope::Chords,
             // A group is never re-captured, so its scope is only ever asked
             // by the fold check, which a hand-built step never reaches. Its
             // first member's is the honest answer to give.
@@ -358,14 +374,15 @@ impl StateSlice {
                 Self::TrackFx { track_idx: b, chain: cb },
             ) => a == b && ca == cb,
             (
-                Self::TrackMidiFx { track_idx: a, chain: ca },
-                Self::TrackMidiFx { track_idx: b, chain: cb },
-            ) => a == b && ca == cb,
+                Self::TrackMidiFx { track_idx: a, chain: ca, follow: fa },
+                Self::TrackMidiFx { track_idx: b, chain: cb, follow: fb },
+            ) => a == b && ca == cb && fa == fb,
             (
-                Self::ClipsAndMidiFx { track_idx: a, clips: la, chain: ca },
-                Self::ClipsAndMidiFx { track_idx: b, clips: lb, chain: cb },
-            ) => a == b && la == lb && ca == cb,
-            (Self::Song { tracks: a }, Self::Song { tracks: b }) => a == b,
+                Self::ClipsAndMidiFx { track_idx: a, clips: la, chain: ca, follow: fa },
+                Self::ClipsAndMidiFx { track_idx: b, clips: lb, chain: cb, follow: fb },
+            ) => a == b && la == lb && ca == cb && fa == fb,
+            (Self::Song { tracks: a, chords: ca }, Self::Song { tracks: b, chords: cb }) => a == b && ca == cb,
+            (Self::Chords { track: a }, Self::Chords { track: b }) => a == b,
             // A kit by its identity: two captures of one kit are the same
             // kit, and its pads are never walked to find that out.
             (
@@ -401,9 +418,10 @@ impl StateSlice {
                 Self::TrackName { track_idx: b, name: nb },
             ) => a == b && na == nb,
             (Self::Tempo { map: a }, Self::Tempo { map: b }) => a == b,
-            (Self::Arrangement { tracks: ta, map: ma }, Self::Arrangement { tracks: tb, map: mb }) => {
-                ta == tb && ma == mb
-            }
+            (
+                Self::Arrangement { tracks: ta, map: ma, chords: ca },
+                Self::Arrangement { tracks: tb, map: mb, chords: cb },
+            ) => ta == tb && ma == mb && ca == cb,
             (Self::TrackGroup { at: a, strip: sa, held: ha }, Self::TrackGroup { at: b, strip: sb, held: hb }) => {
                 a == b && sa.is_some() == sb.is_some() && ha == hb
             }

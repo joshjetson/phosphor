@@ -133,7 +133,14 @@ impl App {
                 self.nav.fx_menu.open = true;
                 self.nav.fx_menu.cursor = 0;
             }
-            KeyCode::Char('c') if midi_len > 0 => self.commit_midi_fx(),
+            KeyCode::Char('c')
+                if midi_len > 0
+                    || self.nav.current_track().is_some_and(|t| {
+                        self.print_follow(t) != phosphor_core::midi_fx::Follow::Off
+                    }) =>
+            {
+                self.commit_midi_fx()
+            }
             _ => return false,
         }
         true

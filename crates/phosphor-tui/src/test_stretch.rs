@@ -355,7 +355,7 @@ mod tests {
         app.move_clip_left_edge(0, 1);
         assert_eq!(app.nav.tracks[index].clips[0].start_tick, 960);
 
-        let song = Song { tracks: app.nav.tracks.clone(), tempo: Arc::clone(&app.nav.tempo) };
+        let song = Song::of(&app.nav);
         let mut out = Vec::new();
         render::render(&song, Span { start: 0, end: 8 * 960, tail: false }, SR as u32, 1, &Progress::default(), |block| {
             out.extend(block.iter().step_by(2).copied());

@@ -1,4 +1,6 @@
 use super::*;
+use crate::chords::ChordTrack;
+use phosphor_core::chord_map::ChordMap;
 use crate::state::{initial_tracks, Clip, FxInstance, FxType, InstrumentType};
 use phosphor_core::clip::NoteSnapshot;
 use phosphor_core::project::TrackKind;
@@ -38,7 +40,7 @@ fn song(bars: i64) -> Vec<TrackState> {
 }
 
 fn render_all(tracks: Vec<TrackState>, map: &Arc<TempoMap>, end: i64) -> Vec<f32> {
-    let song = Song { tracks, tempo: Arc::clone(map) };
+    let song = Song { tracks, tempo: Arc::clone(map), chords: Arc::default() };
     let mut out = Vec::new();
     render::render(&song, Span { start: 0, end, tail: false }, RATE, 1, &Progress::default(), |block| {
         out.extend_from_slice(block);
@@ -70,7 +72,7 @@ fn a_frozen_track_plays_exactly_what_it_played_live() {
     let session = dir.join("song.phos");
     let map = Arc::new(TempoMap::constant(12_000));
     let tracks = song(2);
-    let frozen = Job::new(&tracks, 0, &map, RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
     assert!(dir.join(&frozen.path).is_file(), "no frozen file at {}", frozen.path.display());
     assert_eq!(frozen.path, Path::new("song.samples/freeze/synth.wav"));
 
@@ -102,14 +104,14 @@ fn a_frozen_track_goes_round_a_loop_exactly() {
     let map = Arc::new(TempoMap::constant(12_000));
     let mut tracks = song(2);
     tracks[0].sends = [0.0; 2];
-    let frozen = Job::new(&tracks, 0, &map, RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
     tracks[0].frozen = Some(frozen);
 
     let tracks = render::prepare(&tracks, Span { start: 0, end: 2 * BAR, tail: false });
     let mut engine = render::Engine::offline(RATE, render::BLOCK, 120.0, 1);
     engine.send(phosphor_core::mixer::MixerCommand::SetTempoMap(Arc::clone(&map)));
     let mut commands = crate::engine_build::song(&tracks);
-    crate::engine_build::frozen(&tracks, &map, &[], &mut commands);
+    crate::engine_build::frozen(&tracks, &map, &ChordMap::EMPTY, &[], &mut commands);
     for command in commands {
         engine.send(command);
     }
@@ -158,14 +160,14 @@ fn the_stem_is_the_track_alone_with_its_key() {
 fn frozen_audio_goes_out_of_date_with_the_tempo_not_the_sections() {
     let map = Arc::new(TempoMap::constant(12_000));
     let pcm = Arc::new(SamplePcm { data: vec![0.0; 4], channels: 2, sample_rate: RATE as f32 });
-    let frozen = Frozen { path: PathBuf::from("x.wav"), pcm: Some(pcm), map: Arc::clone(&map) };
-    assert!(frozen.audio_for(&map).is_ok());
+    let frozen = Frozen { path: PathBuf::from("x.wav"), pcm: Some(pcm), map: Arc::clone(&map), chords: None };
+    assert!(frozen.audio_for(&map, &ChordMap::EMPTY).is_ok());
     let named = crate::state::arrange::name_section(&map, 0, "intro");
-    assert!(frozen.audio_for(&named).is_ok(), "a section made the audio out of date");
+    assert!(frozen.audio_for(&named, &ChordMap::EMPTY).is_ok(), "a section made the audio out of date");
     let faster = crate::state::ruler::set_tempo(&map, BAR, 14_000);
-    assert_eq!(frozen.audio_for(&faster).unwrap_err(), Live::OutOfDate);
+    assert_eq!(frozen.audio_for(&faster, &ChordMap::EMPTY).unwrap_err(), Live::OutOfDate);
     let gone = Frozen { pcm: None, ..frozen };
-    assert_eq!(gone.audio_for(&map).unwrap_err(), Live::Missing);
+    assert_eq!(gone.audio_for(&map, &ChordMap::EMPTY).unwrap_err(), Live::Missing);
 }
 
 /// A save writes the audio a track names where it is not on disk — a Save
@@ -177,7 +179,7 @@ fn a_save_writes_what_is_missing_and_sweeps_what_is_not_named() {
     let session = dir.join("song.phos");
     let map = Arc::new(TempoMap::constant(12_000));
     let mut tracks = song(1);
-    let frozen = Job::new(&tracks, 0, &map, RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
     std::fs::write(freeze_dir(&session).join("orphan.wav"), b"x").unwrap();
     std::fs::write(freeze_dir(&session).join("notes.txt"), b"mine").unwrap();
     tracks[0].frozen = Some(frozen);
@@ -195,8 +197,8 @@ fn a_save_writes_what_is_missing_and_sweeps_what_is_not_named() {
 
     // Read back beside the session; not there, it plays live.
     let mut wavs = crate::sampler::wav::WavCache::new();
-    assert!(load(&dir, path, &map, &mut wavs).pcm.is_some());
-    assert!(load(&dir, Path::new("gone.wav"), &map, &mut wavs).pcm.is_none());
+    assert!(load(&dir, path, (&map, None), &mut wavs).pcm.is_some());
+    assert!(load(&dir, Path::new("gone.wav"), (&map, None), &mut wavs).pcm.is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -208,7 +210,7 @@ fn a_cancelled_freeze_writes_nothing() {
     let map = Arc::new(TempoMap::constant(12_000));
     let progress = Progress::default();
     progress.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-    let outcome = Job::new(&song(4), 0, &map, RATE, &session).unwrap().run(&progress);
+    let outcome = Job::new(&song(4), 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&progress);
     assert_eq!(outcome.unwrap_err(), "freeze cancelled \u{00b7} nothing written");
     let left = std::fs::read_dir(freeze_dir(&session)).map(|d| d.count()).unwrap_or(0);
     assert_eq!(left, 0, "a cancelled freeze left a file behind");
@@ -236,10 +238,10 @@ fn a_group_and_a_frozen_track_render_the_same_on_any_number_of_threads() {
     tracks[0].group = Some(9);
     tracks[1].group = Some(9);
     tracks.insert(0, group);
-    let frozen = Job::new(&tracks, 1, &map, RATE, &session).unwrap().run(&Progress::default()).unwrap();
+    let frozen = Job::new(&tracks, 1, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
     tracks[1].frozen = Some(frozen);
 
-    let song = Song { tracks, tempo: Arc::clone(&map) };
+    let song = Song { tracks, tempo: Arc::clone(&map), chords: Arc::default() };
     let render_on = |threads: usize| {
         let mut out = Vec::new();
         render::render(&song, Span { start: 0, end: 2 * BAR, tail: false }, RATE, threads, &Progress::default(), |block| {
@@ -267,7 +269,24 @@ fn a_freeze_reaches_past_the_end_mark_to_the_music() {
     let session = dir.join("song.phos");
     let map = TempoMap::constant(12_000);
     let map = Arc::new(map.clone().with_sections(Vec::new(), Some(BAR)));
-    let job = Job::new(&song(2), 0, &map, RATE, &session).unwrap();
+    let job = Job::new(&song(2), 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap();
     assert_eq!(job.span.end, 2 * BAR, "the freeze stopped at the end mark");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A track that hears the chord track records the chords it was rendered
+/// through, even none — and chords added since make its audio out of date.
+#[test]
+fn a_freeze_that_heard_the_chords_goes_out_of_date_when_they_change() {
+    use crate::freeze::{Followed, Live};
+    let map = Arc::new(TempoMap::default());
+    let pcm = Arc::new(phosphor_plugin::sample::SamplePcm { data: vec![0.0; 64], channels: 2, sample_rate: 48_000.0 });
+    let none = Followed::of(ChordTrack::default());
+    let frozen = Frozen { path: PathBuf::from("x.wav"), pcm: Some(pcm), map: Arc::clone(&map), chords: Some(none) };
+    assert!(frozen.audio_for(&map, &ChordMap::EMPTY).is_ok());
+    let later = ChordTrack::new(vec![crate::chords::ChordPoint { tick: 0, chord: crate::chords::parse("Cm7").unwrap() }]);
+    assert_eq!(frozen.audio_for(&map, &later.to_engine()).unwrap_err(), Live::ChordsChanged);
+    // A track that never heard them does not care.
+    let deaf = Frozen { chords: None, ..frozen };
+    assert!(deaf.audio_for(&map, &later.to_engine()).is_ok());
 }

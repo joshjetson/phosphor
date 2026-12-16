@@ -1,16 +1,16 @@
 //! UI rendering: the ruler — bar numbers and section names over the lanes,
-//! and the strip of sections, tempo and signature rows above them while
-//! Space+T has it open.
+//! and the strip of sections, tempo, signature and chord rows above them
+//! while Space+T has it open.
 //!
 //! Everything is placed through the same [`LaneWindow`] the lanes draw
 //! with, so a tempo change is drawn over the bar it happens in.
 
 use super::*;
-use phosphor_app::state::ruler::{point_at, RulerRow};
+use phosphor_app::state::ruler::{self as ruler_edits, point_at, RulerRow};
 use phosphor_core::tempo_map::bpm_words;
 
 /// Rows the strip takes: one per ruler row when the terminal has room for
-/// them, else one line with both kinds of point on it.
+/// them, else one line with every kind of point on it.
 pub(super) fn strip_height(nav: &NavState, screen_height: u16) -> u16 {
     match (nav.ruler.open, screen_height >= 24) {
         (false, _) => 0,
@@ -241,6 +241,33 @@ fn draw_row(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, row:
                 labels.push((x, p.sig.to_string(), style));
             }
         }
+        RulerRow::Chords => {
+            // While a progression is being picked, the row shows the song
+            // as Enter would leave it, the stamped stretch lit.
+            let stamped = nav.ruler.stamp.as_ref().map(|pick| {
+                ruler_edits::stamp(&nav.chords, map, &pick.chords(), nav.ruler.cursor)
+            });
+            let (track, span) = match &stamped {
+                Some((track, end, _)) => (track, Some((nav.ruler.cursor, *end))),
+                None => (&nav.chords, None),
+            };
+            let points = track.points();
+            let in_force = points.partition_point(|p| p.tick <= first).saturating_sub(1);
+            for p in points.iter().skip(in_force) {
+                if p.tick >= view.end_tick() {
+                    break;
+                }
+                let x = view.column(p.tick, w).max(0) as usize;
+                let style = if span.is_some_and(|(a, b)| p.tick >= a && p.tick < b) {
+                    theme::amber_bright().add_modifier(Modifier::ITALIC)
+                } else if p.tick < first || p.chord.is_none() {
+                    theme::dim()
+                } else {
+                    point_style(p.tick)
+                };
+                labels.push((x, p.name(), style));
+            }
+        }
     }
     labels
 }
@@ -270,7 +297,11 @@ fn draw_cursor(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, o
     }
     let x = view.column(ruler.cursor, cells.len()).max(0) as usize;
     let lit = Style::default().fg(theme::bg_val()).bg(theme::amber_bright_val()).add_modifier(Modifier::BOLD);
-    let width = if point_at(&nav.tempo, ruler.row, ruler.cursor).is_some() {
+    let on_point = match ruler.row {
+        RulerRow::Chords => ruler_edits::chord_index_at(&nav.chords, ruler.cursor).is_some(),
+        row => point_at(&nav.tempo, row, ruler.cursor).is_some(),
+    };
+    let width = if on_point {
         // The label, not the ramp's line or the section's band that runs
         // on from it.
         let label = |c: &&(char, Style)| !matches!(c.0, ' ' | '\u{2571}' | '\u{2572}' | '\u{2581}');

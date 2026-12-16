@@ -164,6 +164,11 @@ pub enum MixerCommand {
     /// it is showing, so that is usually a count going down, and at worst
     /// the free `RemoveFx` already pays, which is what this is charged.
     SetTempoMap(Arc<TempoMap>),
+    /// The song's chord track, whole and already worked out — the same
+    /// road as [`MixerCommand::SetTempoMap`], for the same reasons: built
+    /// on the UI thread, taken here as a pointer swap, the old one let go
+    /// while the UI still holds it.
+    SetChordMap(Arc<crate::chord_map::ChordMap>),
     /// Hand a MIDI effect a user progression. The Vec travels in and is
     /// copied into the effect's own storage; dropping it here frees it,
     /// the same road `UpdateClip` events already take.
@@ -569,6 +574,9 @@ pub struct AudioTrack {
     /// Note-offs owed by a slot that was just bypassed or removed, played
     /// into the instrument on the next block so nothing hangs.
     midi_fx_owed: Vec<MidiEvent>,
+    /// The chord-follow stage's book of held keys. See
+    /// [`crate::midi_fx::Follower`].
+    follower: crate::midi_fx::Follower,
 }
 
 impl AudioTrack {
@@ -640,7 +648,10 @@ impl AudioTrack {
             solo_kin: false,
             plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
             midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
-            midi_fx_owed: Vec::with_capacity(64),
+            // Room for every key's off: the follow stage can owe one per
+            // pitch when the transport stops.
+            midi_fx_owed: Vec::with_capacity(128),
+            follower: crate::midi_fx::Follower::new(),
         }
     }
 }
@@ -835,6 +846,8 @@ pub struct Mixer {
     /// A map arrived since the last block. When it is one of a single
     /// tempo, the transport's own tempo is set from it once — see `process`.
     tempo_map_fresh: bool,
+    /// The song's chord track. See [`MixerCommand::SetChordMap`].
+    chord_map: Arc<crate::chord_map::ChordMap>,
     /// Whether any track is a group, so a song without one takes exactly
     /// the path it always did. Kept with the groups' positions.
     has_groups: bool,
@@ -921,6 +934,7 @@ impl Mixer {
             workers,
             tempo_map: Arc::new(TempoMap::default()),
             tempo_map_fresh: false,
+            chord_map: Arc::new(crate::chord_map::ChordMap::default()),
             has_groups: false,
         }
     }
@@ -1119,6 +1133,8 @@ impl Mixer {
                 for slot in &mut track.midi_fx {
                     slot.fx.flush(&mut track.midi_fx_owed);
                 }
+                // The follow stage's held pitches close the same way.
+                track.follower.flush(&mut track.midi_fx_owed);
             }
         }
         self.was_playing = playing;
@@ -1349,47 +1365,18 @@ impl Mixer {
                 sort_events_by_offset(&mut track.plugin_events);
             }
 
-            // ── MIDI effects: between the assembled events and the ears ──
-            //
-            // After the sort so every effect sees a correctly ordered list;
-            // after the recorder so what lands in a clip is the played
-            // input, never the generated output.
-            if track.midi_fx.iter().any(|s| !s.bypassed) {
-                let ctx = crate::midi_fx::MidiFxContext {
-                    sample_rate: self.sample_rate as f32,
-                    tempo_bpm: bpm,
-                    playing,
-                    num_frames: num_frames as u32,
-                    block_start_tick: current_tick,
-                    ticks_per_sample,
-                };
-                for slot in track.midi_fx.iter_mut().filter(|s| !s.bypassed) {
-                    self.midi_fx_scratch.clear();
-                    slot.fx.process(&track.plugin_events, &mut self.midi_fx_scratch, &ctx);
-                    track.plugin_events.clear();
-                    for ev in &self.midi_fx_scratch {
-                        if track.plugin_events.len() >= track.plugin_events.capacity() {
-                            break;
-                        }
-                        track.plugin_events.push(*ev);
-                    }
-                }
-                if !track.plugin_events.is_empty() {
-                    sort_events_by_offset(&mut track.plugin_events);
-                }
-            }
-            // Offs owed by a flushed slot go in AFTER the chain, straight
-            // to the instrument. Before it, an active arp would swallow
-            // them — it consumes note events for its pool — and the very
-            // notes the flush exists to close would hang forever.
-            if !track.midi_fx_owed.is_empty() {
-                for ev in track.midi_fx_owed.drain(..) {
-                    if track.plugin_events.len() < track.plugin_events.capacity() {
-                        track.plugin_events.push(ev);
-                    }
-                }
-                sort_events_by_offset(&mut track.plugin_events);
-            }
+            // ── Chord follow, then the MIDI effects ──
+            let ctx = crate::midi_fx::MidiFxContext {
+                sample_rate: self.sample_rate as f32,
+                tempo_bpm: bpm,
+                playing,
+                num_frames: num_frames as u32,
+                block_start_tick: current_tick,
+                ticks_per_sample,
+                chords: &self.chord_map,
+                first_tick: window.from(),
+            };
+            track.run_midi_stage(&ctx, &mut self.midi_fx_scratch);
 
             // Track position for wrap detection (used by both recording and playback)
             if playing {
@@ -1689,6 +1676,7 @@ impl Mixer {
                 slot.fx.reset();
             }
             track.midi_fx_owed.clear();
+            track.follower.reset();
             // A panic is a hard cut, and an audio clip's is no exception:
             // the engine sends silence for the block the panic lands on —
             // the instruments' tails and the reverb's are cut the same
@@ -1917,9 +1905,13 @@ mod track_record;
 #[cfg(test)]
 use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS_PER_HEAVY};
 
+mod midi_stage;
+
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_jump;
 #[cfg(test)]
 mod tests_audio;
+#[cfg(test)]
+mod tests_follow;

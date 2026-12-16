@@ -201,6 +201,13 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
     if let Some(part) = part {
         middle.extend([part, Span::styled("  ", theme::bg())]);
     }
+    // The chord at the playhead, beside the tempo and signature it shares
+    // the ruler with — only once the song has a chord track.
+    let chord = nav.chords.in_force(here).map(|point| Span::styled(format!("{}  ", point.name()), theme::amber()));
+    let chord_at = middle.len();
+    if let Some(chord) = chord {
+        middle.push(chord);
+    }
     middle.extend([
         rec,
         Span::styled("  ", theme::bg()),
@@ -218,6 +225,13 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         middle.push(warn);
     }
     middle.extend(lim);
+    // A narrow terminal cuts the middle off on the right; the chord is
+    // what a player reading along needs most, so there it leads.
+    let width: usize = middle.iter().map(|s| s.content.chars().count()).sum();
+    if nav.chords.in_force(here).is_some() && width > usize::from(cols[1].width) {
+        let chord = middle.remove(chord_at);
+        middle.insert(0, chord);
+    }
     frame.render_widget(
         Paragraph::new(Line::from(middle)).alignment(Alignment::Center),
         cols[1],

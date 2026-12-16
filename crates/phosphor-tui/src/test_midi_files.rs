@@ -56,7 +56,7 @@ mod tests {
             vec![TempoPoint { tick: 0, centibpm: 9_600, ramp: false }],
             vec![MeterPoint { tick: 0, sig: Signature { num: 3, den: 4 } }],
         );
-        let (bytes, _) = phosphor_app::midi_file::export::song_to_midi(&tracks, &map, Span { start: 0, end: BAR, tail: true }, name);
+        let (bytes, _) = phosphor_app::midi_file::export::song_to_midi(&tracks, &map, &phosphor_core::chord_map::ChordMap::EMPTY, Span { start: 0, end: BAR, tail: true }, name);
         let path = dir.join(format!("{name}.mid"));
         std::fs::write(&path, bytes).unwrap();
         path
@@ -289,7 +289,7 @@ mod tests {
     fn opening_an_empty_midi_file_leaves_the_song_alone() {
         let dir = scratch("nothing");
         let path = dir.join("empty.mid");
-        let (bytes, _) = phosphor_app::midi_file::export::song_to_midi(&initial_tracks(), &TempoMap::default(), Span { start: 0, end: BAR, tail: true }, "e");
+        let (bytes, _) = phosphor_app::midi_file::export::song_to_midi(&initial_tracks(), &TempoMap::default(), &phosphor_core::chord_map::ChordMap::EMPTY, Span { start: 0, end: BAR, tail: true }, "e");
         std::fs::write(&path, bytes).unwrap();
         let mut app = app_in(&dir);
         app.create_instrument_track(InstrumentType::Synth);

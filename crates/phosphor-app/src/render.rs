@@ -136,7 +136,8 @@ impl Engine {
 // ── The song ──
 
 /// Everything a render needs, owned: the tracks as the session has them —
-/// instruments, the two sends and the master — and the tempo map.
+/// instruments, the two sends and the master — the tempo map and the chord
+/// track.
 ///
 /// A clone of the live tracks is cheap where it matters: sampled audio is
 /// behind `Arc`s, so a snapshot copies handles to it, never the audio; and
@@ -145,6 +146,20 @@ impl Engine {
 pub struct Song {
     pub tracks: Vec<TrackState>,
     pub tempo: Arc<TempoMap>,
+    pub chords: Arc<phosphor_core::chord_map::ChordMap>,
+}
+
+impl Song {
+    /// The song as the screen has it now: a snapshot of the tracks, the
+    /// tempo map the engine is playing, and the chord track's engine form.
+    #[must_use]
+    pub fn of(nav: &crate::state::NavState) -> Self {
+        Self {
+            tracks: nav.tracks.clone(),
+            tempo: Arc::clone(&nav.tempo),
+            chords: Arc::clone(&nav.chord_map),
+        }
+    }
 }
 
 /// Which stretch of the song to render, in ticks, and what happens after.
@@ -263,8 +278,9 @@ fn render_through(
         engine.without_limiter();
     }
     engine.send(MixerCommand::SetTempoMap(Arc::clone(&song.tempo)));
+    engine.send(MixerCommand::SetChordMap(Arc::clone(&song.chords)));
     let mut commands = engine_build::song(&tracks);
-    engine_build::frozen(&tracks, &song.tempo, &[], &mut commands);
+    engine_build::frozen(&tracks, &song.tempo, &song.chords, &[], &mut commands);
     for command in commands {
         engine.send(command);
     }

@@ -226,6 +226,7 @@ mod tests {
             }
             MixerCommand::SetPracticeClick { bpm, pattern } => format!("SetPracticeClick {bpm} {pattern}"),
             MixerCommand::SetTempoMap(map) => format!("SetTempoMap {map:?}"),
+            MixerCommand::SetChordMap(map) => format!("SetChordMap {map:?}"),
             MixerCommand::SetMidiFxProgression { track_id, slot, chords } => {
                 format!("SetMidiFxProgression t{track_id} slot{slot} {chords:?}")
             }
@@ -410,6 +411,31 @@ mod tests {
         });
     }
 
+    /// The same, for a song with a chord track that every instrument
+    /// follows a different way — a Drum Rack asked to follow too, which it
+    /// never does. Saved and opened first, so the chords and the follow
+    /// modes cross the file on their way to both engines.
+    #[test]
+    fn an_export_with_chord_follow_is_what_playback_plays() {
+        use phosphor_app::chords::{parse, ChordPoint, ChordTrack};
+        use phosphor_core::midi_fx::Follow;
+        export_matches_playback("playback-chords", |source| {
+            let bar = 4 * phosphor_core::transport::Transport::PPQ;
+            source.nav.chords = ChordTrack::new(
+                ["Cm7", "F7", "Bbmaj7"]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, name)| ChordPoint { tick: i as i64 * bar, chord: parse(name).unwrap() })
+                    .collect(),
+            );
+            source.push_chord_map();
+            let modes = [Follow::Chords, Follow::Voicing, Follow::Scale];
+            for (k, track) in source.nav.tracks.iter_mut().filter(|t| !t.is_bus()).enumerate() {
+                track.follow = modes[k % modes.len()];
+            }
+        });
+    }
+
     /// A group holding two tracks — its own reverb, its fader down — plays
     /// in an export exactly as it plays live, after a save and an open.
     #[test]
@@ -501,9 +527,8 @@ mod tests {
 
         // The export makes its own renders from nothing, so it is held to
         // playback as audio, not as the same buffers handed over.
-        let mut tracks = app.nav.tracks.clone();
-        tracks.iter_mut().for_each(phosphor_app::stretch::follow::forget);
-        let song = Song { tracks, tempo: std::sync::Arc::clone(&app.nav.tempo) };
+        let mut song = Song::of(&app.nav);
+        song.tracks.iter_mut().for_each(phosphor_app::stretch::follow::forget);
         for threads in [1, 4] {
             let mut exported = Vec::new();
             render::render(&song, Span { start: 0, end, tail: true }, rate, threads, &Progress::default(), |block| {

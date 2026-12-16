@@ -298,8 +298,9 @@ pub enum Mode {
     Locrian,
 }
 
-/// The major scale, which every mode here is a rotation of.
-const IONIAN: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+// The major scale, which every mode here is a rotation of — from the
+// application's one scale table.
+use crate::chord_vocab::scales::IONIAN;
 
 /// Triad quality on each degree of the major scale. Every other mode reads
 /// this table at an offset — that is what a mode *is*.
@@ -403,10 +404,10 @@ impl Mode {
     #[must_use]
     pub fn scale(self) -> Option<[i32; 7]> {
         let rot = self.rotation()?;
-        let base = IONIAN[rot];
+        let base = i32::from(IONIAN[rot]);
         let mut out = [0; 7];
         for (i, slot) in out.iter_mut().enumerate() {
-            *slot = (IONIAN[(i + rot) % 7] - base).rem_euclid(12);
+            *slot = (i32::from(IONIAN[(i + rot) % 7]) - base).rem_euclid(12);
         }
         Some(out)
     }
@@ -1293,6 +1294,24 @@ impl PlaybackWindow {
         let samples = (offset as f64 / self.ticks_per_sample) as i64;
         u32::try_from(samples).unwrap_or(last).min(last)
     }
+
+    /// The song tick a sample in this block stands for: [`Self::sample_offset`]
+    /// turned round. Rounded up, less a hair for the float, so an event put
+    /// on a tick reads back as that same tick rather than the one before —
+    /// which matters exactly on a chord change, where one tick early is the
+    /// previous chord.
+    #[must_use]
+    pub fn tick_at(&self, offset: u32) -> i64 {
+        tick_at_offset(self.from, self.ticks_per_sample, offset)
+    }
+}
+
+/// The song tick sample `offset` of a block stands for, the block's first
+/// sample being `from`: [`PlaybackWindow::sample_offset`] turned round, for
+/// everything that asks it — the follow stage, the chord device, a print.
+#[must_use]
+pub fn tick_at_offset(from: i64, ticks_per_sample: f64, offset: u32) -> i64 {
+    from + (f64::from(offset) * ticks_per_sample - 1e-6).ceil().max(0.0) as i64
 }
 
 // ── Pending note-offs ──

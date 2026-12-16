@@ -584,6 +584,7 @@ mod help {
                 "tempo & ruler",
                 "time-stretch",
                 "arranging",
+                "chord track",
                 "themes",
                 "shortcuts",
             ],

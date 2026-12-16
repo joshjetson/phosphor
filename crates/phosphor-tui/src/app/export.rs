@@ -165,7 +165,7 @@ impl App {
 
     /// Pause the transport, snapshot the song, and render it on a thread.
     pub(crate) fn start_export(&mut self) {
-        let song = Song { tracks: self.nav.tracks.clone(), tempo: Arc::clone(&self.nav.tempo) };
+        let song = Song::of(&self.nav);
         let brace = (self.nav.loop_editor.start, self.nav.loop_editor.end);
         let target = self.nav.export.target();
         let job = match Job::new(song, &self.nav.export.settings, self.nav.sample_rate, brace, &target) {

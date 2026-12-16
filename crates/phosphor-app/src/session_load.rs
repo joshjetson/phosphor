@@ -51,6 +51,7 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
         missing_frozen: 0,
     };
     let map = std::sync::Arc::new(file.transport.tempo_map());
+    let chords = crate::freeze::Followed::of(crate::chords::ChordTrack::from_session(&file.chords));
     // One decode per file for the whole open, shared across tracks: a break
     // chopped over the bed, or used by two samplers, comes back as the one
     // buffer it was saved as.
@@ -64,7 +65,13 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
                 .frozen_map
                 .as_ref()
                 .map(|saved| std::sync::Arc::new(session::SessionTempoMap::to_map(Some(saved), file.transport.tempo_bpm)));
-            let frozen = crate::freeze::load(session_dir, Path::new(stored), rendered_in.as_ref().unwrap_or(&map), &mut wavs);
+            // The chords it followed, when it hears the chord track: the
+            // ones saved with it when they were not the song's, else the
+            // song's own.
+            let followed = track.hears_chords().then(|| {
+                st.frozen_chords.as_ref().map_or_else(|| chords.clone(), |saved| crate::freeze::Followed::of(crate::chords::ChordTrack::from_session(saved)))
+            });
+            let frozen = crate::freeze::load(session_dir, Path::new(stored), (rendered_in.as_ref().unwrap_or(&map), followed), &mut wavs);
             if frozen.pcm.is_none() {
                 tracing::warn!("track '{}': its frozen audio {stored} was not found — it plays live", st.name);
                 restored.missing_frozen += 1;
@@ -92,6 +99,7 @@ fn restore_track(
     track.volume = st.volume;
     track.input = phosphor_core::audio_input::InputChoice::from_u8(st.input);
     track.monitor = st.monitor;
+    track.follow = phosphor_core::midi_fx::Follow::from_u8(st.follow);
 
     // A recording that resolves nowhere keeps its take and its clip with no
     // audio behind it — silent, drawn red, counted with the missing samples.

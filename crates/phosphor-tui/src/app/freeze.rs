@@ -41,6 +41,7 @@ struct Sound {
     chain: Vec<crate::state::FxInstance>,
     rack: Vec<crate::state::MidiFxInstance>,
     sampler: Option<phosphor_app::sampler::SamplerState>,
+    follow: phosphor_core::midi_fx::Follow,
 }
 
 impl Sound {
@@ -51,6 +52,7 @@ impl Sound {
             chain: track.fx_chain.clone(),
             rack: track.midi_fx.clone(),
             sampler: track.sampler.as_deref().cloned(),
+            follow: track.follow,
         }
     }
 }
@@ -76,7 +78,7 @@ impl App {
             return self.flash("save the song first (ctrl+s) \u{00b7} frozen audio lives beside it");
         };
         let (Some(track_id), name, sound) = (track.mixer_id, track.name.clone(), Sound::of(track)) else { return };
-        let job = match freeze::Job::new(&self.nav.tracks, index, &self.nav.tempo, self.nav.sample_rate, &session) {
+        let job = match freeze::Job::new(&self.nav.tracks, index, (&self.nav.tempo, &self.nav.chords, &self.nav.chord_map), self.nav.sample_rate, &session) {
             Ok(job) => job,
             Err(why) => return self.flash(why),
         };
@@ -185,8 +187,8 @@ impl App {
         let held = std::mem::take(&mut self.engine_frozen);
         // Through the one road every build takes, which keeps the audio
         // pinned so the audio thread never frees it.
-        let (tracks, tempo) = (&self.nav.tracks, &self.nav.tempo);
-        self.engine_frozen = self.send_built(|out| engine_build::frozen(tracks, tempo, &held, out));
+        let (tracks, tempo, chords) = (&self.nav.tracks, &self.nav.tempo, &self.nav.chord_map);
+        self.engine_frozen = self.send_built(|out| engine_build::frozen(tracks, tempo, chords, &held, out));
     }
 
     /// Recording about to start with a frozen track armed — or `arming`,

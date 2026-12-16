@@ -8,6 +8,10 @@
 /// Pitch-class names, 0 = C, sharp-spelled.
 pub const NOTE_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
+/// Pitch-class names spelled with flats, for chord names typed that way —
+/// a player who writes Bbmaj7 reads Bbmaj7 back, never A#maj7.
+pub const FLAT_NAMES: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+
 /// The octave a straight division by twelve is off by: MIDI 0 is C-1, so
 /// the octave number is one below `note / 12`.
 pub const OCTAVE_OFFSET: i32 = 1;
@@ -16,6 +20,13 @@ pub const OCTAVE_OFFSET: i32 = 1;
 #[must_use]
 pub fn pitch_class_name(pitch_class: u8) -> &'static str {
     NOTE_NAMES[usize::from(pitch_class % 12)]
+}
+
+/// A pitch class spelled with flats or sharps.
+#[must_use]
+pub fn pitch_class_spelled(pitch_class: u8, flats: bool) -> &'static str {
+    let names = if flats { &FLAT_NAMES } else { &NOTE_NAMES };
+    names[usize::from(pitch_class % 12)]
 }
 
 /// The octave number a note is written with: 4 for middle C.
@@ -50,5 +61,8 @@ mod tests {
         assert_eq!(pitch_class_name(0), "C");
         assert_eq!(pitch_class_name(13), "C#");
         assert_eq!(pitch_class_name(11), "B");
+        assert_eq!(pitch_class_spelled(10, true), "Bb");
+        assert_eq!(pitch_class_spelled(10, false), "A#");
+        assert_eq!(pitch_class_spelled(4, true), "E");
     }
 }

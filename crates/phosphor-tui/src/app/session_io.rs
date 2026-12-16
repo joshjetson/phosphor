@@ -271,6 +271,13 @@ impl App {
         self.nav.ruler.held = false;
         self.nav.tempo = Arc::new(tempo);
         self.push_tempo_map();
+        // The chord track goes with the old song; a session that has one
+        // puts its own back after this. A song that had none sends nothing,
+        // so a load without chords is the load it always was.
+        if !self.nav.chords.is_empty() {
+            self.nav.chords = phosphor_app::chords::ChordTrack::default();
+            self.push_chord_map();
+        }
 
         // Remove existing instrument tracks (keep bus tracks)
         // First: tell the audio-thread mixer to drop each instrument track's
@@ -426,6 +433,10 @@ impl App {
         let session = parsed;
 
         self.apply_transport(&session.transport);
+        if !session.chords.is_empty() {
+            self.nav.chords = phosphor_app::chords::ChordTrack::from_session(&session.chords);
+            self.push_chord_map();
+        }
         // How this song was last exported, and under what name.
         self.nav.export.settings = session.export.clone().unwrap_or_default();
 

@@ -178,11 +178,17 @@ pub type FrozenHeld = Vec<(usize, usize)>;
 /// engine that already plays `held`: only what differs is sent, so a tempo
 /// nudge or a track rebuilt does not restart audio that is playing on.
 /// A fresh engine holds nothing. Returns what the engine holds after.
-pub fn frozen(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, held: &[(usize, usize)], out: &mut Commands) -> FrozenHeld {
+pub fn frozen(
+    tracks: &[TrackState],
+    map: &phosphor_core::tempo_map::TempoMap,
+    chords: &phosphor_core::chord_map::ChordMap,
+    held: &[(usize, usize)],
+    out: &mut Commands,
+) -> FrozenHeld {
     let mut now = FrozenHeld::new();
     for track in tracks {
         let Some(track_id) = track.mixer_id else { continue };
-        let region = track.frozen.as_ref().and_then(|f| f.region_for(map).ok());
+        let region = track.frozen.as_ref().and_then(|f| f.region_for(map, chords).ok());
         let address = region.as_ref().and_then(|r| r.audio.as_ref()).map(|a| Arc::as_ptr(&a.pcm) as usize);
         let had = held.iter().find(|(id, _)| *id == track_id).map(|&(_, a)| a);
         if address != had {
