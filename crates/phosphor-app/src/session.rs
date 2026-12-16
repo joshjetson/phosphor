@@ -1,7 +1,7 @@
 //! Session save/load — .phos file format.
 //!
 //! Serializes the full project state to a human-readable JSON file.
-//! Atomic writes (tmp + rename) prevent corruption.
+//! Writes go through a `.part` and a rename, so a file is whole or untouched.
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -558,22 +558,39 @@ fn string_to_instrument_type(s: &str) -> Option<InstrumentType> {
 // ── Save ──
 
 pub fn save(path: &Path, nav: &NavState, transport: &Transport) -> Result<()> {
-    let session = extract_session(nav, transport);
-    let json = serde_json::to_string_pretty(&session)?;
-
-    // Ensure parent directory exists
-    if let Some(parent) = path.parent() {
-        if !parent.exists() {
-            std::fs::create_dir_all(parent)?;
-        }
-    }
-
-    // Atomic write: write to tmp, then rename
-    let tmp = path.with_extension("phos.tmp");
-    std::fs::write(&tmp, &json)?;
-    std::fs::rename(&tmp, path)?;
-
+    write(path, &snapshot(nav, transport))?;
     tracing::debug!("session saved: {}", path.display());
+    Ok(())
+}
+
+/// The song as a file holds it, taken from the screen's state: owned, so
+/// writing it can happen anywhere — a saved version is written on a thread
+/// of its own (`crate::versions::writer`).
+#[must_use]
+pub fn snapshot(nav: &NavState, transport: &Transport) -> SessionFile {
+    extract_session(nav, transport)
+}
+
+/// The text a session file holds.
+pub fn to_json(session: &SessionFile) -> Result<String> {
+    Ok(serde_json::to_string_pretty(session)?)
+}
+
+/// Write `session` to `path`, whole or not at all.
+pub fn write(path: &Path, session: &SessionFile) -> Result<()> {
+    write_bytes(path, to_json(session)?.as_bytes())
+}
+
+/// Write `bytes` to `path` through a `.part` beside it, on the disk before
+/// it takes the name: a crash or a full disk leaves the old file exactly as
+/// it was. The folder is made if it is missing.
+pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let (part, mut file) = crate::audio_file::PartFile::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    part.commit()?;
     Ok(())
 }
 

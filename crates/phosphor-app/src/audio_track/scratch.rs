@@ -2,7 +2,10 @@
 //! run's own under the system's temporary folder, named for the process.
 //! The first save moves them into the song's sidecar; a clean exit removes
 //! the folder; and a run that did not exit cleanly has its folder swept by
-//! the next one, once nothing is running under its number.
+//! the next one, once nothing is running under its number — except a
+//! folder holding a recording a saved version of an untitled song still
+//! names, which waits until none does. The caller says which those are
+//! (`crate::versions::audio::named_by_untitled`).
 
 use std::path::{Path, PathBuf};
 
@@ -16,17 +19,39 @@ pub fn folder() -> PathBuf {
 
 /// Remove this run's folder and whatever is left in it — at a clean exit,
 /// where a recording never saved into a song is one the player let go.
-pub fn remove() {
-    let _ = std::fs::remove_dir_all(folder());
+/// Unless one of `named`, the recordings saved versions name, is in it:
+/// then the folder waits.
+pub fn remove(named: &[PathBuf]) {
+    if !held_by_versions(&folder(), named) {
+        let _ = std::fs::remove_dir_all(folder());
+    }
 }
 
-/// Remove the folders of runs that ended without removing their own.
-/// Answers how many went.
-pub fn sweep_stale() -> usize {
-    sweep_in(&std::env::temp_dir())
+/// Remove the folders of runs that ended without removing their own —
+/// those holding none of `named`. Answers how many went.
+pub fn sweep_stale(named: &[PathBuf]) -> usize {
+    sweep_in_keeping(&std::env::temp_dir(), named)
 }
 
+/// Whether `path` is a recording waiting in a run's folder — this run's
+/// or one that ended without saving it.
+#[must_use]
+pub fn holds(path: &Path) -> bool {
+    let run = path.parent();
+    run.and_then(Path::parent) == Some(std::env::temp_dir().as_path())
+        && run.and_then(Path::file_name).and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(PREFIX))
+}
+
+fn held_by_versions(folder: &Path, named: &[PathBuf]) -> bool {
+    named.iter().any(|path| path.starts_with(folder))
+}
+
+#[cfg(test)]
 fn sweep_in(temp: &Path) -> usize {
+    sweep_in_keeping(temp, &[])
+}
+
+fn sweep_in_keeping(temp: &Path, named: &[PathBuf]) -> usize {
     let Ok(entries) = std::fs::read_dir(temp) else { return 0 };
     let own = std::process::id();
     entries
@@ -34,15 +59,16 @@ fn sweep_in(temp: &Path) -> usize {
         .filter(|entry| {
             let name = entry.file_name();
             let pid = name.to_str().and_then(|n| n.strip_prefix(PREFIX)).and_then(|n| n.parse::<u32>().ok());
-            pid.is_some_and(|pid| pid != own && !running(pid))
+            pid.is_some_and(|pid| pid != own && !running(pid)) && !held_by_versions(&entry.path(), named)
         })
         .filter(|entry| std::fs::remove_dir_all(entry.path()).is_ok())
         .count()
 }
 
 /// Whether a process numbered `pid` is running. Where that cannot be asked
-/// the answer is yes, and the folder is left alone.
-fn running(pid: u32) -> bool {
+/// the answer is yes, and the folder is left alone. Shared with the notes
+/// running copies leave for the saved versions (`crate::versions::running`).
+pub(crate) fn running(pid: u32) -> bool {
     #[cfg(unix)]
     {
         let Ok(pid) = libc::pid_t::try_from(pid) else { return true };

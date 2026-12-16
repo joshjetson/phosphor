@@ -288,24 +288,31 @@ pub fn write_takes(session: &Path, state: &mut SamplerState) -> Result<usize, St
 /// audio track take's path, for the same reason. A recording no clip names
 /// but something still holds — an undo step, a clipboard — keeps its file
 /// too: undo would otherwise bring back a take whose name the next
-/// recording had been given.
+/// recording had been given. And so does a file any of the song's saved
+/// versions names.
 pub fn prune_takes<'a>(
     session: &Path,
     kits: impl IntoIterator<Item = &'a SamplerState>,
     recordings: impl IntoIterator<Item = &'a Path>,
 ) -> usize {
     let Home { dir, home, .. } = Home::of(session);
+    // A kept version of the song shares its audio rather than copying it,
+    // so what any of them names is kept as surely as what the song names.
+    let versions = crate::versions::audio::named_by(session);
     // What the project still names inside this sidecar, by file name.
     // Compared by name rather than by path because the stored path is
     // relative to the session and this walk is absolute.
-    let kept: Vec<std::ffi::OsString> = kits
+    let named = |path: &Path| {
+        (path.parent() == Some(home.as_path())).then(|| path.file_name().map(std::ffi::OsStr::to_os_string)).flatten()
+    };
+    let mut kept: Vec<std::ffi::OsString> = kits
         .into_iter()
         .flat_map(SamplerState::all_layers)
         .map(|l| l.path.as_path())
         .chain(recordings)
-        .filter(|path| path.parent() == Some(home.as_path()))
-        .filter_map(|path| path.file_name().map(std::ffi::OsStr::to_os_string))
+        .filter_map(named)
         .collect();
+    kept.extend(versions.iter().filter_map(|path| named(path)));
     sweep(&dir, &kept, is_take_name, true)
 }
 

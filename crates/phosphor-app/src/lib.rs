@@ -38,4 +38,6 @@ pub mod stretch;
 pub mod surface;
 pub mod timeline;
 pub mod version;
+pub mod versions;
+pub mod wall_clock;
 pub mod whats_new;

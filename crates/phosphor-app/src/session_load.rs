@@ -388,8 +388,15 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
     tracks
 }
 
-/// Where a session's own files are found from: the folder it is in.
+/// Where a session's own files are found from: the folder it is in — or,
+/// for a saved version in a song's `.versions` folder, the song's folder,
+/// since a version shares the song's audio and names it the way the song
+/// does (see `crate::versions`).
 #[must_use]
 pub fn session_dir(path: &Path) -> PathBuf {
-    path.parent().map_or_else(PathBuf::new, Path::to_path_buf)
+    let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    if crate::versions::is_versions_folder(&folder) {
+        return folder.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    }
+    folder
 }

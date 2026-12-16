@@ -3378,6 +3378,7 @@ dependencies = [
  "crossbeam-channel",
  "crossterm",
  "hound",
+ "libc",
  "midir",
  "minreq",
  "phosphor-app",
@@ -3389,6 +3390,7 @@ dependencies = [
  "ratatui",
  "serde",
  "serde_json",
+ "signal-hook",
  "tracing",
 ]
 

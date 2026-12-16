@@ -34,6 +34,8 @@ pub enum SpaceAction {
     Ruler,
     /// The keys to the clip view — when the track has one.
     FocusClipView,
+    /// The song's saved versions: browse them and go back to one.
+    Versions,
 }
 
 /// The space menu: press Space to open, Space again to close.
@@ -201,5 +203,6 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+b", "export",    "the song as a wav, mp3 or midi file"),
     ("spc+g", "audio",     "input, latency, test tone"),
     ("spc+t", "ruler",     "sections, tempo, signatures, chords"),
+    ("spc+u", "versions",  "saved versions: go back to one"),
     ("spc+h", "help",      "open help topics"),
 ];

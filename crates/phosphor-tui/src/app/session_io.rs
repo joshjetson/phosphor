@@ -60,6 +60,17 @@ impl App {
         let path = phosphor_app::paths::save_target_in(path_str, &self.projects_dir());
         let path = phosphor_app::paths::with_session_extension(path);
 
+        // A song saved for the first time takes the versions it kept while
+        // it had no name, and the recordings they name, in beside it. A
+        // song saved over a file keeps that file as a version, as it was —
+        // a save over the wrong song, or over a better take of this one, is
+        // one Space+U away from undone. Both before the sweep below, which
+        // keeps every file a version names.
+        if self.session_path.is_none() {
+            self.adopt_untitled_versions(&path);
+        }
+        self.keep_outgoing(&path);
+
         // The takes go out first, and the save stops if they will not
         // write. A session naming audio that is not there is a kit full of
         // red pads; an orphan wav beside a session is a file nobody
@@ -85,6 +96,7 @@ impl App {
                 self.set_session_path(Some(path.clone()));
                 self.untitled_stem = None;
                 self.nav.undo_stack.mark_saved();
+                self.versions.kept(self.nav.undo_stack.edit_id(), std::time::Instant::now());
                 self.status_message = Some((
                     format!("saved: {}", where_it_went(&path)),
                     std::time::Instant::now(),
@@ -266,8 +278,9 @@ impl App {
         self.nav.undo_stack.clear();
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
-        // Nor does the old song's name for itself.
+        // Nor does the old song's name for itself, nor its versions' clock.
         self.untitled_stem = None;
+        self.versions.new_song(0, None);
 
         // The tempo map always goes to the engine, so what it plays is the
         // song just opened whatever it held before. A ruler point held
@@ -352,8 +365,12 @@ impl App {
     /// point the recorder at where that song keeps its takes. One door, so
     /// the song's file and its takes' folder cannot disagree.
     pub(crate) fn set_session_path(&mut self, path: Option<std::path::PathBuf>) {
+        let moved = self.session_path != path;
         self.session_path = path;
         self.point_recorder_at_song();
+        if moved {
+            self.note_running();
+        }
     }
 
     /// The rest of a song's transport, after [`App::clear_song`] has given
@@ -383,6 +400,12 @@ impl App {
     /// asking, when the song has changed since it was last saved or
     /// opened, since opening another throws those changes away.
     pub(crate) fn request_open(&mut self, path: &str) {
+        // A saved version is gone back to, never opened as a song of its
+        // own: the same question and the same road as Space+U's list.
+        let found = phosphor_app::paths::find_session(std::path::Path::new(path));
+        if phosphor_app::versions::home_of(&found).is_some() {
+            return self.ask_restore(found);
+        }
         if self.nav.undo_stack.is_changed() {
             self.pending_open = Some(path.to_string());
             self.nav.confirm_modal.show(ConfirmKind::OpenOverChanges, "Unsaved changes \u{2014} open anyway?  y/n");
@@ -402,12 +425,23 @@ impl App {
             return;
         }
         self.nav.confirm_modal.close();
+        self.quit_past_changes();
+    }
+
+    /// Quit, the changes let go — but kept as a version first, so a yes
+    /// that meant no is one Space+U away from undone.
+    pub(crate) fn quit_past_changes(&mut self) {
+        if self.nav.undo_stack.is_changed() {
+            self.keep_version(phosphor_app::versions::Reason::Discarded);
+        }
         self.running = false;
     }
 
-    /// The unsaved-changes question, answered yes.
+    /// The unsaved-changes question, answered yes: the changes are kept as
+    /// a version, and the other song opens.
     pub(crate) fn open_past_changes(&mut self) {
         if let Some(path) = self.pending_open.take() {
+            self.keep_version(phosphor_app::versions::Reason::Discarded);
             self.do_load(&path);
         }
     }
@@ -440,7 +474,13 @@ impl App {
                 return;
             }
         };
+        self.open_session(&path, parsed);
+    }
 
+    /// The song read from the file at `path`, put on the screen and into
+    /// the engine in place of the one that was open. Shared by an open and
+    /// a saved version gone back to, which then renames it.
+    pub(crate) fn open_session(&mut self, path: &std::path::Path, parsed: crate::session::SessionFile) {
         // Everything the old song had goes, in one place shared with
         // opening a MIDI file as a new song — see [`App::clear_song`].
         self.clear_song(parsed.transport.tempo_map());
@@ -448,7 +488,7 @@ impl App {
         // Where the file is, for the sample paths it names: a take's path
         // is relative to the session it belongs to, so the project can be
         // moved as a directory.
-        let session_dir = phosphor_app::session_load::session_dir(&path);
+        let session_dir = phosphor_app::session_load::session_dir(path);
 
         let session = parsed;
 
@@ -560,7 +600,7 @@ impl App {
         // later: from its first block it plays in time.
         self.sync_compensation();
 
-        self.set_session_path(Some(path.clone()));
+        self.set_session_path(Some(path.to_path_buf()));
         self.open_input_if_armed();
         let howl = self.guard_monitoring();
         // Both notes are about the same thing — a patch that may not be the
@@ -589,7 +629,7 @@ impl App {
         }
         let howl = howl.map(|reason| format!(" \u{b7} {reason}")).unwrap_or_default();
         self.status_message = Some((
-            format!("opened: {}{note}{howl}", where_it_went(&path)),
+            format!("opened: {}{note}{howl}", where_it_went(path)),
             std::time::Instant::now(),
         ));
     }

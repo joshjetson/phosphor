@@ -49,8 +49,10 @@ fn armed() -> bool {
     ARMED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Where a song is saved aside before a plugin is loaded into it, on a run
-/// that writes ([`arm`]).
+/// The autosave folder, on a run that writes ([`arm`]): where an untitled
+/// song's saved versions go, the version kept before a plugin loads among
+/// them, and the notes that tell a crash from a clean exit
+/// (`crate::versions`).
 #[must_use]
 pub fn autosave_dir() -> Option<PathBuf> {
     armed().then(crate::paths::app_dir).flatten().map(|dir| dir.join("autosave"))

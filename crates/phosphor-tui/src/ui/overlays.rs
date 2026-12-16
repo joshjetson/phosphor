@@ -404,7 +404,9 @@ pub(super) fn render_confirm_modal(frame: &mut Frame, nav: &NavState) {
     let lines = vec![
         Line::from(Span::styled(msg.as_str(), theme::normal())),
     ];
-    frame.render_widget(Paragraph::new(lines), inner);
+    // A question wider than a small terminal goes onto the box's second
+    // line rather than losing its y/n off the edge.
+    frame.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), inner);
 }
 
 pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {

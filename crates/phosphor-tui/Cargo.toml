@@ -23,6 +23,12 @@ serde.workspace = true
 serde_json.workspace = true
 minreq.workspace = true
 
+# A closed terminal or a `kill`: keep the song's changes as a saved
+# version before leaving. Unix only, where those are signals.
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3.18"
+libc.workspace = true
+
 [dev-dependencies]
 phosphor-core = { workspace = true, features = ["test-introspection"] }
 phosphor-app = { workspace = true, features = ["test-introspection"] }

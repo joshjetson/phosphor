@@ -698,9 +698,12 @@ pub enum ConfirmKind {
     /// A plugin crashed Phosphor while loading, last run: load it anyway?
     /// It is held back until the answer is yes.
     LoadCrashedPlugin,
-    /// After such a crash: open the copy of the song saved just before the
-    /// plugin loaded?
+    /// The last run did not exit — a plugin crashed it, or anything else
+    /// did: go back to the newest saved version it kept?
     OpenCrashCopy,
+    /// Going back to a saved version from Space+U's list or Space+O. The
+    /// song as it is now is kept first.
+    RestoreVersion,
     /// Taking a tempo change or a signature off the ruler. Undoable, but
     /// asked about for the effect's reason: `d` is one key from the ones
     /// that walk the row.

@@ -30,6 +30,7 @@
 - [Instruments](#instruments)
 - [Features](#features)
 - [Plugins — CLAP and VST3](#plugins--clap-and-vst3)
+- [Saved versions — Space+U](#saved-versions--spaceu)
 - [Export — the song as a file](#export--the-song-as-a-file)
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
 - [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
@@ -520,11 +521,50 @@ If a plugin is not installed when you open a song, its slot keeps its place,
 red and silent, until it is back — nothing is lost.
 
 **When one crashes.** Scanning tries each file on its own, so a plugin that
-crashes there is skipped, not Phosphor. Before a plugin loads into a song,
-the song is saved aside to `~/.phosphor/autosave`. If a plugin takes
-Phosphor down while loading, the next start offers to open that copy, then
-asks before loading the plugin again; one that crashes twice is skipped
-until you rescan. A plugin that loads cleanly afterwards is forgiven.
+crashes there is skipped, not Phosphor. Before a plugin loads into a song
+with unsaved changes, a [saved version](#saved-versions--spaceu) is kept,
+named `before <plugin>`. If a plugin takes Phosphor down while loading, the
+next start offers to open that version, then asks before loading the plugin
+again; one that crashes twice is skipped until you rescan. A plugin that
+loads cleanly afterwards is forgiven.
+
+---
+
+## Saved versions — Space+U
+
+Phosphor keeps copies of your song on its own, so a crash, a "quit anyway"
+or a save over the wrong thing never costs you the work.
+
+**When one is kept.** Every 5 minutes while the song has changed (not while
+recording); every time you save over the song, the file being replaced is
+kept as it was; just before a plugin loads; when you answer `y` to "open
+anyway?" or "quit anyway?"; and just before you go back to an older one.
+
+**Going back.** `Space+U` lists them, newest first — `today 14:32 · auto`,
+`yesterday 23:05 · before Diva`. `j`/`k` to one, `Enter`, and `y` to "Go
+back to 14:32? Now is kept too". The song becomes that version, still under
+its own name and marked changed: `Ctrl+S` makes it the song, and the song as
+it was is in the list as `before restore`. Going back is not an undo step —
+it is a list of whole songs, and nothing in it is lost by choosing one.
+
+**Where they are.** Beside the song, in a folder you can see:
+`neon.phos` keeps them in `neon.versions/`, each a whole `.phos` named for
+when and why — `2026-12-16 14.32.05 auto.phos`. They share the song's
+recordings rather than copying them, so they take little room, and saving
+never deletes audio a version still uses. Opening one from `Space+O` goes
+back to it the same way. A song you have never saved keeps its versions in
+`<app dir>/autosave/` until its first save moves them in beside it.
+
+**What is kept.** The newest 20, and the last one of each day for two weeks.
+
+**After a crash.** If Phosphor closed without quitting — a crash, a power
+cut, a closed terminal — the next start offers the newest version kept
+since the last save: "Phosphor closed unexpectedly · open the 14:32 copy?".
+`y` goes back to it, `n` starts as usual.
+
+A sampler take recorded since the last save lives only in memory until a
+save writes it, so a version made before that save names it but cannot
+bring its sound back. Save after recording takes you want to keep.
 
 ---
 
@@ -2142,6 +2182,11 @@ are visible at a glance. To change them: edit mode (see Edit notes),
 `,`/`.` nudges, `<`/`>` strides, and the header reads the value out. The
 velocity new notes get is in the `[settings]` tab.
 
+**Versions** — `Space+U`: copies of the song kept on their own — every
+5 minutes of changes, each save's old file, before a plugin loads, and
+whatever "quit anyway" let go. `Enter` on one goes back to it, keeping now
+as well. Full section: [Saved versions](#saved-versions--spaceu).
+
 **Yank** — `y` lifts, everywhere: a clip, a whole arrangement (from the
 label cell), highlighted piano-roll notes, a sequencer step or pattern,
 the loop section. `p` puts it down; wherever two flavors exist, lowercase
@@ -2206,6 +2251,7 @@ session keeps both. Full section:
 | `Space` `b` | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
 | `Space` `g` | Audio setup — input, output, latency and its nudge, test tone; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) |
 | `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
+| `Space` `u` | Saved versions — the song as it was, kept on its own; `Enter` goes back to one; see [Saved versions](#saved-versions--spaceu) |
 | `Space` `h` | Open help — twenty-one topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
@@ -2838,6 +2884,7 @@ Inside it:
 <app dir>/progressions.json              your chord-progression library
 <app dir>/practice.json                  practice-room records (clean BPM per drill)
 <app dir>/midi-map.json                  what your MIDI controllers' knobs and pads were taught
+<app dir>/autosave/                      saved versions of songs never saved, and the notes that spot a crash
 ```
 
 A sampler path *typed* into the `/` prompt is looked for as you typed it

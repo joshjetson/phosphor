@@ -31,36 +31,42 @@ pub(crate) fn plugin_failed(id: PluginId) -> String {
 impl App {
     /// What the real launch does for plugins, and only the real launch: say
     /// that this run may write what it learns into Phosphor's folder, bring
-    /// back the recent list, ask about a plugin that crashed the last run,
-    /// and start the background scan.
+    /// back the recent list, start keeping saved versions — offering the
+    /// newest back when the last run did not exit, a plugin's crash or any
+    /// other — then ask about a plugin that crashed it, and start the
+    /// background scan.
     pub(crate) fn start_plugins(&mut self) {
         plugins::arm();
         self.nav.recent_plugins = plugins::recent::load();
-        if let Some((note, times)) = plugins::crash::last_run() {
+        let crashed = plugins::crash::last_run();
+        let copy = crashed.as_ref().and_then(|(note, _)| note.autosave.clone()).filter(|p| p.is_file());
+        if let Some((note, times)) = crashed {
             // Held back unless the answer is yes: the safe answer is the one
             // that needs no key.
             plugins::crash::hold_back(&note);
-            let name = phosphor_app::state::elide_right(&note.name, 20);
-            let copy = note.autosave.clone().filter(|p| p.is_file());
             self.crashed_plugin = Some((note, times < 2));
-            if copy.is_some() {
-                let question = format!("{name} crashed Phosphor \u{00b7} open the copy? y/n");
-                self.nav.confirm_modal.show(crate::state::ConfirmKind::OpenCrashCopy, &question);
-            } else {
-                self.ask_about_crashed_plugin();
-            }
+        }
+        if !self.start_versions(plugins::autosave_dir(), copy) {
+            self.ask_about_crashed_plugin();
+        }
+        // A run that crashed left its unsaved recordings behind: they go,
+        // but for the ones a saved version can still bring back.
+        let swept = phosphor_app::audio_track::scratch::sweep_stale(&self.untitled_audio());
+        if swept > 0 {
+            crate::debug_log::log("RECORD", &format!("{swept} old scratch folder(s) swept"));
         }
         self.start_plugin_scan(false);
     }
 
-    /// The second question after a crash, or the first when no copy was
-    /// saved: may the plugin load? A plugin that crashed twice is not asked
-    /// about — it is skipped until a rescan, and the bar says so.
+    /// The question after a crash about the plugin that caused it — after
+    /// the one about the song, when there was one: may it load again? A
+    /// plugin that crashed twice is not asked about — it is skipped until a
+    /// rescan, and the bar says so.
     pub(crate) fn ask_about_crashed_plugin(&mut self) {
         let Some((note, ask)) = &self.crashed_plugin else { return };
         let name = phosphor_app::state::elide_right(&note.name, 20);
         if *ask {
-            let question = format!("load {name} anyway? it crashed Phosphor  y/n");
+            let question = format!("load {name} again? it crashed Phosphor  y/n");
             self.nav.confirm_modal.show(crate::state::ConfirmKind::LoadCrashedPlugin, &question);
         } else {
             self.flash(format!("{name} crashed again \u{00b7} skipped until a rescan (spc+a)"));
@@ -68,14 +74,11 @@ impl App {
         }
     }
 
-    /// The player said yes: open the copy of the song saved just before the
-    /// plugin loaded — with the plugin still held back, so it opens safely —
-    /// and then ask about the plugin.
+    /// The player said yes after a crash: go back to the version offered —
+    /// with a plugin that crashed still held back, so it opens safely — and
+    /// then ask about the plugin.
     pub(crate) fn open_crash_copy(&mut self) {
-        let copy = self.crashed_plugin.as_ref().and_then(|(note, _)| note.autosave.clone());
-        if let Some(copy) = copy {
-            self.do_load(&copy.display().to_string());
-        }
+        self.restore_pending_version();
         self.ask_about_crashed_plugin();
     }
 
@@ -250,7 +253,7 @@ impl App {
     /// a new track playing it, or an insert on the track under the cursor.
     pub(crate) fn load_picked_plugin(&mut self) {
         let Some((id, instrument)) = self.picked_plugin.take() else { return };
-        self.autosave_before_plugin();
+        self.keep_before_plugin(id);
         if instrument {
             self.create_instrument_track_undoable(InstrumentType::Plugin(id));
         } else {
@@ -266,23 +269,22 @@ impl App {
         }
     }
 
-    /// Save the song aside before a plugin is loaded into it — to
-    /// `autosave/<song>.phos` in Phosphor's folder, never over the song's
-    /// own file — because a plugin that crashes takes everything unsaved
-    /// with it, and there is no catching that afterwards.
-    fn autosave_before_plugin(&mut self) {
-        let Some(dir) = plugins::autosave_dir() else { return };
-        self.nav.refresh_plugins();
-        let name = self
-            .session_path
-            .as_deref()
-            .and_then(std::path::Path::file_stem)
-            .map_or_else(|| "untitled".to_string(), |s| s.to_string_lossy().into_owned());
-        let path = dir.join(format!("{name}.phos"));
-        match crate::session::save(&path, &self.nav, &self.engine.transport) {
-            Ok(_) => plugins::crash::saved_aside(path),
-            Err(e) => crate::debug_log::system(&format!("autosave before a plugin: {e}")),
+    /// Keep a version of the song before a plugin is loaded into it,
+    /// waited for, and name it in the crash note — because a plugin that
+    /// crashes takes everything unsaved with it, and there is no catching
+    /// that afterwards. A song with no changes since it was saved needs
+    /// none: its file is the copy.
+    fn keep_before_plugin(&mut self, id: PluginId) {
+        if !self.versions.is_on() {
+            return;
         }
+        let kept = self
+            .nav
+            .undo_stack
+            .is_changed()
+            .then(|| self.keep_version_now(phosphor_app::versions::Reason::Plugin(plugins::name(id))))
+            .flatten();
+        plugins::crash::saved_aside(kept);
     }
 
     /// Put `id` at the top of the recently used plugins, and keep the list.
