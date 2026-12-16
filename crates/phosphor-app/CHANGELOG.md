@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.110 — Undo history
+
+Space+Z opens your undo history: every step you've taken, newest first, with how long ago and which one you last saved. Move with j/k and press Enter to take the song to any point — back or forward — and listen; the card stays open so you can flip between versions of an idea by ear, and nothing is lost until you make a new edit. u and Ctrl+R still step one at a time. Also fixed: a knob turned just after an undo could merge into the step the undo uncovered, so a later redo wiped the new change; and in a small terminal the Space menu now scrolls to show every entry.
+
 ## 0.3.109 — Keep what you played, and never lose a song
 
 **Keep what you just played — Space+K** (Shift+K). Played something good without recording? Space+K keeps it: everything you played on that track since you pressed play lands where you played it; in a loop, the last time round lands in the loop; stopped, the phrase since your last pause lands as a new clip at the playhead's bar. It never erases anything, record quantize applies, one u takes it back, and a "keep" light on the transport shows when there's something to keep. Shift+REC on the Deck does the same.
