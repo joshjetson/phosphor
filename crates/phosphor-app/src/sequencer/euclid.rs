@@ -99,6 +99,22 @@ pub fn spread(lane: &mut Lane, hits: usize, steps: usize, default_gate: u8) {
     }
 }
 
+/// Whether turning a lane's first `steps` steps would change what is heard.
+///
+/// Only a row with nothing on it, or one lit on every step with every step
+/// playing the same thing, comes round unchanged — a partly lit row always
+/// moves its hits, and a full row of different notes changes their order.
+#[must_use]
+pub fn rotation_changes_anything(lane: &Lane, steps: usize) -> bool {
+    let row = &lane.steps[..steps.min(MAX_STEPS)];
+    let heard = |s: &Step| (s.octave, s.key, s.chord, s.voicing, s.gate, s.accent, s.chance);
+    match row.first() {
+        _ if row.iter().all(|s| !s.on) => false,
+        Some(first) if row.iter().all(|s| s.on) => row.iter().any(|s| heard(s) != heard(first)),
+        _ => true,
+    }
+}
+
 /// Turn a lane's first `steps` steps round by `by` — positive later, the
 /// last step wrapping to the front. Each step travels whole, with its pitch,
 /// accent and chance; the masked tail stays put.
@@ -266,6 +282,21 @@ mod tests {
 
         rotate(&mut lane, 8, -2);
         assert_eq!(drawn(lane.steps[..8].iter().enumerate().fold(0, |b, (i, s)| b | (u32::from(s.on) << i)), 8), "x..x..x.");
+    }
+
+    #[test]
+    fn a_turn_changes_anything_except_an_empty_or_uniform_row() {
+        let mut lane = Lane::empty();
+        assert!(!rotation_changes_anything(&lane, 16), "empty");
+        spread(&mut lane, 16, 16, 50);
+        assert!(!rotation_changes_anything(&lane, 16), "full and all alike");
+        lane.steps[20].key = 4; // masked, not heard
+        assert!(!rotation_changes_anything(&lane, 16));
+        lane.steps[3].key = 7;
+        assert!(rotation_changes_anything(&lane, 16), "full of different pitches");
+        lane.steps[3].key = 0;
+        lane.steps[5].on = false;
+        assert!(rotation_changes_anything(&lane, 16), "a gap moves");
     }
 
     #[test]

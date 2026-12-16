@@ -211,13 +211,27 @@ fn a_turn_on_two_rows_is_two_undo_steps() {
 }
 
 #[test]
-fn a_full_row_has_nothing_to_turn() {
+fn a_full_row_of_the_same_step_has_nothing_to_turn() {
     let mut app = grid_app();
     app.sequencer_op(SeqOp::Euclid { hits: 16 });
     let before = lane(&app);
+    let newest = app.nav.undo_stack.newest_id();
     press(&mut app, KeyCode::Char('>'));
     assert_eq!(lane(&app), before);
-    assert_eq!(flash(&app), "every step of BD plays \u{00b7} nothing to turn");
+    assert_eq!(app.nav.undo_stack.newest_id(), newest, "a refusal landed on undo");
+    assert_eq!(flash(&app), "every step of BD is the same \u{00b7} nothing to turn");
+}
+
+/// A full row of different notes turns: the order of the notes is the change.
+#[test]
+fn a_full_row_of_different_steps_turns() {
+    let mut app = grid_app();
+    app.sequencer_op(SeqOp::Euclid { hits: 16 });
+    app.sequencer_op(SeqOp::SelectStep(0));
+    app.sequencer_op(SeqOp::ToggleAccent);
+    press(&mut app, KeyCode::Char('>'));
+    assert!(lane(&app).steps[1].accent && !lane(&app).steps[0].accent);
+    assert_eq!(flash(&app), "BD rotated \u{00b7} step 1 is now step 2");
 }
 
 /// A frozen track asks before its music changes, and asking changes

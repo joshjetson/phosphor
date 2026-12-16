@@ -276,8 +276,10 @@ impl App {
             SeqOp::RotateLane(_) if hits == 0 => {
                 Some(format!("nothing on {name} to turn \u{00b7} n writes a step"))
             }
-            SeqOp::RotateLane(_) if hits == steps => {
-                Some(format!("every step of {name} plays \u{00b7} nothing to turn"))
+            SeqOp::RotateLane(_)
+                if !phosphor_app::sequencer::euclid::rotation_changes_anything(state.lane(), steps) =>
+            {
+                Some(format!("every step of {name} is the same \u{00b7} nothing to turn"))
             }
             _ => None,
         };
