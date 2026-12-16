@@ -34,8 +34,15 @@ impl Pins {
 
     /// Hold whatever recording `command` carries to the engine.
     pub fn hold(&self, command: &MixerCommand) {
-        if let MixerCommand::SetClipAudio { audio: Some(audio), .. } = command {
-            self.hold_any(audio.pcm.clone());
+        match command {
+            MixerCommand::SetClipAudio { audio: Some(audio), .. } => self.hold_any(audio.pcm.clone()),
+            // A frozen track's audio is a region like a clip's.
+            MixerCommand::SetFrozen { region: Some(region), .. } => {
+                if let Some(audio) = &region.audio {
+                    self.hold_any(audio.pcm.clone());
+                }
+            }
+            _ => {}
         }
     }
 

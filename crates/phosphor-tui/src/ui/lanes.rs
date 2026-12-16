@@ -73,7 +73,7 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     }
 
     if h > 1 {
-        draw_floor(&mut grid, &view, track, tc, dim, w);
+        draw_floor(&mut grid, &view, track, &lane_name(ctx), tc, dim, w);
     }
 
     // Playhead
@@ -327,7 +327,28 @@ fn braille_bit(row: usize, right: bool) -> u8 {
 
 /// The lane's last row: the line between tracks, a soft lip under every
 /// clip, and the track's name at the left.
-fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, track: &TrackState, tc: Color, dim: bool, w: usize) {
+/// What a lane's floor is labelled: a send bus by what is in it — `rvb`
+/// reads as the thing the player is sending to, where `snd a` reads as a
+/// routing matrix (see `phosphor_app::fx::bus_label`) — a group by its
+/// name, its fold and how many tracks it holds, and a track by its name.
+fn lane_name(ctx: &TrackCtx) -> String {
+    let track = ctx.track;
+    match track.send_slot() {
+        Some(slot) => phosphor_app::fx::bus_label(&track.fx_chain, slot).to_string(),
+        None if track.is_group() => {
+            let held = ctx.nav.group_members(ctx.index).len();
+            let fold = if track.folded { '\u{25B8}' } else { '\u{25BE}' };
+            format!("{fold} {} \u{00b7} {held} track{}", track.name.to_lowercase(), if held == 1 { "" } else { "s" })
+        }
+        None => match track.frozen.as_ref().map(|f| f.audio_for(&ctx.nav.tempo)) {
+            Some(Ok(_)) => format!("{} \u{00b7} frozen", track.name.to_lowercase()),
+            Some(Err(live)) => format!("{} \u{00b7} {}", track.name.to_lowercase(), live.sentence()),
+            None => track.name.to_lowercase(),
+        },
+    }
+}
+
+fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, track: &TrackState, name: &str, tc: Color, dim: bool, w: usize) {
     let last = grid.len() - 1;
     let line = theme::border_style();
     for cell in &mut grid[last] {
@@ -342,13 +363,6 @@ fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, track: &TrackS
         }
     }
 
-    // A send bus is named by what is in it: `rvb` reads as the thing the
-    // player is sending to, where `snd a` reads as a routing matrix. An
-    // empty bus keeps its letter — see `phosphor_app::fx::bus_label`.
-    let name = match track.send_slot() {
-        Some(slot) => phosphor_app::fx::bus_label(&track.fx_chain, slot).to_string(),
-        None => track.name.to_lowercase(),
-    };
     let name_s = Style::default()
         .fg(if dim { theme::dim_color(tc, 30) } else { theme::dim_color(tc, 65) })
         .bg(theme::bg_val());

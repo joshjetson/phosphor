@@ -10,6 +10,7 @@ dispatch_event	Char('G')	scroll shortcut: the arrows reach the same place
 dispatch_event	Char('N')	alias of n: a question's NO action button sends n
 dispatch_event	Char('q')	alias of Esc: BACK does the same
 dispatch_event	Ctrl+Char('c')	quit: deliberately not on the deck
+dispatch_event	Char('\')	section jump (' and a number): needs a keyboard; on the deck the ruler's parts row braces any section (Enter) for the transport to play
 dispatch_event	Delete	typing: needs the on-screen keyboard
 dispatch_event	End	scroll shortcut: the arrows reach the same place
 dispatch_event	Home	scroll shortcut: the arrows reach the same place
@@ -37,6 +38,8 @@ handle_fx_panel_keys	Char('6')	jump shortcut: the arrows reach the same place
 handle_fx_panel_keys	Char('7')	jump shortcut: the arrows reach the same place
 handle_fx_panel_keys	Char('8')	jump shortcut: the arrows reach the same place
 handle_fx_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_group_key	Char('G')	ungroup: needs a keyboard; on the deck, UNDO takes back a group just made
+handle_group_key	Char('f')	fold: a view of the tracks pane; the arrows reach every track unfolded
 handle_held_cut_keys	Char('q')	alias of Esc: BACK does the same
 handle_midi_fx_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_practice_keys	Char('q')	alias of Esc: BACK does the same
@@ -69,6 +72,7 @@ handle_tracks_keys	Char('Z')	zoom out: the lanes follow the cursor and the brace
 handle_tracks_keys	Char('q')	quit: deliberately not on the deck
 handle_tracks_keys	Ctrl+Left	alias of Ctrl+h: a held clip's TRIM ◀ action sends that
 handle_tracks_keys	Ctrl+Right	alias of Ctrl+l: a held clip's TRIM ▶ action sends that
+handle_tracks_keys	Char('F')	freeze: needs a keyboard; a frozen track plays and mixes the same from the deck
 handle_transport_keys	Char('q')	alias of Esc: BACK does the same
 handle_trim_keys	Char('q')	alias of Esc: BACK does the same
 sequencer_enter_key	Char('0')	jump shortcut: the arrows reach the same place

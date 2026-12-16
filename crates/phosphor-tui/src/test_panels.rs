@@ -583,6 +583,7 @@ mod help {
                 "midi files",
                 "tempo & ruler",
                 "time-stretch",
+                "arranging",
                 "themes",
                 "shortcuts",
             ],

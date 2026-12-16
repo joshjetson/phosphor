@@ -288,7 +288,6 @@ pub fn prune_takes<'a>(
     recordings: impl IntoIterator<Item = &'a Path>,
 ) -> usize {
     let Home { dir, home, .. } = Home::of(session);
-    let Ok(entries) = std::fs::read_dir(&dir) else { return 0 };
     // What the project still names inside this sidecar, by file name.
     // Compared by name rather than by path because the stored path is
     // relative to the session and this walk is absolute.
@@ -300,7 +299,15 @@ pub fn prune_takes<'a>(
         .filter(|path| path.parent() == Some(home.as_path()))
         .filter_map(|path| path.file_name().map(std::ffi::OsStr::to_os_string))
         .collect();
+    sweep(&dir, &kept, is_take_name)
+}
 
+/// The files in `dir` that `ours` says this module could have written and
+/// `kept` does not name, deleted. Never a directory, never a file named
+/// otherwise: what the player put there is not ours to touch. Shared by
+/// the takes and the frozen tracks' audio (`crate::freeze`).
+pub(crate) fn sweep(dir: &Path, kept: &[std::ffi::OsString], ours: impl Fn(&str) -> bool) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
     let mut removed = 0usize;
     for entry in entries.flatten() {
         let name = entry.file_name();
@@ -308,10 +315,12 @@ pub fn prune_takes<'a>(
             continue;
         }
         let Some(name) = name.to_str() else { continue };
-        if !is_take_name(name) {
+        if !ours(name) {
             continue;
         }
-        // A directory that happens to be named like a take is not a take.
+        // A directory that happens to be named like one of ours is not, and
+        // a recording still held somewhere — an undo step, a clipboard —
+        // keeps its file.
         let path = entry.path();
         if !path.is_file() || crate::audio_track::files::in_use(&path) {
             continue;
@@ -360,11 +369,16 @@ fn free_name(dir: &Path, pad: &str, take: usize) -> PathBuf {
     // '#' is legal everywhere this runs, but a sharp in a filename reads
     // badly in a shell and in a URL; the keyboard's own 's' is what a
     // sample library would call it.
-    let pad = pad.replace('#', "s");
-    let mut name = format!("{pad}-{take}.wav");
+    free_file(dir, &format!("{}-{take}", pad.replace('#', "s")))
+}
+
+/// `<stem>.wav` in `dir`, or `<stem>-2.wav` and on when that is taken.
+/// Shared with the frozen tracks' audio (`crate::freeze`).
+pub(crate) fn free_file(dir: &Path, stem: &str) -> PathBuf {
+    let mut name = format!("{stem}.wav");
     let mut n = 2;
     while dir.join(&name).exists() {
-        name = format!("{pad}-{take}-{n}.wav");
+        name = format!("{stem}-{n}.wav");
         n += 1;
         if n > 999 {
             break;
@@ -373,8 +387,9 @@ fn free_name(dir: &Path, pad: &str, take: usize) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Write PCM as a WAV of `depth`.
-fn write_wav(path: &Path, pcm: &SamplePcm, depth: crate::audio_file::Depth) -> Result<(), String> {
+/// Write PCM as a WAV of `depth`, whole or not there. Shared with the
+/// frozen tracks' audio (`crate::freeze`).
+pub(crate) fn write_wav(path: &Path, pcm: &SamplePcm, depth: crate::audio_file::Depth) -> Result<(), String> {
     use crate::audio_file::WavFile;
     let shown = |e: std::io::Error| format!("{}: {e}", path.display());
     let rate = pcm.sample_rate.max(1.0) as u32;

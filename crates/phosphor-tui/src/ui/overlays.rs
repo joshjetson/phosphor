@@ -410,9 +410,10 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::MidiPath => " import midi ",
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => " tempo here ",
-            crate::state::ruler::RulerRow::Signature => " signature here ",
+            _ => " signature here ",
         },
         InputModalKind::LoopTempo => " the loop's own tempo ",
+        InputModalKind::SectionName => " name section ",
     };
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
@@ -432,9 +433,10 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::SamplePath | InputModalKind::ChopPath | InputModalKind::MidiPath => "path: ",
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => "bpm: ",
-            crate::state::ruler::RulerRow::Signature => "beats/note: ",
+            _ => "beats/note: ",
         },
         InputModalKind::LoopTempo => "bpm: ",
+        InputModalKind::SectionName => "name: ",
     };
 
     // The field, as characters rather than bytes: a path can contain any of

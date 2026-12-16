@@ -89,6 +89,11 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetPan { .. }
         | MixerCommand::SetKeySource { .. }
         | MixerCommand::SetKeyListen { .. }
+        // A membership is one field, and the positions it leads to are one
+        // walk of the track list.
+        | MixerCommand::SetGroup { .. }
+        // A frozen track's audio arrives built; this stores one pointer.
+        | MixerCommand::SetFrozen { .. }
         | MixerCommand::SetTestTone { .. }
         // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
         // a handful of note-offs into a buffer that already exists.
@@ -208,9 +213,12 @@ impl Mixer {
                 // a block after the master's inserts, and the meter its own
                 // row on the track strip draws.
                 TrackKind::Master => self.master_handle = Some(handle),
-                TrackKind::Instrument | TrackKind::Audio => {
+                // A group is a strip like any track's, with no instrument
+                // in its slot: what is in its buffers is its children's.
+                TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => {
                     let track = AudioTrack::new(handle, self.sample_rate, self.max_buffer_size);
                     self.tracks.push(track);
+                    self.resolve_groups();
                 }
             },
             MixerCommand::SetInstrument { track_id, mut instrument } => {
@@ -221,6 +229,7 @@ impl Mixer {
             }
             MixerCommand::RemoveTrack { track_id } => {
                 self.tracks.retain(|t| t.id != track_id);
+                self.resolve_groups();
             }
             MixerCommand::SetParameter { track_id, param_index, value } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
@@ -464,6 +473,21 @@ impl Mixer {
                     // internal key by another name.
                     track.key_source = source.filter(|id| *id != track_id);
                 }
+            }
+            MixerCommand::SetFrozen { track_id, region } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    // Swapped, not freed here: the front end holds its own
+                    // reference to the audio this lets go of. The playhead
+                    // starts afresh, so the change fades in.
+                    track.frozen = region;
+                    track.playhead.reset();
+                }
+            }
+            MixerCommand::SetGroup { track_id, group } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    track.group = group.filter(|id| *id != track_id);
+                }
+                self.resolve_groups();
             }
         }
     }

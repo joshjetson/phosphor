@@ -177,6 +177,8 @@ mod tests {
                 format!("SetInstrument t{track_id} {}", instrument.info().name)
             }
             MixerCommand::RemoveTrack { track_id } => format!("RemoveTrack t{track_id}"),
+            MixerCommand::SetGroup { track_id, group } => format!("SetGroup t{track_id} {group:?}"),
+            MixerCommand::SetFrozen { track_id, region } => format!("SetFrozen t{track_id} {}", region.is_some()),
             MixerCommand::SetParameter { track_id, param_index, value } => {
                 format!("SetParameter t{track_id} {param_index}={value}")
             }
@@ -405,6 +407,20 @@ mod tests {
             source.do_load_sample(&wav.display().to_string());
             let layer = &source.nav.tracks[source.nav.track_cursor].sampler.as_deref().unwrap().current().layers[0];
             assert_eq!(layer.sync, phosphor_app::stretch::SyncMode::Beats, "the loop did not load synced");
+        });
+    }
+
+    /// A group holding two tracks — its own reverb, its fader down — plays
+    /// in an export exactly as it plays live, after a save and an open.
+    #[test]
+    fn an_export_with_a_group_is_what_playback_plays() {
+        export_matches_playback("playback-group", |source| {
+            let first = index_of(source, InstrumentType::Synth);
+            let strip = crate::state::TrackState::new("group 1", 0, false, phosphor_core::project::TrackKind::Group, vec![]);
+            source.build_group(strip, (first, first + 1));
+            let group = &mut source.nav.tracks[first];
+            group.volume = 0.4;
+            group.fx_chain = vec![FxInstance::new(FxType::Reverb, phosphor_app::fx::default_params(FxType::Reverb))];
         });
     }
 

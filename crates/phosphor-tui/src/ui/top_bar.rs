@@ -1,6 +1,7 @@
 //! UI rendering: top bar.
 
 use super::*;
+use phosphor_app::state::arrange::section_label;
 use phosphor_core::tempo_map::bpm_words;
 
 pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
@@ -184,6 +185,23 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         Span::styled(format!("  {bpm_label}"), theme::normal()),
         Span::styled(bpm, Style::default().fg(bpm_fg).bg(bpm_bg)),
         Span::styled(format!("  {}  ", map.signature_at(here)), theme::normal()),
+    ];
+    // The section the playhead is in — or, while a jump waits for its bar
+    // line, where the song is about to go.
+    let part = match snap.jump {
+        Some((at, to)) => map.section_at(to).map(|i| {
+            let words = format!("\u{2192} {} at bar {}", section_label(map, i), map.bar_at(at) + 1);
+            Span::styled(words, theme::amber_bright().add_modifier(Modifier::BOLD))
+        }),
+        None => map.section_at(here).map(|i| {
+            let colour = theme::section_color(&map.sections()[i].name);
+            Span::styled(section_label(map, i), Style::default().fg(colour).add_modifier(Modifier::BOLD))
+        }),
+    };
+    if let Some(part) = part {
+        middle.extend([part, Span::styled("  ", theme::bg())]);
+    }
+    middle.extend([
         rec,
         Span::styled("  ", theme::bg()),
         lp,
@@ -191,7 +209,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         met,
         Span::styled("  ", theme::bg()),
         cnt,
-    ];
+    ]);
     if let Some(take) = take {
         middle.push(Span::styled("  ", theme::bg()));
         middle.push(take);

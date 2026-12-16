@@ -24,6 +24,9 @@ pub enum InputModalKind {
     /// The tempo a loop or a recording was made at ("92.5"), typed on its
     /// held `bpm`.
     LoopTempo,
+    /// A name for the section boundary at the ruler's cursor — a new one
+    /// (`a`) or one renamed (`n`).
+    SectionName,
 }
 
 #[derive(Debug)]

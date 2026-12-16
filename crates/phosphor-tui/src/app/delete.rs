@@ -9,6 +9,13 @@ impl App {
     pub(crate) fn handle_delete_request(&mut self) {
         use crate::debug_log as dbg;
 
+        // A group is taken away with G, which keeps its tracks; there is no
+        // deleting it with them.
+        if self.nav.focused_pane == Pane::Tracks && self.nav.current_track().is_some_and(|t| t.is_group()) {
+            self.flash("G takes the group away \u{00b7} its tracks stay");
+            return;
+        }
+
         // What are we deleting? Depends on context.
         if self.nav.focused_pane == Pane::Tracks && self.nav.track_selected {
             // Check if we're on a clip element
@@ -71,6 +78,9 @@ impl App {
             ConfirmKind::OverwriteExport => self.start_export(),
             ConfirmKind::DeleteRulerPoint => self.delete_ruler_point(),
             ConfirmKind::PasteRulerPoints => self.paste_ruler_points(),
+            ConfirmKind::StampSection => self.stamp_section_here(),
+            ConfirmKind::Ungroup => self.ungroup_here(),
+            ConfirmKind::Unfreeze => self.unfreeze_current(),
         }
     }
 
@@ -174,7 +184,10 @@ impl App {
             | ConfirmKind::ExportMissingSounds
             | ConfirmKind::OverwriteExport
             | ConfirmKind::DeleteRulerPoint
-            | ConfirmKind::PasteRulerPoints => {}
+            | ConfirmKind::PasteRulerPoints
+            | ConfirmKind::StampSection
+            | ConfirmKind::Ungroup
+            | ConfirmKind::Unfreeze => {}
         }
     }
 

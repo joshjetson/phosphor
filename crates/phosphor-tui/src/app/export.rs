@@ -127,7 +127,8 @@ impl App {
             return;
         }
         let brace = (self.nav.loop_editor.start, self.nav.loop_editor.end);
-        if let Err(refused) = Job::check(&self.nav.tracks, &self.nav.export.settings, self.nav.sample_rate, brace) {
+        let settings = &self.nav.export.settings;
+        if let Err(refused) = Job::check(&self.nav.tracks, &self.nav.tempo, settings, self.nav.sample_rate, brace) {
             return self.flash(refused.sentence());
         }
         // A MIDI file holds notes, not the sounds behind them: a missing

@@ -247,6 +247,7 @@ impl App {
                             InputModalKind::MidiPath => self.do_import_midi(&path),
                             InputModalKind::RulerValue => self.ruler_value_typed(&path),
                             InputModalKind::LoopTempo => self.loop_tempo_typed(&path),
+                            InputModalKind::SectionName => self.section_name_typed(&path),
                         }
                     }
                 }
@@ -327,6 +328,32 @@ impl App {
         // question is raised from here and takes the keys while it is up.
         if self.nav.midi_learn.list_open {
             self.handle_midi_map_keys(key);
+            return;
+        }
+
+        // `'` and a digit: to that section, at the next bar line while the
+        // song plays. Ahead of the ruler and every pane, so it works from
+        // wherever the player is; Esc lets a waiting jump go.
+        if std::mem::take(&mut self.jump_armed) {
+            if let KeyCode::Char(c) = key.code {
+                if let Some(digit) = c.to_digit(10) {
+                    self.jump_to_section(digit);
+                    return;
+                }
+            }
+        }
+        if key.code == KeyCode::Char('\'') && !self.nav.space_menu.open {
+            self.jump_armed = true;
+            self.flash("' then 1-9 jumps to that section");
+            return;
+        }
+        if key.code == KeyCode::Esc && self.engine.transport.pending_jump().is_some() {
+            self.cancel_section_jump();
+            return;
+        }
+        // Esc stops a freeze that is rendering, wherever the player is.
+        if key.code == KeyCode::Esc && self.freeze_job.is_some() {
+            self.cancel_freeze();
             return;
         }
 
@@ -525,7 +552,14 @@ impl App {
         match self.nav.focused_pane {
             Pane::Transport => self.handle_transport_keys(key),
             Pane::Tracks => self.handle_tracks_keys(key),
-            Pane::ClipView => self.handle_clip_view_keys(key),
+            // A frozen track's notes, panel and inserts are in its frozen
+            // audio: an edit there asks to unfreeze it first. Moving about
+            // just moves.
+            Pane::ClipView => {
+                if self.only_moves_here(key) || !self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+                    self.handle_clip_view_keys(key);
+                }
+            }
         }
     }
 
@@ -645,6 +679,9 @@ impl App {
                 return;
             }
             if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
+                if key.code != KeyCode::Esc && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+                    return;
+                }
                 let shift = key.modifiers.contains(KeyModifiers::SHIFT);
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                 match key.code {
@@ -694,6 +731,22 @@ impl App {
         }
 
         // ── Normal tracks mode ──
+        // The groups' keys work on rows, not on a row's cells.
+        if !self.nav.track_selected && !self.nav.fx_menu.open && self.handle_group_key(key) {
+            return;
+        }
+        if key.code == KeyCode::Char('F') && !self.nav.track_selected && !self.nav.fx_menu.open {
+            self.freeze_or_unfreeze();
+            return;
+        }
+        // On a frozen track the clips and the inserts are in its frozen
+        // audio: opening or changing them asks to unfreeze it first. The
+        // fader, pan, sends, mute and solo stay live.
+        let editing = matches!(self.nav.track_element, crate::state::TrackElement::Clip(_) | crate::state::TrackElement::Fx)
+            && matches!(key.code, KeyCode::Enter | KeyCode::Char('p') | KeyCode::Char('P') | KeyCode::Char('d'));
+        if self.nav.track_selected && editing && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+            return;
+        }
         match key.code {
             KeyCode::Char('q') if !self.nav.track_selected && !self.nav.fx_menu.open => {
                 dbg::user("q → quit");
@@ -701,6 +754,7 @@ impl App {
             }
             KeyCode::Esc => {
                 dbg::user("Esc → back");
+                self.nav.track_anchor = None;
                 self.nav.escape();
             }
             KeyCode::Char('j') | KeyCode::Down => {
@@ -832,7 +886,11 @@ impl App {
             }
             KeyCode::Char('r') if !self.nav.fx_menu.open => {
                 dbg::user("r → toggle arm");
-                self.toggle_arm();
+                if self.nav.current_track().is_some_and(|t| t.is_group()) {
+                    self.flash("a group records nothing \u{00b7} arm a track in it");
+                } else {
+                    self.toggle_arm();
+                }
             }
             KeyCode::Char('R') if !self.nav.fx_menu.open => {
                 dbg::user("R → toggle loop record");
