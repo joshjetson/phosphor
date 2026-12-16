@@ -87,7 +87,7 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
         )));
     }
     lines.push(Line::from(Span::styled(
-        elide_right("h/l nudge \u{b7} H/L by 10 \u{b7} t tone \u{b7} s scan plugins \u{b7} esc close", width),
+        elide_right("h/l nudge \u{b7} H/L by 10 \u{b7} t tone \u{b7} s scan \u{b7} esc close", width),
         theme::muted(),
     )));
     lines
