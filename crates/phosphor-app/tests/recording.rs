@@ -38,6 +38,14 @@ struct Rig {
     /// Frames fed so far.
     fed: u64,
     landed: Vec<Landed>,
+    /// The latency the writer is told, `None` while "not measured yet".
+    latency: Option<u64>,
+    /// Whether the writer is reading: a stalled one is a disk that cannot
+    /// keep up.
+    reading: bool,
+    /// What the writer said besides landing takes.
+    failed: Vec<String>,
+    lost_frames: u64,
 }
 
 impl Rig {
@@ -56,7 +64,19 @@ impl Rig {
         let transport = Transport::new(120.0);
         transport.set_loop_range(0, BAR);
         transport.toggle_loop();
-        Self { mixer, tx, transport, writer: TrackWriter::new(3, reader), folder, fed: 0, landed: Vec::new() }
+        Self {
+            mixer,
+            tx,
+            transport,
+            writer: TrackWriter::new(3, reader),
+            folder,
+            fed: 0,
+            landed: Vec::new(),
+            latency: Some(LATENCY),
+            reading: true,
+            failed: Vec::new(),
+            lost_frames: 0,
+        }
     }
 
     /// `frames` of the counter through the mixer, the writer reading as
@@ -80,10 +100,17 @@ impl Rig {
     }
 
     fn service(&mut self) {
-        for event in self.writer.service(&self.folder, LATENCY, RATE) {
+        if !self.reading {
+            return;
+        }
+        for event in self.writer.service(&self.folder, self.latency, RATE) {
             match event {
                 Event::Landed(landed) => self.landed.push(landed),
-                Event::Failed { reason, .. } => panic!("a take failed: {reason}"),
+                Event::Failed { reason, .. } => self.failed.push(reason),
+                Event::Lost { frames, marks, .. } => {
+                    assert_eq!(marks, 0, "a take boundary was lost");
+                    self.lost_frames += frames;
+                }
             }
         }
     }
@@ -207,5 +234,73 @@ fn a_take_without_a_loop_starts_where_recording_did() {
     assert_eq!(rig.landed.len(), 1);
     assert_eq!(rig.landed[0].start_tick, BAR);
     assert_carries(&rig.landed[0], 0, 10_000 + LATENCY);
+    assert!(rig.failed.is_empty() && rig.lost_frames == 0);
     let _ = std::fs::remove_dir_all(&rig.folder);
+}
+
+/// A disk too slow for the ring: the frames with no room are lost, but
+/// counted — the take has silence where they were and everything after
+/// them lands where it was played, not early by the stretch lost. And the
+/// writer says how much went.
+#[test]
+fn a_disk_that_falls_behind_loses_a_stretch_not_the_timing() {
+    let mut rig = Rig::new("stall");
+    rig.transport.toggle_loop();
+    rig.record();
+    // Five seconds with the writer stalled: four fit in the ring, one does
+    // not.
+    rig.reading = false;
+    rig.run(u64::from(RATE) * 5);
+    rig.reading = true;
+    rig.service();
+    rig.run(u64::from(RATE));
+    rig.stop();
+
+    let ring = u64::from(RATE) * 4;
+    assert_eq!(rig.lost_frames, u64::from(RATE), "the writer did not say how much was lost");
+    assert_eq!(rig.landed.len(), 1);
+    let data = frames_of(&rig.landed[0]);
+    assert_eq!(data.len() as u64, u64::from(RATE) * 6 + LATENCY, "the take lost its length with its sound");
+    for (n, &s) in data.iter().enumerate() {
+        let n = n as u64;
+        let want = if (ring..ring + u64::from(RATE)).contains(&n) { 0.0 } else { counter(n) };
+        assert!(s == want, "frame {n} of the take is {s}, wanted {want}");
+    }
+    let _ = std::fs::remove_dir_all(&rig.folder);
+}
+
+/// A take that starts before the input's round trip is measured waits for
+/// the measurement, rather than landing late by the whole round trip.
+#[test]
+fn a_take_started_before_the_measurement_takes_it_when_it_comes() {
+    let mut rig = Rig::new("unmeasured");
+    rig.transport.toggle_loop();
+    rig.latency = None;
+    rig.record();
+    rig.run(5_000);
+    rig.latency = Some(LATENCY);
+    rig.run(5_000);
+    rig.stop();
+    assert_eq!(rig.landed.len(), 1);
+    assert_eq!(rig.landed[0].take.skip, LATENCY as i64, "the take kept no delay");
+    assert_carries(&rig.landed[0], 0, 10_000 + LATENCY);
+    let _ = std::fs::remove_dir_all(&rig.folder);
+}
+
+/// A folder the disk will not write: said once, and the take lands all
+/// the same — from memory, naming no file, for the next save to write.
+#[test]
+fn a_take_the_disk_refuses_lands_from_memory() {
+    let mut rig = Rig::new("refused");
+    std::fs::create_dir_all(rig.folder.parent().unwrap()).unwrap();
+    std::fs::write(&rig.folder, b"a file where the folder should be").unwrap();
+    rig.transport.toggle_loop();
+    rig.record();
+    rig.run(10_000);
+    rig.stop();
+    assert_eq!(rig.failed.len(), 1, "the refusal was not said exactly once: {:?}", rig.failed);
+    assert_eq!(rig.landed.len(), 1, "the refused take was lost");
+    assert!(rig.landed[0].take.path.as_os_str().is_empty(), "a take with no file named one");
+    assert_carries(&rig.landed[0], 0, 10_000 + LATENCY);
+    let _ = std::fs::remove_file(&rig.folder);
 }

@@ -183,6 +183,10 @@ pub struct InputReceiver {
 #[must_use]
 pub fn input_ring(sample_rate: u32) -> (InputSender, InputReceiver, Arc<InputStatus>) {
     let status = Arc::new(InputStatus::new(sample_rate));
+    // A whole number of pairs, and every push, pop and skip moves whole
+    // pairs: so the ring's free and filled lengths are always even, a pair
+    // is pushed whole or not at all, and input 1 never slides into input
+    // 2's place.
     let capacity = sample_rate.max(1) as usize * RING_SECONDS * CHANNELS;
     let (ring, cons) = HeapRb::<f32>::new(capacity).split();
     (
@@ -202,6 +206,10 @@ impl InputSender {
     pub fn push(&mut self, data: &[f32], channels: usize, captured_ago: Duration) {
         let channels = channels.max(1);
         let now = self.status.nanos_now();
+        // Two stores, not one: the output side can read the time of one
+        // block beside the frame of the next. That one measurement is off
+        // by a block, and the smoothing in `measure` swallows it — cheaper
+        // than a lock or a sequence count on both audio threads.
         self.status.capture_nanos.store(now - captured_ago.as_nanos() as i64, Ordering::Relaxed);
         self.status.capture_frame.store(self.pushed, Ordering::Relaxed);
         for frame in data.chunks_exact(channels) {

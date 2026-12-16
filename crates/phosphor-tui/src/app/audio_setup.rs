@@ -7,12 +7,6 @@ use super::*;
 use phosphor_app::audio_track::recorder::{Event, Landed};
 use phosphor_app::audio_track::setup::{OpenInput, NUDGE_KEY};
 
-/// Where recordings go before a song has been saved: a folder of this run's
-/// own under the system's temporary folder. The first save copies them into
-/// the song's sidecar.
-pub(crate) fn scratch_recordings() -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("phosphor-recordings-{}", std::process::id()))
-}
 
 impl App {
     /// Open the interface's input if it is not open yet, and answer whether
@@ -45,6 +39,11 @@ impl App {
                         "listening to {} \u{b7} macOS asks for microphone access the first time",
                         self.nav.audio_setup.input.as_ref().map_or("", |i| i.name.as_str())
                     ));
+                }
+                // Now there is an input, whether it hears the speakers is
+                // known: a song's tracks monitoring through them would howl.
+                if let Some(reason) = self.guard_monitoring() {
+                    self.flash(reason);
                 }
                 true
             }
@@ -97,7 +96,7 @@ impl App {
         let Some(recorder) = self.recorder.as_ref() else { return };
         recorder.set_folder(match self.session_path.as_deref() {
             Some(session) => phosphor_app::sampler::sidecar::sidecar_dir(session),
-            None => scratch_recordings(),
+            None => phosphor_app::audio_track::scratch::folder(),
         });
     }
 
@@ -115,7 +114,18 @@ impl App {
                 Event::Landed(landed) => self.land_audio_take(landed),
                 Event::Failed { reason, .. } => {
                     crate::debug_log::log("RECORD", &reason);
-                    self.flash(format!("recording failed \u{b7} {reason}"));
+                    self.flash(format!(
+                        "the disk refused a recording \u{b7} {reason} \u{b7} the take is kept and the next save writes it"
+                    ));
+                }
+                Event::Lost { frames, marks, .. } => {
+                    let ms = frames * 1000 / u64::from(self.nav.audio_setup.sample_rate.max(1));
+                    crate::debug_log::log("RECORD", &format!("lost {frames} frame(s) and {marks} mark(s)"));
+                    self.flash(if marks > 0 {
+                        "disk too slow \u{b7} where a take starts or ends was lost \u{b7} check the newest takes".to_string()
+                    } else {
+                        format!("disk too slow \u{b7} {ms} ms of the take was lost (filled with silence)")
+                    });
                 }
             }
         }
@@ -138,6 +148,12 @@ impl App {
                 let takes = track.clips.get(index).and_then(|c| c.audio.as_ref()).map_or(0, |a| a.takes.len());
                 format!("take {takes} on {name} \u{b7} [ ] picks a take \u{b7} u undoes")
             }
+            phosphor_app::state::Placed::Folded { index, absorbed } => {
+                self.resync_track_clips_to_audio(track_idx, track.clips.len() + absorbed);
+                self.nav.clamp_clip_selection(track_idx);
+                let takes = self.nav.tracks[track_idx].clips[index].audio.as_ref().map_or(0, |a| a.takes.len());
+                format!("take {takes} on {name} \u{b7} the clips under it folded into one \u{b7} [ ] picks a take \u{b7} u undoes")
+            }
             phosphor_app::state::Placed::New(index) => {
                 if let Some(clip) = track.clips.get(index) {
                     self.send_built(|out| engine_build::new_clip(mixer_id, index, clip, out));
@@ -149,13 +165,68 @@ impl App {
     }
 
     /// Before a take: an armed audio track with no input to hear records
-    /// silence, so say so and why — once, as the take starts.
-    pub(crate) fn warn_if_audio_has_no_input(&mut self) {
+    /// silence, so say so and why — once, as the take starts. Answers
+    /// whether it did.
+    pub(crate) fn warn_if_audio_has_no_input(&mut self) -> bool {
         let armed_audio = self.nav.tracks.iter().any(|t| t.armed && t.is_audio());
         if armed_audio && !self.ensure_input() {
             let why = self.nav.audio_setup.no_input.clone().unwrap_or_default();
             self.flash(format!("no input \u{b7} armed audio tracks record silence \u{b7} {why}"));
+            return true;
         }
+        false
+    }
+
+    /// Which audio tracks a take starting now records, for the flash that
+    /// starts it — every armed one records, not only the one under the
+    /// cursor, so the player is told: " · audio on vox, gtr", or nothing.
+    pub(crate) fn audio_takes_note(&self) -> String {
+        let names: Vec<&str> =
+            self.nav.tracks.iter().filter(|t| t.armed && t.is_audio()).map(|t| t.name.as_str()).collect();
+        if names.is_empty() {
+            String::new()
+        } else {
+            format!(" \u{b7} audio on {}", names.join(", "))
+        }
+    }
+
+    /// Open the input as soon as an armed audio track needs it — a song
+    /// opened, a track armed, one brought back by undo — rather than at the
+    /// first R, where the take would start before the input's round trip
+    /// had been measured. Not again after a refusal: that was said, and
+    /// Space G tries again.
+    pub(crate) fn open_input_if_armed(&mut self) {
+        let setup = &self.nav.audio_setup;
+        let wanted = self.nav.tracks.iter().any(|t| t.armed && t.is_audio());
+        if wanted && setup.input.is_none() && setup.no_input.is_none() {
+            self.ensure_input();
+        }
+    }
+
+    /// Arm or disarm the track under the cursor.
+    pub(crate) fn toggle_arm(&mut self) {
+        self.toggle_arm_at(self.nav.track_cursor);
+    }
+
+    /// Arm or disarm the track at `track_idx`, opening the input if an
+    /// audio track now wants it.
+    pub(crate) fn toggle_arm_at(&mut self, track_idx: usize) {
+        self.nav.toggle_arm_at(track_idx);
+        self.open_input_if_armed();
+    }
+
+    /// A song saved with monitoring on, opened where the computer's own mic
+    /// hears its own speakers, would howl: monitoring goes off on its audio
+    /// tracks, and the answer is why, to be said.
+    pub(crate) fn guard_monitoring(&mut self) -> Option<&'static str> {
+        let reason = self.nav.audio_setup.feedback_risk()?;
+        let mut turned_off = false;
+        for track in self.nav.tracks.iter_mut().filter(|t| t.is_audio() && t.monitor) {
+            track.monitor = false;
+            track.sync_to_audio();
+            turned_off = true;
+        }
+        turned_off.then_some(reason)
     }
 
     /// Space G: the card, with the input opened so its meters move.

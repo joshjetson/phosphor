@@ -80,6 +80,9 @@ fn restore_track(
     let mut decode = |path: &Path| {
         let pcm = decode(wavs, session_dir, path, crate::audio_track::MAX_FRAMES, &st.name);
         restored.missing_samples += usize::from(pcm.is_none());
+        if let Some(pcm) = pcm.as_ref() {
+            crate::audio_track::files::note(&session_dir.join(path), pcm);
+        }
         pcm
     };
     track.clips = st

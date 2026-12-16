@@ -1,0 +1,85 @@
+//! Where recordings wait before a song is first saved: a folder of this
+//! run's own under the system's temporary folder, named for the process.
+//! The first save moves them into the song's sidecar; a clean exit removes
+//! the folder; and a run that did not exit cleanly has its folder swept by
+//! the next one, once nothing is running under its number.
+
+use std::path::{Path, PathBuf};
+
+const PREFIX: &str = "phosphor-recordings-";
+
+/// This run's folder.
+#[must_use]
+pub fn folder() -> PathBuf {
+    std::env::temp_dir().join(format!("{PREFIX}{}", std::process::id()))
+}
+
+/// Remove this run's folder and whatever is left in it — at a clean exit,
+/// where a recording never saved into a song is one the player let go.
+pub fn remove() {
+    let _ = std::fs::remove_dir_all(folder());
+}
+
+/// Remove the folders of runs that ended without removing their own.
+/// Answers how many went.
+pub fn sweep_stale() -> usize {
+    sweep_in(&std::env::temp_dir())
+}
+
+fn sweep_in(temp: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(temp) else { return 0 };
+    let own = std::process::id();
+    entries
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name();
+            let pid = name.to_str().and_then(|n| n.strip_prefix(PREFIX)).and_then(|n| n.parse::<u32>().ok());
+            pid.is_some_and(|pid| pid != own && !running(pid))
+        })
+        .filter(|entry| std::fs::remove_dir_all(entry.path()).is_ok())
+        .count()
+}
+
+/// Whether a process numbered `pid` is running. Where that cannot be asked
+/// the answer is yes, and the folder is left alone.
+fn running(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        let Ok(pid) = libc::pid_t::try_from(pid) else { return true };
+        // Signal 0 checks without sending: refused for want of permission
+        // still means someone is running under that number.
+        // SAFETY: `kill` with signal 0 reads nothing of ours and changes
+        // nothing; it only answers.
+        let alive = unsafe { libc::kill(pid, 0) } == 0;
+        alive || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dead_runs_folder_is_swept_and_a_live_ones_is_not() {
+        let temp = std::env::temp_dir().join(format!("phosphor-scratch-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp);
+        let mine = temp.join(format!("{PREFIX}{}", std::process::id()));
+        // No process runs as the largest number a pid can be.
+        let dead = temp.join(format!("{PREFIX}{}", i32::MAX));
+        let other = temp.join("phosphor-recordings-notapid");
+        for dir in [&mine, &dead, &other] {
+            std::fs::create_dir_all(dir.join("inner")).unwrap();
+        }
+        if cfg!(unix) {
+            assert_eq!(sweep_in(&temp), 1);
+            assert!(!dead.exists(), "a dead run's folder stayed");
+        }
+        assert!(mine.exists() && other.exists(), "a folder that is not a dead run's went");
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+}
