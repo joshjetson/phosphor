@@ -179,9 +179,8 @@ impl RecordBuffer {
     /// `0x80` so that everything downstream can put offs before ons by
     /// status byte alone.
     pub fn record(&mut self, tick: i64, status: u8, data1: u8, data2: u8) {
-        if !self.active { return; }
+        if !self.active || !Self::keeps(status) { return; }
         let kind = status & 0xF0;
-        if !matches!(kind, 0x90 | 0x80 | 0xB0 | 0xE0 | 0xD0) { return; }
         let (status, data2) = if kind == 0x90 && data2 == 0 { (0x80, 0) } else { (status, data2) };
         if self.events.len() >= self.events.capacity() {
             // Growing here is a heap allocation on the audio thread. The cap
@@ -196,6 +195,24 @@ impl RecordBuffer {
             data2,
         });
     }
+
+    /// Whether a take keeps a message with this status: notes, control
+    /// change, pitch bend, channel pressure — see [`Self::record`].
+    #[must_use]
+    pub fn keeps(status: u8) -> bool {
+        matches!(status & 0xF0, 0x90 | 0x80 | 0xB0 | 0xE0 | 0xD0)
+    }
+
+    /// The sustain pedal: `Some(true)` when this message puts it down,
+    /// `Some(false)` up, `None` when it is not the pedal.
+    #[must_use]
+    pub fn sustain(status: u8, data1: u8, data2: u8) -> Option<bool> {
+        (status & 0xF0 == 0xB0 && data1 == 64).then_some(data2 >= 64)
+    }
+
+    /// How early a downbeat can be played and still belong to the pass it
+    /// was aimed at: a 32nd. See [`Self::take_anticipated`].
+    pub const ANTICIPATION: i64 = crate::transport::Transport::PPQ / 8;
 
     pub fn is_active(&self) -> bool { self.active }
     pub fn start_tick(&self) -> i64 { self.start_tick }
@@ -297,8 +314,7 @@ impl RecordBuffer {
         // the pedal events themselves are consumed.
         let mut pedal: Vec<(i64, bool)> = controls
             .iter()
-            .filter(|e| e.status & 0xF0 == 0xB0 && e.data1 == 64)
-            .map(|e| (e.tick, e.data2 >= 64))
+            .filter_map(|e| Some((e.tick, Self::sustain(e.status, e.data1, e.data2)?)))
             .collect();
         if !pedal.is_empty() {
             pedal.sort_by_key(|&(tick, _)| tick);
@@ -317,7 +333,7 @@ impl RecordBuffer {
                     *off = next_up_after(*off);
                 }
             }
-            controls.retain(|e| !(e.status & 0xF0 == 0xB0 && e.data1 == 64));
+            controls.retain(|e| Self::sustain(e.status, e.data1, e.data2).is_none());
         }
 
         for (_, _, on, off) in &mut notes {

@@ -1290,6 +1290,9 @@ impl Mixer {
         // large buffers. The age puts it back where the player put it.
         self.live_events.clear();
         let drain_micros = phosphor_midi::clock::now_micros();
+        // The pair every live note is placed against, for the app's capture
+        // to place notes by the same rule. Four atomic stores.
+        transport.anchor.publish(current_tick, drain_micros);
         for msg in midi_messages {
             if let Some(ev) = midi_to_plugin_event(msg) {
                 let age = event_age_ticks(
@@ -1355,7 +1358,7 @@ impl Mixer {
                 // out of this take and re-strike at the top of the next —
                 // without this they commit as a stray sliver at the far
                 // right of the previous bar.
-                let window = Transport::PPQ / 8;
+                let window = RecordBuffer::ANTICIPATION;
                 let end_rel = loop_end - track.record_buf.start_tick();
                 let (anticipated, carried) = track.record_buf.take_anticipated(end_rel, window);
                 commit_recording(track, loop_end, clip_tx, tempo_map);

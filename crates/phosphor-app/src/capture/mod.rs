@@ -9,16 +9,17 @@
 //! # Where the notes come from
 //!
 //! The ring is filled on the UI thread from the MIDI tap — the copy of the
-//! stream the app already reads for step record and learning — so the audio
-//! thread does no new work for it. Each message is placed on the song the
-//! way the recorder places it: walked back from the playhead by its age and
-//! by the plugins' delay ([`played_tick`]), with the recorder's own
-//! arithmetic.
+//! stream the app already reads for step record and learning. Each message
+//! is placed on the song the way the recorder places it: from the block the
+//! recorder last drained MIDI at, by its age and the plugins' delay
+//! ([`played_tick`]), with the recorder's own arithmetic.
 //!
 //! What is learned is not here: a learned knob or pad, and anything played
 //! while a learn is listening (the ruler's chord row, the progression
 //! editor, a sampler zone's root, source mode) or in the practice room,
 //! never reaches [`Capture::push`] — the app's tap routing returns first.
+//! What is played while recording is the recorder's, and is marked kept as
+//! it arrives ([`Capture::mark_recorded`]).
 //!
 //! # What is kept
 //!
@@ -34,6 +35,7 @@ mod take;
 
 pub use take::{take, How, Song, Take, MAX_BARS};
 
+use phosphor_core::clip::RecordBuffer;
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 
@@ -43,6 +45,9 @@ const CAPACITY: usize = 16_384;
 
 /// How far back a capture reaches: ten minutes.
 const MAX_AGE_MICROS: u64 = 10 * 60 * 1_000_000;
+
+/// How many runs back a stop is remembered.
+const RUN_ENDS: usize = 8;
 
 /// One message as played: when it arrived, where on the song that was,
 /// which track it was played to and whether the transport was rolling.
@@ -89,8 +94,26 @@ pub struct Phrase {
     pub track: Option<usize>,
     /// The run it was played in; 0 is stopped.
     pub run: u32,
+    /// Where its run ended — the clock and the tick at the stop — when the
+    /// transport has stopped since; a key still down is let go there, as
+    /// the recorder lets it go. `None` while the phrase is still playing.
+    pub end: Option<(u64, i64)>,
     /// Its events, oldest first.
     pub events: Vec<Played>,
+}
+
+/// The last keep, so that undoing it lets the same notes be kept again —
+/// as Ableton's capture allows — without the marker forgetting anything
+/// else.
+#[derive(Debug, Clone, Copy)]
+struct Kept {
+    /// The undo step the keep made.
+    step: u64,
+    /// The marker before the keep, and after it.
+    before: u64,
+    after: u64,
+    /// What the keep cell lit for before it.
+    fresh: Option<Played>,
 }
 
 /// The ring, the transport's runs and the "kept up to" marker.
@@ -100,13 +123,17 @@ pub struct Capture {
     next: u64,
     /// Events below this were cleared with the song they were played to.
     floor: u64,
-    /// Events below this were kept. Undo does not move it back: undoing a
-    /// capture and pressing Space+K again would otherwise keep it twice.
+    /// Events below this were kept, or recorded.
     kept_to: u64,
+    /// The last keep, while nothing has moved the marker since.
+    last: Option<Kept>,
     /// The run now; 0 while stopped.
     run: u32,
     /// Runs started so far.
     runs: u32,
+    /// Where the last few runs got to — run, clock, tick — by run number,
+    /// so a phrase whose transport has stopped since closes at the stop.
+    ends: [(u32, u64, i64); RUN_ENDS],
     /// The track the keyboard plays now, by mixer id.
     track: Option<usize>,
     /// The newest note-on not yet kept: what the transport's `keep` cell
@@ -142,8 +169,10 @@ impl Capture {
             next: 0,
             floor: 0,
             kept_to: 0,
+            last: None,
             run: 0,
             runs: 0,
+            ends: [(0, 0, 0); RUN_ENDS],
             track: None,
             fresh: None,
         }
@@ -154,35 +183,29 @@ impl Capture {
         self.track = track;
     }
 
-    /// Follow the transport: a start begins a new run. Called every frame
-    /// and before every push, so a stop and a start between two notes is
-    /// never missed.
-    pub fn follow_transport(&mut self, rolling: bool) {
+    /// Follow the transport: a start begins a new run, and while it rolls
+    /// the run's end moves with `at` — the playhead's tick and the clock
+    /// then. Called every frame and before every push, so a stop and a
+    /// start between two notes is never missed.
+    pub fn follow_transport(&mut self, rolling: bool, (tick, stamp): (i64, u64)) {
         if !rolling {
             self.run = 0;
-        } else if self.run == 0 {
+            return;
+        }
+        if self.run == 0 {
             self.runs += 1;
             self.run = self.runs;
         }
+        self.ends[self.run as usize % RUN_ENDS] = (self.run, stamp, tick);
     }
 
-    /// Keep one message: a note, the sustain pedal or another controller,
-    /// pitch bend or channel pressure — what the recorder keeps. Anything
-    /// else is refused here, as there. A full ring overwrites its oldest.
+    /// Keep one message: what the recorder keeps ([`RecordBuffer::keeps`]),
+    /// refused here as there. A full ring overwrites its oldest.
     pub fn push(&mut self, stamp: u64, tick: i64, status: u8, data1: u8, data2: u8) {
-        if !matches!(status & 0xF0, 0x80 | 0x90 | 0xB0 | 0xD0 | 0xE0) {
+        if !RecordBuffer::keeps(status) {
             return;
         }
-        let played = Played {
-            seq: self.next,
-            stamp,
-            tick,
-            track: self.track,
-            run: self.run,
-            status,
-            data1,
-            data2,
-        };
+        let played = Played { seq: self.next, stamp, tick, track: self.track, run: self.run, status, data1, data2 };
         self.ring[(self.next % CAPACITY as u64) as usize] = played;
         self.next += 1;
         if played.is_note_on() {
@@ -190,54 +213,81 @@ impl Capture {
         }
     }
 
+    /// The last keep, when `holds` says its undo step has left the song —
+    /// undone — and nothing has been kept or recorded since.
+    fn undone(&self, holds: impl Fn(u64) -> bool) -> Option<&Kept> {
+        self.last.as_ref().filter(|k| self.kept_to == k.after && !holds(k.step))
+    }
+
+    /// Where "kept" ends, an undone keep given back.
+    fn kept_to(&self, holds: impl Fn(u64) -> bool) -> u64 {
+        self.undone(holds).map_or(self.kept_to, |k| k.before)
+    }
+
     /// The newest note not yet kept, while it is young enough to keep.
+    /// `holds` answers whether an undo step is still in the song.
     #[must_use]
-    pub fn waiting(&self, now: u64) -> Option<&Played> {
-        self.fresh.as_ref().filter(|p| now.saturating_sub(p.stamp) <= MAX_AGE_MICROS)
+    pub fn waiting(&self, now: u64, holds: impl Fn(u64) -> bool) -> Option<&Played> {
+        let given_back = self.undone(holds).and_then(|k| k.fresh.as_ref());
+        self.fresh.as_ref().or(given_back).filter(|p| now.saturating_sub(p.stamp) <= MAX_AGE_MICROS)
     }
 
     /// Forget everything played so far — a song opened or started anew.
     pub fn clear(&mut self) {
         self.floor = self.next;
         self.kept_to = self.next;
+        self.last = None;
         self.fresh = None;
     }
 
-    /// Mark everything played so far as kept.
-    pub fn mark_kept(&mut self) {
+    /// Mark everything played so far as kept by Space+K, whose undo step is
+    /// `step`: undoing that step lets these notes be kept again.
+    pub fn mark_kept(&mut self, step: u64, holds: impl Fn(u64) -> bool) {
+        let before = self.kept_to(&holds);
+        let fresh = self.fresh.or_else(|| self.undone(&holds).and_then(|k| k.fresh));
         self.kept_to = self.next;
+        self.last = Some(Kept { step, before, after: self.next, fresh });
+        self.fresh = None;
+    }
+
+    /// Mark everything played so far as the recorder's: a take already
+    /// holds it, and keeping it again would double every note.
+    pub fn mark_recorded(&mut self) {
+        self.kept_to = self.next;
+        self.last = None;
         self.fresh = None;
     }
 
     /// The events still in the ring and younger than ten minutes, newest
     /// first, with whether each was kept already.
-    fn newest_first(&self, now: u64) -> impl Iterator<Item = (&Played, bool)> {
+    fn newest_first(&self, now: u64, kept_to: u64) -> impl Iterator<Item = (&Played, bool)> {
         let oldest = self.floor.max(self.next.saturating_sub(CAPACITY as u64));
         (oldest..self.next)
             .rev()
             .map(|seq| &self.ring[(seq % CAPACITY as u64) as usize])
             .take_while(move |p| now.saturating_sub(p.stamp) <= MAX_AGE_MICROS)
-            .map(|p| (p, p.seq < self.kept_to))
+            .map(move |p| (p, p.seq < kept_to))
     }
 
     /// The newest phrase not yet kept: everything played to the track the
     /// newest note went to, back to where the keyboard was last on another
     /// track, in the same state of the transport as that note. A rolling
     /// phrase reaches back to the start of its run; a stopped one is all of
-    /// it here, and [`take`] finds where it began.
+    /// it here, and [`take`] finds where it began. `holds` answers whether
+    /// an undo step is still in the song.
     ///
     /// # Errors
     ///
     /// [`Empty`] when there is no note to keep.
-    pub fn phrase(&self, now: u64) -> Result<Phrase, Empty> {
-        let newest = self.newest_first(now).find(|(p, _)| p.is_note_on());
-        let newest = match newest {
+    pub fn phrase(&self, now: u64, holds: impl Fn(u64) -> bool) -> Result<Phrase, Empty> {
+        let kept_to = self.kept_to(holds);
+        let newest = match self.newest_first(now, kept_to).find(|(p, _)| p.is_note_on()) {
             None => return Err(Empty::NothingPlayed),
             Some((_, true)) => return Err(Empty::AlreadyKept),
             Some((p, false)) => *p,
         };
         let mut events: Vec<Played> = self
-            .newest_first(now)
+            .newest_first(now, kept_to)
             .take_while(|(_, kept)| !kept)
             .map(|(p, _)| *p)
             // After the newest note, anything played to another track or
@@ -252,30 +302,36 @@ impl Capture {
             .filter(|p| p.run == newest.run)
             .collect();
         events.reverse();
-        Ok(Phrase { track: newest.track, run: newest.run, events })
+        let end = (newest.run != 0 && newest.run != self.run)
+            .then(|| self.ends[newest.run as usize % RUN_ENDS])
+            .filter(|&(run, _, _)| run == newest.run)
+            .map(|(_, stamp, tick)| (stamp, tick));
+        Ok(Phrase { track: newest.track, run: newest.run, end, events })
     }
 }
 
-/// Where on the song a message arriving at `stamp` was played: the
-/// playhead now, walked back by the message's age and by the plugins'
-/// delay — the recorder's own arithmetic ([`phosphor_core::mixer`]) — and
-/// folded into the loop when the walk crosses its start.
+/// Where on the song a message arriving at `stamp` was played: walked from
+/// an anchor — a tick and the clock at that tick — by the time between, and
+/// back by the plugins' delay, with the recorder's own arithmetic
+/// ([`phosphor_core::mixer`]); folded into the loop when the walk leaves it.
 ///
-/// Read on the UI thread, where `position` is where the transport got to at
-/// its last block, this can be up to one audio block later than the
-/// recorder would place it; record quantize, or a block of a few
-/// milliseconds, hides that.
+/// While the transport rolls, the anchor is the block the recorder last
+/// drained MIDI at ([`phosphor_core::transport::Anchor`]), so a note lands
+/// where the recorder would put it, however late the screen reads it.
 #[must_use]
 pub fn played_tick(heard: &Heard<'_>, stamp: u64) -> i64 {
     use phosphor_core::mixer::{delay_ticks, ticks_in_micros};
+    let (at, then) = heard.at;
     let rate = heard.sample_rate.max(1);
-    let ticks_per_sample = heard.map.bpm_at(heard.position) * Transport::PPQ as f64 / (60.0 * f64::from(rate));
-    let age = heard.now.saturating_sub(stamp);
-    let tick = heard.position
-        - ticks_in_micros(age, ticks_per_sample, rate)
-        - delay_ticks(heard.delay_frames, ticks_per_sample);
+    let ticks_per_sample = heard.map.bpm_at(at) * Transport::PPQ as f64 / (60.0 * f64::from(rate));
+    let walked = if stamp >= then {
+        ticks_in_micros(stamp - then, ticks_per_sample, rate)
+    } else {
+        -ticks_in_micros(then - stamp, ticks_per_sample, rate)
+    };
+    let tick = at + walked - delay_ticks(heard.delay_frames, ticks_per_sample);
     match heard.looped {
-        Some((start, end)) if end > start && tick < start && heard.position >= start => {
+        Some((start, end)) if end > start && (start..end).contains(&at) => {
             start + (tick - start).rem_euclid(end - start)
         }
         // Never before the song: a note struck as the transport started
@@ -287,10 +343,8 @@ pub fn played_tick(heard: &Heard<'_>, stamp: u64) -> i64 {
 /// What [`played_tick`] needs to know about the transport and the mix.
 #[derive(Debug, Clone, Copy)]
 pub struct Heard<'a> {
-    /// The playhead.
-    pub position: i64,
-    /// The clock now.
-    pub now: u64,
+    /// A tick the playhead was at, and the clock then.
+    pub at: (i64, u64),
     pub map: &'a TempoMap,
     /// The plugins' delay, in frames.
     pub delay_frames: usize,

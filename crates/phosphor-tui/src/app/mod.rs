@@ -860,8 +860,9 @@ impl App {
             self.refresh_deck_lights();
             self.poll_step_record();
             // A start or a stop with nothing played across it still begins
-            // a new run for Space+K: one comparison a frame.
-            self.nav.capture.follow_transport(self.engine.transport.is_playing());
+            // a new run for Space+K, and a run's end is where it stopped:
+            // a comparison and a store a frame.
+            self.follow_transport_for_capture(phosphor_midi::clock::now_micros());
             self.poll_audio_overruns();
             self.poll_update_notice();
             self.poll_export();

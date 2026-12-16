@@ -138,6 +138,7 @@ pub fn bind(id: ControlId, shift: bool) -> Intent {
     match id {
         C::Play => I::Menu('p'),
         C::Stop => I::Menu('0'),
+        C::Rec if shift => I::Menu('K'),
         C::Rec => I::Menu('r'),
         C::Overdub => I::LoopRecord,
         C::Loop => I::Menu('l'),
@@ -233,5 +234,12 @@ mod tests {
         assert_eq!(bind(ControlId::Navigate, false), Intent::Key(Chord::key(Key::Enter)), "NAVIGATE's push is LOCK");
         assert_eq!(bind(ControlId::Back, false), Intent::Key(Chord::key(Key::Esc)));
         assert_eq!(bind(ControlId::Copy, true), Intent::Key(Chord::ch('Y')));
+    }
+
+    /// SHIFT+REC keeps what was just played: Space+K, the menu's own road.
+    #[test]
+    fn shift_rec_keeps_what_was_played() {
+        assert_eq!(bind(ControlId::Rec, true), Intent::Menu('K'));
+        assert_eq!(bind(ControlId::Rec, false), Intent::Menu('r'));
     }
 }

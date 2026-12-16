@@ -737,6 +737,22 @@ impl UndoStack {
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
     pub fn can_redo(&self) -> bool { !self.redo.is_empty() }
 
+    /// The id of the newest step on the stack; 0 when there is none.
+    #[must_use]
+    pub fn newest_id(&self) -> u64 {
+        self.state()
+    }
+
+    /// Whether what step `id` did is still in the song: the step is on the
+    /// stack, or has fallen off its far end. Undone, it is neither. The
+    /// stack's ids rise from bottom to top — a push takes the next id, a
+    /// redo puts a step back where it was — so this is a binary search.
+    #[must_use]
+    pub fn holds(&self, id: u64) -> bool {
+        self.undo.binary_search_by_key(&id, |s| s.id).is_ok()
+            || (self.undo.len() >= Self::MAX && self.undo.first().is_some_and(|s| s.id > id))
+    }
+
     /// Whether the next undo would peel a recorded take.
     pub fn top_is_take(&self) -> bool {
         self.undo.last().is_some_and(|s| s.is_take)
@@ -800,6 +816,32 @@ mod tests {
         assert!(nav.undo_stack.is_changed(), "a new edit in the saved one's place");
         nav.undo_stack.clear();
         assert!(!nav.undo_stack.is_changed(), "a load starts unchanged");
+    }
+
+    /// A step is held while it is on the stack — undone it is not, redone
+    /// it is again, and one that fell off the far end still is.
+    #[test]
+    fn a_step_is_held_until_it_is_undone() {
+        let mut nav = nav_with_clip();
+        let edit = |nav: &mut NavState, note: u8| {
+            let before = nav.undo_checkpoint(UndoScope::TrackClips { track_idx: 0 });
+            nav.tracks[0].clips[0].notes[0].note = note;
+            nav.commit_undo(before, "nudge");
+            nav.undo_stack.newest_id()
+        };
+        let first = edit(&mut nav, 61);
+        let second = edit(&mut nav, 62);
+        assert!(nav.undo_stack.holds(first) && nav.undo_stack.holds(second));
+        let step = nav.undo_stack.pop_undo().unwrap();
+        nav.undo_stack.push_redo(step);
+        assert!(nav.undo_stack.holds(first) && !nav.undo_stack.holds(second), "the undone step is not held, the one under it is");
+        let step = nav.undo_stack.pop_redo().unwrap();
+        nav.undo_stack.push_undo_only(step);
+        assert!(nav.undo_stack.holds(second), "redone, it is held again");
+        for note in 0..UndoStack::MAX as u8 + 5 {
+            edit(&mut nav, note % 100);
+        }
+        assert!(nav.undo_stack.holds(first), "fallen off the end is not undone");
     }
 
     /// The capture/commit pair records exactly the states either side of
