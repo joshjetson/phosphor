@@ -68,13 +68,6 @@ impl SyncMode {
         Self::ALL[(at + steps).clamp(0, Self::ALL.len() as i32 - 1) as usize]
     }
 
-    /// Whether the sound has to be rendered to follow the tempo. Repitch
-    /// on a pad is a speed in the voice and needs no render.
-    #[must_use]
-    pub fn renders(self) -> bool {
-        matches!(self, Self::Beats | Self::Smooth)
-    }
-
     /// For the session's `skip_serializing_if`: off is what a sound is
     /// without the field.
     #[must_use]

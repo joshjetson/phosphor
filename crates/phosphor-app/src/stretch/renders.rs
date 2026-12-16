@@ -1,7 +1,7 @@
 //! Renders made beside the song and kept for the sounds that use them.
 //!
-//! The export's pattern (a thread, a progress counter, a cancel switch,
-//! polled once a frame) with a queue in front of it, because tempo changes
+//! The export's pattern (a thread and a cancel switch, polled once a
+//! frame) with a queue in front of it, because tempo changes
 //! come in runs: holding `+` asks for forty renders, and only the last one
 //! is wanted. So a change to what is wanted waits a moment
 //! ([`DEBOUNCE`]) before anything starts, a render nobody wants any more
@@ -20,7 +20,7 @@
 //! refcount decrements, the rule every buffer in the app lives by.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -46,8 +46,6 @@ struct Running {
     key: RenderKey,
     thread: JoinHandle<Option<SamplePcm>>,
     cancel: Arc<AtomicBool>,
-    /// Thousandths done.
-    progress: Arc<AtomicU32>,
     source: Arc<SamplePcm>,
 }
 
@@ -101,19 +99,15 @@ impl Renders {
 
     fn start(&mut self, job: Job) {
         let cancel = Arc::new(AtomicBool::new(false));
-        let progress = Arc::new(AtomicU32::new(0));
-        let (stop, done) = (Arc::clone(&cancel), Arc::clone(&progress));
+        let stop = Arc::clone(&cancel);
         let (key, source) = (job.key, Arc::clone(&job.source));
-        let thread = std::thread::Builder::new().name("phosphor-stretch".into()).spawn(move || {
-            job.render(&mut |fraction| {
-                done.store((fraction * 1000.0) as u32, Ordering::Relaxed);
-                !stop.load(Ordering::Relaxed)
-            })
-        });
+        let thread = std::thread::Builder::new()
+            .name("phosphor-stretch".into())
+            .spawn(move || job.render(&mut |_| !stop.load(Ordering::Relaxed)));
         // A thread that cannot start leaves the sound playing as it was,
         // and the next frame asks again.
         if let Ok(thread) = thread {
-            self.running = Some(Running { key, thread, cancel, progress, source });
+            self.running = Some(Running { key, thread, cancel, source });
         }
     }
 
@@ -137,16 +131,6 @@ impl Renders {
             // Cancelled, or the render panicked: nothing to keep, and a key
             // still wanted is queued again by the next frame's ask.
             _ => false,
-        }
-    }
-
-    /// How far the render under way has got, 0..=1, or `None` when nothing
-    /// is being made and nothing is waiting.
-    #[must_use]
-    pub fn progress(&self) -> Option<f32> {
-        match &self.running {
-            Some(r) => Some(r.progress.load(Ordering::Relaxed) as f32 / 1000.0),
-            None => (!self.queue.is_empty()).then_some(0.0),
         }
     }
 
