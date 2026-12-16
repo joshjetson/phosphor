@@ -387,9 +387,6 @@ pub enum UndoGesture {
     Velocity { track_idx: usize },
     /// The transport's tempo.
     Tempo,
-    /// A point on the ruler being walked along while it is held — the run
-    /// of `h`/`l` presses between Enter and Enter is one move.
-    RulerMove,
     /// The loop brace.
     LoopRange,
 }

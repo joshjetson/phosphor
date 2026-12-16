@@ -104,16 +104,12 @@ impl App {
         if let Err(why) = midi_file::import::check(&song) {
             return self.flash(why);
         }
-        self.clear_song();
+        // A new song starts from the default map; the import gives it the
+        // file's, which a file with no tempo in it leaves at 120 and 4/4.
+        self.clear_song(phosphor_core::tempo_map::TempoMap::default());
         self.restore_buses(None);
         self.nav.export.settings = phosphor_app::export::ExportSettings::default();
         self.session_path = None;
-        // A new song starts from the default map; the import gives it the
-        // file's, which a file with no tempo in it leaves at 120 and 4/4.
-        if *self.nav.tempo != phosphor_core::tempo_map::TempoMap::default() {
-            self.nav.tempo = Arc::new(phosphor_core::tempo_map::TempoMap::default());
-            self.push_tempo_map();
-        }
         let imported = self.import_midi(&song);
         // Like any load, the song starts with no history.
         self.nav.undo_stack.clear();

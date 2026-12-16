@@ -249,11 +249,12 @@ pub(super) fn render_bottom_bar(
     } else if nav.ruler.open && nav.ruler.held {
         vec![("hl","move it"),("enter","put down"),("esc","put down")]
     } else if nav.ruler.open {
-        let mut keys = vec![("hl","move"),("jk","row"),("a","add"),("d","delete"),("enter","hold")];
+        // The way out early, so a narrow terminal still shows it.
+        let mut keys = vec![("hl","move"),("jk","row"),("a","add"),("d","delete"),("esc","close"),("enter","hold")];
         if nav.ruler.row == phosphor_app::state::ruler::RulerRow::Tempo {
             keys.extend([("r","ramp"),("g","beats")]);
         }
-        keys.extend([("y/p","copy/paste"),("+/-","bpm"),("esc","close")]);
+        keys.extend([("y/p","copy/paste"),("+/-","bpm")]);
         keys
     } else if nav.loop_editor.active {
         let toggle = if nav.loop_editor.enabled { "off" } else { "on" };
@@ -419,6 +420,16 @@ pub(super) fn render_bottom_bar(
         Span::styled(*k, theme::dim()),
         Span::styled(format!("{d}{v}  "), theme::muted()),
     ]).collect();
+    // The keys of the mode at hand matter more than the pane jumps, which
+    // Space+H also lists: when the keys do not fit their share of the bar —
+    // a 60-column terminal, or a mode with many keys — they take the whole
+    // bar. The ruler owns every key but Space, so it always does.
+    let keys_width: usize = ks.iter().map(|s| s.content.chars().count()).sum();
+    if nav.ruler.open || keys_width > usize::from(cols[1].width) {
+        let rest = Rect::new(cols[1].x, area.y, area.right().saturating_sub(cols[1].x), area.height);
+        frame.render_widget(Paragraph::new(Line::from(ks)), rest);
+        return;
+    }
     frame.render_widget(Paragraph::new(Line::from(ks)), cols[1]);
 
     let mut right: Vec<Span> = Vec::new();

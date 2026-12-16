@@ -169,11 +169,12 @@ impl App {
 
     /// Take the open song apart: stop everything, drop its history and
     /// its instrument tracks, empty the bus chains, silence the engine and
-    /// throw away anything the audio thread still had in flight for it.
+    /// throw away anything the audio thread still had in flight for it —
+    /// and give the engine `tempo`, the map the next song starts on.
     /// The first half of every load — a session's, and a MIDI file's
     /// opened as a new song — so that what a load clears cannot differ
     /// by which kind of file it opened.
-    pub(crate) fn clear_song(&mut self) {
+    pub(crate) fn clear_song(&mut self, tempo: phosphor_core::tempo_map::TempoMap) {
         // Source mode belongs to a track that is about to stop existing,
         // and its plugin slot goes with it. Abandoned before the stop
         // below rather than after it, because a stop ends an armed take —
@@ -218,6 +219,15 @@ impl App {
         self.nav.undo_stack.clear();
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
+
+        // The tempo map always goes to the engine, so what it plays is the
+        // song just opened whatever it held before. A ruler point held
+        // across the open is let go without an undo step: the history has
+        // just been cleared with the old song.
+        self.ruler_hold_before = None;
+        self.nav.ruler.held = false;
+        self.nav.tempo = Arc::new(tempo);
+        self.push_tempo_map();
 
         // Remove existing instrument tracks (keep bus tracks)
         // First: tell the audio-thread mixer to drop each instrument track's
@@ -311,7 +321,7 @@ impl App {
 
         // Everything the old song had goes, in one place shared with
         // opening a MIDI file as a new song — see [`App::clear_song`].
-        self.clear_song();
+        self.clear_song(parsed.transport.tempo_map());
 
         // Where the file is, for the sample paths it names: a take's path
         // is relative to the session it belongs to, so the project can be
@@ -320,16 +330,7 @@ impl App {
 
         let session = parsed;
 
-        // Apply transport settings. The tempo map goes to the engine only
-        // when it differs from the one it holds — a song of one tempo
-        // opened over another is the transport's own tempo, set here.
-        let tempo = session.transport.tempo_map();
-        if tempo == *self.nav.tempo {
-            self.engine.transport.set_tempo_centi(tempo.base_centibpm());
-        } else {
-            self.nav.tempo = Arc::new(tempo);
-            self.push_tempo_map();
-        }
+        // The rest of the transport settings.
         self.engine.transport.set_count_in_bars(session.transport.count_in_bars);
         self.nav.record_replace = session.transport.record_replace;
         self.nav.clip_view.piano_roll.record_quantize = match session.transport.record_quantize {

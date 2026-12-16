@@ -11,11 +11,13 @@ use std::sync::atomic::Ordering;
 use phosphor_app::export::{ExportSettings, Failed, Format, Job};
 use phosphor_app::render::{self, Progress, Song, Span, Stopped, TAIL_CAP_SECONDS};
 use phosphor_app::state::{initial_tracks, Clip, FxInstance, FxType, InstrumentType, TrackState};
-use phosphor_app::timeline::TICKS_PER_BAR;
 use phosphor_core::clip::NoteSnapshot;
 use phosphor_core::project::TrackKind;
 
 const RATE: u32 = 48_000;
+
+/// One bar of 4/4, which is all these songs are in.
+const TICKS_PER_BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
 
 fn chord_clip(start: i64) -> Clip {
     let notes = [60u8, 64, 67]

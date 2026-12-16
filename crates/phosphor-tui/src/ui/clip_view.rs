@@ -580,6 +580,40 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         rows_before_lane
     };
 
+    // The gridlines, worked out once for every row: the subdivisions of the
+    // grid, the song's beats over them and its bar lines heavier still —
+    // asked of the tempo map at the clip's own place in the song, so a clip
+    // in 3/4 or 7/8 shows its bars where they are.
+    let clip_start = clip.map_or(0, |c| c.start_tick);
+    let subs_per_beat = pr.grid.subdivisions_per_beat();
+    let total_subs = (total_beats as f64 * subs_per_beat).round() as usize;
+    let scroll_beat_frac = if column_count > 0 { scroll_offset as f64 / column_count as f64 } else { 0.0 };
+    let visible_beat_frac = if column_count > 0 { visible_cols as f64 / column_count as f64 } else { 1.0 };
+    let gridlines: Vec<(usize, char, Color)> = (1..total_subs)
+        .filter_map(|s| {
+            let abs_frac = s as f64 / total_subs as f64;
+            let vis_frac = (abs_frac - scroll_beat_frac) / visible_beat_frac;
+            if vis_frac <= 0.0 || vis_frac >= 1.0 {
+                return None;
+            }
+            // Drawn 1 cell before the column boundary so the thin stroke
+            // visually aligns with the left edge of notes at this position.
+            let x = ((vis_frac * note_w as f64) as usize).saturating_sub(1);
+            if x >= note_w {
+                return None;
+            }
+            let tick = clip_start + (s as f64 * ppq as f64 / subs_per_beat).round() as i64;
+            let at = nav.tempo.position(tick);
+            Some(if at.tick_in_beat == 0 && at.beat == 0 {
+                (x, '\u{2502}', theme::grid_major())
+            } else if at.tick_in_beat == 0 {
+                (x, '\u{2506}', theme::grid_minor())
+            } else {
+                (x, '\u{00B7}', theme::dim_color(theme::grid_minor(), 40))
+            })
+        })
+        .collect();
+
     for row in 0..rows_for_notes {
         let note_i = pr.view_bottom_note as i16 + (rows_for_notes as i16 - 1 - row as i16);
         if !(0..=127).contains(&note_i) {
@@ -623,29 +657,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         };
         let mut gr = vec![(' ', Style::default().fg(theme::dim_color_val()).bg(row_bg)); note_w];
 
-        // Gridlines at grid resolution subdivisions
-        let subs_per_beat = pr.grid.subdivisions_per_beat();
-        let total_subs = (total_beats as f64 * subs_per_beat).round() as usize;
-        let scroll_beat_frac = if column_count > 0 { scroll_offset as f64 / column_count as f64 } else { 0.0 };
-        let visible_beat_frac = if column_count > 0 { visible_cols as f64 / column_count as f64 } else { 1.0 };
-        for s in 1..total_subs {
-            let abs_frac = s as f64 / total_subs as f64;
-            let vis_frac = (abs_frac - scroll_beat_frac) / visible_beat_frac;
-            if vis_frac <= 0.0 || vis_frac >= 1.0 { continue; }
-            // Draw grid line 1 cell before the column boundary so the thin
-            // stroke visually aligns with the left edge of notes at this position
-            let x = ((vis_frac * note_w as f64) as usize).saturating_sub(1);
-            if x >= note_w { continue; }
-            let beat_idx = (s as f64 / subs_per_beat) as usize;
-            let is_beat = (s as f64 % subs_per_beat).abs() < 0.01;
-            let is_bar = is_beat && beat_idx % 4 == 0;
-            let (ch, fg) = if is_bar {
-                ('\u{2502}', theme::grid_major())
-            } else if is_beat {
-                ('\u{2506}', theme::grid_minor())
-            } else {
-                ('\u{00B7}', theme::dim_color(theme::grid_minor(), 40))
-            };
+        for &(x, ch, fg) in &gridlines {
             gr[x] = (ch, Style::default().fg(fg).bg(row_bg));
         }
 
