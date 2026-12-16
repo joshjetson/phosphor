@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.99 — Lighter on the processor, and ready-made for the Raspberry Pi
+
+The DX7 now costs noticeably less to play: its six operators work out their waveforms with a method of their own instead of the general-purpose one that took half of a held chord's time, and the difference from before is far below anything that could be heard or even measured in the output. The engine also hands work to your computer's cores in one round instead of two when no track's compressor is keyed from another track, which is most songs. Every Phosphor release now comes with a ready-to-run download for the Raspberry Pi 4 and 5 and other 64-bit ARM Linux computers, so a Pi needs no Rust and no hour-long build: unpack it, install it, run it. `phosphor --benchmark` also measures more fairly on a Mac. The Phosphor Deck's build kit is complete: a step-by-step guide, case plates, printed caps and pads, and firmware to drag onto the Pico.
+
 ## 0.3.98 — Any controller, taught in a second
 
 Phosphor now works with the MIDI controller you already own — an Akai, an Arturia, a Novation or any cheap pad-and-knob box — not only its own Deck. Point at a control and press `M`: an instrument's control, a track's volume, pan or send, or the record, loop or metronome switch. Then move a knob or hit a pad on your controller, and that knob or pad does it from then on. `Space+C` lists everything that can be taught, including play, stop and next or previous track, and `d` forgets one after asking. A knob follows the track you have selected and remembers a different control for each instrument; it picks the value up instead of jumping it; endless knobs are recognised on their own; and every move undoes like the same move from the keyboard. What you teach is kept between sessions, and controls you have not taught — the mod wheel, the sustain pedal, the keys — work exactly as before.
