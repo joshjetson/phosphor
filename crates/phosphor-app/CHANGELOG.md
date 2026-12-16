@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.114 — Euclidean rhythms
+
+Every row of the step sequencer can now spread its hits evenly, Euclidean style: on the row's panel, the hits knob turns 3 hits over 8 steps into the classic tresillo, 5 over 16 into a rolling groove, and so on — the patterns found in rhythms all over the world. The rot knob, or < and > on the grid, slides the whole row a step at a time, with every hit keeping its pitch, accent and chance. The result is ordinary steps, so you can still edit any of them by hand, and every turn undoes.
+
 ## 0.3.113 — Plugins, tested against Steinberg's own
 
 Phosphor's VST3 hosting has now been tested against all 56 of Steinberg's official example plugins, and Steinberg's Host Checker reports no errors. That testing found and fixed: releasing one note of a chord ending the whole chord on some synths; a reopened song's plugins showing (and re-saving) their default settings; a newly added plugin's panel showing values it didn't actually start with; plugins with names in other languages not appearing at all; plugin scans taking the slow path for every plugin built with Steinberg's tools. Messages that plugins print no longer scribble over Phosphor's screen (on macOS and Linux they go to Phosphor's debug log), plugin readings are never cut mid-number, and the rescan says how many instruments and effects it found. Also: closing the terminal or a shutdown signal during start-up now always hands the terminal back cleanly.
