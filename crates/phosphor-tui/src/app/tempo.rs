@@ -226,8 +226,13 @@ impl App {
     fn drop_ruler_point(&mut self) {
         self.drop_ruler_hold();
         let map = &self.nav.tempo;
-        let at = ruler::at_words(map, self.nav.ruler.cursor);
-        self.flash(format!("{} at {at}", self.nav.ruler.row.noun()));
+        let cursor = self.nav.ruler.cursor;
+        // A chord is put down by name: "Cm7 at bar 3".
+        let words = match ruler::chord_index_at(&self.nav.chords, cursor) {
+            Some(i) if self.nav.ruler.row == RulerRow::Chords => ruler::chord_words(map, &self.nav.chords.points()[i]),
+            _ => format!("{} at {}", self.nav.ruler.row.noun(), ruler::at_words(map, cursor)),
+        };
+        self.flash(words);
     }
 
     /// Let go of a held point, making the carry — from Enter to here — one

@@ -33,6 +33,7 @@
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
 - [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
+- [Chord track — chords the other tracks can follow](#chord-track--chords-the-other-tracks-can-follow)
 - [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
 - [Fingers — the practice room](#fingers--the-practice-room)
 - [The Phosphor Deck — an optional controller](#the-phosphor-deck--an-optional-controller)
@@ -655,6 +656,61 @@ starts a fresh bar — nothing moves, and the ruler tells you which bar.
 
 The changes are saved with the song. A song without any opens exactly as
 it always did.
+
+---
+
+## Chord track — chords the other tracks can follow
+
+Write the song's chords once, on the ruler, and let your parts play along
+with them. Change a chord later and every part that follows it changes too.
+
+**Writing the chords.** Press **`Space+T`**, then **`j`** twice to the
+**chords** row.
+
+- **`a`** types a chord at the cursor: `Cm7`, `F#maj9`, `Bb7b9`, `Dsus4`,
+  `C/E` (C over E), or `N.C.` for a rest. The usual other spellings work
+  too (`CM7`, `C-7`, `CΔ`, `Cø`). A name it can't read is refused in
+  words — `can't read 'Hx' · try Cm7 or F#maj9` — and nothing changes.
+- **`r`** listens: play the chord on your MIDI keyboard, watch the bottom
+  line name it (`hearing Cm7`), press **`Enter`** to put it at the cursor.
+- **`P`** stamps a saved progression — the chord fx's own (2-5-1, gospel,
+  backdoor…) and any you saved yourself. `j`/`k` choose, `Enter` stamps it
+  a bar a chord from the cursor.
+- A chord lasts until the next one. **`Enter`** holds a chord: `h`/`l`
+  move it, **`H`/`L`** move where it ends, `Enter` puts it down.
+- **`d`** deletes (it asks), **`y`**/**`p`** copy and paste, **`g`** lets
+  the cursor stop on beats, **`u`** undoes any of it.
+
+The top bar shows the chord at the playhead. Copying a stretch of song
+with the loop brace (`y`, `x`, `p`) brings its chords along.
+
+**Following them.** On a track, walk with `h`/`l` to the cell after the
+arm switch (it shows `fol` when the cursor is on it) and press **`Enter`**
+to step through:
+
+- **scale** — notes that aren't in the chord's scale move to the nearest
+  note that is.
+- **chords** — every note moves to the nearest note of the chord.
+- **voicing** — notes you strike together are moved onto the chord with
+  the least movement, the lowest onto the chord's bass. A single note
+  follows as in chords.
+
+The track header shows `scl`, `chd` or `vce` while a track follows. A note
+keeps its pitch until you let it go, so a long pad doesn't re-strike when
+the chord changes. Your recordings keep what you actually played; follow
+happens as the track plays, live keys included. Drum Racks and a sampler's
+pads never follow — their keys are sounds, not notes — and say so.
+
+The piano roll tints the current chord's notes (and, fainter, its scale)
+so you can see where the harmony is. To make the followed notes permanent,
+press **`c`** on the `[trk fx]` tab: they are printed into the clip and
+following turns off — one `u` brings back both. The chord fx's **key**
+knob can be set to *chord track*, so its keys play the chords of the
+current chord instead of a fixed key.
+
+Exports and renders play the chords exactly as you hear them, and a MIDI
+export writes the followed notes. The chords are saved in the song by
+name; songs without them open exactly as before.
 
 ---
 
@@ -1514,7 +1570,14 @@ panel exactly like the arpeggiator's: `Space+3`, `Tab` to `[trk fx]`,
 (triad → 7th → 9th → lush) and voicing; below the split (C4) one key on
 your controller plays that degree's whole chord, above it the keyboard
 plays normally. Press `e` in this panel for your own progressions (see
-Progressions).
+Progressions). Its `key` knob set to *chord track* plays in the chord
+track's chord instead.
+
+**Chord track** — `Space+T`, `j` `j` to the chords row: `a` types a chord
+(`Cm7`, `C/E`, `N.C.`), `r` learns one from the keyboard (`Enter` takes
+it), `P` stamps a saved progression, `Enter` holds a chord for `h`/`l`
+(move) and `H`/`L` (its end), `d` deletes, `y`/`p` copy. Full section:
+[Chord track](#chord-track--chords-the-other-tracks-can-follow).
 
 **Chop a recording** — On a sampler's pad map, `c` chops the sound on the
 pad under the caret, or `C` picks a file from `samples/` to chop. Pick how it
@@ -1593,6 +1656,10 @@ rolls and you're judged), `c` cycles the click (every beat / 2&4 / off),
 `[`/`]` set the tempo, `Enter` starts, `Esc` stops and then leaves. Three
 clean reps in a row raise the tempo 5 BPM; your best clean tempo is
 remembered per drill, per key, per hand.
+
+**Follow the chords** — Select an instrument track, `h`/`l` to the cell
+after the arm switch (`fol`), `Enter` steps off → scale → chords →
+voicing. `c` on the `[trk fx]` tab prints the followed notes into the clip.
 
 **Grid and snap** — Select the track, `Space+3`, `Tab` until `[settings]`:
 `j`/`k` between grid, snap, default velocity and record quantize; `h`/`l`
@@ -2145,6 +2212,7 @@ step), `_` ties the previous step. `r` again to disarm.
 | `z` / `Z` | Zoom the lanes in / out (1 to 128 bars across) |
 | `[` / `]` | Scroll the lanes back / forward by half a screen |
 | `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |
+| `Enter` on `fol` | Instrument tracks: follow the chord track — off → scale → chords → voicing |
 | `i` | Audio tracks: monitoring on / off |
 
 The lanes are a window on the song. They follow what you are doing — the
@@ -2409,8 +2477,8 @@ In the `to` list:
 
 | Key | Action |
 |-----|--------|
-| `h` / `l` | Move the cursor a bar (a beat on the tempo row after `g`) — carries a held change |
-| `j` / `k` | Tempo row / signature row |
+| `h` / `l` | Move the cursor a bar (a beat on the tempo and chord rows after `g`) — carries a held change |
+| `j` / `k` | Tempo row / signature row / chord row |
 | `a` | Type a value here: a tempo (`128`, `92.5`) or a signature (`7/8`) |
 | `d` | Delete the change here (asks) |
 | `Enter` | Pick the change here up · `Enter` again puts it down |
@@ -2419,6 +2487,17 @@ In the `to` list:
 | `y` / `p` | Copy the change here (or the row inside the loop brace) / paste at the cursor |
 | `+` / `-` | The tempo under the playhead |
 | `Esc` | Put a held change down · close the ruler |
+
+On the chord row:
+
+| Key | Action |
+|-----|--------|
+| `a` | Type a chord here: `Cm7`, `F#maj9`, `C/E`, `N.C.` |
+| `r` | Learn a chord from the MIDI keyboard · `Enter` takes it · `Esc` cancels |
+| `P` | Stamp a saved progression: `j`/`k` pick, `Enter` stamps, a bar a chord |
+| `Enter` | Hold the chord · `h`/`l` move it · `H`/`L` move its end |
+| `d` | Delete the chord here (asks) |
+| `y` / `p` | Copy the chord here (or every chord in the loop brace) / paste |
 
 ### Transport (Space+1)
 

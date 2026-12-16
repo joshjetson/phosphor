@@ -286,7 +286,7 @@ impl App {
         if following {
             self.write_follow(ti, phosphor_core::midi_fx::Follow::Off);
         }
-        self.nav.commit_undo(before, "commit midi fx");
+        self.nav.commit_undo(before, "print into the clip");
         self.send_clip_update();
         let what = match (rack, following) {
             (true, true) => " \u{00b7} rack bypassed \u{00b7} follow off",
