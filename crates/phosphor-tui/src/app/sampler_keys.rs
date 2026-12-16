@@ -124,8 +124,7 @@ impl App {
                 KeyCode::Char('l') | KeyCode::Right => self.adjust_sampler_knob(1, shift),
                 // A held tempo takes a number typed straight in.
                 KeyCode::Char(c @ ('0'..='9' | '.'))
-                    if self.sampler_knobs().get(self.nav.clip_view.sampler.knob)
-                        == Some(&phosphor_app::sampler::knobs::PadKnob::LayerBpm) =>
+                    if self.nav.clip_view.sampler.knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT =>
                 {
                     self.open_layer_tempo_field(c);
                 }
@@ -167,7 +166,7 @@ impl App {
                             "held: h/l moves the low edge, H/L the high one, esc lets go".into()
                         }
                         Some(phosphor_app::sampler::knobs::PadKnob::LayerBpm) => {
-                            "held: h/l by 1, H/L half or double, a number types it, esc lets go".into()
+                            "held: h/l \u{00b1}1 \u{00b7} H/L \u{00bd} \u{00d7}2 \u{00b7} type a number \u{00b7} esc".into()
                         }
                         _ => "held: h/l adjusts, H/L strides, esc lets go".to_string(),
                     },

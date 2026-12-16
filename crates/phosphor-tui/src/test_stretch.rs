@@ -87,7 +87,7 @@ mod tests {
         assert_eq!((loaded.sync, loaded.bpm), (SyncMode::Beats, Some(100.0)));
         let source = Arc::clone(loaded.pcm.as_ref().unwrap());
         let flash = app.status_message.as_ref().map(|m| m.0.clone()).unwrap_or_default();
-        assert!(flash.contains("loop at 100 bpm"), "{flash}");
+        assert!(flash.contains("100 bpm (name)"), "{flash}");
 
         // The song is at 120. Until the render lands, the pad plays the
         // recording as it is.
@@ -171,11 +171,12 @@ mod tests {
         track.sampler = Some(Box::new(state));
         let mut offline = vec![track.clone()];
         let tempo = TempoMap::constant(10_000);
-        assert!(follow::bring_current(&mut offline, &tempo, &std::sync::atomic::AtomicBool::new(false)));
+        let (no, quiet) = (std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false));
+        assert!(follow::bring_current(&mut offline, &tempo, &no, &quiet));
         let job = phosphor_app::stretch::Job::for_tempo(&pcm, SyncMode::Beats, 120.0, 100.0);
         let live_render = job.render(&mut |_| true).unwrap();
         let exported = &offline[0].sampler.as_deref().unwrap().pads[39].layers[0];
-        assert_eq!(*exported.follow.as_ref().unwrap().pcm, live_render, "the export made a different render");
+        assert_eq!(*exported.follow.as_ref().unwrap().pcm, *live_render.pcm, "the export made a different render");
     }
 
     /// Walk the panel's cursor to `knob` with `j`, the way a player does.
@@ -210,7 +211,7 @@ mod tests {
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Enter);
         let bar = crate::test_support::screen(&app, 120, 40);
-        assert!(bar.contains("a number types it"), "the hold does not say a number types:\n{bar}");
+        assert!(bar.contains("type a number"), "the hold does not say a number types:\n{bar}");
         crate::test_support::press_shift(&mut app, 'H');
         assert_eq!(layer(&app).bpm, Some(50.0), "H did not halve");
         crate::test_support::press_shift(&mut app, 'L');
@@ -229,7 +230,7 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert_eq!(layer(&app).bpm, Some(101.0));
         let flash = app.status_message.as_ref().map(|m| m.0.clone()).unwrap_or_default();
-        assert!(flash.contains("type it again"), "{flash}");
+        assert!(flash.contains("type the tempo again"), "{flash}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -322,5 +323,51 @@ mod tests {
         let shown = crate::test_support::screen(&app, 60, 16);
         assert!(shown.contains("bpm"), "the held control is off the screen at 60x16:\n{shown}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A recording synced from 100 bpm in a 120 song, its left edge trimmed
+    /// a beat: the hit that was on beat 2 stays on beat 2 in the export —
+    /// the edge moved a beat of the recording, not half a second of it.
+    #[test]
+    fn a_trimmed_synced_clip_keeps_its_hits_on_their_beats() {
+        use phosphor_app::render::{self, Progress, Song, Span};
+        use phosphor_app::state::{AudioClip, AudioTake, Clip};
+        const SR: usize = 48_000;
+        let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: SR as u32 }, false, false);
+        app.create_audio_track();
+        let index = app.nav.tracks.iter().position(|t| t.kind == phosphor_core::project::TrackKind::Audio).unwrap();
+        // A hit on every beat at 100 bpm, each from silence.
+        let beat = SR * 60 / 100;
+        let mut data = vec![0.0f32; beat * 8];
+        for k in 0..8 {
+            for i in 0..6_000 {
+                data[k * beat + i] = (-(i as f32) / 600.0).exp() * (i as f32 * 0.2).sin();
+            }
+        }
+        let pcm = Arc::new(SamplePcm { data, channels: 1, sample_rate: SR as f32 });
+        let mut audio = AudioClip::of_take(AudioTake { path: "hits.wav".into(), pcm: Some(pcm), skip: 0 });
+        // Repitch: its line is the tempo's own, with no hit to snap to, so
+        // an edge in the wrong place shows as a hit in the wrong place.
+        audio.sync = SyncMode::Repitch;
+        audio.bpm = Some(100.0);
+        app.nav.tracks[index].clips = vec![Clip::of_audio(0, 8 * 960, audio)];
+        app.nav.track_cursor = index;
+        app.move_clip_left_edge(0, 1);
+        assert_eq!(app.nav.tracks[index].clips[0].start_tick, 960);
+
+        let song = Song { tracks: app.nav.tracks.clone(), tempo: Arc::clone(&app.nav.tempo) };
+        let mut out = Vec::new();
+        render::render(&song, Span { start: 0, end: 8 * 960, tail: false }, SR as u32, 1, &Progress::default(), |block| {
+            out.extend(block.iter().step_by(2).copied());
+            Ok(())
+        })
+        .unwrap();
+        // Beat 2 of the song, half a second in at 120: the first sound.
+        let first = out.iter().position(|s| s.abs() > 0.05).expect("the clip is silent");
+        let want = SR / 2;
+        assert!(first.abs_diff(want) < 120, "the trimmed clip's first hit is at {first}, not {want}");
+        // And the next hit is a beat of the song after it.
+        let next = out[first + 3_000..].iter().position(|s| s.abs() > 0.05).unwrap() + first + 3_000;
+        assert!(next.abs_diff(want + SR / 2) < 120, "the next hit is at {next}");
     }
 }

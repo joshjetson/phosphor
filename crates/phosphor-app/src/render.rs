@@ -176,6 +176,9 @@ pub struct Progress {
     pub frames: AtomicU64,
     /// Set once the song itself is done and the tail is ringing out.
     pub ringing: AtomicBool,
+    /// Set while a loop still waiting for its tempo render is being
+    /// stretched, before the first block.
+    pub stretching: AtomicBool,
     /// Set by the watcher to stop the render at the next block. Shared, so
     /// a signal handler can hold it too (the headless export's Ctrl+C).
     pub cancel: Arc<AtomicBool>,
@@ -252,7 +255,7 @@ fn render_through(
     let mut tracks = prepare(&song.tracks, span);
     // A loop still waiting for its render live is rendered here, by the
     // same function, so the file holds what the song plays once it lands.
-    if !crate::stretch::follow::bring_current(&mut tracks, &song.tempo, &progress.cancel) {
+    if !crate::stretch::follow::bring_current(&mut tracks, &song.tempo, &progress.cancel, &progress.stretching) {
         return Err(Stopped::Cancelled);
     }
     let mut engine = Engine::offline(rate, BLOCK, song.tempo.base_bpm(), threads);

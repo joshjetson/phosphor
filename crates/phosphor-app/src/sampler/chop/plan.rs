@@ -106,12 +106,6 @@ impl ChopPlan {
     pub fn new(source: LayerState) -> Option<Self> {
         let pcm = Arc::clone(source.pcm.as_ref()?);
         let region = source.region()?;
-        // The grid's bar count starts from what the loop's tempo says its
-        // length is — the one tempo a sound has, guessed on load.
-        let bars = source.bpm.map_or(1, |bpm| {
-            let seconds = (region.1 - region.0) as f64 / f64::from(pcm.sample_rate.max(1.0));
-            ((seconds * bpm / 240.0).round() as u32).clamp(1, MAX_BARS)
-        });
         let mut plan = Self {
             markers: Markers::new(region.0, region.1, pcm.sample_rate),
             source,
@@ -121,7 +115,7 @@ impl ChopPlan {
             band: Band::default(),
             sensitivity: DEFAULT_SENSITIVITY,
             fit: None,
-            bars,
+            bars: 1,
             division: Division::default(),
             slices: DEFAULT_SLICES,
             first: SamplerState::pad_of_note(DEFAULT_FIRST_NOTE).unwrap_or(0),
@@ -133,6 +127,16 @@ impl ChopPlan {
         };
         plan.redetect();
         Some(plan)
+    }
+
+    /// Start the grid's bar count from what the loop's own tempo says its
+    /// length is, in the song's bar of `quarters_per_bar` quarter notes —
+    /// the guess's own arithmetic. A sound with no tempo keeps one bar.
+    pub fn bars_from_tempo(&mut self, quarters_per_bar: f64) {
+        let Some(bpm) = self.source.bpm else { return };
+        let seconds = (self.region.1 - self.region.0) as f64 / f64::from(self.pcm.sample_rate.max(1.0));
+        let bars = crate::stretch::guess::bars_at(bpm, seconds, quarters_per_bar).round();
+        self.bars = (bars as u32).clamp(1, MAX_BARS);
     }
 
     pub fn source(&self) -> &LayerState {

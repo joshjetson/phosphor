@@ -27,26 +27,39 @@ use std::time::{Duration, Instant};
 
 use phosphor_plugin::sample::SamplePcm;
 
+use super::job::Made;
 use super::{Job, RenderKey};
 
 /// How long what is wanted must hold still before a render starts.
 pub const DEBOUNCE: Duration = Duration::from_millis(250);
 
-/// Renders nothing uses that are kept anyway, newest first.
-const KEEP_UNUSED: usize = 8;
+/// How much audio the renders nothing uses may hold, newest kept first —
+/// enough for undoing a few tempo changes on a kit of long loops, and a
+/// bound on what a session that stretches all evening ever costs.
+const UNUSED_BYTES: usize = 128 << 20;
 
 struct Done {
     /// Held so the key's address cannot be reused while the key is here.
     _source: Arc<SamplePcm>,
-    pcm: Arc<SamplePcm>,
+    made: Made,
     stamp: u64,
 }
 
 struct Running {
     key: RenderKey,
-    thread: JoinHandle<Option<SamplePcm>>,
+    thread: JoinHandle<Option<Made>>,
     cancel: Arc<AtomicBool>,
     source: Arc<SamplePcm>,
+}
+
+/// Where a pass over the song finds renders and asks for missing ones —
+/// the live table, or an export's own.
+pub trait Table {
+    /// The finished render under `key`.
+    fn made(&self, key: &RenderKey) -> Option<Made>;
+    /// Whether `key` was already asked for — being made, waiting, or
+    /// failed — so the pass need not build its job again.
+    fn asked(&self, key: &RenderKey) -> bool;
 }
 
 /// The table of finished renders, and the one being made.
@@ -55,41 +68,60 @@ pub struct Renders {
     done: HashMap<RenderKey, Done>,
     running: Option<Running>,
     queue: Vec<Job>,
-    /// The keys last asked for, and when that list last changed.
+    /// The keys last asked for, and when that list last grew.
     wanted: HashSet<RenderKey>,
     changed_at: Option<Instant>,
+    /// Renders that panicked: never asked for again this session, so one
+    /// bad recording is not re-rendered every frame.
+    failed: HashSet<RenderKey>,
+    /// A failure not yet said on the screen.
+    unsaid: bool,
     stamp: u64,
 }
 
-impl Renders {
-    /// A finished render, if there is one.
-    #[must_use]
-    pub fn get(&self, key: &RenderKey) -> Option<&Arc<SamplePcm>> {
-        self.done.get(key).map(|d| &d.pcm)
+impl Table for Renders {
+    fn made(&self, key: &RenderKey) -> Option<Made> {
+        self.done.get(key).map(|d| d.made.clone())
     }
 
-    /// Everything that should be rendered now, asked once a frame.
+    fn asked(&self, key: &RenderKey) -> bool {
+        self.wanted.contains(key) || self.failed.contains(key)
+    }
+}
+
+impl Renders {
+    /// Everything that should be rendered now, asked once a frame: `jobs`
+    /// new this frame, and `keys` already asked for and still wanted.
     ///
     /// A list with something new on it restarts the wait; a render under
     /// way that is no longer on it is told to stop. When the list has
     /// held still for [`DEBOUNCE`] and nothing is running, the next job
     /// starts.
-    pub fn want(&mut self, jobs: Vec<Job>, now: Instant) {
-        let keys: HashSet<RenderKey> = jobs.iter().map(|j| j.key).collect();
+    pub fn want(&mut self, jobs: Vec<Job>, keys: &[RenderKey], now: Instant) {
+        let wanted: HashSet<RenderKey> = jobs.iter().map(|j| j.key).chain(keys.iter().copied()).collect();
         // Only something new restarts the wait. A list that shrank is
         // renders landing one after another, and the rest should follow
         // straight on.
-        if !keys.is_subset(&self.wanted) {
+        if !wanted.is_subset(&self.wanted) {
             self.changed_at = Some(now);
         }
         if let Some(running) = &self.running {
-            if !keys.contains(&running.key) {
+            if !wanted.contains(&running.key) {
                 running.cancel.store(true, Ordering::Relaxed);
             }
         }
-        self.wanted = keys;
+        self.wanted = wanted;
         let running = self.running.as_ref().map(|r| r.key);
-        self.queue = jobs.into_iter().filter(|j| Some(j.key) != running && !self.done.contains_key(&j.key)).collect();
+        self.queue.retain(|j| self.wanted.contains(&j.key));
+        for job in jobs {
+            let known = Some(job.key) == running
+                || self.done.contains_key(&job.key)
+                || self.failed.contains(&job.key)
+                || self.queue.iter().any(|q| q.key == job.key);
+            if !known {
+                self.queue.push(job);
+            }
+        }
         let settled = self.changed_at.is_none_or(|at| now.duration_since(at) >= DEBOUNCE);
         if settled && self.running.is_none() && !self.queue.is_empty() {
             let job = self.queue.remove(0);
@@ -119,19 +151,32 @@ impl Renders {
         }
         let Some(running) = self.running.take() else { return false };
         match running.thread.join() {
-            Ok(Some(pcm)) => {
+            Ok(Some(made)) => {
                 self.stamp += 1;
-                let done = Done { _source: running.source, pcm: Arc::new(pcm), stamp: self.stamp };
+                let done = Done { _source: running.source, made, stamp: self.stamp };
                 self.done.insert(running.key, done);
                 // A render landing is when another one stops being played:
                 // the moment to let go of what nothing holds any more.
                 self.forget_unused();
                 true
             }
-            // Cancelled, or the render panicked: nothing to keep, and a key
-            // still wanted is queued again by the next frame's ask.
-            _ => false,
+            // Cancelled: nothing to keep, and a key still wanted is
+            // queued again by the next frame's ask.
+            Ok(None) => false,
+            // The render panicked. The sound goes on playing as it was,
+            // and the key is not asked for again.
+            Err(_) => {
+                self.failed.insert(running.key);
+                self.unsaid = true;
+                false
+            }
         }
+    }
+
+    /// Whether a render has failed since this was last asked — once, for
+    /// the one message that says so.
+    pub fn take_failure(&mut self) -> bool {
+        std::mem::take(&mut self.unsaid)
     }
 
     /// Stop the render under way and everything queued.
@@ -142,20 +187,22 @@ impl Renders {
         self.queue.clear();
     }
 
-    /// Drop the renders only this table holds, past the newest few.
+    /// Drop the renders only this table holds, newest kept, past
+    /// [`UNUSED_BYTES`] of them.
     fn forget_unused(&mut self) {
-        let mut unused: Vec<(u64, RenderKey)> = self
+        let mut unused: Vec<(u64, RenderKey, usize)> = self
             .done
             .iter()
-            .filter(|(_, d)| Arc::strong_count(&d.pcm) == 1)
-            .map(|(k, d)| (d.stamp, *k))
+            .filter(|(_, d)| Arc::strong_count(&d.made.pcm) == 1)
+            .map(|(k, d)| (d.stamp, *k, d.made.pcm.data.len() * std::mem::size_of::<f32>()))
             .collect();
-        if unused.len() <= KEEP_UNUSED {
-            return;
-        }
-        unused.sort_unstable_by_key(|&(stamp, _)| std::cmp::Reverse(stamp));
-        for (_, key) in unused.into_iter().skip(KEEP_UNUSED) {
-            self.done.remove(&key);
+        unused.sort_unstable_by_key(|&(stamp, _, _)| std::cmp::Reverse(stamp));
+        let mut held = 0usize;
+        for (_, key, bytes) in unused {
+            held += bytes;
+            if held > UNUSED_BYTES {
+                self.done.remove(&key);
+            }
         }
     }
 }
@@ -194,12 +241,13 @@ mod tests {
         let key = job.key;
         let mut renders = Renders::default();
         let t0 = Instant::now();
-        renders.want(vec![job.clone()], t0);
+        renders.want(vec![job.clone()], &[], t0);
         assert!(renders.running.is_none(), "started before the list settled");
-        renders.want(vec![job], t0 + DEBOUNCE);
-        assert!(renders.running.is_some());
+        assert!(renders.asked(&key));
+        renders.want(Vec::new(), &[key], t0 + DEBOUNCE);
+        assert!(renders.running.is_some(), "a job asked for by its key alone was lost");
         wait_for(&mut renders);
-        assert_eq!(renders.get(&key).unwrap().frames(), 40_000);
+        assert_eq!(renders.made(&key).unwrap().pcm.frames(), 40_000);
     }
 
     #[test]
@@ -208,30 +256,34 @@ mod tests {
         let first = Job::for_tempo(&source, SyncMode::Smooth, 100.0, 121.0);
         let mut renders = Renders::default();
         let t0 = Instant::now();
-        renders.want(vec![first.clone()], t0);
-        renders.want(vec![first], t0 + DEBOUNCE);
+        renders.want(vec![first.clone()], &[], t0);
+        renders.want(vec![first], &[], t0 + DEBOUNCE);
         let second = Job::for_tempo(&source, SyncMode::Smooth, 100.0, 122.0);
-        renders.want(vec![second], t0 + DEBOUNCE * 2);
+        renders.want(vec![second], &[], t0 + DEBOUNCE * 2);
         assert!(renders.running.as_ref().unwrap().cancel.load(Ordering::Relaxed));
     }
 
     #[test]
-    fn only_renders_nothing_holds_are_forgotten() {
+    fn only_renders_nothing_holds_are_forgotten_past_the_budget() {
         let source = loop_pcm();
         let mut renders = Renders::default();
-        let mut held = Vec::new();
-        for to in 0..12u32 {
+        // Three renders of 48 MB each: the budget keeps the newest two
+        // that nothing holds, and the held one whatever its age.
+        let big = |v: f32| Arc::new(SamplePcm { data: vec![v; 12 << 20], channels: 1, sample_rate: 48_000.0 });
+        let mut held = None;
+        for to in 0..4u32 {
             let job = Job::for_tempo(&source, SyncMode::Repitch, 100.0, 110.0 + f64::from(to));
             renders.stamp += 1;
-            let pcm = Arc::new(job.render(&mut |_| true).unwrap());
+            let made = Made { pcm: big(to as f32), warp: job.warp.clone() };
             if to == 0 {
-                held.push(Arc::clone(&pcm));
+                held = Some(Arc::clone(&made.pcm));
             }
-            renders.done.insert(job.key, Done { _source: Arc::clone(&source), pcm, stamp: renders.stamp });
+            renders.done.insert(job.key, Done { _source: Arc::clone(&source), made, stamp: renders.stamp });
         }
         renders.forget_unused();
-        // The held one, and the eight newest of the eleven nobody holds.
-        assert_eq!(renders.done.len(), 1 + KEEP_UNUSED);
-        assert!(renders.get(&Job::for_tempo(&source, SyncMode::Repitch, 100.0, 110.0).key).is_some());
+        assert_eq!(renders.done.len(), 3);
+        assert!(renders.made(&Job::for_tempo(&source, SyncMode::Repitch, 100.0, 110.0).key).is_some(), "a held render went");
+        assert!(renders.made(&Job::for_tempo(&source, SyncMode::Repitch, 100.0, 111.0).key).is_none(), "the oldest stayed");
+        drop(held);
     }
 }

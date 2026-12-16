@@ -37,23 +37,26 @@ impl App {
     /// opened — is followed by the same one, with nothing to remember.
     pub(crate) fn follow_tempo(&mut self) {
         self.stretch.poll();
+        if self.stretch.take_failure() {
+            self.flash("a loop could not be stretched \u{00b7} it plays at its own speed");
+        }
         let map = Arc::clone(&self.nav.tempo);
         let song_bpm = map.base_bpm();
         let digest = phosphor_app::stretch::clip::digest(&map);
-        let mut jobs = Vec::new();
+        let mut asks = follow::Asks::default();
         let mut pads_changed = Vec::new();
         let mut clips_changed = Vec::new();
         for (track_idx, track) in self.nav.tracks.iter_mut().enumerate() {
             if let Some(sampler) = track.sampler.as_deref_mut() {
-                if follow::follow_sampler(sampler, song_bpm, &self.stretch, &mut jobs) {
+                if follow::follow_sampler(sampler, song_bpm, &self.stretch, &mut asks) {
                     pads_changed.push(track_idx);
                 }
             }
-            for clip_idx in follow::follow_clips(&mut track.clips, &map, digest, &self.stretch, &mut jobs) {
+            for clip_idx in follow::follow_clips(&mut track.clips, &map, digest, &self.stretch, &mut asks) {
                 clips_changed.push((track_idx, clip_idx));
             }
         }
-        self.stretch.want(jobs, std::time::Instant::now());
+        self.stretch.want(asks.jobs, &asks.keys, std::time::Instant::now());
         for track_idx in pads_changed {
             let pads = self.nav.tracks[track_idx].sampler.as_deref().map(SamplerState::sounding_pads);
             if let Some(pads) = pads {
@@ -95,7 +98,7 @@ impl App {
         let Some(target) = self.loop_tempo_for.take() else { return };
         let bpm = match parse_bpm(text) {
             Ok(centibpm) => clamp_source_bpm(f64::from(centibpm) / 100.0),
-            Err(why) => return self.flash(format!("{why} \u{00b7} hold bpm and type it again")),
+            Err(why) => return self.flash(format!("{why} \u{00b7} type the tempo again")),
         };
         let words = bpm_label(bpm);
         match target {
@@ -111,7 +114,7 @@ impl App {
                 self.sync_sampler_edit(track_idx);
                 self.flash(format!("{title} bpm: {words}"));
             }
-            TempoField::Clip(clip_idx) => self.set_clip_tempo(clip_idx, bpm, None),
+            TempoField::Clip(clip_idx) => self.set_clip_tempo(clip_idx, bpm),
         }
     }
 

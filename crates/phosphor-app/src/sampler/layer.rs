@@ -131,8 +131,12 @@ impl LayerState {
     /// Answers the guess, for the player to be told what it was.
     pub fn guess_tempo(&mut self, song_bpm: f64, quarters_per_bar: f64) -> Option<crate::stretch::guess::Guess> {
         let guess = self.guessed(song_bpm, quarters_per_bar)?;
-        self.bpm = Some(crate::stretch::clamp_source_bpm(guess.bpm));
-        self.sync = if guess.is_loop { SyncMode::Beats } else { SyncMode::Off };
+        // A one-shot keeps no tempo: nothing it plays depends on one, and
+        // a sound with a tempo keeps it in the session.
+        if guess.is_loop {
+            self.bpm = Some(crate::stretch::clamp_source_bpm(guess.bpm));
+            self.sync = SyncMode::Beats;
+        }
         Some(guess)
     }
 
@@ -157,7 +161,7 @@ impl LayerState {
     /// The tempo the sound is stretched from, when it follows the song's:
     /// the speed its own seconds are counted at on the song's grid.
     pub fn synced_bpm(&self) -> Option<f64> {
-        self.bpm.filter(|_| self.sync != SyncMode::Off)
+        crate::stretch::synced(self.sync, self.bpm).map(|(_, bpm)| bpm)
     }
 
     /// The loudest sample in the region that plays, linear — what a

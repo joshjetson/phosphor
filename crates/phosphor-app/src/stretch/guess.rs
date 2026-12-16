@@ -62,10 +62,13 @@ const AGREES: f64 = 0.03;
 /// How far from the grid a hit may land and still be on it, in seconds.
 const GRID_SLACK: f64 = 0.020;
 
-/// Longer than this is a song, not a loop, and the beat is not listened
-/// for: the autocorrelation is the one part of a guess that costs, and it
-/// runs as a sound is loaded.
-const BEAT_LONGEST: f64 = 60.0;
+/// Longer than this is not a loop, and the beat is not listened for: the
+/// onset curve and its autocorrelation are the one part of a guess that
+/// costs, and they run on the UI thread as a sound is loaded. At this
+/// length the worst case measured 20 ms in a release build on an M-series
+/// Mac (0.4 s in a debug one), growing with the length; a Raspberry Pi 4
+/// is several times slower, which is why the bound is half a minute.
+const BEAT_LONGEST: f64 = 30.0;
 
 /// How nearly half or double the beat's tempo must score to be as good a
 /// guess as the tempo itself. Generous: the comb always leans to the slower
@@ -83,13 +86,13 @@ pub enum Source {
 }
 
 impl Source {
-    /// "by its name", "by its length", "by its beat".
+    /// "name", "length", "beat": what the load's flash puts in brackets.
     #[must_use]
     pub fn words(self) -> &'static str {
         match self {
-            Self::Name => "by its name",
-            Self::Bars => "by its length",
-            Self::Beat => "by its beat",
+            Self::Name => "name",
+            Self::Bars => "length",
+            Self::Beat => "beat",
         }
     }
 }
@@ -157,10 +160,18 @@ fn tempo_of(bars: u32, seconds: f64, quarters_per_bar: f64) -> f64 {
     f64::from(bars) * quarters_per_bar * 60.0 / seconds
 }
 
+/// How many bars `seconds` lasts at `bpm`, unrounded, in a bar of
+/// `quarters_per_bar` quarter notes — the one bar count every part of the
+/// app that asks "how many bars is this loop" reads.
+#[must_use]
+pub fn bars_at(bpm: f64, seconds: f64, quarters_per_bar: f64) -> f64 {
+    seconds * bpm / (60.0 * quarters_per_bar.max(f64::MIN_POSITIVE))
+}
+
 /// The whole number of bars `seconds` is at `bpm`, give or take `within`
 /// of the length — `None` when it is not near any.
 fn bars_near(bpm: f64, seconds: f64, quarters_per_bar: f64, within: f64) -> Option<u32> {
-    let bars = seconds * bpm / (60.0 * quarters_per_bar);
+    let bars = bars_at(bpm, seconds, quarters_per_bar);
     let whole = bars.round();
     (whole >= 1.0 && (bars - whole).abs() <= whole * within).then_some(whole as u32)
 }

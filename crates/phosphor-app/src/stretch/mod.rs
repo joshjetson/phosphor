@@ -15,8 +15,8 @@ pub mod job;
 pub mod renders;
 
 pub use follow::Follow;
-pub use job::{Job, RenderKey};
-pub use renders::Renders;
+pub use job::{Job, Made, RenderKey};
+pub use renders::{Renders, Table};
 
 /// How a sound follows the song's tempo.
 ///
@@ -68,6 +68,15 @@ impl SyncMode {
         Self::ALL[(at + steps).clamp(0, Self::ALL.len() as i32 - 1) as usize]
     }
 
+    /// `steps` along [`Self::ALL`], going round: from repitch on is off.
+    /// For a key that has no partner to step back with — the deck sends
+    /// `w` but not `W` — so every mode, off included, is one key away.
+    #[must_use]
+    pub fn cycle(self, steps: i32) -> Self {
+        let at = Self::ALL.iter().position(|&m| m == self).unwrap_or(0) as i32;
+        Self::ALL[(at + steps).rem_euclid(Self::ALL.len() as i32) as usize]
+    }
+
     /// For the session's `skip_serializing_if`: off is what a sound is
     /// without the field.
     #[must_use]
@@ -80,6 +89,30 @@ impl SyncMode {
 /// the guess looks (see [`guess`]): a player who knows the loop is 60 bpm
 /// half-time has to be able to say so.
 pub const SOURCE_BPM_RANGE: std::ops::RangeInclusive<f64> = 20.0..=999.0;
+
+/// The way a sound follows the tempo and the tempo it was made at, or
+/// `None` when it plays its recording whatever the song does.
+#[must_use]
+pub fn synced(sync: SyncMode, bpm: Option<f64>) -> Option<(SyncMode, f64)> {
+    bpm.filter(|_| sync != SyncMode::Off).map(|bpm| (sync, bpm))
+}
+
+/// A loop's own tempo a step on: a BPM a step, or half or double with the
+/// stride — a guess is wrong by an octave far more often than by a beat.
+/// The pad's `bpm` control and an audio clip's keys both step by this.
+#[must_use]
+pub fn step_bpm(bpm: f64, delta: i32, stride: bool) -> f64 {
+    let next = if stride { bpm * 2f64.powi(delta.signum()) } else { bpm + f64::from(delta) };
+    clamp_source_bpm(next)
+}
+
+/// Where a loop's tempo sits on its dial: evenly by octave across the
+/// range, so 60, 120 and 240 are equally far apart, as they are to the ear.
+#[must_use]
+pub fn bpm_frac(bpm: f64) -> f64 {
+    let (lo, hi) = (*SOURCE_BPM_RANGE.start(), *SOURCE_BPM_RANGE.end());
+    ((bpm / lo).ln() / (hi / lo).ln()).clamp(0.0, 1.0)
+}
 
 /// A sound's own tempo as the screen prints it: `100`, or `92.5` — the
 /// map's own words, from the hundredths a tempo is kept in.
@@ -114,13 +147,15 @@ pub fn clamp_source_bpm(bpm: f64) -> f64 {
     (bpm.clamp(*SOURCE_BPM_RANGE.start(), *SOURCE_BPM_RANGE.end()) * 100.0).round() / 100.0
 }
 
-/// A sound's sync and tempo as a session stores them: both left out while
-/// sync is off — a tempo the sound knows but does not follow is not worth a
-/// line — so a session that never used sync reads back byte for byte.
+/// A sound's sync and tempo as a session stores them: the sync left out
+/// while it is off, the tempo whenever the sound has one — a tempo the
+/// player typed is kept for the day sync goes back on. A sound only has a
+/// tempo once something said it (a loop's guess, the player), so a
+/// session that never used sync reads back byte for byte.
 #[must_use]
 pub fn to_session(sync: SyncMode, bpm: Option<f64>) -> (String, Option<f64>) {
     match sync {
-        SyncMode::Off => (String::new(), None),
+        SyncMode::Off => (String::new(), bpm),
         mode => (mode.label().into(), bpm),
     }
 }
@@ -145,6 +180,17 @@ mod tests {
         }
         assert_eq!(SyncMode::from_label("warp-9"), SyncMode::Off, "an unknown word refused to open");
         assert!(SyncMode::is_off("") && SyncMode::is_off("off") && !SyncMode::is_off("beats"));
+    }
+
+    #[test]
+    fn cycling_goes_round_and_stepping_stops() {
+        assert_eq!(SyncMode::Repitch.cycle(1), SyncMode::Off);
+        assert_eq!(SyncMode::Off.cycle(-1), SyncMode::Repitch);
+        assert_eq!(SyncMode::Beats.cycle(1), SyncMode::Smooth);
+        assert_eq!(step_bpm(100.0, 1, true), 200.0);
+        assert_eq!(step_bpm(100.0, -1, true), 50.0);
+        assert_eq!(step_bpm(100.0, -1, false), 99.0);
+        assert_eq!(step_bpm(15.0, 1, false), 20.0, "held to the range");
     }
 
     #[test]

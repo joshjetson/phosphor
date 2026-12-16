@@ -89,7 +89,7 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
     // The keys this view answers, at the bottom when there is room.
     if lines.len() < h {
         lines.push(Line::from(Span::styled(
-            " [ ] take \u{b7} j/k gain \u{b7} w sync \u{b7} < > { } bpm \u{b7} r arm \u{b7} R record \u{b7} i monitoring \u{b7} spc+g audio setup",
+            " [ ] take \u{b7} j/k gain \u{b7} r arm \u{b7} R record \u{b7} i monitoring \u{b7} spc+g audio setup \u{b7} w sync \u{b7} < > bpm",
             theme::muted(),
         )));
     }

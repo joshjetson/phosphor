@@ -141,7 +141,7 @@ impl App {
             .filter(|guess| guess.is_loop)
             .map_or_else(String::new, |guess| {
                 format!(
-                    " \u{00b7} loop at {} bpm {} \u{00b7} sync beats",
+                    " \u{00b7} {} bpm ({}) \u{00b7} beats",
                     phosphor_app::stretch::bpm_label(guess.bpm),
                     guess.source.words()
                 )
@@ -172,8 +172,11 @@ impl App {
         // a player is about to trim, turn down or take off again.
         self.nav.clip_view.sampler.layer = landed;
         self.sync_sampler_edit(idx);
+        // A loop says its tempo where a one-shot says its length — the
+        // tempo is what a loop's length means, and the line fits 60 columns.
+        let length = if tempo.is_empty() { format!(" \u{00b7} {seconds:.2}s") } else { tempo };
         self.flash(format!(
-            "{title} \u{00b7} {name} \u{00b7} {seconds:.2}s \u{00b7} layer {count}/{}{learned}{tempo}",
+            "{title} \u{00b7} {name}{length} \u{00b7} layer {count}/{}{learned}",
             phosphor_app::sampler::MAX_LAYERS,
         ));
     }

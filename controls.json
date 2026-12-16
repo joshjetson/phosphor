@@ -116,7 +116,7 @@
       "d": "duplicate clip",
       "[ / ]": "audio clips: play the take before / after (the newest is on top)",
       "j/k": "audio clips: clip gain down / up by 1 dB (one undo step a ride)",
-      "w / W": "audio clips: sync — off → beats → smooth → repitch (W steps back); a recording starts off, and on it follows every tempo change in the song, ramps included",
+      "w / W": "audio clips: sync — off → beats → smooth → repitch → off, round (W the other way); a recording starts off, and on it follows every tempo change in the song, ramps included",
       "< / >": "audio clips: the tempo the recording was made at, down / up by 1 (starts at the song's tempo at the clip)",
       "{ / }": "audio clips: that tempo halved / doubled",
       "0-9": "audio clips: type that tempo (92.5), Enter keeps it",

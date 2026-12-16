@@ -863,7 +863,7 @@ impl App {
                     (self.nav.element_locked, self.nav.track_element)
                 {
                     if self.nav.current_track().and_then(|t| t.clips.get(idx)).is_some_and(|c| c.audio.is_some()) {
-                        self.flash("audio clip: h/l move \u{b7} [ ] take \u{b7} j/k gain \u{b7} w sync \u{b7} < > bpm \u{b7} esc");
+                        self.flash("audio clip: h/l move \u{b7} [ ] take \u{b7} j/k gain \u{b7} w sync \u{b7} esc");
                     }
                 }
             }

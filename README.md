@@ -672,7 +672,7 @@ whatever tempo the song is at. Change the tempo and the loop follows.
 sampler works out the tempo the loop was made at — from the number beside
 "bpm" in the file name, or else from its length (a whole number of bars
 between 70 and 180 bpm, the one nearest your song's tempo) — and the flash
-says so: `loop at 100 bpm · sync beats`. A kick, a crash or anything else
+says so, and how it knew: `100 bpm (name) · beats`. A kick, a crash or anything else
 that is not a loop is left alone.
 
 **The two controls** are at the bottom of the sound's controls on the
@@ -697,7 +697,8 @@ next hit of the pad, usually well under a second later.
 **Audio clips** on an audio track have the same two settings. A recording
 starts with sync off — it was played to the song — but you can turn it on
 to make it follow later tempo changes: lock the clip (or open its view)
-and press **`w`** to step sync on (`W` back), **`<`**/**`>`** to move its
+and press **`w`** to step sync round — beats, smooth, repitch, off (`W`
+the other way) — **`<`**/**`>`** to move its
 tempo by 1, **`{`**/**`}`** to halve or double it, or a digit to type it.
 A synced recording follows every tempo change in the song exactly, ramps
 included.

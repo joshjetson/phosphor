@@ -180,8 +180,38 @@ pub enum StateSlice {
 }
 
 impl StateSlice {
-    /// Clone the current contents of `scope` out of the navigation state.
+    /// Clone the current contents of `scope` out of the navigation state —
+    /// without the renders the loops in it follow the tempo with. Those are
+    /// rebuilt from the settings a step does keep, and held here they would
+    /// pile up a buffer per tempo change in history (see
+    /// [`crate::stretch::follow::forget`]).
     pub fn capture(nav: &NavState, scope: UndoScope) -> Self {
+        let mut slice = Self::capture_whole(nav, scope);
+        slice.forget_follows();
+        slice
+    }
+
+    fn forget_follows(&mut self) {
+        use crate::stretch::follow::{forget, forget_in_clips, forget_in_sampler};
+        match self {
+            Self::TrackClips { clips, .. } | Self::ClipsAndMidiFx { clips, .. } => forget_in_clips(clips),
+            Self::Song { tracks } | Self::Arrangement { tracks, .. } => {
+                tracks.iter_mut().for_each(|(_, clips)| forget_in_clips(clips));
+            }
+            Self::Track { track: Some(track), .. } | Self::TrackGroup { strip: Some(track), .. } => forget(track),
+            Self::Sampler { sampler: Some(sampler), .. } => forget_in_sampler(sampler),
+            Self::SamplerAndClips { sampler, clips, .. } => {
+                if let Some(sampler) = sampler {
+                    forget_in_sampler(sampler);
+                }
+                forget_in_clips(clips);
+            }
+            Self::Group(slices) => slices.iter_mut().for_each(Self::forget_follows),
+            _ => {}
+        }
+    }
+
+    fn capture_whole(nav: &NavState, scope: UndoScope) -> Self {
         match scope {
             UndoScope::TrackClips { track_idx } => Self::TrackClips {
                 track_idx,

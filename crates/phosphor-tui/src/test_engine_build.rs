@@ -499,7 +499,11 @@ mod tests {
         let loud = played.iter().filter(|s| s.abs() > 0.01).count();
         assert!(loud > compared / 10, "playback was mostly silence");
 
-        let song = Song { tracks: app.nav.tracks.clone(), tempo: std::sync::Arc::clone(&app.nav.tempo) };
+        // The export makes its own renders from nothing, so it is held to
+        // playback as audio, not as the same buffers handed over.
+        let mut tracks = app.nav.tracks.clone();
+        tracks.iter_mut().for_each(phosphor_app::stretch::follow::forget);
+        let song = Song { tracks, tempo: std::sync::Arc::clone(&app.nav.tempo) };
         for threads in [1, 4] {
             let mut exported = Vec::new();
             render::render(&song, Span { start: 0, end, tail: true }, rate, threads, &Progress::default(), |block| {

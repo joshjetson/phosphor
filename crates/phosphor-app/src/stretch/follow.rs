@@ -29,7 +29,9 @@ use phosphor_dsp::stretch::Warp;
 use phosphor_plugin::sample::SamplePcm;
 
 use super::job::centi;
-use super::{Job, RenderKey, Renders, SyncMode};
+use super::job::Made;
+use super::renders::Table;
+use super::{synced, Job, RenderKey, SyncMode};
 use crate::sampler::{LayerState, SamplerState};
 use crate::state::{AudioClip, Clip, TrackState};
 
@@ -79,12 +81,6 @@ enum Want {
     Render(RenderKey),
 }
 
-/// The way a sound follows the tempo and the tempo it was made at, or
-/// `None` when it plays its recording whatever the song does.
-fn synced(sync: SyncMode, bpm: Option<f64>) -> Option<(SyncMode, f64)> {
-    bpm.filter(|_| sync != SyncMode::Off).map(|bpm| (sync, bpm))
-}
-
 fn layer_want(layer: &LayerState, source: &Arc<SamplePcm>, song_bpm: f64) -> Want {
     match synced(layer.sync, layer.bpm) {
         None => Want::Plain,
@@ -111,17 +107,38 @@ fn clip_want(audio: &AudioClip, source: &Arc<SamplePcm>, start: i64, map: &Tempo
     }
 }
 
-/// Bring one follow up to what is wanted, finding renders through
-/// `lookup`, adding any that are missing to `jobs` (made by `make`), and
-/// answer whether what plays changed. A render that is missing leaves the
-/// follow alone: the sound plays as it did before.
+/// What one pass over the song asks of its table: jobs for renders nobody
+/// has asked for yet, and the keys of those already asked for and still
+/// wanted. A sound waiting for its render costs a key a frame, not a job.
+#[derive(Default)]
+pub struct Asks {
+    pub jobs: Vec<Job>,
+    pub keys: Vec<RenderKey>,
+}
+
+impl Asks {
+    fn ask(&mut self, key: RenderKey, table: &dyn Table, make: impl FnOnce() -> Job) {
+        if table.asked(&key) {
+            if !self.keys.contains(&key) {
+                self.keys.push(key);
+            }
+        } else if !self.jobs.iter().any(|j| j.key == key) {
+            self.jobs.push(make());
+        }
+    }
+}
+
+/// Bring one follow up to what is wanted, finding renders in `table` and
+/// asking for the missing ones (made by `make`), and answer whether what
+/// plays changed. A render that is missing leaves the follow alone: the
+/// sound plays as it did before.
 fn settle(
     follow: &mut Option<Follow>,
     source: &Arc<SamplePcm>,
     want: Want,
     make: impl FnOnce() -> Job,
-    lookup: &dyn Fn(&RenderKey) -> Option<Arc<SamplePcm>>,
-    jobs: &mut Vec<Job>,
+    table: &dyn Table,
+    asks: &mut Asks,
 ) -> bool {
     let next = match want {
         Want::Plain => None,
@@ -135,12 +152,10 @@ fn settle(
             if follow.as_ref().is_some_and(|f| f.key == Some(key)) {
                 return false;
             }
-            match lookup(&key) {
-                Some(pcm) => Some(Follow { key: Some(key), pcm, warp: make().warp, speed: 1.0 }),
+            match table.made(&key) {
+                Some(made) => Some(Follow { key: Some(key), pcm: made.pcm, warp: made.warp, speed: 1.0 }),
                 None => {
-                    if !jobs.iter().any(|j| j.key == key) {
-                        jobs.push(make());
-                    }
+                    asks.ask(key, table, make);
                     return false;
                 }
             }
@@ -151,27 +166,16 @@ fn settle(
     changed
 }
 
-fn follow_layer(
-    layer: &mut LayerState,
-    song_bpm: f64,
-    lookup: &dyn Fn(&RenderKey) -> Option<Arc<SamplePcm>>,
-    jobs: &mut Vec<Job>,
-) -> bool {
+fn follow_layer(layer: &mut LayerState, song_bpm: f64, table: &dyn Table, asks: &mut Asks) -> bool {
     let Some(source) = layer.pcm.clone() else {
         return layer.follow.take().is_some();
     };
     let want = layer_want(layer, &source, song_bpm);
     let (sync, bpm) = (layer.sync, layer.bpm.unwrap_or(song_bpm));
-    settle(&mut layer.follow, &source, want, || Job::for_tempo(&source, sync, bpm, song_bpm), lookup, jobs)
+    settle(&mut layer.follow, &source, want, || Job::for_tempo(&source, sync, bpm, song_bpm), table, asks)
 }
 
-fn follow_clip(
-    clip: &mut Clip,
-    map: &TempoMap,
-    digest: u64,
-    lookup: &dyn Fn(&RenderKey) -> Option<Arc<SamplePcm>>,
-    jobs: &mut Vec<Job>,
-) -> bool {
+fn follow_clip(clip: &mut Clip, map: &TempoMap, digest: u64, table: &dyn Table, asks: &mut Asks) -> bool {
     let start = clip.start_tick;
     let Some(audio) = clip.audio.as_mut() else { return false };
     let Some(source) = audio.active_take().and_then(|t| t.pcm.clone()) else {
@@ -186,7 +190,7 @@ fn follow_clip(
             Job::for_clip(&source, sync, bpm, start, skip, map)
         }
     };
-    settle(&mut audio.follow, &source, want, make, lookup, jobs)
+    settle(&mut audio.follow, &source, want, make, table, asks)
 }
 
 /// Whether a follow is still waiting for the render `want` names.
@@ -214,11 +218,10 @@ pub fn clip_is_pending(clip: &Clip, map: &TempoMap) -> bool {
 
 /// The live pass over one sampler. Answers whether anything it plays
 /// changed — the pads then go to the engine again.
-pub fn follow_sampler(state: &mut SamplerState, song_bpm: f64, renders: &Renders, jobs: &mut Vec<Job>) -> bool {
-    let lookup = |key: &RenderKey| renders.get(key).cloned();
+pub fn follow_sampler(state: &mut SamplerState, song_bpm: f64, table: &dyn Table, asks: &mut Asks) -> bool {
     let mut changed = false;
     for layer in state.all_layers_mut() {
-        changed |= follow_layer(layer, song_bpm, &lookup, jobs);
+        changed |= follow_layer(layer, song_bpm, table, asks);
     }
     changed
 }
@@ -226,45 +229,81 @@ pub fn follow_sampler(state: &mut SamplerState, song_bpm: f64, renders: &Renders
 /// The live pass over one track's audio clips, `digest` being the map's
 /// (see [`super::clip::digest`]) — worked out once a frame, not once a
 /// clip. Answers the clips whose sound changed, for the engine to hear.
-pub fn follow_clips(clips: &mut [Clip], map: &TempoMap, digest: u64, renders: &Renders, jobs: &mut Vec<Job>) -> Vec<usize> {
-    let lookup = |key: &RenderKey| renders.get(key).cloned();
+pub fn follow_clips(clips: &mut [Clip], map: &TempoMap, digest: u64, table: &dyn Table, asks: &mut Asks) -> Vec<usize> {
     clips
         .iter_mut()
         .enumerate()
-        .filter_map(|(index, clip)| follow_clip(clip, map, digest, &lookup, jobs).then_some(index))
+        .filter_map(|(index, clip)| follow_clip(clip, map, digest, table, asks).then_some(index))
         .collect()
+}
+
+/// An offline pass's own renders: nothing is ever "asked" here, it is made
+/// on the spot.
+impl Table for HashMap<RenderKey, Made> {
+    fn made(&self, key: &RenderKey) -> Option<Made> {
+        self.get(key).cloned()
+    }
+
+    fn asked(&self, _: &RenderKey) -> bool {
+        false
+    }
 }
 
 /// Every synced sound in `tracks` — pads and audio clips — brought up to
 /// date *now*, rendering what is missing on this thread: an export's,
 /// before its first block. A buffer shared by several sounds (a chop's
-/// slices) is rendered once. Answers `false` when `cancel` was set part-way.
-pub fn bring_current(tracks: &mut [TrackState], tempo: &TempoMap, cancel: &AtomicBool) -> bool {
+/// slices) is rendered once. `stretching` is set while any render is being
+/// made, for the progress line to say so. Answers `false` when `cancel`
+/// was set part-way.
+pub fn bring_current(tracks: &mut [TrackState], tempo: &TempoMap, cancel: &AtomicBool, stretching: &AtomicBool) -> bool {
     let song_bpm = tempo.base_bpm();
     let digest = super::clip::digest(tempo);
-    let mut made: HashMap<RenderKey, Arc<SamplePcm>> = HashMap::new();
+    let mut made: HashMap<RenderKey, Made> = HashMap::new();
     // Twice: the first pass asks for what is missing, the second plays it.
     for _ in 0..2 {
-        let mut jobs = Vec::new();
-        let lookup = |key: &RenderKey| made.get(key).cloned();
+        let mut asks = Asks::default();
         for track in tracks.iter_mut() {
             if let Some(sampler) = track.sampler.as_deref_mut() {
                 for layer in sampler.all_layers_mut() {
-                    follow_layer(layer, song_bpm, &lookup, &mut jobs);
+                    follow_layer(layer, song_bpm, &made, &mut asks);
                 }
             }
             for clip in &mut track.clips {
-                follow_clip(clip, tempo, digest, &lookup, &mut jobs);
+                follow_clip(clip, tempo, digest, &made, &mut asks);
             }
         }
-        for job in jobs {
-            let Some(pcm) = job.render(&mut |_| !cancel.load(Ordering::Relaxed)) else {
-                return false;
-            };
-            made.insert(job.key, Arc::new(pcm));
+        for job in asks.jobs {
+            stretching.store(true, Ordering::Relaxed);
+            let render = job.render(&mut |_| !cancel.load(Ordering::Relaxed));
+            stretching.store(false, Ordering::Relaxed);
+            let Some(render) = render else { return false };
+            made.insert(job.key, render);
         }
     }
     true
+}
+
+/// Let go of every render a track holds — what an undo step keeps of it.
+/// A follow is rebuilt from the settings that are kept; holding renders in
+/// history would make a long evening of tempo changes a long list of
+/// buffers. The table keeps whatever is still playing.
+pub fn forget(track: &mut TrackState) {
+    if let Some(sampler) = track.sampler.as_deref_mut() {
+        forget_in_sampler(sampler);
+    }
+    forget_in_clips(&mut track.clips);
+}
+
+pub fn forget_in_sampler(state: &mut SamplerState) {
+    for layer in state.all_layers_mut() {
+        layer.follow = None;
+    }
+}
+
+pub fn forget_in_clips(clips: &mut [Clip]) {
+    for audio in clips.iter_mut().filter_map(|c| c.audio.as_mut()) {
+        audio.follow = None;
+    }
 }
 
 #[cfg(test)]
@@ -280,62 +319,95 @@ mod tests {
         layer
     }
 
-    fn no_renders(_: &RenderKey) -> Option<Arc<SamplePcm>> {
-        None
+    /// A buffer with a hit every half second, from silence.
+    fn hits_layer() -> LayerState {
+        let mut data = vec![0.0f32; 96_000];
+        for k in 0..4 {
+            for i in 0..2_000 {
+                data[k * 24_000 + i] = (-(i as f32) / 300.0).exp() * (i as f32 * 0.2).sin();
+            }
+        }
+        LayerState { pcm: Some(Arc::new(SamplePcm { data, channels: 1, sample_rate: 48_000.0 })), ..loop_layer() }
+    }
+
+    fn none() -> HashMap<RenderKey, Made> {
+        HashMap::new()
     }
 
     #[test]
     fn a_pending_render_plays_as_before_and_is_asked_for_once() {
         let mut layer = loop_layer();
-        let mut jobs = Vec::new();
-        assert!(!follow_layer(&mut layer, 120.0, &no_renders, &mut jobs));
+        let mut asks = Asks::default();
+        assert!(!follow_layer(&mut layer, 120.0, &none(), &mut asks));
         assert!(layer.follow.is_none(), "a pending render changed what plays");
         assert!(is_pending(&layer, 120.0));
-        assert!(!follow_layer(&mut layer.clone(), 120.0, &no_renders, &mut jobs));
-        assert_eq!(jobs.len(), 1, "one buffer at one tempo was asked for twice");
+        assert!(!follow_layer(&mut layer.clone(), 120.0, &none(), &mut asks));
+        assert_eq!(asks.jobs.len(), 1, "one buffer at one tempo was asked for twice");
         let engine = layer.engine_layer().unwrap();
         assert!(Arc::ptr_eq(&engine.pcm, layer.pcm.as_ref().unwrap()));
     }
 
+    /// A table that has the job already: the pass hands back its key, and
+    /// builds no job.
+    #[test]
+    fn a_render_already_asked_for_costs_a_key() {
+        struct Asked;
+        impl Table for Asked {
+            fn made(&self, _: &RenderKey) -> Option<Made> {
+                None
+            }
+            fn asked(&self, _: &RenderKey) -> bool {
+                true
+            }
+        }
+        let mut asks = Asks::default();
+        follow_layer(&mut loop_layer(), 120.0, &Asked, &mut asks);
+        assert!(asks.jobs.is_empty() && asks.keys.len() == 1);
+    }
+
+    /// A landed render plays with its trim moved by the render's own line:
+    /// an edge on a hit lands on that hit's new place.
     #[test]
     fn a_landed_render_is_played_with_its_trim_mapped() {
-        let mut layer = loop_layer();
+        let mut layer = hits_layer();
         layer.start_frame = 24_000;
         layer.end_frame = 72_000;
-        let mut jobs = Vec::new();
-        follow_layer(&mut layer, 120.0, &no_renders, &mut jobs);
-        let render = Arc::new(jobs[0].render(&mut |_| true).unwrap());
-        let ready = |_: &RenderKey| Some(Arc::clone(&render));
-        assert!(follow_layer(&mut layer, 120.0, &ready, &mut Vec::new()));
+        let mut asks = Asks::default();
+        follow_layer(&mut layer, 120.0, &none(), &mut asks);
+        let job = asks.jobs.remove(0);
+        let mut table = none();
+        table.insert(job.key, job.render(&mut |_| true).unwrap());
+        assert!(follow_layer(&mut layer, 120.0, &table, &mut Asks::default()));
         assert!(!is_pending(&layer, 120.0));
         let engine = layer.engine_layer().unwrap();
-        assert!(Arc::ptr_eq(&engine.pcm, &render));
-        assert_eq!((engine.start_frame, engine.end_frame), (20_000, 60_000));
+        assert!(Arc::ptr_eq(&engine.pcm, &table[&job.key].pcm));
+        assert!(engine.start_frame.abs_diff(20_000) <= 24, "{}", engine.start_frame);
+        assert!(engine.end_frame.abs_diff(60_000) <= 24, "{}", engine.end_frame);
         assert_eq!(engine.speed, 1.0);
         // The same tempo again changes nothing.
-        assert!(!follow_layer(&mut layer, 120.0, &ready, &mut Vec::new()));
+        assert!(!follow_layer(&mut layer, 120.0, &table, &mut Asks::default()));
     }
 
     #[test]
     fn repitch_follows_at_once_and_off_lets_go() {
         let mut layer = loop_layer();
         layer.sync = SyncMode::Repitch;
-        assert!(follow_layer(&mut layer, 125.0, &no_renders, &mut Vec::new()));
+        assert!(follow_layer(&mut layer, 125.0, &none(), &mut Asks::default()));
         let engine = layer.engine_layer().unwrap();
         assert_eq!(engine.speed, 1.25);
         assert_eq!(engine.end_frame, 96_000, "a repitch moved the trim");
         layer.sync = SyncMode::Off;
         assert_eq!(layer.engine_layer().unwrap().speed, 1.0, "off still played the old follow");
-        assert!(follow_layer(&mut layer, 125.0, &no_renders, &mut Vec::new()));
+        assert!(follow_layer(&mut layer, 125.0, &none(), &mut Asks::default()));
         assert!(layer.follow.is_none());
     }
 
     #[test]
     fn at_its_own_tempo_a_loop_plays_its_recording() {
         let mut layer = loop_layer();
-        let mut jobs = Vec::new();
-        follow_layer(&mut layer, 100.0, &no_renders, &mut jobs);
-        assert!(jobs.is_empty() && layer.follow.is_none());
+        let mut asks = Asks::default();
+        follow_layer(&mut layer, 100.0, &none(), &mut asks);
+        assert!(asks.jobs.is_empty() && layer.follow.is_none());
     }
 
     /// A synced recording plays its take until its render lands, then the
@@ -356,17 +428,17 @@ mod tests {
         let mut clip = Clip::of_audio(0, 3_840, audio);
         let map = TempoMap::constant(12_000);
         let digest = super::super::clip::digest(&map);
-        let mut jobs = Vec::new();
-        let lookup = |_: &RenderKey| None;
-        assert!(!follow_clip(&mut clip, &map, digest, &lookup, &mut jobs));
+        let mut asks = Asks::default();
+        assert!(!follow_clip(&mut clip, &map, digest, &none(), &mut asks));
         assert!(clip_is_pending(&clip, &map));
         assert_eq!(clip.audio.as_ref().unwrap().engine().unwrap().source_start, 4_800, "pending moved the take");
 
-        let render = Arc::new(jobs[0].render(&mut |_| true).unwrap());
-        let ready = |_: &RenderKey| Some(Arc::clone(&render));
-        assert!(follow_clip(&mut clip, &map, digest, &ready, &mut Vec::new()));
+        let job = asks.jobs.remove(0);
+        let mut table = none();
+        table.insert(job.key, job.render(&mut |_| true).unwrap());
+        assert!(follow_clip(&mut clip, &map, digest, &table, &mut Asks::default()));
         let engine = clip.audio.as_ref().unwrap().engine().unwrap();
-        assert!(Arc::ptr_eq(&engine.pcm, &render));
+        assert!(Arc::ptr_eq(&engine.pcm, &table[&job.key].pcm));
         assert_eq!(engine.source_start, 4_000);
 
         let audio = clip.audio.as_mut().unwrap();
@@ -379,18 +451,22 @@ mod tests {
     #[test]
     fn an_offline_pass_renders_a_shared_buffer_once() {
         let mut state = SamplerState::new();
-        let layer = loop_layer();
+        let layer = hits_layer();
         for (pad, (start, end)) in [(0usize, (0u64, 48_000u64)), (1, (48_000, 96_000))] {
             state.pads[pad].layers.push(LayerState { start_frame: start, end_frame: end, ..layer.clone() });
         }
         let mut track = TrackState::new("s", 0, false, phosphor_core::project::TrackKind::Instrument, Vec::new());
         track.sampler = Some(Box::new(state));
         let tracks = std::slice::from_mut(&mut track);
-        assert!(bring_current(tracks, &TempoMap::constant(12_000), &AtomicBool::new(false)));
+        let flag = AtomicBool::new(false);
+        assert!(bring_current(tracks, &TempoMap::constant(12_000), &AtomicBool::new(false), &flag));
+        assert!(!flag.load(Ordering::Relaxed), "still said to be stretching");
         let sampler = tracks[0].sampler.as_deref().unwrap();
         let (a, b) = (&sampler.pads[0].layers[0], &sampler.pads[1].layers[0]);
         let (fa, fb) = (a.follow.as_ref().unwrap(), b.follow.as_ref().unwrap());
         assert!(Arc::ptr_eq(&fa.pcm, &fb.pcm), "two renders of one break");
-        assert_eq!(b.engine_layer().unwrap().start_frame, 40_000);
+        assert!(b.engine_layer().unwrap().start_frame.abs_diff(40_000) <= 24);
+        forget(&mut tracks[0]);
+        assert!(tracks[0].sampler.as_deref().unwrap().pads[0].layers[0].follow.is_none());
     }
 }

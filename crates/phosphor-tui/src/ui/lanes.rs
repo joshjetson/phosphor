@@ -208,7 +208,15 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, lo
             row[a] = ('\u{258E}', Style::default().fg(look.edge).bg(look.fill));
         }
         let missing = clip.audio.as_ref().is_some_and(phosphor_app::state::AudioClip::is_missing);
-        let number = if missing { format!("{} missing", clip.number) } else { clip.number.to_string() };
+        // A synced recording whose render for this tempo is still being
+        // made says so where its number is: it plays as it did until then.
+        let number = if missing {
+            format!("{} missing", clip.number)
+        } else if phosphor_app::stretch::follow::clip_is_pending(clip, map) {
+            format!("{} \u{2026}", clip.number)
+        } else {
+            clip.number.to_string()
+        };
         if b - a > number.len() + 1 {
             for (i, ch) in number.chars().enumerate() {
                 grid[0][a + 1 + i] = (ch, look.label);

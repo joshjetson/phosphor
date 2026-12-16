@@ -142,15 +142,29 @@ impl Job {
     /// Make it. `keep_going` hears the fraction done and answers `false` to
     /// abandon the render, which then answers `None`.
     #[must_use]
-    pub fn render(&self, keep_going: &mut dyn FnMut(f32) -> bool) -> Option<SamplePcm> {
+    pub fn render(&self, keep_going: &mut dyn FnMut(f32) -> bool) -> Option<Made> {
         let pcm = &*self.source;
-        match self.key.mode {
-            SyncMode::Off => Some(pcm.clone()),
-            SyncMode::Beats => beats::render(pcm, &hits(pcm), &self.warp, keep_going),
-            SyncMode::Smooth => smooth::render(pcm, &self.warp, keep_going),
-            SyncMode::Repitch => repitch::render(pcm, &self.warp, keep_going),
-        }
+        let (made, warp) = match self.key.mode {
+            SyncMode::Off => (Some(pcm.clone()), self.warp.clone()),
+            SyncMode::Beats => {
+                // Inside a slice the sound plays at its own speed, so the
+                // render's own line, not the stretch's, is what a trim
+                // point between two hits is moved by.
+                let hits = hits(pcm);
+                (beats::render(pcm, &hits, &self.warp, keep_going), beats::slice_warp(pcm.frames(), &hits, &self.warp))
+            }
+            SyncMode::Smooth => (smooth::render(pcm, &self.warp, keep_going), self.warp.clone()),
+            SyncMode::Repitch => (repitch::render(pcm, &self.warp, keep_going), self.warp.clone()),
+        };
+        Some(Made { pcm: Arc::new(made?), warp })
     }
+}
+
+/// A finished render, and where every frame of the recording is in it.
+#[derive(Debug, Clone)]
+pub struct Made {
+    pub pcm: Arc<SamplePcm>,
+    pub warp: Warp,
 }
 
 #[cfg(test)]

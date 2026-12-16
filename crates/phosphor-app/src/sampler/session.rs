@@ -673,23 +673,27 @@ mod tests {
     /// neither — not even a tempo it knows — so a session that never used
     /// sync reads back byte for byte. The render is never written.
     #[test]
-    fn sync_and_bpm_are_saved_only_when_sync_is_on() {
+    fn sync_is_saved_while_on_and_a_known_tempo_always() {
         let mut state = SamplerState::new();
         state.add_wav_layer(0, PathBuf::from("loop 100bpm.wav"), pcm(10)).unwrap();
         state.add_wav_layer(1, PathBuf::from("kick.wav"), pcm(10)).unwrap();
+        state.add_wav_layer(2, PathBuf::from("snare.wav"), pcm(10)).unwrap();
         let synced = &mut state.pads[0].layers[0];
         synced.sync = SyncMode::Smooth;
         synced.bpm = Some(100.0);
         state.pads[1].layers[0].bpm = Some(93.0);
         let json = serde_json::to_string(&SessionSampler::from_state(&state)).unwrap();
         assert_eq!(json.matches("\"sync\"").count(), 1, "{json}");
-        assert_eq!(json.matches("\"bpm\"").count(), 1, "an unsynced tempo was written:\n{json}");
+        // The kick's typed tempo is kept for when sync goes back on; the
+        // snare, which never had one, writes nothing new.
+        assert_eq!(json.matches("\"bpm\"").count(), 2, "{json}");
 
         let back: SessionSampler = serde_json::from_str(&json).unwrap();
         let restored = back.into_state(|_| Some(pcm(10)));
         let (a, b) = (&restored.pads[0].layers[0], &restored.pads[1].layers[0]);
         assert_eq!((a.sync, a.bpm), (SyncMode::Smooth, Some(100.0)));
-        assert_eq!((b.sync, b.bpm), (SyncMode::Off, None));
+        assert_eq!((b.sync, b.bpm), (SyncMode::Off, Some(93.0)));
+        assert_eq!(restored.pads[2].layers[0].bpm, None);
         assert!(a.follow.is_none(), "a render came back from the file");
     }
 

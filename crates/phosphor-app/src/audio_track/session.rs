@@ -164,8 +164,8 @@ mod tests {
         assert_eq!(serde_json::to_string(&stored).unwrap(), r#"{"takes":[{"path":"a.wav"}]}"#);
     }
 
-    /// A synced clip keeps its sync and its tempo; turned off, it writes
-    /// neither, and the render is never written either way.
+    /// A synced clip keeps its sync and its tempo; turned off, it keeps
+    /// only the tempo, and the render is never written either way.
     #[test]
     fn sync_and_bpm_are_kept_while_sync_is_on() {
         let pcm = Arc::new(SamplePcm { data: vec![0.25; 8], channels: 1, sample_rate: 48_000.0 });
@@ -179,6 +179,6 @@ mod tests {
         assert!(restored.follow.is_none());
         clip.sync = SyncMode::Off;
         let json = serde_json::to_string(&SessionAudio::from_clip(&clip)).unwrap();
-        assert!(!json.contains("sync") && !json.contains("bpm"), "{json}");
+        assert!(!json.contains("sync") && json.contains("\"bpm\":92.5"), "{json}");
     }
 }

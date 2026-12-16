@@ -54,21 +54,8 @@ pub fn render(
     }
     let total = warp.output_frames();
     let mut out = vec![0.0f32; total * channels];
-
-    // Slice starts in the source, and where each lands in the output. The
-    // end of the source is the last boundary and lands on the last frame.
-    let mut starts: Vec<usize> = vec![0];
-    let mut sorted: Vec<u64> = onsets.to_vec();
-    sorted.sort_unstable();
-    starts.extend(sorted.into_iter().map(|f| f as usize).filter(|&f| f > 0 && f < frames));
-    starts.dedup();
-    let mut bounds = starts.clone();
-    bounds.push(frames);
-    let landed: Vec<usize> = bounds
-        .iter()
-        .enumerate()
-        .map(|(i, &f)| if i + 1 == bounds.len() { total } else { (warp.output_at(f as f64).round() as usize).min(total) })
-        .collect();
+    let (bounds, landed) = table(frames, onsets, warp);
+    let slices = bounds.len() - 1;
 
     let rate = f64::from(pcm.sample_rate.max(1.0));
     let join = (JOIN_MS * 1e-3 * rate).round() as usize;
@@ -78,7 +65,7 @@ pub fn render(
     // than half of either side, so a short slice keeps a moment at full
     // level and its two fades never overlap.
     let xfade = |i: usize| -> usize {
-        if i == 0 || i >= starts.len() {
+        if i == 0 || i >= slices {
             return 0;
         }
         let before_out = landed[i] - landed[i - 1];
@@ -87,7 +74,6 @@ pub fn render(
         join.min(before_out / 2).min(after_out / 2).min(before_src / 2)
     };
 
-    let slices = starts.len();
     for i in 0..slices {
         let (src_start, src_end) = (bounds[i], bounds[i + 1]);
         let (out_start, out_end) = (landed[i], landed[i + 1]);
@@ -129,6 +115,51 @@ pub fn render(
     }
 
     Some(SamplePcm { data: out, channels: pcm.channels, sample_rate: pcm.sample_rate })
+}
+
+/// Slice boundaries in the source, and where each lands in the output:
+/// frame 0 always, the onsets inside the recording in order, and the end
+/// of the recording, which lands on the last frame.
+fn table(frames: usize, onsets: &[u64], warp: &Warp) -> (Vec<usize>, Vec<usize>) {
+    let total = warp.output_frames();
+    let mut bounds: Vec<usize> = vec![0];
+    let mut sorted: Vec<u64> = onsets.to_vec();
+    sorted.sort_unstable();
+    bounds.extend(sorted.into_iter().map(|f| f as usize).filter(|&f| f > 0 && f < frames));
+    bounds.dedup();
+    bounds.push(frames);
+    let landed = bounds
+        .iter()
+        .enumerate()
+        .map(|(i, &f)| if i + 1 == bounds.len() { total } else { (warp.output_at(f as f64).round() as usize).min(total) })
+        .collect();
+    (bounds, landed)
+}
+
+/// Where every frame of the recording is in [`render`]'s output — not
+/// `warp` itself: inside a slice the sound plays at its own speed, so a
+/// frame a little after a hit is that little after the hit's new place.
+/// What a trim point or a slice's edge between hits is moved by. Past
+/// what a slice plays natively (a slice cut short), the line runs on to
+/// the next hit.
+#[must_use]
+pub fn slice_warp(frames: u64, onsets: &[u64], warp: &Warp) -> Warp {
+    let (bounds, landed) = table(frames as usize, onsets, warp);
+    let mut corners = Vec::with_capacity(bounds.len() * 2);
+    for i in 0..bounds.len() - 1 {
+        let (s, o) = (bounds[i], landed[i]);
+        if i > 0 {
+            corners.push((s as f64, o as f64));
+        }
+        // Slope one for as long as the slice plays its own frames, short
+        // of the next corner so the line keeps rising.
+        let native = (bounds[i + 1] - s).min(landed[i + 1].saturating_sub(o)).saturating_sub(1);
+        if native > 0 {
+            corners.push(((s + native) as f64, (o + native) as f64));
+        }
+    }
+    corners.push((frames as f64, warp.output_frames() as f64));
+    Warp::new(corners)
 }
 
 /// One slice as it plays: straight through from its hit, and — when the
@@ -300,6 +331,21 @@ mod tests {
         let out = render(&pcm, &[5_000], &Warp::constant(10_000, 1.5), &mut never_cancel()).unwrap();
         assert_eq!((out.channels, out.frames()), (2, 15_000));
         assert!(render(&pcm, &[5_000], &Warp::constant(10_000, 1.5), &mut |_| false).is_none());
+    }
+
+    /// The render's own line: a frame just after a hit is just after the
+    /// hit's new place, not scaled with the gap.
+    #[test]
+    fn the_slice_warp_keeps_frames_beside_their_hit() {
+        let warp = Warp::constant(24_000, 1.25);
+        let line = slice_warp(24_000, &[6_000, 12_000, 18_000], &warp);
+        assert_eq!(line.output_at(6_000.0), 7_500.0);
+        assert_eq!(line.output_at(6_100.0), 7_600.0, "a frame after a hit was scaled");
+        assert_eq!(line.output_at(24_000.0), 30_000.0);
+        // Faster: a slice cut short still lands its next hit exactly.
+        let fast = slice_warp(24_000, &[6_000, 12_000], &Warp::constant(24_000, 0.5));
+        assert_eq!(fast.output_at(12_000.0), 6_000.0);
+        assert_eq!(fast.output_at(6_500.0), 3_500.0);
     }
 
     #[test]

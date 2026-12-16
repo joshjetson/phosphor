@@ -187,12 +187,20 @@ impl AudioClip {
     }
 
     /// The clip's first tick moved from `from` to `to`: what it plays from
-    /// moves with it, so the sound stays where it was in time and only the
-    /// edge moves — by the time between the two ticks, tempo changes and
-    /// all.
+    /// moves with it, so the sound stays where it was and only the edge
+    /// moves. A recording that keeps its own clock moves by the time
+    /// between the two ticks, tempo changes and all; one synced to the
+    /// tempo moves by those beats at its own tempo — the frames that now
+    /// fill them — or every hit after the edge slides off its beat.
     pub fn shift_start(&mut self, from: i64, to: i64, map: &TempoMap) {
         let rate = self.takes.iter().find_map(|t| t.pcm.as_ref()).map_or(48_000.0, |p| p.sample_rate);
-        self.trim += frames_between(map, from, to, rate);
+        self.trim += match crate::stretch::synced(self.sync, self.bpm) {
+            Some((_, bpm)) => {
+                let beats = (to - from) as f64 / phosphor_core::transport::Transport::PPQ as f64;
+                (beats * 60.0 / bpm * f64::from(rate)).round() as i64
+            }
+            None => frames_between(map, from, to, rate),
+        };
     }
 
     /// Give the recording a tempo to stretch from, if it has none: the
@@ -238,6 +246,18 @@ mod tests {
         assert!(clip.step_take(-1));
         assert_eq!(clip.engine().unwrap().pcm.frames(), 10);
         assert!(!clip.step_take(-1), "stepping past the oldest take moved");
+    }
+
+    /// A clip synced from 100 bpm in a 120 song: its edge moved a beat
+    /// moves into the recording by a beat at 100 — 28 800 frames, not the
+    /// 24 000 a beat of the song lasts.
+    #[test]
+    fn a_synced_clip_trims_by_its_own_beats() {
+        let mut clip = AudioClip::of_take(take(96_000));
+        clip.sync = crate::stretch::SyncMode::Beats;
+        clip.bpm = Some(100.0);
+        clip.shift_start(0, Transport::PPQ, &steady());
+        assert_eq!(clip.engine().unwrap().source_start, 100 + 28_800);
     }
 
     #[test]

@@ -16,7 +16,7 @@ use phosphor_plugin::sample::{
 };
 
 use crate::format::{db_text, ms_text, note_name, pan_label};
-use crate::stretch::{bpm_label, clamp_source_bpm, SyncMode, SOURCE_BPM_RANGE};
+use crate::stretch::{bpm_label, SyncMode};
 
 use super::{MapMode, PadRow, PadState, RowKind, Zone, NUM_PADS};
 
@@ -443,7 +443,7 @@ impl PadKnob {
                         let at = SyncMode::ALL.iter().position(|&m| m == l.sync).unwrap_or(0);
                         at as f64 / (SyncMode::ALL.len() - 1) as f64
                     }
-                    Self::LayerBpm => l.bpm.map_or(0.0, bpm_frac),
+                    Self::LayerBpm => l.bpm.map_or(0.0, crate::stretch::bpm_frac),
                     _ => 0.0,
                 },
                 Some(PadRow::Phrase(p)) => match self {
@@ -549,7 +549,7 @@ impl PadKnob {
                     Self::LayerSync => l.sync = l.sync.step(delta.signum()),
                     Self::LayerBpm => {
                         if let Some(bpm) = l.bpm {
-                            l.bpm = Some(step_bpm(bpm, delta, stride));
+                            l.bpm = Some(crate::stretch::step_bpm(bpm, delta, stride));
                         }
                     }
                     _ => l.mute = up,
@@ -557,24 +557,6 @@ impl PadKnob {
             }
         }
     }
-}
-
-/// A loop's tempo a step on: a BPM a press, or half or double with the
-/// stride — a guess is wrong by an octave far more often than by a beat.
-fn step_bpm(bpm: f64, delta: i32, stride: bool) -> f64 {
-    let next = if stride {
-        bpm * 2f64.powi(delta.signum())
-    } else {
-        bpm + f64::from(delta)
-    };
-    clamp_source_bpm(next)
-}
-
-/// Where a loop's tempo sits on its dial: evenly by octave across the
-/// range, so 60, 120 and 240 are equally far apart as they are to the ear.
-fn bpm_frac(bpm: f64) -> f64 {
-    let (lo, hi) = (*SOURCE_BPM_RANGE.start(), *SOURCE_BPM_RANGE.end());
-    ((bpm / lo).ln() / (hi / lo).ln()).clamp(0.0, 1.0)
 }
 
 fn on_off(on: bool) -> String {
@@ -687,6 +669,15 @@ mod tests {
         }]);
         pad.add_phrase(events, 1_000, 0.0, "pad").unwrap();
         pad
+    }
+
+    /// The bottom bar and the keys find the tempo by its place: it is the
+    /// tempo on both layer lists, and on no phrase list at all.
+    #[test]
+    fn the_bpm_slot_is_the_tempo_wherever_it_can_be() {
+        assert_eq!(PadKnob::ALL[PadKnob::BPM_SLOT], PadKnob::LayerBpm);
+        assert_eq!(PadKnob::KEYS[PadKnob::BPM_SLOT], PadKnob::LayerBpm);
+        assert!(PadKnob::PHRASES.len() <= PadKnob::BPM_SLOT);
     }
 
     #[test]

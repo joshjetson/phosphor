@@ -97,10 +97,10 @@ impl App {
         match code {
             KeyCode::Char('w') => self.step_clip_sync(clip_idx, 1),
             KeyCode::Char('W') => self.step_clip_sync(clip_idx, -1),
-            KeyCode::Char('<') => self.step_clip_tempo(clip_idx, |bpm| bpm - 1.0),
-            KeyCode::Char('>') => self.step_clip_tempo(clip_idx, |bpm| bpm + 1.0),
-            KeyCode::Char('{') => self.step_clip_tempo(clip_idx, |bpm| bpm / 2.0),
-            KeyCode::Char('}') => self.step_clip_tempo(clip_idx, |bpm| bpm * 2.0),
+            KeyCode::Char('<') => self.step_clip_tempo(clip_idx, -1, false),
+            KeyCode::Char('>') => self.step_clip_tempo(clip_idx, 1, false),
+            KeyCode::Char('{') => self.step_clip_tempo(clip_idx, -1, true),
+            KeyCode::Char('}') => self.step_clip_tempo(clip_idx, 1, true),
             KeyCode::Char(c @ ('0'..='9' | '.')) => {
                 let current = self.audio_clip(clip_idx).and_then(|a| a.bpm);
                 self.open_tempo_field(super::stretch_ops::TempoField::Clip(clip_idx), current, Some(c));
@@ -110,39 +110,38 @@ impl App {
         true
     }
 
-    /// The tempo the clip's recording was made at, from the song's at the
-    /// clip when nothing has said it yet.
-    fn clip_start_tempo(&self, clip_idx: usize) -> f64 {
+    /// Change the clip's sync or tempo, giving it the song's tempo at the
+    /// clip first when nothing has said what it was made at — what a
+    /// recording was played to.
+    fn edit_clip_tempo(&mut self, clip_idx: usize, label: &'static str, gesture: Option<UndoGesture>, edit: impl FnOnce(&mut AudioClip)) {
+        let map = Arc::clone(&self.nav.tempo);
         let start = self.nav.current_track().and_then(|t| t.clips.get(clip_idx)).map_or(0, |c| c.start_tick);
-        self.nav.tempo.bpm_at(start)
+        self.edit_audio_clip(clip_idx, label, gesture, |a| {
+            a.ensure_tempo(&map, start);
+            edit(a);
+        });
+        let Some(audio) = self.audio_clip(clip_idx) else { return };
+        self.flash(format!("clip {}", phosphor_app::stretch::sync_words(audio.sync, audio.bpm)));
     }
 
+    /// `w`/`W`: the next or previous way round. Round, not stopping at the
+    /// end, so `w` alone reaches off — the deck has no `W`. Each step its
+    /// own undo step: a sync is a choice, not a ride.
     fn step_clip_sync(&mut self, clip_idx: usize, steps: i32) {
-        let start_bpm = self.clip_start_tempo(clip_idx);
-        // Each step its own undo step: a sync is a choice, not a ride.
-        self.edit_audio_clip(clip_idx, "clip sync", None, |a| {
-            a.bpm.get_or_insert(start_bpm);
-            a.sync = a.sync.step(steps);
-        });
-        let Some(audio) = self.audio_clip(clip_idx) else { return };
-        self.flash(format!("clip {}", phosphor_app::stretch::sync_words(audio.sync, audio.bpm)));
+        self.edit_clip_tempo(clip_idx, "clip sync", None, |a| a.sync = a.sync.cycle(steps));
     }
 
-    fn step_clip_tempo(&mut self, clip_idx: usize, step: impl FnOnce(f64) -> f64) {
-        let start_bpm = self.clip_start_tempo(clip_idx);
-        let bpm = phosphor_app::stretch::clamp_source_bpm(step(self.audio_clip(clip_idx).and_then(|a| a.bpm).unwrap_or(start_bpm)));
+    /// `<`/`>` a BPM, `{`/`}` half or double — the pad's own steps.
+    fn step_clip_tempo(&mut self, clip_idx: usize, delta: i32, stride: bool) {
         let track_idx = self.nav.track_cursor;
-        self.set_clip_tempo(clip_idx, bpm, Some(UndoGesture::ClipTempo { track_idx, clip_idx }));
+        self.edit_clip_tempo(clip_idx, "clip tempo", Some(UndoGesture::ClipTempo { track_idx, clip_idx }), |a| {
+            a.bpm = a.bpm.map(|bpm| phosphor_app::stretch::step_bpm(bpm, delta, stride));
+        });
     }
 
-    /// The clip's recording was made at `bpm` — one undo step a ride of
-    /// `gesture`, or a step of its own when it was typed.
-    pub(crate) fn set_clip_tempo(&mut self, clip_idx: usize, bpm: f64, gesture: Option<UndoGesture>) {
-        self.edit_audio_clip(clip_idx, "clip tempo", gesture, |a| {
-            a.bpm = Some(bpm);
-        });
-        let Some(audio) = self.audio_clip(clip_idx) else { return };
-        self.flash(format!("clip {}", phosphor_app::stretch::sync_words(audio.sync, audio.bpm)));
+    /// The clip's recording was made at `bpm`, typed: a step of its own.
+    pub(crate) fn set_clip_tempo(&mut self, clip_idx: usize, bpm: f64) {
+        self.edit_clip_tempo(clip_idx, "clip tempo", None, |a| a.bpm = Some(bpm));
     }
 
     /// `i` on an audio track: hear its input while armed, or not.
