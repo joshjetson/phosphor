@@ -53,10 +53,24 @@ struct Cli {
     /// With --export: `loop` exports the loop brace instead of the song.
     #[arg(long, requires = "export", value_parser = ["song", "loop"])]
     range: Option<String>,
+
+    /// Internal: list the plugins in one CLAP or VST3 file and exit. Phosphor
+    /// runs itself this way to scan, so a plugin that crashes while it is
+    /// being looked at takes down only the scan of that one file.
+    #[arg(long, hide = true, requires = "format")]
+    scan_plugin: Option<std::path::PathBuf>,
+
+    /// Internal: with --scan-plugin, `clap` or `vst3`.
+    #[arg(long, hide = true, requires = "scan_plugin")]
+    format: Option<String>,
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+
+    if let (Some(path), Some(format)) = (&cli.scan_plugin, &cli.format) {
+        std::process::exit(phosphor_app::plugins::host::scan::child::run(format, path));
+    }
 
     if cli.deck_layout {
         println!("{}", phosphor_app::surface::layout::layout_json());

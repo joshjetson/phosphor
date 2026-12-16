@@ -1,0 +1,17 @@
+[package]
+name = "phosphor-test-plugin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "A tiny deterministic CLAP plugin that Phosphor's tests host"
+publish = false
+
+# A CLAP is a dynamic library with one exported symbol. The rlib is so the
+# host's tests can depend on this crate, which is what makes Cargo build the
+# library before they run.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+clap-sys = "0.5"

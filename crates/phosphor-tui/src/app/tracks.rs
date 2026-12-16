@@ -435,6 +435,11 @@ impl App {
     /// command — the same shape `SetInstrument` has, and for the same reason.
     /// Nothing is ever built on the audio thread.
     pub(crate) fn fx_menu_choose(&mut self) {
+        // The last row opens the effect plugins, a step down in the same box.
+        if self.nav.fx_menu.on_plugins_row() {
+            self.open_plugin_browser(false);
+            return;
+        }
         // The menu's tail rows are the MIDI effects; they go through their
         // own door, which takes its own undo step.
         let audio_count = crate::state::FxType::ALL.len();

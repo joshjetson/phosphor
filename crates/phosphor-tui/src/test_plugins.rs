@@ -154,6 +154,76 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
+    fn press(app: &mut App, code: crossterm::event::KeyCode) {
+        use crossterm::event::{Event, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
+        app.handle_event(Event::Key(KeyEvent {
+            code,
+            modifiers: KeyModifiers::NONE,
+            kind: KeyEventKind::Press,
+            state: KeyEventState::NONE,
+        }));
+    }
+
+    /// The last row of Space+A opens the installed instrument plugins in
+    /// the same box; typing narrows them, and Esc steps back one thing at a
+    /// time — the filter, then the list — to the menu it came from.
+    #[test]
+    fn the_last_row_of_the_add_menu_opens_the_plugin_list() {
+        use crossterm::event::KeyCode;
+        use phosphor_app::plugins::host::{scan::Found, Format};
+        let synth = |id: &str, name: &str| Found {
+            format: Format::Clap,
+            id: id.into(),
+            name: name.into(),
+            vendor: "Tui Tests".into(),
+            version: String::new(),
+            path: format!("/x/{id}.clap").into(),
+            instrument: true,
+        };
+        plugins::adopt_scan(&[synth("tui.browse.one", "TuiOne"), synth("tui.browse.two", "TuiTwo")]);
+
+        let mut app = app();
+        app.nav.instrument_modal.open_for_track();
+        let rows = app.nav.instrument_modal.row_count();
+        for _ in 0..rows {
+            press(&mut app, KeyCode::Char('j'));
+        }
+        assert!(app.nav.instrument_modal.on_plugins_row(), "j walks onto the plugins row");
+        press(&mut app, KeyCode::Enter);
+        let browser = app.nav.plugin_browser().expect("Enter opens the plugin list");
+        assert!(browser.instrument);
+        assert!(app.nav.instrument_modal.open, "a step down in the same menu, not a new one");
+
+        for ch in "two".chars() {
+            press(&mut app, KeyCode::Char(ch));
+        }
+        assert!(matches!(
+            app.nav.plugin_row(),
+            Some(phosphor_app::state::plugin_browser::Row::Plugin(id)) if plugins::name(id) == "TuiTwo"
+        ));
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.nav.plugin_browser().map(|b| b.filter.as_str()), Some(""), "Esc clears the filter first");
+        press(&mut app, KeyCode::Esc);
+        assert!(app.nav.plugin_browser().is_none(), "then goes back to the menu");
+        assert!(app.nav.instrument_modal.open);
+    }
+
+    /// The insert menu's last row opens the effect plugins the same way.
+    #[test]
+    fn the_last_row_of_the_insert_menu_opens_the_effect_plugins() {
+        use crossterm::event::KeyCode;
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        app.nav.fx_menu.open_at_top();
+        app.nav.fx_menu.cursor = app.nav.fx_menu.item_count() - 1;
+        app.fx_menu_choose();
+        let browser = app.nav.plugin_browser().expect("the effect plugins");
+        assert!(!browser.instrument);
+        press(&mut app, KeyCode::Esc);
+        assert!(app.nav.plugin_browser().is_none());
+        assert!(app.nav.fx_menu.open, "back in the insert menu");
+    }
+
     /// The headless export plays the same song the screen opens: a track
     /// whose plugin is missing is there, and silent, not left out.
     #[test]

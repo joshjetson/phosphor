@@ -119,5 +119,8 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Resu
     // its app through `App::new`, so it never meets either.
     app.show_whats_new_on_startup();
     app.start_update_check();
+    // The same rule for the plugin scan: it loads other people's code (in
+    // child processes) and walks system folders, so only a real launch does.
+    app.start_plugin_scan(false);
     app.run()
 }

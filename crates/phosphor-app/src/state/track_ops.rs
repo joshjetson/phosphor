@@ -112,10 +112,7 @@ impl NavState {
             TrackElement::Mute => self.toggle_mute(),
             TrackElement::Solo => self.toggle_solo(),
             TrackElement::RecordArm => self.toggle_arm(),
-            TrackElement::Fx => {
-                self.fx_menu.open = true;
-                self.fx_menu.cursor = 0;
-            }
+            TrackElement::Fx => self.fx_menu.open_at_top(),
             TrackElement::Volume => {
                 // Lock the fader so h/l adjusts it instead of stepping to the
                 // next element — the same Enter-to-lock, Esc-to-release shape

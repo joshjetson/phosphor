@@ -4,6 +4,8 @@ members = [
     "crates/phosphor-dsp",
     "crates/phosphor-midi",
     "crates/phosphor-plugin",
+    "crates/phosphor-host",
+    "crates/phosphor-test-plugin",
     "crates/phosphor-app",
     "crates/phosphor-tui",
     "crates/phosphor-gui",
@@ -64,6 +66,12 @@ rusty_mp3 = "1.2.5"
 # write errors are the check.
 libc = "0.2"
 
+# Third-party plugin hosting. Both on crates.io, both MIT OR Apache-2.0,
+# pinned exactly: clack is feature-complete but reserves the right to break
+# its API between minor versions.
+clack-host = "=0.2.0"
+clack-extensions = { version = "=0.2.0", features = ["clack-host", "params", "state", "latency", "note-ports", "audio-ports", "log", "thread-check", "render"] }
+
 # Error handling
 anyhow = "1"
 thiserror = "2"
@@ -92,6 +100,7 @@ phosphor-core = { path = "crates/phosphor-core", version = "0.3.100" }
 phosphor-dsp = { path = "crates/phosphor-dsp", version = "0.3.100" }
 phosphor-midi = { path = "crates/phosphor-midi", version = "0.3.100" }
 phosphor-plugin = { path = "crates/phosphor-plugin", version = "0.3.100" }
+phosphor-host = { path = "crates/phosphor-host", version = "0.3.100" }
 phosphor-tui = { path = "crates/phosphor-tui", version = "0.3.100" }
 phosphor-gui = { path = "crates/phosphor-gui", version = "0.3.100" }
 

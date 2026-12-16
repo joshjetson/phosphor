@@ -129,10 +129,7 @@ impl App {
                 Some(RackSlot::Audio(slot)) => self.request_fx_delete(slot),
                 None => {}
             },
-            KeyCode::Char('a') => {
-                self.nav.fx_menu.open = true;
-                self.nav.fx_menu.cursor = 0;
-            }
+            KeyCode::Char('a') => self.nav.fx_menu.open_at_top(),
             KeyCode::Char('c') if midi_len > 0 => self.commit_midi_fx(),
             _ => return false,
         }

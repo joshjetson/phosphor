@@ -37,6 +37,7 @@ mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
 mod sequencer_record;
 mod piano_roll;
+mod plugin_ops;
 mod presets;
 mod session_io;
 mod clips;
@@ -141,6 +142,10 @@ pub struct App {
     pub(crate) pending_save: Option<std::path::PathBuf>,
     /// The export rendering on its own thread, while one is. See `export`.
     pub(crate) export_job: Option<export::ExportJob>,
+    /// The plugin scan running on its own thread, while one is, and whether
+    /// the player asked for it (and so is owed the result). See
+    /// `plugin_ops`.
+    pub(crate) plugin_scan: Option<(phosphor_app::plugins::scan::Scanning, bool)>,
     /// Where exports go: the folder last chosen in the export picker, or
     /// `None` for `config.json`'s, then the music folder. A field for the
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
@@ -451,6 +456,7 @@ impl App {
             browse_samples: None,
             pending_save: None,
             export_job: None,
+            plugin_scan: None,
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),
@@ -707,6 +713,7 @@ impl App {
             self.poll_audio_overruns();
             self.poll_update_notice();
             self.poll_export();
+            self.poll_plugin_scan();
             for track in &self.nav.tracks {
                 track.sync_to_audio();
             }

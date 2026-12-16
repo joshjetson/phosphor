@@ -287,9 +287,11 @@ pub(super) fn render_instrument_modal(frame: &mut Frame, nav: &NavState) {
     // and the instrument it remembers, which is longer than "add
     // instrument" — and a title ratatui has to cut is a title that stops
     // saying the part at the end.
-    let mw = ((title.chars().count() as u16).saturating_add(6)).clamp(40, area.width);
+    // ...and wide enough for the longest description, which used to be cut.
+    let mw = ((title.chars().count() as u16).saturating_add(6)).clamp(48, area.width);
+    let rows = nav.instrument_modal.row_count();
     // 3 lines per instrument (name + desc + blank) + 3 for border/padding
-    let mh = ((items.len() as u16) * 3 + 3).min(area.height.saturating_sub(2));
+    let mh = ((rows as u16) * 3 + 3).min(area.height.saturating_sub(2));
     let mx = (area.width.saturating_sub(mw)) / 2;
     let my = (area.height.saturating_sub(mh)) / 2;
     let menu_area = Rect::new(mx, my, mw, mh);
@@ -305,10 +307,15 @@ pub(super) fn render_instrument_modal(frame: &mut Frame, nav: &NavState) {
         ));
     frame.render_widget(block, menu_area);
 
-    let inner = Rect::new(mx + 2, my + 2, mw - 4, mh - 3);
+    let inner = Rect::new(mx + 2, my + 2, mw.saturating_sub(4), mh.saturating_sub(3));
 
+    // Scrolled to keep the cursor on screen: the list is taller than a
+    // small terminal, and its last row — the way into the plugins — must
+    // be reachable at any height.
+    let visible = (inner.height as usize / 3).max(1);
+    let first = nav.instrument_modal.cursor.saturating_sub(visible - 1);
     let mut lines: Vec<Line> = Vec::new();
-    for (i, inst) in items.iter().enumerate() {
+    for (i, inst) in items.iter().enumerate().skip(first).take(visible) {
         let is_cur = nav.instrument_modal.cursor == i;
         let indicator = if is_cur { "\u{25B6} " } else { "  " };
         let name_s = if is_cur {
@@ -332,8 +339,26 @@ pub(super) fn render_instrument_modal(frame: &mut Frame, nav: &NavState) {
         ]));
         lines.push(Line::from(""));
     }
+    if nav.instrument_modal.row_count() > items.len() && lines.len() / 3 < visible {
+        lines.extend(plugins_row(nav, nav.instrument_modal.on_plugins_row(), true));
+    }
 
     frame.render_widget(Paragraph::new(lines), inner);
+}
+
+/// The last row of the add-instrument and insert menus: the way into the
+/// installed plugins, with how many there are (or the scan's progress).
+fn plugins_row(nav: &NavState, here: bool, described: bool) -> Vec<Line<'static>> {
+    let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
+    let mut lines = vec![Line::from(vec![
+        Span::styled(if here { "\u{25B6} " } else { "  " }, style),
+        Span::styled("plugins \u{203a}", style),
+    ])];
+    if described {
+        let about = nav.plugin_scan.running.clone().unwrap_or_else(|| nav.plugin_scan.report.summary());
+        lines.push(Line::from(vec![Span::styled("    ", theme::bg()), Span::styled(about, theme::dim())]));
+    }
+    lines
 }
 
 pub(super) fn render_confirm_modal(frame: &mut Frame, nav: &NavState) {
@@ -773,6 +798,7 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState) {
             Span::styled(label.clone(), s),
         ]));
     }
+    lines.extend(plugins_row(nav, nav.fx_menu.on_plugins_row(), false));
 
     frame.render_widget(Paragraph::new(lines), inner);
 }

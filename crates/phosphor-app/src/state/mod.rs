@@ -18,6 +18,7 @@ mod file_picker;
 mod help;
 mod input_modal;
 mod picker_purpose;
+pub mod plugin_browser;
 mod quantize_modal;
 mod space_menu;
 mod input;
@@ -39,6 +40,7 @@ pub use file_picker::*;
 pub use help::*;
 pub use input_modal::*;
 pub use picker_purpose::*;
+pub use plugin_browser::{PluginBrowser, PluginScanView};
 pub use quantize_modal::*;
 pub use space_menu::*;
 pub use input::*;
@@ -274,6 +276,12 @@ pub struct NavState {
     /// notice is a courtesy, not an alarm; once waved away it stays away until
     /// the next launch.
     pub update_dismissed: bool,
+    /// What the plugin scan last found, and its progress while one runs.
+    /// Empty in every headless build: only the real launch scans.
+    pub plugin_scan: PluginScanView,
+    /// Plugins picked recently, newest first — they lead the plugin lists.
+    /// A preference of the machine's (`config.json`), not of the song.
+    pub recent_plugins: Vec<crate::plugins::PluginId>,
 }
 
 impl NavState {
@@ -326,6 +334,8 @@ impl NavState {
             whats_new: WhatsNewCard::new(),
             update_available: None,
             update_dismissed: false,
+            plugin_scan: PluginScanView::default(),
+            recent_plugins: Vec::new(),
         }
     }
 

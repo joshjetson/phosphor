@@ -199,6 +199,9 @@ impl FxInstance {
 pub struct FxMenu {
     pub open: bool,
     pub cursor: usize,
+    /// The effect plugins, when the bottom row has been opened — see
+    /// [`super::plugin_browser`].
+    pub plugins: Option<super::PluginBrowser>,
 }
 
 impl Default for FxMenu {
@@ -207,11 +210,25 @@ impl Default for FxMenu {
 
 impl FxMenu {
     pub fn new() -> Self {
-        Self { open: false, cursor: 0 }
+        Self { open: false, cursor: 0, plugins: None }
     }
 
+    /// Open from the top, with the plugin list put away.
+    pub fn open_at_top(&mut self) {
+        self.open = true;
+        self.cursor = 0;
+        self.plugins = None;
+    }
+
+    /// The built-in effects, the MIDI effects, and the `plugins` row.
     pub fn item_count(&self) -> usize {
-        FxType::ALL.len() + super::MidiFxType::ALL.len()
+        FxType::ALL.len() + super::MidiFxType::ALL.len() + 1
+    }
+
+    /// Whether the cursor is on the last row, the way into the plugins.
+    #[must_use]
+    pub fn on_plugins_row(&self) -> bool {
+        self.cursor + 1 == self.item_count()
     }
 
     pub fn move_up(&mut self) {
@@ -358,6 +375,9 @@ pub struct InstrumentModal {
     /// scrolled for no reason; the marker is what turns that into "this is
     /// where you were".
     pub remembered: Option<InstrumentType>,
+    /// The instrument plugins, when the bottom row has been opened — see
+    /// [`super::plugin_browser`].
+    pub plugins: Option<super::PluginBrowser>,
 }
 
 impl InstrumentModal {
@@ -371,6 +391,7 @@ impl InstrumentModal {
         self.cursor = 0;
         self.target = InstrumentPick::NewTrack;
         self.remembered = None;
+        self.plugins = None;
     }
 
     /// Open to choose what a pad is recorded from, standing on `current`
@@ -385,6 +406,7 @@ impl InstrumentModal {
         self.open = true;
         self.target = InstrumentPick::PadSource { track_idx, pad };
         self.remembered = current;
+        self.plugins = None;
         self.cursor = current
             .and_then(|want| self.items().iter().position(|&i| i == want))
             .unwrap_or(0);
@@ -439,7 +461,21 @@ impl InstrumentModal {
     }
 
     pub fn move_down(&mut self) {
-        if self.cursor + 1 < self.items().len() { self.cursor += 1; }
+        if self.cursor + 1 < self.row_count() { self.cursor += 1; }
+    }
+
+    /// The instruments, and — on the add-track menu — a last row that opens
+    /// the installed plugins. A pad is not recorded from a plugin, so its
+    /// list has no such row.
+    #[must_use]
+    pub fn row_count(&self) -> usize {
+        self.items().len() + usize::from(self.target == InstrumentPick::NewTrack)
+    }
+
+    /// Whether the cursor is on the `plugins` row.
+    #[must_use]
+    pub fn on_plugins_row(&self) -> bool {
+        self.target == InstrumentPick::NewTrack && self.cursor == self.items().len()
     }
 
     pub fn selected(&self) -> InstrumentType {

@@ -34,20 +34,10 @@ pub(crate) fn missing_reason(id: PluginId) -> Option<String> {
 /// words: the narrow strip beside the clip view is two dozen columns, and a
 /// reason cut off mid-sentence does not say what to do.
 pub(crate) fn missing_lines(reason: &str, width: usize) -> Vec<Line<'static>> {
-    let room = width.saturating_sub(2).max(8);
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in reason.split_whitespace() {
-        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > room {
-            lines.push(std::mem::take(&mut line));
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(word);
-    }
-    lines.push(line);
-    lines.into_iter().map(|l| Line::from(Span::styled(format!("  {l}"), missing_style()))).collect()
+    phosphor_app::state::wrap(reason, width.saturating_sub(2).max(8))
+        .into_iter()
+        .map(|l| Line::from(Span::styled(format!("  {l}"), missing_style())))
+        .collect()
 }
 
 /// The bottom bar's word on opening an effect slot that holds a plugin.

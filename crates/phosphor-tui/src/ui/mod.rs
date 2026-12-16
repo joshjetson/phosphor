@@ -34,6 +34,7 @@ pub(crate) use fx::is_wide as fx_panel_is_wide;
 pub(crate) use params::{selector_label, value_text};
 pub(crate) mod meters;
 mod params;
+mod plugin_browser;
 mod plugin_panel;
 pub(crate) use plugin_panel::{missing_lines, missing_reason, missing_style, plugin_fx_hint};
 mod sequencer;
@@ -191,6 +192,8 @@ pub fn render(
         render_file_picker(frame, nav);
     } else if nav.prog_editor.open {
         render_prog_editor(frame, nav);
+    } else if let Some(browser) = nav.plugin_browser().filter(|_| !nav.space_menu.open) {
+        plugin_browser::render(frame, nav, browser);
     } else if nav.instrument_modal.open {
         render_instrument_modal(frame, nav);
     } else if nav.preset_modal.open {

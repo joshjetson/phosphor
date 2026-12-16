@@ -331,6 +331,12 @@ impl App {
             return;
         }
 
+        // The plugin list, open in the add-instrument menu or the insert
+        // menu: a step down inside either, so it takes the keys first.
+        if self.nav.plugin_browser().is_some() && self.handle_plugin_browser_key(key) {
+            return;
+        }
+
         // Instrument modal open
         if self.nav.instrument_modal.open {
             match key.code {
@@ -340,6 +346,10 @@ impl App {
                 }
                 KeyCode::Char('j') | KeyCode::Down => self.nav.move_down(),
                 KeyCode::Char('k') | KeyCode::Up => self.nav.move_up(),
+                KeyCode::Enter if self.nav.instrument_modal.on_plugins_row() => {
+                    dbg::user("instrument modal: Enter → plugins");
+                    self.open_plugin_browser(true);
+                }
                 KeyCode::Enter => {
                     let instrument = self.nav.instrument_modal.selected();
                     let target = self.nav.instrument_modal.target;

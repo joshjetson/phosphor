@@ -171,7 +171,8 @@ impl WhatsNewCard {
 /// Greedy word wrap on whitespace. A word longer than `width` is left whole on
 /// its own line rather than split mid-word, because a hyphenated break in the
 /// middle of a knob name or a path reads as two things.
-fn wrap(text: &str, width: usize) -> Vec<String> {
+#[must_use]
+pub fn wrap(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut lines = Vec::new();
     let mut current = String::new();

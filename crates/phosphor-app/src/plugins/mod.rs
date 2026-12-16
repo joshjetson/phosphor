@@ -29,12 +29,12 @@
 pub mod base64;
 pub mod build;
 pub mod missing;
+pub mod scan;
 pub mod session;
 
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
 
-use serde::{Deserialize, Serialize};
 
 /// A plugin, or an unknown instrument or effect, by its place in the registry.
 ///
@@ -43,38 +43,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PluginId(u32);
 
-/// Which plugin standard a plugin is written to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Format {
-    Clap,
-    Vst3,
-}
-
-impl Format {
-    /// What the menus call it.
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Clap => "CLAP",
-            Self::Vst3 => "VST3",
-        }
-    }
-
-    /// The word it is stored under: `clap`, `vst3`.
-    #[must_use]
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Clap => "clap",
-            Self::Vst3 => "vst3",
-        }
-    }
-
-    #[must_use]
-    pub fn from_key(key: &str) -> Option<Self> {
-        [Self::Clap, Self::Vst3].into_iter().find(|f| f.key() == key)
-    }
-}
+/// The hosting itself — scanning, loading, the audio-thread adapters —
+/// lives in its own crate, the one place with FFI into other people's code.
+pub use phosphor_host as host;
+pub use phosphor_host::Format;
 
 /// Everything that identifies one installed plugin.
 ///
@@ -196,9 +168,16 @@ struct Entry {
     /// Whether the last attempt to build one failed — not installed, would
     /// not load, or put on the skip list. Unknown names are always missing.
     missing: bool,
+    /// Whether the last scan found it on this computer.
+    installed: bool,
 }
 
 static REGISTRY: RwLock<Vec<Entry>> = RwLock::new(Vec::new());
+
+/// Held by a test that replaces what is installed ([`adopt_scan`]), so two
+/// of them running at once cannot uninstall each other's plugins.
+#[cfg(test)]
+pub(crate) static SCAN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn read<R>(id: PluginId, f: impl FnOnce(&Entry) -> R) -> Option<R> {
     let table = REGISTRY.read().unwrap_or_else(PoisonError::into_inner);
@@ -236,8 +215,63 @@ pub fn intern(origin: Origin) -> PluginId {
         return PluginId(at as u32);
     }
     let missing = matches!(origin, Origin::Unknown(_));
-    table.push(Entry { origin, layout: None, missing });
+    table.push(Entry { origin, layout: None, missing, installed: false });
     PluginId((table.len() - 1) as u32)
+}
+
+/// Take what a scan found as what is installed: everything in `found` is
+/// installed and playable, and nothing else is.
+pub fn adopt_scan<'a>(found: impl IntoIterator<Item = &'a host::scan::Found>) {
+    let ids: Vec<PluginId> = found
+        .into_iter()
+        .map(|f| {
+            intern(Origin::Plugin(PluginRef {
+                format: f.format,
+                id: f.id.clone(),
+                name: f.name.clone(),
+                vendor: f.vendor.clone(),
+                version: f.version.clone(),
+                path: f.path.clone(),
+                instrument: f.instrument,
+            }))
+        })
+        .collect();
+    let mut table = REGISTRY.write().unwrap_or_else(PoisonError::into_inner);
+    for entry in table.iter_mut() {
+        entry.installed = false;
+    }
+    for id in ids {
+        let entry = &mut table[id.0 as usize];
+        entry.installed = true;
+        entry.missing = false;
+    }
+}
+
+/// The installed instruments (or effects), for a menu: one row per plugin,
+/// sorted by name. A plugin installed as both CLAP and VST3 is listed once,
+/// as the CLAP — the format that loads faster and says more about itself.
+/// The session keeps the exact format chosen, so the other is never swapped
+/// in behind the player's back.
+#[must_use]
+pub fn installed(instrument: bool) -> Vec<PluginId> {
+    let table = REGISTRY.read().unwrap_or_else(PoisonError::into_inner);
+    let rows: Vec<(usize, &PluginRef)> = table
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.installed)
+        .filter_map(|(at, e)| match &e.origin {
+            Origin::Plugin(p) if p.instrument == instrument => Some((at, p)),
+            _ => None,
+        })
+        .collect();
+    let same = |a: &PluginRef, b: &PluginRef| a.name.eq_ignore_ascii_case(&b.name) && a.vendor.eq_ignore_ascii_case(&b.vendor);
+    let mut kept: Vec<(usize, &PluginRef)> = rows
+        .iter()
+        .copied()
+        .filter(|(_, p)| p.format == Format::Clap || !rows.iter().any(|(_, o)| o.format == Format::Clap && same(o, p)))
+        .collect();
+    kept.sort_by_key(|(_, p)| p.name.to_lowercase());
+    kept.into_iter().map(|(at, _)| PluginId(at as u32)).collect()
 }
 
 /// What `id` stands for.
