@@ -222,6 +222,9 @@ impl App {
             return;
         }
         let ops = knob_ops(state, knob, delta, coarse);
+        if knob == SeqKnob::Chance && self.refuse_empty_step() {
+            return;
+        }
         for op in ops {
             self.sequencer_op(op);
         }
@@ -446,11 +449,7 @@ impl App {
     /// `%`: the step under the cursor one rung down the chance ladder, as
     /// on the piano roll.
     fn sequencer_chance(&mut self) {
-        let Some(state) = self.nav.current_track().and_then(|t| t.sequencer.as_deref()) else {
-            return;
-        };
-        if !state.step().on {
-            self.flash("no step here \u{00b7} n writes one");
+        if self.refuse_empty_step() {
             return;
         }
         self.sequencer_op(SeqOp::StepChanceDown);
@@ -460,6 +459,20 @@ impl App {
             .and_then(|t| t.sequencer.as_deref())
             .map_or(phosphor_core::chance::ALWAYS, |s| s.step().chance);
         self.flash(phosphor_app::chance::words(chance));
+    }
+
+    /// A step's chance needs a step: on an empty one, say how to write it
+    /// and answer that the key was refused.
+    fn refuse_empty_step(&mut self) -> bool {
+        let empty = self
+            .nav
+            .current_track()
+            .and_then(|t| t.sequencer.as_deref())
+            .is_none_or(|s| !s.step().on);
+        if empty {
+            self.flash("no step here \u{00b7} n writes one");
+        }
+        empty
     }
 
     /// Whether the pattern on this track is generating notes.
