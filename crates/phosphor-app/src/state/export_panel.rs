@@ -312,7 +312,8 @@ mod tests {
         let lines = panel.lines(&ExportView { brace: Some("3-6".into()) });
         assert_eq!(lines[0].2, "loop brace \u{00b7} 3-6");
         assert_eq!(lines[3].2, "the song's \u{00b7} 44.1 kHz");
-        assert_eq!(lines[4].2, "/m/jam.wav + .mp3");
+        // The path is shown the platform's way: a backslash on Windows.
+        assert_eq!(lines[4].2, format!("{} + .mp3", PathBuf::from("/m").join("jam.wav").display()));
         assert_eq!(lines.last().unwrap().2, "export");
         let unset = panel.lines(&ExportView { brace: None });
         assert_eq!(unset[0].2, "loop brace \u{00b7} not set (spc+l)");
