@@ -167,6 +167,21 @@ pub enum StateSlice {
 }
 
 impl StateSlice {
+    /// A plugin that putting this slice back would load: a track brought
+    /// back playing one, or carrying one in its inserts. The undo history
+    /// keeps a version before a jump that does, as picking a plugin does.
+    #[must_use]
+    pub fn plugin_brought_back(&self) -> Option<crate::plugins::PluginId> {
+        match self {
+            Self::Track { track: Some(track), .. } => track
+                .instrument_type
+                .and_then(InstrumentType::plugin)
+                .or_else(|| track.fx_chain.iter().find_map(|fx| fx.fx_type.plugin())),
+            Self::Group(slices) => slices.iter().find_map(Self::plugin_brought_back),
+            _ => None,
+        }
+    }
+
     /// Clone the current contents of `scope` out of the navigation state.
     ///
     /// A track or a chain is taken with its plugins' state read from the

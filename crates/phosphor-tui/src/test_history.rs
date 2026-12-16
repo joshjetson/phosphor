@@ -65,7 +65,7 @@ fn a_jump_back_is_n_undos_and_one_message() {
     }
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.nav.tracks[0].name, "two");
-    assert_eq!(status(&app), "back 3 steps to \"two\" \u{00b7} an edit now drops the 3 above");
+    assert_eq!(status(&app), "back 3 steps \u{00b7} a new edit drops 3");
     assert!(app.nav.history.open, "the card closed after the jump");
     assert_eq!(app.nav.history.cursor(&app.nav.undo_stack), 3, "the cursor is not on the new now");
 
@@ -74,7 +74,7 @@ fn a_jump_back_is_n_undos_and_one_message() {
     press(&mut app, KeyCode::Char('k'));
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.nav.tracks[0].name, "four");
-    assert_eq!(status(&app), "forward 2 steps to \"four\"");
+    assert_eq!(status(&app), "forward 2 steps \u{00b7} 1 still undone");
 
     press(&mut app, KeyCode::Enter);
     assert_eq!(status(&app), "already here");
@@ -132,7 +132,7 @@ fn recording_refuses_the_jump() {
     app.engine.transport.play();
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.nav.tracks[0].name, "three", "jumped mid-take");
-    assert_eq!(status(&app), "stop recording to jump \u{00b7} u still scraps the pass");
+    assert_eq!(status(&app), "stop to jump \u{00b7} u still scraps the pass");
     app.engine.transport.stop();
 }
 
@@ -158,4 +158,64 @@ fn the_card_fits_the_smallest_terminal() {
     for (w, h) in [(20, 6), (1, 1), (0, 0)] {
         let _ = screen(&app, w, h);
     }
+}
+
+/// A take still landing counts as recording.
+#[test]
+fn a_landing_take_refuses_the_jump() {
+    let mut app = app_with_steps(3);
+    open_history(&mut app);
+    press(&mut app, KeyCode::Char('j'));
+    app.nav.recording_grace = 2;
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.nav.tracks[0].name, "three", "jumped while a take was landing");
+    assert_eq!(status(&app), "stop to jump \u{00b7} u still scraps the pass");
+}
+
+/// Forward over a step that brings a plugin back says so and waits a frame
+/// — the frame loop draws "loading …", then makes the jump.
+#[test]
+fn a_jump_forward_over_a_plugin_says_loading_first() {
+    use phosphor_app::plugins;
+    let mut app = app_with_steps(0);
+    let id = plugins::intern(plugins::Origin::Unknown("history-theremin".into()));
+    // A track added, its step rewritten to bring back one playing the
+    // plugin: a plugin this build does not have stays out of a fresh pick,
+    // but a step that brings one back is the case being tested.
+    app.create_instrument_track_undoable(crate::state::InstrumentType::Synth);
+    let mut step = app.nav.undo_stack.pop_undo().unwrap();
+    let crate::state::undo::StateSlice::Track { track: Some(track), .. } = &mut step.after else { panic!() };
+    track.instrument_type = Some(crate::state::InstrumentType::Plugin(id));
+    app.nav.undo_stack.push_undo_only(step);
+    let tracks = app.nav.tracks.len();
+    press(&mut app, KeyCode::Char('u'));
+    assert_eq!(app.nav.tracks.len(), tracks - 1);
+
+    open_history(&mut app);
+    press(&mut app, KeyCode::Char('k'));
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(status(&app), "loading history-theremin\u{2026}");
+    assert_eq!(app.nav.tracks.len(), tracks - 1, "the plugin loaded before the screen said so");
+
+    app.load_waiting_plugin();
+    assert_eq!(app.nav.tracks.len(), tracks, "the jump did not happen after the frame");
+    assert_eq!(status(&app), "forward 1 step");
+}
+
+/// The Space menu at 60×16 shows the column the cursor is in, so the last
+/// entries — versions, history, help — can be reached and seen.
+#[test]
+fn the_space_menu_follows_the_cursor_on_a_narrow_terminal() {
+    use phosphor_app::state::SPACE_ACTIONS;
+    let mut app = app_with_steps(0);
+    press(&mut app, KeyCode::Char(' '));
+    let first = screen(&app, 60, 16);
+    assert!(first.contains("spc+1") && first.contains("\u{203A}"), "no first column or no sign of more:\n{first}");
+    let z = SPACE_ACTIONS.iter().position(|(key, _, _)| *key == "spc+z").unwrap();
+    for _ in 0..z {
+        press(&mut app, KeyCode::Char('j'));
+    }
+    let shown = screen(&app, 60, 16);
+    assert!(shown.contains("\u{25B6} spc+z"), "the cursor's entry is off the screen:\n{shown}");
+    assert!(shown.contains("history") && shown.contains("spc+h"), "the last entries are off the screen:\n{shown}");
 }

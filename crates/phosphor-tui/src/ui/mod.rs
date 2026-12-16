@@ -236,10 +236,10 @@ pub fn render(
         render_preset_modal(frame, nav);
     } else if nav.midi_learn.list_open {
         render_midi_map(frame, nav);
-    } else if nav.versions.open {
-        versions::render_versions(frame, nav);
     } else if nav.space_menu.open {
         render_space_menu(frame, nav);
+    } else if nav.versions.open {
+        versions::render_versions(frame, nav);
     } else if nav.history.open {
         history::render_history(frame, nav);
     } else if nav.fx_menu.open {

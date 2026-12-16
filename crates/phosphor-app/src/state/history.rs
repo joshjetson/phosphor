@@ -29,7 +29,7 @@ pub enum Row<'a> {
     /// A step, done or undone.
     Step { step: &'a UndoStep, kind: Kind, saved: bool },
     /// The bottom: the song before the oldest step the stack holds.
-    Start { now: bool, trimmed: bool },
+    Start { now: bool, trimmed: bool, saved: bool },
 }
 
 /// Where a step stands against now.
@@ -80,7 +80,11 @@ pub fn row(stack: &UndoStack, index: usize) -> Option<Row<'_>> {
         let kind = if below_now == 0 { Kind::Now } else { Kind::Done };
         return Some(step_row(&done[done.len() - 1 - below_now], kind));
     }
-    (below_now == done.len()).then(|| Row::Start { now: done.is_empty(), trimmed: stack.trimmed() })
+    (below_now == done.len()).then(|| Row::Start {
+        now: done.is_empty(),
+        trimmed: stack.trimmed(),
+        saved: stack.start_is_saved(),
+    })
 }
 
 /// What a row is called: the step's own label — a take says `take` —
@@ -100,7 +104,7 @@ pub fn label(row: Row<'_>) -> &'static str {
 pub fn mark(row: Row<'_>) -> &'static str {
     match row {
         Row::Step { kind: Kind::Now, .. } | Row::Start { now: true, .. } => "\u{25CF} now",
-        Row::Step { saved: true, .. } => "saved",
+        Row::Step { saved: true, .. } | Row::Start { saved: true, .. } => "saved",
         Row::Step { kind: Kind::Undone, .. } => "redo",
         _ => "",
     }
@@ -138,24 +142,21 @@ pub fn age_of(step: &UndoStep, now: Instant) -> String {
 }
 
 /// What the status bar says once a jump has landed, read off the stack it
-/// left: `back 4 steps to "mute" · an edit now drops the 4 above`.
+/// left: `back 4 steps · a new edit drops 4`. Short enough for the
+/// smallest terminal's status bar: the card shows where now is.
 #[must_use]
 pub fn landed_words(stack: &UndoStack, jump: Jump) -> String {
     let above = stack.undone().len();
-    let top = stack.done().last().map(|s| s.label);
-    match (jump, top) {
-        (Jump::Here, _) => "already here".into(),
-        (Jump::Back(_), None) if stack.trimmed() => {
+    let at_start = stack.done().is_empty();
+    match jump {
+        Jump::Here => "already here".into(),
+        Jump::Back(_) if at_start && stack.trimmed() => {
             format!("back as far as it goes \u{00b7} {} undone", count(above, "step"))
         }
-        (Jump::Back(_), None) => format!("back to the start \u{00b7} {} undone", count(above, "step")),
-        (Jump::Back(n), Some(label)) => format!(
-            "back {} to \"{label}\" \u{00b7} an edit now drops the {above} above",
-            count(n, "step")
-        ),
-        (Jump::Forward(n), label) => {
-            format!("forward {} to \"{}\"", count(n, "step"), label.unwrap_or_default())
-        }
+        Jump::Back(_) if at_start => format!("back to the start \u{00b7} {} undone", count(above, "step")),
+        Jump::Back(n) => format!("back {} \u{00b7} a new edit drops {above}", count(n, "step")),
+        Jump::Forward(n) if above == 0 => format!("forward {}", count(n, "step")),
+        Jump::Forward(n) => format!("forward {} \u{00b7} {above} still undone", count(n, "step")),
     }
 }
 
@@ -285,6 +286,16 @@ mod tests {
         nav.undo_stack.push_redo(step);
         let marks: Vec<_> = (0..3).map(|i| row(&nav.undo_stack, i).map_or("", mark)).collect();
         assert_eq!(marks, ["redo", "saved", "\u{25CF} now"]);
+
+        // The song as opened is the saved one until a save moves it, and
+        // not once the stack has forgotten how to get back to it.
+        let mut fresh = nav_with_clip();
+        let before = fresh.undo_checkpoint(UndoScope::TrackClips { track_idx: 0 });
+        fresh.tracks[0].clips[0].start_tick = 7;
+        fresh.commit_undo(before, "move clip");
+        assert_eq!(row(&fresh.undo_stack, 1).map_or("", mark), "saved");
+        fresh.undo_stack.mark_saved();
+        assert_eq!(row(&fresh.undo_stack, 1).map_or("", mark), "");
     }
 
     /// Once steps fall off the far end, the bottom row says so.
@@ -350,7 +361,7 @@ mod tests {
         let stack = &nav.undo_stack;
         assert_eq!(
             landed_words(stack, Jump::Back(4)),
-            "back 4 steps to \"step 1\" \u{00b7} an edit now drops the 4 above"
+            "back 4 steps \u{00b7} a new edit drops 4"
         );
         assert_eq!(landed_words(stack, Jump::Here), "already here");
         undo(&mut nav.undo_stack);

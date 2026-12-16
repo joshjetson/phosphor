@@ -44,12 +44,12 @@ pub enum SpaceAction {
 }
 
 impl SpaceAction {
-    /// Whether the action leaves a card that is up where it is: the
-    /// transport's keys, which a player reaches for while looking at
-    /// something else. Everything else opens a mode or a menu of its own
-    /// that wants the keys.
+    /// Whether the action leaves the undo history or the saved versions
+    /// list up where it is: the transport's keys, which a player reaches for
+    /// while looking at something else. Everything else opens a mode or a
+    /// menu of its own that wants the keys.
     #[must_use]
-    pub fn keeps_cards_open(self) -> bool {
+    pub fn leaves_lists_open(self) -> bool {
         matches!(
             self,
             Self::PlayPause | Self::Stop | Self::ToggleRecord | Self::KeepPlayed

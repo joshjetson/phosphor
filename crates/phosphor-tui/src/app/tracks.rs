@@ -29,10 +29,16 @@ impl App {
         if edits_track && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
             return;
         }
-        // The undo history holds the keys while it is up; anything but the
-        // transport opens something that wants them instead.
-        if action != SpaceAction::UndoHistory && !action.keeps_cards_open() {
-            self.nav.history.close();
+        // The two lists of the song's past hold the keys while they are up;
+        // anything but the transport opens something that wants them
+        // instead — the other list included.
+        if !action.leaves_lists_open() {
+            if action != SpaceAction::UndoHistory {
+                self.nav.history.close();
+            }
+            if action != SpaceAction::Versions {
+                self.nav.versions.close();
+            }
         }
         match action {
             SpaceAction::Stop => {

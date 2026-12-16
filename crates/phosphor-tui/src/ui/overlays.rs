@@ -45,16 +45,23 @@ pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
 
     match nav.space_menu.section {
         SpaceMenuSection::Actions => {
-            // Render in columns: fill top-to-bottom, left-to-right
+            // Columns, filled top to bottom and left to right. As many as
+            // the width holds are drawn, the cursor's among them: on a
+            // narrow terminal the last columns — versions, history, help —
+            // used to be drawn past the right edge, out of sight.
             let items = SPACE_ACTIONS;
-            let col_w = 30usize; // width per column
-            let rows = list_area.height as usize;
-            let cols = if rows > 0 { items.len().div_ceil(rows) } else { 1 };
+            // The indicator, the key, the label and a gap.
+            const COL_W: usize = 2 + 7 + 12 + 3;
+            let rows = (list_area.height as usize).max(1);
+            let cols = items.len().div_ceil(rows);
+            let shown = (usize::from(list_area.width) / COL_W).max(1);
+            let first_col = (nav.space_menu.cursor / rows).saturating_sub(shown - 1);
+            let last_col = cols.min(first_col + shown);
 
             let mut lines: Vec<Line> = Vec::new();
             for row in 0..rows {
                 let mut spans: Vec<Span> = Vec::new();
-                for col in 0..cols {
+                for col in first_col..last_col {
                     let idx = col * rows + row;
                     if idx < items.len() {
                         let (key, label, _desc) = items[idx];
@@ -68,12 +75,12 @@ pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
                         spans.push(Span::styled(format!("{indicator} "), label_s));
                         spans.push(Span::styled(format!("{:<7}", key), key_s));
                         spans.push(Span::styled(format!("{:<12}", label), label_s));
-                        // pad to column width
-                        let used = 2 + 7 + 12;
-                        if col_w > used {
-                            spans.push(Span::styled(" ".repeat(col_w - used), Style::default().bg(theme::overlay_bg())));
-                        }
+                        spans.push(Span::styled("   ", Style::default().bg(theme::overlay_bg())));
                     }
+                }
+                // More columns to the right: j walks into them.
+                if row == 0 && last_col < cols {
+                    spans.push(Span::styled("\u{203A}", theme::dim()));
                 }
                 if !spans.is_empty() {
                     lines.push(Line::from(spans));

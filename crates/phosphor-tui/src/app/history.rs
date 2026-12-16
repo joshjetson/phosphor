@@ -6,6 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use phosphor_app::state::history::{self, Jump};
 
+use super::plugin_ops::{short_name, PluginWait};
 use super::App;
 
 impl App {
@@ -52,11 +53,32 @@ impl App {
     /// or Ctrl+R as the rows between, down the same road, with one word on
     /// the status bar instead of one per step. The jump is not a step of
     /// its own: the steps it passed stay on the stack to go forward again.
+    ///
+    /// Refused while a take is being made, or is still landing: the steps
+    /// would move under the recorder. Going forward over a step that brings
+    /// a plugin back waits a frame to say so, and keeps a version first, as
+    /// picking one from the list does — a plugin that crashes on load takes
+    /// the song with it.
     fn jump_in_history(&mut self) {
-        if self.recording_rolls() {
-            return self.flash("stop recording to jump \u{00b7} u still scraps the pass");
+        if self.recording_rolls() || self.nav.recording_grace > 0 {
+            return self.flash("stop to jump \u{00b7} u still scraps the pass");
         }
         let jump = self.nav.history.jump(&self.nav.undo_stack);
+        if let Jump::Forward(steps) = jump {
+            let undone = self.nav.undo_stack.undone();
+            // Redo takes from the end: the last `steps` are the ones ahead.
+            let ahead = &undone[undone.len() - steps..];
+            if let Some(id) = ahead.iter().rev().find_map(|step| step.after.plugin_brought_back()) {
+                self.flash(format!("loading {}\u{2026}", short_name(id)));
+                self.plugin_wait = Some(PluginWait::Forward { id, steps });
+                return;
+            }
+        }
+        self.move_through_history(jump);
+    }
+
+    /// The jump itself, and the one word on it.
+    pub(crate) fn move_through_history(&mut self, jump: Jump) {
         match jump {
             Jump::Here => {}
             Jump::Back(n) => {

@@ -153,9 +153,7 @@ impl App {
         }
 
         if self.nav.undo_stack.top_is_take() {
-            let step = self.nav.undo_stack.pop_undo().expect("top_is_take saw one");
-            self.apply_slice(&step.before);
-            self.nav.undo_stack.push_redo(step);
+            self.step_back();
             crate::debug_log::system("undo: peeled last take");
             self.flash("undo: take removed · still recording");
         } else {

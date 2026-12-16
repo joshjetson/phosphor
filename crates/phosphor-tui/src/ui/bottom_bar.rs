@@ -136,7 +136,7 @@ pub(super) fn render_bottom_bar(
         }
     } else if nav.audio_setup.open {
         vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close")]
-    } else if nav.versions.open {
+    } else if nav.versions.open && !nav.space_menu.open {
         vec![("jk","move"),("enter","go back"),("esc","close")]
     } else if nav.history.open && !nav.space_menu.open {
         vec![("jk","move"),("enter","go there"),("u/^R","step"),("esc","close")]

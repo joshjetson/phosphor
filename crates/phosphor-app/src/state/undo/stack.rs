@@ -184,6 +184,14 @@ impl UndoStack {
         step.id == self.saved
     }
 
+    /// Whether the song before every step on the stack is the one last
+    /// saved or opened — which, once steps have fallen off the far end,
+    /// is nowhere the stack can reach.
+    #[must_use]
+    pub fn start_is_saved(&self) -> bool {
+        self.saved == 0 && !self.trimmed
+    }
+
     /// Whether old steps have fallen off the far end.
     #[must_use]
     pub fn trimmed(&self) -> bool {

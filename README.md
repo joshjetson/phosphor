@@ -589,10 +589,12 @@ history · 23 steps · 2 undone
 
 **Going to a step.** `j`/`k` to it (`g`/`G` for the top and bottom) and
 `Enter`: the song moves there, as if you had pressed `u` or `Ctrl+R` that
-many times, and the status bar says it once — `back 4 steps to "mute" · an
-edit now drops the 4 above`. The jump is not a step of its own: the steps
-you passed stay in the list, dimmed above now, and `Enter` on one (or
-`Ctrl+R`) goes forward again. A new edit drops them, as it does after `u`.
+many times, and the status bar says it once — `back 4 steps · a new edit
+drops 4`. The jump is not a step of its own: the steps you passed stay in
+the list, dimmed above now, and `Enter` on one (or `Ctrl+R`) goes forward
+again. A new edit drops them, as it does after `u`. Going forward over a
+step that brings a plugin back keeps a [saved version](#saved-versions--spaceu)
+first, as loading a plugin always does, and says `loading <name>…`.
 
 **What the rows say.** `● now` is where the song is; `saved` is the step
 your last save left; the times are how long ago each step was made (on a

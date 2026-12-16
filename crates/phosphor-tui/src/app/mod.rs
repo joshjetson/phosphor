@@ -45,7 +45,7 @@ mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
 mod sequencer_record;
 mod piano_roll;
-mod plugin_ops;
+pub(crate) mod plugin_ops;
 mod plugin_panel_keys;
 mod presets;
 mod session_io;
@@ -193,9 +193,9 @@ pub struct App {
     /// are on the screen, and whether it may still be asked about (a second
     /// crash skips it instead).
     pub(crate) crashed_plugin: Option<(phosphor_app::plugins::crash::Loading, bool)>,
-    /// A plugin picked from the list, and whether as an instrument, waiting
-    /// one frame so "loading …" is on the screen while it loads.
-    pub(crate) picked_plugin: Option<(phosphor_app::plugins::PluginId, bool)>,
+    /// A plugin about to load, waiting one frame so "loading …" is on the
+    /// screen while it does. See `plugin_ops::PluginWait`.
+    pub(crate) plugin_wait: Option<plugin_ops::PluginWait>,
     /// Instruments and effects the mix is done with, sent back from the
     /// audio thread to be dropped here. `None` with no audio device.
     retired: Option<crossbeam_channel::Receiver<phosphor_core::mixer::Retired>>,
@@ -599,7 +599,7 @@ impl App {
             export_job: None,
             plugin_scan: None,
             crashed_plugin: None,
-            picked_plugin: None,
+            plugin_wait: None,
             retired,
             compensated: phosphor_core::mixer::Latencies::default(),
             stretch: phosphor_app::stretch::Renders::default(),
@@ -1001,7 +1001,7 @@ impl App {
                 ui::render(frame, &snapshot, &self.nav, status);
             })?;
             // After the draw, which showed that it is loading.
-            self.load_picked_plugin();
+            self.load_waiting_plugin();
 
             frame_count += 1;
 
