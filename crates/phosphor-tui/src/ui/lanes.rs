@@ -301,7 +301,7 @@ fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, track: &TrackS
 #[cfg(test)]
 mod tests {
     use super::*;
-    use phosphor_app::timeline::TICKS_PER_BAR;
+    const TICKS_PER_BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
 
     fn plain() -> phosphor_core::tempo_map::TempoMap {
         phosphor_core::tempo_map::TempoMap::default()

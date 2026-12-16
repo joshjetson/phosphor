@@ -122,7 +122,9 @@ impl LoopEditor {
             active: false,
             enabled: false,
             start: 0,
-            end: 4 * crate::timeline::TICKS_PER_BAR,
+            // Four bars of the 4/4 a new song starts in; a song's own
+            // brace comes from its session.
+            end: 4 * 4 * Transport::PPQ,
             step: LoopStep::Bar,
             count: None,
         }
@@ -243,7 +245,7 @@ impl LoopEditor {
         if bars > 0 {
             return format!("{bars} {}", if bars == 1 { "bar" } else { "bars" });
         }
-        note_length_words(self.len_ticks())
+        note_length_words(self.len_ticks(), map.signature_at(self.start).beat_ticks())
     }
 
     /// Display string: "1-4" for whole bars (inclusive, as before), a
@@ -280,18 +282,19 @@ pub fn position_words(map: &TempoMap, tick: i64) -> String {
     }
 }
 
-/// A length shorter than bars, in the biggest note value that says it
-/// exactly: "3 beats", "1 eighth", "5 sixteenths" — beats being quarter
-/// notes, which is what a length off the bar lines is counted in. Anything
-/// finer than a thirty-second is not a length the editor makes, and reads
-/// in thirty-seconds rounded up.
-fn note_length_words(ticks: i64) -> String {
-    let units: [(i64, &str, &str); 4] = [
-        (Transport::PPQ, "beat", "beats"),
+/// A length shorter than bars, in the biggest unit that says it exactly:
+/// "3 beats", "1 eighth", "5 sixteenths" — a beat being the signature's own
+/// (`beat` ticks: a quarter in 4/4, an eighth in 7/8), the same beat
+/// [`position_words`] counts in, and the note values only where they are
+/// shorter than it. Anything finer than a thirty-second is not a length the
+/// editor makes, and reads in thirty-seconds rounded up.
+fn note_length_words(ticks: i64, beat: i64) -> String {
+    let notes: [(i64, &str, &str); 3] = [
         (Transport::PPQ / 2, "eighth", "eighths"),
         (Transport::PPQ / 4, "sixteenth", "sixteenths"),
         (Transport::PPQ / 8, "thirty-second", "thirty-seconds"),
     ];
+    let units = std::iter::once((beat, "beat", "beats")).chain(notes.into_iter().filter(|n| n.0 < beat));
     for (size, one, many) in units {
         if ticks > 0 && ticks % size == 0 {
             let n = ticks / size;
@@ -419,6 +422,10 @@ mod tests {
         le.move_end_left(&map);
         assert_eq!(le.end, 5760 + 6 * 480, "a beat in 7/8 is an eighth");
         assert_eq!(le.display(&map), "1-3.7");
+        // A length counts the same beats a position does.
+        le.set_region(5760, 5760 + 3 * 480);
+        assert_eq!(le.length_words(&map), "3 beats");
+        assert_eq!(le.display(&map), "3-3.4");
     }
 
     /// Typed digits make a count for the next action, and the action spends

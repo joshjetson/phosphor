@@ -12,7 +12,7 @@ mod tests {
     use crate::app::App;
     use crate::test_support::{press, press_ctrl, screen, type_line};
 
-    const BAR: i64 = phosphor_app::timeline::TICKS_PER_BAR;
+    const BAR: i64 = 4 * phosphor_core::transport::Transport::PPQ;
 
     fn app() -> App {
         App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false)
@@ -225,5 +225,95 @@ mod tests {
         back.do_load(&plain_path.display().to_string());
         assert!(back.nav.tempo.is_plain(), "the old song's changes stayed");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// With the ruler up, Space and the next key are the menu's: Space+T
+    /// closes the ruler and Space+P plays, rather than the ruler taking
+    /// the letter. The loop editor the same.
+    #[test]
+    fn the_space_menu_still_works_over_the_ruler_and_the_brace() {
+        let mut app = app();
+        space(&mut app, 't');
+        space(&mut app, 'p');
+        assert!(app.engine.transport.is_playing(), "Space+P did not play with the ruler up");
+        assert!(app.nav.ruler.clip.is_none() && app.nav.ruler.open, "p reached the ruler");
+        space(&mut app, 'p');
+        space(&mut app, 't');
+        assert!(!app.nav.ruler.open, "Space+T did not close the ruler");
+
+        space(&mut app, 'l');
+        assert!(app.nav.loop_editor.active);
+        space(&mut app, 'p');
+        assert!(app.engine.transport.is_playing(), "Space+P did not play with the brace being edited");
+    }
+
+    /// A mode opened over the ruler gets the keys: the ruler steps aside.
+    #[test]
+    fn a_mode_opened_over_the_ruler_closes_it() {
+        let mut app = app();
+        space(&mut app, 't');
+        space(&mut app, 'l');
+        assert!(app.nav.loop_editor.active && !app.nav.ruler.open, "the brace opened under the ruler");
+        press(&mut app, KeyCode::Char('l'));
+        assert!(app.nav.loop_editor.start > 0, "the brace did not get its keys");
+
+        press(&mut app, KeyCode::Esc);
+        space(&mut app, 't');
+        space(&mut app, 'a');
+        assert!(app.nav.instrument_modal.open && !app.nav.ruler.open, "the instrument menu opened under the ruler");
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.instrument_modal.open, "the instrument menu did not get its keys");
+    }
+
+    /// A carry is one undo step however many presses it took, and the keys
+    /// that are not carrying wait until it is put down.
+    #[test]
+    fn a_carry_is_one_undo_step() {
+        let mut app = app();
+        space(&mut app, 't');
+        app.nav.ruler.cursor = 2 * BAR;
+        add(&mut app, "90");
+        press(&mut app, KeyCode::Enter);
+        for _ in 0..3 {
+            press(&mut app, KeyCode::Char('l'));
+        }
+        press(&mut app, KeyCode::Char('d'));
+        assert!(!app.nav.confirm_modal.open, "d acted in the middle of a carry");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.tempo.tempos()[1].tick, 5 * BAR);
+        press(&mut app, KeyCode::Char('u'));
+        assert_eq!(app.nav.tempo.tempos()[1].tick, 2 * BAR, "one u did not take the whole carry back");
+        press(&mut app, KeyCode::Char('u'));
+        assert!(app.nav.tempo.is_constant(), "the second u should take the added change");
+
+        // u in the middle of a carry puts it down and takes it back.
+        press_ctrl(&mut app, 'r');
+        app.nav.ruler.cursor = 2 * BAR;
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Char('u'));
+        assert!(!app.nav.ruler.held);
+        assert_eq!(app.nav.tempo.tempos()[1].tick, 2 * BAR);
+    }
+
+    /// Signatures sit on bar lines: `a` off one is refused, and a change
+    /// that moves the bar lines puts the cursor back on one.
+    #[test]
+    fn the_signature_cursor_stays_on_bar_lines() {
+        let mut app = app();
+        space(&mut app, 't');
+        press(&mut app, KeyCode::Char('j'));
+        app.nav.ruler.cursor = BAR + 960;
+        press(&mut app, KeyCode::Char('a'));
+        assert_eq!(status(&app), "signatures go on bar lines");
+        assert!(!app.nav.input_modal.open, "the value field opened off a bar line");
+
+        app.nav.ruler.cursor = 0;
+        add(&mut app, "3/4");
+        app.nav.ruler.cursor = 2 * 2880;
+        press(&mut app, KeyCode::Char('u'));
+        assert!(app.nav.tempo.is_plain());
+        assert!(app.nav.tempo.is_bar_line(app.nav.ruler.cursor), "the cursor was left off the bar lines");
+        assert_eq!(app.nav.ruler.cursor, BAR);
     }
 }

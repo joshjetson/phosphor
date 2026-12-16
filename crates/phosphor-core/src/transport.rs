@@ -375,14 +375,20 @@ impl Transport {
         if !self.is_playing() || sample_rate == 0 {
             return;
         }
-        let (mut new_pos, residual) = map.advance(
+        // Round the loop inside the map's arithmetic, so a loop that ends
+        // on a tempo change goes back to its start's tempo exactly rather
+        // than overshooting at the tempo after it and being folded back.
+        let looped = self.is_looping().then(|| (self.loop_start(), self.loop_end()));
+        let (mut new_pos, residual) = map.advance_looping(
             self.position_ticks.load(ORD),
             self.tick_residual.load(ORD),
             u64::from(num_samples),
             sample_rate,
+            looped,
         );
         self.tick_residual.store(residual, ORD);
         if self.is_looping() {
+            // A playhead put past the loop's end is folded in, as ever.
             new_pos = self.wrapped(new_pos);
         }
         self.position_ticks.store(new_pos, ORD);
@@ -857,5 +863,65 @@ mod tests {
         t.play();
         t.advance(512, 0);
         assert_eq!(t.position_ticks(), 0);
+    }
+
+    // ---- Through a tempo map ----
+
+    fn jump_at_bar_two() -> TempoMap {
+        use crate::tempo_map::TempoPoint;
+        TempoMap::new(
+            vec![
+                TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+                TempoPoint { tick: 4 * Transport::PPQ, centibpm: 24_000, ramp: false },
+                TempoPoint { tick: 6 * Transport::PPQ, centibpm: 9_750, ramp: true },
+                TempoPoint { tick: 10 * Transport::PPQ, centibpm: 17_430, ramp: false },
+            ],
+            Vec::new(),
+        )
+    }
+
+    fn feed_on(t: &Transport, map: &TempoMap, total: u64, block: u32, sr: u32) {
+        let mut fed = 0u64;
+        while fed < total {
+            let n = block.min((total - fed) as u32);
+            t.advance_on(n, sr, map);
+            fed += u64::from(n);
+        }
+    }
+
+    /// The live engine plays in the device's blocks and an export in its
+    /// own: across jumps and a ramp the playhead lands on the same tick, with
+    /// the same fraction carried, whichever it was.
+    #[test]
+    fn mismatched_block_sizes_land_on_the_same_tick_through_changes() {
+        let map = jump_at_bar_two();
+        let total = 48_000u64 * 9 + 123;
+        let live = Transport::new(120.0);
+        let export = Transport::new(120.0);
+        live.play();
+        export.play();
+        feed_on(&live, &map, total, 256, 48_000);
+        feed_on(&export, &map, total, 512, 48_000);
+        assert!(live.position_ticks() > 12 * Transport::PPQ, "the run did not reach past the changes");
+        assert_eq!(live.position_ticks(), export.position_ticks());
+        assert_eq!(live.tick_residual.load(ORD), export.tick_residual.load(ORD));
+    }
+
+    /// A loop that ends where the tempo doubles goes round at its own
+    /// tempo: a bar at 120 is two seconds, every time, and the playhead is
+    /// where the clock says after any number of wraps, whatever the block.
+    #[test]
+    fn a_loop_ending_on_a_tempo_change_goes_round_at_its_own_tempo() {
+        let map = jump_at_bar_two();
+        let bar = 4 * Transport::PPQ;
+        for block in [47u32, 256, 470, 512, 4096] {
+            let t = Transport::new(120.0);
+            t.set_loop_range(0, bar);
+            t.toggle_loop();
+            t.play();
+            // Three and a half times round: 7 s at 48 kHz.
+            feed_on(&t, &map, 48_000 * 7, block, 48_000);
+            assert_eq!(t.position_ticks(), bar / 2, "{block}-frame blocks went round at the wrong tempo");
+        }
     }
 }

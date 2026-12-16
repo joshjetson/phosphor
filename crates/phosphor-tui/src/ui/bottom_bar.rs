@@ -249,11 +249,12 @@ pub(super) fn render_bottom_bar(
     } else if nav.ruler.open && nav.ruler.held {
         vec![("hl","move it"),("enter","put down"),("esc","put down")]
     } else if nav.ruler.open {
-        let mut keys = vec![("hl","move"),("jk","row"),("a","add"),("d","delete"),("enter","hold")];
+        // The way out early, so a narrow terminal still shows it.
+        let mut keys = vec![("hl","move"),("jk","row"),("a","add"),("d","delete"),("esc","close"),("enter","hold")];
         if nav.ruler.row == phosphor_app::state::ruler::RulerRow::Tempo {
             keys.extend([("r","ramp"),("g","beats")]);
         }
-        keys.extend([("y/p","copy/paste"),("+/-","bpm"),("esc","close")]);
+        keys.extend([("y/p","copy/paste"),("+/-","bpm")]);
         keys
     } else if nav.loop_editor.active {
         let toggle = if nav.loop_editor.enabled { "off" } else { "on" };
@@ -419,6 +420,14 @@ pub(super) fn render_bottom_bar(
         Span::styled(*k, theme::dim()),
         Span::styled(format!("{d}{v}  "), theme::muted()),
     ]).collect();
+    // The ruler owns every key but Space while it is up, so the pane jumps
+    // are no use there: its own keys take the whole bar, which is what lets
+    // them be read in a 60-column terminal.
+    if nav.ruler.open {
+        let rest = Rect::new(cols[1].x, area.y, area.right().saturating_sub(cols[1].x), area.height);
+        frame.render_widget(Paragraph::new(Line::from(ks)), rest);
+        return;
+    }
     frame.render_widget(Paragraph::new(Line::from(ks)), cols[1]);
 
     let mut right: Vec<Span> = Vec::new();

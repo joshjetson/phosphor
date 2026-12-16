@@ -45,6 +45,16 @@ impl RulerRow {
         }
     }
 
+    /// What bar 1's point on this row is: the song's own tempo or
+    /// signature.
+    #[must_use]
+    pub fn first_noun(self) -> &'static str {
+        match self {
+            Self::Tempo => "tempo",
+            Self::Signature => "signature",
+        }
+    }
+
     fn step(self, delta: isize) -> Self {
         let i = Self::ALL.iter().position(|&r| r == self).unwrap_or(0) as isize;
         Self::ALL[(i + delta).clamp(0, Self::ALL.len() as isize - 1) as usize]
@@ -170,12 +180,68 @@ impl Ruler {
     }
 }
 
+// ── The points a row holds ──
+
+/// One kind of thing a ruler row holds — a tempo change, a signature, and
+/// later a section or a chord — and the little the row's edits need to know
+/// of it: where it is, and where the map keeps its kind. Every edit below
+/// is written once against this, so a new row is an impl, not a new copy
+/// of each edit.
+pub trait RowPoint: Copy {
+    /// The row this kind sits on.
+    const ROW: RulerRow;
+    fn tick(&self) -> i64;
+    /// The same point at another tick.
+    fn at(self, tick: i64) -> Self;
+    /// This kind's points in `map`, in order.
+    fn of(map: &TempoMap) -> &[Self];
+    /// `map` with this kind's points replaced by `points`.
+    fn into_map(map: &TempoMap, points: Vec<Self>) -> TempoMap;
+}
+
+impl RowPoint for TempoPoint {
+    const ROW: RulerRow = RulerRow::Tempo;
+    fn tick(&self) -> i64 {
+        self.tick
+    }
+    fn at(self, tick: i64) -> Self {
+        Self { tick, ..self }
+    }
+    fn of(map: &TempoMap) -> &[Self] {
+        map.tempos()
+    }
+    fn into_map(map: &TempoMap, points: Vec<Self>) -> TempoMap {
+        TempoMap::new(points, map.meters().to_vec())
+    }
+}
+
+impl RowPoint for MeterPoint {
+    const ROW: RulerRow = RulerRow::Signature;
+    fn tick(&self) -> i64 {
+        self.tick
+    }
+    fn at(self, tick: i64) -> Self {
+        Self { tick, ..self }
+    }
+    fn of(map: &TempoMap) -> &[Self] {
+        map.meters()
+    }
+    fn into_map(map: &TempoMap, points: Vec<Self>) -> TempoMap {
+        TempoMap::new(map.tempos().to_vec(), points)
+    }
+}
+
+/// The index of the point of kind `P` exactly at `tick`.
+fn index_at<P: RowPoint>(map: &TempoMap, tick: i64) -> Option<usize> {
+    P::of(map).iter().position(|p| p.tick() == tick)
+}
+
 /// The index of the point on `row` exactly at `tick`.
 #[must_use]
 pub fn point_at(map: &TempoMap, row: RulerRow, tick: i64) -> Option<usize> {
     match row {
-        RulerRow::Tempo => map.tempos().iter().position(|p| p.tick == tick),
-        RulerRow::Signature => map.meters().iter().position(|p| p.tick == tick),
+        RulerRow::Tempo => index_at::<TempoPoint>(map, tick),
+        RulerRow::Signature => index_at::<MeterPoint>(map, tick),
     }
 }
 
@@ -187,50 +253,47 @@ pub fn at_words(map: &TempoMap, tick: i64) -> String {
 
 // ── Edits ──
 
+/// `point` put on its tick: a new one there, or the one already there
+/// given `point`'s value by `merge`.
+fn put<P: RowPoint>(map: &TempoMap, point: P, merge: impl FnOnce(&mut P, P)) -> TempoMap {
+    let mut points = P::of(map).to_vec();
+    match points.iter_mut().find(|p| p.tick() == point.tick()) {
+        Some(there) => merge(there, point),
+        None => points.push(point),
+    }
+    P::into_map(map, points)
+}
+
 /// The tempo at `tick` set to `centibpm` — a new change there, or the one
 /// already there given a new value (keeping its ramp).
 #[must_use]
 pub fn set_tempo(map: &TempoMap, tick: i64, centibpm: u32) -> TempoMap {
-    let mut tempos = map.tempos().to_vec();
-    match tempos.iter_mut().find(|p| p.tick == tick) {
-        Some(point) => point.centibpm = centibpm,
-        None => tempos.push(TempoPoint { tick, centibpm, ramp: false }),
-    }
-    TempoMap::new(tempos, map.meters().to_vec())
+    put(map, TempoPoint { tick, centibpm, ramp: false }, |there, new| there.centibpm = new.centibpm)
 }
 
 /// The signature from the bar line at `tick` on.
 #[must_use]
 pub fn set_signature(map: &TempoMap, tick: i64, sig: Signature) -> TempoMap {
-    let mut meters = map.meters().to_vec();
-    match meters.iter_mut().find(|p| p.tick == tick) {
-        Some(point) => point.sig = sig,
-        None => meters.push(MeterPoint { tick, sig }),
-    }
-    TempoMap::new(map.tempos().to_vec(), meters)
+    put(map, MeterPoint { tick, sig }, |there, new| *there = new)
 }
 
 /// The point on `row` at `tick` taken out. Bar 1's tempo and signature are
 /// the song's own and stay.
 pub fn delete(map: &TempoMap, row: RulerRow, tick: i64) -> Result<TempoMap, String> {
-    let index = point_at(map, row, tick).ok_or_else(|| format!("no {} here", row.noun()))?;
-    if index == 0 {
-        return Err(match row {
-            RulerRow::Tempo => "bar 1 always has a tempo \u{00b7} a changes it".to_string(),
-            RulerRow::Signature => "bar 1 always has a signature \u{00b7} a changes it".to_string(),
-        });
-    }
-    let mut tempos = map.tempos().to_vec();
-    let mut meters = map.meters().to_vec();
     match row {
-        RulerRow::Tempo => {
-            tempos.remove(index);
-        }
-        RulerRow::Signature => {
-            meters.remove(index);
-        }
+        RulerRow::Tempo => remove::<TempoPoint>(map, tick),
+        RulerRow::Signature => remove::<MeterPoint>(map, tick),
     }
-    Ok(TempoMap::new(tempos, meters))
+}
+
+fn remove<P: RowPoint>(map: &TempoMap, tick: i64) -> Result<TempoMap, String> {
+    let index = index_at::<P>(map, tick).ok_or_else(|| format!("no {} here", P::ROW.noun()))?;
+    if index == 0 {
+        return Err(format!("bar 1 always has a {} \u{00b7} a changes it", P::ROW.first_noun()));
+    }
+    let mut points = P::of(map).to_vec();
+    points.remove(index);
+    Ok(P::into_map(map, points))
 }
 
 /// Flip the tempo segment the cursor is in between a jump and a ramp to
@@ -249,25 +312,30 @@ pub fn toggle_ramp(map: &TempoMap, tick: i64) -> Result<(TempoMap, bool), String
 /// Carry the point on `row` at `from` to `to`. It cannot pass the points
 /// either side of it — two changes never swap places — and bar 1's stay.
 pub fn move_point(map: &TempoMap, row: RulerRow, from: i64, to: i64) -> Result<TempoMap, String> {
-    let index = point_at(map, row, from).ok_or_else(|| format!("no {} here", row.noun()))?;
-    if index == 0 {
-        return Err(format!("bar 1's {} stays at bar 1", if row == RulerRow::Tempo { "tempo" } else { "signature" }));
-    }
-    let ticks: Vec<i64> = match row {
-        RulerRow::Tempo => map.tempos().iter().map(|p| p.tick).collect(),
-        RulerRow::Signature => map.meters().iter().map(|p| p.tick).collect(),
-    };
-    let blocker = if to > from { ticks.get(index + 1).filter(|&&t| to >= t) } else { Some(&ticks[index - 1]).filter(|&&t| to <= t) };
-    if let Some(&at) = blocker {
-        return Err(format!("another {} at {}", row.noun(), at_words(map, at)));
-    }
-    let mut tempos = map.tempos().to_vec();
-    let mut meters = map.meters().to_vec();
     match row {
-        RulerRow::Tempo => tempos[index].tick = to,
-        RulerRow::Signature => meters[index].tick = to,
+        RulerRow::Tempo => carry::<TempoPoint>(map, from, to),
+        RulerRow::Signature => carry::<MeterPoint>(map, from, to),
     }
-    Ok(TempoMap::new(tempos, meters))
+}
+
+fn carry<P: RowPoint>(map: &TempoMap, from: i64, to: i64) -> Result<TempoMap, String> {
+    let row = P::ROW;
+    let index = index_at::<P>(map, from).ok_or_else(|| format!("no {} here", row.noun()))?;
+    if index == 0 {
+        return Err(format!("bar 1's {} stays at bar 1", row.first_noun()));
+    }
+    let points = P::of(map);
+    let blocker = if to > from {
+        points.get(index + 1).filter(|p| to >= p.tick())
+    } else {
+        Some(&points[index - 1]).filter(|p| to <= p.tick())
+    };
+    if let Some(p) = blocker {
+        return Err(format!("another {} at {}", row.noun(), at_words(map, p.tick())));
+    }
+    let mut points = points.to_vec();
+    points[index] = points[index].at(to);
+    Ok(P::into_map(map, points))
 }
 
 /// `+`/`-`: the tempo segment under `tick` — the point that starts it —
@@ -309,39 +377,39 @@ pub fn short_bar_words(map: &TempoMap) -> Option<String> {
     ))
 }
 
+// ── Copy and paste ──
+
 /// `y`: the point under the cursor, or — on no point, with the loop brace
 /// on — every point on the row inside the brace. Ticks are kept relative to
 /// the first, so `p` lays them down with the same spacing.
 #[must_use]
 pub fn copy(map: &TempoMap, row: RulerRow, cursor: i64, brace: Option<(i64, i64)>) -> Option<RulerClip> {
-    let (from, to) = match point_at(map, row, cursor) {
+    let span = match point_at(map, row, cursor) {
         Some(_) => (cursor, cursor + 1),
         None => brace?,
     };
-    let inside = |tick: i64| tick >= from && tick < to;
-    let clip = match row {
-        RulerRow::Tempo => {
-            let points: Vec<TempoPoint> = map.tempos().iter().filter(|p| inside(p.tick)).copied().collect();
-            let first = points.first()?.tick;
-            RulerClip::Tempos(points.into_iter().map(|p| TempoPoint { tick: p.tick - first, ..p }).collect())
-        }
-        RulerRow::Signature => {
-            let points: Vec<MeterPoint> = map.meters().iter().filter(|p| inside(p.tick)).copied().collect();
-            let first = points.first()?.tick;
-            RulerClip::Signatures(points.into_iter().map(|p| MeterPoint { tick: p.tick - first, ..p }).collect())
-        }
-    };
-    Some(clip)
+    Some(match row {
+        RulerRow::Tempo => RulerClip::Tempos(lift(map, span)?),
+        RulerRow::Signature => RulerClip::Signatures(lift(map, span)?),
+    })
+}
+
+/// The points of kind `P` in `from..to`, ticks counted from the first.
+fn lift<P: RowPoint>(map: &TempoMap, (from, to): (i64, i64)) -> Option<Vec<P>> {
+    let points: Vec<P> = P::of(map).iter().filter(|p| p.tick() >= from && p.tick() < to).copied().collect();
+    let first = points.first()?.tick();
+    Some(points.into_iter().map(|p| p.at(p.tick() - first)).collect())
 }
 
 /// How many points `paste` at `at` would land on top of.
 #[must_use]
 pub fn paste_replaces(map: &TempoMap, clip: &RulerClip, at: i64) -> usize {
+    fn count<P: RowPoint>(map: &TempoMap, points: &[P], at: i64) -> usize {
+        points.iter().filter(|p| index_at::<P>(map, at + p.tick()).is_some()).count()
+    }
     match clip {
-        RulerClip::Tempos(points) => points.iter().filter(|p| point_at(map, RulerRow::Tempo, at + p.tick).is_some()).count(),
-        RulerClip::Signatures(points) => {
-            points.iter().filter(|p| point_at(map, RulerRow::Signature, at + p.tick).is_some()).count()
-        }
+        RulerClip::Tempos(points) => count(map, points, at),
+        RulerClip::Signatures(points) => count(map, points, at),
     }
 }
 
@@ -349,25 +417,19 @@ pub fn paste_replaces(map: &TempoMap, clip: &RulerClip, at: i64) -> usize {
 /// their ticks.
 #[must_use]
 pub fn paste(map: &TempoMap, clip: &RulerClip, at: i64) -> TempoMap {
-    let mut tempos = map.tempos().to_vec();
-    let mut meters = map.meters().to_vec();
-    match clip {
-        RulerClip::Tempos(points) => {
-            for p in points {
-                let tick = at + p.tick;
-                tempos.retain(|q| q.tick != tick);
-                tempos.push(TempoPoint { tick, ..*p });
-            }
+    fn lay<P: RowPoint>(map: &TempoMap, lifted: &[P], at: i64) -> TempoMap {
+        let mut points = P::of(map).to_vec();
+        for p in lifted {
+            let tick = at + p.tick();
+            points.retain(|q| q.tick() != tick);
+            points.push(p.at(tick));
         }
-        RulerClip::Signatures(points) => {
-            for p in points {
-                let tick = at + p.tick;
-                meters.retain(|q| q.tick != tick);
-                meters.push(MeterPoint { tick, ..*p });
-            }
-        }
+        P::into_map(map, points)
     }
-    TempoMap::new(tempos, meters)
+    match clip {
+        RulerClip::Tempos(points) => lay(map, points, at),
+        RulerClip::Signatures(points) => lay(map, points, at),
+    }
 }
 
 #[cfg(test)]

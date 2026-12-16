@@ -129,7 +129,11 @@ impl TakeCapture {
     /// in the same breath, so the bar line can be named in both clocks.
     ///
     /// The bar is the song's, from its map, at the tempo the map has there:
-    /// a take armed in a 7/8 section is bars of 7/8.
+    /// a take armed in a 7/8 section is bars of 7/8. It is the bar where the
+    /// take is armed that counts for the whole take: one that runs on across
+    /// a tempo or signature change is still measured in that first bar's
+    /// length and tempo, because the window is timed on the input clock and
+    /// has no transport to ask once it is open.
     #[must_use]
     pub fn bars(now: u64, position_ticks: i64, map: &TempoMap, sample_rate: f32) -> Self {
         let bpm = map.bpm_at(position_ticks).max(1.0);

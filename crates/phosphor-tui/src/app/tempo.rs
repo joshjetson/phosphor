@@ -27,11 +27,22 @@ impl App {
     /// from it — the song's tempo when it never changes, which is all the
     /// transport reads then, and the tempo at the playhead otherwise until
     /// the audio thread's first block takes over.
+    ///
+    /// Every change to the map comes through here, undo and a session load
+    /// included, so this is also where the signature row's cursor is put
+    /// back on a bar line: a change before it can move the bar lines out
+    /// from under it.
     pub(crate) fn push_tempo_map(&mut self) {
         let map = Arc::clone(&self.nav.tempo);
         let here = map.centibpm_at(self.engine.transport.position_ticks());
         self.engine.transport.set_tempo_centi(here);
         self.nav.tempo_bpm = here as f32 / 100.0;
+        if self.nav.ruler.row == RulerRow::Signature {
+            self.nav.ruler.cursor = map.bar_start(map.bar_at(self.nav.ruler.cursor));
+        }
+        // Kept until the engine has let go of them — see `tempo_maps_sent`.
+        self.tempo_maps_sent.retain(|sent| Arc::strong_count(sent) > 1);
+        self.tempo_maps_sent.push(Arc::clone(&map));
         let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetTempoMap(map));
     }
 
@@ -60,6 +71,7 @@ impl App {
     /// Space+T: the ruler up on the bar the playhead is in, or down.
     pub(crate) fn toggle_ruler(&mut self) {
         if self.nav.ruler.open {
+            self.drop_ruler_hold();
             self.nav.ruler.close();
             return;
         }
@@ -72,9 +84,32 @@ impl App {
         self.flash("ruler \u{00b7} h/l move \u{00b7} j/k row \u{00b7} a add \u{00b7} esc closes");
     }
 
+    /// The ruler gives way to a mode opened over it. The space menu still
+    /// works while the strip is up, and the loop editor, the instrument
+    /// menu and the piano roll's edit mode each want every key the ruler
+    /// would otherwise take — so whichever of them opened last wins, and
+    /// the ruler closes rather than leave the new mode dead under it.
+    pub(crate) fn reconcile_ruler(&mut self) {
+        let nav = &self.nav;
+        let edit_mode = nav.focused_pane == Pane::ClipView && nav.clip_view.piano_roll.edit_mode;
+        if nav.ruler.open && (nav.loop_editor.active || nav.instrument_modal.open || edit_mode) {
+            self.drop_ruler_hold();
+            self.nav.ruler.close();
+        }
+    }
+
     /// A key while the ruler has the keyboard.
     pub(crate) fn handle_ruler_key(&mut self, key: crossterm::event::KeyEvent) {
         use crate::debug_log as dbg;
+        // A held point takes only the keys that carry it and put it down:
+        // anything else would land inside the carry's one undo step.
+        let carrying = matches!(
+            key.code,
+            KeyCode::Char('h') | KeyCode::Char('l') | KeyCode::Left | KeyCode::Right | KeyCode::Enter | KeyCode::Esc
+        );
+        if self.nav.ruler.held && !carrying {
+            return self.flash("holding \u{00b7} h/l move it \u{00b7} enter puts it down first");
+        }
         match key.code {
             KeyCode::Esc if self.nav.ruler.held => self.drop_ruler_point(),
             KeyCode::Esc => {
@@ -108,13 +143,9 @@ impl App {
         self.nav.timeline.reveal(at, at + 1, &self.nav.tempo);
     }
 
-    /// h/l: the cursor a step along — carrying the held point with it.
+    /// h/l: the cursor a step along — carrying the held point with it. A
+    /// carry is not an undo step until the point is put down.
     fn step_ruler_cursor(&mut self, forward: bool) {
-        // An undo can take the held point away under the cursor; there is
-        // nothing left to carry.
-        if self.nav.ruler.held && self.nav.ruler.point_here(&self.nav.tempo).is_none() {
-            self.nav.ruler.held = false;
-        }
         let from = self.nav.ruler.cursor;
         let to = self.nav.ruler.next_cursor(&self.nav.tempo, forward);
         if to == from {
@@ -124,7 +155,8 @@ impl App {
             let row = self.nav.ruler.row;
             match ruler::move_point(&self.nav.tempo, row, from, to) {
                 Ok(map) => {
-                    self.change_tempo_map(map, "move on the ruler", Some(UndoGesture::RulerMove));
+                    self.nav.tempo = Arc::new(map);
+                    self.push_tempo_map();
                     if row == RulerRow::Signature {
                         if let Some(words) = ruler::short_bar_words(&self.nav.tempo) {
                             self.flash(words);
@@ -138,17 +170,18 @@ impl App {
         self.reveal_ruler_cursor();
     }
 
-    /// Enter on a point: pick it up, so h/l carry it.
+    /// Enter on a point: pick it up, so h/l carry it. The map as it is now
+    /// is the carry's one undo step, whatever it takes to get there.
     fn hold_ruler_point(&mut self) {
         let ruler = &self.nav.ruler;
         let map = &self.nav.tempo;
         match ruler.point_here(map) {
             None => self.flash(format!("no {} here \u{00b7} a adds one", ruler.row.noun())),
-            Some(0) => self.flash(match ruler.row {
-                RulerRow::Tempo => "bar 1's tempo stays at bar 1 \u{00b7} a changes it",
-                RulerRow::Signature => "bar 1's signature stays at bar 1 \u{00b7} a changes it",
-            }),
+            Some(0) => {
+                self.flash(format!("bar 1's {} stays at bar 1 \u{00b7} a changes it", ruler.row.first_noun()))
+            }
             Some(_) => {
+                self.ruler_hold_before = Some(self.nav.undo_checkpoint(UndoScope::Tempo));
                 self.nav.ruler.held = true;
                 self.flash("holding \u{00b7} h/l move it \u{00b7} enter puts it down");
             }
@@ -157,10 +190,21 @@ impl App {
 
     /// Enter or Esc while holding: put the point down where it is.
     fn drop_ruler_point(&mut self) {
-        self.nav.ruler.held = false;
+        self.drop_ruler_hold();
         let map = &self.nav.tempo;
         let at = ruler::at_words(map, self.nav.ruler.cursor);
         self.flash(format!("{} at {at}", self.nav.ruler.row.noun()));
+    }
+
+    /// Let go of a held point, making the carry — from Enter to here — one
+    /// step on the undo stack. Called on every way out of a hold: Enter,
+    /// Esc, closing the ruler, a mode opened over it, and `u` or Ctrl+R,
+    /// which then undo or redo the carry itself.
+    pub(crate) fn drop_ruler_hold(&mut self) {
+        self.nav.ruler.held = false;
+        if let Some(before) = self.ruler_hold_before.take() {
+            self.nav.commit_undo(before, "move on the ruler");
+        }
     }
 
     /// `a`: type a value for the point under the cursor, or for a new one
@@ -168,6 +212,9 @@ impl App {
     fn ask_ruler_value(&mut self) {
         let map = &self.nav.tempo;
         let at = self.nav.ruler.cursor;
+        if self.nav.ruler.row == RulerRow::Signature && !map.is_bar_line(at) {
+            return self.flash("signatures go on bar lines");
+        }
         let current = match self.nav.ruler.row {
             RulerRow::Tempo => bpm_words(map.centibpm_at(at)),
             RulerRow::Signature => map.signature_at(at).to_string(),

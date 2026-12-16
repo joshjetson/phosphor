@@ -165,12 +165,15 @@ pub struct MeterPoint {
     pub sig: Signature,
 }
 
-/// A tempo in BPM as the transport stores it: hundredths, truncated. The
-/// one conversion, so a song's tempo reads back to the same number however
-/// it reached the engine.
+/// A tempo in BPM as the transport and the map store it: hundredths,
+/// rounded to the nearest. The one conversion — the transport, the session
+/// and the typed value all go through it — so a tempo written as `70.1`
+/// reads back as 7010 hundredths, not the 7009 a truncation of
+/// `70.1 × 100 = 7009.999…` gives, and a song saved and opened again keeps
+/// its tempo. Anything not a number, or below zero, is zero.
 #[must_use]
 pub fn centibpm(bpm: f64) -> u32 {
-    (bpm * 100.0) as u32
+    (bpm * 100.0).round().clamp(0.0, f64::from(u32::MAX)) as u32
 }
 
 /// Read a typed tempo: "128" or "128.5". The error is the sentence to show
@@ -178,11 +181,14 @@ pub fn centibpm(bpm: f64) -> u32 {
 pub fn parse_bpm(text: &str) -> Result<u32, &'static str> {
     const SAY: &str = "tempo must be 20 to 999 bpm, e.g. 128 or 128.5";
     let bpm = text.trim().parse::<f64>().map_err(|_| SAY)?;
-    let centi = (bpm * 100.0).round();
-    if !centi.is_finite() || centi < f64::from(MIN_CENTIBPM) || centi > f64::from(MAX_CENTIBPM) {
+    if !bpm.is_finite() {
         return Err(SAY);
     }
-    Ok(centi as u32)
+    let centi = centibpm(bpm);
+    if !(MIN_CENTIBPM..=MAX_CENTIBPM).contains(&centi) {
+        return Err(SAY);
+    }
+    Ok(centi)
 }
 
 /// A tempo for the screen: "128", or "128.5" when it is not whole.
@@ -293,6 +299,12 @@ impl TempoMap {
         match tempos.first_mut() {
             Some(first) => first.tick = 0,
             None => tempos.push(TempoPoint { tick: 0, centibpm: 12_000, ramp: false }),
+        }
+        // The last point has nothing to ramp to. A flag left on it — the
+        // change after it deleted, a session edited by hand — would come
+        // back to life the moment a change was added after it.
+        if let Some(last) = tempos.last_mut() {
+            last.ramp = false;
         }
         match meters.first_mut() {
             Some(first) => first.tick = 0,
@@ -438,30 +450,86 @@ impl TempoMap {
     /// thirty-second at the shortest.
     #[must_use]
     pub fn advance(&self, position: i64, residual: u64, frames: u64, rate: u32) -> (i64, u64) {
+        self.advance_looping(position, residual, frames, rate, None)
+    }
+
+    /// [`TempoMap::advance`], round a loop from `start` to `end`.
+    ///
+    /// The loop's end is a boundary like a step's: what a block has left
+    /// past it is rescaled from the tempo the loop ends in to the tempo at
+    /// its start, by the same floored `left × c′ / c`, and carried on from
+    /// the start — so the second time round plays at the start's tempo from
+    /// its first tick, never at whatever follows the loop. Exact and
+    /// independent of the block size for the same reason the steps are.
+    /// One pass per wrap: a block can only go round as many times as it is
+    /// longer than the loop, which is never shorter than a thirty-second.
+    ///
+    /// A playhead already at or past `end` is not looped here; the caller
+    /// folds it into the loop, as the transport always has.
+    #[must_use]
+    pub fn advance_looping(
+        &self,
+        position: i64,
+        residual: u64,
+        frames: u64,
+        rate: u32,
+        looped: Option<(i64, i64)>,
+    ) -> (i64, u64) {
         if rate == 0 || frames == 0 {
             return (position, residual);
         }
+        let looped = looped.filter(|&(start, end)| end > start && position < end);
         let unit = 6000u128 * u128::from(rate);
         let mut index = self.step_index(position);
         let mut pos = position;
         let mut carried = u128::from(residual).min(unit - 1);
         let mut budget = u128::from(frames) * per_frame(self.steps[index].centibpm);
-        while let Some(next) = self.steps.get(index + 1) {
-            // `step_index` put `pos` before the next step, so this is
-            // never zero.
-            let need = (next.tick - pos) as u128 * unit - carried;
+        loop {
+            let next_step = self.steps.get(index + 1).map(|s| s.tick);
+            // The next place the tempo can change under the playhead: the
+            // next step, or the loop's end when that comes first.
+            let (boundary, to) = match (next_step, looped) {
+                (Some(step), Some((start, end))) if end <= step => (end, Some(start)),
+                (Some(step), _) => (step, None),
+                (None, Some((start, end))) => (end, Some(start)),
+                (None, None) => break,
+            };
+            // The playhead is always before the boundary — `step_index`
+            // and the loop filter see to it — so this is never zero.
+            let need = (boundary - pos) as u128 * unit - carried;
             if budget < need {
                 break;
             }
             let left = budget - need;
-            budget = left * u128::from(next.centibpm) / u128::from(self.steps[index].centibpm);
-            pos = next.tick;
+            let next = match to {
+                Some(start) => self.step_index(start),
+                None => index + 1,
+            };
+            budget = left * u128::from(self.steps[next].centibpm) / u128::from(self.steps[index].centibpm);
+            pos = to.unwrap_or(boundary);
             carried = 0;
-            index += 1;
+            index = next;
         }
         let total = carried + budget;
         let delta = (total / unit).min(i64::MAX as u128) as i64;
         (pos.saturating_add(delta), (total % unit) as u64)
+    }
+
+    /// Frames, fractional, from `from` to `to` — for spreading a block's
+    /// ticks over its frames when the block stops at a loop's end. Display
+    /// and placement only; [`TempoMap::advance`] is what lands on ticks.
+    #[must_use]
+    pub fn frames_to(&self, from: i64, to: i64, rate: u32) -> f64 {
+        let mut frames = 0.0;
+        let mut at = from;
+        let mut index = self.step_index(from);
+        while at < to {
+            let end = self.steps.get(index + 1).map_or(to, |s| s.tick.min(to));
+            frames += ticks_to_seconds(end - at, self.steps[index].centibpm) * f64::from(rate);
+            at = end;
+            index += 1;
+        }
+        frames
     }
 
     /// How many frames take a playhead placed on `from` (no carried
