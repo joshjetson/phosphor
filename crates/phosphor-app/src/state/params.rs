@@ -302,7 +302,9 @@ impl NavState {
                     self.clip_view.focus = ClipViewFocus::PianoRoll;
                     self.clip_view.sampler.focus();
                     self.focused_pane = Pane::ClipView;
-                } else if !track.clips.is_empty() {
+                } else if !track.clips.is_empty() || track.is_audio() {
+                    // An audio track's clip view is its input and its takes,
+                    // clips or not.
                     self.clip_view.clip_tab = ClipTab::PianoRoll;
                     self.clip_view.focus = ClipViewFocus::PianoRoll;
                     self.clip_view.piano_roll.focus = PianoRollFocus::Navigation;

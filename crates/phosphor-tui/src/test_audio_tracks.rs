@@ -238,6 +238,147 @@ mod tests {
         assert!(app.engine.transport.is_recording(), "undo stopped the recording");
     }
 
+    /// An audio track with one clip of two takes, the cursor on the track,
+    /// selected.
+    fn app_with_takes() -> (App, usize) {
+        let mut app = app();
+        app.create_audio_track();
+        let index = audio_track(&app);
+        let pcm = |v: f32| Some(Arc::new(SamplePcm { data: vec![v; 96_000], channels: 1, sample_rate: 48_000.0 }));
+        let mut audio = AudioClip::of_take(take("a.wav", pcm(0.2)));
+        audio.stack(take("b.wav", pcm(0.4)), 0, 0, 120.0);
+        app.nav.tracks[index].clips = vec![Clip::of_audio(960, 3840, audio)];
+        app.nav.track_cursor = index;
+        app.nav.focused_pane = Pane::Tracks;
+        app.nav.track_selected = true;
+        (app, index)
+    }
+
+    /// The input cell sits after the arm switch on an audio track and is
+    /// stepped over everywhere else; Enter on it walks the inputs, one undo
+    /// step each, and `i` turns monitoring off and on.
+    #[test]
+    fn the_input_cell_walks_the_inputs_and_i_monitors() {
+        use crate::test_support::press;
+        use crossterm::event::KeyCode;
+        let (mut app, index) = app_with_takes();
+        app.nav.track_element = TrackElement::RecordArm;
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(app.nav.track_element, TrackElement::Input);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.tracks[index].input, phosphor_core::audio_input::InputChoice::Two);
+        assert_eq!(
+            app.nav.tracks[index].handle.as_ref().unwrap().config.input(),
+            phosphor_core::audio_input::InputChoice::Two,
+            "the engine was not told"
+        );
+        assert!(app.live_status().is_some_and(|s| s.contains("in2")));
+        app.perform_undo();
+        assert_eq!(app.nav.tracks[index].input, phosphor_core::audio_input::InputChoice::One, "undo left the input");
+
+        press(&mut app, KeyCode::Char('i'));
+        assert!(!app.nav.tracks[index].monitor);
+        assert!(!app.nav.tracks[index].handle.as_ref().unwrap().config.is_monitoring());
+        press(&mut app, KeyCode::Char('i'));
+        assert!(app.nav.tracks[index].monitor);
+
+        // On an instrument track the cursor goes straight from arm to pan.
+        app.create_instrument_track(InstrumentType::Synth);
+        app.nav.track_selected = true;
+        app.nav.track_element = TrackElement::RecordArm;
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(app.nav.track_element, TrackElement::Pan);
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(app.nav.track_element, TrackElement::RecordArm);
+    }
+
+    /// Locked to an audio clip: `[`/`]` pick the take, `j`/`k` the gain —
+    /// a ride is one undo step — and the left edge keeps the sound in time.
+    #[test]
+    fn a_locked_audio_clip_picks_takes_rides_gain_and_trims_in_time() {
+        use crate::test_support::press;
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let (mut app, index) = app_with_takes();
+        app.nav.track_element = TrackElement::Clip(0);
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.element_locked);
+        let audio = |app: &App| app.nav.tracks[index].clips[0].audio.clone().unwrap();
+        assert_eq!(audio(&app).active, 1, "the newest take is not on top");
+        let _ = app.drain_mixer_commands();
+        press(&mut app, KeyCode::Char('['));
+        assert_eq!(audio(&app).active, 0);
+        assert!(app.drain_mixer_commands().iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(a), .. } if a.pcm.data[0] == 0.2)));
+        press(&mut app, KeyCode::Char('['));
+        assert!(app.live_status().is_some_and(|s| s.contains("oldest")));
+
+        for _ in 0..3 {
+            press(&mut app, KeyCode::Char('j'));
+        }
+        let db = 20.0 * audio(&app).gain.log10();
+        assert!((db + 3.0).abs() < 0.01, "three presses down is {db} dB");
+        app.perform_undo();
+        assert!((audio(&app).gain - 1.0).abs() < 1e-6, "a ride was more than one undo step");
+        app.perform_undo();
+        assert_eq!(audio(&app).active, 1, "picking a take was not undoable");
+
+        // A beat in from the left at 120 bpm: half a second of the take.
+        app.nav.tempo_bpm = 120.0;
+        let before = audio(&app).engine().unwrap().source_start;
+        app.handle_event(crossterm::event::Event::Key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL)));
+        let clip = &app.nav.tracks[index].clips[0];
+        assert_eq!(clip.start_tick, 960 + 960);
+        assert_eq!(clip.audio.as_ref().unwrap().engine().unwrap().source_start, before + 24_000);
+    }
+
+    /// Space G opens the card on the screen; the nudge moves and is kept on
+    /// the card; `t` sounds the tone and closing the card stops it.
+    #[test]
+    fn space_g_is_the_audio_setup_card() {
+        use crate::test_support::{press, screen};
+        use crossterm::event::KeyCode;
+        let mut app = app();
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('g'));
+        assert!(app.nav.audio_setup.open, "Space G did not open the card");
+        let shown = screen(&app, 100, 30);
+        assert!(shown.contains("audio setup") && shown.contains("latency"), "{shown}");
+        assert!(shown.contains("-- AUDIO --"), "no mode tag");
+        let _ = app.drain_mixer_commands();
+        press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Char('L'));
+        assert_eq!(app.nav.audio_setup.nudge_ms, 11);
+        press(&mut app, KeyCode::Char('t'));
+        assert!(app.drain_mixer_commands().iter().any(|c| matches!(c, MixerCommand::SetTestTone { on: true })));
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.audio_setup.open);
+        assert!(app.drain_mixer_commands().iter().any(|c| matches!(c, MixerCommand::SetTestTone { on: false })), "the tone outlived the card");
+    }
+
+    /// The header says what the track records, the lanes draw its takes,
+    /// and a missing recording says so — at the smallest size the screen
+    /// supports as well as a big one.
+    #[test]
+    fn the_track_draws_its_input_and_its_waveform_at_any_size() {
+        use crate::test_support::screen;
+        let (mut app, index) = app_with_takes();
+        let mut gone = AudioClip::of_take(take("gone.wav", None));
+        gone.gain = 0.5;
+        app.nav.tracks[index].clips.push(Clip::of_audio(7680, 3840 * 4, gone));
+        app.nav.tracks[index].clips[1].number = 2;
+        let big = screen(&app, 140, 40);
+        assert!(big.contains("in1"), "the header does not say what the track records");
+        assert!(big.contains("2 missing"), "a missing recording does not say so");
+        assert!(big.chars().any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)), "no waveform in the lanes");
+        for (w, h) in [(60, 16), (61, 17), (80, 24), (20, 5)] {
+            let _ = screen(&app, w, h);
+        }
+        // The clip view of an audio track is its takes, not a piano roll.
+        app.nav.track_element = TrackElement::Clip(0);
+        app.nav.open_clip_view(index, 0);
+        let view = screen(&app, 140, 40);
+        assert!(view.contains("take 2 of 2"), "{view}");
+    }
+
     /// A recording pastes onto an audio track and nowhere else; notes paste
     /// onto an instrument track and not onto an audio one.
     #[test]

@@ -24,6 +24,7 @@ use phosphor_midi::ring::midi_ring_buffer;
 use phosphor_app::engine_build;
 
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
+mod audio_clip_ops;
 mod audio_setup;
 mod delete;
 mod edit_mode;
@@ -754,6 +755,7 @@ impl App {
             self.poll_update_notice();
             self.poll_export();
             self.poll_recorder();
+            self.poll_input_clips();
             self.audio_pins.release_unused();
             for track in &self.nav.tracks {
                 track.sync_to_audio();

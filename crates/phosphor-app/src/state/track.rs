@@ -13,6 +13,9 @@ pub enum TrackElement {
     Mute,
     Solo,
     RecordArm,
+    /// Which of the interface's inputs an audio track records. Only on
+    /// audio tracks: the cursor steps over it everywhere else.
+    Input,
     /// Where the track sits in the stereo field.
     Pan,
     /// How much of it goes to send bus A, and to B.
@@ -29,10 +32,13 @@ impl TrackElement {
             Self::Volume => Self::Mute,
             Self::Mute => Self::Solo,
             Self::Solo => Self::RecordArm,
+            // An audio track's input sits beside its arm switch: the two
+            // are what a recording is set up with.
+            Self::RecordArm => Self::Input,
             // The routing comes after the switches and before the clips: the
             // order the switches are in is muscle memory, and the three new
             // cells are a group of their own on the row below them.
-            Self::RecordArm => Self::Pan,
+            Self::Input => Self::Pan,
             Self::Pan => Self::SendA,
             Self::SendA => Self::SendB,
             Self::SendB => {
@@ -52,7 +58,8 @@ impl TrackElement {
             Self::Mute => Self::Volume,
             Self::Solo => Self::Mute,
             Self::RecordArm => Self::Solo,
-            Self::Pan => Self::RecordArm,
+            Self::Input => Self::RecordArm,
+            Self::Pan => Self::Input,
             Self::SendA => Self::Pan,
             Self::SendB => Self::SendA,
             Self::Clip(0) => Self::SendB,
@@ -427,6 +434,12 @@ impl TrackState {
     /// the buses became real. Every caller of this means the second one.
     pub fn is_live(&self) -> bool {
         self.handle.is_some() && !self.is_bus()
+    }
+
+    /// Whether this is an audio track: recordings on its clips, nothing in
+    /// its slot.
+    pub fn is_audio(&self) -> bool {
+        self.kind == TrackKind::Audio
     }
 
     /// Whether this strip is one of the two send buses or the master.

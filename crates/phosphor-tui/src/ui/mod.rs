@@ -12,6 +12,9 @@ use phosphor_core::transport::{self, Transport, TransportSnapshot};
 use crate::state::*;
 use crate::theme;
 
+mod audio_panel;
+use audio_panel::*;
+mod audio_setup;
 mod bottom_bar;
 use bottom_bar::*;
 mod deck_strip;
@@ -176,6 +179,9 @@ pub fn render(
     // draw over it from the chain below.
     if nav.export.open && !nav.whats_new.open {
         export::render_export(frame, nav);
+    }
+    if nav.audio_setup.open && !nav.whats_new.open {
+        audio_setup::render_audio_setup(frame, nav);
     }
     if nav.whats_new.open {
         render_whats_new(frame, nav);

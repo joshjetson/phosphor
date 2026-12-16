@@ -3,8 +3,10 @@
 //! A clip is a tinted capsule two rows tall: a bright edge where it starts,
 //! its number, and a miniature of its notes in braille, eight dots of pitch
 //! by two of time per cell, so a bass line reads as a bass line and a drum
-//! part as a drum part before anything is opened. The row under it is the
-//! lane's floor: the track's name and the line between tracks.
+//! part as a drum part before anything is opened. An audio clip's miniature
+//! is its waveform, in the same dots; one whose recording is missing is
+//! drawn red and says so. The row under it is the lane's floor: the track's
+//! name and the line between tracks.
 //!
 //! Everything is placed through the [`TimelineView`] the ruler also uses, so
 //! the lanes, the ruler, the playhead and the loop brace can never disagree
@@ -64,7 +66,11 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     let body_rows = h.saturating_sub(1).max(1);
     for (ci, clip) in track.clips.iter().enumerate() {
         let focused = sel && matches!(nav.track_element, TrackElement::Clip(i) if i == ci);
-        draw_clip(&mut grid, &view, clip, ClipLook::new(tc, focused, dim, clip.has_content), body_rows);
+        // A recording that is not there is the red of a missing sound.
+        let missing = clip.audio.as_ref().is_some_and(phosphor_app::state::AudioClip::is_missing);
+        let colour = if missing { theme::rec_active_val() } else { tc };
+        let look = ClipLook::new(colour, focused, dim, clip.has_content);
+        draw_clip(&mut grid, &view, clip, look, body_rows, f64::from(nav.tempo_bpm));
     }
 
     if h > 1 {
@@ -154,7 +160,7 @@ impl ClipLook {
     }
 }
 
-fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &TimelineView, clip: &Clip, look: ClipLook, rows: usize) {
+fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &TimelineView, clip: &Clip, look: ClipLook, rows: usize, bpm: f64) {
     let w = grid.first().map_or(0, Vec::len);
     let end = clip.start_tick + clip.length_ticks;
     let Some((a, b)) = span_columns(view, clip.start_tick, end, w) else { return };
@@ -167,7 +173,10 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &TimelineView, clip: &Clip, 
         }
     }
 
-    let dots = note_dots(view, clip, w, rows);
+    let dots = match &clip.audio {
+        Some(audio) => wave_dots(view, clip, audio, w, rows, bpm),
+        None => note_dots(view, clip, w, rows),
+    };
     for (r, row) in grid.iter_mut().take(rows).enumerate() {
         for (x, cell) in row.iter_mut().enumerate().take(b).skip(a) {
             let bits = dots[r][x];
@@ -183,13 +192,66 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &TimelineView, clip: &Clip, 
         for row in grid.iter_mut().take(rows) {
             row[a] = ('\u{258E}', Style::default().fg(look.edge).bg(look.fill));
         }
-        let number = clip.number.to_string();
+        let missing = clip.audio.as_ref().is_some_and(phosphor_app::state::AudioClip::is_missing);
+        let number = if missing { format!("{} missing", clip.number) } else { clip.number.to_string() };
         if b - a > number.len() + 1 {
             for (i, ch) in number.chars().enumerate() {
                 grid[0][a + 1 + i] = (ch, look.label);
             }
         }
     }
+}
+
+/// The braille dots of an audio clip's waveform: for each half cell of
+/// time, the loudest sample of the playing take under it, drawn up and
+/// down from the clip's middle the way a recording looks in any DAW. Read
+/// from the take's peak pyramid, so a column costs the same at any zoom.
+/// Scaled by the take's own loudest sample: a quiet recording still fills
+/// the lane, and a quiet passage in a loud one still looks quiet.
+pub(super) fn wave_dots(
+    view: &TimelineView,
+    clip: &Clip,
+    audio: &phosphor_app::state::AudioClip,
+    w: usize,
+    rows: usize,
+    bpm: f64,
+) -> Vec<Vec<u8>> {
+    let mut dots = vec![vec![0u8; w]; rows];
+    let Some((take, pcm)) = audio.active_take().and_then(|t| Some((t, t.pcm.as_ref()?))) else {
+        return dots;
+    };
+    let peaks = phosphor_app::audio_track::peaks::of(pcm);
+    let scale = 1.0 / peaks.peak.max(1e-4);
+    // The frame of the take heard at a tick: the recording keeps its own
+    // clock, so this is time, not beats.
+    let at = |tick: i64| {
+        take.skip
+            + audio.trim
+            + phosphor_app::state::ticks_to_frames(tick - clip.start_tick, bpm, pcm.sample_rate)
+    };
+    let levels = rows * 4;
+    let middle = levels as f32 / 2.0;
+    let end = clip.start_tick + clip.length_ticks;
+    for half in 0..w * 2 {
+        let t0 = view.tick_at(half, w * 2).max(clip.start_tick);
+        let t1 = view.tick_at(half + 1, w * 2).min(end);
+        if t1 <= t0 {
+            continue;
+        }
+        let reach = (peaks.peak(at(t0), at(t1)) * scale * middle).min(middle);
+        if reach <= 0.0 {
+            continue;
+        }
+        // At least the middle pair of dots for anything audible, so a quiet
+        // stretch is a thread rather than a gap.
+        let top = (middle - reach.max(1.0)).floor().max(0.0) as usize;
+        let bottom = ((middle + reach.max(1.0)).ceil() as usize).min(levels);
+        let (cell, right) = (half / 2, half % 2 == 1);
+        for dot_row in top..bottom {
+            dots[dot_row / 4][cell] |= braille_bit(dot_row % 4, right);
+        }
+    }
+    dots
 }
 
 /// The braille dots of a clip's notes: for each body row and screen column,

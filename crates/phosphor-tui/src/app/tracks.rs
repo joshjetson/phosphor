@@ -84,6 +84,7 @@ impl App {
             }
             SpaceAction::MidiMap => self.open_midi_map(),
             SpaceAction::Export => self.open_export_panel(),
+            SpaceAction::AudioSetup => self.open_audio_setup(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {
                     let grid = self.nav.clip_view.piano_roll.grid;

@@ -42,12 +42,15 @@ pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavStat
     }
     tabs.extend(ClipTab::ALL.iter().copied());
 
+    // On an audio track the roll's tab holds its takes, and says so.
+    let audio = nav.current_track().is_some_and(TrackState::is_audio);
     for tab in &tabs {
         let active = nav.clip_view.clip_tab == *tab && nav.clip_view.focus == ClipViewFocus::PianoRoll;
         let s = if active { theme::amber_bright().add_modifier(Modifier::BOLD) }
             else if focused { theme::normal() }
             else { theme::dim() };
-        spans.push(Span::styled(format!("[{}]", tab.label()), s));
+        let label = if audio && *tab == ClipTab::PianoRoll { "takes" } else { tab.label() };
+        spans.push(Span::styled(format!("[{label}]"), s));
         spans.push(Span::styled(" ", theme::bg()));
     }
 
@@ -164,6 +167,10 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
     match nav.clip_view.clip_tab {
         ClipTab::InstConfig => render_inst_config(frame, cols[2], nav),
         ClipTab::Settings => render_settings(frame, cols[2], nav),
+        // An audio track has no notes: its clip view is the recording's.
+        ClipTab::PianoRoll if nav.clip_view_is_audio() => {
+            render_audio_panel(frame, cols[2], nav);
+        }
         ClipTab::PianoRoll => render_piano_roll(frame, cols[2], nav, snap),
         ClipTab::Sequencer => render_sequencer(frame, cols[2], nav, snap),
         ClipTab::Pads => sampler::render_pads(frame, cols[2], nav),
@@ -195,7 +202,9 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
         let values: &[f32] = view.as_ref().map_or(&[], |v| v.params);
 
         if values.is_empty() {
-            lines.push(Line::from(Span::styled("  (no instrument)", theme::dim())));
+            let audio = nav.current_track().is_some_and(|t| t.is_audio());
+            let word = if audio { "  audio track \u{b7} no instrument" } else { "  (no instrument)" };
+            lines.push(Line::from(Span::styled(word, theme::dim())));
         } else {
             let names = params::names(instrument);
             let count = values.len().min(names.len());

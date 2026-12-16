@@ -8,7 +8,7 @@
 //!   Enter    → select / activate / open menus
 //!   Esc      → back out one level
 
-pub(crate) mod audio_clip;
+mod audio_clip;
 mod audio_landing;
 mod automation;
 mod midi_fx;
@@ -32,7 +32,7 @@ mod transport_ui;
 pub mod undo;
 mod whats_new;
 
-pub use audio_clip::{AudioClip, AudioTake};
+pub use audio_clip::{frames_to_ticks, ticks_to_frames, AudioClip, AudioTake};
 pub use audio_landing::Placed;
 pub use automation::*;
 pub use midi_fx::*;
@@ -421,6 +421,15 @@ impl NavState {
         let (ti, _) = self.clip_view_target?;
         self.tracks.get(ti)
     }
+
+    /// Whether the clip view's main tab is an audio track's — its input
+    /// and takes rather than a piano roll. One answer for what is drawn,
+    /// what the keys do and what the bottom bar says.
+    #[must_use]
+    pub fn clip_view_is_audio(&self) -> bool {
+        self.clip_view.clip_tab == ClipTab::PianoRoll
+            && self.active_clip_track().or_else(|| self.current_track()).is_some_and(TrackState::is_audio)
+    }
 }
 
 #[cfg(test)]
@@ -446,8 +455,11 @@ mod tests {
         assert_eq!(TrackElement::Volume.move_right(3), TrackElement::Mute);
         assert_eq!(TrackElement::Mute.move_right(3), TrackElement::Solo);
         assert_eq!(TrackElement::Solo.move_right(3), TrackElement::RecordArm);
+        // An audio track's input sits beside its arm switch; the cursor
+        // steps over it on every other track (`NavState::move_right`).
+        assert_eq!(TrackElement::RecordArm.move_right(3), TrackElement::Input);
         // The routing cells come between the switches and the clips.
-        assert_eq!(TrackElement::RecordArm.move_right(3), TrackElement::Pan);
+        assert_eq!(TrackElement::Input.move_right(3), TrackElement::Pan);
         assert_eq!(TrackElement::Pan.move_right(3), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_right(3), TrackElement::SendB);
         assert_eq!(TrackElement::SendB.move_right(3), TrackElement::Clip(0));
@@ -462,7 +474,8 @@ mod tests {
         assert_eq!(TrackElement::Clip(0).move_left(), TrackElement::SendB);
         assert_eq!(TrackElement::SendB.move_left(), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_left(), TrackElement::Pan);
-        assert_eq!(TrackElement::Pan.move_left(), TrackElement::RecordArm);
+        assert_eq!(TrackElement::Pan.move_left(), TrackElement::Input);
+        assert_eq!(TrackElement::Input.move_left(), TrackElement::RecordArm);
         assert_eq!(TrackElement::RecordArm.move_left(), TrackElement::Solo);
         assert_eq!(TrackElement::Solo.move_left(), TrackElement::Mute);
         assert_eq!(TrackElement::Mute.move_left(), TrackElement::Volume);

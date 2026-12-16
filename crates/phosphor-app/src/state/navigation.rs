@@ -35,6 +35,7 @@ impl NavState {
             'f' => Some(SpaceAction::Fingers),
             'c' => Some(SpaceAction::MidiMap),
             'b' => Some(SpaceAction::Export),
+            'g' => Some(SpaceAction::AudioSetup),
             'v' => Some(SpaceAction::CycleTheme),
             'h' => {
                 self.space_menu.open = true;
@@ -171,9 +172,19 @@ impl NavState {
     }
 
 
+    /// The input cell is only an audio track's: anywhere else the cursor
+    /// carries on past it, the way it was going.
+    fn step_over_input(&mut self, onward: impl Fn(TrackElement) -> TrackElement) {
+        let audio = self.current_track().is_some_and(|t| t.is_audio());
+        if self.track_element == TrackElement::Input && !audio {
+            self.track_element = onward(self.track_element);
+        }
+    }
+
     pub fn move_left(&mut self) {
         if self.focused_pane == Pane::Tracks && self.track_selected {
             self.track_element = self.track_element.move_left();
+            self.step_over_input(TrackElement::move_left);
             // Keep clip view in sync when navigating between clips
             if let TrackElement::Clip(idx) = self.track_element {
                 self.open_clip_view(self.track_cursor, idx);
@@ -204,6 +215,7 @@ impl NavState {
         if self.focused_pane == Pane::Tracks && self.track_selected {
             let num_clips = self.current_track().map(|t| t.clips.len()).unwrap_or(0);
             self.track_element = self.track_element.move_right(num_clips);
+            self.step_over_input(|e| e.move_right(num_clips));
             // Keep clip view in sync when navigating between clips
             if let TrackElement::Clip(idx) = self.track_element {
                 self.open_clip_view(self.track_cursor, idx);

@@ -172,6 +172,10 @@ pub struct InputReceiver {
     popped: u64,
     /// The round trip, smoothed, in frames.
     round_trip: f64,
+    /// Whether the input has delivered anything yet. Until it has, a short
+    /// ring is the two streams starting at different moments, not the
+    /// input falling behind, and is not counted.
+    flowing: bool,
 }
 
 /// A linked pair for an input running at `sample_rate`, and the status
@@ -183,7 +187,7 @@ pub fn input_ring(sample_rate: u32) -> (InputSender, InputReceiver, Arc<InputSta
     let (ring, cons) = HeapRb::<f32>::new(capacity).split();
     (
         InputSender { ring, status: Arc::clone(&status), pushed: 0 },
-        InputReceiver { ring: cons, status: Arc::clone(&status), popped: 0, round_trip: 0.0 },
+        InputReceiver { ring: cons, status: Arc::clone(&status), popped: 0, round_trip: 0.0, flowing: false },
         status,
     )
 }
@@ -234,9 +238,12 @@ impl InputReceiver {
         self.popped += (got / CHANNELS) as u64;
         if got < out.len() {
             out[got..].fill(0.0);
-            self.status.underruns.fetch_add(1, Ordering::Relaxed);
+            if self.flowing {
+                self.status.underruns.fetch_add(1, Ordering::Relaxed);
+            }
         }
         if got > 0 {
+            self.flowing = true;
             self.measure(first, heard_in);
         }
         self.meter(out);
@@ -286,11 +293,22 @@ mod tests {
     #[test]
     fn a_block_comes_out_as_it_went_in_and_a_short_ring_is_silence() {
         let (mut tx, mut rx, status) = input_ring(48_000);
-        // A mono device: input 2 is silent.
-        tx.push(&[0.1, 0.2, 0.3], 1, Duration::ZERO);
+        // Before the input has said anything, an empty ring is the two
+        // streams starting at different moments.
         let mut out = [9.0f32; 8];
         rx.pop_block(&mut out, Duration::ZERO);
+        assert_eq!(out, [0.0; 8]);
+        assert_eq!(status.underruns.load(Ordering::Relaxed), 0, "a late start counted as falling behind");
+        // A mono device: input 2 is silent. The first block with anything
+        // in it is still the start.
+        tx.push(&[0.1, 0.2, 0.3], 1, Duration::ZERO);
+        rx.pop_block(&mut out, Duration::ZERO);
         assert_eq!(out, [0.1, 0.0, 0.2, 0.0, 0.3, 0.0, 0.0, 0.0]);
+        assert_eq!(status.underruns.load(Ordering::Relaxed), 0);
+        // Once it is flowing, a short block is the input falling behind.
+        tx.push(&[0.4], 1, Duration::ZERO);
+        rx.pop_block(&mut out, Duration::ZERO);
+        assert_eq!(out, [0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         assert_eq!(status.underruns.load(Ordering::Relaxed), 1);
     }
 

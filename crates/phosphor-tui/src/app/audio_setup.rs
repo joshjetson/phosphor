@@ -146,10 +146,35 @@ impl App {
     /// Before a take: an armed audio track with no input to hear records
     /// silence, so say so and why — once, as the take starts.
     pub(crate) fn warn_if_audio_has_no_input(&mut self) {
-        let armed_audio = self.nav.tracks.iter().any(|t| t.armed && t.kind == TrackKind::Audio);
+        let armed_audio = self.nav.tracks.iter().any(|t| t.armed && t.is_audio());
         if armed_audio && !self.ensure_input() {
             let why = self.nav.audio_setup.no_input.clone().unwrap_or_default();
             self.flash(format!("no input \u{b7} armed audio tracks record silence \u{b7} {why}"));
+        }
+    }
+
+    /// Space G: the card, with the input opened so its meters move.
+    pub(crate) fn open_audio_setup(&mut self) {
+        self.ensure_input();
+        self.nav.audio_setup.open = true;
+    }
+
+    /// The card's keys: the nudge, the tone, and out. Closing it stops the
+    /// tone — a tone left sounding under the song is nobody's intention.
+    pub(crate) fn handle_audio_setup_keys(&mut self, key: crossterm::event::KeyEvent) {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q' | 'g') => {
+                if self.nav.audio_setup.test_tone {
+                    self.toggle_test_tone();
+                }
+                self.nav.audio_setup.open = false;
+            }
+            KeyCode::Char('h') | KeyCode::Left => self.step_latency_nudge(-1),
+            KeyCode::Char('l') | KeyCode::Right => self.step_latency_nudge(1),
+            KeyCode::Char('H') => self.step_latency_nudge(-10),
+            KeyCode::Char('L') => self.step_latency_nudge(10),
+            KeyCode::Char('t') => self.toggle_test_tone(),
+            _ => {}
         }
     }
 

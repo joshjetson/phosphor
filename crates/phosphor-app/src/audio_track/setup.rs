@@ -40,6 +40,31 @@ pub struct AudioSetup {
     pub nudge_ms: i32,
     /// Whether the card's test tone is sounding.
     pub test_tone: bool,
+    /// Whether the card (Space G) is on the screen.
+    pub open: bool,
+    /// Inputs that touched full scale, and until when the screen keeps
+    /// saying so: by track mixer id, and [`INTERFACE`] for the interface's
+    /// own meters. A clip is over in a sample; the warning has to outlast
+    /// it long enough to be read.
+    pub clip_holds: std::collections::HashMap<usize, std::time::Instant>,
+}
+
+/// The key [`AudioSetup::clip_holds`] keeps the interface's own clip under.
+pub const INTERFACE: usize = usize::MAX;
+
+/// How long a clip stays lit after the last one.
+pub const CLIP_HOLD: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The short word for an input choice, three characters, as a track's
+/// header and the setup card write it.
+#[must_use]
+pub fn input_label(choice: phosphor_core::audio_input::InputChoice) -> &'static str {
+    use phosphor_core::audio_input::InputChoice;
+    match choice {
+        InputChoice::One => "in1",
+        InputChoice::Two => "in2",
+        InputChoice::Stereo => "1+2",
+    }
 }
 
 impl AudioSetup {
@@ -64,6 +89,18 @@ impl AudioSetup {
     pub fn measured_ms(&self) -> Option<f32> {
         let frames = self.input.as_ref()?.status.round_trip.load(Ordering::Relaxed);
         (frames > 0).then(|| frames as f32 * 1000.0 / self.sample_rate.max(1) as f32)
+    }
+
+    /// Whether the input under `key` clipped recently enough to show it.
+    #[must_use]
+    pub fn clipped(&self, key: usize) -> bool {
+        self.clip_holds.get(&key).is_some_and(|until| std::time::Instant::now() < *until)
+    }
+
+    /// Note a clip on the input under `key`, to be shown from now on for
+    /// [`CLIP_HOLD`].
+    pub fn hold_clip(&mut self, key: usize) {
+        self.clip_holds.insert(key, std::time::Instant::now() + CLIP_HOLD);
     }
 
     /// Move the nudge by `steps` milliseconds, inside its range. Answers

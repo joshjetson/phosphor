@@ -9,8 +9,7 @@
 
 use super::{AudioClip, Clip, NavState};
 use crate::audio_track::recorder::Landed;
-use crate::state::audio_clip::frames_to_ticks;
-use phosphor_core::project::TrackKind;
+use crate::state::frames_to_ticks;
 
 /// Where a take landed on its track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,7 +28,7 @@ impl NavState {
         let track_idx = self
             .tracks
             .iter()
-            .position(|t| t.mixer_id == Some(landed.track_id) && t.kind == TrackKind::Audio)?;
+            .position(|t| t.mixer_id == Some(landed.track_id) && t.is_audio())?;
         let bpm = f64::from(self.tempo_bpm);
         let pcm = landed.take.pcm.as_ref()?;
         // What is heard of the take: everything after its delay.
@@ -76,6 +75,7 @@ impl NavState {
 mod tests {
     use super::*;
     use crate::state::{AudioTake, TrackState};
+    use phosphor_core::project::TrackKind;
     use phosphor_core::transport::Transport;
     use phosphor_plugin::sample::SamplePcm;
     use std::sync::Arc;

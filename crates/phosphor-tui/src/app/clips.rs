@@ -210,6 +210,11 @@ impl App {
                 for e in &mut clip.controls {
                     e.tick += old_start - new_start;
                 }
+                // A recording keeps its place in time: what the clip plays
+                // from moves with the edge.
+                if let Some(audio) = clip.audio.as_mut() {
+                    audio.shift_start(new_start - old_start, f64::from(self.nav.tempo_bpm));
+                }
                 clip.start_tick = new_start;
                 clip.length_ticks = new_len;
                 let beats = (new_len as f64 / ppq as f64).ceil() as u16;
@@ -273,7 +278,7 @@ impl App {
             self.flash("clips live on instrument and audio tracks");
             return false;
         }
-        let audio_track = track.kind == TrackKind::Audio;
+        let audio_track = track.is_audio();
         if clips.iter().any(|c| c.audio.is_some() != audio_track) {
             self.flash(if audio_track {
                 "notes go on instrument tracks \u{b7} this one plays recordings"

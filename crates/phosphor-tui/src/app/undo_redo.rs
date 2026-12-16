@@ -120,7 +120,7 @@ impl App {
 
         // An armed audio track's pass always has something in it: the
         // input never stops arriving.
-        let audio_pass = self.nav.tracks.iter().any(|t| t.armed && t.kind == TrackKind::Audio);
+        let audio_pass = self.nav.tracks.iter().any(|t| t.armed && t.is_audio());
         if (self.live_take_notes > 0 || audio_pass) && !self.in_wrap_grace() {
             let _ = self
                 .engine
@@ -233,12 +233,13 @@ impl App {
                     self.nav.clip_view.synth_param_cursor = len - 1;
                 }
             }
-            StateSlice::TrackMix { track_idx, volume, pan, sends, muted } => {
+            StateSlice::TrackMix { track_idx, volume, pan, sends, muted, input } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
                     track.volume = *volume;
                     track.pan = *pan;
                     track.sends = *sends;
                     track.muted = *muted;
+                    track.input = *input;
                     // Volume and mute ride the handle's atomics; pan and the
                     // sends go as commands. Same two roads every fader press
                     // takes.

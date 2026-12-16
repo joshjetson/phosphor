@@ -22,7 +22,7 @@
     "l": "edit loop region",
     "m": "toggle metronome",
     "!": "panic (kill all sound)",
-    "a": "add instrument track",
+    "a": "add a track — Audio track (voice, guitar, mic) is the first row, the instruments follow",
     "s": "save project (save as, always) — opens the save picker: the folder listed, a name line to type into",
     "o": "open project — opens the file picker on that same folder",
     "d": "delete selected track/clip",
@@ -33,6 +33,7 @@
     "f": "fingers — the practice room",
     "c": "MIDI map — what your controller's knobs and pads do",
     "b": "export — the song as a wav or mp3 file (opens on ▶ export, so Space B Enter exports again)",
+    "g": "audio setup — the input and output, the input's meters, the measured latency and its nudge, a test tone",
     "h": "help topics"
   },
   "preset_browser": {
@@ -92,7 +93,9 @@
       "Esc": "deselect track",
       "Enter_on_volume": "lock fader (enter volume-locked mode)",
       "D": "duplicate the whole track — instrument, panel, effects, mix, clips — directly below (one undo step)",
-      "n": "on the label element: rename the track (trimmed, 8 chars max, undoable)"
+      "n": "on the label element: rename the track (trimmed, 8 chars max, undoable)",
+      "Enter_on_input": "audio tracks: the input it records — in1 → in2 → 1+2 (stereo); one undo step",
+      "i": "audio tracks: monitoring on/off — hear the input while armed; crossed out on the header when off"
     },
     "clip_locked": {
       "description": "Enter on a clip enters this mode. h/l moves clip, Shift stretches, Ctrl trims.",
@@ -103,6 +106,8 @@
       "p": "paste after (refuses to overlap)",
       "P": "paste to track",
       "d": "duplicate clip",
+      "[ / ]": "audio clips: play the take before / after (the newest is on top)",
+      "j/k": "audio clips: clip gain down / up by 1 dB (one undo step a ride)",
       "Esc": "unlock clip (back to element navigation)"
     },
     "volume_locked": {
@@ -211,6 +216,21 @@
     "h/l": "adjust selected value (grid resolution or strength %)",
     "Enter": "apply quantize (when on apply button)",
     "Esc": "close modal"
+  },
+  "audio_tracks": {
+    "description": "Space+A, Audio track: a track that records the interface's input. Made armed on in1. Every armed audio track records when R starts a take; loop passes stack as takes on one clip, newest on top. Takes are 24-bit WAVs in <song>.samples beside the song once it is saved. A missing file keeps its clip, silent and red.",
+    "clip_view": "the [piano roll] tab of an audio track shows the input meter and the clip's takes, gain, file and waveform",
+    "[ / ]": "the take before / after",
+    "j/k": "clip gain down / up",
+    "i": "monitoring on/off",
+    "u_while_recording": "throws the pass in progress away and keeps recording"
+  },
+  "audio_setup": {
+    "description": "Space+G: the input and output devices, the input's two meters, the measured round trip and the nudge, a test tone.",
+    "h/l": "nudge the latency by 1 ms (positive lands recordings earlier) — kept for this machine",
+    "H/L": "nudge by 10 ms",
+    "t": "test tone on/off (440 Hz in both speakers; closing the card stops it)",
+    "Esc / q / g": "close"
   },
   "export_panel": {
     "description": "Space+B opens the export panel, on ▶ export, with the settings and file name this song last exported with — they are saved in the session.",

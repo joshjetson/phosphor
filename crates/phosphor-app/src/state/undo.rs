@@ -113,7 +113,16 @@ pub enum StateSlice {
         params: Vec<f32>,
         kit: Option<std::sync::Arc<crate::kits::UserKit>>,
     },
-    TrackMix { track_idx: usize, volume: f32, pan: f32, sends: [f32; 2], muted: bool },
+    TrackMix {
+        track_idx: usize,
+        volume: f32,
+        pan: f32,
+        sends: [f32; 2],
+        muted: bool,
+        /// An audio track's input: where its signal comes from is as much
+        /// the mix as where it goes.
+        input: phosphor_core::audio_input::InputChoice,
+    },
     /// `None` when the track had no sequencer — captured for completeness,
     /// applied as a no-op, and never produced by the capture sites in
     /// practice: only sequencer edits checkpoint this scope.
@@ -190,6 +199,7 @@ impl StateSlice {
                     pan: track.map(|t| t.pan).unwrap_or(0.0),
                     sends: track.map(|t| t.sends).unwrap_or([0.0; 2]),
                     muted: track.map(|t| t.muted).unwrap_or(false),
+                    input: track.map(|t| t.input).unwrap_or_default(),
                 }
             }
             UndoScope::Sequencer { track_idx } => Self::Sequencer {
@@ -295,12 +305,12 @@ impl StateSlice {
             ) => a == b && pa == pb && ka.as_ref().map(|k| k.id) == kb.as_ref().map(|k| k.id),
             (
                 Self::TrackMix {
-                    track_idx: a, volume: va, pan: pa, sends: sa, muted: ma,
+                    track_idx: a, volume: va, pan: pa, sends: sa, muted: ma, input: ia,
                 },
                 Self::TrackMix {
-                    track_idx: b, volume: vb, pan: pb, sends: sb, muted: mb,
+                    track_idx: b, volume: vb, pan: pb, sends: sb, muted: mb, input: ib,
                 },
-            ) => a == b && va == vb && pa == pb && sa == sb && ma == mb,
+            ) => a == b && va == vb && pa == pb && sa == sb && ma == mb && ia == ib,
             (
                 Self::Sequencer { track_idx: a, content: ca },
                 Self::Sequencer { track_idx: b, content: cb },
@@ -377,6 +387,8 @@ pub enum UndoGesture {
     Tempo,
     /// The loop brace.
     LoopRange,
+    /// One audio clip's gain.
+    ClipGain { track_idx: usize, clip_idx: usize },
 }
 
 /// How long a gesture stays open: a commit with the same gesture inside
