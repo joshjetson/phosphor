@@ -742,7 +742,15 @@ play once, and any notes you had hidden by shrinking the clip come back.
 Good to know:
 
 - `Ctrl+H/L` (trimming the front) waits until the loop is off.
-- Recording onto a looped clip folds what you play into the loop.
+- Recording onto a looped clip folds what you play into the loop. If you
+  keep playing past its end, the clip grows to hold it, still looping.
+  A take that starts well before the clip, or runs into the next clip,
+  turns the repeats into real notes instead.
+- Shrinking the clip with `Shift+H` to less than one time round shortens
+  the loop too, and `Shift+L` won't grow it back. Press `o` twice (off, then on) to make
+  the loop the clip's whole length again.
+- Notes you hid by shrinking are saved with the song, so they still come
+  back after you reopen it.
 - The loop brace's `y`, `x` and `p` turn the repeats they cut into real
   notes.
 - Exports, freezes and MIDI files have every repeat in them.

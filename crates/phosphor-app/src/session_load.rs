@@ -130,17 +130,20 @@ fn restore_track(
                 start_tick: sc.start_tick,
                 length_ticks: sc.length_ticks,
                 notes,
-                hidden_notes: Vec::new(),
+                hidden_notes: session::session_notes_to_snapshots(&sc.hidden, sc.length_ticks),
                 controls: sc
                     .controls
                     .iter()
                     .map(|&(tick, status, data1, data2)| phosphor_core::clip::ClipEvent::new(tick, status, data1, data2))
                     .collect(),
                 audio: sc.audio.as_ref().map(|a| a.to_clip(&mut decode)),
-                // A loop longer than its clip, or of nothing, is not one a
-                // build of this app could have written: the clip plays
-                // straight rather than guessing.
-                loop_ticks: sc.loop_ticks.filter(|&period| sc.audio.is_none() && (1..=sc.length_ticks).contains(&period)),
+                // A loop longer than its clip, or shorter than the finest
+                // grid, is not one a build of this app could have written:
+                // the clip plays straight rather than guessing.
+                loop_ticks: sc.loop_ticks.filter(|&period| {
+                    let shortest = phosphor_core::transport::Transport::PPQ / 8;
+                    sc.audio.is_none() && (shortest..=sc.length_ticks).contains(&period)
+                }),
             }
         })
         .collect();

@@ -165,6 +165,19 @@ mod tests {
         assert_eq!(back.loop_ticks, Some(BAR));
         assert_eq!(back.events_for_audio(), saved.events_for_audio());
 
+        // The bars the shrink hid were saved with it: ending the loop in
+        // the reopened song gives them back.
+        opened.nav.track_cursor = ti;
+        opened.nav.track_selected = true;
+        opened.nav.track_element = TrackElement::Clip(0);
+        opened.nav.element_locked = true;
+        press(&mut opened, KeyCode::Char('o'));
+        let mut back = opened.nav.tracks[ti].clips[0].notes.clone();
+        back.sort_by_key(|n| n.start_tick);
+        let mut original = held_clip().0.nav.tracks[ti].clips[0].notes.clone();
+        original.sort_by_key(|n| n.start_tick);
+        assert_eq!(back, original, "the hidden notes did not survive the save");
+
         // And the plain file opens as a plain clip.
         opened.do_load(plain.to_str().unwrap());
         let ti = opened.nav.tracks.iter().position(|t| !t.clips.is_empty()).unwrap();

@@ -144,7 +144,7 @@ impl Clip {
     /// `length` long: the ones that start inside it, cut to fit, and the
     /// ones outside, whole — what a clip edge hides and later gives back.
     #[must_use]
-    pub fn split_at_length(
+    fn split_at_length(
         notes: Vec<phosphor_core::clip::NoteSnapshot>,
         length: i64,
     ) -> (Vec<phosphor_core::clip::NoteSnapshot>, Vec<phosphor_core::clip::NoteSnapshot>) {
