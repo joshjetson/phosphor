@@ -106,7 +106,7 @@ SetSendLevel t1 B=0.25
 SetKeySource t1 None
 AddTrack Instrument id=2 muted=false soloed=false armed=true volume=0.75
 SetInstrument t2 Phosphor Drums
-SetParameter t2 0=0.027777778
+SetParameter t2 0=0
 SetParameter t2 1=1
 SetParameter t2 2=1
 SetParameter t2 3=0.5
@@ -157,14 +157,14 @@ SetParameter t3 4=0.5
 SetParameter t3 5=0.7
 SetParameter t3 6=0.3
 SetParameter t3 7=1
-SetParameter t3 8=0.0625
+SetParameter t3 8=0
 SetPan t3 0
 SetSendLevel t3 A=0
 SetSendLevel t3 B=0
 SetKeySource t3 None
 AddTrack Instrument id=4 muted=false soloed=false armed=true volume=0.75
 SetInstrument t4 Jupiter-8
-SetParameter t4 0=0.0078125
+SetParameter t4 0=0
 SetParameter t4 1=0
 SetParameter t4 2=0.625
 SetParameter t4 3=0.68892
@@ -202,7 +202,7 @@ SetSendLevel t4 B=0
 SetKeySource t4 None
 AddTrack Instrument id=5 muted=false soloed=false armed=true volume=0.75
 SetInstrument t5 Odyssey
-SetParameter t5 0=0.011363637
+SetParameter t5 0=0
 SetParameter t5 1=0.25
 SetParameter t5 2=0
 SetParameter t5 3=0.5
@@ -242,7 +242,7 @@ SetParameter t5 36=0.25
 SetParameter t5 37=0
 SetParameter t5 38=0.25
 SetParameter t5 39=0.3
-SetParameter t5 40=0.16666667
+SetParameter t5 40=0.166667
 SetParameter t5 41=0.3
 SetParameter t5 42=0.25
 SetParameter t5 43=0
@@ -267,12 +267,12 @@ SetSendLevel t5 B=0
 SetKeySource t5 None
 AddTrack Instrument id=6 muted=false soloed=false armed=true volume=0.75
 SetInstrument t6 Juno-60
-SetParameter t6 0=0.008928572
+SetParameter t6 0=0
 SetParameter t6 1=0.608
 SetParameter t6 2=0
 SetParameter t6 3=0
 SetParameter t6 4=0
-SetParameter t6 5=0.16666667
+SetParameter t6 5=0.16667
 SetParameter t6 6=0.25
 SetParameter t6 7=0.75
 SetParameter t6 8=0
@@ -298,7 +298,7 @@ SetSendLevel t6 B=0
 SetKeySource t6 None
 AddTrack Instrument id=7 muted=false soloed=false armed=true volume=0.75
 SetInstrument t7 Rhodes
-SetParameter t7 0=0.01923077
+SetParameter t7 0=0
 SetParameter t7 1=0.5
 SetParameter t7 2=0.55
 SetParameter t7 3=0.5
@@ -333,11 +333,11 @@ SetParameter t9 0=0.005
 SetParameter t9 1=0.25
 SetParameter t9 2=0.5
 SetParameter t9 3=0.5
-SetParameter t9 4=0.21428572
-SetParameter t9 5=0.21428572
+SetParameter t9 4=0.2142857
+SetParameter t9 5=0.2142857
 SetParameter t9 6=0.35
 SetParameter t9 7=0
-SetParameter t9 8=0.083333336
+SetParameter t9 8=0.0833333
 SetParameter t9 9=0.125
 SetParameter t9 10=0.1
 SetParameter t9 11=0.25
@@ -367,7 +367,7 @@ SetParameter t9 34=0.7
 SetParameter t9 35=0.85
 SetParameter t9 36=0.4
 SetParameter t9 37=0.75
-SetParameter t9 38=0.16666667
+SetParameter t9 38=0.1666667
 SetParameter t9 39=0.8333333
 SetParameter t9 40=0.72
 SetPan t9 0
@@ -619,7 +619,7 @@ SetSendLevel t11 B=0
 SetKeySource t11 None
 AddTrack Instrument id=12 muted=false soloed=false armed=true volume=0.75
 SetInstrument t12 Phosphor Drums
-SetParameter t12 0=0.027777778
+SetParameter t12 0=0
 SetParameter t12 1=1
 SetParameter t12 2=1
 SetParameter t12 3=0.5

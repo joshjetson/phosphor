@@ -809,13 +809,10 @@ pub(crate) mod tests {
         assert_eq!(before, after, "a sequencer changed shape across a session");
         assert_eq!(read.child_instrument(), InstrumentType::DrumRack);
 
-        // The child's panel comes back with its selectors resolved by
-        // position, which is what an ordinary track load does to them too: a
-        // stored fraction is only the patch it named while the bank is the
-        // size it was.
-        let mut expected = track.synth_params.clone();
-        crate::session::apply_selectors(InstrumentType::DrumRack, &mut expected, &stored.discrete);
-        assert_eq!(read.child_panel(expected.len()).unwrap(), expected);
+        // The child's panel comes back exactly as it was saved: its
+        // selectors are resolved by position, as an ordinary track's are,
+        // and a knob already at the stored position is left where it was.
+        assert_eq!(read.child_panel(track.synth_params.len()).unwrap(), track.synth_params);
     }
 
     /// The masked tail, specifically: a step past the end of a shortened
