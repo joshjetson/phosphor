@@ -8,6 +8,7 @@
 //! recording it was made at, where its hits are — and the bookkeeping that
 //! keeps a render off the audio thread and hands it over when it is ready.
 
+pub mod clip;
 pub mod follow;
 pub mod guess;
 pub mod job;
@@ -95,6 +96,23 @@ pub fn clamp_source_bpm(bpm: f64) -> f64 {
         return 120.0;
     }
     (bpm.clamp(*SOURCE_BPM_RANGE.start(), *SOURCE_BPM_RANGE.end()) * 100.0).round() / 100.0
+}
+
+/// A sound's sync and tempo as a session stores them: both left out while
+/// sync is off — a tempo the sound knows but does not follow is not worth a
+/// line — so a session that never used sync reads back byte for byte.
+#[must_use]
+pub fn to_session(sync: SyncMode, bpm: Option<f64>) -> (String, Option<f64>) {
+    match sync {
+        SyncMode::Off => (String::new(), None),
+        mode => (mode.label().into(), bpm),
+    }
+}
+
+/// And back, the tempo held to its range.
+#[must_use]
+pub fn from_session(word: &str, bpm: Option<f64>) -> (SyncMode, Option<f64>) {
+    (SyncMode::from_label(word), bpm.map(clamp_source_bpm))
 }
 
 #[cfg(test)]

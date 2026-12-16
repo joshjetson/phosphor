@@ -117,6 +117,12 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.dasp]
 opt-level = 3
+# The `smooth` stretch is not on the audio path, but a loop's render at
+# debug speed takes long enough that a tempo change is heard seconds late.
+[profile.dev.package.audio-stretch]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3
 
 # Root binary
 [package]

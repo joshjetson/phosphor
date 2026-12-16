@@ -23,6 +23,8 @@ use phosphor_core::clip::ClipAudio;
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_plugin::sample::SamplePcm;
 
+use crate::stretch::{Follow, SyncMode};
+
 /// One recorded performance.
 #[derive(Debug, Clone)]
 pub struct AudioTake {
@@ -56,7 +58,7 @@ impl PartialEq for AudioTake {
 }
 
 /// The recording side of an audio track's clip.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct AudioClip {
     /// Every take, oldest first; the newest is the one on top.
     pub takes: Vec<AudioTake>,
@@ -66,6 +68,28 @@ pub struct AudioClip {
     pub trim: i64,
     /// Clip gain, linear.
     pub gain: f32,
+    /// How the recording follows the song's tempo. Off for a recording,
+    /// which was played at the song's tempo and stays put in time.
+    pub sync: SyncMode,
+    /// The tempo the recording was made at, once something knows it.
+    pub bpm: Option<f64>,
+    /// What it plays in place of its take to follow the tempo map — see
+    /// [`crate::stretch::follow`]: derived, rebuilt, never saved.
+    pub follow: Option<Follow>,
+}
+
+impl PartialEq for AudioClip {
+    /// What the clip follows the tempo with is not a setting — it is
+    /// rebuilt from the ones that are — so a render landing is never an
+    /// undo step.
+    fn eq(&self, other: &Self) -> bool {
+        self.takes == other.takes
+            && self.active == other.active
+            && self.trim == other.trim
+            && self.gain == other.gain
+            && self.sync == other.sync
+            && self.bpm == other.bpm
+    }
 }
 
 /// Frames of a recording at `rate` that pass between song ticks `from` and
@@ -108,7 +132,7 @@ impl AudioClip {
     /// A clip of one take, at unity, playing it.
     #[must_use]
     pub fn of_take(take: AudioTake) -> Self {
-        Self { takes: vec![take], active: 0, trim: 0, gain: 1.0 }
+        Self { takes: vec![take], active: 0, trim: 0, gain: 1.0, sync: SyncMode::Off, bpm: None, follow: None }
     }
 
     /// The take that plays.
@@ -125,13 +149,20 @@ impl AudioClip {
 
     /// What the engine plays for this clip, or `None` when the take is
     /// missing — the clip keeps its place and stays silent.
+    ///
+    /// A synced clip plays its render from where its first frame landed on
+    /// it; with sync off — even before the next pass lets go of the render —
+    /// it plays its take.
     #[must_use]
     pub fn engine(&self) -> Option<ClipAudio> {
         let take = self.active_take()?;
-        Some(ClipAudio {
-            pcm: Arc::clone(take.pcm.as_ref()?),
-            source_start: take.skip + self.trim,
-            gain: self.gain,
+        let pcm = take.pcm.as_ref()?;
+        let source_start = take.skip + self.trim;
+        Some(match &self.follow {
+            Some(f) if self.sync != SyncMode::Off && f.is_of(pcm) => {
+                ClipAudio { pcm: Arc::clone(&f.pcm), source_start: f.moved(source_start), gain: self.gain }
+            }
+            _ => ClipAudio { pcm: Arc::clone(pcm), source_start, gain: self.gain },
         })
     }
 

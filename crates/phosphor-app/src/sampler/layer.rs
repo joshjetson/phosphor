@@ -180,8 +180,8 @@ impl LayerState {
     pub fn engine_layer(&self) -> Option<PadLayer> {
         let pcm = self.pcm.as_ref()?;
         let (pcm, start_frame, end_frame, speed) = match &self.follow {
-            Some(f) if self.sync != SyncMode::Off => {
-                let moved = |frame: u64| (frame as f64 * f.stretch).round() as u64;
+            Some(f) if self.sync != SyncMode::Off && f.is_of(pcm) => {
+                let moved = |frame: u64| f.moved(frame as i64).max(0) as u64;
                 (&f.pcm, moved(self.start_frame), moved(self.end_frame), f.speed)
             }
             _ => (pcm, self.start_frame, self.end_frame, 1.0),

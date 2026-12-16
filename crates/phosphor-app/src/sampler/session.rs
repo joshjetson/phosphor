@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use phosphor_plugin::sample::{clamp_config, PadConfig, PhraseEvent, SamplePcm, TrigMode};
 
-use crate::stretch::{clamp_source_bpm, SyncMode};
+use crate::stretch::SyncMode;
 
 use super::{
     LayerSource, LayerState, MapMode, PadSource, PadState, PhraseState, SamplerState, TakeKind,
@@ -250,24 +250,27 @@ impl SessionPad {
             layers: pad
                 .layers
                 .iter()
-                .map(|l| SessionLayer {
-                    path: portable_path(&l.path),
-                    kind: match l.source {
-                        LayerSource::File => String::new(),
-                        LayerSource::Take => "take".into(),
-                    },
-                    gain: l.gain,
-                    pan: l.pan,
-                    tune_st: l.tune_st,
-                    tune_cents: l.tune_cents,
-                    start_frame: l.start_frame,
-                    end_frame: l.end_frame,
-                    reverse: l.reverse,
-                    mute: l.mute,
-                    vel_lo: l.vel_lo,
-                    vel_hi: l.vel_hi,
-                    sync: if l.sync == SyncMode::Off { String::new() } else { l.sync.label().into() },
-                    bpm: l.bpm.filter(|_| l.sync != SyncMode::Off),
+                .map(|l| {
+                    let (sync, bpm) = crate::stretch::to_session(l.sync, l.bpm);
+                    SessionLayer {
+                        path: portable_path(&l.path),
+                        kind: match l.source {
+                            LayerSource::File => String::new(),
+                            LayerSource::Take => "take".into(),
+                        },
+                        gain: l.gain,
+                        pan: l.pan,
+                        tune_st: l.tune_st,
+                        tune_cents: l.tune_cents,
+                        start_frame: l.start_frame,
+                        end_frame: l.end_frame,
+                        reverse: l.reverse,
+                        mute: l.mute,
+                        vel_lo: l.vel_lo,
+                        vel_hi: l.vel_hi,
+                        sync,
+                        bpm,
+                    }
                 })
                 .collect(),
         }
@@ -304,6 +307,7 @@ impl SessionPad {
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_else(|| "sample".into());
+                let (sync, bpm) = crate::stretch::from_session(&l.sync, l.bpm);
                 LayerState {
                     pcm: resolve(&path),
                     path,
@@ -323,8 +327,8 @@ impl SessionPad {
                     mute: l.mute,
                     vel_lo: l.vel_lo,
                     vel_hi: l.vel_hi,
-                    sync: SyncMode::from_label(&l.sync),
-                    bpm: l.bpm.map(clamp_source_bpm),
+                    sync,
+                    bpm,
                     follow: None,
                 }
             })

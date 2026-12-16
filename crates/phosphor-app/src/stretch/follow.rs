@@ -12,60 +12,145 @@
 //! Pads follow the song's opening tempo. A pad can be struck anywhere, so
 //! a song whose tempo changes would need a render per tempo; one tempo,
 //! the song's own, keeps what plays and what an export renders the same.
+//!
+//! An audio clip knows where it is, so it follows every change of the map
+//! exactly (see [`super::clip`]). In a song whose tempo changes, a clip
+//! moved is a new render, and until it lands the clip plays the one it
+//! had, from where its first frame lands on it — near, not exact, for that
+//! moment. Under one tempo a clip's render does not care where it sits.
+//! Repitch is a render for a clip: the mixer reads a clip at its own speed.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use phosphor_core::tempo_map::TempoMap;
+use phosphor_dsp::stretch::Warp;
 use phosphor_plugin::sample::SamplePcm;
 
+use super::job::centi;
 use super::{Job, RenderKey, Renders, SyncMode};
 use crate::sampler::{LayerState, SamplerState};
-use crate::state::TrackState;
+use crate::state::{AudioClip, Clip, TrackState};
 
 /// What a synced sound is playing in place of its recording.
 ///
 /// Derived, never saved and never compared: it is rebuilt from `sync`,
-/// `bpm` and the tempo whenever they change, and two layers that differ
-/// only in it are the same layer to undo.
+/// `bpm` and the tempo whenever they change, and two sounds that differ
+/// only in it are the same sound to undo.
 #[derive(Debug, Clone)]
 pub struct Follow {
-    /// The render's key; `None` for a repitch, which plays the recording.
+    /// The render's key; `None` for a pad's repitch, which plays the
+    /// recording.
     pub key: Option<RenderKey>,
     pub pcm: Arc<SamplePcm>,
-    /// Output frames per recording frame: where a trim point lands in
-    /// `pcm`. One for a repitch.
-    pub stretch: f64,
-    /// The voice's speed: the song's tempo over the loop's for a repitch,
-    /// one for a render.
+    /// Where every frame of the recording is in `pcm`: how a trim point or
+    /// a clip's first frame is moved onto it.
+    pub warp: Warp,
+    /// The voice's speed: the song's tempo over the loop's for a pad's
+    /// repitch, one for a render.
     pub speed: f32,
 }
 
-/// What a sound should be playing at `song_bpm`.
+impl Follow {
+    /// Whether this follows `source`. A clip whose take was just changed
+    /// still holds the old take's follow until the next pass, and must not
+    /// play it.
+    #[must_use]
+    pub fn is_of(&self, source: &Arc<SamplePcm>) -> bool {
+        self.key.map_or_else(|| Arc::ptr_eq(&self.pcm, source), |key| key.is_of(source))
+    }
+
+    /// Where frame `frame` of the recording is in what this plays.
+    #[must_use]
+    pub fn moved(&self, frame: i64) -> i64 {
+        self.warp.output_at(frame as f64).round() as i64
+    }
+}
+
+/// What a sound should be playing now.
+#[derive(Clone, Copy)]
 enum Want {
     /// Its own recording, as it is.
     Plain,
+    /// The recording at this speed: a pad's repitch.
     Repitch(f32),
-    /// The render under this key, made from `bpm`.
-    Render(RenderKey, f64),
+    /// The render under this key.
+    Render(RenderKey),
 }
 
-fn want(layer: &LayerState, source: &Arc<SamplePcm>, song_bpm: f64) -> Want {
-    let Some(bpm) = layer.bpm else { return Want::Plain };
-    if layer.sync == SyncMode::Off || super::job::centi(bpm) == super::job::centi(song_bpm) {
-        return Want::Plain;
-    }
-    match layer.sync {
-        SyncMode::Off => Want::Plain,
-        SyncMode::Repitch => Want::Repitch((song_bpm / bpm) as f32),
-        mode => Want::Render(RenderKey::for_tempo(source, mode, bpm, song_bpm), bpm),
+/// The way a sound follows the tempo and the tempo it was made at, or
+/// `None` when it plays its recording whatever the song does.
+fn synced(sync: SyncMode, bpm: Option<f64>) -> Option<(SyncMode, f64)> {
+    bpm.filter(|_| sync != SyncMode::Off).map(|bpm| (sync, bpm))
+}
+
+fn layer_want(layer: &LayerState, source: &Arc<SamplePcm>, song_bpm: f64) -> Want {
+    match synced(layer.sync, layer.bpm) {
+        None => Want::Plain,
+        Some((_, bpm)) if centi(bpm) == centi(song_bpm) => Want::Plain,
+        Some((SyncMode::Repitch, bpm)) => Want::Repitch((song_bpm / bpm) as f32),
+        Some((mode, bpm)) => Want::Render(RenderKey::for_tempo(source, mode, bpm, song_bpm)),
     }
 }
 
-/// Bring one layer's follow up to date, finding renders through `lookup`
-/// and adding any it lacks to `jobs`. Answers whether what the layer plays
-/// changed.
+/// The frame of a clip's recording heard at its first tick.
+fn clip_skip(audio: &AudioClip) -> i64 {
+    audio.active_take().map_or(0, |t| t.skip) + audio.trim
+}
+
+/// A clip renders every mode, repitch included — the mixer reads a clip at
+/// its own speed — and follows the map exactly. Under one tempo its render
+/// is keyed as a pad's is, so it does not care where the clip sits.
+fn clip_want(audio: &AudioClip, source: &Arc<SamplePcm>, start: i64, map: &TempoMap, digest: u64) -> Want {
+    match synced(audio.sync, audio.bpm) {
+        None => Want::Plain,
+        Some((_, bpm)) if map.is_constant() && centi(bpm) == centi(map.base_bpm()) => Want::Plain,
+        Some((mode, bpm)) if map.is_constant() => Want::Render(RenderKey::for_tempo(source, mode, bpm, map.base_bpm())),
+        Some((mode, bpm)) => Want::Render(RenderKey::for_clip(source, mode, bpm, start, clip_skip(audio), digest)),
+    }
+}
+
+/// Bring one follow up to what is wanted, finding renders through
+/// `lookup`, adding any that are missing to `jobs` (made by `make`), and
+/// answer whether what plays changed. A render that is missing leaves the
+/// follow alone: the sound plays as it did before.
+fn settle(
+    follow: &mut Option<Follow>,
+    source: &Arc<SamplePcm>,
+    want: Want,
+    make: impl FnOnce() -> Job,
+    lookup: &dyn Fn(&RenderKey) -> Option<Arc<SamplePcm>>,
+    jobs: &mut Vec<Job>,
+) -> bool {
+    let next = match want {
+        Want::Plain => None,
+        Want::Repitch(speed) => {
+            if follow.as_ref().is_some_and(|f| f.key.is_none() && f.speed == speed && Arc::ptr_eq(&f.pcm, source)) {
+                return false;
+            }
+            Some(Follow { key: None, pcm: Arc::clone(source), warp: Warp::constant(source.frames(), 1.0), speed })
+        }
+        Want::Render(key) => {
+            if follow.as_ref().is_some_and(|f| f.key == Some(key)) {
+                return false;
+            }
+            match lookup(&key) {
+                Some(pcm) => Some(Follow { key: Some(key), pcm, warp: make().warp, speed: 1.0 }),
+                None => {
+                    if !jobs.iter().any(|j| j.key == key) {
+                        jobs.push(make());
+                    }
+                    return false;
+                }
+            }
+        }
+    };
+    let changed = follow.is_some() || next.is_some();
+    *follow = next;
+    changed
+}
+
 fn follow_layer(
     layer: &mut LayerState,
     song_bpm: f64,
@@ -75,43 +160,56 @@ fn follow_layer(
     let Some(source) = layer.pcm.clone() else {
         return layer.follow.take().is_some();
     };
-    let next = match want(layer, &source, song_bpm) {
-        Want::Plain => None,
-        Want::Repitch(speed) => Some(Follow { key: None, pcm: source, stretch: 1.0, speed }),
-        Want::Render(key, bpm) => {
-            if layer.follow.as_ref().is_some_and(|f| f.key == Some(key)) {
-                return false;
-            }
-            match lookup(&key) {
-                Some(pcm) => Some(Follow { key: Some(key), pcm, stretch: key.stretch(), speed: 1.0 }),
-                None => {
-                    if !jobs.iter().any(|j| j.key == key) {
-                        jobs.push(Job::for_tempo(&source, layer.sync, bpm, song_bpm));
-                    }
-                    // Pending: plays as before.
-                    return false;
-                }
-            }
+    let want = layer_want(layer, &source, song_bpm);
+    let (sync, bpm) = (layer.sync, layer.bpm.unwrap_or(song_bpm));
+    settle(&mut layer.follow, &source, want, || Job::for_tempo(&source, sync, bpm, song_bpm), lookup, jobs)
+}
+
+fn follow_clip(
+    clip: &mut Clip,
+    map: &TempoMap,
+    digest: u64,
+    lookup: &dyn Fn(&RenderKey) -> Option<Arc<SamplePcm>>,
+    jobs: &mut Vec<Job>,
+) -> bool {
+    let start = clip.start_tick;
+    let Some(audio) = clip.audio.as_mut() else { return false };
+    let Some(source) = audio.active_take().and_then(|t| t.pcm.clone()) else {
+        return audio.follow.take().is_some();
+    };
+    let want = clip_want(audio, &source, start, map, digest);
+    let (sync, bpm, skip) = (audio.sync, audio.bpm.unwrap_or_else(|| map.base_bpm()), clip_skip(audio));
+    let make = || {
+        if map.is_constant() {
+            Job::for_tempo(&source, sync, bpm, map.base_bpm())
+        } else {
+            Job::for_clip(&source, sync, bpm, start, skip, map)
         }
     };
-    let same = match (&layer.follow, &next) {
-        (None, None) => true,
-        (Some(a), Some(b)) => a.key == b.key && Arc::ptr_eq(&a.pcm, &b.pcm) && a.speed == b.speed,
+    settle(&mut audio.follow, &source, want, make, lookup, jobs)
+}
+
+/// Whether a follow is still waiting for the render `want` names.
+fn waiting(follow: Option<&Follow>, want: Want) -> bool {
+    match want {
+        Want::Render(key) => follow.is_none_or(|f| f.key != Some(key)),
         _ => false,
-    };
-    layer.follow = next;
-    !same
+    }
 }
 
 /// Whether a layer is waiting for a render: synced, and not yet playing
 /// the one the tempo wants.
 #[must_use]
 pub fn is_pending(layer: &LayerState, song_bpm: f64) -> bool {
-    let Some(source) = layer.pcm.as_ref() else { return false };
-    match want(layer, source, song_bpm) {
-        Want::Render(key, _) => layer.follow.as_ref().is_none_or(|f| f.key != Some(key)),
-        _ => false,
-    }
+    layer.pcm.as_ref().is_some_and(|source| waiting(layer.follow.as_ref(), layer_want(layer, source, song_bpm)))
+}
+
+/// The same for an audio clip, against the whole map.
+#[must_use]
+pub fn clip_is_pending(clip: &Clip, map: &TempoMap) -> bool {
+    let Some(audio) = clip.audio.as_ref() else { return false };
+    let Some(source) = audio.active_take().and_then(|t| t.pcm.as_ref()) else { return false };
+    waiting(audio.follow.as_ref(), clip_want(audio, source, clip.start_tick, map, super::clip::digest(map)))
 }
 
 /// The live pass over one sampler. Answers whether anything it plays
@@ -125,20 +223,38 @@ pub fn follow_sampler(state: &mut SamplerState, song_bpm: f64, renders: &Renders
     changed
 }
 
-/// Every synced sound in `tracks` brought up to date *now*, rendering what
-/// is missing on this thread — an export's, before its first block. Every
-/// buffer shared by several sounds (a chop's slices) is rendered once.
-/// Answers `false` when `cancel` was set part-way.
+/// The live pass over one track's audio clips, `digest` being the map's
+/// (see [`super::clip::digest`]) — worked out once a frame, not once a
+/// clip. Answers the clips whose sound changed, for the engine to hear.
+pub fn follow_clips(clips: &mut [Clip], map: &TempoMap, digest: u64, renders: &Renders, jobs: &mut Vec<Job>) -> Vec<usize> {
+    let lookup = |key: &RenderKey| renders.get(key).cloned();
+    clips
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(index, clip)| follow_clip(clip, map, digest, &lookup, jobs).then_some(index))
+        .collect()
+}
+
+/// Every synced sound in `tracks` — pads and audio clips — brought up to
+/// date *now*, rendering what is missing on this thread: an export's,
+/// before its first block. A buffer shared by several sounds (a chop's
+/// slices) is rendered once. Answers `false` when `cancel` was set part-way.
 pub fn bring_current(tracks: &mut [TrackState], tempo: &TempoMap, cancel: &AtomicBool) -> bool {
     let song_bpm = tempo.base_bpm();
+    let digest = super::clip::digest(tempo);
     let mut made: HashMap<RenderKey, Arc<SamplePcm>> = HashMap::new();
     // Twice: the first pass asks for what is missing, the second plays it.
     for _ in 0..2 {
         let mut jobs = Vec::new();
-        for sampler in tracks.iter_mut().filter_map(|t| t.sampler.as_deref_mut()) {
-            let lookup = |key: &RenderKey| made.get(key).cloned();
-            for layer in sampler.all_layers_mut() {
-                follow_layer(layer, song_bpm, &lookup, &mut jobs);
+        let lookup = |key: &RenderKey| made.get(key).cloned();
+        for track in tracks.iter_mut() {
+            if let Some(sampler) = track.sampler.as_deref_mut() {
+                for layer in sampler.all_layers_mut() {
+                    follow_layer(layer, song_bpm, &lookup, &mut jobs);
+                }
+            }
+            for clip in &mut track.clips {
+                follow_clip(clip, tempo, digest, &lookup, &mut jobs);
             }
         }
         for job in jobs {
@@ -220,6 +336,43 @@ mod tests {
         let mut jobs = Vec::new();
         follow_layer(&mut layer, 100.0, &no_renders, &mut jobs);
         assert!(jobs.is_empty() && layer.follow.is_none());
+    }
+
+    /// A synced recording plays its take until its render lands, then the
+    /// render from where its first frame landed on it; a different take
+    /// picked plays that take at once, not the old take's render.
+    #[test]
+    fn a_clip_plays_its_render_from_its_first_frame_and_never_another_takes() {
+        use crate::state::{AudioClip, AudioTake};
+        let take = |frames: usize| AudioTake {
+            path: PathBuf::from("vox.wav"),
+            pcm: Some(Arc::new(SamplePcm { data: vec![0.25; frames], channels: 1, sample_rate: 48_000.0 })),
+            skip: 4_800,
+        };
+        let mut audio = AudioClip::of_take(take(96_000));
+        audio.takes.push(take(48_000));
+        audio.sync = SyncMode::Repitch;
+        audio.bpm = Some(100.0);
+        let mut clip = Clip::of_audio(0, 3_840, audio);
+        let map = TempoMap::constant(12_000);
+        let digest = super::super::clip::digest(&map);
+        let mut jobs = Vec::new();
+        let lookup = |_: &RenderKey| None;
+        assert!(!follow_clip(&mut clip, &map, digest, &lookup, &mut jobs));
+        assert!(clip_is_pending(&clip, &map));
+        assert_eq!(clip.audio.as_ref().unwrap().engine().unwrap().source_start, 4_800, "pending moved the take");
+
+        let render = Arc::new(jobs[0].render(&mut |_| true).unwrap());
+        let ready = |_: &RenderKey| Some(Arc::clone(&render));
+        assert!(follow_clip(&mut clip, &map, digest, &ready, &mut Vec::new()));
+        let engine = clip.audio.as_ref().unwrap().engine().unwrap();
+        assert!(Arc::ptr_eq(&engine.pcm, &render));
+        assert_eq!(engine.source_start, 4_000);
+
+        let audio = clip.audio.as_mut().unwrap();
+        audio.active = 1;
+        let engine = audio.engine().unwrap();
+        assert_eq!(engine.pcm.frames(), 48_000, "another take played the old take's render");
     }
 
     /// The slices of one chopped break share one render.

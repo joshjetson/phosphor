@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 
+use phosphor_core::tempo_map::TempoMap;
 use phosphor_dsp::stretch::{beats, repitch, smooth, Warp};
 use phosphor_plugin::sample::SamplePcm;
 
@@ -33,10 +34,15 @@ pub struct RenderKey {
 
 /// The warp a render follows, as numbers that compare exactly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Shape {
+enum Shape {
     /// One ratio through the whole buffer: a loop made at `from` played at
-    /// `to`, both in hundredths of a BPM. A sampler pad's render.
+    /// `to`, both in hundredths of a BPM. A pad's render, and a clip's in a
+    /// song of one tempo.
     Tempo { from: u32, to: u32 },
+    /// A recording made at `from`, heard from frame `skip` at tick `start`
+    /// of a song whose tempos have this [`super::clip::digest`]: an audio
+    /// clip following a map that changes.
+    Map { from: u32, start: i64, skip: i64, map: u64 },
 }
 
 /// A render to make.
@@ -63,22 +69,46 @@ impl RenderKey {
         Self { source: Arc::as_ptr(source) as usize, mode, shape: Shape::Tempo { from: centi(from), to: centi(to) } }
     }
 
-    /// Output frames per source frame of a tempo render: where a trim point
-    /// lands in it.
+    /// The key of [`Job::for_clip`]'s render, the same way.
     #[must_use]
-    pub fn stretch(&self) -> f64 {
-        match self.shape {
-            Shape::Tempo { from, to } => f64::from(from) / f64::from(to.max(1)),
-        }
+    pub fn for_clip(source: &Arc<SamplePcm>, mode: SyncMode, from: f64, start: i64, skip: i64, map: u64) -> Self {
+        Self { source: Arc::as_ptr(source) as usize, mode, shape: Shape::Map { from: centi(from), start, skip, map } }
     }
+
+    /// Whether this is a render of `source`.
+    #[must_use]
+    pub fn is_of(&self, source: &Arc<SamplePcm>) -> bool {
+        self.source == Arc::as_ptr(source) as usize
+    }
+}
+
+/// Output frames per source frame of a loop made at `from` played at `to`,
+/// in the hundredths both are keyed by.
+#[must_use]
+pub fn ratio(from: f64, to: f64) -> f64 {
+    f64::from(centi(from)) / f64::from(centi(to).max(1))
 }
 
 impl Job {
     /// The whole of `source`, made at `from` bpm, played `mode` at `to`.
     #[must_use]
     pub fn for_tempo(source: &Arc<SamplePcm>, mode: SyncMode, from: f64, to: f64) -> Self {
-        let key = RenderKey::for_tempo(source, mode, from, to);
-        Self { key, source: Arc::clone(source), warp: Warp::constant(source.frames(), key.stretch()) }
+        Self {
+            key: RenderKey::for_tempo(source, mode, from, to),
+            source: Arc::clone(source),
+            warp: Warp::constant(source.frames(), ratio(from, to)),
+        }
+    }
+
+    /// The whole of `source`, made at `from` bpm and heard from frame
+    /// `skip` at tick `start`, played `mode` along `map`.
+    #[must_use]
+    pub fn for_clip(source: &Arc<SamplePcm>, mode: SyncMode, from: f64, start: i64, skip: i64, map: &TempoMap) -> Self {
+        Self {
+            key: RenderKey::for_clip(source, mode, from, start, skip, super::clip::digest(map)),
+            source: Arc::clone(source),
+            warp: super::clip::warp(map, start, skip, from, source.frames(), source.sample_rate),
+        }
     }
 
     /// Make it. `keep_going` hears the fraction done and answers `false` to
@@ -123,6 +153,6 @@ mod tests {
         assert_ne!(job.key, Job::for_tempo(&a, SyncMode::Smooth, 100.0, 120.0).key);
         assert_ne!(job.key, Job::for_tempo(&a, SyncMode::Beats, 100.0, 121.0).key);
         assert_eq!(job.warp.output_frames(), 40_000);
-        assert!((job.key.stretch() - 100.0 / 120.0).abs() < 1e-9);
+        assert!((ratio(100.0, 120.0) - 100.0 / 120.0).abs() < 1e-9);
     }
 }

@@ -341,22 +341,41 @@ mod tests {
     /// the map's arithmetic lands both on the same ticks.
     #[test]
     fn an_export_with_tempo_changes_is_what_playback_plays() {
-        use phosphor_core::tempo_map::{MeterPoint, Signature, TempoMap, TempoPoint};
         export_matches_playback("playback-tempo", |source| {
-            let bar = 4 * phosphor_core::transport::Transport::PPQ;
-            let map = TempoMap::new(
-                vec![
-                    TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
-                    TempoPoint { tick: bar / 2, centibpm: 14_350, ramp: false },
-                    TempoPoint { tick: bar, centibpm: 9_000, ramp: true },
-                    TempoPoint { tick: 2 * bar, centibpm: 17_000, ramp: false },
-                ],
-                vec![
-                    MeterPoint { tick: 0, sig: Signature::COMMON },
-                    MeterPoint { tick: bar, sig: Signature::new(7, 8).unwrap() },
-                ],
-            );
-            source.change_tempo_map(map, "tempo", None);
+            source.change_tempo_map(changing_map(), "tempo", None);
+        });
+    }
+
+    /// A jump on beat 3 of bar 1, a ramp across bar 2 into bar 3, and 7/8
+    /// from bar 2.
+    fn changing_map() -> phosphor_core::tempo_map::TempoMap {
+        use phosphor_core::tempo_map::{MeterPoint, Signature, TempoMap, TempoPoint};
+        let bar = 4 * phosphor_core::transport::Transport::PPQ;
+        TempoMap::new(
+            vec![
+                TempoPoint { tick: 0, centibpm: 12_000, ramp: false },
+                TempoPoint { tick: bar / 2, centibpm: 14_350, ramp: false },
+                TempoPoint { tick: bar, centibpm: 9_000, ramp: true },
+                TempoPoint { tick: 2 * bar, centibpm: 17_000, ramp: false },
+            ],
+            vec![
+                MeterPoint { tick: 0, sig: Signature::COMMON },
+                MeterPoint { tick: bar, sig: Signature::new(7, 8).unwrap() },
+            ],
+        )
+    }
+
+    /// The same, with the recording synced: made at 100 bpm and stretched
+    /// smooth along every change of that map — the jump, the ramp — as the
+    /// live worker renders it and as the export does.
+    #[test]
+    fn an_export_with_a_recording_following_the_map_is_what_playback_plays() {
+        export_matches_playback("playback-clip-stretch", |source| {
+            source.change_tempo_map(changing_map(), "tempo", None);
+            let voice = source.nav.tracks.iter().position(|t| t.kind == phosphor_core::project::TrackKind::Audio).unwrap();
+            let audio = source.nav.tracks[voice].clips[0].audio.as_mut().unwrap();
+            audio.sync = phosphor_app::stretch::SyncMode::Smooth;
+            audio.bpm = Some(100.0);
         });
     }
 
@@ -398,7 +417,6 @@ mod tests {
 
         let dir = scratch(name);
         let mut source = rich_session(&dir);
-        shape(&mut source);
         // Something to hear on every track, one of them muted, so the mix
         // has every instrument, its effects and a mute in it.
         let clips = source.nav.tracks[index_of(&source, InstrumentType::Synth)].clips.clone();
@@ -424,6 +442,7 @@ mod tests {
         source.nav.tracks[voice].clips = vec![Clip::of_audio(half_beat, 8 * phosphor_core::transport::Transport::PPQ, audio)];
         source.nav.tracks[voice].pan = -0.4;
         source.nav.tracks[voice].fx_chain = vec![FxInstance::new(FxType::Eq, phosphor_app::fx::default_params(FxType::Eq))];
+        shape(&mut source);
         let path = dir.join("rich.phos");
         assert!(source.do_save(&path.display().to_string()));
 
