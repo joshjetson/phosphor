@@ -224,6 +224,26 @@ impl NavState {
         section_span(&self.tempo, index, self.music_end())
     }
 
+    /// Why section `index` has no span, in words: past the end mark; the
+    /// last section, holding chords or ruler points but no music to say
+    /// where it stops; or truly empty.
+    #[must_use]
+    pub fn why_no_span(&self, index: usize) -> &'static str {
+        let map = &self.tempo;
+        let Some(from) = map.sections().get(index).map(|p| p.tick) else { return "no section here" };
+        if map.end().is_some_and(|end| end <= from) {
+            return "this section is past the end mark \u{00b7} e moves the end";
+        }
+        let holds = self.chords.points().iter().any(|p| p.tick >= from)
+            || map.tempos().iter().any(|p| p.tick >= from && p.tick > 0)
+            || map.meters().iter().any(|p| p.tick >= from && p.tick > 0);
+        if holds {
+            "the last section has no music to end it \u{00b7} e marks its end"
+        } else {
+            "the last section is empty \u{00b7} e marks the end"
+        }
+    }
+
     /// `J`/`K`: section `index` swapped with the one after it (`later`) or
     /// before it — music, tempo, signatures and names — the neighbour
     /// closing up behind. The clips change here; the new map is the
@@ -266,7 +286,7 @@ impl NavState {
         let (_, e) = self
             .section_span(second)
             .filter(|_| map.end().is_none_or(|end| end > m))
-            .ok_or("the last section is empty \u{00b7} e marks the end")?;
+            .ok_or_else(|| self.why_no_span(second).to_string())?;
         Ok((s, m, e))
     }
 
@@ -277,7 +297,9 @@ impl NavState {
     pub fn frozen_music_in(&self, start: i64, end: i64, landing: Option<&SectionClipboard>) -> Option<&str> {
         let lands_on = |index: usize| {
             landing.is_some_and(|section| {
-                section.tracks.iter().any(|part| part.track_idx == index && !(part.notes.is_empty() && part.controls.is_empty()))
+                section.tracks.iter().any(|part| {
+                    Some(part.track_id) == self.tracks[index].mixer_id && !(part.notes.is_empty() && part.controls.is_empty())
+                })
             })
         };
         self.tracks
@@ -296,9 +318,7 @@ impl NavState {
     /// `y` on the sections row: section `index`, music and all.
     pub fn copy_section(&self, index: usize) -> Result<SectionCopy, String> {
         let point = self.tempo.sections().get(index).ok_or("no section here")?;
-        let (start, end) = self
-            .section_span(index)
-            .ok_or("this section is empty \u{00b7} e marks the end")?;
+        let (start, end) = self.section_span(index).ok_or_else(|| self.why_no_span(index).to_string())?;
         Ok(SectionCopy {
             name: point.name.clone(),
             len: end - start,
@@ -324,7 +344,13 @@ impl NavState {
         let runs_on = self.tempo.section_at(end).is_some_and(|i| {
             self.section_span(i).is_some_and(|(_, stop)| stop > end)
         });
-        let map = lay_all(&self.tempo, (at, end), &[(at, &copy.points)], self.goes_on_past(end), runs_on);
+        let mut map = lay_all(&self.tempo, (at, end), &[(at, &copy.points)], self.goes_on_past(end), runs_on);
+        // Stamped at or past the end mark: the end moves to cover it, or
+        // the song as exported would stop short of what was just laid.
+        if map.end().is_some_and(|mark| end > mark) {
+            let sections = map.sections().to_vec();
+            map = map.with_sections(sections, Some(end));
+        }
         let touched = self.paste_section(&copy.music, at, true);
         Arranged { map, touched, at }
     }

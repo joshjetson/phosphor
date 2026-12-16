@@ -17,6 +17,44 @@
 use super::{NavState, TrackState, MAX_VISIBLE_TRACKS};
 use phosphor_core::project::TrackKind;
 
+/// The group row row `index` of `tracks` belongs to: itself when it is a
+/// group, its group when it is in one.
+#[must_use]
+pub fn group_row(tracks: &[TrackState], index: usize) -> Option<usize> {
+    let track = tracks.get(index)?;
+    if track.is_group() {
+        return Some(index);
+    }
+    let id = track.group?;
+    (0..index).rev().find(|&i| tracks[i].is_group() && tracks[i].mixer_id == Some(id))
+}
+
+/// Whether solo leaves row `index` of `tracks` audible: soloed itself, in
+/// a soloed group, or a group with a soloed track — the engine's rule
+/// (`phosphor_core::mixer::groups`).
+#[must_use]
+pub fn heard_under_solo(tracks: &[TrackState], index: usize) -> bool {
+    let track = &tracks[index];
+    if track.soloed {
+        return true;
+    }
+    if track.is_group() {
+        let id = track.mixer_id;
+        return tracks[index + 1..].iter().take_while(|t| id.is_some() && t.group == id).any(|t| t.soloed);
+    }
+    group_row(tracks, index).is_some_and(|g| tracks[g].soloed)
+}
+
+/// Whether row `index` of `tracks` is heard in the mix: neither it nor its
+/// group muted, and solo — anywhere in the song — leaving it audible. What
+/// the engine plays and so what a MIDI export holds.
+#[must_use]
+pub fn heard(tracks: &[TrackState], index: usize) -> bool {
+    let any_solo = tracks.iter().any(|t| !t.is_bus() && t.soloed);
+    let group_muted = group_row(tracks, index).is_some_and(|g| tracks[g].muted);
+    !tracks[index].muted && !group_muted && (!any_solo || heard_under_solo(tracks, index))
+}
+
 impl NavState {
     /// The rows of the track list `g` would group: from where Shift+J/K
     /// began to the cursor, or the cursor's row alone.
@@ -50,6 +88,12 @@ impl NavState {
         }
         if !rows.iter().all(groupable) {
             return Err("buses and the master can't be grouped");
+        }
+        // A group is a strip in the engine: past the room the engine made
+        // for strips, adding one would grow its list on the audio thread.
+        let strips = self.tracks.iter().filter(|t| t.mixer_id.is_some() && !t.is_bus()).count();
+        if strips >= phosphor_core::mixer::TRACK_CAPACITY {
+            return Err("no room for another strip \u{00b7} delete or ungroup one");
         }
         Ok(())
     }
@@ -102,12 +146,7 @@ impl NavState {
     /// group when it is in one.
     #[must_use]
     pub fn group_row(&self, index: usize) -> Option<usize> {
-        let track = self.tracks.get(index)?;
-        if track.is_group() {
-            return Some(index);
-        }
-        let id = track.group?;
-        (0..index).rev().find(|&i| self.tracks[i].is_group() && self.tracks[i].mixer_id == Some(id))
+        group_row(&self.tracks, index)
     }
 
     /// The rows of the tracks the group at `index` holds — always the rows
@@ -126,19 +165,10 @@ impl NavState {
         format!("group {}", n.unwrap_or(1))
     }
 
-    /// Whether solo leaves this row audible: soloed itself, in a soloed
-    /// group, or a group with a soloed track — the engine's rule
-    /// (`phosphor_core::mixer::groups`), for the pane's dimming.
+    /// [`heard_under_solo`] for this song's rows, for the pane's dimming.
     #[must_use]
     pub fn heard_under_solo(&self, index: usize) -> bool {
-        let track = &self.tracks[index];
-        if track.soloed {
-            return true;
-        }
-        if track.is_group() {
-            return self.group_members(index).any(|i| self.tracks[i].soloed);
-        }
-        self.group_row(index).is_some_and(|g| self.tracks[g].soloed)
+        heard_under_solo(&self.tracks, index)
     }
 
     /// Whether the row is inside the Shift+J/K selection.

@@ -548,8 +548,11 @@ impl TrackState {
     /// return levels work — so "has a handle" stopped being the same question
     /// as "is a track the player can arm, record and load a patch on" the day
     /// the buses became real. Every caller of this means the second one.
+    ///
+    /// A group is not one either: it has a strip and a handle, but no slot,
+    /// no arm and no clips — what it plays is its tracks' sum.
     pub fn is_live(&self) -> bool {
-        self.handle.is_some() && !self.is_bus()
+        self.handle.is_some() && !self.is_bus() && !self.is_group()
     }
 
     /// Whether this strip is a group: a summing folder for the tracks

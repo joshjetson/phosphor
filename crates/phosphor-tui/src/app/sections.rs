@@ -80,7 +80,7 @@ impl App {
     fn brace_section(&mut self) {
         let Some((index, name)) = self.section_here() else { return };
         let Some((start, end)) = self.nav.section_span(index) else {
-            return self.flash("this section is empty \u{00b7} e marks the end");
+            return self.flash(self.nav.why_no_span(index));
         };
         self.edit_loop_range(|l, _| l.set_region(start, end));
         self.nav.loop_editor.enabled = true;
@@ -100,9 +100,10 @@ impl App {
         }
         let before = self.nav.undo_checkpoint(UndoScope::Arrangement);
         let counts = self.clip_counts();
+        let chords = self.nav.chords.clone();
         match self.nav.swap_sections(index, later) {
             Ok(moved) => {
-                self.install_arrangement(moved.map, &moved.touched, &counts);
+                self.install_arrangement(moved.map, &moved.touched, &counts, &chords);
                 self.nav.commit_undo(before, "move section");
                 self.nav.ruler.cursor = moved.at;
                 self.nav.timeline.reveal(moved.at, moved.at + 1, &self.nav.tempo);
@@ -115,16 +116,21 @@ impl App {
     }
 
     /// The map an arranging move made, installed, and the clips it moved
-    /// sent to the engine.
-    fn install_arrangement(&mut self, map: phosphor_core::tempo_map::TempoMap, touched: &[usize], counts: &[usize]) {
+    /// sent to the engine — the map first, since a clip that follows the
+    /// tempo is laid out through it; then the chords, if they moved from
+    /// `chords` (the section's went with its music). Undo restores an
+    /// arrangement in the same order.
+    fn install_arrangement(
+        &mut self,
+        map: phosphor_core::tempo_map::TempoMap,
+        touched: &[usize],
+        counts: &[usize],
+        chords: &phosphor_app::chords::ChordTrack,
+    ) {
         self.nav.tempo = Arc::new(map);
         self.push_tempo_map();
         self.resync_touched(touched, counts);
-        // The section's chords went with its music. A song with no chord
-        // track has none to move, and nothing to tell the engine.
-        if !self.nav.chords.is_empty() {
-            self.push_chord_map();
-        }
+        self.resync_chords(chords);
     }
 
     /// `y`: the section under the cursor, music and all.
@@ -170,11 +176,17 @@ impl App {
         let Some(copy) = self.nav.ruler.section_clip.clone() else { return };
         let before = self.nav.undo_checkpoint(UndoScope::Arrangement);
         let counts = self.clip_counts();
+        let chords = self.nav.chords.clone();
+        let end_before = self.nav.tempo.end();
         let stamped = self.nav.stamp_section(&copy, self.nav.ruler.cursor);
-        self.install_arrangement(stamped.map, &stamped.touched, &counts);
+        self.install_arrangement(stamped.map, &stamped.touched, &counts, &chords);
         self.nav.commit_undo(before, "stamp section");
-        let words = span_words(&self.nav.tempo, &copy.name, (stamped.at, stamped.at + copy.len));
-        self.flash(format!("{words} stamped \u{00b7} u takes it back"));
+        let map = &self.nav.tempo;
+        let words = span_words(map, &copy.name, (stamped.at, stamped.at + copy.len));
+        match map.end().filter(|_| map.end() != end_before) {
+            Some(end) => self.flash(format!("{words} stamped \u{00b7} the end moves to bar {}", map.bar_at(end) + 1)),
+            None => self.flash(format!("{words} stamped \u{00b7} u takes it back")),
+        }
     }
 
     /// `e`: the song ends at the cursor's bar — export, freeze and "the
@@ -205,20 +217,23 @@ impl App {
             return self.flash(format!("no section {} \u{00b7} spc+t, then a on the sections row adds one", index + 1));
         };
         let target = point.tick;
-        let le = &self.nav.loop_editor;
-        if le.enabled && !(le.start..le.end).contains(&target) {
-            return self.flash(format!("{} is outside the loop \u{00b7} turn the loop off to go there", point.name));
-        }
         let transport = &self.engine.transport;
-        // A take is laid down where the playhead goes; one that jumped
-        // mid-pass would land its notes and audio in the wrong bars.
-        if transport.is_recording() && transport.is_playing() {
-            return self.flash("stop recording to jump");
-        }
+        // Stopped, the playhead goes at once — inside the loop or not, the
+        // way a locator works in Ableton: play starts there, and the loop
+        // takes over once the playhead reaches it.
         if !transport.is_playing() {
             transport.set_position(target);
             self.nav.timeline.reveal(target, target + 1, &map);
             return self.flash(format!("at {} \u{00b7} {}", point.name, ruler::at_words(&map, target)));
+        }
+        let le = &self.nav.loop_editor;
+        if le.enabled && !(le.start..le.end).contains(&target) {
+            return self.flash(format!("{} is outside the loop \u{00b7} turn the loop off to go there", point.name));
+        }
+        // A take is laid down where the playhead goes; one that jumped
+        // mid-pass would land its notes and audio in the wrong bars.
+        if transport.is_recording() {
+            return self.flash("stop recording to jump");
         }
         // The next bar line — or, with the loop on and its end coming
         // first, the loop's end, where the song would otherwise go round.

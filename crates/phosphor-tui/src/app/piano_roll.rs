@@ -50,6 +50,9 @@ impl App {
 
         // If there's no clip yet, create one on both TUI and audio thread
         if self.nav.active_clip().is_none() {
+            if self.refuse_clipless(self.nav.track_cursor) {
+                return;
+            }
             let start_tick = self.nav.loop_editor.start_ticks();
             let loop_len = self.nav.loop_editor.end_ticks() - start_tick;
             let length_ticks = if loop_len > 0 {

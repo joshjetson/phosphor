@@ -250,4 +250,87 @@ mod tests {
         assert_eq!(app.engine.transport.pending_jump(), None);
         assert_eq!(status(&app), "stop recording to jump");
     }
+
+    /// Stopped, a jump goes at once even outside the loop; playing, it is
+    /// refused there.
+    #[test]
+    fn a_stopped_jump_goes_outside_the_loop() {
+        let (mut app, _) = song();
+        name_parts(&mut app, &[(1, "intro"), (4, "verse")]);
+        press(&mut app, KeyCode::Esc);
+        app.nav.loop_editor.set_region(0, BAR);
+        app.nav.loop_editor.enabled = true;
+        press(&mut app, KeyCode::Char('\''));
+        press(&mut app, KeyCode::Char('2'));
+        assert_eq!(app.engine.transport.position_ticks(), 3 * BAR, "the stopped jump did not go");
+        assert!(app.nav.loop_editor.enabled, "the loop was turned off");
+        app.engine.transport.set_position(0);
+        app.engine.transport.play();
+        press(&mut app, KeyCode::Char('\''));
+        press(&mut app, KeyCode::Char('2'));
+        assert!(status(&app).contains("outside the loop"), "{}", status(&app));
+    }
+
+    /// A section stamped at the end mark lands inside the song: the end
+    /// moves to cover it, and says so.
+    #[test]
+    fn a_stamp_past_the_end_moves_the_end() {
+        let (mut app, t) = song();
+        name_parts(&mut app, &[(1, "intro"), (3, "verse")]);
+        app.nav.ruler.cursor = 6 * BAR;
+        press(&mut app, KeyCode::Char('e'));
+        assert_eq!(app.nav.tempo.end(), Some(6 * BAR));
+        app.nav.ruler.cursor = 0;
+        press(&mut app, KeyCode::Char('y'));
+        app.nav.ruler.cursor = 6 * BAR;
+        app.stamp_section_here();
+        assert_eq!(app.nav.tempo.end(), Some(8 * BAR), "the end stayed short of the stamp");
+        assert!(status(&app).contains("the end moves to bar 9"), "{}", status(&app));
+        assert!(pitches(&app, t).contains(&(6 * BAR, 60)), "the stamp did not land");
+        press(&mut app, KeyCode::Char('u'));
+        assert_eq!(app.nav.tempo.end(), Some(6 * BAR), "u did not put the end back");
+    }
+
+    /// J on the last section, which holds chords but no music to end it,
+    /// says so rather than calling it empty.
+    #[test]
+    fn a_last_section_with_chords_says_why_it_cannot_move() {
+        let (mut app, t) = song();
+        app.nav.tracks[t].clips.clear();
+        app.nav.tracks[t].clips.push(Clip::of_notes(0, BAR, vec![note(60, 0)]));
+        app.nav.chords = phosphor_app::chords::ChordTrack::new(vec![phosphor_app::chords::ChordPoint {
+            tick: 2 * BAR,
+            chord: phosphor_app::chords::parse("Cm7").unwrap(),
+        }]);
+        name_parts(&mut app, &[(1, "intro"), (3, "verse")]);
+        app.nav.ruler.cursor = 0;
+        press_shift(&mut app, 'J');
+        assert_eq!(status(&app), "the last section has no music to end it \u{00b7} e marks its end");
+    }
+
+    /// A point held on the ruler is put down before another change to the
+    /// map: the carry and the change are two undo steps, not one.
+    #[test]
+    fn a_held_point_is_put_down_before_another_change() {
+        let (mut app, _) = song();
+        space(&mut app, 't');
+        assert_eq!(app.nav.ruler.row, crate::state::ruler::RulerRow::Tempo);
+        app.nav.ruler.cursor = 2 * BAR;
+        press(&mut app, KeyCode::Char('a'));
+        type_line(&mut app, "100");
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.ruler.held, "Enter did not hold the tempo change");
+        press(&mut app, KeyCode::Char('l'));
+        let carried: Vec<i64> = app.nav.tempo.tempos().iter().map(|p| p.tick).collect();
+        let map = (*app.nav.tempo).clone();
+        app.change_tempo_map(phosphor_app::state::ruler::set_tempo(&map, 0, 9_000), "tempo", None);
+        assert!(!app.nav.ruler.held, "the point stayed held");
+        // One u takes back the tempo alone; the carry is a step of its own.
+        app.nav.ruler.close();
+        press(&mut app, KeyCode::Char('u'));
+        assert_eq!(app.nav.tempo.base_centibpm(), 12_000);
+        let now: Vec<i64> = app.nav.tempo.tempos().iter().map(|p| p.tick).collect();
+        assert_eq!(now, carried, "the change folded into the carry");
+    }
 }

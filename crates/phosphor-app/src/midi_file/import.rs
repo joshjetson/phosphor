@@ -109,7 +109,9 @@ fn taken(song: &SongMidi, map: &TempoMap) -> Option<TempoMap> {
     }
     let tempos = if song.tempos.is_empty() { map.tempos().to_vec() } else { song.tempos.clone() };
     let meters = if song.meters.is_empty() { map.meters().to_vec() } else { song.meters.clone() };
-    let taken = TempoMap::new(tempos, meters);
+    // The song's sections and end mark stay: the file has none, and the
+    // player may have named the song's parts before bringing music in.
+    let taken = TempoMap::new(tempos, meters).with_sections(map.sections().to_vec(), map.end());
     (taken != *map).then_some(taken)
 }
 
@@ -212,6 +214,20 @@ mod tests {
         assert_eq!((track.clips[0].start_tick, track.clips[0].length_ticks), (2880, 2880));
         assert_eq!(track.clips[0].notes[0].start_tick, 0);
         assert_eq!(made.summary(), "1 track at bar 1 \u{00b7} 96 bpm from the file");
+    }
+
+    /// An empty song with its sections named and its end marked keeps
+    /// them when it takes the file's tempo.
+    #[test]
+    fn an_empty_song_keeps_its_sections_and_end() {
+        let file = song(vec![part(0, Some(0), None, &[(0, 960)])]);
+        let sections = vec![phosphor_core::tempo_map::SectionPoint { tick: 0, name: "intro".into() }];
+        let map = TempoMap::default().with_sections(sections.clone(), Some(4 * 3840));
+        let made = plan(&file, &crate::state::initial_tracks(), &map, 0).unwrap();
+        let taken = made.tempo.expect("the file's map");
+        assert_eq!(taken.base_centibpm(), 9_600);
+        assert_eq!(taken.sections(), &sections[..]);
+        assert_eq!(taken.end(), Some(4 * 3840));
     }
 
     /// A song with music keeps its own map, says what the file's was, and

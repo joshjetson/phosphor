@@ -156,12 +156,12 @@ mod tests {
         let rendered = Arc::new(TempoMap::constant(12_000));
         let pcm = phosphor_plugin::sample::SamplePcm { data: vec![0.0; 8], channels: 2, sample_rate: 44_100.0 };
         let mut track = strip(TrackKind::Instrument, 1, None);
-        track.frozen = Some(crate::freeze::Frozen {
-            path: "song.samples/freeze/t.wav".into(),
-            pcm: Some(Arc::new(pcm)),
-            map: Arc::clone(&rendered),
-            chords: None,
-        });
+        track.frozen = Some(crate::freeze::Frozen::new(
+            "song.samples/freeze/t.wav".into(),
+            Some(Arc::new(pcm)),
+            Arc::clone(&rendered),
+            None,
+        ));
         let chords = ChordMap::EMPTY;
         let late = |map: &TempoMap| {
             let mut gather = Gather::new(map, &chords);
