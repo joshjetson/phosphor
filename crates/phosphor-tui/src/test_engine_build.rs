@@ -483,6 +483,37 @@ mod tests {
         });
     }
 
+    /// LFOs in the song — on a CLAP gain's control (a modulation on top of
+    /// its value), on a VST3 sine's level (its value, once a block), on
+    /// Phosphor Synth's cutoff (moved as the synth plays), on a fader and
+    /// on a pan stepping by sample and hold: the export moves every one of
+    /// them as playback did.
+    #[test]
+    fn an_export_with_lfos_is_what_playback_plays() {
+        use crate::test_plugins::tests::fixture_plugin_as;
+        use phosphor_app::lfo::{Division, Lfo, Shape, Target};
+        use phosphor_app::plugins::Format;
+        export_matches_playback("playback-lfos", |source| {
+            let synth = index_of(source, InstrumentType::Synth);
+            let clips = source.nav.tracks[synth].clips.clone();
+            let sine = fixture_plugin_as(Format::Vst3, &phosphor_test_plugin::vst3::id("sine"), true);
+            let gain = fixture_plugin_as(Format::Clap, phosphor_test_plugin::GAIN_ID, false);
+            source.create_instrument_track_undoable(InstrumentType::Plugin(sine));
+            let outcome = source.nav.add_fx(FxType::Plugin(gain));
+            source.apply_fx_add(outcome);
+            let plugged = source.nav.track_cursor;
+            let fast = |target, seed| Lfo { depth: 60, division: Division::from_label("1/8").unwrap(), ..Lfo::new(target, seed) };
+            let track = &mut source.nav.tracks[plugged];
+            track.clips = clips;
+            track.lfos.add(fast(Target::Effect { slot: 0, param: 0 }, 1));
+            track.lfos.add(fast(Target::Instrument(0), 2));
+            track.lfos.add(Lfo { shape: Shape::SampleHold, ..fast(Target::Pan, 3) });
+            let synth = &mut source.nav.tracks[synth];
+            synth.lfos.add(fast(Target::Instrument(phosphor_dsp::synth::P_CUTOFF), 4));
+            synth.lfos.add(fast(Target::Volume, 5));
+        });
+    }
+
     /// Notes and steps left to chance, with tracks soloed and one muted:
     /// after a save and an open, the export plays the first time through
     /// exactly as playback does — every track throwing its own dice.

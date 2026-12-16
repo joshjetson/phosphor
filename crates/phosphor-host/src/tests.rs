@@ -141,6 +141,53 @@ fn the_gain_effect_rewrites_audio_in_place() {
     }
 }
 
+/// An LFO on a plugin's control: a CLAP control that takes modulation is
+/// moved by a modulation, so the plugin's own value — and what it saves —
+/// stays the player's; a VST3's value itself is moved, once a block. Either
+/// way what is heard is the swing, and the face answers the setting.
+#[test]
+fn an_lfo_moves_what_is_heard_and_a_modulation_leaves_the_setting() {
+    home();
+    for f in fixtures() {
+        let clap = f.format == Format::Clap;
+        // The control's own units: decibels on CLAP, 0-1 over -24..12 dB on
+        // a VST3.
+        let units = |db: f32| if clap { db } else { (db + 24.0) / 36.0 };
+        let loaded = load_effect(f.format, &f.path, &f.gain, Saved::default()).expect("the gain loads");
+        assert_eq!(loaded.params[0].modulatable, clap, "{:?}", f.format);
+        let mut gain = loaded.engine;
+        gain.init(RATE, BLOCK);
+        let block = |gain: &mut Box<dyn Effect>| {
+            let (mut left, mut right) = (vec![0.5f32; BLOCK], vec![0.5f32; BLOCK]);
+            gain.process(&mut left, &mut right, &FxContext::bare(RATE as f32));
+            left[BLOCK - 1]
+        };
+        let mut gain: Box<dyn Effect> = Box::new(gain);
+        gain.set_parameter(0, units(-6.0206));
+        assert!((block(&mut gain) - 0.25).abs() < 1e-3, "the setting ({:?})", f.format);
+
+        gain.modulate_parameter(0, units(0.0));
+        assert!((block(&mut gain) - 0.5).abs() < 1e-3, "the swing is heard ({:?})", f.format);
+        assert_eq!(gain.get_parameter(0), units(-6.0206), "the face answers the setting ({:?})", f.format);
+        let held = live::values(loaded.key).unwrap()[0];
+        if clap {
+            assert!((held + 6.0206).abs() < 1e-4, "a modulation moved the CLAP's own value: {held}");
+            let (state, _) = live::save_state(loaded.key).unwrap();
+            let restored = load_effect(f.format, &f.path, &f.gain, Saved { state: &state, controller: &[] }).unwrap();
+            assert!((live::values(restored.key).unwrap()[0] + 6.0206).abs() < 1e-4, "the saved state holds the setting, not the swing");
+            drop(restored);
+        } else {
+            assert!((held - f64::from(units(0.0))).abs() < 1e-4, "a VST3's value is what moves: {held}");
+        }
+
+        // Back on the knob: the modulation goes to nothing, or the value back.
+        gain.modulate_parameter(0, units(-6.0206));
+        assert!((block(&mut gain) - 0.25).abs() < 1e-3, "back on its knob ({:?})", f.format);
+        drop(gain);
+        live::service();
+    }
+}
+
 /// A VST3 maps MIDI controllers to its controls through its controller;
 /// the host builds that table when it loads the plugin, and a CC the
 /// plugin mapped turns the control on the audio thread.

@@ -158,6 +158,13 @@ impl Plugin for PluginInstrument {
         self.hosted.core.queue(index, param.plain(*slot));
     }
 
+    /// Heard at `value`, the panel's own setting kept: the knob the player
+    /// set is what `get_parameter` answers and what the swing is around.
+    fn modulate_parameter(&mut self, index: usize, value: f32) {
+        let (Some(&set), Some(param)) = (self.values.get(index), self.hosted.params.get(index)) else { return };
+        self.hosted.core.modulate(index, param.plain(value), param.plain(set));
+    }
+
     fn reset(&mut self) {
         self.hosted.core.reset();
     }
@@ -234,6 +241,14 @@ impl Effect for PluginEffect {
         let plain = f64::from(value).clamp(param.min.min(param.max), param.max.max(param.min));
         *slot = plain as f32;
         self.hosted.core.queue(index, plain);
+    }
+
+    /// Heard at `value`, in its own units, the setting kept — as the
+    /// instrument's face does.
+    fn modulate_parameter(&mut self, index: usize, value: f32) {
+        let (Some(&set), Some(param)) = (self.values.get(index), self.hosted.params.get(index)) else { return };
+        let plain = f64::from(value).clamp(param.min.min(param.max), param.max.max(param.min));
+        self.hosted.core.modulate(index, plain, f64::from(set));
     }
 
     fn latency(&self) -> usize {

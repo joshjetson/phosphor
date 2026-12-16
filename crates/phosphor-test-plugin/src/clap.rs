@@ -8,9 +8,9 @@ use std::ptr::{null, null_mut};
 use clap_sys::audio_buffer::clap_audio_buffer;
 use clap_sys::entry::clap_plugin_entry;
 use clap_sys::events::{
-    clap_event_header, clap_event_midi, clap_event_note, clap_event_param_value, clap_input_events,
-    clap_output_events, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI, CLAP_EVENT_NOTE_OFF, CLAP_EVENT_NOTE_ON,
-    CLAP_EVENT_PARAM_VALUE,
+    clap_event_header, clap_event_midi, clap_event_note, clap_event_param_mod, clap_event_param_value,
+    clap_input_events, clap_output_events, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI, CLAP_EVENT_NOTE_OFF,
+    CLAP_EVENT_NOTE_ON, CLAP_EVENT_PARAM_MOD, CLAP_EVENT_PARAM_VALUE,
 };
 use clap_sys::ext::audio_ports::{
     clap_audio_port_info, clap_plugin_audio_ports, CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS, CLAP_PORT_STEREO,
@@ -20,7 +20,8 @@ use clap_sys::ext::note_ports::{
     clap_note_port_info, clap_plugin_note_ports, CLAP_EXT_NOTE_PORTS, CLAP_NOTE_DIALECT_CLAP, CLAP_NOTE_DIALECT_MIDI,
 };
 use clap_sys::ext::params::{
-    clap_param_info, clap_plugin_params, CLAP_EXT_PARAMS, CLAP_PARAM_IS_AUTOMATABLE, CLAP_PARAM_IS_STEPPED,
+    clap_param_info, clap_plugin_params, CLAP_EXT_PARAMS, CLAP_PARAM_IS_AUTOMATABLE, CLAP_PARAM_IS_MODULATABLE,
+    CLAP_PARAM_IS_STEPPED,
 };
 use clap_sys::ext::state::{clap_plugin_state, CLAP_EXT_STATE};
 use clap_sys::factory::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY_ID};
@@ -139,6 +140,12 @@ unsafe fn event(dsp: &mut Dsp, header: *const clap_event_header) {
                 *slot = change.value;
             }
         }
+        CLAP_EVENT_PARAM_MOD => {
+            let change = unsafe { &*(header as *const clap_event_param_mod) };
+            if let Some(slot) = dsp.mods.get_mut(change.param_id as usize) {
+                *slot = change.amount;
+            }
+        }
         _ => {}
     }
 }
@@ -234,7 +241,9 @@ unsafe extern "C" fn params_info(plugin: *const clap_plugin, index: u32, info: *
     let Some(spec) = unsafe { instance(plugin) }.dsp.kind.params().get(index as usize) else { return false };
     let info = unsafe { &mut *info };
     info.id = index;
-    info.flags = CLAP_PARAM_IS_AUTOMATABLE | if spec.stepped { CLAP_PARAM_IS_STEPPED } else { 0 };
+    info.flags = CLAP_PARAM_IS_AUTOMATABLE
+        | if spec.stepped { CLAP_PARAM_IS_STEPPED } else { 0 }
+        | if spec.modulatable { CLAP_PARAM_IS_MODULATABLE } else { 0 };
     info.cookie = null_mut();
     write_name(&mut info.name, spec.name);
     info.module[0] = 0;

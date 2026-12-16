@@ -6,7 +6,9 @@
 //! in a list of fixed size. Processing allocates nothing, locks nothing and
 //! makes no system call of its own.
 
-use clack_host::events::event_types::{MidiEvent as ClapMidi, NoteOffEvent, NoteOnEvent, ParamValueEvent, TransportEvent, TransportFlags};
+use clack_host::events::event_types::{
+    MidiEvent as ClapMidi, NoteOffEvent, NoteOnEvent, ParamModEvent, ParamValueEvent, TransportEvent, TransportFlags,
+};
 use clack_host::events::{EventFlags, EventHeader, Pckn};
 use clack_host::prelude::*;
 use clack_host::utils::{BeatTime, SecondsTime};
@@ -33,8 +35,13 @@ pub(crate) struct Core {
     note_port: Option<(u16, bool)>,
     /// Each panel control's plugin id, by panel index.
     ids: Vec<u32>,
+    /// Whether each panel control takes a modulation, by panel index.
+    modulatable: Vec<bool>,
     /// Controls turned since the last block, as (plugin id, plain value).
     pending: Vec<(u32, f64)>,
+    /// Modulations set since the last block, as (plugin id, amount): what
+    /// an LFO adds to a control on top of its value.
+    pending_mods: Vec<(u32, f64)>,
     steady: u64,
     max: usize,
     /// The last block failed to start processing; the plugin stays silent
@@ -67,7 +74,10 @@ impl Core {
             events: EventBuffer::with_capacity(EVENTS),
             note_port,
             ids: params.iter().map(|p| p.id).collect(),
+            modulatable: params.iter().map(|p| p.modulatable).collect(),
             pending: Vec::with_capacity(EVENTS / 2),
+            // One per LFO a track can carry, at most, per block.
+            pending_mods: Vec::with_capacity(phosphor_core::modulation::MAX_LFOS),
             steady: 0,
             max,
             broken: false,
@@ -86,6 +96,22 @@ impl Core {
             self.pending.push((id, plain));
         } else if let Some(slot) = self.pending.iter_mut().find(|(at, _)| *at == id) {
             slot.1 = plain;
+        }
+    }
+
+    /// Control `index` heard at `plain` while its value is `base`: a
+    /// modulation of the difference when the control takes one, else the
+    /// value itself. The list of modulations is as long as a track's LFOs;
+    /// past that, one already in it takes the newer amount.
+    pub fn modulate(&mut self, index: usize, plain: f64, base: f64) {
+        if !self.modulatable.get(index).copied().unwrap_or(false) {
+            return self.queue(index, plain);
+        }
+        let Some(&id) = self.ids.get(index) else { return };
+        if let Some(slot) = self.pending_mods.iter_mut().find(|(at, _)| *at == id) {
+            slot.1 = plain - base;
+        } else if self.pending_mods.len() < self.pending_mods.capacity() {
+            self.pending_mods.push((id, plain - base));
         }
     }
 
@@ -161,6 +187,16 @@ impl Core {
             room -= 1;
         }
         self.pending.clear();
+        // After the values, so a value and its modulation set in one block
+        // land in that order.
+        for &(id, amount) in &self.pending_mods {
+            if room == 0 {
+                break;
+            }
+            self.events.push(&ParamModEvent::new(0, ClapId::new(id), Pckn::match_all(), amount));
+            room -= 1;
+        }
+        self.pending_mods.clear();
         let Some((port, clap_notes)) = self.note_port else { return };
         for event in midi {
             if room == 0 {

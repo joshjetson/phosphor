@@ -293,6 +293,53 @@ mod tests {
         app
     }
 
+    /// A plugin's saved state need not hold the setting an LFO swings
+    /// round — saved mid-swing, it holds the swing. The song keeps the
+    /// setting, and an open puts it back over what the plugin reads back,
+    /// on the screen and in the plugin, before the LFO is started.
+    #[test]
+    fn an_open_puts_a_plugins_lfo_controls_back_on_their_knobs() {
+        use crate::test_plugins::tests::fixture_plugin_as;
+        use phosphor_app::plugins::Format;
+        let dir = std::env::temp_dir().join(format!("phosphor-lfo-plugin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("plugins.phos");
+
+        let mut app = app();
+        let sine = fixture_plugin_as(Format::Vst3, &phosphor_test_plugin::vst3::id("sine"), true);
+        let gain = fixture_plugin_as(Format::Clap, phosphor_test_plugin::GAIN_ID, false);
+        app.create_instrument_track(InstrumentType::Plugin(sine));
+        let outcome = app.nav.add_fx(FxType::Plugin(gain));
+        app.apply_fx_add(outcome);
+        let track = app.nav.current_track_mut().unwrap();
+        // The settings the LFOs swing round — which the plugins, never
+        // having run a block here, do not hold: their states save their
+        // defaults, as a state saved mid-swing saves the swing.
+        track.synth_params[0] = 0.25;
+        track.fx_chain[0].params[0] = -6.0;
+        track.lfos.add(phosphor_app::lfo::Lfo::new(Target::Instrument(0), 1));
+        track.lfos.add(phosphor_app::lfo::Lfo::new(Target::Effect { slot: 0, param: 0 }, 2));
+        assert!(app.do_save(&path.display().to_string()));
+
+        let opened = app_open(&path);
+        let track = opened.nav.tracks.iter().find(|t| !t.lfos.is_empty()).expect("the LFOs came back");
+        assert_eq!(track.synth_params[0], 0.25, "the panel read the plugin's state over the setting");
+        assert_eq!(track.fx_chain[0].params[0], -6.0, "the effect read the plugin's state over the setting");
+        let sent = opened.drain_mixer_commands();
+        let at = |found: &dyn Fn(&MixerCommand) -> bool| sent.iter().position(found).expect("not sent");
+        let level = at(&|c| matches!(c, MixerCommand::SetParameter { param_index: 0, value, .. } if *value == 0.25));
+        let gain_set = at(&|c| matches!(c, MixerCommand::SetFxParam { slot: 0, param: 0, value, .. } if *value == -6.0));
+        let lfos: Vec<usize> = sent
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| matches!(c, MixerCommand::SetLfo { spec: Some(_), .. }))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(lfos.len(), 2, "both LFOs went to the engine");
+        assert!(level < lfos[0] && gain_set < lfos[1], "an LFO started before its control was put back");
+    }
+
     #[test]
     fn a_track_with_no_lfo_writes_nothing_new() {
         let mut app = synth_on(P_CUTOFF);
