@@ -713,6 +713,8 @@ pub enum ConfirmKind {
     Ungroup,
     /// An edit reaching a frozen track: unfreeze it first?
     Unfreeze,
+    /// Esc while a freeze renders.
+    CancelFreeze,
 }
 
 #[derive(Debug)]

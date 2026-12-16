@@ -356,9 +356,11 @@ impl App {
             self.cancel_section_jump();
             return;
         }
-        // Esc stops a freeze that is rendering, wherever the player is.
+        // Esc while a freeze renders asks before stopping it: Esc is also
+        // the key that backs out of everything else, and a freeze half
+        // done is work thrown away.
         if key.code == KeyCode::Esc && self.freeze_job.is_some() {
-            self.cancel_freeze();
+            self.nav.confirm_modal.show(ConfirmKind::CancelFreeze, "Cancel the freeze?  y/n");
             return;
         }
 
@@ -668,6 +670,12 @@ impl App {
     pub(crate) fn handle_tracks_keys(&mut self, key: crossterm::event::KeyEvent) {
         use crate::debug_log as dbg;
 
+        // A frozen track's music, patch and inserts are in its frozen audio:
+        // anything but moving about and mixing asks to unfreeze it first.
+        if !self.frozen_track_lets(key) && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+            return;
+        }
+
         // ── Element locked mode: Enter was pressed on the selected element ──
         // Clip: h/l = move, Shift+H/L = stretch right edge, Ctrl+H/L = trim
         //       left edge, y/p/d/P = yank/paste/duplicate, Esc = unlock
@@ -706,9 +714,6 @@ impl App {
                 return;
             }
             if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
-                if key.code != KeyCode::Esc && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
-                    return;
-                }
                 let shift = key.modifiers.contains(KeyModifiers::SHIFT);
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
                 match key.code {
@@ -762,14 +767,6 @@ impl App {
         }
         if key.code == KeyCode::Char('F') && !self.nav.track_selected && !self.nav.fx_menu.open {
             self.freeze_or_unfreeze();
-            return;
-        }
-        // On a frozen track the clips and the inserts are in its frozen
-        // audio: opening or changing them asks to unfreeze it first. The
-        // fader, pan, sends, mute and solo stay live.
-        let editing = matches!(self.nav.track_element, crate::state::TrackElement::Clip(_) | crate::state::TrackElement::Fx)
-            && matches!(key.code, KeyCode::Enter | KeyCode::Char('p') | KeyCode::Char('P') | KeyCode::Char('d'));
-        if self.nav.track_selected && editing && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
             return;
         }
         match key.code {

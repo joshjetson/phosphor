@@ -209,6 +209,12 @@ pub struct SessionTrack {
     /// on every track not frozen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frozen: Option<String>,
+    /// The tempos and signatures the frozen audio was rendered through,
+    /// when they are not the song's — so audio gone out of date stays out
+    /// of date across a save and plays live. Absent when they are the
+    /// song's, and on every track not frozen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen_map: Option<SessionTempoMap>,
     /// An audio track's input, as `InputChoice::to_u8`. Absent at input 1,
     /// which is every other track.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -647,6 +653,11 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             send_b: track.send(SendSlot::B),
             key_track: track.key_source.and_then(position_of),
             frozen: track.frozen.as_ref().map(|f| f.path.to_string_lossy().into_owned()),
+            frozen_map: track
+                .frozen
+                .as_ref()
+                .filter(|f| !f.timed_by(&nav.tempo))
+                .map(|f| SessionTempoMap::timing(&f.map)),
             input: track.input.to_u8(),
             monitor: track.monitor,
         });
@@ -920,6 +931,7 @@ mod tests {
                     key_track: Some(1),
                     plugin: None,
                     frozen: None,
+                    frozen_map: None,
                     input: 0,
                     monitor: true,
                     clips: vec![
@@ -1020,6 +1032,7 @@ mod tests {
                 key_track: None,
                 plugin: None,
                 frozen: None,
+                frozen_map: None,
                 input: 0,
                 monitor: true,
             }],

@@ -201,7 +201,8 @@ impl App {
             self.live_take_notes = 0;
             self.engine.panic(); // silence all notes
         } else {
-            if self.refuse_frozen_recording() {
+            // R arms the track under the cursor too.
+            if self.refuse_frozen_recording(Some(self.nav.track_cursor)) {
                 return;
             }
             // Make sure current track is armed and has a synth

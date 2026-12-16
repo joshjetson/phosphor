@@ -9,6 +9,7 @@
 
 use phosphor_core::mixer::{Latencies, TrackLatency};
 use phosphor_core::project::TrackKind;
+use phosphor_core::tempo_map::TempoMap;
 
 use super::{host, PluginSlot};
 use crate::state::{FxInstance, TrackState};
@@ -52,8 +53,10 @@ pub fn words(samples: u32, rate: u32) -> Option<String> {
 /// the group together and the group's output lands with every other path.
 /// (A child's sends leave before its group's inserts, so with a late
 /// group they reach the buses that much early.)
-#[derive(Default)]
-pub struct Gather {
+pub struct Gather<'a> {
+    /// The song's tempos, which decide whether a frozen track plays its
+    /// audio or, out of date, plays live.
+    map: &'a TempoMap,
     latencies: Latencies,
     /// Each track's own latency and the group it plays into, until the
     /// groups' are known.
@@ -62,13 +65,21 @@ pub struct Gather {
     groups: Vec<(usize, usize)>,
 }
 
-impl Gather {
+impl<'a> Gather<'a> {
+    /// Nothing gathered yet, for a song of `map`.
+    #[must_use]
+    pub fn new(map: &'a TempoMap) -> Self {
+        Self { map, latencies: Latencies::default(), tracks: Vec::new(), groups: Vec::new() }
+    }
+
     /// One strip — a track, a group, a bus or the master — and how late its
     /// own instrument and inserts make it.
     pub fn strip(&mut self, track: &TrackState, frames: usize) {
-        // A frozen track plays its frozen audio, rendered already in time,
-        // and its instrument and inserts rest: nothing on its path is late.
-        let frames = if track.frozen.is_some() { 0 } else { frames };
+        // A frozen track playing its frozen audio, rendered already in
+        // time, rests its instrument and inserts: nothing on its path is
+        // late. One whose audio is missing or out of date plays live.
+        let plays_frozen = track.frozen.as_ref().is_some_and(|f| f.audio_for(self.map).is_ok());
+        let frames = if plays_frozen { 0 } else { frames };
         match track.kind {
             TrackKind::SendA => self.latencies.buses[0] = frames,
             TrackKind::SendB => self.latencies.buses[1] = frames,
@@ -94,10 +105,10 @@ impl Gather {
 }
 
 /// Every path of the mix the mirror describes, read through the keys its
-/// slots hold — the live plugins on this thread.
+/// slots hold — the live plugins on this thread — in a song of `map`.
 #[must_use]
-pub fn of_mirror(tracks: &[TrackState]) -> Latencies {
-    let mut gather = Gather::default();
+pub fn of_mirror(tracks: &[TrackState], map: &TempoMap) -> Latencies {
+    let mut gather = Gather::new(map);
     for track in tracks {
         let instrument = track.plugin.as_ref().and_then(|p| p.live);
         let keys = track.fx_chain.iter().map(|slot| slot.plugin.as_ref().and_then(|p| p.live));
@@ -121,7 +132,8 @@ mod tests {
     /// group itself is held back by nobody.
     #[test]
     fn a_tracks_path_runs_through_its_group() {
-        let mut gather = Gather::default();
+        let map = TempoMap::constant(12_000);
+        let mut gather = Gather::new(&map);
         gather.strip(&strip(TrackKind::Instrument, 1, Some(9)), 10);
         gather.strip(&strip(TrackKind::Group, 9, None), 30);
         gather.strip(&strip(TrackKind::Audio, 2, None), 5);
@@ -130,5 +142,27 @@ mod tests {
         let paths: Vec<_> = late.tracks.iter().map(|t| (t.track_id, t.frames)).collect();
         assert_eq!(paths, [(1, 40), (2, 5)], "the group's own strip has no line of its own");
         assert_eq!(late.buses, [7, 0]);
+    }
+
+    /// A frozen track playing its audio has nothing late on its path; one
+    /// whose audio is out of date plays live, plugins and all.
+    #[test]
+    fn a_frozen_track_is_late_only_when_it_plays_live() {
+        use std::sync::Arc;
+        let rendered = Arc::new(TempoMap::constant(12_000));
+        let pcm = phosphor_plugin::sample::SamplePcm { data: vec![0.0; 8], channels: 2, sample_rate: 44_100.0 };
+        let mut track = strip(TrackKind::Instrument, 1, None);
+        track.frozen = Some(crate::freeze::Frozen {
+            path: "song.samples/freeze/t.wav".into(),
+            pcm: Some(Arc::new(pcm)),
+            map: Arc::clone(&rendered),
+        });
+        let late = |map: &TempoMap| {
+            let mut gather = Gather::new(map);
+            gather.strip(&track, 64);
+            gather.finish().tracks[0].frames
+        };
+        assert_eq!(late(&rendered), 0, "frozen, nothing on the path is late");
+        assert_eq!(late(&TempoMap::constant(9_000)), 64, "out of date, it plays live");
     }
 }

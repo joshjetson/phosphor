@@ -221,15 +221,30 @@ pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
     }
 }
 
-/// Every frozen track's audio, for a song of `map` — or, where it is
-/// missing or out of date, nothing, and the track plays live. Last in a
-/// build, once every track exists.
-pub fn frozen(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, out: &mut Commands) {
+/// Which audio the engine plays for which frozen track: (track id, the
+/// audio's address). What [`frozen`] last told it.
+pub type FrozenHeld = Vec<(usize, usize)>;
+
+/// Every frozen track's audio for a song of `map` — or, where it is
+/// missing or out of date, none, and the track plays live — told to an
+/// engine that already plays `held`: only what differs is sent, so a tempo
+/// nudge or a track rebuilt does not restart audio that is playing on.
+/// A fresh engine holds nothing. Returns what the engine holds after.
+pub fn frozen(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, held: &[(usize, usize)], out: &mut Commands) -> FrozenHeld {
+    let mut now = FrozenHeld::new();
     for track in tracks {
-        if let (Some(track_id), Some(frozen)) = (track.mixer_id, &track.frozen) {
-            out.push(MixerCommand::SetFrozen { track_id, region: frozen.region_for(map).ok() });
+        let Some(track_id) = track.mixer_id else { continue };
+        let region = track.frozen.as_ref().and_then(|f| f.region_for(map).ok());
+        let address = region.as_ref().and_then(|r| r.audio.as_ref()).map(|a| Arc::as_ptr(&a.pcm) as usize);
+        let had = held.iter().find(|(id, _)| *id == track_id).map(|&(_, a)| a);
+        if address != had {
+            out.push(MixerCommand::SetFrozen { track_id, region });
+        }
+        if let Some(address) = address {
+            now.push((track_id, address));
         }
     }
+    now
 }
 
 /// A group's strip: the strip with nothing in its slot, its inserts, its
@@ -352,11 +367,17 @@ pub fn keys(tracks: &[TrackState], out: &mut Commands) {
 ///
 /// The tracks are taken as they are — ids, handles and all — so the caller
 /// decides whose handles these are. [`crate::render`] gives every track a
-/// [`fresh_handle`] first.
-pub fn song(tracks: &[TrackState]) -> Commands {
+/// [`fresh_handle`] first. `map` is the song's, which decides whether a
+/// frozen track's plugins are on its path.
+pub fn song(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap) -> Commands {
     let mut out = Commands::new();
-    let mut late = latency::Gather::default();
-    for track in tracks.iter().filter(|t| t.is_group()) {
+    // In the order the live engine made them — mixer ids are handed out
+    // in turn — so the groups go into the master in the same order a song
+    // played live sums them.
+    let mut late = latency::Gather::new(map);
+    let mut groups: Vec<&TrackState> = tracks.iter().filter(|t| t.is_group()).collect();
+    groups.sort_by_key(|t| t.mixer_id);
+    for track in groups {
         let built = group(track, &mut out);
         late.strip(track, latency::path(None, &track.fx_chain, built.keys));
     }

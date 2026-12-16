@@ -27,6 +27,32 @@ pub(crate) struct FreezeJob {
     /// The track, by identity: rows can move while it renders.
     track_id: usize,
     name: String,
+    /// What the render is of, to tell an edit made while it ran.
+    sound: Sound,
+}
+
+/// What a frozen track's audio holds of it: its music, its patch, its
+/// effects and its pads. (A sequencer's patterns are not compared: its
+/// state carries the step cursor too, which moving is not an edit.)
+#[derive(PartialEq)]
+struct Sound {
+    clips: Vec<crate::state::Clip>,
+    params: Vec<f32>,
+    chain: Vec<crate::state::FxInstance>,
+    rack: Vec<crate::state::MidiFxInstance>,
+    sampler: Option<phosphor_app::sampler::SamplerState>,
+}
+
+impl Sound {
+    fn of(track: &crate::state::TrackState) -> Self {
+        Self {
+            clips: track.clips.clone(),
+            params: track.synth_params.clone(),
+            chain: track.fx_chain.clone(),
+            rack: track.midi_fx.clone(),
+            sampler: track.sampler.as_deref().cloned(),
+        }
+    }
 }
 
 impl App {
@@ -49,11 +75,13 @@ impl App {
         let Some(session) = self.session_path.clone() else {
             return self.flash("save the song first (ctrl+s) \u{00b7} frozen audio lives beside it");
         };
-        let (Some(track_id), name) = (track.mixer_id, track.name.clone()) else { return };
         // The freeze builds its own plugins from the state each slot holds,
         // so that state is read from the live ones first: what freezes is
-        // what was being heard.
+        // what was being heard — and what the finished freeze is checked
+        // against, so it is not taken for a changed track.
         self.nav.refresh_plugins();
+        let track = &self.nav.tracks[index];
+        let (Some(track_id), name, sound) = (track.mixer_id, track.name.clone(), Sound::of(track)) else { return };
         let job = match freeze::Job::new(&self.nav.tracks, index, &self.nav.tempo, self.nav.sample_rate, &session) {
             Ok(job) => job,
             Err(why) => return self.flash(why),
@@ -64,7 +92,7 @@ impl App {
         match std::thread::Builder::new().name("phosphor-freeze".into()).spawn(move || job.run(&watched)) {
             Ok(thread) => {
                 crate::debug_log::user(&format!("freeze \u{2192} {name}"));
-                self.freeze_job = Some(FreezeJob { thread, progress, running, track_id, name });
+                self.freeze_job = Some(FreezeJob { thread, progress, running, track_id, name, sound });
                 self.say_freeze_progress();
             }
             Err(e) => self.flash(format!("the freeze could not start: {e}")),
@@ -117,6 +145,11 @@ impl App {
         let Some(index) = self.nav.tracks.iter().position(|t| t.mixer_id == Some(job.track_id)) else {
             return self.flash(format!("{} is gone \u{00b7} nothing frozen", job.name));
         };
+        // Changed while it rendered: the audio is of a track that is no
+        // longer there. Nothing is frozen; the file goes with the next save.
+        if Sound::of(&self.nav.tracks[index]) != job.sound {
+            return self.flash(format!("{} changed while freezing \u{00b7} F again", job.name));
+        }
         let before = self.nav.undo_checkpoint(UndoScope::Frozen { track_idx: index });
         self.nav.tracks[index].frozen = Some(frozen);
         self.sync_frozen();
@@ -126,10 +159,13 @@ impl App {
         if self.nav.tracks[index].armed {
             self.nav.toggle_arm_at(index);
         }
-        self.flash(format!(
-            "{} frozen \u{00b7} its instrument and effects rest \u{00b7} F unfreezes",
-            job.name
-        ));
+        // A track keyed off this one hears its sound before its effects;
+        // frozen, there is only the sound after them to hear.
+        let keyed = self.nav.tracks.iter().find(|t| t.key_source == Some(job.track_id)).map(|t| t.name.clone());
+        self.flash(match keyed {
+            Some(other) => format!("{} frozen \u{00b7} '{other}' keys off it and now hears its effects too", job.name),
+            None => format!("{} frozen \u{00b7} its instrument and effects rest \u{00b7} F unfreezes", job.name),
+        });
     }
 
     /// Unfreeze the track under the cursor: its instrument and inserts play
@@ -146,41 +182,55 @@ impl App {
         self.flash(format!("{} unfrozen \u{00b7} u freezes it again", self.nav.tracks[index].name));
     }
 
-    /// Tell the engine what every frozen track plays: its audio, or — where
-    /// that is missing or out of date — its instrument; and a track the
-    /// engine still has audio for that is frozen no longer, its instrument.
-    /// After a freeze, an unfreeze, an undo, a load and every change of the
-    /// tempo map. A song with nothing frozen sends nothing.
-    ///
+    /// Tell the engine what every frozen track plays — its audio, or,
+    /// where that is missing or out of date, its instrument — where that
+    /// has changed since it was last told. After a freeze, an unfreeze, an
+    /// undo, a load and every change of the tempo map; a song with nothing
+    /// frozen sends nothing, and audio playing on is never restarted.
     pub(crate) fn sync_frozen(&mut self) {
-        let mut commands = Vec::new();
-        let mut holding = Vec::new();
-        for track in &self.nav.tracks {
-            let Some(track_id) = track.mixer_id else { continue };
-            let region = match &track.frozen {
-                Some(frozen) => frozen.region_for(&self.nav.tempo).ok(),
-                None if self.engine_frozen.contains(&track_id) => None,
-                None => continue,
-            };
-            if region.is_some() {
-                holding.push(track_id);
-            }
-            commands.push(MixerCommand::SetFrozen { track_id, region });
-        }
-        self.engine_frozen = holding;
+        let held = std::mem::take(&mut self.engine_frozen);
         // Through the one road every build takes, which keeps the audio
         // pinned so the audio thread never frees it.
-        self.send_built(|out| out.extend(commands));
+        let (tracks, tempo) = (&self.nav.tracks, &self.nav.tempo);
+        self.engine_frozen = self.send_built(|out| engine_build::frozen(tracks, tempo, &held, out));
     }
 
-    /// Recording about to start with a frozen track armed: refused, naming
-    /// it — what it recorded would go into clips its frozen audio does not
-    /// play.
-    pub(crate) fn refuse_frozen_recording(&mut self) -> bool {
-        let Some(track) = self.nav.tracks.iter().find(|t| t.frozen.is_some() && t.armed) else { return false };
+    /// Recording about to start with a frozen track armed — or `arming`,
+    /// the track loop recording arms itself: refused, naming it — what it
+    /// recorded would go into clips its frozen audio does not play.
+    pub(crate) fn refuse_frozen_recording(&mut self, arming: Option<usize>) -> bool {
+        let recorded = |(i, t): &(usize, &crate::state::TrackState)| t.armed || Some(*i) == arming;
+        let Some((_, track)) = self.nav.tracks.iter().enumerate().filter(recorded).find(|(_, t)| t.frozen.is_some()) else {
+            return false;
+        };
         let words = record_refusal(&track.name);
         self.flash(words);
         true
+    }
+
+    /// Whether `key` on the tracks pane leaves a frozen track's music,
+    /// patch and inserts alone: moving about, the mix (fader, pan, sends,
+    /// mute, solo), the arm (which says no), the row keys — groups, F,
+    /// zoom, rename, copy. Everything else asks to unfreeze it first. One
+    /// list, so a key added to the pane is an edit until it is put here.
+    pub(crate) fn frozen_track_lets(&self, key: crossterm::event::KeyEvent) -> bool {
+        use crate::state::TrackElement as E;
+        let element = self.nav.track_element;
+        let mix = matches!(element, E::Volume | E::Pan | E::SendA | E::SendB);
+        if self.nav.element_locked {
+            return mix || key.code == KeyCode::Esc;
+        }
+        match key.code {
+            KeyCode::Enter => {
+                !self.nav.track_selected
+                    || mix
+                    || matches!(element, E::Label | E::Mute | E::Solo | E::RecordArm)
+            }
+            KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab
+            | KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => true,
+            KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDny0123456789".contains(c),
+            _ => false,
+        }
     }
 
     /// Whether `key` in the clip view only moves the cursor — Esc, Tab,
@@ -223,8 +273,12 @@ impl App {
     /// pasted — over `start..end` that would change a frozen track's music
     /// there: refused in words, naming the track, rather than leaving its
     /// frozen audio playing the old notes. Anywhere else it goes ahead.
-    pub(crate) fn refuse_if_frozen_music(&mut self, (start, end): (i64, i64)) -> bool {
-        let Some(name) = self.nav.frozen_music_in(start, end) else { return false };
+    pub(crate) fn refuse_if_frozen_music(
+        &mut self,
+        (start, end): (i64, i64),
+        landing: Option<&crate::state::SectionClipboard>,
+    ) -> bool {
+        let Some(name) = self.nav.frozen_music_in(start, end, landing) else { return false };
         let words = format!("'{name}' is frozen there \u{00b7} F on it unfreezes it, then try again");
         self.flash(words);
         true

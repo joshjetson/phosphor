@@ -265,8 +265,8 @@ fn render_through(
         engine.without_limiter();
     }
     engine.send(MixerCommand::SetTempoMap(Arc::clone(&song.tempo)));
-    let mut commands = engine_build::song(&tracks);
-    engine_build::frozen(&tracks, &song.tempo, &mut commands);
+    let mut commands = engine_build::song(&tracks, &song.tempo);
+    engine_build::frozen(&tracks, &song.tempo, &[], &mut commands);
     // How late the plugins make the mix: the render starts that many frames
     // in and runs that many on past the end, so the file is the song from
     // its first sample rather than the song after a gap.
