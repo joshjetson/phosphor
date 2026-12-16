@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.108 — Everything working together
+
+A pass over how tonight's features meet, found by building one song with all of them. Quitting with unsaved changes now asks first. Typing a `u` or a `'` in a search or a name types it, instead of undoing or jumping. A section copied before grouping tracks pastes back onto the same tracks; groups and buses never take clips. A MIDI export follows group solo and mute like the audio does. Tracks being played live stay in time with plugin delay during playback, the count-in waits for it too, and an export asks before going on without a missing plugin. Frozen tracks ring out in an export, a freeze goes stale only when the tempo changes where its audio plays, undoing a freeze re-arms the track, and Esc only cancels a freeze from its own row. Stamping a section with no chords clears the chords under it, and a stamp past the end moves the end. A MIDI file imported into an empty song keeps its sections. Undoing a move of a stretched loop never plays it at the wrong speed. Every recorded take, frozen file and sampler take shares one record of which file holds which sound, so undo can never bring back the wrong audio. A song opened and saved again is now byte for byte the same file. The progression list shows every progression with its chords in the key you pick. In a small terminal the top bar drops whole fields instead of cutting a number, the selected track stays in view, and in a big one more tracks show. The README, help and controls list everything.
+
 ## 0.3.107 — Beats stretch every loop
 
 A loop set to beats sync now always follows the song's tempo. Very short hits — clicks, rimshots, tight hats — weren't being found, so a loop made of them played at its own speed; they are found now, and a loop with no clear hits at all (held chords, a pad) is cut on its own beats instead, so it still follows.
