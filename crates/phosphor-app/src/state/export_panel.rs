@@ -356,6 +356,7 @@ mod tests {
             pcm: Some(Arc::new(pcm)),
             map: Arc::new(tempo.clone()),
             chords: None,
+            sounds_until: 0.0,
         });
         assert_eq!(missing_plugins(std::slice::from_ref(&track), &tempo, &ChordMap::EMPTY), 0);
     }
