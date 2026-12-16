@@ -53,9 +53,9 @@ fn render_all(tracks: Vec<TrackState>, map: &Arc<TempoMap>, end: i64) -> Vec<f32
 const FADE: usize = (RATE as usize * 5).div_ceil(1000);
 
 /// The first sample at which `a` and `b` differ, outside the stretches in
-/// `edges` (frame ranges, either side of a fade).
-fn differs(a: &[f32], b: &[f32], edges: &[std::ops::Range<usize>]) -> Option<usize> {
-    let skip = |i: usize| edges.iter().any(|r| r.contains(&(i / 2)));
+/// `edges` (first and last frame, either side of a fade).
+fn differs(a: &[f32], b: &[f32], edges: &[(usize, usize)]) -> Option<usize> {
+    let skip = |i: usize| edges.iter().any(|&(from, to)| (from..to).contains(&(i / 2)));
     a.iter().zip(b).enumerate().find(|&(i, (x, y))| !skip(i) && x.to_bits() != y.to_bits()).map(|(i, _)| i)
 }
 
@@ -88,7 +88,7 @@ fn a_frozen_track_plays_exactly_what_it_played_live() {
     let played = render_all(frozen_song(tracks.clone()), &map, 2 * BAR);
     let loud = live.iter().filter(|s| s.abs() > 0.01).count();
     assert!(loud > live.len() / 10, "the song is mostly silence");
-    let first = differs(&live, &played, &[0..FADE]);
+    let first = differs(&live, &played, &[(0, FADE)]);
     assert_eq!(first, None, "the frozen track left the live one at sample {first:?}");
 
     // Sending to the reverb: within a thousandth of full scale on the
@@ -139,7 +139,7 @@ fn a_frozen_track_goes_round_a_loop_exactly() {
     assert!(loud > pass / 10, "the first pass is mostly silence");
     for k in 1..3 {
         let again = &played[k * pass * 2..(k + 1) * pass * 2];
-        let first = differs(&played[..pass * 2], again, &[0..FADE, pass - FADE..pass]);
+        let first = differs(&played[..pass * 2], again, &[(0, FADE), (pass - FADE, pass)]);
         assert_eq!(first, None, "pass {} left the first at sample {first:?}", k + 1);
     }
     let _ = std::fs::remove_dir_all(&dir);

@@ -201,6 +201,9 @@ impl App {
             self.live_take_notes = 0;
             self.engine.panic(); // silence all notes
         } else {
+            if self.refuse_frozen_recording() {
+                return;
+            }
             // Make sure current track is armed and has a synth
             if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
                 if !track.is_live() {

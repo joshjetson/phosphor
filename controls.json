@@ -281,7 +281,7 @@
       "p": "stamp the copied section at the cursor, replacing what is there (asks when it lands on music or another section); a section it lands inside carries on after it (one undo step)",
       "e": "the song ends on this bar — export, freeze and the loop editor's whole-song brace stop there; e again on the same bar takes the mark away",
       "shown": "section names on the lanes' bar line in their colours (every section of one name shares a colour); the top bar names the section at the playhead (verse 2 when a name repeats)",
-      "frozen": "moving or stamping a section is refused while a frozen track has music: unfreeze it first"
+      "frozen": "moving or stamping a section is refused when it would move a frozen track's notes, naming the track: unfreeze it first; anywhere else it goes ahead"
     }
   },
   "loop_editor": {

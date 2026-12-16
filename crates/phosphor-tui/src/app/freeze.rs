@@ -14,6 +14,11 @@ use phosphor_app::render::Progress;
 use super::*;
 use crate::state::undo::UndoScope;
 
+/// What recording onto a frozen track is told.
+pub(crate) fn record_refusal(name: &str) -> String {
+    format!("unfreeze '{name}' to record on it")
+}
+
 /// A freeze rendering on its own thread.
 pub(crate) struct FreezeJob {
     thread: std::thread::JoinHandle<Result<Frozen, String>>,
@@ -112,6 +117,11 @@ impl App {
         self.nav.tracks[index].frozen = Some(frozen);
         self.sync_frozen();
         self.nav.commit_undo(before, "freeze");
+        // A frozen track records nothing: its arm goes, as a switch, not an
+        // edit.
+        if self.nav.tracks[index].armed {
+            self.nav.toggle_arm_at(index);
+        }
         self.flash(format!(
             "{} frozen \u{00b7} its instrument and effects rest \u{00b7} F unfreezes",
             job.name
@@ -159,6 +169,42 @@ impl App {
         self.send_built(|out| out.extend(commands));
     }
 
+    /// Recording about to start with a frozen track armed: refused, naming
+    /// it — what it recorded would go into clips its frozen audio does not
+    /// play.
+    pub(crate) fn refuse_frozen_recording(&mut self) -> bool {
+        let Some(track) = self.nav.tracks.iter().find(|t| t.frozen.is_some() && t.armed) else { return false };
+        let words = record_refusal(&track.name);
+        self.flash(words);
+        true
+    }
+
+    /// Whether `key` in the clip view only moves the cursor — Esc, Tab,
+    /// j/k and the up and down arrows everywhere, and h/l and the left and
+    /// right arrows where they walk the piano roll rather than turn a
+    /// knob. A frozen track lets these through; the rest are edits.
+    pub(crate) fn only_moves_here(&self, key: crossterm::event::KeyEvent) -> bool {
+        let cv = &self.nav.clip_view;
+        let roll = &cv.piano_roll;
+        // Where a held control or a mode turns the cursor keys into edits —
+        // note editing, a stretch, the automation lane, a locked knob —
+        // only Esc and Tab are moves.
+        let held = roll.edit_mode
+            || roll.highlight_locked
+            || roll.automation_focus
+            || cv.sequencer.locked
+            || cv.fx.locked
+            || cv.sampler.locked;
+        let sideways = cv.focus == ClipViewFocus::PianoRoll && cv.clip_tab == ClipTab::PianoRoll;
+        match key.code {
+            KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab => true,
+            _ if held => false,
+            KeyCode::Up | KeyCode::Down | KeyCode::Char('j') | KeyCode::Char('k') => true,
+            KeyCode::Char('h') | KeyCode::Char('l') | KeyCode::Left | KeyCode::Right => sideways,
+            _ => false,
+        }
+    }
+
     /// An edit reaching the frozen track at `index` asks to unfreeze it
     /// first, and does not happen. Returns whether it asked.
     pub(crate) fn ask_unfreeze_to_edit(&mut self, index: usize) -> bool {
@@ -170,17 +216,13 @@ impl App {
     }
 
     /// A song-wide edit — a section moved or stamped, a stretch cut or
-    /// pasted — that would change a frozen track's music: refused in words
-    /// rather than leaving the frozen audio playing the old notes.
-    pub(crate) fn refuse_if_frozen_music(&mut self) -> bool {
-        let frozen = self.nav.tracks.iter().find(|t| t.frozen.is_some() && t.clips.iter().any(|c| !c.notes.is_empty()));
-        match frozen {
-            Some(track) => {
-                let words = format!("{} is frozen \u{00b7} F on it unfreezes it, then try again", track.name);
-                self.flash(words);
-                true
-            }
-            None => false,
-        }
+    /// pasted — over `start..end` that would change a frozen track's music
+    /// there: refused in words, naming the track, rather than leaving its
+    /// frozen audio playing the old notes. Anywhere else it goes ahead.
+    pub(crate) fn refuse_if_frozen_music(&mut self, (start, end): (i64, i64)) -> bool {
+        let Some(name) = self.nav.frozen_music_in(start, end) else { return false };
+        let words = format!("'{name}' is frozen there \u{00b7} F on it unfreezes it, then try again");
+        self.flash(words);
+        true
     }
 }

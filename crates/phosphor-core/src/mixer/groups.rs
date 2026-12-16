@@ -152,4 +152,21 @@ mod tests {
         }
         assert!(peak(&mut mixer, &transport, &[a, b]) > 0.01, "taken out of the group, the children stayed in it");
     }
+
+    /// A key can never name a group: its sum is made after every keyed
+    /// strip, so the track keys off itself instead. Another track is a key.
+    #[test]
+    fn a_group_is_never_a_key() {
+        let (mut mixer, tx, transport, _) = grouped();
+        tx.send(MixerCommand::SetKeySource { track_id: 0, source: Some(10) }).unwrap();
+        tx.send(MixerCommand::SetKeyListen { track: Some(0) }).unwrap();
+        let mut output = vec![0.0f32; 512];
+        mixer.process(&mut output, &[], &transport);
+        let track = mixer.tracks.iter().find(|t| t.id == 0).unwrap();
+        assert_eq!(track.key_from, None, "a track keyed off its group");
+        tx.send(MixerCommand::SetKeySource { track_id: 0, source: Some(1) }).unwrap();
+        mixer.process(&mut output, &[], &transport);
+        let track = mixer.tracks.iter().find(|t| t.id == 0).unwrap();
+        assert!(track.key_from.is_some(), "a track could not key off another track");
+    }
 }

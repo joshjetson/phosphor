@@ -726,7 +726,10 @@ give your computer a rest.
   are switched off, and the row says **`frz`**. Its fader, pan, mute, solo
   and sends still work.
 - Trying to change its notes, its sounds or its effects asks
-  "unfreeze it to edit? y/n". **`F`** again, or `u`, unfreezes it.
+  "unfreeze it to edit? y/n" — moving the cursor around it does not.
+  **`F`** again, or `u`, unfreezes it. A frozen track can't be armed or
+  recorded on, and moving a section or cutting the loop brace over its
+  notes is refused until it is unfrozen (it says which track).
 
 The audio lives in `<song>.samples/freeze/`. If that file goes missing,
 or you change the song's tempo after freezing, the track plays live

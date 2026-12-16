@@ -552,10 +552,10 @@ impl App {
             Pane::Transport => self.handle_transport_keys(key),
             Pane::Tracks => self.handle_tracks_keys(key),
             // A frozen track's notes, panel and inserts are in its frozen
-            // audio: an edit there asks to unfreeze it first. Esc still
-            // backs out.
+            // audio: an edit there asks to unfreeze it first. Moving about
+            // just moves.
             Pane::ClipView => {
-                if key.code == KeyCode::Esc || !self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+                if self.only_moves_here(key) || !self.ask_unfreeze_to_edit(self.nav.track_cursor) {
                     self.handle_clip_view_keys(key);
                 }
             }

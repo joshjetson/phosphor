@@ -5,6 +5,11 @@ use super::*;
 impl App {
 
     pub(crate) fn handle_space_action(&mut self, action: SpaceAction) {
+        // Editing a frozen track's notes or its patch asks to unfreeze it.
+        let edits_track = matches!(action, SpaceAction::EditMode | SpaceAction::Presets | SpaceAction::Quantize);
+        if edits_track && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
+            return;
+        }
         match action {
             SpaceAction::Stop => {
                 use crate::debug_log as dbg;
@@ -23,6 +28,9 @@ impl App {
             SpaceAction::ToggleRecord => {
                 use crate::debug_log as dbg;
                 let was_recording = self.engine.transport.is_recording();
+                if !was_recording && self.refuse_frozen_recording() {
+                    return;
+                }
                 self.engine.transport.toggle_record();
                 let now_recording = self.engine.transport.is_recording();
                 if was_recording && !now_recording {

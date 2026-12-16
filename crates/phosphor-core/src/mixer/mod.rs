@@ -1417,7 +1417,12 @@ impl Mixer {
             let from = track
                 .key_source
                 .filter(|_| !track.is_frozen() && (track.chain.wants_key() || listening))
-                .and_then(|id| self.tracks.iter().position(|t| t.id == id))
+                // A group is never a key: what a key reads is a track's own
+                // sound before its inserts, and a group's is its tracks' sum,
+                // which is not made until after every keyed strip has run —
+                // a key on one would read silence. The chain keys off its
+                // own track instead, as with a key whose track is gone.
+                .and_then(|id| self.tracks.iter().position(|t| t.id == id && t.kind != TrackKind::Group))
                 .filter(|&position| position != index);
             let track = &mut self.tracks[index];
             track.key_from = from;

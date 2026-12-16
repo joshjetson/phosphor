@@ -170,4 +170,82 @@ mod tests {
         assert!(screen(&gone, 140, 30).contains("frozen audio not found"));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Song-wide edits are refused only where they would move a frozen
+    /// track's notes, and say which track: the loop editor's cut over the
+    /// frozen bar is refused, over an empty stretch it goes ahead.
+    #[test]
+    fn arranging_is_refused_only_over_frozen_music() {
+        let dir = scratch("range");
+        let mut app = song(&dir, 1);
+        press_shift(&mut app, 'F');
+        wait(&mut app);
+        app.nav.loop_editor.set_region(0, 3840);
+        app.cut_loop_section();
+        assert_eq!(status(&app), "'synth' is frozen there \u{00b7} F on it unfreezes it, then try again");
+        assert!(!app.nav.tracks[0].clips[0].notes.is_empty(), "the refused cut took the notes");
+        app.nav.loop_editor.set_region(4 * 3840, 5 * 3840);
+        app.cut_loop_section();
+        assert!(!status(&app).contains("frozen"), "a cut away from the frozen music was refused: {}", status(&app));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// In a frozen track's piano roll the cursor keys just move; Enter and
+    /// the edit keys ask.
+    #[test]
+    fn moving_about_a_frozen_clip_does_not_ask() {
+        let dir = scratch("moves");
+        let mut app = song(&dir, 1);
+        press_shift(&mut app, 'F');
+        wait(&mut app);
+        app.nav.focused_pane = Pane::ClipView;
+        app.nav.clip_view.focus = crate::state::ClipViewFocus::PianoRoll;
+        app.nav.clip_view.clip_tab = crate::state::ClipTab::PianoRoll;
+        for key in [KeyCode::Char('j'), KeyCode::Char('k'), KeyCode::Char('l'), KeyCode::Char('h'), KeyCode::Down] {
+            press(&mut app, key);
+            assert!(!app.nav.confirm_modal.open, "{key:?} asked to unfreeze");
+        }
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.confirm_modal.open, "Enter on a frozen clip did not ask");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A frozen track records nothing: freezing an armed track disarms it,
+    /// and arming a frozen one says to unfreeze it first.
+    #[test]
+    fn a_frozen_track_is_not_recorded_on() {
+        let dir = scratch("record");
+        let mut app = song(&dir, 1);
+        app.nav.tracks[0].armed = true;
+        press_shift(&mut app, 'F');
+        wait(&mut app);
+        assert!(!app.nav.tracks[0].armed, "a frozen track stayed armed");
+        press(&mut app, KeyCode::Char('r'));
+        assert!(!app.nav.tracks[0].armed);
+        assert_eq!(status(&app), "unfreeze 'synth' to record on it");
+        // Armed some other way — an old song, say — recording still refuses.
+        app.nav.tracks[0].armed = true;
+        app.toggle_loop_record();
+        assert!(!app.engine.transport.is_recording(), "recording started on a frozen track");
+        assert_eq!(status(&app), "unfreeze 'synth' to record on it");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// After a tempo change the frozen track plays live, red, and says why.
+    #[test]
+    fn a_tempo_change_leaves_a_frozen_track_playing_live() {
+        let dir = scratch("tempo");
+        let mut app = song(&dir, 1);
+        press_shift(&mut app, 'F');
+        wait(&mut app);
+        let _ = app.drain_mixer_commands();
+        press(&mut app, KeyCode::Char('+'));
+        let sent = app.drain_mixer_commands();
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { region: None, .. })), "the stale audio kept playing");
+        assert!(screen(&app, 160, 30).contains("tempo changed since freezing"), "the row does not say why");
+        press(&mut app, KeyCode::Char('u'));
+        let sent = app.drain_mixer_commands();
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetFrozen { region: Some(_), .. })), "undoing the tempo did not bring the frozen audio back");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

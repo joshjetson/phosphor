@@ -93,8 +93,10 @@ impl App {
     /// it, music and all — one undo step. The cursor goes with it.
     fn move_section(&mut self, later: bool) {
         let Some((index, name)) = self.section_here() else { return };
-        if self.refuse_if_frozen_music() {
-            return;
+        if let Ok((start, _, end)) = self.nav.swap_bounds(index, later) {
+            if self.refuse_if_frozen_music((start, end)) {
+                return;
+            }
         }
         let before = self.nav.undo_checkpoint(UndoScope::Arrangement);
         let counts = self.clip_counts();
@@ -144,7 +146,11 @@ impl App {
         let Some(copy) = self.nav.ruler.section_clip.as_ref() else {
             return self.flash("nothing copied \u{00b7} y on a section first");
         };
-        let at = self.nav.ruler.cursor;
+        let (at, len) = (self.nav.ruler.cursor, copy.len);
+        if self.refuse_if_frozen_music((at, at + len)) {
+            return;
+        }
+        let Some(copy) = self.nav.ruler.section_clip.as_ref() else { return };
         if self.nav.stamp_replaces(copy, at) {
             let bars = arrange::bars_words(&self.nav.tempo, (at, at + copy.len));
             let question = format!("Replace {bars} with {}?  y/n", copy.name);
@@ -157,9 +163,6 @@ impl App {
     /// Stamp the copied section at the cursor: one undo step.
     pub(crate) fn stamp_section_here(&mut self) {
         let Some(copy) = self.nav.ruler.section_clip.clone() else { return };
-        if self.refuse_if_frozen_music() {
-            return;
-        }
         let before = self.nav.undo_checkpoint(UndoScope::Arrangement);
         let counts = self.clip_counts();
         let stamped = self.nav.stamp_section(&copy, self.nav.ruler.cursor);

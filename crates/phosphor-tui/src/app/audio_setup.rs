@@ -211,6 +211,10 @@ impl App {
     /// Arm or disarm the track at `track_idx`, opening the input if an
     /// audio track now wants it.
     pub(crate) fn toggle_arm_at(&mut self, track_idx: usize) {
+        if let Some(track) = self.nav.tracks.get(track_idx).filter(|t| t.frozen.is_some() && !t.armed) {
+            let words = super::freeze::record_refusal(&track.name);
+            return self.flash(words);
+        }
         self.nav.toggle_arm_at(track_idx);
         self.open_input_if_armed();
     }

@@ -208,3 +208,40 @@ fn ruler_edits_keep_each_others_points() {
     assert!(map.sections().is_empty());
     assert_eq!(map.tempos().len(), 2);
 }
+
+/// A recording goes with its section, cut at the boundary like the loop
+/// brace's scissors cut it: after a swap the second bar's audio plays
+/// first and the first bar's after it, with nothing lost or doubled.
+#[test]
+fn a_section_moves_with_its_recordings() {
+    use crate::state::{AudioClip, AudioTake};
+    let take = AudioTake {
+        path: "t.wav".into(),
+        pcm: Some(Arc::new(phosphor_plugin::sample::SamplePcm {
+            data: vec![0.1; 400_000],
+            channels: 1,
+            sample_rate: 48_000.0,
+        })),
+        skip: 0,
+    };
+    let mut nav = NavState::new(Vec::new());
+    let mut vox = TrackState::new("vox", 0, true, phosphor_core::project::TrackKind::Audio, vec![]);
+    vox.mixer_id = Some(0);
+    vox.clips.push(Clip::of_audio(0, BAR * 2, AudioClip::of_take(take)));
+    nav.tracks.push(vox);
+    let map = name_section(&name_section(&TempoMap::default(), 0, "a"), BAR, "b");
+    nav.tempo = Arc::new(map.clone().with_sections(map.sections().to_vec(), Some(2 * BAR)));
+
+    nav.swap_sections(0, true).expect("the swap");
+    let pieces: Vec<(i64, i64, i64)> = nav.tracks[0]
+        .clips
+        .iter()
+        .map(|c| (c.start_tick, c.length_ticks, c.audio.as_ref().unwrap().engine().unwrap().source_start))
+        .collect();
+    // A bar at 120 is two seconds: 96 000 frames.
+    assert_eq!(pieces, vec![(0, BAR, 96_000), (BAR, BAR, 0)]);
+
+    // And a copy carries the recording too.
+    let copy = nav.copy_section(1).unwrap();
+    assert_eq!(copy.music.recording_count(), 1);
+}

@@ -230,6 +230,28 @@ impl NavState {
     /// caller's to install.
     pub fn swap_sections(&mut self, index: usize, later: bool) -> Result<Arranged, String> {
         let map = Arc::clone(&self.tempo);
+        let (s, m, e) = self.swap_bounds(index, later)?;
+        let (a, b) = (Points::lift(&map, s, m), Points::lift(&map, m, e));
+        let next = lay_all(&map, (s, e), &[(s, &b), (s + e - m, &a)], self.goes_on_past(e), false);
+
+        let (music_a, music_b) = (self.yank_section(s, m), self.yank_section(m, e));
+        let mut touched = self.clear_span(s, e);
+        for (music, at) in [(&music_b, s), (&music_a, s + e - m)] {
+            for track in self.paste_section(music, at, false) {
+                if !touched.contains(&track) {
+                    touched.push(track);
+                }
+            }
+        }
+        let moved = if later { s + e - m } else { s };
+        Ok(Arranged { map: next, touched, at: moved })
+    }
+
+    /// Where a `J`/`K` on section `index` reaches: the start of the first
+    /// of the two sections it swaps, the boundary between them, and the end
+    /// of the second — or why it cannot.
+    pub fn swap_bounds(&self, index: usize, later: bool) -> Result<(i64, i64, i64), String> {
+        let map = &self.tempo;
         let count = map.sections().len();
         let (first, second) = match (later, index) {
             (true, i) if i + 1 < count => (i, i + 1),
@@ -245,20 +267,22 @@ impl NavState {
             .section_span(second)
             .filter(|_| map.end().is_none_or(|end| end > m))
             .ok_or("the last section has no music yet \u{00b7} e marks where the song ends")?;
-        let (a, b) = (Points::lift(&map, s, m), Points::lift(&map, m, e));
-        let next = lay_all(&map, (s, e), &[(s, &b), (s + e - m, &a)], self.goes_on_past(e), false);
+        Ok((s, m, e))
+    }
 
-        let (music_a, music_b) = (self.yank_section(s, m), self.yank_section(m, e));
-        let mut touched = self.clear_span(s, e);
-        for (music, at) in [(&music_b, s), (&music_a, s + e - m)] {
-            for track in self.paste_section(music, at, false) {
-                if !touched.contains(&track) {
-                    touched.push(track);
-                }
-            }
-        }
-        let moved = if later { s + e - m } else { s };
-        Ok(Arranged { map: next, touched, at: moved })
+    /// The first frozen track with a note starting in `start..end` — music
+    /// an arranging edit there would move while its frozen audio played on.
+    #[must_use]
+    pub fn frozen_music_in(&self, start: i64, end: i64) -> Option<&str> {
+        self.tracks
+            .iter()
+            .filter(|t| t.frozen.is_some())
+            .find(|t| {
+                t.clips.iter().any(|c| {
+                    c.notes.iter().any(|n| (start..end).contains(&(c.start_tick + n.start_tick)))
+                })
+            })
+            .map(|t| t.name.as_str())
     }
 
     /// `y` on the sections row: section `index`, music and all.
@@ -322,7 +346,7 @@ impl NavState {
 }
 
 fn holds_nothing(clip: &super::Clip) -> bool {
-    clip.notes.is_empty() && clip.hidden_notes.is_empty() && clip.controls.is_empty()
+    clip.notes.is_empty() && clip.hidden_notes.is_empty() && clip.controls.is_empty() && clip.audio.is_none()
 }
 
 #[cfg(test)]

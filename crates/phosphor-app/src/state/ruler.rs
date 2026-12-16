@@ -66,7 +66,7 @@ impl RulerRow {
     /// Whether this row's points sit on bar lines only.
     #[must_use]
     pub fn on_bars(self) -> bool {
-        self != Self::Tempo
+        matches!(self, Self::Section | Self::Signature)
     }
 
     fn step(self, delta: isize) -> Self {
