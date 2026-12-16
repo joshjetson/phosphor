@@ -309,7 +309,7 @@ impl NavState {
             .find(|&(index, t)| {
                 lands_on(index)
                     || t.clips.iter().any(|c| {
-                        c.notes.iter().any(|n| (start..end).contains(&(c.start_tick + n.start_tick)))
+                        c.tiled_notes().any(|n| (start..end).contains(&(c.start_tick + n.start_tick)))
                     })
             })
             .map(|(_, t)| t.name.as_str())

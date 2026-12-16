@@ -277,6 +277,9 @@ impl App {
             .get_mut(ti)
             .and_then(|t| t.clips.get_mut(ci))
         {
+            // The print covers the whole span, so a looped clip stops
+            // looping: its repeats are printed notes now.
+            clip.unroll();
             clip.notes = notes;
         }
         let slots = self.nav.tracks.get(ti).map(|t| t.midi_fx.len()).unwrap_or(0);

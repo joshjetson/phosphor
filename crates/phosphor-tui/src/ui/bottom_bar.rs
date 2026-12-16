@@ -191,7 +191,7 @@ pub(super) fn render_bottom_bar(
             // A MIDI clip held: the keys that move, trim, copy and double it —
             // not the row's mute, solo and arm, which a held clip ignores.
             Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_)) =>
-                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("y/p","copy"),("d","dup"),("esc","release")],
+                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("o","loop"),("y/p","copy"),("d","dup"),("esc","release")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>

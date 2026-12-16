@@ -102,7 +102,9 @@ pub fn render_clip_through_rack(
     use phosphor_core::midi_fx::MidiFxContext;
 
     let mut chain = build_offline_rack(rack, sample_rate, 256);
+    // Repeats and all: each time round a looped clip throws its own dice.
     let mut thrown = clip.clone();
+    thrown.unroll();
     phosphor_core::chance::first_pass(&mut thrown.notes, seat, clip_start_tick);
     let mut input = thrown.events_for_audio();
     input.sort_by_key(|e| (e.tick, phosphor_core::clip::same_tick_order(e.status)));
@@ -211,6 +213,7 @@ mod render_tests {
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
+            loop_ticks: None,
         }
     }
 

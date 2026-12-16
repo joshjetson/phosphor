@@ -412,6 +412,7 @@ mod tests {
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
+            loop_ticks: None,
         });
 
         // A new take is recorded over bars 1–5 (ticks 0 .. 4*BAR).
@@ -849,6 +850,7 @@ mod tests {
                 notes: Vec::new(), hidden_notes: Vec::new(),
                 controls: Vec::new(),
                 audio: None,
+                loop_ticks: None,
             });
         }
 

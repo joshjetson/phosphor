@@ -76,6 +76,7 @@ impl App {
                     hidden_notes: Vec::new(),
                     controls: Vec::new(),
                     audio: None,
+                    loop_ticks: None,
                 });
                 self.nav.clip_view_target = Some((self.nav.track_cursor, track.clips.len() - 1));
 
@@ -108,7 +109,7 @@ impl App {
 
         let mut label = "draw note";
         if let Some(clip) = self.nav.active_clip_mut() {
-            let len = clip.length_ticks.max(1);
+            let len = clip.content_ticks().max(1);
             let ppq = Transport::PPQ;
             let col_w_ticks = (len / col_count.max(1) as i64).max(1);
             let duration_ticks = grid.step_ticks(ppq);
@@ -173,19 +174,16 @@ impl App {
     /// the clip.
     pub(crate) fn jump_to_playhead(&mut self) {
         let Some(clip) = self.nav.active_clip() else { return };
-        if clip.length_ticks <= 0 {
+        if clip.content_ticks() <= 0 {
             return;
         }
-        let pos = self.engine.transport.position_ticks() - clip.start_tick;
         let col_count = self.nav.clip_view.piano_roll.column_count.max(1);
-        let col = if pos >= 0 && pos < clip.length_ticks {
-            ((pos * col_count as i64) / clip.length_ticks) as usize
-        } else {
-            0
-        };
+        let col = clip
+            .content_position(self.engine.transport.position_ticks())
+            .map_or(0, |pos| ((pos * col_count as i64) / clip.content_ticks()) as usize);
         // A note sounding in this column, nearest the cursor pitch, if any.
-        let col_lo = (col as i64 * clip.length_ticks) / col_count as i64;
-        let col_hi = ((col + 1) as i64 * clip.length_ticks) / col_count as i64;
+        let col_lo = (col as i64 * clip.content_ticks()) / col_count as i64;
+        let col_hi = ((col + 1) as i64 * clip.content_ticks()) / col_count as i64;
         let cursor_pitch = self.nav.clip_view.piano_roll.cursor_note;
         let target = clip
             .notes
@@ -409,8 +407,8 @@ impl App {
     pub(crate) fn adjust_note_edge(&mut self, col: usize, note_num: u8, delta_ticks: i64, right_edge: bool) {
         let col_count = self.nav.clip_view.piano_roll.column_count;
         if let Some(clip) = self.nav.active_clip_mut() {
-            let (col_start, col_end) = Self::column_tick_range(col, col_count, clip.length_ticks);
-            let len = clip.length_ticks;
+            let (col_start, col_end) = Self::column_tick_range(col, col_count, clip.content_ticks());
+            let len = clip.content_ticks();
             for note in &mut clip.notes {
                 if note.note == note_num && note.start_tick >= col_start && note.start_tick < col_end {
                     Self::apply_edge_delta(note, delta_ticks, right_edge, len);
@@ -425,7 +423,7 @@ impl App {
         let col_count = self.nav.clip_view.piano_roll.column_count;
         match self.nav.active_clip() {
             Some(clip) => {
-                let (col_start, col_end) = Self::column_tick_range(col, col_count, clip.length_ticks);
+                let (col_start, col_end) = Self::column_tick_range(col, col_count, clip.content_ticks());
                 clip.notes.iter().enumerate()
                     .filter(|(_, n)| n.start_tick >= col_start && n.start_tick < col_end)
                     .map(|(i, _)| i)
@@ -440,7 +438,7 @@ impl App {
         let indices = self.nav.clip_view.piano_roll.selected_note_indices.clone();
         let count = indices.len();
         if let Some(clip) = self.nav.active_clip_mut() {
-            let len = clip.length_ticks;
+            let len = clip.content_ticks();
             for &idx in &indices {
                 if let Some(note) = clip.notes.get_mut(idx) {
                     Self::apply_edge_delta(note, delta_ticks, right_edge, len);
@@ -546,7 +544,7 @@ impl App {
         if let Some(clip) = self.nav.active_clip_mut() {
             let mut removed = Vec::new();
             let mut kept = Vec::new();
-            let len = clip.length_ticks;
+            let len = clip.content_ticks();
 
             for n in clip.notes.drain(..) {
                 if note_in_selection(&n, len, col_range, row_range, col_count) {
@@ -581,7 +579,7 @@ impl App {
         let _row_base = row_range.map_or(self.nav.clip_view.piano_roll.cursor_note, |(lo, _)| lo);
 
         if let Some(clip) = self.nav.active_clip() {
-            let len = clip.length_ticks;
+            let len = clip.content_ticks();
             let col_start_tick =
                 col_range.map_or(0, |(cs, _)| (cs as i64 * len) / col_count as i64);
             let mut yanked = Vec::new();
@@ -620,11 +618,11 @@ impl App {
         let mut pasted_notes = Vec::new();
 
         if let Some(clip) = self.nav.active_clip_mut() {
-            let paste_tick = (paste_col as i64 * clip.length_ticks) / col_count as i64;
+            let paste_tick = (paste_col as i64 * clip.content_ticks()) / col_count as i64;
             for n in &yank_buf {
                 let new_note = (n.note as i16 + note_shift).clamp(0, 127) as u8;
                 let new_start = n.start_tick + paste_tick;
-                if new_start + n.duration_ticks <= clip.length_ticks {
+                if new_start + n.duration_ticks <= clip.content_ticks() {
                     // Velocity, length and chance come with it.
                     let pasted = phosphor_core::clip::NoteSnapshot {
                         note: new_note,
@@ -665,7 +663,7 @@ impl App {
 
         let mut touched = 0usize;
         if let Some(clip) = self.nav.active_clip_mut() {
-            let len = clip.length_ticks;
+            let len = clip.content_ticks();
             for note in clip.notes.iter_mut() {
                 if note_in_selection(note, len, col_range, row_range, col_count) {
                     touched += 1;
@@ -700,7 +698,7 @@ impl App {
 
         let mut touched = 0usize;
         if let Some(clip) = self.nav.active_clip_mut() {
-            let len = clip.length_ticks;
+            let len = clip.content_ticks();
             for note in clip.notes.iter_mut() {
                 if note_in_selection(note, len, col_range, row_range, col_count) {
                     touched += 1;
@@ -735,7 +733,7 @@ impl App {
 
         let mut touched = 0usize;
         if let Some(clip) = self.nav.active_clip_mut() {
-            let len = clip.length_ticks;
+            let len = clip.content_ticks();
             for note in clip.notes.iter_mut() {
                 let snapped = grid.snap_ticks(note.start_tick, Transport::PPQ);
                 if snapped != note.start_tick {

@@ -211,6 +211,7 @@ mod tests {
             hidden_notes: Vec::new(),
             controls: Vec::new(),
             audio: None,
+            loop_ticks: None,
         }
     }
 

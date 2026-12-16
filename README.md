@@ -84,6 +84,7 @@ Tell us what you think, and what you make, on
 - [Saved versions — Space+U](#saved-versions--spaceu)
 - [Undo history — Space+Z](#undo-history--spacez)
 - [Export — the song as a file](#export--the-song-as-a-file)
+- [Clip loop — a clip that repeats its start (`o`)](#clip-loop--a-clip-that-repeats-its-start-o)
 - [Keep what you just played (Space+K)](#keep-what-you-just-played-spacek)
 - [Chance — notes that sometimes play](#chance--notes-that-sometimes-play)
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
@@ -717,6 +718,34 @@ the one it was last played at, which the song keeps when you save — so it
 writes the same file the export panel would (a song saved by an older
 Phosphor renders at 48 kHz). An `.mp3` uses the song's saved bitrate.
 `Ctrl+C` stops it and writes nothing.
+
+---
+
+## Clip loop — a clip that repeats its start (`o`)
+
+Play a 3-bar riff across 12 bars without copying it four times:
+
+1. Select the track, `h`/`l` to the clip, `Enter` to hold it.
+2. `Shift+H` until the clip is the 3 bars you want to repeat.
+3. `o` — the clip now loops. Nothing changes yet.
+4. `Shift+L` out to 12 bars. The 3 bars play four times.
+
+In the timeline the repeats are drawn dimmer, with a dotted line `┊` where
+each one starts. The piano roll shows just the 3 bars (its header says
+`loop 3 bars ×4`), and anything you change there plays in every repeat.
+
+`o` again turns the loop off: the clip stays 12 bars long, the first 3 bars
+play once, and any notes you had hidden by shrinking the clip come back.
+
+Good to know:
+
+- `Ctrl+H/L` (trimming the front) waits until the loop is off.
+- Recording onto a looped clip folds what you play into the loop.
+- The loop brace's `y`, `x` and `p` turn the repeats they cut into real
+  notes.
+- Exports, freezes and MIDI files have every repeat in them.
+- Audio clips can't loop yet.
+- `u` undoes each step.
 
 ---
 
@@ -2003,6 +2032,11 @@ cuts (`listen: low · kicks` cuts from kick to kick), `c` lands one slice per
 key from C2 up, `u` takes it back. A chop never overwrites a sound. Full
 section: [Chop](#chop--cut-a-recording-across-the-keys--c).
 
+**Clip loop** — Select the track, `h`/`l` to a clip of notes, `Enter` to
+hold it, `o`: the clip loops as long as it is, and `Shift+L` then stretches
+it with the start repeating. `o` again stops the loop. Full section:
+[Clip loop](#clip-loop--a-clip-that-repeats-its-start-o).
+
 **Clips (move, stretch, trim)** — Select the track, `h`/`l` along to its
 clips, and on a clip press `Enter` to lock it. Now `h`/`l` moves it,
 `Shift+H/L` stretches its right edge, `Ctrl+H/L` trims its left, `d`
@@ -2733,6 +2767,7 @@ in a mix.
 | `p` | Paste clip after current clip |
 | `P` | Paste clip to same position on another track |
 | `d` | Duplicate clip (copy + paste next to it) |
+| `o` | Clip loop on/off — then `L` repeats the start across the clip |
 | `[` / `]` | Audio clips: the take before / after |
 | `j` / `k` | Audio clips: clip gain down / up by 1 dB |
 | `w` / `W` | Audio clips: sync — follow the tempo by beats, smooth, repitch, or off |

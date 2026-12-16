@@ -228,24 +228,10 @@ impl LoopEditor {
     }
 
     /// How long the region is, in the biggest unit that says it exactly:
-    /// "4 bars", "3 beats", "1/16". What a lifted section will be. Bars are
-    /// counted in the song's map — whole bars when both markers sit on bar
-    /// lines, whatever their lengths.
+    /// "4 bars", "3 beats", "1/16". What a lifted section will be.
     #[must_use]
     pub fn length_words(&self, map: &TempoMap) -> String {
-        let bars = if map.is_bar_line(self.start) && map.is_bar_line(self.end) {
-            map.bar_at(self.end) - map.bar_at(self.start)
-        } else {
-            // Off the bar lines, still bars when it is a whole number of
-            // them in one signature: a bar's worth slid half a beat along.
-            let sig = map.signature_at(self.start);
-            let whole = self.len_ticks() % sig.bar_ticks() == 0 && map.signature_at(self.end - 1) == sig;
-            if whole { self.len_ticks() / sig.bar_ticks() } else { 0 }
-        };
-        if bars > 0 {
-            return format!("{bars} {}", if bars == 1 { "bar" } else { "bars" });
-        }
-        note_length_words(self.len_ticks(), map.signature_at(self.start).beat_ticks())
+        span_words(map, self.start, self.end)
     }
 
     /// Display string: "1-4" for whole bars (inclusive, as before), a
@@ -260,6 +246,28 @@ impl LoopEditor {
             format!("{}-{}", position_words(map, self.start), position_words(map, self.end))
         }
     }
+}
+
+/// How long `start..end` is, in the biggest unit that says it exactly:
+/// "4 bars", "3 beats", "1/16" — a loop brace's length, or a clip loop's.
+/// Bars are counted in the song's map — whole bars when both ends sit on
+/// bar lines, whatever their lengths.
+#[must_use]
+pub fn span_words(map: &TempoMap, start: i64, end: i64) -> String {
+    let len = end - start;
+    let bars = if map.is_bar_line(start) && map.is_bar_line(end) {
+        map.bar_at(end) - map.bar_at(start)
+    } else {
+        // Off the bar lines, still bars when it is a whole number of
+        // them in one signature: a bar's worth slid half a beat along.
+        let sig = map.signature_at(start);
+        let whole = len % sig.bar_ticks() == 0 && map.signature_at(end - 1) == sig;
+        if whole { len / sig.bar_ticks() } else { 0 }
+    };
+    if bars > 0 {
+        return format!("{bars} {}", if bars == 1 { "bar" } else { "bars" });
+    }
+    note_length_words(len, map.signature_at(start).beat_ticks())
 }
 
 /// A musical position: "3" on a bar line, "3.2" on a beat, "3.2.4" on a

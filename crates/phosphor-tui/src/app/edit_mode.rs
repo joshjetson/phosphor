@@ -353,7 +353,7 @@ impl App {
         let pr = &self.nav.clip_view.piano_roll;
         let cur_idx = pr.edit_cursor;
         if cur_idx >= notes.len() { return; }
-        let len = self.nav.active_clip().map_or(1, |c| c.length_ticks.max(1)) as f64;
+        let len = self.nav.active_clip().map_or(1, |c| c.content_ticks().max(1)) as f64;
         let cur_tick = notes[cur_idx].start_tick;
         let cur_note_val = notes[cur_idx].note;
         let col_ticks = self.edit_column_ticks();
@@ -389,7 +389,7 @@ impl App {
         let pr = &self.nav.clip_view.piano_roll;
         let cur_idx = pr.edit_cursor;
         if cur_idx >= notes.len() { return; }
-        let len = self.nav.active_clip().map_or(1, |c| c.length_ticks.max(1)) as f64;
+        let len = self.nav.active_clip().map_or(1, |c| c.content_ticks().max(1)) as f64;
         let cur_tick = notes[cur_idx].start_tick;
         let cur_note_val = notes[cur_idx].note;
         let col_ticks = self.edit_column_ticks();
@@ -467,7 +467,7 @@ impl App {
 
         // Apply the move (grid-step horizontal, snap-aware; semitone vertical)
         if let Some(clip) = self.nav.active_clip_mut() {
-            let len = clip.length_ticks;
+            let len = clip.content_ticks();
             for &idx in &indices {
                 if let Some(note) = clip.notes.get_mut(idx) {
                     if grid_steps != 0 {
@@ -511,7 +511,7 @@ impl App {
         // Apply stretch
         let mut touched = 0usize;
         if let Some(clip) = self.nav.active_clip_mut() {
-            let len = clip.length_ticks;
+            let len = clip.content_ticks();
             for &idx in &indices {
                 if let Some(note) = clip.notes.get_mut(idx) {
                     Self::apply_edge_delta(note, delta_ticks, right_edge, len);

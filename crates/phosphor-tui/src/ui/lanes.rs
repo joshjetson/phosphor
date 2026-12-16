@@ -192,12 +192,33 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, lo
         Some(audio) => wave_dots(view, clip, audio, w, rows, map),
         None => note_dots(view, clip, w, rows),
     };
+    // A looped clip's repeats are drawn dimmer than its first time round,
+    // with a dotted line where each one starts: the music is there, but it
+    // is edited in the first.
+    let repeats_from = clip.loop_ticks.map(|period| view.column(clip.start_tick + period, w));
+    let echo = Style::default().fg(theme::dim_color(look.ink, 55)).bg(look.fill);
     for (r, row) in grid.iter_mut().take(rows).enumerate() {
         for (x, cell) in row.iter_mut().enumerate().take(b).skip(a) {
             let bits = dots[r][x];
             if bits != 0 {
-                *cell = (char::from_u32(0x2800 + u32::from(bits)).unwrap_or(' '), fill);
+                let ink = if repeats_from.is_some_and(|from| x as i64 >= from) { echo } else { fill };
+                *cell = (char::from_u32(0x2800 + u32::from(bits)).unwrap_or(' '), ink);
             }
+        }
+    }
+    if let Some(period) = clip.loop_ticks.filter(|&p| p > 0) {
+        let seam = Style::default().fg(look.edge).bg(look.fill);
+        let mut tick = clip.start_tick + period;
+        while tick < end {
+            let x = view.column(tick, w);
+            if x >= a as i64 && x < b as i64 {
+                for row in grid.iter_mut().take(rows) {
+                    if row[x as usize].0 == ' ' {
+                        row[x as usize] = ('\u{250A}', seam);
+                    }
+                }
+            }
+            tick += period;
         }
     }
 
@@ -284,11 +305,10 @@ pub(super) fn wave_dots(
 /// two dots to a cell.
 fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -> Vec<Vec<u8>> {
     let mut dots = vec![vec![0u8; w]; rows];
-    let visible: Vec<&phosphor_core::clip::NoteSnapshot> =
-        clip.notes.iter().filter(|n| n.start_tick < clip.length_ticks).collect();
-    let (Some(low), Some(high)) =
-        (visible.iter().map(|n| n.note).min(), visible.iter().map(|n| n.note).max())
-    else {
+    // What plays, repeats and all, from the one tiling everything else
+    // reads.
+    let visible = || clip.tiled_notes().filter(|n| n.start_tick < clip.length_ticks);
+    let (Some(low), Some(high)) = (visible().map(|n| n.note).min(), visible().map(|n| n.note).max()) else {
         return dots;
     };
     let levels = rows * 4;
@@ -296,7 +316,7 @@ fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -> Vec<Vec<u
     // A clip that uses fewer pitches than there are dot rows is centred
     // rather than stretched, so a one-note drum part sits on one line.
     let pad = levels.saturating_sub(span + 1) / 2;
-    for note in visible {
+    for note in visible() {
         let from = usize::from(note.note - low);
         let level = if span < levels { pad + from } else { from * (levels - 1) / span.max(1) };
         let dot_row = levels - 1 - level.min(levels - 1);

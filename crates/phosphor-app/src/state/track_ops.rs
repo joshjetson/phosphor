@@ -450,7 +450,10 @@ impl NavState {
                     let longer_len = track.clips[i].length_ticks;
                     if longer_len > 0 {
                         // Ticks are ticks in either clip — the notes carry
-                        // straight over, no rescaling.
+                        // straight over, no rescaling — once a loop in
+                        // either is laid out as what it plays.
+                        track.clips[i].unroll();
+                        track.clips[i + 1].unroll();
                         let absorbed: Vec<_> = track.clips[i + 1].notes.clone();
                         track.clips[i].notes.extend(absorbed);
                     }
@@ -562,13 +565,7 @@ impl NavState {
                     .snap_ticks(n.start_tick, ppq)
                     .clamp(0, (snap.length_ticks - n.duration_ticks).max(0));
             }
-            snap.notes.sort_by(|a, b| {
-                a.note
-                    .cmp(&b.note)
-                    .then(a.start_tick.cmp(&b.start_tick))
-                    .then(b.velocity.cmp(&a.velocity))
-            });
-            snap.notes.dedup_by(|a, b| a.note == b.note && a.start_tick == b.start_tick);
+            Clip::dedup_strikes(&mut snap.notes);
         }
 
         // Every accepted commit is one take on the undo stack — the layer
@@ -600,11 +597,26 @@ impl NavState {
                 let close = (c.start_tick - snap.start_tick).abs() <= ppq;
                 overlaps || close
             };
+            // A take onto one looped clip and nothing else folds into its
+            // loop, the clip starting where it did. One that reaches
+            // another clip lays every loop it touches out first: two
+            // clips' music cannot share one time round.
+            let mut touched = track.clips.iter().filter(|c| touches(c));
+            let fold_into = match (touched.next(), touched.next()) {
+                (Some(only), None) => only.loop_ticks.map(|period| (only.start_tick, period)),
+                _ => None,
+            };
+            if fold_into.is_none() {
+                track.clips.iter_mut().filter(|c| touches(c)).for_each(|c| c.unroll());
+            }
             let mut union_start = snap.start_tick;
             let mut union_end = snap_end;
             for c in track.clips.iter().filter(|c| touches(c)) {
                 union_start = union_start.min(c.start_tick);
                 union_end = union_end.max(c.start_tick + c.length_ticks);
+            }
+            if let Some((start, _)) = fold_into {
+                union_start = start;
             }
             let union_len = (union_end - union_start).max(1);
 
@@ -639,23 +651,23 @@ impl NavState {
                 false
             });
 
-            // The take's own notes and controllers, into the same coordinates.
-            {
-                for mut n in snap.notes {
-                    n.start_tick += snap.start_tick - union_start;
-                    all_notes.push(n);
-                }
-                for mut e in snap.controls {
-                    e.tick += snap.start_tick - union_start;
-                    all_controls.push(e);
-                }
-            }
+            // The take's own notes and controllers, into the same
+            // coordinates — folded into the loop when there is one.
+            let shift = snap.start_tick - union_start;
+            let take_notes: Vec<_> = snap.notes.into_iter().map(|mut n| {
+                n.start_tick += shift;
+                n
+            }).collect();
+            let take_controls: Vec<_> = snap.controls.into_iter().map(|mut e| {
+                e.tick += shift;
+                e
+            }).collect();
 
             // One clip for the whole union.
             let beats = (union_len as f64 / ppq as f64).ceil() as u16;
             tracing::debug!(
                 "  take clip: tick {} len {} ({} notes, absorbed {})",
-                union_start, union_len, all_notes.len(), absorbed_count
+                union_start, union_len, all_notes.len() + take_notes.len(), absorbed_count
             );
             track.clips.push(Clip {
                 number: track.clips.len() + 1,
@@ -667,7 +679,11 @@ impl NavState {
                 hidden_notes: all_hidden,
                 controls: all_controls,
                 audio: None,
+                loop_ticks: fold_into.map(|(_, period)| period),
             });
+            if let Some(clip) = track.clips.last_mut() {
+                clip.fold_in(take_notes, take_controls);
+            }
 
             // Renumber clips sequentially
             for (i, c) in track.clips.iter_mut().enumerate() {

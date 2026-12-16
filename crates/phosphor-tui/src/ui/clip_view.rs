@@ -61,6 +61,12 @@ pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavStat
             spans.push(Span::styled(
                 format!(" {} \u{00B7} clip {}/{}", t.name.to_uppercase(), clip_num, total_clips),
                 theme::normal()));
+            // A looped clip's roll is one time round; the header says how
+            // long that is and how often the span plays it.
+            if let Some(period) = c.loop_ticks {
+                let words = crate::state::span_words(&nav.tempo, c.start_tick, c.start_tick + period);
+                spans.push(Span::styled(format!(" \u{00B7} loop {words} {}", c.repeats_words()), theme::normal()));
+            }
             if nav.clip_view.piano_roll.edit_mode {
                 let sub = match nav.clip_view.piano_roll.edit_sub {
                     crate::state::EditSubMode::Navigate => "nav",
@@ -520,7 +526,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     };
     let clip = nav.active_clip();
     let notes = clip.map(|c| c.notes.as_slice()).unwrap_or(&[]);
-    let clip_len = clip.map(|c| c.length_ticks.max(1)).unwrap_or(1);
+    // A looped clip's roll is one time round: edits there play in every
+    // repeat.
+    let clip_len = clip.map(|c| c.content_ticks().max(1)).unwrap_or(1);
     let tc = theme::track_color(track.color_index);
 
     let pr = &nav.clip_view.piano_roll;
@@ -534,7 +542,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // Each column = 1 beat (quarter note = PPQ ticks)
     let ppq = phosphor_core::transport::Transport::PPQ;
     let total_beats = if let Some(c) = clip {
-        ((c.length_ticks as f64) / ppq as f64).ceil() as usize
+        ((c.content_ticks() as f64) / ppq as f64).ceil() as usize
     } else {
         16
     }.max(1);
@@ -817,20 +825,16 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         // Playhead — vertical line showing current transport position
         if snap.playing {
             if let Some(clip) = clip {
-                if clip.length_ticks > 0 {
-                    let pos = snap.position_ticks;
-                    let clip_start = clip.start_tick;
-                    let clip_end = clip_start + clip.length_ticks;
-                    if pos >= clip_start && pos < clip_end {
-                        let frac = (pos - clip_start) as f64 / clip.length_ticks as f64;
-                        // Map to visible window
-                        let rel = (frac - scroll_frac) / visible_frac;
-                        if (0.0..1.0).contains(&rel) {
-                            let x = (rel * note_w as f64) as usize;
-                            if x < note_w {
-                                let (ch, _) = gr[x];
-                                gr[x] = (ch, Style::default().fg(theme::playhead_fg()).bg(theme::playhead_bg()));
-                            }
+                // Round the loop with the repeats, on a looped clip.
+                if let Some(pos) = clip.content_position(snap.position_ticks) {
+                    let frac = pos as f64 / clip.content_ticks() as f64;
+                    // Map to visible window
+                    let rel = (frac - scroll_frac) / visible_frac;
+                    if (0.0..1.0).contains(&rel) {
+                        let x = (rel * note_w as f64) as usize;
+                        if x < note_w {
+                            let (ch, _) = gr[x];
+                            gr[x] = (ch, Style::default().fg(theme::playhead_fg()).bg(theme::playhead_bg()));
                         }
                     }
                 }
@@ -920,17 +924,10 @@ fn append_automation_lane(
 
     let cursor_vis = pr.column.checked_sub(scroll_offset).filter(|&c| c < visible_cols);
     // Playhead column, for the same vertical line the note grid draws.
-    let play_col = if snap.playing && clip.length_ticks > 0 {
-        let pos = snap.position_ticks - clip.start_tick;
-        if pos >= 0 && pos < clip.length_ticks {
-            let c = ((pos * col_count as i64) / clip.length_ticks) as usize;
-            c.checked_sub(scroll_offset).filter(|&c| c < visible_cols)
-        } else {
-            None
-        }
-    } else {
-        None
-    };
+    let play_col = clip.content_position(snap.position_ticks).filter(|_| snap.playing).and_then(|pos| {
+        let c = ((pos * col_count as i64) / clip.content_ticks()) as usize;
+        c.checked_sub(scroll_offset).filter(|&c| c < visible_cols)
+    });
 
     for r in 0..bar_rows {
         // Top row is the highest value band; bottom row the lowest.
