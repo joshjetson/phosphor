@@ -18,7 +18,7 @@ impl NavState {
         match ch {
             '1' => { self.focus_pane(Pane::Transport); None }
             '2' => { self.focus_pane(Pane::Tracks); None }
-            '3' => { self.focus_pane(Pane::ClipView); None }
+            '3' => Some(SpaceAction::FocusClipView),
             'p' => Some(SpaceAction::PlayPause),
             '0' => Some(SpaceAction::Stop),
             'r' => Some(SpaceAction::ToggleRecord),
@@ -61,8 +61,21 @@ impl NavState {
     }
 
 
+    /// Tab: the next pane on the screen. A clip view that is not drawn —
+    /// a send bus, the master — is passed over, or the keys would land in
+    /// a piano roll nobody can see.
     pub fn focus_next_pane(&mut self) {
-        self.focus_pane(self.focused_pane.next());
+        self.focus_pane(self.step_pane(Pane::next));
+    }
+
+    /// Shift+Tab: the pane before, by the same rule.
+    pub fn focus_prev_pane(&mut self) {
+        self.focus_pane(self.step_pane(Pane::prev));
+    }
+
+    fn step_pane(&self, step: fn(Pane) -> Pane) -> Pane {
+        let pane = step(self.focused_pane);
+        if pane == Pane::ClipView && !self.clip_view_visible { step(pane) } else { pane }
     }
 
     // ── Navigation ──

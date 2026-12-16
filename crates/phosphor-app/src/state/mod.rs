@@ -121,6 +121,7 @@ impl Pane {
 
 // ── Full Nav State ──
 
+/// The tracks pane's rows until the front end has measured the screen.
 pub const MAX_VISIBLE_TRACKS: usize = 5;
 
 #[derive(Debug)]
@@ -139,6 +140,9 @@ pub struct NavState {
     pub track_anchor: Option<usize>,
     /// The first row the tracks pane shows.
     pub track_scroll: usize,
+    /// How many rows the tracks pane has room for — the terminal's height
+    /// less everything else on the screen, told by the front end each frame.
+    pub track_rows: usize,
     pub track_selected: bool,
     pub track_element: TrackElement,
     pub number_buf: NumberBuffer,
@@ -324,6 +328,7 @@ impl NavState {
             track_cursor: 0,
             track_anchor: None,
             track_scroll: 0,
+            track_rows: MAX_VISIBLE_TRACKS,
             track_selected: false,
             track_element: TrackElement::Label,
             number_buf: NumberBuffer::new(),

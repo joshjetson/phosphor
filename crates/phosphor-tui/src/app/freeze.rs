@@ -281,7 +281,9 @@ impl App {
         landing: Option<&crate::state::SectionClipboard>,
     ) -> bool {
         let Some(name) = self.nav.frozen_music_in(start, end, landing) else { return false };
-        let words = format!("'{name}' is frozen there \u{00b7} F on it unfreezes it, then try again");
+        // Short enough to be whole beside the mode tag on the smallest
+        // screen: the way out is the end of it.
+        let words = format!("'{name}' is frozen \u{00b7} F on it unfreezes it");
         self.flash(words);
         true
     }

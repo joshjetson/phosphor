@@ -13,146 +13,8 @@ pub(super) fn render_bottom_bar(
         .constraints([Constraint::Length(16), Constraint::Min(20), Constraint::Length(42)])
         .split(area);
 
-    let in_grid = nav.focused_pane == Pane::ClipView
-        && nav.clip_view.clip_tab == ClipTab::Sequencer
-        && nav.clip_view.focus == ClipViewFocus::PianoRoll;
-    let in_pads = nav.focused_pane == Pane::ClipView
-        && nav.clip_view.clip_tab == ClipTab::Pads
-        && nav.clip_view.focus == ClipViewFocus::PianoRoll;
-    let in_source = nav
-        .sampler_source
-        .as_deref()
-        .is_some_and(|mode| mode.track_idx == nav.track_cursor);
-    let in_keys_mode = nav
-        .current_track()
-        .and_then(|t| t.sampler.as_deref())
-        .is_some_and(|s| s.mode == phosphor_app::sampler::MapMode::Keys);
-    // **Key listen takes the mode tag.** It is the one switch in the box that
-    // changes what comes out of the speakers rather than what the mix does
-    // with it, and a player who has forgotten it is on will spend the next
-    // five minutes wondering why a track sounds like the kick. So it blinks,
-    // it says which track, and it says how to put it back.
-    let blinking = || {
-        if super::meters::blink_on() {
-            Style::default()
-                .fg(theme::rec_active_val())
-                .bg(theme::bg_val())
-                .add_modifier(Modifier::BOLD)
-        } else {
-            theme::dim()
-        }
-    };
-    // A learn waiting for a controller takes the tag first: until a knob
-    // moves, the next one touched anywhere is an answer rather than a
-    // performance, and that is the one thing the player has to know.
-    let (mt, ms) = if nav.midi_learn.armed.is_some() {
-        ("-- LEARN --", blinking())
-    } else if nav.control_search.is_some() {
-        ("-- FIND --", theme::amber_bright())
-    } else if nav.export.open {
-        ("-- EXPORT --", theme::amber_bright())
-    } else if nav.audio_setup.open {
-        ("-- AUDIO --", theme::amber_bright())
-    } else if nav.key_listen.is_some() {
-        (
-            "-- KEY LISTEN --",
-            if super::meters::blink_on() {
-                Style::default()
-                    .fg(theme::rec_active_val())
-                    .bg(theme::bg_val())
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                theme::dim()
-            },
-        )
-    } else if nav.ruler.open {
-        if nav.ruler.learn.is_some() {
-            ("-- LISTEN --", theme::amber_bright())
-        } else if nav.ruler.stamp.is_some() {
-            ("-- PROG --", theme::amber_bright())
-        } else if nav.ruler.held {
-            ("-- HOLD --", theme::amber_bright())
-        } else {
-            ("-- RULER --", theme::amber_bright())
-        }
-    } else if nav.loop_editor.active {
-        ("-- LOOP --", Style::default().fg(Color::Rgb(80, 180, 80)).bg(theme::bg_val()))
-    } else if nav.focused_pane == Pane::Transport && nav.transport_ui.editing {
-        ("-- EDIT --", theme::amber_bright())
-    } else if nav.focused_pane == Pane::Transport {
-        ("-- TRANSPORT --", theme::amber_bright())
-    } else if in_source && nav.focused_pane == Pane::ClipView {
-        // Source mode takes the tag for key listen's reason: the track is
-        // playing a synth instead of its sampler, which is a change to what
-        // comes out of the speakers rather than to what the keys do. So it
-        // says so from any tab of the clip view, and not only from the pad
-        // map where the keys for it live.
-        if nav.sampler_source.as_deref().is_some_and(|m| m.is_armed()) {
-            (
-                "-- TAKE --",
-                if super::meters::blink_on() {
-                    Style::default()
-                        .fg(theme::rec_active_val())
-                        .bg(theme::bg_val())
-                        .add_modifier(Modifier::BOLD)
-                } else {
-                    theme::dim()
-                },
-            )
-        } else {
-            ("-- SOURCE --", theme::amber_bright())
-        }
-    } else if nav.focused_pane == Pane::ClipView
-        && nav.clip_view.clip_tab == ClipTab::Fx
-        && nav.clip_view.focus == ClipViewFocus::PianoRoll
-    {
-        if nav.clip_view.fx.locked { ("-- HOLD --", theme::amber_bright()) } else { ("-- FX --", theme::amber_bright()) }
-    } else if in_grid {
-        // The step grid is a mode of its own: saying SELECT over a drum
-        // machine describes the track list underneath it, not the thing the
-        // keys are actually driving.
-        if nav.clip_view.sequencer.locked {
-            ("-- HOLD --", theme::amber_bright())
-        } else {
-            ("-- STEP --", theme::amber_bright())
-        }
-    } else if in_pads {
-        // And so is the pad map, for the same reason. The trim strip is its
-        // own mode again: it takes every key the map takes and means
-        // something else by all of them — and so, one level up, does keys
-        // mode, where the same keys address zones instead of pads.
-        if nav.chop_here().is_some_and(|c| c.held) {
-            ("-- HOLD --", theme::amber_bright())
-        } else if nav.chop_here().is_some() {
-            ("-- CHOP --", theme::amber_bright())
-        } else if nav.clip_view.sampler.trim.is_some() {
-            ("-- TRIM --", theme::amber_bright())
-        } else if nav.clip_view.sampler.root_learn {
-            // Blinking, like every other tag that means "the box is
-            // waiting for you to play something".
-            (
-                "-- ROOT? --",
-                if super::meters::blink_on() {
-                    Style::default()
-                        .fg(theme::rec_active_val())
-                        .bg(theme::bg_val())
-                        .add_modifier(Modifier::BOLD)
-                } else {
-                    theme::dim()
-                },
-            )
-        } else if nav.clip_view.sampler.locked {
-            ("-- HOLD --", theme::amber_bright())
-        } else if in_keys_mode {
-            ("-- KEYS --", theme::amber_bright())
-        } else {
-            ("-- PADS --", theme::amber_bright())
-        }
-    } else if nav.track_selected {
-        ("-- SELECT --", theme::amber())
-    } else {
-        ("-- NORMAL --", theme::normal())
-    };
+    let Where { in_pads, in_source, in_keys_mode, .. } = Where::of(nav);
+    let (mt, ms) = mode_tag(nav);
     frame.render_widget(Paragraph::new(Span::styled(format!(" {mt} "), ms)), cols[0]);
 
     // A status message takes the rest of the bar for as long as it lives —
@@ -227,15 +89,16 @@ pub(super) fn render_bottom_bar(
     }
 
     if let Some(msg) = status.filter(|_| nav.number_buf.display().is_empty()) {
-        let rest = Rect::new(
-            cols[1].x,
-            area.y,
-            area.right().saturating_sub(cols[1].x),
-            area.height,
-        );
+        // The mode tag stays: it is how the player knows which keys are
+        // live. A message too long for the room beside it ends in an
+        // ellipsis, so a cut one says it was cut.
+        let room = Rect::new(cols[1].x, area.y, area.right().saturating_sub(cols[1].x), area.height);
         frame.render_widget(
-            Paragraph::new(Span::styled(msg.to_string(), theme::amber_bright())),
-            rest,
+            Paragraph::new(Span::styled(
+                phosphor_app::state::elide_right(msg, usize::from(room.width)),
+                theme::amber_bright(),
+            )),
+            room,
         );
         return;
     }
@@ -482,21 +345,35 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView => vec![("jk","nav"),("hl","panel"),("tab","tabs"),("esc","back")],
         }
     };
-    let ks: Vec<Span> = keys.iter().flat_map(|(k,v)| vec![
-        Span::styled(*k, theme::dim()),
-        Span::styled(format!("{d}{v}  "), theme::muted()),
-    ]).collect();
+    // One hint's width: its key, the dot, its word, and the gap after it.
+    let hint_width = |(k, v): &(&str, &str)| k.chars().count() + d.chars().count() + v.chars().count() + 2;
     // The keys of the mode at hand matter more than the pane jumps, which
     // Space+H also lists: when the keys do not fit their share of the bar —
     // a 60-column terminal, or a mode with many keys — they take the whole
     // bar. The ruler owns every key but Space, so it always does.
-    let keys_width: usize = ks.iter().map(|s| s.content.chars().count()).sum();
-    if nav.ruler.open || keys_width > usize::from(cols[1].width) {
-        let rest = Rect::new(cols[1].x, area.y, area.right().saturating_sub(cols[1].x), area.height);
-        frame.render_widget(Paragraph::new(Line::from(ks)), rest);
+    let keys_width: usize = keys.iter().map(hint_width).sum();
+    let whole_bar = nav.ruler.open || keys_width > usize::from(cols[1].width);
+    let room = if whole_bar {
+        Rect::new(cols[1].x, area.y, area.right().saturating_sub(cols[1].x), area.height)
+    } else {
+        cols[1]
+    };
+    // Whole hints only, in the order they are listed — the way out comes
+    // early in every list — so a narrow bar drops the last ones rather than
+    // cutting one in half ("+/-·" with nothing after it).
+    let mut used = 0;
+    let ks: Vec<Span> = keys
+        .iter()
+        .take_while(|hint| {
+            used += hint_width(hint);
+            used <= usize::from(room.width) + 2
+        })
+        .flat_map(|(k, v)| vec![Span::styled(*k, theme::dim()), Span::styled(format!("{d}{v}  "), theme::muted())])
+        .collect();
+    frame.render_widget(Paragraph::new(Line::from(ks)), room);
+    if whole_bar {
         return;
     }
-    frame.render_widget(Paragraph::new(Line::from(ks)), cols[1]);
 
     let mut right: Vec<Span> = Vec::new();
     for p in [Pane::Transport, Pane::Tracks, Pane::ClipView] {
@@ -533,3 +410,164 @@ pub(super) fn grid_to_lines(grid: Vec<Vec<(char, Style)>>) -> Vec<Line<'static>>
 }
 
 pub(super) fn is_black_key(n: u8) -> bool { matches!(n%12, 1|3|6|8|10) }
+
+/// Where the keys are, as far as the bottom bar's tag and hints care.
+struct Where {
+    in_grid: bool,
+    in_pads: bool,
+    in_source: bool,
+    in_keys_mode: bool,
+}
+
+impl Where {
+    fn of(nav: &NavState) -> Self {
+        let in_grid = nav.focused_pane == Pane::ClipView
+            && nav.clip_view.clip_tab == ClipTab::Sequencer
+            && nav.clip_view.focus == ClipViewFocus::PianoRoll;
+        let in_pads = nav.focused_pane == Pane::ClipView
+            && nav.clip_view.clip_tab == ClipTab::Pads
+            && nav.clip_view.focus == ClipViewFocus::PianoRoll;
+        let in_source = nav
+            .sampler_source
+            .as_deref()
+            .is_some_and(|mode| mode.track_idx == nav.track_cursor);
+        let in_keys_mode = nav
+            .current_track()
+            .and_then(|t| t.sampler.as_deref())
+            .is_some_and(|s| s.mode == phosphor_app::sampler::MapMode::Keys);
+        Self { in_grid, in_pads, in_source, in_keys_mode }
+    }
+}
+
+/// The mode tag at the left of the bottom bar, and how it is drawn. Also
+/// what the app compares before and after a key to tell that the player has
+/// left a mode — see `App::handle_event`.
+pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
+    let Where { in_grid, in_pads, in_source, in_keys_mode } = Where::of(nav);
+    // **Key listen takes the mode tag.** It is the one switch in the box that
+    // changes what comes out of the speakers rather than what the mix does
+    // with it, and a player who has forgotten it is on will spend the next
+    // five minutes wondering why a track sounds like the kick. So it blinks,
+    // it says which track, and it says how to put it back.
+    let blinking = || {
+        if super::meters::blink_on() {
+            Style::default()
+                .fg(theme::rec_active_val())
+                .bg(theme::bg_val())
+                .add_modifier(Modifier::BOLD)
+        } else {
+            theme::dim()
+        }
+    };
+    // A learn waiting for a controller takes the tag first: until a knob
+    // moves, the next one touched anywhere is an answer rather than a
+    // performance, and that is the one thing the player has to know.
+    if nav.midi_learn.armed.is_some() {
+        ("-- LEARN --", blinking())
+    } else if nav.control_search.is_some() {
+        ("-- FIND --", theme::amber_bright())
+    } else if nav.export.open {
+        ("-- EXPORT --", theme::amber_bright())
+    } else if nav.audio_setup.open {
+        ("-- AUDIO --", theme::amber_bright())
+    } else if nav.key_listen.is_some() {
+        (
+            "-- KEY LISTEN --",
+            if super::meters::blink_on() {
+                Style::default()
+                    .fg(theme::rec_active_val())
+                    .bg(theme::bg_val())
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                theme::dim()
+            },
+        )
+    } else if nav.ruler.open {
+        if nav.ruler.learn.is_some() {
+            ("-- LISTEN --", theme::amber_bright())
+        } else if nav.ruler.stamp.is_some() {
+            ("-- PROG --", theme::amber_bright())
+        } else if nav.ruler.held {
+            ("-- HOLD --", theme::amber_bright())
+        } else {
+            ("-- RULER --", theme::amber_bright())
+        }
+    } else if nav.loop_editor.active {
+        ("-- LOOP --", Style::default().fg(Color::Rgb(80, 180, 80)).bg(theme::bg_val()))
+    } else if nav.focused_pane == Pane::Transport && nav.transport_ui.editing {
+        ("-- EDIT --", theme::amber_bright())
+    } else if nav.focused_pane == Pane::Transport {
+        ("-- TRANSPORT --", theme::amber_bright())
+    } else if in_source && nav.focused_pane == Pane::ClipView {
+        // Source mode takes the tag for key listen's reason: the track is
+        // playing a synth instead of its sampler, which is a change to what
+        // comes out of the speakers rather than to what the keys do. So it
+        // says so from any tab of the clip view, and not only from the pad
+        // map where the keys for it live.
+        if nav.sampler_source.as_deref().is_some_and(|m| m.is_armed()) {
+            (
+                "-- TAKE --",
+                if super::meters::blink_on() {
+                    Style::default()
+                        .fg(theme::rec_active_val())
+                        .bg(theme::bg_val())
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    theme::dim()
+                },
+            )
+        } else {
+            ("-- SOURCE --", theme::amber_bright())
+        }
+    } else if nav.focused_pane == Pane::ClipView
+        && nav.clip_view.clip_tab == ClipTab::Fx
+        && nav.clip_view.focus == ClipViewFocus::PianoRoll
+    {
+        if nav.clip_view.fx.locked { ("-- HOLD --", theme::amber_bright()) } else { ("-- FX --", theme::amber_bright()) }
+    } else if in_grid {
+        // The step grid is a mode of its own: saying SELECT over a drum
+        // machine describes the track list underneath it, not the thing the
+        // keys are actually driving.
+        if nav.clip_view.sequencer.locked {
+            ("-- HOLD --", theme::amber_bright())
+        } else {
+            ("-- STEP --", theme::amber_bright())
+        }
+    } else if in_pads {
+        // And so is the pad map, for the same reason. The trim strip is its
+        // own mode again: it takes every key the map takes and means
+        // something else by all of them — and so, one level up, does keys
+        // mode, where the same keys address zones instead of pads.
+        if nav.chop_here().is_some_and(|c| c.held) {
+            ("-- HOLD --", theme::amber_bright())
+        } else if nav.chop_here().is_some() {
+            ("-- CHOP --", theme::amber_bright())
+        } else if nav.clip_view.sampler.trim.is_some() {
+            ("-- TRIM --", theme::amber_bright())
+        } else if nav.clip_view.sampler.root_learn {
+            // Blinking, like every other tag that means "the box is
+            // waiting for you to play something".
+            (
+                "-- ROOT? --",
+                if super::meters::blink_on() {
+                    Style::default()
+                        .fg(theme::rec_active_val())
+                        .bg(theme::bg_val())
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    theme::dim()
+                },
+            )
+        } else if nav.clip_view.sampler.locked {
+            ("-- HOLD --", theme::amber_bright())
+        } else if in_keys_mode {
+            ("-- KEYS --", theme::amber_bright())
+        } else {
+            ("-- PADS --", theme::amber_bright())
+        }
+    } else if nav.track_selected {
+        ("-- SELECT --", theme::amber())
+    } else {
+        ("-- NORMAL --", theme::normal())
+    }
+}

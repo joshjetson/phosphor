@@ -70,13 +70,6 @@ fn fader_label(volume: f32) -> String {
 
 pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
     let shown = nav.shown_rows();
-
-    if nav.can_scroll_up() {
-        frame.render_widget(
-            Paragraph::new(Span::styled("\u{25B2} more", theme::dim())).alignment(Alignment::Center),
-            Rect::new(area.x, area.y, HEADER_W, 1));
-    }
-
     let solo_on = nav.tracks.iter().any(|t| t.soloed);
 
     for (vi, &ai) in shown.iter().enumerate() {
@@ -98,11 +91,17 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
         render_track_row(frame, r, &ctx, snap);
     }
 
-    if nav.more_rows_below() {
-        let y = area.y + area.height - 1;
-        frame.render_widget(
-            Paragraph::new(Span::styled("\u{25BC} more", theme::dim())).alignment(Alignment::Center),
-            Rect::new(area.x, y, HEADER_W, 1));
+    // Rows above and below the pane are said in the gutter between the
+    // headers and the lanes, where an arrow covers nothing a row needs —
+    // drawn over the header, it hid the last row's pan and sends.
+    if area.width > HEADER_W && area.height > 0 {
+        let gutter = area.x + HEADER_W;
+        if nav.can_scroll_up() {
+            frame.render_widget(Span::styled("\u{25B2}", theme::amber()), Rect::new(gutter, area.y, 1, 1));
+        }
+        if nav.more_rows_below() {
+            frame.render_widget(Span::styled("\u{25BC}", theme::amber()), Rect::new(gutter, area.bottom() - 1, 1, 1));
+        }
     }
 }
 

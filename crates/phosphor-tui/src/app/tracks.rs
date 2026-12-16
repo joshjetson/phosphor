@@ -5,6 +5,24 @@ use super::plugin_ops::plugin_failed;
 
 impl App {
 
+    /// Space+3: the keys to the clip view. A send bus or the master has
+    /// none — nothing is drawn there for the keys to drive — so it says so
+    /// and the keys stay where they were; a track whose view is shut has it
+    /// opened, as Enter on it would.
+    pub(crate) fn focus_clip_view(&mut self) {
+        if !self.nav.clip_view_visible {
+            match self.nav.current_track() {
+                Some(track) if track.is_live() => self.nav.show_current_track_controls(),
+                Some(track) => {
+                    let name = track.name.clone();
+                    return self.flash(format!("{name} has no clip view \u{00b7} its effects are on its fx cell"));
+                }
+                None => return self.flash("no track here \u{00b7} spc+a adds one"),
+            }
+        }
+        self.nav.focus_pane(Pane::ClipView);
+    }
+
     pub(crate) fn handle_space_action(&mut self, action: SpaceAction) {
         // Editing a frozen track's notes or its patch asks to unfreeze it.
         let edits_track = matches!(action, SpaceAction::EditMode | SpaceAction::Presets | SpaceAction::Quantize);
@@ -96,6 +114,7 @@ impl App {
             SpaceAction::Export => self.open_export_panel(),
             SpaceAction::AudioSetup => self.open_audio_setup(),
             SpaceAction::Ruler => self.toggle_ruler(),
+            SpaceAction::FocusClipView => self.focus_clip_view(),
             SpaceAction::Quantize => {
                 if self.nav.clip_view_target.is_some() {
                     let grid = self.nav.clip_view.piano_roll.grid;

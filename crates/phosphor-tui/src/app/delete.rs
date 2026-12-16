@@ -94,6 +94,7 @@ impl App {
             ConfirmKind::Ungroup => self.ungroup_here(),
             ConfirmKind::Unfreeze => self.unfreeze_current(),
             ConfirmKind::CancelFreeze => self.cancel_freeze(),
+            ConfirmKind::QuitOverChanges => self.running = false,
         }
     }
 
@@ -205,7 +206,8 @@ impl App {
             | ConfirmKind::StampSection
             | ConfirmKind::Ungroup
             | ConfirmKind::Unfreeze
-            | ConfirmKind::CancelFreeze => {}
+            | ConfirmKind::CancelFreeze
+            | ConfirmKind::QuitOverChanges => {}
         }
     }
 

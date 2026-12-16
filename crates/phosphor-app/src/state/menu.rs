@@ -715,6 +715,8 @@ pub enum ConfirmKind {
     Unfreeze,
     /// Esc while a freeze renders.
     CancelFreeze,
+    /// Quitting with changes made since the song was saved or opened.
+    QuitOverChanges,
 }
 
 #[derive(Debug)]

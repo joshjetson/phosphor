@@ -316,4 +316,51 @@ mod tests {
         assert!(app.nav.tempo.is_bar_line(app.nav.ruler.cursor), "the cursor was left off the bar lines");
         assert_eq!(app.nav.ruler.cursor, BAR);
     }
+
+    /// A falling ramp says so: its arrow points down, as its line does.
+    #[test]
+    fn a_falling_ramp_points_down() {
+        let mut app = app();
+        space(&mut app, 't');
+        for _ in 0..4 {
+            press(&mut app, KeyCode::Char('l'));
+        }
+        add(&mut app, "90");
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Char('r'));
+        assert!(tempo_ticks(&app)[0].2, "r did not make bar 1's tempo a ramp");
+        let shown = screen(&app, 120, 30);
+        assert!(shown.contains("\u{2669}120\u{2198}"), "a falling ramp drew a rising arrow:\n{shown}");
+    }
+
+    /// The top bar drops whole fields when it is narrow, and never cuts a
+    /// number: the tempo and the position are whole at every width.
+    #[test]
+    fn the_top_bar_never_cuts_a_number() {
+        let mut app = app();
+        app.nav.loop_editor.enabled = true;
+        for width in [60, 80, 120] {
+            let shown = screen(&app, width, 30);
+            let top = shown.lines().next().unwrap_or_default();
+            let at = top.find("bpm:").unwrap_or_else(|| panic!("no tempo at {width}: {top}"));
+            let bpm: String = top[at + 4..].chars().take_while(char::is_ascii_digit).collect();
+            assert_eq!(bpm, "120", "the tempo was cut at {width}: {top}");
+            assert!(top.contains("1.1.000"), "the position was cut at {width}: {top}");
+            assert!(!top.contains("loop:1."), "a loop field was cut mid-number at {width}: {top}");
+        }
+        let wide = screen(&app, 120, 30);
+        assert!(wide.lines().next().unwrap_or_default().contains("phosphor"), "room to spare, and no name");
+    }
+
+    /// A message belongs to the mode it was said in: the key that leaves
+    /// the ruler takes the ruler's message with it.
+    #[test]
+    fn leaving_a_mode_takes_its_message_away() {
+        let mut app = app();
+        space(&mut app, 't');
+        press(&mut app, KeyCode::Char('g'));
+        assert!(status(&app).contains("beats"), "{}", status(&app));
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(status(&app), "", "the ruler's message outlived the ruler");
+    }
 }

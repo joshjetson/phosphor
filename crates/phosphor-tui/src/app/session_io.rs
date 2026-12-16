@@ -388,6 +388,20 @@ impl App {
         self.do_load(path);
     }
 
+    /// Every way out — Ctrl+C, `q` — comes here: quit, after asking when
+    /// the song has changed since it was last saved or opened. A second
+    /// Ctrl+C at the question is the yes, the way a terminal program's
+    /// second Ctrl+C always is.
+    pub(crate) fn request_quit(&mut self) {
+        let asking = self.nav.confirm_modal.open && self.nav.confirm_modal.kind == ConfirmKind::QuitOverChanges;
+        if self.nav.undo_stack.is_changed() && !asking {
+            self.nav.confirm_modal.show(ConfirmKind::QuitOverChanges, "Unsaved changes \u{2014} quit anyway?  y/n");
+            return;
+        }
+        self.nav.confirm_modal.close();
+        self.running = false;
+    }
+
     /// The unsaved-changes question, answered yes.
     pub(crate) fn open_past_changes(&mut self) {
         if let Some(path) = self.pending_open.take() {
@@ -519,6 +533,12 @@ impl App {
         }
         self.nav.track_cursor = 0;
         self.nav.track_scroll = 0;
+        // Making the tracks pointed the clip view at whichever was made
+        // last; the cursor is on the first row. The header and the body are
+        // both about the cursor's track, or the view is shut.
+        let first = self.nav.current_track().filter(|t| t.is_live()).map(|t| !t.clips.is_empty());
+        self.nav.clip_view_visible = first.is_some();
+        self.nav.clip_view_target = first.filter(|&clips| clips).map(|_| (self.nav.track_cursor, 0));
 
         // ── Frozen tracks ──
         //

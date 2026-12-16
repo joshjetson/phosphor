@@ -18,6 +18,7 @@ use audio_panel::*;
 mod audio_setup;
 mod bottom_bar;
 use bottom_bar::*;
+pub(crate) use bottom_bar::mode_tag;
 mod deck_strip;
 use deck_strip::*;
 mod export;
@@ -58,6 +59,23 @@ const FX_PANEL_W: u16 = 24;
 /// asks for more room instead.
 const MIN_WIDTH: u16 = 60;
 const MIN_HEIGHT: u16 = 16;
+
+/// How many track rows the tracks pane has room for on a screen this tall:
+/// what the top bar, the ruler, the bottom bar and the deck's line leave,
+/// shared with the clip view when it is open — which keeps its tab line and
+/// eight rows, and gives the tracks half the rest, or five tracks' worth
+/// when there is room for that. At least one, whatever the size.
+pub(crate) fn track_rows(nav: &NavState, height: u16) -> usize {
+    let fixed = 1 + strip_height(nav, height) + 1 + u16::from(nav.deck_strip.is_some()) + 1;
+    let room = height.saturating_sub(fixed);
+    let room = if nav.clip_view_visible {
+        let five = phosphor_app::state::MAX_VISIBLE_TRACKS as u16 * TRACK_H;
+        (room / 2).max(five).min(room.saturating_sub(9))
+    } else {
+        room
+    };
+    usize::from((room / TRACK_H).max(1))
+}
 
 /// What a window too small to draw Phosphor in shows: a request for room,
 /// clipped to whatever there is.
@@ -136,7 +154,9 @@ pub fn render(
         return;
     }
 
-    let actual_track_count = nav.shown_rows().len();
+    // The front end sizes `track_rows` from the screen each frame; a frame
+    // drawn without it (a test's, the first) still fits the rows it has.
+    let actual_track_count = nav.shown_rows().len().min(track_rows(nav, area.height));
     let tracks_h = (actual_track_count as u16) * TRACK_H;
 
     let strip_h = strip_height(nav, area.height);

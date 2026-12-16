@@ -32,6 +32,8 @@ pub enum SpaceAction {
     AudioSetup,
     /// The ruler: sections, tempo changes, signatures and chords.
     Ruler,
+    /// The keys to the clip view — when the track has one.
+    FocusClipView,
 }
 
 /// The space menu: press Space to open, Space again to close.

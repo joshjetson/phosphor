@@ -184,7 +184,7 @@ mod tests {
         wait(&mut app);
         app.nav.loop_editor.set_region(0, 3840);
         app.cut_loop_section();
-        assert_eq!(status(&app), "'synth' is frozen there \u{00b7} F on it unfreezes it, then try again");
+        assert_eq!(status(&app), "'synth' is frozen \u{00b7} F on it unfreezes it");
         assert!(!app.nav.tracks[0].clips[0].notes.is_empty(), "the refused cut took the notes");
         app.nav.loop_editor.set_region(4 * 3840, 5 * 3840);
         app.cut_loop_section();
@@ -310,7 +310,7 @@ mod tests {
         app.yank_loop_section();
         app.nav.loop_editor.set_region(8 * 3840, 9 * 3840);
         app.paste_loop_section(true, 1);
-        assert_eq!(status(&app), "'synth' is frozen there \u{00b7} F on it unfreezes it, then try again");
+        assert_eq!(status(&app), "'synth' is frozen \u{00b7} F on it unfreezes it");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

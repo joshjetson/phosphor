@@ -14,7 +14,7 @@
 //!
 //! UI-free: the front end owns the keys, the undo step and the engine.
 
-use super::{NavState, TrackState, MAX_VISIBLE_TRACKS};
+use super::{NavState, TrackState};
 use phosphor_core::project::TrackKind;
 
 impl NavState {
@@ -163,7 +163,7 @@ impl NavState {
     /// tracks at most.
     #[must_use]
     pub fn shown_rows(&self) -> Vec<usize> {
-        self.shown_from(self.track_scroll).take(MAX_VISIBLE_TRACKS).collect()
+        self.shown_from(self.track_scroll).take(self.track_rows.max(1)).collect()
     }
 
     /// Shown rows from `start` down. A folded group's rows are skipped by
@@ -222,7 +222,7 @@ impl NavState {
     /// Whether there are shown rows below the pane.
     #[must_use]
     pub fn more_rows_below(&self) -> bool {
-        self.shown_from(self.track_scroll).nth(MAX_VISIBLE_TRACKS).is_some()
+        self.shown_from(self.track_scroll).nth(self.track_rows.max(1)).is_some()
     }
 }
 

@@ -12,7 +12,15 @@ impl App {
     /// key belongs in this function, where it cannot be skipped by an early
     /// return somebody adds next year.
     pub(crate) fn handle_event(&mut self, event: Event) {
+        // A message belongs to the mode it was said in. The key that leaves
+        // that mode takes it away — "h/l move" said by the ruler is wrong
+        // over the export panel — unless that key said something new.
+        let mode = crate::ui::mode_tag(&self.nav).0;
+        let said = self.status_message.as_ref().map(|(_, at)| *at);
         self.dispatch_event(event);
+        if crate::ui::mode_tag(&self.nav).0 != mode && self.status_message.as_ref().map(|(_, at)| *at) == said {
+            self.status_message = None;
+        }
         // The checks after every input — keys here, the deck's own controls
         // in `deck` — live in one place: see `App::after_input`.
         //
@@ -60,7 +68,7 @@ impl App {
 
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             dbg::user("Ctrl+C → quit");
-            self.running = false;
+            self.request_quit();
             return;
         }
 
@@ -554,7 +562,7 @@ impl App {
             }
             KeyCode::BackTab => {
                 dbg::user("Shift+Tab → prev pane");
-                self.nav.focus_pane(self.nav.focused_pane.prev());
+                self.nav.focus_prev_pane();
                 return;
             }
             _ => {}
@@ -665,7 +673,7 @@ impl App {
                     TransportElement::CountIn => self.cycle_count_in(),
                 }
             }
-            KeyCode::Char('q') => { self.running = false; }
+            KeyCode::Char('q') => self.request_quit(),
             KeyCode::Esc => { dbg::user("transport: Esc → deselect"); }
             _ => {}
         }
@@ -786,7 +794,7 @@ impl App {
         match key.code {
             KeyCode::Char('q') if !self.nav.track_selected && !self.nav.fx_menu.open => {
                 dbg::user("q → quit");
-                self.running = false;
+                self.request_quit();
             }
             KeyCode::Esc => {
                 dbg::user("Esc → back");

@@ -217,14 +217,20 @@ fn draw_row(cells: &mut [(char, Style)], view: &LaneWindow, nav: &NavState, row:
                     break;
                 }
                 let x = view.column(p.tick, w).max(0) as usize;
+                // A ramp's line and its arrow point the way it goes.
+                let falls = points.get(i + 1).is_some_and(|next| next.centibpm < p.centibpm);
                 if let (true, Some(next)) = (p.ramp, points.get(i + 1)) {
                     let to = view.column(next.tick, w).clamp(0, w as i64) as usize;
-                    let ch = if next.centibpm >= p.centibpm { '\u{2571}' } else { '\u{2572}' };
+                    let ch = if falls { '\u{2572}' } else { '\u{2571}' };
                     for cell in cells.iter_mut().take(to).skip(x) {
                         *cell = (ch, theme::dim());
                     }
                 }
-                let ramp = if p.ramp { "\u{2197}" } else { "" };
+                let ramp = match (p.ramp, falls) {
+                    (false, _) => "",
+                    (true, false) => "\u{2197}",
+                    (true, true) => "\u{2198}",
+                };
                 let text = format!("\u{2669}{}{ramp}", bpm_words(p.centibpm));
                 let style = if p.tick < first { theme::dim() } else { point_style(p.tick) };
                 labels.push((x, text, style));

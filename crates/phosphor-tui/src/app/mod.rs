@@ -667,11 +667,11 @@ impl App {
 
         match action {
             // Global
-            Action::Quit => { self.running = false; }
+            Action::Quit => self.request_quit(),
             Action::OpenSpaceMenu => { self.nav.toggle_space_menu(); }
             Action::CloseSpaceMenu => { self.nav.space_menu.open = false; }
             Action::NextPane => { self.nav.focus_next_pane(); }
-            Action::PrevPane => { self.nav.focus_pane(self.nav.focused_pane.prev()); }
+            Action::PrevPane => { self.nav.focus_prev_pane(); }
 
             // Space menu
             Action::SpaceMenuUp => { self.nav.move_up(); }
@@ -918,6 +918,16 @@ impl App {
             // the renderer is about to use.
             self.nav.clip_view.fx.wide =
                 crate::ui::fx_panel_is_wide((term_w as usize).saturating_sub(25));
+            // ...and how many tracks the pane has room for, with the cursor's
+            // among them: a pane that drew fewer rows than the keys walked
+            // let the track being edited slide off the bottom. Only when the
+            // room changes — every key keeps the cursor in view already
+            // (`App::after_input`), so a frame need not walk the rows.
+            let rows = crate::ui::track_rows(&self.nav, term_h);
+            if rows != self.nav.track_rows {
+                self.nav.track_rows = rows;
+                self.nav.keep_cursor_in_view();
+            }
             // The tempo, for the panels that have to say what a synced setting
             // means in milliseconds — the map's tempo where the playhead is.
             // Read here rather than stored on an edit, so a tempo the player

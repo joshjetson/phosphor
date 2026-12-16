@@ -109,4 +109,83 @@ mod tests {
         }));
         assert!(app.running, "the key coming back up quit the application");
     }
+
+    /// Quitting a song with changes since it was saved asks first: `n`
+    /// stays, `y` goes, and a second Ctrl+C at the question is a yes. A
+    /// song with nothing to lose quits at once.
+    #[test]
+    fn quitting_over_unsaved_changes_asks_first() {
+        use crate::state::ConfirmKind;
+        use crate::test_support::{press, press_ctrl};
+        let mut app = app();
+        press_ctrl(&mut app, 'c');
+        assert!(!app.running, "nothing to lose, and it still asked");
+
+        let mut app = self::app();
+        app.create_instrument_track(crate::state::InstrumentType::Synth);
+        app.nav.focus_pane(Pane::Tracks);
+        press(&mut app, KeyCode::Char('m'));
+        assert!(app.nav.undo_stack.is_changed());
+        press_ctrl(&mut app, 'c');
+        assert!(app.running, "unsaved work was thrown away without asking");
+        assert!(app.nav.confirm_modal.open && app.nav.confirm_modal.kind == ConfirmKind::QuitOverChanges);
+        press(&mut app, KeyCode::Char('n'));
+        assert!(app.running && !app.nav.confirm_modal.open, "n did not keep the song open");
+        press(&mut app, KeyCode::Char('q'));
+        assert!(app.running && app.nav.confirm_modal.open, "q did not ask too");
+        press(&mut app, KeyCode::Char('y'));
+        assert!(!app.running, "y did not quit");
+
+        let mut app = self::app();
+        app.create_instrument_track(crate::state::InstrumentType::Synth);
+        app.nav.focus_pane(Pane::Tracks);
+        press(&mut app, KeyCode::Char('m'));
+        press_ctrl(&mut app, 'c');
+        press_ctrl(&mut app, 'c');
+        assert!(!app.running, "a second Ctrl+C at the question did not quit");
+    }
+
+    /// A send bus has no clip view: Space+3 there says so and the keys stay
+    /// where they were, and Tab passes over the view that is not drawn.
+    #[test]
+    fn a_bus_has_no_clip_view_to_go_to() {
+        use crate::test_support::press;
+        let mut app = app();
+        let bus = app.nav.tracks.iter().position(crate::state::TrackState::is_bus).expect("no bus");
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_cursor = bus;
+        app.nav.show_current_track_controls();
+        assert!(!app.nav.clip_view_visible);
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('3'));
+        assert_eq!(app.nav.focused_pane, Pane::Tracks, "the keys went to a clip view nobody can see");
+        assert!(app.live_status().unwrap_or_default().contains("has no clip view"), "{:?}", app.live_status());
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(app.nav.focused_pane, Pane::Transport, "Tab stopped on the hidden clip view");
+    }
+
+    /// The tracks pane walks only the rows it draws: on the smallest screen
+    /// the cursor's track stays on it, and a tall screen shows more than five.
+    #[test]
+    fn the_cursor_track_stays_on_a_small_screen() {
+        use crate::test_support::press;
+        let mut app = app();
+        for _ in 0..6 {
+            app.create_instrument_track(crate::state::InstrumentType::Synth);
+        }
+        app.nav.clip_view_visible = false;
+        assert!(crate::ui::track_rows(&app.nav, 60) > 5, "a tall screen still shows five tracks");
+        app.nav.clip_view_visible = true;
+        app.nav.track_rows = crate::ui::track_rows(&app.nav, 16);
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_cursor = 0;
+        app.nav.track_scroll = 0;
+        for _ in 0..5 {
+            press(&mut app, KeyCode::Char('j'));
+            assert!(app.nav.shown_rows().contains(&app.nav.track_cursor), "the cursor's track scrolled out of view");
+        }
+        let shown = crate::test_support::screen(&app, 60, 16);
+        let name = app.nav.tracks[app.nav.track_cursor].name.clone();
+        assert!(shown.contains(&name), "{name} is not on the screen:\n{shown}");
+    }
 }
