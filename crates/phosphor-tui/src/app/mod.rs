@@ -26,6 +26,7 @@ use phosphor_app::engine_build;
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
 mod audio_clip_ops;
 mod audio_setup;
+mod capture;
 mod chords;
 mod delete;
 mod edit_mode;
@@ -858,6 +859,9 @@ impl App {
             }
             self.refresh_deck_lights();
             self.poll_step_record();
+            // A start or a stop with nothing played across it still begins
+            // a new run for Space+K: one comparison a frame.
+            self.nav.capture.follow_transport(self.engine.transport.is_playing());
             self.poll_audio_overruns();
             self.poll_update_notice();
             self.poll_export();

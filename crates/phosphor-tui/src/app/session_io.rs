@@ -266,6 +266,9 @@ impl App {
         self.nav.undo_stack.clear();
         // A chop set up on the old session's kit has nowhere to land.
         self.nav.sampler_chop = None;
+        // Nor does what was played to its tracks: Space+K keeps nothing
+        // from before the open.
+        self.nav.capture.clear();
         // Nor does the old song's name for itself.
         self.untitled_stem = None;
 

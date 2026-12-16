@@ -27,6 +27,7 @@ impl App {
         match nav.focused_pane {
             Pane::Transport if !nav.transport_ui.editing => match nav.transport_ui.element {
                 TransportElement::Record => Some(Target::Button(Button::Record)),
+                TransportElement::Keep => Some(Target::Button(Button::Keep)),
                 TransportElement::Loop => Some(Target::Button(Button::Loop)),
                 TransportElement::Metronome => Some(Target::Button(Button::Metronome)),
                 _ => None,

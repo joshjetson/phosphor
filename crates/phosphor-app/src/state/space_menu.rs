@@ -9,6 +9,9 @@ pub enum SpaceAction {
     /// Stop and return the playhead to the top of the song.
     Stop,
     ToggleRecord,
+    /// Keep what was just played, recording or not (`K`: lower-case `k`
+    /// moves the menu's cursor).
+    KeepPlayed,
     ToggleLoop,
     ToggleMetronome,
     Panic,
@@ -184,6 +187,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+p", "play/pause","toggle transport playback"),
     ("spc+0", "stop",      "stop and return to bar 1"),
     ("spc+r", "record",    "toggle global recording"),
+    ("spc+K", "keep",      "keep what you just played"),
     ("spc+l", "loop",      "edit loop region"),
     ("spc+m", "metronome", "toggle click track"),
     ("spc+!", "panic",     "kill all sound immediately"),

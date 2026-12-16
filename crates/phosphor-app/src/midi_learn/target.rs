@@ -29,6 +29,8 @@ pub enum Button {
     PlayPause,
     Stop,
     Record,
+    /// Space+K: keep what was just played.
+    Keep,
     Loop,
     Metronome,
     NextTrack,
@@ -74,10 +76,11 @@ impl Mix {
 }
 
 impl Button {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::PlayPause,
         Self::Stop,
         Self::Record,
+        Self::Keep,
         Self::Loop,
         Self::Metronome,
         Self::NextTrack,
@@ -89,6 +92,7 @@ impl Button {
             Self::PlayPause => "play",
             Self::Stop => "stop",
             Self::Record => "record",
+            Self::Keep => "keep",
             Self::Loop => "loop",
             Self::Metronome => "metronome",
             Self::NextTrack => "next-track",
@@ -101,6 +105,7 @@ impl Button {
             Self::PlayPause => "play / pause",
             Self::Stop => "stop",
             Self::Record => "record",
+            Self::Keep => "keep what you played",
             Self::Loop => "loop on / off",
             Self::Metronome => "metronome",
             Self::NextTrack => "next track",
@@ -112,7 +117,7 @@ impl Button {
 impl Target {
     /// Every target that is not an instrument's: the rows the list always
     /// shows, learned or not.
-    pub const FIXED: [Self; 11] = [
+    pub const FIXED: [Self; 12] = [
         Self::Button(Button::ALL[0]),
         Self::Button(Button::ALL[1]),
         Self::Button(Button::ALL[2]),
@@ -120,6 +125,7 @@ impl Target {
         Self::Button(Button::ALL[4]),
         Self::Button(Button::ALL[5]),
         Self::Button(Button::ALL[6]),
+        Self::Button(Button::ALL[7]),
         Self::Mix(Mix::ALL[0]),
         Self::Mix(Mix::ALL[1]),
         Self::Mix(Mix::ALL[2]),

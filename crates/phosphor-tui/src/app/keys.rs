@@ -655,6 +655,7 @@ impl App {
                         self.engine.transport.toggle_record();
                         dbg::system(&format!("recording={}", self.engine.transport.is_recording()));
                     }
+                    TransportElement::Keep => self.capture_midi(),
                     TransportElement::Loop => {
                         self.nav.loop_editor.focus();
                     }

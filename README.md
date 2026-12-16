@@ -31,6 +31,7 @@
 - [Features](#features)
 - [Plugins — CLAP and VST3](#plugins--clap-and-vst3)
 - [Export — the song as a file](#export--the-song-as-a-file)
+- [Keep what you just played (Space+K)](#keep-what-you-just-played-spacek)
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
 - [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
@@ -580,6 +581,34 @@ phosphor --export song.phos song.wav --sample-rate 44100
 It replaces the file if it is there, renders at the rate the song saved
 (48 kHz if it saved none), and an `.mp3` uses the song's saved bitrate.
 `Ctrl+C` stops it and writes nothing.
+
+---
+
+## Keep what you just played (Space+K)
+
+Phosphor is always listening. Play the keyboard without recording, and
+when something good comes out, press `Space` then `K` — a capital K, because
+a small `k` moves the menu's cursor. What you just played becomes a clip on
+the track you played it to.
+
+- **Stopped:** everything since your last three seconds of silence becomes
+  a new clip at the playhead's bar, or the next free bar on the track, with
+  your first note on the downbeat, at the song's tempo there.
+- **Playing:** the notes land where you played them — everything since you
+  last pressed play, up to 64 bars.
+- **Looping:** the last time round the loop lands in the loop.
+
+It always layers: nothing on the track is cleared, even in re-record mode.
+Record quantize and the sustain pedal work just as they do in a recording.
+One `u` undoes it and `Ctrl+R` puts it back; pressing `Space+K` again never
+keeps the same notes twice.
+
+The transport row's `keep` cell lights in the track's colour when there is
+something to keep. `Enter` on it does the same as `Space+K`, and `M` there
+teaches it to a pad or button on your controller. It reaches back ten
+minutes and forgets when you open a song. Notes played while Phosphor is
+learning (a chord, a progression, a zone's root, a sampler source) or in
+the practice room are not kept.
 
 ---
 
@@ -1907,6 +1936,11 @@ from any pane: at the next bar while playing, at once when stopped. `Esc` cancel
 column, landing on a sounding note. Digits `1`–`9` jump straight to a
 numbered clip (selected track), column (piano roll), or step (sequencer).
 
+**Keep what you just played** — `Space+K` (capital K): what you just played,
+recording or not, becomes a clip on the track you played it to — where you
+played it, or at the playhead's bar when stopped. Always layers; one `u`
+undoes it. See [Keep what you just played](#keep-what-you-just-played-spacek).
+
 **Layers (stacking sounds on a pad)** — Open the pad map, walk to a pad with
 `h`/`l` (or play its key), and press `a` once for each sound you want on it —
 up to eight, and they play together. Any phrases on the pad (see Phrases)
@@ -2189,6 +2223,7 @@ session keeps both. Full section:
 | `Space` `p` | Play / pause |
 | `Space` `0` | Stop and return to bar 1 |
 | `Space` `r` | Toggle recording |
+| `Space` `K` | Keep what you just played — a clip of it on the track you played; see [Keep what you just played](#keep-what-you-just-played-spacek) |
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |
 | `Space` `!` | Panic — kill all sound |
@@ -2788,7 +2823,7 @@ On the sections row (`k` from the tempo row):
 | Key | Action |
 |-----|--------|
 | `h` / `l` | Navigate transport elements |
-| `Enter` | Select element (BPM editing, etc.) |
+| `Enter` | Select element (BPM editing, etc.) — on `keep`, the same as `Space+K` |
 | `+` / `-` | Adjust BPM |
 
 ---

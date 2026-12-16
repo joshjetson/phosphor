@@ -173,7 +173,7 @@ pub(super) fn render_bottom_bar(
         match nav.focused_pane {
             Pane::Transport if nav.transport_ui.editing => vec![("hl","adjust"),("enter","done"),("esc","done")],
             Pane::Transport if matches!(nav.transport_ui.element,
-                TransportElement::Record | TransportElement::Loop | TransportElement::Metronome) =>
+                TransportElement::Record | TransportElement::Keep | TransportElement::Loop | TransportElement::Metronome) =>
                 vec![("hl","nav"),("enter","sel"),("M","learn"),("+/-","bpm"),("tab","pane")],
             Pane::Transport => vec![("hl","nav"),("enter","sel"),("+/-","bpm"),("tab","pane")],
             // On a fader, pan or send, `M` teaches a controller's knob to

@@ -58,6 +58,7 @@ impl App {
                 dbg::system(&format!("toggle record → recording={}", now_recording));
                 self.log_transport_state();
             }
+            SpaceAction::KeepPlayed => self.capture_midi(),
             SpaceAction::ToggleLoop => {
                 use crate::debug_log as dbg;
                 dbg::user("Space+l → focus loop editor");

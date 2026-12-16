@@ -506,7 +506,6 @@ impl NavState {
     /// When NOT recording, snapshots matching the viewed clip are stale (from panic/reset) and ignored.
     /// Returns (mixer_id, count_absorbed) so caller can send RemoveClip commands to audio.
     pub fn receive_clip_snapshot(&mut self, snap: phosphor_core::clip::ClipSnapshot, is_recording: bool) -> Option<(usize, usize)> {
-        self.ghost_dirty = true;
         tracing::debug!(
             "clip received: track={} events={} notes={} ticks={}..{} recording={}",
             snap.track_id, snap.event_count, snap.notes.len(),
@@ -526,7 +525,17 @@ impl NavState {
         if !is_recording && self.recording_grace > 0 {
             self.recording_grace -= 1;
         }
+        self.land_take(snap)
+    }
 
+    /// Land a take on its track: record quantize, merged with every clip it
+    /// touches, one undo step. Where a recording pass's commit lands, and
+    /// where a capture (Space+K, [`crate::capture`]) lands too — one road,
+    /// so a kept phrase and a recorded one cannot come out different.
+    /// Returns (mixer_id, count_absorbed) for the caller to resync the
+    /// audio thread's copy of the track.
+    pub fn land_take(&mut self, snap: phosphor_core::clip::ClipSnapshot) -> Option<(usize, usize)> {
+        self.ghost_dirty = true;
         // Find the track index (we need it for clip_view_target fixup)
         let track_idx = self.tracks.iter().position(|t| t.mixer_id == Some(snap.track_id))?;
 

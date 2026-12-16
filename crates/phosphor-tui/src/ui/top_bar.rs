@@ -23,6 +23,9 @@ enum Keep {
     /// Settings at rest: the record switch, the click, the count-in, the
     /// take mode, a loop that is off.
     Rest,
+    /// The keep cell: Space+K says it all from anywhere, so it is the
+    /// first to go.
+    Spare,
 }
 
 /// The width the branding takes, when there is room for it.
@@ -57,6 +60,22 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
             .fg(if rec_sel { theme::normal_val() } else { theme::rec_dim_val() })
             .bg(if rec_sel { hi } else { theme::bg_val() }))
     };
+
+    // Keep: lit in the colour of the track something is waiting to be
+    // kept for. Finding that track walks the list, once a frame and only
+    // while something waits — a few dozen rows at most.
+    let keep_sel = tp && te == TransportElement::Keep;
+    let waiting = nav
+        .capture
+        .waiting(phosphor_midi::clock::now_micros())
+        .and_then(|p| nav.tracks.iter().find(|t| t.mixer_id.is_some() && t.mixer_id == p.track));
+    let keep = Span::styled("keep", Style::default()
+        .fg(match waiting {
+            Some(track) => theme::track_color(track.color_index),
+            None if keep_sel => theme::normal_val(),
+            None => theme::dim_val(),
+        })
+        .bg(if keep_sel { hi } else { theme::bg_val() }));
 
     // Loop
     let loop_sel = tp && te == TransportElement::Loop;
@@ -211,6 +230,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         fields.push((Keep::Here, vec![Span::styled(point.name(), theme::amber())]));
     }
     fields.push((sel(rec_sel, if snap.recording { Keep::Live } else { Keep::Rest }), vec![rec]));
+    fields.push((sel(keep_sel, Keep::Spare), vec![keep]));
     let loop_keep = if loop_focused { Keep::Live } else if loop_enabled { Keep::Here } else { Keep::Rest };
     fields.push((sel(loop_sel, loop_keep), vec![lp]));
     let met_keep = if nav.practice.engine_click.is_some() { Keep::Here } else { Keep::Rest };
@@ -258,6 +278,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
     #[derive(Clone, Copy)]
     enum Give { Fields(Keep), Brand, Position(usize) }
     for give in [
+        Give::Fields(Keep::Spare),
         Give::Fields(Keep::Rest),
         Give::Brand,
         Give::Position(1),

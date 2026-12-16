@@ -1403,7 +1403,7 @@ impl Mixer {
             // And back by the plugins' delay too: the player kept time with
             // a mix heard that much late. See [`compensation`].
             if is_midi_active {
-                let heard_late = (self.pdc_total as f64 * ticks_per_sample).round() as i64;
+                let heard_late = delay_ticks(self.pdc_total, ticks_per_sample);
                 for (ev, age_ticks) in &live_events {
                     track.plugin_events.push(*ev);
                     if should_record {
@@ -1966,8 +1966,24 @@ fn event_age_ticks(
     if age_micros > MAX_EVENT_AGE_MICROS {
         return 0;
     }
-    let frames = age_micros as f64 * sample_rate as f64 / 1_000_000.0;
+    ticks_in_micros(age_micros, ticks_per_sample, sample_rate)
+}
+
+/// How many song ticks go by in `micros` of real time — the recorder's
+/// arithmetic for walking an arrival stamp back to where it was played,
+/// shared with the app's capture of what was played while not recording
+/// (`phosphor_app::capture`) so the two place a note the same way.
+#[must_use]
+pub fn ticks_in_micros(micros: u64, ticks_per_sample: f64, sample_rate: u32) -> i64 {
+    let frames = micros as f64 * sample_rate as f64 / 1_000_000.0;
     (frames * ticks_per_sample) as i64
+}
+
+/// The plugins' delay in song ticks: how far behind the song the player
+/// heard the mix they kept time with. See [`compensation`].
+#[must_use]
+pub fn delay_ticks(frames: usize, ticks_per_sample: f64) -> i64 {
+    (frames as f64 * ticks_per_sample).round() as i64
 }
 
 /// Polyphonic key pressure is *not* here, and that is the instruments rather

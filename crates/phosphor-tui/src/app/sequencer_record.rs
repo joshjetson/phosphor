@@ -47,7 +47,9 @@ impl App {
         if self.handle_learn_tap(tap) {
             return;
         }
-        self.handle_tap_event(tap.message.message_type, tap.message.received_micros);
+        if self.handle_tap_event(tap.message.message_type, tap.message.received_micros) {
+            self.capture_played(&tap.message);
+        }
     }
 
     /// One message from the tap, routed.
@@ -57,7 +59,10 @@ impl App {
     /// room, the progression editor's learn, the sampler's source mode —
     /// are decided here, and a test that reached past them would be
     /// checking a route nobody uses.
-    pub(crate) fn handle_tap_event(&mut self, event: MidiMessageType, stamp: Option<u64>) {
+    ///
+    /// Answers whether the message was a performance — heard by the
+    /// instrument and taken by no mode — which is what Space+K may keep.
+    pub(crate) fn handle_tap_event(&mut self, event: MidiMessageType, stamp: Option<u64>) -> bool {
         // The practice room hears everything while it is running: the
         // judge needs the arrival stamp, and a drilled note should not
         // also step-record.
@@ -71,7 +76,7 @@ impl App {
                 }
                 _ => {}
             }
-            return;
+            return false;
         }
         // The sampler's source mode takes it too, and for the same reason
         // twice over: the keys are a performance being recorded into a pad,
@@ -89,7 +94,7 @@ impl App {
                 }
                 _ => {}
             }
-            return;
+            return false;
         }
         // Root-learn takes it next: with `R` armed, the next key played is
         // an answer to a question the zone asked, so it must not also walk
@@ -102,7 +107,7 @@ impl App {
                     self.learn_zone_root(note);
                 }
             }
-            return;
+            return false;
         }
         // The ruler's chord row takes it while it listens for a chord: a
         // chord played to be named should not also step-record.
@@ -113,7 +118,7 @@ impl App {
                 MidiMessageType::NoteOn { note, .. } => self.chord_learn_note(note, true),
                 _ => {}
             }
-            return;
+            return false;
         }
         // The progression editor's learn mode takes the stream while it
         // is listening — a chord played to be captured should not also
@@ -131,7 +136,7 @@ impl App {
                 }
                 _ => {}
             }
-            return;
+            return false;
         }
         match event {
             // A note-on with no velocity is a note-off; every controller
@@ -148,6 +153,10 @@ impl App {
             }
             _ => {}
         }
+        // Played to the instrument and to nothing else: Space+K may keep
+        // it — unless the practice room is open, whose drills are not
+        // music the song asked for.
+        !self.nav.practice.open
     }
 
     /// One more note the recorder may be holding — see

@@ -22,6 +22,7 @@ impl NavState {
             'p' => Some(SpaceAction::PlayPause),
             '0' => Some(SpaceAction::Stop),
             'r' => Some(SpaceAction::ToggleRecord),
+            'K' => Some(SpaceAction::KeepPlayed),
             'l' => Some(SpaceAction::ToggleLoop),
             'm' => Some(SpaceAction::ToggleMetronome),
             '!' => Some(SpaceAction::Panic),

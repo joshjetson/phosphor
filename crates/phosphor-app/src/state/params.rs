@@ -262,6 +262,9 @@ impl NavState {
             }
         }
 
+        // What the keyboard plays is kept for Space+K against the track it
+        // went to — this one, live or not, so a refusal can name it.
+        self.capture.set_track(self.tracks.get(self.track_cursor).and_then(|t| t.mixer_id));
         if let Some(track) = self.tracks.get(self.track_cursor) {
             if track.is_live() {
                 if let Some(ref h) = track.handle {

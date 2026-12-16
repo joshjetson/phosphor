@@ -20,6 +20,7 @@
     "p": "play/pause",
     "0": "stop and return the playhead to bar 1",
     "r": "toggle recording",
+    "K": "keep what you just played, recording or not — a capital K, since k moves the menu's cursor; stopped: everything since your last 3 seconds of silence, as a new clip at the playhead's bar (or the next free one) with the first note on the downbeat; playing: where you played it, since the transport last started, up to 64 bars; looping: the last lap, into the loop · always layers, never clears (re-record mode included) · record quantize and the sustain pedal apply as in a take · one u undoes it, Ctrl+R puts it back · never keeps the same notes twice · the last 10 minutes, forgotten when a song opens · not what is played while learning (a chord, a progression, a zone's root, source mode) or in the practice room",
     "l": "edit loop region",
     "m": "toggle metronome",
     "!": "panic (kill all sound)",
@@ -331,7 +332,8 @@
     "Esc": "exit loop editor"
   },
   "transport_pane": {
-    "h/l": "navigate transport elements (BPM, Record, Loop, Metronome)",
+    "h/l": "navigate transport elements (BPM, Record, Keep, Loop, Metronome, Count, Take)",
+    "keep": "Enter on the keep element is Space+K; it lights in the track's colour when there is something to keep, dim when not; M teaches it to a controller's pad or button; the first cell to go on a narrow screen",
     "Enter": "activate element (edit BPM, toggle record, etc.)",
     "h/l_while_editing_bpm": "decrease/increase BPM",
     "Esc": "release element",

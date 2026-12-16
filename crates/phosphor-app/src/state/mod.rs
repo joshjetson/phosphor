@@ -214,6 +214,9 @@ pub struct NavState {
     /// layers onto what is there (overdub, the default), `true` clears the
     /// range first so the take starts clean (re-record).
     pub record_replace: bool,
+    /// Everything the keyboard has played lately, recording or not, for
+    /// Space+K to keep. See [`crate::capture`].
+    pub capture: crate::capture::Capture,
     /// The viewed clip as the MIDI rack will play it — dim "ghost" notes
     /// behind the real ones, so the roll tells the truth when a chord or
     /// arp device is transforming playback. Recomputed when the clip, the
@@ -358,6 +361,7 @@ impl NavState {
             recording_grace: 0,
             take_count: 0,
             record_replace: false,
+            capture: crate::capture::Capture::new(),
             ghost_notes: Vec::new(),
             ghost_for: None,
             ghost_dirty: true,

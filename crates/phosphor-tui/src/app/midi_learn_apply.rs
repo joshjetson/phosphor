@@ -66,6 +66,7 @@ impl App {
             Button::PlayPause => self.toggle_play_pause(),
             Button::Stop => self.handle_space_action(SpaceAction::Stop),
             Button::Record => self.handle_space_action(SpaceAction::ToggleRecord),
+            Button::Keep => self.handle_space_action(SpaceAction::KeepPlayed),
             Button::Metronome => {
                 self.handle_space_action(SpaceAction::ToggleMetronome);
                 let on = self.engine.transport.is_metronome_on();
