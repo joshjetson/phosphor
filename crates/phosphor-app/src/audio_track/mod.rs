@@ -9,6 +9,7 @@
 //! application knows about them.
 
 pub mod pins;
+pub mod recorder;
 pub mod session;
 pub mod setup;
 

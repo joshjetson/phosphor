@@ -319,6 +319,14 @@ pub enum MixerCommand {
     SetTestTone {
         on: bool,
     },
+    /// Give an audio track the ring its recordings leave by — see
+    /// [`crate::record_tap`]. Sent once, when the track is made: the box
+    /// moves in, and a tap it replaces is freed here, which is the
+    /// allocator's business and charged so.
+    SetRecordTap {
+        track_id: usize,
+        tap: Box<crate::record_tap::RecordTap>,
+    },
 }
 
 
@@ -492,6 +500,10 @@ pub struct AudioTrack {
     pattern: Option<Box<PatternPlayer>>,
     /// Where this track is reading its audio clips, on an audio track.
     playhead: audio_clips::AudioPlayhead,
+    /// Where an audio track's recordings leave the audio thread.
+    tap: Option<Box<crate::record_tap::RecordTap>>,
+    /// Where an audio track's recorder is.
+    recorder: track_record::AudioRecorder,
     /// Active recording buffer (when armed + transport recording).
     record_buf: RecordBuffer,
     /// Whether we were recording last buffer (to detect stop).
@@ -566,6 +578,8 @@ impl AudioTrack {
             clips: Vec::new(),
             pattern: None,
             playhead: audio_clips::AudioPlayhead::default(),
+            tap: None,
+            recorder: track_record::AudioRecorder::default(),
             record_buf: RecordBuffer::new(),
             was_recording: false,
             last_record_tick: -1,
@@ -1016,6 +1030,10 @@ impl Mixer {
             loop_region: looping.then(|| (transport.loop_start(), loop_end)),
             sample_rate: f64::from(self.sample_rate),
         };
+        // This block's input, or nothing: a block the engine did not
+        // fill — no interface, or a render — has none.
+        let input_len =
+            if self.input_frames == num_frames { num_frames * crate::audio_input::CHANNELS } else { 0 };
 
         // Convert live MIDI to plugin events (reuse pre-allocated buffer).
         // Each event carries its age in ticks: how far into the past, in
@@ -1058,6 +1076,12 @@ impl Mixer {
             track.buf_l[..num_frames].fill(0.0);
             track.buf_r[..num_frames].fill(0.0);
             track.plugin_events.clear();
+
+            // An audio track records here, before anything is heard: the
+            // input raw, the edges as marks. See `track_record`.
+            if track.kind == TrackKind::Audio {
+                track.record_audio(&self.input[..input_len], &audio_block, recording, discard);
+            }
 
             let is_midi_active = track.kind == TrackKind::Instrument
                 && track.handle.config.is_midi_active();
@@ -1272,9 +1296,6 @@ impl Mixer {
         // track keys them, so they run straight after its instrument in the
         // same job.
         {
-            // This block's input, or nothing: a block the engine did not
-            // fill — no interface, or a render — has none.
-            let input_len = if self.input_frames == num_frames { num_frames * crate::audio_input::CHANNELS } else { 0 };
             let input = &self.input[..input_len];
             let each = EachMut::new(&mut self.tracks);
             self.workers.for_each(each.len(), &|index| {
@@ -1564,6 +1585,7 @@ impl Mixer {
             }
             track.midi_fx_owed.clear();
             track.playhead.reset();
+            track.stop_recording_audio(f64::from(self.sample_rate));
             track.handle.vu.set(0.0, 0.0);
             // Commit any active recording before resetting (don't lose overdubs)
             if track.record_buf.is_active() && track.was_recording {
@@ -1775,6 +1797,7 @@ mod commands;
 mod inserts;
 mod test_tone;
 mod track_input;
+mod track_record;
 
 #[cfg(test)]
 use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS_PER_HEAVY};

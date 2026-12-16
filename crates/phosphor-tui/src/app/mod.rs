@@ -94,6 +94,9 @@ pub struct App {
     /// Where an opened input is handed to the audio callback. `None` with
     /// no audio device, which is every test.
     pub(crate) input_handoff: Option<crossbeam_channel::Sender<phosphor_core::audio_input::InputReceiver>>,
+    /// The writer that turns audio tracks' recordings into takes — see
+    /// [`phosphor_app::audio_track::recorder`]. `None` with no audio device.
+    pub(crate) recorder: Option<phosphor_app::audio_track::recorder::Recorder>,
     _midi_status: Arc<MidiStatus>,
     /// Every MIDI input, opened as it appears. `None` when MIDI is off.
     midi_inputs: Option<crate::midi_in::MidiInputs>,
@@ -470,6 +473,12 @@ impl App {
             running: true,
             _audio_backend: backend,
             audio_input: None,
+            recorder: input_handoff.is_some().then(|| {
+                phosphor_app::audio_track::recorder::Recorder::start(
+                    config.sample_rate,
+                    audio_setup::scratch_recordings(),
+                )
+            }),
             input_handoff,
             _midi_status: midi_status,
             midi_inputs,
@@ -744,6 +753,7 @@ impl App {
             self.poll_audio_overruns();
             self.poll_update_notice();
             self.poll_export();
+            self.poll_recorder();
             self.audio_pins.release_unused();
             for track in &self.nav.tracks {
                 track.sync_to_audio();

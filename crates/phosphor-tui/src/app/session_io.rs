@@ -48,6 +48,9 @@ impl App {
     /// else and press Enter again rather than being dropped back into the
     /// song with a sentence they cannot act on.
     pub(crate) fn do_save(&mut self, path_str: &str) -> bool {
+        // Every take the writer has finished goes on the timeline first, so
+        // the save writes it down and the sweep below knows it is wanted.
+        self.poll_recorder();
         // A bare name is a name and goes where the sessions go; anything
         // with a separator in it is a path and is written exactly there.
         // The picker's answer is already a whole path, and the prompt behind
@@ -77,6 +80,7 @@ impl App {
         match crate::session::save(&path, &self.nav, &self.engine.transport) {
             Ok(()) => {
                 self.session_path = Some(path.clone());
+                self.point_recorder_at_song();
                 self.status_message = Some((
                     format!("saved: {}", where_it_went(&path)),
                     std::time::Instant::now(),
@@ -127,9 +131,35 @@ impl App {
                 }
             }
         }
+        // An audio track's recordings, into the same sidecar by the same
+        // rules — once per recording, never over a file that is there.
+        let recordings = self
+            .nav
+            .tracks
+            .iter_mut()
+            .flat_map(|t| t.clips.iter_mut())
+            .filter_map(|c| c.audio.as_mut());
+        written += phosphor_app::sampler::sidecar::write_recordings(path, recordings)?;
+        // One sweep for the whole sidecar, told about every pad and every
+        // recording: a sweep that knew only the pads would delete takes.
+        // None at all while a take is being recorded: the one in progress
+        // may finish into the sidecar between here and the screen hearing
+        // of it, and the next save sweeps whatever is left over.
+        if self.engine.transport.is_recording() {
+            return Ok(written);
+        }
+        let recordings = self
+            .nav
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter())
+            .filter_map(|c| c.audio.as_ref())
+            .flat_map(|a| a.takes.iter())
+            .map(|take| take.path.as_path());
         let swept = phosphor_app::sampler::sidecar::prune_takes(
             path,
             self.nav.tracks.iter().filter_map(|t| t.engine_sampler()),
+            recordings,
         );
         if swept > 0 {
             crate::debug_log::log(
@@ -278,6 +308,7 @@ impl App {
                     let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveTrack {
                         track_id: mid,
                     });
+                    self.disconnect_recorder(mid);
                 }
             }
         }
@@ -394,6 +425,7 @@ impl App {
         self.sync_dedup_to_audio();
 
         self.session_path = Some(path.clone());
+        self.point_recorder_at_song();
         // Both notes are about the same thing — a patch that may not be the
         // one the session named — and the bottom bar is the only place the
         // player would ever find that out.

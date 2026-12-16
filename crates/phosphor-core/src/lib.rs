@@ -13,6 +13,7 @@ pub mod parallel;
 pub mod realtime;
 pub mod pattern;
 pub mod project;
+pub mod record_tap;
 pub mod transport;
 
 use serde::{Deserialize, Serialize};

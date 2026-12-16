@@ -269,6 +269,7 @@ mod tests {
             }
             MixerCommand::SetKeyListen { track } => format!("SetKeyListen {track:?}"),
             MixerCommand::SetTestTone { on } => format!("SetTestTone {on}"),
+            MixerCommand::SetRecordTap { track_id, .. } => format!("SetRecordTap t{track_id}"),
         }
     }
 
@@ -352,7 +353,7 @@ mod tests {
         let take = AudioTake {
             path: std::path::PathBuf::from("voice.wav"),
             pcm: Some(phosphor_app::sampler::wav::load_wav(&dir.join("voice.wav")).unwrap()),
-            latency: 100,
+            skip: 100,
         };
         let mut audio = AudioClip::of_take(take);
         audio.gain = 0.7;

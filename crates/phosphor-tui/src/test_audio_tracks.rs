@@ -40,7 +40,7 @@ mod tests {
     }
 
     fn take(path: &str, pcm: Option<Arc<SamplePcm>>) -> AudioTake {
-        AudioTake { path: PathBuf::from(path), pcm, latency: 32 }
+        AudioTake { path: PathBuf::from(path), pcm, skip: 32 }
     }
 
     fn audio_track(app: &App) -> usize {
@@ -99,11 +99,12 @@ mod tests {
         source.create_audio_track();
         let index = audio_track(&source);
         let mut first = AudioClip::of_take(take("voice.wav", Some(pcm.clone())));
-        first.push_take(take("voice.wav", Some(pcm.clone())));
+        first.stack(take("voice.wav", Some(pcm.clone())), 0, 0, 120.0);
         first.active = 0;
         first.gain = 0.5;
         first.trim = 10;
-        let second = AudioClip::of_take(take("gone.wav", Some(pcm)));
+        let gone_pcm = phosphor_app::sampler::wav::load_wav(&dir.join("gone.wav")).unwrap();
+        let second = AudioClip::of_take(take("gone.wav", Some(gone_pcm)));
         source.nav.tracks[index].name = "vox".into();
         source.nav.tracks[index].input = phosphor_core::audio_input::InputChoice::Stereo;
         source.nav.tracks[index].monitor = false;
@@ -111,7 +112,11 @@ mod tests {
             vec![Clip::of_audio(0, 3840, first.clone()), Clip::of_audio(7680, 3840, second)];
         let path = dir.join("song.phos");
         assert!(source.do_save(&path.display().to_string()));
-        std::fs::remove_file(dir.join("gone.wav")).unwrap();
+        // The save copied both recordings into the song's own sidecar; the
+        // second one then goes missing from it.
+        let gone = &source.nav.tracks[index].clips[1].audio.as_ref().unwrap().takes[0].path;
+        assert!(gone.starts_with("song.samples"), "the recording was not copied in");
+        std::fs::remove_file(dir.join(gone)).unwrap();
 
         let mut app = app();
         let _ = app.drain_mixer_commands();
@@ -129,7 +134,7 @@ mod tests {
         let back = track.clips[0].audio.as_ref().unwrap();
         assert_eq!((back.active, back.trim, back.takes.len()), (0, 10, 2));
         assert!((back.gain - 0.5).abs() < 1e-6);
-        assert_eq!(back.takes[0].latency, 32);
+        assert_eq!(back.takes[0].skip, 32);
         assert!(back.takes[0].pcm.is_some());
         let gone = track.clips[1].audio.as_ref().unwrap();
         assert!(gone.is_missing(), "a missing file came back with audio");
@@ -169,6 +174,68 @@ mod tests {
         let sent = app.drain_mixer_commands();
         assert!(sent.iter().any(|c| matches!(c, MixerCommand::AddTrack { kind: TrackKind::Audio, .. })));
         assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })));
+    }
+
+    /// A take from the writer lands on the timeline as one undo step and
+    /// reaches the engine; a second one over the same bars stacks on it;
+    /// and the first save copies both out of the scratch folder into the
+    /// song's own sidecar.
+    #[test]
+    fn landed_takes_stack_reach_the_engine_and_save_into_the_sidecar() {
+        use phosphor_app::audio_track::recorder::Landed;
+        let dir = scratch("land");
+        let mut app = app();
+        app.create_audio_track();
+        let index = audio_track(&app);
+        let mixer_id = app.nav.tracks[index].mixer_id.unwrap();
+        let _ = app.drain_mixer_commands();
+        let landed = |file: &str| {
+            let path = dir.join(file);
+            write_wav(&path, 44_100);
+            let pcm = phosphor_app::sampler::wav::load_wav(&path).unwrap();
+            Landed { track_id: mixer_id, start_tick: 0, take: AudioTake { path, pcm: Some(pcm), skip: 441 } }
+        };
+
+        app.land_audio_take(landed("audio-1.wav"));
+        let sent = app.drain_mixer_commands();
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::CreateClip { .. })));
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { clip_index: 0, audio: Some(a), .. } if a.source_start == 441)));
+        assert!(app.live_status().is_some_and(|s| s.contains("take")), "the landing said nothing");
+
+        app.land_audio_take(landed("audio-2.wav"));
+        let sent = app.drain_mixer_commands();
+        assert!(!sent.iter().any(|c| matches!(c, MixerCommand::CreateClip { .. })), "a second take made a second clip");
+        let clip = &app.nav.tracks[index].clips[0];
+        assert_eq!(clip.audio.as_ref().unwrap().takes.len(), 2);
+        assert!(app.live_status().is_some_and(|s| s.contains("take 2")));
+
+        let path = dir.join("song.phos");
+        assert!(app.do_save(&path.display().to_string()));
+        let takes = &app.nav.tracks[index].clips[0].audio.as_ref().unwrap().takes;
+        for take in takes {
+            assert!(take.path.starts_with("song.samples"), "{} was not copied in", take.path.display());
+            assert!(dir.join(&take.path).exists());
+        }
+
+        // Undo peels the newest take; the clip and the first stay.
+        app.perform_undo();
+        assert_eq!(app.nav.tracks[index].clips[0].audio.as_ref().unwrap().takes.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `u` while an armed audio track records throws the pass in progress
+    /// away and keeps rolling — the looper's undo, as for notes.
+    #[test]
+    fn undo_while_recording_audio_throws_the_pass_away() {
+        let mut app = app();
+        app.create_audio_track();
+        app.engine.transport.toggle_record();
+        app.engine.transport.play();
+        let _ = app.drain_mixer_commands();
+        app.perform_undo();
+        let sent = app.drain_mixer_commands();
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::DiscardRecording)), "the pass was not thrown away");
+        assert!(app.engine.transport.is_recording(), "undo stopped the recording");
     }
 
     /// A recording pastes onto an audio track and nowhere else; notes paste

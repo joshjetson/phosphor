@@ -126,6 +126,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetSamplerChild { .. }
         | MixerCommand::SetSamplerPhrases { .. }
         | MixerCommand::MoveFx { .. }
+        | MixerCommand::SetRecordTap { .. }
         // Only the first pattern a track receives allocates — it builds the
         // player — and the cost is charged before the command is opened, so
         // it cannot be told apart from the ones that only copy. Charging all
@@ -436,6 +437,11 @@ impl Mixer {
             // Setting one clears the other by construction — see the field.
             // A track the mixer has never heard of is refused rather than
             // stored, so the flag cannot outlive the track it names.
+            MixerCommand::SetRecordTap { track_id, tap } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    track.tap = Some(tap);
+                }
+            }
             MixerCommand::SetTestTone { on } => {
                 self.test_tone = on.then(test_tone::TestTone::default);
             }

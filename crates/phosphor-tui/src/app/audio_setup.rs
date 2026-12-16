@@ -1,9 +1,18 @@
 //! App methods: the audio interface's input — opening it when something
-//! first needs it, and the settings the audio setup card changes.
+//! first needs it, the settings the audio setup card changes — and the
+//! recorder's writer, from a track's tap to a take on the timeline.
 
 use super::*;
 
+use phosphor_app::audio_track::recorder::{Event, Landed};
 use phosphor_app::audio_track::setup::{OpenInput, NUDGE_KEY};
+
+/// Where recordings go before a song has been saved: a folder of this run's
+/// own under the system's temporary folder. The first save copies them into
+/// the song's sidecar.
+pub(crate) fn scratch_recordings() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("phosphor-recordings-{}", std::process::id()))
+}
 
 impl App {
     /// Open the interface's input if it is not open yet, and answer whether
@@ -58,6 +67,90 @@ impl App {
             ms if ms > 0 => format!("{ms} ms earlier"),
             ms => format!("{} ms later", -ms),
         }));
+    }
+
+    /// Give a new audio track its tap, and the writer the other end of it.
+    /// Nothing to do without an audio device, where nothing records.
+    pub(crate) fn connect_recorder(&self, track_id: usize) {
+        let Some(recorder) = self.recorder.as_ref() else { return };
+        let (tap, reader) = phosphor_core::record_tap::record_tap(self.nav.audio_setup.sample_rate);
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetRecordTap { track_id, tap: Box::new(tap) });
+        recorder.add_track(track_id, reader);
+    }
+
+    /// A track that is going stops being read; a take in progress on it is
+    /// finished with what it has, and lands nowhere.
+    pub(crate) fn disconnect_recorder(&self, track_id: usize) {
+        if let Some(recorder) = self.recorder.as_ref() {
+            recorder.forget(track_id);
+        }
+    }
+
+    /// Where new recordings go: the song's sidecar once it has a file, the
+    /// scratch folder until then.
+    pub(crate) fn point_recorder_at_song(&self) {
+        let Some(recorder) = self.recorder.as_ref() else { return };
+        recorder.set_folder(match self.session_path.as_deref() {
+            Some(session) => phosphor_app::sampler::sidecar::sidecar_dir(session),
+            None => scratch_recordings(),
+        });
+    }
+
+    /// Once a frame: tell the writer how late recordings arrive, and put
+    /// whatever it has finished on the timeline.
+    pub(crate) fn poll_recorder(&mut self) {
+        let Some(recorder) = self.recorder.as_ref() else { return };
+        recorder.set_latency(self.nav.audio_setup.latency_frames());
+        let mut events = Vec::new();
+        while let Some(event) = recorder.try_event() {
+            events.push(event);
+        }
+        for event in events {
+            match event {
+                Event::Landed(landed) => self.land_audio_take(landed),
+                Event::Failed { reason, .. } => {
+                    crate::debug_log::log("RECORD", &reason);
+                    self.flash(format!("recording failed \u{b7} {reason}"));
+                }
+            }
+        }
+    }
+
+    /// A finished take, onto its track: stacked on the clip it was recorded
+    /// over or a clip of its own, one undo step, and the engine told.
+    pub(crate) fn land_audio_take(&mut self, mut landed: Landed) {
+        landed.take.path =
+            phosphor_app::sampler::sidecar::stored_path(self.session_path.as_deref(), &landed.take.path);
+        let Some((track_idx, placed)) = self.nav.receive_audio_take(landed) else {
+            crate::debug_log::log("RECORD", "a take landed for a track that has gone");
+            return;
+        };
+        let Some(track) = self.nav.tracks.get(track_idx) else { return };
+        let (Some(mixer_id), name) = (track.mixer_id, track.name.clone()) else { return };
+        let message = match placed {
+            phosphor_app::state::Placed::Stacked(index) => {
+                self.sync_clip_to_audio(track_idx, index);
+                let takes = track.clips.get(index).and_then(|c| c.audio.as_ref()).map_or(0, |a| a.takes.len());
+                format!("take {takes} on {name} \u{b7} [ ] picks a take \u{b7} u undoes")
+            }
+            phosphor_app::state::Placed::New(index) => {
+                if let Some(clip) = track.clips.get(index) {
+                    self.send_built(|out| engine_build::new_clip(mixer_id, index, clip, out));
+                }
+                format!("take on {name} \u{b7} u undoes")
+            }
+        };
+        self.flash(message);
+    }
+
+    /// Before a take: an armed audio track with no input to hear records
+    /// silence, so say so and why — once, as the take starts.
+    pub(crate) fn warn_if_audio_has_no_input(&mut self) {
+        let armed_audio = self.nav.tracks.iter().any(|t| t.armed && t.kind == TrackKind::Audio);
+        if armed_audio && !self.ensure_input() {
+            let why = self.nav.audio_setup.no_input.clone().unwrap_or_default();
+            self.flash(format!("no input \u{b7} armed audio tracks record silence \u{b7} {why}"));
+        }
     }
 
     /// Turn the setup card's test tone on or off.

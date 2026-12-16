@@ -32,7 +32,7 @@ impl Rig {
 
     /// A clip of `pcm` from `start` for `length` ticks, heard from
     /// `source_start`.
-    fn clip(&mut self, index: usize, start: i64, length: i64, pcm: &Arc<SamplePcm>, source_start: u64) {
+    fn clip(&mut self, index: usize, start: i64, length: i64, pcm: &Arc<SamplePcm>, source_start: i64) {
         self.tx.send(MixerCommand::CreateClip { track_id: 0, start_tick: start, length_ticks: length }).unwrap();
         self.tx
             .send(MixerCommand::SetClipAudio {

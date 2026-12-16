@@ -19,9 +19,10 @@ pub struct SessionTake {
     /// Relative to the session for a recording in its sidecar, with `/`
     /// between the parts whatever machine wrote it.
     pub path: String,
-    /// Frames of interface delay at the head of the file. Absent when none.
+    /// The frame of the file heard at the clip's first tick, before the
+    /// trim — see `crate::state::audio_clip`. Absent when zero.
     #[serde(default, skip_serializing_if = "is_zero")]
-    pub latency: u64,
+    pub skip: i64,
 }
 
 /// The recording side of a saved audio clip.
@@ -32,9 +33,9 @@ pub struct SessionAudio {
     /// Which take plays. Absent when it is the first.
     #[serde(default, skip_serializing_if = "is_zero_index")]
     pub active: usize,
-    /// Frames trimmed off the front. Absent when none.
+    /// Frames the left edge has moved by. Absent when none.
     #[serde(default, skip_serializing_if = "is_zero")]
-    pub trim: u64,
+    pub trim: i64,
     /// Clip gain, linear. Absent at unity.
     #[serde(default = "unity", skip_serializing_if = "is_unity")]
     pub gain: f32,
@@ -50,7 +51,7 @@ fn is_unity(v: &f32) -> bool {
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
-fn is_zero(v: &u64) -> bool {
+fn is_zero(v: &i64) -> bool {
     *v == 0
 }
 
@@ -68,7 +69,7 @@ impl SessionAudio {
                 .iter()
                 .map(|t| SessionTake {
                     path: crate::sampler::session::portable_path(&t.path),
-                    latency: t.latency,
+                    skip: t.skip,
                 })
                 .collect(),
             active: clip.active,
@@ -85,7 +86,7 @@ impl SessionAudio {
             .iter()
             .map(|t| {
                 let path = PathBuf::from(&t.path);
-                AudioTake { pcm: decode(&path), path, latency: t.latency }
+                AudioTake { pcm: decode(&path), path, skip: t.skip }
             })
             .collect();
         AudioClip {
@@ -107,9 +108,9 @@ mod tests {
         let mut clip = AudioClip::of_take(AudioTake {
             path: PathBuf::from("song.samples").join("audio-1.wav"),
             pcm: Some(pcm.clone()),
-            latency: 64,
+            skip: 64,
         });
-        clip.push_take(AudioTake { path: PathBuf::from("song.samples/audio-2.wav"), pcm: Some(pcm.clone()), latency: 64 });
+        clip.stack(AudioTake { path: PathBuf::from("song.samples/audio-2.wav"), pcm: Some(pcm.clone()), skip: 64 }, 0, 0, 120.0);
         clip.gain = 0.5;
         clip.trim = 12;
 
@@ -133,7 +134,7 @@ mod tests {
     #[test]
     fn the_defaults_write_nothing() {
         let stored = SessionAudio {
-            takes: vec![SessionTake { path: "a.wav".into(), latency: 0 }],
+            takes: vec![SessionTake { path: "a.wav".into(), skip: 0 }],
             active: 0,
             trim: 0,
             gain: 1.0,

@@ -205,7 +205,7 @@ mod tests {
                     sample_rate: 48_000.0,
                 })
             }),
-            latency: 0,
+            skip: 0,
         };
         let mut early = clip(0, 3840);
         early.notes = vec![note(0, false)];

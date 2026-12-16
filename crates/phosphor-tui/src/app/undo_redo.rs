@@ -118,7 +118,10 @@ impl App {
             return false;
         }
 
-        if self.live_take_notes > 0 && !self.in_wrap_grace() {
+        // An armed audio track's pass always has something in it: the
+        // input never stops arriving.
+        let audio_pass = self.nav.tracks.iter().any(|t| t.armed && t.kind == TrackKind::Audio);
+        if (self.live_take_notes > 0 || audio_pass) && !self.in_wrap_grace() {
             let _ = self
                 .engine
                 .shared

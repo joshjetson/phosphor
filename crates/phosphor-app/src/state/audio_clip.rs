@@ -6,6 +6,15 @@
 //! these riding on it. Loop passes recorded into the same bars stack here as
 //! takes rather than merging the way MIDI overdubs do: two performances of
 //! a vocal summed together are not a better vocal.
+//!
+//! # Where a take sits
+//!
+//! A recording does not follow the tempo, so a take is placed by frames:
+//! `skip` is the frame of its file heard at the clip's first tick, before
+//! any trim. The interface's round trip makes it positive — the head of the
+//! file is the delay before the sound arrived — and a take that began after
+//! the clip did makes it negative, silence until the take starts. Moving the
+//! clip's left edge moves `trim`, the same for every take.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -25,10 +34,9 @@ pub struct AudioTake {
     /// take keeps its place and its clip — drawn red, silent — so moving a
     /// folder back brings it back.
     pub pcm: Option<Arc<SamplePcm>>,
-    /// Frames at the head of the file that come before the clip's first
-    /// tick: the round trip through the interface the recording was
-    /// delayed by. Skipping them is what puts the take on the beat.
-    pub latency: u64,
+    /// The frame of the file heard at the clip's first tick, before the
+    /// clip's trim — see the module's notes.
+    pub skip: i64,
 }
 
 impl PartialEq for AudioTake {
@@ -38,7 +46,7 @@ impl PartialEq for AudioTake {
     /// are still two recordings.
     fn eq(&self, other: &Self) -> bool {
         self.path == other.path
-            && self.latency == other.latency
+            && self.skip == other.skip
             && match (&self.pcm, &other.pcm) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                 (None, None) => true,
@@ -54,11 +62,23 @@ pub struct AudioClip {
     pub takes: Vec<AudioTake>,
     /// Which take plays.
     pub active: usize,
-    /// Frames trimmed off the front by moving the clip's left edge, on top
-    /// of each take's own latency.
-    pub trim: u64,
+    /// Frames the left edge has moved by, later positive.
+    pub trim: i64,
     /// Clip gain, linear.
     pub gain: f32,
+}
+
+/// Frames a span of ticks lasts at `bpm` and `rate` — a recording's own
+/// clock, which does not follow the tempo once it is made.
+#[must_use]
+pub fn ticks_to_frames(ticks: i64, bpm: f64, rate: f32) -> i64 {
+    (ticks as f64 * 60.0 / (bpm.max(1.0) * Transport::PPQ as f64) * f64::from(rate)).round() as i64
+}
+
+/// Ticks a span of frames lasts at `bpm` and `rate` — the other way round.
+#[must_use]
+pub fn frames_to_ticks(frames: i64, bpm: f64, rate: f32) -> i64 {
+    (frames as f64 / f64::from(rate.max(1.0)) * bpm * Transport::PPQ as f64 / 60.0).round() as i64
 }
 
 impl AudioClip {
@@ -92,13 +112,17 @@ impl AudioClip {
         let take = self.active_take()?;
         Some(ClipAudio {
             pcm: Arc::clone(take.pcm.as_ref()?),
-            source_start: take.latency + self.trim,
+            source_start: take.skip + self.trim,
             gain: self.gain,
         })
     }
 
-    /// Stack a new take on top and play it.
-    pub fn push_take(&mut self, take: AudioTake) {
+    /// Stack a take recorded from song tick `take_start` onto this clip,
+    /// which starts at `clip_start`, on top, playing. `skip` is the take's
+    /// own — the frames of interface delay at its head.
+    pub fn stack(&mut self, mut take: AudioTake, take_start: i64, clip_start: i64, bpm: f64) {
+        let rate = take.pcm.as_ref().map_or(48_000.0, |p| p.sample_rate);
+        take.skip += ticks_to_frames(clip_start - take_start, bpm, rate) - self.trim;
         self.takes.push(take);
         self.active = self.takes.len() - 1;
     }
@@ -115,18 +139,14 @@ impl AudioClip {
 
     /// The clip's first tick moved by `ticks` (later is positive): what it
     /// plays from moves with it, so the sound stays where it was in time
-    /// and only the edge moves. A recording does not follow the tempo, so
-    /// the ticks become frames at the tempo the edit is made at.
+    /// and only the edge moves. The ticks become frames at the tempo the
+    /// edit is made at.
     pub fn shift_start(&mut self, ticks: i64, bpm: f64) {
-        let Some(rate) = self.active_take().and_then(|t| t.pcm.as_ref()).map(|p| f64::from(p.sample_rate)) else {
-            return;
-        };
-        let frames = ticks as f64 * 60.0 / (bpm.max(1.0) * Transport::PPQ as f64) * rate;
-        self.trim = (self.trim as f64 + frames).round().max(0.0) as u64;
+        let rate = self.takes.iter().find_map(|t| t.pcm.as_ref()).map_or(48_000.0, |p| p.sample_rate);
+        self.trim += ticks_to_frames(ticks, bpm, rate);
     }
 
-    /// Every buffer this clip holds, every take included — what has to stay
-    /// alive while the engine might be playing any of them.
+    /// Every buffer this clip holds, every take included.
     pub fn buffers(&self) -> impl Iterator<Item = &Arc<SamplePcm>> {
         self.takes.iter().filter_map(|t| t.pcm.as_ref())
     }
@@ -140,14 +160,14 @@ mod tests {
         AudioTake {
             path: PathBuf::from("t.wav"),
             pcm: Some(Arc::new(SamplePcm { data: vec![0.5; frames], channels: 1, sample_rate: 48_000.0 })),
-            latency: 100,
+            skip: 100,
         }
     }
 
     #[test]
-    fn the_engine_plays_the_active_take_past_its_latency_and_trim() {
+    fn the_engine_plays_the_active_take_past_its_skip_and_trim() {
         let mut clip = AudioClip::of_take(take(10));
-        clip.push_take(take(20));
+        clip.stack(take(20), 0, 0, 120.0);
         clip.trim = 5;
         let engine = clip.engine().unwrap();
         assert_eq!(engine.pcm.frames(), 20, "the newest take is on top");
@@ -171,8 +191,21 @@ mod tests {
         let mut clip = AudioClip::of_take(take(96_000));
         // One beat at 120 bpm is half a second: 24 000 frames at 48 kHz.
         clip.shift_start(Transport::PPQ, 120.0);
-        assert_eq!(clip.trim, 24_000);
-        clip.shift_start(-Transport::PPQ * 4, 120.0);
-        assert_eq!(clip.trim, 0, "the trim cannot go before the take");
+        assert_eq!(clip.engine().unwrap().source_start, 100 + 24_000);
+        // Past the head of the take is silence before it, not a clamp.
+        clip.shift_start(-Transport::PPQ * 2, 120.0);
+        assert_eq!(clip.engine().unwrap().source_start, 100 - 24_000);
+    }
+
+    /// A take that began a beat after the clip, stacked on a trimmed clip,
+    /// still sounds at the tick it was played on.
+    #[test]
+    fn a_later_take_stacked_on_a_clip_plays_where_it_was_played() {
+        let mut clip = AudioClip::of_take(take(96_000));
+        clip.trim = 1_000;
+        clip.stack(take(48_000), Transport::PPQ, 0, 120.0);
+        // At the clip's first tick the new take is a beat (24 000 frames)
+        // away from starting, less its own 100 frames of delay.
+        assert_eq!(clip.engine().unwrap().source_start, 100 - 24_000);
     }
 }

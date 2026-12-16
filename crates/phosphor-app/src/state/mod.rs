@@ -8,7 +8,8 @@
 //!   Enter    → select / activate / open menus
 //!   Esc      → back out one level
 
-mod audio_clip;
+pub(crate) mod audio_clip;
+mod audio_landing;
 mod automation;
 mod midi_fx;
 mod section;
@@ -32,6 +33,7 @@ pub mod undo;
 mod whats_new;
 
 pub use audio_clip::{AudioClip, AudioTake};
+pub use audio_landing::Placed;
 pub use automation::*;
 pub use midi_fx::*;
 pub use section::*;

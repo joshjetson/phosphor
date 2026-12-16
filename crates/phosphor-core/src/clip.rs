@@ -38,8 +38,10 @@ pub struct ClipAudio {
     pub pcm: Arc<SamplePcm>,
     /// The frame of `pcm` heard at the clip's first tick, in the buffer's
     /// own frames. A recording's latency compensation and a trimmed left
-    /// edge both live here.
-    pub source_start: u64,
+    /// edge both live here. Negative when the recording begins after the
+    /// clip does — a later take stacked on an earlier one — which is
+    /// silence until it starts.
+    pub source_start: i64,
     /// Clip gain, linear.
     pub gain: f32,
 }

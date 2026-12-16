@@ -41,6 +41,15 @@ pub(crate) const CLIP_FADE_MS: f64 = 5.0;
 /// having been moved.
 const CONTINUITY_TICKS: f64 = 2.0;
 
+/// Whole frames from a song position until `ticks` later is reached: the
+/// first frame at or past it. A distance that is a whole number of frames
+/// but for the last bits of a float is that whole number — the transport's
+/// own arithmetic is exact, and a wrap one frame late is a frame in the
+/// wrong pass.
+pub(crate) fn frames_until(ticks: f64, ticks_per_sample: f64) -> f64 {
+    (ticks / ticks_per_sample - 1e-6).ceil()
+}
+
 /// The facts about one block that audio clips are read against.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AudioBlock {
@@ -73,6 +82,20 @@ impl AudioPlayhead {
         *self = Self::default();
     }
 
+    /// The song position of this block's first frame, in fractional ticks:
+    /// the playhead's own when it is carrying on, the transport's when it
+    /// has started or been moved. What playback reads from, and what a
+    /// recording on the same track is placed by.
+    pub(crate) fn block_start(&self, block: &AudioBlock) -> f64 {
+        self.carries_on(block).unwrap_or(block.position as f64)
+    }
+
+    /// The playhead's own position, when the transport agrees with it.
+    fn carries_on(&self, block: &AudioBlock) -> Option<f64> {
+        let position = block.position as f64;
+        self.cursor.filter(|c| (c - position).abs() <= CONTINUITY_TICKS)
+    }
+
     /// Add this block of the track's audio clips into `out_l`/`out_r`.
     ///
     /// The clip scan is linear in the track's clips, once per block — the
@@ -87,14 +110,10 @@ impl AudioPlayhead {
         }
 
         if block.playing {
-            let position = block.position as f64;
-            let cursor = match self.cursor {
-                Some(c) if (c - position).abs() <= CONTINUITY_TICKS => c,
-                _ => {
-                    self.since_start = 0.0;
-                    position
-                }
-            };
+            let cursor = self.carries_on(block).unwrap_or_else(|| {
+                self.since_start = 0.0;
+                block.position as f64
+            });
             self.tail = fade;
             let end = self.read(clips, block, cursor, frames, fade, None, out_l, out_r);
             self.cursor = Some(end);
@@ -140,7 +159,7 @@ impl AudioPlayhead {
                 if cursor >= loop_end {
                     cursor = loop_start as f64 + (cursor - loop_end);
                 }
-                let to_wrap = ((loop_end - cursor) / tps).ceil().max(1.0) as usize;
+                let to_wrap = frames_until(loop_end - cursor, tps).max(1.0) as usize;
                 run = run.min(to_wrap);
             }
             let span = Span { first: done, frames: run, tick: cursor };
@@ -200,8 +219,13 @@ impl Span {
         let mut start = clip_start;
         let mut end = (clip.start_tick + clip.length_ticks) as f64;
         // The recording runs out before the clip does when the clip was
-        // drawn longer than the take.
+        // drawn longer than the take...
         end = end.min(clip_start + (total - source_start) / ratio * tps);
+        // ...and begins after the clip does when it is a later take
+        // stacked on an earlier one: silence until it starts.
+        if source_start < 0.0 {
+            start = start.max(clip_start - source_start / ratio * tps);
+        }
         // A clip running across a loop seam is faded at the seam, so the
         // wrap is a seam rather than a click.
         if let (Some((loop_start, loop_end)), None) = (block.loop_region, tail) {
@@ -234,7 +258,7 @@ impl Span {
                 continue;
             }
             let source = source_start + (tick - clip_start) / tps * ratio;
-            let (l, r) = pcm.read_cubic(source, source_start, total);
+            let (l, r) = pcm.read_cubic(source, source_start.max(0.0), total);
             let at = self.first + i;
             out_l[at] += l * gain;
             out_r[at] += r * gain;

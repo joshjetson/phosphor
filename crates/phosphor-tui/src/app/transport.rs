@@ -108,12 +108,16 @@ impl App {
     /// every armed track here used to leave the grace counter holding
     /// credit for commits that never come, and a later stale snapshot could
     /// spend it and land as a phantom clip.
+    ///
+    /// Audio tracks are not counted: their takes come from the recorder's
+    /// writer, not as clip snapshots, and land whenever they are finished.
     pub(crate) fn armed_recorder_count(&self) -> usize {
         self.nav
             .tracks
             .iter()
             .filter(|t| {
                 t.armed
+                    && t.kind == TrackKind::Instrument
                     && t.handle
                         .as_ref()
                         .is_some_and(|h| h.config.is_midi_active())
@@ -227,6 +231,10 @@ impl App {
 
             // Ensure this track is selected for MIDI
             self.nav.show_current_track_controls();
+
+            // An armed audio track with nothing to hear records silence;
+            // say so, and how to fix it, before the take rather than after.
+            self.warn_if_audio_has_no_input();
 
             // Sync loop range from editor to transport, then start
             self.sync_loop_to_transport();

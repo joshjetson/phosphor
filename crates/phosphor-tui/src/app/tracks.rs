@@ -167,6 +167,7 @@ impl App {
         let handle = Arc::new(TrackHandle::new(track_id, TrackKind::Audio));
         handle.config.armed.store(true, Ordering::Relaxed);
         self.send_built(|out| engine_build::head(track_id, handle.clone(), None, out));
+        self.connect_recorder(track_id);
         self.nav.add_audio_track(track_id, handle);
     }
 
@@ -313,6 +314,7 @@ impl App {
             let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveTrack {
                 track_id: mid,
             });
+            self.disconnect_recorder(mid);
             dbg::system(&format!("removed track: mixer_id={}", mid));
         }
         self.nav.tracks.remove(idx);
