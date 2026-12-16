@@ -300,7 +300,7 @@ pub fn write_and_sweep<'a>(session: &Path, tracks: impl IntoIterator<Item = &'a 
             kept.push(name.to_os_string());
         }
     }
-    Ok(sidecar::sweep(&dir, &kept, |name| name.ends_with(".wav")))
+    Ok(sidecar::sweep(&dir, &kept, |name| name.ends_with(".wav"), true))
 }
 
 /// The audio a session names for a track, found beside the session: `None`

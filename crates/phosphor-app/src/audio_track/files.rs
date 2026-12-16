@@ -1,4 +1,5 @@
-//! Which recording each file on disk holds.
+//! Which recording each file on disk holds — every file a sidecar holds:
+//! an audio track's takes, a sampler's takes and a frozen track's audio.
 //!
 //! A take names its file by path, and a path can come to hold another
 //! recording: a save sweeps a file nothing on the timeline names, the next
