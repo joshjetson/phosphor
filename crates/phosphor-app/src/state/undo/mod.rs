@@ -1,0 +1,211 @@
+//! Undo/redo — every change is a step holding the state it replaced.
+//!
+//! A step stores the touched slice of the project twice: as it was before
+//! the change and as it was after. Undo puts `before` back, redo puts
+//! `after` back, and the code that applies a slice cannot tell which
+//! direction it is working in. That symmetry is the whole design: a change
+//! that can be undone can always be redone, and a new kind of change is
+//! mapped by capturing its slice — never by writing its inverse by hand,
+//! which is how three kinds of redo quietly went missing from the first
+//! version of this file.
+//!
+//! Mapping a mutation is two lines around it:
+//!
+//! ```ignore
+//! let before = nav.undo_checkpoint(UndoScope::TrackClips { track_idx });
+//! /* ...mutate clips however you like... */
+//! nav.commit_undo(before, "move note");
+//! ```
+//!
+//! `commit_undo` captures the same scope again as `after`, drops the step
+//! when nothing actually changed — so a gesture that hit a wall does not
+//! eat a press of `u` — and pushes it. Steps the recorder commits go
+//! through [`NavState::commit_undo_take`] instead, which marks them as
+//! takes: the ones undo may peel while the transport is still recording.
+
+
+mod slice;
+mod stack;
+#[cfg(test)]
+pub(crate) mod tests;
+
+pub use slice::{StateSlice, UndoScope};
+pub use stack::UndoStack;
+
+use crate::state::NavState;
+
+/// Names the continuous control a step came from, so that a sweep — forty
+/// presses of `l` on one knob — folds into one step instead of forty.
+///
+/// The grain is the *panel or control group*, not the single parameter, on
+/// purpose: some single gestures write two parameters at once (switching a
+/// compressor off auto-makeup seeds the manual makeup from it), and two
+/// steps for one keypress means undo lands on a state the player never saw.
+/// The cost is that two different knobs on the same slot touched within the
+/// window merge too, which reads as "undo my last burst of tweaking".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UndoGesture {
+    /// One effect slot's controls.
+    FxSlot { track_idx: usize, slot: usize },
+    /// One MIDI-effect slot's controls.
+    MidiFxSlot { track_idx: usize, slot: usize },
+    /// An instrument panel's controls.
+    SynthPanel { track_idx: usize },
+    /// A strip's fader.
+    Fader { track_idx: usize },
+    /// A strip's pan or one of its sends.
+    Routing { track_idx: usize },
+    /// A sequencer's grid and knobs.
+    Sequencer { track_idx: usize },
+    /// A pad's controls, and the controls of the layers on it. The whole
+    /// panel is one gesture, the way an effect slot's is: a player nudging
+    /// the decay and then the level has made one adjustment to one pad, and
+    /// one `u` should put both back.
+    SamplerPad { track_idx: usize, pad: usize },
+    /// A zone's brace. Anchored on the edge that is *not* moving, so a run
+    /// of presses on one edge folds into one step and a run on the other
+    /// one does not join it — two edges are two decisions.
+    SamplerZone { track_idx: usize, anchor: usize },
+    /// The knob that walks a sequencer's child instrument list. Its own
+    /// gesture, so a flick through five instruments is one step back to
+    /// the one the player left — and never folds into a pattern sweep.
+    ChildSwap { track_idx: usize },
+    /// Drawing on an automation lane — a whole sweep across columns folds
+    /// into one step, so one `u` lifts the curve back to where it began.
+    Automation { track_idx: usize },
+    /// Riding note velocities in the editor — held presses fold, so one
+    /// `u` puts the dynamics back where the ride began.
+    Velocity { track_idx: usize },
+    /// The transport's tempo.
+    Tempo,
+    /// The loop brace.
+    LoopRange,
+    /// One audio clip's gain.
+    ClipGain { track_idx: usize, clip_idx: usize },
+    /// One audio clip's own tempo, nudged.
+    ClipTempo { track_idx: usize, clip_idx: usize },
+}
+
+/// How long a gesture stays open: a commit with the same gesture inside
+/// this window folds into the step before it.
+const GESTURE_WINDOW: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// One undoable change.
+#[derive(Debug, Clone)]
+pub struct UndoStep {
+    pub before: StateSlice,
+    pub after: StateSlice,
+    /// What the status bar calls this change — "draw note", "delete clip",
+    /// "take". Named at the call site, printed by undo and redo alike.
+    pub label: &'static str,
+    /// True when the recorder committed this step. While the transport is
+    /// recording, `u` peels takes and only takes — it must not reach past
+    /// the recording and eat an edit made before it.
+    pub is_take: bool,
+    /// The continuous control this step came from, for steps that are part
+    /// of a sweep. `None` for discrete edits, which never fold into
+    /// anything — and for a step undo or redo has passed over, whose sweep
+    /// is over: see [`UndoStack::pop_undo`].
+    gesture: Option<UndoGesture>,
+    /// When the step was made, or last moved by the sweep folding into it:
+    /// the gesture window's clock, and the age the undo history shows.
+    pub at: std::time::Instant,
+    /// Which state of the song this step leaves it in, unique for the life
+    /// of the stack — see [`UndoStack::is_changed`]. Given by the stack.
+    id: u64,
+}
+
+impl NavState {
+    /// Capture `scope` before mutating it. Pair with [`Self::commit_undo`].
+    #[must_use]
+    pub fn undo_checkpoint(&self, scope: UndoScope) -> StateSlice {
+        StateSlice::capture(self, scope)
+    }
+
+    /// Push the step for a mutation that already happened. A no-op when the
+    /// scope holds exactly what the checkpoint saw.
+    pub fn commit_undo(&mut self, before: StateSlice, label: &'static str) {
+        self.commit_step(before, label, false);
+    }
+
+    /// [`Self::commit_undo`], marked as a recorded take.
+    pub fn commit_undo_take(&mut self, before: StateSlice) {
+        self.commit_step(before, "take", true);
+    }
+
+    fn commit_step(&mut self, before: StateSlice, label: &'static str, is_take: bool) {
+        let after = StateSlice::capture(self, before.scope());
+        if before.same_as(&after) {
+            return;
+        }
+        self.undo_stack.push(UndoStep::new(before, after, label, is_take, None));
+    }
+
+    /// [`Self::commit_undo`] for a continuous control: successive commits
+    /// with the same gesture inside [`GESTURE_WINDOW`] fold into one step,
+    /// so a sweep is one press of `u`, not one per tick of the knob.
+    ///
+    /// The fold keeps the first commit's `before` — the state the sweep
+    /// started from — and takes the newest `after`. A sweep that comes all
+    /// the way back to where it began dissolves: the step is dropped rather
+    /// than left as a change that changes nothing.
+    pub fn commit_undo_coalesced(
+        &mut self,
+        before: StateSlice,
+        label: &'static str,
+        gesture: UndoGesture,
+    ) {
+        let after = StateSlice::capture(self, before.scope());
+        if before.same_as(&after) {
+            return;
+        }
+        let now = std::time::Instant::now();
+        if let Some(top) = self.undo_stack.top_mut() {
+            if let Some(key) = top.gesture {
+                // The scope check is belt and braces: gesture keys carry
+                // their scope in practice, but a fold across two different
+                // slices would weld half of one change onto half of another.
+                if key == gesture
+                    && now.duration_since(top.at) <= GESTURE_WINDOW
+                    && top.before.scope() == before.scope()
+                {
+                    top.after = after;
+                    top.at = now;
+                    if top.before.same_as(&top.after) {
+                        self.undo_stack.drop_top();
+                    } else {
+                        // A different state from the one the step left
+                        // before the fold — which a save may have marked.
+                        self.undo_stack.renew_top();
+                    }
+                    return;
+                }
+            }
+        }
+        self.undo_stack.push(UndoStep::new(before, after, label, false, Some(gesture)));
+    }
+
+    /// Push a step whose two sides the caller built by hand.
+    ///
+    /// For changes to a track's *existence*. The checkpoint/commit pair
+    /// cannot capture those: after a delete, re-capturing the same index
+    /// would photograph whichever track slid into the gap, and the step
+    /// would redo into the wrong track. Deleting and creating construct
+    /// their `Some`/`None` sides explicitly instead.
+    pub fn push_undo_step(&mut self, before: StateSlice, after: StateSlice, label: &'static str) {
+        self.undo_stack.push(UndoStep::new(before, after, label, false, None));
+    }
+}
+
+impl UndoStep {
+    /// A step made now. Its id is the stack's to give.
+    fn new(
+        before: StateSlice,
+        after: StateSlice,
+        label: &'static str,
+        is_take: bool,
+        gesture: Option<UndoGesture>,
+    ) -> Self {
+        Self { before, after, label, is_take, gesture, at: std::time::Instant::now(), id: 0 }
+    }
+}
