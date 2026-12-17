@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.117 — An LFO on any knob
+
+Point at any knob and press ~ to make it move by itself, in time with the song: a synth's cutoff, an effect's mix, a plugin's control, a track's fader, pan or sends. It starts as a gentle sine, one cycle per bar; press ~ again to shape it — sine, triangle, saws, square or sample-and-hold, synced to the beat or free in Hz, with depth and phase. The knob shows ∿ and a marker riding along its bar, while the setting you made stays put: that is what's saved, and muting or removing the LFO puts the knob back exactly. Exports sound the way you heard it. Every LFO is listed under the track's effects in [trk fx], and every change undoes.
+
 ## 0.3.116 — Linked clips
 
 Clips can now be linked: one part, in many places. Hold a clip and press D to lay a linked copy right after it, or Y to yank a linked copy and p or P to lay it down on any track. Edit any copy — notes, length, its loop — and every copy changes with it, in one undo step. Linked clips show their number and a group letter (3≡A), and holding one lights up its copies. Press c on a held copy to print it as a clip of its own. The plain y, p and d still make independent copies, so nothing links unless you ask.

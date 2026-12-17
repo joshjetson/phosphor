@@ -16,7 +16,7 @@ exclude = ["firmware"]
 resolver = "2"
 
 [workspace.package]
-version = "0.3.116"
+version = "0.3.117"
 edition = "2021"
 license = "MIT"
 rust-version = "1.85"
@@ -110,14 +110,14 @@ proptest = "1"
 assert_no_alloc = "1.1"
 
 # Internal crates
-phosphor-app = { path = "crates/phosphor-app", version = "0.3.116" }
-phosphor-core = { path = "crates/phosphor-core", version = "0.3.116" }
-phosphor-dsp = { path = "crates/phosphor-dsp", version = "0.3.116" }
-phosphor-midi = { path = "crates/phosphor-midi", version = "0.3.116" }
-phosphor-plugin = { path = "crates/phosphor-plugin", version = "0.3.116" }
-phosphor-host = { path = "crates/phosphor-host", version = "0.3.116" }
-phosphor-tui = { path = "crates/phosphor-tui", version = "0.3.116" }
-phosphor-gui = { path = "crates/phosphor-gui", version = "0.3.116" }
+phosphor-app = { path = "crates/phosphor-app", version = "0.3.117" }
+phosphor-core = { path = "crates/phosphor-core", version = "0.3.117" }
+phosphor-dsp = { path = "crates/phosphor-dsp", version = "0.3.117" }
+phosphor-midi = { path = "crates/phosphor-midi", version = "0.3.117" }
+phosphor-plugin = { path = "crates/phosphor-plugin", version = "0.3.117" }
+phosphor-host = { path = "crates/phosphor-host", version = "0.3.117" }
+phosphor-tui = { path = "crates/phosphor-tui", version = "0.3.117" }
+phosphor-gui = { path = "crates/phosphor-gui", version = "0.3.117" }
 
 # Audio cannot run at debug speed. An unoptimized DSP path misses the
 # callback's deadline on a full session, and a missed deadline here does
