@@ -27,7 +27,7 @@ Phosphor's VST3 hosting has now been tested against all 56 of Steinberg's offici
 
 ## 0.3.112 — Join the Phosphor Discord
 
-Phosphor has a Discord: https://discord.gg/q5xbq8wSY — the place to talk music and Phosphor, ask for new features, report bugs and share what you've made. Come say hello. The README now opens with it, and with a short tour of everything new: your own VST3 and CLAP plugins, audio recording, export to WAV, MP3 and MIDI, tempo changes, MIDI files, time-stretch, arranging, the chord track, keep-what-you-played, saved versions, undo history and chance. Also fixed: `phosphor --export` now renders at the song's own sample rate, the one it was last played at, so it writes the same file the export panel does.
+Phosphor has a Discord: https://discord.gg/jqp2dR6FCN — the place to talk music and Phosphor, ask for new features, report bugs and share what you've made. Come say hello. The README now opens with it, and with a short tour of everything new: your own VST3 and CLAP plugins, audio recording, export to WAV, MP3 and MIDI, tempo changes, MIDI files, time-stretch, arranging, the chord track, keep-what-you-played, saved versions, undo history and chance. Also fixed: `phosphor --export` now renders at the song's own sample rate, the one it was last played at, so it writes the same file the export panel does.
 
 ## 0.3.111 — Chance: notes that sometimes play
 

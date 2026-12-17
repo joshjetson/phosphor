@@ -5,15 +5,15 @@
 <p align="center">
   <a href="https://github.com/joshjetson/phosphor/actions/workflows/ci.yml"><img src="https://github.com/joshjetson/phosphor/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
   <a href="https://crates.io/crates/phosphor-studio"><img src="https://img.shields.io/crates/v/phosphor-studio.svg?color=4fe3c0&label=crates.io" alt="crates.io"/></a>
-  <a href="https://discord.gg/q5xbq8wSY"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Join the Phosphor Discord"/></a>
+  <a href="https://discord.gg/jqp2dR6FCN"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Join the Phosphor Discord"/></a>
 </p>
 
-<h2 align="center">💬 <a href="https://discord.gg/q5xbq8wSY">Join the Phosphor Discord</a></h2>
+<h2 align="center">💬 <a href="https://discord.gg/jqp2dR6FCN">Join the Phosphor Discord</a></h2>
 
 <p align="center">
   <strong>The home of the Phosphor community.</strong> Come talk music and Phosphor, ask for new features,<br/>
   report bugs, and share what you've made with it. Everyone's welcome.<br/>
-  👉 <a href="https://discord.gg/q5xbq8wSY"><strong>discord.gg/q5xbq8wSY</strong></a>
+  👉 <a href="https://discord.gg/jqp2dR6FCN"><strong>discord.gg/jqp2dR6FCN</strong></a>
 </p>
 
 <p align="center">
@@ -69,7 +69,7 @@ The biggest update Phosphor has ever had. Everything below is in
   [More…](#chance--notes-that-sometimes-play)
 
 Tell us what you think, and what you make, on
-**[the Discord](https://discord.gg/q5xbq8wSY)**.
+**[the Discord](https://discord.gg/jqp2dR6FCN)**.
 
 ---
 
@@ -3565,7 +3565,7 @@ Theme selection is saved to `<app dir>/config.json` and automatically loaded on 
 ## Contributing
 
 Ideas, bug reports and questions are all welcome on
-**[the Phosphor Discord](https://discord.gg/q5xbq8wSY)** — the place for
+**[the Phosphor Discord](https://discord.gg/jqp2dR6FCN)** — the place for
 community discussion, new feature requests, bug reports and sharing what
 you've made. Bugs can also go in [GitHub issues](https://github.com/joshjetson/phosphor/issues).
 
