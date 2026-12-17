@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.120 — Platinum Era
+
+A new drum kit: Platinum Era, sixty produced, mastered drums in the style of 2000s hip hop — big sub kicks, tight bright snares and claps, crisp hats. Twelve of each family, one family per octave from middle C: kicks, snares, claps, closed hats and open hats, each octave running from the shortest, tightest sound up to the biggest. With Ctrl+K, z and x step from family to family. The usual drum notes play one of each, so the step sequencer and MIDI files work straight away, and every other note is silent. Every sound is synthesized, tuned against the measurements of recorded drums, and every velocity is its own take, down to a real ghost note. The decay knob on the kick and hat strips shortens the sounds and reads how much it keeps. Turn a drum rack's kit knob to the end to find it.
+
 ## 0.3.119 — Basement Twelve
 
 A new drum kit: Basement Twelve, dusty and boom bap-inspired, played through a modelled SP-1200 — the 12-bit, 26 kHz sampler behind a lot of late-80s and 90s hip hop. Twenty sounds, laid out by family from middle C: four kicks, six snares (a crack with room, a fat pitched-down snare, a ghost, a rimshot, a cross-stick, a clap on a snare), four hi-hats, ride and crash, and shaker, tambourine, conga and a vinyl stab. The usual drum notes play the matching sound, so the step sequencer and MIDI files work straight away, and every other note is silent — no filler. Played softly, the snares really sit back, so ghost notes work. Turn a drum rack's kit knob to the end to find it.
