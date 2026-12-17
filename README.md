@@ -909,8 +909,11 @@ to be. The knob shows `∿` after its name and `▒` where the wobble has it.
 Every LFO on a track is listed in `[trk fx]`, under the effects: `Enter`
 opens one, `m` mutes it, `d` removes it. A track holds eight. Switches and
 selectors (a patch, a waveform) can't wobble, and the buses and the master
-don't take LFOs yet. Exports and freezes move every knob exactly as you
-heard it, and every change undoes with `u`.
+don't take LFOs yet. Exports and freezes move every knob the way you
+heard it, at the same moments (every 32 samples), and every change undoes
+with `u`. An LFO made on one instrument waits, shown in red, if the track
+switches to another, and comes back when it switches back. One on a
+plugin's knob stays on that knob after a plugin update moves it.
 
 ---
 

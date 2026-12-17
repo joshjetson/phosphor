@@ -173,9 +173,9 @@ pub(super) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, foc
         }
         // The LFOs on the track's controls, under the effects.
         if let Some(track) = nav.current_track() {
-            for (index, (_, lfo)) in track.lfos.iter().enumerate() {
+            for (index, place) in track.lfos.iter().enumerate() {
                 let here = focused && cursor == midi.len() + chain.len() + index;
-                lines.push(super::lfo::lfo_row(track, lfo, here, w));
+                lines.push(super::lfo::lfo_row(track, place, here, w));
             }
         }
     }

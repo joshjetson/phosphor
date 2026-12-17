@@ -285,6 +285,91 @@ fn a_track_moved_by_lfos_reaches_no_allocator() {
     assert_eq!(mixer.workers.worker_allocations() - on_workers, 0, "a worker reached the allocator");
 }
 
+/// A constant source through a gain effect, its pan, its fader and the
+/// gain all under LFOs, played for a second and a half in blocks of
+/// `frames`: both channels, interleaved.
+fn strip_and_chain_under_lfos(frames: usize) -> Vec<f32> {
+    let (mut mixer, tx, transport, _handle) = rig(Box::new(FixedOutput(0.5)));
+    tx.send(MixerCommand::AddFx { target: FxTarget::Track(0), slot: 0, effect: Box::new(Gain::new()) }).unwrap();
+    let lfo = |target, division: &str, taper| {
+        spec(target, 0.0, |lfo| {
+            lfo.depth = 80;
+            lfo.division = Division::from_label(division).unwrap();
+        })
+        .map(|s| LfoSpec { taper, base: taper.value(0.5), ..s })
+    };
+    let pan = lfo(Target::Pan, "1/16", Taper::Linear { min: -1.0, max: 1.0 });
+    let gain = lfo(Target::Effect { slot: 0, param: 0 }, "1/8t", Taper::Linear { min: -12.0, max: 12.0 });
+    let fader = lfo(Target::Volume, "1/4.", Taper::Decibels { floor_db: -40.0, top_db: 6.0 });
+    for (slot, spec) in [pan, gain, fader].into_iter().enumerate() {
+        tx.send(MixerCommand::SetLfo { track_id: 0, slot, spec }).unwrap();
+    }
+    let mut out = vec![0.0f32; frames * 2];
+    let mut all = Vec::new();
+    while all.len() < RATE as usize * 3 {
+        block(&mut mixer, &transport, &mut out);
+        all.extend_from_slice(&out);
+    }
+    all
+}
+
+/// What you hear is what you get, for the strip and the inserts too: the
+/// gains are ramped and the effects moved on the same step grid whatever
+/// the block size, so an export in 512-frame blocks is playback in 64s.
+#[test]
+fn lfos_on_the_strip_and_an_effect_play_the_same_in_any_block_size() {
+    let playback = strip_and_chain_under_lfos(64);
+    let export = strip_and_chain_under_lfos(512);
+    let worst = playback.iter().zip(&export).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(worst < 1e-6, "the export left playback by {worst}");
+    let lowest = playback.iter().copied().fold(1.0f32, f32::min);
+    let highest = playback.iter().copied().fold(0.0f32, f32::max);
+    assert!(highest - lowest > 0.2, "nothing moved: {lowest}..{highest}");
+}
+
+/// Swapping the instrument lets the old instrument's LFOs go without
+/// writing their setting into the new instrument — the control of that
+/// number is somebody else's.
+#[test]
+fn swapping_the_instrument_writes_no_old_setting_into_the_new_one() {
+    let old = Probe::default();
+    let (mut mixer, tx, transport, _handle) = rig(Box::new(old.clone()));
+    let mut out = vec![0.0f32; BLOCK * 2];
+    tx.send(MixerCommand::SetLfo { track_id: 0, slot: 0, spec: spec(Target::Instrument(3), 0.4, square) }).unwrap();
+    block(&mut mixer, &transport, &mut out);
+    let new = Probe::default();
+    tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(new.clone()) }).unwrap();
+    for _ in 0..3 {
+        block(&mut mixer, &transport, &mut out);
+    }
+    assert_eq!(new.0.lock().unwrap().writes, 0, "the swap wrote into the new instrument");
+}
+
+/// Play pressed while a fader LFO free-runs: the strip ramps from where the
+/// fader was rather than jumping to the song's place in the cycle.
+#[test]
+fn starting_the_song_under_a_fader_lfo_does_not_click() {
+    let (mut mixer, tx, transport, _handle) = rig(Box::new(FixedOutput(0.5)));
+    transport.stop();
+    let fader = spec(Target::Volume, 1.0, |lfo| {
+        lfo.depth = 100;
+        lfo.phase = 90;
+        lfo.division = Division::from_label("1/4").unwrap();
+    })
+    .map(|s| LfoSpec { taper: Taper::Decibels { floor_db: -40.0, top_db: 6.0 }, ..s });
+    tx.send(MixerCommand::SetLfo { track_id: 0, slot: 0, spec: fader }).unwrap();
+    let mut out = vec![0.0f32; BLOCK * 2];
+    // Stopped long enough to be somewhere else in the cycle than bar 1.
+    for _ in 0..21 {
+        block(&mut mixer, &transport, &mut out);
+    }
+    let before = out[BLOCK * 2 - 2];
+    transport.play();
+    block(&mut mixer, &transport, &mut out);
+    let step = (out[0] - before).abs();
+    assert!(step < 0.02, "play jumped the fader: {before} then {}", out[0]);
+}
+
 /// Phosphor Synth holding a low C for two seconds at 180, its cutoff under
 /// a 1/32 LFO `depth` deep, played in blocks of `block`.
 fn synth_under_lfo(block: usize, depth: i8) -> Vec<f32> {

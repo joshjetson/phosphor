@@ -48,7 +48,7 @@ impl App {
             return self.refuse_lfo(Refusal::NotATrack);
         }
         if let Some(slot) = track.lfos.slot_of(target) {
-            self.nav.lfo.open = Some(Open::new(track_idx, slot));
+            self.nav.lfo.open = Open::on(&self.nav.tracks, track_idx, slot);
             return true;
         }
         if let Err(refusal) = lfo::taper(track, target) {
@@ -56,8 +56,9 @@ impl App {
         }
         let Some(slot) = track.lfos.free_slot() else { return self.refuse_lfo(Refusal::Full) };
         let lfo = Lfo::new(target, lfo::fresh_seed());
+        let place = lfo::Place::on(track, lfo);
         if self.change_lfos(track_idx, slot, target, "add lfo", None, |lfos| {
-            lfos.add(lfo);
+            lfos.add_place(place);
         }) {
             // Whole when it fits beside the mode tag on the smallest screen;
             // a long name gives up the way on first (the hint bar says `~`
@@ -89,39 +90,40 @@ impl App {
 
     // ── The panel ──
 
-    /// The panel, when the LFO it is on is still there — an undo can take
-    /// it away from under the panel, which then closes.
-    pub(crate) fn lfo_panel_here(&mut self) -> Option<Open> {
+    /// The panel and the row of the track it is on, while its LFO is still
+    /// there on the same control — an undo can take it away from under the
+    /// panel, or put another track in its row, and the panel then closes.
+    pub(crate) fn lfo_panel_here(&mut self) -> Option<(usize, Open)> {
         let open = self.nav.lfo.open?;
-        let there = self.nav.tracks.get(open.track).is_some_and(|t| t.lfos.get(open.slot).is_some());
-        if !there {
+        let track = open.track(&self.nav.tracks);
+        if track.is_none() {
             self.nav.lfo.open = None;
         }
-        there.then_some(open)
+        Some((track?, open))
     }
 
     /// One key on the panel. It takes every key while it is up, the way the
     /// MIDI map's list does; undo has already had its turn.
     pub(crate) fn handle_lfo_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
-        let Some(mut open) = self.lfo_panel_here() else { return };
+        let Some((track, mut open)) = self.lfo_panel_here() else { return };
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         match key.code {
             KeyCode::Esc if open.held => open.held = false,
-            KeyCode::Esc | KeyCode::Char('~') | KeyCode::Char('q') => {
+            KeyCode::Esc | KeyCode::Char('~') => {
                 self.nav.lfo.open = None;
                 return;
             }
             KeyCode::Enter => open.held = !open.held,
             KeyCode::Char('j') | KeyCode::Down if !open.held => open.move_row(1),
             KeyCode::Char('k') | KeyCode::Up if !open.held => open.move_row(-1),
-            KeyCode::Char('h') | KeyCode::Left => self.turn_lfo(open, -1, shift),
-            KeyCode::Char('l') | KeyCode::Right => self.turn_lfo(open, 1, shift),
-            KeyCode::Char('H') => self.turn_lfo(open, -1, true),
-            KeyCode::Char('L') => self.turn_lfo(open, 1, true),
-            KeyCode::Char('m') => self.toggle_lfo_mute(open.track, open.slot),
-            KeyCode::Char('d') => self.request_lfo_removal(open.track, open.slot),
-            KeyCode::Char('y') => self.copy_lfo(open.track, open.slot),
-            KeyCode::Char('p') => self.paste_lfo(open.track, open.slot),
+            KeyCode::Char('h') | KeyCode::Left => self.turn_lfo(track, open, -1, shift),
+            KeyCode::Char('l') | KeyCode::Right => self.turn_lfo(track, open, 1, shift),
+            KeyCode::Char('H') => self.turn_lfo(track, open, -1, true),
+            KeyCode::Char('L') => self.turn_lfo(track, open, 1, true),
+            KeyCode::Char('m') => self.toggle_lfo_mute(track, open.slot),
+            KeyCode::Char('d') => self.request_lfo_removal(track, open.slot),
+            KeyCode::Char('y') => self.copy_lfo(track, open.slot),
+            KeyCode::Char('p') => self.paste_lfo(track, open.slot),
             _ => {}
         }
         if self.nav.lfo.open.is_some() {
@@ -131,9 +133,9 @@ impl App {
 
     /// The row under the panel's cursor, turned. A run of presses on one
     /// LFO is one undo step.
-    fn turn_lfo(&mut self, open: Open, steps: i32, stride: bool) {
-        let gesture = UndoGesture::Lfo { track_idx: open.track, slot: open.slot };
-        self.edit_lfo(open.track, open.slot, "turn lfo", Some(gesture), |lfo| lfo_panel::turn(lfo, open.row, steps, stride));
+    fn turn_lfo(&mut self, track: usize, open: Open, steps: i32, stride: bool) {
+        let gesture = UndoGesture::Lfo { track_idx: track, slot: open.slot };
+        self.edit_lfo(track, open.slot, "turn lfo", Some(gesture), |lfo| lfo_panel::turn(lfo, open.row, steps, stride));
     }
 
     // ── Changes ──
@@ -225,7 +227,7 @@ impl App {
     /// The LFO the keys are on: the panel's, or the chain row's.
     fn lfo_in_focus(&self) -> Option<(usize, usize)> {
         if let Some(open) = self.nav.lfo.open {
-            return Some((open.track, open.slot));
+            return Some((open.track(&self.nav.tracks)?, open.slot));
         }
         match self.nav.rack_slot_at(self.nav.clip_view.fx_cursor)? {
             crate::state::RackSlot::Lfo(slot) => Some((self.nav.track_cursor, slot)),
@@ -261,17 +263,23 @@ impl App {
     pub(crate) fn sync_lfo(&self, track_idx: usize, slot: usize) {
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
         let mut out = Vec::new();
-        lfo::place_commands(track, slot, &mut out);
+        lfo::place_commands(track, slot, self.slot_lent(track_idx), &mut out);
         self.send_lfo_commands(out);
     }
 
-    /// Tell the engine all eight of a track's LFO places: after an undo, or
-    /// the instrument swapped.
+    /// Tell the engine all eight of a track's LFO places: after an undo.
     pub(crate) fn resync_lfos(&self, track_idx: usize) {
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
         let mut out = Vec::new();
-        lfo::resync(track, &mut out);
+        lfo::resync(track, self.slot_lent(track_idx), &mut out);
         self.send_lfo_commands(out);
+    }
+
+    /// Whether the track's instrument slot is lent to another instrument
+    /// for the moment — a sampler's source mode — when an LFO on one of its
+    /// instrument's controls waits (see `lfo::place_commands`).
+    fn slot_lent(&self, track_idx: usize) -> bool {
+        self.nav.sampler_source.as_deref().is_some_and(|mode| mode.track_idx == track_idx)
     }
 
     fn send_lfo_commands(&self, commands: Vec<MixerCommand>) {
@@ -283,8 +291,16 @@ impl App {
     /// A captured set of LFOs put back on a track, and the engine told.
     pub(crate) fn apply_lfo_slice(&mut self, track_idx: usize, lfos: &lfo::Lfos) {
         let Some(track) = self.nav.tracks.get_mut(track_idx) else { return };
-        track.lfos = *lfos;
+        let before = std::mem::replace(&mut track.lfos, *lfos);
         self.resync_lfos(track_idx);
+        // A control that has lost its LFO is set to the mirror's value last:
+        // the setting the engine let go of it at may be one the mirror has
+        // moved on from in the same undo.
+        let mut out = Vec::new();
+        if let Some(track) = self.nav.tracks.get(track_idx) {
+            lfo::released(&before, track, self.slot_lent(track_idx), &mut out);
+        }
+        self.send_lfo_commands(out);
         let _ = self.lfo_panel_here();
     }
 }

@@ -109,44 +109,64 @@ fn mix_strip(
             line.process(&mut work_l[..frames], &mut work_r[..frames]);
         }
     }
-    // The fader and the pan at each end of the block. They are the same
-    // value twice unless an LFO is moving one (see [`lfo`]), and then the
-    // gains ramp from one end to the other: a step of zero, for a strip
-    // nothing moves, multiplies out to exactly the gain it always had.
-    let [volume_from, volume_to] = match track.lfos.volume {
-        Some(ends) if volume != 0.0 => ends,
-        _ => [volume; 2],
-    };
-    let [pan_from, pan_to] = track.lfos.pan.unwrap_or([track.pan; 2]);
-    let gains = |volume: f32, pan: f32| {
-        let (l, r) = pan_gains(pan);
-        (volume * l, volume * r)
-    };
-    let (gain_l, gain_r) = gains(volume_from, pan_from);
-    let (end_l, end_r) = gains(volume_to, pan_to);
-    let (step_l, step_r) = ((end_l - gain_l) / frames as f32, (end_r - gain_r) / frames as f32);
-
     // A silent strip is skipped rather than multiplied by zero. Not for the
     // cycles: `NaN * 0.0` is `NaN`, so a muted track whose instrument has
     // diverged would otherwise take the whole mix with it — the limiter
     // would render the *master* as silence rather than the one track the
     // user muted.
-    if volume == 0.0 || (volume_from == 0.0 && volume_to == 0.0) {
+    if volume == 0.0 {
         publish_vu(&track.handle.vu, 0.0, 0.0);
         return;
     }
 
+    // The fader, the pan and the sends as gains, at the ends of each piece
+    // of the block and ramped between them. A strip nothing moves is one
+    // piece with the same gains at both ends, and a ramp of no height
+    // multiplies out to exactly the gain it always had; one an LFO moves is
+    // ramped on the LFO's step grid (see [`lfo`]).
+    let lfos = &track.lfos;
+    let settings = (volume, track.pan, track.send);
+    let gains_at = |at: usize| lfos.strip_gains(settings, at, frames);
+    let piece = if lfos.ramps_strip() { lfo::LFO_STEP } else { frames };
+    let mut from = lfos.ramp_from(gains_at(0));
+    let [mut bus_a, mut bus_b] = buses;
     let mut peak_l = 0.0f32;
     let mut peak_r = 0.0f32;
-    for i in 0..frames {
-        let l = work_l[i] * (gain_l + step_l * i as f32);
-        let r = work_r[i] * (gain_r + step_r * i as f32);
-        work_l[i] = l;
-        work_r[i] = r;
-        peak_l = peak_l.max(l.abs());
-        peak_r = peak_r.max(r.abs());
-        sum_l[i] += l;
-        sum_r[i] += r;
+    for (at, end) in lfo::pieces(frames, piece) {
+        let to = gains_at(end);
+        let span = (end - at) as f32;
+        let lerp = |a: f32, b: f32, i: usize| a + (b - a) * ((i - at) as f32 / span);
+        for i in at..end {
+            let l = work_l[i] * lerp(from.left, to.left, i);
+            let r = work_r[i] * lerp(from.right, to.right, i);
+            work_l[i] = l;
+            work_r[i] = r;
+            peak_l = peak_l.max(l.abs());
+            peak_r = peak_r.max(r.abs());
+            sum_l[i] += l;
+            sum_r[i] += r;
+        }
+
+        // ── Sends ──
+        //
+        // Post-fader and post-pan, so a track that is muted, soloed out or
+        // faded down goes quiet in the reverb too.
+        for (slot, bus) in [&mut bus_a, &mut bus_b].into_iter().enumerate() {
+            let (a, b) = (from.send[slot], to.send[slot]);
+            if a <= 0.0 && b <= 0.0 {
+                continue;
+            }
+            bus.fed = true;
+            for i in at..end {
+                let level = lerp(a, b, i);
+                bus.buf_l[i] += work_l[i] * level;
+                bus.buf_r[i] += work_r[i] * level;
+            }
+        }
+        from = to;
+    }
+    if frames > 0 {
+        track.lfos.ended(from);
     }
 
     // The channel meter reads here — after the inserts, the fader and the
@@ -154,23 +174,5 @@ fn mix_strip(
     // instrument's raw output, which meant the meter showed what the track
     // *would* have been.
     publish_vu(&track.handle.vu, peak_l, peak_r);
-
-    // ── Sends ──
-    //
-    // Post-fader and post-pan, so a track that is muted, soloed out or
-    // faded down goes quiet in the reverb too.
-    for ((level, moving), bus) in track.send.into_iter().zip(track.lfos.send).zip(buses) {
-        let [from, to] = moving.unwrap_or([level; 2]);
-        if from <= 0.0 && to <= 0.0 {
-            continue;
-        }
-        bus.fed = true;
-        let step = (to - from) / frames as f32;
-        for i in 0..frames {
-            let level = from + step * i as f32;
-            bus.buf_l[i] += work_l[i] * level;
-            bus.buf_r[i] += work_r[i] * level;
-        }
-    }
 }
 

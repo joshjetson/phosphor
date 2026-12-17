@@ -641,7 +641,7 @@ impl AudioTrack {
     fn render_unkeyed_strip(&mut self, frames: usize, key_listen: Option<usize>, context: &FxContext<'_>) {
         debug_assert!(self.key_from.is_none());
         inserts::run_strip(
-            &mut self.chain,
+            (&mut self.chain, &self.lfos),
             (&self.buf_l[..frames], &self.buf_r[..frames]),
             None,
             (&mut self.work_l[..frames], &mut self.work_r[..frames]),

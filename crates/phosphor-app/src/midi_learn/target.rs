@@ -208,7 +208,7 @@ impl Target {
 /// plugin's format and own id — `plugin:clap:com.u-he.diva` — because a
 /// knob learned on one plugin must not turn the same-numbered control on
 /// every other one.
-fn instrument_word(instrument: InstrumentType) -> String {
+pub(crate) fn instrument_word(instrument: InstrumentType) -> String {
     match instrument.plugin().and_then(plugin_word) {
         Some(word) => format!("plugin:{word}"),
         None => crate::session::instrument_key(instrument).into_owned(),
@@ -216,7 +216,7 @@ fn instrument_word(instrument: InstrumentType) -> String {
 }
 
 /// [`instrument_word`] read back: a built-in, or a plugin by its identity.
-fn instrument_from_word(word: &str) -> Option<InstrumentType> {
+pub(crate) fn instrument_from_word(word: &str) -> Option<InstrumentType> {
     match word.strip_prefix("plugin:") {
         Some(rest) => plugin_from_word(rest).map(InstrumentType::Plugin),
         None => crate::session::parse_instrument_type(word),

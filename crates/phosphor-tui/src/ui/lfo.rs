@@ -13,14 +13,19 @@ use super::*;
 /// The panel's width, at most; a narrow terminal gets what it has.
 const PANEL_WIDTH: u16 = 40;
 
+/// Below this many rows the panel leaves its key lines to the hint bar,
+/// which says the same, so the box covers less of what it is shaping.
+const ROOM_FOR_KEYS: u16 = 20;
+
 pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
-    let Some(track) = nav.tracks.get(open.track) else { return };
+    let Some(track) = open.track(&nav.tracks).and_then(|at| nav.tracks.get(at)) else { return };
     let Some(lfo) = track.lfos.get(open.slot) else { return };
     let area = frame.area();
     let rows = Row::ALL.len() as u16;
-    // Header, the control's travel, the rows, a blank, two lines of keys,
-    // and the border.
-    let mh = (rows + 7).min(area.height.saturating_sub(2));
+    let keys = area.height >= ROOM_FOR_KEYS;
+    // Header, the control's travel, the rows, the border — and a blank and
+    // two lines of keys where there is room.
+    let mh = (rows + if keys { 7 } else { 4 }).min(area.height.saturating_sub(2));
     let mw = PANEL_WIDTH.min(area.width.saturating_sub(4));
     let mx = (area.width.saturating_sub(mw)) / 2;
     let my = if nav.focused_pane == Pane::Tracks {
@@ -39,7 +44,7 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
 
     let inner = Rect::new(mx + 2, my + 1, mw.saturating_sub(4), mh.saturating_sub(2));
     let width = inner.width as usize;
-    let live = lfo::is_live(track, lfo);
+    let live = lfo::is_live(track, open.slot);
     let name = lfo::name(track, lfo.target);
     let header_style = if live { theme::amber_bright().add_modifier(Modifier::BOLD) } else { missing_style() };
     let state = if !live {
@@ -75,12 +80,14 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
             Span::styled(lfo_panel::reading(lfo, row), value_style),
         ]));
     }
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        if open.held { "held \u{00b7} h/l turns \u{00b7} esc lets go" } else { "j/k pick \u{00b7} h/l turn \u{00b7} enter hold" },
-        theme::dim(),
-    )));
-    lines.push(Line::from(Span::styled("m mute \u{00b7} d remove \u{00b7} y/p \u{00b7} esc", theme::dim())));
+    if keys {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            if open.held { "held \u{00b7} h/l turns \u{00b7} esc lets go" } else { "j/k pick \u{00b7} h/l turn \u{00b7} enter hold" },
+            theme::dim(),
+        )));
+        lines.push(Line::from(Span::styled("m mute \u{00b7} d remove \u{00b7} y/p \u{00b7} esc", theme::dim())));
+    }
     lines.truncate(inner.height as usize);
     frame.render_widget(Paragraph::new(lines), inner);
 }
@@ -96,12 +103,17 @@ pub(super) struct Mark {
 }
 
 impl Mark {
-    /// `target` on `track`, as the engine last moved it. A scan of the
-    /// track's eight LFO places, per control drawn.
+    /// `target` on `track`, as the engine last moved it: nothing when the
+    /// LFO in its place is waiting for another control — the instrument it
+    /// was made on, swapped out. A scan of the track's eight LFO places,
+    /// per control drawn.
     pub fn of(track: &TrackState, target: phosphor_app::lfo::Target) -> Self {
         let Some(slot) = track.lfos.slot_of(target) else { return Self::default() };
         let Some(lfo) = track.lfos.get(slot) else { return Self::default() };
-        let swing = (!lfo.muted && lfo::is_live(track, lfo))
+        if lfo::resolved(track, slot) != Some(target) {
+            return Self::default();
+        }
+        let swing = (!lfo.muted && lfo::is_live(track, slot))
             .then_some(track.handle.as_ref())
             .flatten()
             .and_then(|handle| handle.lfo.get(slot))
@@ -140,8 +152,8 @@ impl Mark {
 
 /// An LFO's row under the effects in `[trk fx]`: `∿ cutoff 1/1 ±25%`, red
 /// when it is not playing, dim when muted.
-pub(super) fn lfo_row(track: &TrackState, lfo: &Lfo, here: bool, width: usize) -> Line<'static> {
-    let style = if !lfo::is_live(track, lfo) {
+pub(super) fn lfo_row(track: &TrackState, (slot, lfo): (usize, &Lfo), here: bool, width: usize) -> Line<'static> {
+    let style = if !lfo::is_live(track, slot) {
         let red = missing_style();
         if here { red.add_modifier(Modifier::BOLD) } else { red }
     } else if here {

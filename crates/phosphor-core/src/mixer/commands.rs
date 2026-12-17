@@ -234,6 +234,7 @@ impl Mixer {
             MixerCommand::SetInstrument { track_id, mut instrument } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     instrument.init(self.sample_rate as f64, self.max_buffer_size);
+                    track.forget_instrument_lfos();
                     if let Some(old) = track.instrument.replace(instrument) {
                         self.retire(Retired::Instrument(old));
                     }

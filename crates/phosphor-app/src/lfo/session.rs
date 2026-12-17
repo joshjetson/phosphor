@@ -32,6 +32,16 @@ pub struct SessionLfo {
     #[serde(default, skip_serializing_if = "crate::session::is_false")]
     pub muted: bool,
     pub base: f32,
+    /// A plugin's own id for the control, on an LFO on a plugin's: the
+    /// place in `target` is where the panel had it, and a plugin update
+    /// can reorder its panel. Absent on every other LFO.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub param_id: Option<u32>,
+    /// The instrument an LFO on an instrument's control was made on, when
+    /// the track plays another one now (its sequencer's child swapped):
+    /// the LFO waits for its own. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument: Option<String>,
 }
 
 impl SessionLfo {
@@ -93,7 +103,8 @@ pub fn to_session(track: &TrackState) -> Vec<SessionLfo> {
     track
         .lfos
         .iter()
-        .map(|(_, lfo)| SessionLfo {
+        .filter_map(|(slot, lfo)| Some((track.lfos.place(slot)?, lfo)))
+        .map(|(place, lfo)| SessionLfo {
             target: target_key(lfo.target),
             shape: lfo.shape.key().into(),
             sync: lfo.sync,
@@ -104,6 +115,11 @@ pub fn to_session(track: &TrackState) -> Vec<SessionLfo> {
             seed: lfo.seed,
             muted: lfo.muted,
             base: super::base(track, lfo.target).unwrap_or_default(),
+            param_id: place.param_id,
+            instrument: place
+                .made_on
+                .filter(|made_on| track.instrument_type != Some(*made_on))
+                .map(crate::midi_learn::target::instrument_word),
         })
         .collect()
 }
@@ -119,11 +135,16 @@ pub fn from_session(track: &mut TrackState, saved: &[SessionLfo]) -> usize {
             dropped += 1;
             continue;
         };
-        if track.lfos.add(lfo).is_none() {
+        let mut place = super::Place::on(track, lfo);
+        if let Some(word) = &stored.instrument {
+            place.made_on = crate::midi_learn::target::instrument_from_word(word);
+        }
+        place.param_id = stored.param_id.or(place.param_id);
+        let Some(slot) = track.lfos.add_place(place) else {
             dropped += 1;
             continue;
-        }
-        super::put_bases(track, &[(lfo.target, stored.base)]);
+        };
+        super::put_bases(track, &[(slot, stored.base)]);
     }
     dropped
 }

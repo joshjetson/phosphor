@@ -29,7 +29,6 @@ handle_clip_view_keys	Char('q')	alias of Esc: BACK does the same
 handle_clip_view_keys	Char('f')	piano roll fold to the song key: a view, the deck plays and edits without it
 handle_comp_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_delay_panel_keys	Char('q')	alias of Esc: BACK does the same
-handle_lfo_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_lfo_panel_keys	Char('~')	alias of Esc: BACK does the same
 handle_edit_mode_keys	Char('%')	a note's chance: needs a keyboard for now; the deck has no button for it yet
 handle_file_picker_keys	Backspace	typing: needs the on-screen keyboard

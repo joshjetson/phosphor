@@ -340,6 +340,62 @@ mod tests {
         assert!(level < lfos[0] && gain_set < lfos[1], "an LFO started before its control was put back");
     }
 
+    /// The panel names its LFO by the track's engine id: a track taken out
+    /// from under it closes it rather than leaving it on whichever track
+    /// slid into that row.
+    #[test]
+    fn the_panel_closes_when_its_track_goes() {
+        let mut app = synth_on(P_CUTOFF);
+        app.create_instrument_track(InstrumentType::Synth);
+        app.nav.track_cursor = 0;
+        app.nav.focus_pane(Pane::ClipView);
+        app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+        app.nav.clip_view.clip_tab = ClipTab::InstConfig;
+        app.nav.clip_view.synth_param_cursor = P_CUTOFF;
+        tilde(&mut app);
+        tilde(&mut app);
+        assert!(app.nav.lfo.open.is_some());
+        // The second track gets an LFO in the same place, so a panel kept by
+        // row would now show it.
+        let other = app.nav.tracks.iter().rposition(|t| t.instrument_type == Some(InstrumentType::Synth)).unwrap();
+        app.nav.tracks[other].lfos.add(phosphor_app::lfo::Lfo::new(Target::Instrument(P_CUTOFF), 3));
+        app.remove_track(0);
+        press(&mut app, KeyCode::Char('l'));
+        assert!(app.nav.lfo.open.is_none(), "the panel outlived its track");
+        assert!(!screen(&app, 100, 30).contains("-- LFO --"));
+        assert_eq!(app.nav.tracks[0].lfos.get(0).map(|l| l.shape), Some(phosphor_app::lfo::Shape::Sine), "another track's LFO was turned");
+    }
+
+    /// A duplicated track's plugin is built from a state that may have been
+    /// read mid-swing; the copy's control is put back on the setting, on
+    /// screen and in the plugin, as an open does.
+    #[test]
+    fn a_duplicate_puts_its_lfo_controls_on_their_settings() {
+        use crate::test_plugins::tests::fixture_plugin_as;
+        use phosphor_app::plugins::Format;
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let gain = fixture_plugin_as(Format::Clap, phosphor_test_plugin::GAIN_ID, false);
+        let outcome = app.nav.add_fx(FxType::Plugin(gain));
+        app.apply_fx_add(outcome);
+        let index = app.nav.track_cursor;
+        let track = &mut app.nav.tracks[index];
+        // The setting the LFO swings round, which the plugin — never having
+        // run a block here — does not hold.
+        track.fx_chain[0].params[0] = -6.0;
+        let place = phosphor_app::lfo::Place::on(track, phosphor_app::lfo::Lfo::new(Target::Effect { slot: 0, param: 0 }, 2));
+        track.lfos.add_place(place);
+        let _ = app.drain_mixer_commands();
+        app.duplicate_current_track();
+        let copy = &app.nav.tracks[index + 1];
+        assert_eq!(copy.fx_chain[0].params[0], -6.0, "the copy read the plugin's state over the setting");
+        assert!(!copy.lfos.is_empty(), "the copy has no LFO");
+        let sent = app.drain_mixer_commands();
+        let set = sent.iter().position(|c| matches!(c, MixerCommand::SetFxParam { slot: 0, param: 0, value, .. } if *value == -6.0));
+        let started = sent.iter().position(|c| matches!(c, MixerCommand::SetLfo { spec: Some(_), .. }));
+        assert!(set.is_some() && set < started, "the copy's LFO started before its control was put back");
+    }
+
     #[test]
     fn a_track_with_no_lfo_writes_nothing_new() {
         let mut app = synth_on(P_CUTOFF);
@@ -372,6 +428,65 @@ mod tests {
         assert!(!screen(&app, 120, 40).contains("R100"), "the cursor on the pan reads the swing, not its setting");
         app.nav.track_element = TrackElement::Volume;
         assert!(screen(&app, 120, 40).contains("R100"), "a moving pan reads where it is");
+    }
+
+    /// What playing an instrument a step at a time costs: a hosted plugin
+    /// (the CLAP test sine) and a DX7 holding a chord, in 128-frame blocks,
+    /// with and without an LFO on one of each one's controls. Run with
+    /// `--release --ignored --nocapture`; prints microseconds a block.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn what_a_stepped_instrument_costs() {
+        use crate::test_plugins::tests::fixture_plugin_as;
+        use phosphor_app::lfo::{Lfo, LfoSpec, Taper};
+        use phosphor_app::plugins::Format;
+        use phosphor_core::engine::VuLevels;
+        use phosphor_core::mixer::{clip_snapshot_channel, mixer_command_channel, Mixer};
+        use phosphor_core::project::{TrackHandle, TrackKind};
+        use phosphor_core::transport::Transport;
+        use std::sync::Arc;
+        const RATE: u32 = 48_000;
+        const BLOCK: usize = 128;
+        let sine = fixture_plugin_as(Format::Clap, phosphor_test_plugin::SINE_ID, true);
+        let measure = |lfo: bool, which: &str| -> f64 {
+            let (tx, rx) = mixer_command_channel();
+            let (clip_tx, _clips) = clip_snapshot_channel();
+            let mut mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, RATE, BLOCK, 1);
+            let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
+            handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
+            tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
+            let instrument = match which {
+                "plugin" => phosphor_app::plugins::build::instrument(sine, None).engine,
+                _ => phosphor_app::instrument::build_plugin(InstrumentType::DX7),
+            };
+            tx.send(MixerCommand::SetInstrument { track_id: 0, instrument }).unwrap();
+            if lfo {
+                let target = Target::Instrument(if which == "plugin" { 0 } else { 3 });
+                let spec = LfoSpec { lfo: Lfo::new(target, 1), base: 0.5, taper: Taper::Linear { min: 0.0, max: 1.0 } };
+                tx.send(MixerCommand::SetLfo { track_id: 0, slot: 0, spec: Some(spec) }).unwrap();
+            }
+            mixer.apply_pending();
+            let transport = Transport::new(120.0);
+            transport.play();
+            let mut out = vec![0.0f32; BLOCK * 2];
+            let chord: Vec<_> = [48u8, 52, 55, 59, 62, 67]
+                .iter()
+                .map(|&n| phosphor_midi::MidiMessage::from_bytes(&[0x90, n, 100]).unwrap())
+                .collect();
+            mixer.process(&mut out, &chord, &transport);
+            let started = std::time::Instant::now();
+            for _ in 0..4_000 {
+                mixer.process(&mut out, &[], &transport);
+                transport.advance(BLOCK as u32, RATE);
+            }
+            started.elapsed().as_secs_f64() * 1e6 / 4_000.0
+        };
+        for which in ["plugin", "dx7"] {
+            let still = measure(false, which);
+            let moving = measure(true, which);
+            println!("{which}: {still:.1} us a block still, {moving:.1} us with an LFO ({:+.0}%)", (moving / still - 1.0) * 100.0);
+        }
+        phosphor_app::plugins::host::live::service();
     }
 
     #[test]

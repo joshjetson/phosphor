@@ -95,7 +95,7 @@ impl App {
             KeyCode::Enter if len > 0 => match here {
                 Some(RackSlot::Midi(slot)) => self.open_midi_fx_panel(slot),
                 Some(RackSlot::Audio(slot)) => self.open_fx_panel(slot),
-                Some(RackSlot::Lfo(slot)) => self.nav.lfo.open = Some(Open::new(self.nav.track_cursor, slot)),
+                Some(RackSlot::Lfo(slot)) => self.nav.lfo.open = Open::on(&self.nav.tracks, self.nav.track_cursor, slot),
                 None => {}
             },
             // `m` and `b` are one switch: every other mutable thing in the

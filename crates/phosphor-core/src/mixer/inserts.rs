@@ -22,6 +22,7 @@
 use std::marker::PhantomData;
 use std::ptr::{addr_of, addr_of_mut};
 
+use super::lfo::TrackLfos;
 use super::{AudioTrack, BusStrip};
 use crate::fx::{FxChain, FxContext, FxScratch};
 
@@ -37,7 +38,8 @@ pub(super) struct Strips<'a> {
 // SAFETY: a `Strips` hands out, for each track, a mutable borrow of fields
 // pass one does not touch afterwards (`chain`, `work_l`, `work_r`,
 // `fx_scratch`) to exactly one job, and shared borrows of fields nothing
-// writes while it is alive (`buf_l`, `buf_r`, `id`, `key_from`) to any job.
+// writes while it is alive (`buf_l`, `buf_r`, `id`, `key_from`, `lfos`) to
+// any job.
 // Those sets are disjoint, so no two threads ever reach the same memory with
 // one of them writing. `AudioTrack` is `Send`, so its fields may be used from
 // another thread.
@@ -82,8 +84,9 @@ impl<'a> Strips<'a> {
         let work_l: &mut Vec<f32> = &mut *addr_of_mut!((*track).work_l);
         let work_r: &mut Vec<f32> = &mut *addr_of_mut!((*track).work_r);
         let scratch = &mut *addr_of_mut!((*track).fx_scratch);
+        let lfos = &*addr_of!((*track).lfos);
         run_strip(
-            chain,
+            (chain, lfos),
             own,
             key,
             (&mut work_l[..frames], &mut work_r[..frames]),
@@ -109,7 +112,7 @@ impl<'a> Strips<'a> {
 /// when nothing keys it, or once every instrument is done when something
 /// does — so the two cannot drift apart.
 pub(super) fn run_strip(
-    chain: &mut FxChain,
+    (chain, lfos): (&mut FxChain, &TrackLfos),
     own: (&[f32], &[f32]),
     key: Option<(&[f32], &[f32])>,
     work: (&mut [f32], &mut [f32]),
@@ -126,7 +129,7 @@ pub(super) fn run_strip(
     work_r.copy_from_slice(own_r);
     if !chain.is_empty() {
         let ctx = FxContext { key, ..*context };
-        chain.process(work_l, work_r, &ctx, scratch);
+        lfos.run_chain(chain, (work_l, work_r), scratch, &ctx);
     }
 
     // ── Key listen ──

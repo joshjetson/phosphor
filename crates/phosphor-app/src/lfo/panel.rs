@@ -2,7 +2,8 @@
 //! press of h or l turns it. The drawing and the keys are the front end's;
 //! this is the part that does not know there is a screen.
 
-use super::{Lfo, Shape};
+use super::{Lfo, Shape, Target};
+use crate::state::TrackState;
 use phosphor_core::modulation::{MAX_HZ, MIN_HZ};
 
 /// The LFO panel while it is up, and the settings `y` copied for `p`.
@@ -12,20 +13,34 @@ pub struct LfoUi {
     pub copied: Option<Lfo>,
 }
 
-/// Which LFO the panel is on, and where its cursor is.
+/// Which LFO the panel is on, and where its cursor is. The LFO is named by
+/// its track's engine id and its control, not by row: an undo can take a
+/// track away or put another in its row, and the panel must then close
+/// rather than show somebody else's LFO.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Open {
-    pub track: usize,
+    pub mixer_id: usize,
     pub slot: usize,
+    pub target: Target,
     pub row: Row,
     /// Enter holds the row: j and k leave it alone, h and l turn it.
     pub held: bool,
 }
 
 impl Open {
+    /// The panel on the LFO in place `slot` of the track in row `track`.
     #[must_use]
-    pub fn new(track: usize, slot: usize) -> Self {
-        Self { track, slot, row: Row::Shape, held: false }
+    pub fn on(tracks: &[TrackState], track: usize, slot: usize) -> Option<Self> {
+        let at = tracks.get(track)?;
+        Some(Self { mixer_id: at.mixer_id?, slot, target: at.lfos.get(slot)?.target, row: Row::Shape, held: false })
+    }
+
+    /// The row of the track whose LFO the panel is on, while that LFO is
+    /// still there on the same control.
+    #[must_use]
+    pub fn track(&self, tracks: &[TrackState]) -> Option<usize> {
+        let index = tracks.iter().position(|t| t.mixer_id == Some(self.mixer_id))?;
+        (tracks[index].lfos.get(self.slot)?.target == self.target).then_some(index)
     }
 
     /// The row `steps` down, held at the ends.

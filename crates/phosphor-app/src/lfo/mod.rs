@@ -27,16 +27,44 @@ use crate::state::{FxType, InstrumentType, TrackState};
 /// its number for as long as its LFO lives, and the engine's places are
 /// numbered the same, so one number names an LFO on both sides.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Lfos([Option<Lfo>; MAX_LFOS]);
+pub struct Lfos([Option<Place>; MAX_LFOS]);
+
+/// One LFO and what it was made on: the instrument, for an LFO on an
+/// instrument's control — another instrument's control of the same number
+/// is another control, and the LFO waits, drawn red, until its own comes
+/// back — and a plugin's own id for the control, for an LFO on a plugin's
+/// — a plugin update can reorder its panel, and the id finds the control
+/// wherever it went.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    pub lfo: Lfo,
+    pub made_on: Option<InstrumentType>,
+    pub param_id: Option<u32>,
+}
+
+impl Place {
+    /// `lfo`, made on `track` as it is now.
+    #[must_use]
+    pub fn on(track: &TrackState, lfo: Lfo) -> Self {
+        let made_on = matches!(lfo.target, Target::Instrument(_)).then_some(track.instrument_type).flatten();
+        Self { lfo, made_on, param_id: plugin_param_id(track, lfo.target) }
+    }
+}
 
 impl Lfos {
     #[must_use]
     pub fn get(&self, slot: usize) -> Option<&Lfo> {
-        self.0.get(slot)?.as_ref()
+        Some(&self.0.get(slot)?.as_ref()?.lfo)
     }
 
     pub fn get_mut(&mut self, slot: usize) -> Option<&mut Lfo> {
-        self.0.get_mut(slot)?.as_mut()
+        Some(&mut self.0.get_mut(slot)?.as_mut()?.lfo)
+    }
+
+    /// The LFO in place `slot` with what it was made on.
+    #[must_use]
+    pub fn place(&self, slot: usize) -> Option<&Place> {
+        self.0.get(slot)?.as_ref()
     }
 
     /// The place of the LFO on `target`, if it has one. A control carries
@@ -52,20 +80,25 @@ impl Lfos {
         self.0.iter().position(Option::is_none)
     }
 
-    /// Put `lfo` in the first free place; `None` when all eight are taken.
-    pub fn add(&mut self, lfo: Lfo) -> Option<usize> {
+    /// Put `place` in the first free place; `None` when all eight are taken.
+    pub fn add_place(&mut self, place: Place) -> Option<usize> {
         let slot = self.free_slot()?;
-        self.0[slot] = Some(lfo);
+        self.0[slot] = Some(place);
         Some(slot)
     }
 
+    /// Put `lfo` in the first free place, made on nothing in particular.
+    pub fn add(&mut self, lfo: Lfo) -> Option<usize> {
+        self.add_place(Place { lfo, made_on: None, param_id: None })
+    }
+
     pub fn remove(&mut self, slot: usize) -> Option<Lfo> {
-        self.0.get_mut(slot)?.take()
+        Some(self.0.get_mut(slot)?.take()?.lfo)
     }
 
     /// Every LFO, with its place, in place order.
     pub fn iter(&self) -> impl Iterator<Item = (usize, &Lfo)> {
-        self.0.iter().enumerate().filter_map(|(slot, lfo)| Some((slot, lfo.as_ref()?)))
+        self.0.iter().enumerate().filter_map(|(slot, place)| Some((slot, &place.as_ref()?.lfo)))
     }
 
     #[must_use]
@@ -88,12 +121,54 @@ impl Lfos {
     /// applies to the same edit (see [`Target::after`]).
     pub fn follow(&mut self, edit: ChainEdit) {
         for place in &mut self.0 {
-            *place = place.and_then(|mut lfo| {
-                lfo.target = lfo.target.after(edit)?;
-                Some(lfo)
+            *place = place.and_then(|mut place| {
+                place.lfo.target = place.lfo.target.after(edit)?;
+                Some(place)
             });
         }
     }
+}
+
+/// A plugin's own id for the control `target` names, when it is a plugin's
+/// and the plugin's panel is known.
+#[must_use]
+pub fn plugin_param_id(track: &TrackState, target: Target) -> Option<u32> {
+    let (plugin, param) = plugin_of(track, target)?;
+    Some(crate::plugins::layout(plugin)?.params.get(param)?.id)
+}
+
+/// The plugin `target` is on, and the control's place on its panel.
+fn plugin_of(track: &TrackState, target: Target) -> Option<(crate::plugins::PluginId, usize)> {
+    match target {
+        Target::Instrument(param) => Some((track.instrument_type?.plugin()?, param)),
+        Target::Effect { slot, param } => Some((track.fx_chain.get(slot)?.fx_type.plugin()?, param)),
+        Target::Volume | Target::Pan | Target::Send(_) => None,
+    }
+}
+
+/// Where the LFO in place `slot` is now: its own control, found by the
+/// plugin's id for it when there is one and the plugin's panel is known.
+/// `None` while that control is nowhere — the instrument it was made on
+/// swapped for another, a plugin update that dropped the control — and the
+/// LFO waits, drawn red.
+#[must_use]
+pub fn resolved(track: &TrackState, slot: usize) -> Option<Target> {
+    let place = track.lfos.place(slot)?;
+    let target = place.lfo.target;
+    if place.made_on.is_some_and(|made_on| track.instrument_type != Some(made_on)) {
+        return None;
+    }
+    let Some(id) = place.param_id else { return Some(target) };
+    let Some((plugin, _)) = plugin_of(track, target) else { return Some(target) };
+    // A plugin whose panel is not known yet — not built this run, or not
+    // installed — keeps the place it was saved at.
+    let Some(layout) = crate::plugins::layout(plugin) else { return Some(target) };
+    let index = layout.index_of(id)?;
+    Some(match target {
+        Target::Instrument(_) => Target::Instrument(index),
+        Target::Effect { slot, .. } => Target::Effect { slot, param: index },
+        strip => strip,
+    })
 }
 
 /// Why a control cannot carry an LFO, in the player's words.
@@ -171,10 +246,17 @@ pub fn taper(track: &TrackState, target: Target) -> Result<Taper, Refusal> {
     }
 }
 
-/// A built-in effect's control as a knob, from its declared unit: counted
-/// controls and switches (no unit, or a slope) have none, frequencies and
-/// times travel by ratio, everything else evenly. The EQ's Q and the
-/// reverb's size are the two knobs with no unit to say so.
+/// A built-in effect's control as a knob, read from its declared unit:
+/// counted controls and switches (no unit, or a slope) have none,
+/// frequencies and times travel by ratio, everything else evenly. The EQ's
+/// Q and the reverb's size are the two knobs with no unit to say so.
+///
+/// A reading of the effects' own tables rather than a flag in them: every
+/// table already says what unit a control is in, and that is what decides.
+/// The guess is pinned control by control by a test
+/// (`every_built_in_effect_control_is_read_as_its_panel_shows_it`), so a
+/// control added to an effect fails it until someone has said which kind
+/// it is.
 fn effect_taper(info: &phosphor_core::fx::FxParamInfo) -> Result<Taper, Refusal> {
     let counted = matches!(info.unit, "" | "dB/oct") && !matches!(info.name, "q" | "size");
     if counted {
@@ -201,48 +283,67 @@ pub fn base(track: &TrackState, target: Target) -> Option<f32> {
 }
 
 /// The settings of every LFO-carried control on an instrument or an
-/// effect, to be put back after a rebuild reads a plugin's controls over
-/// them (see [`put_bases`]).
+/// effect, by LFO place, to be put back after a rebuild reads a plugin's
+/// controls over them (see [`put_bases`]).
 #[must_use]
-pub fn bases(track: &TrackState) -> Vec<(Target, f32)> {
+pub fn bases(track: &TrackState) -> Vec<(usize, f32)> {
     track
         .lfos
         .iter()
         .filter(|(_, lfo)| !lfo.target.is_strip())
-        .filter_map(|(_, lfo)| Some((lfo.target, base(track, lfo.target)?)))
+        .filter_map(|(slot, lfo)| Some((slot, base(track, lfo.target)?)))
         .collect()
 }
 
-/// Put back what [`bases`] kept. A plugin rebuilt from a state saved in
-/// the middle of a swing reads back wherever the swing had it; the setting
-/// is the player's, and the engine is told it with the LFO (see
-/// [`commands`]).
-pub fn put_bases(track: &mut TrackState, kept: &[(Target, f32)]) {
-    for &(target, value) in kept {
-        let place = match target {
-            Target::Instrument(param) => track.synth_params.get_mut(param),
-            Target::Effect { slot, param } => track.fx_chain.get_mut(slot).and_then(|fx| fx.params.get_mut(param)),
-            Target::Volume | Target::Pan | Target::Send(_) => None,
-        };
-        if let Some(place) = place {
-            *place = value;
+/// Put back what [`bases`] kept, on each LFO's control wherever the
+/// plugin's panel now has it — and keep that place. A plugin rebuilt from a
+/// state saved in the middle of a swing reads back wherever the swing had
+/// it; the setting is the player's, and the engine is told it with the LFO
+/// (see [`commands`]). An LFO whose control cannot be found keeps its place
+/// and writes nothing.
+pub fn put_bases(track: &mut TrackState, kept: &[(usize, f32)]) {
+    for &(slot, value) in kept {
+        let Some(target) = resolved(track, slot) else { continue };
+        if let Some(lfo) = track.lfos.get_mut(slot) {
+            lfo.target = target;
+        }
+        if let Some(setting) = setting_mut(track, target) {
+            *setting = value;
         }
     }
 }
 
-/// What the engine is told for `lfo` on `track`: the LFO, the control's
-/// setting and its travel. `None` while the control is not one an LFO can
-/// move — an instrument swapped for another, an effect not built — when
-/// the LFO is kept but does nothing.
-#[must_use]
-pub fn spec(track: &TrackState, lfo: &Lfo) -> Option<LfoSpec> {
-    Some(LfoSpec { lfo: *lfo, base: base(track, lfo.target)?, taper: taper(track, lfo.target).ok()? })
+/// The mirror's own copy of an instrument's or an effect's control.
+fn setting_mut(track: &mut TrackState, target: Target) -> Option<&mut f32> {
+    match target {
+        Target::Instrument(param) => track.synth_params.get_mut(param),
+        Target::Effect { slot, param } => track.fx_chain.get_mut(slot)?.params.get_mut(param),
+        Target::Volume | Target::Pan | Target::Send(_) => None,
+    }
 }
 
-/// Whether `lfo` is doing anything: its control is there and can carry it,
-/// and, on a plugin, the plugin is playing. One that is not is drawn red.
+/// What the engine is told for the LFO in place `slot` on `track`: the
+/// LFO on its control, the control's setting and its travel. `None` while
+/// the control is not one an LFO can move — an instrument swapped for
+/// another, an effect not built, a plugin control gone — when the LFO is
+/// kept but does nothing.
 #[must_use]
-pub fn is_live(track: &TrackState, lfo: &Lfo) -> bool {
+///
+/// The setting is read where the LFO's place says, which is where the
+/// mirror holds it until a rebuild has found the control (see
+/// [`put_bases`]); the engine is told the control where it is now.
+pub fn spec(track: &TrackState, slot: usize) -> Option<LfoSpec> {
+    let lfo = *track.lfos.get(slot)?;
+    let target = resolved(track, slot)?;
+    Some(LfoSpec { lfo: Lfo { target, ..lfo }, base: base(track, lfo.target)?, taper: taper(track, target).ok()? })
+}
+
+/// Whether the LFO in place `slot` is doing anything: its control is there
+/// and can carry it, and, on a plugin, the plugin is playing. One that is
+/// not is drawn red.
+#[must_use]
+pub fn is_live(track: &TrackState, slot: usize) -> bool {
+    let Some(lfo) = track.lfos.get(slot) else { return false };
     let plugin_silent = match lfo.target {
         Target::Instrument(_) => track.instrument_type.and_then(InstrumentType::plugin).is_some()
             && crate::plugins::slot_is_silent(track.plugin.as_ref()),
@@ -251,27 +352,35 @@ pub fn is_live(track: &TrackState, lfo: &Lfo) -> bool {
         }),
         Target::Volume | Target::Pan | Target::Send(_) => false,
     };
-    !plugin_silent && spec(track, lfo).is_some()
+    !plugin_silent && spec(track, slot).is_some()
+}
+
+/// The command that sets an instrument's or an effect's control to
+/// `value`; nothing for the strip, whose values the engine reads.
+#[must_use]
+pub fn setting_command(track: &TrackState, target: Target, value: f32) -> Option<MixerCommand> {
+    let track_id = track.mixer_id?;
+    match target {
+        Target::Instrument(param_index) => Some(MixerCommand::SetParameter { track_id, param_index, value }),
+        Target::Effect { slot, param } => {
+            Some(MixerCommand::SetFxParam { target: FxTarget::Track(track_id), slot, param, value })
+        }
+        Target::Volume | Target::Pan | Target::Send(_) => None,
+    }
 }
 
 /// The engine's commands for LFO place `slot` on `track`: an instrument's or
 /// an effect's control set to its setting first — a plugin rebuilt from a
 /// state saved mid-swing holds wherever the swing was, and a plugin that
 /// takes modulation swings around the value it holds — then the LFO, or
-/// nothing in its place.
-pub fn place_commands(track: &TrackState, slot: usize, out: &mut Vec<MixerCommand>) {
+/// nothing in its place. While the track's instrument slot is `lent` to
+/// another instrument (a sampler's source mode), an LFO on an instrument
+/// control waits: the controls of that number are the other instrument's.
+pub fn place_commands(track: &TrackState, slot: usize, lent: bool, out: &mut Vec<MixerCommand>) {
     let Some(track_id) = track.mixer_id else { return };
-    let spec = track.lfos.get(slot).and_then(|lfo| spec(track, lfo));
-    if let Some(spec) = spec {
-        match spec.lfo.target {
-            Target::Instrument(param_index) => {
-                out.push(MixerCommand::SetParameter { track_id, param_index, value: spec.base });
-            }
-            Target::Effect { slot, param } => {
-                out.push(MixerCommand::SetFxParam { target: FxTarget::Track(track_id), slot, param, value: spec.base });
-            }
-            Target::Volume | Target::Pan | Target::Send(_) => {}
-        }
+    let spec = spec(track, slot).filter(|s| !(lent && matches!(s.lfo.target, Target::Instrument(_))));
+    if let Some(command) = spec.and_then(|s| setting_command(track, s.lfo.target, s.base)) {
+        out.push(command);
     }
     out.push(MixerCommand::SetLfo { track_id, slot, spec });
 }
@@ -280,31 +389,41 @@ pub fn place_commands(track: &TrackState, slot: usize, out: &mut Vec<MixerComman
 /// needs, which holds none.
 pub fn commands(track: &TrackState, out: &mut Vec<MixerCommand>) {
     for (slot, _) in track.lfos.iter() {
-        place_commands(track, slot, out);
+        place_commands(track, slot, false, out);
     }
 }
 
 /// The LFOs on a track's instrument controls, once its slot has been given
 /// `playing`: told again when that is the track's own instrument — its
-/// panel was just replayed into it — and stopped while the slot is lent to
-/// another, as a sampler's source mode lends it.
+/// panel was just replayed into it — and waiting while the slot is lent to
+/// another, as a sampler's source mode lends it. The engine let go of them
+/// when the instrument was replaced.
 pub fn after_instrument(track: &TrackState, playing: InstrumentType, out: &mut Vec<MixerCommand>) {
-    let Some(track_id) = track.mixer_id else { return };
-    let own = track.instrument_type == Some(playing);
+    let lent = track.instrument_type != Some(playing);
     for (slot, _) in track.lfos.iter().filter(|(_, lfo)| matches!(lfo.target, Target::Instrument(_))) {
-        if own {
-            place_commands(track, slot, out);
-        } else {
-            out.push(MixerCommand::SetLfo { track_id, slot, spec: None });
-        }
+        place_commands(track, slot, lent, out);
     }
 }
 
 /// All eight places, held or not, for an engine track that may hold LFOs
-/// the mirror no longer has: after an undo, or an instrument swapped.
-pub fn resync(track: &TrackState, out: &mut Vec<MixerCommand>) {
+/// the mirror no longer has: after an undo. `lent` as for
+/// [`place_commands`].
+pub fn resync(track: &TrackState, lent: bool, out: &mut Vec<MixerCommand>) {
     for slot in 0..MAX_LFOS {
-        place_commands(track, slot, out);
+        place_commands(track, slot, lent, out);
+    }
+}
+
+/// The controls `before` had LFOs on and `track` no longer has, each set
+/// back to the mirror's value: what the engine let go of them at may be a
+/// setting the mirror has since moved on from. `lent` as for
+/// [`place_commands`]: a lent slot's controls are not the track's to set.
+pub fn released(before: &Lfos, track: &TrackState, lent: bool, out: &mut Vec<MixerCommand>) {
+    for (_, lfo) in before.iter() {
+        let waits = lent && matches!(lfo.target, Target::Instrument(_));
+        if !waits && track.lfos.slot_of(lfo.target).is_none() {
+            out.extend(base(track, lfo.target).and_then(|value| setting_command(track, lfo.target, value)));
+        }
     }
 }
 

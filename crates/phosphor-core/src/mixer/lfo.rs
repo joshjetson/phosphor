@@ -1,19 +1,18 @@
-//! The LFO stage: once a block, before any instrument plays, each LFO on a
-//! track puts its control where the LFO says it is.
+//! The LFO stage: each LFO on a track puts its control where the LFO says
+//! it is, on a grid of [`LFO_STEP`] frames.
 //!
 //! An instrument's control or an effect's goes through the same door a knob
 //! turned on the screen does — `modulate_parameter`, which for everything
-//! built in *is* `set_parameter`. An effect's is moved at the block's first
-//! tick: every built-in effect glides its own controls, and a plugin is
-//! told once a block. An instrument's is moved every [`LFO_STEP`] frames,
-//! the instrument played a step at a time between the moves: once a block
-//! was measured, and at 512 frames a 1/32 wobble at 180 is four stairs a
-//! cycle — the difference from a smooth sweep was as loud as the sound
-//! itself — while a step this short keeps an export, played in big blocks,
-//! the same as playback in small ones. The strip's own controls, the
-//! fader, the pan and the sends, are gains this side multiplies by, so they
-//! are worked out at both ends of the block and ramped across it by the
-//! mix: a wobbling pan has no steps in it.
+//! built in *is* `set_parameter` — and the instrument, or the insert chain,
+//! is played a step at a time between the moves. Once a block was measured
+//! first, and at 512 frames a 1/32 wobble at 180 is four stairs a cycle —
+//! the difference from a smooth sweep was as loud as the sound itself. A
+//! step this short, counted from the block's start, also lands on the same
+//! frames whatever the block size, so an export played in big blocks moves
+//! every control as playback in small ones did. The strip's own controls,
+//! the fader, the pan and the sends, are gains the mix multiplies by: they
+//! are worked out on the same grid and ramped between its points, so a
+//! wobbling pan has no steps in it.
 //!
 //! **The player's setting is never overwritten.** Each LFO carries the
 //! value the player set — its base — and swings around it. A command that
@@ -23,33 +22,67 @@
 //! fader's base is not carried at all: the fader is read from the track's
 //! handle every block, where the screen writes it.
 //!
-//! Bounded and allocation free: eight slots made with the track, a few
-//! multiplications and a sine or two per LFO per block.
+//! Bounded and allocation free: eight slots made with the track, and a
+//! sine or two per LFO per step.
 
 use super::*;
+use crate::fx::{FxChain, FxScratch};
 use crate::modulation::{ChainEdit, LfoSpec, Target, When, MAX_LFOS};
 
-/// How many frames an instrument plays between two moves of an LFO on
-/// one of its controls: two thirds of a millisecond, thirty-odd moves in
-/// the fastest synced cycle at a brisk tempo.
+/// How many frames pass between two moves of a control an LFO is on: two
+/// thirds of a millisecond, thirty-odd moves in the fastest synced cycle
+/// at a brisk tempo. Every block size a device or a render uses is a
+/// multiple of it, so the moves land on the same frames in all of them.
 pub(super) const LFO_STEP: usize = 32;
 
-/// A track's LFOs, and what they do to its strip this block.
+/// A block cut into LFO steps, as (first frame, frame after the last).
+pub(super) fn steps(frames: usize) -> impl Iterator<Item = (usize, usize)> {
+    pieces(frames, LFO_STEP)
+}
+
+/// A block cut into pieces `length` frames long, the last one shorter.
+pub(super) fn pieces(frames: usize, length: usize) -> impl Iterator<Item = (usize, usize)> {
+    let length = length.max(1);
+    (0..frames).step_by(length).map(move |at| (at, (at + length).min(frames)))
+}
+
+/// A track's LFOs, and what they do this block.
 #[derive(Default)]
 pub(super) struct TrackLfos {
     slots: [Option<LfoSpec>; MAX_LFOS],
     /// Whether any slot holds one, so a track with none — most of them —
     /// costs one test a block.
     any: bool,
-    /// Where this block runs from and to, while an LFO is moving one of
-    /// the instrument's controls: the instrument is then played a step at
-    /// a time. See [`AudioTrack::play_stepped`].
-    instrument: Option<LfoClock>,
-    /// The fader, the pan and the sends at the start and the end of this
-    /// block, where an LFO moves them; the mix ramps between the two.
-    pub(super) volume: Option<[f32; 2]>,
-    pub(super) pan: Option<[f32; 2]>,
-    pub(super) send: [Option<[f32; 2]>; 2],
+    /// This block's clock, while an LFO plays.
+    clock: Option<LfoClock>,
+    /// What an LFO moves this block: the instrument's controls (played a
+    /// step at a time, [`AudioTrack::play_stepped`]), an effect's (the
+    /// chain run a step at a time, [`TrackLfos::run_chain`]), or the strip
+    /// (ramped on the step grid by the mix, [`TrackLfos::strip_gains`]).
+    instrument: bool,
+    effects: bool,
+    strip: bool,
+    /// Whether an LFO moved the strip last block: the block after the last
+    /// LFO on it lets go still ramps, back to the settings.
+    strip_was: bool,
+    /// The strip's gains where the last block ended, and whether this block
+    /// starts somewhere else — the song just started or stopped, jumped or
+    /// went round the loop, or an LFO came onto the strip or left it. While
+    /// an LFO is or was on the strip, the first step then ramps from where
+    /// the gains were rather than jumping: a fader leaping to another place
+    /// in its cycle is a click.
+    last: Option<StripGains>,
+    last_end: Option<When>,
+    jumped: bool,
+}
+
+/// What the strip multiplies by at one point of the block: the fader and
+/// the pan as a pair of gains, and the two sends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct StripGains {
+    pub left: f32,
+    pub right: f32,
+    pub send: [f32; 2],
 }
 
 /// Where the song is at both ends of a block, as the LFOs read it.
@@ -106,6 +139,16 @@ impl LfoClock {
     }
 }
 
+/// Whether a block starting at `start` follows on from one that ended at
+/// `end`: the same clock, within a tick or a microsecond.
+fn follows_on(end: When, start: When) -> bool {
+    match (end, start) {
+        (When::Song { tick: a, .. }, When::Song { tick: b, .. }) => (a - b).abs() <= 1.0,
+        (When::Free { seconds: a, .. }, When::Free { seconds: b, .. }) => (a - b).abs() <= 1e-6,
+        _ => false,
+    }
+}
+
 impl AudioTrack {
     /// Put LFO `slot` in place — or take it away with `None` — and bring a
     /// control the change lets go of back to its knob.
@@ -122,9 +165,23 @@ impl AudioTrack {
             self.write_base(&new);
         }
         if let Some(handle_slot) = self.handle.lfo.get(slot) {
-            let shown = spec.map_or(0.0, |s| s.taper.position(s.base));
+            let shown = spec.map_or(f32::NAN, |s| s.taper.position(s.base));
             handle_slot.store(shown.to_bits(), std::sync::atomic::Ordering::Relaxed);
         }
+    }
+
+    /// The instrument was replaced: an LFO on one of the old instrument's
+    /// controls is let go without a word to the new one — the old setting
+    /// belongs to another instrument's control, and writing it would turn
+    /// a knob of the new one. The front end tells the engine again what is
+    /// on the new instrument's controls (see `phosphor_app::lfo`).
+    pub(super) fn forget_instrument_lfos(&mut self) {
+        for place in &mut self.lfos.slots {
+            if place.is_some_and(|spec| matches!(spec.lfo.target, Target::Instrument(_))) {
+                *place = None;
+            }
+        }
+        self.lfos.any = self.lfos.slots.iter().any(Option::is_some);
     }
 
     /// The control an LFO is on, put back where the player set it.
@@ -167,15 +224,19 @@ impl AudioTrack {
         self.lfos.any = self.lfos.slots.iter().any(Option::is_some);
     }
 
-    /// This block's LFOs: every control moved to where its LFO is, and the
-    /// strip's moving values left for the mix.
+    /// This block's LFOs: what each one moves, and where it has its control
+    /// at the block's start, for the screen. The moves themselves happen as
+    /// the block is played (see the module's header).
     pub(super) fn run_lfos(&mut self, clock: &LfoClock) {
         let lfos = &mut self.lfos;
-        lfos.volume = None;
-        lfos.pan = None;
-        lfos.send = [None; 2];
-        lfos.instrument = None;
+        lfos.instrument = false;
+        lfos.effects = false;
+        lfos.strip_was = std::mem::take(&mut lfos.strip);
+        lfos.jumped = lfos.last_end.is_none_or(|end| !follows_on(end, clock.start));
+        lfos.last_end = Some(clock.end);
+        lfos.clock = Some(*clock);
         if !lfos.any {
+            lfos.jumped |= lfos.strip_was;
             return;
         }
         // A frozen track's instrument and inserts do not play; its strip
@@ -186,36 +247,116 @@ impl AudioTrack {
             if spec.lfo.muted {
                 continue;
             }
-            let ends = |base: f32| [spec.value_at(base, clock.start), spec.value_at(base, clock.end)];
             let shown = match spec.lfo.target {
-                Target::Instrument(_) | Target::Effect { .. } if frozen => continue,
-                // Moved as the instrument plays, a step at a time.
+                // Not moving: the marker sits on the setting.
+                Target::Instrument(_) | Target::Effect { .. } if frozen => spec.taper.position(spec.base),
                 Target::Instrument(_) => {
-                    self.lfos.instrument = Some(*clock);
+                    self.lfos.instrument = true;
                     spec.position_at(spec.base, clock.start)
                 }
-                Target::Effect { slot, param } => {
-                    let position = spec.position_at(spec.base, clock.start);
-                    self.chain.modulate_parameter(slot, param, spec.taper.value(position));
-                    position
+                Target::Effect { .. } => {
+                    self.lfos.effects = true;
+                    spec.position_at(spec.base, clock.start)
                 }
                 Target::Volume => {
-                    let base = self.handle.config.get_volume();
-                    self.lfos.volume = Some(ends(base));
-                    spec.position_at(base, clock.start)
+                    self.lfos.strip = true;
+                    spec.position_at(self.handle.config.get_volume(), clock.start)
                 }
                 Target::Pan => {
-                    self.lfos.pan = Some(ends(self.pan));
+                    self.lfos.strip = true;
                     spec.position_at(self.pan, clock.start)
                 }
                 Target::Send(send) => {
-                    let base = self.send[send_index(send)];
-                    self.lfos.send[send_index(send)] = Some(ends(base));
-                    spec.position_at(base, clock.start)
+                    self.lfos.strip = true;
+                    spec.position_at(self.send[send_index(send)], clock.start)
                 }
             };
             self.handle.lfo[index].store(shown.to_bits(), std::sync::atomic::Ordering::Relaxed);
         }
+        self.lfos.jumped |= self.lfos.strip != self.lfos.strip_was;
+    }
+}
+
+impl TrackLfos {
+    /// Every LFO that is not muted.
+    fn playing(&self) -> impl Iterator<Item = &LfoSpec> {
+        self.slots.iter().flatten().filter(|spec| !spec.lfo.muted)
+    }
+
+    /// The insert chain over `work`, a step at a time with the LFOs on its
+    /// effects moved before each step, while one is; else the whole block.
+    pub(super) fn run_chain(
+        &self,
+        chain: &mut FxChain,
+        (work_l, work_r): (&mut [f32], &mut [f32]),
+        scratch: &mut FxScratch,
+        context: &FxContext<'_>,
+    ) {
+        let Some(clock) = self.clock.filter(|_| self.effects) else {
+            return chain.process(work_l, work_r, context, scratch);
+        };
+        let frames = work_l.len();
+        let seconds_per_frame = 1.0 / f64::from(context.sample_rate.max(1.0));
+        for (at, end) in steps(frames) {
+            let when = clock.at(at as f64 / frames as f64);
+            for spec in self.playing() {
+                if let Target::Effect { slot, param } = spec.lfo.target {
+                    chain.modulate_parameter(slot, param, spec.value_at(spec.base, when));
+                }
+            }
+            let ctx = FxContext {
+                key: context.key.map(|(l, r)| (&l[at..end], &r[at..end])),
+                transport: context.transport.ahead(at as f64 * seconds_per_frame),
+                ..*context
+            };
+            chain.process(&mut work_l[at..end], &mut work_r[at..end], &ctx, scratch);
+        }
+    }
+
+    /// Whether the mix ramps this strip on the step grid this block: an
+    /// LFO moves it, or moved it last block and has let go.
+    pub(super) fn ramps_strip(&self) -> bool {
+        self.strip || self.strip_was
+    }
+
+    /// Whether the instrument is played a step at a time this block.
+    pub(super) fn steps_instrument(&self) -> bool {
+        self.instrument
+    }
+
+    /// The strip's gains at frame `at` of `frames`, from its settings —
+    /// `volume` already silenced by mute or solo when it is — and the LFOs
+    /// on them.
+    pub(super) fn strip_gains(&self, (volume, pan, send): (f32, f32, [f32; 2]), at: usize, frames: usize) -> StripGains {
+        let mut now = (volume, pan, send);
+        if let Some(clock) = self.clock.filter(|_| self.strip) {
+            let when = clock.at(at as f64 / frames.max(1) as f64);
+            for spec in self.playing() {
+                match spec.lfo.target {
+                    // A silenced strip stays silent whatever its LFO says.
+                    Target::Volume if volume != 0.0 => now.0 = spec.value_at(volume, when),
+                    Target::Pan => now.1 = spec.value_at(pan, when),
+                    Target::Send(slot) => now.2[send_index(slot)] = spec.value_at(send[send_index(slot)], when),
+                    _ => {}
+                }
+            }
+        }
+        let (left, right) = pan_gains(now.1);
+        StripGains { left: now.0 * left, right: now.0 * right, send: now.2 }
+    }
+
+    /// Where the first step ramps from: `start`, unless the block starts
+    /// somewhere the last one did not end, and then where the gains were.
+    pub(super) fn ramp_from(&self, start: StripGains) -> StripGains {
+        match self.last {
+            Some(last) if self.jumped && self.ramps_strip() => last,
+            _ => start,
+        }
+    }
+
+    /// Where this block left the strip's gains, for the next one.
+    pub(super) fn ended(&mut self, gains: StripGains) {
+        self.last = Some(gains);
     }
 }
 
@@ -227,26 +368,17 @@ impl AudioTrack {
     }
 }
 
-impl TrackLfos {
-    /// Whether the instrument is played a step at a time this block.
-    pub(super) fn steps_instrument(&self) -> bool {
-        self.instrument.is_some()
-    }
-}
-
 impl AudioTrack {
     /// The instrument, played [`LFO_STEP`] frames at a time with its LFOs'
     /// controls moved before each step: the notes of each step told from
     /// the step's own start, and the song moved on to where it begins.
     pub(super) fn play_stepped(&mut self, frames: usize, context: &FxContext<'_>) {
-        let (Some(instrument), Some(clock)) = (self.instrument.as_mut(), self.lfos.instrument) else { return };
+        let (Some(instrument), Some(clock)) = (self.instrument.as_mut(), self.lfos.clock) else { return };
         let seconds_per_frame = 1.0 / f64::from(context.sample_rate.max(1.0));
-        let mut at = 0;
         let mut next_event = 0;
-        while at < frames {
-            let end = (at + LFO_STEP).min(frames);
+        for (at, end) in steps(frames) {
             let when = clock.at(at as f64 / frames as f64);
-            for spec in self.lfos.slots.iter().flatten().filter(|spec| !spec.lfo.muted) {
+            for spec in self.lfos.playing() {
                 if let Target::Instrument(param) = spec.lfo.target {
                     instrument.modulate_parameter(param, spec.value_at(spec.base, when));
                 }
@@ -266,7 +398,6 @@ impl AudioTrack {
             instrument.transport(&context.transport.ahead(at as f64 * seconds_per_frame));
             let mut outs: [&mut [f32]; 2] = [&mut self.buf_l[at..end], &mut self.buf_r[at..end]];
             instrument.process(&[], &mut outs, events);
-            at = end;
         }
     }
 }
