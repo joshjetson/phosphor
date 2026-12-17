@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.119 — Basement Twelve
+
+A new drum kit: Basement Twelve, dusty and boom bap-inspired, played through a modelled SP-1200 — the 12-bit, 26 kHz sampler behind a lot of late-80s and 90s hip hop. Twenty sounds, laid out by family from middle C: four kicks, six snares (a crack with room, a fat pitched-down snare, a ghost, a rimshot, a cross-stick, a clap on a snare), four hi-hats, ride and crash, and shaker, tambourine, conga and a vinyl stab. The usual drum notes play the matching sound, so the step sequencer and MIDI files work straight away, and every other note is silent — no filler. Played softly, the snares really sit back, so ghost notes work. Turn a drum rack's kit knob to the end to find it.
+
 ## 0.3.118 — Play your computer keyboard
 
 No MIDI keyboard to hand? Press Ctrl+K and the letters play the selected track, laid out the way Ableton and Logic do it: a s d f g h j k l are the white keys from middle C, w e t y u o p the black ones, z and x move the octave, c and v the velocity. Record, keep what you played and step-record all work just as with a MIDI keyboard; Backspace undoes, and arrow keys up and down pick the track. In terminals that report key releases (kitty, Ghostty, WezTerm, iTerm2, foot, Windows) chords and held notes work; elsewhere it plays one note at a time. Not on QWERTY? Press r and tap your keys once, and Phosphor remembers them. Also: keys pressed in quick succession are now all handled before the screen redraws, so fast playing and held keys feel snappier, especially over SSH and on a Raspberry Pi.

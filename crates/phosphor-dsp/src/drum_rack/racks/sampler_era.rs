@@ -4,8 +4,8 @@
 //! The kits built on this are not drum machines in the 808 sense. They are a
 //! record, a sampler and a producer: a drum lifted off a break, cut into
 //! 12-bit words, and played back through the converter and output filters of
-//! one particular box. Most of what makes boom bap drums sound the way they do
-//! is that box, so it is modelled once here and every sampler-era kit plays
+//! one particular box. Much of what makes sampler-era drums sound the way
+//! they do is that box, so it is modelled once here and every sampler-era kit plays
 //! through it. A kit supplies the recording — one word at a time, at the
 //! recording's own rate — and a [`Machine`] saying which box and which output.
 //!

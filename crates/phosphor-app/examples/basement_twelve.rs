@@ -6,7 +6,7 @@
 //! Writes into `~/Desktop/phosphor-kits/basement-twelve/` unless a folder is
 //! given: every one of the kit's own sounds at velocity 127 as
 //! `<note>-<name>.wav`, each snare again at velocity 40 as
-//! `<note>-<name>-ghost.wav`, and `_beat-90bpm.wav`, four bars of boom bap at
+//! `<note>-<name>-ghost.wav`, and `_beat-90bpm.wav`, a four-bar boom bap-style loop at
 //! 90 BPM with 58% swing played through the real drum rack. 48 kHz, 24-bit,
 //! mono, at the kit's own level — nothing is normalised, so the files can be
 //! compared with each other. Each file is written under a `.part` name and

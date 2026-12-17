@@ -44,6 +44,13 @@
 //! it is pointed at, which is what the difference between two kits is. Each
 //! is a voicing sheet: `kit_jazz.rs`, `kit_funk.rs`, `kit_studio.rs`.
 //!
+//! **basement** (Basement Twelve) is the first of the sampler-era kits: each
+//! sound is a recording made by synthesis and then played through a modelled
+//! SP-1200 — 12-bit words at 26 kHz, pitched by dropping samples, out through
+//! one of its output filters — in [`racks::sampler_era`], with the small
+//! rooms of [`racks::room`]. It lays its own sounds out by family from middle
+//! C, answers the General MIDI notes that mean them, and is silent elsewhere.
+//!
 //! # The panel
 //!
 //! One strip per instrument, in front-panel order, shared by every machine

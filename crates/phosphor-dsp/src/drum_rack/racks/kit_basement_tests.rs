@@ -45,7 +45,7 @@ fn the_pads_run_from_middle_c_in_families() {
 /// for sample: an alias, not a second sound.
 #[test]
 fn every_general_midi_note_plays_its_family_sound() {
-    const ALIASES: [(u8, Pad); 12] = [
+    const ALIASES: [(u8, Pad); 17] = [
         (35, Pad::KickRound),
         (36, Pad::KickDusty),
         (37, Pad::CrossStick),
@@ -57,7 +57,12 @@ fn every_general_midi_note_plays_its_family_sound() {
         (46, Pad::HatOpen),
         (49, Pad::Crash),
         (51, Pad::Ride),
+        (52, Pad::Crash), // chinese
+        (53, Pad::Ride),  // ride bell
         (54, Pad::Tambourine),
+        (55, Pad::Crash), // splash
+        (57, Pad::Crash), // crash 2
+        (59, Pad::Ride),  // ride 2
     ];
     for (gm, sound) in ALIASES {
         let own = FIRST + LAYOUT.iter().position(|&p| p == sound).unwrap() as u8;

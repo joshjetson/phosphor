@@ -1,4 +1,4 @@
-//! Basement Twelve — a boom bap kit through an E-mu SP-1200.
+//! Basement Twelve — dusty, boom bap-inspired drums through an E-mu SP-1200.
 //!
 //! Twenty sounds the way a New York producer in 1990 had them: drums lifted
 //! off breaks and records, cut into the SP-1200's twelve bits, some of them
@@ -100,8 +100,10 @@ pub(crate) fn pad(note: u8) -> Option<Pad> {
         42 => Pad::HatClosed,
         44 => Pad::HatPedal,
         46 => Pad::HatOpen,
-        49 => Pad::Crash,
-        51 => Pad::Ride,
+        // Every General MIDI cymbal finds the one this kit has, so a
+        // MIDI file's crash 2 or ride bell is heard rather than dropped.
+        49 | 52 | 55 | 57 => Pad::Crash,
+        51 | 53 | 59 => Pad::Ride,
         54 => Pad::Tambourine,
         _ => return None,
     })
