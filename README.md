@@ -72,9 +72,12 @@ cargo install phosphor-studio --locked && phosphor
 - 🎧 **What you hear is what you get.** Exports, freezes and bounces match
   playback exactly — mute, solo, chance and LFOs included — tested on every
   release. Undo for everything, automatic saved versions, crash recovery.
-- 🌍 **Runs anywhere a terminal does.** A laptop, a studio machine, a server
-  over SSH, or a Pi as a groovebox. No MIDI keyboard? `Ctrl+K` turns your
-  letters into one.
+- 🍓 **Runs anywhere a terminal does — including a Raspberry Pi.** Plug a
+  MIDI controller and an audio interface into a Pi and it becomes a
+  standalone instrument. Put one in each room, wired to the speakers there,
+  and reach any of them from your laptop over SSH: the sound comes out of
+  the Pi in the room with you, with no cables to move. No MIDI keyboard?
+  `Ctrl+K` turns your letters into one.
 
 ---
 
@@ -188,7 +191,9 @@ Tell us what you think, and what you're making, on
 
 ## Overview
 
-Phosphor is a digital audio workstation that runs entirely in your terminal. It pairs a themeable TUI with a real-time audio engine, giving you a DAW you can use over SSH, in a tiling window manager, or anywhere a terminal lives.
+Phosphor is a digital audio workstation that runs entirely in your terminal. It pairs a themeable TUI with a real-time audio engine, giving you a DAW you can use in a tiling window manager, on a Raspberry Pi, or anywhere a terminal lives.
+
+**About SSH:** over SSH the screen comes to you, but the sound plays on the machine Phosphor runs on. That's what makes it useful for a Pi or studio computer wired to your speakers, controlled from a laptop in the same room. On a faraway server you'd hear nothing, though `phosphor --export` still renders songs there.
 
 Each instrument track gets its own synthesizer instance with independent parameters. Every MIDI device you plug in is used at once, including ones plugged in while it runs. The audio engine runs on a dedicated real-time thread with lock-free communication — no mutexes in the audio path, ever.
 
