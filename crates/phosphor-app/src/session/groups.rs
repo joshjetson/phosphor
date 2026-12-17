@@ -38,6 +38,9 @@ pub struct SessionGroup {
     pub send_b: f32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fx: Vec<SessionFx>,
+    /// The LFOs on the group's strip, as a track's are kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lfos: Vec<crate::lfo::session::SessionLfo>,
 }
 
 impl SessionGroup {
@@ -64,6 +67,7 @@ impl SessionGroup {
                 send_a: group.send(SendSlot::A),
                 send_b: group.send(SendSlot::B),
                 fx: chain_to_session(&group.fx_chain),
+                lfos: crate::lfo::session::to_session(group),
             });
         }
         out
@@ -85,6 +89,10 @@ impl SessionGroup {
             tracing::warn!("group '{}': {dropped} effect(s) are not in this build", self.name);
         }
         strip.fx_chain = chain;
+        let dropped = crate::lfo::session::from_session(&mut strip, &self.lfos);
+        if dropped > 0 {
+            tracing::warn!("group '{}': {dropped} LFO(s) this build does not know, left out", self.name);
+        }
         strip
     }
 }

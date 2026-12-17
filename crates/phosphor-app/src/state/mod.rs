@@ -334,6 +334,9 @@ pub struct NavState {
     /// The audio interface: devices, the input, how late it is. See
     /// [`crate::audio_track::setup`].
     pub audio_setup: crate::audio_track::setup::AudioSetup,
+    /// The LFO panel while it is up, and the LFO settings `y` copied. See
+    /// [`crate::lfo::panel`].
+    pub lfo: crate::lfo::panel::LfoUi,
 }
 
 impl NavState {
@@ -400,6 +403,7 @@ impl NavState {
             control_search: None,
             recent_plugins: Vec::new(),
             audio_setup: crate::audio_track::setup::AudioSetup::silent(48_000, "no audio device"),
+            lfo: crate::lfo::panel::LfoUi::default(),
         }
     }
 

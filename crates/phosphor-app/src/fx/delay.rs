@@ -46,7 +46,7 @@
 //! Sixteen controls, and the order is the delay's, not this file's.
 
 use phosphor_core::fx::{Effect, FxContext, FxParamInfo};
-use phosphor_dsp::fx::delay::{natural_param, Delay as DelayCore, PARAM_COUNT};
+use phosphor_dsp::fx::delay::{Delay as DelayCore, PARAM_COUNT};
 
 /// The rate a delay is built at before it reaches a slot.
 ///
@@ -126,13 +126,7 @@ impl Effect for Delay {
     }
 
     fn parameter_info(&self, index: usize) -> Option<FxParamInfo> {
-        natural_param(index).map(|p| FxParamInfo {
-            name: p.name,
-            unit: p.unit,
-            min: p.min,
-            max: p.max,
-            default: p.default,
-        })
+        super::param_info(crate::state::FxType::Delay, index)
     }
 
     fn get_parameter(&self, index: usize) -> f32 {

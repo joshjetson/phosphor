@@ -247,7 +247,8 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
                 r0.push(Span::styled(" ", theme::bg()));
             }
         }
-        r0.push(Span::styled(fader_label(track.volume), theme::btn_style(nav.element_locked && v_f, v_f, tc)));
+        let volume = super::lfo::Mark::strip_value(track, phosphor_app::lfo::Target::Volume, track.volume, v_f);
+        r0.push(Span::styled(fader_label(volume), theme::btn_style(nav.element_locked && v_f, v_f, tc)));
         if track.is_group() {
             // A group records nothing; where its arm would be, its fold.
             r0.push(Span::styled(if track.folded { " \u{25B8}" } else { " \u{25BE}" }, Style::default().fg(tc).bg(theme::bg_val())));
@@ -368,26 +369,25 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
         let pan_f = sel && nav.track_element == TrackElement::Pan;
         let a_f = sel && nav.track_element == TrackElement::SendA;
         let b_f = sel && nav.track_element == TrackElement::SendB;
-        let send_cell = |db: Option<f32>| match db {
+        // A pan or a send an LFO is moving reads where it is now, as the
+        // fader does above; the cursor on it reads the setting it turns.
+        use phosphor_app::lfo::Target;
+        use phosphor_core::fx::SendSlot;
+        let now = |target, base, focused| super::lfo::Mark::strip_value(track, target, base, focused);
+        let send_cell = |send: SendSlot, focused: bool| match phosphor_dsp::meter::db_of(now(Target::Send(send), track.send(send), focused)) {
             Some(db) => format!("{:>3}", db.round() as i32),
             None => "  \u{00b7}".to_string(),
         };
         Line::from(vec![
             Span::styled(ac, ac_s),
             Span::styled(
-                format!("{:>3}", phosphor_app::format::pan_label(track.pan)),
+                format!("{:>3}", phosphor_app::format::pan_label(now(Target::Pan, track.pan, pan_f))),
                 theme::btn_style(track.pan.abs() > 0.001, pan_f, tc),
             ),
             Span::styled(" ", theme::bg()),
-            Span::styled(
-                send_cell(track.send_db(phosphor_core::fx::SendSlot::A)),
-                theme::btn_style(track.send(phosphor_core::fx::SendSlot::A) > 0.0, a_f, tc),
-            ),
+            Span::styled(send_cell(SendSlot::A, a_f), theme::btn_style(track.send(SendSlot::A) > 0.0, a_f, tc)),
             Span::styled(" ", theme::bg()),
-            Span::styled(
-                send_cell(track.send_db(phosphor_core::fx::SendSlot::B)),
-                theme::btn_style(track.send(phosphor_core::fx::SendSlot::B) > 0.0, b_f, tc),
-            ),
+            Span::styled(send_cell(SendSlot::B, b_f), theme::btn_style(track.send(SendSlot::B) > 0.0, b_f, tc)),
         ])
     };
 

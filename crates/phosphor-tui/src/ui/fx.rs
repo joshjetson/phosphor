@@ -94,15 +94,17 @@ pub(super) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, foc
         .map(|t| t.midi_fx.as_slice())
         .unwrap_or(&[]);
 
+    let lfo_count = nav.current_track().map_or(0, |t| t.lfos.len());
+
     let mut lines: Vec<Line> = Vec::new();
-    if chain.is_empty() && midi.is_empty() {
+    if chain.is_empty() && midi.is_empty() && lfo_count == 0 {
         lines.push(Line::from(Span::styled("  (no fx)", theme::dim())));
         lines.push(Line::from(Span::styled("  a \u{2014} add one", theme::muted())));
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled("  works on tracks,", theme::dim())));
         lines.push(Line::from(Span::styled("  buses and master", theme::dim())));
     } else {
-        let total = midi.len() + chain.len();
+        let total = midi.len() + chain.len() + lfo_count;
         let cursor = nav.clip_view.fx_cursor.min(total - 1);
         // The MIDI rack leads, drawn the same way with a marker: these run
         // on the notes, before the instrument.
@@ -168,6 +170,13 @@ pub(super) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, foc
         }
         if chain.len() < phosphor_core::fx::MAX_FX_SLOTS {
             lines.push(Line::from(Span::styled("   a \u{2014} add", theme::dim())));
+        }
+        // The LFOs on the track's controls, under the effects.
+        if let Some(track) = nav.current_track() {
+            for (index, (_, lfo)) in track.lfos.iter().enumerate() {
+                let here = focused && cursor == midi.len() + chain.len() + index;
+                lines.push(super::lfo::lfo_row(track, lfo, here, w));
+            }
         }
     }
 
@@ -287,7 +296,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
         FxType::Reverb => render_reverb(frame, area, nav, slot, index),
         FxType::Delay => render_delay(frame, area, nav, slot, index),
         FxType::Tape => render_tape(frame, area, nav, slot, index),
-        FxType::Plugin(id) => super::plugin_panel::render_fx(frame, area, nav, slot, id),
+        FxType::Plugin(id) => super::plugin_panel::render_fx(frame, area, nav, (slot, index), id),
     }
 }
 
@@ -826,7 +835,7 @@ fn render_reverb(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstanc
             let live = algorithm.uses(control);
             let name = reverb_param(control).map_or("", |p| p.name);
             spans.push(Span::styled(
-                format!("{}{name:<7}", if here { "\u{25B8}" } else { " " }),
+                row_name(nav, index, control, name, here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
             ));
             spans.push(Span::styled(
@@ -853,6 +862,15 @@ fn render_reverb(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstanc
 
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// A row's name on a list panel — `▸decay  ` — with the `∿` its control
+/// carries when an LFO is on it. `slot` is the effect's place in the chain.
+fn row_name(nav: &NavState, slot: usize, control: usize, name: &str, here: bool) -> String {
+    let mark = nav.current_track().map_or_else(Default::default, |track| {
+        super::lfo::Mark::of(track, phosphor_app::lfo::Target::Effect { slot, param: control })
+    });
+    format!("{}{}", if here { "\u{25B8}" } else { " " }, mark.name(name, 7))
 }
 
 /// The algorithm a parameter vector names.
@@ -994,7 +1012,7 @@ fn render_delay(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance
             let live = delay_uses(params, control);
             let name = delay_param(control).map_or("", |p| p.name);
             spans.push(Span::styled(
-                format!("{}{name:<7}", if here { "\u{25B8}" } else { " " }),
+                row_name(nav, index, control, name, here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
             ));
             spans.push(Span::styled(
@@ -1200,7 +1218,7 @@ fn render_tape(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance,
             let live = tape_uses(params, control);
             let name = tape_param(control).map_or("", |p| p.name);
             spans.push(Span::styled(
-                format!("{}{name:<7}", if here { "\u{25B8}" } else { " " }),
+                row_name(nav, index, control, name, here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
             ));
             spans.push(Span::styled(
@@ -1614,7 +1632,7 @@ fn render_comp(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance,
             let here = cursor == control;
             let live = comp_row_live(nav, params, control);
             spans.push(Span::styled(
-                format!("{}{:<7}", if here { "\u{25B8}" } else { " " }, comp_row_name(control)),
+                row_name(nav, index, control, comp_row_name(control), here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
             ));
             let listening = control == COMP_ROW_KEY_LISTEN

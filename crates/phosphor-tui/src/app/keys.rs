@@ -191,6 +191,13 @@ impl App {
             return;
         }
 
+        // The LFO panel takes every key while it is up, after the questions
+        // it raises (remove, unfreeze) and after undo, which works on it.
+        if self.nav.lfo.open.is_some() {
+            self.handle_lfo_panel_keys(key);
+            return;
+        }
+
         // Quantize modal — j/k navigate, h/l adjust, Enter applies
         // The practice room's keys, when it is open. Unclaimed keys fall
         // through, so the space menu and the transport stay reachable.
@@ -607,6 +614,11 @@ impl App {
                 self.arm_learn(target);
                 return;
             }
+        }
+        // `~` puts an LFO on the same control, or opens the one it has. See
+        // `lfo_ops`.
+        if key.code == KeyCode::Char('~') && self.lfo_key() {
+            return;
         }
 
         match self.nav.focused_pane {

@@ -10,6 +10,7 @@
     "Esc": "back / close / clear / unlock",
     "+/-": "adjust BPM — with tempo changes in the song, the one under the playhead (the flash says which: tempo at bar 17: 128)",
     "'": "then 1-9 (0 is the tenth): jump to that song section, from any pane — at the next bar line while playing, at once when stopped (even outside the loop brace; while playing with the loop on, a section outside it is refused); the top bar shows where it is going; Esc cancels a jump that waits; not while typing a name or a search, where ' is a letter",
+    "~": "an LFO on the control under the cursor — an instrument panel's knob, an effect's (a plugin's too), a track's fader, pan or send: cutoff wobbles · sine 1/1 ±25% · ~ shapes it. ~ again opens its panel (-- LFO --). A switch or a selector says a switch can't wobble · pick a knob; a bus or the master, LFOs live on tracks for now; eight to a track",
     "recording_automation": "mod wheel, pitch bend and channel aftertouch are recorded with the notes, survive every edit and the session file, and play back; X in the piano roll erases them from a clip",
     "sustain_pedal": "CC64 held during recording becomes note length at commit: releases under the pedal slide to the pedal-up"
   },
@@ -432,6 +433,27 @@
     "< / >": "step grid, any band, any row: rotate the row under the cursor one step earlier / later (trig shift); flash 'BD rotated · step 1 is now step 2'",
     "what stays": "a hit that stays lit keeps everything; a new hit copies the row's first hit's pitch, chord and voicing with the default gate, no accent, 100% chance; a dark step is switched off as n does, its settings kept; steps past the pattern's length are never touched",
     "undo": "a held sweep of hits, or of rot and < / > on one row, is one u; hits then rot, or a turn on two rows, is two"
+  },
+  "lfo": {
+    "description": "LFO on any knob: point at a control, press ~. It swings the control either side of where its knob is, in the knob's own travel (a cutoff in octaves, a fader in dB), held at the ends. The knob stays yours: what you turn, save, put in a preset and undo is the setting the LFO swings round",
+    "panel": "~ on a control that has one, or Enter on its row in [trk fx]: shape, sync, rate, depth, phase, over a bar of the control's travel with ▒ where the LFO has it now",
+    "j/k": "pick a row",
+    "h/l": "turn it (l is more: the next shape, faster, deeper, later)",
+    "H/L": "stride: a synced rate to the next straight value (no dots or triplets), the free rate four rungs, depth 10%, phase 90°",
+    "Enter": "hold the row (j/k leave it alone); Esc lets go",
+    "m": "mute — the control sits on its knob; again to unmute",
+    "d": "remove, after Remove the LFO on cutoff?  y/n",
+    "y / p": "copy the LFO's settings (shape, both rates, depth, phase, seed) / paste them onto another LFO — it keeps its own control and mute",
+    "Esc / ~": "close",
+    "shape": "sine, triangle, saw up, saw down, square, s&h (a new level each cycle, the same levels every time the song plays)",
+    "sync": "on: the rate is a note value from 8/1 to 1/32, dotted and triplet included, following tempo changes; off: 0.05 to 20 Hz. Each keeps its own rate",
+    "depth": "−100% to +100% of the control's travel either side of its knob; negative turns the shape over",
+    "phase": "where in its cycle it starts, 0° to 345° in 15° steps",
+    "[trk fx]": "the track's LFOs are listed under its effects: ∿ cutoff 1/1 ±25% (off when muted, red when its control is not playing — a plugin not installed, a selector after an instrument swap); Enter opens the panel, m mutes, d removes, y/p copy and paste",
+    "knob": "a control with an LFO has ∿ after its name; its bar is filled to the setting with ▒ where the LFO has it now; a fader, pan or send on the track strip reads where it is now, and the setting while the cursor is on it",
+    "timing": "synced LFOs follow the song's position, free ones its seconds: an export, a freeze and playback move every control the same way; stopped, an LFO keeps running so you can hear it while shaping it",
+    "frozen": "an LFO on a frozen track's instrument or effects asks to unfreeze it first; one on its fader, pan or sends plays on",
+    "undo": "adding, removing, muting, pasting is one u each; a run of turns on one LFO is one u"
   },
   "practice_room": {
     "_about": "spc+f on an instrument track opens 'fingers' — a jazz-piano technique trainer. Your MIDI controller keeps sounding the selected track's synth; the room listens with microsecond timestamps and judges. Everything is generated: no canned content, any key.",

@@ -690,6 +690,9 @@ pub enum ConfirmKind {
     /// rather than song data, so it is not on the undo stack — which is why
     /// it asks.
     ForgetMidiMapping,
+    /// Taking an LFO off its control. Undoable, and asked about for an
+    /// effect's reason: its shape is work.
+    RemoveLfo,
     /// Exporting a song some of whose sounds did not load: their pads would
     /// be silent in the file.
     ExportMissingSounds,

@@ -55,8 +55,10 @@ impl Default for AudioConfig {
 }
 
 /// One plugin control as the panel needs it: the plugin's own id, its name,
-/// its range in its own units, and how many positions it has when it is
-/// stepped (0 when it is continuous).
+/// its range in its own units, how many positions it has when it is
+/// stepped (0 when it is continuous), and whether it takes a modulation on
+/// top of its value — CLAP's parameter mod, which an LFO uses so the
+/// plugin's own setting, and its saved state, stay where the player put it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParamDesc {
     pub id: u32,
@@ -65,6 +67,7 @@ pub struct ParamDesc {
     pub max: f64,
     pub default: f64,
     pub steps: u32,
+    pub modulatable: bool,
 }
 
 impl ParamDesc {

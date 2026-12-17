@@ -166,6 +166,12 @@ fn restore_track(
         tracing::warn!("track '{}': {midi_dropped} MIDI effect(s) in the session are not in this build", st.name);
     }
     restored.unknown += unknown_fx;
+    // Last: an LFO's control has to be on the track before its setting can
+    // be put back on it.
+    let lfos_dropped = crate::lfo::session::from_session(&mut track, &st.lfos);
+    if lfos_dropped > 0 {
+        tracing::warn!("track '{}': {lfos_dropped} LFO(s) this build does not know, left out", st.name);
+    }
     track
 }
 

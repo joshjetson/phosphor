@@ -91,12 +91,7 @@ impl Hosted {
             for event in midi.iter().filter(|e| (start..end).contains(&(e.sample_offset as usize))).take(room) {
                 self.piece_midi.push(MidiEvent { sample_offset: event.sample_offset - start as u32, ..*event });
             }
-            let ahead = start as f64 / self.rate;
-            let piece = TransportInfo {
-                seconds: transport.seconds + ahead,
-                beats: transport.beats + ahead * transport.tempo_bpm / 60.0,
-                ..*transport
-            };
+            let piece = transport.ahead(start as f64 / self.rate);
             self.core.run(effect, (&mut left[start..end], &mut right[start..end]), &self.piece_midi, &piece);
             start = end;
         }
@@ -161,6 +156,13 @@ impl Plugin for PluginInstrument {
         let (Some(slot), Some(param)) = (self.values.get_mut(index), self.hosted.params.get(index)) else { return };
         *slot = value.clamp(0.0, 1.0);
         self.hosted.core.queue(index, param.plain(*slot));
+    }
+
+    /// Heard at `value`, the panel's own setting kept: the knob the player
+    /// set is what `get_parameter` answers and what the swing is around.
+    fn modulate_parameter(&mut self, index: usize, value: f32) {
+        let (Some(&set), Some(param)) = (self.values.get(index), self.hosted.params.get(index)) else { return };
+        self.hosted.core.modulate(index, param.plain(value), param.plain(set));
     }
 
     fn reset(&mut self) {
@@ -239,6 +241,14 @@ impl Effect for PluginEffect {
         let plain = f64::from(value).clamp(param.min.min(param.max), param.max.max(param.min));
         *slot = plain as f32;
         self.hosted.core.queue(index, plain);
+    }
+
+    /// Heard at `value`, in its own units, the setting kept — as the
+    /// instrument's face does.
+    fn modulate_parameter(&mut self, index: usize, value: f32) {
+        let (Some(&set), Some(param)) = (self.values.get(index), self.hosted.params.get(index)) else { return };
+        let plain = f64::from(value).clamp(param.min.min(param.max), param.max.max(param.min));
+        self.hosted.core.modulate(index, plain, f64::from(set));
     }
 
     fn latency(&self) -> usize {

@@ -117,7 +117,7 @@ mod tests {
         use crate::plugins::{intern, set_layout, Layout, Origin, Param};
         let id = intern(Origin::Unknown("test-names-plugin".into()));
         assert!(param_names(InstrumentType::Plugin(id)).is_empty(), "nothing reported yet");
-        let param = |name: &str| Param { id: 0, name: name.into(), min: 0.0, max: 1.0, default: 0.0, steps: 0 };
+        let param = |name: &str| Param { id: 0, name: name.into(), min: 0.0, max: 1.0, default: 0.0, steps: 0, modulatable: false };
         set_layout(id, Layout::new(vec![param("cutoff"), param("res")]));
         let names = param_names(InstrumentType::Plugin(id));
         assert_eq!(names.iter().collect::<Vec<_>>(), ["cutoff", "res"]);

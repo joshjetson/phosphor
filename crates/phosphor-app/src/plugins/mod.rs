@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn a_knob_maps_onto_the_plugins_own_range() {
-        let p = Param { id: 1, name: "cut".into(), min: 20.0, max: 220.0, default: 120.0, steps: 0 };
+        let p = Param { id: 1, name: "cut".into(), min: 20.0, max: 220.0, default: 120.0, steps: 0, modulatable: false };
         assert!((p.normalise(120.0) - 0.5).abs() < 1e-6);
         assert!((p.plain(0.25) - 70.0).abs() < 1e-9);
         assert_eq!(p.normalise(1e9), 1.0, "clamped");

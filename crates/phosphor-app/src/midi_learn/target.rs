@@ -54,9 +54,10 @@ pub enum Target {
 }
 
 impl Mix {
-    const ALL: [Self; 4] = [Self::Volume, Self::Pan, Self::SendA, Self::SendB];
+    pub(crate) const ALL: [Self; 4] = [Self::Volume, Self::Pan, Self::SendA, Self::SendB];
 
-    fn key(self) -> &'static str {
+    /// The word it is kept under — in the MIDI map, and in a song's LFOs.
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Volume => "volume",
             Self::Pan => "pan",

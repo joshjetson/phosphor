@@ -1,0 +1,164 @@
+//! UI rendering: the `-- LFO --` panel, and an LFO's row in `[trk fx]`.
+//!
+//! The panel is a small box over the screen rather than a page of its own:
+//! the player wants to see the control it moves while shaping it. It sits
+//! at the top when the control is in the lower half (a panel, the chain)
+//! and at the bottom when it is on the tracks, so the knob stays in view.
+
+use phosphor_app::lfo::panel::{self as lfo_panel, Open, Row};
+use phosphor_app::lfo::{self, Lfo};
+
+use super::*;
+
+/// The panel's width, at most; a narrow terminal gets what it has.
+const PANEL_WIDTH: u16 = 40;
+
+pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
+    let Some(track) = nav.tracks.get(open.track) else { return };
+    let Some(lfo) = track.lfos.get(open.slot) else { return };
+    let area = frame.area();
+    let rows = Row::ALL.len() as u16;
+    // Header, the control's travel, the rows, a blank, two lines of keys,
+    // and the border.
+    let mh = (rows + 7).min(area.height.saturating_sub(2));
+    let mw = PANEL_WIDTH.min(area.width.saturating_sub(4));
+    let mx = (area.width.saturating_sub(mw)) / 2;
+    let my = if nav.focused_pane == Pane::Tracks {
+        area.height.saturating_sub(mh + 1)
+    } else {
+        1
+    };
+    let box_area = Rect::new(mx, my, mw, mh);
+    frame.render_widget(Clear, box_area);
+    let block = Block::default()
+        .style(Style::default().bg(theme::overlay_bg()))
+        .borders(ratatui::widgets::Borders::ALL)
+        .border_style(theme::border_style())
+        .title(Span::styled(" lfo ", theme::amber_bright().add_modifier(Modifier::BOLD)));
+    frame.render_widget(block, box_area);
+
+    let inner = Rect::new(mx + 2, my + 1, mw.saturating_sub(4), mh.saturating_sub(2));
+    let width = inner.width as usize;
+    let live = lfo::is_live(track, lfo);
+    let name = lfo::name(track, lfo.target);
+    let header_style = if live { theme::amber_bright().add_modifier(Modifier::BOLD) } else { missing_style() };
+    let state = if !live {
+        " \u{00b7} not playing"
+    } else if lfo.muted {
+        " \u{00b7} muted"
+    } else {
+        ""
+    };
+    let mut lines = vec![Line::from(vec![
+        Span::styled(phosphor_app::state::elide_right(&format!("\u{223F} {name}"), width.saturating_sub(state.chars().count())), header_style),
+        Span::styled(state, theme::dim()),
+    ])];
+    // The control's travel, filled to its setting, the swing on it: what is
+    // being shaped, moving, wherever its own knob is on the screen.
+    let setting = lfo::taper(track, lfo.target).ok().zip(lfo::base(track, lfo.target)).map(|(t, b)| t.position(b));
+    if let Some(setting) = setting {
+        let bar = super::params::bar(setting, width.saturating_sub(2).min(30), Mark::of(track, lfo.target).swing);
+        lines.push(Line::from(Span::styled(format!("  {bar}"), theme::muted())));
+    }
+    for row in Row::ALL {
+        let here = open.row == row;
+        let value_style = if here && open.held {
+            Style::default().fg(theme::bg_val()).bg(theme::amber_bright_val()).add_modifier(Modifier::BOLD)
+        } else if here {
+            theme::amber_bright()
+        } else {
+            theme::normal()
+        };
+        lines.push(Line::from(vec![
+            Span::styled(if here { "\u{25B8} " } else { "  " }, theme::amber_bright()),
+            Span::styled(format!("{:<6}", row.label()), if here { theme::amber_bright() } else { theme::muted() }),
+            Span::styled(lfo_panel::reading(lfo, row), value_style),
+        ]));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        if open.held { "held \u{00b7} h/l turns \u{00b7} esc lets go" } else { "j/k pick \u{00b7} h/l turn \u{00b7} enter hold" },
+        theme::dim(),
+    )));
+    lines.push(Line::from(Span::styled("m mute \u{00b7} d remove \u{00b7} y/p \u{00b7} esc", theme::dim())));
+    lines.truncate(inner.height as usize);
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
+/// What an LFO adds to how its control is drawn: a `∿` after its name, and
+/// a `▒` on its bar where the swing has it now.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Mark {
+    pub carries: bool,
+    /// The knob position the engine last put the control at; `None` while
+    /// the LFO is muted or its control is not playing.
+    pub swing: Option<f32>,
+}
+
+impl Mark {
+    /// `target` on `track`, as the engine last moved it. A scan of the
+    /// track's eight LFO places, per control drawn.
+    pub fn of(track: &TrackState, target: phosphor_app::lfo::Target) -> Self {
+        let Some(slot) = track.lfos.slot_of(target) else { return Self::default() };
+        let Some(lfo) = track.lfos.get(slot) else { return Self::default() };
+        let swing = (!lfo.muted && lfo::is_live(track, lfo))
+            .then_some(track.handle.as_ref())
+            .flatten()
+            .and_then(|handle| handle.lfo.get(slot))
+            .map(|at| f32::from_bits(at.load(std::sync::atomic::Ordering::Relaxed)))
+            .filter(|at| !at.is_nan());
+        Self { carries: true, swing }
+    }
+
+    /// A control of the panel the keys are on: none in source mode, whose
+    /// panel is another instrument's for the moment.
+    pub fn on_panel(nav: &NavState, param: usize) -> Self {
+        match nav.current_track().filter(|_| nav.panel_source().is_none()) {
+            Some(track) => Self::of(track, phosphor_app::lfo::Target::Instrument(param)),
+            None => Self::default(),
+        }
+    }
+
+    /// A strip cell's value: where the swing has the control now, in the
+    /// control's own units, while an LFO moves it — or `base`, the setting,
+    /// while the cursor is on the cell, where h and l turn the setting.
+    pub fn strip_value(track: &TrackState, target: phosphor_app::lfo::Target, base: f32, focused: bool) -> f32 {
+        let swing = Self::of(track, target).swing.filter(|_| !focused);
+        swing.zip(lfo::taper(track, target).ok()).map_or(base, |(at, taper)| taper.value(at))
+    }
+
+    /// `name` left-aligned in `width` cells, ending in `∿` when its control
+    /// carries an LFO.
+    pub fn name(self, name: &str, width: usize) -> String {
+        if !self.carries {
+            return format!("{name:<width$}");
+        }
+        let kept: String = name.chars().take(width.saturating_sub(1)).collect();
+        format!("{:<width$}", format!("{kept}\u{223F}"))
+    }
+}
+
+/// An LFO's row under the effects in `[trk fx]`: `∿ cutoff 1/1 ±25%`, red
+/// when it is not playing, dim when muted.
+pub(super) fn lfo_row(track: &TrackState, lfo: &Lfo, here: bool, width: usize) -> Line<'static> {
+    let style = if !lfo::is_live(track, lfo) {
+        let red = missing_style();
+        if here { red.add_modifier(Modifier::BOLD) } else { red }
+    } else if here {
+        theme::amber_bright().add_modifier(Modifier::BOLD)
+    } else if lfo.muted {
+        theme::dim()
+    } else {
+        theme::normal()
+    };
+    let text = format!(
+        "\u{223F} {} {} {}",
+        lfo::name(track, lfo.target),
+        lfo_panel::rate(lfo),
+        if lfo.muted { "off".to_string() } else { lfo_panel::depth(lfo) }
+    );
+    Line::from(vec![
+        Span::styled(if here { " \u{25B6} " } else { "   " }, style),
+        Span::styled(phosphor_app::state::elide_right(&text, width.saturating_sub(3)), style),
+    ])
+}

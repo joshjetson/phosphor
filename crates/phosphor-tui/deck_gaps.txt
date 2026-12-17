@@ -6,6 +6,7 @@ audio_clip_tempo_key	Char('9')	typing a tempo: needs the on-screen keyboard; < >
 audio_clip_tempo_key	Char('W')	sync a step back: w goes round the same four
 dispatch_event	Backspace	typing: needs the on-screen keyboard
 dispatch_event	Char('M')	MIDI learn: teaches another controller's knob, which needs that controller and a keyboard; the deck's own controls are never learned
+dispatch_event	Char('~')	an LFO on the control under the cursor: needs a keyboard; on the deck, ENTER on an LFO's row in [trk fx] opens its panel
 dispatch_event	Char('G')	scroll shortcut: the arrows reach the same place
 dispatch_event	Char('N')	alias of n: a question's NO action button sends n
 dispatch_event	Char('q')	alias of Esc: BACK does the same
@@ -28,6 +29,8 @@ handle_clip_view_keys	Char('q')	alias of Esc: BACK does the same
 handle_clip_view_keys	Char('f')	piano roll fold to the song key: a view, the deck plays and edits without it
 handle_comp_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_delay_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_lfo_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_lfo_panel_keys	Char('~')	alias of Esc: BACK does the same
 handle_edit_mode_keys	Char('%')	a note's chance: needs a keyboard for now; the deck has no button for it yet
 handle_file_picker_keys	Backspace	typing: needs the on-screen keyboard
 handle_file_picker_keys	Ctrl+Char('n')	typing: needs the on-screen keyboard

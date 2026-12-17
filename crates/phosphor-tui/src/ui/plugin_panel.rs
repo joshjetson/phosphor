@@ -89,7 +89,7 @@ pub(crate) fn plugin_fx_hint(id: PluginId, live: Option<u64>) -> String {
 
 /// An insert slot holding a plugin: its controls, one a row — name, travel
 /// and value — scrolled to keep the cursor in view.
-pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, id: PluginId) {
+pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, (slot, at): (&FxInstance, usize), id: PluginId) {
     let width = area.width as usize;
     let key = slot.plugin.as_ref().and_then(|p| p.live);
     if let Some(reason) = missing_reason(id, key) {
@@ -118,10 +118,13 @@ pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, slot: &Fx
         let here = index == cursor;
         let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
         let plain = slot.params.get(index).copied().map_or(param.default, f64::from);
+        let mark = nav.current_track().map_or_else(Default::default, |track| {
+            super::lfo::Mark::of(track, phosphor_app::lfo::Target::Effect { slot: at, param: index })
+        });
         lines.push(Line::from(vec![
             Span::styled(if here { " \u{25B6} " } else { "   " }, style),
-            Span::styled(format!("{:<name_w$}", elide_right(&param.name, name_w)), style),
-            Span::styled(format!(" {} ", super::params::bar(param.normalise(plain), bar_w)), theme::muted()),
+            Span::styled(mark.name(&elide_right(&param.name, name_w), name_w), style),
+            Span::styled(format!(" {} ", super::params::bar(param.normalise(plain), bar_w, mark.swing)), theme::muted()),
             Span::styled(super::params::fit_reading(&plugin_value_text(key, index, param, plain), 14), style),
         ]));
     }

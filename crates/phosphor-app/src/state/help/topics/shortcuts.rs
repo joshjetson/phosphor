@@ -19,6 +19,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("+ / -", "tempo"),
         Key("spc+!", "panic"),
         Key("' then 1-9", "jump to that song section \u{00b7} 0: the tenth"),
+        Key("~", "an LFO on the knob under the cursor"),
         Note("Quitting with unsaved changes asks first."),
         Gap,
         Heading("the space menu"),

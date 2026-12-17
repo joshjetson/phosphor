@@ -40,7 +40,7 @@
 //! Twelve controls, and the order is the tape's, not this file's.
 
 use phosphor_core::fx::{Effect, FxContext, FxParamInfo};
-use phosphor_dsp::fx::tape::{natural_param, Tape as TapeCore, PARAM_COUNT};
+use phosphor_dsp::fx::tape::{Tape as TapeCore, PARAM_COUNT};
 
 /// The rate a tape is built at before it reaches a slot.
 ///
@@ -112,13 +112,7 @@ impl Effect for Tape {
     }
 
     fn parameter_info(&self, index: usize) -> Option<FxParamInfo> {
-        natural_param(index).map(|p| FxParamInfo {
-            name: p.name,
-            unit: p.unit,
-            min: p.min,
-            max: p.max,
-            default: p.default,
-        })
+        super::param_info(crate::state::FxType::Tape, index)
     }
 
     fn get_parameter(&self, index: usize) -> f32 {

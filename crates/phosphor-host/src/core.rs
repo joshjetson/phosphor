@@ -24,6 +24,17 @@ impl Core {
         }
     }
 
+    /// Put control `index` at `plain` for now, on behalf of an LFO, where
+    /// the player has it at `base`: a CLAP control that takes modulation is
+    /// sent the difference as a modulation and keeps its value; any other
+    /// is sent the value, at the start of the next block.
+    pub fn modulate(&mut self, index: usize, plain: f64, base: f64) {
+        match self {
+            Self::Clap(core) => core.modulate(index, plain, base),
+            Self::Vst3(core) => core.queue(index, plain),
+        }
+    }
+
     /// Stop processing, on the audio thread, before being sent away.
     pub fn release(&mut self) {
         match self {

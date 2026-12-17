@@ -89,6 +89,7 @@ Tell us what you think, and what you make, on
 - [Keep what you just played (Space+K)](#keep-what-you-just-played-spacek)
 - [Chance — notes that sometimes play](#chance--notes-that-sometimes-play)
 - [Euclidean rhythms — spread hits evenly with one knob](#euclidean-rhythms--spread-hits-evenly-with-one-knob)
+- [LFO — a knob that moves by itself (`~`)](#lfo--a-knob-that-moves-by-itself-)
 - [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
 - [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
 - [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
@@ -878,6 +879,38 @@ Hits you already tuned keep their pitch, accent and chance; new hits copy
 the row's first hit's note. It works on drum rows and synth rows alike.
 The rhythm is written as ordinary steps, so you can edit any of them by
 hand afterwards. A held sweep undoes in one `u`.
+
+---
+
+## LFO — a knob that moves by itself (`~`)
+
+Make a filter breathe, a pan drift, a reverb swell in time with the song:
+
+1. Put the cursor on a knob — a synth's cutoff, an effect's mix, a plugin's
+   control, or a track's fader, pan or send.
+2. Press `~`. The knob now wobbles: a sine, one cycle a whole note, 25% of
+   the knob's travel either way.
+3. Press `~` again to shape it. `j`/`k` pick shape, sync, rate, depth or
+   phase; `h`/`l` turn it (`H`/`L` in bigger steps); `Esc` closes.
+
+The knob stays yours. Turn it and the wobble follows; what you save, put in
+a preset or undo is where you set the knob, never where the wobble happened
+to be. The knob shows `∿` after its name and `▒` where the wobble has it.
+
+- **Shapes:** sine, triangle, saw up, saw down, square, and s&h (a new
+  level each cycle — the same levels every time the song plays).
+- **Rate:** synced, from 8/1 (eight whole notes) to 1/32 with dotted and
+  triplet values, or free, from 0.05 to 20 Hz. Each keeps its own setting
+  when you flip sync.
+- **Depth:** up to 100% either way; below zero turns the shape upside down.
+- `m` mutes it (the knob sits still), `d` removes it (it asks), `y` copies
+  its settings and `p` pastes them onto another LFO.
+
+Every LFO on a track is listed in `[trk fx]`, under the effects: `Enter`
+opens one, `m` mutes it, `d` removes it. A track holds eight. Switches and
+selectors (a patch, a waveform) can't wobble, and the buses and the master
+don't take LFOs yet. Exports and freezes move every knob exactly as you
+heard it, and every change undoes with `u`.
 
 ---
 
@@ -2289,6 +2322,15 @@ y/n, and `u` brings it back with its audio. The pad's `poly` control says how ma
 can overlap and `choke` puts pads in a mute group, the way a closed hat stops
 an open one.
 
+**LFO (a knob that moves by itself)** — Put the cursor on any knob — an
+instrument's control in `[synth]` or `[inst]`, an effect's in its panel, a
+track's fader, pan or send — and press `~`: it wobbles around where you set
+it. `~` again opens its panel (`-- LFO --`): `j`/`k` pick shape, sync, rate,
+depth, phase, `h`/`l` turn (`H`/`L` stride), `Enter` holds, `m` mutes, `d`
+removes, `y`/`p` copy and paste its settings, `Esc` closes. `Space+3`, `Tab`
+to `[trk fx]` lists a track's LFOs under its effects. Full section:
+[LFO](#lfo--a-knob-that-moves-by-itself-).
+
 **Load a sound onto a pad** — Open the pad map, put the caret on a pad —
 `h`/`l` walk a key, `H`/`L` an octave, or just play the key on your
 controller — and press `a`. A list of `<app dir>/samples/` opens: `j`/`k` to
@@ -2875,6 +2917,7 @@ step), `_` ties the previous step. `r` again to disarm.
 | `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |
 | `Enter` on `fol` | Instrument tracks: follow the chord track — off → scale → chords → voicing |
 | `i` | Audio tracks: monitoring on / off |
+| `~` on `vol`, pan or a send | An LFO on it · `~` again shapes it; the cell reads where it is now |
 
 The lanes are a window on the song. They follow what you are doing — the
 clip under the cursor, the loop brace, the playhead while playing — so
@@ -2937,6 +2980,8 @@ beside it. Adding an effect drops it at its canonical place in the chain
 | `Enter` | chain | Open the slot's panel |
 | `b` | chain, panel | Bypass — the slot stays, the effect steps aside |
 | `[` / `]` | chain | Move the slot earlier / later |
+| `~` | panel | An LFO on the control under the cursor · `~` again shapes it |
+| `Enter` / `m` / `d` | an LFO's row, under the slots | Open its panel / mute it / remove it (it asks) |
 
 **The EQ panel.** Eight bands and an output trim. At 120 columns the bands are
 columns with the response curve drawn over them, from the filter's own
@@ -3001,6 +3046,7 @@ the Prophet-6 readable. The first control is always the patch selector.
 |-----|--------|
 | `j` / `k` | Move between controls (down each column, then over) |
 | `h` / `l` | Turn the control under the cursor — a knob by a step, a selector to the next position |
+| `~` | An LFO on the knob under the cursor · `~` again shapes it |
 | `Tab` | Next tab (piano roll) |
 | `Esc` | Back to the tracks pane |
 

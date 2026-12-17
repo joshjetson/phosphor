@@ -386,6 +386,9 @@ fn read_params(controller: &ComPtr<IEditController>) -> Vec<ParamDesc> {
                 max: 1.0,
                 default: info.defaultNormalizedValue,
                 steps: if info.stepCount > 0 { info.stepCount as u32 + 1 } else { 0 },
+                // A VST3 has no modulation beside its value: an LFO moves
+                // the value, once a block.
+                modulatable: false,
             })
         })
         .collect()

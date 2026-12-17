@@ -254,6 +254,14 @@ pub trait Effect: Send {
     /// effect's to clamp; an unknown index is ignored.
     fn set_parameter(&mut self, index: usize, value: f32);
 
+    /// Move a parameter to `value`, in its natural unit, for now, on behalf
+    /// of an LFO — see `phosphor_plugin::Plugin::modulate_parameter`. A
+    /// built-in takes it as an ordinary setting, through the same smoothing
+    /// a knob gets.
+    fn modulate_parameter(&mut self, index: usize, value: f32) {
+        self.set_parameter(index, value);
+    }
+
     /// Whether this effect reads [`FxContext::key`]. Resolving a key costs a
     /// lookup, so the mixer only does it for chains that say yes.
     fn wants_key(&self) -> bool {
@@ -505,6 +513,13 @@ impl FxChain {
     pub fn set_parameter(&mut self, index: usize, param: usize, value: f32) {
         if let Some(slot) = self.slots.get_mut(index) {
             slot.effect.set_parameter(param, value);
+        }
+    }
+
+    /// [`Effect::modulate_parameter`] on the effect in slot `index`.
+    pub fn modulate_parameter(&mut self, index: usize, param: usize, value: f32) {
+        if let Some(slot) = self.slots.get_mut(index) {
+            slot.effect.modulate_parameter(param, value);
         }
     }
 

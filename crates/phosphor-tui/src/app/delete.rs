@@ -84,6 +84,7 @@ impl App {
             }
             ConfirmKind::DeleteKit => self.do_delete_kit(),
             ConfirmKind::ForgetMidiMapping => self.forget_midi_row(),
+            ConfirmKind::RemoveLfo => self.remove_lfo_asked(),
             ConfirmKind::ExportMissingSounds => self.export_past_missing_sounds(),
             ConfirmKind::OverwriteExport => self.start_export(),
             ConfirmKind::LoadCrashedPlugin => self.release_crashed_plugin(),
@@ -198,6 +199,7 @@ impl App {
             | ConfirmKind::DeleteSamplerLayer
             | ConfirmKind::DeleteSamplerZone
             | ConfirmKind::ForgetMidiMapping
+            | ConfirmKind::RemoveLfo
             | ConfirmKind::ExportMissingSounds
             | ConfirmKind::OverwriteExport
             | ConfirmKind::LoadCrashedPlugin

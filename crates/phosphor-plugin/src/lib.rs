@@ -77,6 +77,15 @@ pub struct TransportInfo {
     pub beat_unit: u8,
 }
 
+impl TransportInfo {
+    /// The same song, `seconds` further on: where a piece of a block that
+    /// starts that far in begins.
+    #[must_use]
+    pub fn ahead(&self, seconds: f64) -> Self {
+        Self { seconds: self.seconds + seconds, beats: self.beats + seconds * self.tempo_bpm / 60.0, ..*self }
+    }
+}
+
 impl Default for TransportInfo {
     /// Stopped at the top of a 4/4 song at 120.
     fn default() -> Self {
@@ -125,6 +134,16 @@ pub trait Plugin: Send {
 
     /// Set parameter value. Clamped to 0.0..1.0.
     fn set_parameter(&mut self, index: usize, value: f32);
+
+    /// Move control `index` to `value` for now, on behalf of an LFO: the
+    /// setting the player chose stays theirs, and the LFO moves the sound
+    /// around it. The same as [`Plugin::set_parameter`] for an instrument
+    /// whose own copy of its controls nothing reads back — every built-in.
+    /// A hosted plugin keeps its setting and sends a modulation where its
+    /// standard has one.
+    fn modulate_parameter(&mut self, index: usize, value: f32) {
+        self.set_parameter(index, value);
+    }
 
     /// Reset internal state (clear delay lines, reset envelopes, etc).
     fn reset(&mut self);

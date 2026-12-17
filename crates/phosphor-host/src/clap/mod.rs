@@ -177,6 +177,7 @@ fn read_params(handle: &PluginMainThreadHandle) -> Vec<ParamDesc> {
                 max: info.max_value,
                 default: info.default_value,
                 steps,
+                modulatable: info.flags.contains(ParamInfoFlags::IS_MODULATABLE),
             })
         })
         .collect()

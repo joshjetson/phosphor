@@ -146,14 +146,21 @@ pub(crate) struct ParamSpec {
     pub max: f64,
     pub default: f64,
     pub stepped: bool,
+    /// Takes a modulation (CLAP's parameter mod) on top of its value: the
+    /// gain does, so a host's LFO can be heard moving it while the value —
+    /// and the saved state — stay put; the sine's level does not, so a
+    /// host has to move the value itself.
+    pub modulatable: bool,
 }
 
 const SINE_PARAMS: [ParamSpec; 2] = [
-    ParamSpec { name: c"level", min: 0.0, max: 1.0, default: 0.5, stepped: false },
-    ParamSpec { name: c"octave", min: -2.0, max: 2.0, default: 0.0, stepped: true },
+    ParamSpec { name: c"level", min: 0.0, max: 1.0, default: 0.5, stepped: false, modulatable: false },
+    ParamSpec { name: c"octave", min: -2.0, max: 2.0, default: 0.0, stepped: true, modulatable: false },
 ];
-const GAIN_PARAMS: [ParamSpec; 1] = [ParamSpec { name: c"gain", min: -24.0, max: 12.0, default: 0.0, stepped: false }];
-const DELAY_PARAMS: [ParamSpec; 1] = [ParamSpec { name: c"mix", min: 0.0, max: 1.0, default: 1.0, stepped: false }];
+const GAIN_PARAMS: [ParamSpec; 1] =
+    [ParamSpec { name: c"gain", min: -24.0, max: 12.0, default: 0.0, stepped: false, modulatable: true }];
+const DELAY_PARAMS: [ParamSpec; 1] =
+    [ParamSpec { name: c"mix", min: 0.0, max: 1.0, default: 1.0, stepped: false, modulatable: false }];
 
 impl Kind {
     pub(crate) const ALL: [Self; 3] = [Self::Sine, Self::Gain, Self::Delay];
@@ -218,6 +225,8 @@ pub(crate) struct Dsp {
     pub kind: Kind,
     /// The controls, in their own units.
     pub values: [f64; 2],
+    /// What a host's modulation adds to each, on top: heard, never saved.
+    pub mods: [f64; 2],
     rate: f64,
     voices: [Voice; VOICES],
     /// The delay line, built when the plugin is activated.
@@ -231,7 +240,7 @@ impl Dsp {
         for (value, spec) in values.iter_mut().zip(kind.params()) {
             *value = spec.default;
         }
-        Self { kind, values, rate: 48_000.0, voices: [Voice::default(); VOICES], line: Vec::new(), at: 0 }
+        Self { kind, values, mods: [0.0; 2], rate: 48_000.0, voices: [Voice::default(); VOICES], line: Vec::new(), at: 0 }
     }
 
     pub(crate) fn activate(&mut self, rate: f64) {
@@ -271,7 +280,9 @@ impl Dsp {
                 [sum as f32; 2]
             }
             Kind::Gain => {
-                let gain = 10f64.powf(self.values[0] / 20.0) as f32;
+                let spec = &GAIN_PARAMS[0];
+                let db = (self.values[0] + self.mods[0]).clamp(spec.min, spec.max);
+                let gain = 10f64.powf(db / 20.0) as f32;
                 [input[0] * gain, input[1] * gain]
             }
             Kind::Delay => {

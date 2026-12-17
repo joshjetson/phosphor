@@ -136,6 +136,11 @@ pub(super) fn render_bottom_bar(
         }
     } else if nav.audio_setup.open {
         vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close")]
+    } else if nav.lfo.open.is_some_and(|open| open.held) {
+        vec![("hl","turn"),("H/L","stride"),("esc","let go")]
+    } else if nav.lfo.open.is_some() {
+        vec![("jk","pick"),("hl","turn"),("esc","back"),("H/L","stride"),("enter","hold"),
+             ("m","mute"),("d","remove"),("y/p","copy")]
     } else if nav.versions.open && !nav.space_menu.open {
         vec![("jk","move"),("enter","go back"),("esc","close")]
     } else if nav.history.open && !nav.space_menu.open {
@@ -186,7 +191,7 @@ pub(super) fn render_bottom_bar(
             // move it.
             Pane::Tracks if nav.track_selected && matches!(nav.track_element,
                 TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
-                vec![("hl","clip"),("M","learn knob"),("m","mute"),("s","solo"),("r","arm"),("esc","back")],
+                vec![("hl","clip"),("~","lfo"),("M","learn knob"),("m","mute"),("s","solo"),("r","arm"),("esc","back")],
             // An audio clip held: its own keys, not a roll's.
             Pane::Tracks if nav.element_locked && nav.active_clip().is_some_and(|c| c.audio.is_some()) =>
                 vec![("hl","move"),("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("y/p","copy"),("esc","release")],
@@ -209,6 +214,11 @@ pub(super) fn render_bottom_bar(
             // An audio track's clip view: its takes and its gain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
                 vec![("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],
+            // An LFO's row in the chain.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
+                && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx
+                && matches!(nav.rack_slot_at(nav.clip_view.fx_cursor), Some(RackSlot::Lfo(_))) =>
+                vec![("jk","slot"),("enter","shape"),("m","mute"),("d","remove"),("y/p","copy")],
             // The effect chain, and the panel behind a slot.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>
@@ -225,15 +235,15 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.open_fx_type() == Some(FxType::Compressor) =>
                 vec![("jk","knob"),("hl","adjust"),("H/L","stride"),
-                     ("enter","hold"),("b","byp"),("esc","back")],
+                     ("enter","hold"),("~","lfo"),("b","byp"),("esc","back")],
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll =>
                 if nav.clip_view.fx.wide {
                     vec![("hl","band"),("jk","control"),("enter","hold"),
-                         ("n","on/off"),("1-8","band"),("esc","back")]
+                         ("~","lfo"),("n","on/off"),("1-8","band"),("esc","back")]
                 } else {
                     vec![("jk","band"),("hl","control"),("enter","hold"),
-                         ("n","on/off"),("1-8","band"),("esc","back")]
+                         ("~","lfo"),("n","on/off"),("1-8","band"),("esc","back")]
                 },
 
             // The step grid, band by band. A locked knob says only what it
@@ -342,7 +352,7 @@ pub(super) fn render_bottom_bar(
                      ("d","del"),("esc","exit"),("%","chance"),("<>","vel\u{00b1}")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig =>
-                vec![("jk","select"),("hl","adjust"),("M","learn"),("tab","next"),("esc","back")],
+                vec![("jk","select"),("hl","adjust"),("~","lfo"),("M","learn"),("tab","next"),("esc","back")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.piano_roll.focus == PianoRollFocus::Row =>
                 vec![("hl","left\u{2194}"),("H/L","right\u{2194}"),("jk","note"),("n","draw"),("esc","col")],
@@ -357,7 +367,7 @@ pub(super) fn render_bottom_bar(
                      ("d","del hl"),("1-9","jump"),("enter","sel")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::Synth =>
-                vec![("jk","nav"),("hl","panel"),("M","learn"),("tab","tabs"),("esc","back")],
+                vec![("jk","nav"),("hl","panel"),("~","lfo"),("M","learn"),("tab","tabs"),("esc","back")],
             Pane::ClipView => vec![("jk","nav"),("hl","panel"),("tab","tabs"),("esc","back")],
         }
     };
@@ -480,6 +490,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     // performance, and that is the one thing the player has to know.
     if nav.midi_learn.armed.is_some() {
         ("-- LEARN --", blinking())
+    } else if nav.lfo.open.is_some() {
+        ("-- LFO --", theme::amber_bright())
     } else if nav.control_search.is_some() {
         ("-- FIND --", theme::amber_bright())
     } else if nav.export.open {

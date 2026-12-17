@@ -32,6 +32,7 @@
 use super::*;
 
 use phosphor_app::format::pan_label;
+use phosphor_app::lfo::panel::Open;
 use phosphor_app::state::{FxType, FxView};
 use phosphor_dsp::fx::eq::{
     iso_step_down, iso_step_up, natural_param, BandType, Slope, PARAM_COUNT,
@@ -81,7 +82,7 @@ impl App {
         use crate::state::RackSlot;
         let midi_len = self.nav.current_track().map_or(0, |t| t.midi_fx.len());
         let audio_len = self.nav.current_track().map_or(0, |t| t.fx_chain.len());
-        let len = midi_len + audio_len;
+        let len = self.nav.rack_len();
         let cursor = self.nav.clip_view.fx_cursor.min(len.saturating_sub(1));
         let here = self.nav.rack_slot_at(cursor);
         match key.code {
@@ -94,6 +95,7 @@ impl App {
             KeyCode::Enter if len > 0 => match here {
                 Some(RackSlot::Midi(slot)) => self.open_midi_fx_panel(slot),
                 Some(RackSlot::Audio(slot)) => self.open_fx_panel(slot),
+                Some(RackSlot::Lfo(slot)) => self.nav.lfo.open = Some(Open::new(self.nav.track_cursor, slot)),
                 None => {}
             },
             // `m` and `b` are one switch: every other mutable thing in the
@@ -102,6 +104,7 @@ impl App {
             KeyCode::Char('b') | KeyCode::Char('m') if len > 0 => match here {
                 Some(RackSlot::Midi(slot)) => self.toggle_midi_fx_bypass(slot),
                 Some(RackSlot::Audio(slot)) => self.toggle_fx_bypass(slot),
+                Some(RackSlot::Lfo(slot)) => self.toggle_lfo_mute(self.nav.track_cursor, slot),
                 None => {}
             },
             KeyCode::Char('[') if len > 1 => match here {
@@ -112,7 +115,9 @@ impl App {
                 Some(RackSlot::Midi(_)) | Some(RackSlot::Audio(_)) => {
                     self.flash("midi fx lead the chain \u{2014} order is the signal's");
                 }
-                None => {}
+                // An LFO is listed by its place; it has no place in the
+                // signal to move to.
+                Some(RackSlot::Lfo(_)) | None => {}
             },
             KeyCode::Char(']') if len > 1 => match here {
                 Some(RackSlot::Audio(slot)) if slot + 1 < audio_len => {
@@ -122,12 +127,21 @@ impl App {
                 Some(RackSlot::Midi(_)) | Some(RackSlot::Audio(_)) => {
                     self.flash("midi fx lead the chain \u{2014} order is the signal's");
                 }
-                None => {}
+                Some(RackSlot::Lfo(_)) | None => {}
             },
             KeyCode::Char('d') if len > 0 => match here {
                 Some(RackSlot::Midi(slot)) => self.request_midi_fx_delete(slot),
                 Some(RackSlot::Audio(slot)) => self.request_fx_delete(slot),
+                Some(RackSlot::Lfo(slot)) => self.request_lfo_removal(self.nav.track_cursor, slot),
                 None => {}
+            },
+            KeyCode::Char('y') => match here {
+                Some(RackSlot::Lfo(slot)) => self.copy_lfo(self.nav.track_cursor, slot),
+                _ => return false,
+            },
+            KeyCode::Char('p') => match here {
+                Some(RackSlot::Lfo(slot)) => self.paste_lfo(self.nav.track_cursor, slot),
+                _ => return false,
             },
             KeyCode::Char('a') => self.nav.fx_menu.open_at_top(),
             KeyCode::Char('c')
@@ -249,6 +263,7 @@ impl App {
         let slot = track.fx_chain.remove(from);
         let label = slot.fx_type.label();
         track.fx_chain.insert(to, slot);
+        track.lfos.follow(phosphor_app::lfo::ChainEdit::Move { from, to });
         let _ = self
             .engine
             .shared
@@ -306,7 +321,8 @@ impl App {
                 // The audio path, with the mapped index.
                 self.remove_audio_fx_at(index, slot);
             }
-            None => {}
+            // An LFO row asks its own question (`RemoveLfo`).
+            Some(crate::state::RackSlot::Lfo(_)) | None => {}
         }
     }
 
@@ -320,6 +336,7 @@ impl App {
         }
         let Some(target) = track.fx_target() else { return };
         let label = track.fx_chain.remove(slot).fx_type.label();
+        track.lfos.follow(phosphor_app::lfo::ChainEdit::Remove(slot));
         let len = track.fx_chain.len();
         let _ = self
             .engine
@@ -463,6 +480,23 @@ impl App {
         self.nav.open_fx_type()
     }
 
+    /// The control of the open effect's panel the cursor is on, as the
+    /// effect numbers its parameters: the EQ's band and row, a list's row.
+    /// `None` on the compressor's key rows, which choose a track rather
+    /// than set a parameter, and with no audio effect's panel open.
+    pub(crate) fn fx_param_here(&self) -> Option<usize> {
+        let view = &self.nav.clip_view.fx;
+        Some(match self.open_fx_type()? {
+            FxType::Eq if view.band >= FxView::TRIM => PARAM_COUNT - 1,
+            FxType::Eq => view.band * FxView::CONTROLS + view.control,
+            FxType::Reverb => view.band.min(REVERB_PARAMS - 1),
+            FxType::Delay => view.band.min(DELAY_PARAMS - 1),
+            FxType::Tape => view.band.min(TAPE_PARAMS - 1),
+            FxType::Compressor => Some(view.band).filter(|&row| row < phosphor_dsp::fx::compressor::PARAM_COUNT)?,
+            FxType::Plugin(_) => view.band,
+        })
+    }
+
     /// How many controls the band under the cursor has. The trim has one.
     fn fx_control_count(&self) -> usize {
         if self.nav.clip_view.fx.band >= FxView::TRIM {
@@ -523,12 +557,7 @@ impl App {
         }
         let view_band = self.nav.clip_view.fx.band;
         let control = self.nav.clip_view.fx.control;
-        let Some(params) = self.fx_params() else { return };
-        let index = if view_band >= FxView::TRIM {
-            PARAM_COUNT - 1
-        } else {
-            view_band * FxView::CONTROLS + control
-        };
+        let (Some(params), Some(index)) = (self.fx_params(), self.fx_param_here()) else { return };
         let current = params.get(index).copied().unwrap_or(0.0);
         let ty = BandType::from_index(
             params
@@ -780,7 +809,7 @@ impl App {
     /// `size` moves in the 5% steps the geometry crossfade is quantised to,
     /// and percentages move in whole points.
     fn adjust_reverb_control(&mut self, delta: i32, coarse: bool) {
-        let control = self.nav.clip_view.fx.band.min(REVERB_PARAMS - 1);
+        let Some(control) = self.fx_param_here() else { return };
         let Some(params) = self.fx_params() else { return };
         let algorithm = crate::ui::fx::reverb_algorithm(params);
         if !algorithm.uses(control) {
@@ -1005,7 +1034,7 @@ impl App {
     /// walk the ISO sixth-octave centres, and percentages move in whole
     /// points.
     fn adjust_delay_control(&mut self, delta: i32, coarse: bool) {
-        let control = self.nav.clip_view.fx.band.min(DELAY_PARAMS - 1);
+        let Some(control) = self.fx_param_here() else { return };
         let Some(params) = self.fx_params() else { return };
         if !delay_uses(params, control) {
             let why = crate::ui::fx::delay_why_not(params, control);
@@ -1178,7 +1207,7 @@ impl App {
     /// the trim moves in the EQ's own half-decibel steps, and the percentages
     /// move in whole points.
     fn adjust_tape_control(&mut self, delta: i32, coarse: bool) {
-        let control = self.nav.clip_view.fx.band.min(TAPE_PARAMS - 1);
+        let Some(control) = self.fx_param_here() else { return };
         let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
         let Some(params) = self.fx_params().map(<[f32]>::to_vec) else { return };
         let current = params.get(control).copied().unwrap_or(0.0);

@@ -121,10 +121,19 @@ pub(crate) fn value_text(
     }
 }
 
-/// A knob's travel as a bar `width` cells wide.
-pub(super) fn bar(value: f32, width: usize) -> String {
+/// A knob's travel as a bar `width` cells wide — filled to the setting,
+/// with a `▒` where an LFO has the control now, when one does (`swing`, a
+/// knob position).
+pub(super) fn bar(value: f32, width: usize, swing: Option<f32>) -> String {
     let filled = ((value.clamp(0.0, 1.0) * width as f32) as usize).min(width);
-    "\u{2588}".repeat(filled) + &"\u{2591}".repeat(width - filled)
+    let marker = swing.map(|p| ((p.clamp(0.0, 1.0) * width as f32) as usize).min(width.saturating_sub(1)));
+    (0..width)
+        .map(|cell| match cell {
+            _ if Some(cell) == marker => '\u{2592}',
+            _ if cell < filled => '\u{2588}',
+            _ => '\u{2591}',
+        })
+        .collect()
 }
 
 /// A control's reading made to fit `room` cells without ever cutting a
