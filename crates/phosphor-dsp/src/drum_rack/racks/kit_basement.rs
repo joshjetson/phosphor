@@ -31,6 +31,7 @@
 use super::super::*;
 use super::room::Space;
 use super::sampler_era::{Machine, Output, SP_FIXED_HZ};
+use super::shapes::{fall, rise, under};
 
 /// The first of the kit's own notes: middle C.
 pub(crate) const FIRST: u8 = 60;
@@ -238,25 +239,6 @@ impl Pad {
             Self::Crash => Machine::sp(0.80, Output::Raw),
         }
     }
-}
-
-// ── Shapes ──
-
-/// An exponential that falls 40 dB in `d` seconds: the "decay" of every
-/// recipe in this kit, which is how long the sound is heard in a mix.
-fn fall(t: f64, d: f64) -> f64 {
-    (-4.605_170 * t / d).exp()
-}
-
-/// A linear rise over `a` seconds.
-fn rise(t: f64, a: f64) -> f64 {
-    (t / a).min(1.0)
-}
-
-/// A frequency held under the recording's Nyquist, for a filter whose
-/// corner would otherwise fold past it on a pitched-down recording.
-fn under(hz: f64, fs: f64) -> f64 {
-    hz.min(fs * 0.45)
 }
 
 // ── The rooms ──

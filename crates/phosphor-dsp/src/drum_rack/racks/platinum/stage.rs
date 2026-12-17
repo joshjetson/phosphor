@@ -1,0 +1,312 @@
+//! The studio every Platinum Era sound shares: its scratch, the small parts
+//! its recipes are built from, the bleed of the rest of the recording under
+//! it, and the DECAY knob's fade. The mastering limiter it leaves by is in
+//! the kit's `synth_platinum`.
+//!
+//! The parts are deliberately small — a filter with its corner set once, a
+//! glide, a band of noise, a burst train — so that each sound's own function
+//! is its topology and nothing else. What is shared is the workshop, not the
+//! drums.
+
+use super::super::super::white_noise;
+use super::super::room::Line;
+use super::super::shapes::fall;
+use crate::filter::{Svf, SvfCoeffs};
+
+/// The bleed's own noise, apart from every layer a sound draws.
+const BLEED: u64 = 0xb1ee_d000;
+
+/// Fixed-corner filters a sound may use.
+const BANDS: usize = 12;
+/// Oscillator phases, and free state slots.
+const SLOTS: usize = 8;
+/// Longest comb or delay a sound may read, in samples: 21 ms at 96 kHz,
+/// 43 ms at 48.
+const LINE: usize = 2048;
+
+/// One two-pole whose corner is set when the hit starts. `tan` per sample is
+/// most of what a moving filter costs, and sixteen voices of a dozen filters
+/// each is where that would add up.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Band {
+    svf: Svf,
+    c: SvfCoeffs,
+}
+
+impl Band {
+    fn new() -> Self {
+        Self { svf: Svf::new(), c: SvfCoeffs::new(1_000.0, 0.707, 48_000.0) }
+    }
+
+    /// Set the corner, held under Nyquist, and clear the memory.
+    pub(crate) fn set(&mut self, hz: f64, q: f64, fs: f64) {
+        self.svf = Svf::new();
+        self.c = SvfCoeffs::new(hz.min(fs * 0.45), q, fs);
+    }
+
+    pub(crate) fn lp(&mut self, x: f64) -> f64 {
+        self.svf.tick_with(x, self.c).0
+    }
+
+    pub(crate) fn bp(&mut self, x: f64) -> f64 {
+        self.svf.tick_with(x, self.c).1
+    }
+
+    pub(crate) fn hp(&mut self, x: f64) -> f64 {
+        self.svf.tick_with(x, self.c).2
+    }
+}
+
+/// Kellet's three-pole economy filter, which turns white noise pink: −3 dB
+/// an octave, the slope of air and of a room rather than of a circuit.
+#[derive(Debug, Clone, Copy, Default)]
+struct Pink([f64; 3]);
+
+impl Pink {
+    fn next(&mut self, w: f64) -> f64 {
+        let p = &mut self.0;
+        p[0] = 0.997_65 * p[0] + w * 0.099_046;
+        p[1] = 0.963 * p[1] + w * 0.296_516;
+        p[2] = 0.57 * p[2] + w * 1.052_691;
+        (p[0] + p[1] + p[2] + w * 0.1848) * 0.25
+    }
+}
+
+/// How fast the bleed lets go once the drum has: about as long as a room
+/// takes to stop hearing it.
+const BLEED_RELEASE: f64 = 0.08;
+
+/// One voice's studio: what a hit needs, kept with the voice and cleared
+/// when a hit starts, never allocated on the audio thread.
+#[derive(Debug)]
+pub(crate) struct Studio {
+    /// Samples since the hit, at the recording's own rate.
+    pub(crate) n: u64,
+    /// This take's seed: every noise in the hit is drawn from it.
+    seed: u64,
+    /// This take's small departures from the others: a speed and a level,
+    /// the way no two strokes of a real drummer are the same.
+    pub(crate) speed: f64,
+    pub(crate) level: f64,
+    pub(crate) phase: [f64; SLOTS],
+    pub(crate) band: [Band; BANDS],
+    /// Filters whose corner moves with the hit.
+    pub(crate) sweep: [Svf; 4],
+    /// Free state: envelope followers, burst timers, held values.
+    pub(crate) s: [f64; SLOTS],
+    /// The sound's own pink noise, and the bleed's.
+    pink: Pink,
+    room_tone: Pink,
+    /// A compressor's follower, for the sounds that run through one.
+    comp: f64,
+    /// The bleed's follower — how loud the drum is, held through its gaps —
+    /// and the high-pass that keeps a hat's bleed out of the kick's band.
+    follow: f64,
+    bleed_floor: Band,
+    /// A comb or a short delay, read by how far back this hit has written.
+    pub(crate) line: Line<LINE>,
+}
+
+impl Studio {
+    pub(crate) fn new() -> Self {
+        Self {
+            n: 0,
+            seed: 0,
+            speed: 1.0,
+            level: 1.0,
+            phase: [0.0; SLOTS],
+            band: [Band::new(); BANDS],
+            sweep: [Svf::new(); 4],
+            s: [0.0; SLOTS],
+            pink: Pink::default(),
+            room_tone: Pink::default(),
+            comp: 0.0,
+            follow: 0.0,
+            bleed_floor: Band::new(),
+            line: Line::new(),
+        }
+    }
+
+    /// A new hit, played as the take recorded at `velocity`. The bands are
+    /// set by the sound that uses them.
+    ///
+    /// Every velocity is its own take — its own noise, a slightly different
+    /// speed and level — so a part played with any feel in it never repeats
+    /// one waveform. The take is chosen by the hit alone and never by what
+    /// was played before it: a round-robin that counted hits would make an
+    /// export differ from the playback it was made from.
+    pub(crate) fn start(&mut self, velocity: u8) {
+        self.n = 0;
+        self.seed = (u64::from(velocity) + 1).wrapping_mul(0xd6e8_feb8_6659_fd93);
+        // About a sixth of a semitone and a quarter of a decibel either way:
+        // felt rather than heard as a difference.
+        self.speed = 1.0 + 0.01 * white_noise(self.seed ^ 1);
+        self.level = 1.0 + 0.03 * white_noise(self.seed ^ 2);
+        self.phase = [0.0; SLOTS];
+        self.sweep = [Svf::new(); 4];
+        self.s = [0.0; SLOTS];
+        self.pink = Pink::default();
+        self.room_tone = Pink::default();
+        self.comp = 0.0;
+        self.follow = 0.0;
+    }
+
+    /// White noise for one layer of this hit, `tag` keeping layers apart.
+    pub(crate) fn noise(&self, tag: u64) -> f64 {
+        white_noise(self.n ^ tag.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ self.seed)
+    }
+
+    /// Pink noise for the layers that are air and room rather than metal.
+    /// One stream per hit: a sound reads it once a sample.
+    pub(crate) fn pink(&mut self, tag: u64) -> f64 {
+        let w = self.noise(tag);
+        self.pink.next(w)
+    }
+
+    /// The rest of the recording under the drum: microphones hear the room,
+    /// the other drums and their own noise, and that bed rises and falls with
+    /// whatever is being played into it. Pink noise `level` under a follower
+    /// of the drum itself, so it is there exactly as long as the drum is and
+    /// in every band it is let into — which is a good part of what makes a
+    /// recorded drum's spectrum fill in where a synthesized one is empty.
+    /// `floor` is the lowest it reaches: a hat's mics were high-passed.
+    pub(crate) fn bleed(&mut self, x: f64, level: f64, floor: f64, fs: f64) -> f64 {
+        if self.n == 0 {
+            self.bleed_floor.set(floor, 0.707, fs);
+        }
+        let mag = x.abs();
+        self.follow = if mag > self.follow { mag } else { self.follow * (-1.0 / (BLEED_RELEASE * fs)).exp() };
+        let w = self.noise(BLEED);
+        let bed = self.bleed_floor.hp(self.room_tone.next(w));
+        x + bed * self.follow * level
+    }
+
+    /// A compressor on the drum: a follower with its own attack and release
+    /// in seconds — an attack of zero catches the very first sample — and a
+    /// gain of `makeup / (1 + depth · level)`, which clamps the hit and
+    /// brings the tail up to meet it.
+    pub(crate) fn compress(&mut self, x: f64, attack: f64, release: f64, depth: f64, makeup: f64, fs: f64) -> f64 {
+        let level = x.abs();
+        let time = if level > self.comp { attack } else { release };
+        // Never faster than one sample, which would overshoot the level.
+        self.comp += (level - self.comp) / (time * fs).max(1.0);
+        x * makeup / (1.0 + depth * self.comp)
+    }
+
+    /// Advance oscillator `k` at `hz` and read it as a sine.
+    pub(crate) fn sine(&mut self, k: usize, hz: f64, fs: f64) -> f64 {
+        let p = &mut self.phase[k];
+        *p += hz / fs;
+        *p -= p.floor();
+        (*p * std::f64::consts::TAU).sin()
+    }
+
+    /// Advance oscillator `k` and read its phase, for a shape of its own.
+    pub(crate) fn ramp(&mut self, k: usize, hz: f64, fs: f64) -> f64 {
+        let p = &mut self.phase[k];
+        *p += hz / fs;
+        *p -= p.floor();
+        *p
+    }
+
+    /// Write this sample into the line and read it `ago` samples back,
+    /// between samples — a comb or a flutter.
+    pub(crate) fn delay(&mut self, x: f64, ago: f64) -> f64 {
+        let y = self.line.read_frac(ago - 1.0, self.n);
+        self.line.write(x);
+        y
+    }
+}
+
+/// A pitch that falls from an attack to where the drum settles: a fast drop
+/// as the head is struck and a slower one as its tension relaxes. The kick
+/// recipes quote both from the measured trajectories of their references.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Glide {
+    pub(crate) end: f64,
+    pub(crate) fast: f64,
+    pub(crate) fast_tau: f64,
+    pub(crate) slow: f64,
+    pub(crate) slow_tau: f64,
+}
+
+impl Glide {
+    pub(crate) fn at(&self, t: f64) -> f64 {
+        self.end + self.fast * (-t / self.fast_tau).exp() + self.slow * (-t / self.slow_tau).exp()
+    }
+}
+
+/// A burst train: the envelope of `times.len()` short strikes, each falling
+/// with time constant `tau`. Hands in a clap, or a flam.
+pub(crate) fn bursts(t: f64, times: &[f64], tau: f64) -> f64 {
+    times.iter().filter(|&&at| t >= at).map(|&at| (-(t - at) / tau).exp()).sum()
+}
+
+/// A decay that starts at `at` and falls 40 dB in `d` seconds: silent
+/// before it, so a clap's breath can follow its last hand.
+pub(crate) fn after(t: f64, at: f64, d: f64) -> f64 {
+    if t < at {
+        0.0
+    } else {
+        fall(t - at, d)
+    }
+}
+
+/// A drive into a curve that is unity at full scale and rounds off past it:
+/// tape or a console channel pushed, never a level change at the top.
+pub(crate) fn warm(x: f64, drive: f64) -> f64 {
+    (drive * x).tanh() / drive.tanh()
+}
+
+/// The same, leaning one way — a transformer's even harmonics.
+pub(crate) fn lean(x: f64, drive: f64, bias: f64) -> f64 {
+    ((drive * x + bias).tanh() - bias.tanh()) / drive.tanh()
+}
+
+/// How hard a modal bank has to be driven for a [`pulse`] `width` seconds
+/// long to strike it with the same force at every sample rate — the pulse's
+/// area is `width · fs / 2` samples, so the drive is its inverse. Without
+/// it, the pitch slider would change how hard a drum was hit.
+pub(crate) fn unit_area(width: f64, fs: f64) -> f64 {
+    1.0 / (0.5 * width * fs)
+}
+
+/// A raised-cosine pulse `width` seconds long: a beater or a stick meeting
+/// the head, smooth enough to have no click of its own.
+pub(crate) fn pulse(t: f64, width: f64) -> f64 {
+    if t < width {
+        0.5 - 0.5 * (std::f64::consts::TAU * t / width).cos()
+    } else {
+        0.0
+    }
+}
+
+/// Where a one-shot was cut: whole until `at`, then a raised-cosine fade
+/// over `fade` seconds to nothing. Many of the era's samples end this way —
+/// trimmed to a length in the sampler rather than left to ring out.
+pub(crate) fn trim(t: f64, at: f64, fade: f64) -> f64 {
+    if t < at {
+        1.0
+    } else if t < at + fade {
+        0.5 + 0.5 * (std::f64::consts::PI * (t - at) / fade).cos()
+    } else {
+        0.0
+    }
+}
+
+/// The DECAY knob on a strip that has one: from the centre detent up, the
+/// whole sound as it was made; below it, a fade that starts sooner the
+/// further down the knob goes, timed against the sound's own `length`. A
+/// sampler's decay can only take a sample's tail away, never add to it.
+pub(crate) fn shorten(t: f64, length: f64, knob: f64) -> f64 {
+    if knob >= 0.5 {
+        return 1.0;
+    }
+    let keep = 0.1 + 0.9 * knob / 0.5;
+    let hold = keep * length * 0.5;
+    if t < hold {
+        1.0
+    } else {
+        fall(t - hold, keep * length * 0.5)
+    }
+}

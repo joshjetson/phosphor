@@ -12,7 +12,7 @@
 
 <p align="center">
   Phosphor is a complete DAW that runs where your code does: in a terminal window, over SSH, on a Raspberry Pi.<br/>
-  Nine built-in synthesizers, a sampler, 19 drum kits and 1,531 patches — <strong>plus your own VST3 and CLAP plugins</strong>.<br/>
+  Nine built-in synthesizers, a sampler, 20 drum kits and 1,531 patches — <strong>plus your own VST3 and CLAP plugins</strong>.<br/>
   Record audio, arrange a song, export it to WAV, MP3 or MIDI. All from the keyboard, with undo for everything.
 </p>
 
@@ -440,8 +440,9 @@ runs 1–8 and counts *hits*.
 | **funk** | The same physics, a different drummer — 22" ported kick with a felt strip, a cranked snare over twenty tight strands, gel on the toms, and a ride with a ping |
 | **studio** | Very dry and gated — a pillow in the kick that all but closes the two-head coupling, a muffling ring on the snare, taped toms, and a downward expander across every voice |
 | **basement** | Basement Twelve — dusty, boom bap-inspired drums through an SP-1200: 12-bit, 26 kHz, pitched down by dropping samples, each sound leaving by its own output filter |
+| **platinum** | Platinum Era — sixty produced, mastered 2000s-style hip hop and R&B one-shots: kicks, snares, claps, closed and open hats, an octave of each |
 
-Past `basement`, the `kit` knob goes on into drum kits you made yourself on a
+Past `platinum`, the `kit` knob goes on into drum kits you made yourself on a
 sampler — see [Your own drum kits](#your-own-drum-kits--spacew-on-a-sampler).
 
 #### Basement Twelve
@@ -466,6 +467,36 @@ Velocity goes all the way down to a ghost note: velocity 40 is about 18 dB
 under a full hit, so soft snares on the off-beats sit right back in the
 groove. `tune` on the bd, sd, mt, cy and rd strips is the sampler's pitch
 slider — pitch and length move together.
+
+#### Platinum Era
+
+Sixty drums in the style of the sample packs 2000s hip hop and R&B was made
+from — recorded, layered, compressed and mastered loud, not drum-machine
+voices. One family per octave from middle C, and in every octave the C is
+the shortest, tightest sound and each key up is longer or bigger:
+
+| Keys | Sounds |
+|------|--------|
+| C4–B4 | kicks: punch, knock, sub-thump, layered, felt-ping, clicky, slammed, dirty, air-push, overdriven, long-boom, live-room |
+| C5–B5 | snares: tight-crack, thud, fat-comb, dark-ring, snappy, live-wires, stacked, squeezed, sizzle, plate, deep-tom, far-room |
+| C6–B6 | claps: tight-dark, four-hands, palm-body, bright-snap, squashed, classic, warm-room, flutter, layered, flam-plate, dark-plate, hall |
+| C7–B7 | closed hats: tight, stick-tick, air, dark-fm, two-plates, trashy-comb, bright-fm, lo-fi, chatter, ringing-plate, beads, closing |
+| C8–B8 | open hats: trashy-ring, gated-bands, high-modes, pulse-metal, gated-plates, swell, air-tail, loose-plates, trash-fm, band-layers, dual-comb, wash |
+
+The usual drum notes play one sound of each family — kicks on 35 and 36,
+snares on 38 and 40, the clap on 39, closed hats on 42 and 44 and the open
+hat on 46 — so the sequencer's lanes and MIDI files work straight away. Every
+other note is silent.
+
+The kit has one hi-hat: any closed hat cuts a ringing open hat off, and so
+does another open hat. Claps cut nothing, so you can stack one on a snare.
+
+The `level` knobs on the bd, sd, cp, ch and oh strips mix the five families.
+`tune` on bd and sd is a sampler's pitch slider — pitch and length move
+together. `decay` on bd, ch and oh shortens each sound: from the middle of
+the knob up you hear the whole sound, and turning it down fades it out
+sooner. Velocity reaches down to a ghost note, as on Basement Twelve, and no
+two hits of a sound are quite the same.
 
 ### Patch Highlights
 
@@ -574,7 +605,7 @@ program with `program`.
 - **Prophet-6**: six voices of the whole front panel, and **all 500 factory programs**, decoded from `P6_Programs_v1.01.syx` — Sequential's own SysEx release of July 2015 — and shipped as 63 KB of the instrument's own bytes with a documented byte map, the way the DX7's cartridges are. Neither manual publishes an offset table and no open-source Prophet-6 editor exists, so the map was established against the bank itself; three of its modulation-destination bits are corrections to the obvious reading, and the argument for each is at `raw_offset`. Per voice: two oscillators that morph continuously triangle→sawtooth→pulse with the pulse width symmetric about the square, a triangle sub-oscillator an octave under oscillator 1, white noise, hard sync (oscillator 1 is the slave), oscillator 2's low-frequency and keyboard switches, and an independent slow random walk per oscillator per voice for slop. Two resonant filters in series — a 2-pole high-pass and a 4-pole low-pass in the **SSM2040 lineage of the Rev 1 and Rev 2 Prophet-5, not a Moog ladder**: its resonance stage is compensated, so where the Little Phatty's ladder loses 15.5 dB of bass at full resonance this one gains 6.5, a 22 dB gap that is measured against the ladder in the rack rather than asserted. One filter envelope with an independent bipolar amount and velocity switch at each filter, an amplifier envelope, and an LFO whose five shapes carry the manual's own polarity (triangle and random bipolar, sawtooth and square positive only) and reach audio rate. **Poly mod** is the section this instrument exists for: the filter envelope and oscillator 2 as bipolar sources into oscillator 1's frequency, waveshape and pulse width and into both filter cutoffs, all at the sample rate, so oscillator 2 into the low-pass really is audio-rate filter modulation. Unison stacks one to six voices with chord memory; the six key-assign modes; aftertouch to six destinations; analog stereo distortion with rails rather than a makeup gain; and Effect A and Effect B in series carrying the OS 1.0 effect lists, of which the two delays and the chorus render and the phasers and reverbs are stored, selectable and passed through until the effects milestone connects them
 
 - **Little Phatty**: the Stage II's whole front panel, plus the eight per-preset parameters Moog put in its Advanced Preset menus. The headline is the **wave control**: each oscillator morphs continuously from triangle through sawtooth through square to a skinny pulse, and the positions between the four labelled shapes are real waveforms rather than crossfades of two others — the oscillator is one trapezoid whose rise, top, fall and bottom move with the knob, band-limited by polyBLAMP at all four corners, and WAVE is a modulation destination because it is voltage-controlled on the hardware. Hard sync with a sub-sample-accurate reset; a transistor ladder whose slope switches between 6, 12, 18 and 24 dB/octave by tapping the ladder rather than shortening it, so a two-pole Phatty still resonates as players describe; pre- and post-filter asymmetric overload with the documented +6 dB at full; two ADSRs with the three gate modes (legato on, legato off, envelope reset); a pitch wheel whose two directions are ranged independently; the one-bus modulation matrix with its six sources, four destinations and the secondary destination the menu adds; constant-rate glide measured against the manual's own five-seconds-across-the-keyboard figure; low, high and last-note keyboard priority; and velocity on the filter and nowhere else, which is most of why an LP feels the way it does. Every range is the manual's — 20 Hz to 16 kHz cutoff (audibly darker than a vintage Moog's, as Sound On Sound notes), 1 ms to 10 s envelopes, 0.2 Hz to 500 Hz LFO, ±7 semitones on oscillator 2
-- **Drum Rack**: 19 kits — circuit-accurate 808/909/707/606/727/CR-78, companded-PCM LinnDrum and DMX, the analog SDS-V, the creative 777, the warm tape-saturated tsty series, three **live acoustic kits** that are physics rather than voicing, and the dusty, boom bap-inspired Basement Twelve through a modelled SP-1200. An acoustic kick is two membranes coupled through the air inside the shell, and that coupling — not a filter — is what puts two low modes a sixth apart where a drum machine has one; the front head's muffling is a knob that moves the interval between them. The snare's strands are a bouncing-contact model, so they choke on a hard backbeat and ring on after the drum instead of being a noise burst under an envelope. Cymbals are banks of forty complex resonators with frequency gating, so hitting one harder brings in modes that were not there at all, and with a modal cascade that carries energy from the low modes up into the high ones — bow, bell and edge are one plate struck in three places, and a hi-hat is two plates that clamp
+- **Drum Rack**: 20 kits — circuit-accurate 808/909/707/606/727/CR-78, companded-PCM LinnDrum and DMX, the analog SDS-V, the creative 777, the warm tape-saturated tsty series, three **live acoustic kits** that are physics rather than voicing, the dusty, boom bap-inspired Basement Twelve through a modelled SP-1200, and Platinum Era's sixty produced, mastered 2000s one-shots. An acoustic kick is two membranes coupled through the air inside the shell, and that coupling — not a filter — is what puts two low modes a sixth apart where a drum machine has one; the front head's muffling is a knob that moves the interval between them. The snare's strands are a bouncing-contact model, so they choke on a hard backbeat and ring on after the drum instead of being a noise burst under an envelope. Cymbals are banks of forty complex resonators with frequency gating, so hitting one harder brings in modes that were not there at all, and with a modal cascade that carries energy from the low modes up into the high ones — bow, bell and edge are one plate struck in three places, and a hi-hat is two plates that clamp
 
 **Sampler**
 - 88 pads, eight sounds on each, loaded from WAV or recorded off any
@@ -1999,7 +2030,7 @@ are moved or deleted. A sampler with nothing on it has nothing to save, and
 says so.
 
 **Play one.** On a Drum Rack track, turn the `kit` knob past the last machine
-(`basement`). Your kits come next, in name order, and the knob shows the kit's
+(`platinum`). Your kits come next, in name order, and the knob shows the kit's
 name. Turn it back to get the machines again. While your kit is on, the panel
 says it plays its own samples: only `kit` and `gain` do anything, because the
 other knobs shape the machines. `u` undoes the change like any other knob.
@@ -3597,12 +3628,13 @@ phosphor/
 │   │       ├── teo5.rs        # Oberheim TEO-5, SEM morphing filter + TZFM (256 factory programs)
 │   │       ├── teo5_programs.bin # The factory programs, from Oberheim's SysEx
 │   │       ├── sampler/       # Sampler: pads, voices, preview playback
-│   │       ├── drum_rack/     # Drum machine (19 kits)
+│   │       ├── drum_rack/     # Drum machine (20 kits)
 │   │       │   ├── mod.rs     # Shared types, voice, plugin impl
 │   │       │   └── racks/     # Per-kit synthesis: 808, 909, 707, 606, 727, CR-78,
 │   │       │                  #   LinnDrum, DMX, SDS-V, 777, tsty1-5, the three
-│   │       │                  #   acoustic kits (jazz, funk, studio), and Basement
-│   │       │                  #   Twelve on the shared sampler_era + room stages
+│   │       │                  #   acoustic kits (jazz, funk, studio), Basement
+│   │       │                  #   Twelve on the shared sampler_era + room stages,
+│   │       │                  #   and Platinum Era (platinum/, one file a family)
 │   │       └── oscillator.rs  # Waveform oscillators
 │   ├── phosphor-midi/         # MIDI I/O, message parsing, ring buffer
 │   ├── phosphor-plugin/       # Plugin trait definitions
