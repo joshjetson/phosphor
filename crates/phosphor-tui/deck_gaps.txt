@@ -4,6 +4,11 @@
 audio_clip_tempo_key	Char('0')	typing a tempo: needs the on-screen keyboard; < > and { } reach any tempo
 audio_clip_tempo_key	Char('9')	typing a tempo: needs the on-screen keyboard; < > and { } reach any tempo
 audio_clip_tempo_key	Char('W')	sync a step back: w goes round the same four
+computer_keys_event	Backspace	the computer keyboard's undo: a stand-in for a MIDI keyboard the deck already is; UNDO on the deck
+computer_keys_event	Char('=')	the computer keyboard lets the tempo key through: the deck has its own tempo
+computer_keys_event	Char('v')	the computer keyboard's velocity: the deck's pads and a MIDI keyboard play with their own
+computer_keys_event	Ctrl+Char('k')	the computer keyboard: a stand-in for a MIDI keyboard, which the deck's pads already are
+learn_computer_key	Backspace	learning the computer keyboard's layout: needs that keyboard
 dispatch_event	Backspace	typing: needs the on-screen keyboard
 dispatch_event	Char('M')	MIDI learn: teaches another controller's knob, which needs that controller and a keyboard; the deck's own controls are never learned
 dispatch_event	Char('~')	an LFO on the control under the cursor: needs a keyboard; on the deck, ENTER on an LFO's row in [trk fx] opens its panel

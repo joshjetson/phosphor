@@ -206,6 +206,38 @@ Phosphor is running: within a couple of seconds the bottom bar says
 `MIDI: <name> connected` (or `unplugged`), and it just works. Nothing to set
 up, no restart.
 
+### Play your computer keyboard — `Ctrl+K`
+
+No MIDI keyboard to hand? Press `Ctrl+K` from anywhere and the letters play
+the selected instrument track, the same way a MIDI keyboard would. The
+bottom bar says `-- KEYS --`.
+
+```
+ w e   t y u   o p        the black keys
+a s d f g h j k l ; '     the white keys, a is middle C (C4)
+```
+
+- `z` / `x` move an octave down / up, `c` / `v` step the velocity
+  (1, 20, 40, 60, 80, 100, 127 — it starts at 100).
+- Record, keep (`Space+K`) and step-record work just as with a MIDI
+  keyboard. `u` is a note here, so `Backspace` undoes.
+- `↑` / `↓` pick the previous / next track, and the keys play that one.
+  `Space`, `Tab`, `+` / `-`, `Ctrl+S` still do what they always do; every
+  other letter is a note or nothing.
+- `Esc` (or `Ctrl+K` again) leaves.
+
+Chords and held notes need a terminal that says when a key comes back up:
+kitty, Ghostty, WezTerm, iTerm2, foot, or Windows. In other terminals it
+plays one note at a time, held while the key repeats, and the bar says
+`mono`.
+
+Not a QWERTY keyboard? Press `r` in the mode and tap your keys from C
+upwards, as the bar asks (`Backspace` takes a tap back, `Esc` calls it off).
+Phosphor remembers them on this computer; `R` puts QWERTY back.
+
+Over SSH, notes can land a little early or late; record quantize (in the
+piano roll's `[settings]` tab) tidies a take.
+
 ### Teaching it your knobs and pads — MIDI learn (`M`)
 
 Any controller works, not only the Phosphor Deck: an Akai MPK mini, an
@@ -2424,6 +2456,11 @@ phrase's controls are `vel`, `mute` and `keytrk` and nothing else; `[`/`]`,
 **Play / stop** — `Space+P` toggles play; `Space+0` stops and returns the
 playhead to bar 1.
 
+**Play the computer keyboard** — `Ctrl+K` from anywhere: the letters play
+the selected instrument track, `a` is middle C. `z`/`x` octave, `c`/`v`
+velocity, `Backspace` undoes, `Esc` leaves. See
+[Play your computer keyboard](#play-your-computer-keyboard--ctrlk).
+
 **Plugins (CLAP, VST3)** — An instrument: `Space+A`, `j`/`k` to the last
 row, **plugins**, `Enter`. An effect: select the track, `h`/`l` to its `fx`
 cell, `Enter`, `j`/`k` to the last row, **plugins**, `Enter`. Type to narrow
@@ -2606,6 +2643,7 @@ session keeps both. Full section:
 | `Ctrl+S` | Save — straight back to the open file; on a new session it opens the save picker |
 | `u` | Undo last action (not while typing a name or a search, where it is a letter) |
 | `Ctrl+R` | Redo |
+| `Ctrl+K` | Play the computer keyboard; `Ctrl+K` or `Esc` again leaves |
 | `Tab` | Cycle between panes / tabs |
 | `Esc` | Back / close menu / clear highlights |
 | `'` then `1-9` | Jump to that song section (at the next bar while playing) · `'` `0` is the tenth |
@@ -2634,13 +2672,14 @@ session keeps both. Full section:
 | `Space` `w` | Instrument presets — save / load / delete |
 | `Space` `v` | Cycle color theme |
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
+| `Ctrl+K` | Keys — play the computer keyboard (a row of the menu, and works with it open); see [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
 | `Space` `g` | Audio setup — input, output, latency and its nudge, test tone; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) |
 | `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
 | `Space` `u` | Saved versions — the song as it was, kept on its own; `Enter` goes back to one; see [Saved versions](#saved-versions--spaceu) |
 | `Space` `z` | Undo history — every step, newest first; `Enter` moves the song to one; see [Undo history](#undo-history--spacez) |
-| `Space` `h` | Open help — twenty-two topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `h` | Open help — twenty-five topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 

@@ -41,6 +41,8 @@ pub enum SpaceAction {
     Versions,
     /// The undo history: every step, and a jump to any of them.
     UndoHistory,
+    /// The computer keyboard as a MIDI keyboard — Ctrl+K anywhere.
+    ComputerKeys,
 }
 
 impl SpaceAction {
@@ -198,6 +200,10 @@ impl SpaceMenu {
     }
 }
 
+/// The one row whose key is not Space and a letter: the computer keyboard,
+/// which is Ctrl+K from anywhere and so from the menu too.
+pub const KEYS_ROW: &str = "ctrl+k";
+
 /// Space menu action entries: (key, label, description).
 pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+1", "transport", "focus transport controls"),
@@ -220,6 +226,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+w", "presets",   "save / load instrument presets"),
     ("spc+v", "vibe",      "cycle color theme"),
     ("spc+f", "fingers",   "practice room: technique drills"),
+    (KEYS_ROW, "keys",     "play the computer keyboard"),
     ("spc+c", "midi map",  "what your controller's knobs do"),
     ("spc+b", "export",    "the song as a wav, mp3 or midi file"),
     ("spc+g", "audio",     "input, latency, test tone"),

@@ -321,6 +321,10 @@ impl NavState {
                         if let Some(ch) = key.strip_prefix("spc+").and_then(|s| s.chars().next()) {
                             return self.space_menu_handle(ch);
                         }
+                        if *key == KEYS_ROW {
+                            self.space_menu.open = false;
+                            return Some(SpaceAction::ComputerKeys);
+                        }
                     }
                     self.space_menu.open = false;
                     return None;

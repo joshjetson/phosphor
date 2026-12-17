@@ -5,6 +5,7 @@
     "Ctrl+S": "save — straight back to the open file; on a session that has never been saved it opens the save picker",
     "u": "undo (works everywhere except menus, modals and text entry — a name or value field, a picker's typed name, a plugin list's search, the find on a plugin's panel; while recording, scraps the newest layer — the in-flight pass first, then committed takes one per press — and the transport keeps rolling)",
     "Ctrl+R": "redo (a peeled take included; recording new material clears redo)",
+    "Ctrl+K": "the computer keyboard plays the selected instrument track (-- KEYS --); Ctrl+K or Esc again leaves — see keys_mode. Also a row of the Space menu, and works while the menu is open",
     "Tab": "cycle panes / tabs",
     "Shift+Tab": "prev pane",
     "Esc": "back / close / clear / unlock",
@@ -21,6 +22,7 @@
     "p": "play/pause",
     "0": "stop and return the playhead to bar 1",
     "r": "toggle recording",
+    "ctrl+k": "keys — play the computer keyboard (see keys_mode); Ctrl+K works with the menu open too",
     "K": "keep what you just played, recording or not — a capital K, since k moves the menu's cursor; stopped: everything since your last 3 seconds of silence, as a new clip at the playhead's bar (or the next free one) with the first note on the downbeat; playing: where you played it, since the transport last started, up to 64 bars; looping: the last lap, into the loop · always layers, never clears (re-record mode included) · record quantize and the sustain pedal apply as in a take · one u undoes it, Ctrl+R puts it back · never keeps the same notes twice · the last 10 minutes, forgotten when a song opens · not what is played while learning (a chord, a progression, a zone's root, source mode) or in the practice room",
     "l": "edit loop region",
     "m": "toggle metronome",
@@ -462,6 +464,19 @@
     "modes": "wait = time stops until you play the right note (chords need every voice down); flow = the metronome rolls and every onset is judged: perfect/good/early/late within a ±90ms window",
     "ladder": "3 clean reps in a row → tempo +5 BPM automatically; your best clean tempo is saved per drill+key+hand in ~/.phosphor/practice.json and you resume there next session",
     "metrics": "bias (mean signed ms — rushing vs dragging), spread (consistency), evenness (IOI CV — under ~8% is conservatory-even), per-note verdict glyphs"
+  },
+  "keys_mode": {
+    "_about": "Ctrl+K: the computer keyboard plays the selected instrument track exactly as a MIDI keyboard does — it sounds, records, step-records and Space+K keeps it. On a bus, an audio track or nothing: keys play an instrument track · pick one. The practice room refuses it: fingers needs a MIDI keyboard",
+    "notes": "a w s e d f t g y h u j k o l p ; ' = C C# D D# E F F# G G# A A# B C C# D D# E F, from C4 (middle C); r and i are gaps",
+    "z / x": "octave down / up (octave C5 (a = C5)); lowest octave / highest octave at the ends",
+    "c / v": "velocity down / up: 1 20 40 60 80 100 127, 100 to start; octave and velocity start over each launch",
+    "Backspace": "undo (u is a note here); Ctrl+R redoes",
+    "Up / Down": "previous / next track, selected, so the keys play it",
+    "still work": "Space (the menu, over the mode; it is back when the menu closes), Tab / Shift+Tab, Left / Right, + / - tempo, Ctrl+S, Ctrl+C, Ctrl+R. Every other key is the mode's: an unmapped letter does nothing",
+    "r": "learn a layout that is not QWERTY (-- KEYMAP --): tap your C key, then C#, D… 18 keys; a key already used is refused (that key is taken · tap the next one); Backspace takes the last tap back; Esc calls it off and keeps the old keys; done: keys learned · R puts qwerty back. Kept for this computer, not in the song",
+    "R": "back to QWERTY",
+    "Esc / Ctrl+K": "leave (keys off); leaving for any reason lets go of every note held, and so does a Space menu action that opens something",
+    "held notes": "a terminal that reports keys coming up (kitty, Ghostty, WezTerm, iTerm2, foot, Windows) plays chords and holds; elsewhere one note at a time, held while the key repeats — the hint says mono"
   },
   "loop_section": {
     "_about": "the loop brace is both a selection and a cursor: spc+l focuses it, and what's between the markers can be lifted and stamped anywhere",

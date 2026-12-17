@@ -635,6 +635,13 @@ impl TrackState {
         self.handle.is_some() && !self.is_bus() && !self.is_group()
     }
 
+    /// Whether the keys reach this track: MIDI goes to one track at a
+    /// time, the one selected last — a controller's and the computer
+    /// keyboard's alike.
+    pub fn is_midi_target(&self) -> bool {
+        self.handle.as_ref().is_some_and(|h| h.config.is_midi_active())
+    }
+
     /// Whether this strip is a group: a summing folder for the tracks
     /// under it.
     pub fn is_group(&self) -> bool {

@@ -12,6 +12,7 @@ pub mod busy_song;
 pub mod capture;
 pub mod chance;
 pub mod chords;
+pub mod computer_keys;
 pub mod config;
 pub mod discrete;
 pub mod engine_build;

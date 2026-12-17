@@ -16,6 +16,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("spc+z", "undo history: go back to any step"),
         Key("ctrl+s", "save the session"),
         Key("ctrl+c", "quit \u{00b7} q from the tracks pane"),
+        Key("ctrl+k", "play the computer keyboard \u{00b7} the keys topic"),
         Key("+ / -", "tempo"),
         Key("spc+!", "panic"),
         Key("' then 1-9", "jump to that song section \u{00b7} 0: the tenth"),

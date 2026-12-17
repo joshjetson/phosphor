@@ -43,6 +43,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::step_sequencer::TOPIC,
     topics::chance::TOPIC,
     topics::fingers::TOPIC,
+    topics::computer_keys::TOPIC,
     topics::effects::TOPIC,
     topics::lfo::TOPIC,
     topics::instruments::TOPIC,

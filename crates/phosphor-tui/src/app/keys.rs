@@ -37,6 +37,11 @@ impl App {
     fn dispatch_event(&mut self, event: Event) {
         use crate::debug_log as dbg;
 
+        // Ctrl+K's computer keyboard, ahead of the filter below: a key
+        // coming up is when its note ends. See `computer_keys`.
+        if self.computer_keys_event(&event) {
+            return;
+        }
         let Event::Key(key) = event else { return };
 
         // One keystroke, one trip through everything below.
@@ -53,11 +58,11 @@ impl App {
         // `Repeat` is treated as a press. Holding a key is how a knob gets
         // swept, and a Unix terminal's own auto-repeat already arrives here as
         // a stream of presses; dropping the kind that means the same thing
-        // would make a held key worse than it is now. Nothing emits `Repeat`
-        // as this is built — crossterm reports it only for the kitty keyboard
-        // protocol, which needs `PushKeyboardEnhancementFlags` and this
-        // application never sends it — so accepting it costs nothing today and
-        // keeps held keys working on the day it does.
+        // would make a held key worse than it is now. Little emits `Repeat`
+        // here — crossterm reports it only for the kitty keyboard protocol,
+        // which this application asks for only while the computer keyboard
+        // plays, and that takes its keys above — so accepting it costs
+        // nothing and keeps held keys working wherever one does arrive.
         //
         // Filtered here rather than beside `event::read`, because this is the
         // door the tests knock on; a filter the tests cannot reach is a filter

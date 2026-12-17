@@ -226,6 +226,9 @@ pub struct NavState {
     /// Everything the keyboard has played lately, recording or not, for
     /// Space+K to keep. See [`crate::capture`].
     pub capture: crate::capture::Capture,
+    /// The computer keyboard as a MIDI keyboard (Ctrl+K). See
+    /// [`crate::computer_keys`].
+    pub computer_keys: crate::computer_keys::ComputerKeys,
     /// The viewed clip as the MIDI rack will play it — dim "ghost" notes
     /// behind the real ones, so the roll tells the truth when a chord or
     /// arp device is transforming playback. Recomputed when the clip, the
@@ -379,6 +382,7 @@ impl NavState {
             take_count: 0,
             record_replace: false,
             capture: crate::capture::Capture::new(),
+            computer_keys: crate::computer_keys::ComputerKeys::default(),
             ghost_notes: Vec::new(),
             ghost_for: None,
             ghost_dirty: true,
@@ -458,6 +462,21 @@ impl NavState {
             || self.file_picker.open
             || self.control_search.is_some()
             || self.plugin_browser().is_some()
+    }
+
+    /// Whether the keys belong to a question, a text field or the startup
+    /// card, which the computer keyboard stands aside for — Ctrl+K too.
+    #[must_use]
+    pub fn keys_spoken_for(&self) -> bool {
+        self.question_is_up() || self.typing() || self.whats_new.open
+    }
+
+    /// Whether the computer keyboard has the keys: on, and nothing over it
+    /// that has them instead — the Space menu, or the above. It is back
+    /// when they close.
+    #[must_use]
+    pub fn computer_keys_play(&self) -> bool {
+        self.computer_keys.on && !self.space_menu.open && !self.keys_spoken_for()
     }
 
     /// Whether this track is the one whose key is being monitored.

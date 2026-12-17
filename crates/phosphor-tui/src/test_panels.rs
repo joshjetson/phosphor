@@ -576,6 +576,7 @@ mod help {
                 "step sequencer",
                 "chance",
                 "fingers",
+                "keys",
                 "effects",
                 "lfo",
                 "instruments",

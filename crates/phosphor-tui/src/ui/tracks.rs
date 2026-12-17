@@ -211,12 +211,8 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
     // until it is selected — its dot draws dim, meaning "will record when
     // selected", instead of a full red that promises something the mixer
     // will not do.
-    let midi_target = track
-        .handle
-        .as_ref()
-        .is_some_and(|h| h.config.is_midi_active());
     // Every armed audio track records, whichever track the keys are on.
-    let records = midi_target || track.is_audio();
+    let records = track.is_midi_target() || track.is_audio();
     let arm_s = if track.armed && records {
         Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())
     } else if track.armed {

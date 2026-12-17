@@ -29,6 +29,7 @@ mod capture;
 mod chords;
 mod clip_link;
 mod clip_loop;
+mod computer_keys;
 mod delete;
 mod drain;
 mod edit_mode;
@@ -117,6 +118,12 @@ pub struct App {
     _midi_status: Arc<MidiStatus>,
     /// Every MIDI input, opened as it appears. `None` when MIDI is off.
     midi_inputs: Option<crate::midi_in::MidiInputs>,
+    /// The engine's MIDI ring, for the computer keyboard's notes: the door
+    /// a controller's notes go through, there with no port open.
+    keys_ring: Arc<std::sync::Mutex<phosphor_midi::ring::MidiRingSender>>,
+    /// Whether the terminal reports keys coming back up — asked the first
+    /// time the computer keyboard is switched on, not at every launch.
+    pub(crate) key_releases: Option<bool>,
     /// Tests play a keyboard through `handle_tap_event` with no port open:
     /// this stands in for one, so learning from the keys can be driven.
     #[cfg(test)]
@@ -447,6 +454,9 @@ impl App {
 
         let midi_status = Arc::new(MidiStatus::new());
         let (midi_tx, midi_rx) = midi_ring_buffer();
+        // Shared by every port's callback and the computer keyboard, which
+        // plays with no port open at all.
+        let midi_tx = Arc::new(std::sync::Mutex::new(midi_tx));
 
         // Start MIDI input FIRST so the controller can finish its init burst
         let (midi_ui_tx, midi_ui_rx) = crossbeam_channel::unbounded();
@@ -454,14 +464,13 @@ impl App {
         let learn_route = Arc::new(phosphor_app::midi_learn::LearnRoute::default());
         let midi_inputs = if enable_midi {
             Some(crate::midi_in::MidiInputs::start(
-                midi_tx,
+                Arc::clone(&midi_tx),
                 midi_ui_tx,
                 Arc::clone(&deck_pads),
                 Arc::clone(&learn_route),
                 midi_status.clone(),
             ))
         } else {
-            drop(midi_tx);
             drop(midi_ui_tx);
             None
         };
@@ -544,6 +553,11 @@ impl App {
         };
         let mut nav = NavState::new(state::initial_tracks());
         nav.audio_setup = audio_setup;
+        // A learned layout is this computer's, kept as a preference.
+        if !cfg!(test) {
+            let saved = phosphor_app::config::read(phosphor_app::computer_keys::LAYOUT_PREF);
+            nav.computer_keys = phosphor_app::computer_keys::ComputerKeys::new(saved.as_ref().and_then(|v| v.as_str()));
+        }
         // The UI reads the limiter's gain reduction the same way it reads a
         // track's meter: through a handle onto audio-thread state.
         nav.limiter_gr = limiter_gr.clone();
@@ -582,6 +596,9 @@ impl App {
             input_handoff,
             _midi_status: midi_status,
             midi_inputs,
+            keys_ring: midi_tx,
+            // A test has no terminal to ask.
+            key_releases: cfg!(test).then_some(false),
             #[cfg(test)]
             midi_keyboard_stand_in: false,
             deck_out: enable_midi.then(crate::deck_out::DeckOut::start),
@@ -851,6 +868,7 @@ impl App {
         phosphor_app::audio_track::scratch::remove(|| self.untitled_audio());
 
         // Restore terminal — always runs even if main_loop errored
+        crate::console::report_key_releases(false);
         let _ = terminal::disable_raw_mode();
         let _ = execute!(
             terminal.backend_mut(),
@@ -883,6 +901,7 @@ impl App {
             }
             self.refresh_deck_lights();
             self.poll_step_record();
+            self.tick_computer_keys();
             // A start or a stop with nothing played across it still begins
             // a new run for Space+K, and a run's end is where it stopped:
             // a comparison and a store a frame.

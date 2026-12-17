@@ -125,7 +125,23 @@ pub(super) fn render_bottom_bar(
     }
 
     let d = "\u{00B7}";
-    let keys: Vec<(&str, &str)> = if nav.export.open {
+    // The computer keyboard's hints say where it is: its first and last
+    // keys, the octave and the velocity.
+    let computer_keys = nav.computer_keys_play().then(|| {
+        let keys = &nav.computer_keys;
+        let (first, last) = keys.span();
+        (format!("{first}\u{2013}{last}"), keys.octave_name(), format!("vel {}", keys.velocity))
+    });
+    let keys: Vec<(&str, &str)> = if let Some((span, octave, velocity)) = &computer_keys {
+        if nav.computer_keys.learning.is_some() {
+            vec![("tap","the next key"),("\u{232b}","back"),("esc","cancel")]
+        } else {
+            // "mono" where the terminal cannot say a key came up: one
+            // note at a time. The way out early, so 60 columns keep it.
+            let play = if nav.computer_keys.held.releases { "play" } else { "mono" };
+            vec![(span, play),("esc","out"),("zx",octave),("cv",velocity),("\u{232b}","undo"),("\u{2191}\u{2193}","track")]
+        }
+    } else if nav.export.open {
         use phosphor_app::state::export_panel::Phase;
         match nav.export.phase {
             Phase::Settings => {
@@ -490,6 +506,15 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     // performance, and that is the one thing the player has to know.
     if nav.midi_learn.armed.is_some() {
         ("-- LEARN --", blinking())
+    } else if nav.computer_keys_play() {
+        // The letters are notes, whatever is on the screen behind them —
+        // or, learning, the taps of a new map, in a name the tag's sixteen
+        // columns hold whole.
+        if nav.computer_keys.learning.is_some() {
+            ("-- KEYMAP --", theme::amber_bright())
+        } else {
+            ("-- KEYS --", theme::amber_bright())
+        }
     } else if nav.lfo.open.is_some() {
         ("-- LFO --", theme::amber_bright())
     } else if nav.control_search.is_some() {

@@ -116,13 +116,7 @@ impl App {
         self.nav
             .tracks
             .iter()
-            .filter(|t| {
-                t.armed
-                    && t.kind == TrackKind::Instrument
-                    && t.handle
-                        .as_ref()
-                        .is_some_and(|h| h.config.is_midi_active())
-            })
+            .filter(|t| t.armed && t.kind == TrackKind::Instrument && t.is_midi_target())
             .count()
     }
 

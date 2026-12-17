@@ -39,8 +39,14 @@ impl App {
             if action != SpaceAction::Versions {
                 self.nav.versions.close();
             }
+            // ...and so does the computer keyboard, whose letters are what
+            // opens next's. A pane jump only moves where the keys look.
+            if !matches!(action, SpaceAction::ComputerKeys | SpaceAction::FocusClipView) {
+                self.leave_computer_keys();
+            }
         }
         match action {
+            SpaceAction::ComputerKeys => self.enter_computer_keys(),
             SpaceAction::Stop => {
                 use crate::debug_log as dbg;
                 dbg::system("stop → return to bar 1");

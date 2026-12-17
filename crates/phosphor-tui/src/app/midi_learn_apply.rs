@@ -80,14 +80,15 @@ impl App {
                 self.log_transport_state();
                 self.flash(if self.nav.loop_editor.enabled { "loop on" } else { "loop off" });
             }
-            Button::NextTrack => self.step_learned_track(1),
-            Button::PreviousTrack => self.step_learned_track(-1),
+            Button::NextTrack => self.step_selected_track(1),
+            Button::PreviousTrack => self.step_selected_track(-1),
         }
     }
 
     /// The next or previous track, selected as Enter on its label selects
-    /// it, so the keyboard plays it.
-    fn step_learned_track(&mut self, delta: i32) {
+    /// it, so the keyboard plays it: a learned pad's, and ↑/↓ while the
+    /// computer keyboard plays.
+    pub(crate) fn step_selected_track(&mut self, delta: i32) {
         // Over the rows the pane shows, as j/k walk them: a folded group's
         // tracks are passed over.
         let here = self.nav.track_cursor;
