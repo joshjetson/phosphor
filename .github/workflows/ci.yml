@@ -87,11 +87,11 @@ jobs:
       # No audio device on a runner, and nothing here opens one: every test
       # builds its app with audio and MIDI disabled.
       #
-      # Now and then the macOS run stalls part way through the tests and is
-      # cancelled at fifteen minutes with its log thrown away, so nobody can
-      # see which test hung. A step timeout well under that fails the step
-      # instead, which keeps the log — and cargo names any test that has been
-      # running for over a minute, which is the one to look at.
+      # A test that hangs fails this step at twelve minutes with its log
+      # kept, and cargo names any test running for over a minute. (The macOS
+      # job that now and then shows "cancelled" after fifteen minutes is not
+      # this: it never got a machine — no runner, no steps — and a re-run of
+      # the failed job is the fix.)
       - name: Test
         timeout-minutes: 12
         run: cargo test --workspace
