@@ -8,7 +8,7 @@
   <a href="https://discord.gg/jqp2dR6FCN"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Join the Phosphor Discord"/></a>
 </p>
 
-<h3 align="center">Make music in your terminal.</h3>
+<h3 align="center">A real DAW, in your terminal.</h3>
 
 <p align="center">
   Phosphor is a complete DAW that runs where your code does: in a terminal window, over SSH, on a Raspberry Pi.<br/>
@@ -45,26 +45,36 @@ cargo install phosphor-studio --locked && phosphor
 
 ## Why Phosphor
 
-- 🔌 **Real plugins in a terminal.** Load your VST3 and CLAP instruments and
-  effects, and their controls become Phosphor knobs you can turn, learn to a
-  MIDI controller and wobble with an LFO.
-- 🎹 **Instruments with real depth.** A DX7 with all 256 factory voices, a
-  Prophet-6 with all 500 factory programs, an Oberheim TEO-5 with all 256,
-  a Jupiter-8, a Juno-60, an ARP Odyssey, a Little Phatty, a physically
-  modelled Rhodes, the Phosphor Synth, a sampler and 808/909/707/606 drum
-  machines — built in, no downloads.
-- ⌨️ **Fast by keyboard.** Every action is a key or two away, the same
-  letters mean the same thing on every screen, and the bottom bar always
-  shows what you can press next. No mouse needed — not even a MIDI keyboard:
-  `Ctrl+K` turns your letters into a piano.
-- 🛟 **Hard to lose work.** Undo and redo for everything, automatic saved
-  versions, crash recovery, and a plugin that crashes can't take your song
-  with it.
+- 🖥️ **A terminal DAW that feels like a real DAW.** Tracks and clips on a
+  timeline, a piano roll, a mixer with sends and effects, automation,
+  arranging, recording — the workflow you know from Ableton, Logic or FL
+  Studio, drawn in text and driven entirely from the keyboard. As far as we
+  know, nothing else in a terminal comes close.
+- 🔌 **Your VST3 and CLAP plugins, in a terminal.** We believe Phosphor is
+  the first terminal DAW — and the first DAW written in Rust — to host
+  them. A plugin's controls become Phosphor knobs: turn them, learn them to
+  a MIDI controller, wobble them with an LFO, save them with the song.
+- 🎹 **Synths that aren't stock filler.** Faithful recreations, each built
+  from the original's own data and measurements: a **DX7** with all 256
+  factory voices, a **Prophet-6** with all 500 factory programs, an
+  **Oberheim TEO-5** with all 256, a **Jupiter-8**, a **Juno-60** with
+  Roland's own patches, an **ARP Odyssey** with all three filter revisions,
+  a **Little Phatty**, a physically modelled **Rhodes**, and the **Phosphor
+  Synth** with wavetables and wave sequencing. 1,531 patches, built in.
+- 🎛️ **A step sequencer that thinks in chords.** Any step can be a whole
+  chord — major, minor, sevenths, quartal, or *diatonic* so it follows the
+  scale — with its own voicing, and Euclidean rhythms spread hits with one
+  knob. Put the chord device on a **sampler** and one key plays your sample
+  as a full chord. We haven't seen another DAW do either.
+- ⚡ **Rust, close to the metal.** A real-time audio thread with no locks and
+  no allocation, mixing spread across every core, and the whole DAW in one
+  11 MB binary that runs happily on a Raspberry Pi.
 - 🎧 **What you hear is what you get.** Exports, freezes and bounces match
-  playback exactly — mute, solo, chance and LFOs included — and that's
-  tested on every release.
-- 🍓 **Runs anywhere a terminal does.** A laptop, a studio machine, a server
-  over SSH, or a Raspberry Pi as a hardware groovebox.
+  playback exactly — mute, solo, chance and LFOs included — tested on every
+  release. Undo for everything, automatic saved versions, crash recovery.
+- 🌍 **Runs anywhere a terminal does.** A laptop, a studio machine, a server
+  over SSH, or a Pi as a groovebox. No MIDI keyboard? `Ctrl+K` turns your
+  letters into one.
 
 ---
 
