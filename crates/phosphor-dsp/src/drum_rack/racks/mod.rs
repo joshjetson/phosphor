@@ -25,3 +25,11 @@ pub mod acoustic_voice;
 pub mod kit_jazz;
 pub mod kit_funk;
 pub mod kit_studio;
+
+// The sampler-era kits: a recording per sound, played through one machine
+// stage they share, in the room the recording was made in.
+pub mod sampler_era;
+pub mod room;
+pub mod kit_basement;
+#[cfg(test)]
+mod kit_basement_tests;

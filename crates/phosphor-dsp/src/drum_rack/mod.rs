@@ -392,7 +392,7 @@ fn decay_seconds_808(index: usize, knob: f64) -> Option<f64> {
 
 // ── Kit definitions ──
 
-pub const KIT_COUNT: usize = 18;
+pub const KIT_COUNT: usize = 19;
 
 /// Kit names, in selector order.
 ///
@@ -401,7 +401,7 @@ pub const KIT_COUNT: usize = 18;
 /// every test and every export already uses.
 pub const KIT_LABELS: [&str; KIT_COUNT] = [
     "808", "909", "707", "606", "777", "tsty-1", "tsty-2", "tsty-3", "tsty-4", "tsty-5",
-    "linn", "dmx", "sds-v", "727", "cr-78", "jazz", "funk", "studio",
+    "linn", "dmx", "sds-v", "727", "cr-78", "jazz", "funk", "studio", "basement",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -424,6 +424,7 @@ pub enum DrumKit {
     KitJazz,
     KitFunk,
     KitStudio,
+    KitBasement,
 }
 
 impl DrumKit {
@@ -452,7 +453,8 @@ impl DrumKit {
             14 => Self::KitCr78,
             15 => Self::KitJazz,
             16 => Self::KitFunk,
-            _ => Self::KitStudio,
+            17 => Self::KitStudio,
+            _ => Self::KitBasement,
         }
     }
 
@@ -477,6 +479,7 @@ impl DrumKit {
             Self::KitJazz => 15,
             Self::KitFunk => 16,
             Self::KitStudio => 17,
+            Self::KitBasement => 18,
         }
     }
 
@@ -496,6 +499,7 @@ impl DrumKit {
             Self::KitJazz => racks::kit_jazz::decay_seconds(index, knob),
             Self::KitFunk => racks::kit_funk::decay_seconds(index, knob),
             Self::KitStudio => racks::kit_studio::decay_seconds(index, knob),
+            Self::KitBasement => racks::kit_basement::decay_seconds(index),
             // A multiplier over a per-note recipe table is not a time.
             Self::Kit777
             | Self::KitTsty1
@@ -744,6 +748,31 @@ impl DrumKit {
             // would land there is played on the snare as a flam. See
             // `racks::acoustic::articulation`.
             Self::KitJazz | Self::KitFunk | Self::KitStudio => index != P_CP_LEVEL,
+            // An SP-1200 gives every pad a level and a pitch slider. Strips
+            // with a sound behind them keep both where the panel has them;
+            // there are no toms or cowbell, and decay has no slider here —
+            // see `racks::kit_basement`.
+            Self::KitBasement => matches!(
+                index,
+                P_KIT
+                    | P_ACCENT
+                    | P_BD_LEVEL
+                    | P_BD_TUNE
+                    | P_SD_LEVEL
+                    | P_SD_TUNE
+                    | P_MT_LEVEL
+                    | P_MT_TUNE
+                    | P_RS_LEVEL
+                    | P_CP_LEVEL
+                    | P_CY_LEVEL
+                    | P_CY_TUNE
+                    | P_RD_LEVEL
+                    | P_RD_TUNE
+                    | P_OH_LEVEL
+                    | P_CH_LEVEL
+                    | P_DRIVE
+                    | P_GAIN
+            ),
             _ => true,
         }
     }
@@ -912,7 +941,8 @@ impl Instrument {
 /// cannot disagree. A folded note answers to the strip of the voice it lands
 /// on, which is the point of folding it there: the level knob in front of the
 /// player is the one that moves the sound they hear.
-pub(crate) fn instrument_of(sound: DrumSound, kit: DrumKit) -> Instrument {
+pub(crate) fn instrument_of(note: u8, kit: DrumKit) -> Instrument {
+    let sound = note_to_sound(note);
     match kit {
         DrumKit::Kit606 => return racks::kit_606::voice_606(sound).strip(),
         DrumKit::KitSdsV => return racks::kit_sdsv::module_sdsv(sound).strip(),
@@ -925,6 +955,9 @@ pub(crate) fn instrument_of(sound: DrumSound, kit: DrumKit) -> Instrument {
         DrumKit::KitJazz | DrumKit::KitFunk | DrumKit::KitStudio => {
             return racks::acoustic::articulation(sound).strip()
         }
+        // Mapped by note, not by sound: its own pads sit where General MIDI
+        // has hand percussion.
+        DrumKit::KitBasement => return racks::kit_basement::strip(note),
         DrumKit::Kit909 => {
             // The 909 has no cowbell circuit. Its rimshot is the only pitched
             // click on the machine, so that is where a cowbell part goes.
@@ -1657,6 +1690,8 @@ pub(crate) struct DrumVoice {
     wires: racks::acoustic::Wires,
     /// Everything else one acoustic hit needs, built on its first sample.
     acoustic: racks::acoustic_voice::Acoustic,
+    /// The sampler-era kits' converter, output stage and recording scratch.
+    era: racks::sampler_era::Era,
 
     /// The sample-playback clock of the two machines that have one, as a
     /// fraction of one conversion.
@@ -2093,6 +2128,7 @@ impl DrumVoice {
             bank: racks::acoustic::ModalBank::new(),
             wires: racks::acoustic::Wires::new(),
             acoustic: racks::acoustic_voice::Acoustic::new(),
+            era: racks::sampler_era::Era::new(),
             dac_phase: 0.0,
             dac_hold: 0.0,
             dac_address: 0,
@@ -2106,11 +2142,15 @@ impl DrumVoice {
         self.velocity = velocity as f32 / 127.0;
         // The accent bus is sampled when the step fires, as it is on the
         // instrument: turning the knob does not change a hit already ringing.
-        self.trigger = trigger_level(accent, f64::from(self.velocity));
+        self.trigger = match kit {
+            // A sampler's pads scale the sample, down to a ghost note.
+            DrumKit::KitBasement => racks::sampler_era::strike_level(accent, f64::from(self.velocity)),
+            _ => trigger_level(accent, f64::from(self.velocity)),
+        };
         self.follow = 0.0;
         self.choked_at = f64::INFINITY;
         self.sound = sound;
-        self.instrument = instrument_of(sound, kit);
+        self.instrument = instrument_of(note, kit);
         self.kit = kit;
         self.noise_counter = 0;
         // Use note as part of noise seed for variation
@@ -2174,6 +2214,7 @@ impl DrumVoice {
             DrumKit::KitJazz => self.synth_jazz(sr, &c),
             DrumKit::KitFunk => self.synth_funk(sr, &c),
             DrumKit::KitStudio => self.synth_studio(sr, &c),
+            DrumKit::KitBasement => self.synth_basement(sr, &c),
         };
 
         // A closed hat cuts an open hat off on the instrument — one VCA, and
@@ -2332,6 +2373,8 @@ impl DrumVoice {
 
 // Per-kit synthesis methods live in separate files under racks/
 mod racks;
+
+pub use racks::kit_basement::sounds as basement_sounds;
 
 // ══════════════════════════════════════════════════════════════════════════════
 // DrumRack Plugin
@@ -2499,10 +2542,17 @@ impl Plugin for DrumRack {
         for i in 0..buf_len {
             while ei < event_count && midi_events[event_indices[ei]].sample_offset as usize <= i {
                 let ev = &midi_events[event_indices[ei]];
-                if ev.status & 0xF0 == 0x90 && ev.data2 > 0 {
+                // A note this kit leaves silent strikes nothing, so it cannot
+                // steal a voice that is still ringing.
+                let silent = kit == DrumKit::KitBasement && racks::kit_basement::pad(ev.data1).is_none();
+                if ev.status & 0xF0 == 0x90 && ev.data2 > 0 && !silent {
                     let sound = note_to_sound(ev.data1);
+                    let chokes = match kit {
+                        DrumKit::KitBasement => racks::kit_basement::chokes_open_hat(ev.data1),
+                        _ => matches!(sound, DrumSound::ClosedHat | DrumSound::PedalHat),
+                    };
                     // A closed hat takes the hi-hat VCA from an open one.
-                    if matches!(sound, DrumSound::ClosedHat | DrumSound::PedalHat) {
+                    if chokes {
                         for voice in &mut self.voices {
                             if voice.instrument == Instrument::OpenHat {
                                 voice.choke();
@@ -2601,7 +2651,7 @@ impl Plugin for DrumRack {
 mod tests {
     use super::*;
 
-    fn note_on(note: u8, vel: u8, offset: u32) -> MidiEvent {
+    pub(super) fn note_on(note: u8, vel: u8, offset: u32) -> MidiEvent {
         MidiEvent {
             sample_offset: offset,
             status: 0x90,
@@ -2610,10 +2660,10 @@ mod tests {
         }
     }
 
-    const SR: f64 = 44_100.0;
+    pub(super) const SR: f64 = 44_100.0;
 
     /// One hit, rendered mono for `seconds`, with the panel knobs in `knobs`.
-    fn strike(kit: usize, note: u8, velocity: u8, seconds: f64, knobs: &[(usize, f32)]) -> Vec<f32> {
+    pub(super) fn strike(kit: usize, note: u8, velocity: u8, seconds: f64, knobs: &[(usize, f32)]) -> Vec<f32> {
         let mut rack = DrumRack::new();
         rack.init(SR, 256);
         rack.set_parameter(P_KIT, kit_knob(kit));
@@ -2641,14 +2691,14 @@ mod tests {
         out
     }
 
-    fn peak(x: &[f32]) -> f32 {
+    pub(super) fn peak(x: &[f32]) -> f32 {
         x.iter().fold(0.0f32, |a, s| a.max(s.abs()))
     }
 
     /// Seconds until the signal's peak envelope falls `db` below its maximum
     /// and stays there. Measured on 1.5 ms windows, which is short against
     /// every decay on this panel and long against the lowest note in it.
-    fn decay_time(x: &[f32], db: f32) -> f64 {
+    pub(super) fn decay_time(x: &[f32], db: f32) -> f64 {
         const WIN: usize = 64;
         let env: Vec<f32> = x.chunks(WIN).map(peak).collect();
         let top = env.iter().copied().fold(0.0f32, f32::max);
@@ -2671,7 +2721,7 @@ mod tests {
     }
 
     /// The strongest frequency between `lo` and `hi`, to within `step`.
-    fn strongest(x: &[f32], lo: f64, hi: f64, step: f64) -> f64 {
+    pub(super) fn strongest(x: &[f32], lo: f64, hi: f64, step: f64) -> f64 {
         let mut best = (lo, 0.0);
         let mut f = lo;
         while f <= hi {
@@ -3035,7 +3085,7 @@ mod tests {
 
     /// The level fader of one strip, which is what a note folded onto that
     /// strip has to answer.
-    fn level_param(which: Instrument) -> usize {
+    pub(super) fn level_param(which: Instrument) -> usize {
         match which {
             Instrument::Bd => P_BD_LEVEL,
             Instrument::Sd => P_SD_LEVEL,
@@ -3065,7 +3115,7 @@ mod tests {
         for (kit, name) in KIT_LABELS.iter().enumerate() {
             let machine = DrumKit::from_index(kit);
             for note in [36u8, 38, 42, 46, 49] {
-                let own = level_param(instrument_of(note_to_sound(note), machine));
+                let own = level_param(instrument_of(note, machine));
                 // A fader that is not this note's, whatever this note's is.
                 let other = [P_BD_LEVEL, P_CY_LEVEL, P_RS_LEVEL]
                     .into_iter()
@@ -3942,7 +3992,7 @@ mod tests {
             let machine = DrumKit::from_index(kit);
             let mut used = [false; INSTRUMENT_COUNT];
             for note in 0u8..128 {
-                used[instrument_of(note_to_sound(note), machine).index()] = true;
+                used[instrument_of(note, machine).index()] = true;
             }
             for which in [
                 Instrument::Bd,
@@ -4514,6 +4564,8 @@ mod tests {
 
     /// Where the acoustic kits start in the selector.
     const ACOUSTIC_FIRST: usize = 15;
+    /// How many there are: the sampler-era kits come after them.
+    const ACOUSTIC_COUNT: usize = 3;
 
     /// Energy in a window, as RMS.
     fn window_rms(x: &[f32], from: f64, to: f64) -> f64 {
@@ -4976,10 +5028,10 @@ mod tests {
     /// the player rather than some other one.
     #[test]
     fn every_acoustic_note_speaks_and_answers_its_own_fader() {
-        for (kit, name) in KIT_LABELS.iter().enumerate().skip(ACOUSTIC_FIRST) {
+        for (kit, name) in KIT_LABELS.iter().enumerate().skip(ACOUSTIC_FIRST).take(ACOUSTIC_COUNT) {
             let machine = DrumKit::from_index(kit);
             for note in 0u8..128 {
-                let own = level_param(instrument_of(note_to_sound(note), machine));
+                let own = level_param(instrument_of(note, machine));
                 let x = strike(kit, note, 127, 0.4, &[]);
                 assert!(x.iter().all(|s| s.is_finite()), "{name} note {note} is not finite");
                 let loud = peak(&x);
@@ -4999,7 +5051,7 @@ mod tests {
     /// fader on this panel is ever allowed to be.
     #[test]
     fn the_acoustic_kits_have_no_hand_clap() {
-        for (kit, name) in KIT_LABELS.iter().enumerate().skip(ACOUSTIC_FIRST) {
+        for (kit, name) in KIT_LABELS.iter().enumerate().skip(ACOUSTIC_FIRST).take(ACOUSTIC_COUNT) {
             let machine = DrumKit::from_index(kit);
             assert!(!machine.is_live(P_CP_LEVEL), "{name}");
             for (index, knob) in PARAM_NAMES.iter().enumerate() {
@@ -5007,7 +5059,7 @@ mod tests {
             }
             for note in 0u8..128 {
                 assert_ne!(
-                    instrument_of(note_to_sound(note), machine),
+                    instrument_of(note, machine),
                     Instrument::Clap,
                     "{name} plays note {note} from a strip it has no voice for",
                 );
@@ -5034,7 +5086,7 @@ mod tests {
     #[test]
     fn no_two_acoustic_kits_share_a_spectrum() {
         // Against the rest of the rack first, sample for sample.
-        for (kit, name) in KIT_LABELS.iter().enumerate().skip(ACOUSTIC_FIRST) {
+        for (kit, name) in KIT_LABELS.iter().enumerate().skip(ACOUSTIC_FIRST).take(ACOUSTIC_COUNT) {
             for (other, machine) in KIT_LABELS.iter().enumerate() {
                 if other == kit {
                     continue;
