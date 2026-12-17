@@ -14,7 +14,7 @@ fn mapped() -> impl Iterator<Item = u8> {
 
 #[test]
 fn the_kit_is_appended_after_the_acoustic_kits() {
-    assert_eq!(KIT_COUNT, 19);
+    assert!(KIT_COUNT > KIT, "later kits are appended after it");
     assert_eq!(KIT_LABELS[KIT], "basement");
     assert_eq!(DrumKit::from_index(KIT), DrumKit::KitBasement);
     assert_eq!(DrumKit::KitBasement.index(), KIT);
@@ -100,8 +100,8 @@ fn notes_off_the_map_are_silent() {
 }
 
 /// The bands the spectral distance is measured in: a third of an octave
-/// from 40 Hz to 16 kHz.
-fn bands(x: &[f32]) -> Vec<f64> {
+/// from 40 Hz to 16 kHz. Platinum Era's tests measure in the same bands.
+pub(super) fn bands(x: &[f32]) -> Vec<f64> {
     let mut out = Vec::new();
     let mut hz = 40.0;
     while hz < 16_000.0 {

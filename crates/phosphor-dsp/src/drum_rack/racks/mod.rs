@@ -30,6 +30,11 @@ pub mod kit_studio;
 // stage they share, in the room the recording was made in.
 pub mod sampler_era;
 pub mod room;
+pub mod shapes;
 pub mod kit_basement;
 #[cfg(test)]
 mod kit_basement_tests;
+
+// Platinum Era: sixty produced, mastered sounds in five families, one file
+// each, on a studio chain they share.
+pub mod platinum;
