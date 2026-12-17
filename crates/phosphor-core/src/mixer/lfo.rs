@@ -31,8 +31,10 @@ use crate::modulation::{ChainEdit, LfoSpec, Target, When, MAX_LFOS};
 
 /// How many frames pass between two moves of a control an LFO is on: two
 /// thirds of a millisecond, thirty-odd moves in the fastest synced cycle
-/// at a brisk tempo. Every block size a device or a render uses is a
-/// multiple of it, so the moves land on the same frames in all of them.
+/// at a brisk tempo. Renders and the usual device block sizes are
+/// multiples of it, so the moves land on the same frames in all of them;
+/// an odd-sized device block (441 frames, say) restarts the grid each
+/// block and moves a few frames off, too little to hear.
 pub(super) const LFO_STEP: usize = 32;
 
 /// A block cut into LFO steps, as (first frame, frame after the last).

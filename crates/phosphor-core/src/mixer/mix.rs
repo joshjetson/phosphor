@@ -116,6 +116,9 @@ fn mix_strip(
     // user muted.
     if volume == 0.0 {
         publish_vu(&track.handle.vu, 0.0, 0.0);
+        // The strip was silent, so a ramp after a jump starts from silence,
+        // not from the gains it had before it was muted.
+        track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; 2] });
         return;
     }
 
@@ -134,11 +137,14 @@ fn mix_strip(
     let mut peak_r = 0.0f32;
     for (at, end) in lfo::pieces(frames, piece) {
         let to = gains_at(end);
-        let span = (end - at) as f32;
-        let lerp = |a: f32, b: f32, i: usize| a + (b - a) * ((i - at) as f32 / span);
+        // One multiply per sample for the ramp's place, not a divide per
+        // gain: every strip runs this, and most have nothing moving them.
+        let per_frame = 1.0 / (end - at) as f32;
+        let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
         for i in at..end {
-            let l = work_l[i] * lerp(from.left, to.left, i);
-            let r = work_r[i] * lerp(from.right, to.right, i);
+            let t = (i - at) as f32 * per_frame;
+            let l = work_l[i] * lerp(from.left, to.left, t);
+            let r = work_r[i] * lerp(from.right, to.right, t);
             work_l[i] = l;
             work_r[i] = r;
             peak_l = peak_l.max(l.abs());
@@ -158,7 +164,7 @@ fn mix_strip(
             }
             bus.fed = true;
             for i in at..end {
-                let level = lerp(a, b, i);
+                let level = lerp(a, b, (i - at) as f32 * per_frame);
                 bus.buf_l[i] += work_l[i] * level;
                 bus.buf_r[i] += work_r[i] * level;
             }
