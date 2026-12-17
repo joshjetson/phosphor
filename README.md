@@ -8,17 +8,20 @@
   <a href="https://discord.gg/jqp2dR6FCN"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Join the Phosphor Discord"/></a>
 </p>
 
-<h2 align="center">💬 <a href="https://discord.gg/jqp2dR6FCN">Join the Phosphor Discord</a></h2>
+<h3 align="center">Make music in your terminal.</h3>
 
 <p align="center">
-  <strong>The home of the Phosphor community.</strong> Come talk music and Phosphor, ask for new features,<br/>
-  report bugs, and share what you've made with it. Everyone's welcome.<br/>
-  👉 <a href="https://discord.gg/jqp2dR6FCN"><strong>discord.gg/jqp2dR6FCN</strong></a>
+  Phosphor is a complete DAW that runs where your code does: in a terminal window, over SSH, on a Raspberry Pi.<br/>
+  Nine built-in synthesizers, a sampler, 18 drum kits and 1,531 patches — <strong>plus your own VST3 and CLAP plugins</strong>.<br/>
+  Record audio, arrange a song, export it to WAV, MP3 or MIDI. All from the keyboard, with undo for everything.
 </p>
 
+```bash
+cargo install phosphor-studio --locked && phosphor
+```
+
 <p align="center">
-  <strong>A terminal-native DAW built in Rust</strong><br/>
-  9 built-in synthesizers, 18 drum kits, a sampler, 1,531 patches, <strong>your own VST3 and CLAP plugins</strong>, audio recording, MIDI files, tempo changes, a chord track, time-stretch and export to WAV, MP3 and MIDI — in 9 color themes, with undo for everything.
+  <sub>Windows, macOS and Linux · a ready-to-run <a href="https://github.com/joshjetson/phosphor/releases">Raspberry Pi build</a> with every release · <a href="#quick-start">full install guide</a></sub>
 </p>
 
 <p align="center">
@@ -30,85 +33,146 @@
   <img src="https://i.imgur.com/1Ia9OH2.png" alt="Phosphor UI screenshot" width="680"/>
 </p>
 
+<h2 align="center">💬 <a href="https://discord.gg/jqp2dR6FCN">Join the Phosphor Discord</a></h2>
+
+<p align="center">
+  <strong>The home of the Phosphor community.</strong> Talk music and Phosphor, ask for new features,<br/>
+  report bugs, and share the music you've made with it. Everyone's welcome.<br/>
+  👉 <a href="https://discord.gg/jqp2dR6FCN"><strong>discord.gg/jqp2dR6FCN</strong></a>
+</p>
+
+---
+
+## Why Phosphor
+
+- 🔌 **Real plugins in a terminal.** Load your VST3 and CLAP instruments and
+  effects, and their controls become Phosphor knobs you can turn, learn to a
+  MIDI controller and wobble with an LFO.
+- 🎹 **Instruments with real depth.** A DX7 with all 256 factory voices, a
+  Prophet-6 with all 500 factory programs, an Oberheim TEO-5 with all 256,
+  a Jupiter-8, a Juno-60, an ARP Odyssey, a Little Phatty, a physically
+  modelled Rhodes, the Phosphor Synth, a sampler and 808/909/707/606 drum
+  machines — built in, no downloads.
+- ⌨️ **Fast by keyboard.** Every action is a key or two away, the same
+  letters mean the same thing on every screen, and the bottom bar always
+  shows what you can press next. No mouse needed — not even a MIDI keyboard:
+  `Ctrl+K` turns your letters into a piano.
+- 🛟 **Hard to lose work.** Undo and redo for everything, automatic saved
+  versions, crash recovery, and a plugin that crashes can't take your song
+  with it.
+- 🎧 **What you hear is what you get.** Exports, freezes and bounces match
+  playback exactly — mute, solo, chance and LFOs included — and that's
+  tested on every release.
+- 🍓 **Runs anywhere a terminal does.** A laptop, a studio machine, a server
+  over SSH, or a Raspberry Pi as a hardware groovebox.
+
 ---
 
 ## What's new
 
-The biggest update Phosphor has ever had. Everything below is in
-**0.3.100 to 0.3.112** — `cargo install phosphor-studio --locked` to get it.
+**This week — 0.3.114 to 0.3.118.** Get it with
+`cargo install phosphor-studio --locked`.
 
-- 🔌 **Your plugins, in Phosphor.** VST3 and CLAP instruments and effects
-  load right in the terminal: `Space+A` → plugins, or the effect menu.
-  Their controls appear in the normal Phosphor panel, `M` learns any of them
-  to a MIDI knob, plugin delay is compensated so every track stays in time,
-  songs save the plugins' full settings, and a plugin that crashes can't take
-  your song with it. [More…](#plugins--clap-and-vst3)
-- 🎙️ **Record real audio.** A voice, a guitar, any mic: `Space+A` → Audio
-  track, then `R`. Loop passes stack as takes, and latency is measured and
-  corrected for you. [More…](#audio-tracks--record-a-voice-a-guitar-a-mic)
-- 💾 **Export your song** to WAV, MP3 or MIDI with `Space+B` — or
-  `phosphor --export song.phos song.wav` with no screen at all.
+- ⌨️ **Play your computer keyboard.** `Ctrl+K` and the letters play the
+  selected track, laid out like Ableton's and Logic's: `a s d f…` are the
+  white keys, `w e t y u…` the black ones. Record with it, keep what you
+  played, learn any keyboard layout with `r`. Chords and held notes in
+  modern terminals. [More…](#play-your-computer-keyboard--ctrlk)
+- ∿ **An LFO on any knob.** Point at a synth's cutoff, an effect's mix, a
+  plugin's control, a fader or a pan, press `~`, and it moves in time with
+  the song. [More…](#lfo--a-knob-that-moves-by-itself-)
+- 🔗 **Linked clips.** `D` makes a linked copy; edit one and every copy
+  changes. [More…](#linked-clips--one-clip-in-several-places-d-y)
+- 🔁 **Looping clips.** `o` on a clip and its first bars repeat across its
+  length — a 3-bar idea against 4-bar sections.
+  [More…](#clip-loop--a-clip-that-repeats-its-start-o)
+- 🎼 **A song key.** Pick D dorian and the tracks that follow the scale stay
+  in it; the piano roll folds down to just the key's notes.
+  [More…](#song-key--keep-every-note-in-the-scale)
+- 🥁 **Euclidean rhythms.** One knob spreads hits evenly across a sequencer
+  row — the patterns behind grooves all over the world.
+  [More…](#euclidean-rhythms--spread-hits-evenly-with-one-knob)
+- ⚡ **Snappier keys.** Fast playing and held keys are handled at once
+  instead of one per screen redraw.
+
+**Earlier this month — 0.3.100 to 0.3.113**, the biggest update Phosphor
+has had:
+
+- 🔌 **Your plugins, in Phosphor** — VST3 and CLAP, with plugin delay
+  compensated and their full settings saved with the song.
+  [More…](#plugins--clap-and-vst3)
+- 🎙️ **Record real audio** — a voice, a guitar, any mic, with loop takes and
+  latency corrected for you.
+  [More…](#audio-tracks--record-a-voice-a-guitar-a-mic)
+- 💾 **Export** to WAV, MP3 or MIDI, from the app or the command line.
   [More…](#export--the-song-as-a-file)
-- 🎚️ **Tempo changes and time signatures** on a ruler (`Space+T`): ramps,
-  7/8, the lot. [More…](#tempo-changes-and-time-signatures--the-ruler)
-- 🎹 **MIDI files** in and out: `Space+I` imports, the export panel writes
-  them. [More…](#midi-files--bring-a-song-in-send-one-out)
-- 🔁 **Loops follow the tempo** — time-stretch that keeps the pitch and
-  keeps the hits on the grid. [More…](#time-stretch--loops-follow-the-tempo)
-- 🧱 **Arranging:** song sections you can move and jump between, track
-  groups, and freeze. [More…](#arranging--sections-groups-freeze)
-- 🎼 **A chord track** the other tracks can follow — type `Cm7`, and every
-  part bends to it. [More…](#chord-track--chords-the-other-tracks-can-follow)
-- ✋ **Keep what you just played** — `Space+Shift+K` saves the idea you
-  played without recording. [More…](#keep-what-you-just-played-spacek)
-- 🛟 **Never lose a song:** automatic saved versions (`Space+U`), crash
-  recovery, and a visible undo history (`Space+Z`).
+- 🎚️ **Tempo changes and time signatures**, ramps and 7/8 included.
+  [More…](#tempo-changes-and-time-signatures--the-ruler)
+- 🎹 **MIDI files** in and out.
+  [More…](#midi-files--bring-a-song-in-send-one-out)
+- 🔁 **Time-stretch** — loops follow the tempo and keep their pitch.
+  [More…](#time-stretch--loops-follow-the-tempo)
+- 🧱 **Arranging** — sections, track groups and freeze.
+  [More…](#arranging--sections-groups-freeze)
+- 🎼 **A chord track** every part can follow.
+  [More…](#chord-track--chords-the-other-tracks-can-follow)
+- ✋ **Keep what you just played** without having pressed record.
+  [More…](#keep-what-you-just-played-spacek)
+- 🛟 **Saved versions and undo history** you can see and step through.
   [More…](#saved-versions--spaceu)
-- 🎲 **Chance:** notes and steps that only sometimes play — and exports
-  that still match exactly what you heard.
+- 🎲 **Chance** — notes that only sometimes play.
   [More…](#chance--notes-that-sometimes-play)
 
-Tell us what you think, and what you make, on
+Tell us what you think, and what you're making, on
 **[the Discord](https://discord.gg/jqp2dR6FCN)**.
 
 ---
 
 ## Index
 
-- [What's new](#whats-new)
-- [Overview](#overview)
-- [Quick Start](#quick-start)
-- [Instruments](#instruments)
-- [Features](#features)
-- [Plugins — CLAP and VST3](#plugins--clap-and-vst3)
-- [Saved versions — Space+U](#saved-versions--spaceu)
-- [Undo history — Space+Z](#undo-history--spacez)
-- [Export — the song as a file](#export--the-song-as-a-file)
-- [Clip loop — a clip that repeats its start (`o`)](#clip-loop--a-clip-that-repeats-its-start-o)
-- [Linked clips — one clip in several places (`D`, `Y`)](#linked-clips--one-clip-in-several-places-d-y)
-- [Keep what you just played (Space+K)](#keep-what-you-just-played-spacek)
-- [Chance — notes that sometimes play](#chance--notes-that-sometimes-play)
-- [Euclidean rhythms — spread hits evenly with one knob](#euclidean-rhythms--spread-hits-evenly-with-one-knob)
-- [LFO — a knob that moves by itself (`~`)](#lfo--a-knob-that-moves-by-itself-)
-- [Audio tracks — record a voice, a guitar, a mic](#audio-tracks--record-a-voice-a-guitar-a-mic)
-- [MIDI files — bring a song in, send one out](#midi-files--bring-a-song-in-send-one-out)
-- [Tempo changes and time signatures — the ruler](#tempo-changes-and-time-signatures--the-ruler)
-- [Time-stretch — loops follow the tempo](#time-stretch--loops-follow-the-tempo)
-- [Arranging — sections, groups, freeze](#arranging--sections-groups-freeze)
-- [Chord track — chords the other tracks can follow](#chord-track--chords-the-other-tracks-can-follow)
-- [Song key — keep every note in the scale](#song-key--keep-every-note-in-the-scale)
-- [Sampler — a sound on every key](#sampler--a-sound-on-every-key)
-- [Fingers — the practice room](#fingers--the-practice-room)
-- [The Phosphor Deck — an optional controller](#the-phosphor-deck--an-optional-controller)
-- [Shortcuts, A to Z](#shortcuts-a-to-z)
-- [Controls](#controls)
-- [Themes](#themes)
-- [Architecture](#architecture)
-- [Building from Source](#building-from-source)
-- [Project Structure](#project-structure)
-- [Configuration](#configuration)
-- [Contributing](#contributing)
-- [License](#license)
+**Get going** — [Overview](#overview) ·
+[Quick Start](#quick-start) ·
+[Play your computer keyboard](#play-your-computer-keyboard--ctrlk) ·
+[Plugging in MIDI gear](#plugging-in-midi-gear) ·
+[MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m)
+
+**Sounds** — [Instruments](#instruments) ·
+[Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
+[Sampler](#sampler--a-sound-on-every-key) ·
+[LFO on any knob](#lfo--a-knob-that-moves-by-itself-)
+
+**Writing** — [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob) ·
+[Chance](#chance--notes-that-sometimes-play) ·
+[Chord track](#chord-track--chords-the-other-tracks-can-follow) ·
+[Song key](#song-key--keep-every-note-in-the-scale) ·
+[Keep what you just played](#keep-what-you-just-played-spacek) ·
+[Clip loop](#clip-loop--a-clip-that-repeats-its-start-o) ·
+[Linked clips](#linked-clips--one-clip-in-several-places-d-y) ·
+[MIDI files](#midi-files--bring-a-song-in-send-one-out)
+
+**Recording and arranging** — [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) ·
+[Tempo and time signatures](#tempo-changes-and-time-signatures--the-ruler) ·
+[Time-stretch](#time-stretch--loops-follow-the-tempo) ·
+[Arranging](#arranging--sections-groups-freeze)
+
+**Finishing and keeping** — [Export](#export--the-song-as-a-file) ·
+[Saved versions](#saved-versions--spaceu) ·
+[Undo history](#undo-history--spacez) ·
+[Where files live](#where-files-live)
+
+**Practice and hardware** — [Fingers, the practice room](#fingers--the-practice-room) ·
+[The Phosphor Deck](#the-phosphor-deck--an-optional-controller)
+
+**Reference** — [Shortcuts, A to Z](#shortcuts-a-to-z) ·
+[Controls](#controls) ·
+[Themes](#themes) ·
+[Features in detail](#features) ·
+[Architecture](#architecture) ·
+[Building from source](#building-from-source) ·
+[Project structure](#project-structure) ·
+[Configuration](#configuration) ·
+[Contributing](#contributing) ·
+[License](#license)
 
 ---
 
@@ -191,7 +255,8 @@ cargo run --release -- --no-midi
 1. Press `Space` to open the command menu
 2. Press `a` to add an instrument track
 3. Select an instrument and press `Enter`
-4. Play your MIDI controller — sound comes out
+4. Play your MIDI controller — sound comes out. No MIDI keyboard? Press
+   `Ctrl+K` and play the letters instead
 5. Use `j/k` to navigate synth parameters, `h/l` to adjust values — the
    first one is the patch selector
 6. Press `Tab` to reach `[inst]`, the instrument's full panel, laid out in
@@ -3350,7 +3415,7 @@ sampler's `a` list puts that folder at the top of itself, so a take is one
 Both of these folders are lists rather than paths to remember: `Space+O`
 shows the sessions, `Space+S` saves into that same list, and `a` on a sampler
 pad shows the samples. See
-[File Picker](#file-picker--spaceo-and-a-on-a-sampler-pad) and
+[File Picker](#file-picker--spaceo-spacei-and-a-on-a-sampler-pad) and
 [Save Picker](#save-picker--spaces-and-the-first-ctrls).
 
 ### How to save and open — the short version
@@ -3392,7 +3457,7 @@ whatever directory you started phosphor from.
   goes into it, `h` comes back out, typing narrows a long list. For a
   project kept somewhere no list would show it, `/` swaps to a typed path —
   the prompt this replaced, and it still resolves the way it always did.
-  Full keys: [File Picker](#file-picker--spaceo-and-a-on-a-sampler-pad).
+  Full keys: [File Picker](#file-picker--spaceo-spacei-and-a-on-a-sampler-pad).
 - A sampler stores each sound's **path**, never its audio, and both beds —
   the pad map and the zones. A path that has moved keeps its pad rather than
   being dropped: the key goes red and the layer list says `missing`.

@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.118 — Play your computer keyboard
+
+No MIDI keyboard to hand? Press Ctrl+K and the letters play the selected track, laid out the way Ableton and Logic do it: a s d f g h j k l are the white keys from middle C, w e t y u o p the black ones, z and x move the octave, c and v the velocity. Record, keep what you played and step-record all work just as with a MIDI keyboard; Backspace undoes, and arrow keys up and down pick the track. In terminals that report key releases (kitty, Ghostty, WezTerm, iTerm2, foot, Windows) chords and held notes work; elsewhere it plays one note at a time. Not on QWERTY? Press r and tap your keys once, and Phosphor remembers them. Also: keys pressed in quick succession are now all handled before the screen redraws, so fast playing and held keys feel snappier, especially over SSH and on a Raspberry Pi.
+
 ## 0.3.117 — An LFO on any knob
 
 Point at any knob and press ~ to make it move by itself, in time with the song: a synth's cutoff, an effect's mix, a plugin's control, a track's fader, pan or sends. It starts as a gentle sine, one cycle per bar; press ~ again to shape it — sine, triangle, saws, square or sample-and-hold, synced to the beat or free in Hz, with depth and phase. The knob shows ∿ and a marker riding along its bar, while the setting you made stays put: that is what's saved, and muting or removing the LFO puts the knob back exactly. Exports sound the way you heard it. Every LFO is listed under the track's effects in [trk fx], and every change undoes.
