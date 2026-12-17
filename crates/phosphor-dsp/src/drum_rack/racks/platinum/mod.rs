@@ -70,6 +70,8 @@ mod kicks;
 mod open_hats;
 mod snares;
 mod stage;
+
+pub(crate) use stage::kept;
 #[cfg(test)]
 mod tests;
 

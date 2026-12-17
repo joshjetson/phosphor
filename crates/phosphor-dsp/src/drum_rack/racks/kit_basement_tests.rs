@@ -12,9 +12,11 @@ fn mapped() -> impl Iterator<Item = u8> {
     (0u8..128).filter(|&n| pad(n).is_some())
 }
 
+// Later kits are appended after it.
+const _: () = assert!(KIT_COUNT > KIT);
+
 #[test]
 fn the_kit_is_appended_after_the_acoustic_kits() {
-    assert!(KIT_COUNT > KIT, "later kits are appended after it");
     assert_eq!(KIT_LABELS[KIT], "basement");
     assert_eq!(DrumKit::from_index(KIT), DrumKit::KitBasement);
     assert_eq!(DrumKit::KitBasement.index(), KIT);

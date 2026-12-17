@@ -110,6 +110,10 @@ pub(crate) fn value_text(
             let kit = phosphor_dsp::drum_rack::DrumKit::from_param(
                 params.get(phosphor_dsp::drum_rack::P_KIT).copied().unwrap_or(0.0),
             );
+            // A decay that can only shorten reads as what it keeps.
+            if let Some(share) = phosphor_dsp::drum_rack::param_share(kit, index, value) {
+                return if share >= 1.0 { "full".to_string() } else { format!("{:.0}%", share * 100.0) };
+            }
             phosphor_dsp::drum_rack::param_seconds(kit, index, value)
         }
         _ => phosphor_dsp::synth::param_seconds(index, value),

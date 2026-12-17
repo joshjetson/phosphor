@@ -10,7 +10,7 @@
 
 use super::super::super::white_noise;
 use super::super::room::Line;
-use super::super::shapes::fall;
+use super::super::shapes::{fall, under};
 use crate::filter::{Svf, SvfCoeffs};
 
 /// The bleed's own noise, apart from every layer a sound draws.
@@ -41,7 +41,7 @@ impl Band {
     /// Set the corner, held under Nyquist, and clear the memory.
     pub(crate) fn set(&mut self, hz: f64, q: f64, fs: f64) {
         self.svf = Svf::new();
-        self.c = SvfCoeffs::new(hz.min(fs * 0.45), q, fs);
+        self.c = SvfCoeffs::new(under(hz, fs), q, fs);
     }
 
     pub(crate) fn lp(&mut self, x: f64) -> f64 {
@@ -102,6 +102,8 @@ pub(crate) struct Studio {
     /// The bleed's follower — how loud the drum is, held through its gaps —
     /// and the high-pass that keeps a hat's bleed out of the kick's band.
     follow: f64,
+    /// The follower's release per sample, set once a hit.
+    follow_fall: f64,
     bleed_floor: Band,
     /// A comb or a short delay, read by how far back this hit has written.
     pub(crate) line: Line<LINE>,
@@ -122,6 +124,7 @@ impl Studio {
             room_tone: Pink::default(),
             comp: 0.0,
             follow: 0.0,
+            follow_fall: 0.0,
             bleed_floor: Band::new(),
             line: Line::new(),
         }
@@ -173,9 +176,10 @@ impl Studio {
     pub(crate) fn bleed(&mut self, x: f64, level: f64, floor: f64, fs: f64) -> f64 {
         if self.n == 0 {
             self.bleed_floor.set(floor, 0.707, fs);
+            self.follow_fall = (-1.0 / (BLEED_RELEASE * fs)).exp();
         }
         let mag = x.abs();
-        self.follow = if mag > self.follow { mag } else { self.follow * (-1.0 / (BLEED_RELEASE * fs)).exp() };
+        self.follow = if mag > self.follow { mag } else { self.follow * self.follow_fall };
         let w = self.noise(BLEED);
         let bed = self.bleed_floor.hp(self.room_tone.next(w));
         x + bed * self.follow * level
@@ -294,15 +298,26 @@ pub(crate) fn trim(t: f64, at: f64, fade: f64) -> f64 {
     }
 }
 
+/// How much of a sound the DECAY knob keeps: all of it from the centre detent
+/// up, down to a tenth at the bottom. The panel prints this, so its readout
+/// is the fade the voice plays.
+pub(crate) fn kept(knob: f64) -> f64 {
+    if knob >= 0.5 {
+        1.0
+    } else {
+        0.1 + 0.9 * knob / 0.5
+    }
+}
+
 /// The DECAY knob on a strip that has one: from the centre detent up, the
 /// whole sound as it was made; below it, a fade that starts sooner the
 /// further down the knob goes, timed against the sound's own `length`. A
 /// sampler's decay can only take a sample's tail away, never add to it.
 pub(crate) fn shorten(t: f64, length: f64, knob: f64) -> f64 {
-    if knob >= 0.5 {
+    let keep = kept(knob);
+    if keep >= 1.0 {
         return 1.0;
     }
-    let keep = 0.1 + 0.9 * knob / 0.5;
     let hold = keep * length * 0.5;
     if t < hold {
         1.0

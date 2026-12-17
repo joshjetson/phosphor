@@ -494,9 +494,12 @@ does another open hat. Claps cut nothing, so you can stack one on a snare.
 The `level` knobs on the bd, sd, cp, ch and oh strips mix the five families.
 `tune` on bd and sd is a sampler's pitch slider — pitch and length move
 together. `decay` on bd, ch and oh shortens each sound: from the middle of
-the knob up you hear the whole sound, and turning it down fades it out
-sooner. Velocity reaches down to a ghost note, as on Basement Twelve, and no
-two hits of a sound are quite the same.
+the knob up you hear the whole sound (the knob reads `full`), and turning it
+down fades it out sooner (it reads how much is kept). Velocity reaches down
+to a ghost note, as on Basement Twelve, and every velocity is its own take, a
+little different from its neighbours, so a part played with feel never
+repeats one waveform; the same hit at the same velocity is always the same
+sound, so an export matches what you heard.
 
 ### Patch Highlights
 

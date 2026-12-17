@@ -359,6 +359,17 @@ pub fn discrete_label(index: usize, value: f32) -> Option<&'static str> {
     })
 }
 
+/// What a decay knob keeps of each sound, on a kit whose decay can only
+/// shorten (Platinum Era): `1.0` is the whole sound. Its strips hold twelve
+/// sounds of twelve lengths, so a time would describe only one of them; the
+/// share kept is true of all twelve.
+#[must_use]
+pub fn param_share(kit: DrumKit, index: usize, value: f32) -> Option<f64> {
+    let decay = matches!(index, P_BD_DECAY | P_CH_DECAY | P_OH_DECAY);
+    (kit == DrumKit::KitPlatinum && decay && kit.is_live(index))
+        .then(|| racks::platinum::kept(f64::from(value).clamp(0.0, 1.0)))
+}
+
 /// A decay knob's setting in seconds *on this machine*, or `None` when that
 /// machine has no time to report there.
 ///
