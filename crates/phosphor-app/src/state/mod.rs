@@ -382,7 +382,7 @@ impl NavState {
             take_count: 0,
             record_replace: false,
             capture: crate::capture::Capture::new(),
-            computer_keys: crate::computer_keys::ComputerKeys::default(),
+            computer_keys: crate::computer_keys::ComputerKeys::new(None),
             ghost_notes: Vec::new(),
             ghost_for: None,
             ghost_dirty: true,

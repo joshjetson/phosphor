@@ -231,9 +231,13 @@ kitty, Ghostty, WezTerm, iTerm2, foot, or Windows. In other terminals it
 plays one note at a time, held while the key repeats, and the bar says
 `mono`.
 
-Not a QWERTY keyboard? Press `r` in the mode and tap your keys from C
-upwards, as the bar asks (`Backspace` takes a tap back, `Esc` calls it off).
-Phosphor remembers them on this computer; `R` puts QWERTY back.
+Notes are small letters, so with caps lock on the keys play nothing.
+
+Not a QWERTY keyboard? Press `r` in the mode and tap your keys as the bar
+asks: the eighteen notes from C upwards, then octave down and up, velocity
+down and up — the keys where QWERTY's `z` `x` `c` `v` are. `Backspace` takes
+a tap back, `Esc` calls it off. Phosphor remembers them on this computer;
+`r` again learns them anew.
 
 Over SSH, notes can land a little early or late; record quantize (in the
 piano roll's `[settings]` tab) tidies a take.

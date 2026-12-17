@@ -468,14 +468,14 @@
   "keys_mode": {
     "_about": "Ctrl+K: the computer keyboard plays the selected instrument track exactly as a MIDI keyboard does — it sounds, records, step-records and Space+K keeps it. On a bus, an audio track or nothing: keys play an instrument track · pick one. The practice room refuses it: fingers needs a MIDI keyboard",
     "notes": "a w s e d f t g y h u j k o l p ; ' = C C# D D# E F F# G G# A A# B C C# D D# E F, from C4 (middle C); r and i are gaps",
-    "z / x": "octave down / up (octave C5 (a = C5)); lowest octave / highest octave at the ends",
+    "z / x": "octave down / up (octave C5), held where the top key is still a note",
     "c / v": "velocity down / up: 1 20 40 60 80 100 127, 100 to start; octave and velocity start over each launch",
     "Backspace": "undo (u is a note here); Ctrl+R redoes",
     "Up / Down": "previous / next track, selected, so the keys play it",
     "still work": "Space (the menu, over the mode; it is back when the menu closes), Tab / Shift+Tab, Left / Right, + / - tempo, Ctrl+S, Ctrl+C, Ctrl+R. Every other key is the mode's: an unmapped letter does nothing",
-    "r": "learn a layout that is not QWERTY (-- KEYMAP --): tap your C key, then C#, D… 18 keys; a key already used is refused (that key is taken · tap the next one); Backspace takes the last tap back; Esc calls it off and keeps the old keys; done: keys learned · R puts qwerty back. Kept for this computer, not in the song",
-    "R": "back to QWERTY",
-    "Esc / Ctrl+K": "leave (keys off); leaving for any reason lets go of every note held, and so does a Space menu action that opens something",
+    "r": "learn a layout that is not QWERTY (-- KEYMAP --): tap your C4 key, then C#4, D4… the 18 notes, then the octave down, octave up, velocity down and velocity up keys — 22 taps (on AZERTY C# is z, and those four are w x c v); a key already used, a capital, Space, + - = and r are refused (that key is taken · tap the next one); Backspace takes the last tap back; Esc calls it off and keeps the old keys; done: keys learned · r learns them again. Kept for this computer, not in the song",
+    "caps lock": "notes are small letters: with caps lock on a note key plays nothing and the bar asks caps lock on? the keys are small letters",
+    "Esc / Ctrl+K": "leave (keys off); leaving lets go of every note held, and so does a Space menu action that opens something; the window losing focus lets go of the notes and keeps the mode",
     "held notes": "a terminal that reports keys coming up (kitty, Ghostty, WezTerm, iTerm2, foot, Windows) plays chords and holds; elsewhere one note at a time, held while the key repeats — the hint says mono"
   },
   "loop_section": {

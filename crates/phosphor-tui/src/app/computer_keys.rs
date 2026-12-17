@@ -10,9 +10,10 @@
 use super::*;
 
 use crossterm::event::KeyEvent;
-use phosphor_app::computer_keys::{Edge, Learned, LAYOUT_PREF};
+use phosphor_app::computer_keys::{Edge, LAYOUT_PREF, NOTES};
 use phosphor_app::midi_learn::NO_PORT;
 use phosphor_app::surface::pads::Tap;
+use phosphor_midi::note::note_name;
 use phosphor_midi::{clock, MidiMessage};
 
 impl App {
@@ -21,8 +22,9 @@ impl App {
     pub(crate) fn computer_keys_event(&mut self, event: &Event) -> bool {
         let Event::Key(key) = *event else {
             // A key held while the window loses focus never comes up here.
-            if *event == Event::FocusLost {
-                self.computer_keys_off();
+            // The notes end; the mode stays, so the letters stay notes.
+            if *event == Event::FocusLost && self.nav.computer_keys.on {
+                self.release_computer_keys();
             }
             return false;
         };
@@ -36,20 +38,26 @@ impl App {
             }
             return true;
         }
+        // Key-ups whatever has the keys: a question opened while a note was
+        // held still owes that note its end.
+        if key.kind == KeyEventKind::Release && self.nav.computer_keys.on {
+            if let KeyCode::Char(c) = key.code {
+                let edges = self.nav.computer_keys.release(c);
+                self.play_edges(edges);
+            }
+            return true;
+        }
         if !self.nav.computer_keys_play() {
             return false;
         }
-        match key.kind {
-            KeyEventKind::Release => {
-                if let KeyCode::Char(c) = key.code {
-                    let edges = self.nav.computer_keys.held.release(c);
-                    self.play_edges(edges);
-                }
-                return true;
-            }
-            // The terminal says the key is held; its note carries on.
-            KeyEventKind::Repeat => return true,
-            KeyEventKind::Press => {}
+        let found = match key.code {
+            KeyCode::Char(c) => self.nav.computer_keys.find(c),
+            _ => None,
+        };
+        // A held note key repeats and its note carries on; every other key
+        // repeats as presses, as it always has.
+        if key.kind == KeyEventKind::Repeat && found.is_some_and(|at| at < NOTES) {
+            return true;
         }
         if self.nav.computer_keys.learning.is_some() {
             return self.learn_computer_key(key);
@@ -68,39 +76,39 @@ impl App {
             return false;
         }
         let keys = &mut self.nav.computer_keys;
-        match key.code {
-            KeyCode::Esc => self.computer_keys_off(),
+        match (key.code, found) {
+            (KeyCode::Esc, _) => self.computer_keys_off(),
             // `u` is a note here.
-            KeyCode::Backspace => self.perform_undo(),
+            (KeyCode::Backspace, _) => {
+                self.release_computer_keys();
+                self.perform_undo();
+            }
             // A controller's previous and next track: the keys play it.
-            KeyCode::Up | KeyCode::Down => {
+            (KeyCode::Up | KeyCode::Down, _) => {
                 self.release_computer_keys();
                 self.step_selected_track(if key.code == KeyCode::Up { -1 } else { 1 });
             }
-            KeyCode::Char(c @ ('z' | 'x')) => {
-                let words = if keys.shift_octave(c == 'x') {
-                    let name = keys.octave_name();
-                    format!("octave {name} ({} = {name})", keys.span().0)
-                } else {
-                    (if c == 'x' { "highest octave" } else { "lowest octave" }).to_string()
-                };
+            (KeyCode::Char(c), Some(at)) if at < NOTES => {
+                let note = keys.base + at as u8;
+                self.play_computer_key(c, note);
+            }
+            (KeyCode::Char(_), Some(at)) if at < NOTES + 2 => {
+                keys.shift_octave(at == NOTES + 1);
+                let words = format!("octave {}", note_name(keys.base));
                 self.flash(words);
             }
-            KeyCode::Char(c @ ('c' | 'v')) => {
-                let velocity = keys.step_velocity(c == 'v');
+            (KeyCode::Char(_), Some(at)) => {
+                let velocity = keys.step_velocity(at == NOTES + 3);
                 self.flash(format!("velocity {velocity}"));
             }
-            KeyCode::Char('r') => {
+            (KeyCode::Char('r'), None) => {
                 self.release_computer_keys();
-                self.nav.computer_keys.learning = Some(Vec::new());
-                self.flash_learn_prompt();
+                self.nav.computer_keys.learning = Some(String::new());
+                self.flash(self.nav.computer_keys.learn_prompt());
             }
-            KeyCode::Char('R') => {
-                keys.reset_layout();
-                self.keep_computer_keys_layout();
-                self.flash("keys back to qwerty");
+            (KeyCode::Char(c), None) if keys.find(c.to_lowercase().next().unwrap_or(c)).is_some() => {
+                self.flash("caps lock on? the keys are small letters");
             }
-            KeyCode::Char(c) => self.play_computer_key(c),
             // Every other key is the mode's too: nothing falls through to
             // a pane, where `q` would quit and `d` delete.
             _ => {}
@@ -114,17 +122,17 @@ impl App {
         if self.nav.practice.open {
             return self.flash("fingers needs a MIDI keyboard");
         }
+        // A learn waiting for a knob would take the first note as its answer.
+        self.cancel_learn();
         self.nav.space_menu.open = false;
-        let releases = *self.key_releases.get_or_insert_with(crate::console::key_releases_supported);
-        crate::console::report_key_releases(releases);
         let keys = &mut self.nav.computer_keys;
         keys.on = true;
-        keys.held.releases = releases;
+        keys.releases = crate::console::report_key_releases(true);
         let words = format!(
             "{} \u{00b7} vel {} \u{00b7} {}",
-            keys.octave_name(),
+            note_name(keys.base),
             keys.velocity,
-            if releases { "chords and holds work" } else { "one note at a time here" },
+            if keys.releases { "chords and holds work" } else { "one note at a time here" },
         );
         self.flash(self.computer_keys_refusal().map_or(words, str::to_string));
     }
@@ -141,38 +149,35 @@ impl App {
         crate::console::report_key_releases(false);
     }
 
-    /// Off by the player's hand — Esc, Ctrl+K, the window left — and said.
+    /// Off by the player's hand — Esc or Ctrl+K — and said.
     fn computer_keys_off(&mut self) {
-        if self.nav.computer_keys.on {
-            self.leave_computer_keys();
-            self.flash("keys off");
-        }
+        self.leave_computer_keys();
+        self.flash("keys off");
     }
 
     /// Once a pass: the notes whose keys stopped repeating end.
     pub(crate) fn tick_computer_keys(&mut self) {
-        let edges = self.nav.computer_keys.held.tick(clock::now_micros());
+        let edges = self.nav.computer_keys.tick(clock::now_micros());
         self.play_edges(edges);
     }
 
     fn release_computer_keys(&mut self) {
-        let edges = self.nav.computer_keys.held.release_all();
+        let edges = self.nav.computer_keys.release_all();
         self.play_edges(edges);
     }
 
-    fn play_computer_key(&mut self, key: char) {
-        let Some(note) = self.nav.computer_keys.note_of(key) else { return };
+    fn play_computer_key(&mut self, key: char, note: u8) {
         if let Some(why) = self.computer_keys_refusal() {
             return self.flash(why);
         }
-        let edges = self.nav.computer_keys.held.press(key, note, clock::now_micros());
+        let edges = self.nav.computer_keys.press(key, note, clock::now_micros());
         self.play_edges(edges);
     }
 
     /// Why a note would go nowhere: only an instrument track plays one,
-    /// and only the track the keys are routed to, as a controller's are.
+    /// and only the selected track, the one the keys are routed to.
     fn computer_keys_refusal(&self) -> Option<&'static str> {
-        let heard = self.nav.tracks.iter().any(|t| t.kind == TrackKind::Instrument && t.is_midi_target());
+        let heard = self.nav.current_track().is_some_and(|t| t.kind == TrackKind::Instrument && t.is_midi_target());
         (!heard).then_some("keys play an instrument track \u{00b7} pick one")
     }
 
@@ -204,36 +209,25 @@ impl App {
                 self.flash("learn cancelled \u{00b7} old keys kept");
             }
             KeyCode::Backspace => {
-                if let Some(taps) = keys.learning.as_mut() {
-                    taps.pop();
-                }
-                self.flash_learn_prompt();
+                keys.learning.as_mut().and_then(String::pop);
+                self.flash(self.nav.computer_keys.learn_prompt());
             }
-            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::ALT) => match keys.learn_tap(c) {
-                Learned::Next => self.flash_learn_prompt(),
-                Learned::Taken => self.flash("that key is taken \u{00b7} tap the next one"),
-                Learned::Done => {
-                    self.keep_computer_keys_layout();
-                    self.flash("keys learned \u{00b7} R puts qwerty back");
+            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::ALT) => {
+                if !keys.learn_tap(c) {
+                    self.flash("that key is taken \u{00b7} tap the next one");
+                } else if keys.learning.is_some() {
+                    self.flash(self.nav.computer_keys.learn_prompt());
+                } else {
+                    // The layout is this computer's, kept as a preference
+                    // rather than in the song.
+                    if !cfg!(test) {
+                        phosphor_app::config::write(LAYOUT_PREF, keys.layout.clone().into());
+                    }
+                    self.flash("keys learned \u{00b7} r learns them again");
                 }
-            },
+            }
             _ => {}
         }
         true
-    }
-
-    fn flash_learn_prompt(&mut self) {
-        let keys = &self.nav.computer_keys;
-        let taps = keys.learning.as_ref().map_or(0, Vec::len);
-        let words = format!("tap your {} key \u{00b7} {} of {}", keys.learning_name(), taps + 1, keys.layout_len());
-        self.flash(words);
-    }
-
-    /// The layout is this computer's, kept as a preference rather than in
-    /// the song.
-    fn keep_computer_keys_layout(&self) {
-        if !cfg!(test) {
-            phosphor_app::config::write(LAYOUT_PREF, self.nav.computer_keys.layout().into());
-        }
     }
 }

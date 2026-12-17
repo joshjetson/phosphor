@@ -157,6 +157,8 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Resu
     let hangup = hangup::Hangup::default();
     hangup.watch();
 
+    // Asked while standard output is still the terminal.
+    console::ask_key_releases();
     // From here until the run ends, what plugins print goes to the log,
     // not over the screen. Taken before anything can load one.
     let _console = console::take();

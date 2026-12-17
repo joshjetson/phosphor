@@ -125,21 +125,29 @@ pub(super) fn render_bottom_bar(
     }
 
     let d = "\u{00B7}";
-    // The computer keyboard's hints say where it is: its first and last
-    // keys, the octave and the velocity.
+    // The computer keyboard's hints name its keys — a learned layout's
+    // own — and say where it is: the octave and the velocity.
     let computer_keys = nav.computer_keys_play().then(|| {
-        let keys = &nav.computer_keys;
-        let (first, last) = keys.span();
-        (format!("{first}\u{2013}{last}"), keys.octave_name(), format!("vel {}", keys.velocity))
+        use phosphor_app::computer_keys::NOTES;
+        let k = &nav.computer_keys;
+        let pair = |a: usize, b: usize| format!("{}{}", k.key(a), k.key(b));
+        [
+            format!("{}\u{2013}{}", k.key(0), k.key(NOTES - 1)),
+            pair(NOTES, NOTES + 1),
+            phosphor_midi::note::note_name(k.base),
+            pair(NOTES + 2, NOTES + 3),
+            format!("vel {}", k.velocity),
+        ]
     });
-    let keys: Vec<(&str, &str)> = if let Some((span, octave, velocity)) = &computer_keys {
+    let keys: Vec<(&str, &str)> = if let Some([span, octave_keys, octave, velocity_keys, velocity]) = &computer_keys {
         if nav.computer_keys.learning.is_some() {
             vec![("tap","the next key"),("\u{232b}","back"),("esc","cancel")]
         } else {
             // "mono" where the terminal cannot say a key came up: one
             // note at a time. The way out early, so 60 columns keep it.
-            let play = if nav.computer_keys.held.releases { "play" } else { "mono" };
-            vec![(span, play),("esc","out"),("zx",octave),("cv",velocity),("\u{232b}","undo"),("\u{2191}\u{2193}","track")]
+            let play = if nav.computer_keys.releases { "play" } else { "mono" };
+            vec![(span, play),("esc","out"),(octave_keys,octave),(velocity_keys,velocity),
+                 ("\u{232b}","undo"),("\u{2191}\u{2193}","track")]
         }
     } else if nav.export.open {
         use phosphor_app::state::export_panel::Phase;

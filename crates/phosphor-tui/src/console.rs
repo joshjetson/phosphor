@@ -98,42 +98,16 @@ pub(crate) fn leave() {
 }
 
 /// Whether the terminal can report keys coming back up, which is what lets
-/// the computer keyboard hold chords. Windows always does; elsewhere the
-/// terminal is asked (the kitty keyboard protocol), which a terminal that
-/// does not know the question answers at once by answering the one asked
-/// beside it.
-///
-/// The question goes out on standard output, which the run points at the
-/// log; for the moment it is asked, standard output is the terminal again.
-pub(crate) fn key_releases_supported() -> bool {
-    cfg!(windows)
-        || with_stdout_on_screen(|| crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false))
-}
+/// the computer keyboard hold chords — asked once, by [`ask_key_releases`].
+static RELEASES_SUPPORTED: AtomicBool = AtomicBool::new(false);
 
-/// `f`, with standard output pointed at the terminal while it runs.
-#[cfg(unix)]
-fn with_stdout_on_screen<T>(f: impl FnOnce() -> T) -> T {
-    let screen = SCREEN.load(Ordering::SeqCst);
-    // SAFETY: plain descriptor calls on descriptors this process owns; what
-    // standard output was is put back before returning.
-    let was = if screen >= 0 { unsafe { libc::dup(libc::STDOUT_FILENO) } } else { -1 };
-    if was >= 0 {
-        unsafe { libc::dup2(screen, libc::STDOUT_FILENO) };
-    }
-    let answer = f();
-    if was >= 0 {
-        unsafe {
-            libc::dup2(was, libc::STDOUT_FILENO);
-            libc::close(was);
-        }
-    }
-    answer
-}
-
-/// Elsewhere standard output is the terminal already.
-#[cfg(not(unix))]
-fn with_stdout_on_screen<T>(f: impl FnOnce() -> T) -> T {
-    f()
+/// Ask the terminal whether it reports key-ups (the kitty keyboard
+/// protocol); Windows always does. Asked at launch, before the screen is
+/// taken: a terminal that does not know the question answers at once by
+/// answering the one asked beside it.
+pub(crate) fn ask_key_releases() {
+    let supported = cfg!(windows) || crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false);
+    RELEASES_SUPPORTED.store(supported, Ordering::SeqCst);
 }
 
 /// Whether the terminal has been asked to report key-ups, so the way out —
@@ -142,15 +116,17 @@ static RELEASES_ON: AtomicBool = AtomicBool::new(false);
 
 /// Ask the terminal to report keys coming back up (and Esc on its own, and
 /// the window losing focus), or stop: only while the computer keyboard
-/// plays, since everything else reads keys the plain way. Windows reports
-/// them unasked, and a test has no terminal.
-pub(crate) fn report_key_releases(on: bool) {
+/// plays, since everything else reads keys the plain way. Answers whether
+/// the terminal reports them at all. Windows reports them unasked, and a
+/// test has no terminal.
+pub(crate) fn report_key_releases(on: bool) -> bool {
     use crossterm::event::{
         DisableFocusChange, EnableFocusChange, KeyboardEnhancementFlags as Flags,
         PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     };
-    if cfg!(windows) || cfg!(test) || RELEASES_ON.swap(on, Ordering::SeqCst) == on {
-        return;
+    let supported = RELEASES_SUPPORTED.load(Ordering::SeqCst);
+    if cfg!(windows) || cfg!(test) || !supported || RELEASES_ON.swap(on, Ordering::SeqCst) == on {
+        return supported;
     }
     let _ = if on {
         let flags = Flags::REPORT_EVENT_TYPES | Flags::DISAMBIGUATE_ESCAPE_CODES;
@@ -158,6 +134,7 @@ pub(crate) fn report_key_releases(on: bool) {
     } else {
         crossterm::execute!(Out, PopKeyboardEnhancementFlags, DisableFocusChange)
     };
+    supported
 }
 
 /// The terminal has gone (a hangup): what the screen still draws on the

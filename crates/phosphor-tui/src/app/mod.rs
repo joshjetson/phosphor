@@ -121,9 +121,6 @@ pub struct App {
     /// The engine's MIDI ring, for the computer keyboard's notes: the door
     /// a controller's notes go through, there with no port open.
     keys_ring: Arc<std::sync::Mutex<phosphor_midi::ring::MidiRingSender>>,
-    /// Whether the terminal reports keys coming back up — asked the first
-    /// time the computer keyboard is switched on, not at every launch.
-    pub(crate) key_releases: Option<bool>,
     /// Tests play a keyboard through `handle_tap_event` with no port open:
     /// this stands in for one, so learning from the keys can be driven.
     #[cfg(test)]
@@ -597,8 +594,6 @@ impl App {
             _midi_status: midi_status,
             midi_inputs,
             keys_ring: midi_tx,
-            // A test has no terminal to ask.
-            key_releases: cfg!(test).then_some(false),
             #[cfg(test)]
             midi_keyboard_stand_in: false,
             deck_out: enable_midi.then(crate::deck_out::DeckOut::start),

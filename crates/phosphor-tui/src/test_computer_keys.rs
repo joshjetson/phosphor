@@ -19,9 +19,10 @@ mod tests {
         let mut app = app();
         app.create_instrument_track(InstrumentType::Synth);
         app.nav.show_current_track_controls();
-        app.key_releases = Some(releases);
         press_ctrl(&mut app, 'k');
         assert!(app.nav.computer_keys.on);
+        // A test has no terminal to ask: as if it had answered.
+        app.nav.computer_keys.releases = releases;
         app
     }
 
@@ -47,15 +48,13 @@ mod tests {
 
     #[test]
     fn ctrl_k_says_where_the_keys_are_and_esc_leaves() {
-        let mut app = playing(true);
-        assert_eq!(status(&app), "C4 \u{00b7} vel 100 \u{00b7} chords and holds work");
+        let mut app = playing(false);
+        assert_eq!(status(&app), "C4 \u{00b7} vel 100 \u{00b7} one note at a time here");
         assert!(screen(&app, 120, 32).contains("-- KEYS --"));
         press(&mut app, KeyCode::Esc);
         assert!(!app.nav.computer_keys.on);
         assert_eq!(status(&app), "keys off");
-
-        let mut app = playing(false);
-        assert_eq!(status(&app), "C4 \u{00b7} vel 100 \u{00b7} one note at a time here");
+        press_ctrl(&mut app, 'k');
         press_ctrl(&mut app, 'k');
         assert!(!app.nav.computer_keys.on, "Ctrl+K again leaves");
     }
@@ -85,6 +84,7 @@ mod tests {
         assert!(app.nav.tracks[track].muted, "u played a note");
         press(&mut app, KeyCode::Backspace);
         assert!(!app.nav.tracks[track].muted, "Backspace undid the mute");
+        assert!(app.nav.computer_keys.release_all().is_empty(), "the u's note was let go first");
     }
 
     /// A chord played on the letters is kept by Space+K exactly as a
@@ -110,13 +110,13 @@ mod tests {
         let mut app = playing(true);
         type_line(&mut app, "ag");
         press(&mut app, KeyCode::Esc);
-        assert!(app.nav.computer_keys.held.release_all().is_empty(), "a note was left sounding");
+        assert!(app.nav.computer_keys.release_all().is_empty(), "a note was left sounding");
         // ...and so does Space, which opens the menu over the mode.
         press_ctrl(&mut app, 'k');
         type_line(&mut app, "a");
         press(&mut app, KeyCode::Char(' '));
         assert!(app.nav.space_menu.open);
-        assert!(app.nav.computer_keys.held.release_all().is_empty());
+        assert!(app.nav.computer_keys.release_all().is_empty());
         assert!(app.nav.computer_keys.on, "the mode is back when the menu closes");
     }
 
@@ -124,11 +124,11 @@ mod tests {
     fn octave_and_velocity_say_what_they_did() {
         let mut app = playing(false);
         press(&mut app, KeyCode::Char('x'));
-        assert_eq!(status(&app), "octave C5 (a = C5)");
+        assert_eq!(status(&app), "octave C5");
         for _ in 0..9 {
             press(&mut app, KeyCode::Char('z'));
         }
-        assert_eq!(status(&app), "lowest octave");
+        assert_eq!(status(&app), "octave C-1");
         press(&mut app, KeyCode::Char('c'));
         assert_eq!(status(&app), "velocity 80");
     }
@@ -137,14 +137,14 @@ mod tests {
     fn learn_refuses_a_taken_key_and_esc_keeps_the_old_map() {
         let mut app = playing(false);
         press(&mut app, KeyCode::Char('r'));
-        assert_eq!(status(&app), "tap your C key \u{00b7} 1 of 18");
+        assert_eq!(status(&app), "tap your C4 key \u{00b7} 1 of 22");
         assert!(screen(&app, 120, 32).contains(" -- KEYMAP -- "));
         press(&mut app, KeyCode::Char('q'));
-        assert_eq!(status(&app), "tap your C# key \u{00b7} 2 of 18");
+        assert_eq!(status(&app), "tap your C#4 key \u{00b7} 2 of 22");
         press(&mut app, KeyCode::Char('q'));
         assert_eq!(status(&app), "that key is taken \u{00b7} tap the next one");
         press(&mut app, KeyCode::Backspace);
-        assert_eq!(status(&app), "tap your C key \u{00b7} 1 of 18");
+        assert_eq!(status(&app), "tap your C4 key \u{00b7} 1 of 22");
         press(&mut app, KeyCode::Esc);
         assert_eq!(status(&app), "learn cancelled \u{00b7} old keys kept");
         assert!(app.nav.computer_keys.on, "Esc left the learn, not the mode");
@@ -218,5 +218,53 @@ mod tests {
         for hint in ["a\u{2013}'\u{00b7}mono", "esc\u{00b7}out", "zx\u{00b7}C4", "cv\u{00b7}vel 100", "\u{232b}\u{00b7}undo"] {
             assert!(bar.contains(hint), "{hint} missing from {bar}");
         }
+    }
+
+    fn key(app: &mut App, code: KeyCode, kind: KeyEventKind) {
+        app.handle_event(Event::Key(KeyEvent { code, modifiers: KeyModifiers::NONE, kind, state: KeyEventState::NONE }));
+    }
+
+    /// The window losing focus lets go of the notes, and the letters stay
+    /// notes: leaving the mode would make them commands again.
+    #[test]
+    fn losing_focus_ends_the_notes_not_the_mode() {
+        let mut app = playing(true);
+        type_line(&mut app, "a");
+        app.handle_event(Event::FocusLost);
+        assert!(app.nav.computer_keys.on);
+        assert!(app.nav.computer_keys.release_all().is_empty());
+    }
+
+    /// A key-up that arrives with a question over the mode still ends its
+    /// note.
+    #[test]
+    fn a_key_up_under_a_question_ends_its_note() {
+        let mut app = playing(true);
+        type_line(&mut app, "a");
+        press_ctrl(&mut app, 'c');
+        assert!(app.nav.confirm_modal.open || !app.running);
+        release(&mut app, 'a');
+        assert!(app.nav.computer_keys.release_all().is_empty(), "the a is still sounding");
+    }
+
+    /// A held note key's repeats are swallowed; a held tempo key's are not.
+    #[test]
+    fn only_a_note_key_s_repeats_are_swallowed() {
+        let mut app = playing(true);
+        let bpm = app.engine.transport.tempo_bpm();
+        key(&mut app, KeyCode::Char('+'), KeyEventKind::Press);
+        key(&mut app, KeyCode::Char('+'), KeyEventKind::Repeat);
+        assert!(app.engine.transport.tempo_bpm() >= bpm + 2.0, "the held + stopped at one");
+        key(&mut app, KeyCode::Char('a'), KeyEventKind::Press);
+        key(&mut app, KeyCode::Char('a'), KeyEventKind::Repeat);
+        key(&mut app, KeyCode::Char('+'), KeyEventKind::Release);
+        assert_eq!(app.nav.computer_keys.release_all().len(), 1, "the + coming up ended the a");
+    }
+
+    #[test]
+    fn a_capital_asks_about_caps_lock() {
+        let mut app = playing(false);
+        press_shift(&mut app, 'A');
+        assert_eq!(status(&app), "caps lock on? the keys are small letters");
     }
 }
