@@ -30,6 +30,7 @@ mod chords;
 mod clip_link;
 mod clip_loop;
 mod delete;
+mod drain;
 mod edit_mode;
 mod export;
 mod file_picker;
@@ -934,70 +935,16 @@ impl App {
 
             let snapshot = self.engine.transport.snapshot();
 
-            // Update piano roll dimensions to match terminal size and clip
             let term_size = terminal.size()?;
             let term_h = term_size.height;
             let term_w = term_size.width;
-            // How much of a help card is on the screen, so that scrolling it
-            // stops where the drawing of it does.
-            self.nav.space_menu.set_terminal_rows(term_h);
-            // ...and how much of the file picker's list is, for the same
-            // reason: the keys and the drawing have to agree about where
-            // the bottom of a list is.
-            file_picker::follow_terminal(&mut self.nav.file_picker, term_h);
-            // ...and the what's-new card, whose prose wraps to the width it is
-            // drawn in, so its scroll clamp needs both dimensions.
-            self.nav.whats_new.set_layout(
-                term_h,
-                phosphor_app::state::card_inner_width(term_w),
-            );
-            // Which way the effect panel's cursor keys point. The panel puts
-            // bands in columns when there is room and in rows when there is
-            // not, and `h` has to move the cursor the way `h` points either
-            // way — so the layout is decided once, here, from the same width
-            // the renderer is about to use.
-            self.nav.clip_view.fx.wide =
-                crate::ui::fx_panel_is_wide((term_w as usize).saturating_sub(25));
-            // ...and how many tracks the pane has room for, with the cursor's
-            // among them: a pane that drew fewer rows than the keys walked
-            // let the track being edited slide off the bottom. Only when the
-            // room changes — every key keeps the cursor in view already
-            // (`App::after_input`), so a frame need not walk the rows.
-            let rows = crate::ui::track_rows(&self.nav, term_h);
-            if rows != self.nav.track_rows {
-                self.nav.track_rows = rows;
-                self.nav.keep_cursor_in_view();
-            }
             // The tempo, for the panels that have to say what a synced setting
             // means in milliseconds — the map's tempo where the playhead is.
             // Read here rather than stored on an edit, so a tempo the player
             // changes from the top bar, or a change the playhead plays into,
             // moves the delay's readout in the same frame.
             self.nav.tempo_bpm = self.nav.tempo.bpm_at(self.engine.transport.position_ticks()) as f32;
-            // Key listen never outlives the panel it was armed from. One rule
-            // here rather than a clear on each of the half-dozen ways out of a
-            // panel — see `App::enforce_key_listen`.
-            self.enforce_key_listen();
-            self.enforce_key_lock();
-            let piano_h = term_h.saturating_sub(30).max(6) as u8;
-            self.nav.clip_view.piano_roll.set_view_height(piano_h);
-            self.nav.refresh_piano_rows();
-
-            // Set column count based on actual clip length (beats)
-            let ppq = phosphor_core::transport::Transport::PPQ;
-            let total_beats = self.nav.active_clip()
-                .map(|c| ((c.content_ticks() as f64) / ppq as f64).ceil() as usize)
-                .unwrap_or(16)
-                .max(1);
-            self.nav.clip_view.piano_roll.total_beats = total_beats;
-            self.nav.clip_view.piano_roll.update_column_count();
-
-            // Set visible columns based on terminal width
-            let key_w = 7usize; // key labels + separator
-            let fx_panel_w = 25usize; // FX panel + separator
-            let note_w = (term_w as usize).saturating_sub(key_w + fx_panel_w);
-            let vis_cols = (note_w / 3).max(1).min(self.nav.clip_view.piano_roll.column_count);
-            self.nav.clip_view.piano_roll.visible_columns = vis_cols;
+            self.follow_layout(term_w, term_h);
 
             // Log frame details periodically and on first frame after track creation
             if frame_count < 3 || frame_count % 500 == 0 {
@@ -1017,8 +964,22 @@ impl App {
 
             frame_count += 1;
 
-            if event::poll(Duration::from_millis(16))? {
-                self.handle_event(event::read()?);
+            // Up to a frame's wait for the first event, none for the rest:
+            // everything already waiting is handled before the next redraw.
+            let mut wait = Duration::from_millis(16);
+            let mut failed = None;
+            self.drain_input((term_w, term_h), || {
+                let ready = event::poll(std::mem::take(&mut wait));
+                match ready.and_then(|ready| ready.then(event::read).transpose()) {
+                    Ok(event) => event,
+                    Err(e) => {
+                        failed = Some(e);
+                        None
+                    }
+                }
+            });
+            if let Some(e) = failed {
+                return Err(e.into());
             }
         }
         Ok(())
