@@ -231,6 +231,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
         FxType::Reverb => render_reverb(frame, area, nav, slot, index),
         FxType::Delay => render_delay(frame, area, nav, slot, index),
         FxType::Tape => render_tape(frame, area, nav, slot, index),
+        FxType::VintageSampler => super::fx_vintage::render(frame, area, nav, slot, index),
         FxType::Plugin(id) => super::plugin_panel::render_fx(frame, area, nav, (slot, index), id),
     }
 }
@@ -250,7 +251,7 @@ const CURVE_MIN_ROWS: usize = 5;
 const SOLO_FLOOR_DB: f64 = 0.25;
 
 /// A frequency, the way an EQ says it: `30`, `2.5k`, `18k` — never `2487`.
-fn hz_label(hz: f32) -> String {
+pub(super) fn hz_label(hz: f32) -> String {
     let hz = f64::from(hz);
     if hz >= 10_000.0 {
         format!("{:.0}k", hz / 1000.0)
@@ -727,16 +728,69 @@ fn narrow_strip(
 /// [`phosphor_dsp::fx::reverb::natural_param`], so a range that moves cannot
 /// leave a stale copy here.
 fn render_reverb(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize) {
+    let params = &slot.params;
+    let algorithm = reverb_algorithm(params);
+    let cursor = nav.clip_view.fx.band.min(REVERB_PARAMS - 1);
+    render_knob_list(
+        frame,
+        area,
+        nav,
+        (slot, index),
+        KnobList {
+            readout: reverb_readout(params, cursor, index),
+            count: REVERB_PARAMS,
+            split_rows: 8,
+            width: 11,
+            name: &|control| reverb_param(control).map_or("", |p| p.name),
+            value: &|control| reverb_value(params, control),
+            live: &|control| algorithm.uses(control),
+            alarm: &|_| false,
+        },
+    );
+}
+
+// ── The panels that are a column of knobs ──
+
+/// What a column-of-knobs panel needs from its effect: the reverb's, the
+/// delay's, the tape's and the vintage sampler's are all this shape, and
+/// they are drawn by one function so that they cannot drift apart.
+pub(super) struct KnobList<'a> {
+    /// The line that always survives: what the effect is doing overall, and
+    /// the knob under the cursor in full.
+    pub readout: Line<'static>,
+    pub count: usize,
+    /// How tall the pane must be, on a wide one, before the list splits into
+    /// two columns.
+    pub split_rows: usize,
+    /// How wide a value cell is.
+    pub width: usize,
+    pub name: &'a dyn Fn(usize) -> &'static str,
+    pub value: &'a dyn Fn(usize) -> String,
+    /// Whether the control does anything at these settings; a dead one is
+    /// greyed.
+    pub live: &'a dyn Fn(usize) -> bool,
+    /// Whether the control is doing something alarming, drawn in the
+    /// warning colour.
+    pub alarm: &'a dyn Fn(usize) -> bool,
+}
+
+/// Draw a column-of-knobs panel: the readout, the bypass note when the slot
+/// is bypassed, the knobs in one column or two, and the keys.
+pub(super) fn render_knob_list(
+    frame: &mut Frame,
+    area: Rect,
+    nav: &NavState,
+    (slot, index): (&FxInstance, usize),
+    list: KnobList<'_>,
+) {
     let (w, h) = (area.width as usize, area.height as usize);
     let view = &nav.clip_view.fx;
     let focused = nav.focused_pane == Pane::ClipView
         && nav.clip_view.focus == ClipViewFocus::PianoRoll
         && nav.clip_view.clip_tab == ClipTab::Fx;
-    let params = &slot.params;
-    let algorithm = reverb_algorithm(params);
-    let cursor = view.band.min(REVERB_PARAMS - 1);
+    let cursor = view.band.min(list.count - 1);
 
-    let mut lines: Vec<Line> = vec![reverb_readout(params, cursor, index)];
+    let mut lines: Vec<Line> = vec![list.readout];
     if slot.bypass {
         lines.push(Line::from(Span::styled(
             "  bypassed \u{2014} b puts it back in the signal path",
@@ -746,9 +800,9 @@ fn render_reverb(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstanc
     lines.push(Line::from(""));
 
     // Two columns where there is room, one where there is not. The list is
-    // twelve entries either way: what changes is how many rows it costs.
-    let columns = if is_wide(w) && h >= 8 { 2 } else { 1 };
-    let rows = REVERB_PARAMS.div_ceil(columns);
+    // the same entries either way: what changes is how many rows it costs.
+    let columns = if is_wide(w) && h >= list.split_rows { 2 } else { 1 };
+    let rows = list.count.div_ceil(columns);
     let visible = h.saturating_sub(lines.len() + 1).max(1);
     let first_row = if columns == 1 {
         cursor.saturating_sub(visible.saturating_sub(1)).min(rows.saturating_sub(1))
@@ -763,19 +817,21 @@ fn render_reverb(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstanc
         let mut spans: Vec<Span> = Vec::new();
         for column in 0..columns {
             let control = column * rows + row;
-            if control >= REVERB_PARAMS {
+            if control >= list.count {
                 continue;
             }
             let here = cursor == control;
-            let live = algorithm.uses(control);
-            let name = reverb_param(control).map_or("", |p| p.name);
             spans.push(Span::styled(
-                row_name(nav, index, control, name, here),
+                row_name(nav, index, control, (list.name)(control), here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
             ));
             spans.push(Span::styled(
-                format!("{:<11}", reverb_value(params, control)),
-                cell_style(here, view.locked, live, focused),
+                format!("{:<width$}", (list.value)(control), width = list.width),
+                if (list.alarm)(control) {
+                    alarm_style()
+                } else {
+                    cell_style(here, view.locked, (list.live)(control), focused)
+                },
             ));
             if column + 1 < columns {
                 spans.push(Span::styled("  ", theme::dim()));
@@ -873,7 +929,7 @@ fn reverb_readout(params: &[f32], control: usize, slot_index: usize) -> Line<'st
 }
 
 /// A range end, without the trailing zeros a range does not need.
-fn trim_number(value: f32) -> String {
+pub(super) fn trim_number(value: f32) -> String {
     if (value - value.round()).abs() < 0.005 {
         format!("{value:.0}")
     } else {
@@ -904,84 +960,30 @@ fn alarm_style() -> Style {
 /// brigade's clock. A control that vanished when a mode changed would make the
 /// list jump under the cursor; a control that greys stays where it was.
 fn render_delay(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize) {
-    let (w, h) = (area.width as usize, area.height as usize);
-    let view = &nav.clip_view.fx;
-    let focused = nav.focused_pane == Pane::ClipView
-        && nav.clip_view.focus == ClipViewFocus::PianoRoll
-        && nav.clip_view.clip_tab == ClipTab::Fx;
     let params = &slot.params;
     let bpm = f64::from(nav.tempo_bpm);
-    let cursor = view.band.min(DELAY_PARAMS - 1);
-
-    let mut lines: Vec<Line> = vec![delay_readout(params, cursor, index, bpm)];
-    if slot.bypass {
-        lines.push(Line::from(Span::styled(
-            "  bypassed \u{2014} b puts it back in the signal path",
-            theme::dim(),
-        )));
-    }
-    lines.push(Line::from(""));
-
-    // Two columns where there is room, one where there is not. Sixteen entries
-    // either way; what changes is how many rows they cost.
-    let columns = if is_wide(w) && h >= 10 { 2 } else { 1 };
-    let rows = DELAY_PARAMS.div_ceil(columns);
-    let visible = h.saturating_sub(lines.len() + 1).max(1);
-    let first_row = if columns == 1 {
-        cursor.saturating_sub(visible.saturating_sub(1)).min(rows.saturating_sub(1))
-    } else {
-        0
-    };
-
-    for row in first_row..rows {
-        if lines.len() + 1 > h {
-            break;
-        }
-        let mut spans: Vec<Span> = Vec::new();
-        for column in 0..columns {
-            let control = column * rows + row;
-            if control >= DELAY_PARAMS {
-                continue;
-            }
-            let here = cursor == control;
-            let live = delay_uses(params, control);
-            let name = delay_param(control).map_or("", |p| p.name);
-            spans.push(Span::styled(
-                row_name(nav, index, control, name, here),
-                if here && focused { theme::amber_bright() } else { theme::dim() },
-            ));
-            spans.push(Span::styled(
-                format!("{:<15}", delay_value(params, control, bpm)),
-                // Feedback past unity is drawn in the warning colour: the loop
-                // is bounded there by construction, but it is also singing,
-                // and a knob that is singing should look like one.
-                if control == PARAM_FEEDBACK && params.get(control).copied().unwrap_or(0.0) > 100.0
-                {
-                    alarm_style()
-                } else {
-                    cell_style(here, view.locked, live, focused)
-                },
-            ));
-            if column + 1 < columns {
-                spans.push(Span::styled("  ", theme::dim()));
-            }
-        }
-        lines.push(Line::from(spans));
-    }
-
-    if lines.len() < h {
-        lines.push(Line::from(Span::styled(
-            if view.locked {
-                "  held \u{00b7} h/l adjusts \u{00b7} H/L strides \u{00b7} esc lets go"
-            } else {
-                "  j/k picks \u{00b7} h/l adjusts \u{00b7} H/L strides \u{00b7} enter holds"
+    let cursor = nav.clip_view.fx.band.min(DELAY_PARAMS - 1);
+    render_knob_list(
+        frame,
+        area,
+        nav,
+        (slot, index),
+        KnobList {
+            readout: delay_readout(params, cursor, index, bpm),
+            count: DELAY_PARAMS,
+            split_rows: 10,
+            width: 15,
+            name: &|control| delay_param(control).map_or("", |p| p.name),
+            value: &|control| delay_value(params, control, bpm),
+            live: &|control| delay_uses(params, control),
+            // Feedback past unity is drawn in the warning colour: the loop
+            // is bounded there by construction, but it is also singing, and
+            // a knob that is singing should look like one.
+            alarm: &|control| {
+                control == PARAM_FEEDBACK && params.get(control).copied().unwrap_or(0.0) > 100.0
             },
-            theme::dim(),
-        )));
-    }
-
-    lines.truncate(h);
-    frame.render_widget(Paragraph::new(lines), area);
+        },
+    );
 }
 
 /// The delay time in force, in seconds, and whether the sync law had to fold
@@ -1113,73 +1115,24 @@ pub(crate) fn delay_why_not(params: &[f32], control: usize) -> String {
 /// takes the makeup back rather than refusing the key, which is the
 /// compressor's idiom and the same control.
 fn render_tape(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize) {
-    let (w, h) = (area.width as usize, area.height as usize);
-    let view = &nav.clip_view.fx;
-    let focused = nav.focused_pane == Pane::ClipView
-        && nav.clip_view.focus == ClipViewFocus::PianoRoll
-        && nav.clip_view.clip_tab == ClipTab::Fx;
     let params = &slot.params;
-    let cursor = view.band.min(TAPE_PARAMS - 1);
-
-    let mut lines: Vec<Line> = vec![tape_readout(params, cursor, index)];
-    if slot.bypass {
-        lines.push(Line::from(Span::styled(
-            "  bypassed \u{2014} b puts it back in the signal path",
-            theme::dim(),
-        )));
-    }
-    lines.push(Line::from(""));
-
-    let columns = if is_wide(w) && h >= 9 { 2 } else { 1 };
-    let rows = TAPE_PARAMS.div_ceil(columns);
-    let visible = h.saturating_sub(lines.len() + 1).max(1);
-    let first_row = if columns == 1 {
-        cursor.saturating_sub(visible.saturating_sub(1)).min(rows.saturating_sub(1))
-    } else {
-        0
-    };
-
-    for row in first_row..rows {
-        if lines.len() + 1 > h {
-            break;
-        }
-        let mut spans: Vec<Span> = Vec::new();
-        for column in 0..columns {
-            let control = column * rows + row;
-            if control >= TAPE_PARAMS {
-                continue;
-            }
-            let here = cursor == control;
-            let live = tape_uses(params, control);
-            let name = tape_param(control).map_or("", |p| p.name);
-            spans.push(Span::styled(
-                row_name(nav, index, control, name, here),
-                if here && focused { theme::amber_bright() } else { theme::dim() },
-            ));
-            spans.push(Span::styled(
-                format!("{:<17}", tape_value(params, control)),
-                cell_style(here, view.locked, live, focused),
-            ));
-            if column + 1 < columns {
-                spans.push(Span::styled("  ", theme::dim()));
-            }
-        }
-        lines.push(Line::from(spans));
-    }
-
-    if lines.len() < h {
-        lines.push(Line::from(Span::styled(
-            if view.locked {
-                "  held \u{00b7} h/l adjusts \u{00b7} H/L strides \u{00b7} esc lets go"
-            } else {
-                "  j/k picks \u{00b7} h/l adjusts \u{00b7} H/L strides \u{00b7} enter holds"
-            },
-            theme::dim(),
-        )));
-    }
-
-    lines.truncate(h);
-    frame.render_widget(Paragraph::new(lines), area);
+    let cursor = nav.clip_view.fx.band.min(TAPE_PARAMS - 1);
+    render_knob_list(
+        frame,
+        area,
+        nav,
+        (slot, index),
+        KnobList {
+            readout: tape_readout(params, cursor, index),
+            count: TAPE_PARAMS,
+            split_rows: 9,
+            width: 17,
+            name: &|control| tape_param(control).map_or("", |p| p.name),
+            value: &|control| tape_value(params, control),
+            live: &|control| tape_uses(params, control),
+            alarm: &|_| false,
+        },
+    );
 }
 
 /// A speed deviation, in the decimals it needs and no more: 0.10% reads as

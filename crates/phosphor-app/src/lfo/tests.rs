@@ -362,6 +362,14 @@ reverb mrate log
 reverb mdepth linear
 reverb width linear
 reverb mix linear
+vintage-sampler-1 input linear
+vintage-sampler-1 bw log
+vintage-sampler-1 filter linear
+vintage-sampler-1 brill linear
+vintage-sampler-1 hiss linear
+vintage-sampler-1 mono switch
+vintage-sampler-1 output linear
+vintage-sampler-1 mix linear
 ";
 
 #[test]

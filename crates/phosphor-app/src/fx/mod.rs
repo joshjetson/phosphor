@@ -5,23 +5,25 @@
 //! new session's send buses have to be built with one already in them. Three
 //! lists of effects is one list that eventually forgets an effect.
 //!
-//! **All five are registered**, and the rule that got them here stays:
+//! **All six are registered**, and the rule that got them here stays:
 //! [`build`] answers `None` for anything this build cannot actually make, and
 //! the caller says so out loud rather than adding a slot that does nothing.
 //! That is the whole of what "the menu does not lie" costs, and the day a
-//! sixth effect is added it is what will keep the menu honest again.
+//! seventh effect is added it is what will keep the menu honest again.
 
 pub mod compressor;
 pub mod delay;
 pub mod eq;
 pub mod reverb;
 pub mod tape;
+pub mod vintage_sampler;
 
 pub use compressor::Compressor;
 pub use delay::Delay;
 pub use eq::Eq;
 pub use reverb::Reverb;
 pub use tape::Tape;
+pub use vintage_sampler::VintageSampler;
 /// The closed-form curve, for a UI that has an effect's parameters and needs
 /// to draw what they mean.
 ///
@@ -37,7 +39,7 @@ use crate::state::{FxInstance, FxType};
 
 /// The effect behind a menu entry, or `None` if this build cannot make one.
 ///
-/// The landing point for each of the five, and all five are here. The
+/// The landing point for each of the six, and all six are here. The
 /// `Option` stays because it is what the menu, the session loader and the bus
 /// bootstrap all check before they promise a player something: an effect that
 /// is registered here works everywhere, and one that is not is refused
@@ -50,6 +52,7 @@ pub fn build(fx_type: FxType) -> Option<Box<dyn Effect>> {
         FxType::Reverb => Some(Box::new(Reverb::new())),
         FxType::Delay => Some(Box::new(Delay::new())),
         FxType::Tape => Some(Box::new(Tape::new())),
+        FxType::VintageSampler => Some(Box::new(VintageSampler::new())),
         // Not one of this build's: a plugin is made from its saved state by
         // `crate::plugins::build`, never from its type alone.
         FxType::Plugin(_) => None,
@@ -116,6 +119,7 @@ pub fn param_info(fx_type: FxType, index: usize) -> Option<phosphor_core::fx::Fx
         FxType::Reverb => info!(phosphor_dsp::fx::reverb::natural_param),
         FxType::Delay => info!(phosphor_dsp::fx::delay::natural_param),
         FxType::Tape => info!(phosphor_dsp::fx::tape::natural_param),
+        FxType::VintageSampler => info!(phosphor_dsp::fx::vintage_sampler::natural_param),
         FxType::Plugin(_) => None,
     }
 }
@@ -148,8 +152,9 @@ pub fn params_of(effect: &dyn Effect) -> Vec<f32> {
 
 /// Where a newly added effect goes in a chain that already has slots in it.
 ///
-/// The canonical order is `EQ → comp → tape → delay → reverb`, and an effect
-/// is *inserted at* its place in it rather than appended. What is already in
+/// The canonical order is `EQ → comp → vintage sampler → tape → delay →
+/// reverb`, and an effect is *inserted at* its place in it rather than
+/// appended. What is already in
 /// the chain never moves: a player who put the delay before the compressor
 /// meant it, and an editor that quietly re-sorts their chain is an editor
 /// they cannot trust with the next one.
@@ -212,6 +217,7 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
         FxType::Reverb => Some(phosphor_dsp::fx::reverb::PARAM_MIX),
         FxType::Delay => Some(phosphor_dsp::fx::delay::PARAM_MIX),
         FxType::Tape => Some(phosphor_dsp::fx::tape::PARAM_MIX),
+        FxType::VintageSampler => Some(phosphor_dsp::fx::vintage_sampler::PARAM_MIX),
         FxType::Eq | FxType::Compressor | FxType::Plugin(_) => None,
     }
 }
@@ -247,13 +253,14 @@ mod tests {
         }
     }
 
-    /// The menu offers five effects and no more. The gate and the limiter
-    /// that used to be in it were never built.
+    /// The menu offers six effects and no more. The gate and the limiter
+    /// that used to be in it were never built. The newest is last, so the
+    /// five a hand already knows stay where they were.
     #[test]
-    fn the_menu_is_the_five_real_effects() {
-        assert_eq!(FxType::ALL.len(), 5);
+    fn the_menu_is_the_six_real_effects() {
+        assert_eq!(FxType::ALL.len(), 6);
         let labels: Vec<String> = FxType::ALL.iter().map(|f| f.label().into_owned()).collect();
-        assert_eq!(labels, ["eq", "comp", "tape", "delay", "reverb"]);
+        assert_eq!(labels, ["eq", "comp", "tape", "delay", "reverb", "vintage sampler 1"]);
         assert!(!labels.iter().any(|l| l == "gate"), "the gate is not built");
         assert!(!labels.iter().any(|l| l == "limiter"), "the limiter is not a slot");
         // The trim is real, and deliberately not in the menu.
@@ -296,6 +303,12 @@ mod tests {
         assert_eq!(insert_position(&chain, FxType::Delay), 1, "delay before the reverb");
         assert_eq!(insert_position(&chain, FxType::Reverb), 2, "a second reverb goes last");
         assert_eq!(insert_position(&[], FxType::Delay), 0);
+        // The sampler colours the source: after the dynamics, before the tape.
+        let taped = vec![
+            FxInstance::new(FxType::Compressor, vec![]),
+            FxInstance::new(FxType::Tape, vec![]),
+        ];
+        assert_eq!(insert_position(&taped, FxType::VintageSampler), 1, "between comp and tape");
     }
 
     /// A chain the player arranged out of canonical order stays that way: the

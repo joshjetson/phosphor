@@ -150,6 +150,9 @@
 
 use std::f64::consts::{PI, TAU};
 
+use super::glide::{Smoother, SMOOTH_SECONDS};
+use super::oversample::Oversampler;
+
 // ---------------------------------------------------------------------------
 // The shape of the thing
 // ---------------------------------------------------------------------------
@@ -163,11 +166,6 @@ const DENORMAL_FLOOR: f64 = 1.0e-30;
 /// number.
 const DC_BLOCK_HZ: f64 = 12.0;
 
-/// How long a smoothed gain takes to arrive, in seconds.
-const SMOOTH_SECONDS: f64 = 0.015;
-/// Below this a smoother chasing zero *is* zero, so that a control asked for
-/// nothing gives nothing rather than a millionth of something.
-const SMOOTH_SNAP: f64 = 1.0e-6;
 
 /// How long the wow line takes to fade in or out when the mechanical
 /// controls leave or reach zero, in seconds.
@@ -604,42 +602,6 @@ fn flush(x: f64) -> f64 {
     }
 }
 
-/// A one-pole smoother chasing a target.
-#[derive(Clone, Copy, Default)]
-struct Smoother {
-    value: f64,
-    target: f64,
-}
-
-impl Smoother {
-    fn snap(&mut self, value: f64) {
-        self.value = value;
-        self.target = value;
-    }
-
-    #[inline]
-    fn advance(&mut self, a: f64) -> f64 {
-        self.value += a * (self.target - self.value);
-        if self.target == 0.0 && self.value.abs() < SMOOTH_SNAP {
-            self.value = 0.0;
-        }
-        self.value
-    }
-
-    /// A linear ramp rather than a one-pole, for the one control that has to
-    /// *arrive* rather than approach: the wobbling line is either in the path
-    /// or bypassed, and "asymptotically bypassed" is not bypassed.
-    #[inline]
-    fn advance_linear(&mut self, step: f64) -> f64 {
-        if self.value < self.target {
-            self.value = (self.value + step).min(self.target);
-        } else if self.value > self.target {
-            self.value = (self.value - step).max(self.target);
-        }
-        self.value
-    }
-}
-
 /// A first-order high shelf, and the exact inverse of one.
 ///
 /// `H(z) = (b0 + b1·z⁻¹)/(1 + a1·z⁻¹)`, unity at DC and `gain` at Nyquist.
@@ -963,152 +925,6 @@ impl Line {
         let c3 = (d + 1.0) * d * (d - 1.0) / 6.0;
         c0.mul_add(ym1, c1.mul_add(y0, c2.mul_add(y1, c3 * y2)))
     }
-}
-
-// ---------------------------------------------------------------------------
-// Two times, and the filter that gets us there
-// ---------------------------------------------------------------------------
-
-/// The oversampling filter, minimum phase.
-///
-/// A 31-tap Kaiser halfband — passband to 0.38 of the base rate flat within
-/// 0.006 dB, stopband from 0.62 of it down 67.7 dB — factored into its
-/// minimum-phase form. The linear-phase original carries 15 samples of delay
-/// at the doubled rate; this carries 2.4 at the base rate for the
-/// interpolator and decimator *together*, and this box does not report
-/// latency because nothing in it has any worth reporting.
-///
-/// Two times and not sixteen. The paper's 16× exists to host a real 55 kHz
-/// bias tone and we do not have one, so the requirement collapses to alias
-/// rejection: measured on two tones at 5.5 and 7.1 kHz at −6 dBFS each with
-/// the drive at maximum, the worst non-harmonic product is −63.8 dBc at 2×
-/// against −45.6 dBc at 1×.
-const HALFBAND: [f64; 31] = [
-    1.722_128_518_035_795e-2,
-    1.031_713_265_776_887e-1,
-    2.802_271_107_654_785e-1,
-    4.254_891_154_434_087e-1,
-    3.355_661_815_319_846e-1,
-    2.138_983_797_885_064e-2,
-    -2.015_341_864_008_128e-1,
-    -1.074_905_527_224_605e-1,
-    1.019_466_484_434_758e-1,
-    1.057_979_381_183_314e-1,
-    -4.899_980_165_754_101e-2,
-    -8.518_021_939_915_828e-2,
-    2.247_233_790_419_471e-2,
-    6.308_862_430_681_114e-2,
-    -9.808_305_096_766_16e-3,
-    -4.404_752_713_683_208e-2,
-    4.253_780_722_500_224e-3,
-    2.903_634_892_482_064e-2,
-    -2.158_439_817_612_334e-3,
-    -1.794_315_313_340_966e-2,
-    1.544_559_997_153_264e-3,
-    1.026_676_736_013_755e-2,
-    -1.369_931_879_800_565e-3,
-    -5.291_189_639_242_592e-3,
-    1.274_511_352_487_694e-3,
-    2.443_846_156_775_288e-3,
-    -9.863_837_090_284_282e-4,
-    -9.395_974_451_021_351e-4,
-    6.208_499_520_409_597e-4,
-    2.424_183_024_190_434e-4,
-    -3.042_009_811_501_558e-4,
-];
-
-/// How many taps the halfband has, and how long each polyphase branch is.
-const TAPS: usize = HALFBAND.len();
-const BRANCH: usize = TAPS.div_ceil(2);
-
-/// The two polyphase branches of the interpolator, already doubled for the
-/// gain a zero-stuffed upsampler loses.
-const UP_EVEN: [f64; BRANCH] = up_branch(0);
-const UP_ODD: [f64; BRANCH] = up_branch(1);
-
-const fn up_branch(phase: usize) -> [f64; BRANCH] {
-    let mut out = [0.0; BRANCH];
-    let mut i = 0;
-    while i < BRANCH {
-        let tap = 2 * i + phase;
-        out[i] = if tap < TAPS { 2.0 * HALFBAND[tap] } else { 0.0 };
-        i += 1;
-    }
-    out
-}
-
-/// The interpolator and decimator for one channel.
-///
-/// Both histories are written twice — once at the head and once a window
-/// later — so the dot product is over a contiguous slice and the compiler can
-/// vectorise it, rather than a wrapping index it cannot.
-struct Oversampler {
-    up: [f64; BRANCH * 2],
-    up_pos: usize,
-    down: [f64; TAPS * 2],
-    down_pos: usize,
-}
-
-impl Oversampler {
-    fn new() -> Self {
-        Self { up: [0.0; BRANCH * 2], up_pos: 0, down: [0.0; TAPS * 2], down_pos: 0 }
-    }
-
-    fn clear(&mut self) {
-        self.up = [0.0; BRANCH * 2];
-        self.down = [0.0; TAPS * 2];
-        self.up_pos = 0;
-        self.down_pos = 0;
-    }
-
-    /// One input sample in, two oversampled samples out, in time order.
-    #[inline]
-    fn upsample(&mut self, x: f64) -> (f64, f64) {
-        self.up_pos = if self.up_pos == 0 { BRANCH - 1 } else { self.up_pos - 1 };
-        self.up[self.up_pos] = x;
-        self.up[self.up_pos + BRANCH] = x;
-        let window = &self.up[self.up_pos..self.up_pos + BRANCH];
-        (dot(&UP_EVEN, window), dot(&UP_ODD, window))
-    }
-
-    /// Two oversampled samples in, one output sample out.
-    #[inline]
-    fn downsample(&mut self, first: f64, second: f64) -> f64 {
-        for value in [first, second] {
-            self.down_pos = if self.down_pos == 0 { TAPS - 1 } else { self.down_pos - 1 };
-            self.down[self.down_pos] = value;
-            self.down[self.down_pos + TAPS] = value;
-        }
-        dot(&HALFBAND, &self.down[self.down_pos..self.down_pos + TAPS])
-    }
-}
-
-/// The dot product at the heart of both filters, on four accumulators.
-///
-/// The obvious single-accumulator loop is *latency* bound rather than
-/// throughput bound: every multiply-add waits for the one before it, and at
-/// four cycles apiece a 31-tap filter is 124 cycles of a processor that could
-/// have issued four of them per cycle. Four partial sums break the chain and
-/// measured 40% off the whole effect's cost. The summation order changes,
-/// which is why this is one function and not four hand-unrolled copies.
-#[inline]
-fn dot(h: &[f64], window: &[f64]) -> f64 {
-    let n = h.len().min(window.len());
-    let mut acc = [0.0f64; 4];
-    let mut i = 0;
-    while i + 4 <= n {
-        acc[0] = h[i].mul_add(window[i], acc[0]);
-        acc[1] = h[i + 1].mul_add(window[i + 1], acc[1]);
-        acc[2] = h[i + 2].mul_add(window[i + 2], acc[2]);
-        acc[3] = h[i + 3].mul_add(window[i + 3], acc[3]);
-        i += 4;
-    }
-    let mut tail = 0.0;
-    while i < n {
-        tail = h[i].mul_add(window[i], tail);
-        i += 1;
-    }
-    (acc[0] + acc[1]) + (acc[2] + acc[3]) + tail
 }
 
 // ---------------------------------------------------------------------------

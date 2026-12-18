@@ -154,6 +154,7 @@ Tell us what you think, and what you're making, on
 **Sounds** — [Instruments](#instruments) ·
 [Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
 [Sampler](#sampler--a-sound-on-every-key) ·
+[Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-)
 
 **Writing** — [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob) ·
@@ -1618,6 +1619,38 @@ The key is saved with the song; songs without one open exactly as before.
 
 ---
 
+## Vintage Sampler 1 — the 12-bit sampler sound
+
+An effect that puts any track through the path a sound took in a late-80s
+12-bit sampler: grainy, a little buzzy on quiet tails, dark at the top,
+with real aliasing when you push it. Put it on drums, a loop, a whole bus.
+
+**Add it**: select the track, `h`/`l` to its `fx` cell, `Enter`, then
+`j`/`k` to **vintage sampler 1** and `Enter` (or `a` inside `[trk fx]`).
+It lands after a compressor and before a tape. `Enter` on its slot opens
+the panel; `j`/`k` picks a knob, `h`/`l` turns it, `H`/`L` turns it
+further, `Enter` holds it, `Esc` goes back. Every turn undoes with `u`.
+
+| Knob | What it does |
+|------|--------------|
+| `input` | How hard you hit the converter, −24 to +20 dB. Past full scale it clips |
+| `bw` | The bandwidth, 3k to 19.2k. The sample clock runs at 2.5 times it, and the panel shows both: `10.0k · 25k clock`. Lower is darker and grittier |
+| `filter` | The machine's own 0–99 low-pass. It reads `open` once it is past the bandwidth |
+| `brill` | Tilts the top up or down, about ±10 dB at the very top at ±50 |
+| `hiss` | A little analog noise in front of the converter, −80 dBFS to start, so tails fade instead of stopping dead. It rests a second after the track goes silent. `off` at the bottom |
+| `mono` | One converter for both sides |
+| `output` | The level out, −24 to +12 dB |
+| `mix` | Blend with the dry sound. The filters shift the phase, so a half mix can sound a little hollow; that is expected |
+
+Tips: turn `bw` down to 7.5k for a dusty, old-record top; turn `input` up
+for crunch; put it on a drum bus at a 50% `mix` for parallel grit. The word
+is always 12 bits — that is the sound, so there is no bit-depth knob.
+
+Settings save with the song, copy with the chain, and freeze and export
+exactly as you hear them.
+
+---
+
 ## Sampler — a sound on every key
 
 An instrument like the others, except the sound is yours. **`Space+A`**,
@@ -2897,6 +2930,11 @@ plays rather than how hard, see Chance.
 whatever "quit anyway" let go. `Enter` on one goes back to it, keeping now
 as well. Full section: [Saved versions](#saved-versions--spaceu).
 
+**Vintage sampler (the 12-bit sound)** — Select the track, `h`/`l` to its
+`fx` cell, `Enter`, `j`/`k` to *vintage sampler 1*, `Enter`. `Enter` on
+its slot opens the knobs: `bw` down for grit, `input` up for crunch. Full
+section: [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound).
+
 **Yank** — `y` lifts, everywhere: a clip, a whole arrangement (from the
 label cell), highlighted piano-roll notes, a sequencer step or pattern,
 the loop section. `p` puts it down; wherever two flavors exist, lowercase
@@ -3317,7 +3355,8 @@ Clip operations include collision detection — clips cannot overlap. Moving, st
 Six insert slots on every track, every bus and the master. The `[trk fx]` tab
 is the chain; `Enter` on a slot opens that effect's panel in the wide pane
 beside it. Adding an effect drops it at its canonical place in the chain
-(`EQ → comp → tape → delay → reverb`) and never moves what is already there.
+(`EQ → comp → vintage sampler → tape → delay → reverb`) and never moves what
+is already there.
 
 | Key | Where | Action |
 |-----|-------|--------|
@@ -3347,7 +3386,8 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The reverb and delay panels** are columns of knobs rather than grids, so
+**The reverb, delay, tape and vintage sampler panels** are columns of knobs
+rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
 holding is what stops `j`/`k` walking off the control being turned.
 
