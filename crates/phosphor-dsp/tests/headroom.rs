@@ -552,8 +552,8 @@ fn check_patch(m: &Measured, synth: &str, patch: &str, worst: &mut (f32, String)
 fn no_drum_kit_exceeds_the_target() {
     let mut worst = (0.0f32, String::new());
     for kit in 0..drum_rack::KIT_COUNT {
-        for notes in [&[36u8][..], FULL_KIT] {
-            let m = render(&mut rack_at(kit, None), notes, 127, BLOCKS);
+        for notes in [on_kit(kit, &[36]), on_kit(kit, FULL_KIT)] {
+            let m = render(&mut rack_at(kit, None), &notes, 127, BLOCKS);
             check_patch(&m, "drum rack", &format!("kit {kit}"), &mut worst);
         }
     }
@@ -564,6 +564,27 @@ fn no_drum_kit_exceeds_the_target() {
 /// the same sample, which is what a quantised fill lands as, and the drum
 /// rack's worst case.
 const FULL_KIT: &[u8] = &[36, 38, 41, 42, 45, 46, 49, 51];
+
+/// The notes that play these General MIDI parts on `kit`. Platinum Era lays
+/// its own sounds across the keyboard and names which of them plays each
+/// part; it has no toms or cymbals, so those parts are silent there, as they
+/// were when its General MIDI notes pointed at its sounds.
+fn on_kit(kit: usize, gm: &[u8]) -> Vec<u8> {
+    use drum_rack::PlatinumRole as Role;
+    if drum_rack::KIT_LABELS[kit] != "platinum" {
+        return gm.to_vec();
+    }
+    gm.iter()
+        .filter_map(|&note| match note {
+            36 => Some(Role::Kick),
+            38 => Some(Role::Snare),
+            42 => Some(Role::ClosedHat),
+            46 => Some(Role::OpenHat),
+            _ => None,
+        })
+        .filter_map(drum_rack::platinum_role_note)
+        .collect()
+}
 
 /// Every drum-rack knob that shapes a voice, which is the panel minus the kit
 /// selector, the twelve level knobs and the two rack controls.
@@ -616,8 +637,8 @@ fn no_drum_panel_setting_exceeds_the_target() {
     let mut worst = (0.0f32, String::new());
     for kit in 0..drum_rack::KIT_COUNT {
         for (setting, value) in [("min", 0.0f32), ("max", 1.0)] {
-            for notes in [&[36u8][..], FULL_KIT] {
-                let m = render(&mut rack_at(kit, Some(value)), notes, 127, BLOCKS);
+            for notes in [on_kit(kit, &[36]), on_kit(kit, FULL_KIT)] {
+                let m = render(&mut rack_at(kit, Some(value)), &notes, 127, BLOCKS);
                 check_patch(&m, "drum panel", &format!("kit {kit} {setting}"), &mut worst);
             }
         }
@@ -667,12 +688,12 @@ fn no_drive_setting_exceeds_the_target() {
         // Both at the panel's defaults and with everything that shapes a voice
         // at the top, which is where the kits sit closest to the ceiling.
         for shaping in [None, Some(1.0f32)] {
-            for notes in [&[36u8][..], FULL_KIT] {
+            for notes in [on_kit(kit, &[36]), on_kit(kit, FULL_KIT)] {
                 let mut undriven = None;
                 for drive in DRIVE_SETTINGS {
                     let mut rack = rack_at(kit, shaping);
                     rack.set_parameter(drum_rack::P_DRIVE, drive);
-                    let m = render(&mut rack, notes, 127, BLOCKS);
+                    let m = render(&mut rack, &notes, 127, BLOCKS);
                     let name = format!(
                         "kit {kit} drive {drive}{}",
                         if shaping.is_some() { " panel max" } else { "" }
@@ -724,7 +745,7 @@ fn the_gain_knob_can_only_cut() {
         for gain in [1.0f32, 0.75, 0.5, 0.0] {
             let mut rack = rack_at(kit, Some(1.0));
             rack.set_parameter(drum_rack::P_GAIN, gain);
-            let m = render(&mut rack, FULL_KIT, 127, BLOCKS);
+            let m = render(&mut rack, &on_kit(kit, FULL_KIT), 127, BLOCKS);
             check_patch(&m, "drum gain", &format!("kit {kit} gain {gain}"), &mut worst);
             if gain < 1.0 {
                 assert!(

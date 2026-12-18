@@ -7,7 +7,7 @@ words as the release notes, without the install line, which the app supplies.
 
 ## 0.3.120 — Platinum Era
 
-A new drum kit: Platinum Era, sixty produced, mastered drums in the style of 2000s hip hop — big sub kicks, tight bright snares and claps, crisp hats. Twelve of each family, one family per octave from middle C: kicks, snares, claps, closed hats and open hats, each octave running from the shortest, tightest sound up to the biggest. With Ctrl+K, z and x step from family to family. The usual drum notes play one of each, so the step sequencer and MIDI files work straight away, and every other note is silent. Every sound is synthesized, tuned against the measurements of recorded drums, and every velocity is its own take, down to a real ghost note. The decay knob on the kick and hat strips shortens the sounds and reads how much it keeps. Turn a drum rack's kit knob to the end to find it.
+A new drum kit: Platinum Era, eighty-eight produced, mastered drums in the style of 2000s hip hop — big sub kicks, tight bright snares and claps, crisp hats — one on every key of a piano, A0 to C8. Fifteen kicks, twenty-five snares, twenty-one claps, fourteen closed hats and thirteen open hats, each family in one run from its shortest, tightest sound up to its biggest. The kit names its main kick, snare, clap and hats, which are the ones a part reaches for, and every note outside the keyboard is silent. Every sound is synthesized, tuned against the measurements of recorded drums, and every velocity is its own take, down to a real ghost note. The decay knob on the kick and hat strips shortens the sounds and reads how much it keeps. Turn a drum rack's kit knob to the end to find it.
 
 ## 0.3.119 — Basement Twelve
 

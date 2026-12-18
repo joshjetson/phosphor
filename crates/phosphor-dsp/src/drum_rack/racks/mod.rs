@@ -35,6 +35,6 @@ pub mod kit_basement;
 #[cfg(test)]
 mod kit_basement_tests;
 
-// Platinum Era: sixty produced, mastered sounds in five families, one file
-// each, on a studio chain they share.
+// Platinum Era: eighty-eight produced, mastered sounds in five families, a
+// file for each family (two for the snares), on a studio chain they share.
 pub mod platinum;

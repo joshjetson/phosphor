@@ -1,5 +1,5 @@
-//! The kicks, C4 to B4: short and punchy at the bottom, long and deep at the
-//! top.
+//! The kicks, A0 to B1, the bottom fifteen keys: short and punchy at the
+//! bottom, long and deep at the top.
 //!
 //! Every glide here is a measured one: the fast drop as the head is struck
 //! and the slow one as it relaxes, read off the zero crossings of a
@@ -14,15 +14,18 @@ use super::stage::{lean, pulse, trim, unit_area, warm, Glide};
 use super::Sound;
 
 #[rustfmt::skip]
-pub(super) const KICKS: [Sound; 12] = [
+pub(super) const KICKS: [Sound; 15] = [
     Sound { name: "punch", play: punch, drive: 0.95, length: 0.16 },
     Sound { name: "knock", play: knock, drive: 1.3, length: 0.21 },
     Sound { name: "sub-thump", play: sub_thump, drive: 1.9, length: 0.19 },
+    Sound { name: "round", play: round, drive: 1.15, length: 0.18 },
     Sound { name: "layered", play: layered, drive: 0.5, length: 0.17 },
     Sound { name: "felt-ping", play: felt_ping, drive: 0.6, length: 0.2 },
     Sound { name: "clicky", play: clicky, drive: 0.5, length: 0.23 },
     Sound { name: "slammed", play: slammed, drive: 1.5, length: 0.24 },
+    Sound { name: "chirp", play: chirp, drive: 1.0, length: 0.28 },
     Sound { name: "dirty", play: dirty, drive: 0.95, length: 0.27 },
+    Sound { name: "octave-sub", play: octave_sub, drive: 1.0, length: 0.28 },
     Sound { name: "air-push", play: air_push, drive: 1.6, length: 0.33 },
     Sound { name: "overdriven", play: overdriven, drive: 0.7, length: 0.32 },
     Sound { name: "long-boom", play: long_boom, drive: 1.0, length: 0.47 },
@@ -113,6 +116,25 @@ fn sub_thump(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     (y + tick * 0.08) * trim(t, 0.17, 0.04)
 }
 
+/// Phase distortion: one oscillator whose phase runs fast through the first
+/// part of each cycle and slow through the rest, which bends its sine toward
+/// a saw — round, bright harmonics with no noise in them — and relaxes back
+/// to a sine in a dozen milliseconds, on a long glide into the sub. Cut
+/// where the sample ended.
+fn round(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    const GLIDE: Glide = Glide { end: 18.0, fast: 141.0, fast_tau: 0.0165, slow: 45.0, slow_tau: 0.18 };
+    let st = &mut v.studio;
+    let p = st.ramp(0, GLIDE.at(t), fs);
+    // Where the wave's peak falls in its cycle: a quarter of the way along
+    // is a sine, and nearer the start is a sharper front.
+    let knee = 0.25 - 0.2 * (-t / 0.012).exp();
+    let bent = if p < knee { 0.25 * p / knee } else { 0.25 + 0.75 * (p - knee) / (1.0 - knee) };
+    // The bend's bright front stands above the body, as a slow-attack
+    // compressor leaves it.
+    let amp = rise(t, 0.001) * (0.45 + 0.55 * (-t / 0.012).exp()) * if t < 0.1 { 1.0 } else { fall(t - 0.1, 0.1) };
+    (std::f64::consts::TAU * bent).sin() * amp * trim(t, 0.19, 0.03)
+}
+
 /// Three samples stacked the way producers stacked them: a sub sine, a knock
 /// of noise ringing a 160 Hz band, and a faint top click from a third kick
 /// entirely.
@@ -186,6 +208,17 @@ fn slammed(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     (st.band[1].lp(once) * 1.4 + tick * 1.0) * trim(t, 0.23, 0.04)
 }
 
+/// A chirp: one sine whose pitch starts in the kilohertz and falls through
+/// the measured glide into the sub in one sweep, so the click is the drum's
+/// own pitch passing through the top rather than a noise laid on it.
+fn chirp(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    const GLIDE: Glide = Glide { end: 38.8, fast: 271.6, fast_tau: 0.0076, slow: 117.0, slow_tau: 0.04 };
+    let st = &mut v.studio;
+    let zap = 3_500.0 * (-t / 0.0015).exp();
+    let amp = rise(t, 0.0003) * if t < 0.11 { 1.0 } else { fall(t - 0.11, 0.15) };
+    warm(st.sine(0, GLIDE.at(t) + zap, fs) * amp, 1.2) * trim(t, 0.34, 0.06)
+}
+
 /// The body ringing noise along with it — grit that rides the drum's own
 /// waveform — band-passed into the low mids, a bright beater, and the lot
 /// rounded off by a sine-shaped curve, the softest way a bus distorts.
@@ -202,6 +235,34 @@ fn dirty(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let click = st.band[1].hp(st.noise(CLICK) * (-t / 0.0015).exp());
     let x = body + grit + click * 1.5;
     (x * 0.6).sin() * trim(t, 0.27, 0.06)
+}
+
+/// An octave divider, the way a sub was added under a kick that had none: a
+/// flip-flop that changes state at every rising zero crossing of a short
+/// knock, so it runs at half the knock's pitch all the way down its glide,
+/// rounded by two low-passes into a sub with a square's weight to it, and
+/// a beater's tick on top.
+fn octave_sub(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    // Twice the glide the references measure, which is the sub's.
+    const KNOCK: Glide = Glide { end: 59.4, fast: 369.6, fast_tau: 0.0078, slow: 178.6, slow_tau: 0.047 };
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(100.0, 0.707, fs);
+        st.band[1].set(100.0, 0.707, fs);
+        st.band[2].set(1_500.0, 0.707, fs);
+        // s[0]: the knock's last sample; s[1]: the flip-flop.
+        st.s[1] = 1.0;
+    }
+    let knock = st.sine(0, KNOCK.at(t), fs);
+    if st.s[0] < 0.0 && knock >= 0.0 {
+        st.s[1] = -st.s[1];
+    }
+    st.s[0] = knock;
+    let low = st.band[0].lp(st.s[1]);
+    let sub = st.band[1].lp(low);
+    let tick = st.band[2].hp(st.noise(BEATER) * (-t / 0.0007).exp());
+    let amp = rise(t, 0.001) * if t < 0.12 { 1.0 } else { fall(t - 0.12, 0.16) };
+    (sub * 1.4 + knock * 0.15 * fall(t, 0.02) + tick) * amp * trim(t, 0.27, 0.03)
 }
 
 /// The air the beater pushes — a 12 ms pressure pulse — and the body's sine

@@ -156,7 +156,25 @@ impl Studio {
 
     /// White noise for one layer of this hit, `tag` keeping layers apart.
     pub(crate) fn noise(&self, tag: u64) -> f64 {
-        white_noise(self.n ^ tag.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ self.seed)
+        self.noise_at(self.n, tag)
+    }
+
+    /// The layer's noise at sample `n` of the hit.
+    fn noise_at(&self, n: u64, tag: u64) -> f64 {
+        white_noise(n ^ tag.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ self.seed)
+    }
+
+    /// White noise tilted up 6 dB an octave: the change in this layer's
+    /// noise from the last sample to this one, which leaves most of it above
+    /// 5 kHz — the hiss and snap a bright layer was chosen for.
+    pub(crate) fn tilted(&self, tag: u64) -> f64 {
+        self.noise(tag) - self.noise_at(self.n.wrapping_sub(1), tag)
+    }
+
+    /// The same noise as a chance between 0 and 1: when the next of
+    /// something random lands, or how big it is.
+    pub(crate) fn uniform(&self, tag: u64) -> f64 {
+        0.5 * (self.noise(tag) + 1.0)
     }
 
     /// Pink noise for the layers that are air and room rather than metal.

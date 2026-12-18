@@ -1,5 +1,6 @@
-//! The open hats, C8 to B8: the shortest at the bottom, a long wash at the
-//! top. Any hat chokes a ringing one — the kit has one hi-hat.
+//! The open hats, C7 to C8, the top thirteen keys: the shortest at the
+//! bottom, a long wash at the top. Any hat chokes a ringing one — the kit
+//! has one hi-hat.
 //!
 //! Half of the era's open hats were cut short in the sampler and the other
 //! half let ring, and both are here: the gated ones hold and then stop over
@@ -13,7 +14,7 @@ use super::stage::{pulse, trim};
 use super::Sound;
 
 #[rustfmt::skip]
-pub(super) const OPEN_HATS: [Sound; 12] = [
+pub(super) const OPEN_HATS: [Sound; 13] = [
     Sound { name: "trashy-ring", play: trashy_ring, drive: 0.47, length: 0.23 },
     Sound { name: "gated-bands", play: gated_bands, drive: 1.08, length: 0.22 },
     Sound { name: "high-modes", play: high_modes, drive: 0.69, length: 0.35 },
@@ -22,6 +23,7 @@ pub(super) const OPEN_HATS: [Sound; 12] = [
     Sound { name: "swell", play: swell, drive: 1.7, length: 0.37 },
     Sound { name: "air-tail", play: air_tail, drive: 0.9, length: 0.58 },
     Sound { name: "loose-plates", play: loose_plates, drive: 1.0, length: 0.67 },
+    Sound { name: "cascade", play: cascade, drive: 1.0, length: 0.67 },
     Sound { name: "trash-fm", play: trash_fm, drive: 0.77, length: 0.81 },
     Sound { name: "band-layers", play: band_layers, drive: 0.3, length: 1.0 },
     Sound { name: "dual-comb", play: dual_comb, drive: 1.57, length: 1.15 },
@@ -31,6 +33,7 @@ pub(super) const OPEN_HATS: [Sound; 12] = [
 const METAL: u64 = 51;
 const AIR: u64 = 52;
 const TICK: u64 = 53;
+const SPARK: u64 = 54;
 
 /// The wash's plate: long, bright, all tail.
 const WASH: Space = Space {
@@ -184,6 +187,27 @@ fn loose_plates(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let wash = st.band[1].hp(st.noise(AIR)) * fall(t, 0.75);
     let contact = st.band[0].bp(st.noise(METAL) * rattle);
     st.band[3].lp(plates * 0.01 + wash * 0.6 + contact * 0.02 * fall(t, 0.7))
+}
+
+/// Forty modes from 4 to 17 kHz, each passing some of its ring up to the
+/// mode two above it — the coupling that lets a struck cymbal's energy climb
+/// — so the hit blooms into its top rather than fading from it, over a
+/// spark of air, and cut where the sample ends.
+fn cascade(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    const MODES: usize = 40;
+    if v.studio.n == 0 {
+        for k in 0..MODES {
+            let hz = 4_000.0 * plate_ratio(k, 0.4, 1.0);
+            v.bank.set(k, hz, 0.45 + 0.004 * k as f64, 1.0, 1.0, 0.0, fs);
+        }
+        v.bank.couple(2, 0.4);
+        v.studio.band[0].set(6_000.0, 0.707, fs);
+    }
+    let burst = v.studio.noise(TICK) * (-t / 0.0015).exp();
+    let (metal, _) = v.bank.tick(burst);
+    let st = &mut v.studio;
+    let spark = st.band[0].hp(st.noise(SPARK)) * rise(t, 0.0004) * (0.3 + 0.7 * (-t / 0.02).exp()) * fall(t, 0.7);
+    (metal * 0.02 + spark) * trim(t, 0.56, 0.16)
 }
 
 /// Three FM pairs at low, inharmonic carriers and a high index: a thin trashy
