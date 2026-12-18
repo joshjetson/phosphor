@@ -23,13 +23,7 @@ pub const HIT_SECONDS: f64 = 8.0;
 /// The folder to write into: the first argument, or the kit's own folder
 /// under `~/Desktop/phosphor-kits/`.
 pub fn folder(name: &str) -> std::io::Result<PathBuf> {
-    folder_in(std::env::args().nth(1).map(PathBuf::from), name)
-}
-
-/// The folder `given`, or the kit's own folder under
-/// `~/Desktop/phosphor-kits/` when none is.
-pub fn folder_in(given: Option<PathBuf>, name: &str) -> std::io::Result<PathBuf> {
-    let folder = given.unwrap_or_else(|| {
+    let folder = std::env::args().nth(1).map(PathBuf::from).unwrap_or_else(|| {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         home.join("Desktop/phosphor-kits").join(name)
     });

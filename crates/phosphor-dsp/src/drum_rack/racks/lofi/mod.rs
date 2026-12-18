@@ -1,6 +1,6 @@
-//! The lo-fi kits — Late Night Tape, Dust Knock and Paper Room — and what
-//! the three of them share: the layout, the hi-hat and the panel. Their
-//! sounds play through the produced kits' stage, like Platinum Era's.
+//! Lo-Fi — dusty, warm, laid-back drums: forty-seven sounds from C2, every
+//! family in one run, played through the produced kits' stage, like
+//! Platinum Era's.
 //!
 //! # How the sounds were made
 //!
@@ -12,23 +12,12 @@
 //! group: near its centre, never on any one recording, and never for a
 //! character only one file has. A group that measured as a sound Platinum
 //! Era or Platinum Backline already has was left out rather than made twice.
-//! The rest were dealt into three kits by mood, so no character is in two of
-//! them:
-//!
-//! * **Late Night Tape** — warm, dark and soft: deep round kicks, dark and
-//!   roomy snares, a clap, loose hats, an open hat, a shaker, a swipe and a
-//!   low knock.
-//! * **Dust Knock** — boom bap: short kicks that knock rather than boom,
-//!   snares with a body and a crack, dusty hats with a record's low end
-//!   under them, a loose open hat and a stick.
-//! * **Paper Room** — soft drums under found sounds: thuds and soft subs,
-//!   crisp and airy snares, a finger snap, airy hats, and keys, glass and
-//!   coins.
 //!
 //! The lo-fi character — a tape head's roll-off, a softer compressor, a
-//! little wow, saturation, the dust of a record in a tail — is part of each
-//! sound where its references measure it, and nowhere else: there is no
-//! lo-fi stage over the kit and no noise bed under it.
+//! little wow, saturation, the dust of a record in a tail, the room a snare
+//! was played in — is part of each sound where its references measure it,
+//! and nowhere else: there is no lo-fi stage over the kit and no noise bed
+//! under it.
 //!
 //! **These are not anybody's samples.** Every sound is synthesis code, no
 //! reference audio or per-file data is in this crate, and each sound is its
@@ -37,36 +26,32 @@
 //!
 //! # The pads
 //!
-//! Each kit lays its families out in runs from C2: kicks, snares, claps,
-//! closed hats, open hats, shakers, then percussion, a family the kit does
-//! not have taking no keys. Each run starts with its tightest, shortest
-//! sound and gets bigger key by key. Every other note is silent.
+//! The families run up the keyboard from C2 one after another: ten kicks,
+//! fourteen snares, a snap and a clap, eleven closed hats, two open hats, a
+//! shaker and seven found sounds. Each run starts with its tightest,
+//! shortest sound and gets bigger key by key. Every other note is silent.
 //!
 //! # The hi-hat, the panel and velocity
 //!
 //! As on Platinum Era: any hat, closed or open, cuts a ringing open hat off;
-//! a family plays from its own strip — the shakers from the clap's, the way
+//! a family plays from its own strip — the shaker from the clap's, the way
 //! an 808's maracas do, and the found sounds from the rim's — with a
 //! sampler's pitch slider on the kick and snare strips and DECAY shortening
 //! the kicks and hats; every velocity is its own take, down to a ghost note.
 
-use std::marker::PhantomData;
-
 use super::super::roles::DrumRole;
 use super::super::*;
-use super::dust::Dust;
-use super::paper::Paper;
 use super::stage::{self, Place, Runs, Sound};
-use super::tape::Tape;
 
+mod hats;
+mod kicks;
+mod perc;
+mod snares;
 #[cfg(test)]
 mod tests;
 
-/// Where every lo-fi kit starts: C2, where General MIDI puts a kick.
+/// Where the kit starts: C2, where General MIDI puts a kick.
 pub(crate) const FIRST: u8 = 36;
-
-/// How many families a kit can have.
-const FAMILIES: usize = 7;
 
 /// The families, in the order they run up the keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +65,36 @@ pub(crate) enum Family {
     Perc,
 }
 
+/// About 1.4 dB off the whole kit: with seven families, one of each struck
+/// on one sample with DRIVE at the top would otherwise pass the rack's
+/// ceiling. The output saturator is already working there, so a peak comes
+/// down far less than the gain does, and a smaller trim does not clear it.
+const TRIM: f64 = 0.85;
+
+/// Where each family's run starts: each one follows the last, from C2.
+const STARTS: [u8; 7] = {
+    let lens = [
+        kicks::KICKS.len(),
+        snares::SNARES.len(),
+        snares::CLAPS.len(),
+        hats::HATS.len(),
+        hats::OPEN.len(),
+        hats::SHAKERS.len(),
+        perc::PERC.len(),
+    ];
+    let mut starts = [FIRST; 7];
+    let mut k = 1;
+    while k < 7 {
+        starts[k] = starts[k - 1] + lens[k - 1] as u8;
+        k += 1;
+    }
+    starts
+};
+
 impl Family {
+    pub(crate) const ALL: [Self; 7] =
+        [Self::Kick, Self::Snare, Self::Clap, Self::Hat, Self::Open, Self::Shaker, Self::Perc];
+
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Kick => "kick",
@@ -93,7 +107,24 @@ impl Family {
         }
     }
 
-    /// The strip a family plays from. The shakers share the clap's, as an
+    pub(crate) fn sounds(self) -> &'static [Sound] {
+        match self {
+            Self::Kick => &kicks::KICKS,
+            Self::Snare => &snares::SNARES,
+            Self::Clap => &snares::CLAPS,
+            Self::Hat => &hats::HATS,
+            Self::Open => &hats::OPEN,
+            Self::Shaker => &hats::SHAKERS,
+            Self::Perc => &perc::PERC,
+        }
+    }
+
+    /// The key the family's run starts on.
+    pub(crate) fn first(self) -> u8 {
+        STARTS[self as usize]
+    }
+
+    /// The strip a family plays from. The shaker shares the clap's, as an
     /// 808's maracas do, and the found sounds take the rim's.
     pub(crate) fn strip(self) -> Instrument {
         match self {
@@ -108,10 +139,10 @@ impl Family {
 
     /// The family's place in the mix, as a gain on a sound brought to the
     /// mastering limiter's knee: a kick a few decibels under the rack's
-    /// ceiling and the rest of the kit set against it, the same in all three
-    /// kits. Sized against the ceiling by the tests.
+    /// ceiling and the rest of the kit set against it, all of it trimmed by
+    /// [`TRIM`]. Sized against the ceiling by the tests.
     fn mix(self) -> f64 {
-        match self {
+        TRIM * match self {
             Self::Kick => 3.0,
             Self::Snare => 2.3,
             Self::Clap => 2.0,
@@ -137,169 +168,102 @@ impl Family {
     }
 }
 
-/// One lo-fi kit: its sounds family by family, where each run starts, and
-/// which of its sounds plays each part.
-pub(crate) struct Kit {
-    /// Each family's sounds in the order the families run up the keyboard,
-    /// tightest first; an empty run for a family the kit has none of.
-    runs: [&'static [Sound]; FAMILIES],
-    /// The key each run starts on, worked out when the kit is built.
-    starts: [u8; FAMILIES],
-    /// The parts it names: each role's family and sound. A role it does not
-    /// list it has no sound for.
-    roles: &'static [(DrumRole, Family, &'static str)],
-}
-
-impl Kit {
-    /// A kit from its runs and its parts, every run following the one
-    /// before it from C2.
-    pub(crate) const fn new(
-        runs: [&'static [Sound]; FAMILIES],
-        roles: &'static [(DrumRole, Family, &'static str)],
-    ) -> Self {
-        let mut starts = [FIRST; FAMILIES];
-        let mut k = 1;
-        while k < FAMILIES {
-            starts[k] = starts[k - 1] + runs[k - 1].len() as u8;
-            k += 1;
-        }
-        Self { runs, starts, roles }
-    }
-
-    pub(crate) fn sounds(&self, family: Family) -> &'static [Sound] {
-        self.runs[family as usize]
-    }
-}
-
-/// A lo-fi kit's own type, which is how the shared stage finds its table.
-pub(crate) trait Table: Copy + std::fmt::Debug + Eq + 'static {
-    const KIT: &'static Kit;
-    /// Every family as this kit's part, for [`Runs::all`].
-    const PARTS: &'static [Part<Self>];
-}
-
-/// A family of one lo-fi kit: what the stage's layout asks about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Part<K: Table> {
-    pub(crate) family: Family,
-    kit: PhantomData<K>,
-}
-
-impl<K: Table> Part<K> {
-    pub(crate) const fn of(family: Family) -> Self {
-        Self { family, kit: PhantomData }
-    }
-
-    /// Every family, a part of this kit.
-    pub(crate) const EVERY: [Self; FAMILIES] = [
-        Self::of(Family::Kick),
-        Self::of(Family::Snare),
-        Self::of(Family::Clap),
-        Self::of(Family::Hat),
-        Self::of(Family::Open),
-        Self::of(Family::Shaker),
-        Self::of(Family::Perc),
-    ];
-}
-
-impl<K: Table> Runs for Part<K> {
+impl Runs for Family {
     fn all() -> &'static [Self] {
-        K::PARTS
+        &Self::ALL
     }
 
     fn label(self) -> &'static str {
-        self.family.name()
+        self.name()
     }
 
     fn run(self) -> &'static [Sound] {
-        K::KIT.sounds(self.family)
+        self.sounds()
     }
 
     fn start(self) -> u8 {
-        K::KIT.starts[self.family as usize]
+        self.first()
     }
 
     fn panel(self) -> Instrument {
-        self.family.strip()
+        self.strip()
     }
 
     fn place(self) -> Place {
-        let (bleed, floor) = self.family.bleed();
+        let (bleed, floor) = self.bleed();
         // No family here is tuned: every take may move its speed a little.
-        Place { bleed, floor, mix: self.family.mix(), pitched: false }
+        Place { bleed, floor, mix: self.mix(), pitched: false }
     }
 }
 
-/// The note that plays `role` on kit `K`, found by the sound's name so the
-/// answer follows the sound wherever the layout puts it. A short search, for
-/// setting a part up, never per sample.
-pub(crate) fn role_note<K: Table>(role: DrumRole) -> Option<u8> {
-    let &(_, family, name) = K::KIT.roles.iter().find(|r| r.0 == role)?;
-    stage::note_of(Part::<K>::of(family), name)
+/// The sound a note plays, as its family and its place in the family's run,
+/// or `None` for a silent note.
+pub(crate) fn pad(note: u8) -> Option<(Family, usize)> {
+    stage::pad(note)
 }
 
-/// The sound a note plays on kit `K`, as its family and its place in the
-/// family's run.
-fn pad_on<K: Table>(note: u8) -> Option<(Family, usize)> {
-    stage::pad::<Part<K>>(note).map(|(part, k)| (part.family, k))
+/// The kit's sounds as (note, family, number in the family from 1, name),
+/// for anything that lists or renders them.
+pub fn sounds() -> impl Iterator<Item = (u8, &'static str, usize, &'static str)> {
+    stage::listing::<Family>()
 }
 
-/// Whether `which` is one of the lo-fi kits.
-pub(crate) fn is_lofi(which: DrumKit) -> bool {
-    matches!(which, DrumKit::KitTape | DrumKit::KitDust | DrumKit::KitPaper)
-}
-
-/// The sound `note` plays on `which`, or `None` when it is silent there or
-/// `which` is not a lo-fi kit.
-pub(crate) fn pad(which: DrumKit, note: u8) -> Option<(Family, usize)> {
-    match which {
-        DrumKit::KitTape => pad_on::<Tape>(note),
-        DrumKit::KitDust => pad_on::<Dust>(note),
-        DrumKit::KitPaper => pad_on::<Paper>(note),
-        _ => None,
-    }
+/// The note that plays `role`: each family's most typical sound — the one
+/// nearest the middle of all the family's references — and the next most
+/// typical as the second kick and snare. The sound is named, so the answer
+/// follows it wherever the layout puts it.
+pub(crate) fn role_note(role: DrumRole) -> Option<u8> {
+    let (family, name) = match role {
+        // No toms or cymbals in this kit.
+        DrumRole::LowTom | DrumRole::MidTom | DrumRole::HighTom | DrumRole::Crash | DrumRole::Ride => return None,
+        DrumRole::Kick => (Family::Kick, "old-sampler"),
+        DrumRole::AltKick => (Family::Kick, "beating"),
+        DrumRole::Snare => (Family::Snare, "flam"),
+        DrumRole::AltSnare => (Family::Snare, "cardboard"),
+        DrumRole::Clap => (Family::Clap, "slow-hands"),
+        DrumRole::ClosedHat => (Family::Hat, "worn"),
+        // A pedal hat is a short chick: the most typical of the tight hats,
+        // which is also the tightest.
+        DrumRole::PedalHat => (Family::Hat, "crushed"),
+        DrumRole::OpenHat => (Family::Open, "chatter"),
+        // The one found sound that is a drummer's: two sticks struck.
+        DrumRole::Rim => (Family::Perc, "sticks"),
+    };
+    stage::note_of(family, name)
 }
 
 /// Whether a note takes the hi-hat from a ringing open one: every hat does,
-/// closed or open; a shaker does not.
-pub(crate) fn chokes_open_hat(which: DrumKit, note: u8) -> bool {
-    matches!(pad(which, note), Some((Family::Hat | Family::Open, _)))
+/// closed or open; the shaker does not.
+pub(crate) fn chokes_open_hat(note: u8) -> bool {
+    matches!(pad(note), Some((Family::Hat | Family::Open, _)))
 }
 
-/// The panel strip a note is played from. A silent note is reported on the
-/// bass drum's, which is live; the rack never strikes one.
-pub(crate) fn strip(which: DrumKit, note: u8) -> Instrument {
-    pad(which, note).map_or(Instrument::Bd, |(family, _)| family.strip())
+/// The panel strip a note is played from.
+pub(crate) fn strip(note: u8) -> Instrument {
+    stage::strip_of::<Family>(note)
 }
 
-/// Whether a panel control does anything on a lo-fi kit: the fader of every
-/// strip a family of the kit plays from, the pitch slider on the kicks and
-/// snares, DECAY on the kicks and hats, and the kit-wide knobs.
-pub(crate) fn is_live(kit: &Kit, index: usize) -> bool {
-    let has = |family: Family| !kit.sounds(family).is_empty();
-    match index {
-        P_KIT | P_ACCENT | P_DRIVE | P_GAIN => true,
-        P_BD_LEVEL | P_BD_TUNE | P_BD_DECAY => has(Family::Kick),
-        P_SD_LEVEL | P_SD_TUNE => has(Family::Snare),
-        P_CP_LEVEL => has(Family::Clap) || has(Family::Shaker),
-        P_CH_LEVEL | P_CH_DECAY => has(Family::Hat),
-        P_OH_LEVEL | P_OH_DECAY => has(Family::Open),
-        P_RS_LEVEL => has(Family::Perc),
-        _ => false,
-    }
-}
-
-/// A lo-fi kit's sounds as (note, family, number in the family from 1,
-/// name), for anything that lists or renders them; nothing for another kit.
-/// Boxed so one function can list any of the three, which is why it is for
-/// listings and never the audio thread.
-pub fn sounds(which: DrumKit) -> Box<dyn Iterator<Item = (u8, &'static str, usize, &'static str)>> {
-    match which {
-        DrumKit::KitTape => Box::new(stage::listing::<Part<Tape>>()),
-        DrumKit::KitDust => Box::new(stage::listing::<Part<Dust>>()),
-        DrumKit::KitPaper => Box::new(stage::listing::<Part<Paper>>()),
-        _ => Box::new(std::iter::empty()),
-    }
+/// Six families on six strips, each with its fader; a sampler's pitch
+/// slider on the kicks and snares, and DECAY to shorten the kicks and hats.
+pub(crate) fn is_live(index: usize) -> bool {
+    matches!(
+        index,
+        P_KIT
+            | P_ACCENT
+            | P_BD_LEVEL
+            | P_BD_TUNE
+            | P_BD_DECAY
+            | P_SD_LEVEL
+            | P_SD_TUNE
+            | P_CP_LEVEL
+            | P_CH_LEVEL
+            | P_CH_DECAY
+            | P_OH_LEVEL
+            | P_OH_DECAY
+            | P_RS_LEVEL
+            | P_DRIVE
+            | P_GAIN
+    )
 }
 
 /// A tape's wow: the speed wandering slowly about where it should be, as a
@@ -312,13 +276,7 @@ pub(crate) fn wow(t: f64, depth: f64, hz: f64, phase: f64) -> f64 {
 }
 
 impl DrumVoice {
-    /// One sample of a lo-fi kit's sound, through the produced kits' stage.
     pub(crate) fn synth_lofi(&mut self, sr: f64, c: &Controls) -> f64 {
-        match self.kit {
-            DrumKit::KitTape => self.produce_from::<Part<Tape>>(sr, c),
-            DrumKit::KitDust => self.produce_from::<Part<Dust>>(sr, c),
-            DrumKit::KitPaper => self.produce_from::<Part<Paper>>(sr, c),
-            _ => 0.0,
-        }
+        self.produce_from::<Family>(sr, c)
     }
 }

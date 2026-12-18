@@ -445,11 +445,9 @@ runs 1–8 and counts *hits*.
 | **basement** | Basement Twelve — dusty, boom bap-inspired drums through an SP-1200: 12-bit, 26 kHz, pitched down by dropping samples, each sound leaving by its own output filter |
 | **platinum** | Platinum Era — eighty-eight produced, mastered 2000s-style hip hop and R&B one-shots across all the keys of a piano: kicks, snares, claps, closed and open hats |
 | **backline** | Platinum Backline — Platinum Era's companion: eighty-eight 808s, toms, hand percussion, rims, snaps, shakers, cowbells, triangles, chimes and cymbals across all the keys of a piano |
-| **tape** | Late Night Tape — warm, dark, soft lo-fi drums: seventeen sounds from deep round kicks to a shaker and two found sounds |
-| **dust** | Dust Knock — boom bap drums with the dust still on them: fifteen sounds, short knocking kicks, snares with a body and a crack, dusty hats |
-| **paper** | Paper Room — soft drums under found sounds: fifteen sounds, thuds, light snares, a finger snap, airy hats, keys, glass and coins |
+| **lofi** | Lo-Fi — dusty, warm, laid-back drums: forty-seven sounds, from knocking kicks and dark, roomy snares to worn hats, a shaker and found sounds |
 
-Past `paper`, the `kit` knob goes on into drum kits you made yourself on a
+Past `lofi`, the `kit` knob goes on into drum kits you made yourself on a
 sampler — see [Your own drum kits](#your-own-drum-kits--spacew-on-a-sampler).
 
 #### Basement Twelve
@@ -552,60 +550,36 @@ where the strip has one, and `decay` shortens sounds the way it does on
 Platinum Era. Velocity reaches down to a ghost note, and every velocity is
 its own take.
 
-#### The lo-fi kits: Late Night Tape, Dust Knock and Paper Room
+#### Lo-Fi
 
-Three small kits, each a mood with everything a beat needs, made the same
-way as Platinum Era: every sound tuned against the measurements of real
-lo-fi and boom bap one-shots, its tape roll-off, softer squeeze, wow and
-dust built in where those recordings have them. Each kit lays its families
-out from C2 (the usual kick note) upwards, shortest and tightest first;
-every other note is silent.
-
-**Late Night Tape** (`tape`) — warm, dark and soft.
+Forty-seven dusty, warm, laid-back drums, made the same way as Platinum
+Era: every sound tuned against the measurements of real lo-fi and boom bap
+one-shots, its tape roll-off, softer squeeze, wow, dust and room built in
+where those recordings have them. Each family sits together from C2 (the
+usual kick note) upwards, shortest and tightest first; every other note is
+silent.
 
 | Keys | Sounds |
 |------|--------|
-| C2–D2 | 3 kicks: felt, long-sub, boom |
-| D#2–G2 | 5 snares: muffled, dusty-crack, warm-body, buzz, dark-room |
-| G#2 | clap: slow-hands |
-| A2–C3 | 4 closed hats: tick-thump, worn, soft-fm, loose-comb |
-| C#3 | open hat: worn-open |
-| D3 | shaker: beads |
-| D#3–E3 | 2 found sounds: swipe, knock-thump |
+| C2–A2 | 10 kicks: clipped-knock, knock, dusty-sub, box-thud, beating, felt, boom-bap, old-sampler, long-sub, boom |
+| A#2–B3 | 14 snares: comb-body, rim-crack, cardboard, crisp, flam, breath, head-wires, muffled, sizzle-top, dusty-crack, warm-body, crack-room, buzz, dark-room |
+| C4–C#4 | finger-snap, and a clap: slow-hands |
+| D4–C5 | 11 closed hats: crushed, gated-dust, tick-thump, record-hat, worn, noise-fm, over-bass, airy, dark-plate, loose-comb, soft-fm |
+| C#5–D5 | 2 open hats: chatter, worn-open |
+| D#5 | shaker: beads |
+| E5–A#5 | 7 found sounds: sticks, knock-thump, jingle, swipe, slosh, coins, key-ring |
 
-**Dust Knock** (`dust`) — boom bap: kicks that knock rather than boom.
+The kit names its main sounds, so a new sequencer track on it starts with
+rows that play them: the kick is old-sampler (beating second), the snare
+flam (cardboard second), the clap slow-hands, the hats worn, crushed as the
+pedal and chatter open, and the rim sticks.
 
-| Keys | Sounds |
-|------|--------|
-| C2–D#2 | 4 kicks: clipped-knock, knock, dusty-sub, boom-bap |
-| E2–G#2 | 5 snares: comb-body, rim-crack, head-wires, sizzle-top, crack-room |
-| A2–C3 | 4 closed hats: crushed, record-hat, noise-fm, dark-plate |
-| C#3 | open hat: chatter |
-| D3 | sticks |
-
-**Paper Room** (`paper`) — soft drums under found sounds.
-
-| Keys | Sounds |
-|------|--------|
-| C2–D2 | 3 kicks: box-thud, beating, old-sampler |
-| D#2–F#2 | 4 snares: cardboard, flam, crisp, breath |
-| G2 | finger-snap |
-| G#2–A#2 | 3 closed hats: gated-dust, over-bass, airy |
-| B2–D3 | 4 found sounds: jingle, slosh, coins, key-ring |
-
-Each kit names its main sounds, so a new sequencer track on it starts with
-rows that play them: on Late Night Tape the kick is felt and the snare
-dusty-crack, on Dust Knock the kick is knock and the snare head-wires, on
-Paper Room the kick is old-sampler and the snare cardboard. Dust Knock has no
-clap, so that row takes its second kick; Paper Room has no open hat, so its
-loosest hat (airy) plays that row.
-
-Any hat cuts a ringing open hat off; a shaker cuts nothing. `level` on bd,
-sd, cp, ch, oh and rs mixes the kicks, snares, claps and shaker, closed
-hats, open hat and found sounds. `tune` on bd and sd is a sampler's pitch
-slider, and `decay` on bd, ch and oh shortens sounds the way it does on
-Platinum Era. Velocity reaches down to a ghost note, and every velocity is
-its own take.
+Any hat, closed or open, cuts a ringing open hat off; the shaker cuts
+nothing. `level` on bd, sd, cp, ch, oh and rs mixes the kicks, snares, snap
+and clap with the shaker, closed hats, open hats and found sounds. `tune` on
+bd and sd is a sampler's pitch slider, and `decay` on bd, ch and oh shortens
+sounds the way it does on Platinum Era. Velocity reaches down to a ghost
+note, and every velocity is its own take.
 
 ### Patch Highlights
 
@@ -714,7 +688,7 @@ program with `program`.
 - **Prophet-6**: six voices of the whole front panel, and **all 500 factory programs**, decoded from `P6_Programs_v1.01.syx` — Sequential's own SysEx release of July 2015 — and shipped as 63 KB of the instrument's own bytes with a documented byte map, the way the DX7's cartridges are. Neither manual publishes an offset table and no open-source Prophet-6 editor exists, so the map was established against the bank itself; three of its modulation-destination bits are corrections to the obvious reading, and the argument for each is at `raw_offset`. Per voice: two oscillators that morph continuously triangle→sawtooth→pulse with the pulse width symmetric about the square, a triangle sub-oscillator an octave under oscillator 1, white noise, hard sync (oscillator 1 is the slave), oscillator 2's low-frequency and keyboard switches, and an independent slow random walk per oscillator per voice for slop. Two resonant filters in series — a 2-pole high-pass and a 4-pole low-pass in the **SSM2040 lineage of the Rev 1 and Rev 2 Prophet-5, not a Moog ladder**: its resonance stage is compensated, so where the Little Phatty's ladder loses 15.5 dB of bass at full resonance this one gains 6.5, a 22 dB gap that is measured against the ladder in the rack rather than asserted. One filter envelope with an independent bipolar amount and velocity switch at each filter, an amplifier envelope, and an LFO whose five shapes carry the manual's own polarity (triangle and random bipolar, sawtooth and square positive only) and reach audio rate. **Poly mod** is the section this instrument exists for: the filter envelope and oscillator 2 as bipolar sources into oscillator 1's frequency, waveshape and pulse width and into both filter cutoffs, all at the sample rate, so oscillator 2 into the low-pass really is audio-rate filter modulation. Unison stacks one to six voices with chord memory; the six key-assign modes; aftertouch to six destinations; analog stereo distortion with rails rather than a makeup gain; and Effect A and Effect B in series carrying the OS 1.0 effect lists, of which the two delays and the chorus render and the phasers and reverbs are stored, selectable and passed through until the effects milestone connects them
 
 - **Little Phatty**: the Stage II's whole front panel, plus the eight per-preset parameters Moog put in its Advanced Preset menus. The headline is the **wave control**: each oscillator morphs continuously from triangle through sawtooth through square to a skinny pulse, and the positions between the four labelled shapes are real waveforms rather than crossfades of two others — the oscillator is one trapezoid whose rise, top, fall and bottom move with the knob, band-limited by polyBLAMP at all four corners, and WAVE is a modulation destination because it is voltage-controlled on the hardware. Hard sync with a sub-sample-accurate reset; a transistor ladder whose slope switches between 6, 12, 18 and 24 dB/octave by tapping the ladder rather than shortening it, so a two-pole Phatty still resonates as players describe; pre- and post-filter asymmetric overload with the documented +6 dB at full; two ADSRs with the three gate modes (legato on, legato off, envelope reset); a pitch wheel whose two directions are ranged independently; the one-bus modulation matrix with its six sources, four destinations and the secondary destination the menu adds; constant-rate glide measured against the manual's own five-seconds-across-the-keyboard figure; low, high and last-note keyboard priority; and velocity on the filter and nowhere else, which is most of why an LP feels the way it does. Every range is the manual's — 20 Hz to 16 kHz cutoff (audibly darker than a vintage Moog's, as Sound On Sound notes), 1 ms to 10 s envelopes, 0.2 Hz to 500 Hz LFO, ±7 semitones on oscillator 2
-- **Drum Rack**: 24 kits — circuit-accurate 808/909/707/606/727/CR-78, companded-PCM LinnDrum and DMX, the analog SDS-V, the creative 777, the warm tape-saturated tsty series, three **live acoustic kits** that are physics rather than voicing, the dusty, boom bap-inspired Basement Twelve through a modelled SP-1200, Platinum Era's eighty-eight produced, mastered 2000s one-shots, its companion Platinum Backline's eighty-eight 808s, percussion and cymbals, and three small lo-fi kits — Late Night Tape, Dust Knock and Paper Room. An acoustic kick is two membranes coupled through the air inside the shell, and that coupling — not a filter — is what puts two low modes a sixth apart where a drum machine has one; the front head's muffling is a knob that moves the interval between them. The snare's strands are a bouncing-contact model, so they choke on a hard backbeat and ring on after the drum instead of being a noise burst under an envelope. Cymbals are banks of forty complex resonators with frequency gating, so hitting one harder brings in modes that were not there at all, and with a modal cascade that carries energy from the low modes up into the high ones — bow, bell and edge are one plate struck in three places, and a hi-hat is two plates that clamp
+- **Drum Rack**: 22 kits — circuit-accurate 808/909/707/606/727/CR-78, companded-PCM LinnDrum and DMX, the analog SDS-V, the creative 777, the warm tape-saturated tsty series, three **live acoustic kits** that are physics rather than voicing, the dusty, boom bap-inspired Basement Twelve through a modelled SP-1200, Platinum Era's eighty-eight produced, mastered 2000s one-shots, its companion Platinum Backline's eighty-eight 808s, percussion and cymbals, and Lo-Fi's forty-seven dusty, warm drums. An acoustic kick is two membranes coupled through the air inside the shell, and that coupling — not a filter — is what puts two low modes a sixth apart where a drum machine has one; the front head's muffling is a knob that moves the interval between them. The snare's strands are a bouncing-contact model, so they choke on a hard backbeat and ring on after the drum instead of being a noise burst under an envelope. Cymbals are banks of forty complex resonators with frequency gating, so hitting one harder brings in modes that were not there at all, and with a modal cascade that carries energy from the low modes up into the high ones — bow, bell and edge are one plate struck in three places, and a hi-hat is two plates that clamp
 
 **Sampler**
 - 88 pads, eight sounds on each, loaded from WAV or recorded off any
@@ -2139,7 +2113,7 @@ are moved or deleted. A sampler with nothing on it has nothing to save, and
 says so.
 
 **Play one.** On a Drum Rack track, turn the `kit` knob past the last machine
-(`paper`). Your kits come next, in name order, and the knob shows the kit's
+(`lofi`). Your kits come next, in name order, and the knob shows the kit's
 name. Turn it back to get the machines again. While your kit is on, the panel
 says it plays its own samples: only `kit` and `gain` do anything, because the
 other knobs shape the machines. `u` undoes the change like any other knob.
@@ -3098,10 +3072,9 @@ an octave of notes at once). The row's name follows the sound — `BD` becomes
 **The rows follow the kit.** Each kit says which of its sounds is the kick,
 the snare, the hats and so on, so when you turn the drum rack's `kit` knob
 the rows move to the new kit's kick, snare and hats, and your steps go with
-them. A kit with no toms (Basement Twelve, Platinum Era, the lo-fi kits)
-fills those rows with its second kick, second snare and pedal hat instead:
-`B2` `S2` `PH` — on Dust Knock, whose clap row already took its second
-kick, the second snare, pedal hat and sticks.
+them. A kit with no toms (Basement Twelve, Platinum Era, Lo-Fi) fills
+those rows with its second kick, second snare and pedal hat instead: `B2`
+`S2` `PH`.
 On Platinum Backline the kick row is an 808, the hats are shakers, the
 clap is a snap, and the snare row, with no snare to play, takes its second
 808 (`B2`).
@@ -3755,7 +3728,7 @@ phosphor/
 │   │       ├── teo5.rs        # Oberheim TEO-5, SEM morphing filter + TZFM (256 factory programs)
 │   │       ├── teo5_programs.bin # The factory programs, from Oberheim's SysEx
 │   │       ├── sampler/       # Sampler: pads, voices, preview playback
-│   │       ├── drum_rack/     # Drum machine (24 kits)
+│   │       ├── drum_rack/     # Drum machine (22 kits)
 │   │       │   ├── mod.rs     # Shared types, voice, plugin impl
 │   │       │   └── racks/     # Per-kit synthesis: 808, 909, 707, 606, 727, CR-78,
 │   │       │                  #   LinnDrum, DMX, SDS-V, 777, tsty1-5, the three
@@ -3763,8 +3736,7 @@ phosphor/
 │   │       │                  #   Twelve on the shared sampler_era + room stages,
 │   │       │                  #   Platinum Era (platinum/, a file a family) and
 │   │       │                  #   Platinum Backline (backline/) on the shared
-│   │       │                  #   studio stage (stage.rs), and the lo-fi kits
-│   │       │                  #   (tape/, dust/, paper/, their layout in lofi/)
+│   │       │                  #   studio stage (stage.rs), and Lo-Fi (lofi/)
 │   │       │                  #   on the same stage
 │   │       └── oscillator.rs  # Waveform oscillators
 │   ├── phosphor-midi/         # MIDI I/O, message parsing, ring buffer
