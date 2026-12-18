@@ -45,9 +45,6 @@ pub mod platinum;
 // Platinum Backline: eighty-eight 808s, toms, percussion and metals in
 // eleven families, on the same stage.
 pub mod backline;
-// The lo-fi kits: three moods on the same stage, each in its own module
-// with a file per family, sharing their layout in `lofi`.
+// Lo-Fi: forty-seven dusty, warm sounds in seven families, on the same
+// stage.
 pub mod lofi;
-pub mod tape;
-pub mod dust;
-pub mod paper;

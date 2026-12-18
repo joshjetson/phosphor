@@ -9,7 +9,7 @@
 //!
 //! Only the roles something asks for are here. A role a kit has no sound
 //! for answers `None`, unless the kit has its own nearest sound for the job
-//! (Paper Room plays its open-hat part on its loosest hat): otherwise the
+//! (Platinum Backline plays its hi-hat parts on its shakers): otherwise the
 //! caller decides what to do with a gap, because a sequencer row and a MIDI
 //! file want different things from one.
 
@@ -117,9 +117,7 @@ impl DrumKit {
             Self::KitBasement => Some(basement_role),
             Self::KitPlatinum => Some(super::racks::platinum::role_note),
             Self::KitBackline => Some(super::racks::backline::role_note),
-            Self::KitTape => Some(super::racks::tape::role_note),
-            Self::KitDust => Some(super::racks::dust::role_note),
-            Self::KitPaper => Some(super::racks::paper::role_note),
+            Self::KitLofi => Some(super::racks::lofi::role_note),
             Self::Kit808
             | Self::Kit909
             | Self::Kit707
@@ -215,9 +213,7 @@ mod tests {
                     DrumKit::KitBasement
                         | DrumKit::KitPlatinum
                         | DrumKit::KitBackline
-                        | DrumKit::KitTape
-                        | DrumKit::KitDust
-                        | DrumKit::KitPaper
+                        | DrumKit::KitLofi
                 ));
                 continue;
             }

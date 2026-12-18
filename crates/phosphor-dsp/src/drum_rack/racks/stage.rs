@@ -1,7 +1,7 @@
-//! The studio the produced kits share — Platinum Era and Platinum Backline:
-//! each voice's scratch, the small parts their recipes are built from, the
-//! bleed of the rest of the recording under a sound, the mastering limiter
-//! it leaves by, and the DECAY knob's fade.
+//! The studio the produced kits share — Platinum Era, Platinum Backline and
+//! Lo-Fi: each voice's scratch, the small parts their recipes are built
+//! from, the bleed of the rest of the recording under a sound, the mastering
+//! limiter it leaves by, and the DECAY knob's fade.
 //!
 //! The parts are deliberately small — a filter with its corner set once, a
 //! glide, a band of noise, a burst train — so that each sound's own function
