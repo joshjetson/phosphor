@@ -4,7 +4,8 @@
 use super::super::super::tests::{decay_time, energy_split, level_param, note_on, peak, strike, strongest, SR};
 use super::super::super::*;
 use super::super::kit_basement_tests::bands;
-use super::{pad, role_note, Family, Role, FIRST, LAST};
+use super::{pad, role_note, Family, FIRST, LAST};
+use crate::drum_rack::DrumRole as Role;
 use crate::level::saturation_input;
 
 const KIT: usize = 19;

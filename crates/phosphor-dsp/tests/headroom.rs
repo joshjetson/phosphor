@@ -565,24 +565,17 @@ fn no_drum_kit_exceeds_the_target() {
 /// rack's worst case.
 const FULL_KIT: &[u8] = &[36, 38, 41, 42, 45, 46, 49, 51];
 
-/// The notes that play these General MIDI parts on `kit`. Platinum Era lays
-/// its own sounds across the keyboard and names which of them plays each
-/// part; it has no toms or cymbals, so those parts are silent there, as they
-/// were when its General MIDI notes pointed at its sounds.
+/// The notes that play these General MIDI parts on `kit`, as the kit names
+/// them: the same notes on a General MIDI kit, its own on one laid out its
+/// own way. A part the kit has no sound for is left out, as it is silent
+/// there.
 fn on_kit(kit: usize, gm: &[u8]) -> Vec<u8> {
-    use drum_rack::PlatinumRole as Role;
-    if drum_rack::KIT_LABELS[kit] != "platinum" {
-        return gm.to_vec();
-    }
+    let kit = drum_rack::DrumKit::from_index(kit);
     gm.iter()
-        .filter_map(|&note| match note {
-            36 => Some(Role::Kick),
-            38 => Some(Role::Snare),
-            42 => Some(Role::ClosedHat),
-            46 => Some(Role::OpenHat),
-            _ => None,
+        .filter_map(|&note| match drum_rack::DrumRole::ALL.iter().find(|role| role.gm_note() == note) {
+            Some(&role) => kit.role_note(role),
+            None => Some(note),
         })
-        .filter_map(drum_rack::platinum_role_note)
         .collect()
 }
 

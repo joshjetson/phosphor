@@ -2433,7 +2433,6 @@ mod racks;
 
 pub use racks::kit_basement::sounds as basement_sounds;
 pub use racks::platinum::sounds as platinum_sounds;
-pub use racks::platinum::{role_note as platinum_role_note, Role as PlatinumRole};
 
 // Which note is each kit's kick, snare and hats.
 mod roles;
@@ -3183,16 +3182,14 @@ mod tests {
     fn every_kit_answers_the_panel() {
         for (kit, name) in KIT_LABELS.iter().enumerate() {
             let machine = DrumKit::from_index(kit);
-            // Platinum Era lays its own sounds across the keyboard, says which
-            // of them plays each part, and has no cymbals.
-            let (kick, hat, notes) = if machine == DrumKit::KitPlatinum {
-                use racks::platinum::{role_note, Role};
-                let [kick, snare, hat, open] =
-                    [Role::Kick, Role::Snare, Role::ClosedHat, Role::OpenHat].map(|r| role_note(r).unwrap());
-                (kick, hat, vec![kick, snare, hat, open])
-            } else {
-                (36, 42, vec![36, 38, 42, 46, 49])
-            };
+            // Each kit names the note of each part; a kit with no cymbals
+            // (Platinum Era) has no crash to strike.
+            let part = |role| machine.role_note(role);
+            let (kick, hat) = (part(DrumRole::Kick).unwrap(), part(DrumRole::ClosedHat).unwrap());
+            let notes: Vec<u8> = [DrumRole::Kick, DrumRole::Snare, DrumRole::ClosedHat, DrumRole::OpenHat, DrumRole::Crash]
+                .into_iter()
+                .filter_map(part)
+                .collect();
             for &note in &notes {
                 let own = level_param(instrument_of(note, machine));
                 // A fader that is not this note's, whatever this note's is.

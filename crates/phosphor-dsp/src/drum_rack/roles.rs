@@ -107,23 +107,6 @@ fn basement_role(role: DrumRole) -> Option<u8> {
     }
 }
 
-/// Platinum Era's roles, as it stands: its General MIDI aliases, one per
-/// role it has. It has no rim, toms or cymbals.
-fn platinum_role(role: DrumRole) -> Option<u8> {
-    use DrumRole as R;
-    match role {
-        R::Kick => Some(36),
-        R::AltKick => Some(35),
-        R::Snare => Some(38),
-        R::AltSnare => Some(40),
-        R::Clap => Some(39),
-        R::ClosedHat => Some(42),
-        R::PedalHat => Some(44),
-        R::OpenHat => Some(46),
-        R::Rim | R::LowTom | R::MidTom | R::HighTom | R::Crash | R::Ride => None,
-    }
-}
-
 impl DrumKit {
     /// The kit's own role table, or `None` for a kit laid out on General
     /// MIDI. The one place that says which is which, and every kit is named
@@ -131,7 +114,7 @@ impl DrumKit {
     fn own_roles(self) -> Option<fn(DrumRole) -> Option<u8>> {
         match self {
             Self::KitBasement => Some(basement_role),
-            Self::KitPlatinum => Some(platinum_role),
+            Self::KitPlatinum => Some(super::racks::platinum::role_note),
             Self::Kit808
             | Self::Kit909
             | Self::Kit707
@@ -246,19 +229,11 @@ mod tests {
         assert_eq!(basement.role_note(R::Rim), Some(37));
         assert_eq!(basement.role_note(R::Crash), Some(49));
 
+        // Platinum Era answers each part with its family's most typical
+        // sound, wherever its layout puts it; it has no rim, toms or cymbals.
         let platinum = DrumKit::KitPlatinum;
-        let declared = [
-            (R::Kick, 36),
-            (R::AltKick, 35),
-            (R::Snare, 38),
-            (R::AltSnare, 40),
-            (R::Clap, 39),
-            (R::ClosedHat, 42),
-            (R::PedalHat, 44),
-            (R::OpenHat, 46),
-        ];
-        for (role, note) in declared {
-            assert_eq!(platinum.role_note(role), Some(note), "{role:?}");
+        for role in [R::Kick, R::AltKick, R::Snare, R::AltSnare, R::Clap, R::ClosedHat, R::PedalHat, R::OpenHat] {
+            assert!(platinum.role_note(role).is_some(), "{role:?}");
         }
         for role in [R::Rim, R::LowTom, R::MidTom, R::HighTom, R::Crash, R::Ride] {
             assert_eq!(platinum.role_note(role), None, "{role:?}");

@@ -221,7 +221,12 @@ mod tests {
             }
         }
         assert_eq!(DEFAULT_DRUM_LANES, [36, 38, 42, 46, 39, 41, 45, 48]);
-        assert_eq!(drum_rows(platinum()), [36, 38, 42, 46, 39, 35, 40, 44]);
+        // Platinum Era names its own notes; its rows are those parts, in
+        // the order the General MIDI rows play them.
+        let part = |role| platinum().role_note(role).unwrap();
+        use phosphor_dsp::drum_rack::DrumRole as R;
+        let parts = [R::Kick, R::Snare, R::ClosedHat, R::OpenHat, R::Clap, R::AltKick, R::AltSnare, R::PedalHat];
+        assert_eq!(drum_rows(platinum()), parts.map(part));
         assert_eq!(drum_rows(DrumKit::KitBasement), [36, 38, 42, 46, 39, 35, 40, 44]);
     }
 

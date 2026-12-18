@@ -67,6 +67,8 @@
 //! kit struck on one sample still clears it — the master limiter, not one
 //! instrument, is where a track reaches 0 dBFS.
 
+use super::super::roles::DrumRole;
+
 mod claps;
 mod hats;
 mod kicks;
@@ -206,39 +208,29 @@ pub fn sounds() -> impl Iterator<Item = (u8, &'static str, usize, &'static str)>
     })
 }
 
-/// A part a kit's main sounds play: what a sequencer lane or a General MIDI
-/// drum note is pointed at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
-    Kick,
-    AltKick,
-    Snare,
-    AltSnare,
-    Clap,
-    ClosedHat,
-    PedalHat,
-    OpenHat,
-}
-
 /// The note that plays `role`: each family's most typical sound — the one
 /// built for the largest character in its references, or the one nearest
 /// the middle of them all — and for the pedal hat, the tightest closed one.
 /// The sound is named, so the answer follows it wherever the layout puts it;
 /// finding it is a short search, for setting a part up, never per sample.
-pub fn role_note(role: Role) -> Option<u8> {
+pub(crate) fn role_note(role: DrumRole) -> Option<u8> {
     let (family, name) = match role {
+        // No rim, toms or cymbals in this kit.
+        DrumRole::Rim | DrumRole::LowTom | DrumRole::MidTom | DrumRole::HighTom | DrumRole::Crash | DrumRole::Ride => {
+            return None
+        }
         // The two largest kick characters: short and sub-heavy, and slammed.
-        Role::Kick => (Family::Kick, "sub-thump"),
-        Role::AltKick => (Family::Kick, "slammed"),
+        DrumRole::Kick => (Family::Kick, "sub-thump"),
+        DrumRole::AltKick => (Family::Kick, "slammed"),
         // The two largest snare characters: a snare stacked with a clap, and
         // a darker one.
-        Role::Snare => (Family::Snare, "stacked"),
-        Role::AltSnare => (Family::Snare, "dark-ring"),
-        Role::Clap => (Family::Clap, "classic"),
-        Role::ClosedHat => (Family::Hat, "bright-fm"),
-        Role::PedalHat => (Family::Hat, "tight"),
+        DrumRole::Snare => (Family::Snare, "stacked"),
+        DrumRole::AltSnare => (Family::Snare, "dark-ring"),
+        DrumRole::Clap => (Family::Clap, "classic"),
+        DrumRole::ClosedHat => (Family::Hat, "bright-fm"),
+        DrumRole::PedalHat => (Family::Hat, "tight"),
         // Nearest the middle of the open hats, held open and then cut.
-        Role::OpenHat => (Family::Open, "gated-plates"),
+        DrumRole::OpenHat => (Family::Open, "gated-plates"),
     };
     let k = family.sounds().iter().position(|s| s.name == name)?;
     Some(family.first() + k as u8)

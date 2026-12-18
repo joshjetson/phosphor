@@ -15,7 +15,7 @@
 mod kit_render;
 
 use kit_render::{db, folder, hit, measure_head, measure_row, peak, render, trim, write};
-use phosphor_dsp::drum_rack::{self, PlatinumRole as Role};
+use phosphor_dsp::drum_rack::{self, DrumKit, DrumRole as Role};
 
 const KIT: &str = "platinum";
 
@@ -27,7 +27,7 @@ const KIT: &str = "platinum";
 fn beat() -> Vec<(f64, u8, u8)> {
     const BPM: f64 = 92.0;
     const SWING: f64 = 0.54;
-    let part = |role| drum_rack::platinum_role_note(role).expect("the kit plays every part");
+    let part = |role| DrumKit::KitPlatinum.role_note(role).expect("the kit plays every part");
     let [kick, snare, clap, hat, open] =
         [Role::Kick, Role::Snare, Role::Clap, Role::ClosedHat, Role::OpenHat].map(part);
     let pair = 60.0 / BPM / 2.0;
