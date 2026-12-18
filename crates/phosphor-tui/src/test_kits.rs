@@ -222,7 +222,7 @@ mod tests {
 
     // ── Picking one ──
 
-    /// The kit knob walks the twenty-one machines and on into the player's
+    /// The kit knob walks the built-in machines and on into the player's
     /// kits by name, and back; each landing is heard — the kit's pads
     /// filled, the last one's emptied — and the knob reads the kit's name.
     #[test]

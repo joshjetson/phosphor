@@ -116,6 +116,9 @@ impl DrumKit {
             Self::KitBasement => Some(basement_role),
             Self::KitPlatinum => Some(super::racks::platinum::role_note),
             Self::KitBackline => Some(super::racks::backline::role_note),
+            Self::KitTape => Some(super::racks::tape::role_note),
+            Self::KitDust => Some(super::racks::dust::role_note),
+            Self::KitPaper => Some(super::racks::paper::role_note),
             Self::Kit808
             | Self::Kit909
             | Self::Kit707
@@ -206,7 +209,15 @@ mod tests {
         for index in 0..KIT_COUNT {
             let kit = DrumKit::from_index(index);
             if !kit.is_gm() {
-                assert!(matches!(kit, DrumKit::KitBasement | DrumKit::KitPlatinum | DrumKit::KitBackline));
+                assert!(matches!(
+                    kit,
+                    DrumKit::KitBasement
+                        | DrumKit::KitPlatinum
+                        | DrumKit::KitBackline
+                        | DrumKit::KitTape
+                        | DrumKit::KitDust
+                        | DrumKit::KitPaper
+                ));
                 continue;
             }
             for role in DrumRole::ALL {
