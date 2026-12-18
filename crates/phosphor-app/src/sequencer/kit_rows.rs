@@ -12,6 +12,13 @@
 //! re-pointed keeps its job on the new kit if the kit has that sound, and
 //! keeps its note if it does not. Stepping through the kits and back
 //! therefore leaves untouched rows exactly where they started.
+//!
+//! A row carries only its note, not where it came from, so one case does not
+//! round-trip: a row pointed at the second kick, second snare or pedal hat
+//! sits on the very note a kit with no toms puts a tom row on. Switching to
+//! such a kit and back reads it as that tom row, and it comes back as a tom.
+//! `u` undoes the switch. Remembering each row's history to avoid that would
+//! be state in every saved pattern for one corner of one knob.
 
 use phosphor_core::pattern::LANES;
 use phosphor_dsp::drum_rack::{DrumKit, DrumRole};
@@ -69,15 +76,25 @@ pub fn drum_rows(kit: DrumKit) -> [u8; LANES] {
     })
 }
 
+/// What moving a pattern's rows to another kit did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Follow {
+    /// The slots whose rows moved: the only patterns the audio thread needs
+    /// again.
+    pub moved: SeqEffect,
+    /// The roles that could not follow because the new kit has no sound
+    /// for them, each once.
+    pub kept: Vec<DrumRole>,
+    /// The rows, a bit per row of the grid, that kept their note in any slot.
+    pub kept_rows: u8,
+}
+
 /// Move every drum row of every slot from kit `from` to kit `to`, by the
-/// rule in the module notes. Answers the slots whose rows moved — the only
-/// patterns the audio thread needs again — and the roles that could not
-/// follow because `to` has no sound for them, each once.
-pub fn follow_kit(state: &mut SequencerState, from: DrumKit, to: DrumKit) -> (SeqEffect, Vec<DrumRole>) {
-    let mut moved = SeqEffect::NOTHING;
-    let mut kept = Vec::new();
+/// rule in the module notes.
+pub fn follow_kit(state: &mut SequencerState, from: DrumKit, to: DrumKit) -> Follow {
+    let mut follow = Follow::default();
     if from == to {
-        return (moved, kept);
+        return follow;
     }
     let (old_rows, new_rows) = (drum_rows(from), drum_rows(to));
     for slot in 0..SLOTS {
@@ -89,9 +106,10 @@ pub fn follow_kit(state: &mut SequencerState, from: DrumKit, to: DrumKit) -> (Se
                 new_rows[i]
             } else if let Some(role) = from.role_of(lane.note) {
                 to.role_note(role).unwrap_or_else(|| {
-                    if !kept.contains(&role) {
-                        kept.push(role);
+                    if !follow.kept.contains(&role) {
+                        follow.kept.push(role);
                     }
+                    follow.kept_rows |= 1 << i;
                     lane.note
                 })
             } else {
@@ -99,11 +117,23 @@ pub fn follow_kit(state: &mut SequencerState, from: DrumKit, to: DrumKit) -> (Se
             };
             if note != lane.note {
                 lane.note = note;
-                moved.patterns |= SeqEffect::slot(slot as u8).patterns;
+                follow.moved.patterns |= SeqEffect::slot(slot as u8).patterns;
             }
         }
     }
-    (moved, kept)
+    follow
+}
+
+/// What to say when rows could not follow onto `to`, if any did not.
+fn kept_words(to: DrumKit, follow: &Follow) -> Option<String> {
+    match follow.kept.as_slice() {
+        [] => None,
+        [role] => Some(format!("{} has no {} \u{00b7} {} rows keep their note", to.label(), role.name(), role.name())),
+        _ => Some(match follow.kept_rows.count_ones() {
+            1 => format!("1 row keeps its note: {} lacks those sounds", to.label()),
+            rows => format!("{rows} rows keep their note: {} lacks those sounds", to.label()),
+        }),
+    }
 }
 
 /// What a kit change did to a drum sequencer's rows, for the front end to
@@ -147,22 +177,24 @@ impl crate::state::NavState {
     /// What it did is left in [`Self::kit_rows_followed`] for the front end:
     /// the patterns whose rows moved, which are the only ones it sends — a
     /// step between two kits laid out alike sends none — and, when a row
-    /// could not follow, the one thing worth saying.
+    /// could not follow, the one thing worth saying. Added to whatever the
+    /// front end has not taken yet, so two steps before one send lose
+    /// nothing; the newest words win.
     pub fn follow_kit_rows(&mut self, track_idx: usize, from: Option<DrumKit>) {
         let (Some(from), Some(to)) = (from, self.rows_kit(track_idx)) else { return };
         let Some(state) = self.tracks[track_idx].sequencer.as_deref_mut() else { return };
-        let (moved, kept) = follow_kit(state, from, to);
-        let kept = match kept.as_slice() {
-            [] => None,
-            [role] => Some(format!("{} has no {} \u{00b7} that row stays put", to.label(), role.name())),
-            many => Some(format!(
-                "{} lacks {} sounds rows used \u{00b7} those rows stay put",
-                to.label(),
-                many.len()
-            )),
+        let follow = follow_kit(state, from, to);
+        let kept = kept_words(to, &follow);
+        if follow.moved == SeqEffect::NOTHING && kept.is_none() {
+            return;
+        }
+        let pending = self.kit_rows_followed.take();
+        let moved = SeqEffect {
+            patterns: follow.moved.patterns | pending.as_ref().map_or(0, |p| p.moved.patterns),
+            ..follow.moved
         };
-        self.kit_rows_followed =
-            (moved != SeqEffect::NOTHING || kept.is_some()).then_some(Followed { moved, kept });
+        let kept = kept.or(pending.and_then(|p| p.kept));
+        self.kit_rows_followed = Some(Followed { moved, kept });
     }
 }
 
@@ -219,19 +251,39 @@ mod tests {
         state.patterns[3].lanes[7].note = rim;
         let before = state.clone();
 
-        let (moved, kept) = follow_kit(&mut state, DrumKit::Kit808, platinum());
-        assert_eq!(kept, vec![DrumRole::Rim]);
-        assert_eq!(moved, SeqEffect::all_slots(), "every slot's rows moved");
+        let follow = follow_kit(&mut state, DrumKit::Kit808, platinum());
+        assert_eq!(follow.kept, vec![DrumRole::Rim]);
+        assert_eq!(follow.kept_rows, 1 << 7);
+        assert_eq!(follow.moved, SeqEffect::all_slots(), "every slot's rows moved");
         assert_eq!(state.patterns[0].lanes.map(|l| l.note), drum_rows(platinum()));
         assert_eq!(state.patterns[2].lanes[0].note, platinum().role_note(DrumRole::PedalHat).unwrap());
         assert_eq!(state.patterns[3].lanes[7].note, rim, "no rim on platinum: kept");
 
-        assert!(follow_kit(&mut state, platinum(), DrumKit::Kit909).1.is_empty());
+        assert!(follow_kit(&mut state, platinum(), DrumKit::Kit909).kept.is_empty());
         assert_eq!(state, before);
 
         // Between two kits laid out alike nothing moves, so nothing is sent.
         let between = follow_kit(&mut state, DrumKit::Kit909, DrumKit::Kit808);
-        assert_eq!(between, (SeqEffect::NOTHING, Vec::new()));
+        assert_eq!(between, Follow::default());
+    }
+
+    /// Every message a kit change can show fits the sixty-column status
+    /// line, whichever kit lacks whichever sound.
+    #[test]
+    fn what_is_said_fits_the_status_line() {
+        for index in 0..KIT_COUNT {
+            let kit = DrumKit::from_index(index);
+            let lacks: Vec<DrumRole> = DrumRole::ALL.into_iter().filter(|&r| kit.role_note(r).is_none()).collect();
+            for &role in &lacks {
+                let one = Follow { kept: vec![role], kept_rows: 1, ..Follow::default() };
+                let words = kept_words(kit, &one).unwrap();
+                assert!(words.chars().count() <= 60, "{words}");
+            }
+            let all = Follow { kept: lacks.clone(), kept_rows: 0xFF, ..Follow::default() };
+            if let Some(words) = kept_words(kit, &all) {
+                assert!(words.chars().count() <= 60, "{words}");
+            }
+        }
     }
 
     /// A song saved with General MIDI rows under Platinum Era opens with

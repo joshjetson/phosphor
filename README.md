@@ -2995,10 +2995,12 @@ the rows move to the new kit's kick, snare and hats, and your steps go with
 them. A kit with no toms (Basement Twelve, Platinum Era) fills those rows
 with its second kick, second snare and pedal hat instead: `B2` `S2` `PH`.
 A row you pointed at a sound the new kit doesn't have stays where it was,
-and the status line tells you. `u` undoes the kit change and the rows
-together. Songs you saved open exactly as they were. Exporting a MIDI file
-writes these sounds on the usual General MIDI drum notes, so the file plays
-the right drums in other programs.
+and the status line tells you. A row you point at the second kick, second
+snare or pedal hat can come back as a tom when you switch kits and back —
+`u` undoes the kit change and the rows together. Songs you saved open
+exactly as they were. Exporting a MIDI file writes these sounds on the
+usual General MIDI drum notes, so the file plays the right drums in other
+programs.
 
 **Sequencing a synth instead of drums.** Walk `j` to the **pattern** panel.
 Its first knob is `child` — the instrument this sequencer drives. `Enter`,

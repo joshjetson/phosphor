@@ -96,48 +96,76 @@ impl DrumRole {
     }
 }
 
+/// Basement Twelve's roles. Its own sounds sit by family from middle C, but
+/// it answers the General MIDI notes as aliases of them, so those are the
+/// notes a row or a file uses: they play the same sound and read the same
+/// in any other program. It has no toms.
+fn basement_role(role: DrumRole) -> Option<u8> {
+    match role {
+        DrumRole::LowTom | DrumRole::MidTom | DrumRole::HighTom => None,
+        _ => Some(role.gm_note()),
+    }
+}
+
+/// Platinum Era's roles, as it stands: its General MIDI aliases, one per
+/// role it has. It has no rim, toms or cymbals.
+fn platinum_role(role: DrumRole) -> Option<u8> {
+    use DrumRole as R;
+    match role {
+        R::Kick => Some(36),
+        R::AltKick => Some(35),
+        R::Snare => Some(38),
+        R::AltSnare => Some(40),
+        R::Clap => Some(39),
+        R::ClosedHat => Some(42),
+        R::PedalHat => Some(44),
+        R::OpenHat => Some(46),
+        R::Rim | R::LowTom | R::MidTom | R::HighTom | R::Crash | R::Ride => None,
+    }
+}
+
 impl DrumKit {
+    /// The kit's own role table, or `None` for a kit laid out on General
+    /// MIDI. The one place that says which is which, and every kit is named
+    /// in it: a new kit does not compile until it says.
+    fn own_roles(self) -> Option<fn(DrumRole) -> Option<u8>> {
+        match self {
+            Self::KitBasement => Some(basement_role),
+            Self::KitPlatinum => Some(platinum_role),
+            Self::Kit808
+            | Self::Kit909
+            | Self::Kit707
+            | Self::Kit606
+            | Self::Kit777
+            | Self::KitTsty1
+            | Self::KitTsty2
+            | Self::KitTsty3
+            | Self::KitTsty4
+            | Self::KitTsty5
+            | Self::KitLinn
+            | Self::KitDmx
+            | Self::KitSdsV
+            | Self::Kit727
+            | Self::KitCr78
+            | Self::KitJazz
+            | Self::KitFunk
+            | Self::KitStudio => None,
+        }
+    }
+
     /// Whether this kit is laid out on the General MIDI drum map, so that
     /// any note's General MIDI name is the sound it plays here.
     #[must_use]
     pub fn is_gm(self) -> bool {
-        !matches!(self, Self::KitBasement | Self::KitPlatinum)
+        self.own_roles().is_none()
     }
 
     /// The note this kit plays `role` on, or `None` when it has no such
-    /// sound.
+    /// sound. Every machine laid out on General MIDI plays something on each
+    /// of the General MIDI notes.
     #[must_use]
     pub fn role_note(self, role: DrumRole) -> Option<u8> {
-        use DrumRole as R;
-        if self.is_gm() {
-            // Every machine laid out on General MIDI plays something on
-            // each of these notes.
-            return Some(role.gm_note());
-        }
-        match self {
-            // Its own sounds sit by family from middle C, but it answers the
-            // General MIDI notes as aliases of them, so those are the notes
-            // a row or a file uses: they play the same sound and read the
-            // same in any other program. It has no toms.
-            Self::KitBasement => match role {
-                R::LowTom | R::MidTom | R::HighTom => None,
-                _ => Some(role.gm_note()),
-            },
-            // Platinum Era, as it stands: its General MIDI aliases, one per
-            // role it has. It has no rim, toms or cymbals.
-            Self::KitPlatinum => match role {
-                R::Kick => Some(36),
-                R::AltKick => Some(35),
-                R::Snare => Some(38),
-                R::AltSnare => Some(40),
-                R::Clap => Some(39),
-                R::ClosedHat => Some(42),
-                R::PedalHat => Some(44),
-                R::OpenHat => Some(46),
-                R::Rim | R::LowTom | R::MidTom | R::HighTom | R::Crash | R::Ride => None,
-            },
-            _ => Some(role.gm_note()),
-        }
+        self.own_roles().map_or(Some(role.gm_note()), |own| own(role))
     }
 
     /// The role `note` plays on this kit, if it is one.

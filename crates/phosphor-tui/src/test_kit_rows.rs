@@ -102,7 +102,21 @@ mod tests {
             turn(&mut app, true);
         }
         assert_eq!(rows(&app)[0][7], rim);
-        assert_eq!(flash(&app), "platinum has no rim \u{00b7} that row stays put");
+        assert_eq!(flash(&app), "platinum has no rim \u{00b7} rim rows keep their note");
         assert!(flash(&app).chars().count() <= 60);
+    }
+
+    /// Two rows on two sounds the new kit lacks are counted as rows.
+    #[test]
+    fn rows_with_no_sound_are_counted() {
+        let mut app = seq_app();
+        for (row, role) in [(6, DrumRole::Rim), (7, DrumRole::Crash)] {
+            app.sequencer_op(SeqOp::SelectLane(row));
+            app.sequencer_op(SeqOp::SetLaneNote(role.gm_note()));
+        }
+        for _ in 1..KIT_COUNT {
+            turn(&mut app, true);
+        }
+        assert_eq!(flash(&app), "2 rows keep their note: platinum lacks those sounds");
     }
 }

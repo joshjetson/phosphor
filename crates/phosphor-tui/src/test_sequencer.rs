@@ -98,22 +98,25 @@ fn a_sequencer_track_is_created_given_a_pattern_and_heard() {
 /// A new sequencer's kit knob turned to its end — Platinum Era, a kit that
 /// lays its sounds out its own way — and every one of its eight rows is
 /// heard: the rows moved onto sounds the kit has, and reached the engine.
+///
+/// The hit is written first, on the 808's rows, so the only road its moved
+/// row has to the engine is the kit knob's own send — one, after the whole
+/// sweep, which also proves the steps before it lost nothing: the tom rows
+/// move on the step to Basement Twelve, and nothing moves on the last.
 #[test]
 fn every_row_sounds_after_the_kit_knob_moves_to_platinum() {
     use phosphor_dsp::drum_rack::{DrumKit, KIT_COUNT, P_KIT};
     for row in 0..phosphor_core::pattern::LANES as u8 {
         let mut app = headless();
         app.create_instrument_track(InstrumentType::Sequencer);
+        app.sequencer_op(SeqOp::SelectLane(row));
+        app.sequencer_op(SeqOp::ToggleStep);
         app.nav.clip_view.synth_param_cursor = P_KIT;
         for _ in 1..KIT_COUNT {
             app.nav.adjust_synth_param(0.05);
         }
-        // One send for the sweep: the harness's mixer drains a bounded
-        // amount of command work per block, as the real one does.
         app.send_panel_param(P_KIT);
         assert_eq!(app.nav.current_track().and_then(|t| t.drum_kit()), Some(DrumKit::KitPlatinum));
-        app.sequencer_op(SeqOp::SelectLane(row));
-        app.sequencer_op(SeqOp::ToggleStep);
         if let Some(track) = app.nav.current_track_mut() {
             track.volume = 1.0;
             track.sync_to_audio();
