@@ -156,6 +156,59 @@ fn row(table: &[[f64; TAPS]], ago: f64, k: usize) -> f64 {
     frac.mul_add(b - a, a)
 }
 
+/// Read a ring between samples: the signal `REACH + ago` samples before
+/// slot `before`, from the slots before it. One reader for the converter's
+/// words and the dry line's delay.
+#[inline]
+fn read(ring: &[f64], mask: usize, before: usize, ago: f64, kernel: &Kernel) -> f64 {
+    let mut sum = 0.0;
+    for k in 0..TAPS {
+        sum = row(&kernel.read, ago, k).mul_add(ring[before.wrapping_sub(k + 1) & mask], sum);
+    }
+    sum
+}
+
+/// The dry line's ring: a power of two with room for the longest delay the
+/// dry ever needs — the converter's two reaches and half the slowest clock's
+/// period at the fastest rate supported, 37.6 samples at 192 kHz — plus the
+/// reader's own taps.
+const LINE: usize = 64;
+/// The longest delay the line can be asked for, in samples.
+const LINE_MOST: f64 = (LINE - TAPS - 1) as f64;
+
+/// A fixed-size delay read between samples, for the dry side of `mix`: it
+/// waits exactly as long as the converter holds the wet, fractions and all,
+/// and glides with the clock without a click because the read moves
+/// smoothly between samples.
+pub(super) struct Line {
+    ring: [f64; LINE],
+    pos: usize,
+}
+
+impl Line {
+    pub(super) fn new() -> Self {
+        Self { ring: [0.0; LINE], pos: 0 }
+    }
+
+    pub(super) fn clear(&mut self) {
+        *self = Self::new();
+    }
+
+    /// Write `x` and read the signal `delay` samples ago — at least
+    /// [`REACH`], at most [`LINE_MOST`].
+    #[inline]
+    pub(super) fn tick(&mut self, x: f64, delay: f64, kernel: &Kernel) -> f64 {
+        let n = self.pos;
+        self.ring[n] = x;
+        self.pos = (n + 1) & (LINE - 1);
+        let back = delay.clamp(REACH as f64, LINE_MOST) - REACH as f64;
+        let whole = back.floor();
+        // A read of REACH back needs nothing newer than the sample before
+        // this one, which is where the taps start.
+        read(&self.ring, LINE - 1, n.wrapping_sub(whole as usize), back - whole, kernel)
+    }
+}
+
 /// One channel's converter: the history it samples from, the word it is
 /// holding, and the staircase it is building.
 pub(super) struct Converter {
@@ -205,12 +258,7 @@ impl Converter {
 
             // The word: the signal REACH samples before the tick, read
             // between samples from the history up to the one before this.
-            let mut sum = 0.0;
-            for k in 0..TAPS {
-                let tap = row(&kernel.read, ago, k);
-                sum = tap.mul_add(self.history[n.wrapping_sub(k + 1) & MASK], sum);
-            }
-            let word = quantize(sum, WORD_BITS);
+            let word = quantize(read(&self.history, MASK, n, ago, kernel), WORD_BITS);
             let delta = word - self.word;
             self.word = word;
 

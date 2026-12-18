@@ -79,6 +79,17 @@ impl Svf {
         self.tick(x, cutoff, q, sr).2
     }
 
+    /// One sample through the all-pass the same coefficients make: flat in
+    /// level, and exactly twice the low-pass's phase at every frequency —
+    /// the bilinear transform maps the all-pass's mirrored numerator onto
+    /// the low-pass's zeros at Nyquist. So one all-pass section lines a dry
+    /// signal up with two identical low-pass sections.
+    #[inline]
+    pub fn allpass_with(&mut self, x: f64, c: SvfCoeffs) -> f64 {
+        let (low, band, high) = self.tick_with(x, c);
+        low - c.k * band + high
+    }
+
     /// Zero whichever half of the memory has decayed below `floor`.
     ///
     /// For an effect that runs on silence: a section left ringing down

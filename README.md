@@ -1640,7 +1640,7 @@ further, `Enter` holds it, `Esc` goes back. Every turn undoes with `u`.
 | `hiss` | A little analog noise in front of the converter, −80 dBFS to start, so tails fade instead of stopping dead. It rests a second after the track goes silent. `off` at the bottom |
 | `mono` | One converter for both sides |
 | `output` | The level out, −24 to +12 dB |
-| `mix` | Blend with the dry sound. The dry is held back to line up with the converter, but the sampler's filters still shift the phase near the top of the band, so a half mix can sound a little hollow there; that is expected |
+| `mix` | Blend with the dry sound. The dry is timed to line up with the sampled sound at every `bw`, so a half mix stays full rather than hollow. At `0` you hear the dry alone at its own level, a fraction of a millisecond late. With `filter` turned down, a half mix dips around the filter's corner, as any blend with a steep low-pass does |
 
 Tips: turn `bw` down to 7.5k for a dusty, old-record top; turn `input` up
 for crunch; put it on a drum bus at a 50% `mix` for parallel grit. The word

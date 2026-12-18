@@ -53,6 +53,24 @@
 //! two 6-pole filters and the hold's own sin(x)/x droop, which the plugin's
 //! host-grid hold partly hides. The tests hold both to the measurements.
 
+//!
+//! # The dry side of `mix`
+//!
+//! A bare dry against the wet combs: the wet is late by the oversampler,
+//! the converter's kernels, half a clock period of hold and the two 6-pole
+//! filters' phase, and at the factory setting a half mix notched 12 dB at
+//! 3 kHz. So the dry is given the same timing and none of the sound — the
+//! same oversampler, an all-pass made from the 6-pole's own sections (whose
+//! phase is exactly that of two of them), and a delay read between samples
+//! for the kernels and the hold — all gliding with the bandwidth as the wet
+//! does. A half mix is then flat to within the wet's own droop.
+//!
+//! The filter knob's 6-pole is left out on purpose. A single low-pass has
+//! no all-pass with its phase — only a pair does — and matching it would
+//! mean changing the knob's measured shape. Turned down, it dips a half mix
+//! around its corner the way any blend with a steep low-pass does, which is
+//! the knob being a tone control rather than a fault in the timing.
+
 mod converter;
 #[cfg(test)]
 mod tests;
@@ -66,7 +84,7 @@ use super::eq::HighShelf;
 use super::glide::{Smoother, SMOOTH_SECONDS};
 use super::oversample::Oversampler;
 use super::tape::NaturalParam;
-use converter::{Converter, Kernel, KERNEL, REACH};
+use converter::{Converter, Kernel, Line, KERNEL, REACH};
 
 // ---------------------------------------------------------------------------
 // The controls
@@ -214,15 +232,6 @@ const DENORMAL_FLOOR: f64 = 1.0e-30;
 /// How many frames pass between flushes of the filters' memories.
 const FLUSH_EVERY: u32 = 1024;
 
-/// The wet path's fixed delay, in samples at the session's rate, which the
-/// dry side of `mix` waits out: the converter's two kernels, [`REACH`] at
-/// the doubled rate each, are exactly [`REACH`] here, and the oversampler
-/// pair is 2.39 more at low frequencies. The 0.39 left over is 8 µs at
-/// 48 kHz, a comb whose first notch is far above hearing. What is not in it
-/// is what moves with the bandwidth — the 6-pole filters' phase and the
-/// hold's half a clock period — which a fixed delay cannot follow, and
-/// which still makes a partial mix hollow near the top of the band.
-pub const DRY_DELAY: usize = REACH + 2;
 
 fn brilliance_gain_db(knob: f64) -> f64 {
     BRILLIANCE_DB_AT_50 * knob.clamp(-50.0, 50.0) / 50.0
@@ -248,6 +257,15 @@ impl SixPole {
         let a = self.sections[0].tick_with(x, c[0]).0;
         let b = self.sections[1].tick_with(a, c[1]).0;
         self.sections[2].tick_with(b, c[2]).0
+    }
+
+    /// The all-pass the same coefficients make: the phase of two of these
+    /// low-passes, at an even level.
+    #[inline]
+    fn pass(&mut self, x: f64, c: &[SvfCoeffs; 3]) -> f64 {
+        let a = self.sections[0].allpass_with(x, c[0]);
+        let b = self.sections[1].allpass_with(a, c[1]);
+        self.sections[2].allpass_with(b, c[2])
     }
 
     fn flush(&mut self) {
@@ -308,9 +326,13 @@ struct Channel {
     /// channels' hiss apart.
     noise: u64,
     seed: u64,
-    /// The dry input, held back by the wet path's own fixed delay.
-    dry: [f32; DRY_DELAY],
-    dry_pos: usize,
+    /// The dry side of `mix`, given everything the wet path does to the
+    /// timing and nothing it does to the sound: the same oversampler, an
+    /// all-pass with the two 6-pole filters' phase, and a delay the length
+    /// of the converter's kernels and its hold.
+    dry_os: Oversampler,
+    dry_pass: SixPole,
+    dry_line: Line,
     /// The wet path's latest output, watched for a NaN or an infinity that
     /// would otherwise live on in the filters' memories for good.
     last: f64,
@@ -329,8 +351,9 @@ impl Channel {
             shelf: HighShelf::new(),
             noise: 0,
             seed,
-            dry: [0.0; DRY_DELAY],
-            dry_pos: 0,
+            dry_os: Oversampler::new(),
+            dry_pass: SixPole::default(),
+            dry_line: Line::new(),
             last: 0.0,
         }
     }
@@ -345,17 +368,10 @@ impl Channel {
         self.knob = SixPole::default();
         self.shelf.clear();
         self.noise = 0;
-        self.dry = [0.0; DRY_DELAY];
-        self.dry_pos = 0;
+        self.dry_os.clear();
+        self.dry_pass = SixPole::default();
+        self.dry_line.clear();
         self.last = 0.0;
-    }
-
-    /// The input `DRY_DELAY` samples ago, and this one stored in its place.
-    #[inline]
-    fn delay_dry(&mut self, x: f32) -> f32 {
-        let out = std::mem::replace(&mut self.dry[self.dry_pos], x);
-        self.dry_pos = (self.dry_pos + 1) % DRY_DELAY;
-        out
     }
 
     fn flush(&mut self) {
@@ -370,6 +386,7 @@ impl Channel {
         self.pre.flush();
         self.post.flush();
         self.knob.flush();
+        self.dry_pass.flush();
         self.shelf.guard();
     }
 }
@@ -600,8 +617,9 @@ impl VintageSampler {
     ///
     /// At `mix == 0` the converters still run — so that bringing the mix up
     /// joins a path already in motion rather than one starting cold — and
-    /// the input is returned *itself*, bit for bit, [`DRY_DELAY`] samples
-    /// late.
+    /// what comes out is the dry side alone: the input at its own level,
+    /// timed like the wet — delayed and phase-shifted, so no longer the
+    /// input bit for bit.
     #[inline]
     pub fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
         // Flushed on a count of samples rather than at the end of a block,
@@ -634,12 +652,11 @@ impl VintageSampler {
         let wet_r = self.run(1, r * input) * output;
         let wet_r = (wet_l - wet_r).mul_add(mono, wet_r);
 
-        // The dry side waits for the wet path's fixed delay at every mix,
-        // zero included, so the converter's delay does not comb a partial
-        // mix and bringing the mix up from zero does not jump the dry by
-        // eight samples.
-        let left = self.channel[0].delay_dry(left);
-        let right = self.channel[1].delay_dry(right);
+        // The dry side takes the wet path's timing at every mix, zero
+        // included, so a partial mix lines up instead of combing and
+        // bringing the mix up from zero does not jump.
+        let left = self.run_dry(0, left);
+        let right = self.run_dry(1, right);
         if mix == 0.0 {
             return (left, right);
         }
@@ -683,6 +700,26 @@ impl VintageSampler {
         }
         channel.last = channel.os.downsample(out[0], out[1]);
         channel.last
+    }
+
+    /// One channel's dry, timed like its wet: up through the same
+    /// oversampler, through the all-pass that has the anti-alias and
+    /// reconstruction filters' phase, held back by the converter's two
+    /// kernel reaches and half a clock period — the hold's own delay — and
+    /// down again. Every part of it glides with the bandwidth exactly as the
+    /// wet path's does.
+    #[inline]
+    fn run_dry(&mut self, index: usize, x: f32) -> f32 {
+        let d = self.design;
+        let kernel: &Kernel = &KERNEL;
+        let channel = &mut self.channel[index];
+        let delay = (2 * REACH) as f64 + 0.5 / d.clock_step;
+        let (first, second) = channel.dry_os.upsample(f64::from(x));
+        let mut out = [0.0; 2];
+        for (slot, u) in out.iter_mut().zip([first, second]) {
+            *slot = channel.dry_line.tick(channel.dry_pass.pass(u, &d.band), delay, kernel);
+        }
+        channel.dry_os.downsample(out[0], out[1]) as f32
     }
 }
 

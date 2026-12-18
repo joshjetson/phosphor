@@ -555,24 +555,32 @@ fn a_nan_is_forgotten() {
     assert!(amplitude_at(&out[6_000..], 440.0, FS) > 0.2, "the tone did not come back");
 }
 
-/// **A half mix lines up the converter's delay.** The dry side waits for
-/// the wet path's fixed delay, so at the widest bandwidth — where the
-/// filters' own phase is smallest — a 1 kHz tone at 50% comes back within
-/// half a decibel of its own level; eight samples apart, the two halves
-/// would have been 60° out on top of the filters' phase, a loss of more
-/// than 1.2 dB.
+/// **A half mix is flat.** The dry side takes the wet path's timing — its
+/// oversampler, the two 6-pole filters' phase as an all-pass, the
+/// converter's kernels and half a clock period — so at 50% a swept tone
+/// stays within ±1.5 dB of its own level from 100 Hz to 0.8 of the
+/// bandwidth, at every bandwidth and rate. (Before, the bare dry against
+/// the wet notched 12 dB at 3 kHz at the factory setting.) What is left is
+/// the wet's own droop near the top of the band, about a decibel.
 #[test]
-fn a_half_mix_lines_up() {
-    let frames = 9_600;
-    let mut s = quiet(FS, &[(PARAM_BANDWIDTH_HZ, 19_200.0), (PARAM_MIX, 50.0)]);
-    let out = render(&mut s, &sine(1_000.0, 0.25, frames, FS));
-    let level = db(amplitude_at(&out[frames / 2..], 1_000.0, FS) / 0.25);
-    assert!(level.abs() < 0.5, "a half mix at {level:+.2} dB");
+fn a_half_mix_is_flat_at_every_bandwidth_and_rate() {
+    for fs in [44_100.0, 48_000.0, 96_000.0] {
+        for bw in [3_000.0f32, 7_500.0, 10_000.0, 15_000.0, 19_200.0] {
+            let settings = [(PARAM_BANDWIDTH_HZ, bw), (PARAM_MIX, 50.0)];
+            let top = 0.8 * f64::from(bw);
+            for step in 0..=12 {
+                let hz = 100.0 * (top / 100.0).powf(f64::from(step) / 12.0);
+                let level = gain_db(fs, &settings, hz);
+                assert!(level.abs() <= 1.5, "{fs} Hz, bw {bw}: a half mix at {hz:.0} Hz is {level:+.2} dB");
+            }
+        }
+    }
 }
 
-/// **Mix at zero is the input**, bit for bit, [`DRY_DELAY`] samples late —
-/// late at every mix, so moving off zero does not jump; mono is the sum on
-/// both sides.
+/// **Mix at zero is the dry side alone**: the input at its own level,
+/// timed like the wet — delayed and phase-shifted, so not the input bit for
+/// bit — and the same dry at every mix, so moving off zero does not jump;
+/// mono is the sum on both sides.
 #[test]
 fn mix_zero_is_the_input_and_mono_is_the_sum() {
     let frames = 4_800;
@@ -582,15 +590,15 @@ fn mix_zero_is_the_input_and_mono_is_the_sum() {
     let mut s = quiet(FS, &[(PARAM_MIX, 0.0)]);
     let (mut l, mut r) = (left_in.clone(), right_in.clone());
     s.process(&mut l, &mut r);
-    assert!(l[..DRY_DELAY].iter().chain(&r[..DRY_DELAY]).all(|&v| v == 0.0));
-    assert!(l[DRY_DELAY..].iter().zip(&left_in).all(|(a, b)| a.to_bits() == b.to_bits()));
-    assert!(r[DRY_DELAY..].iter().zip(&right_in).all(|(a, b)| a.to_bits() == b.to_bits()));
+    let tail = frames / 2..;
+    assert!(db(amplitude_at(&l[tail.clone()], 440.0, FS) / 0.3).abs() < 0.05, "the dry moved in level");
+    assert!(db(amplitude_at(&r[tail.clone()], 660.0, FS) / 0.3).abs() < 0.05, "the dry moved in level");
+    assert!(amplitude_at(&l[tail.clone()], 660.0, FS) < 1e-4, "the dry picked up the other side");
 
     let mut s = quiet(FS, &[(PARAM_MONO, 1.0)]);
     let (mut l, mut r) = (left_in.clone(), right_in.clone());
     s.process(&mut l, &mut r);
     assert!(l.iter().zip(&r).all(|(a, b)| a == b), "mono is one machine on both sides");
-    let tail = frames / 2..;
     let a440 = amplitude_at(&l[tail.clone()], 440.0, FS);
     let a660 = amplitude_at(&l[tail], 660.0, FS);
     assert!((db(a440 / 0.15)).abs() < 0.5 && (db(a660 / 0.15)).abs() < 0.5, "mono is the sum");
