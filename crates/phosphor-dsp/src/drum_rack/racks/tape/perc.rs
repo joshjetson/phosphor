@@ -7,7 +7,7 @@ use super::super::shapes::{fall, rise};
 
 #[rustfmt::skip]
 pub(super) const PERC: [Sound; 2] = [
-    Sound { name: "swipe", play: swipe, drive: 1.49, length: 0.405 },
+    Sound { name: "swipe", play: swipe, drive: 1.5, length: 0.405 },
     Sound { name: "knock-thump", play: knock_thump, drive: 0.38, length: 0.276 },
 ];
 

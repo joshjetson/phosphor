@@ -14,7 +14,7 @@ use super::super::shapes::{fall, rise};
 #[rustfmt::skip]
 pub(super) const KICKS: [Sound; 3] = [
     Sound { name: "felt", play: felt, drive: 0.81, length: 0.162 },
-    Sound { name: "long-sub", play: long_sub, drive: 0.68, length: 0.332 },
+    Sound { name: "long-sub", play: long_sub, drive: 0.68, length: 0.345 },
     Sound { name: "boom", play: boom, drive: 0.5, length: 0.419 },
 ];
 
@@ -43,7 +43,7 @@ fn felt(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let (head, _) = v.bank.tick(beater);
     let st = &mut v.studio;
     let thud = st.band[0].lp(st.noise(BEATER) * (-t / 0.003).exp());
-    let x = head * 1.6 + thud * 2.5;
+    let x = head * 1.6 + thud * 4.0;
     st.band[1].lp(warm(x, 1.4)) * trim(t, 0.13, 0.04)
 }
 
@@ -63,7 +63,10 @@ fn long_sub(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let f = GLIDE.at(t) * wow(t, 0.012, 0.9, 0.6);
     let p = st.ramp(0, f, fs);
     let tri = 4.0 * (p - 0.5).abs() - 1.0;
-    let amp = rise(t, 0.002) * (0.3 + 0.7 * (-t / 0.02).exp()) * if t < 0.04 { 1.0 } else { fall(t - 0.04, 0.3) };
+    // A quick first drop and a long, low tail: the sub hangs on after the
+    // hit has gone.
+    let tail = 0.75 * fall(t, 0.1) + 0.25 * fall(t, 0.5);
+    let amp = rise(t, 0.002) * (0.3 + 0.7 * (-t / 0.02).exp()) * tail;
     let second = st.sine(1, 2.0 * f, fs) * amp * 0.8 * (-t / 0.06).exp();
     let body = lean(st.band[0].lp(tri * amp + second) * 1.6, 2.0, 0.5);
     let tick = st.band[2].hp(st.noise(BEATER)) * (-t / 0.0012).exp();

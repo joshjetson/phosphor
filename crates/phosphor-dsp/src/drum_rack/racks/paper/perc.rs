@@ -14,9 +14,9 @@ use super::stage::{after, Sound};
 #[rustfmt::skip]
 pub(super) const PERC: [Sound; 4] = [
     Sound { name: "jingle", play: jingle, drive: 0.77, length: 0.344 },
-    Sound { name: "slosh", play: slosh, drive: 0.49, length: 0.301 },
+    Sound { name: "slosh", play: slosh, drive: 0.49, length: 0.461 },
     Sound { name: "coins", play: coins, drive: 0.87, length: 0.533 },
-    Sound { name: "key-ring", play: key_ring, drive: 2.1, length: 0.734 },
+    Sound { name: "key-ring", play: key_ring, drive: 2.08, length: 0.734 },
 ];
 
 const GRAIN: u64 = 271;
@@ -51,7 +51,7 @@ fn slosh(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
         st.band[1].set(6_000.0, 1.6, fs);
         st.band[2].set(1_200.0, 0.707, fs);
     }
-    let motion = 0.5 * (-t / 0.005).exp() + rise(t, 0.12) * if t < 0.12 { 1.0 } else { fall(t - 0.12, 0.3) };
+    let motion = 0.5 * (-t / 0.005).exp() + rise(t, 0.12) * if t < 0.12 { 1.0 } else { fall(t - 0.12, 0.42) };
     let g = st.grain(GRAIN, 2_500.0, motion, fs);
     let high = st.band[2].hp(g);
     st.band[0].bp(high) * 2.0 + st.band[1].bp(high) * 1.5

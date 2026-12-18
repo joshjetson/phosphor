@@ -8,9 +8,9 @@ use super::stage::{lean, pulse, trim, Glide, Sound};
 
 #[rustfmt::skip]
 pub(super) const KICKS: [Sound; 4] = [
-    Sound { name: "clipped-knock", play: clipped_knock, drive: 0.43, length: 0.061 },
+    Sound { name: "clipped-knock", play: clipped_knock, drive: 0.43, length: 0.049 },
     Sound { name: "knock", play: knock, drive: 0.54, length: 0.087 },
-    Sound { name: "dusty-sub", play: dusty_sub, drive: 0.86, length: 0.157 },
+    Sound { name: "dusty-sub", play: dusty_sub, drive: 1.07, length: 0.138 },
     Sound { name: "boom-bap", play: boom_bap, drive: 0.87, length: 0.231 },
 ];
 
@@ -20,7 +20,7 @@ const BEATER: u64 = 202;
 /// A resonant low-pass struck by a pulse and swept down the glide, so the
 /// drum is the filter's own ring falling from 140 to 70 Hz, leaning into a
 /// transformer's second harmonic, its octave over the first 30 ms — then cut
-/// by the sampler at 70 ms, the way a knock was chopped off the record.
+/// by the sampler at 50 ms, the way a knock was chopped off the record.
 fn clipped_knock(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     const GLIDE: Glide = Glide { end: 66.0, fast: 110.0, fast_tau: 0.01, slow: 50.0, slow_tau: 0.04 };
     let st = &mut v.studio;
@@ -31,7 +31,7 @@ fn clipped_knock(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let f = GLIDE.at(t);
     let (lp, _, _) = st.sweep[0].tick(hit, f, 9.0, fs);
     let octave = st.sine(0, 2.0 * f, fs) * (-t / 0.03).exp() * 0.35;
-    st.band[0].lp(lean(lp * 0.08, 3.5, 0.9) + octave) * trim(t, 0.05, 0.012)
+    st.band[0].lp(lean(lp * 0.08, 3.5, 0.9) + octave) * trim(t, 0.04, 0.01)
 }
 
 /// The knock itself: a sine on a fast, short glide into the low 80s,
@@ -60,7 +60,7 @@ fn dusty_sub(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
         st.band[1].set(7_000.0, 0.6, fs);
     }
     let f = GLIDE.at(t);
-    let amp = rise(t, 0.002) * (0.2 + 0.8 * (-t / 0.007).exp()) * if t < 0.09 { 1.0 } else { fall(t - 0.09, 0.09) };
+    let amp = rise(t, 0.002) * (0.06 + 0.94 * (-t / 0.0045).exp()) * if t < 0.09 { 1.0 } else { fall(t - 0.09, 0.09) };
     let body = st.sine(0, f, fs) * amp + st.sine(1, 2.0 * f, fs) * 0.35 * (-t / 0.02).exp();
     let snap = st.band[0].bp(st.noise(BEATER)) * (-t / 0.003).exp();
     let dust = st.band[1].bp(st.grain(SURFACE, 90.0, 1.0, fs)) * fall(t, 0.2);

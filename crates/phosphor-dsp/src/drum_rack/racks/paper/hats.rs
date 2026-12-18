@@ -7,7 +7,7 @@ use super::stage::{trim, Sound};
 
 #[rustfmt::skip]
 pub(super) const HATS: [Sound; 3] = [
-    Sound { name: "gated-dust", play: gated_dust, drive: 1.38, length: 0.071 },
+    Sound { name: "gated-dust", play: gated_dust, drive: 1.39, length: 0.071 },
     Sound { name: "over-bass", play: over_bass, drive: 0.42, length: 0.146 },
     Sound { name: "airy", play: airy, drive: 1.08, length: 0.15 },
 ];

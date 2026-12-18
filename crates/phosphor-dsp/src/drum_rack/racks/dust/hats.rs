@@ -10,7 +10,7 @@ use super::stage::{trim, unit_area, Sound};
 pub(super) const HATS: [Sound; 4] = [
     Sound { name: "crushed", play: crushed, drive: 0.57, length: 0.061 },
     Sound { name: "record-hat", play: record_hat, drive: 0.54, length: 0.089 },
-    Sound { name: "noise-fm", play: noise_fm, drive: 0.57, length: 0.116 },
+    Sound { name: "noise-fm", play: noise_fm, drive: 0.62, length: 0.117 },
     Sound { name: "dark-plate", play: dark_plate, drive: 7.25, length: 0.163 },
 ];
 
@@ -73,7 +73,7 @@ fn noise_fm(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
         st.band[0].set(3_000.0, 0.707, fs);
         st.band[1].set(16_000.0, 0.707, fs);
     }
-    let throw = 3_000.0 * st.noise(METAL);
+    let throw = 2_000.0 * st.noise(METAL);
     let y = st.sine(0, 5_600.0 + throw, fs) * rise(t, 0.0003) * fall(t, 0.12);
     let high = st.band[0].hp(y + 0.5 * st.noise(METAL ^ 1) * fall(t, 0.08));
     st.band[1].lp(high)
