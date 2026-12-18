@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.123 — Vintage Sampler 1
+
+A new built-in effect: Vintage Sampler 1, the sound of a late-80s 12-bit sampler. Its grain, a little buzz on quiet tails, steep dark filters, a brilliance control for the top end and real aliasing when you narrow the bandwidth, which also shows the sampler clock it stands for (10.0k · 25k clock). It is built clean: no stray out-of-tune tones, no clicks when you turn a knob, and the same sound at every sample rate. An optional hiss lets quiet tails fade like real gear, and a mix knob blends it in parallel without going hollow. Add it from a track's effects with a.
+
 ## 0.3.122 — Chordulator
 
 A new MIDI effect for synths and plugin instruments: the Chordulator. Play a chord with your left hand below the split (C4 to start) and Phosphor works out what it is, in any inversion, with the lowest note as its bass; the chord holds when you let go. Everything your right hand plays above the split then lands on that chord's scale, or on its chord notes only, so nothing clashes, and a held note keeps its pitch when the chord changes. The panel names the chord your left hand is holding, and the left hand can sound or stay silent. Add it from a track's effects with a, then chordulator. Recordings keep what you played, so the effect stays live, and c bakes it into the notes. Each track now holds three MIDI effects (chord, chordulator, arp), y and p copy and paste them between tracks, and the chord devices no longer go on drum tracks.
