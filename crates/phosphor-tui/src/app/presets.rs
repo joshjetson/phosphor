@@ -248,7 +248,10 @@ impl App {
                  build no longer has — loading {given}"
             );
         }
-        let note = if loaded.legacy_selectors {
+        let note = if loaded.retired_kit.is_some() {
+            // Said on a line of its own, below.
+            ""
+        } else if loaded.legacy_selectors {
             " (older format: check the patch)"
         } else if !loaded.clamped.is_empty() {
             " (a patch it names is no longer in the bank)"
@@ -260,8 +263,10 @@ impl App {
             "preset loaded: '{name}' ({} controls){note}",
             loaded.params.len()
         ));
-        self.status_message =
-            Some((format!("preset loaded: {name}{note}"), std::time::Instant::now()));
+        // A retired kit has the line to itself, as on a session load.
+        let line = phosphor_app::discrete::retired_note(loaded.retired_kit.as_slice())
+            .unwrap_or_else(|| format!("preset loaded: {name}{note}"));
+        self.status_message = Some((line, std::time::Instant::now()));
         // Last, so a row that could not follow the kit is what is said.
         self.send_kit_rows(track_idx);
     }

@@ -9,7 +9,7 @@
 //! a formant. Nothing here is one drum at several settings.
 
 use super::super::super::*;
-use super::super::acoustic::{BESSEL_ZERO, RETUNE_INTERVAL};
+use super::super::modal::{BESSEL_ZERO, RETUNE_INTERVAL};
 use super::super::shapes::{fall, rise};
 use super::stage::{pulse, trim, unit_area, warm, Glide};
 use super::Sound;

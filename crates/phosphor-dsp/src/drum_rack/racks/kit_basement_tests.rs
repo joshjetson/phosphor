@@ -16,11 +16,11 @@ fn mapped() -> impl Iterator<Item = u8> {
 const _: () = assert!(KIT_COUNT > KIT);
 
 #[test]
-fn the_kit_is_appended_after_the_acoustic_kits() {
+fn the_kit_is_appended_after_the_retired_slots() {
     assert_eq!(KIT_LABELS[KIT], "basement");
     assert_eq!(DrumKit::from_index(KIT), DrumKit::KitBasement);
     assert_eq!(DrumKit::KitBasement.index(), KIT);
-    assert_eq!(DrumKit::from_index(17), DrumKit::KitStudio, "the kits before it kept their places");
+    assert!(is_retired(17), "the slot before it is still reserved, so it kept its place");
     assert_eq!(DrumKit::from_param(kit_knob(KIT)), DrumKit::KitBasement);
 }
 

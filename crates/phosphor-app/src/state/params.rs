@@ -163,6 +163,9 @@ impl NavState {
         }
         params[param] = value.clamp(0.0, 1.0);
         crate::discrete::reload_panel_for_selector(instrument, params, param);
+        // A kit knob set from outside — a learned controller swept across
+        // it — lands on LinnDrum where a retired kit's slot is.
+        crate::discrete::retire(instrument, params);
         let value = params[param];
         let track = self.tracks.get_mut(self.track_cursor)?;
         if puts_kit_down {
@@ -710,9 +713,34 @@ mod tests {
         nav
     }
 
+    /// A sequencer's drum child steps its kit by the ordinary selector road
+    /// rather than the user-kit one, and that road steps past the retired
+    /// kits too; a knob set from outside onto one lands on LinnDrum.
+    #[test]
+    fn no_road_lands_the_kit_knob_on_a_retired_kit() {
+        let mut nav = drum_track();
+        nav.tracks[0].sequencer =
+            Some(Box::new(crate::sequencer::SequencerState::new(InstrumentType::DrumRack)));
+        assert!(!nav.tracks[0].takes_user_kits(), "this is the other road");
+        nav.clip_view.synth_param_cursor = drum_rack::P_KIT;
+        let kit = |nav: &NavState| {
+            drum_rack::discrete_label(drum_rack::P_KIT, nav.tracks[0].synth_params[drum_rack::P_KIT])
+        };
+        nav.tracks[0].synth_params[drum_rack::P_KIT] = drum_rack::kit_knob(14);
+        nav.adjust_synth_param(0.05);
+        assert_eq!(kit(&nav), Some("basement"));
+        nav.adjust_synth_param(-0.05);
+        assert_eq!(kit(&nav), Some("cr-78"));
+
+        for slot in [15, 16, 17] {
+            nav.set_synth_param(drum_rack::P_KIT, drum_rack::kit_knob(slot));
+            assert_eq!(kit(&nav), Some("linn"), "slot {slot}");
+        }
+    }
+
     #[test]
     fn the_drum_kit_selector_moves_one_kit_per_keypress() {
-        // Fifteen kits, stepped by index. This used to add a fraction of the
+        // Kits stepped by index. This used to add a fraction of the
         // knob's travel per press, which does not divide the selector evenly:
         // the accumulated error lands on the wrong side of a boundary and the
         // keypress reads as having done nothing. The list is driven off
@@ -722,15 +750,17 @@ mod tests {
         let kit = |nav: &NavState| {
             drum_rack::discrete_label(drum_rack::P_KIT, nav.tracks[0].synth_params[drum_rack::P_KIT])
         };
-        let last = *drum_rack::KIT_LABELS.last().unwrap();
+        // The retired kits are stepped past, both ways.
+        let played: Vec<&str> = drum_rack::knob_kits().map(|kit| drum_rack::KIT_LABELS[kit]).collect();
+        let last = *played.last().unwrap();
         assert_eq!(kit(&nav), Some("808"));
-        for label in drum_rack::KIT_LABELS.iter().skip(1) {
+        for label in played.iter().skip(1) {
             nav.adjust_synth_param(0.05);
             assert_eq!(kit(&nav), Some(*label));
         }
         nav.adjust_synth_param(0.05);
         assert_eq!(kit(&nav), Some(last), "the kit knob ran off the top");
-        for label in drum_rack::KIT_LABELS.iter().rev().skip(1) {
+        for label in played.iter().rev().skip(1) {
             nav.adjust_synth_param(-0.05);
             assert_eq!(kit(&nav), Some(*label));
         }

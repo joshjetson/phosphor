@@ -3,7 +3,7 @@
 //! strikes it. Their places in the family's run are in `snares`.
 
 use super::super::super::*;
-use super::super::acoustic::{plate_ratio, BESSEL_ZERO, RETUNE_INTERVAL};
+use super::super::modal::{plate_ratio, BESSEL_ZERO, RETUNE_INTERVAL};
 use super::super::shapes::{fall, rise};
 use super::snares::{AIR, BUZZ, CRACK, WIRES};
 use super::stage::{pulse, unit_area};

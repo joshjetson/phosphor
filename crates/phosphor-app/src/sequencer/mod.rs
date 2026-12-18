@@ -675,6 +675,7 @@ impl SessionSequencer {
         }
         let mut params = self.child_params.clone();
         apply_selectors(self.child_instrument(), &mut params, &self.discrete);
+        crate::discrete::retire(self.child_instrument(), &mut params);
         Some(params)
     }
 

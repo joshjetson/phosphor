@@ -9,7 +9,7 @@
 //! the bars themselves and the hand or wind that plays them. The bank is the
 //! only per-sample cost; a strike is one add per mode it reaches.
 //!
-//! [`ModalBank::strike`]: super::super::acoustic::ModalBank::strike
+//! [`ModalBank::strike`]: super::super::modal::ModalBank::strike
 
 use super::super::super::*;
 use super::super::shapes::{fall, rise};

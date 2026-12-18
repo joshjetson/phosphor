@@ -105,14 +105,16 @@ fn a_sequencer_track_is_created_given_a_pattern_and_heard() {
 /// move on the step to Basement Twelve, and nothing moves on the last.
 #[test]
 fn every_row_sounds_after_the_kit_knob_moves_to_platinum() {
-    use phosphor_dsp::drum_rack::{DrumKit, P_KIT};
+    use phosphor_dsp::drum_rack::{knob_kits, DrumKit, P_KIT};
+    // Its place among the kits the knob reaches, the retired ones stepped past.
+    let presses = knob_kits().position(|k| k == DrumKit::KitPlatinum.index()).unwrap();
     for row in 0..phosphor_core::pattern::LANES as u8 {
         let mut app = headless();
         app.create_instrument_track(InstrumentType::Sequencer);
         app.sequencer_op(SeqOp::SelectLane(row));
         app.sequencer_op(SeqOp::ToggleStep);
         app.nav.clip_view.synth_param_cursor = P_KIT;
-        for _ in 1..=DrumKit::KitPlatinum.index() {
+        for _ in 1..=presses {
             app.nav.adjust_synth_param(0.05);
         }
         app.send_panel_param(P_KIT);

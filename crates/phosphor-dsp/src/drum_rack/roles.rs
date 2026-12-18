@@ -132,10 +132,7 @@ impl DrumKit {
             | Self::KitDmx
             | Self::KitSdsV
             | Self::Kit727
-            | Self::KitCr78
-            | Self::KitJazz
-            | Self::KitFunk
-            | Self::KitStudio => None,
+            | Self::KitCr78 => None,
         }
     }
 

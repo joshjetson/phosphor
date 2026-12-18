@@ -551,7 +551,7 @@ fn check_patch(m: &Measured, synth: &str, patch: &str, worst: &mut (f32, String)
 #[test]
 fn no_drum_kit_exceeds_the_target() {
     let mut worst = (0.0f32, String::new());
-    for kit in 0..drum_rack::KIT_COUNT {
+    for kit in drum_rack::knob_kits() {
         for notes in [on_kit(kit, &[36]), on_kit(kit, FULL_KIT)] {
             let m = render(&mut rack_at(kit, None), &notes, 127, BLOCKS);
             check_patch(&m, "drum rack", &format!("kit {kit}"), &mut worst);
@@ -628,7 +628,7 @@ fn rack_at(kit: usize, setting: Option<f32>) -> drum_rack::DrumRack {
 #[test]
 fn no_drum_panel_setting_exceeds_the_target() {
     let mut worst = (0.0f32, String::new());
-    for kit in 0..drum_rack::KIT_COUNT {
+    for kit in drum_rack::knob_kits() {
         for (setting, value) in [("min", 0.0f32), ("max", 1.0)] {
             for notes in [on_kit(kit, &[36]), on_kit(kit, FULL_KIT)] {
                 let m = render(&mut rack_at(kit, Some(value)), &notes, 127, BLOCKS);
@@ -677,7 +677,7 @@ fn no_drive_setting_exceeds_the_target() {
     const RMS_DROP_DB: f32 = 1.0;
 
     let mut worst = (0.0f32, String::new());
-    for kit in 0..drum_rack::KIT_COUNT {
+    for kit in drum_rack::knob_kits() {
         // Both at the panel's defaults and with everything that shapes a voice
         // at the top, which is where the kits sit closest to the ceiling.
         for shaping in [None, Some(1.0f32)] {
@@ -733,7 +733,7 @@ fn the_gain_knob_can_only_cut() {
     );
 
     let mut worst = (0.0f32, String::new());
-    for kit in 0..drum_rack::KIT_COUNT {
+    for kit in drum_rack::knob_kits() {
         let mut louder_setting = 0.0f32;
         for gain in [1.0f32, 0.75, 0.5, 0.0] {
             let mut rack = rack_at(kit, Some(1.0));

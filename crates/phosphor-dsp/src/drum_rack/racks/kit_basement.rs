@@ -415,7 +415,7 @@ impl DrumVoice {
             }
             self.era.room.tune(&FUNK_ROOM, fs);
         }
-        if self.dac_address.is_multiple_of(super::acoustic::RETUNE_INTERVAL) {
+        if self.dac_address.is_multiple_of(super::modal::RETUNE_INTERVAL) {
             self.bank.retune(1.0 + (6.0 / BASE) * (-t / 0.013).exp(), MODES.len());
         }
         let pulse = if t < PULSE { 0.5 - 0.5 * (std::f64::consts::TAU * t / PULSE).cos() } else { 0.0 };

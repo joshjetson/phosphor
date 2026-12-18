@@ -9,7 +9,7 @@
 //! drum, a cloud of grains. The longer half is in `percussion_more`.
 
 use super::super::super::*;
-use super::super::acoustic::{BESSEL_ZERO, RETUNE_INTERVAL};
+use super::super::modal::{BESSEL_ZERO, RETUNE_INTERVAL};
 use super::super::room::Space;
 use super::super::shapes::{fall, rise};
 use super::stage::{pulse, trim, unit_area, warm};

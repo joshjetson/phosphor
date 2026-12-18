@@ -537,6 +537,7 @@ impl App {
         let restored = phosphor_app::session_load::restore(&session, &session_dir);
         let legacy_selectors = restored.legacy_selectors;
         let clamped_selectors = restored.clamped_selectors;
+        let retired = phosphor_app::discrete::retired_note(&restored.retired_kits);
         let missing_samples = restored.missing_samples;
         let unknown = restored.unknown;
         let restored_frozen_missing = restored.missing_frozen;
@@ -638,6 +639,10 @@ impl App {
             // pad with no sound behind it is louder news than a renamed
             // patch.
             " (sound file(s) missing — kept in place, paths in the log)"
+        } else if retired.is_some() {
+            // Said on a line of its own, below: which kit, and what plays
+            // its part now, is more use than "check each track's patch".
+            ""
         } else if legacy_selectors {
             " (older format: check each track's patch)"
         } else if clamped_selectors > 0 {
@@ -649,9 +654,16 @@ impl App {
             crate::debug_log::system(&format!("session load:{note}"));
         }
         let howl = howl.map(|reason| format!(" \u{b7} {reason}")).unwrap_or_default();
-        self.status_message = Some((
-            format!("opened: {}{note}{howl}", where_it_went(path)),
-            std::time::Instant::now(),
-        ));
+        // A retired kit, with nothing louder to say, has the whole line:
+        // that the song opened is plain from the screen, and which kit went
+        // where is what the player needs, inside a 60-column terminal.
+        let line = match retired {
+            Some(retired) if note.is_empty() => {
+                crate::debug_log::system(&format!("session load: {retired}"));
+                format!("{retired}{howl}")
+            }
+            _ => format!("opened: {}{note}{howl}", where_it_went(path)),
+        };
+        self.status_message = Some((line, std::time::Instant::now()));
     }
 }
