@@ -1,5 +1,5 @@
 //! The player's own drum kits: a sampler's pads, saved under a name, that a
-//! Drum Rack track picks on its kit knob after the twenty machines.
+//! Drum Rack track picks on its kit knob after the twenty-one machines.
 //!
 //! # On disk
 //!

@@ -95,7 +95,7 @@ fn a_sequencer_track_is_created_given_a_pattern_and_heard() {
     assert!(peak > 0.001, "a fresh sequencer + play made no sound, peak={peak}");
 }
 
-/// A new sequencer's kit knob turned to its end — Platinum Era, a kit that
+/// A new sequencer's kit knob turned to Platinum Era, a kit that
 /// lays its sounds out its own way — and every one of its eight rows is
 /// heard: the rows moved onto sounds the kit has, and reached the engine.
 ///
@@ -105,14 +105,14 @@ fn a_sequencer_track_is_created_given_a_pattern_and_heard() {
 /// move on the step to Basement Twelve, and nothing moves on the last.
 #[test]
 fn every_row_sounds_after_the_kit_knob_moves_to_platinum() {
-    use phosphor_dsp::drum_rack::{DrumKit, KIT_COUNT, P_KIT};
+    use phosphor_dsp::drum_rack::{DrumKit, P_KIT};
     for row in 0..phosphor_core::pattern::LANES as u8 {
         let mut app = headless();
         app.create_instrument_track(InstrumentType::Sequencer);
         app.sequencer_op(SeqOp::SelectLane(row));
         app.sequencer_op(SeqOp::ToggleStep);
         app.nav.clip_view.synth_param_cursor = P_KIT;
-        for _ in 1..KIT_COUNT {
+        for _ in 1..=DrumKit::KitPlatinum.index() {
             app.nav.adjust_synth_param(0.05);
         }
         app.send_panel_param(P_KIT);

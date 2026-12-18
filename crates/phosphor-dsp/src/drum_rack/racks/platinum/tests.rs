@@ -3,12 +3,14 @@
 
 use super::super::super::tests::{decay_time, energy_split, level_param, note_on, peak, strike, strongest, SR};
 use super::super::super::*;
-use super::super::kit_basement_tests::bands;
+use super::super::produced_tests::{alike, print};
 use super::{pad, role_note, Family, FIRST, LAST};
 use crate::drum_rack::DrumRole as Role;
 use crate::level::saturation_input;
 
 const KIT: usize = 19;
+// Kits added later come after it.
+const _: () = assert!(KIT_COUNT > KIT);
 
 /// Every note the kit plays.
 fn mapped() -> impl Iterator<Item = u8> {
@@ -39,27 +41,11 @@ fn kth(k: usize) -> Vec<u8> {
 /// `notes` struck together at full velocity on one sample, rendered for
 /// `seconds` through the real rack.
 fn together(notes: &[u8], seconds: f64, knobs: &[(usize, f32)]) -> Vec<f32> {
-    let mut rack = DrumRack::new();
-    rack.init(SR, 256);
-    rack.set_parameter(P_KIT, kit_knob(KIT));
-    for &(index, value) in knobs {
-        rack.set_parameter(index, value);
-    }
-    let hits: Vec<MidiEvent> = notes.iter().map(|&n| note_on(n, 127, 0)).collect();
-    let blocks = (seconds * SR / 256.0) as usize;
-    let mut out = Vec::with_capacity(blocks * 256);
-    let mut block = vec![0.0f32; 256];
-    for b in 0..blocks {
-        block.fill(0.0);
-        rack.process(&[], &mut [&mut block], if b == 0 { &hits } else { &[] });
-        out.extend_from_slice(&block);
-    }
-    out
+    super::super::produced_tests::together(KIT, notes, seconds, knobs)
 }
 
 #[test]
 fn the_kit_is_appended_after_basement_twelve() {
-    assert_eq!(KIT_COUNT, 20);
     assert_eq!(KIT_LABELS[KIT], "platinum");
     assert_eq!(DrumKit::from_index(KIT), DrumKit::KitPlatinum);
     assert_eq!(DrumKit::KitPlatinum.index(), KIT);
@@ -144,40 +130,18 @@ fn notes_off_the_map_are_silent_and_take_no_voice() {
     assert!(rack.voices.iter().all(|v| busy.contains(&v.note)), "a silent note took a voice");
 }
 
-/// Peak over the RMS of everything above −40 dB, in dB: how hard a sound
-/// was squeezed, which is a different sound and not a different level.
-fn crest(x: &[f32]) -> f64 {
-    let n = ((decay_time(x, -40.0) * SR) as usize).clamp(1, x.len());
-    let rms = (x[..n].iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / n as f64).sqrt();
-    20.0 * (f64::from(peak(x)) / rms.max(1e-12)).log10()
-}
-
 /// No two of the eighty-eight are one sound at two pitches or two levels:
 /// every pair differs in spectral shape by several dB across the bands, or
 /// in how long it rings — to −20 dB, or to −40, which is where a gated sound
 /// and one left to ring part company — or in how hard it was compressed.
 #[test]
 fn every_sound_is_its_own() {
-    let rendered: Vec<(u8, Vec<f64>, [f64; 2], f64)> = own()
-        .map(|note| {
-            let x = strike(KIT, note, 127, 1.5, &[]);
-            (note, bands(&x), [decay_time(&x, -20.0), decay_time(&x, -40.0)], crest(&x))
-        })
-        .collect();
-    let mut alike = Vec::new();
-    for (i, (a, ba, da, ca)) in rendered.iter().enumerate() {
-        for (b, bb, db, cb) in &rendered[i + 1..] {
-            let shape = (ba.iter().zip(bb).map(|(x, y)| (x - y).powi(2)).sum::<f64>() / ba.len() as f64).sqrt();
-            let ring = (0..2).map(|k| (da[k] / db[k]).max(db[k] / da[k])).fold(0.0, f64::max);
-            let squeeze = (ca - cb).abs();
-            if !(shape > 2.5 || ring > 1.4 || squeeze > 3.0) {
-                alike.push(format!(
-                    "notes {a} and {b}: {shape:.1} dB apart, rings {da:.3?}/{db:.3?} s, crests {ca:.1}/{cb:.1} dB"
-                ));
-            }
-        }
+    let rendered: Vec<_> = own().map(|note| print(KIT, note, 1.5, format!("note {note}"))).collect();
+    let mut found = Vec::new();
+    for (i, a) in rendered.iter().enumerate() {
+        found.extend(rendered[i + 1..].iter().filter_map(|b| alike(a, b)));
     }
-    assert!(alike.is_empty(), "too alike:\n{}", alike.join("\n"));
+    assert!(found.is_empty(), "too alike:\n{}", found.join("\n"));
 }
 
 /// The sixty sounds the owner approved, as they measured when he did: for

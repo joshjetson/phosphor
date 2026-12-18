@@ -15,7 +15,7 @@
 #[path = "kit_render/mod.rs"]
 mod kit_render;
 
-use kit_render::{db, folder, hit, measure_head, measure_row, peak, render, trim, write};
+use kit_render::{db, folder, hit, measure_head, measure_row, peak, sixteenth, write, write_beat};
 use phosphor_dsp::drum_rack;
 
 const KIT: &str = "basement";
@@ -29,11 +29,7 @@ const GHOST_VELOCITY: u8 = 40;
 fn beat() -> Vec<(f64, u8, u8)> {
     const BPM: f64 = 90.0;
     const SWING: f64 = 0.58;
-    let pair = 60.0 / BPM / 2.0; // one eighth note: two sixteenths
-    let at = |bar: usize, step: usize| {
-        let pairs = (bar * 16 + step) / 2;
-        pairs as f64 * pair + if step % 2 == 1 { SWING * pair } else { 0.0 }
-    };
+    let at = |bar, step| sixteenth(BPM, SWING, bar, step);
     let mut hits = Vec::new();
     for bar in 0..4 {
         let last = bar == 3;
@@ -83,11 +79,7 @@ fn main() -> std::io::Result<()> {
         }
     }
 
-    let hits = beat();
-    let end = hits.iter().map(|h| h.0).fold(0.0, f64::max);
-    let loop_ = render(KIT, &hits, end + 2.0);
-    write(&folder.join("_beat-90bpm.wav"), &trim(loop_.clone()))?;
-    println!("\n_beat-90bpm: peak {:.1} dBFS", db(peak(&loop_)));
+    write_beat(&[(KIT, &beat())], "_beat-90bpm", &folder)?;
     println!("written to {}", folder.display());
     Ok(())
 }

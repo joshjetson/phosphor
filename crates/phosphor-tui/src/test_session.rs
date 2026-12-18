@@ -160,9 +160,10 @@ mod tests {
     /// The regression, played out: a session written when the rack held ten
     /// kits, opened by a build that holds fifteen.
     ///
-    /// The stored fraction for the 909 was 0.15, which against fifteen kits
-    /// reads as the 707 — that is the defect, and it is asserted here so that
-    /// the test fails if the loader ever goes back to trusting the fraction.
+    /// The stored fraction for the 909 was 0.15, which against the kits there
+    /// are now reads as another kit — that is the defect, and it is asserted
+    /// here so that the test fails if the loader ever goes back to trusting
+    /// the fraction.
     /// The stored *position* is 1, and 1 is still the 909.
     #[test]
     fn a_kit_chosen_before_the_bank_grew_still_names_that_kit() {
@@ -180,11 +181,11 @@ mod tests {
         file.tracks[0].discrete = vec![SessionSelector { param: drum_rack::P_KIT, index: 1 }];
         std::fs::write(&path, serde_json::to_string_pretty(&file).unwrap()).unwrap();
 
-        // The fraction on its own is the 707 now. This is the bug.
-        assert_eq!(
+        // The fraction on its own is another kit now. This is the bug.
+        assert_ne!(
             drum_rack::discrete_label(drum_rack::P_KIT, stale_fraction),
-            Some("707"),
-            "the fifteen-kit rack no longer reads a ten-kit fraction as the 707, \
+            Some("909"),
+            "the rack still reads a ten-kit fraction as the 909, \
              so this test is no longer testing anything"
         );
 

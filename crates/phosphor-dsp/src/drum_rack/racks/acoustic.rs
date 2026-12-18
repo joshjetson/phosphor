@@ -280,6 +280,17 @@ impl ModalBank {
         }
     }
 
+    /// Strike mode `k` on its own, now: `amount` of exciter, scaled by the
+    /// mode's drive, goes into that mode alone. For an instrument whose
+    /// modes are struck at different times — the bars of a chime, the bells
+    /// of a tree — where one exciter shared by the bank would strike them
+    /// all at once. One add, so a run of strikes stays bounded.
+    pub(crate) fn strike(&mut self, k: usize, amount: f64) {
+        if k < MODES {
+            self.re[k] += amount * self.drive[k];
+        }
+    }
+
     /// One sample of exciter in; the near microphone and the far head out.
     ///
     /// Runs the bank downwards so that a coupled mode reads its partner's

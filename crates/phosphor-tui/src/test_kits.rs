@@ -222,7 +222,7 @@ mod tests {
 
     // ── Picking one ──
 
-    /// The kit knob walks the twenty machines and on into the player's
+    /// The kit knob walks the twenty-one machines and on into the player's
     /// kits by name, and back; each landing is heard — the kit's pads
     /// filled, the last one's emptied — and the knob reads the kit's name.
     #[test]
@@ -328,7 +328,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A sequencer's drum child keeps the twenty machines: its slot is
+    /// A sequencer's drum child keeps the twenty-one machines: its slot is
     /// the sequencer's, and a kit on it would have nowhere to be heard.
     #[test]
     fn a_sequencers_drum_child_does_not_step_into_kits() {

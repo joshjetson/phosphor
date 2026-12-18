@@ -14,7 +14,7 @@
 #[path = "kit_render/mod.rs"]
 mod kit_render;
 
-use kit_render::{db, folder, hit, measure_head, measure_row, peak, render, trim, write};
+use kit_render::{folder, sixteenth, write_beat, write_sounds};
 use phosphor_dsp::drum_rack::{self, DrumKit, DrumRole as Role};
 
 const KIT: &str = "platinum";
@@ -30,11 +30,7 @@ fn beat() -> Vec<(f64, u8, u8)> {
     let part = |role| DrumKit::KitPlatinum.role_note(role).expect("the kit plays every part");
     let [kick, snare, clap, hat, open] =
         [Role::Kick, Role::Snare, Role::Clap, Role::ClosedHat, Role::OpenHat].map(part);
-    let pair = 60.0 / BPM / 2.0;
-    let at = |bar: usize, step: usize| {
-        let pairs = (bar * 16 + step) / 2;
-        pairs as f64 * pair + if step % 2 == 1 { SWING * pair } else { 0.0 }
-    };
+    let at = |bar, step| sixteenth(BPM, SWING, bar, step);
     let mut hits = Vec::new();
     for bar in 0..4 {
         let kicks: &[usize] = if bar % 2 == 0 { &[0, 3, 10] } else { &[0, 6, 9, 11] };
@@ -65,19 +61,8 @@ fn beat() -> Vec<(f64, u8, u8)> {
 fn main() -> std::io::Result<()> {
     let folder = folder("platinum-era")?;
 
-    println!("{:>4}  {:<28} {}", "note", "sound", measure_head());
-    for (note, family, number, name) in drum_rack::platinum_sounds() {
-        let file = format!("{note}-{family}-{number:02}-{name}");
-        let full = hit(KIT, note, 127);
-        write(&folder.join(format!("{file}.wav")), &full)?;
-        println!("{note:>4}  {file:<28} {}", measure_row(&full));
-    }
-
-    let hits = beat();
-    let end = hits.iter().map(|h| h.0).fold(0.0, f64::max);
-    let loop_ = render(KIT, &hits, end + 2.0);
-    write(&folder.join("_beat-92bpm.wav"), &trim(loop_.clone()))?;
-    println!("\n_beat-92bpm: peak {:.1} dBFS", db(peak(&loop_)));
+    write_sounds(KIT, drum_rack::platinum_sounds(), &folder)?;
+    write_beat(&[(KIT, &beat())], "_beat-92bpm", &folder)?;
     println!("written to {}", folder.display());
     Ok(())
 }

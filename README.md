@@ -441,8 +441,9 @@ runs 1–8 and counts *hits*.
 | **studio** | Very dry and gated — a pillow in the kick that all but closes the two-head coupling, a muffling ring on the snare, taped toms, and a downward expander across every voice |
 | **basement** | Basement Twelve — dusty, boom bap-inspired drums through an SP-1200: 12-bit, 26 kHz, pitched down by dropping samples, each sound leaving by its own output filter |
 | **platinum** | Platinum Era — eighty-eight produced, mastered 2000s-style hip hop and R&B one-shots across all the keys of a piano: kicks, snares, claps, closed and open hats |
+| **backline** | Platinum Backline — Platinum Era's companion: eighty-eight 808s, toms, hand percussion, rims, snaps, shakers, cowbells, triangles, chimes and cymbals across all the keys of a piano |
 
-Past `platinum`, the `kit` knob goes on into drum kits you made yourself on a
+Past `backline`, the `kit` knob goes on into drum kits you made yourself on a
 sampler — see [Your own drum kits](#your-own-drum-kits--spacew-on-a-sampler).
 
 #### Basement Twelve
@@ -501,6 +502,46 @@ to a ghost note, as on Basement Twelve, and every velocity is its own take, a
 little different from its neighbours, so a part played with feel never
 repeats one waveform; the same hit at the same velocity is always the same
 sound, so an export matches what you heard.
+
+#### Platinum Backline
+
+Everything around the drums, made the same way as Platinum Era: 808s,
+percussion and metal in the style of the 2000s one-shot folders. Load
+Platinum Era on one drum rack for the kick, snare and hats, and Platinum
+Backline on another for the 808 line, percussion and cymbals. One sound on
+every key, A0 to C8, each family in one run from its shortest, tightest
+sound up to its biggest:
+
+| Keys | Sounds |
+|------|--------|
+| A0–F#1 | 10 808s: short, clean, reese, rectified, knock, sine, glide, octave, saturated, slide |
+| G1–A#1 | 4 toms: stick-tom, analog-tom, ringing-tom, round-tom |
+| B1–D#4 | 29 percussion: tick, knuckle, tink, pop, bongo, woodblock, agogo, log, scrape, jingle-thump, dayan, ting, comb-drum, kalimba, crack-room, frame-thump, shekere, tumba, temple-block, droplet, udu, tabla, ching, vibraslap, tongue, rain-stick, sleigh-bells, cuica, taiko |
+| E4–A#4 | 7 rims: hoop-click, stick-knock, bright-rim, hollow-shell, deep-rim, ringing-hoop, room-rim |
+| B4–C#5 | 3 snaps: dry-snap, palm-snap, plate-snap |
+| D5–C6 | 11 shakers: seed-pod, egg, sand-tube, cabasa, maraca, long-tube, caxixi, two-way, rattle, jingles, rolled |
+| C#6–D6 | 2 cowbells: stick-bell, hollow-bell |
+| D#6–A6 | 7 triangles: muted-tick, pin, small-bar, soft-beater, bent-rod, big-bar, swinging |
+| A#6–D#7 | 6 chimes: swipe, four-bars, wind, bowed-bells, glissando, bell-tree |
+| E7–A#7 | 7 crashes: splash, china, fm-crash, bloom, crash, hall-crash, mallet-swell |
+| B7–C8 | 2 rides: ping-ride, bell-ride |
+
+Most of the 808s are tuned to C1 (two to G1, one to C2); `tune` on the bd
+strip moves them, so you can play a bass line on any of them. An 808 cuts a
+ringing 808 off, so the notes of a bass line never pile up, and a triangle
+cuts a ringing triangle, as a hand mutes one. Nothing else cuts anything.
+
+The kit names its rim (hoop-click), its low, mid and high toms (analog-tom,
+round-tom, ringing-tom), its crash (crash) and its ride (ping-ride). It has
+no kick, snare, clap or hats — use Platinum Era for those.
+
+Each family has its own strip: bd the 808s, lt the toms, mt the
+percussion, ht the chimes, rs the rims, cp the snaps, cb the cowbells, cy
+the crashes, rd the rides, oh the triangles and ch the shakers (sd has
+nothing on it). `level` mixes them, `tune` is a sampler's pitch slider
+where the strip has one, and `decay` shortens sounds the way it does on
+Platinum Era. Velocity reaches down to a ghost note, and every velocity is
+its own take.
 
 ### Patch Highlights
 
@@ -609,7 +650,7 @@ program with `program`.
 - **Prophet-6**: six voices of the whole front panel, and **all 500 factory programs**, decoded from `P6_Programs_v1.01.syx` — Sequential's own SysEx release of July 2015 — and shipped as 63 KB of the instrument's own bytes with a documented byte map, the way the DX7's cartridges are. Neither manual publishes an offset table and no open-source Prophet-6 editor exists, so the map was established against the bank itself; three of its modulation-destination bits are corrections to the obvious reading, and the argument for each is at `raw_offset`. Per voice: two oscillators that morph continuously triangle→sawtooth→pulse with the pulse width symmetric about the square, a triangle sub-oscillator an octave under oscillator 1, white noise, hard sync (oscillator 1 is the slave), oscillator 2's low-frequency and keyboard switches, and an independent slow random walk per oscillator per voice for slop. Two resonant filters in series — a 2-pole high-pass and a 4-pole low-pass in the **SSM2040 lineage of the Rev 1 and Rev 2 Prophet-5, not a Moog ladder**: its resonance stage is compensated, so where the Little Phatty's ladder loses 15.5 dB of bass at full resonance this one gains 6.5, a 22 dB gap that is measured against the ladder in the rack rather than asserted. One filter envelope with an independent bipolar amount and velocity switch at each filter, an amplifier envelope, and an LFO whose five shapes carry the manual's own polarity (triangle and random bipolar, sawtooth and square positive only) and reach audio rate. **Poly mod** is the section this instrument exists for: the filter envelope and oscillator 2 as bipolar sources into oscillator 1's frequency, waveshape and pulse width and into both filter cutoffs, all at the sample rate, so oscillator 2 into the low-pass really is audio-rate filter modulation. Unison stacks one to six voices with chord memory; the six key-assign modes; aftertouch to six destinations; analog stereo distortion with rails rather than a makeup gain; and Effect A and Effect B in series carrying the OS 1.0 effect lists, of which the two delays and the chorus render and the phasers and reverbs are stored, selectable and passed through until the effects milestone connects them
 
 - **Little Phatty**: the Stage II's whole front panel, plus the eight per-preset parameters Moog put in its Advanced Preset menus. The headline is the **wave control**: each oscillator morphs continuously from triangle through sawtooth through square to a skinny pulse, and the positions between the four labelled shapes are real waveforms rather than crossfades of two others — the oscillator is one trapezoid whose rise, top, fall and bottom move with the knob, band-limited by polyBLAMP at all four corners, and WAVE is a modulation destination because it is voltage-controlled on the hardware. Hard sync with a sub-sample-accurate reset; a transistor ladder whose slope switches between 6, 12, 18 and 24 dB/octave by tapping the ladder rather than shortening it, so a two-pole Phatty still resonates as players describe; pre- and post-filter asymmetric overload with the documented +6 dB at full; two ADSRs with the three gate modes (legato on, legato off, envelope reset); a pitch wheel whose two directions are ranged independently; the one-bus modulation matrix with its six sources, four destinations and the secondary destination the menu adds; constant-rate glide measured against the manual's own five-seconds-across-the-keyboard figure; low, high and last-note keyboard priority; and velocity on the filter and nowhere else, which is most of why an LP feels the way it does. Every range is the manual's — 20 Hz to 16 kHz cutoff (audibly darker than a vintage Moog's, as Sound On Sound notes), 1 ms to 10 s envelopes, 0.2 Hz to 500 Hz LFO, ±7 semitones on oscillator 2
-- **Drum Rack**: 20 kits — circuit-accurate 808/909/707/606/727/CR-78, companded-PCM LinnDrum and DMX, the analog SDS-V, the creative 777, the warm tape-saturated tsty series, three **live acoustic kits** that are physics rather than voicing, the dusty, boom bap-inspired Basement Twelve through a modelled SP-1200, and Platinum Era's eighty-eight produced, mastered 2000s one-shots. An acoustic kick is two membranes coupled through the air inside the shell, and that coupling — not a filter — is what puts two low modes a sixth apart where a drum machine has one; the front head's muffling is a knob that moves the interval between them. The snare's strands are a bouncing-contact model, so they choke on a hard backbeat and ring on after the drum instead of being a noise burst under an envelope. Cymbals are banks of forty complex resonators with frequency gating, so hitting one harder brings in modes that were not there at all, and with a modal cascade that carries energy from the low modes up into the high ones — bow, bell and edge are one plate struck in three places, and a hi-hat is two plates that clamp
+- **Drum Rack**: 21 kits — circuit-accurate 808/909/707/606/727/CR-78, companded-PCM LinnDrum and DMX, the analog SDS-V, the creative 777, the warm tape-saturated tsty series, three **live acoustic kits** that are physics rather than voicing, the dusty, boom bap-inspired Basement Twelve through a modelled SP-1200, Platinum Era's eighty-eight produced, mastered 2000s one-shots, and its companion Platinum Backline's eighty-eight 808s, percussion and cymbals. An acoustic kick is two membranes coupled through the air inside the shell, and that coupling — not a filter — is what puts two low modes a sixth apart where a drum machine has one; the front head's muffling is a knob that moves the interval between them. The snare's strands are a bouncing-contact model, so they choke on a hard backbeat and ring on after the drum instead of being a noise burst under an envelope. Cymbals are banks of forty complex resonators with frequency gating, so hitting one harder brings in modes that were not there at all, and with a modal cascade that carries energy from the low modes up into the high ones — bow, bell and edge are one plate struck in three places, and a hi-hat is two plates that clamp
 
 **Sampler**
 - 88 pads, eight sounds on each, loaded from WAV or recorded off any
@@ -2034,7 +2075,7 @@ are moved or deleted. A sampler with nothing on it has nothing to save, and
 says so.
 
 **Play one.** On a Drum Rack track, turn the `kit` knob past the last machine
-(`platinum`). Your kits come next, in name order, and the knob shows the kit's
+(`backline`). Your kits come next, in name order, and the knob shows the kit's
 name. Turn it back to get the machines again. While your kit is on, the panel
 says it plays its own samples: only `kit` and `gain` do anything, because the
 other knobs shape the machines. `u` undoes the change like any other knob.
@@ -2995,6 +3036,9 @@ the snare, the hats and so on, so when you turn the drum rack's `kit` knob
 the rows move to the new kit's kick, snare and hats, and your steps go with
 them. A kit with no toms (Basement Twelve, Platinum Era) fills those rows
 with its second kick, second snare and pedal hat instead: `B2` `S2` `PH`.
+Platinum Backline has no kick, snare or hats, so its first rows take its
+rim, crash and ride, the open-hat and clap rows keep their notes (its ting
+and bongo), and the toms stay toms.
 A row you pointed at a sound the new kit doesn't have stays where it was,
 and the status line tells you. A row you point at the second kick, second
 snare or pedal hat can come back as a tom when you switch kits and back —
@@ -3645,13 +3689,15 @@ phosphor/
 │   │       ├── teo5.rs        # Oberheim TEO-5, SEM morphing filter + TZFM (256 factory programs)
 │   │       ├── teo5_programs.bin # The factory programs, from Oberheim's SysEx
 │   │       ├── sampler/       # Sampler: pads, voices, preview playback
-│   │       ├── drum_rack/     # Drum machine (20 kits)
+│   │       ├── drum_rack/     # Drum machine (21 kits)
 │   │       │   ├── mod.rs     # Shared types, voice, plugin impl
 │   │       │   └── racks/     # Per-kit synthesis: 808, 909, 707, 606, 727, CR-78,
 │   │       │                  #   LinnDrum, DMX, SDS-V, 777, tsty1-5, the three
 │   │       │                  #   acoustic kits (jazz, funk, studio), Basement
 │   │       │                  #   Twelve on the shared sampler_era + room stages,
-│   │       │                  #   and Platinum Era (platinum/, a file a family)
+│   │       │                  #   Platinum Era (platinum/, a file a family) and
+│   │       │                  #   Platinum Backline (backline/) on the shared
+│   │       │                  #   studio stage (stage.rs)
 │   │       └── oscillator.rs  # Waveform oscillators
 │   ├── phosphor-midi/         # MIDI I/O, message parsing, ring buffer
 │   ├── phosphor-plugin/       # Plugin trait definitions

@@ -552,7 +552,7 @@ fn check_patch(m: &Measured, synth: &str, patch: &str, worst: &mut (f32, String)
 fn no_drum_kit_exceeds_the_target() {
     let mut worst = (0.0f32, String::new());
     for kit in 0..drum_rack::KIT_COUNT {
-        for notes in [on_kit(kit, &[36]), on_kit(kit, FULL_KIT)] {
+        for notes in hit_sets(kit) {
             let m = render(&mut rack_at(kit, None), &notes, 127, BLOCKS);
             check_patch(&m, "drum rack", &format!("kit {kit}"), &mut worst);
         }
@@ -564,6 +564,12 @@ fn no_drum_kit_exceeds_the_target() {
 /// the same sample, which is what a quantised fill lands as, and the drum
 /// rack's worst case.
 const FULL_KIT: &[u8] = &[36, 38, 41, 42, 45, 46, 49, 51];
+
+/// What each kit is struck with: its kick alone, and its full kit. A kit
+/// with no kick (Platinum Backline) is struck with its full kit only.
+fn hit_sets(kit: usize) -> impl Iterator<Item = Vec<u8>> {
+    [on_kit(kit, &[36]), on_kit(kit, FULL_KIT)].into_iter().filter(|notes| !notes.is_empty())
+}
 
 /// The notes that play these General MIDI parts on `kit`, as the kit names
 /// them: the same notes on a General MIDI kit, its own on one laid out its
@@ -630,7 +636,7 @@ fn no_drum_panel_setting_exceeds_the_target() {
     let mut worst = (0.0f32, String::new());
     for kit in 0..drum_rack::KIT_COUNT {
         for (setting, value) in [("min", 0.0f32), ("max", 1.0)] {
-            for notes in [on_kit(kit, &[36]), on_kit(kit, FULL_KIT)] {
+            for notes in hit_sets(kit) {
                 let m = render(&mut rack_at(kit, Some(value)), &notes, 127, BLOCKS);
                 check_patch(&m, "drum panel", &format!("kit {kit} {setting}"), &mut worst);
             }
@@ -681,7 +687,7 @@ fn no_drive_setting_exceeds_the_target() {
         // Both at the panel's defaults and with everything that shapes a voice
         // at the top, which is where the kits sit closest to the ceiling.
         for shaping in [None, Some(1.0f32)] {
-            for notes in [on_kit(kit, &[36]), on_kit(kit, FULL_KIT)] {
+            for notes in hit_sets(kit) {
                 let mut undriven = None;
                 for drive in DRIVE_SETTINGS {
                     let mut rack = rack_at(kit, shaping);

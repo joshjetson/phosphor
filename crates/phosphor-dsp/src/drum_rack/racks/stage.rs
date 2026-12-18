@@ -1,20 +1,126 @@
-//! The studio every Platinum Era sound shares: its scratch, the small parts
-//! its recipes are built from, the bleed of the rest of the recording under
-//! it, and the DECAY knob's fade. The mastering limiter it leaves by is in
-//! the kit's `synth_platinum`.
+//! The studio the produced kits share — Platinum Era and Platinum Backline:
+//! each voice's scratch, the small parts their recipes are built from, the
+//! bleed of the rest of the recording under a sound, the mastering limiter
+//! it leaves by, and the DECAY knob's fade.
 //!
 //! The parts are deliberately small — a filter with its corner set once, a
 //! glide, a band of noise, a burst train — so that each sound's own function
 //! is its topology and nothing else. What is shared is the workshop, not the
 //! drums.
 
-use super::super::super::white_noise;
-use super::super::room::Line;
-use super::super::shapes::{fall, under};
+use super::super::*;
+use super::room::Line;
+use super::shapes::{fall, under};
 use crate::filter::{Svf, SvfCoeffs};
+use crate::level::soft_saturate;
+
+/// One sound of a produced kit: its name, its recipe, how hard it is driven
+/// into the mastering limiter, and how long it rings.
+#[derive(Clone, Copy)]
+pub(crate) struct Sound {
+    /// What it is, as a producer would file it.
+    pub(crate) name: &'static str,
+    /// One sample of the sound, `t` seconds in at word rate `fs`.
+    pub(crate) play: fn(&mut DrumVoice, f64, f64) -> f64,
+    /// Gain into the limiter: how loud it was mastered.
+    pub(crate) drive: f64,
+    /// Seconds to fall 40 dB from its peak, which DECAY shortens against.
+    pub(crate) length: f64,
+}
+
+/// Where a sound sits in its kit's mix, as its family sets it: how far
+/// under the drum the rest of its recording sits and the lowest that
+/// reaches — see [`Studio::bleed`] — and the family's gain on a sound
+/// limited to full scale.
+#[derive(Clone, Copy)]
+pub(crate) struct Place {
+    pub(crate) bleed: f64,
+    pub(crate) floor: f64,
+    pub(crate) mix: f64,
+}
+
+/// A produced kit's families, each one an unbroken run of keys: what the
+/// kit's layout says about each, from which a note finds its sound.
+pub(crate) trait Runs: Copy + 'static {
+    /// Every family, in the order their runs go up the keyboard.
+    fn all() -> &'static [Self];
+    /// What the family is called, in a file name or a listing.
+    fn label(self) -> &'static str;
+    /// The family's sounds, tightest first.
+    fn run(self) -> &'static [Sound];
+    /// The key its run starts on.
+    fn start(self) -> u8;
+    /// The panel strip it plays from.
+    fn panel(self) -> Instrument;
+    /// Its place in the kit's mix.
+    fn place(self) -> Place;
+}
+
+/// The sound a note plays, as its family and its place in the family's run,
+/// or `None` for a silent note. One comparison a family at most, whatever
+/// the note.
+pub(crate) fn pad<F: Runs>(note: u8) -> Option<(F, usize)> {
+    let family = *F::all().iter().rev().find(|f| note >= f.start())?;
+    let k = usize::from(note - family.start());
+    (k < family.run().len()).then_some((family, k))
+}
+
+/// A kit's sounds as (note, family, number in the family from 1, name), for
+/// anything that lists or renders them.
+pub(crate) fn listing<F: Runs>() -> impl Iterator<Item = (u8, &'static str, usize, &'static str)> {
+    F::all().iter().flat_map(|&family| {
+        family.run().iter().enumerate().map(move |(k, s)| (family.start() + k as u8, family.label(), k + 1, s.name))
+    })
+}
+
+/// The note a family's sound called `name` sits on. A short search, for
+/// setting a part up, never per sample.
+pub(crate) fn note_of<F: Runs>(family: F, name: &str) -> Option<u8> {
+    let k = family.run().iter().position(|s| s.name == name)?;
+    Some(family.start() + k as u8)
+}
+
+/// The panel strip a note is played from. A silent note is reported on the
+/// bass drum's, which is live; the rack never strikes one.
+pub(crate) fn strip_of<F: Runs>(note: u8) -> Instrument {
+    pad::<F>(note).map_or(Instrument::Bd, |(family, _)| family.panel())
+}
+
+impl DrumVoice {
+    /// One sample of the note this voice is playing on a produced kit laid
+    /// out by `F`, or silence for a note the kit leaves silent.
+    pub(crate) fn produce_from<F: Runs>(&mut self, sr: f64, c: &Controls) -> f64 {
+        let Some((family, k)) = pad::<F>(self.note) else { return 0.0 };
+        self.produce(&family.run()[k], family.place(), sr, c)
+    }
+
+    /// One sample of a produced kit's `sound`: the take started on the
+    /// hit's first sample, the recipe at the take's speed under the strip's
+    /// pitch slider, the bleed under it, the mastering limiter and the
+    /// panel's DRIVE, DECAY and the family's place in the mix.
+    fn produce(&mut self, sound: &Sound, place: Place, sr: f64, c: &Controls) -> f64 {
+        if self.noise_counter <= 1 {
+            self.studio.start((self.velocity * 127.0).round() as u8);
+            self.bank.clear();
+        }
+        // The pitch slider is a sampler's: the recording plays faster, so
+        // pitch and length move together, and so does this take's speed.
+        let fs = sr / (c.tune_ratio * self.studio.speed);
+        let t = self.studio.n as f64 / fs;
+        let x = (sound.play)(self, t, fs);
+        let x = self.studio.bleed(x, place.bleed, place.floor, fs);
+        self.studio.n += 1;
+        // The mastering limiter, then the panel's DRIVE: both bounded by full
+        // scale, so the family's mix is the loudest a sound can be.
+        let mastered = f64::from(soft_saturate((x * sound.drive) as f32));
+        drive_stage(mastered, c.drive * 2.0) * shorten(t, sound.length, c.decay) * self.studio.level * place.mix
+    }
+}
 
 /// The bleed's own noise, apart from every layer a sound draws.
 const BLEED: u64 = 0xb1ee_d000;
+/// Which of a grain's draws is its size, apart from whether it lands.
+const GRAIN_SIZE: u64 = 0x5_1ce;
 
 /// Fixed-corner filters a sound may use.
 const BANDS: usize = 12;
@@ -175,6 +281,20 @@ impl Studio {
     /// something random lands, or how big it is.
     pub(crate) fn uniform(&self, tag: u64) -> f64 {
         0.5 * (self.noise(tag) + 1.0)
+    }
+
+    /// One layer of grains — seeds, beads, shot — `rate` a second at full
+    /// `motion`: on the samples a grain lands, a strike of random size and
+    /// sign; silence between them. The motion sets both how many land and how
+    /// hard, so a stroke thins out and softens together as it ends. Each
+    /// grain is one sample, so whatever it is fed into rings with that
+    /// thing's own sound.
+    pub(crate) fn grain(&self, tag: u64, rate: f64, motion: f64, fs: f64) -> f64 {
+        if self.uniform(tag) < rate * motion / fs {
+            self.noise(tag ^ GRAIN_SIZE) * motion
+        } else {
+            0.0
+        }
     }
 
     /// Pink noise for the layers that are air and room rather than metal.

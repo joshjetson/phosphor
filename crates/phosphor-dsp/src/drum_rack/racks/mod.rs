@@ -35,6 +35,13 @@ pub mod kit_basement;
 #[cfg(test)]
 mod kit_basement_tests;
 
-// Platinum Era: eighty-eight produced, mastered sounds in five families, a
-// file for each family (two for the snares), on a studio chain they share.
+// The produced kits, on the studio chain they share. Platinum Era:
+// eighty-eight produced, mastered sounds in five families, a file for each
+// family (two for the snares).
+pub mod stage;
+#[cfg(test)]
+mod produced_tests;
 pub mod platinum;
+// Platinum Backline: eighty-eight 808s, toms, percussion and metals in
+// eleven families, on the same stage.
+pub mod backline;

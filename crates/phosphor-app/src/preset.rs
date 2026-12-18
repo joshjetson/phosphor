@@ -565,12 +565,13 @@ mod tests {
         bank.presets[0].params[drum_rack::P_KIT] = 1.5 / 10.0;
         save_bank(&dir, InstrumentType::DrumRack, &bank).unwrap();
 
-        // Read against fifteen kits, the fraction alone is the 707...
+        // Read against the kits there are now, the fraction alone is another
+        // kit...
         let reopened = load_bank(&dir, InstrumentType::DrumRack).unwrap();
-        assert_eq!(
+        assert_ne!(
             drum_rack::discrete_label(drum_rack::P_KIT, reopened.presets[0].params[drum_rack::P_KIT]),
-            Some("707"),
-            "the fraction no longer names the 707, so this test proves nothing"
+            Some("909"),
+            "the fraction still names the 909, so this test proves nothing"
         );
         // ...and the loaded preset is still the 909.
         let loaded = reopened
@@ -692,11 +693,12 @@ mod tests {
             .unwrap()
             .expect("an old preset still loads");
         assert!(loaded.legacy_selectors, "an old preset loaded without a word said");
-        // The fraction is all it has, so it reads as the 707 — which is the
-        // defect, and the reason the bottom bar is told to say so.
-        assert_eq!(
+        // The fraction is all it has, so it reads as another kit than the
+        // 909 it was saved with — which is the defect, and the reason the
+        // bottom bar is told to say so.
+        assert_ne!(
             drum_rack::discrete_label(drum_rack::P_KIT, loaded.params[drum_rack::P_KIT]),
-            Some("707")
+            Some("909")
         );
 
         let _ = std::fs::remove_dir_all(&dir);

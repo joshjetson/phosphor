@@ -10,7 +10,7 @@ mod tests {
     use phosphor_app::state::{InstrumentType, Pane};
     use phosphor_core::mixer::MixerCommand;
     use phosphor_core::pattern::LANES;
-    use phosphor_dsp::drum_rack::{DrumKit, DrumRole, KIT_COUNT, P_KIT};
+    use phosphor_dsp::drum_rack::{DrumKit, DrumRole, P_KIT};
 
     use crate::app::App;
 
@@ -47,7 +47,7 @@ mod tests {
         app.status_message.as_ref().map(|(m, _)| m.clone()).unwrap_or_default()
     }
 
-    /// The kit knob turned to its end lands a new sequencer's rows on
+    /// The kit knob turned to Platinum Era lands a new sequencer's rows on
     /// Platinum Era's kick, snare and hats, sends them, and one `u` puts
     /// back the 808 and its rows; Ctrl+R brings Platinum back.
     #[test]
@@ -61,7 +61,7 @@ mod tests {
             !app.drain_mixer_commands().iter().any(|c| matches!(c, MixerCommand::SetPattern { .. })),
             "a kit step that moved no row sent patterns",
         );
-        for _ in 2..KIT_COUNT {
+        for _ in 2..=DrumKit::KitPlatinum.index() {
             turn(&mut app, true);
         }
         assert_eq!(kit(&app), Some(DrumKit::KitPlatinum));
@@ -98,11 +98,11 @@ mod tests {
         app.sequencer_op(SeqOp::SelectLane(7));
         let rim = DrumRole::Rim.gm_note();
         app.sequencer_op(SeqOp::SetLaneNote(rim));
-        for _ in 1..KIT_COUNT {
+        for _ in 1..=DrumKit::KitPlatinum.index() {
             turn(&mut app, true);
         }
         assert_eq!(rows(&app)[0][7], rim);
-        assert_eq!(flash(&app), "platinum has no rim \u{00b7} rim rows keep their note");
+        assert_eq!(flash(&app), "platinum has no rim \u{00b7} those rows keep their note");
         assert!(flash(&app).chars().count() <= 60);
     }
 
@@ -114,7 +114,7 @@ mod tests {
             app.sequencer_op(SeqOp::SelectLane(row));
             app.sequencer_op(SeqOp::SetLaneNote(role.gm_note()));
         }
-        for _ in 1..KIT_COUNT {
+        for _ in 1..=DrumKit::KitPlatinum.index() {
             turn(&mut app, true);
         }
         assert_eq!(flash(&app), "2 rows keep their note: platinum lacks those sounds");

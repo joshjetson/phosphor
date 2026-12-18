@@ -57,6 +57,11 @@
 //! one-shots, through a shared studio stage and mastering limiter — see
 //! [`racks::platinum`].
 //!
+//! **backline** (Platinum Backline) is its companion, made the same way and
+//! on the same stage: eighty-eight 808s, toms, percussion, rims, snaps,
+//! shakers, cowbells, triangles, chimes and cymbals — see
+//! [`racks::backline`].
+//!
 //! # The panel
 //!
 //! One strip per instrument, in front-panel order, shared by every machine
@@ -361,14 +366,15 @@ pub fn discrete_label(index: usize, value: f32) -> Option<&'static str> {
 }
 
 /// What a decay knob keeps of each sound, on a kit whose decay can only
-/// shorten (Platinum Era): `1.0` is the whole sound. Its strips hold twelve
-/// sounds of twelve lengths, so a time would describe only one of them; the
-/// share kept is true of all twelve.
+/// shorten (the two Platinum kits): `1.0` is the whole sound. Their strips
+/// hold many sounds of many lengths, so a time would describe only one of
+/// them; the share kept is true of all of them.
 #[must_use]
 pub fn param_share(kit: DrumKit, index: usize, value: f32) -> Option<f64> {
-    let decay = matches!(index, P_BD_DECAY | P_CH_DECAY | P_OH_DECAY);
-    (kit == DrumKit::KitPlatinum && decay && kit.is_live(index))
-        .then(|| racks::platinum::kept(f64::from(value).clamp(0.0, 1.0)))
+    let decay =
+        matches!(index, P_BD_DECAY | P_LT_DECAY | P_MT_DECAY | P_HT_DECAY | P_CY_DECAY | P_CH_DECAY | P_OH_DECAY);
+    (matches!(kit, DrumKit::KitPlatinum | DrumKit::KitBackline) && decay && kit.is_live(index))
+        .then(|| racks::stage::kept(f64::from(value).clamp(0.0, 1.0)))
 }
 
 /// A decay knob's setting in seconds *on this machine*, or `None` when that
@@ -416,7 +422,7 @@ fn decay_seconds_808(index: usize, knob: f64) -> Option<f64> {
 
 // ── Kit definitions ──
 
-pub const KIT_COUNT: usize = 20;
+pub const KIT_COUNT: usize = 21;
 
 /// Kit names, in selector order.
 ///
@@ -426,6 +432,7 @@ pub const KIT_COUNT: usize = 20;
 pub const KIT_LABELS: [&str; KIT_COUNT] = [
     "808", "909", "707", "606", "777", "tsty-1", "tsty-2", "tsty-3", "tsty-4", "tsty-5",
     "linn", "dmx", "sds-v", "727", "cr-78", "jazz", "funk", "studio", "basement", "platinum",
+    "backline",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -450,6 +457,7 @@ pub enum DrumKit {
     KitStudio,
     KitBasement,
     KitPlatinum,
+    KitBackline,
 }
 
 impl DrumKit {
@@ -480,7 +488,8 @@ impl DrumKit {
             16 => Self::KitFunk,
             17 => Self::KitStudio,
             18 => Self::KitBasement,
-            _ => Self::KitPlatinum,
+            19 => Self::KitPlatinum,
+            _ => Self::KitBackline,
         }
     }
 
@@ -507,6 +516,7 @@ impl DrumKit {
             Self::KitStudio => 17,
             Self::KitBasement => 18,
             Self::KitPlatinum => 19,
+            Self::KitBackline => 20,
         }
     }
 
@@ -527,9 +537,9 @@ impl DrumKit {
             Self::KitFunk => racks::kit_funk::decay_seconds(index, knob),
             Self::KitStudio => racks::kit_studio::decay_seconds(index, knob),
             Self::KitBasement => racks::kit_basement::decay_seconds(index),
-            // DECAY shortens each of sixty sounds against its own length, so
-            // there is no one time to show; the knob reads as its travel.
-            Self::KitPlatinum => None,
+            // DECAY shortens each sound against its own length, so there is
+            // no one time to show; the knob reads as its travel.
+            Self::KitPlatinum | Self::KitBackline => None,
             // A multiplier over a per-note recipe table is not a time.
             Self::Kit777
             | Self::KitTsty1
@@ -823,6 +833,40 @@ impl DrumKit {
                     | P_DRIVE
                     | P_GAIN
             ),
+            // Eleven families on eleven strips, every fader but the snare's;
+            // TUNE as a sampler's pitch slider and DECAY to shorten wherever
+            // the strip has the knob — see `racks::backline`.
+            Self::KitBackline => matches!(
+                index,
+                P_KIT
+                    | P_ACCENT
+                    | P_BD_LEVEL
+                    | P_BD_TUNE
+                    | P_BD_DECAY
+                    | P_LT_LEVEL
+                    | P_LT_TUNE
+                    | P_LT_DECAY
+                    | P_MT_LEVEL
+                    | P_MT_TUNE
+                    | P_MT_DECAY
+                    | P_HT_LEVEL
+                    | P_HT_TUNE
+                    | P_HT_DECAY
+                    | P_RS_LEVEL
+                    | P_CP_LEVEL
+                    | P_CB_LEVEL
+                    | P_CY_LEVEL
+                    | P_CY_TUNE
+                    | P_CY_DECAY
+                    | P_RD_LEVEL
+                    | P_RD_TUNE
+                    | P_OH_LEVEL
+                    | P_OH_DECAY
+                    | P_CH_LEVEL
+                    | P_CH_DECAY
+                    | P_DRIVE
+                    | P_GAIN
+            ),
             _ => true,
         }
     }
@@ -1009,6 +1053,7 @@ pub(crate) fn instrument_of(note: u8, kit: DrumKit) -> Instrument {
         // has hand percussion.
         DrumKit::KitBasement => return racks::kit_basement::strip(note),
         DrumKit::KitPlatinum => return racks::platinum::strip(note),
+        DrumKit::KitBackline => return racks::backline::strip(note),
         DrumKit::Kit909 => {
             // The 909 has no cowbell circuit. Its rimshot is the only pitched
             // click on the machine, so that is where a cowbell part goes.
@@ -1743,8 +1788,8 @@ pub(crate) struct DrumVoice {
     acoustic: racks::acoustic_voice::Acoustic,
     /// The sampler-era kits' converter, output stage and recording scratch.
     era: racks::sampler_era::Era,
-    /// Platinum Era's oscillators, filters and per-hit variation.
-    studio: racks::platinum::Studio,
+    /// The produced kits' oscillators, filters and per-hit variation.
+    studio: racks::stage::Studio,
 
     /// The sample-playback clock of the two machines that have one, as a
     /// fraction of one conversion.
@@ -2182,7 +2227,7 @@ impl DrumVoice {
             wires: racks::acoustic::Wires::new(),
             acoustic: racks::acoustic_voice::Acoustic::new(),
             era: racks::sampler_era::Era::new(),
-            studio: racks::platinum::Studio::new(),
+            studio: racks::stage::Studio::new(),
             dac_phase: 0.0,
             dac_hold: 0.0,
             dac_address: 0,
@@ -2198,7 +2243,7 @@ impl DrumVoice {
         // instrument: turning the knob does not change a hit already ringing.
         self.trigger = match kit {
             // A sampler's pads scale the sample, down to a ghost note.
-            DrumKit::KitBasement | DrumKit::KitPlatinum => {
+            DrumKit::KitBasement | DrumKit::KitPlatinum | DrumKit::KitBackline => {
                 racks::sampler_era::strike_level(accent, f64::from(self.velocity))
             }
             _ => trigger_level(accent, f64::from(self.velocity)),
@@ -2272,6 +2317,7 @@ impl DrumVoice {
             DrumKit::KitStudio => self.synth_studio(sr, &c),
             DrumKit::KitBasement => self.synth_basement(sr, &c),
             DrumKit::KitPlatinum => self.synth_platinum(sr, &c),
+            DrumKit::KitBackline => self.synth_backline(sr, &c),
         };
 
         // A closed hat cuts an open hat off on the instrument — one VCA, and
@@ -2433,6 +2479,7 @@ mod racks;
 
 pub use racks::kit_basement::sounds as basement_sounds;
 pub use racks::platinum::sounds as platinum_sounds;
+pub use racks::backline::sounds as backline_sounds;
 
 // Which note is each kit's kick, snare and hats.
 mod roles;
@@ -2609,20 +2656,25 @@ impl Plugin for DrumRack {
                 let silent = match kit {
                     DrumKit::KitBasement => racks::kit_basement::pad(ev.data1).is_none(),
                     DrumKit::KitPlatinum => racks::platinum::pad(ev.data1).is_none(),
+                    DrumKit::KitBackline => racks::backline::pad(ev.data1).is_none(),
                     _ => false,
                 };
                 if ev.status & 0xF0 == 0x90 && ev.data2 > 0 && !silent {
                     let sound = note_to_sound(ev.data1);
-                    let chokes = match kit {
-                        DrumKit::KitBasement => racks::kit_basement::chokes_open_hat(ev.data1),
-                        DrumKit::KitPlatinum => racks::platinum::chokes_open_hat(ev.data1),
-                        _ => matches!(sound, DrumSound::ClosedHat | DrumSound::PedalHat),
+                    let open_hat = |chokes: bool| chokes.then_some(Instrument::OpenHat);
+                    let cuts = match kit {
+                        DrumKit::KitBasement => open_hat(racks::kit_basement::chokes_open_hat(ev.data1)),
+                        DrumKit::KitPlatinum => open_hat(racks::platinum::chokes_open_hat(ev.data1)),
+                        DrumKit::KitBackline => racks::backline::cuts(ev.data1),
+                        _ => open_hat(matches!(sound, DrumSound::ClosedHat | DrumSound::PedalHat)),
                     };
                     // A closed hat takes the hi-hat VCA from an open one; on
                     // Platinum Era, which has one hi-hat, so does an open one.
-                    if chokes {
+                    // Platinum Backline cuts its 808s and its triangles the
+                    // same way.
+                    if let Some(strip) = cuts {
                         for voice in &mut self.voices {
-                            if voice.instrument == Instrument::OpenHat {
+                            if voice.instrument == strip {
                                 voice.choke();
                             }
                         }
@@ -3183,13 +3235,22 @@ mod tests {
         for (kit, name) in KIT_LABELS.iter().enumerate() {
             let machine = DrumKit::from_index(kit);
             // Each kit names the note of each part; a kit with no cymbals
-            // (Platinum Era) has no crash to strike.
+            // (Platinum Era) has no crash to strike, and one with no drum
+            // kit's core (Platinum Backline) is struck on its rim and tom.
             let part = |role| machine.role_note(role);
-            let (kick, hat) = (part(DrumRole::Kick).unwrap(), part(DrumRole::ClosedHat).unwrap());
-            let notes: Vec<u8> = [DrumRole::Kick, DrumRole::Snare, DrumRole::ClosedHat, DrumRole::OpenHat, DrumRole::Crash]
-                .into_iter()
-                .filter_map(part)
-                .collect();
+            let notes: Vec<u8> = [
+                DrumRole::Kick,
+                DrumRole::Snare,
+                DrumRole::ClosedHat,
+                DrumRole::OpenHat,
+                DrumRole::Crash,
+                DrumRole::Rim,
+                DrumRole::LowTom,
+            ]
+            .into_iter()
+            .filter_map(part)
+            .take(5)
+            .collect();
             for &note in &notes {
                 let own = level_param(instrument_of(note, machine));
                 // A fader that is not this note's, whatever this note's is.
@@ -3202,6 +3263,9 @@ mod tests {
                 assert_eq!(peak(&strike(kit, note, 127, 0.5, &[(own, 0.0)])), 0.0, "{name} {note}");
                 assert_eq!(peak(&strike(kit, note, 127, 0.5, &[(other, 0.0)])), loud, "{name} {note}");
             }
+            // Platinum Backline has no kick or hats; its own tests hold its
+            // 808s to the BD strip's decay knob.
+            let (Some(kick), Some(hat)) = (part(DrumRole::Kick), part(DrumRole::ClosedHat)) else { continue };
             // The kick's decay knob shortens the kick on every machine that
             // has one — and does nothing at all on the two that do not. A
             // TR-707 is fifteen fixed recordings and a TR-606 is seven fixed

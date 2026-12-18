@@ -48,7 +48,7 @@
 //! Velocity scales the sound down to a real ghost note, on the sampler-era
 //! curve Basement Twelve uses. Every velocity is also its own take, a little
 //! different from its neighbours, while the same hit twice is the same sound
-//! — see [`Studio::start`].
+//! — see [`stage::Studio::start`].
 //!
 //! # The panel
 //!
@@ -75,34 +75,17 @@ mod kicks;
 mod open_hats;
 mod snare_heads;
 mod snares;
-mod stage;
-
-pub(crate) use stage::kept;
 #[cfg(test)]
 mod tests;
 
 use super::super::*;
-use crate::level::soft_saturate;
-pub(crate) use stage::Studio;
+use super::stage;
+use super::stage::{Place, Runs, Sound};
 
 /// The lowest of the kit's notes: A0, the bottom key of a piano.
 pub(crate) const FIRST: u8 = 21;
 /// The highest: C8, the top key.
 pub(crate) const LAST: u8 = 108;
-
-/// One sound of the kit: its name, its recipe, how hard it is driven into the
-/// mastering limiter, and how long it rings.
-#[derive(Clone, Copy)]
-pub(crate) struct Sound {
-    /// What it is, as a producer would file it.
-    pub(crate) name: &'static str,
-    /// One sample of the sound, `t` seconds in at word rate `fs`.
-    pub(crate) play: fn(&mut DrumVoice, f64, f64) -> f64,
-    /// Gain into the limiter: how loud it was mastered.
-    pub(crate) drive: f64,
-    /// Seconds to fall 40 dB from its peak, which DECAY shortens against.
-    pub(crate) length: f64,
-}
 
 /// The five families, in the order they run up the keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,7 +151,7 @@ impl Family {
     }
 
     /// How far under the drum the rest of its recording sits, and the
-    /// lowest it reaches — see [`Studio::bleed`]. Kicks were close-miked
+    /// lowest it reaches — see [`stage::Studio::bleed`]. Kicks were close-miked
     /// inside the shell; the hats' mics were high-passed above the kick.
     fn bleed(self) -> (f64, f64) {
         match self {
@@ -192,27 +175,49 @@ impl Family {
     }
 }
 
+impl Runs for Family {
+    fn all() -> &'static [Self] {
+        &Self::ALL
+    }
+
+    fn label(self) -> &'static str {
+        self.name()
+    }
+
+    fn run(self) -> &'static [Sound] {
+        self.sounds()
+    }
+
+    fn start(self) -> u8 {
+        self.first()
+    }
+
+    fn panel(self) -> Instrument {
+        self.strip()
+    }
+
+    fn place(self) -> Place {
+        let (bleed, floor) = self.bleed();
+        Place { bleed, floor, mix: self.mix() }
+    }
+}
+
 /// The sound a note plays, as its family and its place in the family's run,
-/// or `None` for a silent note. Five comparisons at most, whatever the note.
+/// or `None` for a silent note.
 pub(crate) fn pad(note: u8) -> Option<(Family, usize)> {
-    let family = *Family::ALL.iter().rev().find(|f| note >= f.first())?;
-    let k = usize::from(note - family.first());
-    (k < family.sounds().len()).then_some((family, k))
+    stage::pad(note)
 }
 
 /// The kit's sounds as (note, family, number in the family from 1, name),
 /// for anything that lists or renders them.
 pub fn sounds() -> impl Iterator<Item = (u8, &'static str, usize, &'static str)> {
-    Family::ALL.iter().flat_map(|&family| {
-        family.sounds().iter().enumerate().map(move |(k, s)| (family.first() + k as u8, family.name(), k + 1, s.name))
-    })
+    stage::listing::<Family>()
 }
 
 /// The note that plays `role`: each family's most typical sound — the one
 /// built for the largest character in its references, or the one nearest
 /// the middle of them all — and for the pedal hat, the tightest closed one.
-/// The sound is named, so the answer follows it wherever the layout puts it;
-/// finding it is a short search, for setting a part up, never per sample.
+/// The sound is named, so the answer follows it wherever the layout puts it.
 pub(crate) fn role_note(role: DrumRole) -> Option<u8> {
     let (family, name) = match role {
         // No rim, toms or cymbals in this kit.
@@ -232,8 +237,7 @@ pub(crate) fn role_note(role: DrumRole) -> Option<u8> {
         // Nearest the middle of the open hats, held open and then cut.
         DrumRole::OpenHat => (Family::Open, "gated-plates"),
     };
-    let k = family.sounds().iter().position(|s| s.name == name)?;
-    Some(family.first() + k as u8)
+    stage::note_of(family, name)
 }
 
 /// Whether a note takes the hi-hat from a ringing open one: every hat does.
@@ -241,34 +245,13 @@ pub(crate) fn chokes_open_hat(note: u8) -> bool {
     matches!(pad(note), Some((Family::Hat | Family::Open, _)))
 }
 
-/// The panel strip a note is played from. A silent note is reported on the
-/// bass drum's, which is live; the rack never strikes one.
+/// The panel strip a note is played from.
 pub(crate) fn strip(note: u8) -> Instrument {
-    pad(note).map_or(Instrument::Bd, |(family, _)| family.strip())
+    stage::strip_of::<Family>(note)
 }
 
 impl DrumVoice {
     pub(crate) fn synth_platinum(&mut self, sr: f64, c: &Controls) -> f64 {
-        let Some((family, k)) = pad(self.note) else { return 0.0 };
-        let sound = &family.sounds()[k];
-        if self.noise_counter <= 1 {
-            self.studio.start((self.velocity * 127.0).round() as u8);
-            self.bank.clear();
-        }
-        // The pitch slider is a sampler's: the recording plays faster, so
-        // pitch and length move together, and so does this take's speed.
-        let fs = sr / (c.tune_ratio * self.studio.speed);
-        let t = self.studio.n as f64 / fs;
-        let x = (sound.play)(self, t, fs);
-        let (bleed, floor) = family.bleed();
-        let x = self.studio.bleed(x, bleed, floor, fs);
-        self.studio.n += 1;
-        // The mastering limiter, then the panel's DRIVE: both bounded by full
-        // scale, so the family's mix is the loudest a sound can be.
-        let mastered = f64::from(soft_saturate((x * sound.drive) as f32));
-        drive_stage(mastered, c.drive * 2.0)
-            * stage::shorten(t, sound.length, c.decay)
-            * self.studio.level
-            * family.mix()
+        self.produce_from::<Family>(sr, c)
     }
 }

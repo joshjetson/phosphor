@@ -4,6 +4,9 @@
 //!
 //! Included by path (`#[path = "kit_render/mod.rs"] mod kit_render;`) rather
 //! than built as an example of its own.
+//! Each example uses its own share of it, so what one leaves unused is not
+//! dead code.
+#![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 
@@ -15,7 +18,7 @@ use phosphor_plugin::{MidiEvent, Plugin};
 pub const RATE: f64 = 48_000.0;
 const BLOCK: usize = 128;
 /// Longest a single hit is rendered for; trailing silence is trimmed.
-pub const HIT_SECONDS: f64 = 4.0;
+pub const HIT_SECONDS: f64 = 8.0;
 
 /// The folder to write into: the first argument, or the kit's own folder
 /// under `~/Desktop/phosphor-kits/`.
@@ -63,6 +66,57 @@ pub fn render(kit: &str, events: &[(f64, u8, u8)], seconds: f64) -> Vec<f32> {
     }
     out.truncate(frames);
     out
+}
+
+/// One track of a loop: a kit, and its hits as (seconds, note, velocity).
+pub type Part<'a> = (&'a str, &'a [(f64, u8, u8)]);
+
+/// Several parts, each on its own rack, rendered for `seconds` and mixed:
+/// one track per kit, as a song would have them.
+pub fn render_mix(parts: &[Part], seconds: f64) -> Vec<f32> {
+    let mut out = vec![0.0f32; (seconds * RATE) as usize];
+    for &(kit, events) in parts {
+        for (o, x) in out.iter_mut().zip(render(kit, events, seconds)) {
+            *o += x;
+        }
+    }
+    out
+}
+
+/// When sixteenth `step` of `bar` falls at `bpm`, the off sixteenths pushed
+/// `swing` of the way through their pair (0.5 is straight).
+pub fn sixteenth(bpm: f64, swing: f64, bar: usize, step: usize) -> f64 {
+    let pair = 60.0 / bpm / 2.0;
+    let pairs = (bar * 16 + step) / 2;
+    pairs as f64 * pair + if step % 2 == 1 { swing * pair } else { 0.0 }
+}
+
+/// Every one of a kit's `sounds` — (note, family, number, name) — at
+/// velocity 127, written as `<note>-<family>-<nn>-<name>.wav` with what each
+/// measures printed beside it.
+pub fn write_sounds<'a>(
+    kit: &str,
+    sounds: impl Iterator<Item = (u8, &'a str, usize, &'a str)>,
+    folder: &Path,
+) -> std::io::Result<()> {
+    println!("{:>4}  {:<30} {}", "note", "sound", measure_head());
+    for (note, family, number, name) in sounds {
+        let file = format!("{note}-{family}-{number:02}-{name}");
+        let full = hit(kit, note, 127);
+        write(&folder.join(format!("{file}.wav")), &full)?;
+        println!("{note:>4}  {file:<30} {}", measure_row(&full));
+    }
+    Ok(())
+}
+
+/// A loop of `parts` written as `name`, rung out for two seconds after its
+/// last hit, trimmed.
+pub fn write_beat(parts: &[Part], name: &str, folder: &Path) -> std::io::Result<()> {
+    let end = parts.iter().flat_map(|p| p.1.iter()).map(|h| h.0).fold(0.0, f64::max);
+    let loop_ = render_mix(parts, end + 2.0);
+    write(&folder.join(format!("{name}.wav")), &trim(loop_.clone()))?;
+    println!("\n{name}: peak {:.1} dBFS", db(peak(&loop_)));
+    Ok(())
 }
 
 /// One hit of `note` at `velocity`, trimmed.
@@ -153,19 +207,20 @@ pub fn centroid(x: &[f32]) -> f64 {
 /// The column heads for [`measure_row`].
 pub fn measure_head() -> String {
     format!(
-        "{:>8} {:>8} {:>8} {:>8} {:>8} {:>9}",
-        "peak dB", "rms dB", "low Hz", "-20 dB s", "-60 dB s", "centroid"
+        "{:>8} {:>8} {:>8} {:>8} {:>8} {:>8} {:>9}",
+        "peak dB", "rms dB", "low Hz", "-20 dB s", "-40 dB s", "-60 dB s", "centroid"
     )
 }
 
 /// One line of what a hit measures.
 pub fn measure_row(hit: &[f32]) -> String {
     format!(
-        "{:>8.1} {:>8.1} {:>8.0} {:>8.3} {:>8.3} {:>9.0}",
+        "{:>8.1} {:>8.1} {:>8.0} {:>8.3} {:>8.3} {:>8.3} {:>9.0}",
         db(peak(hit)),
         db(rms_heard(hit)),
         low_peak(hit),
         decay_to(hit, -20.0),
+        decay_to(hit, -40.0),
         decay_to(hit, -60.0),
         centroid(hit),
     )
