@@ -26,11 +26,12 @@ cargo install phosphor-studio --locked && phosphor
 
 <p align="center">
   <img src="assets/tracks.svg" alt="The Phosphor track view, animated" width="900"/><br/>
-  <sub><em>an animated impression of the track view — the real thing runs in your terminal:</em></sub>
+  <sub><em>an animated impression of the track view — see the real thing in the tutorial below</em></sub>
 </p>
 
 <p align="center">
-  <img src="https://i.imgur.com/1Ia9OH2.png" alt="Phosphor UI screenshot" width="680"/>
+  <a href="https://www.youtube.com/watch?v=djMhI56Zki8"><img src="https://img.youtube.com/vi/djMhI56Zki8/maxresdefault.jpg" alt="Phosphor tutorial video: beats, the sampler, the 8-band EQ and VST3 plugins" width="680"/></a><br/>
+  <strong>▶ <a href="https://www.youtube.com/watch?v=djMhI56Zki8">Watch the tutorial</a></strong> — making beats, the sampler, the 8-band EQ and VST3 plugins, by Binary Athletics
 </p>
 
 <h2 align="center">💬 <a href="https://discord.gg/jqp2dR6FCN">Join the Phosphor Discord</a></h2>
@@ -143,7 +144,8 @@ Tell us what you think, and what you're making, on
 
 ## Index
 
-**Get going** — [Overview](#overview) ·
+**Get going** — [Video tutorial](https://www.youtube.com/watch?v=djMhI56Zki8) ·
+[Overview](#overview) ·
 [Quick Start](#quick-start) ·
 [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) ·
 [Plugging in MIDI gear](#plugging-in-midi-gear) ·
@@ -265,7 +267,8 @@ cargo run --release -- --no-audio
 cargo run --release -- --no-midi
 ```
 
-**First steps once running:**
+**First steps once running** (or watch the [video tutorial](https://www.youtube.com/watch?v=djMhI56Zki8) to see
+it all in action):
 
 1. Press `Space` to open the command menu
 2. Press `a` to add an instrument track
