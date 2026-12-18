@@ -428,6 +428,37 @@ mod tests {
         });
     }
 
+    /// The same, for a song whose pitched tracks carry a chordulator: a
+    /// left hand changing chords under a right hand that keeps playing,
+    /// both hands struck together on the change, the left hand silent on
+    /// one track. Saved and opened first, so the device crosses the file.
+    #[test]
+    fn an_export_with_a_chordulator_is_what_playback_plays() {
+        use crate::state::{MidiFxInstance, MidiFxType};
+        use phosphor_core::clip::NoteSnapshot;
+        export_matches_playback("playback-chordulator", |source| {
+            let beat = phosphor_core::transport::Transport::PPQ;
+            let mut notes = Vec::new();
+            for (bar, chord) in [[45u8, 48, 52, 55], [41, 45, 48, 52], [43, 47, 50, 53], [48, 52, 55, 59]].iter().enumerate() {
+                let at = bar as i64 * 4 * beat;
+                notes.extend(chord.iter().map(|&n| NoteSnapshot::new(n, 90, at, 4 * beat - 10)));
+                for (k, pitch) in [61u8, 66, 70, 73].into_iter().enumerate() {
+                    notes.push(NoteSnapshot::new(pitch + bar as u8, 100, at + k as i64 * beat, beat / 2));
+                }
+            }
+            for (k, track) in source.nav.tracks.iter_mut().filter(|t| t.midi_fx_refusal(MidiFxType::Chordulator).is_none()).enumerate() {
+                if let Some(clip) = track.clips.first_mut() {
+                    clip.notes.extend(notes.iter().copied());
+                }
+                let mut device = MidiFxInstance::new(MidiFxType::Chordulator);
+                device.params[1] = (k % 2) as f32;
+                device.params[2] = f32::from(u8::from(k == 1));
+                let at = MidiFxType::Chordulator.slot_in(&track.midi_fx);
+                track.midi_fx.insert(at, device);
+            }
+        });
+    }
+
     /// The same, for a song with a key and one chord that starts late and
     /// stops: every instrument follows the scale — the key's before the
     /// chord and under its N.C., the chord's under it.

@@ -21,12 +21,13 @@
 //! Every mode keeps the octave as far as it can and sends a tie down, so
 //! the same input always comes out the same. A note keeps the pitch it
 //! started with until its key is released — a chord change under a held
-//! pad does not re-strike it — and that is what the 128-entry book below
-//! is for: each key's off closes exactly the pitch its on opened, across
-//! any chord change, with no allocation.
+//! pad does not re-strike it — and that is what the note book is for: each
+//! key's off closes exactly the pitch its on opened, across any chord
+//! change, with no allocation.
 
 use phosphor_plugin::MidiEvent;
 
+use super::book::{is_off, is_on, off_for, push, NoteBook};
 use crate::chord_map::{nearest_in, ChordMap, ChordTones};
 
 /// How a track follows the chord track.
@@ -80,9 +81,6 @@ impl Follow {
     }
 }
 
-/// A key with no pitch in the book.
-const SILENT: u8 = 0xFF;
-
 /// The most notes one struck chord is voiced as a group; past it, notes
 /// follow one by one. Ten fingers and a margin.
 const MAX_GROUP: usize = 16;
@@ -92,21 +90,11 @@ const MAX_GROUP: usize = 16;
 /// milliseconds at 120 — a rolled hand, not a second chord.
 pub const GROUP_TICKS: i64 = crate::transport::Transport::PPQ / 16;
 
-/// One track's follow stage: which pitch each held key is sounding, and
-/// how many keys sound each pitch.
-///
-/// Two keys can land on one pitch — D and E both become E under a C chord
-/// — and the pitch sounds once: one on when the first key goes down, one
-/// off when the last comes up. An instrument never sees an on it is not
-/// later given the off for.
+/// One track's follow stage: the note book of which pitch each held key
+/// is sounding (see [`NoteBook`]).
 #[derive(Clone)]
 pub struct Follower {
-    /// Per key: the pitch it is sounding, or [`SILENT`].
-    sounding: [u8; 128],
-    /// Per pitch: how many held keys are sounding it.
-    refs: [u8; 128],
-    /// How many keys are in the book.
-    held: u16,
+    book: NoteBook,
 }
 
 impl Default for Follower {
@@ -118,14 +106,14 @@ impl Default for Follower {
 impl Follower {
     #[must_use]
     pub const fn new() -> Self {
-        Self { sounding: [SILENT; 128], refs: [0; 128], held: 0 }
+        Self { book: NoteBook::new() }
     }
 
     /// Whether no key is held through this stage. With the mode off and
     /// nothing held, the stage has nothing to do and the mixer skips it.
     #[must_use]
     pub fn is_idle(&self) -> bool {
-        self.held == 0
+        self.book.is_idle()
     }
 
     /// Transform one block. `input` is the track's sorted event list;
@@ -170,7 +158,7 @@ impl Follower {
                 continue;
             }
             if is_off(&ev) {
-                self.release(ev, out);
+                self.book.close(ev, out);
             } else {
                 push(out, ev);
             }
@@ -181,12 +169,7 @@ impl Follower {
     /// Offs for every pitch this stage is sounding, and the book emptied —
     /// the transport stopped under held clip notes.
     pub fn flush(&mut self, out: &mut Vec<MidiEvent>) {
-        for pitch in 0..128u8 {
-            if self.refs[usize::from(pitch)] > 0 {
-                push(out, MidiEvent { sample_offset: 0, status: 0x80, data1: pitch, data2: 0 });
-            }
-        }
-        self.reset();
+        self.book.flush(out);
     }
 
     /// Forget everything silently: the panic path, where the instruments are
@@ -201,15 +184,15 @@ impl Follower {
         // A key struck again without being released gives up its old pitch
         // first, so the book never holds one key twice.
         for ev in group {
-            if self.sounding[usize::from(ev.data1 & 0x7F)] != SILENT {
-                self.release(MidiEvent { status: 0x80 | (ev.status & 0x0F), data2: 0, ..*ev }, out);
+            if self.book.pitch_of(ev.data1).is_some() {
+                self.book.close(off_for(*ev), out);
             }
         }
         let mut targets = [0u8; MAX_GROUP];
         // A lone note with nothing held follows as in chords; anything that
         // joins a held voicing, or is struck with others, is voiced.
         let voiced = match chord {
-            Some(chord) if mode == Follow::Voicing && (group.len() > 1 || self.held > 0) => {
+            Some(chord) if mode == Follow::Voicing && (group.len() > 1 || !self.book.is_idle()) => {
                 self.voice(group, chord, &mut targets);
                 true
             }
@@ -217,11 +200,9 @@ impl Follower {
         };
         for (k, ev) in group.iter().enumerate() {
             let key = ev.data1 & 0x7F;
-            // The same key twice in one group: the first gives its pitch
-            // back before the second takes one, or it would never close.
-            if self.sounding[usize::from(key)] != SILENT {
-                self.release(MidiEvent { status: 0x80 | (ev.status & 0x0F), data2: 0, ..*ev }, out);
-            }
+            // The same key twice in one group: the book gives the first's
+            // pitch back before the second takes one, or it would never
+            // close.
             let pitch = match (voiced, chord, mode) {
                 (true, _, _) => targets[k],
                 // An empty mask leaves the note alone.
@@ -229,31 +210,7 @@ impl Follower {
                 (false, Some(chord), Follow::Chords | Follow::Voicing) => nearest_in(key, chord.tones),
                 _ => key,
             };
-            self.sounding[usize::from(key)] = pitch;
-            self.held += 1;
-            let refs = &mut self.refs[usize::from(pitch)];
-            *refs = refs.saturating_add(1);
-            if *refs == 1 {
-                push(out, MidiEvent { data1: pitch, ..*ev });
-            }
-        }
-    }
-
-    /// A key's off: the pitch its on opened closes, once no other held key
-    /// is sounding it. A key the book never saw passes through untouched.
-    fn release(&mut self, ev: MidiEvent, out: &mut Vec<MidiEvent>) {
-        let key = usize::from(ev.data1 & 0x7F);
-        let pitch = self.sounding[key];
-        if pitch == SILENT {
-            push(out, ev);
-            return;
-        }
-        self.sounding[key] = SILENT;
-        self.held = self.held.saturating_sub(1);
-        let refs = &mut self.refs[usize::from(pitch)];
-        *refs = refs.saturating_sub(1);
-        if *refs == 0 {
-            push(out, MidiEvent { data1: pitch, ..ev });
+            self.book.open(*ev, pitch, out);
         }
     }
 }
@@ -284,10 +241,10 @@ impl Follower {
         // Two fixed walks of the 128-entry book, once per struck group and
         // never per sample: bounded, allocation-free work on the audio
         // thread, and cheaper than keeping a second book in step.
-        let lowest_held = (0..128u8).find(|&k| self.sounding[usize::from(k)] != SILENT);
+        let lowest_held = (0..128u8).find(|&k| self.book.pitch_of(k).is_some());
         let mut used: u16 = 0;
         for pitch in 0..128u8 {
-            if self.refs[usize::from(pitch)] > 0 {
+            if self.book.sounds(pitch) {
                 used |= 1 << (pitch % 12);
             }
         }
@@ -296,8 +253,7 @@ impl Follower {
             // Voices start above the highest held pitch under the group.
             let key = group[first].data1 & 0x7F;
             for held in (0..key).rev() {
-                let pitch = self.sounding[usize::from(held)];
-                if pitch != SILENT {
+                if let Some(pitch) = self.book.pitch_of(held) {
                     below = below.max(i16::from(pitch));
                 }
             }
@@ -332,21 +288,6 @@ fn nearest_above(key: u8, below: i16, mask: u16) -> Option<u8> {
         }
     }
     None
-}
-
-fn is_on(ev: &MidiEvent) -> bool {
-    ev.status & 0xF0 == 0x90 && ev.data2 > 0
-}
-
-fn is_off(ev: &MidiEvent) -> bool {
-    ev.status & 0xF0 == 0x80 || (ev.status & 0xF0 == 0x90 && ev.data2 == 0)
-}
-
-/// Push within capacity, never past it: the real-time rule.
-fn push(out: &mut Vec<MidiEvent>, ev: MidiEvent) {
-    if out.len() < out.capacity() {
-        out.push(ev);
-    }
 }
 
 #[cfg(test)]

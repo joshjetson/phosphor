@@ -159,6 +159,7 @@ Tell us what you think, and what you're making, on
 **Writing** — [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob) ·
 [Chance](#chance--notes-that-sometimes-play) ·
 [Chord track](#chord-track--chords-the-other-tracks-can-follow) ·
+[Chordulator](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss) ·
 [Song key](#song-key--keep-every-note-in-the-scale) ·
 [Keep what you just played](#keep-what-you-just-played-spacek) ·
 [Clip loop](#clip-loop--a-clip-that-repeats-its-start-o) ·
@@ -1524,6 +1525,61 @@ name; songs without them open exactly as before.
 
 ---
 
+## Chordulator — play chords with your left hand, and your right hand can't miss
+
+Play a chord with your left hand and the chordulator works out what it is.
+Every note your right hand plays then moves to the nearest note that fits
+that chord, so nothing you play clashes.
+
+1. Select an instrument track, open `[trk fx]` and press **`a`**. Pick
+   **`chordulator · midi`**.
+2. Play a chord below the split (**C4**). The panel names it, for example
+   `left hand  Am7`. The lowest note you hold is the bass, so C with E
+   lowest reads `C/E`.
+3. Play a melody above the split. Each note moves to the nearest note that
+   fits the chord. A tie goes down, and how hard you play is kept.
+4. Let go of the chord and it stays, so your left hand is free. The panel
+   says `held`.
+
+The knobs (`Enter` on the chordulator row, then `j`/`k` and `h`/`l`):
+
+- **split** — where the left hand ends. Default C4.
+- **fit** — **scale** (the default) keeps notes from the chord's scale, so
+  passing notes still work. Am7 uses A dorian. **chords** uses only the
+  chord's own notes.
+- **left** — **sounds** plays your left-hand chord as well. **silent** only
+  names the chord and plays nothing.
+- **hold** — **on** keeps the chord after you let go. **off** drops it when
+  your hand comes up, and then the right hand plays as it is.
+
+One key on its own is a major chord. Two keys a third apart (or a sixth) make
+the chord they belong to: C and E is C, A and C is Am. A shape with no chord
+name is used as it is, and the panel lists its notes.
+
+A right-hand note keeps its pitch until you let it go, so a long note doesn't
+move when the chord changes. If you strike both hands together, the right
+hand fits the new chord even when it lands a moment first. No note is ever
+delayed.
+
+Recordings keep exactly what both hands played, and the chordulator fits
+them again as the song plays. Change a left-hand note in the piano roll and
+the melody over it follows. Press **`c`** on `[trk fx]` to print the fitted
+notes into the clip for good. Exports and freezes sound exactly like
+playback.
+
+`y` on the chordulator copies it with its settings. `p` on another track's
+`[trk fx]` pastes it there, and it asks before replacing one that is already
+there. The rack holds a chord device, a chordulator and an arp, always in
+that order. The chord device can feed the chordulator: one finger makes a
+voicing, and your right hand fits to it.
+
+The chordulator only goes on instruments that play pitches. A Drum Rack or
+a sampler in pad mode says so and doesn't add it. While a chordulator is on
+a track, that track's chord-track follow stands aside, so notes are never
+fitted twice.
+
+---
+
 ## Song key — keep every note in the scale
 
 Give the song a key, like **D dorian**, and any track set to follow
@@ -2381,8 +2437,8 @@ see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic).
 
 **Add an effect** — Select the track, then `h`/`l` to its `fx` cell and
 `Enter`: the effect menu opens. `j`/`k` to choose — audio effects first,
-then `chord · midi` and `arp · midi`, which transform notes before the
-instrument — and `Enter` adds it. (The same menu opens with `a` from inside
+then `chord · midi`, `chordulator · midi` and `arp · midi`, which transform
+notes before the instrument — and `Enter` adds it. (The same menu opens with `a` from inside
 the `[trk fx]` tab.)
 
 **Arm for recording** — Select the track (arming and selecting go together:
@@ -2433,6 +2489,13 @@ track's chord instead.
 it), `P` puts in a saved progression, `Enter` holds a chord for `h`/`l`
 (move) and `H`/`L` (its end), `d` deletes, `y`/`p` copy. Full section:
 [Chord track](#chord-track--chords-the-other-tracks-can-follow).
+
+**Chordulator** — Add `chordulator · midi` (see Add an effect). Play a chord
+below C4 with your left hand, and your right hand's notes move to the nearest
+note that fits it. Its panel names the chord you hold. Knobs: `split`, `fit`
+(scale / chords), `left` (sounds / silent), `hold`. `y`/`p` on a MIDI effect
+in `[trk fx]` copies it to another track. Full section:
+[Chordulator](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss).
 
 **Chop a recording** — On a sampler's pad map, `c` chops the sound on the
 pad under the caret, or `C` picks a file from `samples/` to chop. Pick how it
@@ -2494,7 +2557,8 @@ every effect on the selected track, MIDI effects on top. `j`/`k` chooses a
 row, `Enter` opens its panel (`j`/`k` control, `h`/`l` adjust, `H`/`L`
 strides, `Enter` holds a knob, `Esc` releases then closes), `m` mutes the
 effect in place, `[`/`]` reorder audio effects, `d` removes with a
-confirmation, `c` prints the MIDI effects into the clip as real notes.
+confirmation, `c` prints the MIDI effects into the clip as real notes,
+`y`/`p` copy a MIDI effect onto another track.
 
 **End of the song** — `Space+T`, `k` to the sections row, walk to the bar,
 `e`. Exports, freezes and the whole-song brace stop there; `e` again on the

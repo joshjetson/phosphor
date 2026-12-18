@@ -78,6 +78,9 @@ impl App {
         if let Some(why) = track.follow_refusal() {
             return self.flash(why);
         }
+        if track.chordulator_leads() {
+            return self.flash("follow off: the chordulator leads \u{00b7} bypass it to follow");
+        }
         let next = Follow::ALL[(Follow::ALL.iter().position(|&f| f == track.follow).unwrap_or(0) + 1) % Follow::ALL.len()];
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMidiFx { track_idx: index });
         self.write_follow(index, next);

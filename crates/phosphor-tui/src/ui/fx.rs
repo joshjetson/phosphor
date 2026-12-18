@@ -124,7 +124,9 @@ pub(super) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, foc
                     if slot.is_active() { "\u{25CF} " } else { "\u{25CB} " },
                     if slot.is_active() { style } else { theme::dim() },
                 ),
-                Span::styled(format!("{:<6}", slot.fx_type.label()), style),
+                // A space always follows the name, so a long one never runs
+                // into its tag.
+                Span::styled(format!("{:<5} ", slot.fx_type.label()), style),
                 Span::styled(
                     if slot.is_active() { "midi" } else { "byp" },
                     theme::dim(),
@@ -186,80 +188,13 @@ pub(super) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, foc
         lines.push(Line::from(Span::styled("  [ ] order  d remove", theme::dim())));
         if !midi.is_empty() {
             lines.push(Line::from(Span::styled("  c commit midi \u{2192} notes", theme::dim())));
+            lines.push(Line::from(Span::styled("  y/p copy midi fx", theme::dim())));
         }
     }
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-
-/// A MIDI effect's panel: the knob list, one row per control, the value in
-/// its own words where the number names a thing rather than measures one.
-fn render_midi_fx_panel(
-    frame: &mut Frame,
-    area: Rect,
-    nav: &NavState,
-    track: &crate::state::TrackState,
-    slot: usize,
-) {
-    let Some(instance) = track.midi_fx.get(slot) else { return };
-    let fx_type = instance.fx_type;
-    let cursor = nav.clip_view.fx.band;
-    let locked = nav.clip_view.fx.locked;
-
-    let mut lines: Vec<Line> = Vec::new();
-    lines.push(Line::from(vec![
-        Span::styled(format!("  {} ", fx_type.label()), theme::amber_bright().add_modifier(Modifier::BOLD)),
-        Span::styled("\u{00b7} midi \u{00b7} plays live and on playback", theme::dim()),
-        Span::styled(if instance.bypass { "  \u{00b7} bypassed" } else { "" }, theme::dim()),
-    ]));
-    if fx_type == crate::state::MidiFxType::Chord {
-        // The zone, spelled out — the device is silent about notes above
-        // the split, and a player whose clip lives up there deserves to be
-        // told where the chords are.
-        let split = instance.params.get(4).copied().unwrap_or(60.0);
-        lines.push(Line::from(Span::styled(
-            format!(
-                "  chords below {} \u{00b7} melody passes above",
-                crate::state::MidiFxType::Chord.value_text(4, split)
-            ),
-            theme::amber(),
-        )));
-    }
-    lines.push(Line::from(""));
-
-    for (row, info) in fx_type.params().iter().enumerate() {
-        let here = cursor == row;
-        let value = instance.params.get(row).copied().unwrap_or(info.default);
-        let shown = fx_type.value_text(row, value);
-        let style = if here && locked {
-            theme::amber_bright().add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
-        } else if here {
-            theme::amber_bright().add_modifier(Modifier::BOLD)
-        } else {
-            theme::normal()
-        };
-        lines.push(Line::from(vec![
-            Span::styled(if here { " \u{25B6} " } else { "   " }, style),
-            Span::styled(format!("{:<8}", info.name), style),
-            Span::styled(shown, style),
-        ]));
-    }
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "  j/k knob \u{00b7} h/l adjust \u{00b7} m mute \u{00b7} esc back",
-        theme::dim(),
-    )));
-    if fx_type == crate::state::MidiFxType::Arp {
-        lines.push(Line::from(Span::styled(
-            "  1-4: rhodes 8ths \u{00b7} dilla 16ths \u{00b7} wide \u{00b7} pulse",
-            theme::dim(),
-        )));
-    }
-
-    lines.truncate(area.height as usize);
-    frame.render_widget(Paragraph::new(lines), area);
-}
 
 // ── The panel ──
 
@@ -271,7 +206,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
     }
     let Some(track) = nav.current_track() else { return };
     if let Some(mslot) = nav.clip_view.fx.midi_slot {
-        render_midi_fx_panel(frame, area, nav, track, mslot);
+        super::midi_fx_panel::render(frame, area, nav, track, mslot);
         return;
     }
     let Some(index) = nav.clip_view.fx.slot else {

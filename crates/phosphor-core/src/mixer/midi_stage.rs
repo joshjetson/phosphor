@@ -43,6 +43,10 @@ impl AudioTrack {
                 sort_events_by_offset(&mut self.plugin_events);
             }
         }
+        // What a left-hand device hears, for its panel: one look at three
+        // slots at most, and one relaxed store.
+        let heard = self.midi_fx.iter().filter(|s| !s.bypassed).map(|s| s.fx.left_hand()).find(|&b| b != 0).unwrap_or(0);
+        self.handle.left_hand.store(heard, std::sync::atomic::Ordering::Relaxed);
         // Offs owed by a flushed slot go in AFTER the chain, straight to
         // the instrument. Before it, an active arp would swallow them — it
         // consumes note events for its pool — and the very notes the flush

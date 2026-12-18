@@ -159,8 +159,93 @@ pub fn by_suffix(suffix: &str) -> Option<usize> {
 /// A quality's notes as a mask of pitch classes above its root, bit 0 the
 /// root itself.
 #[must_use]
-pub fn mask_of(intervals: &[u8]) -> u16 {
+pub const fn mask_of(intervals: &[u8]) -> u16 {
     scale_mask(0, intervals)
+}
+
+/// A pitch-class mask turned so `root` is bit 0.
+#[must_use]
+pub const fn rotate12(mask: u16, root: u8) -> u16 {
+    let r = (root % 12) as u32;
+    let m = (mask & 0x0FFF) as u32;
+    (((m >> r) | (m << (12 - r))) & 0x0FFF) as u16
+}
+
+/// Name the pitch classes a hand is holding over `bass`: the root and the
+/// index into [`QUALITIES`] of the chord whose tones are exactly `held`.
+///
+/// Every held pitch class is tried as the root, the bass first; a shape
+/// that is only a chord with its fifth left out still counts, the way a
+/// pianist drops it. Ties go to the whole chord over a fifthless one —
+/// C E A over C is Am/C, every note accounted for, not a C6 missing the G
+/// it would add — then to the bass being the root (no slash), then to the
+/// simpler name. `None` when no root makes a chord of it, or the bass is
+/// not held.
+///
+/// A walk over every root and quality — a few hundred mask compares — so
+/// a keypress can afford it, but the audio thread asks [`name_held`],
+/// which answers from a table this walk filled.
+#[must_use]
+pub fn identify_mask(held: u16, bass: u8) -> Option<(u8, usize)> {
+    let held = held & 0x0FFF;
+    let bass = bass % 12;
+    if held & 1 << bass == 0 {
+        return None;
+    }
+    // (rank, quality, root): lower rank wins.
+    let mut best: Option<(u8, usize, u8)> = None;
+    for root in (0..12u8).map(|k| (bass + k) % 12).filter(|r| held & 1 << r != 0) {
+        let rel = rotate12(held, root);
+        for (index, quality) in QUALITIES.iter().enumerate() {
+            let full = mask_of(quality.intervals);
+            let whole = rel == full;
+            let without_fifth = quality.intervals.len() >= 4 && full & 1 << 7 != 0 && rel == full & !(1 << 7);
+            if !whole && !without_fifth {
+                continue;
+            }
+            let rank = u8::from(!whole) * 2 + u8::from(root != bass);
+            if best.is_none_or(|(r, i, _)| (rank, index) < (r, i)) {
+                best = Some((rank, index, root));
+            }
+        }
+    }
+    best.map(|(_, quality, root)| (root, quality))
+}
+
+/// [`identify_mask`] for every shape, held over C: what the root is above
+/// the bass and the quality, packed as `root << 8 | quality`, or
+/// [`NO_SHAPE`]. A chord's name does not depend on which key it is played
+/// in, so one table over C answers for all twelve.
+static SHAPES: std::sync::LazyLock<[u16; 4096]> = std::sync::LazyLock::new(|| {
+    let mut table = [NO_SHAPE; 4096];
+    for (rel, entry) in table.iter_mut().enumerate() {
+        if let Some((root, quality)) = identify_mask(rel as u16, 0) {
+            *entry = u16::from(root) << 8 | quality as u16;
+        }
+    }
+    table
+});
+
+/// A shape no quality names.
+const NO_SHAPE: u16 = u16::MAX;
+
+/// Build the shape table now. Anything that will ask [`name_held`] from the
+/// audio thread calls this first, off it, so the one-time fill never runs
+/// there.
+pub fn warm_shapes() {
+    std::sync::LazyLock::force(&SHAPES);
+}
+
+/// [`identify_mask`] in constant time: one rotation and one table read,
+/// fit for the audio thread once [`warm_shapes`] has run.
+#[must_use]
+pub fn name_held(held: u16, bass: u8) -> Option<(u8, usize)> {
+    let bass = bass % 12;
+    if held & 1 << bass == 0 {
+        return None;
+    }
+    let entry = SHAPES[usize::from(rotate12(held, bass))];
+    (entry != NO_SHAPE).then(|| (((entry >> 8) as u8 + bass) % 12, usize::from(entry & 0xFF)))
 }
 
 #[cfg(test)]
@@ -178,6 +263,24 @@ mod tests {
             assert_eq!(*word, words[i], "scale {i} renamed");
         }
         assert_eq!(crate::midi_fx::SCALE_LABELS, words);
+    }
+
+    /// The table and the walk it was filled from agree on every shape in
+    /// every key — the table is only ever a faster way to ask.
+    #[test]
+    fn the_shape_table_answers_as_the_walk_does() {
+        for held in 0..4096u16 {
+            for bass in 0..12u8 {
+                assert_eq!(name_held(held, bass), identify_mask(held, bass), "held {held:#05x} over {bass}");
+            }
+        }
+        // C7 over E: C E G Bb with E lowest.
+        let c7 = 1 | 1 << 4 | 1 << 7 | 1 << 10;
+        assert_eq!(name_held(c7, 4), Some((0, by_suffix("7").unwrap())));
+        assert_eq!(name_held(c7, 5), None, "a bass that is not held names nothing");
+        // A whole chord over a slash beats a fifthless one without: C E A
+        // over C is Am/C, not a C6 that would add a G.
+        assert_eq!(name_held(1 | 1 << 4 | 1 << 9, 0), Some((9, by_suffix("m").unwrap())));
     }
 
     #[test]

@@ -476,42 +476,6 @@ impl TrackState {
         handle.config.follow.store(self.engine_follow().to_u8(), Relaxed);
     }
 
-    /// Why this track's notes cannot follow the chord track, in words, or
-    /// `None` when they can. A drum kit's keys name sounds, not pitches —
-    /// bending a kick onto a chord tone would play the snare — and the same
-    /// is true of a sampler's pads; audio and the buses have no notes.
-    #[must_use]
-    pub fn follow_refusal(&self) -> Option<&'static str> {
-        use super::InstrumentType;
-        if self.is_group() {
-            return Some("a group has no notes \u{00b7} follow its tracks");
-        }
-        if self.is_bus() || self.is_audio() {
-            return Some("only instrument tracks follow chords");
-        }
-        match self.instrument_type {
-            Some(InstrumentType::DrumRack) => Some("a Drum Rack plays drums by key \u{00b7} it never follows chords"),
-            Some(InstrumentType::Sampler)
-                if self.sampler.as_ref().is_none_or(|s| s.mode == crate::sampler::MapMode::Pads) =>
-            {
-                Some("sampler pads never follow chords \u{00b7} keys mode (K) can")
-            }
-            _ => None,
-        }
-    }
-
-    /// The follow mode the engine plays: the track's own, or off wherever
-    /// following is refused — so a track whose instrument became a Drum
-    /// Rack stops bending notes without anyone having to remember to.
-    #[must_use]
-    pub fn engine_follow(&self) -> phosphor_core::midi_fx::Follow {
-        if self.follow_refusal().is_some() {
-            phosphor_core::midi_fx::Follow::Off
-        } else {
-            self.follow
-        }
-    }
-
     /// Whether what this track plays depends on the chord track: it
     /// follows it, or a live chord effect takes its key from it. A frozen
     /// track that hears the chords goes out of date when they change.

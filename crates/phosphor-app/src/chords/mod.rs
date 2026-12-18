@@ -20,7 +20,7 @@ mod parse;
 pub mod vocab;
 
 pub use key::{SessionKey, SongKey};
-pub use parse::{identify, parse};
+pub use parse::{heard_name, identify, parse};
 use vocab::QUALITIES;
 
 /// One chord: a root, a quality from the vocabulary, and a bass of its own

@@ -10,40 +10,109 @@ use crate::state::{MidiFxInstance, MidiFxType};
 use phosphor_core::midi_fx::MAX_MIDI_FX_SLOTS;
 
 impl App {
-    /// Put a fresh effect of `fx_type` at the end of the track's MIDI rack.
+    /// Put a fresh effect of `fx_type` in its place in the track's MIDI
+    /// rack.
     pub(crate) fn add_midi_fx(&mut self, track_index: usize, fx_type: MidiFxType) {
-        let Some(track) = self.nav.tracks.get(track_index) else { return };
-        if track.midi_fx.len() >= MAX_MIDI_FX_SLOTS {
-            self.flash("the midi rack is full");
-            return;
+        if self.place_midi_fx(track_index, MidiFxInstance::new(fx_type), "add midi effect") {
+            self.flash(format!("{} added \u{00b7} plays live and on playback", fx_type.label()));
         }
-        if track.midi_fx.iter().any(|s| s.fx_type == fx_type) {
-            self.flash(format!("{} is already in the rack", fx_type.label()));
-            return;
+    }
+
+    /// Why `fx_type` cannot join the track's rack, in words, or `None`.
+    fn midi_fx_refusal(&self, track_index: usize, fx_type: MidiFxType) -> Option<String> {
+        let track = self.nav.tracks.get(track_index)?;
+        if let Some(why) = track.midi_fx_refusal(fx_type) {
+            return Some(why);
         }
         if track.mixer_id.is_none() {
-            self.flash("midi fx live on instrument tracks");
-            return;
+            return Some("midi fx live on instrument tracks".to_string());
+        }
+        if track.midi_fx.iter().any(|s| s.fx_type == fx_type) {
+            return Some(format!("this track already has a {}", fx_type.label()));
+        }
+        (track.midi_fx.len() >= MAX_MIDI_FX_SLOTS).then(|| "the midi rack is full".to_string())
+    }
+
+    /// Install `instance` in its canonical place — the chord device leads,
+    /// the chordulator fits what it plays, the arp runs last, whatever
+    /// order they were added in — as one undo step. Says why and changes
+    /// nothing when the track will not take it. The one door the add menu
+    /// and a paste both go through.
+    fn place_midi_fx(&mut self, track_index: usize, instance: MidiFxInstance, what: &'static str) -> bool {
+        if let Some(why) = self.midi_fx_refusal(track_index, instance.fx_type) {
+            self.flash(why);
+            return false;
         }
         let before = self.nav.undo_checkpoint(
             crate::state::undo::UndoScope::TrackMidiFx { track_idx: track_index },
         );
-        // Canonical order: the chord device leads and the arp follows —
-        // the arp needs a chord to arpeggiate. Adding in either order
-        // lands them the right way round.
         let slot = {
             let track = &mut self.nav.tracks[track_index];
-            let at = match fx_type {
-                MidiFxType::Chord => 0,
-                MidiFxType::Arp => track.midi_fx.len(),
-            };
-            track.midi_fx.insert(at, MidiFxInstance::new(fx_type));
+            let at = instance.fx_type.slot_in(&track.midi_fx);
+            track.midi_fx.insert(at, instance);
             at
         };
         self.send_add_midi_fx(track_index, slot);
+        self.midi_rack_changed(track_index);
+        self.nav.commit_undo(before, what);
+        true
+    }
+
+    /// After any change to what a rack holds or which of it is live: the
+    /// ghost notes redraw, and the engine hears whether a chordulator now
+    /// leads the track's follow.
+    fn midi_rack_changed(&mut self, track_index: usize) {
+        if let Some(track) = self.nav.tracks.get(track_index) {
+            track.sync_to_audio();
+        }
         self.nav.ghost_dirty = true;
-        self.nav.commit_undo(before, "add midi effect");
-        self.flash(format!("{} added \u{00b7} plays live and on playback", fx_type.label()));
+    }
+
+    /// `y` on a MIDI slot: the device and its settings, ready to paste onto
+    /// another track's rack.
+    pub(crate) fn copy_midi_fx(&mut self, slot: usize) {
+        let Some(instance) = self.nav.current_track().and_then(|t| t.midi_fx.get(slot)).cloned() else { return };
+        let label = instance.fx_type.label();
+        self.nav.midi_fx_copied = Some(instance);
+        self.flash(format!("{label} copied \u{00b7} p in another track's rack pastes it"));
+    }
+
+    /// `p` in the rack: the copied device onto this track. A track that
+    /// already has one of its kind is asked before it is replaced.
+    pub(crate) fn paste_midi_fx(&mut self) {
+        let Some(copied) = self.nav.midi_fx_copied.clone() else {
+            return self.flash("nothing copied \u{00b7} y on a midi effect copies it");
+        };
+        let track_index = self.nav.track_cursor;
+        let Some(track) = self.nav.tracks.get(track_index) else { return };
+        let label = copied.fx_type.label();
+        if track.midi_fx.iter().any(|s| s.fx_type == copied.fx_type) {
+            if let Some(why) = track.midi_fx_refusal(copied.fx_type) {
+                return self.flash(why);
+            }
+            self.nav.confirm_modal.show(ConfirmKind::ReplaceMidiFx, &format!("replace this track's {label}?"));
+            return;
+        }
+        if self.place_midi_fx(track_index, copied, "paste midi effect") {
+            self.flash(format!("{label} pasted \u{00b7} u undoes"));
+        }
+    }
+
+    /// The answer to "replace …?": the copied device's settings over the
+    /// one of its kind this track holds, its place kept, as one undo step.
+    pub(crate) fn replace_midi_fx(&mut self) {
+        let Some(copied) = self.nav.midi_fx_copied.clone() else { return };
+        let track_index = self.nav.track_cursor;
+        let Some(track) = self.nav.tracks.get(track_index) else { return };
+        let Some(slot) = track.midi_fx.iter().position(|s| s.fx_type == copied.fx_type) else { return };
+        let mut chain = track.midi_fx.clone();
+        chain[slot] = copied;
+        let before = self.nav.undo_checkpoint(
+            crate::state::undo::UndoScope::TrackMidiFx { track_idx: track_index },
+        );
+        self.apply_midi_fx_slice(track_index, &chain);
+        self.nav.commit_undo(before, "paste midi effect");
+        self.flash(format!("{} replaced \u{00b7} u undoes", chain[slot].fx_type.label()));
     }
 
     /// Take a slot out, on both sides. The audio thread flushes its
@@ -65,7 +134,7 @@ impl App {
                 .mixer_command_tx
                 .send(MixerCommand::RemoveMidiFx { track_id, slot });
         }
-        self.nav.ghost_dirty = true;
+        self.midi_rack_changed(track_index);
         self.nav.commit_undo(before, "remove midi effect");
     }
 
@@ -139,7 +208,7 @@ impl App {
             .shared
             .mixer_command_tx
             .send(MixerCommand::SetMidiFxBypass { track_id, slot, bypassed: bypass });
-        self.nav.ghost_dirty = true;
+        self.midi_rack_changed(track_index);
     }
 
     /// Install the mirror's whole rack onto the audio thread — session load
@@ -231,7 +300,7 @@ impl App {
             track.midi_fx = chain.to_vec();
         }
         self.install_midi_fx(track_idx);
-        self.nav.ghost_dirty = true;
+        self.midi_rack_changed(track_idx);
     }
 
     /// Print the rack — and the chord follow in front of it — into the
@@ -451,23 +520,20 @@ impl App {
         if clip.notes.is_empty() && clip.controls.is_empty() {
             return;
         }
-        // The split trap, said out loud: a chord device whose whole clip
-        // sits at or above the split transforms nothing, and every knob is
-        // silent by construction. One flash per clip, not a storm.
-        let chord_split = track
-            .midi_fx
-            .iter()
-            .find(|s| !s.bypass && s.fx_type == crate::state::MidiFxType::Chord)
-            .and_then(|s| s.params.get(4).copied());
-        if let Some(split) = chord_split {
+        // The split trap, said out loud: a left-hand device whose whole
+        // clip sits at or above the split hears no left hand, and every knob
+        // is silent by construction. One flash per clip, not a storm.
+        let split = track.midi_fx.iter().filter(|s| !s.bypass).find_map(|s| {
+            let param = s.fx_type.split_param()?;
+            Some((s.fx_type, param, s.params.get(param).copied()?))
+        });
+        if let Some((fx_type, param, split)) = split {
             let all_above =
                 !clip.notes.is_empty() && clip.notes.iter().all(|n| f32::from(n.note) >= split);
             if all_above && self.nav.split_warned_for != target {
                 self.nav.split_warned_for = target;
-                let name = crate::state::MidiFxType::Chord.value_text(4, split);
-                self.flash(format!(
-                    "chord fx: every note here is at or above the split ({name}) \u{2014} they pass through unchanged"
-                ));
+                let name = fx_type.value_text(param, split);
+                self.flash(format!("{}: no notes below the split ({name}) \u{00b7} no change", fx_type.label()));
             }
         }
         let Some(track) = self.nav.tracks.get(ti) else { return };

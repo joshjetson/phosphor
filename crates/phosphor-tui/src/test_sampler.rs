@@ -2187,7 +2187,11 @@ mod tests {
         press(&mut bare, KeyCode::Char('r'));
 
         let mut chorded = sampler_app();
-        chorded.add_midi_fx(chorded.nav.track_cursor, crate::state::MidiFxType::Chord);
+        // The add menu refuses a chord device on pads now; a song from
+        // before that carries one still plays it, and that is the rack
+        // installed here.
+        let ti = chorded.nav.track_cursor;
+        chorded.apply_midi_fx_slice(ti, &[crate::state::MidiFxInstance::new(crate::state::MidiFxType::Chord)]);
         press(&mut chorded, KeyCode::Char('i'));
         press(&mut chorded, KeyCode::Enter);
         press(&mut chorded, KeyCode::Char('r'));

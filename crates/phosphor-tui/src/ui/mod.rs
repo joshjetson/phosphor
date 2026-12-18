@@ -32,6 +32,7 @@ mod knobs;
 mod lanes;
 use lanes::*;
 mod lfo;
+mod midi_fx_panel;
 mod midi_map;
 use midi_map::*;
 mod versions;

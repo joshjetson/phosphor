@@ -6,31 +6,53 @@
 
 use phosphor_core::fx::FxParamInfo;
 use phosphor_core::midi_fx::{
-    ARP_PARAMS, CHORD_PARAMS, COLOR_LABELS, KEY_LABELS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, RATE_LABELS,
-    SCALE_LABELS, STYLE_LABELS, VOICING_LABELS,
+    ARP_PARAMS, CHORDULATOR_PARAMS, CHORDULATOR_SPLIT_PARAM, CHORD_PARAMS, COLOR_LABELS, FIT_LABELS, HOLD_LABELS,
+    KEY_LABELS, LEFT_LABELS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, RATE_LABELS, SCALE_LABELS, STYLE_LABELS,
+    VOICING_LABELS,
 };
 
+mod pitched;
 mod print;
+pub use pitched::*;
 pub use print::*;
 
 /// Which MIDI effect a slot holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MidiFxType {
     Chord,
+    Chordulator,
     Arp,
 }
 
 impl MidiFxType {
-    /// Every type, in menu order — chord first, because it leads the chain.
-    pub const ALL: [MidiFxType; 2] = [MidiFxType::Chord, MidiFxType::Arp];
+    /// Every type, in menu order — which is the chain's order: the chord
+    /// device leads, the chordulator fits what it plays, the arp runs last.
+    pub const ALL: [MidiFxType; 3] = [MidiFxType::Chord, MidiFxType::Chordulator, MidiFxType::Arp];
 
     /// What the menu and the chain list call it.
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Self::Chord => "chord",
+            Self::Chordulator => "chordulator",
             Self::Arp => "arp",
         }
+    }
+
+    /// Whether the device reads its notes as pitches — harmony a drum
+    /// kit's keys or a sampler's pads would turn into the wrong sounds.
+    /// The arp only repeats notes, and a rolled hi-hat is an arp on a kit.
+    #[must_use]
+    pub fn needs_pitches(self) -> bool {
+        !matches!(self, Self::Arp)
+    }
+
+    /// Where the device goes in a rack holding `rack`: its place in the
+    /// canonical chain, whatever order the devices were added in.
+    #[must_use]
+    pub fn slot_in(self, rack: &[MidiFxInstance]) -> usize {
+        let order = |t: MidiFxType| Self::ALL.iter().position(|&a| a == t).unwrap_or(0);
+        rack.iter().take_while(|s| order(s.fx_type) < order(self)).count()
     }
 
     /// What the add menu calls it — marked, because it lands in the MIDI
@@ -39,6 +61,7 @@ impl MidiFxType {
     pub fn menu_label(self) -> &'static str {
         match self {
             Self::Chord => "chord \u{00b7} midi",
+            Self::Chordulator => "chordulator \u{00b7} midi",
             Self::Arp => "arp \u{00b7} midi",
         }
     }
@@ -48,17 +71,14 @@ impl MidiFxType {
     pub fn key(self) -> &'static str {
         match self {
             Self::Chord => "chord",
+            Self::Chordulator => "chordulator",
             Self::Arp => "arp",
         }
     }
 
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "chord" => Some(Self::Chord),
-            "arp" => Some(Self::Arp),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|t| t.key() == key)
     }
 
     /// The type's parameter table, shared with the audio-thread effect.
@@ -66,6 +86,7 @@ impl MidiFxType {
     pub fn params(self) -> &'static [FxParamInfo] {
         match self {
             Self::Chord => &CHORD_PARAMS,
+            Self::Chordulator => &CHORDULATOR_PARAMS,
             Self::Arp => &ARP_PARAMS,
         }
     }
@@ -89,6 +110,9 @@ impl MidiFxType {
             (Self::Chord, 8) if idx < PROG_LABELS.len() => PROG_LABELS.get(idx).copied(),
             (Self::Chord, 8) => Some("user"),
             (Self::Chord, 10) => KEY_LABELS.get(idx).copied(),
+            (Self::Chordulator, 1) => FIT_LABELS.get(idx).copied(),
+            (Self::Chordulator, 2) => LEFT_LABELS.get(idx).copied(),
+            (Self::Chordulator, 3) => HOLD_LABELS.get(idx).copied(),
             _ => None,
         }
     }
@@ -106,6 +130,16 @@ pub const ARP_PRESETS: [(&str, [(usize, f32); 5]); 4] = [
 ];
 
 impl MidiFxType {
+    /// The split knob's index, on the devices that split the keyboard.
+    #[must_use]
+    pub fn split_param(self) -> Option<usize> {
+        match self {
+            Self::Chord => Some(4),
+            Self::Chordulator => Some(CHORDULATOR_SPLIT_PARAM),
+            Self::Arp => None,
+        }
+    }
+
     /// The words a parameter's value reads as on the panel — the label
     /// where the number names a thing, the note name for the split, the
     /// plain number with its unit for everything else.
@@ -114,7 +148,7 @@ impl MidiFxType {
         if let Some(label) = self.value_label(param, value) {
             return label.to_string();
         }
-        if self == Self::Chord && param == 4 {
+        if Some(param) == self.split_param() {
             return crate::format::note_name(value.round().clamp(0.0, 127.0) as u8);
         }
         let unit = self.params().get(param).map(|p| p.unit).unwrap_or("");

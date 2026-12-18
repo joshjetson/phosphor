@@ -2113,6 +2113,8 @@ mod compensation_tests;
 #[cfg(test)]
 mod tests_follow;
 #[cfg(test)]
+mod tests_chordulator;
+#[cfg(test)]
 mod tests_chance;
 #[cfg(test)]
 mod tests_lfo;

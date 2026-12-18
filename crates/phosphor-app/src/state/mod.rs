@@ -249,6 +249,8 @@ pub struct NavState {
     /// The (track, clip) already warned about sitting above the chord
     /// split, so the flash fires once per clip rather than every frame.
     pub split_warned_for: Option<(usize, usize)>,
+    /// The MIDI effect `y` copied in a rack, settings and all, for `p`.
+    pub midi_fx_copied: Option<MidiFxInstance>,
     /// The practice room — the "fingers" trainer.
     pub practice: crate::practice::Room,
     /// Source mode: a sampler track is playing an instrument so that a pad
@@ -394,6 +396,7 @@ impl NavState {
             ghost_dirty: true,
             prog_editor: ProgEditor::default(),
             split_warned_for: None,
+            midi_fx_copied: None,
             practice: crate::practice::Room::default(),
             sampler_source: None,
             sampler_chop: None,

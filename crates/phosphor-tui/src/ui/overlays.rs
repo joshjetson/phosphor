@@ -810,7 +810,9 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState) {
     let area = frame.area();
     // Position menu near center
     let mw = 28u16;
-    let mh = 10u16;
+    // Every row and the border, so a new effect never pushes the plugins
+    // row out of the box.
+    let mh = (nav.fx_menu.item_count() as u16 + 2).min(area.height);
     let mx = (area.width.saturating_sub(mw)) / 2;
     let my = (area.height.saturating_sub(mh)) / 2;
     let menu_area = Rect::new(mx, my, mw, mh);
@@ -824,7 +826,7 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState) {
         .title(Span::styled(" add fx ", theme::amber_bright()));
     frame.render_widget(block, menu_area);
 
-    let inner = Rect::new(mx + 1, my + 1, mw - 2, mh - 2);
+    let inner = Rect::new(mx + 1, my + 1, mw - 2, mh.saturating_sub(2));
 
     let mut items: Vec<(std::borrow::Cow<'static, str>, bool)> =
         FxType::ALL.iter().map(|f| (f.label(), false)).collect();

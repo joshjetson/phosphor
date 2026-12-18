@@ -244,6 +244,10 @@ pub struct TrackHandle {
     /// until the engine has said, so an engine that is not running (no
     /// audio device) draws no marker rather than one at the bottom.
     pub lfo: [AtomicU32; crate::modulation::MAX_LFOS],
+    /// The chord a chordulator on this track hears the left hand holding,
+    /// packed by [`crate::midi_fx::Heard::to_bits`]; zero for none. Written
+    /// once a block by the engine, read by the panel that names it.
+    pub left_hand: AtomicU32,
 }
 
 impl TrackHandle {
@@ -257,6 +261,7 @@ impl TrackHandle {
             input_vu: VuLevels::new(),
             input_clipped: AtomicBool::new(false),
             lfo: std::array::from_fn(|_| AtomicU32::new(f32::NAN.to_bits())),
+            left_hand: AtomicU32::new(0),
         }
     }
 }

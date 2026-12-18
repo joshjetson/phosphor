@@ -2,7 +2,7 @@
 //! a set of played notes named — the parser's inverse, which `r` learns
 //! with and which names the chords a progression stamps.
 
-use super::vocab::{mask_of, QUALITIES};
+use super::vocab::QUALITIES;
 use super::Chord;
 
 /// What a typed name turned out to be: a chord, or "no chord".
@@ -95,41 +95,32 @@ fn read_quality(text: &str) -> Option<usize> {
 }
 
 /// Name the notes a hand is holding: the chord whose tones are exactly
-/// these pitch classes, the lowest note its bass.
-///
-/// Every note is tried as the root, the bass first; a shape that is only a
-/// chord with its fifth left out still counts, the way a pianist drops it.
-/// Ties go to the bass being the root (no slash), then the whole chord
-/// over the fifthless one, then the simpler name. `None` when no root
+/// these pitch classes, the lowest note its bass — the vocabulary's own
+/// recognition ([`phosphor_core::chord_vocab::identify_mask`]), the one the
+/// left-hand device on the audio thread reads from a table, so a learned
+/// chord and a played one can never be named two ways. `None` when no root
 /// makes a chord of it.
 #[must_use]
 pub fn identify(notes: &[u8]) -> Option<Chord> {
     let bass = *notes.iter().min()? % 12;
     let held = notes.iter().fold(0u16, |m, &n| m | 1 << (n % 12));
-    // (rank, quality, root): lower rank wins.
-    let mut best: Option<(u8, usize, u8)> = None;
-    for root in (0..12u8).map(|k| (bass + k) % 12).filter(|r| held & 1 << r != 0) {
-        let rel = rotate12(held, root);
-        for (index, quality) in QUALITIES.iter().enumerate() {
-            let full = mask_of(quality.intervals);
-            let whole = rel == full;
-            let without_fifth = quality.intervals.len() >= 4 && full & 1 << 7 != 0 && rel == full & !(1 << 7);
-            if !whole && !without_fifth {
-                continue;
-            }
-            let rank = u8::from(root != bass) * 2 + u8::from(!whole);
-            if best.is_none_or(|(r, i, _)| (rank, index) < (r, i)) {
-                best = Some((rank, index, root));
-            }
-        }
-    }
-    let (_, quality, root) = best?;
+    let (root, quality) = phosphor_core::chord_vocab::identify_mask(held, bass)?;
     Some(Chord::spelled(root, quality, Some(bass)))
 }
 
-/// A pitch-class mask turned so `root` is bit 0.
-fn rotate12(mask: u16, root: u8) -> u16 {
-    let r = u32::from(root % 12);
-    let m = u32::from(mask & 0x0FFF);
-    (((m >> r) | (m << (12 - r))) & 0x0FFF) as u16
+/// The name of the chord a left-hand device hears: `C7/E` when the shape
+/// has a name, the notes themselves — `C Db D`, at most six — when it does
+/// not, spelled the way a lead sheet spells notes nobody typed.
+#[must_use]
+pub fn heard_name(heard: &phosphor_core::midi_fx::Heard) -> String {
+    if let Some(quality) = heard.quality {
+        return Chord::spelled(heard.root, quality, Some(heard.bass)).name();
+    }
+    let names: Vec<&str> = (0..12u8)
+        .map(|k| (heard.bass + k) % 12)
+        .filter(|pc| heard.tones & 1 << pc != 0)
+        .take(6)
+        .map(|pc| phosphor_midi::note::pitch_class_spelled(pc, super::flat_by_default(pc, None)))
+        .collect();
+    names.join(" ")
 }

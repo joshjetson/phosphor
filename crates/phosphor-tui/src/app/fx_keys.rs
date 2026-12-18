@@ -137,10 +137,14 @@ impl App {
             },
             KeyCode::Char('y') => match here {
                 Some(RackSlot::Lfo(slot)) => self.copy_lfo(self.nav.track_cursor, slot),
+                Some(RackSlot::Midi(slot)) => self.copy_midi_fx(slot),
                 _ => return false,
             },
             KeyCode::Char('p') => match here {
                 Some(RackSlot::Lfo(slot)) => self.paste_lfo(self.nav.track_cursor, slot),
+                // A copied device goes to its own place in the chain, so
+                // `p` anywhere above the LFOs pastes it — an empty rack too.
+                Some(RackSlot::Midi(_)) | None => self.paste_midi_fx(),
                 _ => return false,
             },
             KeyCode::Char('a') => self.nav.fx_menu.open_at_top(),

@@ -105,6 +105,7 @@ fn played_notes_are_named() {
     assert_eq!(name(&[60, 64, 67, 69]).as_deref(), Some("C6"));
     assert_eq!(name(&[55, 59, 65, 69, 76]).as_deref(), Some("G13"), "a fifthless 13 is still a 13");
     assert_eq!(name(&[58, 62, 65, 69]).as_deref(), Some("Bbmaj7"), "flats where a lead sheet has them");
+    assert_eq!(name(&[48, 52, 57]).as_deref(), Some("Am/C"), "every note a chord tone beats a dropped fifth");
     assert_eq!(name(&[60, 61]), None, "two notes a semitone apart are no chord");
     assert_eq!(name(&[]), None);
 }

@@ -70,6 +70,7 @@ impl App {
             ConfirmKind::DeleteTrack | ConfirmKind::DeleteClip => self.execute_delete(kind),
             ConfirmKind::DeletePreset => self.do_delete_preset(),
             ConfirmKind::DeleteFx => self.remove_fx_at_cursor(),
+            ConfirmKind::ReplaceMidiFx => self.replace_midi_fx(),
             ConfirmKind::DeleteSamplerLayer => self.delete_sampler_layer(),
             ConfirmKind::DeleteSamplerZone => self.delete_zone(),
             ConfirmKind::OverwritePreset => {
@@ -196,6 +197,7 @@ impl App {
             | ConfirmKind::OverwriteSession
             | ConfirmKind::OpenOverChanges
             | ConfirmKind::DeleteFx
+            | ConfirmKind::ReplaceMidiFx
             | ConfirmKind::DeleteSamplerLayer
             | ConfirmKind::DeleteSamplerZone
             | ConfirmKind::ForgetMidiMapping
