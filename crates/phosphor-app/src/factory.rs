@@ -66,7 +66,8 @@ fn selectors(instrument: InstrumentType) -> Vec<usize> {
 
 /// Every factory sound `instrument` has, in bank order. An instrument with
 /// no factory set answers its default panel, once, so that every instrument
-/// has at least one sound to play.
+/// has at least one sound to play. The drum rack's retired kits are not
+/// among them: their slots are kept, but nothing is left in them to hear.
 #[must_use]
 pub fn sounds(instrument: InstrumentType) -> Vec<FactorySound> {
     let defaults = crate::preset::defaults(instrument);
@@ -104,12 +105,15 @@ pub fn sounds(instrument: InstrumentType) -> Vec<FactorySound> {
             }
             FactorySound { position, params }
         })
+        .filter(|sound| discrete::retired(instrument, &sound.params).is_none())
         .collect()
 }
 
-/// The name the factory sound at `index` — its place in [`sounds`] — goes
-/// by on the instrument's own panel: `PIANO   1`, `FAT BASS`, `808`.
-/// `None` past the end of the set, and for an instrument with none.
+/// The name the factory sound at `index` — its place in the bank, counting
+/// every position of its selectors, as [`index_of`] reads it — goes by on
+/// the instrument's own panel: `PIANO   1`, `FAT BASS`, `808`. `None` past
+/// the end of the set, and for an instrument with none. A retired drum
+/// kit's place keeps its name, and [`find`] finds no sound there.
 ///
 /// The one lookup from a place in a bank to its name, so that anything
 /// choosing a sound by name (the General MIDI table a MIDI file is read
@@ -137,11 +141,11 @@ pub fn name(instrument: InstrumentType, index: usize) -> Option<&'static str> {
 #[must_use]
 pub fn find(instrument: InstrumentType, wanted: &str) -> Option<FactorySound> {
     let index = (0..).map_while(|i| name(instrument, i)).position(|n| n == wanted)?;
-    sounds(instrument).into_iter().nth(index)
+    sounds(instrument).into_iter().find(|sound| index_of(instrument, &sound.params) == Some(index))
 }
 
-/// Which factory sound a panel's selectors point at, as its place in
-/// [`sounds`] — the inverse of the walk, read off the panel the way the
+/// Which factory sound a panel's selectors point at, as its place in the
+/// bank — the inverse of the walk, read off the panel the way the
 /// instrument reads its own knobs. `None` for an instrument with no set.
 #[must_use]
 pub fn index_of(instrument: InstrumentType, params: &[f32]) -> Option<usize> {
@@ -193,7 +197,7 @@ mod tests {
         assert_eq!(count(I::Rhodes), rhodes::PATCH_COUNT);
         assert_eq!(count(I::LittlePhatty), phatty::PATCH_COUNT);
         assert_eq!(count(I::Synth), synth::PATCH_COUNT);
-        assert_eq!(count(I::DrumRack), drum_rack::KIT_COUNT);
+        assert_eq!(count(I::DrumRack), drum_rack::knob_kits().count(), "the retired kits are not factory sounds");
         assert_eq!(count(I::Sampler), 1);
     }
 
@@ -222,19 +226,26 @@ mod tests {
     fn names_find_their_sounds_and_panels_their_places() {
         for &instrument in InstrumentType::ALL.iter().filter(|i| !i.is_sequencer()) {
             let all = sounds(instrument);
-            for (index, sound) in all.iter().enumerate() {
-                let Some(called) = name(instrument, index) else {
+            let mut last = None;
+            for (place, sound) in all.iter().enumerate() {
+                let Some(index) = index_of(instrument, &sound.params) else {
                     assert_eq!(instrument, InstrumentType::Sampler);
                     continue;
                 };
+                let called = name(instrument, index).unwrap();
                 // Every few, not every one: each `find` walks the whole bank.
-                if index % 17 == 0 || index + 1 == all.len() {
+                if place % 17 == 0 || place + 1 == all.len() {
                     let first = (0..).map_while(|i| name(instrument, i)).position(|n| n == called).unwrap();
-                    assert_eq!(find(instrument, called).as_ref(), Some(&all[first]), "{called}");
+                    let found = find(instrument, called).unwrap();
+                    assert_eq!(index_of(instrument, &found.params), Some(first), "{called}");
                 }
-                assert_eq!(index_of(instrument, &sound.params), Some(index), "{}", sound.name(instrument));
+                last = Some(index);
             }
-            assert_eq!(name(instrument, all.len()), None);
+            assert_eq!(name(instrument, last.map_or(0, |i| i + 1)), None);
         }
+        // A retired kit keeps its name and its place, with no sound in it.
+        assert_eq!(name(InstrumentType::DrumRack, 15), Some("jazz"));
+        assert!(find(InstrumentType::DrumRack, "jazz").is_none());
+        assert!(find(InstrumentType::DrumRack, "basement").is_some());
     }
 }

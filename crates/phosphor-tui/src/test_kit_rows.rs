@@ -33,6 +33,12 @@ mod tests {
         app.send_panel_param(P_KIT);
     }
 
+    /// How many presses up from the 808 Platinum Era is: its place among
+    /// the kits the knob reaches, the retired ones stepped past.
+    fn presses_to_platinum() -> usize {
+        phosphor_dsp::drum_rack::knob_kits().position(|k| k == DrumKit::KitPlatinum.index()).unwrap()
+    }
+
     fn kit(app: &App) -> Option<DrumKit> {
         app.nav.current_track().and_then(|t| t.drum_kit())
     }
@@ -61,7 +67,7 @@ mod tests {
             !app.drain_mixer_commands().iter().any(|c| matches!(c, MixerCommand::SetPattern { .. })),
             "a kit step that moved no row sent patterns",
         );
-        for _ in 2..=DrumKit::KitPlatinum.index() {
+        for _ in 2..=presses_to_platinum() {
             turn(&mut app, true);
         }
         assert_eq!(kit(&app), Some(DrumKit::KitPlatinum));
@@ -98,7 +104,7 @@ mod tests {
         app.sequencer_op(SeqOp::SelectLane(7));
         let rim = DrumRole::Rim.gm_note();
         app.sequencer_op(SeqOp::SetLaneNote(rim));
-        for _ in 1..=DrumKit::KitPlatinum.index() {
+        for _ in 1..=presses_to_platinum() {
             turn(&mut app, true);
         }
         assert_eq!(rows(&app)[0][7], rim);
@@ -114,7 +120,7 @@ mod tests {
             app.sequencer_op(SeqOp::SelectLane(row));
             app.sequencer_op(SeqOp::SetLaneNote(role.gm_note()));
         }
-        for _ in 1..=DrumKit::KitPlatinum.index() {
+        for _ in 1..=presses_to_platinum() {
             turn(&mut app, true);
         }
         assert_eq!(flash(&app), "2 rows keep their note: platinum lacks those sounds");

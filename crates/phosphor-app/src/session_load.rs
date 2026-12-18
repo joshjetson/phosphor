@@ -33,6 +33,9 @@ pub struct Restored {
     pub unknown: usize,
     /// Selectors that pointed past the end of a bank that has shrunk.
     pub clamped_selectors: usize,
+    /// The retired drum kits the file named, each once, in the order met:
+    /// those tracks now play LinnDrum — see [`crate::discrete::retire`].
+    pub retired_kits: Vec<&'static str>,
     /// The file stores its selectors as knob fractions only — see
     /// [`crate::session::FORMAT_VERSION`].
     pub legacy_selectors: bool,
@@ -50,6 +53,7 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
         missing_samples: 0,
         unknown: 0,
         clamped_selectors: 0,
+        retired_kits: Vec::new(),
         legacy_selectors: file.version < session::FORMAT_VERSION,
         missing_frozen: 0,
     };
@@ -251,6 +255,12 @@ fn restore_instrument(
                 st.name
             );
         }
+        if let Some(kit) = crate::discrete::retire(instrument, &mut track.synth_params) {
+            tracing::warn!("track '{}': the {kit} kit is retired — loading LinnDrum", st.name);
+            if !restored.retired_kits.contains(&kit) {
+                restored.retired_kits.push(kit);
+            }
+        }
     } else {
         tracing::warn!(
             "track '{}': saved {} parameters, instrument has {} — loading its defaults",
@@ -415,4 +425,92 @@ pub fn session_dir(path: &Path) -> PathBuf {
         return folder.parent().map_or_else(PathBuf::new, Path::to_path_buf);
     }
     folder
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use phosphor_dsp::drum_rack::{self, kit_knob, P_KIT};
+
+    /// A song with one drum track whose kit knob is at `knob`, with `index`
+    /// as its stored position — `None` for a version 1 file, which stored
+    /// the fraction alone — and, when `sequenced`, a step sequencer over it.
+    fn song(version: u32, knob: f32, index: Option<usize>, sequenced: bool) -> SessionFile {
+        let mut params = drum_rack::PARAM_DEFAULTS.to_vec();
+        params[P_KIT] = knob;
+        let discrete: Vec<_> =
+            index.map(|index| serde_json::json!({ "param": P_KIT, "index": index })).into_iter().collect();
+        let mut track = serde_json::json!({
+            "name": "Drums", "instrument_type": "drums", "synth_params": params, "discrete": discrete,
+            "muted": false, "soloed": false, "armed": false, "volume": 0.75, "color_index": 0, "clips": [],
+        });
+        if sequenced {
+            let drums = crate::state::InstrumentType::DrumRack;
+            let state = crate::sequencer::SequencerState::new(drums);
+            let stored = crate::sequencer::SessionSequencer::from_state(&state, drums, &params);
+            track["sequencer"] = serde_json::to_value(stored).unwrap();
+        }
+        serde_json::from_value(serde_json::json!({
+            "version": version,
+            "transport": { "tempo_bpm": 120.0, "loop_enabled": false, "loop_start_bar": 1,
+                           "loop_end_bar": 3, "metronome": false },
+            "tracks": [track],
+        }))
+        .unwrap()
+    }
+
+    /// An old song on each retired kit — stored by position, by a version 1
+    /// fraction, and under a step sequencer — opens on LinnDrum, says which
+    /// kit it was once, and saves as LinnDrum.
+    #[test]
+    fn a_song_on_a_retired_kit_opens_and_saves_on_linndrum() {
+        let linn = drum_rack::STAND_IN.index();
+        for (slot, name) in [(15, "jazz"), (16, "funk"), (17, "studio")] {
+            for (version, index, sequenced) in [(2, Some(slot), false), (1, None, false), (2, Some(slot), true)] {
+                let file = song(version, kit_knob(slot), index, sequenced);
+                let restored = restore(&file, Path::new("."));
+                let track = &restored.tracks[0];
+                let case = format!("{name}, version {version}, sequenced {sequenced}");
+                assert_eq!(track.drum_kit(), Some(drum_rack::STAND_IN), "{case}");
+                assert_eq!(restored.retired_kits, [name], "{case}");
+                assert_eq!(restored.clamped_selectors, 0, "{case}: a retired kit is not a shrunk bank");
+                // What a save writes: the panel, and its kit by position.
+                assert_eq!(track.synth_params[P_KIT], kit_knob(linn), "{case}");
+                let stored = session::selectors_of(crate::state::InstrumentType::DrumRack, &track.synth_params);
+                assert!(stored.iter().any(|s| s.param == P_KIT && s.index == linn), "{case}: {stored:?}");
+                if sequenced {
+                    let child = file.tracks[0].sequencer.as_ref().unwrap().child_panel(track.synth_params.len());
+                    assert_eq!(child.unwrap()[P_KIT], kit_knob(linn), "{case}: the child panel");
+                }
+            }
+        }
+    }
+
+    /// The kits on either side of the retired slots open where they were,
+    /// with nothing said: the slots were kept so that nothing moved.
+    #[test]
+    fn the_kits_beside_the_retired_ones_open_unmoved() {
+        for (slot, name) in [(14, "cr-78"), (18, "basement"), (21, "lofi")] {
+            let restored = restore(&song(2, kit_knob(slot), Some(slot), false), Path::new("."));
+            let kit = restored.tracks[0].synth_params[P_KIT];
+            assert_eq!(drum_rack::discrete_label(P_KIT, kit), Some(name));
+            assert!(restored.retired_kits.is_empty());
+        }
+    }
+
+    /// One line, each retired kit named once, inside a 60-column terminal.
+    #[test]
+    fn the_retired_note_fits_the_smallest_terminal() {
+        use crate::discrete::retired_note;
+        assert_eq!(retired_note(&[]), None);
+        assert_eq!(retired_note(&["jazz"]).unwrap(), "jazz kit retired \u{b7} LinnDrum plays its part");
+        let all = retired_note(&["jazz", "funk", "studio"]).unwrap();
+        assert_eq!(all, "jazz, funk, studio kits retired \u{b7} LinnDrum plays their parts");
+        assert!(all.chars().count() <= 60, "{} columns", all.chars().count());
+        // Two tracks on the same retired kit name it once.
+        let mut twice = song(2, kit_knob(15), Some(15), false);
+        let copy = serde_json::from_value(serde_json::to_value(&twice.tracks[0]).unwrap()).unwrap();
+        twice.tracks.push(copy);
+        assert_eq!(restore(&twice, Path::new(".")).retired_kits, ["jazz"]);
+    }
 }

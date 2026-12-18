@@ -7,7 +7,7 @@
 //! a few tens of milliseconds, the natural ones fade on their own.
 
 use super::super::super::*;
-use super::super::acoustic::plate_ratio;
+use super::super::modal::plate_ratio;
 use super::super::room::Space;
 use super::super::shapes::{fall, rise};
 use super::stage::{pulse, trim};
@@ -164,8 +164,9 @@ fn air_tail(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
 }
 
 /// The physics of an open hat: two plates, twenty-four modes, rattling
-/// against each other through the contact model the acoustic kits' snare
-/// wires use — the rattle is the plates landing, not an envelope.
+/// against each other through the snare wires' contact model
+/// ([`super::super::modal::Wires`]) — the rattle is the plates landing, not
+/// an envelope.
 fn loose_plates(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     const MODES: usize = 24;
     if v.studio.n == 0 {

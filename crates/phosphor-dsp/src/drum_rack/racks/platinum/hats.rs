@@ -8,7 +8,7 @@
 //! at several filters.
 
 use super::super::super::*;
-use super::super::acoustic::plate_ratio;
+use super::super::modal::plate_ratio;
 use super::super::shapes::{fall, rise};
 use super::stage::{after, pulse, trim, unit_area};
 use super::Sound;

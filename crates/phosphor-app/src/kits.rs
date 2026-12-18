@@ -37,7 +37,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use phosphor_dsp::drum_rack::KIT_COUNT;
+use phosphor_dsp::drum_rack::{next_kit, KIT_COUNT};
 
 use crate::sampler::session::SessionSampler;
 use crate::sampler::{sidecar, wav::WavCache, LayerSource, SamplerState};
@@ -370,14 +370,11 @@ pub fn step(
 ) -> Option<KitChoice> {
     let last = KIT_COUNT - 1;
     let Some(kit) = current else {
-        return if up {
-            if builtin < last {
-                Some(KitChoice::BuiltIn(builtin + 1))
-            } else {
-                library.first().cloned().map(KitChoice::User)
-            }
-        } else {
-            builtin.checked_sub(1).map(KitChoice::BuiltIn)
+        // Past the retired kits, as a keypress on any other kit knob steps.
+        return match next_kit(builtin, up) {
+            Some(index) => Some(KitChoice::BuiltIn(index)),
+            None if up => library.first().cloned().map(KitChoice::User),
+            None => None,
         };
     };
     let at = library.partition_point(|k| order(&k.name, &kit.name) == Ordering::Less);
@@ -587,6 +584,10 @@ mod tests {
         assert_eq!(landed(step(&library, 0, Some(&library[0]), false)), Some(format!("#{last}")));
         assert_eq!(landed(step(&library, 0, None, false)), None);
         assert_eq!(landed(step(&[], last, None, true)), None, "no kits, nowhere past the end");
+
+        // The retired kits' slots are stepped over both ways.
+        assert_eq!(landed(step(&library, 14, None, true)), Some("#18".into()), "cr-78 up to basement");
+        assert_eq!(landed(step(&library, 18, None, false)), Some("#14".into()), "basement down to cr-78");
 
         // A kit that is not in the library — a session's own — stands where
         // its name would.

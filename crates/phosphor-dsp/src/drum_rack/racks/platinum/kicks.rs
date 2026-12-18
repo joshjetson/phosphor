@@ -7,7 +7,7 @@
 //! character's, not any one recording's.
 
 use super::super::super::*;
-use super::super::acoustic::RETUNE_INTERVAL;
+use super::super::modal::RETUNE_INTERVAL;
 use super::super::room::Space;
 use super::super::shapes::{fall, rise};
 use super::stage::{lean, pulse, trim, unit_area, warm, Glide};

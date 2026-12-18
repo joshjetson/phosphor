@@ -80,16 +80,15 @@ const FAMILIES: [&str; 16] = [
 ];
 
 /// The kit for General MIDI's standard kit, and for any program it has no
-/// nearer answer for.
-const STANDARD_KIT: &str = "studio";
+/// nearer answer for: LinnDrum, a General MIDI kit of real drums.
+const STANDARD_KIT: &str = "linn";
 
 /// The kits General MIDI names, as the channel-10 programs that pick each
-/// one: its room kits the funk kit, its electronic kit the 909, the 808
-/// and its variations the 808, its jazz and brush kits the jazz kit. Any
-/// other program — standard, power, orchestra — is the studio kit. Each
-/// kit is written back as the first program of its range.
-const KITS: [(std::ops::RangeInclusive<u8>, &str); 4] =
-    [(8..=15, "funk"), (24..=24, "909"), (25..=31, "808"), (32..=47, "jazz")];
+/// one: its electronic kit the 909, the 808 and its variations the 808.
+/// Any other program — standard, room, power, jazz, brush, orchestra — is
+/// the standard kit. Each kit is written back as the first program of its
+/// range.
+const KITS: [(std::ops::RangeInclusive<u8>, &str); 2] = [(24..=24, "909"), (25..=31, "808")];
 
 /// The sound a channel and its first program choose: the drum kit on
 /// channel 10, the program's row anywhere else, and the Phosphor Synth's
@@ -196,11 +195,14 @@ mod tests {
 
     #[test]
     fn channel_ten_is_drums_and_its_program_the_kit() {
-        assert_eq!(sound_for(9, None), (InstrumentType::DrumRack, Some("studio")));
+        assert_eq!(sound_for(9, None), (InstrumentType::DrumRack, Some("linn")));
         assert_eq!(sound_for(9, Some(25)), (InstrumentType::DrumRack, Some("808")));
         assert_eq!(sound_for(9, Some(26)), (InstrumentType::DrumRack, Some("808")));
-        assert_eq!(sound_for(9, Some(40)), (InstrumentType::DrumRack, Some("jazz")), "brush");
-        assert_eq!(sound_for(9, Some(48)), (InstrumentType::DrumRack, Some("studio")), "orchestra");
+        assert_eq!(sound_for(9, Some(8)), (InstrumentType::DrumRack, Some("linn")), "room");
+        assert_eq!(sound_for(9, Some(40)), (InstrumentType::DrumRack, Some("linn")), "brush");
+        assert_eq!(sound_for(9, Some(48)), (InstrumentType::DrumRack, Some("linn")), "orchestra");
+        let (_, standard) = panel_for(9, None);
+        assert_eq!(program_for(InstrumentType::DrumRack, &standard), 0, "LinnDrum goes back as standard");
         let (_, kit) = panel_for(9, Some(24));
         assert_eq!(program_for(InstrumentType::DrumRack, &kit), 24);
         assert_eq!(sound_for(0, None), (InstrumentType::Synth, None));

@@ -25,9 +25,12 @@
 //! control with the instrument's own stepping function: down until it stops
 //! moving, then up, counting, until it stops moving again.
 //!
-//! That makes the position numbering exactly what the player sees when they
-//! hold the key down, and it needs nothing from an instrument that it does not
-//! already publish.
+//! That makes the position numbering what the player sees when they hold
+//! the key down, and it needs nothing from an instrument that it does not
+//! already publish. The one difference is the drum rack's three retired
+//! kits: a keypress steps past them, but the walk still counts their slots,
+//! so that no kit after them is renumbered under a saved song. See
+//! [`retire`].
 
 use crate::state::InstrumentType;
 
@@ -63,10 +66,21 @@ pub fn is_discrete(instrument: InstrumentType, param: usize) -> bool {
     }
 }
 
-/// The knob position one step up or down from `value`, or `value` unchanged
-/// when `param` is not a selector or the knob is already at the end.
+/// The knob position a keypress moves `value` to: one step up or down, or
+/// `value` unchanged when `param` is not a selector or the knob is already
+/// at the end. The drum rack's kit knob steps past its retired kits.
 #[must_use]
 pub fn step(instrument: InstrumentType, param: usize, value: f32, up: bool) -> f32 {
+    match instrument {
+        InstrumentType::DrumRack => phosphor_dsp::drum_rack::step_played(param, value, up),
+        _ => walk(instrument, param, value, up),
+    }
+}
+
+/// One position up or down, through every position the selector has —
+/// the retired drum kits' slots included, because [`positions`] numbers
+/// what sessions store with this walk and those slots keep their numbers.
+fn walk(instrument: InstrumentType, param: usize, value: f32, up: bool) -> f32 {
     match instrument {
         InstrumentType::Synth => phosphor_dsp::synth::step_discrete(param, value, up),
         InstrumentType::Sampler => phosphor_dsp::sampler::step_discrete(param, value, up),
@@ -205,7 +219,7 @@ pub fn positions(instrument: InstrumentType, param: usize) -> Option<Vec<f32>> {
     // knob that arrived out of range.
     let mut knob = 0.0f32;
     for _ in 0..MAX_POSITIONS {
-        let down = step(instrument, param, knob, false);
+        let down = walk(instrument, param, knob, false);
         if down == knob {
             break;
         }
@@ -214,7 +228,7 @@ pub fn positions(instrument: InstrumentType, param: usize) -> Option<Vec<f32>> {
 
     let mut found = vec![knob];
     for _ in 0..MAX_POSITIONS {
-        let up = step(instrument, param, knob, true);
+        let up = walk(instrument, param, knob, true);
         if up == knob {
             break;
         }
@@ -258,6 +272,40 @@ pub fn nearest(found: &[f32], value: f32) -> usize {
 pub fn knob_at(instrument: InstrumentType, param: usize, index: usize) -> Option<f32> {
     let found = positions(instrument, param)?;
     found.get(index).or_else(|| found.last()).copied()
+}
+
+/// The retired drum kit a panel's kit knob points at, by name, or `None`
+/// when it points at one the rack plays — or is not a drum rack's panel.
+#[must_use]
+pub fn retired(instrument: InstrumentType, params: &[f32]) -> Option<&'static str> {
+    use phosphor_dsp::drum_rack;
+    if instrument != InstrumentType::DrumRack {
+        return None;
+    }
+    drum_rack::retired_kit(*params.get(drum_rack::P_KIT)?)
+}
+
+/// Put a panel whose kit knob points at a retired kit on the kit that plays
+/// its part, and name the kit it was on. The one door every road to a panel
+/// goes through — a session, a preset, a sequencer's child, a knob set from
+/// outside — so a retired kit is never what the knob shows or what is saved.
+pub fn retire(instrument: InstrumentType, params: &mut [f32]) -> Option<&'static str> {
+    use phosphor_dsp::drum_rack;
+    let name = retired(instrument, params)?;
+    params[drum_rack::P_KIT] = drum_rack::kit_knob(drum_rack::STAND_IN.index());
+    Some(name)
+}
+
+/// The one line a load shows when [`retire`] moved panels off retired kits,
+/// each kit named once: `jazz kit retired · LinnDrum plays its part`. Sixty
+/// columns at most, all three named.
+#[must_use]
+pub fn retired_note(kits: &[&str]) -> Option<String> {
+    match kits {
+        [] => None,
+        [one] => Some(format!("{one} kit retired \u{b7} LinnDrum plays its part")),
+        many => Some(format!("{} kits retired \u{b7} LinnDrum plays their parts", many.join(", "))),
+    }
 }
 
 #[cfg(test)]
@@ -481,6 +529,42 @@ mod tests {
             drum_rack::discrete_label(drum_rack::P_KIT, fifteen_kit_knob),
             Some("909")
         );
+    }
+
+    /// A preset on a retired kit — stored by position, or as a version 1
+    /// fraction alone — loads on LinnDrum and names the kit it was on.
+    #[test]
+    fn a_preset_on_a_retired_kit_loads_on_linndrum() {
+        use crate::preset::PresetFile;
+        let drums = InstrumentType::DrumRack;
+        let linn = drum_rack::kit_knob(drum_rack::STAND_IN.index());
+        for (slot, name) in [(15, "jazz"), (16, "funk"), (17, "studio")] {
+            let mut bank = PresetFile::new(drums);
+            bank.store("old", drums, &drum_rack::PARAM_DEFAULTS).unwrap();
+            let preset = &mut bank.presets[0];
+            preset.params[drum_rack::P_KIT] = drum_rack::kit_knob(slot);
+            for selector in &mut preset.discrete {
+                selector.index = slot;
+            }
+            let loaded = bank.params_at(0, drums, drum_rack::PARAM_COUNT).unwrap().unwrap();
+            assert_eq!(loaded.params[drum_rack::P_KIT], linn, "{name} by position");
+            assert_eq!(loaded.retired_kit, Some(name));
+            assert!(loaded.clamped.is_empty());
+
+            let preset = &mut bank.presets[0];
+            preset.version = 1;
+            preset.discrete.clear();
+            let loaded = bank.params_at(0, drums, drum_rack::PARAM_COUNT).unwrap().unwrap();
+            assert_eq!(loaded.params[drum_rack::P_KIT], linn, "{name} by fraction");
+            assert_eq!(loaded.retired_kit, Some(name));
+        }
+        // Anything else loads as it always did, with nothing to say.
+        let mut panel = drum_rack::PARAM_DEFAULTS.to_vec();
+        assert_eq!(retire(drums, &mut panel), None);
+        assert_eq!(panel, drum_rack::PARAM_DEFAULTS.to_vec());
+        let mut juno = phosphor_dsp::juno::PARAM_DEFAULTS.to_vec();
+        juno[0] = drum_rack::kit_knob(15);
+        assert_eq!(retire(InstrumentType::Juno60, &mut juno), None, "only a drum rack has kits");
     }
 
     /// Every built-in panel a session can hold — the defaults and every

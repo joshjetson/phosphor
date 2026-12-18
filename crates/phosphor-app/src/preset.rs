@@ -150,6 +150,9 @@ pub struct LoadedPreset {
     pub clamped: Vec<(usize, usize, usize)>,
     /// Whether this preset predates positional selectors.
     pub legacy_selectors: bool,
+    /// The retired drum kit the preset named, now LinnDrum — see
+    /// [`crate::discrete::retire`].
+    pub retired_kit: Option<&'static str>,
 }
 
 /// What `store` did with a name that may or may not have been in the bank.
@@ -454,10 +457,12 @@ impl Preset {
     pub fn resolve(&self, instrument: InstrumentType) -> LoadedPreset {
         let mut params = self.params.clone();
         let clamped = crate::session::apply_selectors(instrument, &mut params, &self.discrete);
+        let retired_kit = crate::discrete::retire(instrument, &mut params);
         LoadedPreset {
             params,
             clamped,
             legacy_selectors: self.version < FORMAT_VERSION,
+            retired_kit,
         }
     }
 }
