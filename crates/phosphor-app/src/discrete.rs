@@ -266,6 +266,18 @@ pub fn nearest(found: &[f32], value: f32) -> usize {
     best
 }
 
+/// The positions a player can reach: [`positions`] less the drum rack's
+/// retired kits. What a hardware knob learned onto a selector sweeps, so its
+/// travel lands only on what the keys can choose.
+#[must_use]
+pub fn played_positions(instrument: InstrumentType, param: usize) -> Option<Vec<f32>> {
+    let mut found = positions(instrument, param)?;
+    if instrument == InstrumentType::DrumRack && param == phosphor_dsp::drum_rack::P_KIT {
+        found.retain(|&knob| phosphor_dsp::drum_rack::retired_kit(knob).is_none());
+    }
+    Some(found)
+}
+
 /// The knob position that selects `index`, clamped to the last one when the
 /// bank has fewer entries than it did.
 #[must_use]
@@ -287,8 +299,9 @@ pub fn retired(instrument: InstrumentType, params: &[f32]) -> Option<&'static st
 
 /// Put a panel whose kit knob points at a retired kit on the kit that plays
 /// its part, and name the kit it was on. The one door every road to a panel
-/// goes through — a session, a preset, a sequencer's child, a knob set from
-/// outside — so a retired kit is never what the knob shows or what is saved.
+/// goes through — a session's tracks (a step sequencer's drum child is its
+/// track's panel), a preset, a knob set from outside — so a retired kit is
+/// never what the knob shows or what is saved.
 pub fn retire(instrument: InstrumentType, params: &mut [f32]) -> Option<&'static str> {
     use phosphor_dsp::drum_rack;
     let name = retired(instrument, params)?;
@@ -298,7 +311,8 @@ pub fn retire(instrument: InstrumentType, params: &mut [f32]) -> Option<&'static
 
 /// The one line a load shows when [`retire`] moved panels off retired kits,
 /// each kit named once: `jazz kit retired · LinnDrum plays its part`. Sixty
-/// columns at most, all three named.
+/// columns at most, all three named. "LinnDrum" is `drum_rack::STAND_IN`
+/// spelled out, as in `session_load`'s log line.
 #[must_use]
 pub fn retired_note(kits: &[&str]) -> Option<String> {
     match kits {
@@ -556,7 +570,8 @@ mod tests {
             preset.discrete.clear();
             let loaded = bank.params_at(0, drums, drum_rack::PARAM_COUNT).unwrap().unwrap();
             assert_eq!(loaded.params[drum_rack::P_KIT], linn, "{name} by fraction");
-            assert_eq!(loaded.retired_kit, Some(name));
+            assert_eq!(loaded.retired_kit, None, "a fraction predates the retired kits");
+            assert!(loaded.legacy_selectors, "so the older format's note is the one said");
         }
         // Anything else loads as it always did, with nothing to say.
         let mut panel = drum_rack::PARAM_DEFAULTS.to_vec();
@@ -565,6 +580,24 @@ mod tests {
         let mut juno = phosphor_dsp::juno::PARAM_DEFAULTS.to_vec();
         juno[0] = drum_rack::kit_knob(15);
         assert_eq!(retire(InstrumentType::Juno60, &mut juno), None, "only a drum rack has kits");
+    }
+
+    /// A learned hardware knob sweeps only the kits the keys reach: the kit
+    /// knob's played positions skip the three retired slots, and every other
+    /// selector's are all of its positions.
+    #[test]
+    fn a_learned_knob_sweeps_only_the_kits_the_keys_reach() {
+        let played = played_positions(InstrumentType::DrumRack, drum_rack::P_KIT).unwrap();
+        let labels: Vec<_> =
+            played.iter().map(|&k| drum_rack::discrete_label(drum_rack::P_KIT, k).unwrap()).collect();
+        let reached: Vec<_> = drum_rack::knob_kits().map(|k| drum_rack::KIT_LABELS[k]).collect();
+        assert_eq!(labels, reached);
+        assert_eq!(&labels[14..16], ["cr-78", "basement"]);
+        assert_eq!(
+            played_positions(InstrumentType::Juno60, phosphor_dsp::juno::P_PATCH),
+            positions(InstrumentType::Juno60, phosphor_dsp::juno::P_PATCH)
+        );
+        assert!(played_positions(InstrumentType::DrumRack, drum_rack::P_BD_LEVEL).is_none());
     }
 
     /// Every built-in panel a session can hold — the defaults and every

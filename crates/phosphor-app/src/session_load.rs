@@ -257,7 +257,11 @@ fn restore_instrument(
         }
         if let Some(kit) = crate::discrete::retire(instrument, &mut track.synth_params) {
             tracing::warn!("track '{}': the {kit} kit is retired — loading LinnDrum", st.name);
-            if !restored.retired_kits.contains(&kit) {
+            // A version 1 file stored the kit as a fraction of a shorter
+            // list that ended at the CR-78, so a fraction landing on a
+            // retired slot is drift, not the player's choice: the older
+            // format's own note is the true one there.
+            if !restored.legacy_selectors && !restored.retired_kits.contains(&kit) {
                 restored.retired_kits.push(kit);
             }
         }
@@ -460,8 +464,9 @@ mod tests {
     }
 
     /// An old song on each retired kit — stored by position, by a version 1
-    /// fraction, and under a step sequencer — opens on LinnDrum, says which
-    /// kit it was once, and saves as LinnDrum.
+    /// fraction, and under a step sequencer — opens on LinnDrum and saves as
+    /// LinnDrum. Only a stored position names the kit: a version 1 fraction
+    /// predates the three, so that file says it is an older format instead.
     #[test]
     fn a_song_on_a_retired_kit_opens_and_saves_on_linndrum() {
         let linn = drum_rack::STAND_IN.index();
@@ -472,16 +477,16 @@ mod tests {
                 let track = &restored.tracks[0];
                 let case = format!("{name}, version {version}, sequenced {sequenced}");
                 assert_eq!(track.drum_kit(), Some(drum_rack::STAND_IN), "{case}");
-                assert_eq!(restored.retired_kits, [name], "{case}");
+                if version == 1 {
+                    assert!(restored.legacy_selectors && restored.retired_kits.is_empty(), "{case}");
+                } else {
+                    assert_eq!(restored.retired_kits, [name], "{case}");
+                }
                 assert_eq!(restored.clamped_selectors, 0, "{case}: a retired kit is not a shrunk bank");
                 // What a save writes: the panel, and its kit by position.
                 assert_eq!(track.synth_params[P_KIT], kit_knob(linn), "{case}");
                 let stored = session::selectors_of(crate::state::InstrumentType::DrumRack, &track.synth_params);
                 assert!(stored.iter().any(|s| s.param == P_KIT && s.index == linn), "{case}: {stored:?}");
-                if sequenced {
-                    let child = file.tracks[0].sequencer.as_ref().unwrap().child_panel(track.synth_params.len());
-                    assert_eq!(child.unwrap()[P_KIT], kit_knob(linn), "{case}: the child panel");
-                }
             }
         }
     }

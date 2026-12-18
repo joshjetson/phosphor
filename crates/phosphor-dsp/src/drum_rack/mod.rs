@@ -454,7 +454,8 @@ const RETIRED: std::ops::RangeInclusive<usize> = 15..=17;
 
 /// The kit that plays a retired kit's part. The three were laid out on
 /// General MIDI, and so is LinnDrum, so every note of a song written for
-/// them is still the same drum.
+/// them is still the same drum. The load messages name it in words
+/// (`phosphor_app::discrete::retired_note`), so a change here changes them.
 pub const STAND_IN: DrumKit = DrumKit::KitLinn;
 
 /// Whether kit slot `index` is a retired kit's.

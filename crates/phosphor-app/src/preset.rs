@@ -457,7 +457,11 @@ impl Preset {
     pub fn resolve(&self, instrument: InstrumentType) -> LoadedPreset {
         let mut params = self.params.clone();
         let clamped = crate::session::apply_selectors(instrument, &mut params, &self.discrete);
-        let retired_kit = crate::discrete::retire(instrument, &mut params);
+        // Named only when the preset stored positions: a version 1 fraction
+        // predates the retired kits, and its "older format" note is the true
+        // one — see `crate::session_load`.
+        let retired_kit = crate::discrete::retire(instrument, &mut params)
+            .filter(|_| self.version >= FORMAT_VERSION);
         LoadedPreset {
             params,
             clamped,

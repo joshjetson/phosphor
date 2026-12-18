@@ -140,6 +140,33 @@ mod tests {
         assert_eq!(value(&app, param), 0.5, "after undo the knob jumped the value back");
     }
 
+    /// A knob learned onto a Drum Rack's kit selector sweeps the kits the
+    /// keys reach, in order, and never the retired jazz, funk and studio
+    /// slots: one rung per kit the player can choose.
+    #[test]
+    fn a_learned_knob_sweeps_the_kits_past_the_retired_ones() {
+        use phosphor_dsp::drum_rack::{discrete_label, knob_kits, KIT_LABELS, P_KIT};
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::DrumRack);
+        app.nav.focus_pane(Pane::ClipView);
+        app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+        app.nav.clip_view.clip_tab = ClipTab::InstConfig;
+        app.nav.clip_view.synth_param_cursor = P_KIT;
+        let knobs = Controller::plug(&app, "Test Knobs");
+        press_shift(&mut app, 'M');
+        knobs.cc(&mut app, 21, 0);
+        let mut seen: Vec<&str> = Vec::new();
+        for position in 0..=127u8 {
+            knobs.cc(&mut app, 21, position);
+            let kit = discrete_label(P_KIT, value(&app, P_KIT)).unwrap();
+            if seen.last() != Some(&kit) {
+                seen.push(kit);
+            }
+        }
+        let reached: Vec<&str> = knob_kits().map(|k| KIT_LABELS[k]).collect();
+        assert_eq!(seen, reached, "the sweep did not walk the reachable kits in order");
+    }
+
     /// A learned knob is the app's alone; the mod wheel still reaches the
     /// instrument as it always did.
     #[test]

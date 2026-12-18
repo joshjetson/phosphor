@@ -139,10 +139,12 @@ impl App {
     fn control_rung(&self, param: usize) -> Option<(Ladder, i32)> {
         let view = self.nav.panel()?;
         let value = *view.params.get(param)?;
-        Some(match phosphor_app::discrete::positions(view.instrument, param) {
+        // The choices the player can reach, so a drum rack's kit knob sweeps
+        // past the retired kits as the keys do.
+        Some(match phosphor_app::discrete::played_positions(view.instrument, param) {
             Some(choices) => (
                 Ladder::Choices(choices.len()),
-                phosphor_app::discrete::index_of(view.instrument, param, value).unwrap_or(0) as i32,
+                phosphor_app::discrete::nearest(&choices, value) as i32,
             ),
             None => (Ladder::Knob, ladder::knob_rung(value)),
         })
@@ -156,10 +158,10 @@ impl App {
         // touched should not nudge a value it has not moved off.
         if wanted != current {
             let value = match ladder {
-                Ladder::Choices(_) => self
-                    .nav
-                    .panel()
-                    .and_then(|view| phosphor_app::discrete::knob_at(view.instrument, param, wanted as usize)),
+                Ladder::Choices(_) => self.nav.panel().and_then(|view| {
+                    let choices = phosphor_app::discrete::played_positions(view.instrument, param)?;
+                    choices.get(wanted as usize).or_else(|| choices.last()).copied()
+                }),
                 _ => Some(wanted as f32 / 127.0),
             };
             if let Some(value) = value {
