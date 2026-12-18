@@ -11,7 +11,7 @@ pub(super) const SNARES: [Sound; 4] = [
     Sound { name: "cardboard", play: cardboard, drive: 0.24, length: 0.113 },
     Sound { name: "flam", play: flam, drive: 0.73, length: 0.138 },
     Sound { name: "crisp", play: crisp, drive: 0.91, length: 0.137 },
-    Sound { name: "airy", play: airy, drive: 0.15, length: 0.15 },
+    Sound { name: "breath", play: airy, drive: 0.15, length: 0.15 },
 ];
 
 #[rustfmt::skip]

@@ -328,7 +328,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A sequencer's drum child keeps the twenty-one machines: its slot is
+    /// A sequencer's drum child keeps the built-in machines: its slot is
     /// the sequencer's, and a kit on it would have nowhere to be heard.
     #[test]
     fn a_sequencers_drum_child_does_not_step_into_kits() {

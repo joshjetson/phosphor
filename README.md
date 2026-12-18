@@ -585,7 +585,7 @@ every other note is silent.
 | Keys | Sounds |
 |------|--------|
 | C2–D2 | 3 kicks: box-thud, beating, old-sampler |
-| D#2–F#2 | 4 snares: cardboard, flam, crisp, airy |
+| D#2–F#2 | 4 snares: cardboard, flam, crisp, breath |
 | G2 | finger-snap |
 | G#2–A#2 | 3 closed hats: gated-dust, over-bass, airy |
 | B2–D3 | 4 found sounds: jingle, slosh, coins, key-ring |
@@ -3097,7 +3097,8 @@ the snare, the hats and so on, so when you turn the drum rack's `kit` knob
 the rows move to the new kit's kick, snare and hats, and your steps go with
 them. A kit with no toms (Basement Twelve, Platinum Era, the lo-fi kits)
 fills those rows with its second kick, second snare and pedal hat instead:
-`B2` `S2` `PH`.
+`B2` `S2` `PH` — on Dust Knock, whose clap row already took its second
+kick, the second snare, pedal hat and sticks.
 On Platinum Backline the kick row is an 808, the hats are shakers, the
 clap is a snap, and the snare row, with no snare to play, takes its second
 808 (`B2`).

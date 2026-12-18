@@ -8,9 +8,10 @@
 //! than assuming 36, and the kit tells it.
 //!
 //! Only the roles something asks for are here. A role a kit has no sound
-//! for answers `None`, never a stand-in: the caller decides what to do
-//! with a gap, because a sequencer row and a MIDI file want different
-//! things from one.
+//! for answers `None`, unless the kit has its own nearest sound for the job
+//! (Paper Room plays its open-hat part on its loosest hat): otherwise the
+//! caller decides what to do with a gap, because a sequencer row and a MIDI
+//! file want different things from one.
 
 use super::DrumKit;
 

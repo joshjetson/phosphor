@@ -11,8 +11,9 @@ pub(super) const PERC: [Sound; 1] = [
 const TAP: u64 = 231;
 
 /// Two sticks struck together: three short wooden modes from 2.5 to
-/// 4.3 kHz and one of the stick's length at 640 Hz, the snap of the contact, and the sticks bouncing once
-/// against each other 30 ms later, softer.
+/// 4.3 kHz and one of the stick's length at 640 Hz, the snap of the
+/// contact, and the sticks bouncing once against each other 30 ms later,
+/// softer.
 fn sticks(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     const MODES: [(f64, f64, f64); 4] =
         [(640.0, 0.03, 0.3), (2_530.0, 0.09, 0.8), (3_310.0, 0.1, 1.0), (4_330.0, 0.07, 0.7)];
