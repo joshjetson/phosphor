@@ -533,16 +533,14 @@ impl App {
     }
 
     /// A drum sequencer's rows, after its kit may have moved under them:
-    /// every pattern to the audio thread, and the one thing worth saying
-    /// about it. Nothing on any other track.
+    /// the patterns whose rows moved to the audio thread, and the one thing
+    /// worth saying about it. Nothing at all when no row moved.
     pub(crate) fn send_kit_rows(&mut self, track_idx: usize) {
-        if self.nav.rows_kit(track_idx).is_none() {
-            return;
-        }
-        for sync in self.nav.all_sequencer_syncs(track_idx) {
+        let Some(followed) = self.nav.kit_rows_followed.take() else { return };
+        for sync in self.nav.sequencer_syncs(track_idx, followed.moved) {
             let _ = self.engine.shared.mixer_command_tx.send(sync.command());
         }
-        if let Some(words) = self.nav.kit_rows_kept.take() {
+        if let Some(words) = followed.kept {
             self.flash(words);
         }
     }

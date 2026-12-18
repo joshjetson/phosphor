@@ -216,11 +216,11 @@ pub struct NavState {
     /// of its own — it ran past the clip, or a copy is frozen: the words
     /// that say so, for the screen to show once.
     pub take_left_link: Option<String>,
-    /// Set when the kit knob moved under a drum sequencer and a row the
-    /// player re-pointed had no sound on the new kit: the words that say
-    /// so, for the screen to show once. See
+    /// Set when the kit knob moved a drum sequencer's rows, or a row the
+    /// player re-pointed had no sound on the new kit: the patterns to send
+    /// and the words to show, for the front end to take once. See
     /// [`crate::sequencer::kit_rows`].
-    pub kit_rows_kept: Option<String>,
+    pub kit_rows_followed: Option<crate::sequencer::kit_rows::Followed>,
     /// Takes committed since this recording started — the "pass 3" the top
     /// of the roll reads out, so the layer stack has a visible depth.
     pub take_count: usize,
@@ -384,7 +384,7 @@ impl NavState {
             element_locked: false,
             recording_grace: 0,
             take_left_link: None,
-            kit_rows_kept: None,
+            kit_rows_followed: None,
             take_count: 0,
             record_replace: false,
             capture: crate::capture::Capture::new(),

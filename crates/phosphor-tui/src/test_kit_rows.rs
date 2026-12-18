@@ -54,7 +54,14 @@ mod tests {
     fn rows_follow_the_kit_knob_and_undo_with_it() {
         let mut app = seq_app();
         assert_eq!(rows(&app)[0], DEFAULT_DRUM_LANES);
-        for _ in 1..KIT_COUNT {
+        // 808 to 909: both laid out on General MIDI, so no row moves and no
+        // pattern is sent.
+        turn(&mut app, true);
+        assert!(
+            !app.drain_mixer_commands().iter().any(|c| matches!(c, MixerCommand::SetPattern { .. })),
+            "a kit step that moved no row sent patterns",
+        );
+        for _ in 2..KIT_COUNT {
             turn(&mut app, true);
         }
         assert_eq!(kit(&app), Some(DrumKit::KitPlatinum));
