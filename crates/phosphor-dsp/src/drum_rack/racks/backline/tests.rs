@@ -56,9 +56,11 @@ fn together(notes: &[u8], seconds: f64, knobs: &[(usize, f32)]) -> Vec<f32> {
     super::super::produced_tests::together(KIT, notes, seconds, knobs)
 }
 
+// Kits appended after it keep it where it is.
+const _: () = assert!(KIT_COUNT > KIT);
+
 #[test]
 fn the_kit_is_appended_after_platinum_era() {
-    assert!(KIT_COUNT > KIT, "kits appended after it keep it where it is");
     assert_eq!(KIT_LABELS[KIT], "backline");
     assert_eq!(DrumKit::from_index(KIT), DrumKit::KitBackline);
     assert_eq!(DrumKit::KitBackline.index(), KIT);
