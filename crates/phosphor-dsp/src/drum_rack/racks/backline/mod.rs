@@ -41,8 +41,12 @@
 //! the family, and each key up is longer or bigger. Every note outside the
 //! keyboard is silent.
 //!
-//! The 808s are tuned as their references were, most of them to C1 — a bass
-//! line is played on one of them with TUNE, or on the keys of an 808 synth.
+//! The 808s are tuned as their references were, most of them to C1; TUNE on
+//! the BD strip retunes them all to a song's key.
+//!
+//! The kit names its parts by what does each part's job in a groove: an 808
+//! is its kick, the shakers its hi-hat and a snap its clap, beside its rim,
+//! toms, crash and ride. It names no snare — see [`role_note`].
 //!
 //! # Cuts
 //!
@@ -67,7 +71,9 @@
 //!
 //! Velocity scales the sound down to a real ghost note, on Platinum Era's
 //! curve, and every velocity is its own take, a little different from its
-//! neighbours — see [`stage::Studio::start`].
+//! neighbours — see [`stage::Studio::start`]. The tuned families — 808s,
+//! cowbells, triangles, chimes — differ only in level and noise, never in
+//! pitch, so a take is never out of tune.
 
 use super::super::roles::DrumRole;
 
@@ -229,7 +235,8 @@ impl Family {
     fn mix(self) -> Place {
         let (bleed, floor, mix) = match self {
             // An 808 is a line out, not a microphone: almost nothing under it.
-            Self::Eight => (0.002, 20.0, 1.61),
+            // Peaking within a couple of decibels of Platinum Era's kick.
+            Self::Eight => (0.002, 20.0, 3.15),
             // The short, close-miked families sit quieter in their beds than
             // Platinum Era's snares: a bed as loud as theirs outlasts a hit
             // this short by a tenth of a second.
@@ -241,7 +248,9 @@ impl Family {
             Self::Triangle | Self::Chime => (0.008, 1_000.0, 0.54),
             Self::Crash | Self::Ride => (0.008, 400.0, 0.68),
         };
-        Place { bleed, floor, mix }
+        // The tuned families keep every take at its pitch.
+        let pitched = matches!(self, Self::Eight | Self::Cowbell | Self::Triangle | Self::Chime);
+        Place { bleed, floor, mix, pitched }
     }
 }
 
@@ -283,21 +292,24 @@ pub fn sounds() -> impl Iterator<Item = (u8, &'static str, usize, &'static str)>
     stage::listing::<Family>()
 }
 
-/// The note that plays `role`: the family's most typical sound — the one
-/// nearest the middle of all its references — and for the toms, the lowest,
-/// the middle and the highest of them. The sound is named, so the answer
+/// The note that plays `role`: a sound that does that part's job in a
+/// groove, and only where one does. The 808 is this kit's kick — the most
+/// typical of them, and the classic glide as the second; the shakers are
+/// its hi-hat — the egg closed, the tightest as the pedal, the rolled one
+/// open; the snap is its clap. A snap on the snare's row would only copy the
+/// clap's, so there is no snare, and a sequencer's snare row falls to the
+/// first spare part the kit has, its second 808. For the toms,
+/// the lowest, the middle and the highest. The sound is named, so the answer
 /// follows it wherever the layout puts it.
 pub(crate) fn role_note(role: DrumRole) -> Option<u8> {
     let (family, name) = match role {
-        // A kit of everything but the drum kit's core: Platinum Era has those.
-        DrumRole::Kick
-        | DrumRole::AltKick
-        | DrumRole::Snare
-        | DrumRole::AltSnare
-        | DrumRole::Clap
-        | DrumRole::ClosedHat
-        | DrumRole::PedalHat
-        | DrumRole::OpenHat => return None,
+        DrumRole::Snare | DrumRole::AltSnare => return None,
+        DrumRole::Kick => (Family::Eight, eights::TYPICAL),
+        DrumRole::AltKick => (Family::Eight, eights::SECOND),
+        DrumRole::Clap => (Family::Snap, snaps::TYPICAL),
+        DrumRole::ClosedHat => (Family::Shaker, shakers::CLOSED),
+        DrumRole::PedalHat => (Family::Shaker, shakers::PEDAL),
+        DrumRole::OpenHat => (Family::Shaker, shakers::OPEN),
         DrumRole::Rim => (Family::Rim, rims::TYPICAL),
         DrumRole::LowTom => (Family::Tom, toms::LOW),
         DrumRole::MidTom => (Family::Tom, toms::MID),
@@ -326,4 +338,41 @@ impl DrumVoice {
     pub(crate) fn synth_backline(&mut self, sr: f64, c: &Controls) -> f64 {
         self.produce_from::<Family>(sr, c)
     }
+}
+
+/// Eleven families on eleven strips, every fader but the snare's;
+/// TUNE as a sampler's pitch slider and DECAY to shorten wherever
+/// the strip has the knob.
+pub(crate) fn is_live(index: usize) -> bool {
+    matches!(
+        index,
+        P_KIT
+            | P_ACCENT
+            | P_BD_LEVEL
+            | P_BD_TUNE
+            | P_BD_DECAY
+            | P_LT_LEVEL
+            | P_LT_TUNE
+            | P_LT_DECAY
+            | P_MT_LEVEL
+            | P_MT_TUNE
+            | P_MT_DECAY
+            | P_HT_LEVEL
+            | P_HT_TUNE
+            | P_HT_DECAY
+            | P_RS_LEVEL
+            | P_CP_LEVEL
+            | P_CB_LEVEL
+            | P_CY_LEVEL
+            | P_CY_TUNE
+            | P_CY_DECAY
+            | P_RD_LEVEL
+            | P_RD_TUNE
+            | P_OH_LEVEL
+            | P_OH_DECAY
+            | P_CH_LEVEL
+            | P_CH_DECAY
+            | P_DRIVE
+            | P_GAIN
+    )
 }

@@ -30,13 +30,17 @@ pub(crate) struct Sound {
 
 /// Where a sound sits in its kit's mix, as its family sets it: how far
 /// under the drum the rest of its recording sits and the lowest that
-/// reaches — see [`Studio::bleed`] — and the family's gain on a sound
-/// limited to full scale.
+/// reaches — see [`Studio::bleed`] — the family's gain on a sound limited
+/// to full scale, and whether it is a tuned instrument.
 #[derive(Clone, Copy)]
 pub(crate) struct Place {
     pub(crate) bleed: f64,
     pub(crate) floor: f64,
     pub(crate) mix: f64,
+    /// A tuned family — an 808, a bell — keeps every take at its pitch: a
+    /// take's small change of speed is a change of feel on a drum and a
+    /// note out of tune on a bass line.
+    pub(crate) pitched: bool,
 }
 
 /// A produced kit's families, each one an unbroken run of keys: what the
@@ -100,7 +104,7 @@ impl DrumVoice {
     /// panel's DRIVE, DECAY and the family's place in the mix.
     fn produce(&mut self, sound: &Sound, place: Place, sr: f64, c: &Controls) -> f64 {
         if self.noise_counter <= 1 {
-            self.studio.start((self.velocity * 127.0).round() as u8);
+            self.studio.start((self.velocity * 127.0).round() as u8, place.pitched);
             self.bank.clear();
         }
         // The pitch slider is a sampler's: the recording plays faster, so
@@ -243,13 +247,14 @@ impl Studio {
     /// speed and level — so a part played with any feel in it never repeats
     /// one waveform. The take is chosen by the hit alone and never by what
     /// was played before it: a round-robin that counted hits would make an
-    /// export differ from the playback it was made from.
-    pub(crate) fn start(&mut self, velocity: u8) {
+    /// export differ from the playback it was made from. A `pitched` take
+    /// keeps its speed, so it stays in tune.
+    pub(crate) fn start(&mut self, velocity: u8, pitched: bool) {
         self.n = 0;
         self.seed = (u64::from(velocity) + 1).wrapping_mul(0xd6e8_feb8_6659_fd93);
         // About a sixth of a semitone and a quarter of a decibel either way:
         // felt rather than heard as a difference.
-        self.speed = 1.0 + 0.01 * white_noise(self.seed ^ 1);
+        self.speed = if pitched { 1.0 } else { 1.0 + 0.01 * white_noise(self.seed ^ 1) };
         self.level = 1.0 + 0.03 * white_noise(self.seed ^ 2);
         self.phase = [0.0; SLOTS];
         self.sweep = [Svf::new(); 4];

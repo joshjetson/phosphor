@@ -752,3 +752,31 @@ impl DrumVoice {
         (tone * 0.9 + dust * 0.6) * 3.9
     }
 }
+
+/// An SP-1200 gives every pad a level and a pitch slider. Strips
+/// with a sound behind them keep both where the panel has them;
+/// there are no toms or cowbell, and decay has no slider here —
+/// see the module notes.
+pub(crate) fn is_live(index: usize) -> bool {
+    matches!(
+        index,
+        P_KIT
+            | P_ACCENT
+            | P_BD_LEVEL
+            | P_BD_TUNE
+            | P_SD_LEVEL
+            | P_SD_TUNE
+            | P_MT_LEVEL
+            | P_MT_TUNE
+            | P_RS_LEVEL
+            | P_CP_LEVEL
+            | P_CY_LEVEL
+            | P_CY_TUNE
+            | P_RD_LEVEL
+            | P_RD_TUNE
+            | P_OH_LEVEL
+            | P_CH_LEVEL
+            | P_DRIVE
+            | P_GAIN
+    )
+}

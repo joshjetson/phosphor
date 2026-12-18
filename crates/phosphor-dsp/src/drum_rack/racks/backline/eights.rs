@@ -8,26 +8,35 @@
 //! filtered triangle, an octave layer, a clipped sine, a bent slide — and
 //! every glide is a measured one, fitted to two exponentials from a
 //! character's pitch track. They are tuned as their references were: seven
-//! to C1, two to G1 and one to C2, so TUNE plays a bass line on any of
-//! them.
+//! to C1, two to G1 and one to C2. TUNE on the BD strip retunes all ten to
+//! a song's key.
 
 use super::super::super::*;
 use super::super::shapes::{fall, rise};
 use super::stage::{lean, pulse, trim, unit_area, warm, Glide};
 use super::Sound;
 
+/// The kit's kick: the 808 nearest the middle of all the references, and
+/// the nearest of the ten to most of them. Its second is the classic glide.
+pub(super) const TYPICAL: &str = "sine";
+pub(super) const SECOND: &str = "glide";
+
+// Each is driven only as far as the panel's drive stage holds its level: an
+// 808's body is a sustained wave, and pushed into the limiter as a drum's
+// transient is, the DRIVE knob would take its loudness away instead of
+// warming it. All ten peak alike; their weight differs in the body.
 #[rustfmt::skip]
 pub(super) const SOUNDS: [Sound; 10] = [
-    Sound { name: "short", play: short, drive: 1.0, length: 0.33 },
-    Sound { name: "clean", play: clean, drive: 1.5, length: 1.6 },
-    Sound { name: "reese", play: reese, drive: 1.0, length: 1.32 },
-    Sound { name: "rectified", play: rectified, drive: 1.0, length: 1.5 },
-    Sound { name: "knock", play: knock, drive: 1.0, length: 1.84 },
-    Sound { name: "sine", play: sine, drive: 1.0, length: 1.93 },
-    Sound { name: "glide", play: glide, drive: 1.0, length: 2.0 },
-    Sound { name: "octave", play: octave, drive: 1.0, length: 2.42 },
-    Sound { name: "saturated", play: saturated, drive: 1.0, length: 3.93 },
-    Sound { name: "slide", play: slide, drive: 1.0, length: 3.95 },
+    Sound { name: "short", play: short, drive: 0.415, length: 0.33 },
+    Sound { name: "clean", play: clean, drive: 1.173, length: 1.6 },
+    Sound { name: "reese", play: reese, drive: 0.672, length: 1.32 },
+    Sound { name: "rectified", play: rectified, drive: 0.458, length: 1.5 },
+    Sound { name: "knock", play: knock, drive: 0.701, length: 1.84 },
+    Sound { name: "sine", play: sine, drive: 0.179, length: 1.93 },
+    Sound { name: "glide", play: glide, drive: 0.5, length: 2.0 },
+    Sound { name: "octave", play: octave, drive: 0.643, length: 2.42 },
+    Sound { name: "saturated", play: saturated, drive: 0.672, length: 3.93 },
+    Sound { name: "slide", play: slide, drive: 0.529, length: 3.95 },
 ];
 
 /// The notes they are tuned to.

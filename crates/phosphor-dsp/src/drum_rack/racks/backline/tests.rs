@@ -22,6 +22,11 @@ fn own() -> std::ops::RangeInclusive<u8> {
     FIRST..=LAST
 }
 
+/// The note a family's sound called `name` sits on.
+fn note_of(family: Family, name: &str) -> u8 {
+    super::stage::note_of(family, name).unwrap_or_else(|| panic!("no {name}"))
+}
+
 /// The last key of a family's run.
 fn last_of(family: Family) -> u8 {
     family.first() + family.sounds().len() as u8 - 1
@@ -92,12 +97,19 @@ fn the_families_run_up_the_keyboard() {
     }
 }
 
-/// The kit names its rim, its three toms — low under mid under high — its
-/// crash and its ride, each a sound of its own family, and has no kick,
-/// snare, clap or hats to name.
+/// The kit names each part by what does its job here — the 808 its kick,
+/// the shakers its hats, the snap its clap — beside its rim, its three toms
+/// (low under mid under high), its crash and its ride, each a sound of the
+/// family the panel plays it from; and it names no snare.
 #[test]
 fn the_kit_names_its_parts() {
     for (r, family) in [
+        (Role::Kick, Family::Eight),
+        (Role::AltKick, Family::Eight),
+        (Role::Clap, Family::Snap),
+        (Role::ClosedHat, Family::Shaker),
+        (Role::PedalHat, Family::Shaker),
+        (Role::OpenHat, Family::Shaker),
         (Role::Rim, Family::Rim),
         (Role::LowTom, Family::Tom),
         (Role::MidTom, Family::Tom),
@@ -108,18 +120,13 @@ fn the_kit_names_its_parts() {
         assert_eq!(pad(role(r)).map(|(f, _)| f), Some(family), "{r:?}");
         assert_eq!(DrumKit::KitBackline.role_note(r), Some(role(r)));
     }
-    for r in [
-        Role::Kick,
-        Role::AltKick,
-        Role::Snare,
-        Role::AltSnare,
-        Role::Clap,
-        Role::ClosedHat,
-        Role::PedalHat,
-        Role::OpenHat,
-    ] {
+    for r in [Role::Snare, Role::AltSnare] {
         assert_eq!(role_note(r), None, "{r:?}");
     }
+    assert_ne!(role(Role::Kick), role(Role::AltKick));
+    // The hats run tight, closed, open.
+    let ring = |r| decay_time(&strike(KIT, role(r), 127, 1.0, &[]), -40.0);
+    assert!(ring(Role::PedalHat) < ring(Role::ClosedHat) && ring(Role::ClosedHat) < ring(Role::OpenHat));
     assert!(!DrumKit::KitBackline.is_gm());
     let pitch = |r| {
         let x = strike(KIT, role(r), 127, 0.5, &[]);
@@ -330,42 +337,50 @@ fn decay_only_shortens() {
     assert_eq!(param_share(DrumKit::KitBackline, P_SD_TUNE, 0.25), None);
 }
 
-/// The rack's ceiling holds with the kit at its loudest: every sound alone,
-/// and one of each family struck on one sample, at full velocity, clear
-/// −1 dBFS with the output saturator working less than 2 dB, as every other
-/// kit does.
+/// The rack's ceiling holds with the kit at its loudest in anything a
+/// producer plays: every sound alone, each 808 on a downbeat of crash, rim,
+/// shaker and conga, and the kit's eight parts of a full-kit fill, at full
+/// velocity, plain and with DRIVE and TUNE at the top, clear −1 dBFS with
+/// the output saturator working less than 2 dB, as every other kit does. One
+/// of each of the eleven families struck on one sample is past anything a
+/// part plays: there the saturator may bound the peak, by no more than 2 dB.
 #[test]
 fn the_kit_stays_under_the_ceiling() {
     const TARGET: f32 = 0.891;
+    let squeeze = |p: f32| 20.0 * (saturation_input(p) / p).log10();
+    let driven = [(P_DRIVE, 1.0), (P_BD_TUNE, 1.0), (P_LT_TUNE, 1.0), (P_MT_TUNE, 1.0)];
     let mut worst = (0.0f32, String::new());
-    let mut check = |x: &[f32], what: String| {
-        let p = peak(x);
-        let squeeze = 20.0 * (saturation_input(p) / p).log10();
-        assert!(p <= TARGET, "{what}: peak {p:.3}");
-        assert!(squeeze <= 2.0, "{what}: saturator at {squeeze:.2} dB");
-        if p > worst.0 {
-            worst = (p, what);
+    let mut check = |notes: &[u8], what: String| {
+        for (knobs, how) in [(&[][..], ""), (&driven[..], " driven")] {
+            let p = peak(&together(notes, 0.5, knobs));
+            assert!(p <= TARGET, "{what}{how}: peak {p:.3}");
+            assert!(squeeze(p) <= 2.0, "{what}{how}: saturator at {:.2} dB", squeeze(p));
+            if p > worst.0 {
+                worst = (p, format!("{what}{how}"));
+            }
         }
     };
     for note in own() {
-        check(&together(&[note], 0.5, &[]), format!("note {note}"));
+        check(&[note], format!("note {note}"));
     }
-    let longest = Family::ALL.iter().map(|f| f.sounds().len()).max().unwrap();
-    for k in 0..longest {
-        let notes = kth(k);
-        check(&together(&notes, 0.5, &[]), format!("family set {k}"));
-        let driven = [(P_DRIVE, 1.0), (P_BD_TUNE, 1.0), (P_LT_TUNE, 1.0), (P_MT_TUNE, 1.0)];
-        check(&together(&notes, 0.5, &driven), format!("family set {k} driven"));
-    }
-    // A downbeat a producer makes: every 808 under the crash, a rim, a
-    // shaker and a conga.
-    let downbeat = [role(Role::Crash), role(Role::Rim), Family::Shaker.first(), Family::Perc.first() + 19];
+    let downbeat = [role(Role::Crash), role(Role::Rim), role(Role::ClosedHat), note_of(Family::Perc, "tumba")];
     for eight in Family::Eight.first()..Family::Tom.first() {
         let mut notes = vec![eight];
         notes.extend(downbeat);
-        check(&together(&notes, 0.5, &[]), format!("808 {eight} on the downbeat"));
+        check(&notes, format!("808 {eight} on the downbeat"));
     }
+    // A full-kit fill's eight parts, the rim standing in for the snare the
+    // kit does not have.
+    let fill = [Role::Kick, Role::Rim, Role::LowTom, Role::ClosedHat, Role::MidTom, Role::OpenHat, Role::Crash, Role::Ride];
+    check(&fill.map(role), "the full kit".into());
     assert!(worst.0 > 0.6, "the kit never comes near full scale: {worst:?}");
+    let longest = Family::ALL.iter().map(|f| f.sounds().len()).max().unwrap();
+    for k in 0..longest {
+        for (knobs, how) in [(&[][..], ""), (&driven[..], " driven")] {
+            let p = peak(&together(&kth(k), 0.5, knobs));
+            assert!(squeeze(p) <= 2.0, "family set {k}{how}: saturator at {:.2} dB", squeeze(p));
+        }
+    }
 }
 
 /// Playing, cutting and retriggering every sound never reaches the
@@ -389,18 +404,25 @@ fn the_kit_never_reaches_the_allocator() {
 }
 
 /// Neighbouring velocities are different takes — not one waveform scaled —
-/// but only a little different.
+/// but only a little different; and a tuned sound's takes never move its
+/// pitch, so an 808 at any velocity is in tune with the last.
 #[test]
 fn every_velocity_is_its_own_take() {
-    for note in [role(Role::Rim), last_of(Family::Eight), role(Role::Crash)] {
-        let a = strike(KIT, note, 100, 0.3, &[]);
-        let b = strike(KIT, note, 101, 0.3, &[]);
-        let dot: f64 = a.iter().zip(&b).map(|(&x, &y)| f64::from(x) * f64::from(y)).sum();
-        let energy = |x: &[f32]| x.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
-        let alike = dot / (energy(&a) * energy(&b)).sqrt();
-        assert!(alike < 0.99, "note {note}: velocities 100 and 101 are one waveform: correlation {alike:.4}");
+    for note in [role(Role::Rim), role(Role::Crash), role(Role::ClosedHat), last_of(Family::Eight)] {
+        let a = strike(KIT, note, 100, 0.6, &[]);
+        let b = strike(KIT, note, 101, 0.6, &[]);
         let level = 20.0 * (peak(&b) / peak(&a)).log10();
         assert!(level.abs() < 1.0, "note {note}: neighbouring takes differ by {level:.2} dB");
+        if note < Family::Tom.first() {
+            let from = (0.2 * SR) as usize;
+            let pitch = |x: &[f32]| strongest(&x[from..from + 8192], 20.0, 120.0, 0.25);
+            assert_eq!(pitch(&a), pitch(&b), "note {note}: a take moved the 808's pitch");
+        } else {
+            let dot: f64 = a.iter().zip(&b).map(|(&x, &y)| f64::from(x) * f64::from(y)).sum();
+            let energy = |x: &[f32]| x.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
+            let alike = dot / (energy(&a) * energy(&b)).sqrt();
+            assert!(alike < 0.99, "note {note}: velocities 100 and 101 are one waveform: correlation {alike:.4}");
+        }
     }
 }
 

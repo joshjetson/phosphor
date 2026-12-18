@@ -788,85 +788,9 @@ impl DrumKit {
             // would land there is played on the snare as a flam. See
             // `racks::acoustic::articulation`.
             Self::KitJazz | Self::KitFunk | Self::KitStudio => index != P_CP_LEVEL,
-            // An SP-1200 gives every pad a level and a pitch slider. Strips
-            // with a sound behind them keep both where the panel has them;
-            // there are no toms or cowbell, and decay has no slider here —
-            // see `racks::kit_basement`.
-            Self::KitBasement => matches!(
-                index,
-                P_KIT
-                    | P_ACCENT
-                    | P_BD_LEVEL
-                    | P_BD_TUNE
-                    | P_SD_LEVEL
-                    | P_SD_TUNE
-                    | P_MT_LEVEL
-                    | P_MT_TUNE
-                    | P_RS_LEVEL
-                    | P_CP_LEVEL
-                    | P_CY_LEVEL
-                    | P_CY_TUNE
-                    | P_RD_LEVEL
-                    | P_RD_TUNE
-                    | P_OH_LEVEL
-                    | P_CH_LEVEL
-                    | P_DRIVE
-                    | P_GAIN
-            ),
-            // Five families on five strips, each with its fader; a sampler's
-            // pitch slider on the kicks and snares, and DECAY to shorten the
-            // kicks and hats — see `racks::platinum`.
-            Self::KitPlatinum => matches!(
-                index,
-                P_KIT
-                    | P_ACCENT
-                    | P_BD_LEVEL
-                    | P_BD_TUNE
-                    | P_BD_DECAY
-                    | P_SD_LEVEL
-                    | P_SD_TUNE
-                    | P_CP_LEVEL
-                    | P_OH_LEVEL
-                    | P_OH_DECAY
-                    | P_CH_LEVEL
-                    | P_CH_DECAY
-                    | P_DRIVE
-                    | P_GAIN
-            ),
-            // Eleven families on eleven strips, every fader but the snare's;
-            // TUNE as a sampler's pitch slider and DECAY to shorten wherever
-            // the strip has the knob — see `racks::backline`.
-            Self::KitBackline => matches!(
-                index,
-                P_KIT
-                    | P_ACCENT
-                    | P_BD_LEVEL
-                    | P_BD_TUNE
-                    | P_BD_DECAY
-                    | P_LT_LEVEL
-                    | P_LT_TUNE
-                    | P_LT_DECAY
-                    | P_MT_LEVEL
-                    | P_MT_TUNE
-                    | P_MT_DECAY
-                    | P_HT_LEVEL
-                    | P_HT_TUNE
-                    | P_HT_DECAY
-                    | P_RS_LEVEL
-                    | P_CP_LEVEL
-                    | P_CB_LEVEL
-                    | P_CY_LEVEL
-                    | P_CY_TUNE
-                    | P_CY_DECAY
-                    | P_RD_LEVEL
-                    | P_RD_TUNE
-                    | P_OH_LEVEL
-                    | P_OH_DECAY
-                    | P_CH_LEVEL
-                    | P_CH_DECAY
-                    | P_DRIVE
-                    | P_GAIN
-            ),
+            Self::KitBasement => racks::kit_basement::is_live(index),
+            Self::KitPlatinum => racks::platinum::is_live(index),
+            Self::KitBackline => racks::backline::is_live(index),
             _ => true,
         }
     }
@@ -3235,22 +3159,14 @@ mod tests {
         for (kit, name) in KIT_LABELS.iter().enumerate() {
             let machine = DrumKit::from_index(kit);
             // Each kit names the note of each part; a kit with no cymbals
-            // (Platinum Era) has no crash to strike, and one with no drum
-            // kit's core (Platinum Backline) is struck on its rim and tom.
+            // (Platinum Era) has no crash to strike, and one with no snare
+            // (Platinum Backline) no snare.
             let part = |role| machine.role_note(role);
-            let notes: Vec<u8> = [
-                DrumRole::Kick,
-                DrumRole::Snare,
-                DrumRole::ClosedHat,
-                DrumRole::OpenHat,
-                DrumRole::Crash,
-                DrumRole::Rim,
-                DrumRole::LowTom,
-            ]
-            .into_iter()
-            .filter_map(part)
-            .take(5)
-            .collect();
+            let (kick, hat) = (part(DrumRole::Kick).unwrap(), part(DrumRole::ClosedHat).unwrap());
+            let notes: Vec<u8> = [DrumRole::Kick, DrumRole::Snare, DrumRole::ClosedHat, DrumRole::OpenHat, DrumRole::Crash]
+                .into_iter()
+                .filter_map(part)
+                .collect();
             for &note in &notes {
                 let own = level_param(instrument_of(note, machine));
                 // A fader that is not this note's, whatever this note's is.
@@ -3263,9 +3179,6 @@ mod tests {
                 assert_eq!(peak(&strike(kit, note, 127, 0.5, &[(own, 0.0)])), 0.0, "{name} {note}");
                 assert_eq!(peak(&strike(kit, note, 127, 0.5, &[(other, 0.0)])), loud, "{name} {note}");
             }
-            // Platinum Backline has no kick or hats; its own tests hold its
-            // 808s to the BD strip's decay knob.
-            let (Some(kick), Some(hat)) = (part(DrumRole::Kick), part(DrumRole::ClosedHat)) else { continue };
             // The kick's decay knob shortens the kick on every machine that
             // has one — and does nothing at all on the two that do not. A
             // TR-707 is fifteen fixed recordings and a TR-606 is seven fixed

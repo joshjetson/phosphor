@@ -68,7 +68,6 @@ fn backline() -> Vec<(f64, u8, u8)> {
     let ride = DrumKit::KitBackline.role_note(Role::Ride).expect("a ride");
     let rim = DrumKit::KitBackline.role_note(Role::Rim).expect("a rim");
     let cowbell = sound("cowbell", "stick-bell");
-    let _ = sound;
     let mut hits = Vec::new();
     for bar in 0..4 {
         hits.push((at(bar, 0), glide, 120));

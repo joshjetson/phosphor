@@ -102,7 +102,7 @@ mod tests {
             turn(&mut app, true);
         }
         assert_eq!(rows(&app)[0][7], rim);
-        assert_eq!(flash(&app), "platinum has no rim \u{00b7} those rows keep their note");
+        assert_eq!(flash(&app), "platinum has no rim \u{00b7} its rows keep their note");
         assert!(flash(&app).chars().count() <= 60);
     }
 

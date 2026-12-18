@@ -527,13 +527,16 @@ sound up to its biggest:
 | B7–C8 | 2 rides: ping-ride, bell-ride |
 
 Most of the 808s are tuned to C1 (two to G1, one to C2); `tune` on the bd
-strip moves them, so you can play a bass line on any of them. An 808 cuts a
-ringing 808 off, so the notes of a bass line never pile up, and a triangle
-cuts a ringing triangle, as a hand mutes one. Nothing else cuts anything.
+strip retunes them all to your song's key. An 808 cuts a ringing 808 off, so
+two never pile up, and a triangle cuts a ringing triangle, as a hand mutes
+one. Nothing else cuts anything.
 
-The kit names its rim (hoop-click), its low, mid and high toms (analog-tom,
-round-tom, ringing-tom), its crash (crash) and its ride (ping-ride). It has
-no kick, snare, clap or hats — use Platinum Era for those.
+The kit names its parts by what does each job in a beat: its kick is an 808
+(sine, and glide as the second), its hi-hat is the shakers (egg closed,
+seed-pod as the pedal, rolled open), its clap is the palm-snap, with its rim
+(hoop-click), low, mid and high toms (analog-tom, round-tom, ringing-tom),
+crash (crash) and ride (ping-ride). It has no snare — use Platinum Era for
+that.
 
 Each family has its own strip: bd the 808s, lt the toms, mt the
 percussion, ht the chimes, rs the rims, cp the snaps, cb the cowbells, cy
@@ -3036,9 +3039,9 @@ the snare, the hats and so on, so when you turn the drum rack's `kit` knob
 the rows move to the new kit's kick, snare and hats, and your steps go with
 them. A kit with no toms (Basement Twelve, Platinum Era) fills those rows
 with its second kick, second snare and pedal hat instead: `B2` `S2` `PH`.
-Platinum Backline has no kick, snare or hats, so its first rows take its
-rim, crash and ride, the open-hat and clap rows keep their notes (its ting
-and bongo), and the toms stay toms.
+On Platinum Backline the kick row is an 808, the hats are shakers, the
+clap is a snap, and the snare row, with no snare to play, takes its second
+808 (`B2`).
 A row you pointed at a sound the new kit doesn't have stays where it was,
 and the status line tells you. A row you point at the second kick, second
 snare or pedal hat can come back as a tom when you switch kits and back —

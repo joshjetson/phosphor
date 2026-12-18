@@ -198,7 +198,7 @@ impl Runs for Family {
 
     fn place(self) -> Place {
         let (bleed, floor) = self.bleed();
-        Place { bleed, floor, mix: self.mix() }
+        Place { bleed, floor, mix: self.mix(), pitched: false }
     }
 }
 
@@ -254,4 +254,27 @@ impl DrumVoice {
     pub(crate) fn synth_platinum(&mut self, sr: f64, c: &Controls) -> f64 {
         self.produce_from::<Family>(sr, c)
     }
+}
+
+/// Five families on five strips, each with its fader; a sampler's
+/// pitch slider on the kicks and snares, and DECAY to shorten the
+/// kicks and hats.
+pub(crate) fn is_live(index: usize) -> bool {
+    matches!(
+        index,
+        P_KIT
+            | P_ACCENT
+            | P_BD_LEVEL
+            | P_BD_TUNE
+            | P_BD_DECAY
+            | P_SD_LEVEL
+            | P_SD_TUNE
+            | P_CP_LEVEL
+            | P_OH_LEVEL
+            | P_OH_DECAY
+            | P_CH_LEVEL
+            | P_CH_DECAY
+            | P_DRIVE
+            | P_GAIN
+    )
 }

@@ -12,6 +12,9 @@ use super::super::shapes::rise;
 use super::stage::after;
 use super::Sound;
 
+/// The kit's clap: the snap nearest the middle of all the references.
+pub(super) const TYPICAL: &str = "palm-snap";
+
 #[rustfmt::skip]
 pub(super) const SOUNDS: [Sound; 3] = [
     Sound { name: "dry-snap", play: dry_snap, drive: 0.7, length: 0.066 },

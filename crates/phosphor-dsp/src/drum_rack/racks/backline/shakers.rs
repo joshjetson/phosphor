@@ -15,6 +15,13 @@ use super::super::shapes::{fall, rise};
 use super::stage::{after, Studio};
 use super::Sound;
 
+/// The shakers that play the kit's hi-hat: the egg, among the nearest the
+/// middle of all the references, closed; the tightest for the pedal; and
+/// the one rolled for half a second open.
+pub(super) const CLOSED: &str = "egg";
+pub(super) const PEDAL: &str = "seed-pod";
+pub(super) const OPEN: &str = "rolled";
+
 #[rustfmt::skip]
 pub(super) const SOUNDS: [Sound; 11] = [
     Sound { name: "seed-pod", play: seed_pod, drive: 1.5, length: 0.072 },

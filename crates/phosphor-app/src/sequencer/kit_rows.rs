@@ -65,8 +65,8 @@ pub(super) const fn gm_rows() -> [u8; LANES] {
 /// The notes a drum pattern's rows start on for `kit`.
 ///
 /// A role the kit lacks takes the first spare role it has that no row
-/// holds yet; with none left, the row keeps the General MIDI note, which is
-/// silent on that kit rather than a second copy of another row.
+/// holds yet; with none left, the row keeps the General MIDI note, whatever
+/// that kit plays there (or silence) — never a second copy of another row.
 #[must_use]
 pub fn drum_rows(kit: DrumKit) -> [u8; LANES] {
     let mut spares = SPARE_ROLES.into_iter().filter_map(|role| kit.role_note(role));
@@ -128,7 +128,7 @@ pub fn follow_kit(state: &mut SequencerState, from: DrumKit, to: DrumKit) -> Fol
 fn kept_words(to: DrumKit, follow: &Follow) -> Option<String> {
     match follow.kept.as_slice() {
         [] => None,
-        [role] => Some(format!("{} has no {} \u{00b7} those rows keep their note", to.label(), role.name())),
+        [role] => Some(format!("{} has no {} \u{00b7} its rows keep their note", to.label(), role.name())),
         _ => Some(match follow.kept_rows.count_ones() {
             1 => format!("1 row keeps its note: {} lacks those sounds", to.label()),
             rows => format!("{rows} rows keep their note: {} lacks those sounds", to.label()),
@@ -231,18 +231,14 @@ mod tests {
     }
 
     /// Every row a kit starts on plays a sound on it, and no two rows are
-    /// the same note. Platinum Backline names too few parts to fill all
-    /// eight; its spare rows keep their General MIDI notes, which are its
-    /// own percussion.
+    /// the same note.
     #[test]
     fn every_kit_s_rows_are_its_own_sounds_once_each() {
         for index in 0..KIT_COUNT {
             let kit = DrumKit::from_index(index);
             let rows = drum_rows(kit);
             for (i, &note) in rows.iter().enumerate() {
-                let own = || phosphor_dsp::drum_rack::backline_sounds().any(|s| s.0 == note && s.1 == "perc");
-                let plays = kit.role_of(note).is_some() || (kit == DrumKit::KitBackline && own());
-                assert!(plays, "{} row {i}", kit.label());
+                assert!(kit.role_of(note).is_some(), "{} row {i}", kit.label());
                 assert!(!rows[..i].contains(&note), "{} row {i} repeats", kit.label());
             }
         }
