@@ -2989,6 +2989,17 @@ an octave of notes at once). The row's name follows the sound — `BD` becomes
 `RS`, `CR`, `RD`, `CB`… (a sound with no short name shows its note number).
 `Esc` releases. The pattern keeps playing while you do this.
 
+**The rows follow the kit.** Each kit says which of its sounds is the kick,
+the snare, the hats and so on, so when you turn the drum rack's `kit` knob
+the rows move to the new kit's kick, snare and hats, and your steps go with
+them. A kit with no toms (Basement Twelve, Platinum Era) fills those rows
+with its second kick, second snare and pedal hat instead: `B2` `S2` `PH`.
+A row you pointed at a sound the new kit doesn't have stays where it was,
+and the status line tells you. `u` undoes the kit change and the rows
+together. Songs you saved open exactly as they were. Exporting a MIDI file
+writes these sounds on the usual General MIDI drum notes, so the file plays
+the right drums in other programs.
+
 **Sequencing a synth instead of drums.** Walk `j` to the **pattern** panel.
 Its first knob is `child` — the instrument this sequencer drives. `Enter`,
 then `h`/`l` cycle through everything in the rack: the DX7, the Jupiter-8,

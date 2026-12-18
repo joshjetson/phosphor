@@ -52,6 +52,8 @@ mod test_keys;
 #[cfg(test)]
 mod test_kits;
 #[cfg(test)]
+mod test_kit_rows;
+#[cfg(test)]
 mod test_midi_fx;
 #[cfg(test)]
 mod test_lfo;

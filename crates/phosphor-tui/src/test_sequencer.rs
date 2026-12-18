@@ -95,6 +95,36 @@ fn a_sequencer_track_is_created_given_a_pattern_and_heard() {
     assert!(peak > 0.001, "a fresh sequencer + play made no sound, peak={peak}");
 }
 
+/// A new sequencer's kit knob turned to its end — Platinum Era, a kit that
+/// lays its sounds out its own way — and every one of its eight rows is
+/// heard: the rows moved onto sounds the kit has, and reached the engine.
+#[test]
+fn every_row_sounds_after_the_kit_knob_moves_to_platinum() {
+    use phosphor_dsp::drum_rack::{DrumKit, KIT_COUNT, P_KIT};
+    for row in 0..phosphor_core::pattern::LANES as u8 {
+        let mut app = headless();
+        app.create_instrument_track(InstrumentType::Sequencer);
+        app.nav.clip_view.synth_param_cursor = P_KIT;
+        for _ in 1..KIT_COUNT {
+            app.nav.adjust_synth_param(0.05);
+        }
+        // One send for the sweep: the harness's mixer drains a bounded
+        // amount of command work per block, as the real one does.
+        app.send_panel_param(P_KIT);
+        assert_eq!(app.nav.current_track().and_then(|t| t.drum_kit()), Some(DrumKit::KitPlatinum));
+        app.sequencer_op(SeqOp::SelectLane(row));
+        app.sequencer_op(SeqOp::ToggleStep);
+        if let Some(track) = app.nav.current_track_mut() {
+            track.volume = 1.0;
+            track.sync_to_audio();
+        }
+        let (mut mixer, transport) = mixer_from(&app);
+        transport.play();
+        let peak = render(&mut mixer, &transport, 16);
+        assert!(peak > 0.001, "row {row} is silent on platinum, peak={peak}");
+    }
+}
+
 /// A sequencer that has been STOPPED is silent — `t` is a real mute. (A
 /// fresh one runs by default; the silence that needs guaranteeing is the one
 /// the player asked for by stopping it.)

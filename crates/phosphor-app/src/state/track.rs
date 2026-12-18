@@ -420,6 +420,17 @@ impl TrackState {
         self.kit.as_ref().filter(|_| self.takes_user_kits())
     }
 
+    /// The built-in drum machine this track plays, when it plays one: a Drum
+    /// Rack whose kit knob is on a machine rather than on a kit of the
+    /// player's own.
+    pub fn drum_kit(&self) -> Option<phosphor_dsp::drum_rack::DrumKit> {
+        use phosphor_dsp::drum_rack::{DrumKit, P_KIT};
+        if self.instrument_type != Some(super::InstrumentType::DrumRack) || self.user_kit().is_some() {
+            return None;
+        }
+        Some(DrumKit::from_param(*self.synth_params.get(P_KIT)?))
+    }
+
     /// The pads this track's engine plays: a sampler's own, or the user kit
     /// a Drum Rack has on. The one question every sync to the engine asks,
     /// so that a kit on a Drum Rack reaches the audio thread by the same

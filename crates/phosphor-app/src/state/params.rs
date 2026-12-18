@@ -102,8 +102,11 @@ impl NavState {
             return self.adjust_synth_param_inner(delta);
         }
         let track_idx = self.track_cursor;
-        let before = self.undo_checkpoint(undo::UndoScope::SynthParams { track_idx });
+        let param = self.clip_view.synth_param_cursor;
+        let before = self.undo_checkpoint(self.panel_undo_scope(track_idx, Some(param)));
+        let kit = self.rows_kit(track_idx);
         let result = self.adjust_synth_param_inner(delta);
+        self.follow_kit_rows(track_idx, kit);
         self.commit_undo_coalesced(
             before,
             "adjust instrument",
@@ -125,8 +128,10 @@ impl NavState {
             return self.set_synth_param_inner(param, value);
         }
         let track_idx = self.track_cursor;
-        let before = self.undo_checkpoint(undo::UndoScope::SynthParams { track_idx });
+        let before = self.undo_checkpoint(self.panel_undo_scope(track_idx, Some(param)));
+        let kit = self.rows_kit(track_idx);
         let result = self.set_synth_param_inner(param, value);
+        self.follow_kit_rows(track_idx, kit);
         self.commit_undo_coalesced(
             before,
             "adjust instrument",

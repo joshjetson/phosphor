@@ -33,6 +33,8 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("rate, swing, velocities, mode, key."),
         Note("hits spreads the row's hits evenly (Euclid) and rot"),
         Note("turns it, on both panels \u{00b7} a held sweep is one u."),
+        Note("a drum kit's rows follow the kit knob: BD stays the"),
+        Note("kick on every kit \u{00b7} B2 S2 PH where it has no toms."),
         Gap,
         Heading("patterns"),
         Key("h / l", "on the slots row: choose one of the eight"),

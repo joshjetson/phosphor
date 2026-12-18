@@ -128,7 +128,8 @@ fn angle_brackets_turn_any_row_on_the_grid() {
         app.sequencer_op(SeqOp::ToggleStep);
         app.sequencer_op(SeqOp::ToggleAccent);
         let first = lane(&app).steps[0];
-        let name = crate::ui::lane_label(state(&app), 3);
+        let kit = app.nav.current_track().and_then(|t| t.drum_kit());
+        let name = crate::ui::lane_label(state(&app), kit, 3);
 
         press(&mut app, KeyCode::Char('>'));
         assert_eq!(lane(&app).steps[1], first, "{child:?}: the step moved whole");

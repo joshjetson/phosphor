@@ -254,13 +254,21 @@ impl App {
                 self.apply_clips_slice(*track_idx, clips);
             }
             StateSlice::SeqChild { track_idx, instrument, params, content } => {
+                let mut swapped = false;
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
+                    swapped = track.instrument_type != *instrument;
                     track.instrument_type = *instrument;
                     track.synth_params = params.clone();
                 }
                 // The plugin slot follows the track's word, the same road a
-                // live child swap takes.
-                self.reload_child_instrument(*track_idx);
+                // live child swap takes. A kit knob undone under the same
+                // child is only its panel: rebuilding the instrument would
+                // cut off whatever it is still ringing.
+                if swapped {
+                    self.reload_child_instrument(*track_idx);
+                } else {
+                    self.push_params_to_audio(*track_idx);
+                }
                 if let Some(content) = content {
                     for sync in self.nav.restore_sequencer_content(*track_idx, content) {
                         let _ = self.engine.shared.mixer_command_tx.send(sync.command());

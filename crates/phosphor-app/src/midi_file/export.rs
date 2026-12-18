@@ -128,7 +128,7 @@ pub fn song_to_midi(
     let mut melodic = 0usize;
     for (index, track) in audible {
         let dice = phosphor_core::chance::Dice::first_pass(track.seat(index));
-        let Played { events, stopped, rolled } = played(track, chords, span, dice);
+        let Played { mut events, stopped, rolled } = played(track, chords, span, dice);
         summary.stopped_patterns += usize::from(stopped);
         summary.chance |= rolled;
         if events.is_empty() {
@@ -138,6 +138,9 @@ pub fn song_to_midi(
             summary.midi_fx_tracks += 1;
         }
         let instrument = track.instrument_type.unwrap_or(InstrumentType::Synth);
+        if let Some(kit) = track.drum_kit() {
+            as_gm_drums(&mut events, kit);
+        }
         let channel = if instrument == InstrumentType::DrumRack {
             DRUM_CHANNEL
         } else {
@@ -176,6 +179,19 @@ pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
         crate::audio_file::sync_folder(folder);
     }
     Ok(written)
+}
+
+/// A drum part on `kit` as General MIDI drums, so another program plays the
+/// kick as a kick: each note the kit names a role for goes out on that
+/// role's General MIDI note, and every other note as it is. Nothing moves on
+/// a kit already laid out that way.
+fn as_gm_drums(events: &mut [ClipEvent], kit: phosphor_dsp::drum_rack::DrumKit) {
+    if kit.is_gm() {
+        return;
+    }
+    for e in events.iter_mut().filter(|e| matches!(e.status & 0xF0, 0x80 | 0x90 | 0xA0)) {
+        e.data1 = kit.to_gm(e.data1);
+    }
 }
 
 /// How many channels the melodic tracks have: all sixteen but the drums'.
@@ -509,6 +525,33 @@ mod tests {
         again.extend(crate::state::initial_tracks());
         let (twice, _) = song_to_midi(&again, &map, &ChordMap::EMPTY, whole(3 * BAR), "song");
         assert_eq!(read::read(&twice).unwrap(), file);
+    }
+
+    /// A drum part on a kit laid out its own way goes out as General MIDI
+    /// drums: each sound the kit names a job for on that job's General MIDI
+    /// note, and a sound with no job on its own note.
+    #[test]
+    fn a_kit_s_own_notes_go_out_as_general_midi_drums() {
+        use phosphor_dsp::drum_rack::{kit_knob, DrumKit, DrumRole, P_KIT};
+        let kit = DrumKit::KitPlatinum;
+        let roles: Vec<DrumRole> = DrumRole::ALL.into_iter().filter(|&r| kit.role_note(r).is_some()).collect();
+        let mut notes: Vec<NoteSnapshot> =
+            roles.iter().enumerate().map(|(i, &r)| note(kit.role_note(r).unwrap(), i as i64 * 240, 120)).collect();
+        let own = 72;
+        assert_eq!(kit.role_of(own), None);
+        notes.push(note(own, BAR - 240, 120));
+        let mut drums = track("beat", InstrumentType::DrumRack, vec![Clip::of_notes(0, BAR, notes)]);
+        drums.synth_params = phosphor_dsp::drum_rack::PARAM_DEFAULTS.to_vec();
+        drums.synth_params[P_KIT] = kit_knob(kit.index());
+        assert_eq!(drums.drum_kit(), Some(kit));
+
+        let (bytes, _) = song_to_midi(&[drums], &TempoMap::default(), &ChordMap::EMPTY, whole(BAR), "song");
+        let file = read::read(&bytes).unwrap();
+        let mut written: Vec<u8> = file.parts[0].notes.iter().map(|n| n.note).collect();
+        written.sort_unstable();
+        let mut wanted: Vec<u8> = roles.iter().map(|r| r.gm_note()).chain([own]).collect();
+        wanted.sort_unstable();
+        assert_eq!(written, wanted);
     }
 
     /// A deterministic sweep of note sets — every start, length and

@@ -40,44 +40,14 @@
 use super::*;
 use super::knobs::{window, Knob, Panel};
 
-use phosphor_app::sequencer::{chords, SequencerState, DEFAULT_DRUM_LABELS};
+use phosphor_app::sequencer::{chords, SequencerState};
+use phosphor_dsp::drum_rack::DrumKit;
+
+use super::sequencer_labels::{drum_label, lane_label};
 use phosphor_core::pattern::{
     Chord, Lane, Mode, PatternBlock, Rate, Step, SwitchQuant, Voicing, LANES, MAX_STEPS, SLOTS,
     STEP_COUNTS,
 };
-
-/// The short name of a drum voice, for a lane pinned to one.
-///
-/// General MIDI percussion, abbreviated to two characters, because the lane
-/// strip is eight of these across and `BD SD CH OH` is what the front panel
-/// of the machine this is imitating says. Anything outside the map reads as
-/// its note number, which is still enough to tell two lanes apart.
-fn drum_label(note: u8) -> String {
-    const NAMES: [(u8, &str); 26] = [
-        (35, "BD"), (36, "BD"), (37, "RS"), (38, "SD"), (39, "CP"), (40, "SD"),
-        (41, "LT"), (42, "CH"), (43, "LT"), (44, "PH"), (45, "MT"), (46, "OH"),
-        (47, "MT"), (48, "HT"), (49, "CR"), (50, "HT"), (51, "RD"), (52, "CY"),
-        (53, "RB"), (54, "TM"), (55, "SP"), (56, "CB"), (57, "CR"), (59, "RD"),
-        (60, "BG"), (75, "CL"),
-    ];
-    NAMES
-        .iter()
-        .find(|(n, _)| *n == note)
-        .map_or_else(|| format!("{note}"), |(_, name)| (*name).to_string())
-}
-
-/// What a lane is called on the strip — and in any message about it, so the
-/// flash names the row the way the grid does.
-pub(crate) fn lane_label(state: &SequencerState, index: usize) -> String {
-    let lane = &state.pattern().lanes[index];
-    if lane.is_pitched() {
-        format!("L{}", index + 1)
-    } else if lane.note == phosphor_app::sequencer::DEFAULT_DRUM_LANES[index] {
-        DEFAULT_DRUM_LABELS[index].to_string()
-    } else {
-        drum_label(lane.note)
-    }
-}
 
 /// The letter a slot is called by.
 fn slot_letter(slot: u8) -> char {
@@ -100,6 +70,8 @@ struct Seq<'a> {
     colour: Color,
     /// The instrument the sequencer drives, for the child knob.
     child: Option<InstrumentType>,
+    /// The drum machine it plays, which names the rows.
+    kit: Option<DrumKit>,
     /// How many lanes get a row. Eight is the machine's face; fewer is a
     /// terminal too short for it, and the rows scroll under the cursor.
     lane_window: usize,
@@ -390,7 +362,7 @@ fn lane_strip(seq: &Seq) -> Line<'static> {
 
     for index in 0..LANES {
         let lane = &state.pattern().lanes[index];
-        let label = lane_label(state, index);
+        let label = lane_label(state, seq.kit, index);
         let selected = index == current;
         let used = lane.steps.iter().any(|s| s.on);
 
@@ -518,7 +490,7 @@ fn grid_lines(seq: &Seq, geometry: Geometry) -> Vec<Line<'static>> {
         write_text(
             &mut row,
             0,
-            &format!("{mark}{:>2}{state_mark}", lane_label(state, lane_index)),
+            &format!("{mark}{:>2}{state_mark}", lane_label(state, seq.kit, lane_index)),
             label_style,
         );
 
@@ -678,7 +650,7 @@ fn knob_of(seq: &Seq, knob: SeqKnob) -> Knob {
         ),
         SeqKnob::Voice => Knob::new(
             label,
-            format!("{} {}", drum_label(lane.note), lane.note),
+            format!("{} {}", drum_label(lane.note, seq.kit), lane.note),
             f64::from(lane.note) / 127.0,
         ),
         SeqKnob::Mute => Knob::toggle(label, lane.muted),
@@ -758,7 +730,7 @@ fn step_rows(seq: &Seq) -> (Vec<Line<'static>>, usize) {
     // the pitch, belong to the step).
     let title = format!(
         "lane {} \u{00b7} step {}",
-        lane_label(seq.state, seq.state.lane_cursor()),
+        lane_label(seq.state, seq.kit, seq.state.lane_cursor()),
         seq.state.step_cursor() + 1
     );
     seq.knob_rows(&title, &knobs, SeqBand::Step)
@@ -934,6 +906,7 @@ pub(super) fn render_sequencer(
         countdown: state.countdown(snap.position_ticks, &nav.tempo),
         colour: theme::track_color(track.color_index),
         child: track.instrument_type,
+        kit: track.drum_kit(),
         lane_window: LANES,
         clips: track.clips.len(),
     };
@@ -1064,6 +1037,7 @@ mod tests {
             countdown: None,
             colour: theme::track_color(0),
             child: None,
+            kit: None,
             lane_window: LANES,
             clips: 0,
         }

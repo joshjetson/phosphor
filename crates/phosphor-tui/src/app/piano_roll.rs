@@ -477,7 +477,7 @@ impl App {
 
     /// If a synth param was just adjusted, send the update to the audio thread.
     /// When the patch selector (index 0) changes, sends ALL params to sync preset.
-    pub(crate) fn send_synth_param_update(&self) {
+    pub(crate) fn send_synth_param_update(&mut self) {
         // Either view of the instrument's panel: the narrow strip on the left
         // and the full one in the `[inst]` tab are the same controls on the
         // same cursor, so a knob turned in either has to reach the audio
@@ -497,7 +497,7 @@ impl App {
     /// panel, when `idx` is a preset selector. From the keys above, and from
     /// a learned knob on a controller, which moves the panel wherever the
     /// screen happens to be.
-    pub(crate) fn send_panel_param(&self, idx: usize) {
+    pub(crate) fn send_panel_param(&mut self, idx: usize) {
         // Whose panel this is: the track's, or — while source mode has the
         // slot on loan — the instrument a pad is being recorded from. Either
         // way it is *this* track's slot playing it, so the command goes to
@@ -526,6 +526,24 @@ impl App {
                 param_index: idx,
                 value: val,
             });
+        }
+        if idx == phosphor_dsp::drum_rack::P_KIT && self.nav.panel_source().is_none() {
+            self.send_kit_rows(self.nav.track_cursor);
+        }
+    }
+
+    /// A drum sequencer's rows, after its kit may have moved under them:
+    /// every pattern to the audio thread, and the one thing worth saying
+    /// about it. Nothing on any other track.
+    pub(crate) fn send_kit_rows(&mut self, track_idx: usize) {
+        if self.nav.rows_kit(track_idx).is_none() {
+            return;
+        }
+        for sync in self.nav.all_sequencer_syncs(track_idx) {
+            let _ = self.engine.shared.mixer_command_tx.send(sync.command());
+        }
+        if let Some(words) = self.nav.kit_rows_kept.take() {
+            self.flash(words);
         }
     }
 

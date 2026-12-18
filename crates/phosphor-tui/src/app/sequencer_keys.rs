@@ -258,10 +258,9 @@ impl App {
     /// the lane's own name — the hits knob, the rot knob and `<`/`>` all come
     /// through here, so they cannot word the same change two ways.
     pub(crate) fn shape_lane(&mut self, op: SeqOp) {
-        let Some(state) = self.nav.current_track().and_then(|t| t.sequencer.as_deref()) else {
-            return;
-        };
-        let name = crate::ui::lane_label(state, state.lane_cursor());
+        let Some(track) = self.nav.current_track() else { return };
+        let Some(state) = track.sequencer.as_deref() else { return };
+        let name = crate::ui::lane_label(state, track.drum_kit(), state.lane_cursor());
         let steps = state.pattern().step_count();
         let hits = phosphor_app::sequencer::euclid::hit_count(state.lane(), steps);
         // At the ends there is nothing to do, and saying why beats a knob

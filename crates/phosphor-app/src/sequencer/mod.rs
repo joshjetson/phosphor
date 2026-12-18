@@ -41,6 +41,7 @@
 pub mod chords;
 pub mod compile;
 pub mod euclid;
+pub mod kit_rows;
 pub mod ops;
 
 use serde::{Deserialize, Serialize};
@@ -61,15 +62,14 @@ use crate::state::InstrumentType;
 /// controls live instead.
 pub const DEFAULT_CHILD: InstrumentType = InstrumentType::DrumRack;
 
-/// The kit voices a drum pattern's eight lanes start pinned to, in the order
-/// a drum machine's front panel puts them.
+/// The kit voices a new drum pattern's eight lanes start pinned to, in the
+/// order a drum machine's front panel puts them: bass drum, snare, closed
+/// hat, open hat, clap, and the three toms.
 ///
-/// General MIDI note numbers, which is what [`phosphor_dsp::drum_rack`] reads:
-/// bass drum, snare, closed hat, open hat, clap, and the three toms.
-pub const DEFAULT_DRUM_LANES: [u8; LANES] = [36, 38, 42, 46, 39, 41, 45, 48];
-
-/// The short names for [`DEFAULT_DRUM_LANES`], for a lane strip.
-pub const DEFAULT_DRUM_LABELS: [&str; LANES] = ["BD", "SD", "CH", "OH", "CP", "LT", "MT", "HT"];
+/// General MIDI notes, which is what the default kit plays them on. Any
+/// other kit's rows are [`kit_rows::drum_rows`], which agrees with this on
+/// every kit laid out on General MIDI.
+pub const DEFAULT_DRUM_LANES: [u8; LANES] = kit_rows::gm_rows();
 
 /// Whether a child instrument is played as a kit rather than as a keyboard.
 ///

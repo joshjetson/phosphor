@@ -220,9 +220,10 @@ impl App {
         };
 
         let name = bank.presets[index].name.clone();
-        let undo_before = self.nav.undo_checkpoint(
-            crate::state::undo::UndoScope::SynthParams { track_idx },
-        );
+        // A drum sequencer's rows follow the kit a preset names, and come
+        // back with it on undo.
+        let undo_before = self.nav.undo_checkpoint(self.nav.panel_undo_scope(track_idx, None));
+        let kit = self.nav.rows_kit(track_idx);
         if let Some(track) = self.nav.tracks.get_mut(track_idx) {
             track.synth_params.copy_from_slice(&loaded.params);
             // A preset is a sound, and a Drum Rack's preset names one of its
@@ -230,6 +231,7 @@ impl App {
             // machine it names. The kit is a knob step (or an undo) away.
             track.kit = None;
         }
+        self.nav.follow_kit_rows(track_idx, kit);
         // A whole panel in one keypress is one step — and never folded into
         // a knob sweep beside it.
         self.nav.commit_undo(undo_before, "load preset");
@@ -260,6 +262,8 @@ impl App {
         ));
         self.status_message =
             Some((format!("preset loaded: {name}{note}"), std::time::Instant::now()));
+        // Last, so a row that could not follow the kit is what is said.
+        self.send_kit_rows(track_idx);
     }
 
     /// `d` on a preset row: confirm, then delete.

@@ -2433,6 +2433,10 @@ mod racks;
 pub use racks::kit_basement::sounds as basement_sounds;
 pub use racks::platinum::sounds as platinum_sounds;
 
+// Which note is each kit's kick, snare and hats.
+mod roles;
+pub use roles::DrumRole;
+
 // ══════════════════════════════════════════════════════════════════════════════
 // DrumRack Plugin
 // ══════════════════════════════════════════════════════════════════════════════
