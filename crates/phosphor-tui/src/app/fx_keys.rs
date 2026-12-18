@@ -143,7 +143,8 @@ impl App {
             KeyCode::Char('p') => match here {
                 Some(RackSlot::Lfo(slot)) => self.paste_lfo(self.nav.track_cursor, slot),
                 // A copied device goes to its own place in the chain, so
-                // `p` anywhere above the LFOs pastes it — an empty rack too.
+                // `p` on any MIDI slot pastes it, or in an empty rack; the
+                // audio rows have no paste of their own and pass the key on.
                 Some(RackSlot::Midi(_)) | None => self.paste_midi_fx(),
                 _ => return false,
             },

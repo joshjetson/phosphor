@@ -51,7 +51,7 @@ fn triads_and_sevenths_are_named_in_any_inversion() {
     assert_eq!(named(&[43, 47, 50, 53]), (7, 7, Some("7")), "G7");
     assert_eq!(named(&[40, 43, 48]), (0, 4, Some("")), "C/E: first inversion, E the bass");
     assert_eq!(named(&[40, 43, 46, 48]), (0, 4, Some("7")), "C7/E");
-    assert_eq!(named(&[36, 40, 45]), (9, 0, Some("m")), "Am/C: whole chords before dropped fifths");
+    assert_eq!(named(&[36, 40, 45]), (9, 0, Some("m")), "Am/C: a sixth chord never drops its fifth");
     // A seventh with its fifth dropped, as hands play it.
     assert_eq!(named(&[48, 52, 58]), (0, 0, Some("7")), "C7 no 5");
 }
@@ -241,6 +241,88 @@ fn a_note_struck_well_before_the_change_is_left_alone() {
     run(&mut d, &[]);
     let got = run(&mut d, &[on(0, 53), on(0, 57), on(0, 60)]);
     assert!(!got.iter().any(|&(_, p, _)| p == 64 || p == 65), "{got:?}");
+}
+
+/// What an instrument fed `out` is left sounding: every on opens its pitch,
+/// every off closes it. Panics on an on for a pitch already sounding or an
+/// off for one that is not — the book's promise, seen from outside.
+fn sound(sounding: &mut [bool; 128], out: &[MidiEvent]) {
+    for e in out {
+        let p = usize::from(e.data1);
+        match e.status & 0xF0 {
+            0x90 if e.data2 > 0 => {
+                assert!(!sounding[p], "pitch {p} struck twice");
+                sounding[p] = true;
+            }
+            0x80 | 0x90 => {
+                assert!(sounding[p], "an off for pitch {p}, which is not sounding");
+                sounding[p] = false;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// One block through the device into `sounding`, sorted by offset as the
+/// mixer sorts after the chain — stable, so order within an offset holds.
+fn block(d: &mut Chordulator, sounding: &mut [bool; 128], input: &[MidiEvent]) {
+    let mut out = Vec::with_capacity(256);
+    d.process(input, &mut out, &MidiFxContext::bare(SR as f32, BLOCK));
+    out.sort_by_key(|e| e.sample_offset);
+    sound(sounding, &out);
+}
+
+#[test]
+fn a_right_hand_note_released_before_the_left_change_in_its_block_closes() {
+    let mut d = device();
+    d.set_parameter(P_FIT, 1.0);
+    let mut sounding = [false; 128];
+    block(&mut d, &mut sounding, &[on(0, 48), on(0, 52), on(0, 55), off(9, 48), off(9, 52), off(9, 55)]);
+    // Two right-hand notes, the first released, then the left hand's F —
+    // all inside one block and one catch window.
+    block(&mut d, &mut sounding, &[on(10, 64), on(12, 62), off(20, 64), on(30, 53), off(40, 53)]);
+    block(&mut d, &mut sounding, &[off(0, 62)]);
+    let left: Vec<usize> = (0..128).filter(|&p| sounding[p]).collect();
+    assert!(left.is_empty(), "left sounding: {left:?}");
+}
+
+#[test]
+fn no_order_of_events_leaves_a_note_sounding() {
+    // A small fixed-seed generator: the same thousands of blocks every run.
+    let mut seed = 0x2545_F491_u32;
+    let mut next = move |n: u32| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed % n
+    };
+    for run in 0..40 {
+        let mut d = device();
+        d.set_parameter(P_FIT, f32::from(u8::from(run % 2 == 1)));
+        d.set_parameter(P_HOLD, f32::from(u8::from(run % 3 != 0)));
+        d.set_parameter(P_LEFT, f32::from(u8::from(run % 5 == 0)));
+        let mut sounding = [false; 128];
+        let mut held = [false; 128];
+        for b in 0..200 {
+            if b % 50 == 25 {
+                // The split moves under held keys now and then.
+                d.set_parameter(P_SPLIT, 48.0 + next(25) as f32);
+            }
+            let mut input = Vec::new();
+            let mut at = 0;
+            for _ in 0..next(8) {
+                at += next(120);
+                let key = 40 + next(40) as u8;
+                input.push(if held[usize::from(key)] { off(at, key) } else { on(at, key) });
+                held[usize::from(key)] = !held[usize::from(key)];
+            }
+            block(&mut d, &mut sounding, &input);
+        }
+        let ups: Vec<MidiEvent> = (0..128u8).filter(|&k| held[usize::from(k)]).map(|k| off(0, k)).collect();
+        block(&mut d, &mut sounding, &ups);
+        let left: Vec<usize> = (0..128).filter(|&p| sounding[p]).collect();
+        assert!(left.is_empty(), "run {run}: left sounding {left:?}");
+    }
 }
 
 #[test]

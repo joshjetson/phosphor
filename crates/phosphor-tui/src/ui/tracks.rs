@@ -276,14 +276,18 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
     // columns for the possibility.
     let follow_f = sel && nav.track_element == TrackElement::Follow;
     let following = track.engine_follow() != phosphor_core::midi_fx::Follow::Off;
+    // A follow mode a live chordulator stands in front of: drawn, struck
+    // through, so the override is in sight rather than the mode vanishing.
+    let overridden = track.follow != phosphor_core::midi_fx::Follow::Off && track.chordulator_leads();
     let mut r1: Vec<Span> = if track.is_audio() {
         audio_row(track, ac, ac_s, theme::btn_style(track.muted, m_f, tc), solo_s, vu_s, ctx)
-    } else if !is_special && (following || follow_f) {
+    } else if !is_special && (following || follow_f || overridden) {
         let mut follow_s = theme::btn_style(following, follow_f, tc);
-        if track.follow_refusal().is_some() {
+        if track.follow_refusal().is_some() || overridden {
             follow_s = follow_s.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM);
         }
-        let tag = match track.engine_follow().tag() {
+        let shown = if overridden { track.follow } else { track.engine_follow() };
+        let tag = match shown.tag() {
             "" => "fol",
             tag => tag,
         };

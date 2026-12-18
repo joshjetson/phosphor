@@ -21,9 +21,10 @@
 //! The one exception is the moment both hands land together. Notes struck
 //! together never arrive in a reliable order, so a right-hand note struck
 //! up to [`CATCH_MS`] before the left hand's change is fitted to the new
-//! chord — directly, when both land in one block, and with an off and a
-//! fresh on when the change comes a block later — and never waits: no
-//! right-hand note is ever delayed.
+//! chord — directly, when both land in one block (the left hand's change
+//! then sounds with the right-hand note), and with an off and a fresh on
+//! when the change comes a block later — and never waits: no note is ever
+//! delayed.
 //!
 //! Recognition is one rotation and one table read (see
 //! [`crate::chord_vocab::name_held`]), so the device runs on the audio
@@ -369,17 +370,27 @@ impl MidiEffect for Chordulator {
                 // catch window after it, in this block — name the chord
                 // first, so the note is fitted to the chord it was played
                 // with and never sounds the old one. The look ahead stops
-                // at a left-hand off, so no key is released before it is
-                // struck; it is bounded by the block's events and runs only
-                // on a right-hand on.
+                // at any off for a held key, either hand's: a left key
+                // released before it is struck would be lost, and a
+                // right-hand note re-fitted after its own off would never
+                // close. It runs only on a right-hand on and only to the
+                // catch horizon, so a block of n events costs at most n²
+                // steps — bounded by the layer's event capacity, and a
+                // handful in any block a player can make.
                 let horizon = u64::from(ev.sample_offset) + self.catch;
                 for (j, ahead) in input.iter().enumerate().skip(i + 1) {
-                    if u64::from(ahead.sample_offset) > horizon || (is_off(ahead) && self.is_left(ahead)) {
+                    let held_right = self.right & 1 << (ahead.data1 & 0x7F) != 0;
+                    if u64::from(ahead.sample_offset) > horizon || (is_off(ahead) && (held_right || self.is_left(ahead))) {
                         break;
                     }
                     if j < SEEN_WORDS * 64 && is_on(ahead) && self.is_left(ahead) {
                         early[j / 64] |= 1 << (j % 64);
-                        self.play_left(*ahead, out);
+                        // Taken now, it lands now: the left hand's change
+                        // and whatever it re-fits sound at this note's
+                        // moment, so everything this block writes comes
+                        // out in time order and the book's count of each
+                        // pitch is the count the instrument sees.
+                        self.play_left(MidiEvent { sample_offset: ev.sample_offset, ..*ahead }, out);
                     }
                 }
                 self.play_right(*ev, out);

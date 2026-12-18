@@ -161,6 +161,15 @@ mod tests {
         let handle = track.handle.clone().unwrap();
         let engine = || Follow::from_u8(handle.config.follow.load(std::sync::atomic::Ordering::Relaxed));
         assert_eq!(engine(), Follow::Off, "the engine still follows");
+        // The mode it stands in front of stays in sight on the strip.
+        assert!(screen(&app, 120, 32).contains(" scl"), "the overridden follow vanished");
+        // And the rack's hint bar offers the copy on a MIDI row.
+        app.nav.clip_view.focus = crate::state::ClipViewFocus::FxPanel;
+        app.nav.clip_view.fx_panel_tab = crate::state::FxPanelTab::TrackFx;
+        app.nav.clip_view.fx_cursor = 0;
+        app.nav.focus_pane(crate::state::Pane::ClipView);
+        app.status_message = None;
+        assert!(screen(&app, 120, 32).contains("y/p\u{00b7}copy"), "no copy on the hint bar");
         app.cycle_follow();
         assert!(status(&app).contains("chordulator leads"), "{}", status(&app));
         app.set_midi_fx_bypass(ti, 0, true);

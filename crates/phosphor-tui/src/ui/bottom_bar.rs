@@ -243,6 +243,11 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx
                 && matches!(nav.rack_slot_at(nav.clip_view.fx_cursor), Some(RackSlot::Lfo(_))) =>
                 vec![("jk","slot"),("enter","shape"),("m","mute"),("d","remove"),("y/p","copy")],
+            // A MIDI effect's row: it copies to another track's rack.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
+                && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx
+                && matches!(nav.rack_slot_at(nav.clip_view.fx_cursor), Some(RackSlot::Midi(_))) =>
+                vec![("jk","slot"),("enter","open"),("b","byp"),("d","remove"),("y/p","copy"),("a","add")],
             // The effect chain, and the panel behind a slot.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>

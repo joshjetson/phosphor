@@ -176,9 +176,9 @@ pub const fn rotate12(mask: u16, root: u8) -> u16 {
 ///
 /// Every held pitch class is tried as the root, the bass first; a shape
 /// that is only a chord with its fifth left out still counts, the way a
-/// pianist drops it. Ties go to the whole chord over a fifthless one —
-/// C E A over C is Am/C, every note accounted for, not a C6 missing the G
-/// it would add — then to the bass being the root (no slash), then to the
+/// pianist drops it — but never a sixth chord's, so C E A over C is Am/C,
+/// not a C6 missing the G it would add. Ties go to the bass being the root
+/// (no slash), then the whole chord over the fifthless one, then the
 /// simpler name. `None` when no root makes a chord of it, or the bass is
 /// not held.
 ///
@@ -199,11 +199,16 @@ pub fn identify_mask(held: u16, bass: u8) -> Option<(u8, usize)> {
         for (index, quality) in QUALITIES.iter().enumerate() {
             let full = mask_of(quality.intervals);
             let whole = rel == full;
-            let without_fifth = quality.intervals.len() >= 4 && full & 1 << 7 != 0 && rel == full & !(1 << 7);
+            // A sixth chord never drops its fifth: without it, C E A is the
+            // A minor it sounds like, not a C6 that would add a G.
+            let without_fifth = quality.intervals.len() >= 4
+                && !matches!(quality.suffix, "6" | "m6")
+                && full & 1 << 7 != 0
+                && rel == full & !(1 << 7);
             if !whole && !without_fifth {
                 continue;
             }
-            let rank = u8::from(!whole) * 2 + u8::from(root != bass);
+            let rank = u8::from(root != bass) * 2 + u8::from(!whole);
             if best.is_none_or(|(r, i, _)| (rank, index) < (r, i)) {
                 best = Some((rank, index, root));
             }
@@ -278,9 +283,15 @@ mod tests {
         let c7 = 1 | 1 << 4 | 1 << 7 | 1 << 10;
         assert_eq!(name_held(c7, 4), Some((0, by_suffix("7").unwrap())));
         assert_eq!(name_held(c7, 5), None, "a bass that is not held names nothing");
-        // A whole chord over a slash beats a fifthless one without: C E A
-        // over C is Am/C, not a C6 that would add a G.
-        assert_eq!(name_held(1 | 1 << 4 | 1 << 9, 0), Some((9, by_suffix("m").unwrap())));
+        // The shapes a dropped fifth could misname, over C. A sixth chord
+        // never drops its fifth; a sus shell keeps its own root.
+        let over_c = |pcs: &[u8]| name_held(pcs.iter().fold(0, |m, &p| m | 1 << p), 0);
+        let q = |s| by_suffix(s).unwrap();
+        assert_eq!(over_c(&[0, 4, 9]), Some((9, q("m"))), "C E A is Am/C");
+        assert_eq!(over_c(&[0, 3, 9]), Some((9, q("dim"))), "C Eb A is Adim/C");
+        assert_eq!(over_c(&[0, 5, 10]), Some((0, q("7sus4"))), "C F Bb is C7sus4");
+        assert_eq!(over_c(&[0, 2, 5, 10]), Some((0, q("9sus4"))), "C D F Bb is C9sus4");
+        assert_eq!(over_c(&[0, 2, 5, 9, 10]), Some((0, q("13sus4"))), "C D F A Bb is C13sus4");
     }
 
     #[test]
