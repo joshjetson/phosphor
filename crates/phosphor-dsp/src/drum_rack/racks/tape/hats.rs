@@ -13,7 +13,7 @@ use super::super::shapes::{fall, rise};
 pub(super) const HATS: [Sound; 4] = [
     Sound { name: "tick-thump", play: tick_thump, drive: 1.02, length: 0.076 },
     Sound { name: "worn", play: worn, drive: 1.22, length: 0.116 },
-    Sound { name: "soft-fm", play: soft_fm, drive: 1.11, length: 0.216 },
+    Sound { name: "soft-fm", play: soft_fm, drive: 1.31, length: 0.225 },
     Sound { name: "loose-comb", play: loose_comb, drive: 1.04, length: 0.18 },
 ];
 
@@ -73,8 +73,8 @@ fn worn(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
 
 /// A softly struck hat: an FM pair at an inharmonic ratio — a 4.1 kHz
 /// carrier under a modulator 1.41 times it — whose index falls as the hat
-/// settles, swelling in over 10 ms rather than snapping, with a little air
-/// over it and nothing past 9 kHz.
+/// settles, swelling in over 10 ms rather than snapping and closing in two
+/// stages, with a little air over it and nothing past 9 kHz.
 fn soft_fm(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let st = &mut v.studio;
     if st.n == 0 {
@@ -87,7 +87,7 @@ fn soft_fm(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let p = st.ramp(0, 4_100.0, fs);
     let fm = (std::f64::consts::TAU * p + modulator).sin();
     let air = st.band[2].bp(st.noise(SIZZLE));
-    let env = rise(t, 0.01) * fall(t, 0.2);
+    let env = rise(t, 0.01) * (0.65 * fall(t, 0.09) + 0.35 * fall(t, 0.25));
     let high = st.band[1].hp((fm * 0.6 + air * 0.9) * env);
     st.band[0].lp(high)
 }

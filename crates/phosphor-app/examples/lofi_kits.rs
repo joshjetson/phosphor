@@ -4,7 +4,7 @@
 //!     cargo run --release -p phosphor-app --example lofi_kits [-- <kit> [<folder>]]
 //!
 //! With no kit named, renders all three, each into its own folder under
-//! `~/Desktop/phosphor-kits/` (`late-night-tape`, `dust-knock`,
+//! `~/Desktop/phosphor-kits/lofi/` (`late-night-tape`, `dust-knock`,
 //! `paper-room`); name one (`tape`, `dust` or `paper`) to render only it,
 //! into `<folder>` if one is given. Every sound at velocity 127 as
 //! `<note>-<family>-<nn>-<name>.wav`, and `_beat-84bpm.wav`, a four-bar
@@ -24,9 +24,9 @@ const BPM: f64 = 84.0;
 
 /// Each kit's label in the rack, its folder, and the kit.
 const KITS: [(&str, &str, DrumKit); 3] = [
-    ("tape", "late-night-tape", DrumKit::KitTape),
-    ("dust", "dust-knock", DrumKit::KitDust),
-    ("paper", "paper-room", DrumKit::KitPaper),
+    ("tape", "lofi/late-night-tape", DrumKit::KitTape),
+    ("dust", "lofi/dust-knock", DrumKit::KitDust),
+    ("paper", "lofi/paper-room", DrumKit::KitPaper),
 ];
 
 /// A family's `k`th sound on `kit`, if it has that many.

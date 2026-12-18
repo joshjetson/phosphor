@@ -8,8 +8,8 @@ use super::stage::{pulse, unit_area, warm, Sound};
 
 #[rustfmt::skip]
 pub(super) const SNARES: [Sound; 5] = [
-    Sound { name: "comb-body", play: comb_body, drive: 3.12, length: 0.103 },
-    Sound { name: "rim-crack", play: rim_crack, drive: 0.49, length: 0.109 },
+    Sound { name: "comb-body", play: comb_body, drive: 3.15, length: 0.103 },
+    Sound { name: "rim-crack", play: rim_crack, drive: 0.39, length: 0.109 },
     Sound { name: "head-wires", play: head_wires, drive: 0.67, length: 0.157 },
     Sound { name: "sizzle-top", play: sizzle_top, drive: 0.35, length: 0.174 },
     Sound { name: "crack-room", play: crack_room, drive: 0.61, length: 0.219 },
@@ -66,7 +66,7 @@ fn rim_crack(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let st = &mut v.studio;
     let wires = st.band[0].bp(st.noise(WIRES)) * rise(t, 0.002) * fall(t, 0.11);
     let body = st.sine(0, 298.0, fs) * fall(t, 0.06);
-    let x = rim * 0.4 + wires * 3.5 + body * 0.15;
+    let x = rim * 0.8 + wires * 3.5 + body * 0.15;
     st.band[1].lp(x)
 }
 
