@@ -1,5 +1,7 @@
-//! The snares, C5 to B5: a tight dry crack at the bottom, a distant roomy
-//! one at the top.
+//! The snares, C2 to C4, twenty-five keys: a tight dry crack at the bottom,
+//! a distant roomy one at the top. The ones that are a struck head, rung as
+//! modes, are in `snare_heads`; these are made of tones, noise and what was
+//! done to them.
 //!
 //! A recorded snare is three things at once — the batter head's few low
 //! modes, the wires buzzing against the bottom head, and the room — and the
@@ -10,33 +12,50 @@
 //! is a synthesizer's snare, not a recording's.
 
 use super::super::super::*;
-use super::super::acoustic::RETUNE_INTERVAL;
 use super::super::room::Space;
 use super::super::shapes::{fall, rise};
-use super::stage::{bursts, pulse, trim, unit_area, warm};
+use super::snare_heads::{coupled, live_wires, rimshot, ringing_head, soft_mallet, thud, wire_modes};
+use super::stage::{after, bursts, pulse, trim, warm};
 use super::Sound;
 
 #[rustfmt::skip]
-pub(super) const SNARES: [Sound; 12] = [
+pub(super) const SNARES: [Sound; 25] = [
     Sound { name: "tight-crack", play: tight_crack, drive: 0.42, length: 0.058 },
+    Sound { name: "clipped", play: clipped, drive: 1.0, length: 0.095 },
     Sound { name: "thud", play: thud, drive: 0.22, length: 0.087 },
+    Sound { name: "swept", play: swept, drive: 1.0, length: 0.11 },
+    Sound { name: "resonant", play: resonant, drive: 1.0, length: 0.1 },
     Sound { name: "fat-comb", play: fat_comb, drive: 2.15, length: 0.14 },
     Sound { name: "dark-ring", play: dark_ring, drive: 1.25, length: 0.1 },
+    Sound { name: "fm-wood", play: fm_wood, drive: 1.0, length: 0.12 },
     Sound { name: "snappy", play: snappy, drive: 0.47, length: 0.11 },
+    Sound { name: "rimshot", play: rimshot, drive: 1.0, length: 0.165 },
     Sound { name: "live-wires", play: live_wires, drive: 0.5, length: 0.064 },
+    Sound { name: "coupled", play: coupled, drive: 1.0, length: 0.11 },
+    Sound { name: "noise-fm", play: noise_fm, drive: 1.0, length: 0.14 },
     Sound { name: "stacked", play: stacked, drive: 0.9, length: 0.14 },
+    Sound { name: "gated", play: gated, drive: 1.0, length: 0.13 },
     Sound { name: "squeezed", play: squeezed, drive: 3.0, length: 0.19 },
+    Sound { name: "ringing-head", play: ringing_head, drive: 1.0, length: 0.19 },
+    Sound { name: "spring", play: spring, drive: 1.0, length: 0.14 },
+    Sound { name: "wire-modes", play: wire_modes, drive: 1.0, length: 0.15 },
     Sound { name: "sizzle", play: sizzle, drive: 0.7, length: 0.17 },
     Sound { name: "plate", play: plate, drive: 1.6, length: 0.22 },
+    Sound { name: "soft-mallet", play: soft_mallet, drive: 1.0, length: 0.21 },
+    Sound { name: "bright-layer", play: bright_layer, drive: 1.0, length: 0.22 },
     Sound { name: "deep-tom", play: deep_tom, drive: 0.9, length: 0.24 },
     Sound { name: "far-room", play: far_room, drive: 0.86, length: 0.26 },
 ];
 
-const WIRES: u64 = 21;
-const CRACK: u64 = 22;
+// Noise tags, shared with `snare_heads` so that no two layers in the family
+// read the same noise.
+pub(super) const WIRES: u64 = 21;
+pub(super) const CRACK: u64 = 22;
 const BODY: u64 = 23;
 const HANDS: u64 = 24;
-const AIR: u64 = 25;
+pub(super) const AIR: u64 = 25;
+pub(super) const BUZZ: u64 = 26;
+const HISS: u64 = 27;
 
 /// A bright plate with a short pre-delay, the snare's classic send.
 const PLATE: Space = Space {
@@ -77,30 +96,6 @@ fn tight_crack(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let wires = st.band[0].bp(n) + 0.5 * st.band[1].bp(n);
     let crack = st.band[2].bp(pulse(t, 0.0003) * 6.0 + st.noise(CRACK) * (-t / 0.0015).exp());
     st.band[3].lp(body * 0.35 + wires * 3.0 + crack * 0.8)
-}
-
-/// A batter head's four lowest modes struck hard over the bleed of the kick
-/// it was recorded with, and the wires under a 9 kHz low-pass: mostly head.
-fn thud(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
-    const HEAD: [(f64, f64, f64); 4] = [(288.0, 0.045, 1.0), (458.0, 0.03, 0.7), (616.0, 0.025, 0.5), (763.0, 0.02, 0.35)];
-    const STICK: f64 = 0.0008;
-    if v.studio.n == 0 {
-        for (k, &(hz, ring, gain)) in HEAD.iter().enumerate() {
-            v.bank.set(k, hz, ring, unit_area(STICK, fs), gain, 0.0, fs);
-        }
-        v.studio.band[0].set(9_000.0, 0.707, fs);
-        v.studio.band[1].set(1_500.0, 0.7, fs);
-    }
-    if v.studio.n.is_multiple_of(RETUNE_INTERVAL) {
-        v.bank.retune(1.0 + 0.06 * (-t / 0.005).exp(), HEAD.len());
-    }
-    let (head, _) = v.bank.tick(pulse(t, STICK));
-    let st = &mut v.studio;
-    let bleed = st.sine(0, 55.0, fs) * fall(t, 0.09) * rise(t, 0.002);
-    let pink = st.pink(WIRES);
-    let high = st.band[1].hp(pink);
-    let wires = st.band[0].lp(high) * fall(t, 0.07);
-    head * 1.4 + bleed * 1.0 + wires * 8.0
 }
 
 /// The shell as a comb: dark noise excites a feedback delay one period of
@@ -161,32 +156,6 @@ fn snappy(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let snap = st.band[3].hp(st.noise(CRACK) * (-t / 0.002).exp());
     let body = st.sine(0, 227.0, fs) * fall(t, 0.06);
     wires * 2.5 + snap * 0.05 + body * 1.0
-}
-
-/// The physics: two batter-head modes, struck, drive a set of wires that
-/// bounce against the bottom head and land — the buzz is the landings, not
-/// an envelope on noise — band-passed to the wires' 3 kHz.
-fn live_wires(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
-    const HEAD: [(f64, f64, f64); 2] = [(236.0, 0.09, 1.0), (378.0, 0.06, 0.6)];
-    const STICK: f64 = 0.0006;
-    if v.studio.n == 0 {
-        for (k, &(hz, ring, gain)) in HEAD.iter().enumerate() {
-            v.bank.set(k, hz, ring, unit_area(STICK, fs), gain, 1.0, fs);
-        }
-        v.wires.arm(0.55);
-        v.studio.band[0].set(3_000.0, 0.8, fs);
-        v.studio.band[1].set(1_200.0, 0.707, fs);
-        v.studio.band[2].set(7_000.0, 0.707, fs);
-    }
-    let (head, far) = v.bank.tick(pulse(t, STICK));
-    // A light stroke: thrown hard, the strands stay in the air and the buzz
-    // turns into a few loud slaps.
-    let buzz = v.wires.tick(far * 0.1, 1.0 / fs);
-    let st = &mut v.studio;
-    let wires = st.band[0].bp(st.noise(WIRES) * buzz);
-    let pink = st.pink(AIR);
-    let air = st.band[1].hp(pink) * fall(t, 0.02);
-    st.band[2].lp(head * 0.05 + wires * 0.6 + air * 0.6)
 }
 
 /// A snare stacked with a clap, the way the era's producers fattened a
@@ -295,4 +264,146 @@ fn far_room(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let close = body * 0.4 + st.band[0].hp(n) * 2.5;
     let crack = st.band[1].bp(st.noise(CRACK) * (-t / 0.001).exp());
     (close * 0.08 + crack * 0.02 + v.era.room.tick(close) * 1.2) * trim(t, 0.23, 0.04)
+}
+
+/// Head and wires summed and clipped hard, the way a snare was printed
+/// through a converter run into the red: dense in the mids, dull above
+/// 4 kHz where the sampler's filter took it, gone in 80 ms.
+fn clipped(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(1_800.0, 0.9, fs);
+        st.band[1].set(4_000.0, 0.707, fs);
+        st.band[2].set(4_000.0, 0.707, fs);
+    }
+    let body = st.sine(0, 359.0 * (1.0 + 0.05 * (-t / 0.004).exp()), fs) * fall(t, 0.06);
+    let n = st.noise(WIRES) * fall(t, 0.08);
+    let x = (body * 0.8 + st.band[0].bp(n) * 3.0).clamp(-0.5, 0.5) * 2.0;
+    let once = st.band[1].lp(x);
+    st.band[2].lp(once)
+}
+
+/// The wires through a band that sweeps down from 2.8 kHz to 1.8 in 30 ms —
+/// a snare that snaps and settles into its mids — on a 251 Hz body.
+fn swept(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(10_000.0, 0.707, fs);
+    }
+    let corner = 1_800.0 + 1_000.0 * (-t / 0.012).exp();
+    let n = st.noise(WIRES) * rise(t, 0.0004) * (0.7 + 0.3 * (-t / 0.006).exp()) * fall(t, 0.1);
+    let wires = st.sweep[0].bandpass(n, corner, 1.2, fs);
+    let body = st.sine(0, 251.0 * (1.0 + 0.06 * (-t / 0.004).exp()), fs) * fall(t, 0.06);
+    st.band[0].lp(wires * 3.0 + body * 0.3)
+}
+
+/// The body is noise through a resonance at 199 Hz so narrow that it rings
+/// as a pitch — a tone with grain in it, fatter than a sine — under wires
+/// that open a few milliseconds behind the stick, so the hit starts dark and
+/// brightens.
+fn resonant(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(199.0, 8.0, fs);
+        st.band[1].set(2_500.0, 0.7, fs);
+        st.band[2].set(7_000.0, 0.8, fs);
+        st.band[3].set(9_000.0, 0.707, fs);
+    }
+    let body = st.band[0].bp(st.noise(BODY) * fall(t, 0.03));
+    let pink = st.pink(WIRES) * after(t, 0.004, 0.09);
+    let wires = st.band[1].bp(pink) + 0.5 * st.band[2].bp(pink);
+    st.band[3].lp(body * 8.0 + wires * 4.0)
+}
+
+/// The body as two-operator FM: a 383 Hz carrier under a modulator at 2.76
+/// times it, the index falling from four to under one — the knock of wood
+/// more than skin — with a little wire noise in the mids.
+fn fm_wood(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    const CARRIER: f64 = 383.0;
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(1_800.0, 0.9, fs);
+    }
+    let index = 0.8 + 3.5 * (-t / 0.01).exp();
+    let modulator = st.sine(1, CARRIER * 2.76, fs) * index;
+    let p = st.ramp(0, CARRIER, fs);
+    let body = (std::f64::consts::TAU * p + modulator).sin() * fall(t, 0.1);
+    let pink = st.pink(WIRES);
+    let wires = st.band[0].bp(pink) * fall(t, 0.1);
+    body * 0.6 + wires * 5.0
+}
+
+/// The wires as frequency modulation by noise: a 5 kHz sine whose pitch is
+/// thrown about by low-passed noise, which spreads it into a bright band of
+/// hiss with a centre to it, over a 212 Hz body that drops as it is struck.
+fn noise_fm(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(4_000.0, 0.707, fs);
+        st.band[1].set(400.0, 0.707, fs);
+    }
+    let wobble = st.band[0].lp(st.noise(WIRES)) * 12_000.0;
+    let wires = st.sine(1, 5_000.0 + wobble, fs) * rise(t, 0.003) * fall(t, 0.13);
+    let body = st.sine(0, 212.0 * (1.0 + 0.07 * (-t / 0.005).exp()), fs) * fall(t, 0.07);
+    st.band[1].hp(wires) + body
+}
+
+/// The gated snare: a long, open snare — head ringing, wires, and the kick
+/// mic's thump under it — pushed hard into tape so its tail stands level
+/// with its hit, then a noise gate that holds it 120 ms and shuts in 15.
+fn gated(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(1_500.0, 0.8, fs);
+        st.band[1].set(4_000.0, 1.0, fs);
+        st.band[2].set(90.0, 1.0, fs);
+    }
+    let settle = 1.0 + 0.05 * (-t / 0.005).exp();
+    let head = st.sine(0, 232.0 * settle, fs) * fall(t, 0.3) + 0.5 * st.sine(1, 371.0 * settle, fs) * fall(t, 0.2);
+    let n = st.pink(WIRES) * rise(t, 0.0005) * fall(t, 0.4);
+    let thump = st.band[2].bp(st.noise(BODY)) * fall(t, 0.15);
+    let x = head * 0.3 + st.band[0].bp(n) * 2.0 + st.band[1].bp(n) + thump * 4.0;
+    warm(x, 2.0) * trim(t, 0.12, 0.015)
+}
+
+/// A dark, dry snare with its wires sent to a spring: three all-passes smear
+/// the send into a chirp, as a spring's coils disperse what goes in, and it
+/// comes back every 19 ms through a high-pass, so the tail is a bright
+/// metallic flutter that outlasts the drum.
+fn spring(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    const SMEAR: f64 = 0.6;
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(2_000.0, 0.8, fs);
+        st.band[1].set(3_000.0, 0.707, fs);
+    }
+    let body = st.sine(0, 213.0 * (1.0 + 0.06 * (-t / 0.005).exp()), fs) * fall(t, 0.07);
+    let n = st.noise(WIRES) * rise(t, 0.0004) * fall(t, 0.08);
+    let wires = st.band[0].bp(n);
+    let dry = body * 0.4 + wires * 2.0;
+    let echo = st.band[1].hp(st.line.read_frac(0.019 * fs - 1.0, st.n));
+    let mut x = wires + n * 0.6 + 0.55 * echo;
+    // s[2k]: stage k's last input; s[2k + 1]: its last output.
+    for k in 0..3 {
+        let y = SMEAR * x + st.s[2 * k] - SMEAR * st.s[2 * k + 1];
+        st.s[2 * k] = x;
+        st.s[2 * k + 1] = y;
+        x = y;
+    }
+    st.line.write(x);
+    dry + echo
+}
+
+/// A snare and a hiss layered: a short 205 Hz body and, laid over it,
+/// noise tilted up so nearly all of it is above 5 kHz, held 170 ms and
+/// faded.
+fn bright_layer(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(2_500.0, 0.707, fs);
+        st.band[1].set(8_000.0, 0.707, fs);
+    }
+    let hiss = st.band[0].hp(st.tilted(HISS)) * rise(t, 0.0005) * fall(t, 0.35) * trim(t, 0.17, 0.08);
+    let body = st.sine(0, 205.0 * (1.0 + 0.06 * (-t / 0.005).exp()), fs) * fall(t, 0.08);
+    st.band[1].lp(hiss) + body * 0.8
 }

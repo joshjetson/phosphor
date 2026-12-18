@@ -1,9 +1,10 @@
 //! Platinum Era — produced, mastered hip hop and R&B drums of the 2000s.
 //!
-//! Sixty sounds in the manner of the one-shot packs a producer of that decade
-//! worked from: drums that were recorded, layered, compressed, saturated and
-//! mastered loud before anyone sequenced them. Not drum-machine voices with a
-//! lo-fi stage on top, which is what a sine sweep and a noise burst give.
+//! Eighty-eight sounds in the manner of the one-shot packs a producer of that
+//! decade worked from: drums that were recorded, layered, compressed,
+//! saturated and mastered loud before anyone sequenced them. Not drum-machine
+//! voices with a lo-fi stage on top, which is what a sine sweep and a noise
+//! burst give.
 //!
 //! # How the sounds were made
 //!
@@ -12,27 +13,29 @@
 //! onset transient, the body's pitch trajectory, decay times per band, crest
 //! factor and loudness. Each family's references were then grouped into the
 //! twelve characters they fall into — short punchy kicks, long sub kicks,
-//! knocky ones, clicky ones, roomy ones, and so on — and every sound here was
-//! built to land inside one character's measured region: near its centre,
-//! never on any one recording. **These are not anybody's samples.** Every
-//! sound is synthesis code, no reference audio or per-file data is in this
-//! crate, and each sound is its own topology — a swept resonator, a modal
-//! membrane, a layered stack, a burst train into a plate, a two-plate hat —
-//! rather than one drum at several settings. The shared parts are in
-//! [`stage`].
+//! knocky ones, clicky ones, roomy ones, and so on — and the first sixty
+//! sounds were built to land inside one character's measured region: near
+//! its centre, never on any one recording. The other twenty-eight fill the
+//! regions those sixty did not reach: the library was grouped again, finer,
+//! and each new sound aims at a group of several references that sat far
+//! from every sound the kit already had.
+//!
+//! **These are not anybody's samples.** Every sound is synthesis code, no
+//! reference audio or per-file data is in this crate, and each sound is its
+//! own topology — a swept resonator, a modal membrane, a layered stack, a
+//! burst train into a plate, a two-plate hat — rather than one drum at
+//! several settings. The shared parts are in [`stage`].
 //!
 //! # The pads
 //!
-//! One family per octave from middle C: kicks on C4-B4, snares on C5-B5,
-//! claps on C6-B6, closed hats on C7-B7 and open hats on C8-B8. Every octave
-//! runs the same way: its C is the shortest, tightest sound of the family,
-//! and each key up is longer or bigger, so "up the keys is bigger" holds on
-//! every family.
+//! All eighty-eight keys of a piano, A0 to C8, each family in one run: fifteen
+//! kicks from A0, twenty-five snares, twenty-one claps, fourteen closed hats
+//! and thirteen open hats up to C8. Every run goes the same way: its first
+//! key is the shortest, tightest sound of the family, and each key up is
+//! longer or bigger. Every note outside the keyboard is silent.
 //!
-//! The General MIDI drum notes point at the family's most typical sound — the
-//! same sound reached by a second note, not a second sound: 36 and 35 a kick
-//! each, 38 and 40 a snare each, 39 a clap, 42 and 44 a closed hat each and
-//! 46 an open hat. Every other note is silent.
+//! Which of its notes plays a kit's main kick, snare, clap and hats — what a
+//! sequencer lane or an imported MIDI file is pointed at — is [`role_note`].
 //!
 //! # The hi-hat
 //!
@@ -68,6 +71,7 @@ mod claps;
 mod hats;
 mod kicks;
 mod open_hats;
+mod snare_heads;
 mod snares;
 mod stage;
 
@@ -79,10 +83,10 @@ use super::super::*;
 use crate::level::soft_saturate;
 pub(crate) use stage::Studio;
 
-/// The first of the kit's own notes: middle C.
-pub(crate) const FIRST: u8 = 60;
-/// Sounds in a family: one octave.
-pub(crate) const PER_FAMILY: usize = 12;
+/// The lowest of the kit's notes: A0, the bottom key of a piano.
+pub(crate) const FIRST: u8 = 21;
+/// The highest: C8, the top key.
+pub(crate) const LAST: u8 = 108;
 
 /// One sound of the kit: its name, its recipe, how hard it is driven into the
 /// mastering limiter, and how long it rings.
@@ -98,7 +102,7 @@ pub(crate) struct Sound {
     pub(crate) length: f64,
 }
 
-/// The five families, in octave order.
+/// The five families, in the order they run up the keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Family {
     Kick,
@@ -107,6 +111,15 @@ pub(crate) enum Family {
     Hat,
     Open,
 }
+
+/// Where each family's run starts: each one follows the last, from A0.
+const KICK_AT: u8 = FIRST;
+const SNARE_AT: u8 = KICK_AT + kicks::KICKS.len() as u8;
+const CLAP_AT: u8 = SNARE_AT + snares::SNARES.len() as u8;
+const HAT_AT: u8 = CLAP_AT + claps::CLAPS.len() as u8;
+const OPEN_AT: u8 = HAT_AT + hats::HATS.len() as u8;
+// The runs fill the keyboard exactly: no key is silent and none is past C8.
+const _: () = assert!(OPEN_AT as usize + open_hats::OPEN_HATS.len() == LAST as usize + 1);
 
 impl Family {
     pub(crate) const ALL: [Self; 5] = [Self::Kick, Self::Snare, Self::Clap, Self::Hat, Self::Open];
@@ -121,13 +134,24 @@ impl Family {
         }
     }
 
-    pub(crate) fn sounds(self) -> &'static [Sound; PER_FAMILY] {
+    pub(crate) fn sounds(self) -> &'static [Sound] {
         match self {
             Self::Kick => &kicks::KICKS,
             Self::Snare => &snares::SNARES,
             Self::Clap => &claps::CLAPS,
             Self::Hat => &hats::HATS,
             Self::Open => &open_hats::OPEN_HATS,
+        }
+    }
+
+    /// The key the family's run starts on.
+    pub(crate) fn first(self) -> u8 {
+        match self {
+            Self::Kick => KICK_AT,
+            Self::Snare => SNARE_AT,
+            Self::Clap => CLAP_AT,
+            Self::Hat => HAT_AT,
+            Self::Open => OPEN_AT,
         }
     }
 
@@ -166,35 +190,58 @@ impl Family {
     }
 }
 
-/// The sound a note plays, as its family and its place in the octave, or
-/// `None` for a silent note.
+/// The sound a note plays, as its family and its place in the family's run,
+/// or `None` for a silent note. Five comparisons at most, whatever the note.
 pub(crate) fn pad(note: u8) -> Option<(Family, usize)> {
-    let own = usize::from(note.wrapping_sub(FIRST));
-    if let Some(&family) = Family::ALL.get(own / PER_FAMILY) {
-        return Some((family, own % PER_FAMILY));
-    }
-    // General MIDI's drum notes, each at its family's most typical sound.
-    Some(match note {
-        35 => (Family::Kick, 6),  // acoustic bass drum: the deeper of the two
-        36 => (Family::Kick, 2),  // bass drum 1
-        38 => (Family::Snare, 6), // acoustic snare
-        39 => (Family::Clap, 5),  // hand clap
-        40 => (Family::Snare, 3), // electric snare: a darker one
-        42 => (Family::Hat, 4),   // closed hat
-        44 => (Family::Hat, 0),   // pedal hat: the tightest
-        46 => (Family::Open, 4),  // open hat
-        _ => return None,
+    let family = *Family::ALL.iter().rev().find(|f| note >= f.first())?;
+    let k = usize::from(note - family.first());
+    (k < family.sounds().len()).then_some((family, k))
+}
+
+/// The kit's sounds as (note, family, number in the family from 1, name),
+/// for anything that lists or renders them.
+pub fn sounds() -> impl Iterator<Item = (u8, &'static str, usize, &'static str)> {
+    Family::ALL.iter().flat_map(|&family| {
+        family.sounds().iter().enumerate().map(move |(k, s)| (family.first() + k as u8, family.name(), k + 1, s.name))
     })
 }
 
-/// The kit's own sounds as (note, family, number in the family from 1,
-/// name), for anything that lists or renders them.
-pub fn sounds() -> impl Iterator<Item = (u8, &'static str, usize, &'static str)> {
-    Family::ALL.iter().enumerate().flat_map(|(f, &family)| {
-        family.sounds().iter().enumerate().map(move |(k, s)| {
-            (FIRST + (f * PER_FAMILY + k) as u8, family.name(), k + 1, s.name)
-        })
-    })
+/// A part a kit's main sounds play: what a sequencer lane or a General MIDI
+/// drum note is pointed at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Kick,
+    AltKick,
+    Snare,
+    AltSnare,
+    Clap,
+    ClosedHat,
+    PedalHat,
+    OpenHat,
+}
+
+/// The note that plays `role`: each family's most typical sound — the one
+/// built for the largest character in its references, or the one nearest
+/// the middle of them all — and for the pedal hat, the tightest closed one.
+/// The sound is named, so the answer follows it wherever the layout puts it;
+/// finding it is a short search, for setting a part up, never per sample.
+pub fn role_note(role: Role) -> Option<u8> {
+    let (family, name) = match role {
+        // The two largest kick characters: short and sub-heavy, and slammed.
+        Role::Kick => (Family::Kick, "sub-thump"),
+        Role::AltKick => (Family::Kick, "slammed"),
+        // The two largest snare characters: a snare stacked with a clap, and
+        // a darker one.
+        Role::Snare => (Family::Snare, "stacked"),
+        Role::AltSnare => (Family::Snare, "dark-ring"),
+        Role::Clap => (Family::Clap, "classic"),
+        Role::ClosedHat => (Family::Hat, "bright-fm"),
+        Role::PedalHat => (Family::Hat, "tight"),
+        // Nearest the middle of the open hats, held open and then cut.
+        Role::OpenHat => (Family::Open, "gated-plates"),
+    };
+    let k = family.sounds().iter().position(|s| s.name == name)?;
+    Some(family.first() + k as u8)
 }
 
 /// Whether a note takes the hi-hat from a ringing open one: every hat does.

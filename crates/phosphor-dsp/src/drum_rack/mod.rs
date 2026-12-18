@@ -52,9 +52,10 @@
 //! C, answers the General MIDI notes that mean them, and is silent elsewhere.
 //!
 //! **platinum** (Platinum Era) is produced, mastered drums rather than a
-//! machine: sixty sounds, one family per octave, each built to land inside a
-//! character measured from the decade's one-shots, through a shared studio
-//! stage and mastering limiter — see [`racks::platinum`].
+//! machine: eighty-eight sounds, one on every key of a piano, each family in
+//! one run, each built to land inside a character measured from the decade's
+//! one-shots, through a shared studio stage and mastering limiter — see
+//! [`racks::platinum`].
 //!
 //! # The panel
 //!
@@ -2432,6 +2433,7 @@ mod racks;
 
 pub use racks::kit_basement::sounds as basement_sounds;
 pub use racks::platinum::sounds as platinum_sounds;
+pub use racks::platinum::{role_note as platinum_role_note, Role as PlatinumRole};
 
 // ══════════════════════════════════════════════════════════════════════════════
 // DrumRack Plugin
@@ -3177,10 +3179,17 @@ mod tests {
     fn every_kit_answers_the_panel() {
         for (kit, name) in KIT_LABELS.iter().enumerate() {
             let machine = DrumKit::from_index(kit);
-            // Platinum Era has no cymbals: its crash note is silent.
-            let notes: &[u8] =
-                if machine == DrumKit::KitPlatinum { &[36, 38, 42, 46] } else { &[36, 38, 42, 46, 49] };
-            for &note in notes {
+            // Platinum Era lays its own sounds across the keyboard, says which
+            // of them plays each part, and has no cymbals.
+            let (kick, hat, notes) = if machine == DrumKit::KitPlatinum {
+                use racks::platinum::{role_note, Role};
+                let [kick, snare, hat, open] =
+                    [Role::Kick, Role::Snare, Role::ClosedHat, Role::OpenHat].map(|r| role_note(r).unwrap());
+                (kick, hat, vec![kick, snare, hat, open])
+            } else {
+                (36, 42, vec![36, 38, 42, 46, 49])
+            };
+            for &note in &notes {
                 let own = level_param(instrument_of(note, machine));
                 // A fader that is not this note's, whatever this note's is.
                 let other = [P_BD_LEVEL, P_CY_LEVEL, P_RS_LEVEL]
@@ -3196,8 +3205,8 @@ mod tests {
             // has one — and does nothing at all on the two that do not. A
             // TR-707 is fifteen fixed recordings and a TR-606 is seven fixed
             // circuits; neither of them has a decay control anywhere.
-            let short = strike(kit, 36, 127, 3.0, &[(P_BD_DECAY, 0.0)]);
-            let long = strike(kit, 36, 127, 3.0, &[(P_BD_DECAY, 1.0)]);
+            let short = strike(kit, kick, 127, 3.0, &[(P_BD_DECAY, 0.0)]);
+            let long = strike(kit, kick, 127, 3.0, &[(P_BD_DECAY, 1.0)]);
             if machine.is_live(P_BD_DECAY) {
                 assert!(
                     decay_time(&long, -20.0) > decay_time(&short, -20.0) * 1.5,
@@ -3210,8 +3219,8 @@ mod tests {
             }
             // ...and it leaves the hats alone, which is the whole point of the
             // panel: one global decay knob used to shorten everything at once.
-            let hat_short = strike(kit, 42, 127, 1.0, &[(P_BD_DECAY, 0.0)]);
-            let hat_long = strike(kit, 42, 127, 1.0, &[(P_BD_DECAY, 1.0)]);
+            let hat_short = strike(kit, hat, 127, 1.0, &[(P_BD_DECAY, 0.0)]);
+            let hat_long = strike(kit, hat, 127, 1.0, &[(P_BD_DECAY, 1.0)]);
             assert_eq!(hat_short, hat_long, "{name}: the kick's decay knob moved the closed hat");
         }
     }
@@ -4575,15 +4584,10 @@ mod tests {
             for note in first..last {
                 for velocity in [40u8, 90, 127] {
                     let x = strike(kit, note, velocity, 0.25, &[]);
-                    let (mut lp, mut hp) = (OnePole::new(), OnePole::new());
-                    for &s in &x {
-                        let v = f64::from(s);
-                        let l = lp.tick_lp(v, 300.0, SR);
-                        let h = hp.tick_hp(v, 3000.0, SR);
-                        energy += v * v;
-                        low += l * l;
-                        high += h * h;
-                    }
+                    let [e, l, h] = energy_split(&x);
+                    energy += e;
+                    low += l;
+                    high += h;
                     samples += x.len();
                 }
             }
@@ -4592,6 +4596,24 @@ mod tests {
             out[region * 3 + 2] = high / energy.max(1e-30);
         }
         out
+    }
+
+    /// A render's energy as sums of squares: the whole of it, the part below
+    /// 300 Hz and the part above 3 kHz, through one-poles. Sums over many
+    /// samples, so they do not care which way one sample rounded on another
+    /// platform's maths library — see [`RENDERED`].
+    pub(super) fn energy_split(x: &[f32]) -> [f64; 3] {
+        let (mut energy, mut low, mut high) = (0.0, 0.0, 0.0);
+        let (mut lp, mut hp) = (OnePole::new(), OnePole::new());
+        for &s in x {
+            let v = f64::from(s);
+            let l = lp.tick_lp(v, 300.0, SR);
+            let h = hp.tick_hp(v, 3000.0, SR);
+            energy += v * v;
+            low += l * l;
+            high += h * h;
+        }
+        [energy, low, high]
     }
 
     /// What each number in a fingerprint measures, for the failure message.

@@ -1,6 +1,6 @@
-//! The closed hats, C7 to B7: the tightest at the bottom, a hat closing
-//! slowly from half open at the top. Every one of them chokes a ringing open
-//! hat — see the kit's notes on the hi-hat.
+//! The closed hats, fourteen keys from A#5: the tightest at the bottom, a
+//! hat closing slowly from half open at the top. Every one of them chokes a
+//! ringing open hat — see the kit's notes on the hi-hat.
 //!
 //! What sets one closed hat apart from another is what the metal is: plain
 //! filtered air, a plate's modes, an FM metal, a comb's ring, beads, plates
@@ -14,14 +14,16 @@ use super::stage::{after, pulse, trim, unit_area};
 use super::Sound;
 
 #[rustfmt::skip]
-pub(super) const HATS: [Sound; 12] = [
+pub(super) const HATS: [Sound; 14] = [
     Sound { name: "tight", play: tight, drive: 1.65, length: 0.064 },
     Sound { name: "stick-tick", play: stick_tick, drive: 1.6, length: 0.039 },
     Sound { name: "air", play: air, drive: 1.48, length: 0.067 },
+    Sound { name: "digital", play: digital, drive: 1.5, length: 0.06 },
     Sound { name: "dark-fm", play: dark_fm, drive: 1.4, length: 0.083 },
     Sound { name: "two-plates", play: two_plates, drive: 1.3, length: 0.068 },
     Sound { name: "trashy-comb", play: trashy_comb, drive: 1.55, length: 0.12 },
     Sound { name: "bright-fm", play: bright_fm, drive: 1.3, length: 0.11 },
+    Sound { name: "shimmer", play: shimmer, drive: 1.3, length: 0.11 },
     Sound { name: "lo-fi", play: lo_fi, drive: 2.7, length: 0.14 },
     Sound { name: "chatter", play: chatter, drive: 1.3, length: 0.15 },
     Sound { name: "ringing-plate", play: ringing_plate, drive: 0.48, length: 0.16 },
@@ -34,6 +36,7 @@ const TICK: u64 = 42;
 const WHEN: u64 = 43;
 const SIZE: u64 = 44;
 const CHICK: u64 = 45;
+const SHIFT: u64 = 46;
 
 /// Air through a resonance at 8 kHz, a little of it at 4 and the top rolled
 /// off at 13: the plainest closed hat there is, and the shortest.
@@ -84,6 +87,33 @@ fn air(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let once = st.band[0].hp(n);
     let air = st.band[1].hp(once) + 0.7 * st.band[2].bp(n);
     st.band[3].lp(air)
+}
+
+/// A hat from a chip rather than a cymbal: a seven-bit shift register
+/// clocked at 31 kHz, whose 127-step sequence repeats 244 times a second, so
+/// its noise is a comb of lines — metallic where white noise is air —
+/// through a band at 8 kHz, struck hard, held, and cut at 45 ms.
+fn digital(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    const CLOCK: f64 = 31_000.0;
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(8_000.0, 0.9, fs);
+        st.band[1].set(11_500.0, 1.4, fs);
+        st.band[2].set(5_000.0, 0.707, fs);
+        // s[0]: the register, never all zeros; s[1]: the clock's phase.
+        st.s[0] = 1.0;
+    }
+    st.s[1] += CLOCK / fs;
+    if st.s[1] >= 1.0 {
+        st.s[1] -= 1.0;
+        let r = st.s[0] as u32;
+        let bit = ((r >> 6) ^ (r >> 5)) & 1;
+        st.s[0] = f64::from(((r << 1) | bit) & 0x7f);
+    }
+    let x = if st.s[0] as u32 & 1 == 1 { 1.0 } else { -1.0 };
+    let x = x * rise(t, 0.0003) * (0.45 + 0.55 * (-t / 0.002).exp()) * fall(t, 0.08) * trim(t, 0.045, 0.02);
+    let high = st.band[2].hp(x);
+    st.band[0].bp(high) + 0.15 * st.band[1].bp(high)
 }
 
 /// A dark FM metal: a 3.1 kHz carrier under a modulator at 1.47 times it,
@@ -160,6 +190,20 @@ fn bright_fm(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     st.band[1].lp(high) * trim(t, 0.105, 0.012)
 }
 
+/// Air moved up the spectrum: noise below 3.5 kHz multiplied by a 12 kHz
+/// sine, which lifts the whole band to sit around it, so the hat is all
+/// shimmer above 8.5 kHz with nothing of a hat's body under it.
+fn shimmer(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
+    let st = &mut v.studio;
+    if st.n == 0 {
+        st.band[0].set(3_500.0, 0.707, fs);
+        st.band[1].set(8_500.0, 0.707, fs);
+    }
+    let low = st.band[0].lp(st.noise(SHIFT));
+    let lifted = low * st.sine(0, 12_000.0, fs) * rise(t, 0.0004) * fall(t, 0.105);
+    st.band[1].hp(lifted) * 2.0
+}
+
 /// A hat off an old sampler: the noise held for a sixth of a millisecond at
 /// a time, so it folds and grains, band-passed at 2.5 kHz over a little low
 /// knock at 70 and 160 Hz, and with the soft front of a slow converter.
@@ -196,8 +240,8 @@ fn chatter(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     // s[0]: seconds to the next contact; s[1]: the contact's envelope.
     st.s[0] -= 1.0 / fs;
     if st.s[0] <= 0.0 {
-        let when = 0.5 * (st.noise(WHEN) + 1.0);
-        let size = 0.5 * (st.noise(SIZE) + 1.0);
+        let when = st.uniform(WHEN);
+        let size = st.uniform(SIZE);
         st.s[0] = 0.002 + 0.004 * when;
         st.s[1] = 0.5 + 0.5 * size;
     }
@@ -240,9 +284,9 @@ fn beads(v: &mut DrumVoice, t: f64, fs: f64) -> f64 {
     let dt = 1.0 / fs;
     // s[0]: shake energy; s[1]: the sound of the latest collisions.
     st.s[0] *= (-dt / 0.045).exp();
-    let chance = 0.5 * (st.noise(WHEN) + 1.0);
+    let chance = st.uniform(WHEN);
     if chance < 500.0 * dt {
-        st.s[1] += st.s[0] * (0.5 + 0.5 * (0.5 * (st.noise(SIZE) + 1.0)));
+        st.s[1] += st.s[0] * (0.5 + 0.5 * st.uniform(SIZE));
     }
     st.s[1] *= (-dt / 0.0015).exp();
     let n = st.noise(METAL) * st.s[1] * trim(t, 0.17, 0.03);
