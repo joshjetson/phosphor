@@ -14,7 +14,7 @@
 //!
 //! 1. **A word length.** Eight bits, and six for the crash and the ride. The
 //!    quantisation is applied to the source before the envelope, because that
-//!    is where the hardware has it — see [`DrumVoice::quantize`].
+//!    is where the hardware has it — see [`crate::word::quantize`].
 //! 2. **A clock ceiling.** 25 kHz, held between conversions with nothing but
 //!    the output filter after it. Everything above 12.5 kHz that the machine
 //!    could have stored simply is not there, and the hold is what puts the
@@ -175,7 +175,7 @@ impl DrumVoice {
         // inside here runs at the playback clock, not at the sample rate.
         if self.convert(sr, PCM_707_RATE) {
             let word = self.rom_707(voice);
-            self.dac_hold = Self::quantize(word, voice.bits());
+            self.dac_hold = crate::word::quantize(word, voice.bits());
         }
 
         // The analog side: the output filter, then the envelope generator for

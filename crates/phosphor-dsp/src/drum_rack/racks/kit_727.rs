@@ -190,7 +190,7 @@ impl DrumVoice {
 
         if self.convert(sr, PCM_727_RATE) {
             let word = self.rom_727(voice);
-            self.dac_hold = Self::quantize(word, voice.bits());
+            self.dac_hold = crate::word::quantize(word, voice.bits());
         }
 
         let smoothed = self.svf3.lowpass(self.dac_hold, RECON_HZ, 0.707, sr);

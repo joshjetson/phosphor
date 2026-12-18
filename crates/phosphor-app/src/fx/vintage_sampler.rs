@@ -81,11 +81,12 @@ impl Effect for VintageSampler {
         self.0.set_param_natural(index, value);
     }
 
-    /// **Zero**, as the tape's is. The converter's two kernels hold the wet
-    /// path six samples back — 125 µs at 48 kHz — and the oversampler 2.4
-    /// more: about the group delay the two 6-pole filters have anyway at the
-    /// factory bandwidth, the distance sound covers in six centimetres, and
-    /// nothing a mixer should shift every other track by.
+    /// **Zero**, as the tape's is. The wet path runs eight samples behind —
+    /// the converter's kernels and the oversampler, 167 µs at 48 kHz, about
+    /// the group delay the two 6-pole filters have anyway at the factory
+    /// bandwidth — and the dry side of `mix` waits the same eight, so the
+    /// slot as a whole is that much late: the distance sound covers in six
+    /// centimetres, and nothing a mixer should shift every other track by.
     fn latency(&self) -> usize {
         0
     }
@@ -95,7 +96,7 @@ impl Effect for VintageSampler {
 mod tests {
     use super::*;
     use phosphor_dsp::fx::vintage_sampler::{
-        default_natural_params, PARAM_BANDWIDTH_HZ, PARAM_BRILLIANCE, PARAM_FILTER,
+        default_natural_params, DRY_DELAY, PARAM_BANDWIDTH_HZ, PARAM_BRILLIANCE, PARAM_FILTER,
         PARAM_HISS_DBFS, PARAM_INPUT_DB, PARAM_MIX, PARAM_MONO, PARAM_OUTPUT_DB,
     };
 
@@ -165,9 +166,11 @@ mod tests {
         }
     }
 
-    /// At zero mix the slot is not there, bit for bit — hiss up, input hot.
+    /// At zero mix the slot passes the input bit for bit — hiss up, input
+    /// hot — a fixed few samples late, the wet path's own delay, which the
+    /// dry side keeps at every mix so a partial mix lines up.
     #[test]
-    fn at_zero_mix_it_is_bit_identical_to_no_effect() {
+    fn at_zero_mix_it_is_the_input_bit_for_bit_a_few_samples_late() {
         let mut fx = installed();
         fx.set_parameter(PARAM_MIX, 0.0);
         fx.set_parameter(PARAM_INPUT_DB, 20.0);
@@ -179,8 +182,11 @@ mod tests {
             .collect();
         let (mut left, mut right) = (source.clone(), source.clone());
         fx.process(&mut left, &mut right, &FxContext::bare(FS as f32));
-        for (before, after) in source.iter().zip(left.iter().chain(&right)) {
-            assert_eq!(before.to_bits(), after.to_bits());
+        for out in [&left, &right] {
+            assert!(out[..DRY_DELAY].iter().all(|&v| v == 0.0));
+            for (before, after) in source.iter().zip(&out[DRY_DELAY..]) {
+                assert_eq!(before.to_bits(), after.to_bits());
+            }
         }
     }
 

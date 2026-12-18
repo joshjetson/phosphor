@@ -35,7 +35,15 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             width: 19,
             name: &|control| natural_param(control).map_or("", |p| p.name),
             value: &|control| value(params, control),
-            live: &|_| true,
+            // The filter greys while it reads `open`: past the band it does
+            // nothing audible, and it still turns, back into the band.
+            live: &|control| {
+                control != PARAM_FILTER
+                    || !filter_is_open(
+                        f64::from(at(params, PARAM_FILTER)),
+                        f64::from(at(params, PARAM_BANDWIDTH_HZ)),
+                    )
+            },
             alarm: &|_| false,
         },
     );

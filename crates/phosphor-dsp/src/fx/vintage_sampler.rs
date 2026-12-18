@@ -57,13 +57,16 @@ mod converter;
 #[cfg(test)]
 mod tests;
 
+use std::sync::LazyLock;
+
 use crate::filter::{Svf, SvfCoeffs};
+use crate::noise::white_noise;
 
 use super::eq::HighShelf;
 use super::glide::{Smoother, SMOOTH_SECONDS};
 use super::oversample::Oversampler;
 use super::tape::NaturalParam;
-use converter::{Converter, Kernel};
+use converter::{Converter, Kernel, KERNEL, REACH};
 
 // ---------------------------------------------------------------------------
 // The controls
@@ -211,6 +214,16 @@ const DENORMAL_FLOOR: f64 = 1.0e-30;
 /// How many frames pass between flushes of the filters' memories.
 const FLUSH_EVERY: u32 = 1024;
 
+/// The wet path's fixed delay, in samples at the session's rate, which the
+/// dry side of `mix` waits out: the converter's two kernels, [`REACH`] at
+/// the doubled rate each, are exactly [`REACH`] here, and the oversampler
+/// pair is 2.39 more at low frequencies. The 0.39 left over is 8 µs at
+/// 48 kHz, a comb whose first notch is far above hearing. What is not in it
+/// is what moves with the bandwidth — the 6-pole filters' phase and the
+/// hold's half a clock period — which a fixed delay cannot follow, and
+/// which still makes a partial mix hollow near the top of the band.
+pub const DRY_DELAY: usize = REACH + 2;
+
 fn brilliance_gain_db(knob: f64) -> f64 {
     BRILLIANCE_DB_AT_50 * knob.clamp(-50.0, 50.0) / 50.0
 }
@@ -295,6 +308,12 @@ struct Channel {
     /// channels' hiss apart.
     noise: u64,
     seed: u64,
+    /// The dry input, held back by the wet path's own fixed delay.
+    dry: [f32; DRY_DELAY],
+    dry_pos: usize,
+    /// The wet path's latest output, watched for a NaN or an infinity that
+    /// would otherwise live on in the filters' memories for good.
+    last: f64,
 }
 
 impl Channel {
@@ -310,6 +329,9 @@ impl Channel {
             shelf: HighShelf::new(),
             noise: 0,
             seed,
+            dry: [0.0; DRY_DELAY],
+            dry_pos: 0,
+            last: 0.0,
         }
     }
 
@@ -323,9 +345,27 @@ impl Channel {
         self.knob = SixPole::default();
         self.shelf.clear();
         self.noise = 0;
+        self.dry = [0.0; DRY_DELAY];
+        self.dry_pos = 0;
+        self.last = 0.0;
+    }
+
+    /// The input `DRY_DELAY` samples ago, and this one stored in its place.
+    #[inline]
+    fn delay_dry(&mut self, x: f32) -> f32 {
+        let out = std::mem::replace(&mut self.dry[self.dry_pos], x);
+        self.dry_pos = (self.dry_pos + 1) % DRY_DELAY;
+        out
     }
 
     fn flush(&mut self) {
+        // A NaN or an infinity fed in (or made) would ring in every memory
+        // from here on — the denormal floor cannot catch it, since no
+        // comparison with a NaN is true — so the whole path starts again.
+        if !self.last.is_finite() {
+            self.clear();
+            return;
+        }
         self.low_cut.flush_below(DENORMAL_FLOOR);
         self.pre.flush();
         self.post.flush();
@@ -358,7 +398,6 @@ struct Design {
 pub struct VintageSampler {
     sample_rate: f64,
     params: [f32; PARAM_COUNT],
-    kernel: Box<Kernel>,
     channel: [Channel; 2],
     low_cut: SvfCoeffs,
     design: Design,
@@ -388,15 +427,17 @@ impl VintageSampler {
     /// need.
     #[must_use]
     pub fn new(sample_rate: f64) -> Self {
+        // The converter's tables, built here the first time any sampler is
+        // made, so the audio thread only ever reads them.
+        LazyLock::force(&KERNEL);
         let mut sampler = Self {
             sample_rate: 0.0,
             params: default_natural_params(),
-            kernel: Box::new(Kernel::new()),
             channel: [Channel::new(0x9E37_79B9_7F4A_7C15), Channel::new(0xD1B5_4A32_D192_ED03)],
             low_cut: SvfCoeffs::new(LOW_CUT_HZ, LOW_CUT_Q, 48_000.0),
             design: Design {
-                bandwidth_hz: 0.0,
-                filter_hz: 0.0,
+                bandwidth_hz: f64::NAN,
+                filter_hz: f64::NAN,
                 brilliance_db: f64::NAN,
                 band: six_pole(10_000.0, 96_000.0),
                 knob: six_pole(20_000.0, 96_000.0),
@@ -424,7 +465,9 @@ impl VintageSampler {
         sampler
     }
 
-    /// Redesign for a new rate. Never called from the audio thread.
+    /// Redesign for a new rate. Real-time safe — the mixer reaches it
+    /// through `init` — since nothing here allocates: the tables are shared
+    /// and every buffer is a fixed array.
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         if sample_rate.is_finite() && sample_rate > 0.0 && (sample_rate - self.sample_rate).abs() >= 1.0 {
             self.build(sample_rate);
@@ -439,6 +482,12 @@ impl VintageSampler {
         self.hiss_fade_step = 1.0 / (HISS_FADE_SECONDS * fs);
         self.hiss_hold = (HISS_HOLD_SECONDS * fs) as usize;
         self.low_cut = SvfCoeffs::new(LOW_CUT_HZ, LOW_CUT_Q, fs);
+        // Every cached design was made for the old rate. Redesign only
+        // recomputes what moved, and a control that has not moved would
+        // keep the old rate's corners and clock for good.
+        self.design.bandwidth_hz = f64::NAN;
+        self.design.filter_hz = f64::NAN;
+        self.design.brilliance_db = f64::NAN;
         self.reset();
         self.snap();
     }
@@ -551,7 +600,8 @@ impl VintageSampler {
     ///
     /// At `mix == 0` the converters still run — so that bringing the mix up
     /// joins a path already in motion rather than one starting cold — and
-    /// the input is returned *itself*, bit for bit.
+    /// the input is returned *itself*, bit for bit, [`DRY_DELAY`] samples
+    /// late.
     #[inline]
     pub fn process_sample(&mut self, left: f32, right: f32) -> (f32, f32) {
         // Flushed on a count of samples rather than at the end of a block,
@@ -584,6 +634,12 @@ impl VintageSampler {
         let wet_r = self.run(1, r * input) * output;
         let wet_r = (wet_l - wet_r).mul_add(mono, wet_r);
 
+        // The dry side waits for the wet path's fixed delay at every mix,
+        // zero included, so the converter's delay does not comb a partial
+        // mix and bringing the mix up from zero does not jump the dry by
+        // eight samples.
+        let left = self.channel[0].delay_dry(left);
+        let right = self.channel[1].delay_dry(right);
         if mix == 0.0 {
             return (left, right);
         }
@@ -609,7 +665,7 @@ impl VintageSampler {
     #[inline]
     fn run(&mut self, index: usize, x: f64) -> f64 {
         let d = self.design;
-        let kernel = &*self.kernel;
+        let kernel: &Kernel = &KERNEL;
         let low_cut = self.low_cut;
         let channel = &mut self.channel[index];
 
@@ -620,12 +676,13 @@ impl VintageSampler {
             let mut v = channel.clip.tick(u);
             if d.hiss_level > 0.0 {
                 channel.noise = channel.noise.wrapping_add(1);
-                v += crate::drum_rack::white_noise(channel.noise ^ channel.seed) * d.hiss_level;
+                v += white_noise(channel.noise ^ channel.seed) * d.hiss_level;
             }
             let held = channel.converter.tick(channel.pre.tick(v, &d.band), d.clock_step, kernel);
             *slot = channel.shelf.tick(channel.knob.tick(channel.post.tick(held, &d.band), &d.knob));
         }
-        channel.os.downsample(out[0], out[1])
+        channel.last = channel.os.downsample(out[0], out[1]);
+        channel.last
     }
 }
 

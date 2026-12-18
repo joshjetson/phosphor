@@ -113,7 +113,7 @@ impl Machine {
 
     fn convert(self, x: f64) -> f64 {
         match self.word {
-            Word::Linear => DrumVoice::quantize(x, WORD_BITS),
+            Word::Linear => crate::word::quantize(x, WORD_BITS),
             Word::Companded => companded(x, WORD_BITS),
         }
     }
@@ -130,7 +130,7 @@ pub(crate) fn companded(x: f64, bits: u32) -> f64 {
     let ln = MU.ln_1p();
     let y = x.clamp(-1.0, 1.0);
     let compressed = y.signum() * (MU * y.abs()).ln_1p() / ln;
-    let q = DrumVoice::quantize(compressed, bits);
+    let q = crate::word::quantize(compressed, bits);
     q.signum() * ((q.abs() * ln).exp() - 1.0) / MU
 }
 

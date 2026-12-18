@@ -30,7 +30,9 @@
 //! audible band lives. Its cost is [`REACH`] samples of delay each way, three
 //! host samples apiece.
 
-use crate::drum_rack::DrumVoice;
+use std::sync::LazyLock;
+
+use crate::word::quantize;
 
 /// How far the kernel reaches either side of its centre, in samples at the
 /// doubled rate.
@@ -51,8 +53,12 @@ const WORD_BITS: u32 = 12;
 const RING: usize = 32;
 const MASK: usize = RING - 1;
 
-/// The two tables, built once when the effect is made and shared by both
-/// channels.
+/// The two tables, built once per process and shared by every converter.
+/// [`VintageSampler::new`](super::VintageSampler::new) forces them, so the
+/// first build happens where a sampler is made and never on the audio
+/// thread.
+pub(super) static KERNEL: LazyLock<Kernel> = LazyLock::new(Kernel::new);
+
 pub(super) struct Kernel {
     /// Row `p` is the reader's taps for a tick `p / PHASES` of a sample ago.
     read: Vec<[f64; TAPS]>,
@@ -62,8 +68,8 @@ pub(super) struct Kernel {
 }
 
 impl Kernel {
-    /// Build both tables. Allocates; never called from the audio thread.
-    pub(super) fn new() -> Self {
+    /// Build both tables. Allocates, once, through [`KERNEL`].
+    fn new() -> Self {
         let reach = REACH as f64;
         let mut read = vec![[0.0; TAPS]; PHASES + 1];
         for (p, row) in read.iter_mut().enumerate() {
@@ -84,10 +90,11 @@ impl Kernel {
         let points = 2 * REACH * fine;
         let mut integral = vec![0.0; points + 1];
         let dt = 1.0 / fine as f64;
+        let mut a = shape(-reach);
         for i in 1..=points {
-            let a = shape(-reach + (i - 1) as f64 * dt);
             let b = shape(-reach + i as f64 * dt);
             integral[i] = integral[i - 1] + 0.5 * (a + b) * dt;
+            a = b;
         }
         let total = integral[points];
         let mut step = vec![[0.0; TAPS]; PHASES + 1];
@@ -203,7 +210,7 @@ impl Converter {
                 let tap = row(&kernel.read, ago, k);
                 sum = tap.mul_add(self.history[n.wrapping_sub(k + 1) & MASK], sum);
             }
-            let word = DrumVoice::quantize(sum, WORD_BITS);
+            let word = quantize(sum, WORD_BITS);
             let delta = word - self.word;
             self.word = word;
 

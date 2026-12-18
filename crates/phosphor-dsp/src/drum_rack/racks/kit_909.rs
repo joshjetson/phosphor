@@ -11,7 +11,7 @@
 //! What this file used to be: six voices of its own and nineteen taken from
 //! the 808, including the crash, the ride and the cowbell. Its hats were the
 //! 808's six square oscillators with a bit-crusher after the envelope, which
-//! is the one place the crushing must not go — see [`DrumVoice::quantize`].
+//! is the one place the crushing must not go — see [`crate::word::quantize`].
 //!
 //! Two things about this machine that are easy to get backwards, both from
 //! Robin Whittle's circuit notes on modifying it:
@@ -395,7 +395,7 @@ impl DrumVoice {
     ) -> f64 {
         if self.convert(sr, PCM_909_RATE * rate_ratio) {
             let word = self.rom_909(voice);
-            self.dac_hold = Self::quantize(word, PCM_909_BITS);
+            self.dac_hold = crate::word::quantize(word, PCM_909_BITS);
         }
 
         let env = (-self.time / (tau * self.accent_stretch())).exp();

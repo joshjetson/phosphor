@@ -1247,18 +1247,7 @@ impl Panel {
 
 use std::f64::consts::TAU;
 
-/// Deterministic white noise from a seed. Returns value in -1..1.
-#[inline]
-pub(crate) fn white_noise(seed: u64) -> f64 {
-    // Fast hash-based noise (no state needed beyond the seed)
-    let mut x = seed;
-    x ^= x >> 13;
-    x = x.wrapping_mul(0x5bd1_e995_5bd1_e995);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x3f3f_3f3f_3f3f_3f3f);
-    x ^= x >> 17;
-    (x as i64 as f64) / (i64::MAX as f64)
-}
+pub(crate) use crate::noise::white_noise;
 
 /// Advance a phase accumulator, return new phase (wrapped to 0..1).
 #[inline]
@@ -2413,23 +2402,6 @@ impl DrumVoice {
         // The cast saturates and turns NaN into zero, so no rate can ask for a
         // negative or unbounded number of words.
         (whole as u32).min(8)
-    }
-
-    /// One word of ROM: `x` rounded to `bits`, two's complement.
-    ///
-    /// Quantising here rather than after the envelope is the whole point. On
-    /// both machines the envelope generator is *after* the converter, so the
-    /// quantisation noise is multiplied by the envelope along with the signal
-    /// and decays with the note. Quantise after the VCA instead and the same
-    /// step size leaves a constant fizz under everything, which is what a
-    /// bit-crusher on the output of a synthesized voice does and is not what
-    /// either of these instruments does.
-    ///
-    /// The vintage sampler effect stores its words with this too: one
-    /// converter word in the crate, whoever is holding it.
-    pub(crate) fn quantize(x: f64, bits: u32) -> f64 {
-        let steps = f64::from(1u32 << (bits - 1));
-        (x * steps).round().clamp(-steps, steps - 1.0) / steps
     }
 }
 
@@ -4236,7 +4208,7 @@ mod tests {
             }
             (sum / N as f64).sqrt()
         }
-        let linear = |x: f64| DrumVoice::quantize(x, PCM_707_BITS);
+        let linear = |x: f64| crate::word::quantize(x, PCM_707_BITS);
 
         // A tail, 34 dB down. The companded converter is an order of
         // magnitude closer to the signal here, which is what keeps a LinnDrum

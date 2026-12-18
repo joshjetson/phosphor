@@ -12,8 +12,13 @@ const BLOCK: usize = 512;
 
 /// A sampler at `fs` with the hiss off, so a measurement sees the converter
 /// and nothing else, and `settings` on top.
+///
+/// Made at 48 kHz and moved to `fs`, the way the mixer does it — built at a
+/// design rate, then `init` at the device's — so every measurement here is
+/// of that path.
 fn quiet(fs: f64, settings: &[(usize, f32)]) -> VintageSampler {
-    let mut s = VintageSampler::new(fs);
+    let mut s = VintageSampler::new(48_000.0);
+    s.set_sample_rate(fs);
     s.set_param_natural(PARAM_HISS_DBFS, HISS_OFF_DBFS);
     for &(index, value) in settings {
         s.set_param_natural(index, value);
@@ -519,7 +524,55 @@ fn every_block_size_is_the_same_render() {
     }
 }
 
-/// **Mix at zero is the input**, bit for bit; mono is the sum on both sides.
+/// **A sampler moved to a new rate is one made there**, bit for bit: the
+/// mixer builds every effect at a design rate and then moves it to the
+/// device's, and a design cached for the old rate would keep its clock and
+/// its corners.
+#[test]
+fn a_sampler_moved_to_a_rate_is_one_made_at_it() {
+    for fs in [44_100.0, 96_000.0] {
+        let input: Vec<f32> = (0..(0.5 * fs) as usize)
+            .map(|i| (0.5 * (TAU * 220.0 * i as f64 / fs).sin() + 0.2 * (TAU * 7_100.0 * i as f64 / fs).sin()) as f32)
+            .collect();
+        let mut made = VintageSampler::new(fs);
+        let mut moved = VintageSampler::new(48_000.0);
+        moved.set_sample_rate(fs);
+        let a = render(&mut made, &input);
+        let b = render(&mut moved, &input);
+        assert!(a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()), "{fs} Hz: the moved sampler differs");
+    }
+}
+
+/// **A NaN does not silence it for good.** One bad sample poisons every
+/// filter memory; the path notices and starts again within a flush.
+#[test]
+fn a_nan_is_forgotten() {
+    let mut s = quiet(FS, &[]);
+    let mut input = sine(440.0, 0.3, 8_192, FS);
+    input[100] = f32::NAN;
+    let out = render(&mut s, &input);
+    assert!(out[4_096..].iter().all(|v| v.is_finite()), "the NaN stayed");
+    assert!(amplitude_at(&out[6_000..], 440.0, FS) > 0.2, "the tone did not come back");
+}
+
+/// **A half mix lines up the converter's delay.** The dry side waits for
+/// the wet path's fixed delay, so at the widest bandwidth — where the
+/// filters' own phase is smallest — a 1 kHz tone at 50% comes back within
+/// half a decibel of its own level; eight samples apart, the two halves
+/// would have been 60° out on top of the filters' phase, a loss of more
+/// than 1.2 dB.
+#[test]
+fn a_half_mix_lines_up() {
+    let frames = 9_600;
+    let mut s = quiet(FS, &[(PARAM_BANDWIDTH_HZ, 19_200.0), (PARAM_MIX, 50.0)]);
+    let out = render(&mut s, &sine(1_000.0, 0.25, frames, FS));
+    let level = db(amplitude_at(&out[frames / 2..], 1_000.0, FS) / 0.25);
+    assert!(level.abs() < 0.5, "a half mix at {level:+.2} dB");
+}
+
+/// **Mix at zero is the input**, bit for bit, [`DRY_DELAY`] samples late —
+/// late at every mix, so moving off zero does not jump; mono is the sum on
+/// both sides.
 #[test]
 fn mix_zero_is_the_input_and_mono_is_the_sum() {
     let frames = 4_800;
@@ -529,8 +582,9 @@ fn mix_zero_is_the_input_and_mono_is_the_sum() {
     let mut s = quiet(FS, &[(PARAM_MIX, 0.0)]);
     let (mut l, mut r) = (left_in.clone(), right_in.clone());
     s.process(&mut l, &mut r);
-    assert!(l.iter().zip(&left_in).all(|(a, b)| a.to_bits() == b.to_bits()));
-    assert!(r.iter().zip(&right_in).all(|(a, b)| a.to_bits() == b.to_bits()));
+    assert!(l[..DRY_DELAY].iter().chain(&r[..DRY_DELAY]).all(|&v| v == 0.0));
+    assert!(l[DRY_DELAY..].iter().zip(&left_in).all(|(a, b)| a.to_bits() == b.to_bits()));
+    assert!(r[DRY_DELAY..].iter().zip(&right_in).all(|(a, b)| a.to_bits() == b.to_bits()));
 
     let mut s = quiet(FS, &[(PARAM_MONO, 1.0)]);
     let (mut l, mut r) = (left_in.clone(), right_in.clone());

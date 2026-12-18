@@ -282,7 +282,7 @@ fn companding_follows_the_signal_down() {
         }
         worst / amplitude
     };
-    let linear = |x| DrumVoice::quantize(x, 12);
+    let linear = |x| crate::word::quantize(x, 12);
     let mu = |x| companded(x, 12);
     // At −60 dB the linear words are a coarse fraction of the signal and the
     // companded ones are not.
