@@ -78,6 +78,20 @@ impl Svf {
     pub fn highpass(&mut self, x: f64, cutoff: f64, q: f64, sr: f64) -> f64 {
         self.tick(x, cutoff, q, sr).2
     }
+
+    /// Zero whichever half of the memory has decayed below `floor`.
+    ///
+    /// For an effect that runs on silence: a section left ringing down
+    /// reaches subnormal numbers, which are slow on some processors, and
+    /// zero is both exact and fast. Called every so often, not per sample.
+    pub fn flush_below(&mut self, floor: f64) {
+        if self.ic1eq.abs() < floor {
+            self.ic1eq = 0.0;
+        }
+        if self.ic2eq.abs() < floor {
+            self.ic2eq = 0.0;
+        }
+    }
 }
 
 #[cfg(test)]

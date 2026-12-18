@@ -1032,6 +1032,60 @@ fn design_shelf_2pole(fc: f64, gain: f64, high: bool) -> Biquad {
     }
 }
 
+/// One matched one-pole high shelf with its own memory, for an effect that
+/// needs a single fixed tone control rather than a band of the parametric —
+/// the vintage sampler's brilliance. The same design as a band's `hishf` at
+/// 6 dB/oct, so there is one shelf in the crate and not two that drift.
+#[derive(Clone, Copy, Debug)]
+pub struct HighShelf {
+    c: Biquad,
+    s: BiquadState,
+}
+
+impl HighShelf {
+    /// A flat shelf: a wire until it is designed.
+    #[must_use]
+    pub fn new() -> Self {
+        Self { c: Biquad::IDENTITY, s: BiquadState::default() }
+    }
+
+    /// Redesign for a mid-corner and a gain, keeping the memory, so a gain
+    /// that glides is a shelf that glides rather than one that restarts.
+    /// The corner may sit above Nyquist, as a band's can.
+    pub fn design(&mut self, corner_hz: f64, gain_db: f64, sample_rate: f64) {
+        let fc = corner_hz.max(FREQ_MIN_HZ) / (0.5 * sample_rate);
+        self.c = design_shelf_1pole(fc, db_to_linear(gain_db), true);
+    }
+
+    /// One sample. At 0 dB the design is exactly a wire and the arithmetic
+    /// is skipped, with the history kept so that leaving 0 dB starts from
+    /// the signal rather than from silence.
+    #[inline]
+    pub fn tick(&mut self, x: f64) -> f64 {
+        if self.c.is_wire() {
+            self.s.absorb(&[x]);
+            return x;
+        }
+        self.s.tick(&self.c, x)
+    }
+
+    pub fn clear(&mut self) {
+        self.s.clear();
+    }
+
+    /// Zero a memory that has decayed into subnormals or diverged. Once a
+    /// block.
+    pub fn guard(&mut self) {
+        self.s.guard();
+    }
+}
+
+impl Default for HighShelf {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// RBJ notch. The one cookbook filter in this module.
 ///
 /// A notch is defined by an exact zero on the unit circle at `ω₀` — infinite

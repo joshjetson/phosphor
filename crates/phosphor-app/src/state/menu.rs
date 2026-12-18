@@ -10,7 +10,7 @@ use crate::plugins::PluginId;
 
 /// The effects a player can put in an insert slot.
 ///
-/// Five built in, and only the five that exist. The list used to carry a
+/// Six built in, and only the six that exist. The list used to carry a
 /// gate and a limiter that were never built; a menu entry for a thing that
 /// does nothing is worse than no entry, because the player spends the next
 /// minute wondering what they did wrong. The safety limiter on the master is
@@ -27,6 +27,7 @@ pub enum FxType {
     Tape,
     Delay,
     Reverb,
+    VintageSampler,
     Plugin(PluginId),
 }
 
@@ -39,6 +40,7 @@ impl FxType {
             Self::Tape => "tape",
             Self::Delay => "delay",
             Self::Reverb => "reverb",
+            Self::VintageSampler => "vintage sampler 1",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::name(id)),
         })
     }
@@ -52,6 +54,7 @@ impl FxType {
             Self::Tape => "tap",
             Self::Delay => "dly",
             Self::Reverb => "rvb",
+            Self::VintageSampler => "vs1",
             Self::Plugin(id) => {
                 return Cow::Owned(crate::plugins::name(id).to_lowercase().chars().take(3).collect())
             }
@@ -73,6 +76,7 @@ impl FxType {
             Self::Tape => "tape",
             Self::Delay => "delay",
             Self::Reverb => "reverb",
+            Self::VintageSampler => "vintage-sampler-1",
             Self::Plugin(id) => return Cow::Owned(crate::plugins::session::foreign_key(id)),
         })
     }
@@ -91,14 +95,19 @@ impl FxType {
     /// the player arranged is a decision and not a mistake to be corrected.
     /// A plugin could be anything, so it goes on the end, which is where a
     /// player who has just picked one looks for it.
+    ///
+    /// The vintage sampler sits between the dynamics and the tape: it is the
+    /// box a sound was sampled through, so it colours the source, and the
+    /// tape glues what comes out. Ranks are only ever compared, never saved.
     pub fn canonical_rank(self) -> u8 {
         match self {
             Self::Eq => 1,
             Self::Compressor => 2,
-            Self::Tape => 3,
-            Self::Delay => 4,
-            Self::Reverb => 5,
-            Self::Plugin(_) => 6,
+            Self::VintageSampler => 3,
+            Self::Tape => 4,
+            Self::Delay => 5,
+            Self::Reverb => 6,
+            Self::Plugin(_) => 7,
         }
     }
 
@@ -111,13 +120,15 @@ impl FxType {
         }
     }
 
-    /// The built-in effects, in menu order.
+    /// The built-in effects, in menu order. The newest goes last, so the
+    /// entries a hand already knows stay where it reaches for them.
     pub const ALL: &[FxType] = &[
         Self::Eq,
         Self::Compressor,
         Self::Tape,
         Self::Delay,
         Self::Reverb,
+        Self::VintageSampler,
     ];
 }
 

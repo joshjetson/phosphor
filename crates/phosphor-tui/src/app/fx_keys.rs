@@ -18,7 +18,7 @@
 //! reverb panel j/k picks a knob · h/l adjusts · H/L strides
 //!              enter holds it · esc lets go
 //! delay panel  the same column of knobs as the reverb's
-//! tape panel   and so is the tape's
+//! tape panel   and so is the tape's, and the vintage sampler's
 //! ```
 //!
 //! The layout decides which way `h`/`l` point because the EQ's panel is a
@@ -49,14 +49,15 @@ use phosphor_dsp::fx::reverb::{
     PARAM_DAMP_HZ, PARAM_DECAY_S, PARAM_EARLY, PARAM_LOW_CUT_HZ, PARAM_MOD_RATE_HZ,
     PARAM_PREDELAY_MS, PARAM_SIZE,
 };
+use phosphor_dsp::fx::vintage_sampler::PARAM_COUNT as VINTAGE_PARAMS;
 
 /// How far one press moves a control, and how far a shifted one does.
 ///
 /// The gain's numbers are the EQ's published steps: half a decibel is the
 /// finest move worth making by ear, and three is the one a mix decision is
 /// made in.
-const GAIN_FINE: f32 = 0.5;
-const GAIN_COARSE: f32 = 3.0;
+pub(super) const GAIN_FINE: f32 = 0.5;
+pub(super) const GAIN_COARSE: f32 = 3.0;
 
 impl App {
     /// One key, in the chain list.
@@ -229,6 +230,10 @@ impl App {
                     "j/k picks a knob, h/l adjusts \u{00b7} key and klistn are the last two rows"
                         .into()
                 }
+                FxType::VintageSampler => {
+                    // Short enough to survive the mode tag at 60 columns.
+                    "j/k picks, h/l adjusts \u{00b7} bw down for grit".into()
+                }
                 FxType::Plugin(id) => {
                     let live = self.nav.current_track().and_then(|t| t.fx_chain.get(slot)?.plugin.as_ref()?.live);
                     crate::ui::plugin_fx_hint(id, live)
@@ -378,11 +383,11 @@ impl App {
         }
         match self.open_fx_type() {
             Some(FxType::Reverb) => {
-                self.handle_reverb_panel_keys(key);
+                self.handle_knob_panel_keys(key, REVERB_PARAMS, Self::adjust_reverb_control);
                 return;
             }
             Some(FxType::Delay) => {
-                self.handle_delay_panel_keys(key);
+                self.handle_knob_panel_keys(key, DELAY_PARAMS, Self::adjust_delay_control);
                 return;
             }
             Some(FxType::Compressor) => {
@@ -390,7 +395,11 @@ impl App {
                 return;
             }
             Some(FxType::Tape) => {
-                self.handle_tape_panel_keys(key);
+                self.handle_knob_panel_keys(key, TAPE_PARAMS, Self::adjust_tape_control);
+                return;
+            }
+            Some(FxType::VintageSampler) => {
+                self.handle_knob_panel_keys(key, VINTAGE_PARAMS, Self::adjust_vintage_control);
                 return;
             }
             Some(FxType::Plugin(id)) => {
@@ -497,6 +506,7 @@ impl App {
             FxType::Reverb => view.band.min(REVERB_PARAMS - 1),
             FxType::Delay => view.band.min(DELAY_PARAMS - 1),
             FxType::Tape => view.band.min(TAPE_PARAMS - 1),
+            FxType::VintageSampler => view.band.min(VINTAGE_PARAMS - 1),
             FxType::Compressor => Some(view.band).filter(|&row| row < phosphor_dsp::fx::compressor::PARAM_COUNT)?,
             FxType::Plugin(_) => view.band,
         })
@@ -630,27 +640,34 @@ impl App {
     }
 }
 
-// ── The reverb's panel ──
+// ── The panels that are a column of knobs ──
 
 impl App {
-    /// One key, in the reverb's panel.
+    /// One key, in a panel that is a column of knobs: the reverb's, the
+    /// delay's, the tape's and the vintage sampler's. `count` is how many
+    /// knobs it has and `adjust` turns the one under the cursor.
     ///
-    /// A column of twelve knobs rather than a grid, so `j`/`k` pick and
-    /// `h`/`l` turn. `enter` still holds, and holding is not decoration: it
-    /// is what stops `j`/`k` walking off the control a hand is in the middle
-    /// of turning.
-    fn handle_reverb_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
+    /// A column rather than a grid, so `j`/`k` pick and `h`/`l` turn.
+    /// `enter` still holds, and holding is not decoration: it is what stops
+    /// `j`/`k` walking off the control a hand is in the middle of turning.
+    /// One handler for all of them, so the grammar cannot drift apart.
+    fn handle_knob_panel_keys(
+        &mut self,
+        key: crossterm::event::KeyEvent,
+        count: usize,
+        adjust: fn(&mut Self, i32, bool),
+    ) {
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         match key.code {
-            KeyCode::Char('H') => self.adjust_reverb_control(-1, true),
-            KeyCode::Char('L') => self.adjust_reverb_control(1, true),
-            KeyCode::Char('h') | KeyCode::Left => self.adjust_reverb_control(-1, shift),
-            KeyCode::Char('l') | KeyCode::Right => self.adjust_reverb_control(1, shift),
+            KeyCode::Char('H') => adjust(self, -1, true),
+            KeyCode::Char('L') => adjust(self, 1, true),
+            KeyCode::Char('h') | KeyCode::Left => adjust(self, -1, shift),
+            KeyCode::Char('l') | KeyCode::Right => adjust(self, 1, shift),
             KeyCode::Char('j') | KeyCode::Down => {
-                self.nav.clip_view.fx.move_cursor(1, REVERB_PARAMS);
+                self.nav.clip_view.fx.move_cursor(1, count);
             }
             KeyCode::Char('k') | KeyCode::Up => {
-                self.nav.clip_view.fx.move_cursor(-1, REVERB_PARAMS);
+                self.nav.clip_view.fx.move_cursor(-1, count);
             }
             KeyCode::Enter => {
                 if self.nav.clip_view.fx.locked {
@@ -982,55 +999,6 @@ const TIME_FINE: f32 = 1.015;
 const TIME_COARSE: f32 = 1.15;
 
 impl App {
-    /// One key, in the delay's panel.
-    ///
-    /// The same grammar as the reverb's, because it is the same shape of
-    /// panel: a column of knobs, `j`/`k` to pick and `h`/`l` to turn, `enter`
-    /// to hold so that `j`/`k` stop walking off the control a hand is in the
-    /// middle of turning.
-    fn handle_delay_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
-        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
-        match key.code {
-            KeyCode::Char('H') => self.adjust_delay_control(-1, true),
-            KeyCode::Char('L') => self.adjust_delay_control(1, true),
-            KeyCode::Char('h') | KeyCode::Left => self.adjust_delay_control(-1, shift),
-            KeyCode::Char('l') | KeyCode::Right => self.adjust_delay_control(1, shift),
-            KeyCode::Char('j') | KeyCode::Down => {
-                self.nav.clip_view.fx.move_cursor(1, DELAY_PARAMS);
-            }
-            KeyCode::Char('k') | KeyCode::Up => {
-                self.nav.clip_view.fx.move_cursor(-1, DELAY_PARAMS);
-            }
-            KeyCode::Enter => {
-                if self.nav.clip_view.fx.locked {
-                    self.nav.clip_view.fx.locked = false;
-                    self.status_message = None;
-                } else {
-                    self.nav.clip_view.fx.locked = true;
-                    self.status_message = Some((
-                        "held: h/l adjusts, H/L strides, esc lets go".into(),
-                        std::time::Instant::now(),
-                    ));
-                }
-            }
-            KeyCode::Esc | KeyCode::Char('q') => {
-                if self.nav.clip_view.fx.locked {
-                    self.nav.clip_view.fx.locked = false;
-                    self.status_message = None;
-                } else {
-                    self.nav.clip_view.fx.close();
-                    self.nav.clip_view.clip_tab = ClipTab::InstConfig;
-                    self.nav.clip_view.focus = ClipViewFocus::FxPanel;
-                }
-            }
-            KeyCode::Char('b') | KeyCode::Char('m') => {
-                let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
-                self.toggle_fx_bypass(slot);
-            }
-            _ => {}
-        }
-    }
-
     /// Turn the delay control under the cursor.
     ///
     /// Every control moves in its own unit and by its own law: the counted
@@ -1155,55 +1123,6 @@ const AZIMUTH_FINE: f32 = 0.05;
 const AZIMUTH_COARSE: f32 = 0.25;
 
 impl App {
-    /// One key, in the tape's panel.
-    ///
-    /// The same grammar as the reverb's, the delay's and the compressor's,
-    /// because it is the same shape of panel: a column of knobs, `j`/`k` to
-    /// pick and `h`/`l` to turn, `enter` to hold so that `j`/`k` stop walking
-    /// off the control a hand is in the middle of turning.
-    fn handle_tape_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
-        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
-        match key.code {
-            KeyCode::Char('H') => self.adjust_tape_control(-1, true),
-            KeyCode::Char('L') => self.adjust_tape_control(1, true),
-            KeyCode::Char('h') | KeyCode::Left => self.adjust_tape_control(-1, shift),
-            KeyCode::Char('l') | KeyCode::Right => self.adjust_tape_control(1, shift),
-            KeyCode::Char('j') | KeyCode::Down => {
-                self.nav.clip_view.fx.move_cursor(1, TAPE_PARAMS);
-            }
-            KeyCode::Char('k') | KeyCode::Up => {
-                self.nav.clip_view.fx.move_cursor(-1, TAPE_PARAMS);
-            }
-            KeyCode::Enter => {
-                if self.nav.clip_view.fx.locked {
-                    self.nav.clip_view.fx.locked = false;
-                    self.status_message = None;
-                } else {
-                    self.nav.clip_view.fx.locked = true;
-                    self.status_message = Some((
-                        "held: h/l adjusts, H/L strides, esc lets go".into(),
-                        std::time::Instant::now(),
-                    ));
-                }
-            }
-            KeyCode::Esc | KeyCode::Char('q') => {
-                if self.nav.clip_view.fx.locked {
-                    self.nav.clip_view.fx.locked = false;
-                    self.status_message = None;
-                } else {
-                    self.nav.clip_view.fx.close();
-                    self.nav.clip_view.clip_tab = ClipTab::InstConfig;
-                    self.nav.clip_view.focus = ClipViewFocus::FxPanel;
-                }
-            }
-            KeyCode::Char('b') | KeyCode::Char('m') => {
-                let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
-                self.toggle_fx_bypass(slot);
-            }
-            _ => {}
-        }
-    }
-
     /// Turn the tape control under the cursor.
     ///
     /// Every control moves in its own unit and by its own law: the speed

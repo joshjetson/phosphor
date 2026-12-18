@@ -95,6 +95,33 @@ fn a_frozen_track_plays_exactly_what_it_played_live() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What you hear is what you freeze through the vintage sampler too: its
+/// clock, its twelve-bit words, its clip and its hiss come out of a freeze
+/// sample for sample as the chain renders them live.
+#[test]
+fn a_frozen_track_through_the_vintage_sampler_plays_what_it_played_live() {
+    use phosphor_dsp::fx::vintage_sampler::{PARAM_BANDWIDTH_HZ, PARAM_INPUT_DB};
+    let dir = scratch("vintage");
+    let session = dir.join("song.phos");
+    let map = Arc::new(TempoMap::constant(12_000));
+    let mut tracks = song(2);
+    let mut params = crate::fx::default_params(FxType::VintageSampler);
+    params[PARAM_BANDWIDTH_HZ] = 7_300.0;
+    params[PARAM_INPUT_DB] = 9.0;
+    tracks[0].fx_chain.insert(0, FxInstance::new(FxType::VintageSampler, params));
+    let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
+
+    let live = render_all(tracks.clone(), &map, 2 * BAR);
+    let mut frozen_tracks = tracks;
+    frozen_tracks[0].frozen = Some(frozen);
+    frozen_tracks[0].fx_chain.clear();
+    let played = render_all(frozen_tracks, &map, 2 * BAR);
+    assert!(live.iter().filter(|s| s.abs() > 0.01).count() > live.len() / 10, "the song is mostly silence");
+    let first = differs(&live, &played, &[]);
+    assert_eq!(first, None, "the frozen track left the live one at sample {first:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An export that rings out: the song stops at its end and the frozen
 /// track's delay rings on exactly as the live one does, rather than being
 /// cut by the stop's fade.

@@ -41,6 +41,7 @@ mod history;
 mod keys;
 mod kits;
 mod fx_keys;
+mod fx_vintage_keys;
 mod lfo_ops;
 mod midi_files;
 mod midi_learn;

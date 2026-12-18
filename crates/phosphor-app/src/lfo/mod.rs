@@ -249,7 +249,9 @@ pub fn taper(track: &TrackState, target: Target) -> Result<Taper, Refusal> {
 /// A built-in effect's control as a knob, read from its declared unit:
 /// counted controls and switches (no unit, or a slope) have none,
 /// frequencies and times travel by ratio, everything else evenly. The EQ's
-/// Q and the reverb's size are the two knobs with no unit to say so.
+/// Q, the reverb's size and the vintage sampler's filter and brilliance —
+/// the machine's own 0–99 and ±50 scales — are the knobs with no unit to
+/// say so.
 ///
 /// A reading of the effects' own tables rather than a flag in them: every
 /// table already says what unit a control is in, and that is what decides.
@@ -258,7 +260,7 @@ pub fn taper(track: &TrackState, target: Target) -> Result<Taper, Refusal> {
 /// control added to an effect fails it until someone has said which kind
 /// it is.
 fn effect_taper(info: &phosphor_core::fx::FxParamInfo) -> Result<Taper, Refusal> {
-    let counted = matches!(info.unit, "" | "dB/oct") && !matches!(info.name, "q" | "size");
+    let counted = matches!(info.unit, "" | "dB/oct") && !matches!(info.name, "q" | "size" | "filter" | "brill");
     if counted {
         return Err(Refusal::Switch);
     }

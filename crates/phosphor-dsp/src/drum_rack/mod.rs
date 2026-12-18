@@ -2424,7 +2424,10 @@ impl DrumVoice {
     /// step size leaves a constant fizz under everything, which is what a
     /// bit-crusher on the output of a synthesized voice does and is not what
     /// either of these instruments does.
-    fn quantize(x: f64, bits: u32) -> f64 {
+    ///
+    /// The vintage sampler effect stores its words with this too: one
+    /// converter word in the crate, whoever is holding it.
+    pub(crate) fn quantize(x: f64, bits: u32) -> f64 {
         let steps = f64::from(1u32 << (bits - 1));
         (x * steps).round().clamp(-steps, steps - 1.0) / steps
     }

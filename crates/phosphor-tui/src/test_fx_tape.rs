@@ -19,7 +19,7 @@
 //! measuring a wobbling tone with a stationary ruler.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Arc;
 
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
@@ -56,14 +56,14 @@ mod tests {
     /// A 1 kHz sine, forever, from a sample counter rather than an
     /// accumulator so that two renders of the same length are the same
     /// samples however the buffer is cut up.
-    struct Tone {
+    pub(crate) struct Tone {
         sample_rate: f64,
         n: usize,
         hz: f64,
     }
 
     impl Tone {
-        fn new(hz: f64) -> Self {
+        pub(crate) fn new(hz: f64) -> Self {
             Self { sample_rate: FS, n: 0, hz }
         }
     }
@@ -110,15 +110,17 @@ mod tests {
 
     // ── The rig ──
 
-    struct Rig {
-        app: App,
-        mixer: Mixer,
-        transport: Arc<Transport>,
+    /// An app and a mixer wired together without a device: the rig every
+    /// end-to-end effect test drives, the vintage sampler's included.
+    pub(crate) struct Rig {
+        pub(crate) app: App,
+        pub(crate) mixer: Mixer,
+        pub(crate) transport: Arc<Transport>,
         _clip_rx: crossbeam_channel::Receiver<ClipSnapshot>,
     }
 
     impl Rig {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let app = App::new(
                 EngineConfig { buffer_size: BLOCK as u32, sample_rate: SAMPLE_RATE },
                 false,
@@ -131,7 +133,7 @@ mod tests {
             Self { app, mixer, transport, _clip_rx: clip_rx }
         }
 
-        fn with_tone() -> Self {
+        pub(crate) fn with_tone() -> Self {
             let mut rig = Self::new();
             rig.app.create_instrument_track(InstrumentType::Synth);
             let track_id = rig.app.nav.tracks[rig.app.nav.track_cursor]
@@ -161,25 +163,31 @@ mod tests {
             self.app.clear_chain(bus);
         }
 
-        /// Put a tape on a strip through the path a keypress takes, with its
-        /// transport stopped so that the medium can be measured, and answer
-        /// the slot it landed in.
-        fn add_tape(&mut self, track_index: usize) -> usize {
+        /// Put an effect on a strip through the path a keypress takes, and
+        /// answer the slot it landed in.
+        pub(crate) fn add_fx(&mut self, track_index: usize, fx_type: FxType) -> usize {
             self.app.nav.track_cursor = track_index;
-            let outcome = self.app.nav.add_fx(FxType::Tape);
+            let outcome = self.app.nav.add_fx(fx_type);
             let slot = match &outcome {
                 phosphor_app::state::FxAdd::Added { slot, .. } => *slot,
-                phosphor_app::state::FxAdd::NotBuilt(_) => panic!("the tape is not registered"),
+                phosphor_app::state::FxAdd::NotBuilt(_) => panic!("{fx_type:?} is not registered"),
                 phosphor_app::state::FxAdd::ChainFull => panic!("the chain was full"),
                 phosphor_app::state::FxAdd::Nothing => panic!("no strip under the cursor"),
             };
             self.app.apply_fx_add(outcome);
+            slot
+        }
+
+        /// A tape, with its transport stopped so that the medium can be
+        /// measured.
+        fn add_tape(&mut self, track_index: usize) -> usize {
+            let slot = self.add_fx(track_index, FxType::Tape);
             self.app.set_fx_param(track_index, slot, PARAM_WOW, 0.0);
             self.app.set_fx_param(track_index, slot, PARAM_FLUTTER, 0.0);
             slot
         }
 
-        fn settle_commands(&mut self) {
+        pub(crate) fn settle_commands(&mut self) {
             for _ in 0..1000 {
                 if self.app.mixer_rx.as_ref().is_some_and(crossbeam_channel::Receiver::is_empty) {
                     return;
@@ -189,7 +197,7 @@ mod tests {
             panic!("the command queue never drained");
         }
 
-        fn render(&mut self, blocks: usize) -> Vec<f32> {
+        pub(crate) fn render(&mut self, blocks: usize) -> Vec<f32> {
             let mut out = vec![0.0f32; BLOCK * 2];
             let mut all = Vec::with_capacity(BLOCK * 2 * blocks);
             for _ in 0..blocks {
@@ -200,7 +208,7 @@ mod tests {
         }
 
         /// Half a second of it, after the smoothers have arrived.
-        fn full_render(&mut self) -> Vec<f32> {
+        pub(crate) fn full_render(&mut self) -> Vec<f32> {
             self.settle_commands();
             let _ = self.render(200);
             self.render(400)
@@ -211,7 +219,7 @@ mod tests {
 
     /// The amplitude of one frequency in the left channel of an interleaved
     /// render, by a single Hann-windowed DFT bin.
-    fn bin(render: &[f32], hz: f64) -> f64 {
+    pub(crate) fn bin(render: &[f32], hz: f64) -> f64 {
         let frames = render.len() / 2;
         let (mut re, mut im, mut norm) = (0.0f64, 0.0, 0.0);
         for i in 0..frames {
@@ -232,7 +240,7 @@ mod tests {
     }
 
     #[track_caller]
-    fn assert_bit_identical(with: &[f32], without: &[f32], what: &str) {
+    pub(crate) fn assert_bit_identical(with: &[f32], without: &[f32], what: &str) {
         assert_eq!(with.len(), without.len(), "{what}: renders of different lengths");
         assert!(
             without.iter().any(|s| s.abs() > 0.001),
@@ -244,7 +252,7 @@ mod tests {
     }
 
     /// The terminal, as text.
-    fn screen(app: &App, width: u16, height: u16) -> String {
+    pub(crate) fn screen(app: &App, width: u16, height: u16) -> String {
         let backend = ratatui::backend::TestBackend::new(width, height);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         let snapshot = app.engine.transport.snapshot();
@@ -257,7 +265,7 @@ mod tests {
             .join("\n")
     }
 
-    fn press(app: &mut App, code: KeyCode) {
+    pub(crate) fn press(app: &mut App, code: KeyCode) {
         app.handle_event(Event::Key(KeyEvent {
             code,
             modifiers: KeyModifiers::NONE,

@@ -27,6 +27,7 @@ use clip_view::*;
 mod overlays;
 use overlays::*;
 pub(crate) mod fx;
+mod fx_vintage;
 mod keyboard;
 mod knobs;
 mod lanes;

@@ -25,7 +25,7 @@ pub(crate) enum Ctl {
     /// An instrument parameter, by panel index.
     Synth(usize),
     /// A row of an effect panel that is a list: reverb, delay, tape,
-    /// compressor, a MIDI effect.
+    /// vintage sampler, compressor, a MIDI effect.
     FxRow(usize),
     /// One control of one EQ band.
     Eq { band: usize, control: usize },
@@ -95,7 +95,7 @@ impl App {
     /// panel is a list.
     fn effect_pages(&self) -> Vec<Vec<Knob>> {
         use crate::ui::fx::comp_row_name;
-        use phosphor_dsp::fx::{delay, reverb, tape};
+        use phosphor_dsp::fx::{delay, reverb, tape, vintage_sampler};
         let rows = |count: usize, name: &dyn Fn(usize) -> &'static str| {
             paged((0..count).map(|i| knob(name(i), Ctl::FxRow(i))).collect())
         };
@@ -105,6 +105,9 @@ impl App {
             }
             Some(FxType::Delay) => rows(delay::PARAM_COUNT, &|i| delay::natural_param(i).map_or("", |p| p.name)),
             Some(FxType::Tape) => rows(tape::PARAM_COUNT, &|i| tape::natural_param(i).map_or("", |p| p.name)),
+            Some(FxType::VintageSampler) => rows(vintage_sampler::PARAM_COUNT, &|i| {
+                vintage_sampler::natural_param(i).map_or("", |p| p.name)
+            }),
             Some(FxType::Compressor) => rows(crate::ui::fx::COMP_ROWS, &comp_row_name),
             Some(_) => {
                 let mut pages: Vec<Vec<Knob>> = (0..FxView::TRIM)
