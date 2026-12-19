@@ -129,12 +129,9 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         }
     }
 
-    if snap.playing {
-        let px = view.column(snap.position_ticks, w);
-        if (0..w as i64).contains(&px) {
-            let cell = &mut cells[px as usize];
-            *cell = (if cell.0 == ' ' { '\u{25BC}' } else { cell.0 }, theme::amber());
-        }
+    if let Some(px) = playhead_column(&view, snap, w) {
+        let cell = &mut cells[px];
+        *cell = (if cell.0 == ' ' { '\u{25BC}' } else { cell.0 }, theme::amber());
     }
 
     frame.render_widget(Paragraph::new(Line::from(spans_of(cells))), cols[2]);

@@ -1,4 +1,5 @@
-//! UI rendering: the vintage sampler's panel.
+//! UI rendering: the vintage sampler's panel, and its small picture in the
+//! chain list — the converter path's frequency response.
 //!
 //! A column of knobs, drawn by the same function as the reverb's, the
 //! delay's and the tape's. What is its own is the readout: every knob says
@@ -13,12 +14,20 @@ use phosphor_app::state::FxInstance;
 use phosphor_dsp::fx::vintage_sampler::{
     brilliance_db, clock_hz, filter_hz, filter_is_open, hiss_dbfs, natural_param, PARAM_BANDWIDTH_HZ,
     PARAM_BRILLIANCE, PARAM_COUNT, PARAM_FILTER, PARAM_HISS_DBFS, PARAM_INPUT_DB, PARAM_MIX,
-    PARAM_MONO, PARAM_OUTPUT_DB,
+    PARAM_MONO, PARAM_OUTPUT_DB, response_db,
 };
 
 /// Where the brilliance readout reads the shelf: near the top of the band,
 /// where its lift is most of what you hear.
 const BRILLIANCE_READ_HZ: f64 = 16_000.0;
+
+/// The converter path's response, from the same curves the sound follows:
+/// the steep fall at the bandwidth, the filter knob's corner below it and
+/// the brilliance tilt, marked at whichever corner is lower.
+pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) {
+    let corner = f64::from(at(params, PARAM_BANDWIDTH_HZ)).min(filter_hz(f64::from(at(params, PARAM_FILTER))));
+    crate::ui::kit::pictures::filter(buf, area, corner, &|hz| response_db(params, hz), ink, false);
+}
 
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize) {
     let params = &slot.params;

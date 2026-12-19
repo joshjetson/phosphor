@@ -33,6 +33,14 @@ pub(super) fn span_columns(view: &LaneWindow, start: i64, end: i64, width: usize
     Some((a as usize, b as usize))
 }
 
+/// The column the playhead stands in across `width`: `None` when stopped or
+/// off screen. One placing for the ruler's marker and every lane's line, so
+/// they always stand in the same column.
+pub(super) fn playhead_column(view: &LaneWindow, snap: &TransportSnapshot, width: usize) -> Option<usize> {
+    let px = view.column(snap.position_ticks, width);
+    (snap.playing && (0..width as i64).contains(&px)).then_some(px as usize)
+}
+
 /// Whether the brace is something to show: while it is being edited, or
 /// while the song is looping on it.
 pub(super) fn brace_shown(nav: &NavState) -> bool {
@@ -75,19 +83,20 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo);
     }
 
-    if h > 1 {
-        draw_floor(&mut grid, &view, track, &lane_name(ctx), tc, dim, w);
-    }
+    let label_end = if h > 1 { draw_floor(&mut grid, &view, track, &lane_name(ctx), tc, dim, w) } else { 0 };
 
-    // Playhead
-    if snap.playing {
-        let px = view.column(snap.position_ticks, w);
-        if (0..w as i64).contains(&px) {
-            for row in &mut grid {
-                let cell = &mut row[px as usize];
-                let bg = cell.1.bg.unwrap_or(theme::bg_val());
-                *cell = ('\u{2502}', Style::default().fg(theme::amber_val()).bg(bg));
+    // The playhead runs down the lane but stops short of the lane's name on
+    // its floor: in a narrow lane the line would otherwise put itself in
+    // the middle of a word ("sy│th").
+    if let Some(px) = playhead_column(&view, snap, w) {
+        let floor = h - 1;
+        for (r, row) in grid.iter_mut().enumerate() {
+            if r == floor && px < label_end {
+                continue;
             }
+            let cell = &mut row[px];
+            let bg = cell.1.bg.unwrap_or(theme::bg_val());
+            *cell = ('\u{2502}', Style::default().fg(theme::amber_val()).bg(bg));
         }
     }
 
@@ -367,8 +376,6 @@ fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -> Vec<Vec<u
     dots
 }
 
-/// The lane's last row: the line between tracks, a soft lip under every
-/// clip, and the track's name at the left.
 /// What a lane's floor is labelled: a send bus by what is in it — `rvb`
 /// reads as the thing the player is sending to, where `snd a` reads as a
 /// routing matrix (see `phosphor_app::fx::bus_label`) — a group by its
@@ -390,7 +397,10 @@ fn lane_name(ctx: &TrackCtx) -> String {
     }
 }
 
-fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, track: &TrackState, name: &str, tc: Color, dim: bool, w: usize) {
+/// The lane's last row: the line between tracks, a soft lip under every
+/// clip, and the track's name at the left. Returns the first column past
+/// the name and the blank either side of it.
+fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, track: &TrackState, name: &str, tc: Color, dim: bool, w: usize) -> usize {
     let last = grid.len() - 1;
     let line = theme::border_style();
     for cell in &mut grid[last] {
@@ -420,9 +430,11 @@ fn draw_floor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, track: &TrackS
     for (i, ch) in name.chars().enumerate().take(w.saturating_sub(2)) {
         grid[last][i + 1] = (ch, name_s);
     }
-    if let Some(cell) = grid[last].get_mut(name.chars().count() + 1) {
+    let after = name.chars().count() + 1;
+    if let Some(cell) = grid[last].get_mut(after) {
         *cell = (' ', theme::bg());
     }
+    after + 1
 }
 
 #[cfg(test)]

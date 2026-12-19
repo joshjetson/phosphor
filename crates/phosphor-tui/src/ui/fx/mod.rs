@@ -53,6 +53,16 @@ fn is_wide(pane_width: usize) -> bool {
 /// Where a slot's small picture starts in the chain list's rows.
 const THUMB_X: u16 = 15;
 
+/// The columns a slot's name has before its picture: the row's marker and
+/// switch take five, and one stays blank.
+const NAME_ROOM: usize = THUMB_X as usize - 6;
+
+/// Whether a slot's row carries a picture: an effect in the signal path,
+/// one that has a picture, in a column wide enough to show it.
+fn pictured(slot: &FxInstance, area: Rect) -> bool {
+    slot.is_active() && slot.fx_type.plugin().is_none() && area.width >= THUMB_X + 4
+}
+
 /// The slot list in the narrow column.
 pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, focused: bool) {
     let (w, h) = (area.width as usize, area.height as usize);
@@ -100,6 +110,15 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
         }
         for (index, slot) in chain.iter().enumerate() {
             let index_all = midi.len() + index;
+            // A name that would run under its picture gives way to it:
+            // `vintage…` and the curve, rather than the curve over the name.
+            let label = slot.fx_type.label();
+            let label = if pictured(slot, area) && label.chars().count() > NAME_ROOM {
+                let kept: String = label.chars().take(NAME_ROOM - 1).collect();
+                format!("{}\u{2026}", kept.trim_end())
+            } else {
+                label.to_string()
+            };
             let here = focused && cursor == index_all;
             let open = nav.clip_view.fx.slot == Some(index);
             // A plugin that cannot be played is red wherever it is listed,
@@ -126,7 +145,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
                     if slot.is_active() { "\u{25CF} " } else { "\u{25CB} " },
                     if slot.is_active() { style } else { theme::dim() },
                 ),
-                Span::styled(format!("{:<6}", slot.fx_type.label()), style),
+                Span::styled(format!("{label:<6}"), style),
                 Span::styled(if slot.is_active() { "" } else { "byp" }, theme::dim()),
                 Span::styled(if open { "\u{25B8}" } else { "" }, theme::amber()),
             ]));
@@ -161,7 +180,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
     let ink = crate::ui::device::ink(track);
     for (index, slot) in chain.iter().enumerate() {
         let y = area.y + (midi.len() + index) as u16;
-        if y >= area.bottom() || area.width < THUMB_X + 4 || !slot.is_active() {
+        if y >= area.bottom() || !pictured(slot, area) {
             continue;
         }
         let r = Rect::new(area.x + THUMB_X, y, area.width - THUMB_X - 1, 1);
@@ -179,7 +198,9 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, i
         FxType::Compressor => comp::thumb(buf, area, fx, ink),
         FxType::Delay => delay::picture(buf, area, params, f64::from(nav.tempo_bpm), ink),
         FxType::Reverb => reverb::picture(buf, area, params, ink),
-        FxType::Tape | FxType::VintageSampler | FxType::Plugin(_) => {}
+        FxType::Tape => tape::picture(buf, area, params, ink),
+        FxType::VintageSampler => vintage::picture(buf, area, params, ink),
+        FxType::Plugin(_) => {}
     }
 }
 

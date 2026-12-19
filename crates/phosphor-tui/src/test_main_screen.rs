@@ -135,4 +135,22 @@ mod tests {
         press(&mut app, KeyCode::Char(' '));
         assert!(app.engine.transport.is_playing(), "Space Space did not play");
     }
+
+    /// The playhead never writes over a lane's name: on the smallest screen,
+    /// where the name spans the first bars, the line passes behind it beat
+    /// by beat and the name still reads whole.
+    #[test]
+    fn the_playhead_passes_behind_a_lane_s_name() {
+        let (app, ti) = app_with(InstrumentType::Synth);
+        // The name as the lane's floor writes it, a blank either side — which
+        // also tells it from the `[synth]` tab.
+        let floor = format!(" {} ", app.nav.tracks[ti].name.to_lowercase());
+        app.engine.transport.play();
+        let beat = phosphor_core::transport::Transport::PPQ;
+        for at in (0..16 * beat).step_by(beat as usize / 2) {
+            app.engine.transport.set_position(at);
+            let shown = screen(&app, 60, 16);
+            assert!(shown.contains(&floor), "the playhead at tick {at} broke `{floor}`:\n{shown}");
+        }
+    }
 }

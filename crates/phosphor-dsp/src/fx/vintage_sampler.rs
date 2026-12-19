@@ -181,6 +181,29 @@ pub fn hiss_dbfs(value: f32) -> Option<f64> {
     (value > HISS_OFF_DBFS).then(|| f64::from(value))
 }
 
+/// The wet path's level at `hz`, in decibels, for a signal too small to
+/// clip: the input and output gains, the low cut, the two 6-pole filters at
+/// the bandwidth, the hold's sin(x)/x droop at the clock, the filter knob's
+/// 6-pole and the brilliance shelf — the analog curves the matched design
+/// follows, for a picture that has no processor to ask.
+#[must_use]
+pub fn response_db(params: &[f32], hz: f64) -> f64 {
+    let at = |index: usize| f64::from(params.get(index).copied().unwrap_or(PARAMS[index].default));
+    let bandwidth = at(PARAM_BANDWIDTH_HZ);
+    let butterworth_6 = |corner: f64| -10.0 * (1.0 + (hz / corner).powi(12)).log10();
+    let x = hz / LOW_CUT_HZ;
+    let low_cut = 10.0 * (x.powi(4) / ((1.0 - x * x).powi(2) + (x / LOW_CUT_Q).powi(2))).max(1e-30).log10();
+    let phase = std::f64::consts::PI * hz / clock_hz(bandwidth);
+    let hold = if phase > 0.0 { 20.0 * (phase.sin() / phase).abs().max(1e-9).log10() } else { 0.0 };
+    at(PARAM_INPUT_DB)
+        + at(PARAM_OUTPUT_DB)
+        + low_cut
+        + 2.0 * butterworth_6(bandwidth)
+        + hold
+        + butterworth_6(filter_hz(at(PARAM_FILTER)))
+        + brilliance_db(at(PARAM_BRILLIANCE), hz)
+}
+
 // ---------------------------------------------------------------------------
 // The shape of the thing
 // ---------------------------------------------------------------------------

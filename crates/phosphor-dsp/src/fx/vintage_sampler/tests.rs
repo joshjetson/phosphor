@@ -676,3 +676,32 @@ fn knob_torture_stays_bounded() {
         }
     }
 }
+
+/// **The picture's curve is the sound's.** The closed-form response the
+/// chain list draws lands on the processor's measured one across the band,
+/// at the factory settings and with the filter, the brilliance, the
+/// bandwidth and the gains all moved.
+#[test]
+fn the_drawn_response_is_the_measured_one() {
+    let cases: [&[(usize, f32)]; 4] = [
+        &[],
+        &[(PARAM_BANDWIDTH_HZ, 5_000.0), (PARAM_FILTER, 45.0)],
+        &[(PARAM_BANDWIDTH_HZ, 15_000.0), (PARAM_BRILLIANCE, 40.0), (PARAM_OUTPUT_DB, -6.0)],
+        &[(PARAM_INPUT_DB, -6.0), (PARAM_BRILLIANCE, -30.0), (PARAM_FILTER, 60.0)],
+    ];
+    for settings in cases {
+        let mut params = default_natural_params();
+        for &(index, value) in settings {
+            params[index] = value;
+        }
+        let bandwidth = f64::from(params[PARAM_BANDWIDTH_HZ]);
+        for hz in [40.0, 200.0, 1_000.0, 0.5 * bandwidth, 0.85 * bandwidth] {
+            let measured = gain_db(FS, settings, hz);
+            let drawn = response_db(&params, hz);
+            assert!(
+                (measured - drawn).abs() < 0.75,
+                "{settings:?} at {hz:.0} Hz: measured {measured:.2} dB, drawn {drawn:.2} dB"
+            );
+        }
+    }
+}

@@ -1,7 +1,7 @@
 //! The pictures a panel draws beside its knobs: an envelope, a filter's
 //! response, an LFO's wave and an FM algorithm here; a compressor's transfer
-//! curve, the gain it has been taking off, a delay's repeats and a reverb's
-//! decay in [`fx`].
+//! curve, the gain it has been taking off, a tape's loop, a delay's repeats
+//! and a reverb's decay in [`fx`].
 //!
 //! Each is computed from the same arithmetic the sound is — the synth's
 //! envelope and ladder in closed form, the compressor's static curve, the
@@ -127,7 +127,8 @@ const FILTER_BOTTOM_DB: f64 = -36.0;
 /// at a frequency, the corner marked; `hot` when a filter control is the one
 /// being turned.
 pub(crate) fn filter(buf: &mut Buffer, area: Rect, corner_hz: f64, response: &dyn Fn(f64) -> f64, ink: Color, hot: bool) {
-    if too_small(area, 4, 2) {
+    // One row is enough for the line alone: a chain list's picture.
+    if too_small(area, 4, 1) {
         return;
     }
     let words = labelled(area);

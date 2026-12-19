@@ -1,13 +1,16 @@
-//! The tape's panel: its twelve controls as a column of knobs.
+//! The tape's panel: its twelve controls as a column of knobs, and its small
+//! picture in the chain list.
 //!
-//! No picture. What a tape machine does to a signal is a *transfer curve*
-//! whose interesting part is a hysteresis loop — two-valued, so it is not a
+//! What a tape machine does to a signal is a *transfer curve* whose
+//! interesting part is a hysteresis loop — two-valued, so it is not a
 //! function of the input and cannot be drawn as one on a line — plus a
-//! wobble that is a tenth of a percent deep. The panel is therefore the
-//! numbers, and the numbers are the ones the effect derives rather than the
-//! ones the knobs hold: `wow` reads the deviation it is asking for, `bump`
-//! reads the frequency the speed puts it at, `azimth` reads the corner it is
-//! taking the top off at, and `mkauto` reads the gain it has decided on.
+//! wobble that is a tenth of a percent deep. The chain list's picture is
+//! that loop, traced by the medium's own solver and drawn as a loop. The
+//! panel is the numbers, and the numbers are the ones the effect derives
+//! rather than the ones the knobs hold: `wow` reads the deviation it is
+//! asking for, `bump` reads the frequency the speed puts it at, `azimth`
+//! reads the corner it is taking the top off at, and `mkauto` reads the gain
+//! it has decided on.
 //!
 //! One control greys: the output trim is the automatic makeup's manual
 //! alternative and is inert while the automatic is on. Turning it anyway
@@ -21,7 +24,47 @@ use phosphor_dsp::fx::tape::{
     uses as tape_uses, wow_percent, PARAM_AUTO_MAKEUP as TAPE_AUTO_MAKEUP, PARAM_AZIMUTH_DEG as TAPE_AZIMUTH,
     PARAM_BUMP_DB as TAPE_BUMP_DB, PARAM_COUNT as TAPE_PARAMS, PARAM_FLUTTER as TAPE_FLUTTER,
     PARAM_HISS as TAPE_HISS, PARAM_SPEED as TAPE_SPEED, PARAM_TRIM_DB as TAPE_TRIM, PARAM_WOW as TAPE_WOW,
+    PARAM_BIAS as TAPE_BIAS, PARAM_DRIVE as TAPE_DRIVE, PARAM_SAT as TAPE_SAT,
 };
+
+/// Points round the loop: enough for a chain tile's dots.
+const LOOP_POINTS: usize = 96;
+
+/// The controls that shape the loop: the medium's three and the gain after
+/// it. Nothing else moves the picture.
+const LOOP_SHAPERS: [usize; 5] = [TAPE_DRIVE, TAPE_SAT, TAPE_BIAS, TAPE_TRIM, TAPE_AUTO_MAKEUP];
+
+/// The settings a traced loop was traced at, exactly.
+type LoopKey = [u32; LOOP_SHAPERS.len()];
+
+/// A traced loop beside the settings it was traced at.
+type Traced = (LoopKey, Vec<(f64, f64)>);
+
+thread_local! {
+    /// The loops traced lately, one per tape on screen at most. A trace is
+    /// two thousand solver steps — about 0.4 ms measured in a release build,
+    /// far too much to repeat every frame for a picture that only changes
+    /// when a knob does — so each is kept until a knob moves it.
+    static TRACED: std::cell::RefCell<Vec<Traced>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The loop the medium traces at these settings, full scale.
+pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) {
+    let key = LOOP_SHAPERS.map(|control| params.get(control).copied().unwrap_or(0.0).to_bits());
+    TRACED.with_borrow_mut(|traced| {
+        let at = match traced.iter().position(|(k, _)| *k == key) {
+            Some(at) => at,
+            None => {
+                if traced.len() >= phosphor_core::fx::MAX_FX_SLOTS {
+                    traced.remove(0);
+                }
+                traced.push((key, phosphor_dsp::fx::tape::transfer_loop(params, LOOP_POINTS)));
+                traced.len() - 1
+            }
+        };
+        crate::ui::kit::pictures::fx::hysteresis_loop(buf, area, &traced[at].1, ink);
+    });
+}
 
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize) {
     let params = &slot.params;

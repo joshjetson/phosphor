@@ -501,6 +501,46 @@ pub fn auto_makeup_db(params: &[f32]) -> f64 {
     Medium::cook(at(params, PARAM_DRIVE), at(params, PARAM_SAT), at(params, PARAM_BIAS)).makeup_db
 }
 
+/// The gain the output is multiplied by, in decibels: the medium's makeup
+/// while it is automatic, the trim knob while it is not.
+fn output_db(params: &[f32], medium: &Medium) -> f64 {
+    if auto_makeup_on(params) {
+        medium.makeup_db
+    } else {
+        f64::from(at(params, PARAM_TRIM_DB))
+    }
+}
+
+/// The steps one cycle of [`transfer_loop`]'s sine takes: a 100 Hz cycle at
+/// the doubled rate of a 48 kHz host, where the solver runs.
+const LOOP_STEPS: usize = 960;
+
+/// The medium's transfer at these settings, for a picture: one cycle of a
+/// full-scale sine through the same solver the sound runs, after the gain
+/// the output takes, as `(input, output)` pairs going round the loop the
+/// hysteresis traces. Slow and low, where the record EQ and its exact
+/// inverse leave the field alone, so this is the medium and nothing else —
+/// and it is measured, not drawn from a formula, because the loop has none.
+/// A cycle in first so the remanence has settled. Not for the audio thread:
+/// it allocates.
+#[must_use]
+pub fn transfer_loop(params: &[f32], points: usize) -> Vec<(f64, f64)> {
+    let medium = Medium::cook(at(params, PARAM_DRIVE), at(params, PARAM_SAT), at(params, PARAM_BIAS));
+    let gain = 10f64.powf(output_db(params, &medium) / 20.0);
+    let step = 1.0 / (LOOP_STEPS as f64 * 100.0);
+    let mut hysteresis = Hysteresis::default();
+    let every = (LOOP_STEPS / points.max(1)).max(1);
+    let mut out = Vec::with_capacity(LOOP_STEPS / every + 1);
+    for n in 0..=2 * LOOP_STEPS {
+        let h = (TAU * n as f64 / LOOP_STEPS as f64).sin();
+        let m = hysteresis.step(h, step, &medium);
+        if n >= LOOP_STEPS && (n - LOOP_STEPS).is_multiple_of(every) {
+            out.push((h, m * gain));
+        }
+    }
+    out
+}
+
 /// Wow's depth at a knob position, as a percentage of tape speed.
 #[must_use]
 pub fn wow_percent(knob_percent: f32) -> f64 {
@@ -1321,11 +1361,7 @@ impl Tape {
     /// The gain the output is being multiplied by, in decibels.
     #[must_use]
     pub fn makeup_db(&self) -> f64 {
-        if auto_makeup_on(&self.params) {
-            self.medium.makeup_db
-        } else {
-            f64::from(self.params[PARAM_TRIM_DB])
-        }
+        output_db(&self.params, &self.medium)
     }
 
     /// Everything that is settled once per block.
@@ -1561,6 +1597,23 @@ mod tests {
 
     fn set(tape: &mut Tape, index: usize, value: f32) {
         tape.set_param_natural(index, value);
+    }
+
+    /// The picture's loop is the medium's: odd-symmetric like the model,
+    /// and squashed harder at its peak as the drive goes up.
+    #[test]
+    fn the_transfer_loop_saturates_with_the_drive() {
+        let peak = |drive: f32| {
+            let mut params = default_natural_params();
+            params[PARAM_DRIVE] = drive;
+            let points = transfer_loop(&params, 64);
+            let top = points.iter().map(|p| p.1).fold(f64::MIN, f64::max);
+            let bottom = points.iter().map(|p| p.1).fold(f64::MAX, f64::min);
+            assert!((top + bottom).abs() < 0.05 * top, "not symmetric: {top} {bottom}");
+            top
+        };
+        let (soft, hard) = (peak(0.0), peak(100.0));
+        assert!(hard < soft, "full drive peaks at {hard}, none at {soft}");
     }
 
     /// Push a mono signal through, in blocks, and answer both channels.

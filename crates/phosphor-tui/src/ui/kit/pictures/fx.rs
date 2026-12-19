@@ -1,5 +1,6 @@
 //! The effects' pictures: the compressor's transfer curve and the gain it
-//! has been taking off, the delay's repeats, and the reverb's decay.
+//! has been taking off, the tape's hysteresis loop, the delay's repeats, and
+//! the reverb's decay.
 
 use phosphor_dsp::fx::compressor::{static_output_of, PARAM_THRESHOLD_DB};
 use ratatui::buffer::Buffer;
@@ -136,6 +137,32 @@ pub(crate) fn taps(buf: &mut Buffer, area: Rect, time_s: f64, feedback: f64, pin
     dots.blit(buf, area.x, area.y);
 }
 
+// ── Tape ──
+
+/// How far up and down the tape's loop is drawn, in units of full scale:
+/// room over the top for a medium that comes back a little hot.
+const LOOP_REACH: f64 = 1.25;
+
+/// The loop a tape's medium traces, input across and output up, both
+/// centred: `points` going round it, joined, so the width of the loop and
+/// the bend at its ends are what drive, saturation and bias are doing.
+pub(crate) fn hysteresis_loop(buf: &mut Buffer, area: Rect, points: &[(f64, f64)], ink: Color) {
+    if too_small(area, 4, 1) || points.len() < 2 {
+        return;
+    }
+    let mut dots = Dots::new(usize::from(area.width), usize::from(area.height));
+    let (dw, dh) = (dots.dw() as f64 - 1.0, dots.dh() as f64 - 1.0);
+    let at = |&(input, output): &(f64, f64)| {
+        let y = (output / LOOP_REACH).clamp(-1.0, 1.0);
+        (((input + 1.0) / 2.0 * dw).round() as i32, ((1.0 - y) / 2.0 * dh).round() as i32)
+    };
+    let style = Style::default().fg(ink);
+    for pair in points.windows(2) {
+        dots.line(at(&pair[0]), at(&pair[1]), style, 1);
+    }
+    dots.blit(buf, area.x, area.y);
+}
+
 // ── Reverb ──
 
 /// A reverb's decay, drawn as the shape its settings ask for rather than a
@@ -205,6 +232,7 @@ mod tests {
             gr_history(&mut buf, area, [0.0, 2.0, 6.0, 12.0, 30.0].into_iter(), 12.0);
             taps(&mut buf, area, 0.3, 0.5, true, 2.0, ink);
             decay_sketch(&mut buf, area, 0.02, 2.0, 0.5, 1.2, ink);
+            hysteresis_loop(&mut buf, area, &[(-1.0, -0.9), (0.0, 0.3), (1.0, 0.9), (0.0, -0.3), (-1.0, -0.9)], ink);
             if area.width >= 10 {
                 assert!(drawn(&buf) > 0, "{area:?} drew nothing");
             }
