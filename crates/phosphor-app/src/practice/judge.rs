@@ -59,6 +59,21 @@ pub enum Verdict {
 }
 
 impl Verdict {
+    /// A hit `dev_ms` from the grid, in a window of `window_ms`: perfect in
+    /// its inner quarter, good to six tenths, early or late past that.
+    #[must_use]
+    pub fn of_hit(dev_ms: f32, window_ms: f32) -> Self {
+        if dev_ms.abs() <= window_ms * 0.25 {
+            Self::Perfect(dev_ms)
+        } else if dev_ms.abs() <= window_ms * 0.6 {
+            Self::Good(dev_ms)
+        } else if dev_ms < 0.0 {
+            Self::Early(dev_ms)
+        } else {
+            Self::Late(dev_ms)
+        }
+    }
+
     #[must_use]
     pub fn glyph(self) -> &'static str {
         match self {
@@ -152,6 +167,13 @@ impl Judge {
             .collect()
     }
 
+    /// Whether anything has happened in this rep yet — a note played, right
+    /// or wrong, or a target let go by.
+    #[must_use]
+    pub fn started(&self) -> bool {
+        self.wrong > 0 || self.status.iter().any(|s| !matches!(s, HitState::Pending))
+    }
+
     /// Whether every target is resolved.
     #[must_use]
     pub fn done(&self) -> bool {
@@ -214,15 +236,7 @@ impl Judge {
             Some((i, dev)) => {
                 self.status[i] = HitState::Hit(dev);
                 self.onsets.push((i, micros));
-                self.last_verdict = Some(if dev.abs() <= self.window_ms * 0.25 {
-                    Verdict::Perfect(dev)
-                } else if dev.abs() <= self.window_ms * 0.6 {
-                    Verdict::Good(dev)
-                } else if dev < 0.0 {
-                    Verdict::Early(dev)
-                } else {
-                    Verdict::Late(dev)
-                });
+                self.last_verdict = Some(Verdict::of_hit(dev, self.window_ms));
             }
             None => {
                 self.wrong += 1;

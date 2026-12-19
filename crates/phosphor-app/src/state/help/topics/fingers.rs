@@ -28,5 +28,13 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("Flow judges every note against the grid: bias says"),
         Note("rushing or dragging, spread says consistency, and"),
         Note("evenness under 8% is what a conservatory hand does."),
+        Gap,
+        Heading("the screen"),
+        Note("WAIT or FLOW by the drill's name says the mode."),
+        Note("Lit keys: play these, the finger on each key."),
+        Note("Green right or on time, violet early or late,"),
+        Note("red wrong. The dot field shows where notes land"),
+        Note("around the beat: early left, late right."),
+        Note("\u{25CF}\u{25CF}\u{25CB} counts clean reps to the next tempo step."),
     ],
 };

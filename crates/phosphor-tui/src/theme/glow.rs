@@ -38,6 +38,14 @@ pub struct Glow {
     pub flash_ink: Color,
     /// How far, in percent, a section's colour tints the song minimap.
     pub minimap_pct: u16,
+    /// The practice room's left hand — a cool colour, so it never reads as
+    /// the right hand's accent or as a verdict.
+    pub left_hand: Color,
+    /// A note played early or late: one hue for both, the direction told by
+    /// a glyph and a side of the beat, kept apart from the hands, from the
+    /// meter's green that means "in time" and from the clip red that means
+    /// "wrong".
+    pub off_beat: Color,
 }
 
 pub(super) const PHOSPHOR: Glow = Glow {
@@ -53,6 +61,8 @@ pub(super) const PHOSPHOR: Glow = Glow {
     flash: Color::Rgb(150, 116, 20),
     flash_ink: Color::Rgb(255, 228, 160),
     minimap_pct: 34,
+    left_hand: Color::Rgb(90, 150, 220),
+    off_beat: Color::Rgb(190, 130, 220),
 };
 
 pub(super) const SPACEVIM: Glow = Glow {
@@ -68,6 +78,8 @@ pub(super) const SPACEVIM: Glow = Glow {
     flash: Color::Rgb(170, 130, 40),
     flash_ink: Color::Rgb(255, 236, 180),
     minimap_pct: 30,
+    left_hand: Color::Rgb(110, 160, 240),
+    off_beat: Color::Rgb(200, 140, 230),
 };
 
 pub(super) const GRUVBOX: Glow = Glow {
@@ -85,6 +97,9 @@ pub(super) const GRUVBOX: Glow = Glow {
     flash: Color::Rgb(175, 120, 30),
     flash_ink: Color::Rgb(251, 241, 199),
     minimap_pct: 30,
+    // Gruvbox's own blue and purple.
+    left_hand: Color::Rgb(131, 165, 152),
+    off_beat: Color::Rgb(211, 134, 155),
 };
 
 pub(super) const MIDNIGHT: Glow = Glow {
@@ -100,6 +115,8 @@ pub(super) const MIDNIGHT: Glow = Glow {
     flash: Color::Rgb(130, 100, 40),
     flash_ink: Color::Rgb(250, 230, 170),
     minimap_pct: 32,
+    left_hand: Color::Rgb(100, 150, 240),
+    off_beat: Color::Rgb(190, 140, 240),
 };
 
 pub(super) const DRACULA: Glow = Glow {
@@ -115,6 +132,9 @@ pub(super) const DRACULA: Glow = Glow {
     flash: Color::Rgb(170, 110, 60),
     flash_ink: Color::Rgb(255, 240, 210),
     minimap_pct: 28,
+    // Dracula's cyan and purple.
+    left_hand: Color::Rgb(139, 233, 253),
+    off_beat: Color::Rgb(189, 147, 249),
 };
 
 pub(super) const NORD: Glow = Glow {
@@ -130,6 +150,9 @@ pub(super) const NORD: Glow = Glow {
     flash: Color::Rgb(160, 130, 80),
     flash_ink: Color::Rgb(250, 240, 214),
     minimap_pct: 30,
+    // Nord's frost and aurora purple.
+    left_hand: Color::Rgb(129, 161, 193),
+    off_beat: Color::Rgb(180, 142, 173),
 };
 
 pub(super) const JELLYBEAN: Glow = Glow {
@@ -145,6 +168,8 @@ pub(super) const JELLYBEAN: Glow = Glow {
     flash: Color::Rgb(150, 115, 60),
     flash_ink: Color::Rgb(255, 236, 200),
     minimap_pct: 30,
+    left_hand: Color::Rgb(129, 151, 191),
+    off_beat: Color::Rgb(198, 160, 238),
 };
 
 pub(super) const CATPPUCCIN: Glow = Glow {
@@ -160,6 +185,9 @@ pub(super) const CATPPUCCIN: Glow = Glow {
     flash: Color::Rgb(150, 122, 70),
     flash_ink: Color::Rgb(250, 240, 214),
     minimap_pct: 28,
+    // Catppuccin's blue and mauve.
+    left_hand: Color::Rgb(137, 180, 250),
+    off_beat: Color::Rgb(203, 166, 247),
 };
 
 pub(super) const SPACEVIM2: Glow = Glow {
@@ -176,6 +204,8 @@ pub(super) const SPACEVIM2: Glow = Glow {
     flash: Color::Rgb(160, 120, 0),
     flash_ink: Color::Rgb(255, 236, 170),
     minimap_pct: 30,
+    left_hand: Color::Rgb(79, 151, 215),
+    off_beat: Color::Rgb(188, 111, 236),
 };
 
 #[cfg(test)]
@@ -227,13 +257,20 @@ mod tests {
             }
             for (role, c) in [("accent", g.accent), ("beat", g.beat), ("meter_lo", g.meter_lo),
                               ("meter_mid", g.meter_mid), ("meter_hot", g.meter_hot), ("clip", g.clip),
-                              ("peak", g.peak), ("knob_lit", g.knob_lit)] {
+                              ("peak", g.peak), ("knob_lit", g.knob_lit), ("left_hand", g.left_hand),
+                              ("off_beat", g.off_beat)] {
                 let ratio = contrast(c, p.bg);
                 assert!(ratio >= 3.0, "{name}: {role} is {ratio:.2}:1 on the background");
             }
             // The unlit travel is seen but stays out of the way.
             let unlit = contrast(g.knob_unlit, p.bg);
             assert!((1.15..3.0).contains(&unlit), "{name}: knob_unlit is {unlit:.2}:1");
+            // The practice room's five meanings are five colours: either
+            // hand, in time, off the beat, wrong.
+            let room = [g.accent, g.left_hand, g.meter_lo, g.off_beat, g.clip];
+            for (i, a) in room.iter().enumerate() {
+                assert!(!room[i + 1..].contains(a), "{name}: two of the practice room's colours are one");
+            }
             // The three meter colours are three colours.
             assert!(g.meter_lo != g.meter_mid && g.meter_mid != g.meter_hot, "{name}: meter colours repeat");
             // The flash at its brightest, and its ink on it.

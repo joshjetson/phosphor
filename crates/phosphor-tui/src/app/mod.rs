@@ -962,7 +962,8 @@ impl App {
             // Read here rather than stored on an edit, so a tempo the player
             // changes from the top bar, or a change the playhead plays into,
             // moves the delay's readout in the same frame.
-            self.nav.tempo_bpm = self.nav.tempo.bpm_at(self.engine.transport.position_ticks()) as f32;
+            self.nav.playhead_ticks = self.engine.transport.position_ticks();
+            self.nav.tempo_bpm = self.nav.tempo.bpm_at(self.nav.playhead_ticks) as f32;
             self.follow_layout(term_w, term_h);
 
             // Log frame details periodically and on first frame after track creation
