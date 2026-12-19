@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.125 — Space Space plays
+
+Press Space twice to play or pause, from anywhere: one Space still opens the menu, and Space again plays, the way a musician's hand expects. Esc closes the menu. When you change a value — turn a knob, move a note, nudge the tempo — what changed glows for a moment in the theme's accent and fades, so you see exactly what you just did. The EQ's curve now joins up on steep slopes. This is the first step of a bigger refresh of the whole screen, with more to come.
+
 ## 0.3.124 — A clearer screen
 
 A round of fixes found by looking hard at every screen. The meters now hold a level and fall back smoothly instead of only flashing on peaks. Labels that were nearly invisible — play, loop, count-in, keep, the keys in the hint bar — are readable in every theme, and an on state is now brighter than an off one. Text that has to be cut ends in … so you can tell. The EQ draws each band's number on the curve at its real frequency. Drum kits with their own sounds name their strips and piano-roll rows by sound (kick lvl, snare 12) instead of an 808's bd and sd. Opening a song selects its first track, so the keyboard plays what you see; a clip's picture no longer depends on where it sits; knob bars keep one width; readings like 800ms are no longer cut; starting to record keeps the piano roll where you scrolled it; and a leftover settings panel no longer hangs around the effects tab.
