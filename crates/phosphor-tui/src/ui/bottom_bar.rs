@@ -277,6 +277,14 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.fx.locked =>
                 vec![("hl","adjust"),("H/L","stride"),("esc","release")],
+            // A MIDI effect's panel (chord, chordulator, arp) is a knob
+            // list: j/k picks, h/l turns. Without this it fell through to
+            // the EQ's band hints, which name keys that do nothing here.
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.fx.midi_slot.is_some() =>
+                vec![("jk","knob"),("hl","adjust"),("H/L","stride"),
+                     ("enter","hold"),("b","byp"),("esc","back")],
             // The compressor's panel is a column of knobs with two routing
             // rows under them, so `j`/`k` picks and `h`/`l` turns — which is
             // the opposite of what the EQ's grid wants out of the same keys.
