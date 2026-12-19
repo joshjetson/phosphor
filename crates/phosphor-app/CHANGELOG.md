@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.124 — A clearer screen
+
+A round of fixes found by looking hard at every screen. The meters now hold a level and fall back smoothly instead of only flashing on peaks. Labels that were nearly invisible — play, loop, count-in, keep, the keys in the hint bar — are readable in every theme, and an on state is now brighter than an off one. Text that has to be cut ends in … so you can tell. The EQ draws each band's number on the curve at its real frequency. Drum kits with their own sounds name their strips and piano-roll rows by sound (kick lvl, snare 12) instead of an 808's bd and sd. Opening a song selects its first track, so the keyboard plays what you see; a clip's picture no longer depends on where it sits; knob bars keep one width; readings like 800ms are no longer cut; starting to record keeps the piano roll where you scrolled it; and a leftover settings panel no longer hangs around the effects tab.
+
 ## 0.3.123 — Vintage Sampler 1
 
 A new built-in effect: Vintage Sampler 1, the sound of a late-80s 12-bit sampler. Its grain, a little buzz on quiet tails, steep dark filters, a brilliance control for the top end and real aliasing when you narrow the bandwidth, which also shows the sampler clock it stands for (10.0k · 25k clock). It is built clean: no stray out-of-tune tones, no clicks when you turn a knob, and the same sound at every sample rate. An optional hiss lets quiet tails fade like real gear, and a mix knob blends it in parallel without going hollow. Add it from a track's effects with a.
