@@ -79,7 +79,12 @@ struct Palette {
     btn_focused_bg: Color,
     btn_default_fg: Color,
     btn_default_bg: Color,
+    // The Glow look's roles: meters, beat lights, knob rings, the flash.
+    glow: &'static glow::Glow,
 }
+
+mod glow;
+pub(crate) use glow::Glow;
 
 // ── Phosphor (original solarized-dark) ──
 
@@ -116,6 +121,7 @@ const PHOSPHOR: Palette = Palette {
     btn_focused_bg: Color::Rgb(25, 40, 50),
     btn_default_fg: Color::Rgb(18, 50, 72),
     btn_default_bg: Color::Rgb(7, 17, 28),
+    glow: &glow::PHOSPHOR,
 };
 
 // ── SpaceVim ──
@@ -149,6 +155,7 @@ const SPACEVIM: Palette = Palette {
     btn_focused_bg: Color::Rgb(50, 50, 70),
     btn_default_fg: Color::Rgb(70, 70, 90),
     btn_default_bg: Color::Rgb(25, 25, 35),
+    glow: &glow::SPACEVIM,
 };
 
 // ── Gruvbox Dark ──
@@ -182,6 +189,7 @@ const GRUVBOX: Palette = Palette {
     btn_focused_bg: Color::Rgb(60, 56, 54),
     btn_default_fg: Color::Rgb(102, 92, 84),
     btn_default_bg: Color::Rgb(32, 32, 32),
+    glow: &glow::GRUVBOX,
 };
 
 // ── Midnight ──
@@ -215,6 +223,7 @@ const MIDNIGHT: Palette = Palette {
     btn_focused_bg: Color::Rgb(35, 35, 65),
     btn_default_fg: Color::Rgb(50, 50, 85),
     btn_default_bg: Color::Rgb(12, 12, 25),
+    glow: &glow::MIDNIGHT,
 };
 
 // ── Dracula ──
@@ -248,6 +257,7 @@ const DRACULA: Palette = Palette {
     btn_focused_bg: Color::Rgb(65, 67, 82),
     btn_default_fg: Color::Rgb(68, 71, 90),
     btn_default_bg: Color::Rgb(33, 34, 44),
+    glow: &glow::DRACULA,
 };
 
 // ── Nord ──
@@ -281,6 +291,7 @@ const NORD: Palette = Palette {
     btn_focused_bg: Color::Rgb(67, 76, 94),
     btn_default_fg: Color::Rgb(76, 86, 106),
     btn_default_bg: Color::Rgb(39, 43, 53),
+    glow: &glow::NORD,
 };
 
 // ── Jellybean ──
@@ -314,6 +325,7 @@ const JELLYBEAN: Palette = Palette {
     btn_focused_bg: Color::Rgb(42, 42, 42),
     btn_default_fg: Color::Rgb(68, 68, 68),
     btn_default_bg: Color::Rgb(14, 14, 14),
+    glow: &glow::JELLYBEAN,
 };
 
 // ── Catppuccin Mocha ──
@@ -347,6 +359,7 @@ const CATPPUCCIN: Palette = Palette {
     btn_focused_bg: Color::Rgb(49, 50, 68),
     btn_default_fg: Color::Rgb(69, 71, 90),
     btn_default_bg: Color::Rgb(24, 24, 37),
+    glow: &glow::CATPPUCCIN,
 };
 
 // ── SpaceVim2 (authentic SpaceVim colorscheme from SpaceVim.vim) ──
@@ -380,12 +393,19 @@ const SPACEVIM2: Palette = Palette {
     btn_focused_bg: Color::Rgb(58, 58, 58),   // 237
     btn_default_fg: Color::Rgb(68, 68, 68),   // 238
     btn_default_bg: Color::Rgb(28, 28, 28),   // 234
+    glow: &glow::SPACEVIM2,
 };
 
 // ── Palette accessor ──
 
 fn palette() -> &'static Palette {
-    match current_theme() {
+    palette_at(current_theme())
+}
+
+/// A theme's palette by its place in [`THEME_NAMES`], without making it
+/// the active one — which would save it as the preference.
+fn palette_at(index: usize) -> &'static Palette {
+    match index {
         1 => &SPACEVIM,
         2 => &GRUVBOX,
         3 => &MIDNIGHT,
@@ -550,8 +570,24 @@ pub fn clip_tint(tc: Color, pct: u16) -> Color { blend(palette().bg, tc, pct) }
 /// The loop brace's band down the lanes while it is being edited.
 pub fn loop_band() -> Color { blend(palette().bg, Color::Rgb(70, 170, 180), 16) }
 
+/// The active theme's Glow roles — see [`Glow`].
+pub(crate) fn glow() -> &'static Glow { palette().glow }
+
+/// A section's colour on the song minimap: its ruler colour, tinted into
+/// the background as far as the theme says.
+// The minimap arrives with the two-row transport.
+#[allow(dead_code)]
+pub(crate) fn minimap_section(name: &str) -> Color {
+    let p = palette();
+    blend(p.bg, section_color(name), p.glow.minimap_pct)
+}
+
+/// How far the value flash pushes a background toward [`Glow::flash`] at
+/// the moment of the change, in percent; it drains to nothing from there.
+pub(crate) const FLASH_PEAK_PCT: u16 = 60;
+
 /// Helper: lighten a color by adding a flat amount to each channel.
-fn lighten(c: Color, amt: u8) -> Color {
+pub(crate) fn lighten(c: Color, amt: u8) -> Color {
     Color::Rgb(
         tc_r(c).saturating_add(amt),
         tc_g(c).saturating_add(amt),
@@ -560,7 +596,7 @@ fn lighten(c: Color, amt: u8) -> Color {
 }
 
 /// Helper: blend two colors. pct=0 → all c1, pct=100 → all c2.
-fn blend(c1: Color, c2: Color, pct: u16) -> Color {
+pub(crate) fn blend(c1: Color, c2: Color, pct: u16) -> Color {
     let r = (tc_r(c1) as u16 * (100 - pct) + tc_r(c2) as u16 * pct) / 100;
     let g = (tc_g(c1) as u16 * (100 - pct) + tc_g(c2) as u16 * pct) / 100;
     let b = (tc_b(c1) as u16 * (100 - pct) + tc_b(c2) as u16 * pct) / 100;

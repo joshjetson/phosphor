@@ -37,9 +37,9 @@ pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
             if nav.space_menu.section == SpaceMenuSection::Actions { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::dim() }),
         Span::styled(" [help] ",
             if nav.space_menu.section == SpaceMenuSection::Help { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::dim() }),
-        Span::styled("  tab\u{2192}switch  esc\u{2192}close  +/-\u{2192}bpm", theme::dim()),
+        Span::styled("  spc\u{2192}play  esc\u{2192}close  tab\u{2192}switch  +/-\u{2192}bpm", theme::dim()),
     ]);
-    frame.render_widget(Paragraph::new(tab_line), Rect::new(inner.x, inner.y, inner.width, 1));
+    frame.render_widget(Paragraph::new(fit_line(tab_line, usize::from(inner.width))), Rect::new(inner.x, inner.y, inner.width, 1));
 
     let list_area = Rect::new(inner.x, inner.y + 1, inner.width, inner.height.saturating_sub(1));
 

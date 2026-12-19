@@ -209,7 +209,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+1", "transport", "focus transport controls"),
     ("spc+2", "tracks",    "focus the tracks panel"),
     ("spc+3", "clip view", "focus clip / piano roll panel"),
-    ("spc+p", "play/pause","toggle transport playback"),
+    ("spc+p", "play/pause","toggle playback · space again does too"),
     ("spc+0", "stop",      "stop and return to bar 1"),
     ("spc+r", "record",    "toggle global recording"),
     ("spc+K", "keep",      "keep what you just played"),

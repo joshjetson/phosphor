@@ -1,0 +1,246 @@
+//! The colour roles of the Glow look: beat lights, meters, knob rings, the
+//! song minimap and the value flash.
+//!
+//! One set per theme, picked to sit in that theme's own colours — Gruvbox's
+//! meters are Gruvbox's green, yellow and red, Nord's are its aurora — so a
+//! new element never brings a colour of its own into a palette that did not
+//! ask for it. Every theme names every role: the palette holds a reference
+//! to one of these, so a theme without them does not compile, and the test
+//! below checks that each one can be read on its own background.
+
+use ratatui::style::Color;
+
+/// The roles. Drawing code asks for these by name through
+/// [`super::glow`]; nothing hard-codes a colour.
+// The beat lights and the minimap are drawn by the two-row transport, the
+// next stage; every role is held to its theme by the test below now.
+#[allow(dead_code)]
+#[derive(Debug)]
+pub struct Glow {
+    /// Lit: the selected knob's arc and words, the hot part of a picture.
+    pub accent: Color,
+    /// The beat light on the downbeat; the other beats fade from it.
+    pub beat: Color,
+    /// The meter's gradient: quiet, loud (from −12 dB), hot (from −3 dB).
+    pub meter_lo: Color,
+    pub meter_mid: Color,
+    pub meter_hot: Color,
+    /// The clip light, held until it is cleared.
+    pub clip: Color,
+    /// The peak-hold tick on a meter.
+    pub peak: Color,
+    /// A knob ring: the arc up to the value, and the rest of the travel.
+    pub knob_lit: Color,
+    pub knob_unlit: Color,
+    /// The value flash: the colour a changed value's background is pushed
+    /// toward, and the ink it is written in while it is lit.
+    pub flash: Color,
+    pub flash_ink: Color,
+    /// How far, in percent, a section's colour tints the song minimap.
+    pub minimap_pct: u16,
+}
+
+pub(super) const PHOSPHOR: Glow = Glow {
+    accent: Color::Rgb(206, 162, 54),
+    beat: Color::Rgb(222, 170, 48),
+    meter_lo: Color::Rgb(60, 150, 104),
+    meter_mid: Color::Rgb(200, 160, 52),
+    meter_hot: Color::Rgb(206, 72, 60),
+    clip: Color::Rgb(236, 64, 52),
+    peak: Color::Rgb(176, 206, 212),
+    knob_lit: Color::Rgb(196, 154, 48),
+    knob_unlit: Color::Rgb(30, 52, 66),
+    flash: Color::Rgb(150, 116, 20),
+    flash_ink: Color::Rgb(255, 228, 160),
+    minimap_pct: 34,
+};
+
+pub(super) const SPACEVIM: Glow = Glow {
+    accent: Color::Rgb(240, 198, 90),
+    beat: Color::Rgb(236, 190, 72),
+    meter_lo: Color::Rgb(80, 180, 130),
+    meter_mid: Color::Rgb(230, 185, 70),
+    meter_hot: Color::Rgb(200, 64, 64),
+    clip: Color::Rgb(240, 72, 72),
+    peak: Color::Rgb(214, 214, 234),
+    knob_lit: Color::Rgb(230, 185, 70),
+    knob_unlit: Color::Rgb(60, 60, 78),
+    flash: Color::Rgb(170, 130, 40),
+    flash_ink: Color::Rgb(255, 236, 180),
+    minimap_pct: 30,
+};
+
+pub(super) const GRUVBOX: Glow = Glow {
+    accent: Color::Rgb(250, 189, 47),
+    beat: Color::Rgb(250, 189, 47),
+    meter_lo: Color::Rgb(152, 151, 26),
+    meter_mid: Color::Rgb(215, 153, 33),
+    // Gruvbox's dark red is under 3:1 on its background; its bright red,
+    // a little deeper for the gradient, and the bright red itself to clip.
+    meter_hot: Color::Rgb(230, 70, 50),
+    clip: Color::Rgb(251, 73, 52),
+    peak: Color::Rgb(235, 219, 178),
+    knob_lit: Color::Rgb(250, 189, 47),
+    knob_unlit: Color::Rgb(80, 73, 69),
+    flash: Color::Rgb(175, 120, 30),
+    flash_ink: Color::Rgb(251, 241, 199),
+    minimap_pct: 30,
+};
+
+pub(super) const MIDNIGHT: Glow = Glow {
+    accent: Color::Rgb(214, 182, 96),
+    beat: Color::Rgb(210, 176, 84),
+    meter_lo: Color::Rgb(80, 170, 120),
+    meter_mid: Color::Rgb(196, 164, 72),
+    meter_hot: Color::Rgb(200, 62, 76),
+    clip: Color::Rgb(232, 72, 86),
+    peak: Color::Rgb(196, 196, 236),
+    knob_lit: Color::Rgb(196, 164, 72),
+    knob_unlit: Color::Rgb(44, 44, 78),
+    flash: Color::Rgb(130, 100, 40),
+    flash_ink: Color::Rgb(250, 230, 170),
+    minimap_pct: 32,
+};
+
+pub(super) const DRACULA: Glow = Glow {
+    accent: Color::Rgb(255, 214, 148),
+    beat: Color::Rgb(255, 184, 108),
+    meter_lo: Color::Rgb(80, 250, 123),
+    meter_mid: Color::Rgb(241, 250, 140),
+    meter_hot: Color::Rgb(230, 76, 76),
+    clip: Color::Rgb(255, 85, 85),
+    peak: Color::Rgb(248, 248, 242),
+    knob_lit: Color::Rgb(255, 184, 108),
+    knob_unlit: Color::Rgb(68, 71, 90),
+    flash: Color::Rgb(170, 110, 60),
+    flash_ink: Color::Rgb(255, 240, 210),
+    minimap_pct: 28,
+};
+
+pub(super) const NORD: Glow = Glow {
+    accent: Color::Rgb(245, 224, 170),
+    beat: Color::Rgb(235, 203, 139),
+    meter_lo: Color::Rgb(163, 190, 140),
+    meter_mid: Color::Rgb(235, 203, 139),
+    meter_hot: Color::Rgb(191, 97, 106),
+    clip: Color::Rgb(214, 104, 114),
+    peak: Color::Rgb(236, 239, 244),
+    knob_lit: Color::Rgb(235, 203, 139),
+    knob_unlit: Color::Rgb(67, 76, 94),
+    flash: Color::Rgb(160, 130, 80),
+    flash_ink: Color::Rgb(250, 240, 214),
+    minimap_pct: 30,
+};
+
+pub(super) const JELLYBEAN: Glow = Glow {
+    accent: Color::Rgb(255, 215, 160),
+    beat: Color::Rgb(255, 205, 130),
+    meter_lo: Color::Rgb(112, 185, 100),
+    meter_mid: Color::Rgb(240, 200, 110),
+    meter_hot: Color::Rgb(207, 106, 76),
+    clip: Color::Rgb(232, 80, 60),
+    peak: Color::Rgb(218, 218, 218),
+    knob_lit: Color::Rgb(226, 185, 130),
+    knob_unlit: Color::Rgb(60, 60, 60),
+    flash: Color::Rgb(150, 115, 60),
+    flash_ink: Color::Rgb(255, 236, 200),
+    minimap_pct: 30,
+};
+
+pub(super) const CATPPUCCIN: Glow = Glow {
+    accent: Color::Rgb(250, 236, 200),
+    beat: Color::Rgb(249, 226, 175),
+    meter_lo: Color::Rgb(166, 227, 161),
+    meter_mid: Color::Rgb(249, 226, 175),
+    meter_hot: Color::Rgb(235, 160, 172),
+    clip: Color::Rgb(243, 139, 168),
+    peak: Color::Rgb(205, 214, 244),
+    knob_lit: Color::Rgb(249, 226, 175),
+    knob_unlit: Color::Rgb(69, 71, 90),
+    flash: Color::Rgb(150, 122, 70),
+    flash_ink: Color::Rgb(250, 240, 214),
+    minimap_pct: 28,
+};
+
+pub(super) const SPACEVIM2: Glow = Glow {
+    accent: Color::Rgb(230, 180, 30),
+    beat: Color::Rgb(230, 180, 30),
+    meter_lo: Color::Rgb(0, 153, 102),
+    meter_mid: Color::Rgb(204, 153, 0),
+    // The scheme's error red (160) lifted to read on its background.
+    meter_hot: Color::Rgb(224, 50, 40),
+    clip: Color::Rgb(238, 40, 40),
+    peak: Color::Rgb(230, 230, 230),
+    knob_lit: Color::Rgb(204, 153, 0),
+    knob_unlit: Color::Rgb(68, 68, 68),
+    flash: Color::Rgb(160, 120, 0),
+    flash_ink: Color::Rgb(255, 236, 170),
+    minimap_pct: 30,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::super::{blend, palette_at, tc_b, tc_g, tc_r, THEME_COUNT, THEME_NAMES};
+    use super::*;
+
+    /// WCAG relative luminance.
+    fn luminance(c: Color) -> f64 {
+        let (r, g, b) = (tc_r(c), tc_g(c), tc_b(c));
+        let lin = |v: u8| {
+            let v = f64::from(v) / 255.0;
+            if v <= 0.039_28 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    }
+
+    fn contrast(a: Color, b: Color) -> f64 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    /// Every theme names every role, each a real colour that reads on that
+    /// theme's background: a meter that vanishes into the background, or a
+    /// flash whose ink cannot be read at its brightest, is a role the theme
+    /// only pretends to have.
+    #[test]
+    fn every_theme_defines_every_role() {
+        assert_eq!(THEME_NAMES.len(), THEME_COUNT);
+        for (index, name) in THEME_NAMES.iter().enumerate() {
+            let p = palette_at(index);
+            let g = p.glow;
+            let roles = [
+                ("accent", g.accent),
+                ("beat", g.beat),
+                ("meter_lo", g.meter_lo),
+                ("meter_mid", g.meter_mid),
+                ("meter_hot", g.meter_hot),
+                ("clip", g.clip),
+                ("peak", g.peak),
+                ("knob_lit", g.knob_lit),
+                ("knob_unlit", g.knob_unlit),
+                ("flash", g.flash),
+                ("flash_ink", g.flash_ink),
+            ];
+            for (role, c) in roles {
+                assert!(matches!(c, Color::Rgb(..)), "{name}: {role} is not a colour of the theme's own");
+                assert_ne!(c, p.bg, "{name}: {role} is the background");
+            }
+            for (role, c) in [("accent", g.accent), ("beat", g.beat), ("meter_lo", g.meter_lo),
+                              ("meter_mid", g.meter_mid), ("meter_hot", g.meter_hot), ("clip", g.clip),
+                              ("peak", g.peak), ("knob_lit", g.knob_lit)] {
+                let ratio = contrast(c, p.bg);
+                assert!(ratio >= 3.0, "{name}: {role} is {ratio:.2}:1 on the background");
+            }
+            // The unlit travel is seen but stays out of the way.
+            let unlit = contrast(g.knob_unlit, p.bg);
+            assert!((1.15..3.0).contains(&unlit), "{name}: knob_unlit is {unlit:.2}:1");
+            // The three meter colours are three colours.
+            assert!(g.meter_lo != g.meter_mid && g.meter_mid != g.meter_hot, "{name}: meter colours repeat");
+            // The flash at its brightest, and its ink on it.
+            let lit = blend(p.bg, g.flash, super::super::FLASH_PEAK_PCT);
+            let ink = contrast(g.flash_ink, lit);
+            assert!(ink >= 4.5, "{name}: flash ink is {ink:.2}:1 at its brightest");
+            assert!((10..=60).contains(&g.minimap_pct), "{name}: minimap_pct {}", g.minimap_pct);
+        }
+    }
+}

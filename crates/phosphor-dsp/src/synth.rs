@@ -2438,6 +2438,12 @@ use bank::{BANK, BANK_FIRST};
 
 mod bank;
 
+// The envelope and the ladder solved in closed form, so a panel draws the
+// curves the voice runs. A module of its own for the bank's reason.
+pub use shapes::{ladder_response_db, EnvShape};
+
+mod shapes;
+
 /// One row of the bank: where every control sits on that patch.
 #[derive(Debug, Clone, Copy)]
 struct Chart {

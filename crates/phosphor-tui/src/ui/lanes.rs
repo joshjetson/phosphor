@@ -13,6 +13,7 @@
 //! about where a tick is.
 
 use super::*;
+use super::kit::plot::{braille_bit, braille_char};
 
 /// The window the lanes and the ruler draw: the player's view, turned to the
 /// playhead's page while playing past its edge, laid onto the song's bars.
@@ -209,7 +210,7 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, lo
             let bits = dots[r][x];
             if bits != 0 {
                 let ink = if repeats_from.is_some_and(|from| x as i64 >= from) { echo } else { fill };
-                *cell = (char::from_u32(0x2800 + u32::from(bits)).unwrap_or(' '), ink);
+                *cell = (braille_char(bits), ink);
             }
         }
     }
@@ -364,21 +365,6 @@ fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -> Vec<Vec<u
         }
     }
     dots
-}
-
-/// The bit for one dot of a braille cell: `row` 0-3 from the top, left or
-/// right column.
-fn braille_bit(row: usize, right: bool) -> u8 {
-    match (row, right) {
-        (0, false) => 0x01,
-        (1, false) => 0x02,
-        (2, false) => 0x04,
-        (3, false) => 0x40,
-        (0, true) => 0x08,
-        (1, true) => 0x10,
-        (2, true) => 0x20,
-        _ => 0x80,
-    }
 }
 
 /// The lane's last row: the line between tracks, a soft lip under every

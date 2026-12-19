@@ -8,6 +8,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
     summary: "play, stop, record, loop, tempo",
     body: &[
         Heading("from anywhere"),
+        Key("spc spc", "play / pause (esc closes the menu)"),
         Key("spc+p", "play / pause"),
         Key("spc+0", "stop, and return the playhead to bar 1"),
         Key("spc+r", "arm recording (record onto armed tracks)"),

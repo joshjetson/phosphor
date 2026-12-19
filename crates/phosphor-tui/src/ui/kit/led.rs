@@ -1,0 +1,96 @@
+//! Dot-matrix digits for the big position display: a 5×7 LED font drawn in
+//! braille, two text rows tall and three cells a digit — a hardware
+//! display's look out of nothing a terminal over SSH cannot show.
+
+use ratatui::buffer::Buffer;
+use ratatui::style::{Color, Style};
+
+use super::plot::Dots;
+
+/// The glyph for a character, seven rows of five dots, or `None` for one
+/// the font does not have.
+fn glyph(ch: char) -> Option<[u8; 7]> {
+    // Each row is five bits, the leftmost dot the highest.
+    Some(match ch {
+        '0' => [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
+        '1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
+        '2' => [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111],
+        '3' => [0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110],
+        '4' => [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
+        '5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
+        '6' => [0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110],
+        '7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
+        '8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
+        '9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100],
+        '-' => [0, 0, 0, 0b11111, 0, 0, 0],
+        _ => return None,
+    })
+}
+
+/// How many cells `text` takes: three a glyph, one for anything else
+/// (`.` and `:` are drawn, other characters are a gap).
+#[must_use]
+pub(crate) fn led_width(text: &str) -> u16 {
+    text.chars().map(|c| if glyph(c).is_some() { 3 } else { 1 }).sum()
+}
+
+/// Draw `text` two rows tall with its top left at `(x, y)`, ink only.
+/// Returns the width used.
+pub(crate) fn led(buf: &mut Buffer, x: u16, y: u16, text: &str, fg: Color) -> u16 {
+    let width = led_width(text);
+    let mut dots = Dots::new(usize::from(width), 2);
+    let ink = Style::default().fg(fg);
+    let mut dx = 0i32;
+    for ch in text.chars() {
+        if let Some(rows) = glyph(ch) {
+            for (row, bits) in rows.iter().enumerate() {
+                for col in 0..5 {
+                    if bits & (0b10000 >> col) != 0 {
+                        // One dot of headroom above, so a row of text over
+                        // the display does not touch it.
+                        dots.set(dx + col, row as i32 + 1, ink, 1);
+                    }
+                }
+            }
+            dx += 6;
+        } else {
+            match ch {
+                '.' => dots.set(dx, 7, ink, 1),
+                ':' => {
+                    dots.set(dx, 3, ink, 1);
+                    dots.set(dx, 6, ink, 1);
+                }
+                _ => {}
+            }
+            dx += 2;
+        }
+    }
+    dots.blit(buf, x, y);
+    width
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::layout::Rect;
+
+    /// Bar 17, beat 3, sixteenth 2: three cells a digit, one a point.
+    #[test]
+    fn a_position_is_as_wide_as_it_says() {
+        assert_eq!(led_width("17.3.2"), 3 * 4 + 2);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 20, 2));
+        assert_eq!(led(&mut buf, 0, 0, "17.3.2", Color::Rgb(9, 9, 9)), 14);
+        assert!(buf.content.iter().any(|c| c.symbol() != " "));
+    }
+
+    /// Every digit is a different picture.
+    #[test]
+    fn every_digit_is_its_own_glyph() {
+        let glyphs: Vec<_> = ('0'..='9').map(|c| glyph(c).unwrap()).collect();
+        for (i, a) in glyphs.iter().enumerate() {
+            for b in &glyphs[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+    }
+}

@@ -464,6 +464,31 @@ pub fn auto_makeup_on(params: &[f32]) -> bool {
     at(params, PARAM_AUTO_MAKEUP) >= 0.5
 }
 
+/// The makeup gain a parameter vector puts in force, in decibels: the
+/// automatic one when it is on, the knob otherwise. The running compressor
+/// asks this too, so the panel's picture and the sound agree by
+/// construction.
+#[must_use]
+pub fn makeup_db_of(params: &[f32]) -> f64 {
+    if auto_makeup_on(params) {
+        auto_makeup_for(f64::from(at(params, PARAM_THRESHOLD_DB)), f64::from(at(params, PARAM_RATIO)) / 100.0)
+    } else {
+        f64::from(at(params, PARAM_MAKEUP_DB))
+    }
+}
+
+/// What the static curve puts out for an input level, makeup included,
+/// straight from a parameter vector — the transfer curve a panel draws,
+/// without building a compressor and running a block through it to settle
+/// its threshold.
+#[must_use]
+pub fn static_output_of(params: &[f32], input_db: f64) -> f64 {
+    let slope = -f64::from(at(params, PARAM_RATIO)) / 100.0;
+    let knee = f64::from(at(params, PARAM_KNEE_DB)).max(0.0);
+    let threshold = f64::from(at(params, PARAM_THRESHOLD_DB));
+    input_db - static_reduction(input_db, threshold, slope, knee) + makeup_db_of(params)
+}
+
 // ── The ratio law ──
 
 /// The slope percentage a ratio names — the number the `ratio` control
@@ -1117,11 +1142,7 @@ impl Compressor {
     /// non-reproducible.
     #[must_use]
     pub fn makeup_db(&self) -> f64 {
-        if auto_makeup_on(&self.params) {
-            self.auto_makeup_db()
-        } else {
-            f64::from(self.params[PARAM_MAKEUP_DB])
-        }
+        makeup_db_of(&self.params)
     }
 
     /// What the automatic would produce at these settings, whether or not it
@@ -3000,6 +3021,30 @@ mod tests {
         );
         for name in &names {
             assert!(name.len() <= 6, "{name} does not fit the panel's six columns");
+        }
+    }
+
+    /// The curve a panel draws from the parameters is the curve the running
+    /// compressor applies, makeup and knee included, automatic and manual.
+    #[test]
+    fn the_drawn_curve_is_the_running_curve() {
+        for (threshold, ratio, knee, auto) in [(-18.0, 4.0, 6.0, 1.0), (-30.0, 10.0, 0.0, 0.0), (-6.0, 1.5, 24.0, 0.0)] {
+            let mut params = default_natural_params();
+            params[PARAM_THRESHOLD_DB] = threshold;
+            params[PARAM_RATIO] = ratio_to_percent(ratio);
+            params[PARAM_KNEE_DB] = knee;
+            params[PARAM_AUTO_MAKEUP] = auto;
+            params[PARAM_MAKEUP_DB] = 3.0;
+            let mut c = comp();
+            c.set_params(&params);
+            // A block settles the threshold, the slope and the knee.
+            let (mut l, mut r) = ([0.0f32; 16], [0.0f32; 16]);
+            c.process(&mut l, &mut r, None);
+            for x in [-60.0, -30.0, -20.0, -18.0, -12.0, -3.0, 0.0, 6.0] {
+                let drawn = static_output_of(&params, x);
+                let running = c.static_output_db(x);
+                assert!((drawn - running).abs() < 1e-9, "{x} dB in: drawn {drawn}, running {running}");
+            }
         }
     }
 

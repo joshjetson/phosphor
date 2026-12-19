@@ -57,6 +57,7 @@ use phosphor_dsp::fx::compressor::{
     SC_HPF_MIN_HZ,
 };
 
+use super::kit::plot::{hz_at, hz_frac, Dots};
 use super::meters::{gr_meter_spans, GR_PANEL_WIDTH};
 
 /// The narrowest panel that gets the response curve, in columns.
@@ -240,9 +241,6 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
 
 /// Decibels the curve spans, above and below unity.
 const CURVE_DB: f64 = 18.0;
-/// The frequency window the curve draws, in hertz.
-const CURVE_LOW_HZ: f64 = 20.0;
-const CURVE_HIGH_HZ: f64 = 20_000.0;
 /// Rows the curve needs before it is worth drawing at all.
 const CURVE_MIN_ROWS: usize = 5;
 /// How far from flat the selected band has to be before its own trace is
@@ -410,36 +408,33 @@ fn curve_lines(
         }
     }
 
-    // The curve, as braille dots gathered into cells.
-    let mut dots: Vec<u8> = vec![0; plot_w * rows];
-    let mut lit: Vec<bool> = vec![false; plot_w * rows];
-    for dx in 0..dots_x {
-        let hz = curve_hz(dx, dots_x);
-        plot_dot(&composite, hz, dx, dots_y, plot_w, &mut dots, &mut lit, false);
-        // The band's own trace, drawn only where the band does something.
-        // A band is flat outside its own region, and a highlight that
-        // followed it there would light the whole curve and pick nothing
-        // out — which is what "the selected band highlighted" cannot mean.
-        if let Some(solo) = solo.as_ref() {
-            if solo.response_db(hz).abs() > SOLO_FLOOR_DB {
-                plot_dot(solo, hz, dx, dots_y, plot_w, &mut dots, &mut lit, true);
+    // The curve, on the shared braille plot. The selected band's own trace
+    // is drawn only where the band does something: a band is flat outside
+    // its own region, and a highlight that followed it there would light
+    // the whole curve and pick nothing out — which is what "the selected
+    // band highlighted" cannot mean. It is the stronger ink, so it wins the
+    // cells the two share. A notch's exact centre is minus infinity, and is
+    // a gap rather than a dot.
+    let heights = |eq: &ParametricEq, shows: &dyn Fn(f64) -> bool| -> Vec<Option<f32>> {
+        (0..dots_x)
+            .map(|dx| {
+                let db = eq.response_db(curve_hz(dx, dots_x));
+                (db.is_finite() && shows(db)).then(|| db_dot(db, dots_y) as f32)
+            })
+            .collect()
+    };
+    let mut dots = Dots::new(plot_w, rows);
+    dots.curve(&heights(&composite, &|_| true), theme::normal(), 1);
+    if let Some(solo) = solo.as_ref() {
+        let lit = theme::amber_bright().add_modifier(Modifier::BOLD);
+        dots.curve(&heights(solo, &|db| db.abs() > SOLO_FLOOR_DB), lit, 2);
+    }
+    for (row, line) in cells.iter_mut().enumerate() {
+        for column in 0..plot_w {
+            if let Some(cell) = dots.cell(column, row) {
+                line[LABEL + column] = cell;
             }
         }
-    }
-    for (index, &bits) in dots.iter().enumerate() {
-        if bits == 0 {
-            continue;
-        }
-        let (row, column) = (index / plot_w, index % plot_w);
-        let glyph = char::from_u32(0x2800 + u32::from(bits)).unwrap_or('\u{2807}');
-        cells[row][LABEL + column] = (
-            glyph,
-            if lit[index] {
-                theme::amber_bright().add_modifier(Modifier::BOLD)
-            } else {
-                theme::normal()
-            },
-        );
     }
 
     // Each band's number, on the curve at its own frequency, the way a
@@ -489,17 +484,13 @@ fn curve_lines(
 
 /// The frequency at a dot column, log-spaced across the window.
 fn curve_hz(dot_x: usize, dots_x: usize) -> f64 {
-    let t = dot_x as f64 / (dots_x.max(2) - 1) as f64;
-    CURVE_LOW_HZ * (CURVE_HIGH_HZ / CURVE_LOW_HZ).powf(t)
+    hz_at(dot_x as f64 / (dots_x.max(2) - 1) as f64)
 }
 
 /// Which cell column a frequency falls in, or `None` when it is outside the
 /// window the curve draws.
 fn hz_column(hz: f64, plot_w: usize) -> Option<usize> {
-    if !(CURVE_LOW_HZ..=CURVE_HIGH_HZ).contains(&hz) || plot_w == 0 {
-        return None;
-    }
-    let t = (hz / CURVE_LOW_HZ).ln() / (CURVE_HIGH_HZ / CURVE_LOW_HZ).ln();
+    let t = hz_frac(hz).filter(|_| plot_w > 0)?;
     Some(((t * (plot_w - 1) as f64).round() as usize).min(plot_w - 1))
 }
 
@@ -516,36 +507,6 @@ fn db_row(db: f64, rows: usize) -> Option<usize> {
 fn db_dot(db: f64, dots_y: usize) -> usize {
     let t = ((CURVE_DB - db) / (2.0 * CURVE_DB)).clamp(0.0, 1.0);
     ((t * (dots_y - 1) as f64).round() as usize).min(dots_y - 1)
-}
-
-/// Set the braille dot for one column of one curve.
-#[allow(clippy::too_many_arguments)]
-fn plot_dot(
-    eq: &ParametricEq,
-    hz: f64,
-    dot_x: usize,
-    dots_y: usize,
-    plot_w: usize,
-    dots: &mut [u8],
-    lit: &mut [bool],
-    highlight: bool,
-) {
-    let db = eq.response_db(hz);
-    if !db.is_finite() {
-        return;
-    }
-    let dot_y = db_dot(db, dots_y);
-    let (column, row) = (dot_x / 2, dot_y / 4);
-    let index = row * plot_w + column;
-    if index >= dots.len() {
-        return;
-    }
-    let (dx, dy) = (dot_x % 2, dot_y % 4);
-    let bit = if dy < 3 { dx * 3 + dy } else { 6 + dx };
-    dots[index] |= 1 << bit;
-    if highlight {
-        lit[index] = true;
-    }
 }
 
 /// The selected band on its own, for the highlighted trace — every other band

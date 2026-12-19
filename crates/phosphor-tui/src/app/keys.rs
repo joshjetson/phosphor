@@ -490,8 +490,10 @@ impl App {
                 }
                 return;
             }
+            // Space again is play/pause, as Space is in every other DAW —
+            // it falls through to the menu's letters below; Esc closes.
             match key.code {
-                KeyCode::Char(' ') | KeyCode::Esc => {
+                KeyCode::Esc => {
                     dbg::user("space menu: close");
                     self.nav.space_menu.open = false;
                 }

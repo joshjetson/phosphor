@@ -153,6 +153,8 @@ pub(super) fn render_bottom_bar(
             vec![(span, play),("esc","out"),(octave_keys,octave),(velocity_keys,velocity),
                  ("\u{232b}","undo"),("\u{2191}\u{2193}","track")]
         }
+    } else if nav.space_menu.open && nav.space_menu.topic.is_none() {
+        vec![("spc","play/pause"),("enter","pick"),("esc","close"),("tab","help")]
     } else if nav.export.open {
         use phosphor_app::state::export_panel::Phase;
         match nav.export.phase {

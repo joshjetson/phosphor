@@ -29,6 +29,7 @@ use overlays::*;
 pub(crate) mod fx;
 mod fx_vintage;
 mod keyboard;
+pub(crate) mod kit;
 mod knobs;
 mod lanes;
 use lanes::*;

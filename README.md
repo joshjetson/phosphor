@@ -2777,7 +2777,8 @@ phrase's controls are `vel`, `mute` and `keytrk` and nothing else; `[`/`]`,
 `1`–`8`, `m` and `d` reach its row the same as any other. See
 [Phrases](#phrases--the-performance-instead-of-the-audio).
 
-**Play / stop** — `Space+P` toggles play; `Space+0` stops and returns the
+**Play / stop** — `Space` twice toggles play, from anywhere the menu opens
+(the same as `Space+P`); `Space+0` stops and returns the
 playhead to bar 1.
 
 **Play the computer keyboard** — `Ctrl+K` from anywhere: the letters play
@@ -2984,6 +2985,7 @@ session keeps both. Full section:
 | `Space` `1` | Focus transport |
 | `Space` `2` | Focus tracks |
 | `Space` `3` | Focus clip view |
+| `Space` `Space` | Play / pause, the same as `Space` `p` (`Esc` closes the menu) |
 | `Space` `p` | Play / pause |
 | `Space` `0` | Stop and return to bar 1 |
 | `Space` `r` | Toggle recording |
@@ -3648,6 +3650,14 @@ On the sections row (`k` from the tempo row):
 | **SpaceVim2** | Authentic SpaceVim colorscheme (from SpaceVim.vim) |
 
 Theme choice is saved to `<app dir>/config.json` and persists across sessions.
+
+### What you changed lights up
+
+Turn a knob, move a fader, toggle a step, or undo: the value that changed
+glows in the theme's amber for a moment (150 ms) and fades. You see what
+moved even while you were watching the curve. Holding a key down keeps it
+lit until you let go. Nothing lights on its own while the song plays. Only
+your own changes do.
 
 ---
 

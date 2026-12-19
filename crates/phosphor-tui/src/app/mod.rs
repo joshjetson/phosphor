@@ -297,6 +297,9 @@ pub struct App {
     pub(crate) held_edit: Option<(crate::state::undo::StateSlice, &'static str)>,
     /// `'` was pressed: the next digit jumps to that section.
     pub(crate) jump_armed: bool,
+    /// What the last change moved on the screen, lit and draining — see
+    /// [`crate::ui::kit::flash`].
+    value_flash: crate::ui::kit::flash::ValueFlash,
     /// Every tempo map sent to the engine that it may still hold. The
     /// audio thread lets go of the old map when a new one arrives; while
     /// this side still holds a reference, that letting go is a count going
@@ -651,6 +654,7 @@ impl App {
             live_take_notes: 0,
             held_edit: None,
             jump_armed: false,
+            value_flash: Default::default(),
             tempo_maps_sent: Vec::new(),
             chord_maps_sent: Vec::new(),
             audio_overruns_seen: 0,
@@ -970,10 +974,19 @@ impl App {
                 ));
             }
 
+            // The value flash is painted over the frame once it is drawn.
+            // The loop redraws at least every 16 ms whatever happens, so a
+            // flash drains smoothly with no tick of its own. Held aside for
+            // the draw, which borrows the rest of the app.
+            let edit_id = self.nav.undo_stack.edit_id();
+            let mut flash = std::mem::take(&mut self.value_flash);
             let status = self.live_status();
-            terminal.draw(|frame| {
+            let drawn = terminal.draw(|frame| {
                 ui::render(frame, &snapshot, &self.nav, status);
-            })?;
+                flash.apply(frame.buffer_mut(), edit_id, std::time::Instant::now());
+            });
+            self.value_flash = flash;
+            drawn?;
             // After the draw, which showed that it is loading.
             self.load_waiting_plugin();
 

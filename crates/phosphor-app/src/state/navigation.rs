@@ -19,7 +19,8 @@ impl NavState {
             '1' => { self.focus_pane(Pane::Transport); None }
             '2' => { self.focus_pane(Pane::Tracks); None }
             '3' => Some(SpaceAction::FocusClipView),
-            'p' => Some(SpaceAction::PlayPause),
+            // Space Space: the transport key every DAW has.
+            'p' | ' ' => Some(SpaceAction::PlayPause),
             '0' => Some(SpaceAction::Stop),
             'r' => Some(SpaceAction::ToggleRecord),
             'K' => Some(SpaceAction::KeepPlayed),

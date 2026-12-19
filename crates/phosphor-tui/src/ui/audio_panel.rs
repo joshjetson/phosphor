@@ -75,7 +75,7 @@ pub(super) fn render_audio_panel(frame: &mut Frame, area: Rect, nav: &NavState) 
                 let ink = Style::default().fg(tc);
                 for row in dots {
                     let text: String =
-                        row.iter().map(|&bits| char::from_u32(0x2800 + u32::from(bits)).unwrap_or(' ')).collect();
+                        row.iter().map(|&bits| super::kit::plot::braille_char(bits)).collect();
                     lines.push(Line::from(Span::styled(text, ink)));
                 }
             }
