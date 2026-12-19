@@ -14,6 +14,7 @@ use ratatui::Terminal;
 use phosphor_core::clip::ClipSnapshot;
 use phosphor_core::cpal_backend::{CpalBackend, StreamFormat};
 use phosphor_core::engine::{Engine, EngineAudio};
+use phosphor_core::silent_clock::{EngineDrive, SilentClock};
 use phosphor_core::fx::GrMeter;
 use phosphor_core::mixer::{Mixer, MixerCommand, clip_snapshot_channel, mixer_command_channel};
 use phosphor_core::transport::Transport;
@@ -77,6 +78,7 @@ mod sampler_trim;
 mod sampler_zones;
 mod section_ops;
 mod sections;
+mod sound_watch;
 mod tempo;
 mod tracks;
 mod transport;
@@ -111,6 +113,10 @@ pub struct App {
     pub(crate) nav: NavState,
     pub(crate) running: bool,
     _audio_backend: Option<CpalBackend>,
+    /// What keeps time when no device does — see
+    /// [`phosphor_core::silent_clock`]. Declared after the device so the
+    /// stream is closed before the clock thread is stopped and joined.
+    sound: sound_watch::SoundWatch,
     /// The interface's input stream, once something has opened it — see
     /// `audio_setup`. Held so it keeps running.
     pub(crate) audio_input: Option<phosphor_core::cpal_input::CpalInput>,
@@ -327,7 +333,7 @@ pub struct App {
     pub(crate) update_notice: crate::update::UpdateNotice,
     /// The receiving end of the mixer command channel, kept alive only when
     /// there is no mixer to own it — which is only ever in tests, since a
-    /// headless app has no audio thread.
+    /// test app drives no engine: no device, and no silent clock either.
     ///
     /// Without it, a headless send goes to a disconnected channel and a test
     /// cannot tell "the UI told the audio thread" from "the UI updated its
@@ -498,7 +504,13 @@ impl App {
         let mut input_handoff = None;
         // Start audio engine — flush any stale MIDI before first callback
         let mut retired = None;
-        if let Some(backend) = backend.as_mut() {
+        let mut silent_clock = None;
+        let mut device_runs = false;
+        // The engine runs whether or not a device opened: with none, the
+        // silent clock drives it, so the playhead, the sequencer and
+        // recording still move. Only a test app drives nothing — its tests
+        // read the mixer's commands themselves (`mixer_rx`).
+        if backend.is_some() || !cfg!(test) {
             let panic_flag = engine.panic_flag.clone();
             let vu_levels = engine.vu_levels.clone();
 
@@ -534,19 +546,27 @@ impl App {
             engine_audio.wire_overruns(engine.shared.overruns.clone());
             // Drain and discard any MIDI events that arrived during init
             engine_audio.flush_midi();
-            let (handoff, takes_input) = crossbeam_channel::bounded(1);
-            engine_audio.take_input_from(takes_input);
-            input_handoff = Some(handoff);
-            audio_setup.output = Some(backend.device_name());
-            audio_setup.no_input = None;
-            let transport_clone = transport.clone();
-
-            if let Err(e) = backend.start(move |data: &mut [f32], heard_in| {
-                engine_audio.set_heard_in(heard_in);
-                engine_audio.process(data, &transport_clone);
-            }) {
-                tracing::warn!("Failed to start audio stream: {e}");
+            if let Some(backend) = backend.as_ref() {
+                let (handoff, takes_input) = crossbeam_channel::bounded(1);
+                engine_audio.take_input_from(takes_input);
+                input_handoff = Some(handoff);
+                audio_setup.output = Some(backend.device_name());
+                audio_setup.no_input = None;
             }
+
+            let drive = EngineDrive::new(engine_audio, transport.clone());
+            // A stream that would not start is no device at all; one that
+            // started is watched, in case it never calls or stops calling.
+            device_runs = backend.as_mut().is_some_and(|backend| {
+                let drive = Arc::clone(&drive);
+                backend
+                    .start(move |data: &mut [f32], heard_in| drive.device_block(data, heard_in))
+                    .inspect_err(|e| tracing::warn!("Failed to start audio stream: {e}"))
+                    .is_ok()
+            });
+            silent_clock = SilentClock::start(drive, config.sample_rate, max_buffer_frames, device_runs)
+                .inspect_err(|e| tracing::warn!("Failed to start the silent clock: {e}"))
+                .ok();
         }
 
         audio_setup.nudge_ms = if cfg!(test) {
@@ -593,6 +613,7 @@ impl App {
             nav,
             running: true,
             _audio_backend: backend,
+            sound: sound_watch::SoundWatch::new(silent_clock, enable_audio, device_runs),
             audio_input: None,
             // A crashed run's waiting recordings are swept by the real
             // launch, once it knows which a saved version still names — see
@@ -915,6 +936,7 @@ impl App {
             // a comparison and a store a frame.
             self.follow_transport_for_capture(phosphor_midi::clock::now_micros());
             self.poll_audio_overruns();
+            self.poll_sound();
             self.poll_update_notice();
             self.poll_export();
             self.poll_plugins();

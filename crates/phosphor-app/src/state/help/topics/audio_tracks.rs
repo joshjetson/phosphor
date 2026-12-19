@@ -39,5 +39,12 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("Recordings are placed by the measured round trip;"),
         Note("nudge it if they land early or late. 24-bit files go"),
         Note("in <song>.samples beside the song when you save."),
+        Gap,
+        Heading("no sound"),
+        Note("With no audio device, time still runs: the playhead,"),
+        Note("sequencer and recording move, and nothing is heard."),
+        Note("The top bar shows \u{26A0}SILENT while it lasts."),
+        Note("On WSL, install libasound2-plugins and point ALSA"),
+        Note("at pulse \u{2014} README: \"No sound, or nothing moves\"."),
     ],
 };

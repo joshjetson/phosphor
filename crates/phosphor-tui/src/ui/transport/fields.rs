@@ -270,8 +270,14 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     // The audio thread missing its deadlines. Never decoration: when this
     // is on the screen, playback is genuinely running slower than the
     // song, and the debug log says so in sentences.
-    if nav.audio_struggling && !glow {
-        fields.push((Keep::Live, vec![Span::styled("\u{26A0}audio", Style::default().fg(theme::rec_active_val()).bg(theme::bg_val()))]));
+    // The same slot says when nothing can be heard at all: the silent clock
+    // is keeping time. Drawn in both layouts — the two-row bar's state word
+    // still has to say play or stop.
+    let warning = Style::default().fg(theme::rec_active_val()).bg(theme::bg_val());
+    if nav.audio_silent {
+        fields.push((Keep::Live, vec![Span::styled("\u{26A0}SILENT", warning.add_modifier(Modifier::BOLD))]));
+    } else if nav.audio_struggling && !glow {
+        fields.push((Keep::Live, vec![Span::styled("\u{26A0}audio", warning)]));
     }
     // The safety limiter, when it is working. Silent otherwise: a readout
     // that is always on screen showing 0.0 teaches the eye to ignore it.

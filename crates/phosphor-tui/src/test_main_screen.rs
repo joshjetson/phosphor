@@ -47,6 +47,23 @@ mod tests {
         assert!(short.lines().next().unwrap_or_default().contains("1.1.000"), "{short}");
     }
 
+    /// With no device keeping time, the top bar says nothing can be heard
+    /// — at the smallest size and on the two-row bar alike, beside the
+    /// play state rather than in place of it.
+    #[test]
+    fn the_top_bar_says_when_nothing_can_be_heard() {
+        let (mut app, _) = app_with(InstrumentType::Synth);
+        assert!(!screen(&app, 160, 45).contains("SILENT"), "silent with nothing wrong");
+        app.nav.audio_silent = true;
+        for (w, h) in [(60, 16), (100, 30), (160, 45)] {
+            let shown = screen(&app, w, h);
+            let top: String = shown.lines().take(2).collect();
+            assert!(top.contains("\u{26A0}SILENT"), "no warning at {w}\u{d7}{h}:\n{shown}");
+        }
+        let tall = screen(&app, 160, 45);
+        assert!(tall.lines().next().unwrap_or_default().contains("STOP"), "the play state gave way:\n{tall}");
+    }
+
     /// The header grows with the width and keeps every cell: a narrow row
     /// has `fx` and the dB, a wide one the name and the patch as well.
     #[test]

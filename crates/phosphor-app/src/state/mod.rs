@@ -144,6 +144,10 @@ pub struct NavState {
     /// application is broken" — this flag is the difference between that
     /// mystery and one glance.
     pub audio_struggling: bool,
+    /// Sound was expected but no device is playing: the silent clock is
+    /// keeping time, so everything moves and nothing is heard. The top bar
+    /// says so — moving with no sound otherwise reads as a muted track.
+    pub audio_silent: bool,
     pub focused_pane: Pane,
     pub track_cursor: usize,
     /// Where a Shift+J/K selection of tracks began; the cursor is its other
@@ -376,6 +380,7 @@ impl NavState {
     pub fn new(tracks: Vec<TrackState>) -> Self {
         Self {
             audio_struggling: false,
+            audio_silent: false,
             focused_pane: Pane::Tracks,
             track_cursor: 0,
             track_anchor: None,

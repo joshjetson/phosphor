@@ -190,6 +190,11 @@ pub struct EngineAudio {
     /// How long until the block being rendered is heard, as the device
     /// last said. What the input's round trip is measured against.
     heard_in: std::time::Duration,
+    /// Each block is timed against a device's deadline. Off while the
+    /// silent clock drives: it renders a late block straight away rather
+    /// than stretching time, and counts the time it does lose itself — see
+    /// [`crate::silent_clock`].
+    timed: bool,
 }
 
 impl EngineAudio {
@@ -218,6 +223,7 @@ impl EngineAudio {
             input: None,
             input_handoff: None,
             heard_in: std::time::Duration::ZERO,
+            timed: true,
         };
         s.synth.init(config.sample_rate as f64, buf_size);
         s
@@ -277,6 +283,7 @@ impl EngineAudio {
             input: None,
             input_handoff: None,
             heard_in: std::time::Duration::ZERO,
+            timed: true,
         }
     }
 
@@ -297,6 +304,17 @@ impl EngineAudio {
     /// Give the callback the shared overrun counter to report into.
     pub fn wire_overruns(&mut self, counter: Arc<std::sync::atomic::AtomicU32>) {
         self.overruns = Some(counter);
+    }
+
+    /// The counter [`Self::wire_overruns`] gave, for a driver that keeps
+    /// its own time to report into.
+    pub(crate) fn overrun_counter(&self) -> Option<Arc<std::sync::atomic::AtomicU32>> {
+        self.overruns.clone()
+    }
+
+    /// Whether the next block is timed against a device's deadline.
+    pub(crate) fn set_timed(&mut self, timed: bool) {
+        self.timed = timed;
     }
 
     /// Drain and discard any pending MIDI events. Call before starting
@@ -372,7 +390,7 @@ impl EngineAudio {
             // Advance transport after processing (so playback reads the
             // pre-advance position), through the song's tempo map.
             transport.advance_on(num_frames as u32, self.sample_rate, mixer.tempo_map());
-            if let Some(overruns) = &self.overruns {
+            if let Some(overruns) = self.overruns.as_ref().filter(|_| self.timed) {
                 let budget_us =
                     (num_frames as u64 * 1_000_000) / u64::from(self.sample_rate.max(1));
                 if started.elapsed().as_micros() as u64 > budget_us {

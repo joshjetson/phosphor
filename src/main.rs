@@ -24,7 +24,7 @@ struct Cli {
     #[arg(long)]
     sample_rate: Option<u32>,
 
-    /// Disable audio output (useful for UI development)
+    /// Disable audio output; time still runs, silently (useful for UI development)
     #[arg(long)]
     no_audio: bool,
 

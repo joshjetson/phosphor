@@ -150,7 +150,8 @@ Tell us what you think, and what you're making, on
 [Quick Start](#quick-start) ·
 [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) ·
 [Plugging in MIDI gear](#plugging-in-midi-gear) ·
-[MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m)
+[MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) ·
+[No sound (WSL, servers)](#no-sound-or-nothing-moves-wsl-servers)
 
 **Sounds** — [Instruments](#instruments) ·
 [Adding a track](#adding-a-track--spacea) ·
@@ -450,6 +451,33 @@ times every block of sound against the time it has. Then it says, in a
 sentence, whether that computer has plenty of room, keeps up, or will
 break up on a song that heavy. Close other busy programs first: anything
 else using the processor makes the result look worse than it is.
+
+### No sound, or nothing moves (WSL, servers)
+
+With no sound card to play through, Phosphor keeps time on its own: the
+playhead, the step sequencer and recording all move as usual, you just
+hear nothing. The bottom bar says `no sound` once and the top bar shows
+**⚠SILENT** in red for as long as it lasts. The meters still move — they
+show what would be playing. Exporting is unaffected: it never used the
+sound card. If a working device stops answering partway through, the same
+thing happens, and when it comes back the sound does too.
+
+**WSL on Windows.** WSL 2 with WSLg (Windows 11, or `wsl --update` on
+Windows 10) carries sound to Windows through PulseAudio — WSLg sets
+`PULSE_SERVER` for you — but Phosphor speaks ALSA, which needs a bridge
+to it:
+
+```bash
+sudo apt install libasound2-plugins pulseaudio-utils alsa-utils
+printf 'pcm.!default { type pulse }\nctl.!default { type pulse }\n' > ~/.asoundrc
+```
+
+Then check: `speaker-test -c2 -t sine` should play a tone (Ctrl+C stops
+it), and `pactl info` should name a server. If `pactl info` fails, WSLg is
+not running — update WSL and restart it with `wsl --shutdown`. Once the
+tone plays, start Phosphor again.
+
+`--no-audio` keeps time the same way, without the warning.
 
 ---
 
@@ -4155,7 +4183,7 @@ Options:
     --gui                 Launch GUI frontend (not yet implemented)
     --buffer-size <N>     Request an audio block size in samples
     --sample-rate <N>     Request a sample rate in Hz
-    --no-audio            Disable audio output
+    --no-audio            Disable audio output (time still runs, silently)
     --no-midi             Disable MIDI input
     --export <SESSION> <OUT>
                           Render a session to OUT (.wav or .mp3) and exit
