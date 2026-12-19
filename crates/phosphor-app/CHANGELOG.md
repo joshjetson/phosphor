@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.129 — Time keeps moving with no sound card
+
+With no working audio output — a server, a fresh WSL install, a sound card that drops out — Phosphor used to sit still: the playhead, the step sequencer and recording only move when the sound card asks for sound. Now a silent clock keeps time in their place, so everything moves as it should, and the transport shows SILENT in red with a note on what to do. If your sound card stops calling for more than a moment, the clock takes over, and hands back the moment it returns. Running with --no-audio now keeps time too. On WSL, the README has a short "No sound" section with the two steps that route sound through to Windows.
+
 ## 0.3.128 — Touch-ups
 
 Small fixes after a look at every screen. On a small screen the playhead no longer writes over a track's name as it passes. Tape and Vintage Sampler 1 now have their own little picture in the effects chain like the other effects: tape shows the loop its tape traces, changing with drive, saturation and bias, and the vintage sampler shows its steep, dark frequency response.
