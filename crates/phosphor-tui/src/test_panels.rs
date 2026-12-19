@@ -1113,11 +1113,9 @@ mod fx {
     #[test]
     fn a_control_the_band_does_not_use_refuses_to_move() {
         let mut app = eq_app();
-        // Band 1 is the high-pass: no gain, on the gain keys or held.
+        // Band 1 is the high-pass: no gain to turn once it is held.
         press(&mut app, KeyCode::Char('1'));
         let before = params(&app);
-        press_shift(&mut app, KeyCode::Char('L'));
-        assert_eq!(params(&app), before, "H/L turned a gain the band does not have");
         press(&mut app, KeyCode::Enter);
         // Held on the frequency; one row down is the gain.
         press(&mut app, KeyCode::Char('j'));

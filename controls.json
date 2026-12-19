@@ -202,8 +202,10 @@
     },
     "device_face": {
       "description": "-- FACE --: one big picture of the device and eight knobs — the face the Phosphor Synth, Juno-60, Jupiter-8, Odyssey, Little Phatty, Prophet-6, TEO-5, DX7, EQ, compressor, reverb and delay open on; the chain runs along the top (tiles with a small picture each on a tall pane, one line on a short one); at 60×16 the knobs fold into words and the picture steps aside",
-      "h/l": "the knob before/after (on into the next page)",
-      "j/k": "turn it down/up · J/K a stride",
+      "j/k": "the knob after/before (on into the next page) — the same keys as the panel and every list",
+      "h/l": "turn it down/up · H/L a stride",
+      "~": "an LFO on the knob, or open the one it has",
+      "M": "learn a controller's knob for it (an instrument's face)",
       "[ ]": "the page before/after — an instrument's pages are its sections, an effect's its knobs eight at a time; the Deck's eight column knobs turn the same page",
       "{ }": "the device before/after in the chain: the instrument, then each effect",
       "Enter": "type a value: 2.5k, 300ms, -6, or a word for a selector (brass finds a brass patch)",
@@ -215,7 +217,7 @@
       "description": "the EQ's panel: the curve as tall as the pane allows, a chip per band (1 HP 90 · 2 LS 120 …) and the trim — the same keys at every width",
       "j/k": "the band before/after, then the trim",
       "h/l": "the band's frequency, along the ISO centres (an octave with shift)",
-      "H/L": "the band's gain, half a decibel a press",
+      "H/L": "the band's frequency a stride (an octave), as H/L strides everywhere; hold the band for its gain",
       "1-8": "jump to a band",
       "Enter": "hold the band: j/k picks type, freq, gain, q, slope or on · h/l turns it · H/L strides · Esc lets go",
       "Esc": "back to the chain"

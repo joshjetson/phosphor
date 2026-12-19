@@ -408,7 +408,7 @@ fn band_detail(params: &[f32], view: &FxView, focused: bool) -> Line<'static> {
     }
     if !view.locked {
         return Line::from(Span::styled(
-            "  j/k band \u{00b7} h/l freq \u{00b7} H/L gain \u{00b7} enter holds the band",
+            "  j/k band \u{00b7} h/l freq \u{00b7} enter holds the band for the rest",
             theme::dim(),
         ));
     }

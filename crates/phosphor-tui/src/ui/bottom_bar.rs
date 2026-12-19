@@ -273,16 +273,17 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>
                 vec![("jk","slot"),("enter","open"),("b","byp"),("[]","order"),
                      ("d","remove"),("a","add")],
-            // A face: the knobs stand in a row, so `h`/`l` pick and `j`/`k`
-            // turn. The everyday keys first.
+            // A face: the panel's own keys, the everyday ones first. A
+            // built-in effect's knobs are not learned, so only an
+            // instrument's face offers `M`.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.face_here().is_some() =>
                 if nav.clip_view.clip_tab == ClipTab::Fx {
-                    vec![("hl","knob"),("jk","turn"),("J/K","stride"),("[]","page"),("enter","type"),
-                         ("b","byp"),("{}","device"),("v","panel"),("esc","back")]
+                    vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
+                         ("b","byp"),("{}","device"),("v","panel"),("~","lfo"),("esc","back")]
                 } else {
-                    vec![("hl","knob"),("jk","turn"),("J/K","stride"),("[]","page"),("enter","type"),
-                         ("{}","device"),("v","panel"),("esc","back")]
+                    vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
+                         ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")]
                 },
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
@@ -312,7 +313,7 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.open_fx_type() == Some(FxType::Eq) =>
-                vec![("jk","band"),("hl","freq"),("H/L","gain"),("enter","hold"),
+                vec![("jk","band"),("hl","freq"),("H/L","stride"),("enter","hold"),
                      ("v","face"),("1-8","band"),("~","lfo"),("esc","back")],
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll =>

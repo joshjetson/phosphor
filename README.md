@@ -1287,8 +1287,10 @@ where your signal is hitting it.
 1. Select a track and go to its `[inst]` tab — or `Enter` on an effect in
    `[trk fx]`.
 2. You are on its **face** (`-- FACE --`): one big picture and eight knobs.
-   `h`/`l` picks a knob, `j`/`k` turns it down and up (`J`/`K` in bigger
-   steps), `[`/`]` turns the page — OSC, FILTER, ENV, LFO…
+   The keys are the panel's: `j`/`k` picks a knob, `h`/`l` turns it down
+   and up (`H`/`L` in bigger steps), `[`/`]` turns the page — OSC, FILTER,
+   ENV, LFO… `~` puts an LFO on the knob, and on a synth `M` teaches it a
+   controller's knob.
 3. `Enter` types a value: `2.5k`, `300ms`, `-6`, or a word — `brass` finds
    a brass patch.
 4. `{`/`}` goes to the device before or after: the instrument, then each
@@ -1307,8 +1309,8 @@ changing lit. Phosphor remembers which you like for each kind of device.
   bigger steps), `[`/`]` jumps a section, `Enter` holds it and `Enter`
   again types a value.
 - **The EQ** uses the same keys at every width: `j`/`k` a band, `h`/`l` its
-  frequency, `H`/`L` its gain, `Enter` to hold the band and reach its type,
-  Q, slope and on switch. Its curve grows with the window.
+  frequency, `H`/`L` an octave of it, `Enter` to hold the band and reach
+  its gain, type, Q, slope and on switch. Its curve grows with the window.
 - **The chain** in `[trk fx]` shows a small picture beside each effect, and
   while the `[inst]` tab is open the narrow `[synth]` column lists the
   panel's sections to jump between.
@@ -2799,8 +2801,8 @@ confirmation, `c` prints the MIDI effects into the clip as real notes,
 and delay open on their face — see Faces.
 
 **Faces (a device's picture and eight knobs)** — Select the track, `Space+3`,
-`Tab` until `[inst]` — or open an effect from `[trk fx]`. `h`/`l` picks a
-knob, `j`/`k` turns it (`J`/`K` bigger), `[`/`]` pages, `Enter` types a
+`Tab` until `[inst]` — or open an effect from `[trk fx]`. `j`/`k` picks a
+knob, `h`/`l` turns it (`H`/`L` bigger), `[`/`]` pages, `Enter` types a
 value, `{`/`}` the device before or after, `v` swaps to the full panel and
 back.
 
@@ -3602,7 +3604,7 @@ is already there.
 | `Enter` / `m` / `d` | an LFO's row, under the slots | Open its panel / mute it / remove it (it asks) |
 
 **The EQ, compressor, reverb and delay open on their face** — a big picture
-and eight knobs, `h`/`l` to pick, `j`/`k` to turn; `v` swaps to the panels
+and eight knobs, `j`/`k` to pick, `h`/`l` to turn; `v` swaps to the panels
 below (see [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v)).
 
 **The EQ panel.** Eight bands and an output trim: the response curve as tall
@@ -3615,7 +3617,7 @@ are the same at every width.
 |-----|--------|
 | `j` / `k` | The band before / after, then the trim |
 | `h` / `l` | The band's frequency |
-| `H` / `L` | The band's gain |
+| `H` / `L` | The band's frequency an octave at a time |
 | `1`–`8` | Jump to a band |
 | `Enter` | Hold the band · `j`/`k` picks type, freq, gain, Q, slope or on, `h`/`l` turns it, `H`/`L` in strides |
 | `Esc` | Let go, then leave the panel for the chain |

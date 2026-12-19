@@ -26,11 +26,6 @@ const LOUD_AT: f32 = 0.75;
 const HOT_AT: f32 = 0.9375;
 
 const LEFT_EIGHTHS: [char; 9] = [' ', '\u{258F}', '\u{258E}', '\u{258D}', '\u{258C}', '\u{258B}', '\u{258A}', '\u{2589}', '\u{2588}'];
-// The vertical meter is the track headers' and the master's, drawn as the
-// main screen is rebuilt; tested on its own until then.
-#[allow(dead_code)]
-const LOWER_EIGHTHS: [char; 9] = [' ', '\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}', '\u{2588}'];
-
 /// A level in dBFS as a place on the meter, 0 at the floor, 1 at 0 dBFS.
 #[must_use]
 pub(crate) fn db_pos(db: f32) -> f32 {
@@ -144,32 +139,6 @@ pub(crate) fn input_line(label: &str, linear: f32, width: u16, clipped: bool) ->
     Line::from(spans)
 }
 
-/// A vertical meter `h` rows tall, bottom up. The clip light takes the top
-/// row when it is on.
-#[allow(dead_code)]
-pub(crate) fn meter_v(buf: &mut Buffer, x: u16, y: u16, h: u16, level: Level, bg: Color) {
-    if h == 0 {
-        return;
-    }
-    let g = theme::glow();
-    let fill = db_pos(level.db) * f32::from(h) * 8.0;
-    let peak = peak_cell(level.peak_db, h);
-    for i in 0..h {
-        let n = eighths_in(fill, i);
-        let (ch, fg) = if n > 0 {
-            (LOWER_EIGHTHS[n], meter_color((f32::from(i) + 0.5) / f32::from(h)))
-        } else if Some(i) == peak {
-            ('\u{2594}', g.peak)
-        } else {
-            (' ', bg)
-        };
-        put(buf, x, y + h - 1 - i, ch, Style::default().fg(fg).bg(bg));
-    }
-    if level.clipped {
-        put(buf, x, y, '\u{25CF}', Style::default().fg(g.clip).bg(bg).add_modifier(Modifier::BOLD));
-    }
-}
-
 /// A fader `w` cells long at `v` (0..1): a rail lit in `fg` up to a handle.
 pub(crate) fn fader(buf: &mut Buffer, x: u16, y: u16, w: u16, v: f32, fg: Color, bg: Color) {
     if w == 0 {
@@ -215,9 +184,6 @@ mod tests {
         let r = row(&buf, 0);
         assert!(r.contains('\u{2595}'), "{r}");
         assert!(r.ends_with('\u{25CF}'), "{r}");
-        let mut buf = Buffer::empty(Rect::new(0, 0, 1, 4));
-        meter_v(&mut buf, 0, 0, 4, Level { db: 0.0, peak_db: 0.0, clipped: false }, Color::Rgb(0, 0, 0));
-        assert!((0..4).all(|y| buf[(0, y)].symbol() == "\u{2588}"));
     }
 
     /// The gradient's three colours are where the scale says, in every

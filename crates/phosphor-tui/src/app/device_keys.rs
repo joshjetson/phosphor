@@ -12,16 +12,16 @@
 //! # A face (`-- FACE --`)
 //!
 //! ```text
-//! h/l    the knob before and after    j/k  turn it down and up
-//! J/K    turn it a stride             [ ]  the page before and after
+//! j/k    the knob after and before    h/l  turn it down and up
+//! H/L    turn it a stride             [ ]  the page before and after
 //! enter  type a value                 b    bypass an effect
 //! esc    back out
 //! ```
 //!
-//! On a face the knobs stand in a row, so `h`/`l` walk them and `j`/`k`
-//! turn the one under the cursor; on a panel the controls stand in columns,
-//! so it is the other way round. The mode tag names which one has the keys,
-//! and the capital of the turning key is always the stride.
+//! The same keys as the panel behind it and every list in the program:
+//! `j`/`k` pick, `h`/`l` turn, the capital of the turning key strides.
+//! Faces are what a device opens on, so they keep the muscle memory the
+//! rest of the program teaches rather than one of their own.
 //!
 //! # The instrument's panel
 //!
@@ -70,9 +70,12 @@ impl App {
 
     /// Open the device `steps` along the chain from the one open.
     fn step_device(&mut self, steps: i32) {
-        match self.nav.device_beside(steps) {
+        let beside = self.nav.device_beside(steps);
+        if beside.is_some() {
+            self.close_comp_panel_if_open();
+        }
+        match beside {
             Some(DeviceRef::Instrument) => {
-                self.close_comp_panel_if_open();
                 self.nav.clip_view.fx.close();
                 self.nav.clip_view.clip_tab = ClipTab::InstConfig;
                 self.nav.clip_view.focus = ClipViewFocus::PianoRoll;
@@ -156,12 +159,12 @@ impl App {
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let on_instrument = self.nav.clip_view.clip_tab == ClipTab::InstConfig;
         match key.code {
-            KeyCode::Char('h') | KeyCode::Left => self.face_knob(-1),
-            KeyCode::Char('l') | KeyCode::Right => self.face_knob(1),
-            KeyCode::Char('k') | KeyCode::Up => self.face_turn(1, shift),
-            KeyCode::Char('j') | KeyCode::Down => self.face_turn(-1, shift),
-            KeyCode::Char('K') => self.face_turn(1, true),
-            KeyCode::Char('J') => self.face_turn(-1, true),
+            KeyCode::Char('j') | KeyCode::Down => self.face_knob(1),
+            KeyCode::Char('k') | KeyCode::Up => self.face_knob(-1),
+            KeyCode::Char('h') | KeyCode::Left => self.face_turn(-1, shift),
+            KeyCode::Char('l') | KeyCode::Right => self.face_turn(1, shift),
+            KeyCode::Char('H') => self.face_turn(-1, true),
+            KeyCode::Char('L') => self.face_turn(1, true),
             KeyCode::Char('[') => self.face_page(-1),
             KeyCode::Char(']') => self.face_page(1),
             KeyCode::Enter => self.ask_control_value(),
@@ -182,7 +185,7 @@ impl App {
         }
     }
 
-    /// `h`/`l` on a face: the knob before or after, on into the next page.
+    /// `j`/`k` on a face: the knob after or before, on into the next page.
     fn face_knob(&mut self, delta: i32) {
         if self.nav.clip_view.clip_tab == ClipTab::InstConfig {
             let last = self.nav.panel_len().saturating_sub(1) as i32;
@@ -199,7 +202,7 @@ impl App {
         self.nav.clip_view.fx.move_cursor(delta, count);
     }
 
-    /// `j`/`k` on a face: turn the knob under the cursor, a stride with
+    /// `h`/`l` on a face: turn the knob under the cursor, a stride with
     /// the capital.
     fn face_turn(&mut self, delta: i32, stride: bool) {
         if self.nav.clip_view.clip_tab == ClipTab::InstConfig {

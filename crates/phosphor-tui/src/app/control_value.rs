@@ -39,25 +39,10 @@ impl App {
                     .unwrap_or_else(|| crate::ui::value_text(Some(view.instrument), view.params, index, view.plugin)),
             );
         }
-        let index = self.typed_fx_param()?;
+        let index = self.fx_param_here()?;
         let fx = self.nav.current_track()?.fx_chain.get(self.nav.clip_view.fx.slot?)?;
         let value = fx.params.get(index).copied()?;
         crate::ui::fx::row_reading(&self.nav, fx, index, value).or_else(|| Some(crate::ui::fx::trim_number(value)))
-    }
-
-    /// The parameter a typed value goes to on the open effect: the face's
-    /// knob on the EQ's face, the cursor's row otherwise. `None` on a row
-    /// that picks a track rather than holding a value.
-    fn typed_fx_param(&self) -> Option<usize> {
-        if self.open_fx_type() == Some(FxType::Eq) && self.nav.face_here().is_some() {
-            let view = &self.nav.clip_view.fx;
-            return match view.face_knob {
-                0 => None,
-                7 => Some(phosphor_dsp::fx::eq::PARAM_COUNT - 1),
-                knob => Some(view.band.min(FxView::TRIM - 1) * FxView::CONTROLS + knob - 1),
-            };
-        }
-        self.fx_param_here()
     }
 
     /// The value typed for the control under the cursor.
@@ -68,7 +53,9 @@ impl App {
             self.type_fx_value(text)
         };
         if !landed {
-            self.flash(format!("no {text} here \u{00b7} type a value it can read"));
+            // Cut short so a long typo still fits the smallest screen.
+            let typed = phosphor_app::state::elide_right(text, 16);
+            self.flash(format!("no {typed} here \u{00b7} type a value it can read"));
         }
     }
 
@@ -96,7 +83,7 @@ impl App {
 
     fn type_fx_value(&mut self, text: &str) -> bool {
         let Some(fx_type) = self.open_fx_type() else { return false };
-        let Some(index) = self.typed_fx_param() else { return false };
+        let Some(index) = self.fx_param_here() else { return false };
         let Some(info) = phosphor_app::fx::param_info(fx_type, index) else { return false };
         let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
         // A control with a unit takes the number as typed, in its unit.
@@ -123,8 +110,13 @@ impl App {
         let Some(target) = pick(text, choices.collect::<Vec<_>>().into_iter()) else { return false };
         let current = fx.params.get(index).copied().unwrap_or(0.0).round() as i32;
         let steps = target as i32 - current;
+        let face_knob = self.nav.face_here().map(|_| self.nav.clip_view.fx.face_knob);
         for _ in 0..steps.unsigned_abs() {
-            if fx_type == FxType::Eq {
+            // The EQ turns the control its cursor shows: the face's knob,
+            // or the panel's band and row.
+            if let (FxType::Eq, Some(knob)) = (fx_type, face_knob) {
+                self.turn_eq_face_knob(knob, steps.signum(), false);
+            } else if fx_type == FxType::Eq {
                 self.adjust_fx_control(steps.signum(), false);
             } else {
                 self.adjust_fx_row(steps.signum(), false);

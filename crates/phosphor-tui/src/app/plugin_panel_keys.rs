@@ -20,7 +20,9 @@ impl App {
         let view = &self.nav.clip_view;
         self.nav.focused_pane == Pane::ClipView
             && match view.focus {
-                ClipViewFocus::FxPanel => view.fx_panel_tab == FxPanelTab::Synth,
+                // Beside the [inst] tab the column is the sections' index,
+                // whose rows are places to go rather than controls.
+                ClipViewFocus::FxPanel => view.fx_panel_tab == FxPanelTab::Synth && !self.nav.synth_column_is_index(),
                 ClipViewFocus::PianoRoll => view.clip_tab == ClipTab::InstConfig && !view.piano_roll.edit_mode,
             }
     }

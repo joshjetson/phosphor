@@ -122,27 +122,31 @@ mod tests {
         crate::theme::set_theme(0);
     }
 
-    /// On a face `h`/`l` pick the knob and `j`/`k` turn it; the turn reaches
-    /// the audio thread and undoes.
+    /// A face keeps the panel's grammar: `j`/`k` pick the knob, `h`/`l`
+    /// turn it, `H`/`L` stride; the turn reaches the audio thread and
+    /// undoes.
     #[test]
-    fn a_face_turns_with_j_and_k() {
+    fn a_face_picks_with_j_and_k_and_turns_with_h_and_l() {
         use phosphor_dsp::juno::{P_CUTOFF, P_RESO};
         let mut app = inst_app(InstrumentType::Juno60);
         app.nav.clip_view.synth_param_cursor = P_CUTOFF;
-        press(&mut app, KeyCode::Char('l'));
-        assert_eq!(app.nav.clip_view.synth_param_cursor, P_RESO, "l did not pick the next knob");
-        let before = params(&app)[P_RESO];
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.nav.clip_view.synth_param_cursor, P_RESO, "j did not pick the next knob");
         press(&mut app, KeyCode::Char('k'));
-        assert!(params(&app)[P_RESO] > before, "k did not turn the knob up");
+        assert_eq!(app.nav.clip_view.synth_param_cursor, P_CUTOFF, "k did not pick the knob before");
+        press(&mut app, KeyCode::Char('j'));
+        let before = params(&app)[P_RESO];
+        press(&mut app, KeyCode::Char('l'));
+        assert!(params(&app)[P_RESO] > before, "l did not turn the knob up");
         assert!(
             app.drain_mixer_commands().iter().any(|c| matches!(c, MixerCommand::SetParameter { param_index, .. } if *param_index == P_RESO)),
             "the audio thread was never told",
         );
-        press(&mut app, KeyCode::Char('K'));
+        press(&mut app, KeyCode::Char('L'));
         let strode = params(&app)[P_RESO];
-        assert!(strode - before > 0.2, "K was not a stride: {before} → {strode}");
-        press(&mut app, KeyCode::Char('j'));
-        assert!(params(&app)[P_RESO] < strode, "j did not turn it down");
+        assert!(strode - before > 0.2, "L was not a stride: {before} → {strode}");
+        press(&mut app, KeyCode::Char('h'));
+        assert!(params(&app)[P_RESO] < strode, "h did not turn it down");
         press(&mut app, KeyCode::Char('u'));
         assert!((params(&app)[P_RESO] - before).abs() < 1e-6, "one u did not take the sweep back");
     }
@@ -203,18 +207,18 @@ mod tests {
         let mut app = fx_app(&[FxType::Eq]);
         // The band knob, then up to band 5, the 2.5 kHz bell.
         while app.nav.clip_view.fx.face_knob > 0 {
-            press(&mut app, KeyCode::Char('h'));
-        }
-        for _ in 0..4 {
             press(&mut app, KeyCode::Char('k'));
         }
-        assert_eq!(app.nav.clip_view.fx.band, 4);
-        // Over to the gain knob, and up a press.
-        for _ in 0..3 {
+        for _ in 0..4 {
             press(&mut app, KeyCode::Char('l'));
         }
+        assert_eq!(app.nav.clip_view.fx.band, 4);
+        // On to the gain knob, and up a press.
+        for _ in 0..3 {
+            press(&mut app, KeyCode::Char('j'));
+        }
         assert_eq!(app.nav.clip_view.fx.face_knob, 3);
-        press(&mut app, KeyCode::Char('k'));
+        press(&mut app, KeyCode::Char('l'));
         assert_eq!(fx_params(&app, 0)[4 * FxView::CONTROLS + 2], 0.5, "the gain knob did not turn the gain");
         assert!(screen(&app, 160, 45).contains("+0.5"), "the knob does not read its new value");
     }
@@ -252,6 +256,69 @@ mod tests {
         assert_eq!(fx_params(&app, 0)[1], 2500.0, "2.5k did not land on 2500 Hz");
         press(&mut app, KeyCode::Char('u'));
         assert_ne!(fx_params(&app, 0)[1], 2500.0, "the typed value does not undo");
+    }
+
+    /// A word typed on the EQ face's type knob changes the band's type and
+    /// nothing else — the knob the cursor shows, not the panel's own row.
+    #[test]
+    fn a_type_typed_on_the_eq_face_lands_on_the_type() {
+        use phosphor_dsp::fx::eq::BandType;
+        let mut app = fx_app(&[FxType::Eq]);
+        // Band 5, the bell, then the type knob.
+        app.nav.clip_view.fx.band = 4;
+        app.nav.clip_view.fx.face_knob = 1;
+        let before = fx_params(&app, 0);
+        press(&mut app, KeyCode::Enter);
+        type_text(&mut app, "notch");
+        press(&mut app, KeyCode::Enter);
+        let after = fx_params(&app, 0);
+        let notch = BandType::ALL.iter().position(|&t| t == BandType::Notch).unwrap() as f32;
+        assert_eq!(after[4 * FxView::CONTROLS], notch, "the type did not become a notch");
+        for (index, (was, now)) in before.iter().zip(&after).enumerate() {
+            if index != 4 * FxView::CONTROLS {
+                assert_eq!(was, now, "typing a type moved parameter {index} too");
+            }
+        }
+    }
+
+    /// `~` on a face puts the LFO on the knob under the cursor: on the
+    /// EQ's face, the band's gain where the gain knob is.
+    #[test]
+    fn tilde_on_a_face_wobbles_the_knob_under_the_cursor() {
+        use phosphor_app::lfo::Target;
+        let mut app = fx_app(&[FxType::Eq]);
+        app.nav.clip_view.fx.band = 4;
+        app.nav.clip_view.fx.face_knob = 3;
+        press(&mut app, KeyCode::Char('~'));
+        let gain = Target::Effect { slot: 0, param: 4 * FxView::CONTROLS + 2 };
+        assert!(app.nav.current_track().unwrap().lfos.slot_of(gain).is_some(), "the LFO is not on the gain");
+    }
+
+    /// `{`/`}` away from a compressor puts its key listen back, as every
+    /// other way out does.
+    #[test]
+    fn leaving_a_compressor_by_brace_ends_its_key_listen() {
+        let mut app = fx_app(&[FxType::Eq, FxType::Compressor]);
+        let comp = app.nav.current_track().unwrap().fx_chain.iter().position(|fx| fx.fx_type == FxType::Compressor).unwrap();
+        app.open_fx_panel(comp);
+        let id = app.nav.current_track().unwrap().mixer_id;
+        app.set_key_listen(id);
+        assert!(app.nav.key_listen.is_some());
+        press(&mut app, KeyCode::Char('{'));
+        assert_ne!(app.nav.open_fx_type(), Some(FxType::Compressor), "{{ did not leave the compressor");
+        assert_eq!(app.nav.key_listen, None, "the key listen outlived the compressor");
+    }
+
+    /// `M` on the sections' index learns nothing: its rows are places to
+    /// go, not controls. On the panel itself it learns the control.
+    #[test]
+    fn the_index_column_teaches_no_controller() {
+        let mut app = inst_app(InstrumentType::Juno60);
+        assert!(app.learn_target_here().is_some(), "the face's knob cannot be learned");
+        app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+        app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+        assert!(app.nav.synth_column_is_index());
+        assert!(app.learn_target_here().is_none(), "M on the index would learn a control");
     }
 
     // ── The grouped panel ──

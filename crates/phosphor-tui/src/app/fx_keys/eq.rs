@@ -1,14 +1,14 @@
 //! Keys → the EQ's panel: `j`/`k` a band, `h`/`l` its frequency, `H`/`L`
-//! its gain — the same at every width. Enter holds the band, and held,
-//! `j`/`k` pick among its six controls and `h`/`l` turn the one picked.
+//! a stride of it — the same at every width, and the same grammar as every
+//! other panel. Enter holds the band, and held, `j`/`k` pick among its six
+//! controls and `h`/`l` turn the one picked.
 
 use super::*;
 
 use phosphor_dsp::fx::eq::{natural_param, BandType, Slope};
 
-/// The two controls a band is turned for most, reached without holding it.
+/// The control a band is turned for most, reached without holding it.
 const FREQ: usize = 1;
-const GAIN: usize = 2;
 
 impl App {
     /// One key, in the EQ's panel.
@@ -33,10 +33,10 @@ impl App {
         match key.code {
             KeyCode::Char('j') | KeyCode::Down => self.nav.clip_view.fx.move_band(1),
             KeyCode::Char('k') | KeyCode::Up => self.nav.clip_view.fx.move_band(-1),
-            KeyCode::Char('h') | KeyCode::Left => self.turn_eq_control(FREQ, -1),
-            KeyCode::Char('l') | KeyCode::Right => self.turn_eq_control(FREQ, 1),
-            KeyCode::Char('H') => self.turn_eq_control(GAIN, -1),
-            KeyCode::Char('L') => self.turn_eq_control(GAIN, 1),
+            KeyCode::Char('h') | KeyCode::Left => self.turn_eq_freq(-1, shift),
+            KeyCode::Char('l') | KeyCode::Right => self.turn_eq_freq(1, shift),
+            KeyCode::Char('H') => self.turn_eq_freq(-1, true),
+            KeyCode::Char('L') => self.turn_eq_freq(1, true),
             KeyCode::Char(digit @ '1'..='8') => {
                 self.nav.clip_view.fx.band = digit as usize - '1' as usize;
             }
@@ -55,18 +55,13 @@ impl App {
         }
     }
 
-    /// Turn one of the band's controls without holding it — the trim's
-    /// gain where the cursor is on the trim — and say so where the band
-    /// type has no such control.
-    fn turn_eq_control(&mut self, control: usize, delta: i32) {
+    /// Turn the band's frequency without holding it — the trim's gain
+    /// where the cursor is on the trim.
+    fn turn_eq_freq(&mut self, delta: i32, coarse: bool) {
         if self.nav.clip_view.fx.band < FxView::TRIM {
-            self.nav.clip_view.fx.control = control;
+            self.nav.clip_view.fx.control = FREQ;
         }
-        if !self.fx_control_is_live() {
-            self.status_message = Some(("this band type has no gain".into(), std::time::Instant::now()));
-            return;
-        }
-        self.adjust_fx_control(delta, false);
+        self.adjust_fx_control(delta, coarse);
     }
 
     /// `j`/`k` on a held band: the control before or after among its six.

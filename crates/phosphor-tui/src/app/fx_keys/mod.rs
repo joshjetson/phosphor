@@ -11,7 +11,7 @@
 //!
 //! ```text
 //! chain list   j/k slot · enter open · b bypass · [ ] reorder · d remove · a add
-//! eq panel     j/k band · h/l its frequency · H/L its gain · 1-8 a band
+//! eq panel     j/k band · h/l its frequency · H/L strides · 1-8 a band
 //!              enter holds the band: j/k a control · h/l turns · H/L strides
 //! list panels  j/k picks a knob · h/l adjusts · H/L strides
 //!              enter holds it · esc lets go
@@ -207,10 +207,10 @@ impl App {
         self.nav.clip_view.focus = ClipViewFocus::PianoRoll;
         let words: String = if self.nav.face_here().is_some() {
             // Short enough to survive the mode tag at 60 columns.
-            "h/l knob \u{00b7} j/k turn \u{00b7} v the panel".into()
+            "j/k knob \u{00b7} h/l turn \u{00b7} v the panel".into()
         } else {
             match fx_type {
-                FxType::Eq => "j/k band, h/l freq, H/L gain, enter holds".into(),
+                FxType::Eq => "j/k band, h/l freq, enter holds for the rest".into(),
                 FxType::Reverb | FxType::Delay => "j/k picks a knob, h/l adjusts, H/L strides".into(),
                 FxType::Tape => "j/k picks a knob, h/l adjusts \u{00b7} speed moves the bump".into(),
                 FxType::Compressor => "j/k picks, h/l adjusts \u{00b7} key is the last but one".into(),
@@ -369,11 +369,19 @@ impl App {
 
     /// The control of the open effect's panel the cursor is on, as the
     /// effect numbers its parameters: the EQ's band and row, a list's row.
+    /// On the EQ's face it is the knob under the cursor, so typing a value,
+    /// `~` and `M` all land where the cursor shows.
     /// `None` on the compressor's key rows, which choose a track rather
-    /// than set a parameter, and with no audio effect's panel open.
+    /// than set a parameter, on the EQ face's band knob, which picks rather
+    /// than sets, and with no audio effect's panel open.
     pub(crate) fn fx_param_here(&self) -> Option<usize> {
         let view = &self.nav.clip_view.fx;
         Some(match self.open_fx_type()? {
+            FxType::Eq if self.nav.face_here().is_some() => match view.face_knob {
+                0 => return None,
+                knob if knob == crate::ui::fx::EQ_FACE_KNOBS.len() - 1 => PARAM_COUNT - 1,
+                knob => view.band.min(FxView::TRIM - 1) * FxView::CONTROLS + knob - 1,
+            },
             FxType::Eq if view.band >= FxView::TRIM => PARAM_COUNT - 1,
             FxType::Eq => view.band * FxView::CONTROLS + view.control,
             FxType::Reverb => view.band.min(REVERB_PARAMS - 1),
