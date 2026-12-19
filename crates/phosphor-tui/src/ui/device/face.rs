@@ -131,17 +131,19 @@ pub(crate) fn render(buf: &mut Buffer, area: Rect, face: &Face, focused: bool) {
 /// all fit, a window of them round it with `…` either side.
 fn page_row(buf: &mut Buffer, area: Rect, pages: &[&str], page: usize) {
     let bracket = Style::default().fg(theme::glow().accent).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
-    let width = |list: &[&str]| list.iter().map(|p| p.chars().count() + 2).sum::<usize>() + 4;
+    // Each page is ` NAME ` and the gap before it; the brackets and the two
+    // `…` marks round them.
+    let width = |list: &[&str]| list.iter().map(|p| p.chars().count() + 3).sum::<usize>() + 6;
     let room = usize::from(area.width);
     let (mut from, mut to) = (page.min(pages.len().saturating_sub(1)), (page + 1).min(pages.len()));
     // Grow the window outward from the page under the cursor while it fits.
     loop {
         let mut grew = false;
-        if to < pages.len() && width(&pages[from..=to]) + 2 <= room {
+        if to < pages.len() && width(&pages[from..=to]) <= room {
             to += 1;
             grew = true;
         }
-        if from > 0 && width(&pages[from - 1..to]) + 2 <= room {
+        if from > 0 && width(&pages[from - 1..to]) <= room {
             from -= 1;
             grew = true;
         }
@@ -298,5 +300,7 @@ mod tests {
         let t = text(&buf);
         assert!(t.contains("NINE"), "{t}");
         assert!(t.contains('\u{2026}'), "{t}");
+        // The window stops short of the edge, so the row is closed.
+        assert!(t.lines().any(|l| l.starts_with('[') && l.trim_end().ends_with(']')), "the page row runs off the edge:\n{t}");
     }
 }
