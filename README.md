@@ -21,7 +21,8 @@ cargo install phosphor-studio --locked && phosphor
 ```
 
 <p align="center">
-  <sub>Windows, macOS and Linux · a ready-to-run <a href="https://github.com/joshjetson/phosphor/releases">Raspberry Pi build</a> with every release · <a href="#quick-start">full install guide</a></sub>
+  <a href="https://github.com/joshjetson/phosphor/releases/latest/download/phosphor-windows-x64.zip"><strong>⬇ Download for Windows</strong></a> &nbsp;·&nbsp; <a href="https://github.com/joshjetson/phosphor/releases/latest/download/phosphor-linux-arm64.tar.gz"><strong>⬇ Download for Raspberry Pi</strong></a> &nbsp;·&nbsp; <a href="#quick-start">install guide</a><br/>
+  <sub>Ready to run, nothing else to install · always the newest version · macOS and Linux: the one line above</sub>
 </p>
 
 <p align="center">
@@ -265,14 +266,37 @@ clears the search, then closes the menu.
 
 ## Quick Start
 
-Phosphor runs on Windows, macOS and Linux. Everything is installed with
-one command — but that command needs the Rust toolchain, and each
-platform has one thing to do first. Start with yours:
+### Windows: download and run (no setup)
 
-**Windows, the quick way** — no Rust needed. Every
-[release](https://github.com/joshjetson/phosphor/releases) has a ready-to-run
-`phosphor-<version>-windows-x64.zip`: unzip it, open **Windows Terminal** in
-that folder, and run `.\phosphor.exe`. Nothing else to install.
+1. **[Download Phosphor for Windows](https://github.com/joshjetson/phosphor/releases/latest/download/phosphor-windows-x64.zip)** — always the newest version.
+2. Right-click the downloaded zip → **Extract All…** → **Extract**.
+3. Open the folder it made, right-click an empty space in it, and choose
+   **Open in Terminal**. (That opens **Windows Terminal**, which Phosphor
+   needs; on Windows 10, get it free from the Microsoft Store first.)
+4. Type `.\phosphor.exe` and press Enter.
+
+That's it: Phosphor uses your sound card directly, nothing else to
+install. If Windows says *"Windows protected your PC"*, click **More info →
+Run anyway** (the program is new, not unsafe). To update later, download
+the same link again.
+
+### Raspberry Pi 4 or 5: download and run
+
+**[Download Phosphor for Raspberry Pi](https://github.com/joshjetson/phosphor/releases/latest/download/phosphor-linux-arm64.tar.gz)** (64-bit Raspberry Pi OS,
+bookworm or later), then:
+
+```bash
+tar -xzf phosphor-linux-arm64.tar.gz
+cd phosphor-*-linux-arm64
+sudo install -m 755 phosphor /usr/local/bin/phosphor
+phosphor
+```
+
+### macOS, Linux, or building it yourself
+
+Everything else is one command, `cargo install phosphor-studio --locked`,
+which needs the Rust toolchain; each platform has one thing to do first.
+Start with yours:
 
 **Windows, building it yourself** — install Rust from [rustup.rs](https://rustup.rs). The
 installer will say it needs the Visual Studio C++ Build Tools and offer
@@ -295,11 +319,8 @@ command fails halfway with a wall of C errors. Debian/Ubuntu:
 Your files land in `~/.phosphor`.
 
 **Raspberry Pi 4 or 5** (or any other 64-bit ARM Linux) — no Rust
-needed. Every [release](https://github.com/joshjetson/phosphor/releases)
-has a ready-to-run `phosphor-<version>-linux-arm64.tar.gz`: unpack it,
-then `sudo install -m 755 phosphor /usr/local/bin/phosphor`. It needs a
-64-bit system — Raspberry Pi OS bookworm or later, Ubuntu 22.04 or
-later — and `phosphor --benchmark` tells you whether the board keeps up.
+needed: use the [download above](#raspberry-pi-4-or-5-download-and-run).
+`phosphor --benchmark` tells you whether the board keeps up.
 
 Then, on every platform, the same command — and after it finishes, the
 program is simply `phosphor` in your terminal:

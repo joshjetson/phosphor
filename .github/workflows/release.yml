@@ -112,6 +112,9 @@ jobs:
           EOF
           tar -czf "$name.tar.gz" "$name"
           sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          # A copy under a name that never changes, for the README's
+          # always-newest link (releases/latest/download/…).
+          cp "$name.tar.gz" phosphor-linux-arm64.tar.gz
           ls -la "$name.tar.gz"
 
       - name: Keep the build with the run
@@ -121,6 +124,7 @@ jobs:
           path: |
             phosphor-*-linux-arm64.tar.gz
             phosphor-*-linux-arm64.tar.gz.sha256
+            phosphor-linux-arm64.tar.gz
 
   windows-x64:
     name: Windows x64
@@ -166,6 +170,10 @@ jobs:
           EOF
           7z a "$name.zip" "$name" > /dev/null
           sha256sum "$name.zip" > "$name.zip.sha256"
+          # The same zip under a name that never changes, so the README can
+          # link to releases/latest/download/phosphor-windows-x64.zip and that
+          # one link always fetches the newest build.
+          cp "$name.zip" phosphor-windows-x64.zip
           ls -la "$name.zip"
 
       - name: Keep the build with the run
@@ -175,6 +183,7 @@ jobs:
           path: |
             phosphor-*-windows-x64.zip
             phosphor-*-windows-x64.zip.sha256
+            phosphor-windows-x64.zip
 
   attach:
     name: Attach to the release
@@ -201,4 +210,5 @@ jobs:
           gh release upload "$TAG" \
             phosphor-*-linux-arm64.tar.gz phosphor-*-linux-arm64.tar.gz.sha256 \
             phosphor-*-windows-x64.zip phosphor-*-windows-x64.zip.sha256 \
+            phosphor-windows-x64.zip phosphor-linux-arm64.tar.gz \
             --repo "$REPO" --clobber
