@@ -60,6 +60,14 @@ fn fader_label(volume: f32) -> String {
     format!("{text:>3}")
 }
 
+/// A cell's style: lit when it is on, the cursor's fill when the cursor is
+/// on it — and otherwise on the header's own background, so a row of cells
+/// reads as words beside the fader and the meter rather than as boxes.
+fn cell(active: bool, focused: bool, tc: Color) -> Style {
+    let style = theme::btn_style(active, focused, tc);
+    if focused { style } else { style.bg(theme::bg_val()) }
+}
+
 /// Where the fader's handle sits along its rail, 0..1.
 fn fader_position(volume: f32) -> f32 {
     phosphor_dsp::meter::db_of(volume)
@@ -69,31 +77,44 @@ fn fader_position(volume: f32) -> f32 {
 /// What the header's device line says the track is: a drum rack by its
 /// kit, an instrument by its name and patch, a plugin by its name, a bus by
 /// what is in it, a group by how much it holds.
-fn device_words(ctx: &TrackCtx) -> String {
+///
+/// One string, built once a frame for each wide header: the names it is
+/// made of are the instruments' and the banks' own `'static` text, the
+/// patch lookup is a table, and a DX7 voice's padding is closed up as it
+/// is copied rather than through a list of its words.
+fn device_words(ctx: &TrackCtx) -> std::borrow::Cow<'static, str> {
+    use std::borrow::Cow;
     let track = ctx.track;
     if let Some(slot) = track.send_slot() {
-        return phosphor_app::fx::bus_label(&track.fx_chain, slot).to_string();
+        return phosphor_app::fx::bus_label(&track.fx_chain, slot);
     }
     if track.is_group() {
         let held = ctx.nav.group_members(ctx.index).len();
-        return format!("group \u{00b7} {held}");
+        return Cow::Owned(format!("group \u{00b7} {held}"));
     }
     if track.is_audio() {
-        return "audio".to_string();
+        return Cow::Borrowed("audio");
     }
-    let Some(instrument) = track.instrument_type else { return String::new() };
+    let Some(instrument) = track.instrument_type else { return Cow::Borrowed("") };
     if let Some(kit) = track.user_kit() {
-        return kit.name.clone();
+        return Cow::Owned(kit.name.clone());
     }
     let patch = phosphor_app::factory::patch_selector(instrument)
         .and_then(|p| super::params::discrete_label(Some(instrument), &track.synth_params, p));
     match (instrument, patch) {
-        (InstrumentType::DrumRack, Some(kit)) => kit.to_string(),
+        (InstrumentType::DrumRack, Some(kit)) => Cow::Borrowed(kit),
         (_, Some(patch)) => {
-            let tidy: Vec<&str> = patch.split_whitespace().collect();
-            format!("{} \u{00b7} {}", instrument.label(), tidy.join(" "))
+            let label = instrument.label();
+            let mut words = String::with_capacity(label.len() + 3 + patch.len());
+            words.push_str(&label);
+            words.push_str(" \u{00b7}");
+            for word in patch.split_whitespace() {
+                words.push(' ');
+                words.push_str(word);
+            }
+            Cow::Owned(words)
         }
-        (_, None) => instrument.label().into_owned(),
+        (_, None) => instrument.label(),
     }
 }
 
@@ -132,7 +153,9 @@ impl Cells {
     fn of(ctx: &TrackCtx) -> Self {
         let TrackCtx { track, index, is_cursor: cur, is_selected: sel, is_dimmed: dim, vu_level, nav, .. } = *ctx;
         let tc = theme::track_color(track.color_index);
-        let id = (b'A' + index as u8) as char;
+        // A to Z, then round again: past the alphabet a letter names a row
+        // on the screen, not one in the song, and never overflows.
+        let id = char::from(b'A' + (index % 26) as u8);
         let is_special = track.is_bus();
 
         // Accent bar style. A track in a group wears its group's colour in a
@@ -181,13 +204,13 @@ impl Cells {
             // date and the track is playing live.
             let fx = match &track.frozen {
                 Some(frozen) if frozen.audio_for(&nav.tempo, &nav.chord_map).is_ok() => {
-                    Span::styled("frz", theme::btn_style(true, fx_f, tc))
+                    Span::styled("frz", cell(true, fx_f, tc))
                 }
                 Some(_) => Span::styled("frz", Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())),
-                None => Span::styled("fx", theme::btn_style(!track.fx_chain.is_empty(), fx_f, tc)),
+                None => Span::styled("fx", cell(!track.fx_chain.is_empty(), fx_f, tc)),
             };
             let volume = super::lfo::Mark::strip_value(track, phosphor_app::lfo::Target::Volume, track.volume, v_f);
-            let vol = Span::styled(fader_label(volume), theme::btn_style(nav.element_locked && v_f, v_f, tc));
+            let vol = Span::styled(fader_label(volume), cell(nav.element_locked && v_f, v_f, tc));
             // A group records nothing; where its arm would be, its fold.
             let arm = if track.is_group() {
                 Span::styled(if track.folded { "\u{25B8}" } else { "\u{25BE}" }, Style::default().fg(tc).bg(theme::bg_val()))
@@ -204,9 +227,9 @@ impl Cells {
                 .bg(if s_f { theme::solo_focused_bg() } else { theme::solo_active_bg() })
                 .add_modifier(Modifier::BOLD)
         } else {
-            theme::btn_style(false, s_f, tc)
+            cell(false, s_f, tc)
         };
-        let mute = Span::styled("m", theme::btn_style(track.muted, focus(TrackElement::Mute), tc));
+        let mute = Span::styled("m", cell(track.muted, focus(TrackElement::Mute), tc));
         let solo = Span::styled("s", solo_s);
 
         // An audio track's input — the cell the cursor stops on, crossed out
@@ -216,7 +239,7 @@ impl Cells {
         // otherwise, so a track that does not follow pays no columns for the
         // possibility.
         let side = if track.is_audio() {
-            let mut in_s = theme::btn_style(false, focus(TrackElement::Input), tc);
+            let mut in_s = cell(false, focus(TrackElement::Input), tc);
             if !track.monitor {
                 in_s = in_s.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM);
             }
@@ -232,7 +255,7 @@ impl Cells {
             // mode vanishing.
             let overridden = track.follow != phosphor_core::midi_fx::Follow::Off && track.chordulator_leads();
             (!is_special && (following || follow_f || overridden)).then(|| {
-                let mut follow_s = theme::btn_style(following, follow_f, tc);
+                let mut follow_s = cell(following, follow_f, tc);
                 if track.follow_refusal().is_some() || overridden {
                     follow_s = follow_s.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM);
                 }
@@ -263,10 +286,10 @@ impl Cells {
             [
                 Span::styled(
                     format!("{:>3}", phosphor_app::format::pan_label(now(Target::Pan, track.pan, pan_f))),
-                    theme::btn_style(track.pan.abs() > 0.001, pan_f, tc),
+                    cell(track.pan.abs() > 0.001, pan_f, tc),
                 ),
-                Span::styled(send_cell(SendSlot::A, a_f), theme::btn_style(track.send(SendSlot::A) > 0.0, a_f, tc)),
-                Span::styled(send_cell(SendSlot::B, b_f), theme::btn_style(track.send(SendSlot::B) > 0.0, b_f, tc)),
+                Span::styled(send_cell(SendSlot::A, a_f), cell(track.send(SendSlot::A) > 0.0, a_f, tc)),
+                Span::styled(send_cell(SendSlot::B, b_f), cell(track.send(SendSlot::B) > 0.0, b_f, tc)),
             ]
         });
 
@@ -379,7 +402,7 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
             meter_h(buf, area.x + x, y, w.min(area.width.saturating_sub(x)), c.level, bg);
         }
         if let Some((x, w)) = row.fader {
-            let fbg = if c.fader_focus { theme::btn_style(false, true, c.tc).bg.unwrap_or(bg) } else { bg };
+            let fbg = if c.fader_focus { cell(false, true, c.tc).bg.unwrap_or(bg) } else { bg };
             let ink = theme::dim_color(c.tc, if c.dim { 40 } else { 85 });
             fader(buf, area.x + x, y, w.min(area.width.saturating_sub(x)), c.fader_at, ink, fbg);
         }

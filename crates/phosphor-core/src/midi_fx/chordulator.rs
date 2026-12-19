@@ -467,8 +467,9 @@ impl MidiEffect for Chordulator {
     }
 
     fn hand_keys(&self) -> HandKeys {
-        // The right hand's fitted pitches from the book, a walk over the
-        // keys held — ten fingers at most.
+        // The right hand's fitted pitches from the book: a walk over the
+        // keys it holds only, one step a key — a handful from a player,
+        // never more than the 128 there are.
         let mut fitted = 0u128;
         let mut keys = self.right;
         while keys != 0 {

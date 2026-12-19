@@ -162,7 +162,7 @@ impl NavState {
     /// What the add browser reads its plugin rows from.
     #[must_use]
     pub fn add_plugins(&self) -> super::add_browser::Plugins<'_> {
-        super::add_browser::Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins }
+        super::add_browser::Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins, kits: &self.kit_library }
     }
 
     /// The row under the open plugin list's cursor.

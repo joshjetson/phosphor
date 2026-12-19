@@ -52,6 +52,9 @@ struct Live {
     /// above its lowest key.
     extended: u128,
     split: u8,
+    /// Whether the chord's notes are spelled with flats — the signature of
+    /// the key its scale implies, so Fm7 reads A♭, not G♯.
+    flats: bool,
 }
 
 impl Live {
@@ -61,7 +64,18 @@ impl Live {
         });
         let chord = Heard::from_bits(bits);
         let extended = chord.map_or(0, |(heard, _)| extensions(heard.tones, keys.chord));
-        Self { chord, keys, extended, split }
+        let flats = chord.is_some_and(|(h, _)| phosphor_app::chords::scale_uses_flats(h.scale, h.root, h.quality));
+        Self { chord, keys, extended, split, flats }
+    }
+
+    /// A pitch class's name in the chord's spelling.
+    fn pitch(&self, pitch_class: u8) -> &'static str {
+        pitch_class_spelled(pitch_class, self.flats)
+    }
+
+    /// A key's name with its octave, in the chord's spelling.
+    fn key(&self, note: u8) -> String {
+        format!("{}{}", self.pitch(note % 12), phosphor_midi::note::octave_of(note))
     }
 
     /// The right hand's keys down: the ones at or above the split.
@@ -75,7 +89,8 @@ fn below(split: u8) -> u128 {
     if split >= 128 { u128::MAX } else { (1u128 << split) - 1 }
 }
 
-/// The keys of a set, lowest first.
+/// The keys of a set, lowest first. A scan of all 128 keys, a few times a
+/// frame: a fixed cost, and off the audio thread.
 fn notes(set: u128) -> impl Iterator<Item = u8> {
     (0..128u8).filter(move |n| set & 1 << n != 0)
 }
@@ -106,10 +121,7 @@ impl Inks {
             chord: tc,
             extended: theme::blend(bg, tc, 55),
             fitted: accent,
-            // A key pressed and moved elsewhere by the fit: the white key's
-            // own colour with a breath of the accent, so it reads as "here,
-            // but not sounding here".
-            moved: theme::blend(keyboard::ivory(), accent, 35),
+            moved: theme::key_moved(),
         }
     }
 
@@ -147,10 +159,13 @@ pub(super) fn render(
     let tc = theme::track_color(track.color_index);
     let inks = Inks::new(tc);
     let knobs = MidiFxType::Chordulator.params().len() as u16;
-
-    put(frame, area, 0, title(instance, &live, area.width >= WIDE_W));
     let body = Rect { y: area.y + 1, height: area.height - 1, ..area };
-    if area.width >= WIDE_W && body.height >= knobs + 2 {
+    // One answer for the whole panel: the wide layout names the chord on a
+    // line of its own, the narrow one in the title.
+    let wide = area.width >= WIDE_W && body.height >= knobs + 2;
+
+    put(frame, area, 0, title(instance, &live, wide));
+    if wide {
         let left = Rect { width: KNOBS_W, ..body };
         let right = Rect { x: body.x + KNOBS_W + 2, width: body.width - KNOBS_W - 2, ..body };
         let used = draw_knobs(frame, left, nav, instance, tc);
@@ -251,20 +266,19 @@ fn draw_fit(frame: &mut Frame, area: Rect, instance: &MidiFxInstance, live: &Liv
             lines.push(Line::from(Span::styled(" plays as it comes", theme::dim())));
         }
         Some((heard, _)) => {
-            let flats = phosphor_app::chords::flat_by_default(heard.root, heard.quality);
             let mask = if fit_chords { heard.tones } else { heard.scale };
             let names: Vec<&str> = (0..12u8)
                 .map(|k| (heard.root + k) % 12)
                 .filter(|pc| mask & 1 << pc != 0)
-                .map(|pc| pitch_class_spelled(pc, flats))
+                .map(|pc| live.pitch(pc))
                 .collect();
             let what = if fit_chords { " to the chord" } else { " to its scale" };
             lines.push(Line::from(vec![
                 Span::styled(what, theme::normal()),
                 Span::styled(format!("  {}", names.join(" ")), theme::bright()),
             ]));
-            let pressed: Vec<String> = notes(live.right_pressed()).map(note_name).collect();
-            let sounds: Vec<String> = notes(live.keys.fitted).map(note_name).collect();
+            let pressed: Vec<String> = notes(live.right_pressed()).map(|n| live.key(n)).collect();
+            let sounds: Vec<String> = notes(live.keys.fitted).map(|n| live.key(n)).collect();
             if pressed.is_empty() {
                 lines.push(Line::from(Span::styled(" play above the split to see", theme::dim())));
                 lines.push(Line::from(Span::styled(" where each note lands", theme::dim())));
@@ -310,8 +324,8 @@ fn draw_hands(frame: &mut Frame, area: Rect, nav: &NavState, live: &Live, inks: 
                 Span::styled(format!(" {name}"), Style::default().fg(tc).add_modifier(Modifier::BOLD)),
                 Span::styled(if lifted { "  held \u{2014} the hand is up, hold keeps it" } else { "" }, theme::dim()),
             ]));
-            let voicing: Vec<String> = notes(live.keys.chord).map(note_name).collect();
-            let added: Vec<&str> = notes(live.extended).map(|n| phosphor_midi::note::pitch_class_name(n % 12)).collect();
+            let voicing: Vec<String> = notes(live.keys.chord).map(|n| live.key(n)).collect();
+            let added: Vec<&str> = notes(live.extended).map(|n| live.pitch(n % 12)).collect();
             let mut spans = vec![
                 Span::styled(" left hand ", theme::muted()),
                 Span::styled(voicing.join(" \u{00b7} "), Style::default().fg(tc)),
@@ -424,10 +438,10 @@ fn press_dots(shape: Shape, lo: u8, live: &Live, width: usize, mark_split: bool)
 /// What the colours mean, once, under the keys — in fewer words where the
 /// width is short.
 fn legend(inks: &Inks, width: usize) -> Line<'static> {
-    let words = if width >= 76 {
-        [" left hand   ", " chord tone added   ", " sounding, fitted   ", " keys down"]
+    let words = if width >= 92 {
+        [" left hand   ", " chord tone added   ", " sounding, fitted   ", " pressed, moved   ", " keys down"]
     } else {
-        [" left  ", " added  ", " fitted  ", " down"]
+        [" left  ", " added  ", " fitted  ", " moved  ", " down"]
     };
     let swatch = |c: Color| Span::styled("\u{2588}\u{2588}", Style::default().fg(c));
     Line::from(vec![
@@ -438,8 +452,10 @@ fn legend(inks: &Inks, width: usize) -> Line<'static> {
         Span::styled(words[1], theme::muted()),
         swatch(inks.fitted),
         Span::styled(words[2], theme::muted()),
-        Span::styled("\u{25CF}\u{25E6}", theme::bright()),
+        swatch(inks.moved),
         Span::styled(words[3], theme::muted()),
+        Span::styled("\u{25CF}\u{25E6}", theme::bright()),
+        Span::styled(words[4], theme::muted()),
     ])
 }
 
@@ -462,7 +478,8 @@ fn draw_lane(frame: &mut Frame, area: Rect, nav: &NavState, tc: Color) {
         } else {
             Style::default().fg(theme::quiet_val()).bg(theme::lighten(theme::bg_val(), 3))
         };
-        names.push(Span::styled(format!(" {:<w$}", tile.name, w = TILE_W - 2), style));
+        let name = phosphor_app::state::elide_right(&tile.name, TILE_W - 2);
+        names.push(Span::styled(format!(" {name:<w$}", w = TILE_W - 2), style));
         names.push(Span::raw(" "));
         bars.push(Span::styled(format!(" bar {:<w$}", tile.bar, w = TILE_W - 5), theme::dim()));
     }

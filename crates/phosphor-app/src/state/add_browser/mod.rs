@@ -57,6 +57,10 @@ pub enum Item {
     Rescan,
     /// A plugin file the scan skipped, by its place in the report.
     Skipped(usize),
+    /// One of the player's own drum kits, by its place in the kit library.
+    /// Not a [`Pick`]: a kit of the player's can be renamed or deleted, so
+    /// it is never kept among the recents or the favourites.
+    UserKit(usize),
 }
 
 impl Item {
@@ -69,12 +73,14 @@ impl Item {
     }
 }
 
-/// What the plugin rows are read from: the scan and the recent plugins,
-/// which live on the navigation state.
+/// What the rows that are not built in are read from, all of it on the
+/// navigation state: the plugin scan and the recent plugins, and the
+/// player's own drum kits.
 #[derive(Clone, Copy)]
 pub struct Plugins<'a> {
     pub scan: &'a PluginScanView,
     pub recent: &'a [PluginId],
+    pub kits: &'a [std::sync::Arc<crate::kits::UserKit>],
 }
 
 /// The browser's state.
@@ -208,8 +214,21 @@ impl InstrumentModal {
                     })
                     .collect()
             }
-            family if wanted.is_some() => self.hits.iter().copied().filter(|p| p.family() == family).map(Item::Pick).collect(),
-            family => catalog::family_picks(family).into_iter().map(Item::Pick).collect(),
+            family => {
+                let mut items: Vec<Item> = if wanted.is_some() {
+                    self.hits.iter().copied().filter(|p| p.family() == family).map(Item::Pick).collect()
+                } else {
+                    catalog::family_picks(family).into_iter().map(Item::Pick).collect()
+                };
+                // The player's own kits after the machines, as on the kit
+                // knob — for a new track; a pad is recorded from a sound,
+                // and a kit of samples is one already.
+                if family == Family::Drums && self.target == InstrumentPick::NewTrack {
+                    let named = |name: &str| wanted.as_deref().is_none_or(|w| filter::find(name, w).is_some());
+                    items.extend(plugins.kits.iter().enumerate().filter(|(_, k)| named(&k.name)).map(|(i, _)| Item::UserKit(i)));
+                }
+                items
+            }
         }
     }
 
@@ -231,7 +250,7 @@ impl InstrumentModal {
     #[must_use]
     pub fn selected_instrument(&self) -> Option<InstrumentType> {
         let none = PluginScanView::default();
-        self.chosen(Plugins { scan: &none, recent: &[] }).and_then(Pick::instrument_type)
+        self.chosen(Plugins { scan: &none, recent: &[], kits: &[] }).and_then(Pick::instrument_type)
     }
 
     /// The patches the highlighted row opens with `l`: the places of an
@@ -419,25 +438,25 @@ impl crate::state::NavState {
     /// j/k in the browser, from wherever the keys come — the keyboard or a
     /// controller's NAVIGATE.
     pub fn step_add_browser(&mut self, delta: isize) {
-        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins };
+        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins, kits: &self.kit_library };
         self.instrument_modal.step(delta, plugins);
     }
 
     /// l in the browser — see [`InstrumentModal::right`].
     pub fn add_browser_right(&mut self) -> bool {
-        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins };
+        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins, kits: &self.kit_library };
         self.instrument_modal.right(plugins)
     }
 
     /// A letter typed into the browser's search.
     pub fn add_browser_type(&mut self, ch: char) {
-        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins };
+        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins, kits: &self.kit_library };
         self.instrument_modal.type_letter(ch, plugins);
     }
 
     /// Backspace in the search; on an empty one, the search goes.
     pub fn add_browser_backspace(&mut self) {
-        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins };
+        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins, kits: &self.kit_library };
         if !self.instrument_modal.backspace(plugins) {
             self.instrument_modal.clear_filter();
         }
@@ -445,7 +464,7 @@ impl crate::state::NavState {
 
     /// f in the browser — see [`InstrumentModal::toggle_favourite`].
     pub fn add_browser_favourite(&mut self) -> Option<(Pick, bool)> {
-        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins };
+        let plugins = Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins, kits: &self.kit_library };
         self.instrument_modal.toggle_favourite(plugins)
     }
 
@@ -469,7 +488,7 @@ mod tests {
     #[test]
     fn walks_the_synths_and_opens_their_patches() {
         let scan = none();
-        let p = Plugins { scan: &scan, recent: &[] };
+        let p = Plugins { scan: &scan, recent: &[], kits: &[] };
         let mut b = InstrumentModal::new();
         b.open_for_track();
         assert_eq!(b.chosen(p), Some(Pick::instrument(InstrumentType::Synth)));
@@ -491,7 +510,7 @@ mod tests {
     #[test]
     fn reopens_where_it_was_left_without_the_search() {
         let scan = none();
-        let p = Plugins { scan: &scan, recent: &[] };
+        let p = Plugins { scan: &scan, recent: &[], kits: &[] };
         let mut b = InstrumentModal::new();
         b.open_for_track();
         b.set_family(Family::Drums);
@@ -509,7 +528,7 @@ mod tests {
     #[test]
     fn the_search_narrows_and_moves_to_a_family_with_hits() {
         let scan = none();
-        let p = Plugins { scan: &scan, recent: &[] };
+        let p = Plugins { scan: &scan, recent: &[], kits: &[] };
         let mut b = InstrumentModal::new();
         b.open_for_track();
         b.set_family(Family::Samplers);
@@ -529,7 +548,7 @@ mod tests {
     #[test]
     fn the_pad_picker_offers_what_can_be_recorded() {
         let scan = none();
-        let p = Plugins { scan: &scan, recent: &[] };
+        let p = Plugins { scan: &scan, recent: &[], kits: &[] };
         let mut b = InstrumentModal::new();
         b.open_for_pad(0, 0, Some(InstrumentType::DX7));
         assert_eq!(b.families(), &[Family::Synths, Family::Drums]);
@@ -603,7 +622,7 @@ mod tests {
     #[test]
     fn a_patch_can_be_a_favourite() {
         let scan = none();
-        let p = Plugins { scan: &scan, recent: &[] };
+        let p = Plugins { scan: &scan, recent: &[], kits: &[] };
         let mut b = InstrumentModal::new();
         b.open_for_track();
         b.right(p);
@@ -613,5 +632,27 @@ mod tests {
         b.left();
         b.set_family(Family::Favourites);
         assert_eq!(b.items(p), vec![Item::Pick(pick)]);
+    }
+
+    /// The player's own kits follow the machines in Drums, a search finds
+    /// them by name, and a pad's source list leaves them out.
+    #[test]
+    fn your_own_kits_follow_the_machines() {
+        let scan = none();
+        let kits = vec![std::sync::Arc::new(crate::kits::UserKit::new("garage", crate::sampler::SamplerState::new()))];
+        let p = Plugins { scan: &scan, recent: &[], kits: &kits };
+        let mut b = InstrumentModal::new();
+        b.open_for_track();
+        b.set_family(Family::Drums);
+        assert_eq!(b.items(p).last(), Some(&Item::UserKit(0)));
+        assert_eq!(b.items(p).len(), catalog::family_picks(Family::Drums).len() + 1);
+        b.start_filter();
+        for ch in "gara".chars() {
+            b.type_letter(ch, p);
+        }
+        assert!(b.family_items(Family::Drums, p).contains(&Item::UserKit(0)), "the search missed the kit");
+        b.open_for_pad(0, 0, None);
+        b.set_family(Family::Drums);
+        assert!(!b.items(p).contains(&Item::UserKit(0)), "a pad offered a kit as its source");
     }
 }

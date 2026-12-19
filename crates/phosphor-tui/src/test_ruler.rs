@@ -349,6 +349,11 @@ mod tests {
             assert_eq!(bpm, "120", "the tempo was cut at {width}: {top}");
             if height < 24 {
                 assert!(top.contains("1.1.000"), "the position was cut at {width}: {top}");
+            } else {
+                // The big display's dots, over both of the transport's rows.
+                let braille = |row: &str| row.chars().any(|c| ('\u{2801}'..='\u{28FF}').contains(&c));
+                let second = shown.lines().nth(1).unwrap_or_default();
+                assert!(braille(top) && braille(second), "no position drawn at {width}:\n{top}\n{second}");
             }
             assert!(!top.contains("loop:1."), "a loop field was cut mid-number at {width}: {top}");
         }

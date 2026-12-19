@@ -62,8 +62,10 @@ impl App {
     /// rows, look again.
     fn add_browser_enter(&mut self) {
         let item = self.nav.instrument_modal.selected_item(self.nav.add_plugins());
-        if matches!(item, Some(Item::Rescan | Item::Skipped(_))) {
-            return self.start_plugin_scan(true);
+        match item {
+            Some(Item::Rescan | Item::Skipped(_)) => return self.start_plugin_scan(true),
+            Some(Item::UserKit(index)) => return self.add_user_kit_track(index),
+            _ => {}
         }
         let Some(pick) = self.nav.add_choice() else { return };
         match self.nav.instrument_modal.target {

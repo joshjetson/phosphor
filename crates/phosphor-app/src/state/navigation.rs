@@ -55,6 +55,9 @@ impl NavState {
 
     /// Run row `row` of [`SPACE_ACTIONS`], as its letter would.
     fn run_space_row(&mut self, row: usize) -> Option<SpaceAction> {
+        // A row run from a search puts the search away: `help`, which keeps
+        // the menu open on its topics, would otherwise leave it searching.
+        self.space_menu.search = None;
         if let Some((key, _, _)) = SPACE_ACTIONS.get(row) {
             if *key == KEYS_ROW {
                 self.space_menu.open = false;

@@ -5,7 +5,7 @@
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
-use phosphor_app::practice::judge::{HitState, Judge, Mode, RepReport, Verdict, WINDOW_TIGHT_MS};
+use phosphor_app::practice::judge::{HitState, Judge, Mode, RepReport, Verdict, PERFECT_FRACTION, WINDOW_TIGHT_MS};
 use phosphor_app::practice::Run;
 
 use super::Inks;
@@ -70,19 +70,45 @@ pub(super) fn rep_strip(judge: &Judge, focus: usize, width: usize, inks: &Inks) 
             marks.put(cell, '\u{25C6}', Style::default().fg(inks.hand(hand)).add_modifier(Modifier::BOLD));
             continue;
         }
-        // Worst first: a wrong or missed note, then early or late, then
+        // The worst of the run: a missed note, then early or late, then
         // good, then perfect; anything still to come leaves the cell open.
-        let rank = |c: Color| [inks.wrong, inks.off, inks.good, inks.hit].iter().position(|&x| x == c).unwrap_or(4);
-        let colours: Vec<Option<Color>> = span.map(|i| inks.state(judge.status(i), judge.window_ms)).collect();
-        let (ch, style) = if colours.iter().any(Option::is_none) {
-            ('\u{00B7}', theme::dim())
-        } else {
-            let worst = colours.into_iter().flatten().min_by_key(|&c| rank(c)).unwrap_or(inks.hit);
-            ('\u{25A0}', Style::default().fg(worst))
+        let rank = |state: HitState| match state {
+            HitState::Pending => None,
+            HitState::Missed => Some(0),
+            HitState::Hit(dev) => Some(match Verdict::of_hit(dev, judge.window_ms) {
+                Verdict::Early(_) | Verdict::Late(_) => 1,
+                Verdict::Good(_) => 2,
+                _ => 3,
+            }),
+        };
+        let worst = span.clone().map(|i| rank(judge.status(i))).collect::<Option<Vec<u8>>>().and_then(|r| {
+            let at = span.clone().zip(r).min_by_key(|&(_, r)| r)?.0;
+            inks.state(judge.status(at), judge.window_ms)
+        });
+        let (ch, style) = match worst {
+            Some(colour) => ('\u{25A0}', Style::default().fg(colour)),
+            None => ('\u{00B7}', theme::dim()),
         };
         marks.put(cell, ch, style);
     }
     marks.line()
+}
+
+/// What the verdict colours mean, named once: the colours follow the theme,
+/// so the screen says which is which rather than the words of a manual.
+pub(super) fn legend(inks: &Inks) -> Line<'static> {
+    let swatch = |c: Color| Span::styled("\u{25A0}", Style::default().fg(c));
+    let word = |w: &'static str| Span::styled(w, theme::muted());
+    Line::from(vec![
+        swatch(inks.hit),
+        word(" on time  "),
+        swatch(inks.good),
+        word(" near  "),
+        swatch(inks.off),
+        word(" early or late  "),
+        swatch(inks.wrong),
+        word(" wrong or missed"),
+    ])
 }
 
 /// Where each hit landed around the beat: a braille field `rows` tall,
@@ -141,8 +167,8 @@ pub(super) fn scatter_axis(width: usize, window_ms: f32, inks: &Inks) -> Line<'s
         return marks.line();
     }
     let centre = width / 2;
-    // The perfect zone is the window's inner quarter each side.
-    let zone = ((width as f32 / 2.0) * 0.25).round() as usize;
+    // The perfect zone, the judge's own share of the window each side.
+    let zone = ((width as f32 / 2.0) * PERFECT_FRACTION).round() as usize;
     for i in 0..width {
         let inside = i + zone >= centre && i <= centre + zone;
         let (ch, fg) = if inside { ('\u{2501}', inks.hit) } else { ('\u{2500}', theme::glow().knob_unlit) };
@@ -183,13 +209,15 @@ pub(super) fn numbers(report: &RepReport, mode: Mode, inks: &Inks) -> Line<'stat
 }
 
 /// Three pips toward the next tempo step, and the step they earn — or,
-/// right after a rep that broke the streak, why it broke: a reset with no
-/// reason given feels arbitrary.
+/// right after a rep that broke the streak, that it broke, while the
+/// banner says why.
 pub(super) fn streak(run: &Run, bpm: u32, inks: &Inks) -> Line<'static> {
     let pips: String = (0..3u32).map(|i| if i < run.streak { '\u{25CF}' } else { '\u{25CB}' }).collect();
     let mut spans = vec![Span::styled(pips, Style::default().fg(inks.hit).add_modifier(Modifier::BOLD))];
+    // The reason itself is the banner's, above the keys; here only what
+    // it cost.
     match run.last_report.filter(|r| !r.clean && run.streak == 0 && !run.judge.started()) {
-        Some(r) => spans.push(Span::styled(format!("  {} \u{2014} streak back to 0", why_not_clean(&r, run.judge.mode)), Style::default().fg(inks.off))),
+        Some(_) => spans.push(Span::styled("  streak back to 0", Style::default().fg(inks.off))),
         None => spans.push(Span::styled(
             format!("  {} of 3 clean \u{2192} \u{2669}={}", run.streak, bpm + 5),
             theme::normal(),

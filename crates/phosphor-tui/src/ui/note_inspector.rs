@@ -51,6 +51,11 @@ fn under_cursor<'a>(nav: &NavState, notes: &'a [NoteSnapshot], clip_len: i64) ->
     notes.iter().find(|n| n.note == pr.cursor_note && n.start_tick < b && n.start_tick + n.duration_ticks > a)
 }
 
+/// The inspector, framed, in `area`.
+///
+/// A few passes over the open clip's notes a frame — the note under the
+/// cursor, the chord it sounds in, the spread — and no more: one clip, the
+/// one the roll beside it is already drawing note by note.
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState) {
     if area.width < 12 || area.height < 4 {
         return;

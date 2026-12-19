@@ -191,7 +191,8 @@ mod tests {
         let handle = app.nav.tracks[ti].handle.clone().unwrap();
         let c7_over_e = Heard::recognise(1 | 1 << 4 | 1 << 7 | 1 << 10, 4);
         handle.left_hand.store(c7_over_e.to_bits(true), std::sync::atomic::Ordering::Relaxed);
-        // The voicing that named it, E2 C3 G3 A#3, and a right hand
+        // The voicing that named it, E2 C3 G3 Bb3 — spelled from C
+        // mixolydian, F major's notes, so a flat — and a right hand
         // pressing B4 fitted up to C5.
         handle.hand_keys.store(phosphor_core::midi_fx::HandKeys {
             chord: 1 << 40 | 1 << 48 | 1 << 55 | 1 << 58,
@@ -200,7 +201,7 @@ mod tests {
         });
         let shown = screen(&app, 120, 32);
         assert!(shown.contains("C7/E  held"), "{shown}");
-        assert!(shown.contains("E2 \u{00b7} C3 \u{00b7} G3 \u{00b7} A#3"), "{shown}");
+        assert!(shown.contains("E2 \u{00b7} C3 \u{00b7} G3 \u{00b7} Bb3"), "{shown}");
         assert!(shown.contains("you played B4"), "{shown}");
         assert!(shown.contains("it sounds  C5"), "{shown}");
         // The smallest terminal still names the chord, and odd sizes draw

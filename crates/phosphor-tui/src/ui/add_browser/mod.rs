@@ -176,7 +176,7 @@ fn families(buf: &mut Buffer, nav: &NavState, area: Rect) {
         if family == Family::Synths && modal.families().len() > 2 && !short && area.height > 12 {
             y += 1;
         }
-        let count = modal.family_items(family, plugins).iter().filter(|i| i.pick().is_some()).count();
+        let count = modal.family_items(family, plugins).iter().filter(|i| matches!(i, Item::Pick(_) | Item::UserKit(_))).count();
         let open = family == modal.family;
         let focus = open && modal.column == Column::Families;
         let row_bg = if focus { lighten(theme::bg_val(), 16) } else if open { lighten(theme::bg_val(), 9) } else { bg };
@@ -220,6 +220,10 @@ fn enter_sentence(nav: &NavState) -> (&'static str, String) {
     match modal.selected_item(plugins) {
         Some(Item::Rescan | Item::Skipped(_)) => return ("enter", "scans the plugin folders again".to_string()),
         None => return ("esc", "closes \u{b7} nothing here".to_string()),
+        Some(Item::UserKit(index)) => {
+            let name = nav.kit_library.get(index).map_or("", |k| k.name.as_str());
+            return ("enter", format!("adds a Drum Rack playing your kit {name}, landing {} \u{b7} one u undoes it", lands(nav, false)));
+        }
         Some(Item::Pick(_)) => {}
     }
     let Some(pick) = modal.chosen(plugins) else { return ("esc", "closes".to_string()) };

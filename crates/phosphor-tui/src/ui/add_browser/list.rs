@@ -148,6 +148,10 @@ fn item_row(buf: &mut Buffer, nav: &NavState, r: Rect, item: Item, here: bool, f
             let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
             (file, String::new(), reason.clone(), false)
         }
+        Item::UserKit(index) => {
+            let Some(kit) = nav.kit_library.get(index) else { return };
+            (kit.name.clone(), String::new(), "your own kit".to_string(), true)
+        }
         Item::Pick(pick) => {
             let (name, count, words, alive) = pick_words(pick);
             // The instrument the pad already records from, said on its row:

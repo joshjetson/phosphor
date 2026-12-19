@@ -88,6 +88,7 @@ pub(super) fn lines(area: Rect, room: &Room) -> Vec<Line<'static>> {
     let pic_w = page_w.saturating_sub(4);
     if roomy {
         out.push(labelled("rep", gauges::rep_strip(&run.judge, focus, pic_w.saturating_sub(4), &inks)));
+        out.push(labelled("", gauges::legend(&inks)));
     }
     if run.judge.mode == Mode::Flow {
         for line in gauges::scatter(shown, pic_w, if roomy { 2 } else { 1 }, fresh, &inks) {
@@ -111,7 +112,7 @@ pub(super) fn lines(area: Rect, room: &Room) -> Vec<Line<'static>> {
         out.push(ladder(run, room, bpm, pic_w, &inks));
         out.push(Line::from(""));
         out.push(Line::from(Span::styled(
-            "  enter/esc \u{2014} stop \u{00b7} [ ] tempo \u{00b7} w wait/flow \u{00b7} c click \u{00b7} < > key",
+            "  enter/esc stop \u{00b7} [ ] tempo \u{00b7} w mode \u{00b7} c click \u{00b7} < > key",
             theme::dim(),
         )));
     }
@@ -299,7 +300,7 @@ mod tests {
                     let at = 4_000_000 + n.tick as u64 * 1000 + i as u64 * 20_000;
                     room.note_on(n.note + u8::from(i == 2), at);
                 }
-                for (w, h) in [(60u16, 14u16), (61, 15), (80, 22), (120, 33), (160, 43), (200, 60), (1, 1), (59, 8)] {
+                for (w, h) in [(60u16, 14u16), (61, 15), (80, 22), (120, 33), (100, 34), (160, 43), (200, 60), (1, 1), (59, 8)] {
                     let lines = lines(Rect::new(0, 0, w, h), &room);
                     assert!(lines.len() <= usize::from(h), "{} lines in {h} rows", lines.len());
                     for line in &lines {

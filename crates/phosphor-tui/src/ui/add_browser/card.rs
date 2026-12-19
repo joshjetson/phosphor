@@ -31,10 +31,19 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect) {
         return;
     }
     let bg = theme::overlay_bg();
-    let Some(Item::Pick(row_pick)) = modal.selected_item(plugins_now) else {
-        let said = "the plugin folders: enter looks again, and each file it skipped says why";
-        wrap_into(buf, area, area.y, said, theme::normal().bg(bg));
-        return;
+    let row_pick = match modal.selected_item(plugins_now) {
+        Some(Item::Pick(pick)) => pick,
+        Some(Item::UserKit(index)) => {
+            let name = nav.kit_library.get(index).map_or("", |k| k.name.as_str());
+            let said = format!("{name}: a kit you saved from a sampler's pads, played by a Drum Rack. Its own samples, so the knobs that shape the machines have nothing to shape; kit and gain apply.");
+            wrap_into(buf, area, area.y, &said, theme::normal().bg(bg));
+            return;
+        }
+        _ => {
+            let said = "the plugin folders: enter looks again, and each file it skipped says why";
+            wrap_into(buf, area, area.y, said, theme::normal().bg(bg));
+            return;
+        }
     };
     let pick = modal.chosen(plugins_now).unwrap_or(row_pick);
     let card = card_for(row_pick);
@@ -194,10 +203,19 @@ pub(super) fn folded(buf: &mut Buffer, nav: &NavState, r: Rect) {
     let modal = &nav.instrument_modal;
     let band = lighten(theme::bg_val(), 8);
     fill(buf, r, band);
-    let Some(Item::Pick(row_pick)) = modal.selected_item(nav.add_plugins()) else {
-        text(buf, r.x + 1, r.y, "plugin folders", theme::normal().bg(band));
-        text(buf, r.x + 1, r.y + 1, "enter scans them again", theme::normal().bg(band));
-        return;
+    let row_pick = match modal.selected_item(nav.add_plugins()) {
+        Some(Item::Pick(pick)) => pick,
+        Some(Item::UserKit(index)) => {
+            let name = nav.kit_library.get(index).map_or("", |k| k.name.as_str());
+            text(buf, r.x + 1, r.y, &elide_right(name, usize::from(r.width - 2)), theme::normal().bg(band));
+            text(buf, r.x + 1, r.y + 1, "your own kit \u{b7} enter adds it", theme::normal().bg(band));
+            return;
+        }
+        _ => {
+            text(buf, r.x + 1, r.y, "plugin folders", theme::normal().bg(band));
+            text(buf, r.x + 1, r.y + 1, "enter scans them again", theme::normal().bg(band));
+            return;
+        }
     };
     let card: Card = card_for(row_pick);
     let fc = family_colour(row_pick.family());
