@@ -42,10 +42,21 @@ mod tests {
     /// A new track of `instrument`, from the menu and the instrument list.
     fn add_track(d: &mut DeckSim, instrument: InstrumentType) -> usize {
         let before = d.app.nav.tracks.len();
-        menu(d, "add instr");
-        assert!(d.app.nav.instrument_modal.open, "add instr did not open the instrument list");
-        // The audio track leads the list; the instruments follow it.
-        let row = 1 + InstrumentType::ALL.iter().position(|i| *i == instrument).unwrap();
+        menu(d, "add track");
+        assert!(d.app.nav.instrument_modal.open, "add track did not open the instrument list");
+        // The browser reopens where it was left, so the walk starts from
+        // the top of each column: LEFT to the families, up to the top and
+        // down to the instrument's family, RIGHT into it, and the same
+        // down its rows.
+        use phosphor_app::state::add_browser::{catalog, Family, Pick};
+        let family = Pick::instrument(instrument).family();
+        // The Drum Rack is its kits: the first one.
+        let row = catalog::family_picks(family).iter().position(|p| p.instrument_type() == Some(instrument)).unwrap();
+        d.press(C::Left);
+        d.turn(C::Navigate, -10);
+        d.turn(C::Navigate, Family::ALL.iter().position(|f| *f == family).unwrap() as i8);
+        d.press(C::Right);
+        d.turn(C::Navigate, -40);
         d.turn(C::Navigate, row as i8);
         d.press(C::Lock);
         assert_eq!(d.app.nav.tracks.len(), before + 1, "no {instrument:?} track was made");
@@ -120,8 +131,13 @@ mod tests {
     #[test]
     fn every_instrument_can_be_added_from_the_deck() {
         let mut d = deck("instruments");
-        // The audio track first: the top row, one LOCK.
-        menu(&mut d, "add instr");
+        // The audio track first: the top row of the Tracks family, the
+        // last family — LEFT to the families, down past the end, RIGHT
+        // into it, one LOCK.
+        menu(&mut d, "add track");
+        d.press(C::Left);
+        d.turn(C::Navigate, 10);
+        d.press(C::Right);
         d.press(C::Lock);
         let audio = &d.app.nav.tracks[d.app.nav.track_cursor];
         assert_eq!(audio.kind, phosphor_core::project::TrackKind::Audio, "the top row made no audio track");

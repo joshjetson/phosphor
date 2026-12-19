@@ -297,7 +297,8 @@ mod tests {
         assert_eq!(app.nav.clip_view.synth_param_cursor, sections[1].start, "j did not jump a section");
         // Beside the piano roll it is the whole list again.
         app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
-        assert!(!screen(&app, 160, 45).contains("sections"), "the index stayed beside the roll");
+        let text = screen(&app, 160, 45);
+        assert!(text.contains("lfo rate") && text.contains("chorus"), "the list did not come back beside the roll:\n{text}");
     }
 
     /// The LFO's panel draws its wave.

@@ -184,7 +184,15 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
         ClipTab::PianoRoll if nav.clip_view_is_audio() => {
             render_audio_panel(frame, cols[2], nav);
         }
-        ClipTab::PianoRoll => render_piano_roll(frame, cols[2], nav, snap),
+        ClipTab::PianoRoll => {
+            // The note inspector, on a screen wide enough to spare it.
+            let side = super::note_inspector::inspector_width(area.width);
+            let roll = Rect { width: cols[2].width.saturating_sub(side), ..cols[2] };
+            render_piano_roll(frame, roll, nav, snap);
+            if side > 0 {
+                super::note_inspector::render(frame, Rect { x: roll.right(), width: side, ..cols[2] }, nav);
+            }
+        }
         ClipTab::Sequencer => render_sequencer(frame, cols[2], nav, snap),
         ClipTab::Pads => sampler::render_pads(frame, cols[2], nav),
         ClipTab::Fx => fx::render_fx_panel(frame, cols[2], nav),
@@ -323,6 +331,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // repeat.
     let clip_len = clip.map(|c| c.content_ticks().max(1)).unwrap_or(1);
     let tc = theme::track_color(track.color_index);
+    let glow = super::key_glow::KeyGlow::of(nav, track, clip, snap);
 
     let pr = &nav.clip_view.piano_roll;
     let focused = nav.focused_pane == Pane::ClipView && nav.clip_view.focus == ClipViewFocus::PianoRoll;
@@ -499,6 +508,8 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             theme::dim_val()
         };
 
+        // A key whose note sounds lights up, over whatever it was.
+        let (key_bg, key_fg) = glow.colours(note, tc).unwrap_or((key_bg, key_fg));
         let mut spans: Vec<Span> = Vec::new();
         let label = match kit {
             Some(kit) => super::sequencer_labels::key_label(note, kit, key_w - 1),

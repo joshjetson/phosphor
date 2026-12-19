@@ -26,7 +26,7 @@ mod tests {
 
     fn synth_track(app: &mut App) -> usize {
         app.nav.instrument_modal.cursor = 0;
-        let instrument = app.nav.instrument_modal.selected();
+        let instrument = app.nav.instrument_modal.selected_instrument().unwrap();
         app.create_instrument_track(instrument);
         app.nav.track_cursor
     }

@@ -21,6 +21,12 @@ dispatch_event	End	scroll shortcut: the arrows reach the same place
 dispatch_event	Home	scroll shortcut: the arrows reach the same place
 dispatch_event	PageDown	scroll shortcut: the arrows reach the same place
 dispatch_event	PageUp	scroll shortcut: the arrows reach the same place
+handle_add_browser_key	Backspace	typing a search: needs the on-screen keyboard; the deck walks the families and lists without one
+handle_add_browser_key	Char('f')	a favourite: a preference, starred from a keyboard; the deck adds from the families as they are
+handle_add_browser_key	Ctrl+Char('j')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_add_browser_key	Ctrl+Char('k')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_add_browser_key	Ctrl+Char('n')	moving while typing a search: the deck's NAVIGATE moves anyway
+handle_add_browser_key	Ctrl+Char('p')	moving while typing a search: the deck's NAVIGATE moves anyway
 handle_audio_setup_keys	Char('q')	alias of Esc: BACK does the same
 handle_chop_keys	Char('q')	alias of Esc: BACK does the same
 handle_clip_view_keys	Char('0')	jump shortcut: the arrows reach the same place
@@ -59,6 +65,9 @@ handle_midi_fx_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_control_search_key	Backspace	typing: needs the on-screen keyboard
 handle_control_search_key	Ctrl+Char('n')	typing: needs the on-screen keyboard
 handle_control_search_key	Ctrl+Char('p')	typing: needs the on-screen keyboard
+handle_space_search_key	Backspace	typing: needs the on-screen keyboard
+handle_space_search_key	Ctrl+Char('j')	typing: needs the on-screen keyboard
+handle_space_search_key	Ctrl+Char('k')	typing: needs the on-screen keyboard
 handle_plugin_browser_key	Backspace	typing: needs the on-screen keyboard
 handle_plugin_browser_key	Ctrl+Char('n')	typing: needs the on-screen keyboard
 handle_plugin_browser_key	Ctrl+Char('p')	typing: needs the on-screen keyboard

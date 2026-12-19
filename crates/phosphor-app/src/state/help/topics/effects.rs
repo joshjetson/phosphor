@@ -27,7 +27,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("Takes keep what you played; c prints the result."),
         Key("y / p", "copy a midi effect \u{00b7} paste it on another track"),
         Note("The chordulator: play a chord below the split (C4)"),
-        Note("and the panel names it; notes above the split move"),
+        Note("and the panel lights it on its keys; notes above move"),
         Note("to the nearest note that fits. fit scale keeps"),
         Note("passing notes, fit chords uses the chord's own."),
         Note("hold keeps the chord after you let go; left silent"),

@@ -69,9 +69,10 @@ impl App {
         self.nav.instrument_modal.open_for_pad(track_idx, pad, current);
     }
 
-    /// Enter on that picker: the track starts playing the instrument, and
-    /// every key played is a performance waiting to be recorded.
-    pub(crate) fn enter_sampler_source(&mut self, pick: InstrumentPick, instrument: InstrumentType) {
+    /// Enter on that picker: the track starts playing the instrument — on
+    /// the factory sound at `patch` when one was chosen, a kit or a patch —
+    /// and every key played is a performance waiting to be recorded.
+    pub(crate) fn enter_sampler_source(&mut self, pick: InstrumentPick, instrument: InstrumentType, patch: Option<usize>) {
         let InstrumentPick::PadSource { track_idx, pad } = pick else { return };
         if self.nav.tracks.get(track_idx).and_then(|t| t.sampler.as_ref()).is_none() {
             return;
@@ -116,12 +117,16 @@ impl App {
                 self.flash(phosphor_app::sampler::SamplerState::no_zone_message());
                 return;
             };
+            // A sound chosen by name is that sound — unless the pad's panel
+            // is already that sound, tweaked, which it keeps.
             let keep = state
                 .source
                 .as_ref()
                 .filter(|s| s.instrument == instrument)
+                .filter(|s| patch.is_none() || phosphor_app::factory::index_of(instrument, &s.params) == patch)
                 .map(|s| s.params.clone());
-            let params = keep.unwrap_or_else(|| phosphor_app::preset::defaults(instrument));
+            let chosen = || patch.and_then(|p| phosphor_app::factory::sound(instrument, p)).map(|s| s.params);
+            let params = keep.or_else(chosen).unwrap_or_else(|| phosphor_app::preset::defaults(instrument));
             state.source = Some(PadSource { instrument, params: params.clone() });
             (params, state.take)
         };

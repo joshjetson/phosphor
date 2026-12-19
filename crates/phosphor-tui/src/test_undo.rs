@@ -26,7 +26,7 @@ mod tests {
     fn add_synth_track(app: &mut App) -> usize {
         app.nav.instrument_modal.open = true;
         app.nav.instrument_modal.cursor = 0;
-        let instrument = app.nav.instrument_modal.selected();
+        let instrument = app.nav.instrument_modal.selected_instrument().unwrap();
         app.nav.instrument_modal.open = false;
         app.create_instrument_track(instrument);
         app.nav.track_cursor
@@ -764,7 +764,7 @@ mod tests {
 
         app.nav.instrument_modal.open = true;
         app.nav.instrument_modal.cursor = 0;
-        let instrument = app.nav.instrument_modal.selected();
+        let instrument = app.nav.instrument_modal.selected_instrument().unwrap();
         app.nav.instrument_modal.open = false;
         app.create_instrument_track_undoable(instrument);
         assert_eq!(app.nav.tracks.len(), strips + 1);

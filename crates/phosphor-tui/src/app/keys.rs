@@ -430,39 +430,16 @@ impl App {
             return;
         }
 
-        // The plugin list, open in the add-instrument menu or the insert
-        // menu: a step down inside either, so it takes the keys first.
+        // The effect plugins' list, a step down inside the insert menu, so
+        // it takes the keys first.
         if self.nav.plugin_browser().is_some() && self.handle_plugin_browser_key(key) {
             return;
         }
 
-        // Instrument modal open
+        // The add browser — Space A, or `i` on a sampler pad.
         if self.nav.instrument_modal.open {
-            match key.code {
-                KeyCode::Esc => {
-                    dbg::user("instrument modal: Esc → close");
-                    self.nav.escape();
-                }
-                KeyCode::Char('j') | KeyCode::Down => self.nav.move_down(),
-                KeyCode::Char('k') | KeyCode::Up => self.nav.move_up(),
-                KeyCode::Enter if self.nav.instrument_modal.on_plugins_row() => {
-                    dbg::user("instrument modal: Enter → plugins");
-                    self.open_plugin_browser(true);
-                }
-                KeyCode::Enter => {
-                    let instrument = self.nav.instrument_modal.selected();
-                    let target = self.nav.instrument_modal.target;
-                    dbg::user(&format!("instrument modal: Enter → selected {:?}", instrument));
-                    self.nav.instrument_modal.open = false;
-                    // One menu, two answers. Which one this is was decided
-                    // by the door that opened it — see `InstrumentPick`.
-                    match target {
-                        crate::state::InstrumentPick::NewTrack => self.add_chosen_track(),
-                        pick => self.enter_sampler_source(pick, instrument),
-                    }
-                }
-                _ => {}
-            }
+            dbg::user(&format!("add browser: {:?}", key.code));
+            self.handle_add_browser_key(key);
             return;
         }
 
@@ -499,9 +476,16 @@ impl App {
                 }
                 return;
             }
+            // `/` searches every action and every key in help; while it
+            // does, every letter types.
+            if self.nav.space_menu.search.is_some() {
+                self.handle_space_search_key(key);
+                return;
+            }
             // Space again is play/pause, as Space is in every other DAW —
             // it falls through to the menu's letters below; Esc closes.
             match key.code {
+                KeyCode::Char('/') => self.nav.space_menu.start_search(),
                 KeyCode::Esc => {
                     dbg::user("space menu: close");
                     self.nav.space_menu.open = false;
@@ -776,6 +760,11 @@ impl App {
                     }
                     KeyCode::Char('h') | KeyCode::Left => self.step_fader(-1),
                     KeyCode::Char('l') | KeyCode::Right => self.step_fader(1),
+                    KeyCode::Char('H') | KeyCode::Char('L') => {
+                        let up = key.code == KeyCode::Char('L');
+                        let steps = self.nav.current_track().map_or(0, |t| t.stride_steps(up));
+                        self.step_fader(steps);
+                    }
                     _ => {}
                 }
                 return;
@@ -967,7 +956,7 @@ impl App {
                     && self.nav.track_element == crate::state::TrackElement::Volume
                 {
                     self.status_message = Some((
-                        "fader: h/l = -1/+1 dB, Esc to release".into(),
+                        "fader: h/l 1 dB \u{b7} H/L 6 dB \u{b7} Esc releases".into(),
                         std::time::Instant::now(),
                     ));
                 }

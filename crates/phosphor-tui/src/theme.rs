@@ -425,6 +425,7 @@ pub fn dim_color_val() -> Color { palette().dim }
 /// Get the AMBER color for the active theme.
 pub fn amber_val() -> Color { palette().amber }
 pub fn amber_bright_val() -> Color { palette().amber_bright }
+pub fn bright_val() -> Color { palette().bright }
 pub fn dim_val() -> Color { palette().dim }
 pub fn normal_val() -> Color { palette().normal }
 pub fn highlight_val() -> Color { palette().highlight }

@@ -248,6 +248,10 @@ pub struct TrackHandle {
     /// packed by [`crate::midi_fx::Heard::to_bits`]; zero for none. Written
     /// once a block by the engine, read by the panel that names it.
     pub left_hand: AtomicU32,
+    /// The keys around that chord — the voicing that named it, the keys
+    /// down, the right hand's fitted pitches — for the panel's keyboard.
+    /// Written once a block beside `left_hand`.
+    pub hand_keys: crate::midi_fx::HandKeysCell,
 }
 
 impl TrackHandle {
@@ -262,6 +266,7 @@ impl TrackHandle {
             input_clipped: AtomicBool::new(false),
             lfo: std::array::from_fn(|_| AtomicU32::new(f32::NAN.to_bits())),
             left_hand: AtomicU32::new(0),
+            hand_keys: crate::midi_fx::HandKeysCell::default(),
         }
     }
 }

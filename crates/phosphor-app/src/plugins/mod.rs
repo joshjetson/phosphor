@@ -45,7 +45,9 @@ pub fn arm() {
     ARMED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn armed() -> bool {
+/// Whether this run writes to Phosphor's folder — the plugin notes here,
+/// and the add browser's recents and favourites, which follow the same rule.
+pub(crate) fn armed() -> bool {
     ARMED.load(std::sync::atomic::Ordering::Relaxed)
 }
 

@@ -15,7 +15,7 @@ mod tests {
     fn add_synth_track(app: &mut App) {
         app.nav.instrument_modal.open = true;
         app.nav.instrument_modal.cursor = 0; // Phosphor Synth
-        let instrument = app.nav.instrument_modal.selected();
+        let instrument = app.nav.instrument_modal.selected_instrument().unwrap();
         app.nav.instrument_modal.open = false;
         app.create_instrument_track(instrument);
     }

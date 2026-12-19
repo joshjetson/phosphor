@@ -33,7 +33,7 @@
 use phosphor_plugin::MidiEvent;
 
 use super::book::{is_off, is_on, push, NoteBook};
-use super::{MidiEffect, MidiFxContext};
+use super::{HandKeys, MidiEffect, MidiFxContext};
 use crate::chord_map::nearest_in;
 use crate::chord_vocab::{name_held, rotate12, scale_mask, QUALITIES};
 use crate::fx::FxParamInfo;
@@ -49,8 +49,10 @@ pub const HOLD_LABELS: [&str; 2] = ["off", "on"];
 
 /// The split knob's index.
 pub const CHORDULATOR_SPLIT_PARAM: usize = 0;
+/// The fit knob's index: below 0.5 the chord's scale, above its own notes.
+pub const CHORDULATOR_FIT_PARAM: usize = 1;
 const P_SPLIT: usize = CHORDULATOR_SPLIT_PARAM;
-const P_FIT: usize = 1;
+const P_FIT: usize = CHORDULATOR_FIT_PARAM;
 const P_LEFT: usize = 2;
 const P_HOLD: usize = 3;
 
@@ -133,20 +135,24 @@ impl Heard {
     }
 
     /// The chord a word holds and whether it is lifted, or `None` for zero.
-    /// The scale is not carried: the panel names chords, it does not fit
-    /// notes.
+    /// The scale is not carried in the word; it is worked out again from
+    /// the quality the way [`Self::recognise`] works it out, so the panel
+    /// shows the scale the right hand is being fitted to.
     #[must_use]
     pub fn from_bits(bits: u32) -> Option<(Self, bool)> {
         if bits & PRESENT == 0 {
             return None;
         }
+        let root = ((bits >> 12) & 0xF) as u8 % 12;
         let quality = (bits >> 20) & 0x3F;
+        let quality = (quality != NAMELESS).then_some(quality as usize).filter(|&q| q < QUALITIES.len());
+        let tones = (bits & 0x0FFF) as u16;
         let heard = Self {
-            root: ((bits >> 12) & 0xF) as u8 % 12,
+            root,
             bass: ((bits >> 16) & 0xF) as u8 % 12,
-            quality: (quality != NAMELESS).then_some(quality as usize).filter(|&q| q < QUALITIES.len()),
-            tones: (bits & 0x0FFF) as u16,
-            scale: 0,
+            quality,
+            tones,
+            scale: quality.map_or(tones, |q| scale_mask(root, QUALITIES[q].scale)),
         };
         Some((heard, bits & 1 << 30 != 0))
     }
@@ -190,6 +196,9 @@ pub struct Chordulator {
     struck: [MidiEvent; 128],
     struck_at: [u64; 128],
     chord: Option<Heard>,
+    /// The left-hand keys that named `chord`, for the panel's keyboard.
+    /// Meaningless while `chord` is `None`.
+    voicing: u128,
     /// Samples since the device started, at the start of the block.
     clock: u64,
     /// [`CATCH_MS`] in samples.
@@ -221,6 +230,7 @@ impl Chordulator {
             struck: [blank; 128],
             struck_at: [0; 128],
             chord: None,
+            voicing: 0,
             clock: 0,
             catch: catch_samples(48_000.0),
         }
@@ -290,6 +300,7 @@ impl Chordulator {
         }
         let before = self.fit_mask();
         self.chord = Some(Heard::recognise(held, bass));
+        self.voicing = self.left;
         if self.fit_mask() != before {
             self.catch_up(offset, out);
         }
@@ -453,6 +464,21 @@ impl MidiEffect for Chordulator {
 
     fn left_hand(&self) -> u32 {
         self.chord.map_or(0, |c| c.to_bits(self.left == 0))
+    }
+
+    fn hand_keys(&self) -> HandKeys {
+        // The right hand's fitted pitches from the book, a walk over the
+        // keys held — ten fingers at most.
+        let mut fitted = 0u128;
+        let mut keys = self.right;
+        while keys != 0 {
+            let key = keys.trailing_zeros() as u8;
+            keys &= keys - 1;
+            if let Some(pitch) = self.book.pitch_of(key) {
+                fitted |= 1 << pitch;
+            }
+        }
+        HandKeys { chord: if self.chord.is_some() { self.voicing } else { 0 }, pressed: self.left | self.right, fitted }
     }
 }
 

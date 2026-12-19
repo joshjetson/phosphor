@@ -17,22 +17,7 @@ pub fn load() -> Vec<PluginId> {
     let Some(Value::Array(items)) = super::armed().then(|| crate::config::read(KEY)).flatten() else {
         return Vec::new();
     };
-    items
-        .iter()
-        .filter_map(Value::as_str)
-        .filter_map(|item| {
-            let (format, id) = item.split_once(':')?;
-            Some(intern(Origin::Plugin(PluginRef {
-                format: Format::from_key(format)?,
-                id: id.to_string(),
-                name: String::new(),
-                vendor: String::new(),
-                version: String::new(),
-                path: PathBuf::new(),
-                instrument: true,
-            })))
-        })
-        .collect()
+    items.iter().filter_map(Value::as_str).filter_map(from_key).collect()
 }
 
 /// Keep `ids` as the recent plugins.
@@ -40,12 +25,32 @@ pub fn save(ids: &[PluginId]) {
     if !super::armed() {
         return;
     }
-    let items = ids
-        .iter()
-        .filter_map(|&id| match origin(id)? {
-            Origin::Plugin(p) => Some(Value::from(format!("{}:{}", p.format.key(), p.id))),
-            Origin::Unknown(_) => None,
-        })
-        .collect();
+    let items = ids.iter().filter_map(|&id| key_of(id)).map(Value::from).collect();
     crate::config::write(KEY, Value::Array(items));
+}
+
+/// How a plugin is named in a preference: its format and its id,
+/// `clap:com.vendor.synth`. `None` for a name this build does not know.
+#[must_use]
+pub fn key_of(id: PluginId) -> Option<String> {
+    match origin(id)? {
+        Origin::Plugin(p) => Some(format!("{}:{}", p.format.key(), p.id)),
+        Origin::Unknown(_) => None,
+    }
+}
+
+/// The plugin a preference names — [`key_of`] read back. It is found
+/// whether or not it is installed today; the caller asks that.
+#[must_use]
+pub fn from_key(item: &str) -> Option<PluginId> {
+    let (format, id) = item.split_once(':')?;
+    Some(intern(Origin::Plugin(PluginRef {
+        format: Format::from_key(format)?,
+        id: id.to_string(),
+        name: String::new(),
+        vendor: String::new(),
+        version: String::new(),
+        path: PathBuf::new(),
+        instrument: true,
+    })))
 }

@@ -53,8 +53,20 @@ impl NavState {
         }
     }
 
-    // ── Pane focus ──
-
+    /// Run row `row` of [`SPACE_ACTIONS`], as its letter would.
+    fn run_space_row(&mut self, row: usize) -> Option<SpaceAction> {
+        if let Some((key, _, _)) = SPACE_ACTIONS.get(row) {
+            if *key == KEYS_ROW {
+                self.space_menu.open = false;
+                return Some(SpaceAction::ComputerKeys);
+            }
+            if let Some(ch) = space_key(key).chars().next() {
+                return self.space_menu_handle(ch);
+            }
+        }
+        self.space_menu.open = false;
+        None
+    }
 
     // ── Pane focus ──
 
@@ -88,7 +100,7 @@ impl NavState {
     // ── Navigation ──
 
     pub fn move_up(&mut self) {
-        if self.instrument_modal.open { self.instrument_modal.move_up(); return; }
+        if self.instrument_modal.open { self.step_add_browser(-1); return; }
         if self.space_menu.open { self.space_menu.move_up(); return; }
         if self.fx_menu.open { self.fx_menu.move_up(); return; }
         match self.focused_pane {
@@ -141,7 +153,7 @@ impl NavState {
 
 
     pub fn move_down(&mut self) {
-        if self.instrument_modal.open { self.instrument_modal.move_down(); return; }
+        if self.instrument_modal.open { self.step_add_browser(1); return; }
         if self.space_menu.open { self.space_menu.move_down(); return; }
         if self.fx_menu.open { self.fx_menu.move_down(); return; }
         match self.focused_pane {
@@ -325,21 +337,20 @@ impl NavState {
     pub fn enter(&mut self) -> Option<SpaceAction> {
         // Space menu open → select item via space_menu_handle using the key from cursor position
         if self.space_menu.open {
-            match self.space_menu.section {
-                SpaceMenuSection::Actions => {
-                    if let Some((key, _, _)) = SPACE_ACTIONS.get(self.space_menu.cursor) {
-                        // Extract the char after "spc+"
-                        if let Some(ch) = key.strip_prefix("spc+").and_then(|s| s.chars().next()) {
-                            return self.space_menu_handle(ch);
-                        }
-                        if *key == KEYS_ROW {
-                            self.space_menu.open = false;
-                            return Some(SpaceAction::ComputerKeys);
-                        }
+            // A search runs the action it found, or opens the card that
+            // explains the key it found.
+            if self.space_menu.search.is_some() {
+                return match self.space_menu.hit() {
+                    Some(SpaceHit::Action(row)) => self.run_space_row(row),
+                    Some(SpaceHit::Key { topic, line }) => {
+                        self.space_menu.open_key(topic, line);
+                        None
                     }
-                    self.space_menu.open = false;
-                    return None;
-                }
+                    None => None,
+                };
+            }
+            match self.space_menu.section {
+                SpaceMenuSection::Actions => return self.run_space_row(self.space_menu.cursor),
                 SpaceMenuSection::Help => {
                     // Enter reads the topic. It used to resolve a row by
                     // looking up the shortcut printed on it, and a help
@@ -378,7 +389,15 @@ impl NavState {
 
     pub fn escape(&mut self) {
         if self.instrument_modal.open {
-            self.instrument_modal.open = false;
+            // Out of the patches first, then the search, then the browser
+            // — which remembers where it was.
+            if self.instrument_modal.column == super::add_browser::Column::Patches {
+                self.instrument_modal.left();
+            } else if self.instrument_modal.filter.is_some() {
+                self.instrument_modal.clear_filter();
+            } else {
+                self.instrument_modal.close();
+            }
             return;
         }
         if self.space_menu.open {

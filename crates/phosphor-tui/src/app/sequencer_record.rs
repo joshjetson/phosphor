@@ -63,6 +63,13 @@ impl App {
     /// Answers whether the message was a performance — heard by the
     /// instrument and taken by no mode — which is what Space+K may keep.
     pub(crate) fn handle_tap_event(&mut self, event: MidiMessageType, stamp: Option<u64>) -> bool {
+        // Which keys are down, whatever takes the note below: the piano
+        // roll lights them under the fingers.
+        match event {
+            MidiMessageType::NoteOn { note, velocity, .. } => self.nav.live_keys.set(note, velocity > 0),
+            MidiMessageType::NoteOff { note, .. } => self.nav.live_keys.set(note, false),
+            _ => {}
+        }
         // The practice room hears everything while it is running: the
         // judge needs the arrival stamp, and a drilled note should not
         // also step-record.

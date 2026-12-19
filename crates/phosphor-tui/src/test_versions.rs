@@ -385,7 +385,7 @@ fn space_u_and_space_z_switch_between_the_lists() {
     press(&mut app, KeyCode::Char(' '));
     assert!(app.nav.space_menu.open, "Space did not reach the menu over the versions");
     let shown = screen(&app, 60, 16);
-    assert!(shown.contains("[actions]"), "the menu is not drawn over the versions:\n{shown}");
+    assert!(shown.contains(" SPACE "), "the menu is not drawn over the versions:\n{shown}");
     press(&mut app, KeyCode::Char('z'));
     assert!(app.nav.history.open && !app.nav.versions.open, "Space+Z did not switch to the history");
 

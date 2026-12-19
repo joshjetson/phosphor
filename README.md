@@ -146,12 +146,14 @@ Tell us what you think, and what you're making, on
 
 **Get going** — [Video tutorial](https://www.youtube.com/watch?v=djMhI56Zki8) ·
 [Overview](#overview) ·
+[The main screen](#the-main-screen) ·
 [Quick Start](#quick-start) ·
 [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) ·
 [Plugging in MIDI gear](#plugging-in-midi-gear) ·
 [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m)
 
 **Sounds** — [Instruments](#instruments) ·
+[Adding a track](#adding-a-track--spacea) ·
 [Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
@@ -201,6 +203,62 @@ Phosphor is a digital audio workstation that runs entirely in your terminal. It 
 **About SSH:** over SSH the screen comes to you, but the sound plays on the machine Phosphor runs on. That's what makes it useful for a Pi or studio computer wired to your speakers, controlled from a laptop in the same room. On a faraway server you'd hear nothing, though `phosphor --export` still renders songs there.
 
 Each instrument track gets its own synthesizer instance with independent parameters. Every MIDI device you plug in is used at once, including ones plugged in while it runs. The audio engine runs on a dedicated real-time thread with lock-free communication — no mutexes in the audio path, ever.
+
+---
+
+## The main screen
+
+**The transport, across the top.** On a terminal 24 rows or taller it
+takes two rows:
+
+- **Play state** — `▶ PLAY`, `■ STOP`, `● REC` or `● COUNT`. If your
+  computer can't keep up with the audio, it says `⚠audio` in red instead.
+- **Beat lights** — one for each beat of the bar. The first beat is lit in
+  amber, and each light fades as its beat passes. A 6/8 shows two lights,
+  because that's how it's counted.
+- **The position** in big dotted digits: bar, beat, sixteenth. During a
+  count-in it counts down in red.
+- **The tempo, the signature, the key** and the switches. `Space+1` and
+  `h`/`l` walk them.
+- **The clock**, and the **song strip** beside it: your whole song on one
+  line. It shows how busy each part is, on its section's colour, with the
+  loop in its band and the playhead.
+- **The master meter** — left and right, and the loudest peak since you
+  pressed play (`-3.2 pk`). It turns red at 0 dB. This is a peak level,
+  not a loudness (LUFS) reading.
+
+On a short terminal everything fits on one row, and the song strip uses
+whatever room is left.
+
+**Tracks.** The headers get wider on wider terminals (12, 20 or 28
+columns). The wider headers add the track's name, its instrument and
+patch, a thin fader beside its dB, and a meter. The meter has a tick that
+holds the last peak, the loudest peak in numbers, and a red clip light.
+The peaks and clip lights reset each time you start playing. Every width
+has the same cells, so `h`/`l` reaches the same things at any size. With
+the fader held (`Enter` on it), `h`/`l` move it 1 dB and `H`/`L` move it
+6 dB. A big move stops at 0 dB on the way past.
+
+**The ruler.** On a terminal 36 rows or taller, the song's sections get a
+row of their own above the bar numbers. On a shorter one, their names sit
+on the bar numbers instead. Each section has a line in its
+colour showing where it ends.
+
+**The piano roll.** The keys on the left light up while their notes play:
+in the track's colour for the clip, brighter for the keys you're holding.
+On a wide terminal (150 columns or more), a note panel on the right shows
+the note under the cursor. It gives the note's name, where it starts, its
+length and velocity, the chord it's part of, and whether it's in the
+song's key. It also shows how the clip's velocities spread from soft to
+hard. With columns highlighted, it adds them up instead.
+
+**The Space menu.** `Space` opens every action at once, in five groups:
+PLAY, SONG, EDIT, GO TO, SETUP. Each has its letter and a few words. A
+letter runs it, `j`/`k` and `Enter` work too, and the bottom line says in
+full what the highlighted item does. `Space` again plays or stops. `/`
+searches every action and every key in help: type a word, `↑`/`↓` to pick,
+and `Enter` runs the action or opens the help card for that key. `Esc`
+clears the search, then closes the menu.
 
 ---
 
@@ -791,15 +849,50 @@ program with `program`.
 
 ---
 
+## Adding a track — Space+A
+
+`Space+A` opens the add browser over the song. Everything you can add is in
+one place:
+
+- **The families**, down the left: **Recent**, **Favourites**, **Synths**,
+  **Drums** (the drum kits), **Samplers**, **Plugins** (your CLAP and VST3
+  instruments) and **Tracks** (an audio track, the step sequencer, a group).
+- **The instruments** of the open family, in the middle. The synths are
+  grouped by how they sound, each with its number of patches and a few words
+  about it.
+- **A card**, on the right: what the instrument is like, a picture of its
+  envelope, its patches, and what it is good for.
+
+How to use it:
+
+- `j`/`k` move. `h`/`l` move between the columns.
+- `Enter` adds the instrument on its first patch, right after the track you
+  are on (inside its group, if it is in one). The new track is armed, so you
+  can play it straight away. One `u` takes it back.
+- `l` on an instrument opens its patches. `Enter` there adds it on that
+  patch.
+- `/` searches the instruments, the kits and every patch name as you type —
+  `bass` finds the bass patches on every synth. While searching every letter
+  types, so the arrows move. `Esc` clears the search; a second `Esc` closes.
+- `f` stars the row as a favourite — an instrument, a kit or one patch.
+  Favourites are kept on this computer, like the theme.
+- `1`–`4` add one of your last four adds again.
+- `Esc` closes. The browser opens where you left it next time.
+
+On a small terminal the card folds into two lines at the bottom. A sampler
+pad's `i` opens the same browser, with only the synths and the kits, to pick
+what the pad records from.
+
 ## Plugins — CLAP and VST3
 
 Phosphor plays the CLAP and VST3 instruments and effects you already have.
 
-**Add one.** For an instrument, press `Space+A` and go to the last row,
-**plugins**. For an effect, open a track's effect menu (`a` in `[trk fx]`)
+**Add one.** For an instrument, press `Space+A` and open the **Plugins**
+family. For an effect, open a track's effect menu (`a` in `[trk fx]`)
 and go to its last row. The first time, Phosphor scans for plugins and shows
-its progress; `Esc` stops it. Type to narrow the list, `j`/`k` (or the arrow
-keys) to move, `Enter` to pick. The ones you used last sit at the top.
+its progress; `Esc` stops it. In the add browser `/` narrows the list; in
+the effect menu's list, type to narrow it. `j`/`k` (or the arrow keys) move,
+`Enter` picks. The ones you used last sit at the top.
 
 **Where it looks.** The usual folders for your system — on a Mac
 `~/Library/Audio/Plug-Ins/CLAP` and `…/VST3` and the same under `/Library`;
@@ -1228,8 +1321,9 @@ changing lit. Phosphor remembers which you like for each kind of device.
 Plug a microphone or a guitar into your audio interface (or use the
 computer's own microphone), then:
 
-1. **`Space+A`**, and **`Enter`** on the top row, **Audio track · voice,
-   guitar, mic**. The track arrives armed, recording **in 1**. The first
+1. **`Space+A`**, open the **Tracks** family (`h`, down to it, `l`), and
+   **`Enter`** on **Audio track · voice, guitar, mic**. The track arrives
+   armed, recording **in 1**. The first
    time, macOS asks whether the terminal may use the microphone — say yes.
 2. **`R`** records, exactly as it does for notes: the count-in, the loop and
    punching in mid-song all work the same. **`R`** again stops.
@@ -1584,12 +1678,30 @@ that chord, so nothing you play clashes.
 1. Select an instrument track, open `[trk fx]` and press **`a`**. Pick
    **`chordulator · midi`**.
 2. Play a chord below the split (**C4**). The panel names it, for example
-   `left hand  Am7`. The lowest note you hold is the bass, so C with E
-   lowest reads `C/E`.
+   `Am7`, and lights its keys. The lowest note you hold is the bass, so C
+   with E lowest reads `C/E`.
 3. Play a melody above the split. Each note moves to the nearest note that
    fits the chord. A tie goes down, and how hard you play is kept.
 4. Let go of the chord and it stays, so your left hand is free. The panel
    says `held`.
+
+**What the panel shows.** The chord sits on a keyboard:
+
+- your left-hand keys in the track's colour, and the chord's other notes
+  (ones you didn't play) a shade darker;
+- the notes your right hand actually sounds, after fitting, in the accent
+  colour;
+- a dot under every key you're holding: filled when it sounds as you
+  played it, hollow when the fit moved it;
+- the split, marked over the keys.
+
+Beside the keys, **how it fits** lists the notes the right hand is fitted
+to (the chord's scale, or its own notes) and shows what you played next to
+what it became, for example `you played B4 D5` and `it sounds C5 D#5`.
+If the song has a [chord track](#chord-track--chords-the-other-tracks-can-follow),
+a row under the keys shows its chords for the section you're in, with the
+current one lit. On a small screen the keyboard gets smaller and the knobs
+stay.
 
 The knobs (`Enter` on the chordulator row, then `j`/`k` and `h`/`l`):
 
@@ -1725,7 +1837,7 @@ a root. Drum kit or piano, on the same bed.
 
 ### Getting started
 
-1. Press `Space+A`, `j`/`k` to **Sampler**, `Enter`. The track arrives
+1. Press `Space+A`, open the **Samplers** family, `Enter` on **Sampler**. The track arrives
    selected, the pad map open, your controller routed to it.
 2. Play a key. The caret `▼` on the keyboard band moves to that pad — on an
    88-key controller that is the fastest pad selector there is. Without one,
@@ -1783,7 +1895,7 @@ stores both.
 
 **A sampled piano across the whole keyboard, from a fresh app:**
 
-1. `Space+A`, `j`/`k` to **Sampler**, `Enter`.
+1. `Space+A`, the **Samplers** family, `Enter` on **Sampler**.
 2. Press `K`. The bar reads `-- KEYS --` and the panel says there is no zone
    on this key yet, naming the three keys that make one.
 3. Press `w`. A zone covers the whole bed. (`o` covers just the octave the
@@ -2102,8 +2214,10 @@ it has no sidecar.
 
 ### Recording the machine into itself — `i`
 
-`i` on a pad asks which instrument to record it from — everything in the
-house except the step sequencer and the sampler itself. `Enter` and the track
+`i` on a pad asks which instrument to record it from — the add browser with
+just the synths and the drum kits (everything in the house except the step
+sequencer and the sampler itself); `l` picks one of a synth's patches. `Enter`
+and the track
 slips into **source mode**: the sampler steps out of the slot and that
 instrument plays in its place, through the track's own MIDI effects, inserts,
 fader and sends. What you hear is what will be recorded, because it *is* the
@@ -2277,7 +2391,7 @@ per kit.
 
 | Key | Action |
 |-----|--------|
-| `Space+A` → *Sampler* | Make a sampler track; it opens on `[pads]` |
+| `Space+A` → *Samplers* → *Sampler* | Make a sampler track; it opens on `[pads]` |
 | `h` / `l` | Walk the bed one key |
 | `H` / `L` | Walk the bed an octave |
 | *play a key* | Jump the caret to that pad |
@@ -2438,6 +2552,38 @@ After every rep the room reports:
   percentage. Conservatory hands measure about 7%; below 8% is what
   "perfectly even" sounds like to a listener.
 
+Each number is green when it's good and violet when it isn't.
+
+### Reading the screen
+
+- The **WAIT** or **FLOW** tag next to the drill's name says which mode is
+  running.
+- Above the keys, one word says how the note you just played went:
+  **PERFECT**, **GOOD**, **EARLY 34ms** or **LATE 41ms**. Between reps it
+  says how the whole rep went, like `CLEAN ✓ 16/16`, or why it wasn't
+  clean, like `1 wrong note`. A tempo step (`+5 → ♩=97`) and a new best
+  get a tag of their own.
+- The keys you should play now are lit in your hand's colour (right hand
+  amber, left hand blue) with the finger number on them. A key you press
+  turns green if it's right and red if it's wrong. A dot under a key means
+  it's down.
+- Played notes in the row above the keys take their verdict's colour:
+  green on time, violet early or late, red wrong or missed.
+- In **flow**, a field of small dots near the bottom shows where each note
+  landed around the beat: early to the left, late to the right, on the
+  beat in the middle. Dots bunched to one side mean you rush or drag; a wide spread
+  means you're uneven. The last rep's dots stay up, dimmed, until you play
+  the next one.
+- The pips (`●●○`) count clean reps toward the next tempo step. The tempo
+  bar runs from the drill's starting tempo to its goal, lit up to your
+  record, with a dot where you are now.
+- In the drill list, each drill shows that bar and twelve dots for the
+  keys, in the order `<` and `>` walk them. A filled dot means that key
+  has a record.
+
+On a small screen the room keeps the drill, the verdict, the targets and
+the keys, and drops the hands, the bar and the hints.
+
 ### Progress
 
 - **Three clean reps in a row → the tempo climbs 5 BPM automatically.**
@@ -2512,10 +2658,14 @@ Below, "select the track" always means: `Space+2`, `j`/`k` to it, `Enter`.
 sampler track — it opens on `[pads]` by itself — or, if you have tabbed away,
 `Space+3` then `Tab` until `[pads]` is lit.
 
-**Add a track** — From anywhere: `Space+A`, choose an instrument with
-`j`/`k`, `Enter`. The track arrives selected, panel open, MIDI routed to it.
-The top row is **Audio track**, for recording a voice, a guitar or a mic —
-see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic).
+**Add a track** — From anywhere: `Space+A` opens the add browser. `h`/`l`
+move between the families, the instruments and their patches, `j`/`k` move
+down a column, `/` searches every patch name, `Enter` adds — right after the
+track you are on, armed, panel open, MIDI routed to it. `f` stars a
+favourite, `1`–`4` add a recent. The **Tracks** family holds the **Audio
+track**, for recording a voice, a guitar or a mic — see
+[Adding a track](#adding-a-track--spacea) and
+[Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic).
 
 **Add an effect** — Select the track, then `h`/`l` to its `fx` cell and
 `Enter`: the effect menu opens. `j`/`k` to choose — audio effects first,
@@ -2532,8 +2682,8 @@ not selected.
 input's meters, the measured latency, `h`/`l` to nudge it, `t` for a test
 tone, `Esc` to close.
 
-**Audio track (record a voice or a guitar)** — `Space+A`, `Enter` on the top
-row, then `R` to record and `R` to stop. Loop passes stack as takes: lock the
+**Audio track (record a voice or a guitar)** — `Space+A`, the **Tracks**
+family, `Enter` on **Audio track**, then `R` to record and `R` to stop. Loop passes stack as takes: lock the
 clip and `[`/`]` pick one, `j`/`k` set its gain. `Enter` on `in1` picks the
 input, `i` turns monitoring on and off. Full section:
 [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic).
@@ -2670,6 +2820,11 @@ bar (`/` types a path). `u` takes the whole import back. `Space+O` on a
 `.mid` opens it as a new song instead. Full section:
 [MIDI files](#midi-files--bring-a-song-in-send-one-out).
 
+**Favourites (instruments, kits, patches)** — In the add browser
+(`Space+A`), `f` stars the row under the cursor — an instrument, a kit, or
+one patch in its patch list. The **Favourites** family lists them; `f`
+again takes the star off. Kept on this computer, not in the song.
+
 **Fingers (practice room)** — Select an instrument track, then `Space+F`
 from anywhere. `j`/`k` pick a drill, `<`/`>` walk the key through the
 circle of fourths, `h` cycles RH → LH → hands together, `w` toggles wait
@@ -2785,6 +2940,11 @@ pad. `Space+C` lists what is learned; play, stop and next track are taught
 from there. See
 [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m).
 
+**Meters** — Every track header has one, and the master's is at the top
+right. The tick holds the last peak, the number shows the loudest since you
+pressed play, and the red light means the track hit full scale. Starting
+playback clears them. See [The main screen](#the-main-screen).
+
 **Metronome** — `Space+M` toggles the click while playing. The practice
 room's click is its own (see Fingers).
 
@@ -2838,8 +2998,8 @@ the selected instrument track, `a` is middle C. `z`/`x` octave, `c`/`v`
 velocity, `Backspace` undoes, `Esc` leaves. See
 [Play your computer keyboard](#play-your-computer-keyboard--ctrlk).
 
-**Plugins (CLAP, VST3)** — An instrument: `Space+A`, `j`/`k` to the last
-row, **plugins**, `Enter`. An effect: select the track, `h`/`l` to its `fx`
+**Plugins (CLAP, VST3)** — An instrument: `Space+A`, the **Plugins**
+family, `Enter`. An effect: select the track, `h`/`l` to its `fx`
 cell, `Enter`, `j`/`k` to the last row, **plugins**, `Enter`. Type to narrow
 the list, `Enter` picks; **rescan** at the bottom looks again. Its panel is the
 same keys as any instrument's or effect's. See
@@ -2899,12 +3059,16 @@ with the remembered row marked. A take becomes a file the next time you save
 — into `<session>.samples/`, which is the first row of the `a` list from then
 on, so a take is reachable from any other pad in one `Enter`.
 
+**Search (every action and key)** — `Space` then `/`, and type: the menu
+lists the actions and the keys from help that match. `Enter` runs an action
+or opens the help card for a key.
+
 **Sections (song parts)** — `Space+T`, `k` to the sections row, `a` on a bar
 names a section there. `J`/`K` move it with its music, `Enter` loops it,
 `y`/`p` copy and stamp it, `n` renames, `d` deletes. See
 [Arranging](#arranging--sections-groups-freeze).
 
-**Sampler** — `Space+A` and choose *Sampler*: the track arrives with its pad
+**Sampler** — `Space+A`, the **Samplers** family, *Sampler*: the track arrives with its pad
 map open and the keyboard drawn across it, eighty-eight pads, one per key.
 `h`/`l` walk the bed and `H`/`L` an octave — or play a key and the caret goes
 there. `a` opens a list of your samples folder and puts the WAV you choose on
@@ -2920,7 +3084,7 @@ Zones). Full section: [Sampler](#sampler--a-sound-on-every-key).
 **Scale snap** — Set the song's key (see Key), then a track's follow cell
 to **scale**: its notes land in the key.
 
-**Sequencer** — `Space+A` and choose *Step Sequencer*: it arrives with its
+**Sequencer** — `Space+A`, the **Tracks** family, *Step sequencer*: it arrives with its
 grid open. On the grid `j`/`k`/`h`/`l` move, `n` writes a step, `a`
 accents it, `x` clears it, `[`/`]` jump rows, and `y`/`p` copy one step
 with its chord, gate and accent to another spot. `j` below the grid
@@ -2987,6 +3151,10 @@ plays rather than how hard, see Chance.
 whatever "quit anyway" let go. `Enter` on one goes back to it, keeping now
 as well. Full section: [Saved versions](#saved-versions--spaceu).
 
+**Volume (the fader)** — Select the track, `h`/`l` to its fader, `Enter`
+to hold it: `h`/`l` move it 1 dB, `H`/`L` 6 dB (a big move stops at 0 dB on
+the way past), `Esc` lets go.
+
 **Vintage sampler (the 12-bit sound)** — Select the track, `h`/`l` to its
 `fx` cell, `Enter`, `j`/`k` to *vintage sampler 1*, `Enter`. `Enter` on
 its slot opens the knobs: `bw` down for grit, `input` up for crunch. Full
@@ -3038,6 +3206,7 @@ session keeps both. Full section:
 | `Space` `2` | Focus tracks |
 | `Space` `3` | Focus clip view |
 | `Space` `Space` | Play / pause, the same as `Space` `p` (`Esc` closes the menu) |
+| `Space` `/` | Search every action and every key in help: type, `↑`/`↓` (or `Ctrl+J`/`K`) to pick, `Enter` runs it or opens its help card, `Backspace` on nothing goes back, `Esc` clears and then closes |
 | `Space` `p` | Play / pause |
 | `Space` `0` | Stop and return to bar 1 |
 | `Space` `r` | Toggle recording |
@@ -3045,7 +3214,7 @@ session keeps both. Full section:
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |
 | `Space` `!` | Panic — kill all sound |
-| `Space` `a` | Add a track — Audio track first, then the instruments, and last **plugins**: your CLAP and VST3 instruments; see [Plugins](#plugins--clap-and-vst3) |
+| `Space` `a` | Add a track — the add browser: families (recent, favourites, synths, drum kits, samplers, plugins, audio track · sequencer · group), `l` for an instrument's patches, `/` searches every patch name, `Enter` adds after the track you are on; see [Adding a track](#adding-a-track--spacea) |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
 | `Space` `o` | Open project — a list of that same folder; `/` types a path instead. A `.mid` there opens as a new song. Asks first if the open song has unsaved changes |
 | `Space` `i` | Import a MIDI file — its tracks join the song; see [MIDI files](#midi-files--bring-a-song-in-send-one-out) |
@@ -3195,7 +3364,7 @@ clip note on the same beat land on the same sample.
 
 **First beat in thirty seconds:**
 
-1. `Space` `a` → **Step Sequencer** → `Enter`. You land on the grid.
+1. `Space` `a` → the **Tracks** family → **Step sequencer** → `Enter`. You land on the grid.
 2. `n` writes a hit. `h`/`l` move along the steps. Write a few.
 3. `j`/`k` move between the rows — the kit's sounds (`BD` `SD` `CH`…), or a
    synth's eight voices. Write a hat line against the kick.
@@ -3373,6 +3542,7 @@ chord part and a drum pattern look different before you open them.
 |-----|--------|
 | `Enter` | Lock the fader |
 | `h` / `l` | Down / up by 1 dB |
+| `H` / `L` | Down / up by 6 dB, stopping at 0 dB on the way past |
 | `Esc` / `Enter` | Release the fader |
 
 The fader reads out in dB relative to unity — `0` at unity, `+6` at the top, `-oo` at

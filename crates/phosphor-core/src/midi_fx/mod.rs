@@ -26,10 +26,12 @@ mod book;
 mod chord;
 mod chordulator;
 mod follow;
+mod hand_keys;
 
+pub use hand_keys::{HandKeys, HandKeysCell};
 pub use arp::{Arpeggiator, ARP_PARAMS, RATE_LABELS, STYLE_LABELS};
 pub use chordulator::{
-    Chordulator, Heard, CATCH_MS, CHORDULATOR_PARAMS, CHORDULATOR_SPLIT_PARAM, FIT_LABELS, HOLD_LABELS, LEFT_LABELS,
+    Chordulator, Heard, CATCH_MS, CHORDULATOR_FIT_PARAM, CHORDULATOR_PARAMS, CHORDULATOR_SPLIT_PARAM, FIT_LABELS, HOLD_LABELS, LEFT_LABELS,
 };
 pub use follow::{Follow, Follower};
 pub use chord::{factory_progression, ChordDevice, UserChord, CHORD_KEY_PARAM, CHORD_PARAMS, KEY_LABELS, LEARNED_QUALITY, COLOR_LABELS, MAX_USER_CHORDS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, QUALITIES, SCALE_LABELS, VOICING_LABELS};
@@ -155,6 +157,13 @@ pub trait MidiEffect: Send {
     /// every effect that listens to no left hand. Real-time.
     fn left_hand(&self) -> u32 {
         0
+    }
+
+    /// The keys around that chord, for the panel's keyboard (see
+    /// [`HandKeys`]); empty from every effect that listens to no left hand.
+    /// Real-time.
+    fn hand_keys(&self) -> HandKeys {
+        HandKeys::default()
     }
 }
 

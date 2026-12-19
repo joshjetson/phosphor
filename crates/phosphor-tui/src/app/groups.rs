@@ -25,9 +25,10 @@ impl App {
         true
     }
 
-    /// `g`: the selected tracks — or the one under the cursor — into a new
-    /// group above them. One undo step.
-    fn group_selection(&mut self) {
+    /// `g`, and Group in the add browser's Tracks: the selected tracks — or
+    /// the one under the cursor — into a new group above them. One undo
+    /// step.
+    pub(crate) fn group_selection(&mut self) {
         let rows = self.nav.track_selection();
         if let Err(why) = self.nav.check_groupable(rows) {
             return self.flash(why);

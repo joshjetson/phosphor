@@ -21,6 +21,11 @@ pub struct VuLevels {
     /// Peak level (0.0..1.0) — decays over time.
     pub peak_l: AtomicU32,
     pub peak_r: AtomicU32,
+    /// Set when a block's peak reached full scale, until the UI takes it.
+    /// The level above has already started falling by the time a frame is
+    /// drawn, so a clip read off it would be missed or late; this is the
+    /// clip light's own latch, one relaxed store on the audio side.
+    over: AtomicBool,
 }
 
 impl Default for VuLevels {
@@ -32,7 +37,14 @@ impl VuLevels {
         Self {
             peak_l: AtomicU32::new(0),
             peak_r: AtomicU32::new(0),
+            over: AtomicBool::new(false),
         }
+    }
+
+    /// Whether a peak has reached full scale since the last time this was
+    /// asked — and clear it, so each clip is told once.
+    pub fn take_over(&self) -> bool {
+        self.over.swap(false, Ordering::Relaxed)
     }
 
     pub fn set(&self, l: f32, r: f32) {
@@ -56,6 +68,9 @@ impl VuLevels {
     /// on equality never reads high — it only holds a level the signal is
     /// still producing.
     pub fn publish(&self, peak_l: f32, peak_r: f32, release: f32) {
+        if peak_l >= 1.0 || peak_r >= 1.0 {
+            self.over.store(true, Ordering::Relaxed);
+        }
         let (old_l, old_r) = self.get();
         self.set(
             if peak_l >= old_l { peak_l } else { old_l * release },

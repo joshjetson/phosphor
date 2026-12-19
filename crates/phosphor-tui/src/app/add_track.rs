@@ -1,0 +1,138 @@
+//! App methods: adding a track from the add browser — an instrument on a
+//! chosen patch, a kit, an audio track, a sequencer, a plugin or a group —
+//! where the player is, as one undo step.
+//!
+//! The track is made the way a session load makes one, then moved to its
+//! landing (see `phosphor_app::state::add_browser::landing`), given its
+//! patch, and only then put on the undo stack: undo takes it away whole and
+//! redo brings it back there, on that patch.
+
+use super::*;
+use super::plugin_ops::plugin_failed;
+use crate::state::undo::StateSlice;
+use phosphor_app::state::add_browser::{Landing, Pick};
+
+impl App {
+    /// Enter in the browser, or `1`–`4`: add `pick`. A plugin is noted and
+    /// loaded on the next frame, under a "loading" message. One that is no
+    /// longer installed adds nothing, and says so — a dead red track from
+    /// one key press would be a mess to undo.
+    pub(crate) fn add_pick(&mut self, pick: Pick) {
+        if !pick.is_available() {
+            let name = phosphor_app::state::elide_right(&pick.label(), 24);
+            return self.flash(format!("{name} isn't installed \u{b7} rescan from Plugins"));
+        }
+        self.nav.instrument_modal.close();
+        match pick {
+            Pick::Group => self.group_selection(),
+            // Remembered once it has loaded — see `load_waiting_plugin`.
+            Pick::Sound { instrument: InstrumentType::Plugin(id), .. } => self.pick_plugin(id, true),
+            Pick::AudioTrack => {
+                self.add_audio_track_undoable();
+                self.nav.instrument_modal.prefs.remember(pick);
+            }
+            Pick::Sound { instrument, patch } => {
+                self.add_instrument_track(instrument, patch);
+                self.nav.instrument_modal.prefs.remember(pick);
+            }
+        }
+    }
+
+    /// [`App::create_audio_track`], as the player's own act from Space A:
+    /// the input opens if it is not open yet, a computer's own mic and
+    /// speakers start with monitoring off and say why, and the new track
+    /// lands after the selected one, as one undo step.
+    pub(crate) fn add_audio_track_undoable(&mut self) {
+        let landing = self.nav.new_track_landing();
+        let has_input = self.ensure_input();
+        self.create_audio_track();
+        let idx = self.land(landing);
+        let risk = self.nav.audio_setup.feedback_risk();
+        if let Some(track) = self.nav.tracks.get_mut(idx) {
+            track.monitor = risk.is_none();
+            track.sync_to_audio();
+        }
+        self.push_add_step(idx);
+        match (risk, has_input) {
+            (Some(reason), _) => self.flash(reason),
+            (None, true) => self.flash("audio track armed on in1 \u{b7} R records"),
+            // Whatever there is to say about the input: a refusal to open
+            // has said it already; no audio at all says so here.
+            (None, false) => {
+                if self.input_handoff.is_none() {
+                    let why = self.nav.audio_setup.no_input.clone().unwrap_or_default();
+                    self.flash(format!("audio track added \u{b7} no input: {why}"));
+                }
+            }
+        }
+    }
+
+    /// [`App::create_instrument_track`], as the player's own act, on its
+    /// first sound. Session load and undo's rebuilds call the plain
+    /// version — their tracks are not new work, and a load that pushed one
+    /// "add track" per session track would bury the player's history under
+    /// it.
+    pub(crate) fn create_instrument_track_undoable(&mut self, instrument: InstrumentType) {
+        self.add_instrument_track(instrument, None);
+    }
+
+    /// An instrument track after the selected one, on its factory sound at
+    /// `patch` (its place in the bank) or on its first: armed, the panel
+    /// showing, one undo step.
+    fn add_instrument_track(&mut self, instrument: InstrumentType, patch: Option<usize>) {
+        let landing = self.nav.new_track_landing();
+        self.create_instrument_track(instrument);
+        let made = self.nav.track_cursor;
+        // A plugin that would not load is not a new track: the player
+        // picked a sound, and a silent red lane is not one. Taken straight
+        // back out, and the reason said.
+        if let Some(id) = instrument.plugin().filter(|&id| phosphor_app::plugins::is_missing(id)) {
+            self.remove_track(made);
+            self.flash(plugin_failed(id));
+            return;
+        }
+        let idx = self.land(landing);
+        // An instrument row adds on the first patch, the one the card
+        // names, rather than on whatever the panel's defaults happen to be.
+        let patch = patch.or_else(|| phosphor_app::state::add_browser::catalog::first_patch(instrument));
+        if let Some(sound) = patch.and_then(|p| phosphor_app::factory::sound(instrument, p)) {
+            if let Some(track) = self.nav.tracks.get_mut(idx) {
+                track.synth_params = sound.params;
+            }
+            self.push_params_to_audio(idx);
+        }
+        let late = instrument.plugin().and_then(|_| {
+            use phosphor_app::plugins::latency;
+            let track = self.nav.tracks.get(idx)?;
+            latency::words(latency::of_slot(track.plugin.as_ref()), self.nav.sample_rate)
+        });
+        self.push_add_step(idx);
+        if let Some(late) = late {
+            let name = phosphor_app::state::elide_right(&instrument.label(), 20);
+            self.flash(format!("{name}: {late}, the mix kept in time"));
+        }
+    }
+
+    /// The track just made (at the cursor, before the buses) moved to its
+    /// landing, and told to the engine's group when it joins one. Answers
+    /// its row.
+    fn land(&mut self, landing: Landing) -> usize {
+        let made = self.nav.track_cursor;
+        let idx = self.nav.land_new_track(made, landing);
+        if let (Some(group), Some(track_id)) = (landing.group, self.nav.tracks.get(idx).and_then(|t| t.mixer_id)) {
+            let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::SetGroup { track_id, group: Some(group) });
+        }
+        idx
+    }
+
+    /// The one undo step a new track is: none before, the track after.
+    fn push_add_step(&mut self, idx: usize) {
+        let Some(track) = self.nav.tracks.get(idx) else { return };
+        let saved = Box::new(track.clone());
+        self.nav.push_undo_step(
+            StateSlice::Track { track_idx: idx, track: None },
+            StateSlice::Track { track_idx: idx, track: Some(saved) },
+            "add track",
+        );
+    }
+}

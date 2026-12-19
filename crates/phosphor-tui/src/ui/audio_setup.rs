@@ -47,9 +47,9 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
             lines.push(row("input", format!("{} \u{b7} {} ch", input.name, input.channels)));
             let (one, two) = input.status.meter.get();
             let clipped = setup.clipped(INTERFACE);
-            let bar = width.saturating_sub(18).min(32);
-            lines.push(super::meters::level_line("in 1     ", one, bar, clipped));
-            lines.push(super::meters::level_line("in 2     ", two, bar, clipped));
+            let bar = width.saturating_sub(18).min(32) as u16;
+            lines.push(super::kit::meter::input_line("in 1     ", one, bar, clipped));
+            lines.push(super::kit::meter::input_line("in 2     ", two, bar, clipped));
             // Late: the output asked before the input delivered. Lost: the
             // input arrived with nowhere to go — the output had stalled.
             let underruns = input.status.underruns.load(std::sync::atomic::Ordering::Relaxed);

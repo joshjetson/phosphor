@@ -1,9 +1,9 @@
 //! The installed plugins, as a list to pick from.
 //!
-//! Reached from the bottom row of the add-instrument menu (instrument
-//! plugins) and of the insert-effect menu (effect plugins), and drawn in
-//! the same box — a step down, `add › plugins`, the way a DAW's browser
-//! opens a folder in place rather than in a second window.
+//! The add browser's Plugins family lists the instrument plugins with these
+//! rows; the insert-effect menu's last row opens the effect plugins as a
+//! list of its own, drawn in the menu's box — a step down, `add ›
+//! plugins`, the way a DAW's browser opens a folder in place.
 //!
 //! The house list rules: `j`/`k` walk the list until a letter has been
 //! typed; from the first letter on, letters narrow it (name or vendor, any
@@ -59,15 +59,6 @@ impl super::FxMenu {
     #[must_use]
     pub fn on_plugins_row(&self) -> bool {
         self.cursor + 1 == self.item_count()
-    }
-}
-
-/// The add-track menu's way into the instrument plugins: its last row.
-impl super::InstrumentModal {
-    /// Whether the cursor is on the `plugins` row.
-    #[must_use]
-    pub fn on_plugins_row(&self) -> bool {
-        self.target == super::InstrumentPick::NewTrack && self.cursor + 1 == self.row_count()
     }
 }
 
@@ -156,19 +147,22 @@ impl PluginBrowser {
 }
 
 impl NavState {
-    /// The rows of the plugin list open in the add-instrument menu or the
-    /// insert menu, if one is.
+    /// The effect plugins' list, open in the insert menu. The instrument
+    /// plugins are the add browser's Plugins family, which lists them
+    /// itself (see [`super::add_browser`]).
     #[must_use]
     pub fn plugin_browser(&self) -> Option<&PluginBrowser> {
-        let instruments = self.instrument_modal.plugins.as_ref().filter(|_| self.instrument_modal.open);
-        instruments.or(self.fx_menu.plugins.as_ref().filter(|_| self.fx_menu.open))
+        self.fx_menu.plugins.as_ref().filter(|_| self.fx_menu.open)
     }
 
     pub fn plugin_browser_mut(&mut self) -> Option<&mut PluginBrowser> {
-        if self.instrument_modal.open && self.instrument_modal.plugins.is_some() {
-            return self.instrument_modal.plugins.as_mut();
-        }
         self.fx_menu.plugins.as_mut().filter(|_| self.fx_menu.open)
+    }
+
+    /// What the add browser reads its plugin rows from.
+    #[must_use]
+    pub fn add_plugins(&self) -> super::add_browser::Plugins<'_> {
+        super::add_browser::Plugins { scan: &self.plugin_scan, recent: &self.recent_plugins }
     }
 
     /// The row under the open plugin list's cursor.

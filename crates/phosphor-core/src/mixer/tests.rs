@@ -3994,6 +3994,23 @@ fn a_steady_signal_holds_the_meter_still() {
     assert_eq!(vu.get(), (0.9, 0.9));
 }
 
+/// A block at full scale lights the clip latch, which holds until the UI
+/// takes it once — the level beside it has fallen long before a frame is
+/// drawn, so the clip light cannot be read off the level.
+#[test]
+fn a_full_scale_block_is_told_once() {
+    let vu = VuLevels::new();
+    let release = crate::engine::vu_release(256, 48_000.0);
+    vu.publish(0.99, 0.5, release);
+    assert!(!vu.take_over(), "under full scale is not a clip");
+    vu.publish(0.5, 1.0, release);
+    for _ in 0..20 {
+        vu.publish(0.0, 0.0, release);
+    }
+    assert!(vu.take_over(), "the clip was lost before it was read");
+    assert!(!vu.take_over(), "one clip was told twice");
+}
+
 /// A meter falls by time, not by blocks: a second of silence takes it down
 /// 20 dB whatever the block size, so a drum hit holds a 10 dB cell of the
 /// track meter for half a second rather than for a frame or two.

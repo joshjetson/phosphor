@@ -153,8 +153,18 @@ pub(super) fn render_bottom_bar(
             vec![(span, play),("esc","out"),(octave_keys,octave),(velocity_keys,velocity),
                  ("\u{232b}","undo"),("\u{2191}\u{2193}","track")]
         }
+    } else if nav.space_menu.open && nav.space_menu.topic.is_none() && nav.space_menu.search.is_some() {
+        vec![("letters","search"),("\u{2191}\u{2193}","move"),("enter","run"),("esc","clear"),("\u{232b}","back")]
+    } else if nav.instrument_modal.open && nav.instrument_modal.filter.is_some() {
+        // Every letter types into the search, so the keys that move are
+        // the ones that are not letters.
+        vec![("\u{2191}\u{2193}","move"),("enter","add"),("tab","patches"),("esc","clear"),("\u{2190}\u{2192}","column")]
+    } else if nav.instrument_modal.open {
+        let enter = if nav.instrument_modal.target == crate::state::InstrumentPick::NewTrack { "add" } else { "choose" };
+        vec![("jk","move"),("hl","family\u{b7}patches"),("enter",enter),("/","filter"),("esc","close"),
+             ("f","favourite"),("1-4","recent")]
     } else if nav.space_menu.open && nav.space_menu.topic.is_none() {
-        vec![("spc","play/pause"),("enter","pick"),("esc","close"),("tab","help")]
+        vec![("letter","run it"),("jk","move"),("enter","run"),("/","search"),("esc","close"),("spc","play"),("tab","help")]
     } else if nav.export.open {
         use phosphor_app::state::export_panel::Phase;
         match nav.export.phase {
@@ -217,6 +227,10 @@ pub(super) fn render_bottom_bar(
                 TransportElement::Record | TransportElement::Keep | TransportElement::Loop | TransportElement::Metronome) =>
                 vec![("hl","nav"),("enter","sel"),("M","learn"),("+/-","bpm"),("tab","pane")],
             Pane::Transport => vec![("hl","nav"),("enter","sel"),("+/-","bpm"),("tab","pane")],
+            // A held fader, pan or send: a press and a stride.
+            Pane::Tracks if nav.element_locked && matches!(nav.track_element,
+                TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
+                vec![("hl","turn"),("H/L","stride"),("esc","release")],
             // On a fader, pan or send, `M` teaches a controller's knob to
             // move it.
             Pane::Tracks if nav.track_selected && matches!(nav.track_element,
@@ -459,7 +473,14 @@ pub(super) fn render_bottom_bar(
             used += hint_width(hint);
             used <= usize::from(room.width) + 2
         })
-        .flat_map(|(k, v)| vec![Span::styled(*k, theme::quiet()), Span::styled(format!("{d}{v}  "), theme::muted())])
+        // The Glow hint: the key in the accent, so the eye finds the keys
+        // down the row, and its word a step quieter beside it.
+        .flat_map(|(k, v)| {
+            vec![
+                Span::styled(*k, Style::default().fg(theme::glow().accent).add_modifier(Modifier::BOLD)),
+                Span::styled(format!("{d}{v}  "), theme::quiet()),
+            ]
+        })
         .collect();
     frame.render_widget(Paragraph::new(Line::from(ks)), room);
     if whole_bar {
@@ -566,6 +587,19 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
             ("-- KEYMAP --", theme::amber_bright())
         } else {
             ("-- KEYS --", theme::amber_bright())
+        }
+    } else if nav.space_menu.open && nav.space_menu.topic.is_none() {
+        if nav.space_menu.search.is_some() {
+            ("-- SEARCH --", theme::amber_bright())
+        } else {
+            ("-- SPACE --", theme::amber_bright())
+        }
+    } else if nav.instrument_modal.open {
+        match (nav.instrument_modal.target, nav.instrument_modal.filter.is_some()) {
+            (crate::state::InstrumentPick::NewTrack, false) => ("-- ADD --", theme::amber_bright()),
+            (crate::state::InstrumentPick::NewTrack, true) => ("-- ADD \u{b7} FILTER --", theme::amber_bright()),
+            (_, false) => ("-- PAD SOURCE --", theme::amber_bright()),
+            (_, true) => ("-- PAD \u{b7} FILTER --", theme::amber_bright()),
         }
     } else if nav.lfo.open.is_some() {
         ("-- LFO --", theme::amber_bright())

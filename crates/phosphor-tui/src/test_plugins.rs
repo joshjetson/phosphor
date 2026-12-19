@@ -152,11 +152,11 @@ pub(crate) mod tests {
 
     use crate::test_support::press;
 
-    /// The last row of Space+A opens the installed instrument plugins in
-    /// the same box; typing narrows them, and Esc steps back one thing at a
-    /// time — the filter, then the list — to the menu it came from.
+    /// Space+A's Plugins family lists the installed instrument plugins;
+    /// `/` narrows them, and Esc steps back one thing at a time — the
+    /// search, then the browser.
     #[test]
-    fn the_last_row_of_the_add_menu_opens_the_plugin_list() {
+    fn the_add_browsers_plugins_family_lists_and_finds_them() {
         use crossterm::event::KeyCode;
         use phosphor_app::plugins::host::{scan::Found, Format};
         let synth = |id: &str, name: &str| Found {
@@ -172,28 +172,26 @@ pub(crate) mod tests {
 
         let mut app = app();
         app.nav.instrument_modal.open_for_track();
-        let rows = app.nav.instrument_modal.row_count();
-        for _ in 0..rows {
+        // h to the families, down to Plugins, l back into the list.
+        press(&mut app, KeyCode::Char('h'));
+        for _ in 0..3 {
             press(&mut app, KeyCode::Char('j'));
         }
-        assert!(app.nav.instrument_modal.on_plugins_row(), "j walks onto the plugins row");
-        press(&mut app, KeyCode::Enter);
-        let browser = app.nav.plugin_browser().expect("Enter opens the plugin list");
-        assert!(browser.instrument);
-        assert!(app.nav.instrument_modal.open, "a step down in the same menu, not a new one");
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(app.nav.instrument_modal.family, phosphor_app::state::add_browser::Family::Plugins);
+        let named = |app: &App| app.nav.add_choice().and_then(|p| p.plugin()).map(plugins::name);
+        assert!(named(&app).is_some(), "the family does not list the plugins");
 
+        press(&mut app, KeyCode::Char('/'));
         for ch in "two".chars() {
             press(&mut app, KeyCode::Char(ch));
         }
-        assert!(matches!(
-            app.nav.plugin_row(),
-            Some(phosphor_app::state::plugin_browser::Row::Plugin(id)) if plugins::name(id) == "TuiTwo"
-        ));
+        assert_eq!(named(&app).as_deref(), Some("TuiTwo"));
         press(&mut app, KeyCode::Esc);
-        assert_eq!(app.nav.plugin_browser().map(|b| b.filter.as_str()), Some(""), "Esc clears the filter first");
-        press(&mut app, KeyCode::Esc);
-        assert!(app.nav.plugin_browser().is_none(), "then goes back to the menu");
+        assert!(app.nav.instrument_modal.filter.is_none(), "Esc clears the search first");
         assert!(app.nav.instrument_modal.open);
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.instrument_modal.open, "then closes the browser");
     }
 
     /// The insert menu's last row opens the effect plugins the same way.
@@ -629,13 +627,23 @@ pub(crate) mod tests {
     fn the_plugin_list_takes_a_quote_as_a_letter() {
         use crossterm::event::KeyCode;
         let mut app = app();
-        app.nav.instrument_modal.open_for_track();
-        app.open_plugin_browser(true);
+        app.nav.fx_menu.open_at_top();
+        app.open_plugin_browser();
         assert!(app.nav.plugin_browser().is_some());
         press(&mut app, KeyCode::Char('\''));
         press(&mut app, KeyCode::Char('1'));
         assert!(!app.jump_armed, "' in the plugin list armed a section jump");
         assert_eq!(app.nav.plugin_browser().map(|b| b.filter.as_str()), Some("'1"));
+
+        // ...and so is the add browser's search.
+        app.nav.fx_menu.open = false;
+        app.nav.fx_menu.plugins = None;
+        app.nav.instrument_modal.open_for_track();
+        press(&mut app, KeyCode::Char('/'));
+        press(&mut app, KeyCode::Char('\''));
+        press(&mut app, KeyCode::Char('1'));
+        assert!(!app.jump_armed, "' in the add browser's search armed a section jump");
+        assert_eq!(app.nav.instrument_modal.filter.as_deref(), Some("'1"));
     }
 
     /// Every plugin keeps its presets in a bank of its own: a session calls

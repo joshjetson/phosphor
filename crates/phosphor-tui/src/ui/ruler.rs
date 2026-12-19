@@ -20,12 +20,33 @@ pub(super) fn strip_height(nav: &NavState, screen_height: u16) -> u16 {
     }
 }
 
+/// Rows the ruler takes under the strip: the bar numbers, and above them
+/// the sections on a row of their own on a screen of [`SECTION_ROW_FROM`]
+/// rows or more — unless the strip is open, whose own sections row says
+/// the same.
+pub(super) fn ruler_rows(nav: &NavState, screen_height: u16) -> u16 {
+    if !nav.ruler.open && screen_height >= SECTION_ROW_FROM { 2 } else { 1 }
+}
+
+/// The screen height from which the sections get a row of their own. Lower,
+/// that row is worth more to the clip view under the tracks — a step grid's
+/// coaching line, a piano roll's octave — and the names sit on the bar
+/// numbers instead.
+const SECTION_ROW_FROM: u16 = 36;
+
 // ── Bar numbers ──
 
 pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+    // The sections' own row, when there is one; the names then stay off
+    // the bar numbers, so each is said in one place.
+    let named_above = area.height >= 2;
+    if named_above {
+        render_section_row(frame, Rect { height: 1, ..area }, nav, snap);
+    }
+    let area = Rect { y: area.bottom().saturating_sub(1), height: area.height.min(1), ..area };
     let cols = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Length(HEADER_W), Constraint::Length(1), Constraint::Min(4)])
+        .constraints([Constraint::Length(header_width(area.width)), Constraint::Length(1), Constraint::Min(4)])
         .split(area);
 
     let buf2_style = if nav.focused_pane == Pane::Tracks { theme::amber() } else { theme::dim() };
@@ -100,10 +121,12 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
 
     // The song's sections, named where they start, in their colours — and
     // the one the window opens in, at its left edge.
-    for (_, p) in sections_shown(&view, map) {
-        let x = view.column(p.tick, w).max(0) as usize;
-        let style = Style::default().fg(theme::section_color(&p.name)).add_modifier(Modifier::BOLD);
-        put(&mut cells, x, &p.name, style);
+    if !named_above {
+        for (_, p) in sections_shown(&view, map) {
+            let x = view.column(p.tick, w).max(0) as usize;
+            let style = Style::default().fg(theme::section_color(&p.name)).add_modifier(Modifier::BOLD);
+            put(&mut cells, x, &p.name, style);
+        }
     }
 
     if snap.playing {
@@ -114,6 +137,54 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         }
     }
 
+    frame.render_widget(Paragraph::new(Line::from(spans_of(cells))), cols[2]);
+}
+
+/// The sections over the bars: each name where its section starts, in its
+/// colour, and a line in that colour under the rest of its bars, so where
+/// a chorus ends reads without counting. The one the playhead is in is
+/// lit. A song with no sections says how to add one.
+fn render_section_row(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Length(header_width(area.width)), Constraint::Length(1), Constraint::Min(4)])
+        .split(area);
+    let tracks = nav.tracks.iter().filter(|t| t.is_live()).count();
+    let head = elide_right(&format!(" TRACKS {tracks}"), usize::from(cols[0].width));
+    frame.render_widget(Paragraph::new(Span::styled(head, theme::muted().add_modifier(Modifier::BOLD))), cols[0]);
+    frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
+
+    let w = usize::from(cols[2].width);
+    if w == 0 {
+        return;
+    }
+    let view = lane_view(nav, snap);
+    let map = &nav.tempo;
+    if map.sections().is_empty() {
+        let say = elide_right("no sections \u{00b7} space t adds them", w);
+        frame.render_widget(Paragraph::new(Span::styled(say, theme::dim())), cols[2]);
+        return;
+    }
+    let here = map.section_at(snap.position_ticks);
+    let mut cells: Vec<(char, Style)> = vec![(' ', theme::dim()); w];
+    for (i, p) in sections_shown(&view, map) {
+        let colour = theme::section_color(&p.name);
+        let a = view.column(p.tick, w).clamp(0, w as i64) as usize;
+        let stop = map.section_stop(i).unwrap_or_else(|| view.end_tick());
+        let b = view.column(stop, w).clamp(0, w as i64) as usize;
+        let line = Style::default().fg(theme::clip_tint(colour, 55));
+        for cell in cells.iter_mut().take(b).skip(a) {
+            *cell = ('\u{2581}', line);
+        }
+        let lit = here == Some(i);
+        let name = Style::default()
+            .fg(if lit { colour } else { theme::dim_color(colour, 80) })
+            .add_modifier(Modifier::BOLD);
+        if a < w {
+            cells[a] = ('\u{2595}', Style::default().fg(colour));
+        }
+        put(&mut cells, a + 1, &p.name, name);
+    }
     frame.render_widget(Paragraph::new(Line::from(spans_of(cells))), cols[2]);
 }
 
@@ -135,7 +206,7 @@ pub(super) fn render_ruler_strip(frame: &mut Frame, area: Rect, nav: &NavState, 
         let line = Rect { y: area.y + i as u16, height: 1, ..area };
         let cols = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Length(HEADER_W), Constraint::Length(1), Constraint::Min(4)])
+            .constraints([Constraint::Length(header_width(line.width)), Constraint::Length(1), Constraint::Min(4)])
             .split(line);
         // The header names the row the cursor is on when the rows share
         // a line, and its own row otherwise.

@@ -202,20 +202,25 @@ fn a_jump_forward_over_a_plugin_says_loading_first() {
     assert_eq!(status(&app), "forward 1 step");
 }
 
-/// The Space menu at 60×16 shows the column the cursor is in, so the last
-/// entries — versions, history, help — can be reached and seen.
+/// The Space menu at 60×16 is one list that follows the cursor, so the
+/// last entries — history, help — can be reached and seen.
 #[test]
 fn the_space_menu_follows_the_cursor_on_a_narrow_terminal() {
     use phosphor_app::state::SPACE_ACTIONS;
     let mut app = app_with_steps(0);
     press(&mut app, KeyCode::Char(' '));
     let first = screen(&app, 60, 16);
-    assert!(first.contains("spc+1") && first.contains("\u{203A}"), "no first column or no sign of more:\n{first}");
+    assert!(first.contains("PLAY") && first.contains("\u{25B6} p"), "no first group or no cursor:\n{first}");
     let z = SPACE_ACTIONS.iter().position(|(key, _, _)| *key == "spc+z").unwrap();
     for _ in 0..z {
         press(&mut app, KeyCode::Char('j'));
     }
     let shown = screen(&app, 60, 16);
-    assert!(shown.contains("\u{25B6} spc+z"), "the cursor's entry is off the screen:\n{shown}");
-    assert!(shown.contains("history") && shown.contains("spc+h"), "the last entries are off the screen:\n{shown}");
+    assert!(shown.contains("\u{25B6} z"), "the cursor's entry is off the screen:\n{shown}");
+    let h = SPACE_ACTIONS.len() - 1;
+    for _ in z..h {
+        press(&mut app, KeyCode::Char('j'));
+    }
+    let shown = screen(&app, 60, 16);
+    assert!(shown.contains("\u{25B6} h") && shown.contains("help"), "the last entry is off the screen:\n{shown}");
 }

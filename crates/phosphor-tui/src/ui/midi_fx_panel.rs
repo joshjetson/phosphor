@@ -1,6 +1,6 @@
-//! A MIDI effect's panel, in the wide pane: the knob list, the split's
-//! zone in words, and — on the chordulator — the chord the left hand is
-//! holding.
+//! A MIDI effect's panel, in the wide pane: the knob list and the split's
+//! zone in words. The chordulator draws its own (see
+//! [`super::chordulator_panel`]).
 
 use super::*;
 
@@ -15,6 +15,10 @@ pub(super) fn render(
 ) {
     let Some(instance) = track.midi_fx.get(slot) else { return };
     let fx_type = instance.fx_type;
+    if fx_type == crate::state::MidiFxType::Chordulator {
+        super::chordulator_panel::render(frame, area, nav, track, instance);
+        return;
+    }
     let cursor = nav.clip_view.fx.band;
     let locked = nav.clip_view.fx.locked;
 
@@ -28,14 +32,10 @@ pub(super) fn render(
         // The zone, spelled out — a player whose clip lives above the split
         // deserves to be told where the chords are.
         let split = instance.params.get(param).copied().unwrap_or(60.0);
-        let above = if fx_type == crate::state::MidiFxType::Chordulator { "fits" } else { "passes" };
         lines.push(Line::from(Span::styled(
-            format!("  chords below {} \u{00b7} melody {above} above", fx_type.value_text(param, split)),
+            format!("  chords below {} \u{00b7} melody passes above", fx_type.value_text(param, split)),
             theme::amber(),
         )));
-    }
-    if fx_type == crate::state::MidiFxType::Chordulator {
-        lines.push(left_hand_line(track));
     }
     lines.push(Line::from(""));
 
@@ -70,21 +70,4 @@ pub(super) fn render(
 
     lines.truncate(area.height as usize);
     frame.render_widget(Paragraph::new(lines), area);
-}
-
-/// The chord the chordulator hears the left hand holding, as the engine
-/// last said: the player's one look at what the right hand is fitted to.
-fn left_hand_line(track: &crate::state::TrackState) -> Line<'static> {
-    let bits = track.handle.as_ref().map_or(0, |h| h.left_hand.load(std::sync::atomic::Ordering::Relaxed));
-    let Some((heard, lifted)) = phosphor_core::midi_fx::Heard::from_bits(bits) else {
-        return Line::from(vec![
-            Span::styled("  left hand  \u{2014}", theme::amber()),
-            Span::styled("  melody plays as is", theme::dim()),
-        ]);
-    };
-    Line::from(vec![
-        Span::styled("  left hand  ", theme::amber()),
-        Span::styled(phosphor_app::chords::heard_name(&heard), theme::amber_bright().add_modifier(Modifier::BOLD)),
-        Span::styled(if lifted { "  held" } else { "" }, theme::dim()),
-    ])
 }

@@ -10,7 +10,9 @@
 //! * [`led`] — dot-matrix digits for the big position display;
 //! * [`pictures`] — envelope, filter, compressor and LFO pictures, drawn from
 //!   the sound's own arithmetic;
-//! * [`flash`] — the value flash, applied once a frame to whatever changed.
+//! * [`flash`] — the value flash, applied once a frame to whatever changed;
+//! * [`sheet`] — the veil behind a sheet over the screen, and its sentence
+//!   row.
 //!
 //! Widgets only draw. They take a buffer, a place and what to show, and ask
 //! the theme for their colours by role; where they sit on a screen is the
@@ -18,14 +20,11 @@
 
 pub(crate) mod flash;
 pub(crate) mod knob;
+pub(crate) mod led;
 pub(crate) mod meter;
 pub(crate) mod pictures;
 pub(crate) mod plot;
-
-// Drawn by the main screen's transport as it is rebuilt; tested on its own
-// until then.
-#[allow(dead_code)]
-pub(crate) mod led;
+pub(crate) mod sheet;
 
 use ratatui::buffer::Buffer;
 use ratatui::style::Style;
