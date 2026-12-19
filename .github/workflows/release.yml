@@ -1,4 +1,10 @@
-# Ready-to-run Phosphor for the Raspberry Pi and other 64-bit ARM Linux.
+# Ready-to-run Phosphor for the Raspberry Pi and other 64-bit ARM Linux, and
+# for Windows.
+#
+# On Windows `cargo install` first needs the Visual Studio C++ build tools,
+# several gigabytes most musicians do not have; so Windows gets a file to
+# download too: phosphor.exe in a zip, built with the C runtime linked in so
+# it runs on a fresh machine with nothing else installed.
 #
 # Everywhere else `cargo install` is a few minutes. On a Pi it is most of an
 # hour, needs the ALSA headers and a Rust toolchain first, and a 4 GB board
@@ -116,10 +122,64 @@ jobs:
             phosphor-*-linux-arm64.tar.gz
             phosphor-*-linux-arm64.tar.gz.sha256
 
+  windows-x64:
+    name: Windows x64
+    runs-on: windows-latest
+    env:
+      # The C runtime linked into the program, so it needs no Visual C++
+      # redistributable on the machine it runs on.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Build
+        run: cargo build --release --locked --bin phosphor
+
+      - name: Check the program
+        run: ./target/release/phosphor.exe --version
+
+      - name: Package
+        run: |
+          version=$(./target/release/phosphor.exe --version | awk '{print $2}' | tr -d '\r')
+          name="phosphor-${version}-windows-x64"
+          mkdir "$name"
+          cp target/release/phosphor.exe LICENSE THIRD_PARTY_NOTICES "$name/"
+          cat > "$name/INSTALL.txt" <<EOF
+          Phosphor ${version} for Windows (64-bit).
+
+          Run it from Windows Terminal (built into Windows 11, free in the
+          Microsoft Store on Windows 10) — the old Command Prompt draws the
+          screen wrong:
+
+              cd the folder you unzipped this into
+              .\\phosphor.exe
+
+          To run it from anywhere, put phosphor.exe in a folder on your PATH.
+          Nothing else needs installing. Will this computer keep up? Run:
+              .\\phosphor.exe --benchmark
+          EOF
+          7z a "$name.zip" "$name" > /dev/null
+          sha256sum "$name.zip" > "$name.zip.sha256"
+          ls -la "$name.zip"
+
+      - name: Keep the build with the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: phosphor-windows-x64
+          path: |
+            phosphor-*-windows-x64.zip
+            phosphor-*-windows-x64.zip.sha256
+
   attach:
     name: Attach to the release
     if: github.event_name == 'release'
-    needs: linux-arm64
+    needs: [linux-arm64, windows-x64]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -127,6 +187,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: phosphor-linux-arm64
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: phosphor-windows-x64
 
       - name: Upload to the release
         env:
@@ -136,4 +200,5 @@ jobs:
         run: |
           gh release upload "$TAG" \
             phosphor-*-linux-arm64.tar.gz phosphor-*-linux-arm64.tar.gz.sha256 \
+            phosphor-*-windows-x64.zip phosphor-*-windows-x64.zip.sha256 \
             --repo "$REPO" --clobber
