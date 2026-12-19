@@ -78,8 +78,10 @@ impl App {
         pr.update_column_count();
 
         // ...and how many of them the width shows: key labels and their
-        // separator, then the effect panel and its own.
-        let note_w = (w as usize).saturating_sub(7 + 25);
+        // separator, then the effect panel and its own, and the note
+        // inspector on a wide screen.
+        let side = usize::from(crate::ui::note_inspector_width(w));
+        let note_w = (w as usize).saturating_sub(7 + 25 + side);
         pr.visible_columns = (note_w / 3).max(1).min(pr.column_count);
     }
 

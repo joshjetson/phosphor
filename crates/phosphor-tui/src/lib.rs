@@ -11,6 +11,8 @@ pub mod session;
 mod splash;
 pub mod state;
 #[cfg(test)]
+mod test_add_browser;
+#[cfg(test)]
 mod test_harness;
 #[cfg(test)]
 mod test_freeze;
@@ -73,6 +75,8 @@ mod test_ruler;
 mod test_section;
 #[cfg(test)]
 mod test_song_key;
+#[cfg(test)]
+mod test_main_screen;
 #[cfg(test)]
 mod test_sections;
 #[cfg(test)]

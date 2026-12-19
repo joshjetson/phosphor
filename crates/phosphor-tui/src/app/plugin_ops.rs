@@ -42,13 +42,15 @@ pub(crate) fn plugin_failed(id: PluginId) -> String {
 impl App {
     /// What the real launch does for plugins, and only the real launch: say
     /// that this run may write what it learns into Phosphor's folder, bring
-    /// back the recent list, start keeping saved versions — offering the
+    /// back the recent list (and the add browser's recents and favourites,
+    /// kept by the same rule), start keeping saved versions — offering the
     /// newest back when the last run did not exit, a plugin's crash or any
     /// other — then ask about a plugin that crashed it, and start the
     /// background scan.
     pub(crate) fn start_plugins(&mut self) {
         plugins::arm();
         self.nav.recent_plugins = plugins::recent::load();
+        self.nav.instrument_modal.prefs = phosphor_app::state::add_browser::prefs::Prefs::load();
         let crashed = plugins::crash::last_run();
         let copy = crashed.as_ref().and_then(|(note, _)| note.autosave.clone()).filter(|p| p.is_file());
         if let Some((note, times)) = crashed {
@@ -181,15 +183,10 @@ impl App {
         }
     }
 
-    /// Open the plugin list in the menu that is up — instruments from the
-    /// add-instrument menu, effects from the insert menu.
-    pub(crate) fn open_plugin_browser(&mut self, instrument: bool) {
-        let browser = Some(PluginBrowser::new(instrument));
-        if instrument {
-            self.nav.instrument_modal.plugins = browser;
-        } else {
-            self.nav.fx_menu.plugins = browser;
-        }
+    /// Open the effect plugins' list in the insert menu. The instrument
+    /// plugins are the add browser's own Plugins family.
+    pub(crate) fn open_plugin_browser(&mut self) {
+        self.nav.fx_menu.plugins = Some(PluginBrowser::new(false));
     }
 
     /// The plugin list's keys, while it is open. `true` when the key was
@@ -236,7 +233,7 @@ impl App {
             }
             KeyCode::Enter => match self.nav.plugin_row() {
                 Some(Row::Rescan | Row::Skipped(_)) => self.start_plugin_scan(true),
-                Some(Row::Plugin(id)) => self.pick_plugin(id),
+                Some(Row::Plugin(id)) => self.pick_plugin(id, false),
                 None => {}
             },
             _ => {}
@@ -244,19 +241,17 @@ impl App {
         true
     }
 
-    /// The plugin under the cursor, picked: a new track playing it, from the
-    /// add-instrument menu, or an insert on the track under the cursor,
-    /// from the insert menu. Either way it goes to the top of the recent
-    /// ones.
+    /// A plugin picked: a new track playing it, from the add browser, or
+    /// an insert on the track under the cursor, from the insert menu.
+    /// Either way it goes to the top of the recent ones.
     ///
     /// A plugin can take seconds to load, and the screen cannot draw while
     /// it does, so the pick is only noted here, with "loading …" on the
     /// bottom bar: the frame loop draws that, then loads it
     /// ([`App::load_waiting_plugin`]).
-    fn pick_plugin(&mut self, id: PluginId) {
-        let instrument = self.nav.plugin_browser().is_some_and(|b| b.instrument);
+    pub(crate) fn pick_plugin(&mut self, id: PluginId, instrument: bool) {
         self.close_plugin_browser();
-        self.nav.instrument_modal.open = false;
+        self.nav.instrument_modal.close();
         self.nav.fx_menu.open = false;
         self.flash(format!("loading {}\u{2026}", short_name(id)));
         self.plugin_wait = Some(PluginWait::Pick { id, instrument });
@@ -287,6 +282,10 @@ impl App {
         }
         if !plugins::is_missing(id) {
             self.remember_plugin(id);
+            if instrument {
+                let pick = phosphor_app::state::add_browser::Pick::instrument(InstrumentType::Plugin(id));
+                self.nav.instrument_modal.prefs.remember(pick);
+            }
         }
     }
 
@@ -323,9 +322,8 @@ impl App {
         }
     }
 
-    /// Back from the plugin list to the menu it opened from.
+    /// Back from the plugin list to the insert menu it opened from.
     fn close_plugin_browser(&mut self) {
-        self.nav.instrument_modal.plugins = None;
         self.nav.fx_menu.plugins = None;
     }
 }

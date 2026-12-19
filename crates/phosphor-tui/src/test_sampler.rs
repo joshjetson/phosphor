@@ -1807,7 +1807,15 @@ mod tests {
         let mut app = sampler_app();
         press(&mut app, KeyCode::Char('i'));
         assert!(app.nav.instrument_modal.open, "`i` did not ask");
-        let items = app.nav.instrument_modal.items();
+        // Every family the picker offers, every row of each.
+        let modal = &app.nav.instrument_modal;
+        let mut items: Vec<InstrumentType> = modal
+            .families()
+            .iter()
+            .flat_map(|&f| modal.family_items(f, app.nav.add_plugins()))
+            .filter_map(|i| i.pick()?.instrument_type())
+            .collect();
+        items.dedup();
         assert!(!items.contains(&InstrumentType::Sequencer), "the sequencer is not an instrument");
         assert!(
             !items.contains(&InstrumentType::Sampler),
@@ -1863,7 +1871,10 @@ mod tests {
     fn the_pad_remembers_its_instrument_and_its_panel() {
         let mut app = sampler_app();
         press(&mut app, KeyCode::Char('i'));
-        press(&mut app, KeyCode::Char('j')); // Drum Rack
+        // The Drum Rack: over to the families, down to Drums, back in.
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('l'));
         press(&mut app, KeyCode::Enter);
         let pad = sampler_state(&app).cursor;
         let source = sampler_state(&app).pads[pad].source.clone().expect("no memory");
@@ -1873,8 +1884,8 @@ mod tests {
         press(&mut app, KeyCode::Esc);
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(
-            app.nav.instrument_modal.selected(),
-            InstrumentType::DrumRack,
+            app.nav.instrument_modal.selected_instrument(),
+            Some(InstrumentType::DrumRack),
             "the picker did not open on the pad's own instrument",
         );
     }
@@ -2396,7 +2407,7 @@ mod tests {
     fn the_patch_selector_in_source_mode_loads_the_whole_panel() {
         let mut app = sampler_app();
         press(&mut app, KeyCode::Char('i'));
-        for _ in 0..6 {
+        for _ in 0..8 {
             press(&mut app, KeyCode::Char('j')); // down to the Rhodes
         }
         press(&mut app, KeyCode::Enter);
@@ -2577,8 +2588,9 @@ mod tests {
         let mut app = sampler_app();
         let globals = sampler_globals(&app);
         press(&mut app, KeyCode::Char('i'));
-        press(&mut app, KeyCode::Char('j'));
-        press(&mut app, KeyCode::Char('j')); // the DX7, which has scores of controls
+        for _ in 0..7 {
+            press(&mut app, KeyCode::Char('j')); // the DX7, which has scores of controls
+        }
         press(&mut app, KeyCode::Enter);
         tab_to_panel(&mut app);
         for _ in 0..40 {
@@ -2616,8 +2628,9 @@ mod tests {
 
         // Into the mode on the DX7, and straight back out again.
         press(&mut app, KeyCode::Char('i'));
-        press(&mut app, KeyCode::Char('j'));
-        press(&mut app, KeyCode::Char('j')); // DX7
+        for _ in 0..7 {
+            press(&mut app, KeyCode::Char('j')); // DX7
+        }
         press(&mut app, KeyCode::Enter);
         back_to_pads(&mut app);
         press(&mut app, KeyCode::Esc);
@@ -2684,8 +2697,9 @@ mod tests {
         assert!(text.contains("record this pad from"), "the plain title is gone:\n{text}");
         assert!(!text.contains("this pad's source"), "a fresh pad was marked:\n{text}");
 
-        press(&mut app, KeyCode::Char('j'));
-        press(&mut app, KeyCode::Char('j')); // DX7
+        for _ in 0..7 {
+            press(&mut app, KeyCode::Char('j')); // DX7
+        }
         press(&mut app, KeyCode::Enter);
         back_to_pads(&mut app);
         press(&mut app, KeyCode::Esc);
@@ -2716,8 +2730,9 @@ mod tests {
     fn a_player_who_tweaked_the_dx7_gets_the_dx7_they_tweaked() {
         let mut app = sampler_app();
         press(&mut app, KeyCode::Char('i'));
-        press(&mut app, KeyCode::Char('j'));
-        press(&mut app, KeyCode::Char('j')); // DX7
+        for _ in 0..7 {
+            press(&mut app, KeyCode::Char('j')); // DX7
+        }
         press(&mut app, KeyCode::Enter);
         assert_eq!(
             app.nav.sampler_source.as_deref().map(|m| m.instrument),
@@ -2749,8 +2764,8 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert_eq!(source_params(&app), dialled, "a round trip through the sampler lost it");
         assert_eq!(
-            app.nav.instrument_modal.selected(),
-            InstrumentType::DX7,
+            app.nav.instrument_modal.selected_instrument(),
+            Some(InstrumentType::DX7),
             "the picker stopped opening on the pad's own instrument",
         );
     }
@@ -3663,7 +3678,10 @@ mod tests {
         // Another pad, another instrument, another phrase.
         app.sampler_follow_note(64);
         press(&mut app, KeyCode::Char('i'));
-        press(&mut app, KeyCode::Char('j')); // Drum Rack
+        // The Drum Rack: over to the families, down to Drums, back in.
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('l'));
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char('p'));
         let _ = app.drain_mixer_commands();
@@ -3691,7 +3709,10 @@ mod tests {
         // that is playing through it.
         app.sampler_follow_note(67);
         press(&mut app, KeyCode::Char('i'));
-        press(&mut app, KeyCode::Char('j')); // Drum Rack again
+        // The Drum Rack again, the same way.
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('l'));
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char('p'));
         let _ = app.drain_mixer_commands();

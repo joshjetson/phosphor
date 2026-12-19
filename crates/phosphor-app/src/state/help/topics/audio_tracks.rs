@@ -7,7 +7,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
     title: "audio tracks",
     summary: "record a voice, a guitar, a mic",
     body: &[
-        Key("spc+a", "Audio track \u{2014} the top of the list"),
+        Key("spc+a", "Tracks, then Audio track"),
         Note("It is made armed, recording in 1. Every armed audio"),
         Note("track records at once, whichever track you are on."),
         Key("R", "record \u{2014} count-in and punch-in work as for notes"),

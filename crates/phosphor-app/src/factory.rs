@@ -45,23 +45,34 @@ impl FactorySound {
 ///
 /// The bank comes first on the two-knob instruments so that the list reads
 /// in the order the instrument's own manual numbers them.
-fn selectors(instrument: InstrumentType) -> Vec<usize> {
+///
+/// A table rather than a list built per call: a track header asks it every
+/// frame for the patch name it shows.
+fn selectors(instrument: InstrumentType) -> &'static [usize] {
     use phosphor_dsp::{drum_rack, dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5};
     match instrument {
-        InstrumentType::Synth => vec![synth::P_PATCH],
-        InstrumentType::Jupiter8 => vec![jupiter::P_PATCH],
-        InstrumentType::Juno60 => vec![juno::P_PATCH],
-        InstrumentType::Odyssey => vec![odyssey::P_PATCH],
-        InstrumentType::Rhodes => vec![rhodes::P_PATCH],
-        InstrumentType::LittlePhatty => vec![phatty::P_PATCH],
-        InstrumentType::Prophet6 => vec![prophet6::P_BANK, prophet6::P_PROGRAM],
-        InstrumentType::Teo5 => vec![teo5::P_BANK, teo5::P_PROGRAM],
-        InstrumentType::DX7 => vec![dx7::P_BANK, dx7::P_PATCH],
-        InstrumentType::DrumRack => vec![drum_rack::P_KIT],
+        InstrumentType::Synth => &[synth::P_PATCH],
+        InstrumentType::Jupiter8 => &[jupiter::P_PATCH],
+        InstrumentType::Juno60 => &[juno::P_PATCH],
+        InstrumentType::Odyssey => &[odyssey::P_PATCH],
+        InstrumentType::Rhodes => &[rhodes::P_PATCH],
+        InstrumentType::LittlePhatty => &[phatty::P_PATCH],
+        InstrumentType::Prophet6 => &[prophet6::P_BANK, prophet6::P_PROGRAM],
+        InstrumentType::Teo5 => &[teo5::P_BANK, teo5::P_PROGRAM],
+        InstrumentType::DX7 => &[dx7::P_BANK, dx7::P_PATCH],
+        InstrumentType::DrumRack => &[drum_rack::P_KIT],
         // No factory set: the sampler plays what it is given, the sequencer
         // has no panel of its own, and a plugin's presets are its own.
-        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => Vec::new(),
+        InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => &[],
     }
+}
+
+/// The control whose word names the sound a panel is on — the patch, the
+/// program, the kit — for a line that says what a track is playing without
+/// opening it. `None` for an instrument with no factory set.
+#[must_use]
+pub fn patch_selector(instrument: InstrumentType) -> Option<usize> {
+    selectors(instrument).last().copied()
 }
 
 /// Every factory sound `instrument` has, in bank order. An instrument with
@@ -72,7 +83,8 @@ fn selectors(instrument: InstrumentType) -> Vec<usize> {
 pub fn sounds(instrument: InstrumentType) -> Vec<FactorySound> {
     let defaults = crate::preset::defaults(instrument);
     let axes: Vec<(usize, Vec<f32>)> = selectors(instrument)
-        .into_iter()
+        .iter()
+        .copied()
         .filter_map(|param| discrete::positions(instrument, param).map(|at| (param, at)))
         .collect();
 
@@ -107,6 +119,40 @@ pub fn sounds(instrument: InstrumentType) -> Vec<FactorySound> {
         })
         .filter(|sound| discrete::retired(instrument, &sound.params).is_none())
         .collect()
+}
+
+/// The one factory sound at `index` — its place in the bank, as [`index_of`]
+/// reads it — without walking the rest of the bank: what the add browser
+/// loads when a track is added on a chosen patch. `None` past the end, in
+/// a retired kit's slot, and for an instrument with no factory set.
+#[must_use]
+pub fn sound(instrument: InstrumentType, index: usize) -> Option<FactorySound> {
+    let mut params = crate::preset::defaults(instrument);
+    let axes: Vec<(usize, Vec<f32>)> = selectors(instrument)
+        .iter()
+        .copied()
+        .filter_map(|param| discrete::positions(instrument, param).map(|at| (param, at)))
+        .collect();
+    if axes.is_empty() {
+        return None;
+    }
+    // The last selector turns fastest, as in the walk.
+    let mut rest = index;
+    let mut position = vec![0; axes.len()];
+    for (slot, (_, at)) in axes.iter().enumerate().rev() {
+        position[slot] = rest % at.len();
+        rest /= at.len();
+    }
+    if rest > 0 {
+        return None;
+    }
+    for ((param, at), &i) in axes.iter().zip(&position) {
+        params[*param] = at[i];
+    }
+    if let Some((param, _)) = axes.last() {
+        discrete::reload_panel_for_selector(instrument, &mut params, *param);
+    }
+    discrete::retired(instrument, &params).is_none().then_some(FactorySound { position, params })
 }
 
 /// The name the factory sound at `index` — its place in the bank, counting
@@ -150,7 +196,7 @@ pub fn find(instrument: InstrumentType, wanted: &str) -> Option<FactorySound> {
 #[must_use]
 pub fn index_of(instrument: InstrumentType, params: &[f32]) -> Option<usize> {
     let mut index = None;
-    for param in selectors(instrument) {
+    for &param in selectors(instrument) {
         let at = discrete::positions(instrument, param)?;
         let here = discrete::index_of(instrument, param, params.get(param).copied().unwrap_or(0.0))?;
         index = Some(index.unwrap_or(0) * at.len() + here);
@@ -199,6 +245,21 @@ mod tests {
         assert_eq!(count(I::Synth), synth::PATCH_COUNT);
         assert_eq!(count(I::DrumRack), drum_rack::knob_kits().count(), "the retired kits are not factory sounds");
         assert_eq!(count(I::Sampler), 1);
+    }
+
+    /// One sound picked by its place is the sound the walk puts there, for
+    /// every instrument; past the end, and in a retired kit's slot, none.
+    #[test]
+    fn one_sound_by_its_place_is_the_walks() {
+        for &instrument in InstrumentType::ALL.iter().filter(|i| !i.is_sequencer()) {
+            for walked in sounds(instrument).iter().step_by(37) {
+                let Some(index) = index_of(instrument, &walked.params) else { continue };
+                assert_eq!(sound(instrument, index).as_ref(), Some(walked), "{}", walked.name(instrument));
+            }
+        }
+        assert!(sound(InstrumentType::Juno60, juno::PATCH_COUNT).is_none());
+        assert!(sound(InstrumentType::DrumRack, 15).is_none(), "a retired kit loaded");
+        assert!(sound(InstrumentType::Sampler, 0).is_none());
     }
 
     /// Each one is a different panel — a walk that set the selector and then

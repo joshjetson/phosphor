@@ -23,6 +23,8 @@ use phosphor_midi::ring::midi_ring_buffer;
 use phosphor_app::engine_build;
 
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
+mod add_browser_keys;
+mod add_track;
 mod audio_clip_ops;
 mod audio_setup;
 mod capture;
@@ -55,6 +57,7 @@ mod plugin_panel_keys;
 mod presets;
 mod session_io;
 mod song_key;
+mod space_search_keys;
 mod stretch_ops;
 mod clips;
 mod deck;
@@ -804,11 +807,12 @@ impl App {
                 self.nav.instrument_modal.open_for_track();
             }
             Action::InstrumentSelect => {
-                self.nav.instrument_modal.open = false;
-                self.add_chosen_track();
+                if let Some(pick) = self.nav.add_choice() {
+                    self.add_pick(pick);
+                }
             }
             Action::InstrumentCancel => {
-                self.nav.instrument_modal.open = false;
+                self.nav.instrument_modal.close();
             }
 
             // Clip view
@@ -964,6 +968,16 @@ impl App {
             // moves the delay's readout in the same frame.
             self.nav.tempo_bpm = self.nav.tempo.bpm_at(self.engine.transport.position_ticks()) as f32;
             self.follow_layout(term_w, term_h);
+            // The meters' peak ticks, peak numbers and clip lights, read off
+            // the strips once for the frame about to be drawn.
+            self.nav.meters.update(&self.nav.tracks, snapshot.playing, phosphor_midi::clock::now_micros() / 1_000);
+            // ...and the song's name, for the transport — copied only when
+            // it changes, so a frame that is the same song allocates nothing.
+            let name = self.session_path.as_deref().and_then(|p| p.file_stem()).and_then(|s| s.to_str())
+                .or(self.untitled_stem.as_deref());
+            if self.nav.song_name.as_deref() != name {
+                self.nav.song_name = name.map(str::to_string);
+            }
 
             // Log frame details periodically and on first frame after track creation
             if frame_count < 3 || frame_count % 500 == 0 {

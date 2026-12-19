@@ -8,6 +8,7 @@
 //!   Enter    → select / activate / open menus
 //!   Esc      → back out one level
 
+pub mod add_browser;
 pub mod arrange;
 mod audio_clip;
 mod audio_landing;
@@ -30,8 +31,12 @@ pub mod control_search;
 mod quantize_modal;
 pub mod ruler;
 mod space_menu;
+mod space_search;
+pub use space_search::SpaceHit;
 mod input;
 mod loop_editor;
+pub mod meter_hold;
+pub mod live_keys;
 mod timeline_view;
 mod menu;
 mod sampler_view;
@@ -40,6 +45,7 @@ mod transport_ui;
 pub mod undo;
 mod whats_new;
 
+pub use add_browser::{InstrumentModal, InstrumentPick};
 pub use audio_clip::{frames_between, tick_after_frames, AudioClip, AudioTake};
 pub use audio_landing::Placed;
 pub use clip_link::{LinkBlock, LinkCensus, LinkPaste, LinkedYank};
@@ -283,6 +289,16 @@ pub struct NavState {
     /// A `NavState` with no mixer behind it — every headless test — reads
     /// zero, which is the truth for a mixer that is not running.
     pub limiter_gr: std::sync::Arc<phosphor_core::fx::GrMeter>,
+    /// What the track meters hold between frames: peak ticks, peak numbers
+    /// and clip lights. See [`meter_hold`].
+    pub meters: meter_hold::MeterHolds,
+    /// What the song is called — its file's name, or the name a MIDI file
+    /// opened as a new song will be offered under — for the transport to
+    /// show; `None` for a song that has neither yet.
+    pub song_name: Option<String>,
+    /// The keys the player is holding down, for the piano roll's keys to
+    /// light under the fingers. See [`live_keys`].
+    pub live_keys: live_keys::LiveKeys,
     /// The rate the engine is running at.
     ///
     /// Here because a panel that draws a filter's response has to design it
@@ -403,6 +419,9 @@ impl NavState {
             deck_strip: None,
             section_clip: None,
             limiter_gr: std::sync::Arc::new(phosphor_core::fx::GrMeter::new()),
+            meters: meter_hold::MeterHolds::default(),
+            song_name: None,
+            live_keys: live_keys::LiveKeys::default(),
             sample_rate: 48_000,
             tempo_bpm: 120.0,
             key_listen: None,
@@ -459,7 +478,8 @@ impl NavState {
 
     /// Whether a field that takes typed letters is up: a name or value
     /// prompt, the file picker or the plugin list (both narrow as they are
-    /// typed into, even before the first letter), or the search on a
+    /// typed into, even before the first letter), the add browser (its `/`
+    /// search, and its digits that add a recent), or the search on a
     /// plugin's panel. The arrow keys walk every one of them.
     ///
     /// One list, asked by every shortcut that would otherwise fire from the
@@ -471,6 +491,8 @@ impl NavState {
             || self.file_picker.open
             || self.control_search.is_some()
             || self.plugin_browser().is_some()
+            || (self.space_menu.open && self.space_menu.search.is_some())
+            || self.instrument_modal.open
     }
 
     /// Whether the keys belong to a question, a text field or the startup
@@ -757,9 +779,9 @@ mod tests {
     fn space_menu_enter_select() {
         let mut nav = NavState::new(initial_tracks());
         nav.toggle_space_menu();
-        // cursor at 0 = "spc+1" = tracks
+        // The sheet opens on its first group, PLAY: cursor 0 is play/pause.
         let action = nav.enter();
-        assert!(action.is_none()); // pane jump
+        assert_eq!(action, Some(SpaceAction::PlayPause));
         assert!(!nav.space_menu.open);
     }
 

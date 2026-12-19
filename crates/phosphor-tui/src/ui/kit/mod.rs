@@ -10,7 +10,9 @@
 //! * [`led`] — dot-matrix digits for the big position display;
 //! * [`pictures`] — envelope, filter, compressor and LFO pictures, drawn from
 //!   the sound's own arithmetic;
-//! * [`flash`] — the value flash, applied once a frame to whatever changed.
+//! * [`flash`] — the value flash, applied once a frame to whatever changed;
+//! * [`sheet`] — the veil behind a sheet over the screen, and its sentence
+//!   row.
 //!
 //! Widgets only draw. They take a buffer, a place and what to show, and ask
 //! the theme for their colours by role; where they sit on a screen is the
@@ -18,13 +20,14 @@
 
 pub(crate) mod flash;
 pub(crate) mod plot;
+pub(crate) mod sheet;
 
 // Drawn by the main screen and the device pages as they are rebuilt; each is
 // tested on its own until then.
 #[allow(dead_code)]
 pub(crate) mod knob;
-#[allow(dead_code)]
 pub(crate) mod led;
+// The vertical meter waits for the device faces.
 #[allow(dead_code)]
 pub(crate) mod meter;
 #[allow(dead_code)]
@@ -35,16 +38,14 @@ use ratatui::style::Style;
 
 /// One character into the buffer, clipped to it: a widget at the edge of a
 /// small terminal loses cells rather than panicking.
-#[allow(dead_code)]
-fn put_char(buf: &mut Buffer, x: u16, y: u16, ch: char, style: Style) {
+pub(crate) fn put_char(buf: &mut Buffer, x: u16, y: u16, ch: char, style: Style) {
     if buf.area.contains((x, y).into()) {
         buf[(x, y)].set_char(ch).set_style(style);
     }
 }
 
 /// Text into the buffer, a character a cell, clipped to it.
-#[allow(dead_code)]
-fn put_str(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style) {
+pub(crate) fn put_str(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style) {
     for (i, ch) in s.chars().enumerate() {
         put_char(buf, x.saturating_add(i as u16), y, ch, style);
     }

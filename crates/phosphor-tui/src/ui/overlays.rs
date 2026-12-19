@@ -2,130 +2,13 @@
 
 use super::*;
 
-pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
-    // A topic being read replaces the menu rather than sitting beside it:
-    // there is one thing on the screen and one set of keys for it.
-    if let Some(topic) = nav.space_menu.open_help() {
-        render_help_card(frame, nav, topic);
-        return;
-    }
-
-    let area = frame.area();
-    // Tall enough for whichever list is showing: the help section grew a
-    // topic and was the length of the box, so the last one fell off the
-    // bottom of it.
-    let wanted = match nav.space_menu.section {
-        SpaceMenuSection::Help => HELP_TOPICS.len() as u16 + 4,
-        SpaceMenuSection::Actions => 10,
-    };
-    let mh = wanted.min(area.height.saturating_sub(2));
-    let my = area.height.saturating_sub(mh + 1);
-    let menu_area = Rect::new(0, my, area.width, mh);
-
-    frame.render_widget(Clear, menu_area);
-    let block = Block::default()
-        .style(Style::default().bg(theme::overlay_bg()))
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_style(theme::border_style())
-        .title(Span::styled(" space ", theme::amber_bright().add_modifier(Modifier::BOLD)));
-    frame.render_widget(block, menu_area);
-
-    let inner = Rect::new(1, my + 1, area.width.saturating_sub(2), mh.saturating_sub(2));
-
-    let tab_line = Line::from(vec![
-        Span::styled(" [actions] ",
-            if nav.space_menu.section == SpaceMenuSection::Actions { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::dim() }),
-        Span::styled(" [help] ",
-            if nav.space_menu.section == SpaceMenuSection::Help { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::dim() }),
-        Span::styled("  spc\u{2192}play  esc\u{2192}close  tab\u{2192}switch  +/-\u{2192}bpm", theme::dim()),
-    ]);
-    frame.render_widget(Paragraph::new(fit_line(tab_line, usize::from(inner.width))), Rect::new(inner.x, inner.y, inner.width, 1));
-
-    let list_area = Rect::new(inner.x, inner.y + 1, inner.width, inner.height.saturating_sub(1));
-
-    match nav.space_menu.section {
-        SpaceMenuSection::Actions => {
-            // Columns, filled top to bottom and left to right. As many as
-            // the width holds are drawn, the cursor's among them: on a
-            // narrow terminal the last columns — versions, history, help —
-            // used to be drawn past the right edge, out of sight.
-            let items = SPACE_ACTIONS;
-            // The indicator, the key, the label and a gap.
-            const COL_W: usize = 2 + 7 + 12 + 3;
-            let rows = (list_area.height as usize).max(1);
-            let cols = items.len().div_ceil(rows);
-            let shown = (usize::from(list_area.width) / COL_W).max(1);
-            let first_col = (nav.space_menu.cursor / rows).saturating_sub(shown - 1);
-            let last_col = cols.min(first_col + shown);
-
-            let mut lines: Vec<Line> = Vec::new();
-            for row in 0..rows {
-                let mut spans: Vec<Span> = Vec::new();
-                for col in first_col..last_col {
-                    let idx = col * rows + row;
-                    if idx < items.len() {
-                        let (key, label, _desc) = items[idx];
-                        let is_cur = nav.space_menu.cursor == idx;
-                        let indicator = if is_cur { "\u{25B6}" } else { " " };
-                        let key_s = if is_cur { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::amber() };
-                        let label_s = if is_cur {
-                            Style::default().fg(theme::highlight_val()).bg(theme::overlay_bg()).add_modifier(Modifier::BOLD)
-                        } else { theme::normal() };
-
-                        spans.push(Span::styled(format!("{indicator} "), label_s));
-                        spans.push(Span::styled(format!("{:<7}", key), key_s));
-                        spans.push(Span::styled(format!("{:<12}", label), label_s));
-                        spans.push(Span::styled("   ", Style::default().bg(theme::overlay_bg())));
-                    }
-                }
-                // More columns to the right: j walks into them.
-                if row == 0 && last_col < cols {
-                    spans.push(Span::styled("\u{203A}", theme::dim()));
-                }
-                if !spans.is_empty() {
-                    lines.push(Line::from(spans));
-                }
-            }
-            frame.render_widget(Paragraph::new(lines), list_area);
-        }
-        SpaceMenuSection::Help => {
-            let mut lines: Vec<Line> = Vec::new();
-            // The list scrolls to keep the cursor on the screen: on a short
-            // terminal the last topics are below the box's bottom edge.
-            let rows = usize::from(list_area.height).max(1);
-            let first = (nav.space_menu.cursor + 1).saturating_sub(rows);
-            for (i, topic) in HELP_TOPICS.iter().enumerate().skip(first).take(rows) {
-                let is_cur = nav.space_menu.cursor == i;
-                let indicator = if is_cur { "\u{25B6} " } else { "  " };
-                let s = if is_cur {
-                    Style::default().fg(theme::highlight_val()).bg(theme::overlay_bg()).add_modifier(Modifier::BOLD)
-                } else { theme::normal() };
-
-                let mut row = vec![
-                    Span::styled(indicator, s),
-                    Span::styled(format!("{:<20}", topic.title), s),
-                    Span::styled(topic.summary, theme::dim()),
-                ];
-                // The row under the cursor says what Enter does, because
-                // there was a version of this where Enter did nothing and
-                // nothing on the screen admitted it.
-                if is_cur {
-                    row.push(Span::styled("   enter \u{2192} read", theme::amber()));
-                }
-                lines.push(fit_line(Line::from(row), usize::from(list_area.width)));
-            }
-            frame.render_widget(Paragraph::new(lines), list_area);
-        }
-    }
-}
-
 /// One help topic, as a reference card.
 ///
 /// Scrolled rather than sized to fit: the topics are as long as they need to
 /// be — the step sequencer's is forty lines — and a card that is trimmed to
 /// the terminal is a card that silently stops telling the truth on a short
 /// one.
-fn render_help_card(frame: &mut Frame, nav: &NavState, topic: &HelpTopic) {
+pub(super) fn render_help_card(frame: &mut Frame, nav: &NavState, topic: &HelpTopic) {
     let area = frame.area();
     let height = phosphor_app::state::help_box_height(area.height, topic.body.len());
     let width = area.width.clamp(20, 72).min(area.width);
@@ -287,107 +170,13 @@ fn help_line(line: HelpLine, width: usize) -> Line<'static> {
     }
 }
 
-pub(super) fn render_instrument_modal(frame: &mut Frame, nav: &NavState) {
-    let area = frame.area();
-    // The same menu answers two questions — a new track, or what a sampler
-    // pad is recorded from — and the list is shorter for the second, so
-    // the box is measured from what it is actually about to draw.
-    let items = nav.instrument_modal.items();
-    let title = nav.instrument_modal.title();
-    // Wide enough for the title it is carrying. A pad's title names the pad
-    // and the instrument it remembers, which is longer than "add
-    // instrument" — and a title ratatui has to cut is a title that stops
-    // saying the part at the end — and wide enough for the longest
-    // description, which used to be cut.
-    let mw = ((title.chars().count() as u16).saturating_add(6)).clamp(48, area.width);
-    let audio_row = nav.instrument_modal.offers_audio_track();
-    // 3 lines per row (name + desc + blank) + 3 for border/padding
-    let rows = nav.instrument_modal.row_count();
-    let mh = ((rows as u16) * 3 + 3).min(area.height.saturating_sub(2));
-    let mx = (area.width.saturating_sub(mw)) / 2;
-    let my = (area.height.saturating_sub(mh)) / 2;
-    let menu_area = Rect::new(mx, my, mw, mh);
-
-    frame.render_widget(Clear, menu_area);
-    let block = Block::default()
-        .style(Style::default().bg(theme::overlay_bg()))
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_style(theme::border_style())
-        .title(Span::styled(
-            format!(" {title} "),
-            theme::amber_bright().add_modifier(Modifier::BOLD),
-        ));
-    frame.render_widget(block, menu_area);
-
-    let inner = Rect::new(mx + 2, my + 2, mw.saturating_sub(4), mh.saturating_sub(3));
-
-    let mut lines: Vec<Line> = Vec::new();
-    // A new track's menu leads with the audio track: recording a voice or a
-    // guitar is what most people reach for first.
-    let row_style = |is_cur: bool| {
-        if is_cur { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() }
-    };
-    if audio_row {
-        let is_cur = nav.instrument_modal.picks_audio_track();
-        let style = row_style(is_cur);
-        lines.push(Line::from(vec![
-            Span::styled(if is_cur { "\u{25B6} " } else { "  " }, style),
-            Span::styled("Audio track", style),
-        ]));
-        lines.push(Line::from(vec![
-            Span::styled("    ", theme::bg()),
-            Span::styled("voice, guitar, mic", theme::dim()),
-        ]));
-        lines.push(Line::from(""));
-    }
-    // The visible window follows the cursor on a terminal too short for
-    // every row.
-    let visible = (inner.height as usize) / 3;
-    let skip = (nav.instrument_modal.cursor + 1).saturating_sub(visible) * 3;
-    for (i, inst) in items.iter().enumerate() {
-        let is_cur = nav.instrument_modal.instrument_cursor() == Some(i);
-        let indicator = if is_cur { "\u{25B6} " } else { "  " };
-        let name_s = if is_cur {
-            theme::amber_bright().add_modifier(Modifier::BOLD)
-        } else {
-            theme::normal()
-        };
-
-        let mut name = vec![Span::styled(indicator, name_s), Span::styled(inst.label(), name_s)];
-        // The row the pad already stands on, said out loud. The cursor
-        // opens here, which without a word for it reads as a list that
-        // scrolled by itself — and picking it is the common case, so the
-        // player is owed the knowledge that one Enter is the whole job.
-        if nav.instrument_modal.is_remembered(*inst) {
-            name.push(Span::styled(" \u{00b7} this pad's source", theme::dim()));
-        }
-        lines.push(Line::from(name));
-        lines.push(Line::from(vec![
-            Span::styled("    ", theme::bg()),
-            Span::styled(inst.description(), theme::dim()),
-        ]));
-        lines.push(Line::from(""));
-    }
-    if nav.instrument_modal.target == InstrumentPick::NewTrack {
-        lines.extend(plugins_row(nav, nav.instrument_modal.on_plugins_row(), true));
-    }
-
-    frame.render_widget(Paragraph::new(lines).scroll((skip as u16, 0)), inner);
-}
-
-/// The last row of the add-instrument and insert menus: the way into the
-/// installed plugins, with how many there are (or the scan's progress).
-fn plugins_row(nav: &NavState, here: bool, described: bool) -> Vec<Line<'static>> {
+/// The insert menu's last row: the way into the installed effect plugins.
+fn plugins_row(here: bool) -> Line<'static> {
     let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
-    let mut lines = vec![Line::from(vec![
+    Line::from(vec![
         Span::styled(if here { "\u{25B6} " } else { "  " }, style),
         Span::styled("plugins \u{203a}", style),
-    ])];
-    if described {
-        let about = nav.plugin_scan.line();
-        lines.push(Line::from(vec![Span::styled("    ", theme::bg()), Span::styled(about, theme::dim())]));
-    }
-    lines
+    ])
 }
 
 pub(super) fn render_confirm_modal(frame: &mut Frame, nav: &NavState) {
@@ -846,7 +635,7 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState) {
             Span::styled(label.clone(), s),
         ]));
     }
-    lines.extend(plugins_row(nav, nav.fx_menu.on_plugins_row(), false));
+    lines.push(plugins_row(nav.fx_menu.on_plugins_row()));
 
     frame.render_widget(Paragraph::new(lines), inner);
 }

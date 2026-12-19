@@ -339,13 +339,17 @@ mod tests {
     fn the_top_bar_never_cuts_a_number() {
         let mut app = app();
         app.nav.loop_editor.enabled = true;
-        for width in [60, 80, 120] {
-            let shown = screen(&app, width, 30);
+        // The one-row bar of a short screen carries the position as text;
+        // the two-row one of a tall screen draws it big, beside the fields.
+        for (width, height) in [(60, 16), (80, 16), (120, 16), (60, 30), (80, 30), (120, 30)] {
+            let shown = screen(&app, width, height);
             let top = shown.lines().next().unwrap_or_default();
             let at = top.find("bpm:").unwrap_or_else(|| panic!("no tempo at {width}: {top}"));
             let bpm: String = top[at + 4..].chars().take_while(char::is_ascii_digit).collect();
             assert_eq!(bpm, "120", "the tempo was cut at {width}: {top}");
-            assert!(top.contains("1.1.000"), "the position was cut at {width}: {top}");
+            if height < 24 {
+                assert!(top.contains("1.1.000"), "the position was cut at {width}: {top}");
+            }
             assert!(!top.contains("loop:1."), "a loop field was cut mid-number at {width}: {top}");
         }
         let wide = screen(&app, 120, 30);

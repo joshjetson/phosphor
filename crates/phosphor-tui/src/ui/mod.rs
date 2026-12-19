@@ -13,6 +13,7 @@ use phosphor_core::transport::TransportSnapshot;
 use crate::state::*;
 use crate::theme;
 
+mod add_browser;
 mod audio_panel;
 use audio_panel::*;
 mod audio_setup;
@@ -26,9 +27,14 @@ mod clip_view;
 use clip_view::*;
 mod overlays;
 use overlays::*;
+mod space_menu;
+use space_menu::render_space_menu;
 pub(crate) mod fx;
 mod fx_vintage;
 mod keyboard;
+mod key_glow;
+mod note_inspector;
+pub(crate) use note_inspector::inspector_width as note_inspector_width;
 pub(crate) mod kit;
 mod knobs;
 mod lanes;
@@ -54,12 +60,13 @@ use sequencer::*;
 pub(crate) use sequencer_labels::lane_label;
 mod ruler;
 use ruler::*;
-mod top_bar;
-use top_bar::*;
+mod transport;
+use transport::{render_top_bar, transport_rows};
 mod tracks;
 use tracks::*;
+mod track_header;
+use track_header::{header_width, render_header};
 
-const HEADER_W: u16 = 12;
 const TRACK_H: u16 = 3;
 const FX_PANEL_W: u16 = 24;
 
@@ -74,7 +81,11 @@ const MIN_HEIGHT: u16 = 16;
 /// eight rows, and gives the tracks half the rest, or five tracks' worth
 /// when there is room for that. At least one, whatever the size.
 pub(crate) fn track_rows(nav: &NavState, height: u16) -> usize {
-    let fixed = 1 + strip_height(nav, height) + 1 + u16::from(nav.deck_strip.is_some()) + 1;
+    let fixed = transport_rows(height)
+        + strip_height(nav, height)
+        + ruler_rows(nav, height)
+        + u16::from(nav.deck_strip.is_some())
+        + 1;
     let room = height.saturating_sub(fixed);
     let room = if nav.clip_view_visible {
         let five = phosphor_app::state::MAX_VISIBLE_TRACKS as u16 * TRACK_H;
@@ -204,9 +215,9 @@ pub fn render(
 
     let strip_h = strip_height(nav, area.height);
     let mut constraints = vec![
-        Constraint::Length(1),       // top bar (buffer 1)
+        Constraint::Length(transport_rows(area.height)), // the transport (buffer 1)
         Constraint::Length(strip_h), // the ruler's tempo and signature rows, while it is open
-        Constraint::Length(1),       // ruler
+        Constraint::Length(ruler_rows(nav, area.height)), // ruler: the sections over the bars
         Constraint::Length(tracks_h), // tracks (buffer 2) — sized to actual content
     ];
 
@@ -276,7 +287,7 @@ pub fn render(
     } else if let Some(browser) = nav.plugin_browser().filter(|_| !nav.space_menu.open) {
         plugin_browser::render(frame, nav, browser);
     } else if nav.instrument_modal.open {
-        render_instrument_modal(frame, nav);
+        add_browser::render(frame, nav);
     } else if nav.preset_modal.open {
         render_preset_modal(frame, nav);
     } else if nav.midi_learn.list_open {

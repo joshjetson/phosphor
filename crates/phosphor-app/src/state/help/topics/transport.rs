@@ -21,7 +21,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("move the one under the playhead and say which."),
         Gap,
         Heading("transport pane (spc+1)"),
-        Key("h / l", "bpm, key, record, keep, loop, met, count, take"),
+        Key("h / l", "bpm, key, record, keep, loop, click, count, take"),
         Key("enter", "bpm: hold it \u{00b7} the switches: toggle"),
         Key("enter on key", "the song key: h/l tonic \u{00b7} j/k scale"),
         Note("See chord track for what the key does."),

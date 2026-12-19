@@ -80,6 +80,10 @@ pub struct SpaceMenu {
     /// How many of its lines fit, set from the terminal each frame so that
     /// scrolling stops where the drawing does.
     pub page_rows: usize,
+    /// What `/` has had typed into it, while it searches every action and
+    /// every key in help — see [`super::space_search`]. `None` is the
+    /// sheet, where a letter runs its action.
+    pub search: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,11 +107,13 @@ impl SpaceMenu {
             topic: None,
             scroll: 0,
             page_rows: 12,
+            search: None,
         }
     }
 
     pub fn toggle(&mut self) {
         self.open = !self.open;
+        self.search = None;
         if self.open {
             self.cursor = 0;
             self.section = SpaceMenuSection::Actions;
@@ -194,6 +200,9 @@ impl SpaceMenu {
     }
 
     fn item_count(&self) -> usize {
+        if self.search.is_some() {
+            return self.hits().len();
+        }
         match self.section {
             SpaceMenuSection::Actions => SPACE_ACTIONS.len(),
             SpaceMenuSection::Help => HELP_TOPICS.len(),
@@ -205,34 +214,53 @@ impl SpaceMenu {
 /// which is Ctrl+K from anywhere and so from the menu too.
 pub const KEYS_ROW: &str = "ctrl+k";
 
-/// Space menu action entries: (key, label, description).
+/// Space menu action entries: (key, label, description), in the groups of
+/// [`SPACE_GROUPS`]. The sheet shows as much of a description as its
+/// column holds, so each one leads with the few words that matter; the
+/// sentence row under the sheet says the whole of it.
 pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
-    ("spc+1", "transport", "focus transport controls"),
-    ("spc+2", "tracks",    "focus the tracks panel"),
-    ("spc+3", "clip view", "focus clip / piano roll panel"),
-    ("spc+p", "play/pause","toggle playback · space again does too"),
-    ("spc+0", "stop",      "stop and return to bar 1"),
-    ("spc+r", "record",    "toggle global recording"),
-    ("spc+K", "keep",      "keep what you just played"),
-    ("spc+l", "loop",      "edit loop region"),
-    ("spc+m", "metronome", "toggle click track"),
-    ("spc+!", "panic",     "kill all sound immediately"),
-    ("spc+a", "add instr", "new track: instrument, audio, plugin"),
-    ("spc+s", "save",      "save project"),
-    ("spc+o", "open",      "open project, or a .mid as a new song"),
+    // PLAY
+    ("spc+p", "play/pause","start or pause the song · space again does too"),
+    ("spc+0", "stop",      "stop, back to bar 1"),
+    ("spc+r", "record",    "arm global recording: armed tracks record"),
+    ("spc+K", "keep",      "keep what you just played, as a clip"),
+    ("spc+l", "loop",      "edit the loop brace: h/l and H/L move its edges, Enter turns it on, Esc leaves"),
+    ("spc+m", "metronome", "the click on or off"),
+    ("spc+!", "panic",     "silence everything at once"),
+    // SONG
+    ("spc+a", "add track", "instrument, drums, audio or plugin, after this track"),
+    ("spc+s", "save",      "save the project under a name"),
+    ("spc+o", "open",      "a project, or a .mid as a new song"),
     ("spc+i", "import",    "a .mid file's tracks into the song"),
-    ("spc+d", "delete",    "delete selected track/clip"),
-    ("spc+e", "edit mode", "note-level piano roll editing"),
-    ("spc+q", "quantize",  "snap notes to grid"),
-    ("spc+w", "presets",   "save / load instrument presets"),
-    ("spc+v", "vibe",      "cycle color theme"),
-    ("spc+f", "fingers",   "practice room: technique drills"),
-    (KEYS_ROW, "keys",     "play the computer keyboard"),
-    ("spc+c", "midi map",  "what your controller's knobs do"),
     ("spc+b", "export",    "the song as a wav, mp3 or midi file"),
-    ("spc+g", "audio",     "input, latency, test tone"),
-    ("spc+t", "ruler",     "sections, tempo, signatures, chords"),
     ("spc+u", "versions",  "saved versions: go back to one"),
     ("spc+z", "history",   "undo history: go back to any step"),
-    ("spc+h", "help",      "open help topics"),
+    // EDIT
+    ("spc+d", "delete",    "the selected track or clip, after asking"),
+    ("spc+e", "edit mode", "note by note in the piano roll"),
+    ("spc+q", "quantize",  "snap notes to the grid"),
+    ("spc+w", "presets",   "save and load sounds for this instrument"),
+    ("spc+t", "ruler",     "sections, tempo, signatures and chords"),
+    // GO TO
+    ("spc+1", "transport", "the transport: tempo, key, record, loop, click"),
+    ("spc+2", "tracks",    "the tracks and their clips"),
+    ("spc+3", "clip view", "the open clip: piano roll, instrument, effects"),
+    ("spc+f", "fingers",   "the practice room: technique drills"),
+    // SETUP
+    ("spc+g", "audio",     "input, latency, test tone"),
+    ("spc+c", "midi map",  "what your controller's knobs do"),
+    ("spc+v", "vibe",      "the next colour theme"),
+    (KEYS_ROW, "keys",     "play the computer keyboard"),
+    ("spc+h", "help",      "help topics, a card each"),
 ];
+
+/// The sheet's groups, in order: a name and how many rows of
+/// [`SPACE_ACTIONS`] it holds, taken in turn.
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 7), ("SONG", 7), ("EDIT", 5), ("GO TO", 4), ("SETUP", 5)];
+
+/// The menu letter of an action row — `p`, `K`, `!` — or its whole key
+/// when it is not Space and a letter (`ctrl+k`).
+#[must_use]
+pub fn space_key(key: &'static str) -> &'static str {
+    key.strip_prefix("spc+").unwrap_or(key)
+}

@@ -128,5 +128,5 @@ fn input_meter_line<'a>(track: &TrackState, nav: &NavState, w: usize) -> Line<'a
     }
     let level = track.handle.as_ref().map_or(0.0, |h| h.input_vu.get().0);
     let clipped = nav.audio_setup.clipped(track.mixer_id.unwrap_or(usize::MAX));
-    super::meters::level_line(" input ", level, w.saturating_sub(8).min(40), clipped)
+    super::kit::meter::input_line(" input ", level, w.saturating_sub(8).min(40) as u16, clipped)
 }

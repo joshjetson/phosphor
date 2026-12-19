@@ -10,6 +10,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
 
 use super::put_char as put;
 use crate::theme::{self, blend, lighten};
@@ -34,6 +35,26 @@ pub(crate) fn db_pos(db: f32) -> f32 {
         return 0.0;
     }
     ((db - FLOOR_DB) / -FLOOR_DB).clamp(0.0, 1.0)
+}
+
+/// A linear level in dBFS — below the floor for silence, so a meter reads
+/// it as empty and a peak number as `-∞`.
+#[must_use]
+pub(crate) fn dbfs(linear: f32) -> f32 {
+    if linear > 0.0 && linear.is_finite() { 20.0 * linear.log10() } else { FLOOR_DB - 1.0 }
+}
+
+/// A held peak in four columns: `-4.1`, ` -12`, `  -∞` for nothing.
+#[must_use]
+pub(crate) fn peak_words(linear: f32) -> String {
+    let db = dbfs(linear);
+    if db < FLOOR_DB {
+        "  -\u{221E}".to_string()
+    } else if db > -10.0 {
+        format!("{db:>4.1}")
+    } else {
+        format!("{db:>4.0}")
+    }
 }
 
 /// The meter's colour at a place along it: the theme's quiet colour rising
@@ -72,29 +93,52 @@ fn peak_cell(peak_db: f32, len: u16) -> Option<u16> {
     (peak_db > FLOOR_DB + 1.0).then(|| ((db_pos(peak_db) * f32::from(len)) as u16).min(len - 1))
 }
 
+/// Cell `i` of a horizontal meter `w` cells long: the one layout the
+/// buffer meter and the line meter both draw.
+fn cell_h(i: u16, w: u16, level: Level, bg: Color) -> (char, Style) {
+    let g = theme::glow();
+    if level.clipped && i + 1 == w {
+        return ('\u{25CF}', Style::default().fg(g.clip).bg(bg).add_modifier(Modifier::BOLD));
+    }
+    let n = eighths_in(db_pos(level.db) * f32::from(w) * 8.0, i);
+    let (ch, fg) = if n > 0 {
+        (LEFT_EIGHTHS[n], meter_color((f32::from(i) + 0.5) / f32::from(w)))
+    } else if Some(i) == peak_cell(level.peak_db, w) {
+        ('\u{2595}', g.peak)
+    } else {
+        ('\u{00B7}', lighten(bg, 10))
+    };
+    (ch, Style::default().fg(fg).bg(bg))
+}
+
 /// A horizontal meter `w` cells long, left to right. The clip light takes
 /// the last cell when it is on.
 pub(crate) fn meter_h(buf: &mut Buffer, x: u16, y: u16, w: u16, level: Level, bg: Color) {
-    if w == 0 {
-        return;
-    }
-    let g = theme::glow();
-    let fill = db_pos(level.db) * f32::from(w) * 8.0;
-    let peak = peak_cell(level.peak_db, w);
     for i in 0..w {
-        let n = eighths_in(fill, i);
-        let (ch, fg) = if n > 0 {
-            (LEFT_EIGHTHS[n], meter_color((f32::from(i) + 0.5) / f32::from(w)))
-        } else if Some(i) == peak {
-            ('\u{2595}', g.peak)
-        } else {
-            ('\u{00B7}', lighten(bg, 10))
-        };
-        put(buf, x + i, y, ch, Style::default().fg(fg).bg(bg));
+        let (ch, style) = cell_h(i, w, level, bg);
+        put(buf, x + i, y, ch, style);
     }
-    if level.clipped {
-        put(buf, x + w - 1, y, '\u{25CF}', Style::default().fg(g.clip).bg(bg).add_modifier(Modifier::BOLD));
+}
+
+/// An input's level on a line of text: `label`, the meter `width` cells
+/// long, its level in dB after it, and `CLIP` in the clip colour while a
+/// clip is held. The audio track's panel and the audio setup card draw
+/// their inputs with it.
+pub(crate) fn input_line(label: &str, linear: f32, width: u16, clipped: bool) -> Line<'static> {
+    let db = dbfs(linear);
+    let level = Level { db, peak_db: FLOOR_DB - 1.0, clipped };
+    let bg = theme::bg_val();
+    let mut spans = vec![Span::styled(label.to_string(), theme::dim())];
+    spans.extend((0..width).map(|i| {
+        let (ch, style) = cell_h(i, width, level, bg);
+        Span::styled(ch.to_string(), style)
+    }));
+    let readout = if db > FLOOR_DB { format!(" {db:>4.0} dB") } else { "   -- dB".to_string() };
+    spans.push(Span::styled(readout, theme::dim()));
+    if clipped {
+        spans.push(Span::styled(" CLIP", Style::default().fg(theme::glow().clip).add_modifier(Modifier::BOLD)));
     }
+    Line::from(spans)
 }
 
 /// A vertical meter `h` rows tall, bottom up. The clip light takes the top
@@ -181,6 +225,30 @@ mod tests {
         assert_eq!(meter_color(1.0), g.meter_hot);
         assert_eq!(db_pos(f32::NAN), 0.0);
         assert_eq!(db_pos(6.0), 1.0);
+    }
+
+    /// The peak number is four columns whatever it says, and silence
+    /// reads as minus infinity.
+    #[test]
+    fn the_peak_number_is_four_columns() {
+        for level in [0.0, 1e-9, 0.001, 0.1, 0.6, 1.0, 1.4, f32::NAN] {
+            assert_eq!(peak_words(level).chars().count(), 4, "{level}");
+        }
+        assert_eq!(peak_words(0.0), "  -\u{221E}");
+        assert_eq!(peak_words(0.5), "-6.0");
+    }
+
+    /// An input's line: the label, a meter the width asked for, the level
+    /// in dB, and `CLIP` while a clip is held.
+    #[test]
+    fn an_input_line_says_its_level_and_its_clip() {
+        let line = input_line("in 1 ", 0.5, 10, true);
+        let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+        assert!(text.starts_with("in 1 "), "{text}");
+        assert!(text.contains("-6 dB") && text.ends_with(" CLIP"), "{text}");
+        assert_eq!(line.spans.len(), 1 + 10 + 2);
+        let quiet: String = input_line("", 0.0, 4, false).spans.iter().map(|s| s.content.as_ref()).collect();
+        assert!(quiet.ends_with("-- dB"), "{quiet}");
     }
 
     /// The handle sits at the value, at both ends too, and a zero-width

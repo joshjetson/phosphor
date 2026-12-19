@@ -47,26 +47,23 @@ mod tests {
         app.nav.tracks.iter().position(|t| t.kind == TrackKind::Audio).expect("an audio track")
     }
 
-    /// Space A leads with an audio track; Enter on it makes one, as one
-    /// undo step. With no interface there is no input, and nothing about
-    /// the track is refused — it plays recordings all the same.
+    /// Space A's Tracks family leads with an audio track; Enter on it makes
+    /// one, as one undo step. With no interface there is no input, and
+    /// nothing about the track is refused — it plays recordings all the
+    /// same.
     #[test]
-    fn space_a_offers_an_audio_track_first() {
+    fn space_a_offers_an_audio_track() {
+        use phosphor_app::state::add_browser::{Family, Pick};
         let mut app = app();
         app.nav.instrument_modal.open_for_track();
-        assert!(app.nav.instrument_modal.picks_audio_track());
+        app.nav.instrument_modal.set_family(Family::Tracks);
+        assert_eq!(app.nav.add_choice(), Some(Pick::AudioTrack));
         crate::test_support::press(&mut app, crossterm::event::KeyCode::Enter);
         let index = audio_track(&app);
         assert!(app.nav.tracks[index].armed);
         assert!(app.nav.audio_setup.input.is_none());
         app.perform_undo();
         assert!(app.nav.tracks.iter().all(|t| t.kind != TrackKind::Audio), "undo left the track");
-
-        // One row down is the first instrument, as it always was.
-        app.nav.instrument_modal.open_for_track();
-        crate::test_support::press(&mut app, crossterm::event::KeyCode::Char('j'));
-        assert_eq!(app.nav.instrument_modal.selected(), InstrumentType::ALL[0]);
-        assert!(!app.nav.instrument_modal.picks_audio_track());
     }
 
     /// A new audio track is a strip with nothing in its slot, armed, and the

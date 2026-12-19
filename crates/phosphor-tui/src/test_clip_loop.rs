@@ -27,7 +27,7 @@ mod tests {
     fn held_clip() -> (App, usize) {
         let mut app = app();
         app.nav.instrument_modal.cursor = 0;
-        let instrument = app.nav.instrument_modal.selected();
+        let instrument = app.nav.instrument_modal.selected_instrument().unwrap();
         app.create_instrument_track(instrument);
         let ti = app.nav.track_cursor;
         let notes = (0..3).map(|bar| NoteSnapshot::new(60 + bar as u8, 100, bar * BAR, BEAT)).collect();

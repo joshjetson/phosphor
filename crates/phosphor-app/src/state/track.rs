@@ -345,6 +345,24 @@ impl TrackState {
     /// outright is `m`.
     pub const VOLUME_FLOOR_DB: f32 = -40.0;
 
+    /// The fader's stride, `H` and `L` while it is held: six decibels, the
+    /// heavier step every other number cell has on its capital.
+    pub const VOLUME_STRIDE_DB: f32 = 6.0;
+
+    /// How many presses one stride up or down is from here: the full six
+    /// decibels, or fewer to stop at unity on the way past it — unity is
+    /// where a stride is most often aimed, and a stride that jumped over it
+    /// would need three more presses to come back.
+    #[must_use]
+    pub fn stride_steps(&self, up: bool) -> i32 {
+        let stride = (Self::VOLUME_STRIDE_DB / Self::VOLUME_STEP_DB) as i32;
+        let full = if up { stride } else { -stride };
+        let Some(db) = self.volume_db().map(f32::round) else { return full };
+        let to_unity = (-db / Self::VOLUME_STEP_DB) as i32;
+        let crosses = if up { to_unity > 0 } else { to_unity < 0 };
+        if crosses && to_unity.abs() < stride { to_unity } else { full }
+    }
+
     /// The colour a new track takes at `position` in the list: the palette
     /// walked in order, so neighbours never match.
     #[must_use]

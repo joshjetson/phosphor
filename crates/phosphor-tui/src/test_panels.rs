@@ -1039,9 +1039,11 @@ mod fx {
         assert!(wide.contains("100") && wide.contains("10k"), "no decade ticks:\n{wide}");
         assert!(wide.contains("gain"), "no gain column at 120");
 
+        // Under the transport, whose position and song strip are braille
+        // of their own.
         let narrow = screen(&eq_app(false), 80, 24);
         assert!(
-            !narrow.chars().any(|c| ('\u{2801}'..='\u{28FF}').contains(&c)),
+            !narrow.lines().skip(2).flat_map(str::chars).any(|c| ('\u{2801}'..='\u{28FF}').contains(&c)),
             "the curve was drawn at 80 columns:\n{narrow}",
         );
         assert!(narrow.contains("gain"), "the gain column went:\n{narrow}");

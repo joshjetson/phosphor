@@ -21,6 +21,8 @@
     "2": "focus tracks",
     "3": "focus clip view",
     "Space": "play/pause, the same as p — Space Space from anywhere the menu opens; Esc closes the menu",
+    "sheet": "the menu is a sheet over the dimmed screen: every action in five groups (PLAY · SONG · EDIT · GO TO · SETUP), its letter and a few words; j/k move, Enter runs, a letter runs at once; the bottom line says in full what the highlighted item does; Tab shows the help topics",
+    "/": "search every action and every key in help (-- SEARCH --): every letter types, h j k l and Space too; ↑/↓ or Ctrl+J/K move; Enter runs an action or opens the help card at the key it found; Backspace on nothing goes back to the sheet; Esc clears the text, a second Esc closes",
     "p": "play/pause",
     "0": "stop and return the playhead to bar 1",
     "r": "toggle recording",
@@ -29,7 +31,7 @@
     "l": "edit loop region",
     "m": "toggle metronome",
     "!": "panic (kill all sound)",
-    "a": "add a track — Audio track (voice, guitar, mic) is the first row, the instruments follow, and the last row, plugins, lists the installed CLAP and VST3 instruments",
+    "a": "add a track — opens the add browser (-- ADD --, see add_browser): families, instruments, their patches, a card; Enter adds after the track you are on",
     "s": "save project (save as, always) — opens the save picker: the folder listed, a name line to type into",
     "o": "open project — opens the file picker on that same folder; a .mid there opens as a new, untitled song (ctrl+s offers its name). Asks first when the open song has unsaved changes",
     "i": "import a MIDI file — its tracks join the song at the playhead's bar, as one undo step",
@@ -46,6 +48,16 @@
     "u": "saved versions — the song's kept copies, newest first (every 5 min of changes, each save's old file, before a plugin loads, what quit/open anyway let go); j/k move, Enter asks Go back to 14:32? Now is kept too  y/n, Esc closes, Space Z switches to the undo history. Kept beside the song in <song>.versions/",
     "z": "undo history — every undo step, newest first; Enter moves the song to that step; Space Z again closes it, Space U switches to the saved versions",
     "h": "help topics"
+  },
+  "add_browser": {
+    "description": "Space+A, and i on a sampler pad (-- PAD SOURCE --, the synths and kits only). A sheet over the dimmed song: families on the left (Recent, Favourites, Synths, Drums, Samplers, Plugins, Tracks — audio track, step sequencer, group), the open family's rows in the middle (synths grouped by sound, each with its patch count and a few words), a card on the right (a sentence, tags, the first patch's envelope drawn from the instrument's own tapers, the patches, what it is good for). The header says where the track lands; the last row says in full what Enter does. Under 100x26 the card folds to two lines at the bottom. No sound plays while browsing.",
+    "j/k": "move down / up the column the cursor is in",
+    "h/l": "move between the columns: families · list · patches; l on an instrument opens its factory patches",
+    "Enter": "add it on the highlighted patch, or on its first, right after the selected track — inside its group if it is in one, as a group's last track on a group's row, before the buses on a bus — armed, panel open; one undo step. On Group: groups the Shift+J/K selection or the track under the cursor, as g does. On a plugin: loads it (loading… on the bar). On rescan: scans again",
+    "/": "search (-- ADD · FILTER --): instruments, kits, their words and tags, and every factory patch name; the matched letters light, families with nothing dim, an empty family gives way to one with hits. Every letter types, h j k l and digits too; ↑/↓ or Ctrl+J/K move, ←/→ the columns, Tab opens the patches, Enter adds, Backspace on an empty search ends it",
+    "f": "star or unstar the row — an instrument, a kit, a plugin, or one patch in the patch column; the Favourites family lists them in family order. A preference of this computer (config.json), not an undo step",
+    "1-4": "add one of the last four adds at once (the Recent family and the strip under the list); a plugin that is no longer installed adds nothing: <name> isn't installed · rescan from Plugins",
+    "Esc": "out of the patches, then clears the search, then closes; it reopens on the family and row you left (not the search)"
   },
   "undo_history": {
     "description": "Space+Z: the undo stack as a list, newest first. Undone steps sit dimmed above now (marked redo); the step a save left is marked saved; the bottom row is the song as opened (or older steps forgotten, past 100 steps). Each row says how long ago (hidden below 70 columns). Opens on now; a new step, u or Ctrl+R puts the cursor back on now.",
@@ -68,7 +80,7 @@
     "plugins": "every plugin has a bank of its own, plugin-<clap|vst3>-<its id>.json, holding its panel's controls"
   },
   "plugins": {
-    "description": "CLAP and VST3 instruments and effects, from the usual folders and CLAP_PATH. The last row of Space+A (instruments) and of the effect menu (effects) is plugins; the first time it is opened Phosphor scans, each file in a process of its own so a plugin that crashes is skipped, and keeps what it found in plugins.json",
+    "description": "CLAP and VST3 instruments and effects, from the usual folders and CLAP_PATH. Space+A's Plugins family lists the instruments; the last row of the effect menu is plugins (effects); the first time it is opened Phosphor scans, each file in a process of its own so a plugin that crashes is skipped, and keeps what it found in plugins.json",
     "typing": "narrows the list (name or maker); backspace widens it again",
     "j/k": "move, while nothing has been typed — the arrows and ctrl+n / ctrl+p always",
     "Enter": "pick the plugin under the cursor: a new track playing it, or an insert on the track · on the rescan row (below the plugins, at the bottom of the list, counting the list's own kind: 1 instrument · 2 skipped), or on a skipped file under it: scan again",
@@ -158,9 +170,13 @@
       "0-9": "audio clips: type that tempo (92.5), Enter keeps it",
       "Esc": "unlock clip (back to element navigation)"
     },
+    "headers": {
+      "description": "the header grows with the terminal: 12 columns under 100, 20 from 100, 28 from 140. Every width carries every cell h/l walks; the wider ones add the name, the device and patch (28), a thin fader beside its dB, and an eighth-block meter with a peak tick (holds 1.5 s), the peak number since play started (28) and a clip light. Peaks and clip lights clear when playback starts"
+    },
     "volume_locked": {
       "description": "Enter on the volume element enters this mode. The header cell shows the fader in dB relative to unity.",
       "h/l": "fader down/up by 1 dB (bottom = silent, unity = 0 dB, top = +6 dB)",
+      "H/L": "fader down/up by 6 dB; a stride that would pass 0 dB stops there",
       "Esc": "release fader (back to element navigation)",
       "Enter": "release fader (back to element navigation)"
     },
@@ -354,7 +370,8 @@
     "Esc": "exit loop editor"
   },
   "transport_pane": {
-    "h/l": "navigate transport elements (BPM, Key, Record, Keep, Loop, Metronome, Count, Take)",
+    "h/l": "navigate transport elements (BPM, Key, Record, Keep, Loop, Metronome — the click cell — Count, Take)",
+    "layout": "two rows on a terminal 24 rows or taller: the play state (▶ PLAY, ■ STOP, ● REC, ● COUNT, or ⚠audio in red when the audio thread falls behind), the beat lights (one a beat, the downbeat amber, fading as each beat passes; 6/8 counts two, a bar over eight beats is a number), bar.beat.sixteenth in dot-matrix digits (a count-in counts down there in red), the fields, the clock and the song strip (the whole song: busy-ness in braille on section colours, the loop's band, the playhead), and the master meter (L and R, the peak since play started as -3.2 pk, red from 0 dB, a clip light; a peak, not LUFS). One row under 24 rows, the song strip in what room is left",
     "key": "Enter on the key element locks the song key (mode tag -- KEY --): h/l move the tonic a semitone, j/k step the scale list (off first, then major, minor, dorian, mixo, lydian, phrygian, harm min, mel min, locrian, maj pent, min pent, blues), Enter or Esc let go — the whole locked session is one undo step. The first Enter on an off key starts from the chord track's first chord, else C major. Tracks following scale snap to the key wherever no chord is in force (before the first chord, under N.C.); a chord's own scale wins. Saved with the song; drums never snap",
     "keep": "Enter on the keep element is Space+K; it lights in the track's colour when there is something to keep, dim when not; M teaches it to a controller's pad or button; the first cell to go on a narrow screen",
     "Enter": "activate element (edit BPM, toggle record, etc.)",
@@ -500,7 +517,7 @@
   },
   "sampler": {
     "_about": "the sampler puts a sound on every piano key: 88 pads, each stacking up to eight wav layers, with its own trigger/poly/choke/cycle/pitch/ADSR and per-layer tune/trim/reverse/mute",
-    "create": "space then a opens the instrument menu — pick Sampler; the track opens on its [pads] tab with the keys on it",
+    "create": "space then a opens the add browser — the Samplers family, Sampler; the track opens on its [pads] tab with the keys on it",
     "pad_map": "the keyboard band across the top IS the kit: a key with sounds on it lights in the track's colour and carries the number of layers, a key whose file went missing is red, and the caret ▼ marks the pad being edited · the bed scrolls to keep the caret in sight on a narrow terminal",
     "pick_a_pad": "play a key on your MIDI controller — the pad under that key becomes the current pad (C3 to start) · h/l walk the bed one key at a time, H/L by an octave",
     "load": "a opens the file picker on ~/.phosphor/samples/: j/k to a sound, enter lands it — type letters to narrow the list, h walks up a folder, and / swaps to the typed-path prompt (a bare name there looks in ~/.phosphor/samples/ and tries .wav for you). Each load stacks another layer on the current pad, up to eight, and points the panel at what just arrived",
