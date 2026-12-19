@@ -14,6 +14,7 @@ pub mod chance;
 pub mod chords;
 pub mod computer_keys;
 pub mod config;
+pub mod device;
 pub mod discrete;
 pub mod engine_build;
 pub mod export;

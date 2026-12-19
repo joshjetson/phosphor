@@ -173,9 +173,39 @@
       "l_from_fx": "switch focus to piano roll"
     },
     "fx_panel_synth_tab": {
-      "j/k": "navigate synth parameters",
+      "j/k": "navigate synth parameters — while the [inst] tab shows the controls, the column is their index instead: j/k jumps from section to section (OSC, FILTER, ENV…), l goes into the panel",
       "h/l": "decrease/increase parameter value"
     },
+    "inst_panel": {
+      "description": "the [inst] tab as a panel (v from a face): every control, boxed in the sections its front panel draws (OSC, FILTER, ENV, LFO…), with the envelope, the filter and the LFO drawn above from the instrument's own maths — the picture the cursor's section changes is lit",
+      "j/k": "the control before/after, on through the sections",
+      "h/l": "turn it · H/L a stride (a quarter of the travel, or ten places along a selector — ten patches)",
+      "[ ]": "the section before/after",
+      "Enter": "hold the control (-- HOLD --): h/l turn, j/k stay put; Enter again types a value; Esc lets go",
+      "v": "the face (on an instrument that has one)"
+    },
+    "device_face": {
+      "description": "-- FACE --: one big picture of the device and eight knobs — the face the Phosphor Synth, Juno-60, Jupiter-8, Odyssey, Little Phatty, Prophet-6, TEO-5, DX7, EQ, compressor, reverb and delay open on; the chain runs along the top (tiles with a small picture each on a tall pane, one line on a short one); at 60×16 the knobs fold into words and the picture steps aside",
+      "h/l": "the knob before/after (on into the next page)",
+      "j/k": "turn it down/up · J/K a stride",
+      "[ ]": "the page before/after — an instrument's pages are its sections, an effect's its knobs eight at a time; the Deck's eight column knobs turn the same page",
+      "{ }": "the device before/after in the chain: the instrument, then each effect",
+      "Enter": "type a value: 2.5k, 300ms, -6, or a word for a selector (brass finds a brass patch)",
+      "b": "bypass the effect",
+      "v": "swap face and panel — remembered per kind of device in config.json, not in the song",
+      "Esc": "back out: an effect's face to the chain, an instrument's to the tracks"
+    },
+    "eq_panel": {
+      "description": "the EQ's panel: the curve as tall as the pane allows, a chip per band (1 HP 90 · 2 LS 120 …) and the trim — the same keys at every width",
+      "j/k": "the band before/after, then the trim",
+      "h/l": "the band's frequency, along the ISO centres (an octave with shift)",
+      "H/L": "the band's gain, half a decibel a press",
+      "1-8": "jump to a band",
+      "Enter": "hold the band: j/k picks type, freq, gain, q, slope or on · h/l turns it · H/L strides · Esc lets go",
+      "Esc": "back to the chain"
+    },
+    "comp_panel": "the compressor's panel: its rows beside its picture — the transfer curve with a dot where the detector's level is hitting it (none while it is under the threshold and taking nothing off), the gain reduction now with its peak, the input level, and the last few seconds of reduction",
+    "fx_pictures": "every effect in [trk fx] carries a small picture of what it is doing at the end of its row: the EQ's curve, the compressor's curve, the delay's repeats, the reverb's decay (a sketch, from its settings)",
     "settings_tab": {
       "j/k": "navigate settings (grid, snap, velocity)",
       "h/l": "adjust setting value",

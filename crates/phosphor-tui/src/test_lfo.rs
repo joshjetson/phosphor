@@ -413,6 +413,10 @@ mod tests {
         use std::sync::atomic::Ordering::Relaxed;
         let mut app = synth_on(P_CUTOFF);
         tilde(&mut app);
+        // The face names the knob that carries it too.
+        assert!(screen(&app, 120, 40).contains("cutoff\u{223F}"), "the face does not mark the knob");
+        // The panel's row draws where the LFO has the knob.
+        app.nav.device_views.set_face(phosphor_app::device::FaceDevice::Synth, false);
         let shown = screen(&app, 120, 40);
         assert!(shown.contains("cutoff\u{223F}"), "{shown}");
         assert!(!shown.contains('\u{2592}'), "a marker before the engine said where:\n{shown}");

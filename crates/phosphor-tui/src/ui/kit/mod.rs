@@ -17,35 +17,34 @@
 //! screen's business.
 
 pub(crate) mod flash;
+pub(crate) mod knob;
+pub(crate) mod meter;
+pub(crate) mod pictures;
 pub(crate) mod plot;
 
-// Drawn by the main screen and the device pages as they are rebuilt; each is
-// tested on its own until then.
-#[allow(dead_code)]
-pub(crate) mod knob;
+// Drawn by the main screen's transport as it is rebuilt; tested on its own
+// until then.
 #[allow(dead_code)]
 pub(crate) mod led;
-#[allow(dead_code)]
-pub(crate) mod meter;
-#[allow(dead_code)]
-pub(crate) mod pictures;
 
 use ratatui::buffer::Buffer;
 use ratatui::style::Style;
 
 /// One character into the buffer, clipped to it: a widget at the edge of a
 /// small terminal loses cells rather than panicking.
-#[allow(dead_code)]
-fn put_char(buf: &mut Buffer, x: u16, y: u16, ch: char, style: Style) {
+pub(crate) fn put_char(buf: &mut Buffer, x: u16, y: u16, ch: char, style: Style) {
     if buf.area.contains((x, y).into()) {
         buf[(x, y)].set_char(ch).set_style(style);
     }
 }
 
-/// Text into the buffer, a character a cell, clipped to it.
-#[allow(dead_code)]
-fn put_str(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style) {
-    for (i, ch) in s.chars().enumerate() {
-        put_char(buf, x.saturating_add(i as u16), y, ch, style);
+/// Text into the buffer, a character a cell, clipped to it. Returns the
+/// column after the text.
+pub(crate) fn put_str(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style) -> u16 {
+    let mut at = x;
+    for ch in s.chars() {
+        put_char(buf, at, y, ch, style);
+        at = at.saturating_add(1);
     }
+    at
 }

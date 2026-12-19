@@ -160,6 +160,7 @@ impl Effect for Compressor {
             frames,
             ctx.sample_rate,
         );
+        self.ballistics.publish_level(&self.meter, self.core.block_level_db(), frames, ctx.sample_rate);
     }
 
     fn reset(&mut self) {

@@ -6,32 +6,73 @@
 //! frequency instead of stepped a sample at a time, and the tests below hold
 //! each one against the running code. Pure functions: nothing here touches
 //! a voice or the audio thread.
+//!
+//! The other instruments draw through the same two shapes. Their envelopes
+//! are the same capacitor charging toward a target — the constants are each
+//! one's own, which is what [`EnvCurve`] carries — and their low-passes that
+//! are ladders are the same four stages round a loop, which is what
+//! [`ladder_db`] solves; each instrument's own picture helpers sit beside its
+//! voice, tested against it there.
 
 use super::{ATTACK_AIM, ENV_CONSTANTS, ENV_UNDERSHOOT, LADDER_RES_MAX};
 
-/// An envelope's four settings: three times in seconds and a sustain level.
+/// How an envelope's segments bend: the attack charges toward
+/// `attack_aim` and stops at 1.0 after `attack_constants` time constants;
+/// decay and release aim `undershoot` past their targets and arrive after
+/// `constants` of them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EnvCurve {
+    pub attack_aim: f64,
+    pub attack_constants: f64,
+    pub constants: f64,
+    pub undershoot: f64,
+}
+
+/// The curve this synth's envelopes run, and the Juno's, Jupiter's,
+/// Odyssey's, Little Phatty's and Prophet-6's: the measured Juno-60 one.
+pub const RC_CURVE: EnvCurve =
+    EnvCurve { attack_aim: ATTACK_AIM, attack_constants: 1.0, constants: ENV_CONSTANTS, undershoot: ENV_UNDERSHOOT };
+
+/// An envelope's settings: a delay before the attack (most have none),
+/// three times in seconds and a sustain level, and the curve its segments
+/// take.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EnvShape {
+    pub delay: f64,
     pub attack: f64,
     pub decay: f64,
     pub sustain: f64,
     pub release: f64,
+    pub curve: EnvCurve,
 }
 
 impl EnvShape {
+    /// Four settings on the common curve, with no delay.
+    #[must_use]
+    pub fn new(attack: f64, decay: f64, sustain: f64, release: f64) -> Self {
+        Self { delay: 0.0, attack, decay, sustain, release, curve: RC_CURVE }
+    }
+
     /// The shape four panel sliders (attack, decay, sustain, release, each
     /// 0..1) give, through the instrument's own tapers.
     #[must_use]
     pub fn from_sliders(sliders: [f32; 4]) -> Self {
         let t = super::env_times(sliders);
-        Self { attack: t.attack, decay: t.decay, sustain: t.sustain, release: t.release }
+        Self::new(t.attack, t.decay, t.sustain, t.release)
+    }
+
+    /// How long the drawing's timed stretches take: the delay, attack and
+    /// decay, and the release — what a picture scales its time axis by.
+    #[must_use]
+    pub fn timed(&self) -> f64 {
+        self.delay + self.attack + self.decay + self.release
     }
 
     /// The level `t` seconds after the key went down, for a key held
     /// `gate` seconds. Each segment is the one-pole charge the voice runs:
-    /// the attack aims past 1.0 and stops there after one time constant;
+    /// the attack aims past 1.0 and stops there after its time constants;
     /// decay and release aim a little past their targets and arrive after
-    /// [`ENV_CONSTANTS`] of them, so the slider's time is the segment's.
+    /// theirs, so the slider's time is the segment's.
     #[must_use]
     pub fn level(&self, gate: f64, t: f64) -> f64 {
         if t < 0.0 {
@@ -45,14 +86,20 @@ impl EnvShape {
         if self.release <= 0.0 || since >= self.release {
             return 0.0;
         }
-        let aim = -ENV_UNDERSHOOT * from;
-        (aim + (from - aim) * (-ENV_CONSTANTS * since / self.release).exp()).max(0.0)
+        let c = &self.curve;
+        let aim = -c.undershoot * from;
+        (aim + (from - aim) * (-c.constants * since / self.release).exp()).max(0.0)
     }
 
     /// The level while the key is held.
     fn held(&self, t: f64) -> f64 {
+        let c = &self.curve;
+        let t = t - self.delay;
+        if t < 0.0 {
+            return 0.0;
+        }
         if t < self.attack {
-            return ATTACK_AIM * (1.0 - (-t / self.attack).exp());
+            return (c.attack_aim * (1.0 - (-c.attack_constants * t / self.attack).exp())).min(1.0);
         }
         let since = t - self.attack;
         let s = self.sustain;
@@ -63,8 +110,8 @@ impl EnvShape {
             // A sustain of zero ends the note at the bottom of the decay.
             return s.max(0.0);
         }
-        let aim = s - ENV_UNDERSHOOT * (1.0 - s);
-        (aim + (1.0 - aim) * (-ENV_CONSTANTS * since / self.decay).exp()).max(s)
+        let aim = s - c.undershoot * (1.0 - s);
+        (aim + (1.0 - aim) * (-c.constants * since / self.decay).exp()).max(s)
     }
 }
 
@@ -79,29 +126,240 @@ impl EnvShape {
 /// draw a response from.
 #[must_use]
 pub fn ladder_response_db(hz: f64, corner_hz: f64, resonance: f64, sample_rate: f64) -> f64 {
-    let g = (std::f64::consts::PI * corner_hz.min(sample_rate * 0.49) / sample_rate).tan();
-    let gg = g / (1.0 + g);
-    let k = resonance.clamp(0.0, 1.0) * LADDER_RES_MAX;
+    ladder_db(hz, corner_hz.min(sample_rate * 0.49), resonance.clamp(0.0, 1.0) * LADDER_RES_MAX, sample_rate)
+}
+
+/// Any four-stage ladder of these one-poles with its loop closed through
+/// the last stage's state, `k` the loop gain (resonance times the
+/// instrument's own maximum), the corner already where the voice clamps it.
+#[must_use]
+pub fn ladder_db(hz: f64, corner_hz: f64, k: f64, sample_rate: f64) -> f64 {
+    power_db(ladder_tap(unit_z(hz, sample_rate), stage_gain(corner_hz, sample_rate), k, 4))
+}
+
+/// A response at one frequency: real and imaginary parts.
+pub(crate) type Complex = (f64, f64);
+
+/// The point on the unit circle a frequency is at.
+pub(crate) fn unit_z(hz: f64, sample_rate: f64) -> Complex {
     let w = std::f64::consts::TAU * hz / sample_rate;
-    let z = (w.cos(), w.sin());
+    (w.cos(), w.sin())
+}
+
+/// The ladder's linear response at `z`, read at section `poles` (1 to 4)
+/// with the loop always closed round all four — how a ladder with a pole
+/// switch taps it. `gg` is a stage's `g / (1 + g)`. Each section passes
+/// gg (z + 1) / (z − p) of its input, and the loop reads the last
+/// section's state, 2 gg / (z − p) of that section's input, at the top of
+/// the sample.
+pub(crate) fn ladder_tap(z: Complex, gg: f64, k: f64, poles: usize) -> Complex {
     let pole = (z.0 - (1.0 - 2.0 * gg), z.1);
-    // One stage: gg (z + 1) / (z − p). Its state, as the loop reads it at
-    // the top of a sample: 2 gg / (z − p) of the stage's input.
     let stage = c_div((gg * (z.0 + 1.0), gg * z.1), pole);
     let state = c_div((2.0 * gg, 0.0), pole);
-    let g2 = c_mul(stage, stage);
-    let g3 = c_mul(g2, stage);
-    let g4 = c_mul(g3, stage);
-    let loop_gain = c_mul(state, g3);
-    let h = c_div(g4, (1.0 + k * loop_gain.0, k * loop_gain.1));
+    let around = c_mul(state, c_mul(c_mul(stage, stage), stage));
+    let tap = (1..poles).fold(stage, |h, _| c_mul(h, stage));
+    c_div(tap, (1.0 + k * around.0, k * around.1))
+}
+
+/// A single topology-preserving one-pole at `corner_hz`: its low-pass
+/// output, or — `high` — what the input minus that leaves, which is how
+/// every one-pole high-pass in the box is built.
+#[must_use]
+pub fn one_pole_db(hz: f64, corner_hz: f64, high: bool, sample_rate: f64) -> f64 {
+    let (lp, _) = one_pole(hz, stage_gain(corner_hz, sample_rate), sample_rate);
+    power_db(if high { (1.0 - lp.0, -lp.1) } else { lp })
+}
+
+/// `g / (1 + g)` for the prewarped corner.
+fn stage_gain(corner_hz: f64, sample_rate: f64) -> f64 {
+    let g = (std::f64::consts::PI * corner_hz / sample_rate).tan();
+    g / (1.0 + g)
+}
+
+/// One stage's response, gg (z + 1) / (z − p), at `hz`; and z.
+fn one_pole(hz: f64, gg: f64, sample_rate: f64) -> (Complex, Complex) {
+    let z = unit_z(hz, sample_rate);
+    let pole = (z.0 - (1.0 - 2.0 * gg), z.1);
+    (c_div((gg * (z.0 + 1.0), gg * z.1), pole), z)
+}
+
+/// The shapes the instruments' LFOs run, as a picture needs them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wave {
+    Triangle,
+    Sine,
+    /// Rising from the bottom of the cycle to the top.
+    SawUp,
+    SawDown,
+    Square,
+    /// A new level each cycle. A random source has no one shape, so the
+    /// picture draws steps of a fixed sequence — the kind of thing it does,
+    /// not the levels it will pick.
+    SampleHold,
+}
+
+impl Wave {
+    /// The level, −1..1, at `phase` (0..1) of cycle number `cycle`, in the
+    /// phase convention the running LFOs share: a triangle starts at the
+    /// bottom, a square starts high.
+    #[must_use]
+    pub fn at(self, phase: f64, cycle: i64) -> f64 {
+        let t = phase.rem_euclid(1.0);
+        match self {
+            Self::Triangle => {
+                if t < 0.5 {
+                    4.0 * t - 1.0
+                } else {
+                    3.0 - 4.0 * t
+                }
+            }
+            Self::Sine => (std::f64::consts::TAU * t).sin(),
+            Self::SawUp => 2.0 * t - 1.0,
+            Self::SawDown => 1.0 - 2.0 * t,
+            Self::Square => {
+                if t < 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+            Self::SampleHold => {
+                // A fixed, well-spread walk: golden-ratio steps round the
+                // unit interval.
+                let x = (cycle as f64 * 0.618_033_988_75).rem_euclid(1.0);
+                2.0 * x - 1.0
+            }
+        }
+    }
+}
+
+/// An instrument LFO as its panel draws it: the shape, the rate, a delay —
+/// silence for `hold` seconds, then a fade in over `fade` — where in its
+/// cycle a key-down starts it, and which way up it sits.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LfoPicture {
+    pub wave: Wave,
+    pub hz: f64,
+    pub hold: f64,
+    pub fade: f64,
+    /// The cycle a key-down starts it at, 0..1.
+    pub phase: f64,
+    /// Swinging 0..1 above its centre line rather than −1..1 either side of
+    /// it — how some instruments run their saws and squares, so a trill on
+    /// pitch goes up from the note.
+    pub unipolar: bool,
+}
+
+impl LfoPicture {
+    /// A free-running LFO with no delay.
+    #[must_use]
+    pub fn free(wave: Wave, hz: f64) -> Self {
+        Self::delayed(wave, hz, 0.0, 0.0)
+    }
+
+    /// An LFO held silent for `hold` seconds after a key, then faded in over
+    /// `fade`.
+    #[must_use]
+    pub fn delayed(wave: Wave, hz: f64, hold: f64, fade: f64) -> Self {
+        Self { wave, hz, hold, fade, phase: 0.0, unipolar: false }
+    }
+
+    /// The same, starting `phase` of a cycle in.
+    #[must_use]
+    pub fn starting_at(self, phase: f64) -> Self {
+        Self { phase, ..self }
+    }
+
+    /// The same, swinging 0..1.
+    #[must_use]
+    pub fn unipolar(self) -> Self {
+        Self { unipolar: true, ..self }
+    }
+
+    /// The level `t` seconds after a key went down: the wave times the
+    /// delay's ramp, −1..1 (0..1 when unipolar).
+    #[must_use]
+    pub fn level(&self, t: f64) -> f64 {
+        let ramp = if t < self.hold {
+            0.0
+        } else if self.fade <= 0.0 {
+            1.0
+        } else {
+            ((t - self.hold) / self.fade).min(1.0)
+        };
+        let at = t * self.hz + self.phase;
+        let wave = self.wave.at(at.fract(), at.floor() as i64);
+        if self.unipolar { (0.5 + 0.5 * wave) * ramp } else { wave * ramp }
+    }
+}
+
+/// A response's level, in decibels.
+pub(crate) fn power_db(h: Complex) -> f64 {
     10.0 * (h.0 * h.0 + h.1 * h.1).max(1e-30).log10()
 }
 
-fn c_mul(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+// ── The panel's pictures ──
+//
+// Every instrument with pictures answers these five, under the same names,
+// from its own panel values: the dispatcher in the front end reads them by
+// instrument, and a new instrument joins by writing the five.
+
+/// Envelope 2, which the filter's `vcf env` sweeps.
+#[must_use]
+pub fn filter_env(params: &[f32]) -> EnvShape {
+    use super::{P_ATTACK2, P_DECAY2, P_RELEASE2, P_SUSTAIN2};
+    EnvShape::from_sliders(sliders(params, [P_ATTACK2, P_DECAY2, P_SUSTAIN2, P_RELEASE2]))
+}
+
+/// Envelope 1, which shapes the amplifier.
+#[must_use]
+pub fn amp_env(params: &[f32]) -> EnvShape {
+    use super::{P_ATTACK1, P_DECAY1, P_RELEASE1, P_SUSTAIN1};
+    EnvShape::from_sliders(sliders(params, [P_ATTACK1, P_DECAY1, P_SUSTAIN1, P_RELEASE1]))
+}
+
+/// Where the cutoff knob puts the corner, for a note at middle C (where the
+/// keyboard follow adds nothing) with the envelope at rest.
+#[must_use]
+pub fn filter_corner_hz(params: &[f32]) -> f64 {
+    super::cutoff_hz(knob(params, super::P_CUTOFF))
+}
+
+/// The low-pass's response at `hz` with the panel's cutoff and resonance.
+#[must_use]
+pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
+    ladder_response_db(hz, filter_corner_hz(params), knob(params, super::P_RESO), sample_rate)
+}
+
+/// LFO 1, free-running.
+#[must_use]
+pub fn lfo_picture(params: &[f32]) -> LfoPicture {
+    use super::{LfoShape, LFO_SHAPE_COUNT, P_LFO1_RATE, P_LFO1_WAVE};
+    let shape = LfoShape::from_index(super::selector(params.get(P_LFO1_WAVE).copied().unwrap_or(0.0), LFO_SHAPE_COUNT));
+    let wave = match shape {
+        LfoShape::Triangle => Wave::Triangle,
+        LfoShape::Sine => Wave::Sine,
+        LfoShape::Saw => Wave::SawUp,
+        LfoShape::Square => Wave::Square,
+        LfoShape::SampleHold => Wave::SampleHold,
+    };
+    LfoPicture::free(wave, super::lfo_hz(knob(params, P_LFO1_RATE)))
+}
+
+/// One panel value, 0 where the block is short.
+fn knob(params: &[f32], index: usize) -> f64 {
+    f64::from(params.get(index).copied().unwrap_or(0.0))
+}
+
+fn sliders(params: &[f32], at: [usize; 4]) -> [f32; 4] {
+    at.map(|i| params.get(i).copied().unwrap_or(0.0))
+}
+
+pub(crate) fn c_mul(a: Complex, b: Complex) -> Complex {
     (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0)
 }
 
-fn c_div(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+pub(crate) fn c_div(a: Complex, b: Complex) -> Complex {
     let d = b.0 * b.0 + b.1 * b.1;
     ((a.0 * b.0 + a.1 * b.1) / d, (a.1 * b.0 - a.0 * b.1) / d)
 }
@@ -111,6 +369,32 @@ mod tests {
     use super::super::{EnvTimes, Envelope, Ladder};
     use super::*;
 
+    /// Each drawn LFO shape against the running LFO's, sample by sample,
+    /// passing over the instants a square jumps.
+    #[test]
+    fn the_drawn_lfo_is_the_running_lfo() {
+        use super::super::{Lfo, LfoShape};
+        let (sr, rate) = (1_000.0, 3.0);
+        for (shape, wave) in [
+            (LfoShape::Triangle, Wave::Triangle),
+            (LfoShape::Sine, Wave::Sine),
+            (LfoShape::Saw, Wave::SawUp),
+            (LfoShape::Square, Wave::Square),
+        ] {
+            let mut lfo = Lfo::new(1);
+            let picture = LfoPicture::free(wave, rate);
+            for i in 0..2_000 {
+                let running = lfo.tick(shape, rate, sr);
+                let t = (i + 1) as f64 / sr;
+                let phase = (t * rate).fract();
+                if phase < 1e-6 || (phase - 0.5).abs() < 1e-6 || phase > 1.0 - 1e-6 {
+                    continue;
+                }
+                assert!((running - picture.level(t)).abs() < 1e-6, "{wave:?} sample {i}");
+            }
+        }
+    }
+
     /// The closed form against the envelope the voice runs, sample by
     /// sample, through a key held and let go mid-decay and one let go
     /// mid-attack.
@@ -118,9 +402,9 @@ mod tests {
     fn the_drawn_envelope_is_the_running_envelope() {
         let sr = 48_000.0;
         for (shape, gate) in [
-            (EnvShape { attack: 0.05, decay: 0.3, sustain: 0.6, release: 0.4 }, 0.2),
-            (EnvShape { attack: 0.2, decay: 0.1, sustain: 0.3, release: 0.25 }, 0.1),
-            (EnvShape { attack: 0.01, decay: 0.2, sustain: 0.0, release: 0.1 }, 0.5),
+            (EnvShape::new(0.05, 0.3, 0.6, 0.4), 0.2),
+            (EnvShape::new(0.2, 0.1, 0.3, 0.25), 0.1),
+            (EnvShape::new(0.01, 0.2, 0.0, 0.1), 0.5),
         ] {
             let mut env = Envelope::new(sr);
             env.set_times(EnvTimes { attack: shape.attack, decay: shape.decay, sustain: shape.sustain, release: shape.release });

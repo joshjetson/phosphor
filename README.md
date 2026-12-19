@@ -155,7 +155,8 @@ Tell us what you think, and what you're making, on
 [Plugins — CLAP and VST3](#plugins--clap-and-vst3) ·
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
-[LFO on any knob](#lfo--a-knob-that-moves-by-itself-)
+[LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
+[Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v)
 
 **Writing** — [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob) ·
 [Chance](#chance--notes-that-sometimes-play) ·
@@ -1175,6 +1176,50 @@ heard it, at the same moments (every 32 samples), and every change undoes
 with `u`. An LFO made on one instrument waits, shown in red, if the track
 switches to another, and comes back when it switches back. One on a
 plugin's knob stays on that knob after a plugin update moves it.
+
+The LFO's panel draws two cycles of its wave, turned over when its depth
+is; while the song plays a synced LFO, a dot shows where it is now.
+
+---
+
+## Device faces — see the sound, eight knobs at a time (`v`)
+
+Open a synth or an effect and you see what it is doing to the sound, drawn
+from the same maths that makes the sound: the filter's curve, the envelope's
+shape, the LFO's wave, the EQ's curve, the compressor's curve with a dot
+where your signal is hitting it.
+
+1. Select a track and go to its `[inst]` tab — or `Enter` on an effect in
+   `[trk fx]`.
+2. You are on its **face** (`-- FACE --`): one big picture and eight knobs.
+   `h`/`l` picks a knob, `j`/`k` turns it down and up (`J`/`K` in bigger
+   steps), `[`/`]` turns the page — OSC, FILTER, ENV, LFO…
+3. `Enter` types a value: `2.5k`, `300ms`, `-6`, or a word — `brass` finds
+   a brass patch.
+4. `{`/`}` goes to the device before or after: the instrument, then each
+   effect, along the chain drawn across the top.
+
+`v` swaps the face for the **panel**: every control at once, grouped as the
+front panel groups them, with the pictures above — the one your cursor is
+changing lit. Phosphor remembers which you like for each kind of device.
+
+- **Faces:** Phosphor Synth, Juno-60, Jupiter-8, Odyssey, Little Phatty,
+  Prophet-6, TEO-5, DX7 (its algorithm and its operators' envelopes), EQ,
+  compressor, reverb (a sketch of its decay, and it says so) and delay (its
+  repeats). The Rhodes, the drums, the sampler, the tape and plugins have
+  panels only.
+- **On the panel:** `j`/`k` picks a control, `h`/`l` turns it (`H`/`L` in
+  bigger steps), `[`/`]` jumps a section, `Enter` holds it and `Enter`
+  again types a value.
+- **The EQ** uses the same keys at every width: `j`/`k` a band, `h`/`l` its
+  frequency, `H`/`L` its gain, `Enter` to hold the band and reach its type,
+  Q, slope and on switch. Its curve grows with the window.
+- **The chain** in `[trk fx]` shows a small picture beside each effect, and
+  while the `[inst]` tab is open the narrow `[synth]` column lists the
+  panel's sections to jump between.
+- **The Deck**'s eight column knobs turn the page the face shows.
+- Every turn undoes with `u`. On a small screen the picture steps aside
+  and the knobs fold into words.
 
 ---
 
@@ -2595,7 +2640,14 @@ row, `Enter` opens its panel (`j`/`k` control, `h`/`l` adjust, `H`/`L`
 strides, `Enter` holds a knob, `Esc` releases then closes), `m` mutes the
 effect in place, `[`/`]` reorder audio effects, `d` removes with a
 confirmation, `c` prints the MIDI effects into the clip as real notes,
-`y`/`p` copy a MIDI effect onto another track.
+`y`/`p` copy a MIDI effect onto another track. The EQ, compressor, reverb
+and delay open on their face — see Faces.
+
+**Faces (a device's picture and eight knobs)** — Select the track, `Space+3`,
+`Tab` until `[inst]` — or open an effect from `[trk fx]`. `h`/`l` picks a
+knob, `j`/`k` turns it (`J`/`K` bigger), `[`/`]` pages, `Enter` types a
+value, `{`/`}` the device before or after, `v` swaps to the full panel and
+back.
 
 **End of the song** — `Space+T`, `k` to the sections row, walk to the bar,
 `e`. Exports, freezes and the whole-song brace stop there; `e` again on the
@@ -3374,17 +3426,23 @@ is already there.
 | `~` | panel | An LFO on the control under the cursor · `~` again shapes it |
 | `Enter` / `m` / `d` | an LFO's row, under the slots | Open its panel / mute it / remove it (it asks) |
 
-**The EQ panel.** Eight bands and an output trim. At 120 columns the bands are
-columns with the response curve drawn over them, from the filter's own
-closed-form response at the engine's sample rate; at 80 the bands become rows
-and the curve is dropped — the numbers are what you mix with.
+**The EQ, compressor, reverb and delay open on their face** — a big picture
+and eight knobs, `h`/`l` to pick, `j`/`k` to turn; `v` swaps to the panels
+below (see [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v)).
+
+**The EQ panel.** Eight bands and an output trim: the response curve as tall
+as the pane allows, drawn from the filter's own closed-form response at the
+engine's sample rate, and a chip per band under it. The curve is the first
+thing to go on a short pane — the numbers are what you mix with. The keys
+are the same at every width.
 
 | Key | Action |
 |-----|--------|
-| `h` / `l` | The bands (the band's controls, when they are rows) |
-| `j` / `k` | The band's controls: type, freq, gain, Q, slope, on |
-| `1`–`8` | Jump to a band · `n` switches it on or off |
-| `Enter` | Hold the control · `h`/`l` turns it, `H`/`L` in strides |
+| `j` / `k` | The band before / after, then the trim |
+| `h` / `l` | The band's frequency |
+| `H` / `L` | The band's gain |
+| `1`–`8` | Jump to a band |
+| `Enter` | Hold the band · `j`/`k` picks type, freq, gain, Q, slope or on, `h`/`l` turns it, `H`/`L` in strides |
 | `Esc` | Let go, then leave the panel for the chain |
 
 Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
@@ -3392,10 +3450,13 @@ Frequencies walk the ISO sixth-octave centres, so a band reads `2.5k` and never
 a stride. A control the band type does not use — a bell has no slope, a matched
 shelf no Q — is greyed and will not move.
 
-**The reverb, delay, tape and vintage sampler panels** are columns of knobs
-rather than grids, so
+**The compressor, reverb, delay, tape and vintage sampler panels** are
+columns of knobs rather than grids, so
 `j`/`k` picks one and `h`/`l` turns it straight away; `Enter` still holds, and
-holding is what stops `j`/`k` walking off the control being turned.
+holding is what stops `j`/`k` walking off the control being turned. Beside
+the knobs, where the pane is wide enough: the compressor's curve with a dot
+where the input is hitting it, its gain reduction and the last few seconds
+of it; the delay's repeats; a sketch of the reverb's decay.
 
 **The delay** keeps two axes apart that most delays conflate. `mode` is what
 the repeats sound like — `digital`, `bbd`, `tape` — and `route` is where they
@@ -3430,22 +3491,29 @@ whenever the mix is loud enough to need it, and nothing when it is not.
 
 ### Instrument Panel (`[inst]` tab)
 
-The instrument's own controls, laid out in as many columns as the pane has
-room for — three at 120 columns, which is what makes an 84-control panel like
-the Prophet-6 readable. The first control is always the patch selector.
+The synths open on their face (see
+[Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v)); `v`
+swaps to the panel: the instrument's own controls boxed in the sections its
+front panel draws — OSC, FILTER, ENV — packed into as many columns as the
+pane has room for, with the envelope, the filter and the LFO drawn above.
+The first control is always the patch selector.
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` | Move between controls (down each column, then over) |
+| `j` / `k` | Move between controls, on through the sections |
 | `h` / `l` | Turn the control under the cursor — a knob by a step, a selector to the next position |
+| `H` / `L` | A stride — a quarter of a knob's travel, or ten places along a selector |
+| `[` / `]` | The section before / after |
+| `Enter` | Hold the control · `Enter` again types a value |
+| `v` | The face |
 | `~` | An LFO on the knob under the cursor · `~` again shapes it |
 | `Tab` | Next tab (piano roll) |
-| `Esc` | Back to the tracks pane |
+| `Esc` | Let go, then back to the tracks pane |
 
-It is the same panel as the narrow `[synth]` strip on the left and the same
-cursor, so moving in either moves in both; the tab simply has the room. A
-patch selector reloads the whole panel, and every value of it reaches the
-audio thread.
+The narrow `[synth]` column beside it lists the sections while this tab is
+open — `j`/`k` jumps between them, `l` goes into the panel — and the whole
+list of controls again when the piano roll is beside it. A patch selector
+reloads the whole panel, and every value of it reaches the audio thread.
 
 ### Piano Roll — Navigation Mode
 

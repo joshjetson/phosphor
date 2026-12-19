@@ -443,6 +443,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         },
         InputModalKind::LoopTempo => " the loop's own tempo ",
         InputModalKind::SectionName => " name section ",
+        InputModalKind::ControlValue => " type a value ",
     };
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
@@ -467,6 +468,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         },
         InputModalKind::LoopTempo => "bpm: ",
         InputModalKind::SectionName => "name: ",
+        InputModalKind::ControlValue => "value: ",
     };
 
     // The field, as characters rather than bytes: a path can contain any of

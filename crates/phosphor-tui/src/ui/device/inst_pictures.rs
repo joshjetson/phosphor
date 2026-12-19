@@ -1,0 +1,96 @@
+//! An instrument's pictures, drawn from its own arithmetic: the envelope,
+//! the filter, the LFO — or, on the DX7, the algorithm and an operator's
+//! envelope. One function per picture, shared by the panel's strip, the
+//! face and the chain's thumbnails, so the three can never draw the same
+//! sound three ways.
+
+use phosphor_app::device::pictures::{Pictures, Subtractive};
+use phosphor_app::device::sections::Picture;
+use phosphor_app::state::InstrumentType;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::Color;
+
+use crate::ui::kit::pictures::{self as pic, Stage};
+
+/// What a picture is drawn from: the instrument, its panel, the rate the
+/// engine runs at.
+#[derive(Clone, Copy)]
+pub(crate) struct Sound<'a> {
+    pub instrument: InstrumentType,
+    pub params: &'a [f32],
+    pub sample_rate: f64,
+}
+
+/// The four-stage envelope stage a control of an `a d s r` section is, by
+/// its place in the section; `None` in a section laid out any other way.
+#[must_use]
+pub(crate) fn stage_of(section_len: usize, offset: usize) -> Option<Stage> {
+    (section_len == 4).then(|| [Stage::Attack, Stage::Decay, Stage::Sustain, Stage::Release][offset.min(3)])
+}
+
+/// Draw picture `kind` of `sound` into `area`. `hot` lights it as the one
+/// the cursor's controls change, `stage` the envelope stage under the
+/// cursor. Draws nothing for an instrument without that picture.
+pub(crate) fn draw(buf: &mut Buffer, area: Rect, sound: Sound, kind: Picture, ink: Color, hot: bool, stage: Option<Stage>) {
+    match phosphor_app::device::pictures::pictures(sound.instrument) {
+        Some(Pictures::Subtractive(set)) => subtractive(buf, area, sound, set, kind, ink, hot, stage),
+        Some(Pictures::Fm) => super::fm::draw(buf, area, sound, kind, ink, hot),
+        None => {}
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, kind: Picture, ink: Color, hot: bool, stage: Option<Stage>) {
+    let p = sound.params;
+    match kind {
+        Picture::FilterEnv | Picture::AmpEnv => {
+            let shape = if kind == Picture::FilterEnv { (set.filter_env)(p) } else { (set.amp_env)(p) };
+            pic::envelope(buf, area, &shape, ink, stage.filter(|_| hot), None);
+        }
+        Picture::Filter => {
+            let response = |hz: f64| (set.filter_db)(p, hz, sound.sample_rate);
+            pic::filter(buf, area, (set.corner_hz)(p), &response, ink, hot);
+        }
+        Picture::Lfo => {
+            let lfo = (set.lfo)(p);
+            // Three cycles after the delay, or a second's worth of a slow
+            // one, so the delay and the wave both have room to be seen.
+            let span = lfo.hold + lfo.fade + (3.0 / lfo.hz.max(0.05)).min(4.0);
+            pic::wave(buf, area, &|x| lfo.level(x * span), if hot { crate::theme::glow().accent } else { ink }, None);
+        }
+    }
+}
+
+/// A picture's title words: what it is and the numbers that shape it.
+#[must_use]
+pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
+    let Some(Pictures::Subtractive(set)) = phosphor_app::device::pictures::pictures(sound.instrument) else {
+        return super::fm::caption(sound, kind);
+    };
+    let p = sound.params;
+    let secs = |s: f64| if s < 1.0 { format!("{:.0}ms", s * 1000.0) } else { format!("{s:.1}s") };
+    match kind {
+        Picture::FilterEnv | Picture::AmpEnv => {
+            let shape = if kind == Picture::FilterEnv { (set.filter_env)(p) } else { (set.amp_env)(p) };
+            let name = if kind == Picture::FilterEnv { "FILTER ENV" } else { "AMP ENV" };
+            format!(
+                "{name}  A {} D {} S {:.0}% R {}",
+                secs(shape.attack),
+                secs(shape.decay),
+                shape.sustain * 100.0,
+                secs(shape.release)
+            )
+        }
+        Picture::Filter => format!("FILTER  {} Hz", crate::ui::fx::hz_label((set.corner_hz)(p) as f32)),
+        Picture::Lfo => {
+            let lfo = (set.lfo)(p);
+            let delay = lfo.hold + lfo.fade;
+            if delay > 0.0 {
+                format!("LFO  {:.1} Hz \u{00b7} delay {}", lfo.hz, secs(delay))
+            } else {
+                format!("LFO  {:.1} Hz", lfo.hz)
+            }
+        }
+    }
+}

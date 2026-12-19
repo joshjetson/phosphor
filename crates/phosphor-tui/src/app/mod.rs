@@ -30,7 +30,9 @@ mod chords;
 mod clip_link;
 mod clip_loop;
 mod computer_keys;
+mod control_value;
 mod delete;
+mod device_keys;
 mod drain;
 mod edit_mode;
 mod export;
@@ -41,7 +43,6 @@ mod history;
 mod keys;
 mod kits;
 mod fx_keys;
-mod fx_vintage_keys;
 mod lfo_ops;
 mod midi_files;
 mod midi_learn;
@@ -558,6 +559,9 @@ impl App {
         if !cfg!(test) {
             let saved = phosphor_app::config::read(phosphor_app::computer_keys::LAYOUT_PREF);
             nav.computer_keys = phosphor_app::computer_keys::ComputerKeys::new(saved.as_ref().and_then(|v| v.as_str()));
+            // Which devices this player looks at as panels rather than faces.
+            let views = phosphor_app::config::read(phosphor_app::device::VIEWS_PREF);
+            nav.device_views = phosphor_app::device::DeviceViews::from_pref(views.as_ref());
         }
         // The UI reads the limiter's gain reduction the same way it reads a
         // track's meter: through a handle onto audio-thread state.

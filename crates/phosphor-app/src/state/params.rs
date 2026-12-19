@@ -14,6 +14,13 @@
 
 use super::*;
 
+/// One press of `h`/`l` on an instrument panel, in knob travel.
+pub const PANEL_STEP: f32 = 0.05;
+/// A stride, `H`/`L`: a quarter of the travel, five presses.
+pub const PANEL_STRIDE: f32 = 0.25;
+/// A stride along a selector: ten patches at a time through a bank of 500.
+const SELECTOR_STRIDE: usize = 10;
+
 /// What the instrument panel is pointed at: an instrument, and the block of
 /// values the controls draw and edit.
 ///
@@ -113,6 +120,24 @@ impl NavState {
             undo::UndoGesture::SynthPanel { track_idx },
         );
         result
+    }
+
+    /// A stride of the control under the cursor: a quarter of a knob's
+    /// travel, or ten places along a selector — ten patches, ten waves. The
+    /// capital of the turning key, `H`/`L` on the panel and `J`/`K` on the
+    /// face. One undo step like any sweep, since it is the same gesture.
+    pub fn stride_synth_param(&mut self, up: bool) -> Option<(usize, usize, f32)> {
+        let (instrument, index) = (self.panel()?.instrument, self.clip_view.synth_param_cursor);
+        let sign = if up { 1.0 } else { -1.0 };
+        if crate::discrete::is_discrete(instrument, index) {
+            let mut last = None;
+            for _ in 0..SELECTOR_STRIDE {
+                last = self.adjust_synth_param(sign * PANEL_STEP).or(last);
+            }
+            last
+        } else {
+            self.adjust_synth_param(sign * PANEL_STRIDE)
+        }
     }
 
     /// Set control `param` of the panel to the knob position `value` (0-1):
@@ -273,6 +298,8 @@ impl NavState {
         // What the keyboard plays is kept for Space+K against the track it
         // went to — this one, live or not, so a refusal can name it.
         self.capture.set_track(self.tracks.get(self.track_cursor).and_then(|t| t.mixer_id));
+        // A control held on the last track's panel is not held on this one.
+        self.clip_view.synth_locked = false;
         self.fit_clip_tab();
         let aimed = self.clip_view_target;
         if let Some(track) = self.tracks.get(self.track_cursor) {

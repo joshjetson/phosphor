@@ -27,6 +27,9 @@ pub enum InputModalKind {
     /// A name for the section boundary at the ruler's cursor — a new one
     /// (`a`) or one renamed (`n`).
     SectionName,
+    /// A value typed into the control under the cursor of a device's face
+    /// or panel ("2.5k", "300ms", "brass").
+    ControlValue,
 }
 
 #[derive(Debug)]

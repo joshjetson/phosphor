@@ -1,0 +1,149 @@
+//! The chain across the top of a device's page: the instrument and each
+//! effect as a tile with a small picture of what it is doing, the open one
+//! framed — or, where the pane is short, one line of their names.
+//!
+//! The tiles' pictures are each device's own picture drawn small, the same
+//! functions its panel and its face call, so a tile never shows a sound the
+//! device is not making.
+
+use phosphor_app::device::sections::Picture;
+use phosphor_app::device::DeviceRef;
+use phosphor_app::state::NavState;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::{Modifier, Style};
+
+use super::inst_pictures::{self as pictures, Sound};
+use crate::theme;
+use crate::ui::kit::{put_char, put_str};
+
+/// Rows a pane needs before the chain is drawn as tiles rather than a line.
+const TILES_FROM_ROWS: u16 = 24;
+/// A tile's rows: its top edge with the name, two of picture, its bottom.
+const TILE_ROWS: u16 = 4;
+
+/// What a device is called on the chain.
+fn name(nav: &NavState, device: DeviceRef) -> String {
+    match device {
+        DeviceRef::Instrument => nav.panel().map_or_else(String::new, |v| v.instrument.label().into_owned()),
+        DeviceRef::Effect(slot) => nav
+            .current_track()
+            .and_then(|t| t.fx_chain.get(slot))
+            .map_or_else(String::new, |fx| fx.fx_type.label().into_owned()),
+    }
+}
+
+/// Whether a device is in the signal path: a bypassed effect is not.
+fn active(nav: &NavState, device: DeviceRef) -> bool {
+    match device {
+        DeviceRef::Instrument => true,
+        DeviceRef::Effect(slot) => nav.current_track().and_then(|t| t.fx_chain.get(slot)).is_some_and(|fx| fx.is_active()),
+    }
+}
+
+/// Draw the chain along the top of `area`, answering how many rows it took.
+pub(crate) fn render(buf: &mut Buffer, area: Rect, nav: &NavState) -> u16 {
+    let devices = nav.devices();
+    if devices.is_empty() || area.height < 3 {
+        return 0;
+    }
+    if area.height >= TILES_FROM_ROWS && area.width >= 40 {
+        tiles(buf, area, nav, &devices);
+        TILE_ROWS
+    } else {
+        line(buf, area, nav, &devices);
+        1
+    }
+}
+
+/// `Pad ▸ Juno-60 eq comp`, the open device lit.
+fn line(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef]) {
+    let track = nav.current_track().map_or("", |t| t.name.as_str());
+    let mut x = put_str(buf, area.x, area.y, &format!("{track} \u{25B8}"), theme::muted());
+    for &device in devices {
+        let open = nav.device_open() == Some(device);
+        let style = if open {
+            Style::default().fg(theme::bg_val()).bg(theme::glow().accent).add_modifier(Modifier::BOLD)
+        } else if active(nav, device) {
+            theme::normal()
+        } else {
+            theme::dim()
+        };
+        let label = phosphor_app::state::elide_right(&name(nav, device), 10);
+        if x + label.chars().count() as u16 + 1 > area.right() {
+            put_str(buf, x + 1, area.y, "\u{2026}", theme::dim());
+            break;
+        }
+        x = put_str(buf, x + 1, area.y, &label, style);
+    }
+}
+
+/// A row of tiles, each a framed name and a picture.
+fn tiles(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef]) {
+    let n = devices.len() as u16;
+    let tile_w = ((area.width.saturating_sub(n)) / n).clamp(8, 22);
+    let mut x = area.x;
+    for (i, &device) in devices.iter().enumerate() {
+        if x + tile_w > area.right() {
+            put_str(buf, x, area.y + 1, "\u{2026}", theme::dim());
+            break;
+        }
+        let r = Rect::new(x, area.y, tile_w, TILE_ROWS);
+        tile(buf, r, nav, device, i + 1);
+        x += tile_w;
+        if i + 1 < devices.len() {
+            put_char(buf, x, area.y + 2, '\u{25B6}', theme::normal());
+            x += 1;
+        }
+    }
+}
+
+/// One tile: a box, its number and name in the top edge, `off` when
+/// bypassed, and the device's picture inside.
+fn tile(buf: &mut Buffer, r: Rect, nav: &NavState, device: DeviceRef, number: usize) {
+    let open = nav.device_open() == Some(device);
+    let on = active(nav, device);
+    let edge = Style::default()
+        .fg(if open { theme::glow().accent } else { theme::lighten(theme::bg_val(), 14) })
+        .bg(theme::bg_val());
+    for x in r.x..r.right() {
+        put_char(buf, x, r.y, '\u{2500}', edge);
+        put_char(buf, x, r.bottom() - 1, '\u{2500}', edge);
+    }
+    for y in r.y..r.bottom() {
+        put_char(buf, r.x, y, '\u{2502}', edge);
+        put_char(buf, r.right() - 1, y, '\u{2502}', edge);
+    }
+    for (x, y, ch) in [(r.x, r.y, '\u{250C}'), (r.right() - 1, r.y, '\u{2510}'), (r.x, r.bottom() - 1, '\u{2514}'), (r.right() - 1, r.bottom() - 1, '\u{2518}')] {
+        put_char(buf, x, y, ch, edge);
+    }
+    let name_style = if open {
+        Style::default().fg(theme::glow().accent).bg(theme::bg_val()).add_modifier(Modifier::BOLD)
+    } else if on {
+        theme::bright()
+    } else {
+        theme::dim()
+    };
+    let room = usize::from(r.width.saturating_sub(4 + if on { 0 } else { 4 }));
+    let x = put_str(buf, r.x + 1, r.y, &number.to_string(), theme::dim());
+    put_str(buf, x + 1, r.y, &phosphor_app::state::elide_right(&name(nav, device), room.saturating_sub(2)), name_style);
+    if !on {
+        put_str(buf, r.right() - 4, r.y, "off", theme::dim());
+    }
+    let inner = Rect::new(r.x + 1, r.y + 1, r.width.saturating_sub(2), r.height.saturating_sub(2));
+    thumb(buf, inner, nav, device);
+}
+
+/// A device's picture at the size of a postage stamp.
+pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, device: DeviceRef) {
+    let Some(track) = nav.current_track() else { return };
+    let ink = super::ink(track);
+    match device {
+        DeviceRef::Instrument => {
+            let Some(view) = nav.panel() else { return };
+            let sound = Sound { instrument: view.instrument, params: view.params, sample_rate: f64::from(nav.sample_rate.max(8_000)) };
+            pictures::draw(buf, area, sound, Picture::Filter, ink, false, None);
+        }
+        DeviceRef::Effect(slot) => crate::ui::fx::thumb(buf, area, nav, slot, ink),
+    }
+}

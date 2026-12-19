@@ -253,6 +253,58 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
     }
 }
 
+// ── The panel's pictures ──
+//
+// The five every pictured instrument answers — see `synth::shapes`. One
+// envelope serves the filter and the amplifier here, as on the instrument.
+
+/// The envelope, which the filter's `env mod` sweeps.
+#[must_use]
+pub fn filter_env(params: &[f32]) -> crate::synth::EnvShape {
+    let p = |i: usize| f64::from(params.get(i).copied().unwrap_or(0.0));
+    crate::synth::EnvShape::new(
+        attack_seconds(p(P_ATTACK)),
+        decay_seconds(p(P_DECAY)),
+        p(P_SUSTAIN),
+        decay_seconds(p(P_RELEASE)),
+    )
+}
+
+/// The same envelope: the VCA's `ENV` position plays it.
+#[must_use]
+pub fn amp_env(params: &[f32]) -> crate::synth::EnvShape {
+    filter_env(params)
+}
+
+/// Where the `freq` slider puts the corner, at middle C with the envelope
+/// and the LFO at rest — where the voice clamps it, too.
+#[must_use]
+pub fn filter_corner_hz(params: &[f32]) -> f64 {
+    cutoff_hz(f64::from(params.get(P_CUTOFF).copied().unwrap_or(0.0)))
+}
+
+/// The voice's filtering at `hz`: the high-pass switch's one-pole, then the
+/// ladder, with the input lift the resonance brings.
+#[must_use]
+pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
+    let resonance = f64::from(params.get(P_RESO).copied().unwrap_or(0.0)).clamp(0.0, 1.0);
+    let corner = filter_corner_hz(params).min(sample_rate * 0.45);
+    let lift = 20.0 * (1.0 + resonance * 0.5).log10();
+    let ladder = crate::synth::ladder_db(hz, corner, resonance * 4.0, sample_rate) + lift;
+    match selector(params.get(P_HPF).copied().unwrap_or(0.0), 4) {
+        0 => ladder,
+        position => ladder + crate::synth::one_pole_db(hz, HPF_CORNERS[position - 1], true, sample_rate),
+    }
+}
+
+/// The triangle LFO, its delay held then faded in.
+#[must_use]
+pub fn lfo_picture(params: &[f32]) -> crate::synth::LfoPicture {
+    let (hold, fade) = lfo_delay_times(f64::from(params.get(P_LFO_DELAY).copied().unwrap_or(0.0)));
+    let hz = lfo_hz(f64::from(params.get(P_LFO_RATE).copied().unwrap_or(0.0)));
+    crate::synth::LfoPicture::delayed(crate::synth::Wave::Triangle, hz, hold, fade)
+}
+
 // ── Panel tapers ──
 //
 // The sliders are not linear in time or frequency, and on this instrument the
@@ -1724,6 +1776,102 @@ impl Plugin for Juno60Synth {
 fn note_to_freq(note: u8, range: u8) -> f64 {
     let octave = match range { 0 => 0.5, 2 => 2.0, _ => 1.0 };
     440.0 * 2.0f64.powf((f64::from(note) - 69.0) / 12.0) * octave
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    /// A slider position whose taper lands nearest `target`.
+    fn slider_for(target: f64, taper: fn(f64) -> f64) -> f32 {
+        (0..=10_000)
+            .map(|i| i as f32 / 10_000.0)
+            .min_by(|a, b| (taper(f64::from(*a)) - target).abs().total_cmp(&(taper(f64::from(*b)) - target).abs()))
+            .unwrap()
+    }
+
+    /// The drawn envelope against the voice's own, sample by sample, held
+    /// through the decay and let go.
+    #[test]
+    fn the_drawn_envelope_is_the_running_envelope() {
+        let sr = 48_000.0;
+        let mut params = PARAM_DEFAULTS;
+        params[P_ATTACK] = slider_for(0.05, attack_seconds);
+        params[P_DECAY] = slider_for(0.3, decay_seconds);
+        params[P_SUSTAIN] = 0.6;
+        params[P_RELEASE] = slider_for(0.4, decay_seconds);
+        let shape = filter_env(&params);
+        let mut env = JunoEnvelope::new(sr);
+        env.sustain = shape.sustain;
+        env.set_times(shape.attack, shape.decay, shape.release);
+        env.trigger();
+        let gate_n = (0.5 * sr) as usize;
+        for i in 0..((0.5 + shape.release + 0.1) * sr) as usize {
+            if i == gate_n {
+                env.release_env();
+            }
+            let running = env.tick();
+            let drawn = shape.level(gate_n as f64 / sr, (i + 1) as f64 / sr);
+            assert!((running - drawn).abs() < 0.01, "sample {i}: running {running}, drawn {drawn}");
+        }
+    }
+
+    /// The drawn response against the voice's high-pass and ladder fed a
+    /// sine small enough that the saturators are unity: within a fraction of
+    /// a decibel either side of both corners, with and without resonance.
+    #[test]
+    fn the_drawn_filter_is_the_running_filter() {
+        let sr = 48_000.0;
+        for (hpf, resonance) in [(0u8, 0.0f32), (2, 0.5), (3, 0.8)] {
+            let mut params = PARAM_DEFAULTS;
+            params[P_CUTOFF] = 0.6;
+            params[P_RESO] = resonance;
+            params[P_HPF] = knob_for(usize::from(hpf), 4);
+            for hz in [80.0, 300.0, 700.0, 1_000.0, 2_500.0, 6_000.0] {
+                let (mut hp, mut lp) = (JunoHpf::new(), JunoFilter::new());
+                let amp = 1e-4;
+                let total = (sr * 0.5) as usize;
+                let mut peak = 0.0f64;
+                for i in 0..total {
+                    let x = amp * (std::f64::consts::TAU * hz * i as f64 / sr).sin();
+                    let y = lp.process(hp.process(x, hpf, sr), f64::from(params[P_CUTOFF]), f64::from(resonance), sr);
+                    if i > total / 2 {
+                        peak = peak.max(y.abs());
+                    }
+                }
+                let measured = 20.0 * (peak / amp).log10();
+                let drawn = filter_db(&params, hz, sr);
+                // Down past the bottom of any picture's window the sine is
+                // at the noise of the measurement, not the filter.
+                if drawn < -50.0 {
+                    assert!(measured < -45.0, "hpf {hpf} res {resonance} at {hz} Hz: measured {measured:.2}");
+                    continue;
+                }
+                assert!((measured - drawn).abs() < 0.3, "hpf {hpf} res {resonance} at {hz} Hz: measured {measured:.2}, drawn {drawn:.2}");
+            }
+        }
+    }
+
+    /// The drawn LFO against the running one: silent through the hold,
+    /// fading in, then the triangle at the slider's rate.
+    #[test]
+    fn the_drawn_lfo_is_the_running_lfo() {
+        let sr = 2_000.0;
+        let mut params = PARAM_DEFAULTS;
+        params[P_LFO_DELAY] = 0.6;
+        params[P_LFO_RATE] = 0.5;
+        let picture = lfo_picture(&params);
+        let mut lfo = JunoLfo::new();
+        lfo.rate = picture.hz;
+        lfo.hold = picture.hold;
+        lfo.fade = picture.fade;
+        lfo.trigger_delay();
+        for i in 0..(4.0 * sr) as usize {
+            let running = lfo.tick(sr);
+            let drawn = picture.level((i + 1) as f64 / sr);
+            assert!((running - drawn).abs() < 0.01, "sample {i}: running {running}, drawn {drawn}");
+        }
+    }
 }
 
 #[cfg(test)]

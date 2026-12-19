@@ -40,11 +40,14 @@ handle_file_picker_keys	Ctrl+Char('p')	typing: needs the on-screen keyboard
 handle_file_picker_keys	PageDown	scroll shortcut: the arrows reach the same place
 handle_file_picker_keys	PageUp	scroll shortcut: the arrows reach the same place
 handle_fx_chain_keys	Char('q')	alias of Esc: BACK does the same
-handle_fx_panel_keys	Char('5')	jump shortcut: the arrows reach the same place
-handle_fx_panel_keys	Char('6')	jump shortcut: the arrows reach the same place
-handle_fx_panel_keys	Char('7')	jump shortcut: the arrows reach the same place
-handle_fx_panel_keys	Char('8')	jump shortcut: the arrows reach the same place
-handle_fx_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_eq_panel_keys	Char('5')	jump shortcut: the arrows reach the same place
+handle_eq_panel_keys	Char('6')	jump shortcut: the arrows reach the same place
+handle_eq_panel_keys	Char('7')	jump shortcut: the arrows reach the same place
+handle_eq_panel_keys	Char('8')	jump shortcut: the arrows reach the same place
+handle_eq_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_face_keys	Char('q')	alias of Esc: BACK does the same
+handle_inst_panel_keys	Char('q')	alias of Esc: BACK does the same
+device_keys	Char('v')	face or panel: a way of looking, kept as a preference; the deck's eight knobs turn the face's page either way
 handle_group_key	Char('G')	ungroup: needs a keyboard; on the deck, UNDO takes back a group just made
 handle_group_key	Char('f')	fold: a view of the tracks pane; the arrows reach every track unfolded
 handle_history_key	Char('G')	scroll shortcut: the arrows reach the same place

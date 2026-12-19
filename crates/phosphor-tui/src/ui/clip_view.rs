@@ -178,7 +178,7 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
     frame.render_widget(Paragraph::new(sep), cols[1]);
 
     match nav.clip_view.clip_tab {
-        ClipTab::InstConfig => render_inst_config(frame, cols[2], nav),
+        ClipTab::InstConfig => super::device::inst::render(frame, cols[2], nav),
         ClipTab::Settings => render_settings(frame, cols[2], nav),
         // An audio track has no notes: its clip view is the recording's.
         ClipTab::PianoRoll if nav.clip_view_is_audio() => {
@@ -204,6 +204,12 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
     // column has. How each one reads is `params`' answer, not this panel's —
     // two panels showing the same control differently is how one of them
     // ends up wrong.
+    // While the `[inst]` tab beside this column shows the controls, the
+    // column is their index rather than a second copy of them.
+    if nav.synth_column_is_index() {
+        super::device::inst::render_index(frame, area, nav, focused);
+        return;
+    }
     if nav.clip_view.fx_panel_tab == FxPanelTab::Synth {
         // Whose controls these are is `NavState::panel`'s answer, not this
         // strip's: while source mode has the track's plugin slot on loan, the
@@ -297,240 +303,6 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
 
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);
-}
-
-/// The instrument's real panel, in the room the right pane affords.
-///
-/// # What this replaced
-///
-/// A mock-up. The tab drew `LFO rate / depth / wave / target`, `Filter type /
-/// cutoff / reso` and so on — four sections of plausible-looking controls at
-/// a hard-coded `0%`, wired to nothing, answering `j`/`k` and `h`/`l` with
-/// silence. The real panel, the patch selector included, was in the narrow
-/// column on the left; a player who pressed Tab to reach their instrument
-/// found the fake one and typed into it.
-///
-/// It is the same panel as the left strip and the same cursor: what changes
-/// is the width. Eighty-four controls do not fit in a column twenty-four
-/// wide, and they do fit in three columns of a hundred, which is the whole
-/// reason this tab is worth having.
-pub(super) fn render_inst_config(frame: &mut Frame, area: Rect, nav: &NavState) {
-    let (w, h) = (area.width as usize, area.height as usize);
-    if w == 0 || h == 0 { return; }
-
-    let focused = nav.focused_pane == Pane::ClipView
-        && nav.clip_view.focus == ClipViewFocus::PianoRoll
-        && nav.clip_view.clip_tab == ClipTab::InstConfig;
-
-    let Some(track) = nav.tracks.get(nav.track_cursor) else {
-        frame.render_widget(Paragraph::new(Span::styled("  select a track", theme::dim())), area);
-        return;
-    };
-    // The panel draws whatever is in the track's plugin slot. Normally that
-    // is the track's own instrument; while source mode has the slot on loan
-    // it is the instrument a pad is being recorded from, and the header below
-    // says so — see `NavState::panel`.
-    let view = nav.panel();
-    let instrument = view.as_ref().map(|v| v.instrument);
-    let values: &[f32] = view.as_ref().map_or(&[], |v| v.params);
-    let live = view.as_ref().and_then(|v| v.plugin);
-    if let Some(reason) = instrument.and_then(InstrumentType::plugin).and_then(|id| crate::ui::missing_reason(id, live)) {
-        frame.render_widget(Paragraph::new(crate::ui::missing_lines(&reason, area.width as usize)), area);
-        return;
-    }
-    let names = phosphor_app::param_names::panel_names(instrument);
-    let count = values.len().min(names.len());
-    if count == 0 {
-        frame.render_widget(
-            Paragraph::new(Span::styled("  this track has no instrument on it", theme::dim())),
-            area,
-        );
-        return;
-    }
-
-    // A sampler in a plugin slot with no `SamplerState` behind it is a
-    // sequencer's child: eighty-eight empty pads and no `[pads]` tab to put
-    // sounds on them. The two globals below are real and do work; the kit is
-    // what is missing, and it lives on a track of its own. The same sentence
-    // the child knob flashes — see `App::say_if_child_needs_its_own_track`.
-    // Source mode never reaches this: a sampler cannot be recorded from
-    // itself, so the borrowed instrument is never the sampler.
-    let orphaned_sampler =
-        instrument == Some(InstrumentType::Sampler) && track.sampler.is_none();
-
-    // One control per cell, filled down each column and then across, so the
-    // panel reads in the order the instrument lists it.
-    let cell_w = INST_CELL_W.min(w);
-    let columns = (w / cell_w).max(1);
-    let kit_note = params::user_kit_note(nav);
-    let header_lines = 1 + usize::from(orphaned_sampler) + usize::from(kit_note.is_some());
-    let rows = h.saturating_sub(header_lines).max(1);
-    let per_page = columns * rows;
-    let cursor = nav.clip_view.synth_param_cursor.min(count.saturating_sub(1));
-    let pages = count.div_ceil(per_page);
-    let page = cursor / per_page;
-    let first = page * per_page;
-
-    let mut lines: Vec<Line> =
-        vec![fit_line(inst_header(nav, track, instrument, count, page, pages, focused), w)];
-    if orphaned_sampler {
-        lines.push(Line::from(Span::styled(
-            "  the sampler needs its own track for pads \u{00b7} these two are all this one has",
-            theme::muted(),
-        )));
-    }
-    if let Some(note) = kit_note {
-        lines.push(Line::from(Span::styled(note, theme::muted())));
-    }
-
-    for row in 0..rows {
-        let mut spans: Vec<Span> = Vec::new();
-        for column in 0..columns {
-            let index = first + column * rows + row;
-            if index >= count {
-                continue;
-            }
-            spans.extend(inst_cell(
-                nav,
-                instrument,
-                values,
-                index,
-                &params::control_name(&names, instrument, values, index),
-                focused && index == cursor,
-                cell_w,
-            ));
-        }
-        if spans.is_empty() {
-            break;
-        }
-        lines.push(Line::from(spans));
-    }
-
-    frame.render_widget(Paragraph::new(lines), area);
-}
-
-/// How wide one control's cell is: the name, its value, and a space to keep
-/// two columns of them apart.
-///
-/// Twenty-six is chosen so that the pane an eighty-column terminal leaves —
-/// fifty-five — holds two of them rather than one, and a hundred-and-twenty
-/// column one holds three. Every selector label in the project fits the
-/// fourteen columns that leaves for a value; the panel tests pin that.
-const INST_CELL_W: usize = 26;
-
-/// The line over the panel: whose controls these are, and which page of them.
-///
-/// In source mode it says *why* they are somebody else's — "source for pad
-/// C4" — because the alternative is a player finding a DX7's eighty-four
-/// controls on a track called `smplr` with nothing on the screen to explain
-/// it. The pad is named because the panel goes back to that pad when the
-/// mode ends.
-fn inst_header(
-    nav: &NavState,
-    track: &TrackState,
-    instrument: Option<InstrumentType>,
-    count: usize,
-    page: usize,
-    pages: usize,
-    focused: bool,
-) -> Line<'static> {
-    let name = instrument.map_or("no instrument".into(), InstrumentType::label);
-    let mut spans = vec![
-        Span::styled(
-            format!(" {name} "),
-            if focused {
-                theme::amber_bright().add_modifier(Modifier::BOLD)
-            } else {
-                theme::normal().add_modifier(Modifier::BOLD)
-            },
-        ),
-    ];
-    if let Some(mode) = nav.panel_source() {
-        spans.push(Span::styled(
-            format!(
-                "\u{00B7} source for pad {} ",
-                phosphor_app::sampler::SamplerState::pad_label(mode.pad),
-            ),
-            theme::amber(),
-        ));
-    }
-    spans.push(Span::styled(
-        format!("\u{00B7} {} controls ", count),
-        theme::dim(),
-    ));
-    if pages > 1 {
-        spans.push(Span::styled(format!("\u{00B7} page {}/{pages} ", page + 1), theme::muted()));
-    }
-    spans.push(Span::styled(
-        format!("\u{00B7} {} ", track.name.to_lowercase()),
-        theme::dim(),
-    ));
-    Line::from(spans)
-}
-
-/// One control: `▶ cutoff   ██████░░░░ 61%`, or a selector's word instead of
-/// the bar.
-fn inst_cell(
-    nav: &NavState,
-    instrument: Option<InstrumentType>,
-    values: &[f32],
-    index: usize,
-    name: &str,
-    selected: bool,
-    cell_w: usize,
-) -> Vec<Span<'static>> {
-    let name_style = if selected {
-        theme::amber_bright().add_modifier(Modifier::BOLD)
-    } else {
-        theme::normal()
-    };
-    let value_style = if selected { theme::amber() } else { theme::dim() };
-    let indicator = if selected { "\u{25B6}" } else { " " };
-
-    // `name` is 8 wide on every instrument — the panels all pin it — leaving
-    // the rest of the cell for the value.
-    const NAME_W: usize = 8;
-    const GUTTER: usize = 3; // indicator and its spaces
-    let value_w = cell_w.saturating_sub(NAME_W + GUTTER + 1);
-
-    let mark = super::lfo::Mark::on_panel(nav, index);
-    let mut spans = vec![
-        Span::styled(format!("{indicator} "), name_style),
-        Span::styled(format!("{} ", mark.name(name, NAME_W)), name_style),
-    ];
-
-    if let Some(label) = params::selector_label(nav, instrument, values, index) {
-        let text: String = label.chars().take(value_w).collect();
-        spans.push(Span::styled(
-            format!("{text:<value_w$}"),
-            if selected {
-                theme::amber_bright()
-            } else {
-                theme::muted()
-            },
-        ));
-    } else {
-        // The bar keeps one width whatever its reading — `50%`, `full` and
-        // `800ms` used to give three different bars in one column.
-        let reading_w = params::reading_width(cell_w);
-        let reading = params::fit_reading(
-            &params::value_text(instrument, values, index, nav.panel().and_then(|v| v.plugin)),
-            reading_w,
-        );
-        let bar_w = value_w.saturating_sub(reading_w.max(reading.chars().count()) + 1).min(12);
-        let value = values.get(index).copied().unwrap_or(0.0);
-        spans.push(Span::styled(
-            params::bar(value, bar_w, mark.swing),
-            if selected { theme::amber() } else { theme::muted() },
-        ));
-        let pad = value_w.saturating_sub(bar_w + reading.chars().count() + 1);
-        spans.push(Span::styled(
-            format!(" {reading}{:pad$}", "", pad = pad),
-            value_style,
-        ));
-    }
-    spans.push(Span::styled(" ", theme::bg()));
-    spans
 }
 
 pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {

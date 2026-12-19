@@ -71,6 +71,10 @@ mod tests {
         app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
         app.nav.clip_view.clip_tab = ClipTab::InstConfig;
         app.nav.clip_view.synth_param_cursor = 0;
+        // The panel these tests are about, not the face it opens on.
+        for device in phosphor_app::device::FaceDevice::ALL {
+            app.nav.device_views.set_face(device, false);
+        }
         let _ = app.drain_mixer_commands();
         app
     }
@@ -830,14 +834,22 @@ mod fx {
         app.nav.clip_view.focus = ClipViewFocus::FxPanel;
         app.nav.clip_view.fx_panel_tab = FxPanelTab::TrackFx;
         app.nav.clip_view.fx_cursor = 0;
+        on_panels(&mut app);
         let _ = app.drain_mixer_commands();
         app
     }
 
-    /// The panel open on the EQ, in whichever layout the width implies.
-    fn eq_app(wide: bool) -> App {
+    /// Every face device shown as its panel: these tests are the panels'.
+    /// The faces' own are in `test_faces`.
+    fn on_panels(app: &mut App) {
+        for device in phosphor_app::device::FaceDevice::ALL {
+            app.nav.device_views.set_face(device, false);
+        }
+    }
+
+    /// The panel open on the EQ.
+    fn eq_app() -> App {
         let mut app = chain_app();
-        app.nav.clip_view.fx.wide = wide;
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.nav.clip_view.clip_tab, ClipTab::Fx);
         app
@@ -853,6 +865,7 @@ mod fx {
         app.create_instrument_track(InstrumentType::Juno60);
         let outcome = app.nav.add_fx(FxType::Delay);
         app.apply_fx_add(outcome);
+        on_panels(&mut app);
         app.nav.focus_pane(Pane::ClipView);
         app.nav.clip_view.focus = ClipViewFocus::FxPanel;
         app.nav.clip_view.fx_panel_tab = FxPanelTab::TrackFx;
@@ -880,6 +893,7 @@ mod fx {
         app.create_instrument_track(InstrumentType::Juno60);
         let outcome = app.nav.add_fx(FxType::Reverb);
         app.apply_fx_add(outcome);
+        on_panels(&mut app);
         app.nav.focus_pane(Pane::ClipView);
         app.nav.clip_view.focus = ClipViewFocus::FxPanel;
         app.nav.clip_view.fx_panel_tab = FxPanelTab::TrackFx;
@@ -1025,27 +1039,30 @@ mod fx {
 
     // ── The EQ panel ──
 
-    /// The curve is drawn where there is room for it and dropped where there
-    /// is not — and the gain column survives either way, because a player can
-    /// mix off numbers and cannot mix off a picture.
+    /// The curve takes every row the pane can spare — a taller window is a
+    /// taller curve, with no cap — and goes before the numbers do on the
+    /// smallest one, because a player can mix off numbers and cannot mix off
+    /// a picture.
     #[test]
-    fn the_curve_is_wide_only_and_the_numbers_are_not() {
-        let wide = screen(&eq_app(true), 120, 40);
-        assert!(
-            wide.contains('\u{2800}') || wide.chars().any(|c| ('\u{2801}'..='\u{28FF}').contains(&c)),
-            "no curve at 120 columns:\n{wide}",
-        );
-        assert!(wide.contains("+12") && wide.contains("-12"), "no gridlines:\n{wide}");
-        assert!(wide.contains("100") && wide.contains("10k"), "no decade ticks:\n{wide}");
-        assert!(wide.contains("gain"), "no gain column at 120");
+    fn the_curve_grows_with_the_pane_and_the_numbers_stay() {
+        // How tall the curve is drawn: the rows from its +12 gridline to its
+        // −12 one.
+        let span = |text: &str| {
+            let row = |label: &str| text.lines().position(|l| l.contains(&format!("{label}  \u{2508}")));
+            row("-12").zip(row("+12")).map_or(0, |(low, high)| low.saturating_sub(high))
+        };
+        let tall = screen(&eq_app(), 120, 40);
+        assert!(tall.contains("+12") && tall.contains("-12"), "no gridlines:\n{tall}");
+        assert!(tall.contains("100") && tall.contains("10k"), "no decade ticks:\n{tall}");
+        let taller = screen(&eq_app(), 120, 60);
+        assert!(span(&taller) > span(&tall), "the curve stopped growing:\n{taller}");
+        assert!(span(&tall) > 10, "the curve is still capped:\n{tall}");
 
-        let narrow = screen(&eq_app(false), 80, 24);
-        assert!(
-            !narrow.chars().any(|c| ('\u{2801}'..='\u{28FF}').contains(&c)),
-            "the curve was drawn at 80 columns:\n{narrow}",
-        );
-        assert!(narrow.contains("gain"), "the gain column went:\n{narrow}");
-        assert!(narrow.contains("2.5k"), "the frequencies went:\n{narrow}");
+        for (w, h) in [(120, 40), (80, 24), (60, 16)] {
+            let text = screen(&eq_app(), w, h);
+            assert!(text.contains("hpf 30"), "the band strip went at {w}x{h}:\n{text}");
+            assert!(text.contains("band 1"), "the readout went at {w}x{h}:\n{text}");
+        }
     }
 
     /// A gain edit moves the number and the curve together. The curve is
@@ -1053,15 +1070,14 @@ mod fx {
     /// drawing that is wrong.
     #[test]
     fn a_gain_edit_moves_the_number_and_the_curve() {
-        let mut app = eq_app(true);
-        // Band 5 — the 2.5 kHz bell — and its gain.
+        let mut app = eq_app();
+        // Band 5 — the 2.5 kHz bell — held, and its gain.
         press(&mut app, KeyCode::Char('5'));
-        press(&mut app, KeyCode::Char('j')); // the frequency, then the gain
-        assert_eq!(app.nav.clip_view.fx.control, 2, "not on the gain");
-
         let before = screen(&app, 120, 40);
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.clip_view.fx.locked);
+        press(&mut app, KeyCode::Char('j')); // the frequency, then the gain
+        assert_eq!(app.nav.clip_view.fx.control, 2, "not on the gain");
         // Four coarse presses: +12 dB.
         for _ in 0..4 {
             press_shift(&mut app, KeyCode::Char('L'));
@@ -1096,16 +1112,16 @@ mod fx {
     /// refuses, both from the band type's own answer.
     #[test]
     fn a_control_the_band_does_not_use_refuses_to_move() {
-        let mut app = eq_app(true);
-        // Band 1 is the high-pass: no gain.
+        let mut app = eq_app();
+        // Band 1 is the high-pass: no gain, on the gain keys or held.
         press(&mut app, KeyCode::Char('1'));
-        // The panel opens on the frequency; one row down is the gain.
+        let before = params(&app);
+        press_shift(&mut app, KeyCode::Char('L'));
+        assert_eq!(params(&app), before, "H/L turned a gain the band does not have");
+        press(&mut app, KeyCode::Enter);
+        // Held on the frequency; one row down is the gain.
         press(&mut app, KeyCode::Char('j'));
         assert_eq!(app.nav.clip_view.fx.control, 2);
-
-        let before = params(&app);
-        press(&mut app, KeyCode::Enter);
-        assert!(!app.nav.clip_view.fx.locked, "it held a control that does nothing");
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(params(&app), before, "a greyed control moved");
         assert!(
@@ -1122,46 +1138,47 @@ mod fx {
     /// EQ says out loud.
     #[test]
     fn frequencies_walk_the_iso_centres() {
-        let mut app = eq_app(true);
+        let mut app = eq_app();
         press(&mut app, KeyCode::Char('5'));
         assert_eq!(app.nav.clip_view.fx.control, 1, "the panel does not open on the frequency");
         assert_eq!(params(&app)[4 * FxView::CONTROLS + 1], 2500.0);
 
-        press(&mut app, KeyCode::Enter);
+        // `h`/`l` turn the band's frequency without holding it.
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(params(&app)[4 * FxView::CONTROLS + 1], 2800.0, "not an ISO centre");
         press(&mut app, KeyCode::Char('h'));
         assert_eq!(params(&app)[4 * FxView::CONTROLS + 1], 2500.0);
 
-        // A stride is an octave of them.
+        // Held on it, a stride is an octave of them.
+        press(&mut app, KeyCode::Enter);
         press_shift(&mut app, KeyCode::Char('L'));
         assert_eq!(params(&app)[4 * FxView::CONTROLS + 1], 5000.0);
         assert!(screen(&app, 120, 40).contains("5k"), "the readout is not in kilohertz");
     }
 
-    /// The cursor moves the way the screen looks: bands are columns when
-    /// there is room and rows when there is not, and `h` moves the cursor the
-    /// way `h` points either way.
+    /// The keys are the same at every width: `j`/`k` walk the bands and
+    /// `h`/`l` move the band's frequency, whatever the window. They used to
+    /// trade places when the window narrowed.
     #[test]
-    fn the_cursor_follows_the_layout() {
-        let mut app = eq_app(true);
-        press(&mut app, KeyCode::Char('l'));
-        assert_eq!(app.nav.clip_view.fx.band, 1, "l did not move a column");
-        press(&mut app, KeyCode::Char('j'));
-        assert_eq!(app.nav.clip_view.fx.control, 2, "j did not move a row");
-
-        let mut app = eq_app(false);
-        press(&mut app, KeyCode::Char('j'));
-        assert_eq!(app.nav.clip_view.fx.band, 1, "j did not move a row of bands");
-        press(&mut app, KeyCode::Char('l'));
-        assert_eq!(app.nav.clip_view.fx.control, 2, "l did not move a column");
+    fn the_keys_are_the_same_at_every_width() {
+        for (w, h) in [(160, 45), (80, 24), (60, 16)] {
+            let mut app = eq_app();
+            let _ = screen(&app, w, h);
+            press(&mut app, KeyCode::Char('j'));
+            assert_eq!(app.nav.clip_view.fx.band, 1, "j did not walk to the next band at {w}x{h}");
+            let freq = params(&app)[FxView::CONTROLS + 1];
+            press(&mut app, KeyCode::Char('l'));
+            assert!(params(&app)[FxView::CONTROLS + 1] > freq, "l did not raise the frequency at {w}x{h}");
+            press(&mut app, KeyCode::Char('k'));
+            assert_eq!(app.nav.clip_view.fx.band, 0, "k did not walk back at {w}x{h}");
+        }
     }
 
     /// Esc walks back out: release the control, then leave the panel for the
     /// chain it was opened from.
     #[test]
     fn escape_releases_then_leaves() {
-        let mut app = eq_app(true);
+        let mut app = eq_app();
         press(&mut app, KeyCode::Enter);
         assert!(app.nav.clip_view.fx.locked);
 
@@ -1177,7 +1194,7 @@ mod fx {
     /// A held control takes the keys that would otherwise leave.
     #[test]
     fn a_held_control_swallows_tab_and_undo() {
-        let mut app = eq_app(true);
+        let mut app = eq_app();
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Tab);
         assert_eq!(app.nav.clip_view.clip_tab, ClipTab::Fx, "tab left a held control");
@@ -1188,18 +1205,24 @@ mod fx {
     /// The band on switch, and the trim at the end of the strip.
     #[test]
     fn the_band_switch_and_the_trim_are_reachable() {
-        let mut app = eq_app(true);
+        let mut app = eq_app();
         press(&mut app, KeyCode::Char('2'));
         assert_eq!(params(&app)[FxView::CONTROLS + 5], 1.0);
-        press(&mut app, KeyCode::Char('n'));
-        assert_eq!(params(&app)[FxView::CONTROLS + 5], 0.0, "n did not switch the band off");
+        // Held, the last of the band's controls is its switch.
+        press(&mut app, KeyCode::Enter);
+        for _ in 0..4 {
+            press(&mut app, KeyCode::Char('j'));
+        }
+        assert_eq!(app.nav.clip_view.fx.control, 5);
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(params(&app)[FxView::CONTROLS + 5], 0.0, "h did not switch the band off");
+        press(&mut app, KeyCode::Esc);
 
-        // Off the end of the eight bands is the output trim.
+        // Off the end of the eight bands is the output trim, and `l` turns it.
         for _ in 0..8 {
-            press(&mut app, KeyCode::Char('l'));
+            press(&mut app, KeyCode::Char('j'));
         }
         assert_eq!(app.nav.clip_view.fx.band, FxView::TRIM);
-        press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char('l'));
         assert!(params(&app)[phosphor_dsp::fx::eq::PARAM_COUNT - 1] > 0.0, "the trim did not move");
         assert!(screen(&app, 120, 40).contains("trim"));
@@ -1214,10 +1237,10 @@ mod fx {
     /// the highlight exists, not which amber it is.
     #[test]
     fn the_selected_bands_trace_is_highlighted() {
-        let mut app = eq_app(true);
+        let mut app = eq_app();
         press(&mut app, KeyCode::Char('5'));
-        press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('j'));
         for _ in 0..4 {
             press_shift(&mut app, KeyCode::Char('L'));
         }
@@ -1259,7 +1282,7 @@ mod fx {
     /// controls all come from the palette.
     #[test]
     fn the_panel_belongs_to_the_theme() {
-        let app = eq_app(true);
+        let app = eq_app();
         let first = screen(&app, 120, 40);
         for index in 0..crate::theme::THEME_COUNT {
             crate::theme::set_theme(index);
@@ -1271,10 +1294,22 @@ mod fx {
             );
         }
         crate::theme::set_theme(0);
-        assert!(
-            !include_str!("ui/fx.rs").contains("Color::Rgb"),
-            "the effect panel names a colour instead of asking the theme for one",
-        );
+        for (file, text) in [
+            ("ui/fx/mod.rs", include_str!("ui/fx/mod.rs")),
+            ("ui/fx/eq.rs", include_str!("ui/fx/eq.rs")),
+            ("ui/fx/comp.rs", include_str!("ui/fx/comp.rs")),
+            ("ui/fx/delay.rs", include_str!("ui/fx/delay.rs")),
+            ("ui/fx/reverb.rs", include_str!("ui/fx/reverb.rs")),
+            ("ui/fx/tape.rs", include_str!("ui/fx/tape.rs")),
+            ("ui/fx/vintage.rs", include_str!("ui/fx/vintage.rs")),
+            ("ui/device/face.rs", include_str!("ui/device/face.rs")),
+            ("ui/device/inst.rs", include_str!("ui/device/inst.rs")),
+            ("ui/device/chain.rs", include_str!("ui/device/chain.rs")),
+            ("ui/device/fm.rs", include_str!("ui/device/fm.rs")),
+        ] {
+            let code = text.split("#[cfg(test)]").next().unwrap_or(text);
+            assert!(!code.contains("Color::Rgb"), "{file} names a colour instead of asking the theme for one");
+        }
     }
 
 
@@ -1502,7 +1537,7 @@ mod fx {
         let app = chain_app();
         assert!(!screen(&app, 120, 40).contains("[fx]"), "a tab with nothing behind it");
 
-        let mut app = eq_app(true);
+        let mut app = eq_app();
         assert!(screen(&app, 120, 40).contains("[fx]"), "the open panel is not a tab");
         press(&mut app, KeyCode::Esc);
         assert!(!screen(&app, 120, 40).contains("[fx]"), "the tab outlived the panel");
@@ -1856,6 +1891,7 @@ mod fx {
         app.nav.track_cursor = 1;
         let outcome = app.nav.add_fx(FxType::Compressor);
         app.apply_fx_add(outcome);
+        on_panels(&mut app);
         app.nav.focus_pane(Pane::ClipView);
         app.nav.clip_view.focus = ClipViewFocus::FxPanel;
         app.nav.clip_view.fx_panel_tab = FxPanelTab::TrackFx;

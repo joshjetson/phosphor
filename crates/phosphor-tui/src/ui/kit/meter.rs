@@ -25,6 +25,9 @@ const LOUD_AT: f32 = 0.75;
 const HOT_AT: f32 = 0.9375;
 
 const LEFT_EIGHTHS: [char; 9] = [' ', '\u{258F}', '\u{258E}', '\u{258D}', '\u{258C}', '\u{258B}', '\u{258A}', '\u{2589}', '\u{2588}'];
+// The vertical meter is the track headers' and the master's, drawn as the
+// main screen is rebuilt; tested on its own until then.
+#[allow(dead_code)]
 const LOWER_EIGHTHS: [char; 9] = [' ', '\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}', '\u{2588}'];
 
 /// A level in dBFS as a place on the meter, 0 at the floor, 1 at 0 dBFS.
@@ -99,6 +102,7 @@ pub(crate) fn meter_h(buf: &mut Buffer, x: u16, y: u16, w: u16, level: Level, bg
 
 /// A vertical meter `h` rows tall, bottom up. The clip light takes the top
 /// row when it is on.
+#[allow(dead_code)]
 pub(crate) fn meter_v(buf: &mut Buffer, x: u16, y: u16, h: u16, level: Level, bg: Color) {
     if h == 0 {
         return;

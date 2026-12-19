@@ -17,15 +17,19 @@ const PANEL_WIDTH: u16 = 40;
 /// which says the same, so the box covers less of what it is shaping.
 const ROOM_FOR_KEYS: u16 = 20;
 
-pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
+/// Rows the LFO's wave takes in the panel, where there is room for it.
+const WAVE_ROWS: u16 = 3;
+
+pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open, snap: &TransportSnapshot) {
     let Some(track) = open.track(&nav.tracks).and_then(|at| nav.tracks.get(at)) else { return };
     let Some(lfo) = track.lfos.get(open.slot) else { return };
     let area = frame.area();
     let rows = Row::ALL.len() as u16;
     let keys = area.height >= ROOM_FOR_KEYS;
-    // Header, the control's travel, the rows, the border — and a blank and
-    // two lines of keys where there is room.
-    let mh = (rows + if keys { 7 } else { 4 }).min(area.height.saturating_sub(2));
+    // Header, the control's travel, the rows, the border — and the wave, a
+    // blank and two lines of keys where there is room.
+    let wave_rows = if keys { WAVE_ROWS } else { 0 };
+    let mh = (rows + wave_rows + if keys { 7 } else { 4 }).min(area.height.saturating_sub(2));
     let mw = PANEL_WIDTH.min(area.width.saturating_sub(4));
     let mx = (area.width.saturating_sub(mw)) / 2;
     let my = if nav.focused_pane == Pane::Tracks {
@@ -65,6 +69,11 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
         let bar = super::params::bar(setting, width.saturating_sub(2).min(30), Mark::of(track, lfo.target).swing);
         lines.push(Line::from(Span::styled(format!("  {bar}"), theme::muted())));
     }
+    // Room for the wave, drawn after the words.
+    let wave_at = inner.y + lines.len() as u16;
+    for _ in 0..wave_rows {
+        lines.push(Line::from(""));
+    }
     for row in Row::ALL {
         let here = open.row == row;
         let value_style = if here && open.held {
@@ -90,6 +99,29 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open) {
     }
     lines.truncate(inner.height as usize);
     frame.render_widget(Paragraph::new(lines), inner);
+    if wave_rows > 0 && wave_at + wave_rows <= inner.bottom() {
+        wave(frame.buffer_mut(), Rect::new(inner.x + 2, wave_at, inner.width.saturating_sub(4), wave_rows), lfo, snap);
+    }
+}
+
+/// Two cycles of the LFO's wave — turned over when its depth is — and,
+/// while the song plays an LFO that follows it, where in its cycle it is.
+/// A free-running LFO's place is the engine's clock's, which the screen
+/// does not keep, so it has no dot.
+fn wave(buf: &mut ratatui::buffer::Buffer, area: Rect, lfo: &Lfo, snap: &TransportSnapshot) {
+    const CYCLES: f64 = 2.0;
+    let sign = if lfo.depth < 0 { -1.0 } else { 1.0 };
+    let start = f64::from(lfo.phase % 360) / 360.0;
+    let level = |x: f64| {
+        let at = start + x * CYCLES;
+        sign * f64::from(lfo.shape.level(at.fract(), at.floor() as i64, lfo.seed))
+    };
+    let now = (snap.playing && lfo.sync).then(|| {
+        let cycles = lfo.cycles(phosphor_core::modulation::When::Song { tick: snap.position_ticks as f64, seconds: 0.0 });
+        (cycles - start).rem_euclid(1.0) / CYCLES
+    });
+    let ink = if lfo.muted { theme::dim_val() } else { theme::glow().accent };
+    super::kit::pictures::wave(buf, area, &level, ink, now);
 }
 
 /// What an LFO adds to how its control is drawn: a `∿` after its name, and

@@ -33,6 +33,10 @@ pub const GR_FLOOR_DB: f32 = -60.0;
 /// `e^(-a/τ)·e^(-b/τ) = e^(-(a+b)/τ)` — at every block size.
 pub const GR_RELEASE_SECONDS: f32 = 0.3;
 
+/// The quietest detector level the ballistics carry. Far under anything a
+/// transfer curve draws; it keeps silence finite.
+pub const LEVEL_FLOOR_DB: f32 = -140.0;
+
 /// How long the peak cell holds before it falls back to the bar.
 pub const GR_PEAK_HOLD_SECONDS: f32 = 1.5;
 
@@ -54,6 +58,10 @@ pub struct GrMeter {
     current: AtomicU32,
     /// The cell: the worst reduction inside the hold window.
     peak: AtomicU32,
+    /// The level the stage's detector is hearing, in dB, with the same
+    /// visual release as the bar — where a transfer curve's live dot goes.
+    /// NaN from a stage that does not report one, as the limiter does not.
+    input: AtomicU32,
 }
 
 impl Default for GrMeter {
@@ -68,7 +76,19 @@ impl GrMeter {
         Self {
             current: AtomicU32::new(0.0f32.to_bits()),
             peak: AtomicU32::new(0.0f32.to_bits()),
+            input: AtomicU32::new(f32::NAN.to_bits()),
         }
+    }
+
+    /// The detector's level in dB, when the stage reports one.
+    #[must_use]
+    pub fn input_db(&self) -> Option<f32> {
+        Some(f32::from_bits(self.input.load(Ordering::Relaxed))).filter(|db| db.is_finite())
+    }
+
+    /// Hand the UI the detector's level: one store a block.
+    pub fn publish_input(&self, db: f32) {
+        self.input.store(db.to_bits(), Ordering::Relaxed);
     }
 
     /// `(current, peak)` in decibels of reduction, both ≤ 0.
@@ -101,6 +121,7 @@ impl GrMeter {
     /// Back to rest. The panic path, and anything that drops a tail.
     pub fn reset(&self) {
         self.publish(0.0, 0.0);
+        self.publish_input(f32::NAN);
     }
 }
 
@@ -116,6 +137,8 @@ pub struct GrBallistics {
     peak_db: f32,
     /// Seconds of hold left on the cell.
     hold_left: f32,
+    /// The detector level being shown, in dB.
+    level_db: f32,
 }
 
 impl Default for GrBallistics {
@@ -131,6 +154,7 @@ impl GrBallistics {
             shown_db: 0.0,
             peak_db: 0.0,
             hold_left: 0.0,
+            level_db: LEVEL_FLOOR_DB,
         }
     }
 
@@ -214,6 +238,20 @@ impl GrBallistics {
     pub fn publish(&mut self, meter: &GrMeter, block_min_gain: f32, frames: usize, sample_rate: f32) {
         self.observe(block_min_gain, frames, sample_rate);
         meter.publish(self.shown_db, self.peak_db);
+    }
+
+    /// Fold one block's loudest detector level in, with the bar's manners —
+    /// up at once, back down over [`GR_RELEASE_SECONDS`] — and hand it to
+    /// the UI, so the dot on a transfer curve moves with the bar beside it.
+    pub fn publish_level(&mut self, meter: &GrMeter, block_db: f32, frames: usize, sample_rate: f32) {
+        let block_db = if block_db.is_finite() { block_db.max(LEVEL_FLOOR_DB) } else { LEVEL_FLOOR_DB };
+        if block_db >= self.level_db {
+            self.level_db = block_db;
+        } else if sample_rate > 0.0 {
+            let decay = (-(frames as f32 / sample_rate) / GR_RELEASE_SECONDS).exp();
+            self.level_db = block_db + (self.level_db - block_db) * decay;
+        }
+        meter.publish_input(self.level_db);
     }
 }
 

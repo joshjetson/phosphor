@@ -290,6 +290,91 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
     }
 }
 
+// ── The panel's pictures ──
+//
+// The five every pictured instrument answers — see `synth::shapes`. Each one
+// reads the panel through the same `Panel` the engine reads once a block, so
+// a picture and the sound cannot disagree about what a knob means.
+
+/// The filter envelope, which EGR AMNT sweeps the cutoff with. EGR RELEASE
+/// OFF shortens its release to the panel's shortest, as it does on the voice.
+#[must_use]
+pub fn filter_env(params: &[f32]) -> crate::synth::EnvShape {
+    env_shape(panel(params).f_times)
+}
+
+/// The volume envelope, which is all the amplifier answers to: velocity does
+/// not reach it on this instrument.
+#[must_use]
+pub fn amp_env(params: &[f32]) -> crate::synth::EnvShape {
+    env_shape(panel(params).v_times)
+}
+
+/// Where the cutoff knob puts the corner for middle C, where the keyboard
+/// tracking adds nothing, with the envelope and the mod bus at rest. What
+/// velocity adds is left out too: it is the player's, not the panel's, and
+/// nothing at all with FILT SENS at 0.
+#[must_use]
+pub fn filter_corner_hz(params: &[f32]) -> f64 {
+    panel(params).cutoff
+}
+
+/// The voice's filtering at `hz`, for a signal small enough that the
+/// overload clippers and the ladder's saturators are straight lines: the
+/// overload stage's makeup gain, the DC blocker after it, and the ladder read
+/// at the section the pole switch taps, its loop still closed round all four
+/// as the voice closes it.
+#[must_use]
+pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
+    use crate::synth::shapes::{c_div, c_mul, ladder_tap, power_db, unit_z};
+    let panel = panel(params);
+    let corner = panel.cutoff.clamp(5.0, cutoff_ceiling(sample_rate));
+    let z = unit_z(hz, sample_rate);
+    let makeup = 20.0 * (1.0 + panel.overload).log10();
+    let blocker = c_div((z.0 - 1.0, z.1), (z.0 - dc_coefficient(sample_rate), z.1));
+    let g = ladder_g(corner, sample_rate);
+    let ladder = ladder_tap(z, g / (1.0 + g), panel.resonance * LADDER_RES_MAX, panel.poles);
+    makeup + power_db(c_mul(blocker, ladder))
+}
+
+/// The LFO, free-running at its rate, in the shape the modulation source
+/// selector picks. Moog's names: the sawtooth falls and the ramp rises.
+#[must_use]
+pub fn lfo_picture(params: &[f32]) -> crate::synth::LfoPicture {
+    use crate::synth::Wave;
+    let panel = panel(params);
+    let wave = match panel.mod_src {
+        0 => Wave::Triangle,
+        1 => Wave::Square,
+        2 => Wave::SawDown,
+        3 => Wave::SawUp,
+        // Sample-and-hold takes a new level each time the LFO's cycle
+        // restarts. Noise has no cycle, but a level that jumps at random is
+        // the nearest thing to it a picture can draw.
+        4 if panel.src5 == 1 => Wave::SampleHold,
+        5 if panel.src6 == 1 => Wave::SampleHold,
+        // The filter envelope and oscillator 2 take the LFO out of the
+        // modulation path altogether, so what is left to show is its rate,
+        // on the first of its shapes.
+        _ => Wave::Triangle,
+    };
+    crate::synth::LfoPicture::free(wave, panel.lfo_hz)
+}
+
+/// The panel as the engine reads it, from a block that may be short: a value
+/// that is not there reads as zero.
+fn panel(params: &[f32]) -> Panel {
+    let mut full = [0.0; PARAM_COUNT];
+    let n = params.len().min(PARAM_COUNT);
+    full[..n].copy_from_slice(&params[..n]);
+    Panel::read(&full)
+}
+
+fn env_shape(times: EnvTimes) -> crate::synth::EnvShape {
+    crate::synth::EnvShape::new(times.attack, times.decay, times.sustain, times.release)
+}
+
+
 // ── Panel tapers ──
 //
 // Every range here is the manual's, and every taper between the two ends is
@@ -814,9 +899,7 @@ impl Ladder {
     }
 
     fn process(&mut self, input: f64, cutoff: f64, resonance: f64, poles: usize, sr: f64) -> f64 {
-        let g = self.g.get((cutoff.to_bits(), sr.to_bits()), || {
-            (PI * cutoff.clamp(5.0, sr * 0.49) / sr).tan()
-        });
+        let g = self.g.get((cutoff.to_bits(), sr.to_bits()), || ladder_g(cutoff, sr));
         let gg = g / (1.0 + g);
         let res = resonance.clamp(0.0, 1.0) * LADDER_RES_MAX;
         let mut x = tanh_approx(input - res * tanh_approx(self.s[3]));
@@ -848,6 +931,17 @@ impl Ladder {
         let past = (resonance - SELF_OSC_KNEE) / (1.0 - SELF_OSC_KNEE);
         self.s = [past.clamp(0.0, 1.0) * SELF_OSC_SEED; 4];
     }
+}
+
+/// The prewarped integrator gain each ladder section runs at for `cutoff`.
+fn ladder_g(cutoff: f64, sr: f64) -> f64 {
+    (PI * cutoff.clamp(5.0, sr * 0.49) / sr).tan()
+}
+
+/// Where the cutoff stops, whatever the knob and the modulation ask for: the
+/// panel's own top, or 0.45 of the sample rate where that is lower.
+fn cutoff_ceiling(sr: f64) -> f64 {
+    (sr * 0.45).min(CUTOFF_MAX_HZ)
 }
 
 // ── Overload ──
@@ -966,6 +1060,11 @@ impl DcBlock {
         self.x1 = 0.0;
         self.y1 = 0.0;
     }
+}
+
+/// The blocker's coefficient at `sr`, for its corner at [`DC_BLOCK_HZ`].
+fn dc_coefficient(sr: f64) -> f64 {
+    (-std::f64::consts::TAU * DC_BLOCK_HZ / sr).exp()
 }
 
 // ── Envelopes ──
@@ -1632,12 +1731,12 @@ impl Plugin for LittlePhatty {
         self.filter_env.set_times(panel.f_times);
         self.volume_env.set_times(panel.v_times);
 
-        let dc_coefficient = (-std::f64::consts::TAU * DC_BLOCK_HZ / sr).exp();
+        let dc_coefficient = dc_coefficient(sr);
         // Everything that moves the cutoff — the envelope, tracking, velocity,
         // the mod bus — is added in octaves and then clamped here. The panel's
         // own top is the ceiling: a VCF core has a rail, and a control voltage
         // that asks for more does not get it.
-        let cutoff_ceiling = (sr * 0.45).min(CUTOFF_MAX_HZ);
+        let cutoff_ceiling = cutoff_ceiling(sr);
         let glide_step = panel.glide_rate / sr;
         // The manual's own example puts a vibrato at AMOUNT 50%, which a
         // linear taper would make a three-semitone one. Squaring the knob
@@ -2681,6 +2780,144 @@ pub const PARAM_DEFAULTS: [f32; PARAM_COUNT] = [
     0.833_333_3, // priority: last note
     0.72,        // volume
 ];
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    /// The default panel with some knobs moved.
+    fn panel_with(knobs: &[(usize, f32)]) -> [f32; PARAM_COUNT] {
+        let mut params = PARAM_DEFAULTS;
+        for &(index, value) in knobs {
+            params[index] = value;
+        }
+        params
+    }
+
+    /// Both drawn envelopes against the voice's own, sample by sample: one
+    /// panel held past its decays and let go, and one let go mid-decay with
+    /// EGR RELEASE off.
+    #[test]
+    fn the_drawn_envelopes_are_the_running_envelopes() {
+        let sr = 48_000.0;
+        let held = panel_with(&[
+            (P_F_ATTACK, 0.45),
+            (P_F_DECAY, 0.6),
+            (P_F_SUSTAIN, 0.4),
+            (P_F_RELEASE, 0.55),
+            (P_V_ATTACK, 0.3),
+            (P_V_DECAY, 0.5),
+            (P_V_SUSTAIN, 0.7),
+            (P_V_RELEASE, 0.6),
+            (P_EGR_REL, knob_for(1, 2)),
+        ]);
+        let clipped = panel_with(&[(P_F_DECAY, 0.8), (P_V_DECAY, 0.8), (P_EGR_REL, knob_for(0, 2))]);
+        for (params, gate) in [(held, 0.5), (clipped, 0.2)] {
+            let panel = Panel::read(&params);
+            for (shape, times) in [(filter_env(&params), panel.f_times), (amp_env(&params), panel.v_times)] {
+                let mut env = Envelope::new(sr);
+                env.set_times(times);
+                env.trigger();
+                let gate_n = (gate * sr) as usize;
+                for i in 0..((gate + shape.release + 0.1) * sr) as usize {
+                    if i == gate_n {
+                        env.release_env();
+                    }
+                    let running = env.tick();
+                    let drawn = shape.level(gate_n as f64 / sr, (i + 1) as f64 / sr);
+                    assert!((running - drawn).abs() < 0.01, "{shape:?} sample {i}: running {running}, drawn {drawn}");
+                }
+            }
+        }
+    }
+
+    /// The drawn response against the voice's filter path — overload, DC
+    /// blocker, ladder, overload — fed a sine small enough that the clippers
+    /// are straight lines: within a fraction of a decibel either side of the
+    /// corner at every pole setting, with and without resonance and drive.
+    #[test]
+    fn the_drawn_filter_is_the_running_filter() {
+        let sr = 48_000.0;
+        for poles in 0..4 {
+            for (resonance, overload) in [(0.0f32, 0.0f32), (0.5, 0.0), (0.8, 0.6)] {
+                let params = panel_with(&[
+                    (P_CUTOFF, 0.6),
+                    (P_RESO, resonance),
+                    (P_OVERLOAD, overload),
+                    (P_POLES, knob_for(poles, 4)),
+                ]);
+                let panel = Panel::read(&params);
+                for hz in [20.0, 60.0, 300.0, 700.0, 1_000.0, 1_900.0, 3_100.0, 6_100.0] {
+                    let (mut dc, mut ladder) = (DcBlock::new(), Ladder::new());
+                    let amp = 1e-4;
+                    let total = (sr * 0.5) as usize;
+                    let mut peak = 0.0f64;
+                    for i in 0..total {
+                        let x = amp * (std::f64::consts::TAU * hz * i as f64 / sr).sin();
+                        let blocked = dc.tick(overload_pre(x, panel.overload), dc_coefficient(sr));
+                        let filtered = ladder.process(blocked, panel.cutoff, panel.resonance, panel.poles, sr);
+                        let y = overload_post(filtered, panel.overload);
+                        if i > total / 2 {
+                            peak = peak.max(y.abs());
+                        }
+                    }
+                    let measured = 20.0 * (peak / amp).log10();
+                    let drawn = filter_db(&params, hz, sr);
+                    let case = format!("{} poles, res {resonance}, overload {overload}, at {hz} Hz", poles + 1);
+                    // Down past the bottom of any picture's window the sine is
+                    // at the noise of the measurement, not the filter.
+                    if drawn < -50.0 {
+                        assert!(measured < -45.0, "{case}: measured {measured:.2}");
+                        continue;
+                    }
+                    assert!((measured - drawn).abs() < 0.3, "{case}: measured {measured:.2}, drawn {drawn:.2}");
+                }
+            }
+        }
+    }
+
+    /// Each of the LFO's four shapes, drawn against the running LFO, passing
+    /// over the band-limited stretch either side of each jump.
+    #[test]
+    fn the_drawn_lfo_is_the_running_lfo() {
+        let sr = 2_000.0;
+        for source in 0..4 {
+            let params = panel_with(&[(P_MOD_SRC, knob_for(source, MOD_SOURCES.len())), (P_LFO_RATE, 0.3)]);
+            let picture = lfo_picture(&params);
+            let dt = picture.hz / sr;
+            let mut lfo = Lfo::new();
+            for i in 0..(4.0 * sr) as usize {
+                let (running, _) = lfo.tick(picture.hz, sr, source);
+                let t = (i + 1) as f64 / sr;
+                let phase = (t * picture.hz).fract();
+                if phase < 2.0 * dt || phase > 1.0 - 2.0 * dt || (phase - 0.5).abs() < 2.0 * dt {
+                    continue;
+                }
+                let drawn = picture.level(t);
+                assert!((running - drawn).abs() < 0.01, "{:?} sample {i}: running {running}, drawn {drawn}", picture.wave);
+            }
+        }
+    }
+
+    /// Past the LFO's own four shapes, sample-and-hold and noise draw as
+    /// steps and the two sources that leave the LFO out draw its triangle.
+    #[test]
+    fn the_sources_past_the_lfo_draw_what_they_are_nearest() {
+        use crate::synth::Wave;
+        let wave = |source: usize, src5: usize, src6: usize| {
+            lfo_picture(&panel_with(&[
+                (P_MOD_SRC, knob_for(source, MOD_SOURCES.len())),
+                (P_SRC5, knob_for(src5, 2)),
+                (P_SRC6, knob_for(src6, 2)),
+            ]))
+            .wave
+        };
+        assert_eq!(wave(4, 1, 0), Wave::SampleHold);
+        assert_eq!(wave(5, 0, 1), Wave::SampleHold);
+        assert_eq!(wave(4, 0, 0), Wave::Triangle);
+        assert_eq!(wave(5, 0, 0), Wave::Triangle);
+    }
+}
 
 #[cfg(test)]
 mod tests {

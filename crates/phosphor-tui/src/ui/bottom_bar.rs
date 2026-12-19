@@ -259,10 +259,25 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>
                 vec![("jk","slot"),("enter","open"),("b","byp"),("[]","order"),
                      ("d","remove"),("a","add")],
+            // A face: the knobs stand in a row, so `h`/`l` pick and `j`/`k`
+            // turn. The everyday keys first.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.face_here().is_some() =>
+                if nav.clip_view.clip_tab == ClipTab::Fx {
+                    vec![("hl","knob"),("jk","turn"),("J/K","stride"),("[]","page"),("enter","type"),
+                         ("b","byp"),("{}","device"),("v","panel"),("esc","back")]
+                } else {
+                    vec![("hl","knob"),("jk","turn"),("J/K","stride"),("[]","page"),("enter","type"),
+                         ("{}","device"),("v","panel"),("esc","back")]
+                },
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.fx.locked =>
-                vec![("hl","adjust"),("H/L","stride"),("esc","release")],
+                if nav.open_fx_type() == Some(FxType::Eq) {
+                    vec![("jk","control"),("hl","adjust"),("H/L","stride"),("esc","release")]
+                } else {
+                    vec![("hl","adjust"),("H/L","stride"),("esc","release")]
+                },
             // The compressor's panel is a column of knobs with two routing
             // rows under them, so `j`/`k` picks and `h`/`l` turns — which is
             // the opposite of what the EQ's grid wants out of the same keys.
@@ -270,16 +285,17 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.open_fx_type() == Some(FxType::Compressor) =>
                 vec![("jk","knob"),("hl","adjust"),("H/L","stride"),
-                     ("enter","hold"),("~","lfo"),("b","byp"),("esc","back")],
+                     ("enter","hold"),("v","face"),("~","lfo"),("b","byp"),("esc","back")],
+            // The EQ: the same keys at every width.
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.open_fx_type() == Some(FxType::Eq) =>
+                vec![("jk","band"),("hl","freq"),("H/L","gain"),("enter","hold"),
+                     ("v","face"),("1-8","band"),("~","lfo"),("esc","back")],
             Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll =>
-                if nav.clip_view.fx.wide {
-                    vec![("hl","band"),("jk","control"),("enter","hold"),
-                         ("~","lfo"),("n","on/off"),("1-8","band"),("esc","back")]
-                } else {
-                    vec![("jk","band"),("hl","control"),("enter","hold"),
-                         ("~","lfo"),("n","on/off"),("1-8","band"),("esc","back")]
-                },
+                vec![("jk","knob"),("hl","adjust"),("H/L","stride"),("enter","hold"),
+                     ("~","lfo"),("b","byp"),("esc","back")],
 
             // The step grid, band by band. A locked knob says only what it
             // can do, because it is the only thing that can be done.
@@ -386,8 +402,22 @@ pub(super) fn render_bottom_bar(
                 vec![("hjkl","note"),("enter","sel"),(",.","vel"),("m","mute"),
                      ("d","del"),("esc","exit"),("%","chance"),("<>","vel\u{00b1}")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.clip_tab == ClipTab::InstConfig
+                && nav.clip_view.synth_locked =>
+                vec![("hl","turn"),("H/L","stride"),("enter","type"),("esc","release")],
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig =>
-                vec![("jk","select"),("hl","adjust"),("~","lfo"),("M","learn"),("tab","next"),("esc","back")],
+                if nav.face_device_here().is_some() {
+                    vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
+                         ("v","face"),("~","lfo"),("M","learn"),("esc","back")]
+                } else {
+                    vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
+                         ("~","lfo"),("M","learn"),("esc","back")]
+                },
+            // The narrow column as the panel's index.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
+                && nav.synth_column_is_index() =>
+                vec![("jk","section"),("l","panel"),("tab","tabs"),("esc","back")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.piano_roll.focus == PianoRollFocus::Row =>
                 vec![("hl","left\u{2194}"),("H/L","right\u{2194}"),("jk","note"),("n","draw"),("esc","col")],
@@ -603,10 +633,23 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
             ("-- SOURCE --", theme::amber_bright())
         }
     } else if nav.focused_pane == Pane::ClipView
+        && nav.clip_view.focus == ClipViewFocus::PianoRoll
+        && nav.face_here().is_some()
+    {
+        // On a face `j`/`k` turn and `h`/`l` pick, the other way round from
+        // every panel: the tag is what says which grammar has the keys.
+        ("-- FACE --", theme::amber_bright())
+    } else if nav.focused_pane == Pane::ClipView
         && nav.clip_view.clip_tab == ClipTab::Fx
         && nav.clip_view.focus == ClipViewFocus::PianoRoll
     {
         if nav.clip_view.fx.locked { ("-- HOLD --", theme::amber_bright()) } else { ("-- FX --", theme::amber_bright()) }
+    } else if nav.focused_pane == Pane::ClipView
+        && nav.clip_view.clip_tab == ClipTab::InstConfig
+        && nav.clip_view.focus == ClipViewFocus::PianoRoll
+        && nav.clip_view.synth_locked
+    {
+        ("-- HOLD --", theme::amber_bright())
     } else if in_grid {
         // The step grid is a mode of its own: saying SELECT over a drum
         // machine describes the track list underneath it, not the thing the

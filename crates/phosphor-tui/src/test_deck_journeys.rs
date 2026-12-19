@@ -210,28 +210,33 @@ mod tests {
         assert!(d.app.nav.tracks[master].volume < start, "MASTER did not move the master");
     }
 
-    /// A locked instrument's controls are on the column knobs, eight at a
-    /// time; a turn is undoable like a key press; LAST turns it again.
+    /// A locked instrument's controls are on the column knobs a section at a
+    /// time — the pages its face shows; a turn is undoable like a key
+    /// press; LAST turns it again.
     #[test]
     fn the_column_knobs_turn_the_locked_instruments_controls() {
+        use phosphor_dsp::juno::{P_CUTOFF, P_PWM};
         let mut d = deck("knobs");
         let idx = add_track(&mut d, InstrumentType::Juno60);
         part_to(&mut d, Screen::Instrument);
         assert!(d.strip().contains("Instrument"), "the deck's line does not say what is locked: {}", d.strip());
-        let before = d.app.nav.tracks[idx].synth_params[3];
-        d.turn(C::Knob(3), 4);
-        let after = d.app.nav.tracks[idx].synth_params[3];
-        assert_ne!(after, before, "knob 4 did not turn control 4");
-        d.press(C::Undo);
-        assert!((d.app.nav.tracks[idx].synth_params[3] - before).abs() < 1e-6, "UNDO did not take the turn back");
-        // Page two is controls 9-16.
+        // The Juno's pages: PATCH, LFO, DCO — whose second knob is the PWM.
         d.press(C::PageNext);
-        let before = d.app.nav.tracks[idx].synth_params[8];
-        d.turn(C::Knob(0), 3);
-        assert_ne!(d.app.nav.tracks[idx].synth_params[8], before, "page two's first knob is not control 9");
-        let mid = d.app.nav.tracks[idx].synth_params[8];
+        d.press(C::PageNext);
+        let before = d.app.nav.tracks[idx].synth_params[P_PWM];
+        d.turn(C::Knob(1), 4);
+        let after = d.app.nav.tracks[idx].synth_params[P_PWM];
+        assert_ne!(after, before, "the DCO page's second knob did not turn the PWM");
+        d.press(C::Undo);
+        assert!((d.app.nav.tracks[idx].synth_params[P_PWM] - before).abs() < 1e-6, "UNDO did not take the turn back");
+        // The next page is the FILTER, the high-pass and then the cutoff.
+        d.press(C::PageNext);
+        let before = d.app.nav.tracks[idx].synth_params[P_CUTOFF];
+        d.turn(C::Knob(1), 3);
+        assert_ne!(d.app.nav.tracks[idx].synth_params[P_CUTOFF], before, "the FILTER page's second knob is not the cutoff");
+        let mid = d.app.nav.tracks[idx].synth_params[P_CUTOFF];
         d.press(C::FnLast).turn(C::Function, 2);
-        assert_ne!(d.app.nav.tracks[idx].synth_params[8], mid, "LAST did not turn the last knob");
+        assert_ne!(d.app.nav.tracks[idx].synth_params[P_CUTOFF], mid, "LAST did not turn the last knob");
     }
 
     /// On a step grid the pads are steps; everywhere else they are notes.

@@ -1,0 +1,642 @@
+//! Keys → the effect chain, and the panels behind its slots.
+//!
+//! Every edit goes through [`App::set_fx_param`] or [`App::set_fx_bypass`],
+//! which change the mirror and tell the audio thread in the same breath.
+//! Nothing here writes a parameter any other way, for the reason the
+//! sequencer's ops exist: an edit that changes what is on the screen and not
+//! what is in the signal path is the hardest kind of bug to see, because the
+//! screen agrees with you.
+//!
+//! # The grammar
+//!
+//! ```text
+//! chain list   j/k slot · enter open · b bypass · [ ] reorder · d remove · a add
+//! eq panel     j/k band · h/l its frequency · H/L its gain · 1-8 a band
+//!              enter holds the band: j/k a control · h/l turns · H/L strides
+//! list panels  j/k picks a knob · h/l adjusts · H/L strides
+//!              enter holds it · esc lets go
+//! a face       see `crate::app::device_keys`
+//! ```
+//!
+//! The EQ's keys are the same at every width. They used to follow the
+//! screen — bands across on a wide one, down on a narrow one, `h` and `j`
+//! trading places between them — and a player who moved to a smaller window
+//! found their fingers wrong. The panel now draws its bands as one strip
+//! whatever the width, `j`/`k` walk it, and `h`/`l` and `H`/`L` are the two
+//! things a band is turned for most: its frequency and its gain.
+//!
+//! A list panel is a *column* of knobs, so there is nothing to the left of a
+//! control to move to and `h`/`l` adjust straight away; `enter` still holds,
+//! because holding is what stops `j`/`k` walking off the control being
+//! turned. Held, `h`/`l` always adjust — that is the fader's contract and it
+//! does not move.
+
+use super::*;
+
+use phosphor_app::format::pan_label;
+use phosphor_app::lfo::panel::Open;
+use phosphor_app::state::{FxType, FxView};
+use phosphor_dsp::fx::delay::PARAM_COUNT as DELAY_PARAMS;
+use phosphor_dsp::fx::eq::{iso_step_down, iso_step_up, PARAM_COUNT};
+use phosphor_dsp::fx::reverb::PARAM_COUNT as REVERB_PARAMS;
+use phosphor_dsp::fx::tape::PARAM_COUNT as TAPE_PARAMS;
+use phosphor_dsp::fx::vintage_sampler::PARAM_COUNT as VINTAGE_PARAMS;
+
+mod comp;
+mod delay;
+mod eq;
+mod reverb;
+mod tape;
+mod vintage;
+
+/// How far one press moves a gain, and how far a shifted one does.
+///
+/// The EQ's published steps: half a decibel is the finest move worth making
+/// by ear, and three is the one a mix decision is made in.
+pub(super) const GAIN_FINE: f32 = 0.5;
+pub(super) const GAIN_COARSE: f32 = 3.0;
+
+impl App {
+    /// One key, in the chain list.
+    pub(crate) fn handle_fx_chain_keys(&mut self, key: crossterm::event::KeyEvent) -> bool {
+        // While the add-fx menu is up it takes the keys, exactly as it does
+        // when opened from the track strip. Without this arm, Enter fell
+        // through to "open the slot's panel" on a chain that had no slots,
+        // and the chosen effect was never added — the menu over the chain
+        // was a menu whose Enter went to the room behind it.
+        if self.nav.fx_menu.open {
+            match key.code {
+                KeyCode::Char('j') | KeyCode::Down => self.nav.fx_menu.move_down(),
+                KeyCode::Char('k') | KeyCode::Up => self.nav.fx_menu.move_up(),
+                KeyCode::Enter => self.fx_menu_choose(),
+                KeyCode::Esc | KeyCode::Char('q') => self.nav.fx_menu.open = false,
+                _ => {}
+            }
+            return true;
+        }
+        // One cursor walks the combined rack: MIDI slots first — they lead
+        // in the signal — then the audio inserts. `rack_slot_at` says which
+        // half a position names.
+        use crate::state::RackSlot;
+        let midi_len = self.nav.current_track().map_or(0, |t| t.midi_fx.len());
+        let audio_len = self.nav.current_track().map_or(0, |t| t.fx_chain.len());
+        let len = self.nav.rack_len();
+        let cursor = self.nav.clip_view.fx_cursor.min(len.saturating_sub(1));
+        let here = self.nav.rack_slot_at(cursor);
+        match key.code {
+            KeyCode::Char('j') | KeyCode::Down if len > 0 => {
+                self.nav.clip_view.fx_cursor = (cursor + 1).min(len - 1);
+            }
+            KeyCode::Char('k') | KeyCode::Up if len > 0 => {
+                self.nav.clip_view.fx_cursor = cursor.saturating_sub(1);
+            }
+            KeyCode::Enter if len > 0 => match here {
+                Some(RackSlot::Midi(slot)) => self.open_midi_fx_panel(slot),
+                Some(RackSlot::Audio(slot)) => self.open_fx_panel(slot),
+                Some(RackSlot::Lfo(slot)) => self.nav.lfo.open = Open::on(&self.nav.tracks, self.nav.track_cursor, slot),
+                None => {}
+            },
+            // `m` and `b` are one switch: every other mutable thing in the
+            // application answers to `m`, and a bypassed effect IS a muted
+            // effect as far as the player's intent goes.
+            KeyCode::Char('b') | KeyCode::Char('m') if len > 0 => match here {
+                Some(RackSlot::Midi(slot)) => self.toggle_midi_fx_bypass(slot),
+                Some(RackSlot::Audio(slot)) => self.toggle_fx_bypass(slot),
+                Some(RackSlot::Lfo(slot)) => self.toggle_lfo_mute(self.nav.track_cursor, slot),
+                None => {}
+            },
+            KeyCode::Char('[') if len > 1 => match here {
+                Some(RackSlot::Audio(slot)) if slot > 0 => {
+                    self.move_fx(slot, slot - 1);
+                    self.nav.clip_view.fx_cursor = midi_len + slot - 1;
+                }
+                Some(RackSlot::Midi(_)) | Some(RackSlot::Audio(_)) => {
+                    self.flash("midi fx lead the chain \u{2014} order is the signal's");
+                }
+                // An LFO is listed by its place; it has no place in the
+                // signal to move to.
+                Some(RackSlot::Lfo(_)) | None => {}
+            },
+            KeyCode::Char(']') if len > 1 => match here {
+                Some(RackSlot::Audio(slot)) if slot + 1 < audio_len => {
+                    self.move_fx(slot, slot + 1);
+                    self.nav.clip_view.fx_cursor = midi_len + slot + 1;
+                }
+                Some(RackSlot::Midi(_)) | Some(RackSlot::Audio(_)) => {
+                    self.flash("midi fx lead the chain \u{2014} order is the signal's");
+                }
+                Some(RackSlot::Lfo(_)) | None => {}
+            },
+            KeyCode::Char('d') if len > 0 => match here {
+                Some(RackSlot::Midi(slot)) => self.request_midi_fx_delete(slot),
+                Some(RackSlot::Audio(slot)) => self.request_fx_delete(slot),
+                Some(RackSlot::Lfo(slot)) => self.request_lfo_removal(self.nav.track_cursor, slot),
+                None => {}
+            },
+            KeyCode::Char('y') => match here {
+                Some(RackSlot::Lfo(slot)) => self.copy_lfo(self.nav.track_cursor, slot),
+                Some(RackSlot::Midi(slot)) => self.copy_midi_fx(slot),
+                _ => return false,
+            },
+            KeyCode::Char('p') => match here {
+                Some(RackSlot::Lfo(slot)) => self.paste_lfo(self.nav.track_cursor, slot),
+                // A copied device goes to its own place in the chain, so
+                // `p` on any MIDI slot pastes it, or in an empty rack; the
+                // audio rows have no paste of their own and pass the key on.
+                Some(RackSlot::Midi(_)) | None => self.paste_midi_fx(),
+                _ => return false,
+            },
+            KeyCode::Char('a') => self.nav.fx_menu.open_at_top(),
+            KeyCode::Char('c')
+                if midi_len > 0
+                    || self.nav.current_track().is_some_and(|t| {
+                        self.print_follow(t) != phosphor_core::midi_fx::Follow::Off
+                    }) =>
+            {
+                self.commit_midi_fx()
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Open a MIDI slot's panel in the wide pane.
+    fn open_midi_fx_panel(&mut self, slot: usize) {
+        if self.nav.current_track().and_then(|t| t.midi_fx.get(slot)).is_none() {
+            return;
+        }
+        self.nav.clip_view.fx.open_midi(slot);
+        self.nav.clip_view.clip_tab = ClipTab::Fx;
+        self.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+        self.status_message = Some((
+            "j/k picks a knob, h/l adjusts \u{00b7} plays live and on playback".into(),
+            std::time::Instant::now(),
+        ));
+    }
+
+    fn toggle_midi_fx_bypass(&mut self, slot: usize) {
+        let index = self.nav.track_cursor;
+        let Some(track) = self.nav.tracks.get(index) else { return };
+        let Some(instance) = track.midi_fx.get(slot) else { return };
+        let (bypass, label) = (!instance.bypass, instance.fx_type.label());
+        self.set_midi_fx_bypass(index, slot, bypass);
+        self.status_message = Some((
+            format!("{label}: {}", if bypass { "bypassed" } else { "in the chain" }),
+            std::time::Instant::now(),
+        ));
+    }
+
+    /// The MIDI half of the delete flow: same modal, its own arm.
+    fn request_midi_fx_delete(&mut self, slot: usize) {
+        let Some(track) = self.nav.current_track() else { return };
+        let Some(instance) = track.midi_fx.get(slot) else { return };
+        let label = instance.fx_type.label();
+        self.nav.clip_view.fx_cursor = slot;
+        self.nav.confirm_modal.show(ConfirmKind::DeleteFx, &format!("remove {label} from the midi rack?"));
+    }
+
+    /// Open a slot's panel — or its face — in the wide pane, where there is
+    /// room for it, and say how its keys go.
+    pub(crate) fn open_fx_panel(&mut self, slot: usize) {
+        let Some(fx_type) = self.nav.current_track().and_then(|track| track.fx_chain.get(slot)).map(|instance| instance.fx_type)
+        else {
+            return;
+        };
+        self.nav.clip_view.fx.open(slot);
+        self.nav.clip_view.clip_tab = ClipTab::Fx;
+        self.nav.clip_view.focus = ClipViewFocus::PianoRoll;
+        let words: String = if self.nav.face_here().is_some() {
+            "h/l picks a knob, j/k turns it \u{00b7} v the full panel".into()
+        } else {
+            match fx_type {
+                FxType::Eq => "j/k band, h/l freq, H/L gain, enter holds".into(),
+                FxType::Reverb | FxType::Delay => "j/k picks a knob, h/l adjusts, H/L strides".into(),
+                FxType::Tape => "j/k picks a knob, h/l adjusts \u{00b7} speed moves the bump".into(),
+                FxType::Compressor => "j/k picks, h/l adjusts \u{00b7} key is the last but one".into(),
+                // Short enough to survive the mode tag at 60 columns.
+                FxType::VintageSampler => "j/k picks, h/l adjusts \u{00b7} bw down for grit".into(),
+                FxType::Plugin(id) => {
+                    let live = self.nav.current_track().and_then(|t| t.fx_chain.get(slot)?.plugin.as_ref()?.live);
+                    crate::ui::plugin_fx_hint(id, live)
+                }
+            }
+        };
+        self.status_message = Some((words, std::time::Instant::now()));
+    }
+
+    /// Close the effect's panel and go back to the chain it was opened from.
+    pub(crate) fn close_fx_panel(&mut self) {
+        self.nav.clip_view.fx.close();
+        self.nav.clip_view.clip_tab = ClipTab::InstConfig;
+        self.nav.clip_view.focus = ClipViewFocus::FxPanel;
+    }
+
+    pub(crate) fn toggle_fx_bypass(&mut self, slot: usize) {
+        let index = self.nav.track_cursor;
+        let Some(track) = self.nav.tracks.get(index) else { return };
+        let Some(instance) = track.fx_chain.get(slot) else { return };
+        let (bypass, label) = (!instance.bypass, instance.fx_type.label());
+        self.set_fx_bypass(index, slot, bypass);
+        self.status_message = Some((
+            format!("{label}: {}", if bypass { "bypassed" } else { "in the chain" }),
+            std::time::Instant::now(),
+        ));
+    }
+
+    /// Move a slot along the chain, on both sides.
+    ///
+    /// Order is the chain's meaning — an EQ before a compressor is a
+    /// different sound from one after it — so this is an explicit move and
+    /// never anything that could be mistaken for a sort.
+    fn move_fx(&mut self, from: usize, to: usize) {
+        let index = self.nav.track_cursor;
+        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: index });
+        let Some(track) = self.nav.tracks.get_mut(index) else { return };
+        if from >= track.fx_chain.len() || to >= track.fx_chain.len() {
+            return;
+        }
+        let Some(target) = track.fx_target() else { return };
+        let slot = track.fx_chain.remove(from);
+        let label = slot.fx_type.label();
+        track.fx_chain.insert(to, slot);
+        track.lfos.follow(phosphor_app::lfo::ChainEdit::Move { from, to });
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::MoveFx { target, from, to });
+
+        self.nav.clip_view.fx_cursor = to;
+        // The open panel follows its slot rather than staying on a position
+        // that now holds something else.
+        if self.nav.clip_view.fx.slot == Some(from) {
+            self.nav.clip_view.fx.slot = Some(to);
+        }
+        self.nav.commit_undo(undo_before, "move effect");
+        self.status_message = Some((format!("{label} \u{2192} slot {}", to + 1), std::time::Instant::now()));
+    }
+
+    /// Ask before taking an effect out. `u` brings it back, settings and
+    /// all, but the modal stays: a chain is work, and a `d` that lands one
+    /// row off should have to say what it is about to take.
+    fn request_fx_delete(&mut self, slot: usize) {
+        let Some(track) = self.nav.current_track() else { return };
+        let Some(instance) = track.fx_chain.get(slot) else { return };
+        let label = instance.fx_type.label();
+        let midi_len = track.midi_fx.len();
+        self.nav.clip_view.fx_cursor = midi_len + slot;
+        self.nav.confirm_modal.show(ConfirmKind::DeleteFx, &format!("remove {label} from slot {}?", slot + 1));
+    }
+
+    /// Take the effect out of the slot under the cursor, on both sides.
+    /// The cursor walks the combined rack, so this routes to whichever half
+    /// it is standing in.
+    pub(crate) fn remove_fx_at_cursor(&mut self) {
+        let index = self.nav.track_cursor;
+        let cursor = self.nav.clip_view.fx_cursor;
+        match self.nav.rack_slot_at(cursor) {
+            Some(crate::state::RackSlot::Midi(slot)) => {
+                self.remove_midi_fx(index, slot);
+                let len = self.nav.rack_len();
+                self.nav.clip_view.fx_cursor = cursor.min(len.saturating_sub(1));
+                if self.nav.clip_view.fx.midi_slot == Some(slot) {
+                    self.close_fx_panel();
+                }
+                self.status_message = Some(("midi effect removed (u to undo)".into(), std::time::Instant::now()));
+            }
+            Some(crate::state::RackSlot::Audio(slot)) => {
+                // The audio path, with the mapped index.
+                self.remove_audio_fx_at(index, slot);
+            }
+            // An LFO row asks its own question (`RemoveLfo`).
+            Some(crate::state::RackSlot::Lfo(_)) | None => {}
+        }
+    }
+
+    fn remove_audio_fx_at(&mut self, index: usize, slot: usize) {
+        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: index });
+        let Some(track) = self.nav.tracks.get_mut(index) else { return };
+        if slot >= track.fx_chain.len() {
+            return;
+        }
+        let Some(target) = track.fx_target() else { return };
+        let label = track.fx_chain.remove(slot).fx_type.label();
+        track.lfos.follow(phosphor_app::lfo::ChainEdit::Remove(slot));
+        let len = track.fx_chain.len();
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveFx { target, slot });
+
+        let midi_len = self.nav.tracks.get(index).map_or(0, |t| t.midi_fx.len());
+        self.nav.clip_view.fx_cursor = (midi_len + slot.min(len.saturating_sub(1))).min(self.nav.rack_len().saturating_sub(1));
+        // A panel open on the slot that just went is a panel showing an
+        // effect that no longer exists.
+        match self.nav.clip_view.fx.slot {
+            Some(open) if open == slot => self.close_fx_panel(),
+            Some(open) if open > slot => self.nav.clip_view.fx.slot = Some(open - 1),
+            _ => {}
+        }
+        self.nav.commit_undo(undo_before, "remove effect");
+        self.status_message = Some((format!("{label} removed (u to undo)"), std::time::Instant::now()));
+    }
+
+    // ── The panel ──
+
+    /// One key, in an effect's panel or face.
+    pub(crate) fn handle_fx_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
+        if self.nav.clip_view.fx.midi_slot.is_some() {
+            self.handle_midi_fx_panel_keys(key);
+            return;
+        }
+        if !self.nav.clip_view.fx.locked && self.device_keys(key) {
+            return;
+        }
+        if self.nav.face_here().is_some() {
+            self.handle_face_keys(key);
+            return;
+        }
+        match self.open_fx_type() {
+            Some(FxType::Reverb) => self.handle_knob_panel_keys(key, REVERB_PARAMS, Self::adjust_reverb_control),
+            Some(FxType::Delay) => self.handle_knob_panel_keys(key, DELAY_PARAMS, Self::adjust_delay_control),
+            Some(FxType::Compressor) => self.handle_comp_panel_keys(key),
+            Some(FxType::Tape) => self.handle_knob_panel_keys(key, TAPE_PARAMS, Self::adjust_tape_control),
+            Some(FxType::VintageSampler) => self.handle_knob_panel_keys(key, VINTAGE_PARAMS, Self::adjust_vintage_control),
+            Some(FxType::Plugin(id)) => self.handle_plugin_fx_keys(key, id),
+            Some(FxType::Eq) => self.handle_eq_panel_keys(key),
+            None => {}
+        }
+    }
+
+    /// The type of the effect whose panel is open, if one is.
+    pub(crate) fn open_fx_type(&self) -> Option<FxType> {
+        self.nav.open_fx_type()
+    }
+
+    /// The control of the open effect's panel the cursor is on, as the
+    /// effect numbers its parameters: the EQ's band and row, a list's row.
+    /// `None` on the compressor's key rows, which choose a track rather
+    /// than set a parameter, and with no audio effect's panel open.
+    pub(crate) fn fx_param_here(&self) -> Option<usize> {
+        let view = &self.nav.clip_view.fx;
+        Some(match self.open_fx_type()? {
+            FxType::Eq if view.band >= FxView::TRIM => PARAM_COUNT - 1,
+            FxType::Eq => view.band * FxView::CONTROLS + view.control,
+            FxType::Reverb => view.band.min(REVERB_PARAMS - 1),
+            FxType::Delay => view.band.min(DELAY_PARAMS - 1),
+            FxType::Tape => view.band.min(TAPE_PARAMS - 1),
+            FxType::VintageSampler => view.band.min(VINTAGE_PARAMS - 1),
+            FxType::Compressor => Some(view.band).filter(|&row| row < phosphor_dsp::fx::compressor::PARAM_COUNT)?,
+            FxType::Plugin(_) => view.band,
+        })
+    }
+
+    /// The slot's parameters, if a panel is open on one.
+    pub(crate) fn fx_params(&self) -> Option<&[f32]> {
+        let slot = self.nav.clip_view.fx.slot?;
+        let track = self.nav.current_track()?;
+        Some(track.fx_chain.get(slot)?.params.as_slice())
+    }
+
+    /// How many knobs the open effect's panel lists, the compressor's key
+    /// rows among them: what a face pages through.
+    pub(crate) fn fx_row_count(&self) -> usize {
+        match self.open_fx_type() {
+            Some(FxType::Reverb) => REVERB_PARAMS,
+            Some(FxType::Delay) => DELAY_PARAMS,
+            Some(FxType::Compressor) => crate::ui::fx::COMP_ROWS,
+            Some(FxType::Tape) => TAPE_PARAMS,
+            Some(FxType::VintageSampler) => VINTAGE_PARAMS,
+            _ => 0,
+        }
+    }
+
+    /// Turn the open list effect's row under the cursor, by its own law.
+    pub(crate) fn adjust_fx_row(&mut self, delta: i32, coarse: bool) {
+        match self.open_fx_type() {
+            Some(FxType::Reverb) => self.adjust_reverb_control(delta, coarse),
+            Some(FxType::Delay) => self.adjust_delay_control(delta, coarse),
+            Some(FxType::Compressor) => self.adjust_comp_control(delta, coarse),
+            Some(FxType::Tape) => self.adjust_tape_control(delta, coarse),
+            Some(FxType::VintageSampler) => self.adjust_vintage_control(delta, coarse),
+            _ => {}
+        }
+    }
+}
+
+// ── The panels that are a column of knobs ──
+
+impl App {
+    /// One key, in a panel that is a column of knobs: the reverb's, the
+    /// delay's, the tape's and the vintage sampler's. `count` is how many
+    /// knobs it has and `adjust` turns the one under the cursor.
+    ///
+    /// A column rather than a grid, so `j`/`k` pick and `h`/`l` turn.
+    /// `enter` still holds, and holding is not decoration: it is what stops
+    /// `j`/`k` walking off the control a hand is in the middle of turning.
+    /// One handler for all of them, so the grammar cannot drift apart.
+    fn handle_knob_panel_keys(&mut self, key: crossterm::event::KeyEvent, count: usize, adjust: fn(&mut Self, i32, bool)) {
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        match key.code {
+            KeyCode::Char('H') => adjust(self, -1, true),
+            KeyCode::Char('L') => adjust(self, 1, true),
+            KeyCode::Char('h') | KeyCode::Left => adjust(self, -1, shift),
+            KeyCode::Char('l') | KeyCode::Right => adjust(self, 1, shift),
+            KeyCode::Char('j') | KeyCode::Down => {
+                self.nav.clip_view.fx.move_cursor(1, count);
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.nav.clip_view.fx.move_cursor(-1, count);
+            }
+            KeyCode::Enter => self.toggle_fx_hold(),
+            KeyCode::Esc | KeyCode::Char('q') => {
+                if self.nav.clip_view.fx.locked {
+                    self.nav.clip_view.fx.locked = false;
+                    self.status_message = None;
+                } else {
+                    self.close_fx_panel();
+                }
+            }
+            KeyCode::Char('b') | KeyCode::Char('m') => {
+                let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
+                self.toggle_fx_bypass(slot);
+            }
+            _ => {}
+        }
+    }
+
+    /// Enter on a list panel: hold the knob, or let it go.
+    fn toggle_fx_hold(&mut self) {
+        if self.nav.clip_view.fx.locked {
+            self.nav.clip_view.fx.locked = false;
+            self.status_message = None;
+        } else {
+            self.nav.clip_view.fx.locked = true;
+            self.status_message = Some(("held: h/l adjusts, H/L strides, esc lets go".into(), std::time::Instant::now()));
+        }
+    }
+
+    /// How many knobs the open MIDI effect's panel has; zero with none open.
+    pub(crate) fn midi_fx_param_count(&self) -> usize {
+        self.nav
+            .clip_view
+            .fx
+            .midi_slot
+            .and_then(|slot| self.nav.current_track()?.midi_fx.get(slot).map(|i| i.fx_type))
+            .map_or(0, |t| t.params().len())
+    }
+
+    /// The MIDI-effect panel: a knob list, the reverb panel's manners.
+    fn handle_midi_fx_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        let count = self.midi_fx_param_count();
+        match key.code {
+            KeyCode::Char('H') => self.adjust_midi_fx_control(-1, true),
+            KeyCode::Char('L') => self.adjust_midi_fx_control(1, true),
+            KeyCode::Char('h') | KeyCode::Left => self.adjust_midi_fx_control(-1, shift),
+            KeyCode::Char('l') | KeyCode::Right => self.adjust_midi_fx_control(1, shift),
+            KeyCode::Char('j') | KeyCode::Down => {
+                self.nav.clip_view.fx.move_cursor(1, count);
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.nav.clip_view.fx.move_cursor(-1, count);
+            }
+            KeyCode::Enter => self.toggle_fx_hold(),
+            KeyCode::Esc | KeyCode::Char('q') => {
+                if self.nav.clip_view.fx.locked {
+                    self.nav.clip_view.fx.locked = false;
+                    self.status_message = None;
+                } else {
+                    self.close_fx_panel();
+                }
+            }
+            KeyCode::Char('b') | KeyCode::Char('m') => {
+                let slot = self.nav.clip_view.fx.midi_slot.unwrap_or(0);
+                self.toggle_midi_fx_bypass(slot);
+            }
+            KeyCode::Char(c @ '1'..='4') => {
+                let slot = self.nav.clip_view.fx.midi_slot.unwrap_or(0);
+                self.apply_arp_preset(slot, c as usize - '1' as usize);
+            }
+            KeyCode::Char('e') => {
+                let slot = self.nav.clip_view.fx.midi_slot.unwrap_or(0);
+                let is_chord = self
+                    .nav
+                    .current_track()
+                    .and_then(|t| t.midi_fx.get(slot))
+                    .is_some_and(|i| i.fx_type == crate::state::MidiFxType::Chord);
+                if is_chord {
+                    self.open_prog_editor(slot);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// One of the arp's factory feels, as one undo step.
+    /// `pub(crate)` with a test alias below, so the battery can press the
+    /// number keys' handler directly.
+    pub(crate) fn apply_arp_preset(&mut self, slot: usize, index: usize) {
+        use crate::state::{MidiFxType, ARP_PRESETS};
+        let track_idx = self.nav.track_cursor;
+        let is_arp =
+            self.nav.tracks.get(track_idx).and_then(|t| t.midi_fx.get(slot)).is_some_and(|i| i.fx_type == MidiFxType::Arp);
+        if !is_arp {
+            return;
+        }
+        let Some(&(name, settings)) = ARP_PRESETS.get(index) else { return };
+        let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMidiFx { track_idx });
+        for (param, value) in settings {
+            self.write_midi_fx_param(track_idx, slot, param, value);
+        }
+        self.nav.commit_undo(before, "arp preset");
+        self.flash(format!("arp: {name}"));
+    }
+
+    /// Turn the MIDI-effect control under the cursor. Selectors — style,
+    /// rate, octaves, latch — step by one and stop at the ends; the
+    /// percentages stride under shift.
+    fn adjust_midi_fx_control(&mut self, direction: i32, stride: bool) {
+        let track_idx = self.nav.track_cursor;
+        let Some(slot) = self.nav.clip_view.fx.midi_slot else { return };
+        let row = self.nav.clip_view.fx.band;
+        let Some(instance) = self.nav.tracks.get(track_idx).and_then(|t| t.midi_fx.get(slot)) else {
+            return;
+        };
+        let fx_type = instance.fx_type;
+        let Some(info) = fx_type.params().get(row) else { return };
+        let current = instance.params.get(row).copied().unwrap_or(info.default);
+        // Ranges up to ten wide are selectors; the rest are values.
+        let step = if info.max - info.min <= 10.0 {
+            1.0
+        } else if stride {
+            10.0
+        } else {
+            1.0
+        };
+        let value = (current + step * direction as f32).clamp(info.min, info.max);
+        self.set_midi_fx_param(track_idx, slot, row, value);
+        let shown = fx_type.value_text(row, value);
+        self.flash(format!("{}: {shown}", info.name));
+    }
+}
+
+/// A frequency moved along the ISO sixth-octave centres, so the readout is
+/// always a number a manual would print: one centre a press, an octave of
+/// them a stride.
+fn iso_step(hz: f32, delta: i32, coarse: bool) -> f32 {
+    let mut next = f64::from(hz);
+    for _ in 0..if coarse { 6 } else { 1 } {
+        next = if delta > 0 { iso_step_up(next) } else { iso_step_down(next) };
+    }
+    next as f32
+}
+
+/// A counted control moved one place along its own list, stopping at both
+/// ends.
+fn step_list(current: f32, delta: i32, len: usize) -> f32 {
+    (current.round() as i32 + delta).clamp(0, len as i32 - 1) as f32
+}
+
+impl App {
+    /// One press of the pan or of a send, and what it now reads.
+    ///
+    /// Both go through the strip's own arithmetic and then through
+    /// [`App::sync_routing`], which is the only thing that tells the audio
+    /// thread — a pan that moved on the screen and not in the mix is the
+    /// defect this shape exists to make impossible.
+    pub(crate) fn step_routing(&mut self, steps: i32) {
+        use phosphor_core::fx::SendSlot;
+        let index = self.nav.track_cursor;
+        let element = self.nav.track_element;
+        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMix { track_idx: index });
+        let Some(track) = self.nav.tracks.get_mut(index) else { return };
+
+        let text = match element {
+            crate::state::TrackElement::Pan => {
+                let pan = track.adjust_pan(steps);
+                format!("pan: {}", pan_label(pan))
+            }
+            crate::state::TrackElement::SendA | crate::state::TrackElement::SendB => {
+                let slot = if element == crate::state::TrackElement::SendA { SendSlot::A } else { SendSlot::B };
+                // A send opens from silence: the first press up takes it to
+                // the bottom of the useful travel rather than to −inf + 1 dB,
+                // which is a press that does nothing audible.
+                let current = track.send_db(slot);
+                let next = match (current, steps > 0) {
+                    (None, true) => SEND_FLOOR_DB,
+                    (None, false) => phosphor_core::fx::SILENT_DB,
+                    (Some(db), _) => db + steps as f32,
+                };
+                let db = track.set_send_db(slot, next);
+                let name = if element == crate::state::TrackElement::SendA { "A" } else { "B" };
+                if db <= 0.0 {
+                    format!("send {name}: off")
+                } else {
+                    format!("send {name}: {:+.0} dB", track.send_db(slot).unwrap_or(0.0))
+                }
+            }
+            _ => return,
+        };
+
+        self.nav.commit_undo_coalesced(undo_before, "routing", crate::state::undo::UndoGesture::Routing { track_idx: index });
+        self.sync_routing(index);
+        self.status_message = Some((text, std::time::Instant::now()));
+    }
+}
+
+/// Where a send opens to when it is turned up from silence.
+const SEND_FLOOR_DB: f32 = crate::state::TrackState::SEND_FLOOR_DB;

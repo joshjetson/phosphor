@@ -6,7 +6,7 @@
 //! sets, the filter its corner (or `open`, once it is past the band), the
 //! brilliance its lift at the top of the band, the hiss its level or `off`.
 
-use super::fx::{hz_label, render_knob_list, trim_number, KnobList};
+use super::{hz_label, render_knob_list, trim_number, KnobList};
 use super::*;
 
 use phosphor_app::state::FxInstance;
@@ -45,6 +45,8 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
                     )
             },
             alarm: &|_| false,
+            picture: None,
+            meter: None,
         },
     );
 }
@@ -64,7 +66,7 @@ fn at(params: &[f32], control: usize) -> f32 {
 }
 
 /// One control, in the unit a person reads it in, and what it means.
-fn value(params: &[f32], control: usize) -> String {
+pub(super) fn value(params: &[f32], control: usize) -> String {
     let v = at(params, control);
     let bandwidth = f64::from(at(params, PARAM_BANDWIDTH_HZ));
     match control {

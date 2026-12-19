@@ -296,6 +296,90 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
     }
 }
 
+// ── The panel's pictures ──
+//
+// The five every pictured instrument answers — see `synth::shapes`. Both
+// envelopes run the shared capacitor curve, and the IR3109 is four of the
+// shared one-poles round a loop closed through the last one's state, so each
+// picture is the shared arithmetic fed this panel's tapers.
+
+/// ENV-1, which the filter's `env mod` sweeps.
+#[must_use]
+pub fn filter_env(params: &[f32]) -> crate::synth::EnvShape {
+    env_shape(params, [P_ENV1_A, P_ENV1_D, P_ENV1_S, P_ENV1_R])
+}
+
+/// ENV-2, which shapes the amplifier.
+#[must_use]
+pub fn amp_env(params: &[f32]) -> crate::synth::EnvShape {
+    env_shape(params, [P_ENV2_A, P_ENV2_D, P_ENV2_S, P_ENV2_R])
+}
+
+/// Where the `freq` slider puts the corner, at middle C — the note keyboard
+/// follow is measured from — with the envelope and the LFO at rest. Each
+/// voice board sits up to a fiftieth of the slider's travel either side of
+/// this, the spread that keeps a chord from sounding like one note; the
+/// picture draws the panel, not any one board.
+#[must_use]
+pub fn filter_corner_hz(params: &[f32]) -> f64 {
+    cutoff_hz(knob(params, P_CUTOFF))
+}
+
+/// The voice's filtering at `hz`: the high-pass unless its slider is fully
+/// down, then the IR3109 with the input lift the resonance brings, read at
+/// its fourth stage or, on 12 dB, its second. The 12 dB tap is the same loop
+/// read two stages early, so its response is the four-stage one with two
+/// stages taken back off.
+#[must_use]
+pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
+    use crate::synth::{ladder_db, one_pole_db};
+    let resonance = knob(params, P_RESO).clamp(0.0, 1.0);
+    let corner = corner_at(filter_corner_hz(params), sample_rate);
+    let mut db = ladder_db(hz, corner, resonance * RESONANCE_MAX, sample_rate)
+        + 20.0 * input_lift(resonance).log10();
+    if selector(params.get(P_SLOPE).copied().unwrap_or(0.0), 2) == 0 {
+        db -= 2.0 * one_pole_db(hz, corner, false, sample_rate);
+    }
+    let hpf = knob(params, P_HPF);
+    if hpf >= HPF_OFF {
+        db += one_pole_db(hz, corner_at(hpf_hz(hpf), sample_rate), true, sample_rate);
+    }
+    db
+}
+
+/// The LFO on its waveform switch, its delay held then faded in. Sine,
+/// sawtooth and square are the shapes the running LFO makes — its sawtooth
+/// falls — and random draws as the shared picture's steps, one a cycle as
+/// the running one picks them.
+#[must_use]
+pub fn lfo_picture(params: &[f32]) -> crate::synth::LfoPicture {
+    use crate::synth::Wave;
+    let wave = match selector(params.get(P_LFO_WAVE).copied().unwrap_or(0.0), 4) {
+        0 => Wave::Sine,
+        1 => Wave::SawDown,
+        2 => Wave::Square,
+        _ => Wave::SampleHold,
+    };
+    let (hold, fade) = lfo_delay_times(knob(params, P_LFO_DELAY) * LFO_DELAY_MAX);
+    crate::synth::LfoPicture::delayed(wave, lfo_hz(knob(params, P_LFO_RATE)), hold, fade)
+}
+
+/// One panel value, 0 where the block is short.
+fn knob(params: &[f32], index: usize) -> f64 {
+    f64::from(params.get(index).copied().unwrap_or(0.0))
+}
+
+/// One of the two envelopes from its four sliders, through the panel's
+/// tapers, on the curve the running envelopes share with `synth::shapes`.
+fn env_shape(params: &[f32], [a, d, s, r]: [usize; 4]) -> crate::synth::EnvShape {
+    crate::synth::EnvShape::new(
+        attack_seconds(knob(params, a)),
+        decay_seconds(knob(params, d)),
+        knob(params, s),
+        decay_seconds(knob(params, r)),
+    )
+}
+
 // ── Panel tapers ──
 //
 // The sliders are not linear in time or frequency. The end points are
@@ -348,6 +432,18 @@ const LFO_DELAY_MAX: f64 = 4.0;
 /// LFO holds off entirely and *then* fades in: 2.786 s of hold and 1.0 s of
 /// fade at the top of its own slider.
 const LFO_DELAY_HOLD_SHARE: f64 = 0.736;
+
+/// A delay this short is none at all: the LFO starts at full depth.
+const LFO_DELAY_AUDIBLE: f64 = 0.001;
+
+/// A delay of so many seconds as its (silence, fade) pair.
+fn lfo_delay_times(delay: f64) -> (f64, f64) {
+    if delay <= LFO_DELAY_AUDIBLE {
+        return (0.0, 0.0);
+    }
+    let hold = delay * LFO_DELAY_HOLD_SHARE;
+    (hold, delay - hold)
+}
 
 /// Portamento slider to seconds. Roland do not publish the range; 3 s at the
 /// top is a glide slow enough to be a effect and short enough to play with.
@@ -403,6 +499,10 @@ const HPF_DECADES: f64 = 1.699;
 fn hpf_hz(slider: f64) -> f64 {
     HPF_MIN_HZ * 10.0f64.powf(HPF_DECADES * slider.clamp(0.0, 1.0))
 }
+
+/// Below this the high-pass slider is fully down and the filter is out of
+/// circuit altogether, rather than sitting at 20 Hz.
+const HPF_OFF: f64 = 0.001;
 
 /// Full LFO-to-pitch is a semitone of vibrato either way, as on the Juno.
 const LFO_PITCH_CENTS: f64 = 100.0;
@@ -1616,13 +1716,10 @@ impl Ir3109Filter {
 
     fn process(&mut self, input: f64, cutoff_norm: f64, resonance: f64,
                four_pole: bool, sr: f64) -> f64 {
-        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || {
-            let freq = cutoff_hz(cutoff_norm).min(sr * 0.45);
-            (std::f64::consts::PI * freq / sr).tan()
-        });
+        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || prewarp(cutoff_hz(cutoff_norm), sr));
         let gg = g / (1.0 + g);
         let res = resonance.clamp(0.0, 1.0) * RESONANCE_MAX;
-        let compensation = 1.0 + resonance * 0.5;
+        let compensation = input_lift(resonance);
         let fb = tanh_approx(self.s[3]);
         let mut x = tanh_approx(input * compensation - res * fb);
         let tap = if four_pole { 3 } else { 1 };
@@ -1647,6 +1744,24 @@ impl Ir3109Filter {
     fn reset(&mut self) { self.s = [0.0; 4]; }
 }
 
+/// Where a filter's corner actually lands: the panel's frequency, held under
+/// Nyquist, where the prewarp's tangent would otherwise run away.
+fn corner_at(hz: f64, sr: f64) -> f64 {
+    hz.min(sr * 0.45)
+}
+
+/// The integrator gain that puts a topology-preserving section's corner on
+/// `hz`.
+fn prewarp(hz: f64, sr: f64) -> f64 {
+    (std::f64::consts::PI * corner_at(hz, sr) / sr).tan()
+}
+
+/// How much the ladder's input is raised as the resonance comes up, to give
+/// back some of the passband the loop takes.
+fn input_lift(resonance: f64) -> f64 {
+    1.0 + resonance * 0.5
+}
+
 // ── HPF ──
 //
 // One pole, non-resonant, 6 dB/octave, ahead of the VCF as on the voice
@@ -1666,10 +1781,9 @@ impl HpFilter {
     fn new() -> Self { Self { state: 0.0, coefficients: Memo::new() } }
 
     fn process(&mut self, input: f64, cutoff_norm: f64, sr: f64) -> f64 {
-        if cutoff_norm < 0.001 { return input; } // the slider is fully down
+        if cutoff_norm < HPF_OFF { return input; }
         let (g, one_plus_g) = self.coefficients.get((cutoff_norm.to_bits(), sr.to_bits()), || {
-            let freq = hpf_hz(cutoff_norm).min(sr * 0.45);
-            let g = (std::f64::consts::PI * freq / sr).tan();
+            let g = prewarp(hpf_hz(cutoff_norm), sr);
             (g, 1.0 + g)
         });
         let v = (input - self.state) * g / one_plus_g;
@@ -1857,7 +1971,7 @@ impl JupiterLfo {
     /// sounding. It used to fire on every note-on, in every mode.
     fn trigger_delay(&mut self) {
         self.delay_counter = 0.0;
-        self.delay_level = if self.delay_time > 0.001 { 0.0 } else { 1.0 };
+        self.delay_level = if self.delay_time > LFO_DELAY_AUDIBLE { 0.0 } else { 1.0 };
     }
 
     fn tick(&mut self, sample_rate: f64) -> f64 {
@@ -1870,8 +1984,7 @@ impl JupiterLfo {
         // Juno-60 proportion — see LFO_DELAY_HOLD_SHARE.
         if self.delay_level < 1.0 {
             self.delay_counter += 1.0 / sample_rate;
-            let hold = self.delay_time * LFO_DELAY_HOLD_SHARE;
-            let fade = self.delay_time - hold;
+            let (hold, fade) = lfo_delay_times(self.delay_time);
             self.delay_level = ((self.delay_counter - hold) / fade.max(1e-6)).clamp(0.0, 1.0);
         }
 
@@ -2403,6 +2516,144 @@ impl Plugin for Jupiter8Synth {
 
 fn note_to_freq(note: u8) -> f64 {
     440.0 * 2.0f64.powf((note as f64 - 69.0) / 12.0)
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    /// Both drawn envelopes against the voice's own, set up from the patch
+    /// the panel makes, sample by sample, held through the decay and let go.
+    #[test]
+    fn the_drawn_envelopes_are_the_running_envelopes() {
+        let sr = 48_000.0;
+        let mut synth = Jupiter8Synth::new();
+        synth.params[P_ENV1_A] = slider_for(attack_seconds, 0.05);
+        synth.params[P_ENV1_D] = slider_for(decay_seconds, 0.3);
+        synth.params[P_ENV1_S] = 0.6;
+        synth.params[P_ENV1_R] = slider_for(decay_seconds, 0.4);
+        synth.params[P_ENV2_A] = slider_for(attack_seconds, 0.2);
+        synth.params[P_ENV2_D] = slider_for(decay_seconds, 0.1);
+        synth.params[P_ENV2_S] = 0.3;
+        synth.params[P_ENV2_R] = slider_for(decay_seconds, 0.25);
+        let mut voice = JupiterVoice::new(sr, 0);
+        voice.note_on(60, 127, &synth.active_patch(), false, 1);
+        for (shape, generator) in [(filter_env(&synth.params), &voice.env1), (amp_env(&synth.params), &voice.env2)] {
+            let mut env = generator.clone();
+            let gate_n = (0.5 * sr) as usize;
+            for i in 0..((0.5 + shape.release + 0.1) * sr) as usize {
+                if i == gate_n {
+                    env.release_env();
+                }
+                let running = env.tick();
+                let drawn = shape.level(gate_n as f64 / sr, (i + 1) as f64 / sr);
+                assert!((running - drawn).abs() < 0.01, "{shape:?} sample {i}: running {running}, drawn {drawn}");
+            }
+        }
+    }
+
+    /// The drawn response against the voice's high-pass and IR3109 fed a
+    /// sine small enough that the saturators are unity: within a fraction of
+    /// a decibel either side of both corners, on both slopes, with and
+    /// without resonance and the high-pass. The filter structs carry none of
+    /// the per-voice cutoff spread, which lives on the voice.
+    #[test]
+    fn the_drawn_filter_is_the_running_filter() {
+        let sr = 48_000.0;
+        for four_pole in [false, true] {
+            for (hpf, resonance) in [(0.0f32, 0.0f32), (0.5, 0.5), (0.8, 0.8)] {
+                let mut params = PARAM_DEFAULTS;
+                params[P_CUTOFF] = 0.6;
+                params[P_RESO] = resonance;
+                params[P_HPF] = hpf;
+                params[P_SLOPE] = knob_for(usize::from(four_pole), 2);
+                // Not 6 kHz: eight samples a cycle exactly, the sampled peak
+                // sees only eight phases of the sine and reads up to 0.7 dB
+                // under its true height.
+                for hz in [80.0, 300.0, 700.0, 1_000.0, 2_500.0, 5_900.0] {
+                    let (mut hp, mut lp) = (HpFilter::new(), Ir3109Filter::new());
+                    let amp = 1e-4;
+                    let total = (sr * 0.5) as usize;
+                    let mut peak = 0.0f64;
+                    for i in 0..total {
+                        let x = amp * (std::f64::consts::TAU * hz * i as f64 / sr).sin();
+                        let y = lp.process(
+                            hp.process(x, f64::from(hpf), sr),
+                            f64::from(params[P_CUTOFF]),
+                            f64::from(resonance),
+                            four_pole,
+                            sr,
+                        );
+                        if i > total / 2 {
+                            peak = peak.max(y.abs());
+                        }
+                    }
+                    let measured = 20.0 * (peak / amp).log10();
+                    let drawn = filter_db(&params, hz, sr);
+                    let slope = if four_pole { 24 } else { 12 };
+                    let case = format!("{slope} dB hpf {hpf} res {resonance} at {hz} Hz");
+                    // Down past the bottom of any picture's window the sine
+                    // is at the noise of the measurement, not the filter.
+                    if drawn < -50.0 {
+                        assert!(measured < -45.0, "{case}: measured {measured:.2}");
+                        continue;
+                    }
+                    assert!((measured - drawn).abs() < 0.3, "{case}: measured {measured:.2}, drawn {drawn:.2}");
+                }
+            }
+        }
+    }
+
+    /// The drawn LFO against the running one on each waveform: silent
+    /// through the hold, fading in, then the wave at the slider's rate,
+    /// passing over the instants the sawtooth and square jump.
+    #[test]
+    fn the_drawn_lfo_is_the_running_lfo() {
+        let sr = 2_000.0;
+        for wave in 0..3 {
+            let mut params = PARAM_DEFAULTS;
+            params[P_LFO_WAVE] = knob_for(wave, 4);
+            params[P_LFO_DELAY] = 0.3;
+            params[P_LFO_RATE] = 0.5;
+            let picture = lfo_picture(&params);
+            let mut lfo = JupiterLfo::new();
+            lfo.rate = picture.hz;
+            lfo.waveform = wave as u8;
+            lfo.delay_time = f64::from(params[P_LFO_DELAY]) * LFO_DELAY_MAX;
+            lfo.trigger_delay();
+            for i in 0..(4.0 * sr) as usize {
+                let running = lfo.tick(sr);
+                let t = (i + 1) as f64 / sr;
+                let phase = (t * picture.hz).fract();
+                if phase < 1e-6 || (phase - 0.5).abs() < 1e-6 || phase > 1.0 - 1e-6 {
+                    continue;
+                }
+                let drawn = picture.level(t);
+                assert!((running - drawn).abs() < 0.01, "{:?} sample {i}: running {running}, drawn {drawn}", picture.wave);
+            }
+        }
+    }
+
+    /// Random draws different levels from the running LFO's, but steps
+    /// when it steps: once a cycle, on the cycle's turn.
+    #[test]
+    fn the_drawn_random_steps_when_the_running_one_does() {
+        let sr = 2_000.0;
+        let mut params = PARAM_DEFAULTS;
+        params[P_LFO_WAVE] = knob_for(3, 4);
+        params[P_LFO_DELAY] = 0.0;
+        params[P_LFO_RATE] = 0.5;
+        let picture = lfo_picture(&params);
+        let mut lfo = JupiterLfo::new();
+        lfo.rate = picture.hz;
+        lfo.waveform = 3;
+        let mut last = (lfo.tick(sr), picture.level(1.0 / sr));
+        for i in 1..(4.0 * sr) as usize {
+            let now = (lfo.tick(sr), picture.level((i + 1) as f64 / sr));
+            assert_eq!(now.0 != last.0, now.1 != last.1, "sample {i}");
+            last = now;
+        }
+    }
 }
 
 // ── Tests ──

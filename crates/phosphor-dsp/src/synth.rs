@@ -2440,9 +2440,12 @@ mod bank;
 
 // The envelope and the ladder solved in closed form, so a panel draws the
 // curves the voice runs. A module of its own for the bank's reason.
-pub use shapes::{ladder_response_db, EnvShape};
+pub use shapes::{
+    amp_env, filter_corner_hz, filter_db, filter_env, ladder_db, ladder_response_db, lfo_picture, one_pole_db,
+    EnvCurve, EnvShape, LfoPicture, Wave, RC_CURVE,
+};
 
-mod shapes;
+pub(crate) mod shapes;
 
 /// One row of the bank: where every control sits on that patch.
 #[derive(Debug, Clone, Copy)]

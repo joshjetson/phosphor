@@ -4,7 +4,6 @@
 //! reverb's, the delay's and the tape's — `fx_keys` holds that grammar once.
 //! What is here is how each knob moves: in its own unit, by its own step.
 
-use super::fx_keys::{GAIN_COARSE, GAIN_FINE};
 use super::*;
 
 use phosphor_dsp::fx::vintage_sampler::{

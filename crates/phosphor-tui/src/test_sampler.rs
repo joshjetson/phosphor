@@ -2737,6 +2737,9 @@ mod tests {
 
         // `i` again on the same pad, same instrument: the tweak is what comes
         // back, not the defaults and not the numbers the mode started with.
+        // `i` is the pad map's key, so back there first: on the panel,
+        // Enter holds a control.
+        back_to_pads(&mut app);
         press(&mut app, KeyCode::Char('i'));
         press(&mut app, KeyCode::Enter);
         assert_eq!(source_params(&app), dialled, "the second visit lost the tweak");

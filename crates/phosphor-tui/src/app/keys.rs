@@ -280,6 +280,7 @@ impl App {
                             InputModalKind::RulerValue => self.ruler_value_typed(&path),
                             InputModalKind::LoopTempo => self.loop_tempo_typed(&path),
                             InputModalKind::SectionName => self.section_name_typed(&path),
+                            InputModalKind::ControlValue => self.control_value_typed(&path),
                         }
                     }
                 }
@@ -577,6 +578,8 @@ impl App {
                         && self.nav.clip_view.sequencer.locked)
                         || (self.nav.clip_view.clip_tab == ClipTab::Fx
                             && self.nav.clip_view.fx.locked)
+                        || (self.nav.clip_view.clip_tab == ClipTab::InstConfig
+                            && self.nav.clip_view.synth_locked)
                         || (self.nav.clip_view.clip_tab == ClipTab::Pads
                             && (self.nav.clip_view.sampler.locked
                                 || self.nav.clip_view.sampler.trim.is_some()
@@ -1118,24 +1121,7 @@ impl App {
         if self.nav.clip_view.focus == ClipViewFocus::PianoRoll
             && self.nav.clip_view.clip_tab == ClipTab::InstConfig
         {
-            match key.code {
-                KeyCode::Esc | KeyCode::Char('q') => self.nav.escape(),
-                KeyCode::Char('j') | KeyCode::Down => self.nav.move_down(),
-                KeyCode::Char('k') | KeyCode::Up => self.nav.move_up(),
-                KeyCode::Char('h') | KeyCode::Left => {
-                    self.nav.move_left();
-                    self.send_synth_param_update();
-                }
-                KeyCode::Char('l') | KeyCode::Right => {
-                    self.nav.move_right();
-                    self.send_synth_param_update();
-                }
-                // On a sampler, the panel is also where sounds go on: `a`
-                // asks for a file for the current pad — the pad the keys
-                // last played. Other instruments have nothing to add.
-                KeyCode::Char('a') => self.open_sample_prompt(),
-                _ => {}
-            }
+            self.handle_inst_panel_keys(key);
             return;
         }
 

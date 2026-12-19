@@ -190,6 +190,9 @@ pub struct ClipViewState {
     pub piano_roll: PianoRollState,
     pub fx_cursor: usize,
     pub synth_param_cursor: usize,
+    /// Enter was pressed on an instrument panel's control: `h`/`l` turn it
+    /// and `j`/`k` stay put — the hold every other panel has.
+    pub synth_locked: bool,
     /// Where the cursor is standing in the step grid, and whether a control
     /// is locked. Only ever cursors: what a sequencer *contains* lives in
     /// [`crate::sequencer::SequencerState`] and is edited through its ops.
@@ -214,6 +217,7 @@ impl ClipViewState {
             piano_roll: PianoRollState::new(),
             fx_cursor: 0,
             synth_param_cursor: 0,
+            synth_locked: false,
             sequencer: SequencerView::new(),
             sampler: SamplerView::new(),
             fx: FxView::new(),
@@ -243,11 +247,10 @@ pub struct FxView {
     /// Enter was pressed on it: `h`/`l` now adjust it and nothing else gets
     /// a look. The fader's contract, applied to an EQ band.
     pub locked: bool,
-    /// Whether the panel has room for the wide layout — bands as columns,
-    /// with the response curve over them. Set from the terminal each frame,
-    /// because it decides which way `h`/`l` and `j`/`k` point: the cursor
-    /// moves the way the screen looks.
-    pub wide: bool,
+    /// The knob under the cursor on the EQ's face: band, type, freq, gain,
+    /// q, slope, on, trim. The other faces' knobs are their panels' rows,
+    /// so `band` serves them.
+    pub face_knob: usize,
 }
 
 impl FxView {
@@ -269,6 +272,7 @@ impl FxView {
         self.midi_slot = None;
         self.band = 0;
         self.control = 1;
+        self.face_knob = 2;
         self.locked = false;
     }
 

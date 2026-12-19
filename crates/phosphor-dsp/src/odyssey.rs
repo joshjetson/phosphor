@@ -374,6 +374,104 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
     }
 }
 
+// ── The panel's pictures ──
+//
+// The five every pictured instrument answers — see `synth::shapes`. Both
+// envelope generators run the shared capacitor curve, and the filter switch
+// chooses which of the three boards' responses is drawn. The envelopes are
+// drawn gated by the key; with a repeat switch on, the running one is gated
+// by the LFO's square instead and plays the same shape over and over.
+
+/// The envelope the `vcf env` switch sends the filter: the ADSR or the AR.
+#[must_use]
+pub fn filter_env(params: &[f32]) -> crate::synth::EnvShape {
+    if switch_on(params, P_VCF_ENV_SRC) { ar_shape(params) } else { adsr_shape(params) }
+}
+
+/// The envelope the amplifier's switch plays: the AR or the ADSR. The gain
+/// slider's constant level rides under it and is not part of the shape.
+#[must_use]
+pub fn amp_env(params: &[f32]) -> crate::synth::EnvShape {
+    if switch_on(params, P_VCA_ENV) { adsr_shape(params) } else { ar_shape(params) }
+}
+
+/// Where the cutoff slider puts the corner, at middle C — the note keyboard
+/// follow is measured from — with the envelope and the LFO at rest.
+#[must_use]
+pub fn filter_corner_hz(params: &[f32]) -> f64 {
+    cutoff_hz(knob(params, P_CUTOFF))
+}
+
+/// The voice's filtering at `hz`: the high-pass, which is always in circuit,
+/// then the board the filter switch chooses — the 4023's state-variable
+/// low-pass, the 4035's ladder, or the 4075's ladder with its input lift.
+///
+/// Past the knee the 4023's damping goes negative and the filter's own
+/// amplitude pulls it back; the oscillation settles where the two cancel,
+/// which is no damping at all, so that is where it is drawn: the undamped
+/// peak a self-oscillating filter sits on.
+#[must_use]
+pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
+    use crate::synth::{ladder_db, one_pole_db};
+    let resonance = knob(params, P_RESO).clamp(0.0, 1.0);
+    let corner = corner_at(filter_corner_hz(params), sample_rate);
+    let low = match selector(params.get(P_FILTER_TYPE).copied().unwrap_or(0.0), 3) {
+        0 => svf_low_db(hz, corner, svf_damping(resonance).max(0.0), sample_rate),
+        board => {
+            let lift = if board == 2 { 20.0 * norton_lift(resonance).log10() } else { 0.0 };
+            ladder_db(hz, corner, resonance * LADDER_RES_MAX, sample_rate) + lift
+        }
+    };
+    low + one_pole_db(hz, corner_at(hpf_hz(knob(params, P_HPF)), sample_rate), true, sample_rate)
+}
+
+/// The LFO, free-running, with no delay on this instrument. It puts out a
+/// sine and a square from one phase at once and the switches pick which a
+/// destination gets; the picture draws the sine, which is what the filter's
+/// LFO slot and the vibrato read.
+#[must_use]
+pub fn lfo_picture(params: &[f32]) -> crate::synth::LfoPicture {
+    crate::synth::LfoPicture::free(crate::synth::Wave::Sine, lfo_hz(knob(params, P_LFO_RATE)))
+}
+
+/// One panel value, 0 where the block is short.
+fn knob(params: &[f32], index: usize) -> f64 {
+    f64::from(params.get(index).copied().unwrap_or(0.0))
+}
+
+/// Whether a two-way switch is in its second position.
+fn switch_on(params: &[f32], index: usize) -> bool {
+    selector(params.get(index).copied().unwrap_or(0.0), 2) == 1
+}
+
+fn adsr_shape(params: &[f32]) -> crate::synth::EnvShape {
+    crate::synth::EnvShape::new(
+        attack_seconds(knob(params, P_ATTACK)),
+        decay_seconds(knob(params, P_DECAY)),
+        knob(params, P_SUSTAIN),
+        release_seconds(knob(params, P_RELEASE)),
+    )
+}
+
+/// The AR is the same generator with no decay and its sustain pinned at the
+/// top, as the voice runs it.
+fn ar_shape(params: &[f32]) -> crate::synth::EnvShape {
+    crate::synth::EnvShape::new(attack_seconds(knob(params, P_AR_A)), 0.0, 1.0, decay_seconds(knob(params, P_AR_R)))
+}
+
+/// The 4023's low-pass at `hz`, in decibels, for damping `k`.
+///
+/// Its two trapezoidal integrators solved together are the bilinear
+/// transform of 1 / (s² + k s + 1) with the corner prewarped onto 1, so on
+/// the unit circle s is jΩ, Ω being the probe's prewarped frequency over the
+/// corner's — and the magnitude is exact in closed form, Nyquist's pull to
+/// zero included.
+fn svf_low_db(hz: f64, corner_hz: f64, k: f64, sr: f64) -> f64 {
+    let w = (std::f64::consts::PI * hz / sr).tan() / prewarp(corner_hz, sr);
+    let w2 = w * w;
+    -10.0 * ((1.0 - w2) * (1.0 - w2) + k * k * w2).max(1e-30).log10()
+}
+
 // ── Panel tapers ──
 //
 // The sliders are not linear in time or frequency. The end points are ARP's
@@ -1324,11 +1422,8 @@ impl Filter4023 {
     }
 
     fn process(&mut self, input: f64, cutoff_norm: f64, resonance: f64, sr: f64) -> f64 {
-        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || {
-            (std::f64::consts::PI * cutoff_hz(cutoff_norm).min(sr * 0.49) / sr).tan()
-        });
-        let k = 2.0 * (1.0 - resonance.clamp(0.0, 1.0) / SELF_OSC_KNEE)
-            + OSC_LIMIT * self.ic1 * self.ic1;
+        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || prewarp(cutoff_hz(cutoff_norm), sr));
+        let k = svf_damping(resonance) + OSC_LIMIT * self.ic1 * self.ic1;
         let a1 = 1.0 / (1.0 + g * (g + k));
         let v3 = input - self.ic2;
         let v1 = a1 * (self.ic1 + g * v3);
@@ -1353,6 +1448,24 @@ impl Filter4023 {
         let past = (resonance - SELF_OSC_KNEE) / (1.0 - SELF_OSC_KNEE);
         self.ic1 = past.clamp(0.0, 1.0) * SELF_OSC_SEED;
     }
+}
+
+/// The 4023's damping for a resonance setting: 2 at the bottom of the travel,
+/// none at the knee, and negative past it.
+fn svf_damping(resonance: f64) -> f64 {
+    2.0 * (1.0 - resonance.clamp(0.0, 1.0) / SELF_OSC_KNEE)
+}
+
+/// Where a filter's corner actually lands: the panel's frequency, held just
+/// under Nyquist, where the prewarp's tangent would otherwise run away.
+fn corner_at(hz: f64, sr: f64) -> f64 {
+    hz.min(sr * 0.49)
+}
+
+/// The integrator gain that puts a topology-preserving section's corner on
+/// `hz`.
+fn prewarp(hz: f64, sr: f64) -> f64 {
+    (std::f64::consts::PI * corner_at(hz, sr) / sr).tan()
 }
 
 /// How much state a note starts the filter with when the resonance is at the
@@ -1384,9 +1497,7 @@ impl Filter4035 {
     }
 
     fn process(&mut self, input: f64, cutoff_norm: f64, resonance: f64, sr: f64) -> f64 {
-        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || {
-            (std::f64::consts::PI * cutoff_hz(cutoff_norm).min(sr * 0.49) / sr).tan()
-        });
+        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || prewarp(cutoff_hz(cutoff_norm), sr));
         let gg = g / (1.0 + g);
         let res = resonance.clamp(0.0, 1.0) * LADDER_RES_MAX;
         let mut x = tanh_approx(input - res * tanh_approx(self.s[3]));
@@ -1418,6 +1529,11 @@ impl Filter4035 {
 /// board's input summer puts back.
 const NORTON_COMPENSATION: f64 = 1.7;
 
+/// The Rev 3 input summer's gain for a resonance of 0..1.
+fn norton_lift(resonance: f64) -> f64 {
+    1.0 + resonance * NORTON_COMPENSATION
+}
+
 /// ARP 4075 — the Rev 3 board, four Norton op-amp integrators round a
 /// feedback path rather than a ladder. Also 24 dB/octave, with the gentler
 /// clipping of a Norton input stage, which is why this revision is described
@@ -1443,13 +1559,11 @@ impl Filter4075 {
     }
 
     fn process(&mut self, input: f64, cutoff_norm: f64, resonance: f64, sr: f64) -> f64 {
-        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || {
-            (std::f64::consts::PI * cutoff_hz(cutoff_norm).min(sr * 0.49) / sr).tan()
-        });
+        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || prewarp(cutoff_hz(cutoff_norm), sr));
         let gg = g / (1.0 + g);
         let r = resonance.clamp(0.0, 1.0);
         let res = r * LADDER_RES_MAX;
-        let compensation = 1.0 + r * NORTON_COMPENSATION;
+        let compensation = norton_lift(r);
         let mut x = soft_clip(input * compensation - res * soft_clip(self.s[3]));
 
         for s in &mut self.s {
@@ -1493,7 +1607,7 @@ impl HpFilter {
 
     fn process(&mut self, input: f64, cutoff_norm: f64, sr: f64) -> f64 {
         let (g, one_plus_g) = self.coefficients.get((cutoff_norm.to_bits(), sr.to_bits()), || {
-            let g = (std::f64::consts::PI * hpf_hz(cutoff_norm).min(sr * 0.49) / sr).tan();
+            let g = prewarp(hpf_hz(cutoff_norm), sr);
             (g, 1.0 + g)
         });
         let v = (input - self.state) * g / one_plus_g;
@@ -2472,6 +2586,119 @@ impl Plugin for OdysseySynth {
     fn reset(&mut self) {
         if let Some(v) = self.voice.as_mut() {
             v.kill();
+        }
+    }
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    /// Each drawn envelope against the generator the voice sets up for that
+    /// switch position, sample by sample, held through the decay and let go.
+    #[test]
+    fn the_drawn_envelopes_are_the_running_envelopes() {
+        let sr = 48_000.0;
+        let mut synth = OdysseySynth::new();
+        synth.params[P_ATTACK] = slider_for(attack_seconds, 0.05);
+        synth.params[P_DECAY] = slider_for(decay_seconds, 0.3);
+        synth.params[P_SUSTAIN] = 0.6;
+        synth.params[P_RELEASE] = slider_for(release_seconds, 0.4);
+        synth.params[P_AR_A] = slider_for(attack_seconds, 0.2);
+        synth.params[P_AR_R] = slider_for(decay_seconds, 0.25);
+        // Each switch in each position: the filter on the ADSR with the
+        // amplifier on the AR, then the other way round.
+        for switches in [0, 1] {
+            synth.params[P_VCF_ENV_SRC] = knob_for(switches, 2);
+            synth.params[P_VCA_ENV] = knob_for(switches, 2);
+            let patch = synth.active_patch();
+            let mut voice = OdysseyVoice::new(sr);
+            voice.apply_times(&patch);
+            let filter_generator = if patch.env_from_ar { &voice.ar } else { &voice.adsr };
+            let amp_generator = if patch.vca_adsr { &voice.adsr } else { &voice.ar };
+            for (shape, generator) in
+                [(filter_env(&synth.params), filter_generator), (amp_env(&synth.params), amp_generator)]
+            {
+                let mut env = generator.clone();
+                env.trigger();
+                let gate_n = (0.5 * sr) as usize;
+                for i in 0..((0.5 + shape.release + 0.1) * sr) as usize {
+                    if i == gate_n {
+                        env.release_env();
+                    }
+                    let running = env.tick();
+                    let drawn = shape.level(gate_n as f64 / sr, (i + 1) as f64 / sr);
+                    assert!((running - drawn).abs() < 0.01, "{shape:?} sample {i}: running {running}, drawn {drawn}");
+                }
+            }
+        }
+    }
+
+    /// The drawn response against the voice's high-pass and each of the
+    /// three boards fed a sine small enough that the saturators are unity:
+    /// within a fraction of a decibel either side of both corners, with and
+    /// without resonance, the resonance kept under the knee where a small
+    /// signal still has a response to measure.
+    #[test]
+    fn the_drawn_filter_is_the_running_filter() {
+        let sr = 48_000.0;
+        for board in 0..3 {
+            for (hpf, resonance) in [(0.0f32, 0.0f32), (0.3, 0.5), (0.5, 0.8)] {
+                let mut params = PARAM_DEFAULTS;
+                params[P_CUTOFF] = 0.6;
+                params[P_RESO] = resonance;
+                params[P_HPF] = hpf;
+                params[P_FILTER_TYPE] = knob_for(board, 3);
+                // Not 6 kHz: eight samples a cycle exactly, the sampled peak
+                // sees only eight phases of the sine and reads up to 0.7 dB
+                // under its true height.
+                for hz in [80.0, 300.0, 700.0, 1_000.0, 2_500.0, 5_900.0] {
+                    let mut hp = HpFilter::new();
+                    let (mut f4023, mut f4035, mut f4075) = (Filter4023::new(), Filter4035::new(), Filter4075::new());
+                    let (cutoff, res) = (f64::from(params[P_CUTOFF]), f64::from(resonance));
+                    let amp = 1e-4;
+                    let total = (sr * 0.5) as usize;
+                    let mut peak = 0.0f64;
+                    for i in 0..total {
+                        let x = hp.process(amp * (std::f64::consts::TAU * hz * i as f64 / sr).sin(), f64::from(hpf), sr);
+                        let y = match board {
+                            0 => f4023.process(x, cutoff, res, sr),
+                            1 => f4035.process(x, cutoff, res, sr),
+                            _ => f4075.process(x, cutoff, res, sr),
+                        };
+                        if i > total / 2 {
+                            peak = peak.max(y.abs());
+                        }
+                    }
+                    let measured = 20.0 * (peak / amp).log10();
+                    let drawn = filter_db(&params, hz, sr);
+                    let case = format!("board {board} hpf {hpf} res {resonance} at {hz} Hz");
+                    // Down past the bottom of any picture's window the sine
+                    // is at the noise of the measurement, not the filter.
+                    if drawn < -50.0 {
+                        assert!(measured < -45.0, "{case}: measured {measured:.2}");
+                        continue;
+                    }
+                    assert!((measured - drawn).abs() < 0.3, "{case}: measured {measured:.2}, drawn {drawn:.2}");
+                }
+            }
+        }
+    }
+
+    /// The drawn LFO against the running one's sine, which comes out of the
+    /// same phase as its square.
+    #[test]
+    fn the_drawn_lfo_is_the_running_lfo() {
+        let sr = 2_000.0;
+        let mut params = PARAM_DEFAULTS;
+        params[P_LFO_RATE] = 0.5;
+        let picture = lfo_picture(&params);
+        let mut lfo = OdysseyLfo::new();
+        lfo.rate = picture.hz;
+        for i in 0..(4.0 * sr) as usize {
+            let (running, _) = lfo.tick(sr);
+            let drawn = picture.level((i + 1) as f64 / sr);
+            assert!((running - drawn).abs() < 0.01, "sample {i}: running {running}, drawn {drawn}");
         }
     }
 }

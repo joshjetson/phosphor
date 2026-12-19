@@ -39,13 +39,7 @@ impl App {
         // ...and the what's-new card, whose prose wraps to the width it is
         // drawn in, so its scroll clamp needs both dimensions.
         self.nav.whats_new.set_layout(h, phosphor_app::state::card_inner_width(w));
-        // Which way the effect panel's cursor keys point. The panel puts
-        // bands in columns when there is room and in rows when there is
-        // not, and `h` has to move the cursor the way `h` points either
-        // way — so the layout is decided here, from the same width the
-        // renderer is about to use.
-        self.nav.clip_view.fx.wide = crate::ui::fx_panel_is_wide((w as usize).saturating_sub(25));
-        // ...and how many tracks the pane has room for, with the cursor's
+        // How many tracks the pane has room for, with the cursor's
         // among them: a pane that drew fewer rows than the keys walked
         // let the track being edited slide off the bottom. Only when the
         // room changes — every key keeps the cursor in view already

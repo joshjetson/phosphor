@@ -91,6 +91,7 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 
 use crate::level::soft_saturate;
 use crate::memo::Memo;
+use crate::synth::{EnvCurve, EnvShape, LfoPicture, Wave};
 
 const PI: f64 = std::f64::consts::PI;
 const TAU: f64 = std::f64::consts::TAU;
@@ -572,6 +573,128 @@ pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
         P_E1_DELAY | P_E2_DELAY => Some(raw::env_seconds(f64::from(value) * 255.0)),
         P_O1_GLIDE | P_O2_GLIDE => Some(raw::glide_seconds(f64::from(value) * 127.0)),
         _ => None,
+    }
+}
+
+// ── The panel's pictures ──
+//
+// The five every pictured instrument answers — see `synth::shapes`. Read
+// through the same functions the voice reads the panel with, with the
+// modulation matrix at rest and the vintage knob's spread left out: the
+// spread is a different offset on each of the five voices, so no one picture
+// could be all of them, and the program's own settings are what it shows.
+
+/// The curve both envelopes run — see [`ATTACK_AIM`].
+const ENV_CURVE: EnvCurve = EnvCurve {
+    attack_aim: ATTACK_AIM,
+    attack_constants: ATTACK_CONSTANTS,
+    constants: ENV_CONSTANTS,
+    undershoot: ENV_UNDERSHOOT,
+};
+
+/// The envelope that sweeps the cutoff: envelope 1 in the first routing,
+/// envelope 2 in the other two, where envelope 1 has gone to the matrix.
+/// Drawn at full height; the amount knob scales it, and in the first routing
+/// can turn it upside down.
+#[must_use]
+pub fn filter_env(params: &[f32]) -> EnvShape {
+    env_shape(params, if step_of(params, P_ENV_ROUTE) == 0 { ENV1_KNOBS } else { ENV2_KNOBS })
+}
+
+/// What the amplifier follows: envelope 2, except in the third routing,
+/// where it is a gate that opens and closes at [`GATE_HZ`].
+#[must_use]
+pub fn amp_env(params: &[f32]) -> EnvShape {
+    if step_of(params, P_ENV_ROUTE) == 2 {
+        return gate_shape();
+    }
+    env_shape(params, ENV2_KNOBS)
+}
+
+/// Where the cutoff knob puts the corner, for a note at middle C — the pivot
+/// of the keyboard tracking — with the envelope and the LFOs at rest.
+#[must_use]
+pub fn filter_corner_hz(params: &[f32]) -> f64 {
+    raw::note_hz(raw::cutoff_note(knob(params, P_CUTOFF))).clamp(CUTOFF_MIN_HZ, CUTOFF_MAX_HZ)
+}
+
+/// The state-variable filter's response at `hz`, with the panel's cutoff,
+/// resonance, state and band-pass switch.
+///
+/// Exact rather than a textbook curve: the filter's integrators are
+/// trapezoidal, which is the bilinear transform, so on the unit circle its
+/// `s` is `j·tan(πf/fs)/g` and the three outputs are the analog SVF's
+/// `1`, `s` and `s²` over `s² + s/Q + 1` at that frequency — the warp toward
+/// Nyquist included. The state knob mixes them by the voice's own weights.
+/// Nothing else filters a voice: the drive stage's DC blocker only runs with
+/// the overdrive up, after the voices are summed.
+#[must_use]
+pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
+    let corner = filter_corner_hz(params).min(cutoff_ceiling_hz(sample_rate));
+    let damp = 1.0 / resonance_q(raw::resonance(knob(params, P_RESONANCE)));
+    let (to_lp, to_bp, to_hp) = morph(raw::state(knob(params, P_STATE)), flag(params, P_BANDPASS));
+    let w = (PI * hz / sample_rate).tan() / raw::tpt_g(corner, sample_rate);
+    // |to_lp − to_hp·w² + j·to_bp·w|² over |1 − w² + j·w/Q|².
+    let real = to_lp - to_hp * w * w;
+    let imag = to_bp * w;
+    let below = 1.0 - w * w;
+    let power = (real * real + imag * imag) / (below * below + damp * damp * w * w);
+    10.0 * power.max(1e-30).log10()
+}
+
+/// LFO 1, the global one, at its knob's rate or the tempo's.
+///
+/// The four positive shapes run 0..1 in the voice rather than −1..1, so a
+/// trill goes up from the note, and the picture draws them so. The slew
+/// knob's rounding is not drawn.
+#[must_use]
+pub fn lfo_picture(params: &[f32]) -> LfoPicture {
+    let wave = match step_of(params, P_L1_SHAPE) {
+        1 => Wave::SawUp,
+        2 => Wave::SawDown,
+        3 => Wave::Square,
+        4 => Wave::SampleHold,
+        _ => Wave::Triangle,
+    };
+    let picture = LfoPicture::free(wave, lfo_rate(params, [P_L1_FREQ, P_L1_SYNC, P_L1_DIV]));
+    if wave == Wave::Triangle { picture } else { picture.unipolar() }
+}
+
+/// One envelope's five knobs as the voice times them, its own delay floor
+/// applied.
+fn env_shape(params: &[f32], at: [usize; 5]) -> EnvShape {
+    let t = env_times(&env_knobs(params, at), &[0.0; 5], 0, 1.0);
+    EnvShape {
+        delay: delay_seconds(t.delay),
+        attack: t.attack,
+        decay: t.decay,
+        sustain: t.sustain,
+        release: t.release,
+        curve: ENV_CURVE,
+    }
+}
+
+/// How many time constants of the gate's one-pole the picture draws before
+/// calling it open or shut: `ln 1000`, which is within a thousandth of the
+/// end. The one-pole itself never quite arrives.
+const GATE_CONSTANTS: f64 = 6.907_755_278_982_137;
+
+/// The third routing's gate as an envelope: a one-pole charging straight
+/// at 1.0 and discharging straight at 0, with nothing past either target.
+fn gate_shape() -> EnvShape {
+    let seconds = GATE_CONSTANTS / (TAU * GATE_HZ);
+    EnvShape {
+        delay: 0.0,
+        attack: seconds,
+        decay: 0.0,
+        sustain: 1.0,
+        release: seconds,
+        curve: EnvCurve {
+            attack_aim: 1.0,
+            attack_constants: GATE_CONSTANTS,
+            constants: GATE_CONSTANTS,
+            undershoot: 0.0,
+        },
     }
 }
 
@@ -1526,17 +1649,25 @@ impl Svf {
         let v2 = g * bp;
         let lp = v2 + self.s2;
         self.s2 = (lp + v2).clamp(-64.0, 64.0);
-        if bandpass {
-            if state < 0.5 {
-                let a = state * 2.0;
-                lp * (1.0 - a) + bp * a
-            } else {
-                let a = (state - 0.5) * 2.0;
-                bp * (1.0 - a) + hp * a
-            }
-        } else {
-            lp * (1.0 - state) + hp * state
-        }
+        let (to_lp, to_bp, to_hp) = morph(state, bandpass);
+        lp * to_lp + bp * to_bp + hp * to_hp
+    }
+}
+
+/// How much of the low-pass, band-pass and high-pass outputs the state knob
+/// mixes. Without band pass it is one crossfade from low pass to high pass;
+/// with it, two, through band pass at the centre. The output the knob leaves
+/// out gets a weight of exactly zero, which adds nothing to the sum.
+#[inline]
+fn morph(state: f64, bandpass: bool) -> (f64, f64, f64) {
+    if !bandpass {
+        (1.0 - state, 0.0, state)
+    } else if state < 0.5 {
+        let a = state * 2.0;
+        (1.0 - a, a, 0.0)
+    } else {
+        let a = (state - 0.5) * 2.0;
+        (0.0, 1.0 - a, a)
     }
 }
 
@@ -1583,6 +1714,18 @@ const ENV_CONSTANTS: f64 = 4.0;
 /// How far past its target a decay or release aims so that it arrives after
 /// `ENV_CONSTANTS` of them: `e^-4 / (1 - e^-4)`.
 const ENV_UNDERSHOOT: f64 = 0.018_657_360_929_167;
+
+/// The delay segment the envelope actually runs for a delay knob's time. The
+/// bottom of the knob is the shortest segment the law produces, half a
+/// millisecond; anything up to twice that is no delay at all rather than a
+/// sample's hesitation before every attack.
+fn delay_seconds(seconds: f64) -> f64 {
+    if seconds > raw::ENV_MIN_S * 2.0 {
+        seconds
+    } else {
+        0.0
+    }
+}
 
 fn env_rate(seconds: f64, constants: f64, sr: f64) -> f64 {
     if seconds <= 0.0 {
@@ -1672,9 +1815,10 @@ impl Envelope {
         if from_zero {
             self.level = 0.0;
         }
-        if self.times.delay > raw::ENV_MIN_S * 2.0 {
+        let delay = delay_seconds(self.times.delay);
+        if delay > 0.0 {
             self.stage = EnvStage::Delay;
-            self.delay_left = self.times.delay * self.sample_rate;
+            self.delay_left = delay * self.sample_rate;
         } else {
             self.enter_attack();
         }
@@ -3187,29 +3331,72 @@ struct Panel {
 }
 
 /// A continuous control's raw instrument value.
-fn knob(params: &[f32; PARAM_COUNT], index: usize) -> f64 {
+///
+/// Takes any block rather than a whole panel's worth, because the pictures
+/// read the panel through these too and are handed whatever the front end
+/// holds; a control past the end of a short block reads as zero.
+fn knob(params: &[f32], index: usize) -> f64 {
     let max = match index {
         P_CUTOFF => CUTOFF_BYTES.2,
         P_STATE => STATE_BYTES.2,
         _ => raw_offset(index).map_or(1.0, |(_, max)| max),
     };
-    f64::from(params[index].clamp(0.0, 1.0)) * max
+    f64::from(params.get(index).copied().unwrap_or(0.0).clamp(0.0, 1.0)) * max
 }
 
 /// A selector's position.
-fn step_of(params: &[f32; PARAM_COUNT], index: usize) -> usize {
-    discrete_steps(index).map_or(0, |count| selector(params[index], count))
+fn step_of(params: &[f32], index: usize) -> usize {
+    discrete_steps(index)
+        .map_or(0, |count| selector(params.get(index).copied().unwrap_or(0.0), count))
 }
 
 /// A two-position switch.
-fn flag(params: &[f32; PARAM_COUNT], index: usize) -> bool {
+fn flag(params: &[f32], index: usize) -> bool {
     step_of(params, index) == 1
+}
+
+/// The five knobs of each envelope, delay to release, in the order
+/// [`env_knobs`] reads them.
+const ENV1_KNOBS: [usize; 5] = [P_E1_DELAY, P_E1_ATTACK, P_E1_DECAY, P_E1_SUSTAIN, P_E1_RELEASE];
+const ENV2_KNOBS: [usize; 5] = [P_E2_DELAY, P_E2_ATTACK, P_E2_DECAY, P_E2_SUSTAIN, P_E2_RELEASE];
+
+/// One envelope's knobs as fractions of their travel.
+///
+/// They stay fractions rather than becoming seconds here, because ten of the
+/// sixty-five modulation destinations are envelope segments and a modulated
+/// segment has to be evaluated through the same law rather than interpolated
+/// between two times. The voice turns them into seconds once a block.
+fn env_knobs(params: &[f32], at: [usize; 5]) -> EnvKnobs {
+    let [delay, attack, decay, sustain, release] = at;
+    EnvKnobs {
+        delay: raw::level(knob(params, delay)),
+        attack: (knob(params, attack) / 255.0).clamp(0.0, 1.0),
+        decay: (knob(params, decay) / 255.0).clamp(0.0, 1.0),
+        sustain: raw::level(knob(params, sustain)),
+        release: (knob(params, release) / 255.0).clamp(0.0, 1.0),
+    }
+}
+
+/// One beat at the program's tempo, in seconds.
+fn beat_seconds(params: &[f32]) -> f64 {
+    60.0 / raw::bpm(knob(params, P_BPM))
+}
+
+/// An LFO's rate in hertz from its frequency knob, or from the tempo when its
+/// clock-sync switch is on. `at` is the frequency knob, the sync switch and
+/// the division selector.
+fn lfo_rate(params: &[f32], at: [usize; 3]) -> f64 {
+    let [freq, sync, div] = at;
+    if flag(params, sync) {
+        1.0 / (LFO_SYNC_BEATS[step_of(params, div)] * beat_seconds(params))
+    } else {
+        raw::lfo_hz(knob(params, freq))
+    }
 }
 
 impl Panel {
     fn read(params: &[f32; PARAM_COUNT], sr: f64) -> Self {
-        let bpm = raw::bpm(knob(params, P_BPM));
-        let beat = 60.0 / bpm;
+        let beat = beat_seconds(params);
 
         let oscillator = |freq, fine, tri, saw, pulse, width, key, glide, on, level| OscPanel {
             semitones: raw::osc_semitones(knob(params, freq)),
@@ -3225,25 +3412,8 @@ impl Panel {
             level: if flag(params, on) { raw::level(knob(params, level)) } else { 0.0 },
         };
 
-        // The envelope knobs stay as fractions of their travel rather than
-        // becoming seconds here, because ten of the sixty-five modulation
-        // destinations are envelope segments and a modulated segment has to
-        // be evaluated through the same law rather than interpolated between
-        // two times. The voice turns them into seconds once a block.
-        let envelope = |delay, attack, decay, sustain, release| EnvKnobs {
-            delay: raw::level(knob(params, delay)),
-            attack: (knob(params, attack) / 255.0).clamp(0.0, 1.0),
-            decay: (knob(params, decay) / 255.0).clamp(0.0, 1.0),
-            sustain: raw::level(knob(params, sustain)),
-            release: (knob(params, release) / 255.0).clamp(0.0, 1.0),
-        };
-
         let lfo = |freq, shape, sync, div, reset, slew| {
-            let hz = if flag(params, sync) {
-                (1.0 / (LFO_SYNC_BEATS[step_of(params, div)] * beat)).min(sr * 0.45)
-            } else {
-                raw::lfo_hz(knob(params, freq)).min(sr * 0.45)
-            };
+            let hz = lfo_rate(params, [freq, sync, div]).min(sr * 0.45);
             LfoPanel {
                 hz,
                 shape: step_of(params, shape),
@@ -3353,8 +3523,8 @@ impl Panel {
             bandpass: flag(params, P_BANDPASS),
             filter_key: raw::level(knob(params, P_FILTER_KEY)),
 
-            e1: envelope(P_E1_DELAY, P_E1_ATTACK, P_E1_DECAY, P_E1_SUSTAIN, P_E1_RELEASE),
-            e2: envelope(P_E2_DELAY, P_E2_ATTACK, P_E2_DECAY, P_E2_SUSTAIN, P_E2_RELEASE),
+            e1: env_knobs(params, ENV1_KNOBS),
+            e2: env_knobs(params, ENV2_KNOBS),
             e1_amount: raw::bipolar(knob(params, P_E1_AMOUNT), 254.0),
             e2_amount: raw::level(knob(params, P_E2_AMOUNT)),
             e1_velocity: flag(params, P_E1_VEL),
@@ -3484,6 +3654,16 @@ const LFO_MOD_OCTAVES: f64 = 14.472;
 /// program with the filter wide open and the resonance up would be a
 /// different sound on a different audio device.
 const CUTOFF_MAX_HZ: f64 = 18_000.0;
+
+/// Where the cutoff stops at the bottom, however far below the knob's own
+/// 10 Hz the modulation pulls it.
+const CUTOFF_MIN_HZ: f64 = 5.0;
+
+/// The highest the cutoff goes at this sample rate: [`CUTOFF_MAX_HZ`], or
+/// short of Nyquist on a rate too low to reach it.
+fn cutoff_ceiling_hz(sr: f64) -> f64 {
+    (sr * 0.45).min(CUTOFF_MAX_HZ)
+}
 
 /// How far the vintage knob spreads the voices at the top of its travel:
 /// cents of pitch, semitones of cutoff, and a fraction of every envelope
@@ -3944,7 +4124,7 @@ impl Voice {
         let hz = self
             .cutoff_hz
             .get(cutoff_note.to_bits(), || raw::note_hz(cutoff_note))
-            .clamp(5.0, s.cutoff_ceiling_hz);
+            .clamp(CUTOFF_MIN_HZ, s.cutoff_ceiling_hz);
         let resonance = (p.resonance + t[tgt::RESONANCE]).clamp(0.0, 1.0);
         let q = self.filter_q.get(resonance.to_bits(), || resonance_q(resonance));
         let state = (p.state + t[tgt::STATE]).clamp(0.0, 1.0);
@@ -4336,7 +4516,7 @@ impl Plugin for Teo5 {
             foot: 0.0,
             expression: 0.0,
             sr,
-            cutoff_ceiling_hz: (sr * 0.45).min(CUTOFF_MAX_HZ),
+            cutoff_ceiling_hz: cutoff_ceiling_hz(sr),
             gate_rate: raw::one_pole(GATE_HZ, sr),
             vintage,
             unison: panel.unison,
@@ -4595,6 +4775,202 @@ impl Plugin for Teo5 {
 /// How fast the gated amplifier of the third envelope routing opens and
 /// closes. Fast enough to be a gate, slow enough not to be a click.
 const GATE_HZ: f64 = 400.0;
+
+/// The pictures against the code they picture. The pieces are driven on
+/// their own — one envelope, one filter, one LFO — rather than through a
+/// voice, so nothing per-voice (the vintage spread, the free-running
+/// oscillators, the random sources) is in the measurement to begin with.
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    /// A panel with every knob where the defaults leave it, then `changes`.
+    fn panel(changes: &[(usize, f32)]) -> [f32; PARAM_COUNT] {
+        let mut params = param_defaults();
+        for &(index, value) in changes {
+            params[index] = value;
+        }
+        params
+    }
+
+    /// The knob position whose envelope law lands nearest `seconds`.
+    fn env_knob(seconds: f64) -> f32 {
+        (0..=255)
+            .map(|i| i as f32 / 255.0)
+            .min_by(|a, b| {
+                let at = |v: f32| (raw::env_seconds(f64::from(v) * 255.0) - seconds).abs();
+                at(*a).total_cmp(&at(*b))
+            })
+            .unwrap()
+    }
+
+    /// The drawn envelope against the running one, sample by sample, for
+    /// both envelopes and all three routings: through a delay, held into
+    /// the sustain and let go, let go in the middle of the attack, and with
+    /// the sustain at zero.
+    #[test]
+    fn the_drawn_envelopes_are_the_running_envelopes() {
+        let sr = 48_000.0;
+        let cases = [
+            // (delay, attack, decay, sustain, release, gate seconds)
+            (0.0, 0.05, 0.3, 0.6, 0.4, 0.6),
+            (0.2, 0.1, 0.2, 0.4, 0.3, 0.7),
+            (0.0, 0.4, 0.2, 0.5, 0.2, 0.15),
+            (0.05, 0.01, 0.25, 0.0, 0.1, 0.5),
+        ];
+        for route in 0..ENV_ROUTES.len() {
+            for &(delay, attack, decay, sustain, release, gate) in &cases {
+                let route_knob = knob_for(route, ENV_ROUTES.len());
+                // Envelope 1 and envelope 2 set differently, so a picture
+                // that read the wrong one could not pass.
+                let params = panel(&[
+                    (P_ENV_ROUTE, route_knob),
+                    (P_E1_DELAY, env_knob(delay)),
+                    (P_E1_ATTACK, env_knob(attack)),
+                    (P_E1_DECAY, env_knob(decay)),
+                    (P_E1_SUSTAIN, sustain as f32),
+                    (P_E1_RELEASE, env_knob(release)),
+                    (P_E2_DELAY, 0.0),
+                    (P_E2_ATTACK, env_knob(attack * 0.5)),
+                    (P_E2_DECAY, env_knob(decay * 2.0)),
+                    (P_E2_SUSTAIN, (1.0 - sustain) as f32 * 0.8),
+                    (P_E2_RELEASE, env_knob(release * 1.5)),
+                ]);
+                let p = Panel::read(&params, sr);
+                let running = |k: &EnvKnobs| {
+                    let mut env = Envelope::new(sr);
+                    env.set_times(env_times(k, &[0.0; 5], 0, 1.0));
+                    env
+                };
+                let (filter, amp) = if route == 0 { (&p.e1, &p.e2) } else { (&p.e2, &p.e2) };
+                let gate_n = (gate * sr) as usize;
+                for (mut env, shape, what) in [
+                    (running(filter), filter_env(&params), "filter"),
+                    (running(amp), amp_env(&params), "amp"),
+                ] {
+                    // The third routing's amplifier is the voice's gate, a
+                    // one-pole on the key rather than an envelope.
+                    let gated = what == "amp" && route == 2;
+                    let gate_rate = raw::one_pole(GATE_HZ, sr);
+                    let mut gate_level = 0.0;
+                    env.trigger(true);
+                    let end = gate_n + ((shape.release + 0.05) * sr) as usize;
+                    for i in 0..end {
+                        if i == gate_n {
+                            env.release_env();
+                        }
+                        let level = if gated {
+                            gate_level += gate_rate * (f64::from(u8::from(i < gate_n)) - gate_level);
+                            gate_level
+                        } else {
+                            env.tick()
+                        };
+                        let drawn = shape.level(gate_n as f64 / sr, (i + 1) as f64 / sr);
+                        assert!(
+                            (level - drawn).abs() < 0.01,
+                            "route {route} {what}, case {delay}/{attack}/{decay}/{sustain}/{release}, sample {i}: running {level}, drawn {drawn}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The drawn response against the filter itself, fed a sine small
+    /// enough to stay clear of its state clamps: low pass, high pass, the
+    /// notch and points between, with band pass and without, the resonance
+    /// low and high.
+    #[test]
+    fn the_drawn_filter_is_the_running_filter() {
+        let sr = 48_000.0;
+        // A cutoff knob that lands the corner near 1 kHz.
+        let cutoff = (1_000.0f64.log2() - raw::note_hz(0.0).log2()) * 12.0;
+        let cutoff = ((cutoff - raw::CUTOFF_LOW_NOTE) * 8.0 / CUTOFF_BYTES.2) as f32;
+        for (state, bandpass, resonance) in [
+            (0.0f32, false, 0.0f32),
+            (0.0, false, 1.0),
+            (1.0, false, 0.6),
+            (0.5, false, 0.3),
+            (0.3, false, 0.8),
+            (0.5, true, 0.8),
+            (0.25, true, 0.5),
+            (0.8, true, 0.2),
+        ] {
+            let params = panel(&[
+                (P_CUTOFF, cutoff),
+                (P_RESONANCE, resonance),
+                (P_STATE, state),
+                (P_BANDPASS, if bandpass { 0.75 } else { 0.25 }),
+            ]);
+            let p = Panel::read(&params, sr);
+            let corner = raw::note_hz(p.cutoff_note).clamp(CUTOFF_MIN_HZ, cutoff_ceiling_hz(sr));
+            assert!((corner - filter_corner_hz(&params)).abs() < 1e-9);
+            for hz in [60.0, 300.0, 700.0, 1_000.0, 1_400.0, 2_500.0, 6_000.0, 15_000.0] {
+                let mut svf = Svf::new();
+                let amp = 1e-4;
+                let total = (sr * 0.5) as usize;
+                // The level of the second half by correlation with the input
+                // sine and its quadrature rather than by its largest sample:
+                // at a few samples a cycle the largest sample can miss the
+                // crest by most of a decibel.
+                let (mut i_sum, mut q_sum) = (0.0f64, 0.0f64);
+                for i in 0..total {
+                    let angle = TAU * hz * i as f64 / sr;
+                    let x = amp * angle.sin();
+                    let y = svf.process(x, corner, resonance_q(p.resonance), p.state, p.bandpass, sr);
+                    if i >= total / 2 {
+                        i_sum += y * angle.sin();
+                        q_sum += y * angle.cos();
+                    }
+                }
+                let level = 2.0 * i_sum.hypot(q_sum) / (total - total / 2) as f64;
+                let measured = 20.0 * (level / amp).log10();
+                let drawn = filter_db(&params, hz, sr);
+                if drawn < -50.0 {
+                    assert!(measured < -45.0, "state {state} bp {bandpass} res {resonance} at {hz} Hz: measured {measured:.2}");
+                    continue;
+                }
+                assert!(
+                    (measured - drawn).abs() < 0.3,
+                    "state {state} bp {bandpass} res {resonance} at {hz} Hz: measured {measured:.2}, drawn {drawn:.2}"
+                );
+            }
+        }
+    }
+
+    /// The drawn LFO against LFO 1's own code at the panel's rate, passing
+    /// over the samples either side of a jump, where the running edge is
+    /// band-limited and the drawn one is not. The four positive shapes run
+    /// 0..1 where the picture runs −1..1.
+    #[test]
+    fn the_drawn_lfo_is_the_running_lfo() {
+        let sr = 2_000.0;
+        for (shape, sync) in [(0usize, false), (1, false), (2, true), (3, false)] {
+            let params = panel(&[
+                (P_L1_SHAPE, knob_for(shape, LFO_SHAPES.len())),
+                (P_L1_FREQ, 0.45),
+                (P_L1_SYNC, if sync { 0.75 } else { 0.25 }),
+                (P_L1_SLEW, 0.0),
+            ]);
+            let picture = lfo_picture(&params);
+            let p = Panel::read(&params, sr);
+            assert!((picture.hz - p.lfo1.hz).abs() < 1e-12, "shape {shape}: rate");
+            let mut lfo = Lfo::new(1);
+            let dt = picture.hz / sr;
+            for i in 0..(4.0 * sr) as usize {
+                let running = lfo.tick(p.lfo1.hz, sr, p.lfo1.shape, p.lfo1.slew);
+                let t = (i + 1) as f64 / sr;
+                let phase = (t * picture.hz).fract();
+                let near = |edge: f64| (phase - edge).abs() < 2.0 * dt;
+                if shape != 0 && (near(0.0) || near(1.0) || (shape == 3 && near(0.5))) {
+                    continue;
+                }
+                let drawn = picture.level(t);
+                assert!((running - drawn).abs() < 0.01, "shape {shape} sample {i}: running {running}, drawn {drawn}");
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 pub(crate) mod tests {

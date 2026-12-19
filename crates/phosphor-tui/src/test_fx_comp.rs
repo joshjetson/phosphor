@@ -1066,6 +1066,8 @@ mod tests {
         rig.app.nav.clip_view.fx.open(slot);
         rig.app.nav.clip_view.clip_tab = crate::state::ClipTab::Fx;
         rig.app.nav.clip_view.focus = crate::state::ClipViewFocus::PianoRoll;
+        // The panel, not the face it opens on: every row at once.
+        rig.app.nav.device_views.set_face(phosphor_app::device::FaceDevice::Compressor, false);
 
         let text = screen(&rig.app, 140, 44);
         assert!(text.contains("cmp"), "the panel does not name itself:\n{text}");

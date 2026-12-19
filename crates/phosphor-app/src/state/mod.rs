@@ -65,7 +65,7 @@ pub use transport_ui::*;
 pub use whats_new::*;
 mod navigation;
 mod params;
-pub use params::PanelView;
+pub use params::{PanelView, PANEL_STEP, PANEL_STRIDE};
 mod take;
 mod track_ops;
 pub use track_ops::{initial_tracks, FxAdd};
@@ -234,6 +234,9 @@ pub struct NavState {
     /// The computer keyboard as a MIDI keyboard (Ctrl+K). See
     /// [`crate::computer_keys`].
     pub computer_keys: crate::computer_keys::ComputerKeys,
+    /// Which devices the player has switched from their face to their
+    /// panel. A preference of this machine's — see [`crate::device`].
+    pub device_views: crate::device::DeviceViews,
     /// The viewed clip as the MIDI rack will play it — dim "ghost" notes
     /// behind the real ones, so the roll tells the truth when a chord or
     /// arp device is transforming playback. Recomputed when the clip, the
@@ -391,6 +394,7 @@ impl NavState {
             record_replace: false,
             capture: crate::capture::Capture::new(),
             computer_keys: crate::computer_keys::ComputerKeys::new(None),
+            device_views: crate::device::DeviceViews::default(),
             ghost_notes: Vec::new(),
             ghost_for: None,
             ghost_dirty: true,

@@ -65,7 +65,7 @@ impl App {
     /// screen has nothing a knob could turn.
     pub(crate) fn bank(&self) -> Vec<Vec<Knob>> {
         match screen(&self.nav) {
-            Screen::Instrument => paged(self.instrument_knobs()),
+            Screen::Instrument => self.instrument_pages(),
             Screen::Effect => self.effect_pages(),
             Screen::MidiEffect => paged(self.midi_effect_knobs()),
             Screen::Pads | Screen::Zones => paged(
@@ -81,6 +81,19 @@ impl App {
             Screen::Tracks => paged(self.pan_knobs()),
             _ => Vec::new(),
         }
+    }
+
+    /// An instrument's pages are its panel's sections — OSC, FILTER, ENV —
+    /// the pages its face shows, so the eight knobs under a hand are the
+    /// eight on the screen. A plain list's sections are its eights.
+    fn instrument_pages(&self) -> Vec<Vec<Knob>> {
+        let knobs = self.instrument_knobs();
+        self.nav
+            .panel_sections()
+            .iter()
+            .map(|s| knobs.get(s.start..s.end.min(knobs.len())).map(<[Knob]>::to_vec).unwrap_or_default())
+            .filter(|page| !page.is_empty())
+            .collect()
     }
 
     fn instrument_knobs(&self) -> Vec<Knob> {

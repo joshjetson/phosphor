@@ -144,6 +144,10 @@ const PEAK_FLOOR: f64 = 1.0e-7;
 /// The same floor for the mean-square state, which is a squared level.
 const MS_FLOOR: f64 = 1.0e-14;
 
+/// What [`Compressor::block_level_db`] reads with nothing coming in: the
+/// peak floor, in decibels.
+pub const SILENT_LEVEL_DB: f32 = -140.0;
+
 /// The window the RMS front end averages over.
 ///
 /// Not exposed. Two controls that both mean "how long is a transient" is a
@@ -1017,6 +1021,9 @@ pub struct Compressor {
     /// The smallest linear gain the reduction stage applied anywhere in the
     /// last block — what a gain-reduction meter draws, before the makeup.
     block_min_gain: f32,
+    /// The loudest the detector heard anywhere in the last block, in dB:
+    /// where the input sits on the transfer curve a panel draws.
+    block_level_db: f32,
 }
 
 impl Compressor {
@@ -1046,6 +1053,7 @@ impl Compressor {
             sense: Sense::Peak,
             auto_release: AutoRelease::Off,
             block_min_gain: 1.0,
+            block_level_db: SILENT_LEVEL_DB,
         };
         comp.set_sample_rate(sample_rate);
         comp.snap();
@@ -1084,6 +1092,7 @@ impl Compressor {
             filter.clear();
         }
         self.block_min_gain = 1.0;
+        self.block_level_db = SILENT_LEVEL_DB;
     }
 
     /// Take the two ramped controls straight to their targets.
@@ -1168,6 +1177,15 @@ impl Compressor {
         self.block_min_gain
     }
 
+    /// The loudest level the detector measured anywhere in the last block,
+    /// in dB, after the key's high-pass and the peak or RMS sense — the level
+    /// the static curve was asked about, so a dot drawn there sits on the
+    /// curve where the compressor is working.
+    #[must_use]
+    pub fn block_level_db(&self) -> f32 {
+        self.block_level_db
+    }
+
     fn push_targets(&mut self) {
         self.makeup.set(self.makeup_db());
         self.mix.set(f64::from(self.params[PARAM_MIX]) / 100.0);
@@ -1238,6 +1256,7 @@ impl Compressor {
         let frames = left.len().min(right.len());
         if frames == 0 {
             self.block_min_gain = 1.0;
+            self.block_level_db = SILENT_LEVEL_DB;
             return;
         }
         self.resolve();
@@ -1274,6 +1293,7 @@ impl Compressor {
         let auto = self.auto_release != AutoRelease::Off;
 
         let mut worst_reduction_db = 0.0f64;
+        let mut loudest_db = f64::from(SILENT_LEVEL_DB);
 
         for i in 0..frames {
             let dry_l = left[i];
@@ -1322,6 +1342,7 @@ impl Compressor {
             } else {
                 key_l.abs().max(key_r.abs()).max(PEAK_FLOOR).ln() * LN_TO_DB
             };
+            loudest_db = loudest_db.max(x_g);
 
             // ── Gain computer, GMR Eq. (4) rearranged for the reduction ──
             let x_l = if !compressing {
@@ -1403,6 +1424,7 @@ impl Compressor {
         self.makeup.end();
         self.hpf_g.end();
         self.block_min_gain = (-worst_reduction_db * DB_TO_LN).exp() as f32;
+        self.block_level_db = loudest_db as f32;
     }
 
     /// The reduction the static curve asks for at an input level, in decibels
@@ -3245,6 +3267,27 @@ mod tests {
         let short = vec![1.0f32; 8];
         c.process(&mut l, &mut r, Some((&short, &short)));
         assert!(l.iter().all(|s| s.is_finite()));
+    }
+
+    /// The block's loudest detector level is the level the static curve was
+    /// asked about: a peak-sensed quarter-scale sine reads −12 dB, its key's
+    /// own level when keyed, and silence after a reset.
+    #[test]
+    fn the_block_level_is_what_the_detector_heard() {
+        let mut c = comp();
+        c.set_param_natural(PARAM_SENSE, 0.0);
+        let sine = |amp: f32| -> Vec<f32> {
+            (0..4_800).map(|i| amp * (std::f32::consts::TAU * 1_000.0 * i as f32 / 48_000.0).sin()).collect()
+        };
+        let (mut l, mut r) = (sine(0.25), sine(0.25));
+        c.process(&mut l, &mut r, None);
+        assert!((c.block_level_db() - (-12.04)).abs() < 0.1, "read {}", c.block_level_db());
+        let key = sine(0.5);
+        let (mut l, mut r) = (sine(0.25), sine(0.25));
+        c.process(&mut l, &mut r, Some((&key, &key)));
+        assert!((c.block_level_db() - (-6.02)).abs() < 0.1, "keyed read {}", c.block_level_db());
+        c.reset();
+        assert_eq!(c.block_level_db(), SILENT_LEVEL_DB);
     }
 
     /// Reset drops the tails and keeps the controls, which is what a bypass

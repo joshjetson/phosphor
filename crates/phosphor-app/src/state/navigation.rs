@@ -124,7 +124,9 @@ impl NavState {
                     }
                     ClipViewFocus::PianoRoll => self.clip_view.piano_roll.move_up(),
                     ClipViewFocus::FxPanel => {
-                        if self.clip_view.fx_panel_tab == FxPanelTab::Synth {
+                        if self.synth_column_is_index() {
+                            self.jump_section(-1);
+                        } else if self.clip_view.fx_panel_tab == FxPanelTab::Synth {
                             if self.clip_view.synth_param_cursor > 0 {
                                 self.clip_view.synth_param_cursor -= 1;
                             }
@@ -173,7 +175,9 @@ impl NavState {
                     }
                     ClipViewFocus::PianoRoll => self.clip_view.piano_roll.move_down(),
                     ClipViewFocus::FxPanel => {
-                        if self.clip_view.fx_panel_tab == FxPanelTab::Synth {
+                        if self.synth_column_is_index() {
+                            self.jump_section(1);
+                        } else if self.clip_view.fx_panel_tab == FxPanelTab::Synth {
                             let max = self.panel_len();
                             if self.clip_view.synth_param_cursor + 1 < max {
                                 self.clip_view.synth_param_cursor += 1;
@@ -221,7 +225,7 @@ impl NavState {
         } else if self.focused_pane == Pane::ClipView {
             match self.clip_view.focus {
                 ClipViewFocus::PianoRoll if self.clip_view.clip_tab == ClipTab::InstConfig => {
-                    self.adjust_synth_param(-0.05);
+                    self.adjust_synth_param(-super::params::PANEL_STEP);
                 }
                 ClipViewFocus::PianoRoll if self.clip_view.clip_tab == ClipTab::Settings => {
                     // h = adjust setting left (prev grid, toggle snap, decrease velocity)
@@ -230,9 +234,11 @@ impl NavState {
                 ClipViewFocus::PianoRoll => {
                     self.clip_view.focus = ClipViewFocus::FxPanel;
                 }
+                // The index has nothing to its left.
+                ClipViewFocus::FxPanel if self.synth_column_is_index() => {}
                 ClipViewFocus::FxPanel if self.clip_view.fx_panel_tab == FxPanelTab::Synth => {
                     // h = decrease parameter value
-                    self.adjust_synth_param(-0.05);
+                    self.adjust_synth_param(-super::params::PANEL_STEP);
                 }
                 _ => {}
             }
@@ -252,15 +258,19 @@ impl NavState {
         } else if self.focused_pane == Pane::ClipView {
             match self.clip_view.focus {
                 ClipViewFocus::PianoRoll if self.clip_view.clip_tab == ClipTab::InstConfig => {
-                    self.adjust_synth_param(0.05);
+                    self.adjust_synth_param(super::params::PANEL_STEP);
                 }
                 ClipViewFocus::PianoRoll if self.clip_view.clip_tab == ClipTab::Settings => {
                     // l = adjust setting right (next grid, toggle snap, increase velocity)
                     self.adjust_setting(1);
                 }
+                // From the index, `l` goes into the panel it indexes.
+                ClipViewFocus::FxPanel if self.synth_column_is_index() => {
+                    self.clip_view.focus = ClipViewFocus::PianoRoll;
+                }
                 ClipViewFocus::FxPanel if self.clip_view.fx_panel_tab == FxPanelTab::Synth => {
                     // l = increase parameter value
-                    self.adjust_synth_param(0.05);
+                    self.adjust_synth_param(super::params::PANEL_STEP);
                 }
                 ClipViewFocus::FxPanel => {
                     self.clip_view.focus = ClipViewFocus::PianoRoll;

@@ -26,8 +26,8 @@ mod clip_view;
 use clip_view::*;
 mod overlays;
 use overlays::*;
+mod device;
 pub(crate) mod fx;
-mod fx_vintage;
 mod keyboard;
 pub(crate) mod kit;
 mod knobs;
@@ -41,7 +41,6 @@ mod versions;
 mod history;
 mod practice;
 mod sampler;
-pub(crate) use fx::is_wide as fx_panel_is_wide;
 pub(crate) use params::{selector_label, value_text};
 pub(crate) mod meters;
 mod params;
@@ -257,7 +256,7 @@ pub fn render(
     }
     // The LFO panel, under the questions it raises.
     if let Some(open) = nav.lfo.open.filter(|_| !nav.whats_new.open) {
-        lfo::render_lfo_panel(frame, nav, open);
+        lfo::render_lfo_panel(frame, nav, open, transport);
     }
     if nav.whats_new.open {
         render_whats_new(frame, nav);
