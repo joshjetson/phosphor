@@ -325,7 +325,7 @@ fn picture(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, hot: bool)
     let input = fx.gr.as_deref().and_then(|m| dot(params, m));
     // A cell is about twice as tall as it is wide, so twice the rows across
     // makes the curve's 1:1 line run at 45°.
-    let curve_w = (area.height * 2 + 4).min(area.width * 3 / 5);
+    let curve_w = (area.height * 2 + 4).min(area.width / 2);
     transfer(buf, Rect { width: curve_w, ..area }, params, input, ink, hot);
     let x = area.x + curve_w + 2;
     let w = area.right().saturating_sub(x);

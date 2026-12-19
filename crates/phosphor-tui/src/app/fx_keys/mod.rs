@@ -206,7 +206,8 @@ impl App {
         self.nav.clip_view.clip_tab = ClipTab::Fx;
         self.nav.clip_view.focus = ClipViewFocus::PianoRoll;
         let words: String = if self.nav.face_here().is_some() {
-            "h/l picks a knob, j/k turns it \u{00b7} v the full panel".into()
+            // Short enough to survive the mode tag at 60 columns.
+            "h/l knob \u{00b7} j/k turn \u{00b7} v the panel".into()
         } else {
             match fx_type {
                 FxType::Eq => "j/k band, h/l freq, H/L gain, enter holds".into(),
