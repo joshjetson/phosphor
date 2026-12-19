@@ -187,14 +187,28 @@ mod tests {
         app.nav.clip_view_visible = true;
         let shown = screen(&app, 120, 32);
         assert!(shown.contains("chords below C4 \u{00b7} melody fits above"), "{shown}");
-        assert!(shown.contains("left hand  \u{2014}  melody plays as is"), "{shown}");
+        assert!(shown.contains("no chord yet"), "{shown}");
         let handle = app.nav.tracks[ti].handle.clone().unwrap();
         let c7_over_e = Heard::recognise(1 | 1 << 4 | 1 << 7 | 1 << 10, 4);
         handle.left_hand.store(c7_over_e.to_bits(true), std::sync::atomic::Ordering::Relaxed);
+        // The voicing that named it, E2 C3 G3 A#3, and a right hand
+        // pressing B4 fitted up to C5.
+        handle.hand_keys.store(phosphor_core::midi_fx::HandKeys {
+            chord: 1 << 40 | 1 << 48 | 1 << 55 | 1 << 58,
+            pressed: 1 << 71,
+            fitted: 1 << 72,
+        });
         let shown = screen(&app, 120, 32);
-        assert!(shown.contains("left hand  C7/E  held"), "{shown}");
-        // The smallest terminal draws without a panic.
-        let _ = screen(&app, 60, 16);
+        assert!(shown.contains("C7/E  held"), "{shown}");
+        assert!(shown.contains("E2 \u{00b7} C3 \u{00b7} G3 \u{00b7} A#3"), "{shown}");
+        assert!(shown.contains("you played B4"), "{shown}");
+        assert!(shown.contains("it sounds  C5"), "{shown}");
+        // The smallest terminal still names the chord, and odd sizes draw
+        // without a panic.
+        assert!(screen(&app, 60, 16).contains("C7/E"), "{}", screen(&app, 60, 16));
+        for (w, h) in [(61, 17), (83, 20), (84, 12), (99, 23), (200, 60)] {
+            let _ = screen(&app, w, h);
+        }
     }
 
     /// `c` prints both hands as they sound: the left as played, the right

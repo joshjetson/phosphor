@@ -1633,12 +1633,30 @@ that chord, so nothing you play clashes.
 1. Select an instrument track, open `[trk fx]` and press **`a`**. Pick
    **`chordulator · midi`**.
 2. Play a chord below the split (**C4**). The panel names it, for example
-   `left hand  Am7`. The lowest note you hold is the bass, so C with E
-   lowest reads `C/E`.
+   `Am7`, and lights its keys. The lowest note you hold is the bass, so C
+   with E lowest reads `C/E`.
 3. Play a melody above the split. Each note moves to the nearest note that
    fits the chord. A tie goes down, and how hard you play is kept.
 4. Let go of the chord and it stays, so your left hand is free. The panel
    says `held`.
+
+**What the panel shows.** The chord sits on a keyboard:
+
+- your left-hand keys in the track's colour, and the chord's other notes
+  (ones you didn't play) a shade darker;
+- the notes your right hand actually sounds, after fitting, in the accent
+  colour;
+- a dot under every key you're holding: filled when it sounds as you
+  played it, hollow when the fit moved it;
+- the split, marked over the keys.
+
+Beside the keys, **how it fits** lists the notes the right hand is fitted
+to (the chord's scale, or its own notes) and shows what you played next to
+what it became, for example `you played B4 D5` and `it sounds C5 D#5`.
+If the song has a [chord track](#chord-track--chords-the-other-tracks-can-follow),
+a row under the keys shows its chords for the section you're in, with the
+current one lit. On a small screen the keyboard gets smaller and the knobs
+stay.
 
 The knobs (`Enter` on the chordulator row, then `j`/`k` and `h`/`l`):
 
@@ -2488,6 +2506,38 @@ After every rep the room reports:
 - **evenness** — the variation of the gaps between your notes, as a
   percentage. Conservatory hands measure about 7%; below 8% is what
   "perfectly even" sounds like to a listener.
+
+Each number is green when it's good and violet when it isn't.
+
+### Reading the screen
+
+- The **WAIT** or **FLOW** tag next to the drill's name says which mode is
+  running.
+- Above the keys, one word says how the note you just played went:
+  **PERFECT**, **GOOD**, **EARLY 34ms** or **LATE 41ms**. Between reps it
+  says how the whole rep went, like `CLEAN ✓ 16/16`, or why it wasn't
+  clean, like `1 wrong note`. A tempo step (`+5 → ♩=97`) and a new best
+  get a tag of their own.
+- The keys you should play now are lit in your hand's colour (right hand
+  amber, left hand blue) with the finger number on them. A key you press
+  turns green if it's right and red if it's wrong. A dot under a key means
+  it's down.
+- Played notes in the row above the keys take their verdict's colour:
+  green on time, violet early or late, red wrong or missed.
+- In **flow**, a field of small dots near the bottom shows where each note
+  landed around the beat: early to the left, late to the right, on the
+  beat in the middle. Dots bunched to one side mean you rush or drag; a wide spread
+  means you're uneven. The last rep's dots stay up, dimmed, until you play
+  the next one.
+- The pips (`●●○`) count clean reps toward the next tempo step. The tempo
+  bar runs from the drill's starting tempo to its goal, lit up to your
+  record, with a dot where you are now.
+- In the drill list, each drill shows that bar and twelve dots for the
+  keys, in the order `<` and `>` walk them. A filled dot means that key
+  has a record.
+
+On a small screen the room keeps the drill, the verdict, the targets and
+the keys, and drops the hands, the bar and the hints.
 
 ### Progress
 

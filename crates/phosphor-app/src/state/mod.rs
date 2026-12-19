@@ -316,6 +316,10 @@ pub struct NavState {
     /// at the playhead, the same map the top bar draws its BPM from, so the
     /// two can never disagree.
     pub tempo_bpm: f32,
+    /// Where the playhead is, in ticks, mirrored once a frame beside
+    /// `tempo_bpm` for the panels drawn without the transport — the
+    /// chordulator's chord lane lights the chord it is under.
+    pub playhead_ticks: i64,
     /// The track whose sidechain key is being monitored in place of its own
     /// output, by mixer id.
     ///
@@ -424,6 +428,7 @@ impl NavState {
             live_keys: live_keys::LiveKeys::default(),
             sample_rate: 48_000,
             tempo_bpm: 120.0,
+            playhead_ticks: 0,
             key_listen: None,
             midi_learn: crate::midi_learn::LearnState::default(),
             versions: crate::versions::Browser::default(),

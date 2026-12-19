@@ -203,6 +203,31 @@ fn hold_keeps_the_chord_after_release_and_off_lets_it_go() {
     assert_eq!(d.heard(), None);
 }
 
+/// The panel's keys: the voicing that named the chord stays with the held
+/// chord after the hand is up, the keys down are both hands', and the right
+/// hand's keys show where the fit put them.
+#[test]
+fn the_panel_sees_the_voicing_the_keys_and_the_fit() {
+    let mut d = device();
+    d.set_parameter(P_FIT, 1.0);
+    assert!(d.hand_keys().is_empty(), "nothing played, nothing shown");
+    // Am over the split, then B4 in the right hand — not in A C E, so it
+    // moves to the nearest chord tone, C5.
+    run(&mut d, &[on(0, 45), on(0, 48), on(0, 52), on(0, 71)]);
+    let keys = d.hand_keys();
+    assert_eq!(keys.chord, 1 << 45 | 1 << 48 | 1 << 52);
+    assert_eq!(keys.pressed, 1 << 45 | 1 << 48 | 1 << 52 | 1 << 71);
+    assert_eq!(keys.fitted, 1 << 72);
+    // The left hand lets go: hold keeps the chord, and its voicing with it.
+    run(&mut d, &[off(0, 45), off(0, 48), off(0, 52), off(0, 71)]);
+    let keys = d.hand_keys();
+    assert_eq!(keys.chord, 1 << 45 | 1 << 48 | 1 << 52, "the held chord keeps its keys");
+    assert_eq!((keys.pressed, keys.fitted), (0, 0));
+    // Hold off with the hand up: no chord, so no voicing either.
+    d.set_parameter(P_HOLD, 0.0);
+    assert!(d.hand_keys().is_empty());
+}
+
 #[test]
 fn both_hands_in_one_block_fit_the_new_chord_whatever_their_order() {
     let mut d = device();
@@ -353,6 +378,7 @@ fn the_panel_word_carries_the_chord() {
     let heard = Heard::recognise(1 | 1 << 4 | 1 << 7 | 1 << 10, 4);
     let (back, lifted) = Heard::from_bits(heard.to_bits(false)).unwrap();
     assert_eq!((back.root, back.bass, back.quality, back.tones, lifted), (0, 4, heard.quality, heard.tones, false));
+    assert_eq!(back, heard, "the scale comes back too");
     let nameless = Heard::recognise(0b111, 0);
     assert_eq!(Heard::from_bits(nameless.to_bits(true)).unwrap().0.quality, None);
     assert_eq!(Heard::from_bits(0), None);

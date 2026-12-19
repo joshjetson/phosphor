@@ -418,6 +418,19 @@ impl Family {
     }
 }
 
+/// The stable id an exercise's saved record is kept under — the family,
+/// and the key and hands where the family has them. Never change the shape:
+/// it is the key into the player's saved progress.
+#[must_use]
+pub fn exercise_id(family: Family, key: u8, hands: Hands) -> String {
+    let name = NOTE_NAMES[usize::from(key % 12)];
+    match (family.keyed(), family.handed()) {
+        (true, true) => format!("{}:{}:{}", family.key(), name, hands.key()),
+        (true, false) => format!("{}:{}", family.key(), name),
+        (false, _) => family.key().to_string(),
+    }
+}
+
 /// Build one exercise: a family, in a key, with a hands variant.
 #[must_use]
 pub fn build(family: Family, key: u8, hands: Hands) -> Exercise {
@@ -438,15 +451,7 @@ pub fn build(family: Family, key: u8, hands: Hands) -> Exercise {
         Family::Enclosure3rds => enclosure_3rds(),
     };
     let loop_ticks = bars_for(&notes);
-    let id = if family.keyed() {
-        if family.handed() {
-            format!("{}:{}:{}", family.key(), NOTE_NAMES[key as usize], hands.key())
-        } else {
-            format!("{}:{}", family.key(), NOTE_NAMES[key as usize])
-        }
-    } else {
-        family.key().to_string()
-    };
+    let id = exercise_id(family, key, hands);
     let title = if family.keyed() {
         format!("{} \u{00b7} {}", family.title(), NOTE_NAMES[key as usize])
     } else {
@@ -794,11 +799,22 @@ pub struct Run {
     pub rep: u32,
     pub streak: u32,
     pub last_report: Option<judge::RepReport>,
+    /// The rep before this one, as it was judged, kept so the screen can
+    /// go on showing how it went until this one starts.
+    pub previous: Option<judge::Judge>,
+    /// Whether the last rep raised the tempo, and whether that passed the
+    /// record — the two moments the screen celebrates.
+    pub climbed: bool,
+    pub new_best: bool,
     /// Micros at which this rep's tick 0 falls (after the count-in).
     pub anchor_micros: u64,
     /// Keys currently held, for the keyboard display.
     pub down: Vec<u8>,
 }
+
+/// The twelve keys in the order `<` and `>` walk them: the cycle of
+/// fourths, C F Bb Eb …, the way jazz practice walks them.
+pub const KEY_CYCLE: [u8; 12] = [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7];
 
 /// The practice room: browsing state, the running exercise, saved records.
 #[derive(Debug, Default)]
@@ -835,16 +851,21 @@ impl Room {
     }
 
     pub fn key(&self) -> u8 {
-        const CYCLE: [u8; 12] = [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7];
-        CYCLE[self.key_pos % 12]
+        KEY_CYCLE[self.key_pos % 12]
     }
 
     /// The exercise the current selection names.
     #[must_use]
     pub fn selected(&self) -> Exercise {
         let family = self.family();
-        let hands = if family.handed() { self.hands } else { Hands::Left };
-        build(family, self.key(), hands)
+        build(family, self.key(), self.hands_for(family))
+    }
+
+    /// The hands a family's drill is built for: the room's choice where the
+    /// family has one, else the one form it comes in.
+    #[must_use]
+    pub fn hands_for(&self, family: Family) -> Hands {
+        if family.handed() { self.hands } else { Hands::Left }
     }
 
     /// The tempo a run would start at: the saved clean tempo, or the
@@ -896,6 +917,9 @@ impl Room {
             rep: 1,
             streak: 0,
             last_report: None,
+            previous: None,
+            climbed: false,
+            new_best: false,
             anchor_micros: anchor,
             down: Vec::new(),
         });
@@ -940,16 +964,20 @@ impl Room {
         let bpm = self.bpm.unwrap_or_else(|| record.max(floor));
         let entry = self.progress.entry(id).or_default();
         entry.attempts += 1;
+        run.new_best = false;
+        run.climbed = false;
         if report.clean {
             entry.clean_reps += 1;
             run.streak += 1;
             if bpm > entry.clean_bpm {
                 entry.clean_bpm = bpm;
+                run.new_best = true;
             }
             if run.streak >= 3 {
                 // Three clean in a row: the ladder climbs.
                 self.bpm = Some(bpm + 5);
                 run.streak = 0;
+                run.climbed = true;
                 events.push(RoomEvent::BpmUp);
             }
         } else {
@@ -972,7 +1000,7 @@ impl Room {
         }
         let mut j = judge::Judge::new(exercise.notes.clone(), mode, new_bpm, window);
         j.set_anchor(anchor);
-        run.judge = j;
+        run.previous = Some(std::mem::replace(&mut run.judge, j));
         run.rep += 1;
         run.anchor_micros = anchor;
         events
@@ -1015,6 +1043,35 @@ mod room_tests {
         }
         room.tick(90_000_000);
         assert_eq!(room.run.as_ref().unwrap().streak, 0, "a dirty rep kept the streak");
+    }
+
+    /// The ids saved progress is keyed by keep their shape: a record saved
+    /// by an older build is found by this one.
+    #[test]
+    fn exercise_ids_keep_their_shape() {
+        assert_eq!(build(Family::MajorScale, 0, Hands::Right).id, "maj_scale:C:rh");
+        assert_eq!(build(Family::Hanon1, 10, Hands::Together).id, "hanon1:Bb:ht");
+        assert_eq!(build(Family::Charleston, 3, Hands::Right).id, "charleston:Eb");
+        assert_eq!(build(Family::Shell251, 7, Hands::Left).id, "shell251");
+    }
+
+    /// The rep before stays with the run once the next one rolls, with
+    /// whether it climbed and whether it set a record.
+    #[test]
+    fn the_last_rep_is_kept_for_the_screen() {
+        let mut room = Room { open: true, mode: judge::Mode::Wait, ..Default::default() };
+        room.start(0);
+        let notes = room.run.as_ref().unwrap().exercise.notes.clone();
+        for n in &notes {
+            room.note_on(n.note, 1000 + n.tick as u64);
+        }
+        room.tick(10_000_000);
+        let run = room.run.as_ref().unwrap();
+        let previous = run.previous.as_ref().expect("the finished rep was dropped");
+        assert!(previous.done() && previous.started());
+        assert!(!run.judge.started(), "the new rep starts untouched");
+        assert!(run.new_best, "the first clean rep is a record");
+        assert!(!run.climbed, "one clean rep is not three");
     }
 
     /// Picking an exercise with a saved record starts at the record, not
