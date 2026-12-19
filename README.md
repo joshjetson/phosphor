@@ -31,8 +31,8 @@ cargo install phosphor-studio --locked && phosphor
 </p>
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=djMhI56Zki8"><img src="https://img.youtube.com/vi/djMhI56Zki8/maxresdefault.jpg" alt="Phosphor tutorial video: beats, the sampler, the 8-band EQ and VST3 plugins" width="680"/></a><br/>
-  <strong>▶ <a href="https://www.youtube.com/watch?v=djMhI56Zki8">Watch the tutorial</a></strong> — making beats, the sampler, the 8-band EQ and VST3 plugins, by Binary Athletics
+  <a href="https://www.youtube.com/watch?v=repktjTQ18Y"><img src="https://img.youtube.com/vi/repktjTQ18Y/maxresdefault.jpg" alt="Phosphor tutorial video: the new look, device faces, the 8-band EQ, the sampler and VST3 plugins" width="680"/></a><br/>
+  <strong>▶ <a href="https://www.youtube.com/watch?v=repktjTQ18Y">Watch the tutorial</a></strong> — the new look: device faces, the 8-band EQ, the sampler and VST3 plugins, by Binary Athletics
 </p>
 
 <h2 align="center">💬 <a href="https://discord.gg/jqp2dR6FCN">Join the Phosphor Discord</a></h2>
@@ -145,7 +145,7 @@ Tell us what you think, and what you're making, on
 
 ## Index
 
-**Get going** — [Video tutorial](https://www.youtube.com/watch?v=djMhI56Zki8) ·
+**Get going** — [Video tutorial](https://www.youtube.com/watch?v=repktjTQ18Y) ·
 [Overview](#overview) ·
 [The main screen](#the-main-screen) ·
 [Quick Start](#quick-start) ·
@@ -355,7 +355,7 @@ cargo run --release -- --no-audio
 cargo run --release -- --no-midi
 ```
 
-**First steps once running** (or watch the [video tutorial](https://www.youtube.com/watch?v=djMhI56Zki8) to see
+**First steps once running** (or watch the [video tutorial](https://www.youtube.com/watch?v=repktjTQ18Y) to see
 it all in action):
 
 1. Press `Space` to open the command menu
