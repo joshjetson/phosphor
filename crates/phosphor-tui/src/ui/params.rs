@@ -11,8 +11,9 @@
 //! format and the discrete-step logic consult — so a panel cannot disagree
 //! with the sound. What each control is *called* is
 //! [`phosphor_app::param_names::panel_names`]'s answer, shared with the
-//! presets and MIDI learn — drawn through [`control_name`], which names a
-//! drum kit's strips the way that kit does.
+//! presets and MIDI learn — and read through
+//! [`phosphor_app::param_names::control_name`], which names a drum kit's
+//! strips the way that kit does.
 
 use super::*;
 
@@ -126,35 +127,25 @@ pub(crate) fn value_text(
     }
 }
 
-/// What a panel calls control `index`: the instrument's own name, except
-/// on a drum kit laid out by family, where a strip is named for the family
-/// it mixes — `kick lvl`, not the `bd level` of a machine the kit is not.
-/// Eight cells, as every panel name is.
-pub(super) fn control_name<'a>(
-    names: &'a phosphor_app::param_names::Names,
+/// What a panel calls control `index`: [`phosphor_app::param_names::control_name`],
+/// or — for a panel with no instrument of its own behind it — the name the
+/// panel lists there.
+pub(super) fn control_name(
+    names: &phosphor_app::param_names::Names,
     instrument: Option<InstrumentType>,
     values: &[f32],
     index: usize,
-) -> std::borrow::Cow<'a, str> {
-    let name = names.get(index).unwrap_or("?");
-    if instrument != Some(InstrumentType::DrumRack) {
-        return name.into();
-    }
-    let kit = phosphor_dsp::drum_rack::DrumKit::from_param(
-        values.get(phosphor_dsp::drum_rack::P_KIT).copied().unwrap_or(0.0),
-    );
-    let Some(family) = kit.strip_family(index) else { return name.into() };
-    let control = match name.split_once(' ').map_or(name, |(_, control)| control) {
-        "level" => "lvl",
-        "tune" => "tun",
-        "tone" => "ton",
-        "attk" => "atk",
-        "decay" => "dcy",
-        "snap" => "snp",
-        other => other,
-    };
-    let family: String = family.chars().take(4).collect();
-    format!("{family} {control}").into()
+) -> String {
+    instrument
+        .and_then(|instrument| phosphor_app::param_names::control_name(instrument, values, index))
+        .unwrap_or_else(|| names.get(index).unwrap_or("?").to_string())
+}
+
+/// The cells a knob's reading gets in a control `width` wide — the same in
+/// every row, so every bar in a panel is one width. Five holds `800ms`,
+/// `100%` and `-12.0`; a wider panel gives a little more, never past eight.
+pub(super) fn reading_width(width: usize) -> usize {
+    (width / 5).clamp(5, 8)
 }
 
 /// A knob's travel as a bar `width` cells wide — filled to the setting,

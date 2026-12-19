@@ -446,7 +446,10 @@ fn curve_lines(
     // parametric's nodes sit on its curve. The band strip below is evenly
     // spaced so it can be read and walked; this is what ties a column of it
     // to a place on the frequency axis — band 5 at 2.5k sits over 2.5k.
-    for band in 0..FxView::TRIM {
+    // The selected band goes on last, so a neighbour in the same cell never
+    // covers it.
+    let order = (0..FxView::TRIM).filter(|&b| b != view.band).chain((view.band < FxView::TRIM).then_some(view.band));
+    for band in order {
         let at = |control: usize| f64::from(params.get(band * FxView::CONTROLS + control).copied().unwrap_or(0.0));
         if at(5) < 0.5 {
             continue;

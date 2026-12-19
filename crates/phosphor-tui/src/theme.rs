@@ -99,10 +99,12 @@ const PHOSPHOR: Palette = Palette {
     border: Color::Rgb(15, 37, 53),
     dim: Color::Rgb(22, 46, 60),
     muted: Color::Rgb(26, 58, 76),
-    // A touch above `normal`, which on this theme is itself under the
-    // floor; halfway between muted and normal would read 1.7:1.
+    // Halfway between muted and the old normal (37, 78, 98) read 1.7:1, so
+    // quiet sits at the floor and normal rises a step above it — the order
+    // muted < quiet < normal < bright every theme keeps, so a label at rest
+    // never outshines one that is on.
     quiet: Color::Rgb(42, 88, 106),
-    normal: Color::Rgb(37, 78, 98),
+    normal: Color::Rgb(47, 97, 115),
     bright: Color::Rgb(56, 113, 127),
     highlight: Color::Rgb(88, 160, 176),
     amber: Color::Rgb(114, 88, 14),
@@ -459,6 +461,12 @@ pub fn quiet() -> Style {
 }
 
 pub fn quiet_val() -> Color { palette().quiet }
+
+/// A state that is on — `play:on` — a step above normal text.
+pub fn bright() -> Style {
+    let p = palette();
+    Style::default().fg(p.bright).bg(p.bg)
+}
 
 pub fn normal() -> Style {
     let p = palette();

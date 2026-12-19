@@ -601,18 +601,15 @@ impl App {
         // Making the tracks pointed the clip view at whichever was made
         // last; the cursor is on the first row. So the first row is selected
         // the way Enter selects it — its panel, its notes in view, the
-        // keyboard routed to it — with the keys left in the tracks pane, or
-        // the view is shut. Left as it was, a sampler made last kept the
-        // keys in its pad map under a synth's header, the mode tag saying
-        // PADS and the keyboard playing the sampler.
-        let live = self.nav.current_track().is_some_and(|t| t.is_live());
-        self.nav.track_selected = live;
-        if live {
-            self.nav.show_current_track_controls();
-        } else {
-            self.nav.clip_view_visible = false;
-            self.nav.clip_view_target = None;
-        }
+        // keyboard routed to it — with the keys left in the tracks pane; on
+        // a bus or a group the view is shut and the keyboard is on no hidden
+        // track. Left as it was, a sampler made last kept the keys in its
+        // pad map under a synth's header, the mode tag saying PADS and the
+        // keyboard playing the sampler. The old target is dropped first so
+        // the roll frames this song's clip, not the last song's place.
+        self.nav.track_selected = self.nav.current_track().is_some_and(|t| t.is_live());
+        self.nav.clip_view_target = None;
+        self.nav.show_current_track_controls();
         self.nav.focused_pane = Pane::Tracks;
 
         // ── Frozen tracks ──

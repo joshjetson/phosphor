@@ -85,9 +85,11 @@ impl App {
 
     fn instrument_knobs(&self) -> Vec<Knob> {
         let Some(view) = self.nav.panel() else { return Vec::new() };
-        let names = phosphor_app::preset::param_names(view.instrument);
         (0..view.params.len())
-            .map(|i| knob(names.get(i).map_or_else(|| (i + 1).to_string(), |n| (*n).to_string()), Ctl::Synth(i)))
+            .map(|i| {
+                let name = phosphor_app::param_names::control_name(view.instrument, view.params, i);
+                knob(name.unwrap_or_else(|| (i + 1).to_string()), Ctl::Synth(i))
+            })
             .collect()
     }
 

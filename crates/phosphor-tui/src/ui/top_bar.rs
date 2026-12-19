@@ -166,7 +166,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
     // Seq
     // "seq" predates the step sequencer; with a real sequencer in the rack a
     // top-bar "seq:on" that means "the transport is rolling" reads as a lie.
-    let seq = if snap.playing { Span::styled("play:on", theme::normal()) } else { Span::styled("play:off", theme::quiet()) };
+    let seq = if snap.playing { Span::styled("play:on", theme::bright()) } else { Span::styled("play:off", theme::quiet()) };
 
     // Count-in: the setting when idle, the countdown itself — beats left,
     // loud and bold — while the bars click down.

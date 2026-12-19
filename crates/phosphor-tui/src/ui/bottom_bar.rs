@@ -440,7 +440,7 @@ pub(super) fn render_bottom_bar(
     let mut right: Vec<Span> = Vec::new();
     let nb = nav.number_buf.display();
     if !nb.is_empty() {
-        right.push(Span::styled("clip:", theme::dim()));
+        right.push(Span::styled("clip:", theme::quiet()));
         right.push(Span::styled(nb.to_string(), theme::amber_bright().add_modifier(Modifier::BOLD)));
         right.push(Span::styled("_ ", theme::amber()));
     }

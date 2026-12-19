@@ -233,10 +233,11 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
                 0
             };
 
+            let reading_w = params::reading_width(w);
             for (i, &val) in values[..count].iter().enumerate().skip(scroll_offset).take(visible_rows) {
                 let is_cur = focused && cursor == i;
                 let name = params::control_name(&names, instrument, values, i);
-                let name = name.as_ref();
+                let name = name.as_str();
 
                 let indicator = if is_cur { "\u{25B6}" } else { " " };
                 let name_s = if is_cur { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
@@ -250,12 +251,11 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
                     ]));
                 } else {
                     // Marker, name, a space either side of the bar and
-                    // the reading's four: the bar is the same width on
+                    // the reading's room: the bar is the same width on
                     // every row, whatever its number says, so the rows
                     // line up as a column of faders.
-                    const READING: usize = 4;
-                    let bar_w = w.saturating_sub(13 + READING).min(10);
-                    let reading = params::fit_reading(&params::value_text(instrument, values, i, plugin), READING);
+                    let bar_w = w.saturating_sub(13 + reading_w).min(10);
+                    let reading = params::fit_reading(&params::value_text(instrument, values, i, plugin), reading_w);
                     // A number that still will not fit takes its room from the bar.
                     let bar_w = bar_w.min(w.saturating_sub(13 + reading.chars().count()));
                     let mark = super::lfo::Mark::on_panel(nav, i);
@@ -277,9 +277,9 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
             if focused {
                 lines.push(Line::from(""));
                 lines.push(Line::from(vec![
-                    Span::styled("  h/l", theme::dim()),
+                    Span::styled("  h/l", theme::quiet()),
                     Span::styled(" adjust  ", theme::muted()),
-                    Span::styled("jk", theme::dim()),
+                    Span::styled("jk", theme::quiet()),
                     Span::styled(" select", theme::muted()),
                 ]));
             }
@@ -512,12 +512,12 @@ fn inst_cell(
     } else {
         // The bar keeps one width whatever its reading — `50%`, `full` and
         // `800ms` used to give three different bars in one column.
-        const READING: usize = 5;
+        let reading_w = params::reading_width(cell_w);
         let reading = params::fit_reading(
             &params::value_text(instrument, values, index, nav.panel().and_then(|v| v.plugin)),
-            READING,
+            reading_w,
         );
-        let bar_w = value_w.saturating_sub(READING.max(reading.chars().count()) + 1).min(12);
+        let bar_w = value_w.saturating_sub(reading_w.max(reading.chars().count()) + 1).min(12);
         let value = values.get(index).copied().unwrap_or(0.0);
         spans.push(Span::styled(
             params::bar(value, bar_w, mark.swing),

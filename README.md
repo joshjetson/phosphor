@@ -503,14 +503,16 @@ does another open hat. Claps cut nothing, so you can stack one on a snare.
 The panel names its strips by family — `kick lvl`, `snar tun`, `open dcy`
 — and the piano roll names its keys by sound: `kick 3`, `snare 12`. (The
 same goes for Platinum Backline and Lo-Fi.) The `level` knobs on the kick,
-snare, clap, hat and open hat strips mix the five families. `tune` on kick
-and snare is a sampler's pitch slider — pitch and length move together. `decay` on bd, ch and oh shortens each sound: from the middle of
-the knob up you hear the whole sound (the knob reads `full`), and turning it
-down fades it out sooner (it reads how much is kept). Velocity reaches down
-to a ghost note, as on Basement Twelve, and every velocity is its own take, a
-little different from its neighbours, so a part played with feel never
-repeats one waveform; the same hit at the same velocity is always the same
-sound, so an export matches what you heard.
+snare, clap, hat and open hat strips mix the five families. `tune` on the
+kick and snare strips is a sampler's pitch slider — pitch and length move
+together. `decay` on the kick, hat and open hat strips shortens each
+sound: from the middle of the knob up you hear the whole sound (the knob
+reads `full`), and turning it down fades it out sooner (it reads how much
+is kept). Velocity reaches down to a ghost note, as on Basement Twelve, and
+every velocity is its own take, a little different from its neighbours, so
+a part played with feel never repeats one waveform; the same hit at the
+same velocity is always the same sound, so an export matches what you
+heard.
 
 #### Platinum Backline
 

@@ -93,9 +93,56 @@ pub fn panel_names(instrument: Option<InstrumentType>) -> Names {
     }
 }
 
+/// What control `index` of `instrument`, set to `values`, is called where a
+/// player reads it — the panel, the deck's knobs, an LFO, the bottom bar's
+/// word on a turned knob. The instrument's own name, except on a drum kit
+/// laid out by family, where a strip is named for the family it mixes:
+/// `kick lvl`, not the `bd level` of a machine the kit is not. Eight cells
+/// at most, as every panel name is. `None` past the end of the names.
+#[must_use]
+pub fn control_name(instrument: InstrumentType, values: &[f32], index: usize) -> Option<String> {
+    use phosphor_dsp::drum_rack::{DrumKit, P_KIT};
+    let names = param_names(instrument);
+    let name = names.get(index)?;
+    if instrument != InstrumentType::DrumRack {
+        return Some(name.to_string());
+    }
+    let kit = DrumKit::from_param(values.get(P_KIT).copied().unwrap_or(0.0));
+    let Some(family) = kit.strip_family(index) else { return Some(name.to_string()) };
+    let control = match name.split_once(' ').map_or(name, |(_, control)| control) {
+        "level" => "lvl",
+        "tune" => "tun",
+        "tone" => "ton",
+        "attk" => "atk",
+        "decay" => "dcy",
+        "snap" => "snp",
+        other => other,
+    };
+    let family: String = family.chars().take(4).collect();
+    Some(format!("{family} {control}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A kit laid out by family names its strips by family; a machine and
+    /// every other instrument keep the names they always had.
+    #[test]
+    fn a_family_kit_names_its_strips_by_family() {
+        use phosphor_dsp::drum_rack::{DrumKit, PARAM_COUNT, PARAM_DEFAULTS, P_BD_LEVEL, P_KIT, P_LT_LEVEL, P_OH_DECAY};
+        let mut values = PARAM_DEFAULTS.to_vec();
+        values[P_KIT] = phosphor_dsp::drum_rack::kit_knob(DrumKit::KitPlatinum.index());
+        let name = |values: &[f32], i| control_name(InstrumentType::DrumRack, values, i);
+        assert_eq!(name(&values, P_BD_LEVEL).as_deref(), Some("kick lvl"));
+        assert_eq!(name(&values, P_OH_DECAY).as_deref(), Some("open dcy"));
+        assert_eq!(name(&values, P_LT_LEVEL).as_deref(), Some("lt level"), "no toms: the machine's name");
+        assert_eq!(name(&PARAM_DEFAULTS, P_BD_LEVEL).as_deref(), Some("bd level"), "the 808 keeps its own");
+        assert_eq!(name(&values, PARAM_COUNT), None);
+        for i in 0..PARAM_COUNT {
+            assert!(name(&values, i).unwrap().chars().count() <= 8);
+        }
+    }
 
     /// The panel's names and the saved layout's are one list: the panel used
     /// to keep a copy of its own.

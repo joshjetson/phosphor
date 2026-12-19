@@ -447,7 +447,7 @@ pub fn name(track: &TrackState, target: Target) -> String {
     match target {
         Target::Instrument(param) => track
             .instrument_type
-            .and_then(|i| crate::preset::param_names(i).get(param).map(str::to_string))
+            .and_then(|i| crate::param_names::control_name(i, &track.synth_params, param))
             .unwrap_or_else(|| format!("control {}", param + 1)),
         Target::Effect { slot, param } => {
             let Some(fx) = track.fx_chain.get(slot) else { return format!("fx {} control {}", slot + 1, param + 1) };

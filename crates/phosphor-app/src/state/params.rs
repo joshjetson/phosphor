@@ -274,6 +274,7 @@ impl NavState {
         // went to — this one, live or not, so a refusal can name it.
         self.capture.set_track(self.tracks.get(self.track_cursor).and_then(|t| t.mixer_id));
         self.fit_clip_tab();
+        let aimed = self.clip_view_target;
         if let Some(track) = self.tracks.get(self.track_cursor) {
             if track.is_live() {
                 if let Some(ref h) = track.handle {
@@ -329,10 +330,13 @@ impl NavState {
                 self.clip_view_target = None;
             }
         }
-        // Aimed through `target_clip`, so the roll opens on the clip's notes
-        // rather than on whatever octave it last showed.
-        if let Some((track, clip)) = self.clip_view_target {
-            self.target_clip(track, clip);
+        // A new clip is aimed through `target_clip`, so the roll opens on its
+        // notes rather than on whatever octave it last showed. The same clip
+        // again — recording starting, Space+3 — keeps the player's scroll.
+        if self.clip_view_target != aimed {
+            if let Some((track, clip)) = self.clip_view_target {
+                self.target_clip(track, clip);
+            }
         }
     }
 
