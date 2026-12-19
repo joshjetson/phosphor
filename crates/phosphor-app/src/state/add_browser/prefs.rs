@@ -33,16 +33,20 @@ impl Prefs {
     /// so a test never sees the player's own lists.
     #[must_use]
     pub fn load() -> Self {
-        if !crate::plugins::armed() {
-            return Self::default();
-        }
-        let list = |key| match crate::config::read(key) {
-            Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).filter_map(parse).collect(),
-            _ => Vec::new(),
+        let mut prefs = if crate::plugins::armed() {
+            let list = |key| match crate::config::read(key) {
+                Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).filter_map(parse).collect(),
+                _ => Vec::new(),
+            };
+            Self { recent: list(RECENT_KEY), favourites: list(FAVOURITES_KEY) }
+        } else {
+            Self::default()
         };
-        let mut recent: Vec<Pick> = list(RECENT_KEY);
-        recent.truncate(RECENT_COUNT);
-        Self { recent, favourites: list(FAVOURITES_KEY) }
+        prefs.recent.truncate(RECENT_COUNT);
+        if prefs.recent.is_empty() {
+            prefs.recent = first_recents();
+        }
+        prefs
     }
 
     /// A pick was added: it goes to the front of the recents. A group is a
@@ -84,6 +88,16 @@ impl Prefs {
         list.sort_by_key(|p| p.family().index());
         list
     }
+}
+
+/// What `1`–`3` add before anything has been added: an audio track, the
+/// default synth and the kit a Drum Rack opens on — so the first track
+/// anyone makes, a voice or a beat, is one key from the browser. Nothing
+/// is written down until a real add replaces them.
+fn first_recents() -> Vec<Pick> {
+    let rack = InstrumentType::DrumRack;
+    let kit = crate::factory::index_of(rack, &crate::preset::defaults(rack)).unwrap_or(0);
+    vec![Pick::AudioTrack, Pick::instrument(InstrumentType::Synth), Pick::kit(kit)]
 }
 
 fn save(key: &str, picks: &[Pick]) {
@@ -164,6 +178,18 @@ mod tests {
         prefs.remember(Pick::Group);
         let names: Vec<_> = prefs.recent.iter().map(|p| p.label()).collect();
         assert_eq!(names, ["Rhodes", "TEO-5", "Phosphor Synth", "DX7"]);
+    }
+
+    /// With nothing added yet, the recents offer an audio track first, then
+    /// the default synth and a kit; the first real add goes in front.
+    #[test]
+    fn a_first_run_offers_an_audio_track_on_one() {
+        let mut prefs = Prefs::load();
+        assert_eq!(prefs.recent.first(), Some(&Pick::AudioTrack));
+        assert_eq!(prefs.recent.len(), 3);
+        prefs.remember(Pick::instrument(InstrumentType::Juno60));
+        assert_eq!(prefs.recent[0], Pick::instrument(InstrumentType::Juno60));
+        assert_eq!(prefs.recent[1], Pick::AudioTrack);
     }
 
     /// A star toggles, and favourites list in family order.

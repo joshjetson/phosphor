@@ -854,7 +854,7 @@ program with `program`.
 one place:
 
 - **The families**, down the left: **Recent**, **Favourites**, **Synths**,
-  **Drums** (the drum kits), **Samplers**, **Plugins** (your CLAP and VST3
+  **Drums** (the drum kits, then the ones you saved yourself), **Samplers**, **Plugins** (your CLAP and VST3
   instruments) and **Tracks** (an audio track, the step sequencer, a group).
 - **The instruments** of the open family, in the middle. The synths are
   grouped by how they sound, each with its number of patches and a few words
@@ -875,7 +875,9 @@ How to use it:
   types, so the arrows move. `Esc` clears the search; a second `Esc` closes.
 - `f` stars the row as a favourite — an instrument, a kit or one patch.
   Favourites are kept on this computer, like the theme.
-- `1`–`4` add one of your last four adds again.
+- `1`–`4` add one of your last four adds again. Before you've added
+  anything, `1` is an audio track, `2` the Phosphor Synth and `3` a drum
+  kit, so `Space+A` `1` makes a track to record your voice.
 - `Esc` closes. The browser opens where you left it next time.
 
 On a small terminal the card folds into two lines at the bottom. A sampler

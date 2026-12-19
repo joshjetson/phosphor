@@ -108,6 +108,20 @@ mod tests {
         assert!(!app.nav.space_menu.open, "the second Esc did not close the menu");
     }
 
+    /// Help found by the search opens the help topics, with the search put
+    /// away rather than left running over them.
+    #[test]
+    fn searching_help_opens_the_topics() {
+        let (mut app, _) = app_with(InstrumentType::Synth);
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('/'));
+        crate::test_support::type_line(&mut app, "help");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.space_menu.open, "the menu closed");
+        assert_eq!(app.nav.space_menu.section, crate::state::SpaceMenuSection::Help);
+        assert!(app.nav.space_menu.search.is_none(), "the search stayed up over the topics");
+    }
+
     /// The sheet shows every group and says the cursor's item in full.
     #[test]
     fn the_sheet_shows_every_group_and_spells_the_cursor_out() {

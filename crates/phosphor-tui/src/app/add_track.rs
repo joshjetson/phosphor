@@ -32,7 +32,7 @@ impl App {
                 self.nav.instrument_modal.prefs.remember(pick);
             }
             Pick::Sound { instrument, patch } => {
-                self.add_instrument_track(instrument, patch);
+                self.add_instrument_track(instrument, patch, None);
                 self.nav.instrument_modal.prefs.remember(pick);
             }
         }
@@ -73,13 +73,28 @@ impl App {
     /// "add track" per session track would bury the player's history under
     /// it.
     pub(crate) fn create_instrument_track_undoable(&mut self, instrument: InstrumentType) {
-        self.add_instrument_track(instrument, None);
+        self.add_instrument_track(instrument, None, None);
+    }
+
+    /// Enter on one of the player's own kits: a Drum Rack playing it, the
+    /// way the kit knob past the machines plays one.
+    pub(crate) fn add_user_kit_track(&mut self, index: usize) {
+        let Some(kit) = self.nav.kit_library.get(index).cloned() else { return };
+        self.nav.instrument_modal.close();
+        self.add_instrument_track(InstrumentType::DrumRack, None, Some(kit));
+        self.reconcile_user_kits();
     }
 
     /// An instrument track after the selected one, on its factory sound at
-    /// `patch` (its place in the bank) or on its first: armed, the panel
-    /// showing, one undo step.
-    fn add_instrument_track(&mut self, instrument: InstrumentType, patch: Option<usize>) {
+    /// `patch` (its place in the bank) or on its first — or, a Drum Rack,
+    /// on one of the player's own `kit`s: armed, the panel showing, one undo
+    /// step.
+    fn add_instrument_track(
+        &mut self,
+        instrument: InstrumentType,
+        patch: Option<usize>,
+        kit: Option<Arc<phosphor_app::kits::UserKit>>,
+    ) {
         let landing = self.nav.new_track_landing();
         self.create_instrument_track(instrument);
         let made = self.nav.track_cursor;
@@ -100,6 +115,9 @@ impl App {
                 track.synth_params = sound.params;
             }
             self.push_params_to_audio(idx);
+        }
+        if let (Some(kit), Some(track)) = (kit, self.nav.tracks.get_mut(idx)) {
+            track.kit = Some(kit);
         }
         let late = instrument.plugin().and_then(|_| {
             use phosphor_app::plugins::latency;

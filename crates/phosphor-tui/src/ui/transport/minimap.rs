@@ -49,7 +49,9 @@ pub(in crate::ui) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, snap: 
     let dot_of = |tick: i64| ((tick.max(0) as f64 / end as f64) * dots_across as f64) as usize;
     let col_of = |tick: i64| ((tick.max(0) as f64 / end as f64) * w as f64) as usize;
 
-    // How many clips sound under each dot column.
+    // How many clips sound under each dot column. Once over every clip a
+    // frame: the strip is the whole song, so the whole song is its input;
+    // a few hundred clips, each a range add into a fixed array.
     let mut busy = [0u16; MOST_COLUMNS * 2];
     for track in nav.tracks.iter().filter(|t| !t.is_bus()) {
         for clip in track.clips.iter().filter(|c| c.sounds()) {

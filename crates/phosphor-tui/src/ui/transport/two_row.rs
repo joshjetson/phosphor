@@ -15,7 +15,7 @@
 
 use super::beat::{display_width, draw_display, draw_lights, lights_width, position_text, pulse, state_word};
 use super::fields::{drop_from, fields, line_of, width_of, Keep};
-use super::super::kit::meter::{meter_h, Level, FLOOR_DB};
+use super::super::kit::meter::{dbfs, meter_h, peak_words, Level};
 use super::super::*;
 
 /// The branding's column, when there is room for it.
@@ -115,25 +115,23 @@ fn master_meter(frame: &mut Frame, area: Rect, nav: &NavState) {
     let track = &nav.tracks[index];
     let (l, r) = track.vu_levels();
     let held = nav.meters.at(index);
-    let db = |v: f32| if v > 0.0 && v.is_finite() { 20.0 * v.log10() } else { FLOOR_DB - 1.0 };
     // The label and a space before the bar; a space and `-10.2 pk` after.
     let bar_w = area.width.saturating_sub(11);
     let buf = frame.buffer_mut();
     for (row, (label, level)) in [("L", l), ("R", r)].into_iter().enumerate() {
         let y = area.y + row as u16;
-        let label_s = theme::muted();
-        super::super::kit::put_str(buf, area.x, y, label, label_s);
-        let peak = if held.tick() > 0.0 { db(held.tick()) } else { FLOOR_DB - 1.0 };
-        meter_h(buf, area.x + 2, y, bar_w, Level { db: db(level), peak_db: peak, clipped: held.clipped }, theme::bg_val());
+        super::super::kit::put_str(buf, area.x, y, label, theme::muted());
+        let level = Level { db: dbfs(level), peak_db: dbfs(held.tick()), clipped: held.clipped };
+        meter_h(buf, area.x + 2, y, bar_w, level, theme::bg_val());
     }
-    // The held peak, on the right row: the number a gain is set by.
-    let peak = db(held.max);
-    let (text, style) = if held.max <= 0.0 {
-        ("  -\u{221E} pk".to_string(), theme::dim())
-    } else if peak >= 0.0 {
-        (format!("{peak:>+4.1} pk"), Style::default().fg(theme::glow().clip).bg(theme::bg_val()).add_modifier(Modifier::BOLD))
+    // The held peak, on the right row: the number a gain is set by, red
+    // from full scale up.
+    let style = if held.max <= 0.0 {
+        theme::dim()
+    } else if dbfs(held.max) >= 0.0 {
+        Style::default().fg(theme::glow().clip).bg(theme::bg_val()).add_modifier(Modifier::BOLD)
     } else {
-        (format!("{peak:>4.1} pk"), theme::normal())
+        theme::normal()
     };
-    super::super::kit::put_str(buf, area.x + 3 + bar_w, area.y + 1, &text, style);
+    super::super::kit::put_str(buf, area.x + 3 + bar_w, area.y + 1, &format!("{} pk", peak_words(held.max)), style);
 }
