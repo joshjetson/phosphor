@@ -8,7 +8,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
     summary: "the keys that work everywhere",
     body: &[
         Heading("global"),
-        Key("spc", "this menu \u{00b7} spc again, or esc, closes it"),
+        Key("spc", "this menu \u{00b7} spc again plays/pauses \u{00b7} esc closes it"),
         Key("spc+h", "these help topics"),
         Key("tab / shift+tab", "next / previous pane"),
         Key("esc", "back one level, anywhere"),

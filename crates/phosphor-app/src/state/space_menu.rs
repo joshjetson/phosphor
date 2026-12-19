@@ -60,7 +60,8 @@ impl SpaceAction {
     }
 }
 
-/// The space menu: press Space to open, Space again to close.
+/// The space menu: press Space to open; Space again plays or pauses, and
+/// Esc closes it.
 /// Shows all Space+key shortcuts, actions, and help topics.
 #[derive(Debug)]
 pub struct SpaceMenu {

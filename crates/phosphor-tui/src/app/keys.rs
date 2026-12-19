@@ -465,6 +465,14 @@ impl App {
             return;
         }
 
+        // A held Space is one Space. With the computer keyboard on, the
+        // terminal reports held keys as repeats, and a held Space would
+        // open the menu, play, open it, pause. Plain terminals send a held
+        // key as presses, which cannot be told apart and are let through.
+        if key.code == KeyCode::Char(' ') && key.kind == KeyEventKind::Repeat {
+            return;
+        }
+
         // Space menu open
         if self.nav.space_menu.open {
             // A help card takes the keys while it is up: j/k read it, Esc

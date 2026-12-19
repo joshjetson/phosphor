@@ -16,8 +16,8 @@
 //! What is not a change of the player's is kept out three ways:
 //!
 //! * text that was already changing — the position counter while playing, a
-//!   meter's number — differed between the two frames before the change too,
-//!   and is passed over;
+//!   meter's number, a beat digit — had not held still for
+//!   [`STILL_FRAMES`] frames before the change, and is passed over;
 //! * pictures are not text: braille, block elements and box lines are left
 //!   to move on their own (the curve moves with the value anyway);
 //! * a change that rewrites more than a few rows — a track added, a song
@@ -26,10 +26,10 @@
 //!
 //! # Cost
 //!
-//! Two copies of the frame are kept, refreshed every frame: a pass over the
-//! cells, the same order of work as ratatui's own diff of the frame it
-//! sends, and no allocation once the size is settled. The comparison runs
-//! once per change, not per frame.
+//! A copy of the frame and a byte a cell are kept, refreshed every frame in
+//! one pass over the cells — the same order of work as ratatui's own diff of
+//! the frame it sends — with no allocation once the size is settled. The
+//! comparison runs once per change, not per frame.
 
 use std::time::{Duration, Instant};
 
@@ -44,6 +44,12 @@ pub(crate) const FLASH_FOR: Duration = Duration::from_millis(150);
 /// More rows than this changed at once is a new screen, not a value.
 const MOST_ROWS: usize = 3;
 
+/// How many frames a cell must have held still to count as a value the
+/// change moved: about 130 ms at the loop's pace. Two frames is not enough —
+/// a beat digit or a readout can hold that long and then tick over on the
+/// very frame a knob turns.
+const STILL_FRAMES: u8 = 8;
+
 /// The run of cells lit on one row, both ends included.
 #[derive(Debug, Clone, PartialEq)]
 struct Lit {
@@ -57,10 +63,10 @@ struct Lit {
 pub(crate) struct ValueFlash {
     /// The undo stack's edit id the last frame showed.
     seen: Option<u64>,
-    /// The last frame as drawn, before any flash was painted on it, and the
-    /// frame before that.
+    /// The last frame as drawn, before any flash was painted on it.
     last: Buffer,
-    before: Buffer,
+    /// How many frames each cell of it has held still, up to the last.
+    still: Vec<u8>,
     lit: Vec<Lit>,
     since: Option<Instant>,
 }
@@ -96,13 +102,21 @@ impl ValueFlash {
         (f32::from(FLASH_PEAK_PCT) * left).round() as u16
     }
 
-    /// Keep this frame, clean, as the last; the last becomes the one before.
+    /// Keep this frame, clean, as the last, counting how long each cell
+    /// has held still. A new size starts every count again.
     fn remember(&mut self, buf: &Buffer) {
-        std::mem::swap(&mut self.last, &mut self.before);
-        if self.last.area == buf.area {
-            self.last.content.clone_from(&buf.content);
-        } else {
+        if self.last.area != buf.area {
             self.last = buf.clone();
+            self.still = vec![0; buf.content.len()];
+            return;
+        }
+        for ((kept, still), cell) in self.last.content.iter_mut().zip(&mut self.still).zip(&buf.content) {
+            if kept.symbol() == cell.symbol() {
+                *still = still.saturating_add(1);
+            } else {
+                *still = 0;
+            }
+            kept.clone_from(cell);
         }
     }
 
@@ -110,7 +124,7 @@ impl ValueFlash {
     /// that changed.
     fn changed(&self, buf: &Buffer, now: Instant) -> Vec<Lit> {
         let area = buf.area;
-        if self.last.area != area || self.before.area != area {
+        if self.last.area != area || self.still.len() != buf.content.len() {
             return Vec::new();
         }
         let lit_now = self.heat(now) > 0;
@@ -129,7 +143,7 @@ impl ValueFlash {
                 }
                 // Already moving before the change — unless it is the value
                 // being held down, whose key repeat keeps it moving.
-                let steady = last_s == self.before[(x, y)].symbol();
+                let steady = self.still[buf.index_of(x, y)] >= STILL_FRAMES;
                 if !steady && !(lit_now && self.is_lit(x, y)) {
                     continue;
                 }
@@ -222,15 +236,38 @@ mod tests {
         buf
     }
 
-    /// Draw frames through the flash, the edit id given per frame; answer
-    /// the lit runs after the last.
+    /// Show one screen long enough for every cell of it to count as still.
+    fn settle(flash: &mut ValueFlash, lines: &[&str], id: u64, at: Instant) {
+        for _ in 0..=STILL_FRAMES {
+            flash.apply(&mut screen(lines), id, at);
+        }
+    }
+
+    /// Draw frames through the flash, the edit id given per frame, the
+    /// first held until it is still; answer the flash after the last.
     fn run(frames: &[(&[&str], u64)], at: Instant) -> ValueFlash {
         let mut flash = ValueFlash::default();
-        for (lines, id) in frames {
+        let (first, rest) = frames.split_first().unwrap();
+        settle(&mut flash, first.0, first.1, at);
+        for (lines, id) in rest {
             let mut buf = screen(lines);
             flash.apply(&mut buf, *id, at);
         }
         flash
+    }
+
+    /// A beat digit that held for a couple of frames and ticks over on the
+    /// very frame a knob turns is still not the change.
+    #[test]
+    fn text_that_held_only_briefly_does_not_light() {
+        let t = Instant::now();
+        let flash = run(
+            &[(&["beat 1  1.8k", STATUS], 1), (&["beat 2  1.8k", STATUS], 1), (&["beat 2  1.8k", STATUS], 1),
+              (&["beat 3  1.9k", STATUS], 2)],
+            t,
+        );
+        assert_eq!(flash.lit.len(), 1, "{:?}", flash.lit);
+        assert_eq!(flash.lit[0].from, 7, "the beat lit: {:?}", flash.lit);
     }
 
     const STATUS: &str = "status";
@@ -303,11 +340,12 @@ mod tests {
     fn a_held_key_stays_lit() {
         let t = Instant::now();
         let mut flash = ValueFlash::default();
-        for (i, text) in ["v 10", "v 10", "v 11", "v 12", "v 13"].iter().enumerate() {
+        settle(&mut flash, &["v 10", STATUS], 0, t);
+        for (i, text) in ["v 11", "v 12", "v 13"].iter().enumerate() {
             let mut buf = screen(&[text, STATUS]);
-            flash.apply(&mut buf, i.saturating_sub(1) as u64, t + Duration::from_millis(30 * i as u64));
+            flash.apply(&mut buf, i as u64 + 1, t + Duration::from_millis(30 * i as u64));
         }
-        assert_eq!(flash.heat(t + Duration::from_millis(120)), FLASH_PEAK_PCT);
+        assert_eq!(flash.heat(t + Duration::from_millis(60)), FLASH_PEAK_PCT);
     }
 
     /// The paint pushes the lit cells and only those, and a resize between
@@ -316,14 +354,11 @@ mod tests {
     fn it_paints_the_lit_cells_and_survives_a_resize() {
         let t = Instant::now();
         let mut flash = ValueFlash::default();
-        for (lines, id) in [(["q 1", STATUS], 1), (["q 1", STATUS], 1), (["q 2", STATUS], 2)] {
-            let mut buf = screen(&lines);
-            flash.apply(&mut buf, id, t);
-            if id == 2 {
-                assert_ne!(buf[(2, 0)].bg, Color::Rgb(10, 10, 10));
-                assert_eq!(buf[(0, 0)].bg, Color::Rgb(10, 10, 10));
-            }
-        }
+        settle(&mut flash, &["q 1", STATUS], 1, t);
+        let mut buf = screen(&["q 2", STATUS]);
+        flash.apply(&mut buf, 2, t);
+        assert_ne!(buf[(2, 0)].bg, Color::Rgb(10, 10, 10));
+        assert_eq!(buf[(0, 0)].bg, Color::Rgb(10, 10, 10));
         let mut small = Buffer::empty(Rect::new(0, 0, 3, 2));
         flash.apply(&mut small, 3, t);
     }
@@ -335,14 +370,11 @@ mod tests {
         let t = Instant::now();
         let mut flash = ValueFlash::default();
         let (ink, ground) = (Color::Rgb(20, 20, 30), Color::Rgb(250, 236, 200));
-        for (text, id) in [("q 1", 1), ("q 1", 1), ("q 2", 2)] {
-            let mut buf = screen(&[text, STATUS]);
-            buf[(2, 0)].set_fg(ink).set_bg(ground);
-            flash.apply(&mut buf, id, t);
-            if id == 2 {
-                assert_eq!(buf[(2, 0)].fg, ink);
-                assert_ne!(buf[(2, 0)].bg, ground);
-            }
-        }
+        settle(&mut flash, &["q 1", STATUS], 1, t);
+        let mut buf = screen(&["q 2", STATUS]);
+        buf[(2, 0)].set_fg(ink).set_bg(ground);
+        flash.apply(&mut buf, 2, t);
+        assert_eq!(buf[(2, 0)].fg, ink);
+        assert_ne!(buf[(2, 0)].bg, ground);
     }
 }
