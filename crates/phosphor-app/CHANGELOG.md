@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.128 — Touch-ups
+
+Small fixes after a look at every screen. On a small screen the playhead no longer writes over a track's name as it passes. Tape and Vintage Sampler 1 now have their own little picture in the effects chain like the other effects: tape shows the loop its tape traces, changing with drive, saturation and bias, and the vintage sampler shows its steep, dark frequency response.
+
 ## 0.3.127 — See what every knob does
 
 Instruments and effects now draw what their knobs do, from the sound's own maths. The synths (Phosphor Synth, Juno-60, Jupiter-8, Odyssey, Little Phatty, Prophet-6, TEO-5) show their filter, envelopes and LFO; the DX7 shows its algorithm and operator envelopes. Their panels are grouped into sections you jump between. The effects chain shows a small picture of each effect; the EQ is drawn tall; the compressor shows its curve with a live dot riding it, its gain reduction and a history; the delay draws its repeats, and an LFO its wave with a moving dot. The EQ, compressor, reverb, delay and the synths open on a face — one big picture with eight knobs under it — and v swaps between the face and the full panel, remembered for each kind of device. Every face uses the keys the rest of Phosphor does: j and k pick, h and l turn, H and L take bigger steps, [ and ] turn the page, { and } go to the next device, Enter types a value. On the EQ, j and k pick the band and h and l move its frequency; hold a band with Enter to reach its gain and shape.
