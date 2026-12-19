@@ -205,3 +205,15 @@ fn a_power_chord_implies_no_third() {
     let five = parse("C5").unwrap().unwrap().tones();
     assert_eq!(five.scale_mask & (1 << 3 | 1 << 4), 0, "a power chord picked a third");
 }
+
+/// A chord's scale is spelled from the key it implies: Fm7's F dorian is
+/// E♭ major's notes, so flats; E7's E mixolydian is A major's, so sharps;
+/// C major's own scale keeps the chord's spelling.
+#[test]
+fn a_scale_is_spelled_from_the_key_it_implies() {
+    let scale = |name: &str| parse(name).unwrap().unwrap().tones().scale_mask;
+    let m7 = phosphor_core::chord_vocab::by_suffix("m7");
+    assert!(scale_uses_flats(scale("Fm7"), 5, m7), "F dorian is flats");
+    assert!(!scale_uses_flats(scale("E7"), 4, phosphor_core::chord_vocab::by_suffix("7")), "E mixolydian is sharps");
+    assert!(!scale_uses_flats(scale("C"), 0, Some(0)), "C ionian has no flats");
+}

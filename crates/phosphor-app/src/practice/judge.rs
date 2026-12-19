@@ -21,6 +21,11 @@ pub const WINDOW_TIGHT_MS: f32 = 45.0;
 pub const WINDOW_COMFORTABLE_MS: f32 = 90.0;
 pub const WINDOW_FORGIVING_MS: f32 = 135.0;
 
+/// How much of the window, either side of the beat, a hit may be off and
+/// still be perfect — and still be good.
+pub const PERFECT_FRACTION: f32 = 0.25;
+pub const GOOD_FRACTION: f32 = 0.6;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
     #[default]
@@ -63,9 +68,9 @@ impl Verdict {
     /// its inner quarter, good to six tenths, early or late past that.
     #[must_use]
     pub fn of_hit(dev_ms: f32, window_ms: f32) -> Self {
-        if dev_ms.abs() <= window_ms * 0.25 {
+        if dev_ms.abs() <= window_ms * PERFECT_FRACTION {
             Self::Perfect(dev_ms)
-        } else if dev_ms.abs() <= window_ms * 0.6 {
+        } else if dev_ms.abs() <= window_ms * GOOD_FRACTION {
             Self::Good(dev_ms)
         } else if dev_ms < 0.0 {
             Self::Early(dev_ms)

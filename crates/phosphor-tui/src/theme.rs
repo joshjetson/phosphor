@@ -574,6 +574,19 @@ pub fn loop_band() -> Color { blend(palette().bg, Color::Rgb(70, 170, 180), 16) 
 /// The active theme's Glow roles — see [`Glow`].
 pub(crate) fn glow() -> &'static Glow { palette().glow }
 
+/// The colour an untouched white key rests at on the grand keyboard: the
+/// theme's palest colour laid over its background, so the keys read as a
+/// keyboard — light whites, dark blacks — in every palette, and a lit key
+/// stands out against them.
+pub(crate) fn key_ivory() -> Color { key_ivory_in(palette()) }
+fn key_ivory_in(p: &Palette) -> Color { blend(p.bg, p.glow.peak, 70) }
+
+/// A key pressed but moved elsewhere by the chordulator's fit: the accent
+/// dimmed into the background, darker than the ivory around it and plainly
+/// not the full accent of a sounding key.
+pub(crate) fn key_moved() -> Color { key_moved_in(palette()) }
+fn key_moved_in(p: &Palette) -> Color { blend(p.bg, p.glow.accent, 45) }
+
 /// A section's colour on the song minimap: its ruler colour, tinted into
 /// the background as far as the theme says.
 // The minimap arrives with the two-row transport.

@@ -72,6 +72,24 @@ pub fn key_uses_flats(tonic: u8) -> Option<bool> {
     }
 }
 
+/// Whether the notes of a chord's scale (`mask`, bit 0 = C) are written
+/// with flats: the signature of the major key that shares the most of them
+/// — F dorian is E♭ major's notes, so F G A♭ B♭ C D E♭. Where that key is
+/// C, which has no signature, the chord's own root spelling decides.
+#[must_use]
+pub fn scale_uses_flats(mask: u16, root: u8, quality: Option<usize>) -> bool {
+    let shared = |tonic: u8| {
+        phosphor_core::chord_vocab::scales::IONIAN
+            .iter()
+            .filter(|&&step| mask & 1 << ((tonic + step) % 12) != 0)
+            .count()
+    };
+    // The first of the best wins, counting up from C: a tie with C keeps
+    // the chord's own spelling.
+    let tonic = (0..12u8).fold(0u8, |best, t| if shared(t) > shared(best) { t } else { best });
+    key_uses_flats(tonic).unwrap_or_else(|| flat_by_default(root, quality))
+}
+
 /// A key's name the way its own signature spells it: Bb, not A#.
 #[must_use]
 pub fn key_name(tonic: u8) -> &'static str {

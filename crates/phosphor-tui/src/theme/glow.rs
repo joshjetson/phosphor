@@ -280,4 +280,20 @@ mod tests {
             assert!((10..=60).contains(&g.minimap_pct), "{name}: minimap_pct {}", g.minimap_pct);
         }
     }
+
+    /// On the grand keyboard a pressed key the fit moved stands apart from
+    /// the ivory keys around it and from a sounding key in the accent, in
+    /// every theme — Catppuccin's pastel accent once vanished into its
+    /// ivory.
+    #[test]
+    fn a_moved_key_reads_against_the_keys_around_it() {
+        for (index, name) in THEME_NAMES.iter().enumerate() {
+            let p = palette_at(index);
+            let (ivory, moved) = (super::super::key_ivory_in(p), super::super::key_moved_in(p));
+            let against_ivory = contrast(moved, ivory);
+            assert!(against_ivory >= 1.5, "{name}: a moved key is {against_ivory:.2}:1 on ivory");
+            let against_accent = contrast(moved, p.glow.accent);
+            assert!(against_accent >= 1.5, "{name}: a moved key is {against_accent:.2}:1 against a sounding one");
+        }
+    }
 }
