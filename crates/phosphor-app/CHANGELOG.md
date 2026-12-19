@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.126 — The main screen glows
+
+The main screen, redrawn. A two-row transport with beat lights that fade like phosphor, the position in big dot-matrix digits, and a strip of the whole song in its section colours with the loop and the playhead; a count-in counts down there in red. Track headers grow with your window, up to the name, the instrument and patch, a fader and a smooth meter with a held peak and a clip light; H and L move a held fader 6 dB. Sections get a row on the ruler, and the piano roll's keys light up while their notes sound, with a note panel on wide screens. The Space menu is a grouped sheet that says what each item does, and / searches every action and key. Adding a track is a new browser: families, instruments grouped by sound with their real patch counts, a card with a picture and the patch names, / to search every patch, recents and favourites — and your own drum kits. The Chordulator now draws the chord on a keyboard, with what your right hand played and where it landed, and the fingers practice room is redrawn: a big keyboard, a word for every note, a timing picture around the beat, streaks and a tempo ladder.
+
 ## 0.3.125 — Space Space plays
 
 Press Space twice to play or pause, from anywhere: one Space still opens the menu, and Space again plays, the way a musician's hand expects. Esc closes the menu. When you change a value — turn a knob, move a note, nudge the tempo — what changed glows for a moment in the theme's accent and fades, so you see exactly what you just did. The EQ's curve now joins up on steep slopes. This is the first step of a bigger refresh of the whole screen, with more to come.
