@@ -269,7 +269,12 @@ Phosphor runs on Windows, macOS and Linux. Everything is installed with
 one command — but that command needs the Rust toolchain, and each
 platform has one thing to do first. Start with yours:
 
-**Windows** — install Rust from [rustup.rs](https://rustup.rs). The
+**Windows, the quick way** — no Rust needed. Every
+[release](https://github.com/joshjetson/phosphor/releases) has a ready-to-run
+`phosphor-<version>-windows-x64.zip`: unzip it, open **Windows Terminal** in
+that folder, and run `.\phosphor.exe`. Nothing else to install.
+
+**Windows, building it yourself** — install Rust from [rustup.rs](https://rustup.rs). The
 installer will say it needs the Visual Studio C++ Build Tools and offer
 to set them up — say yes; Rust compiles through them on Windows and
 nothing works without them. Then open **Windows Terminal** (built into
