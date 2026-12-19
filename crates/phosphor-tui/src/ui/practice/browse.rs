@@ -85,14 +85,15 @@ pub(super) fn lines(area: Rect, room: &Room) -> Vec<Line<'static>> {
     if roomy {
         lines.push(Line::from(Span::styled(format!("   {}", family.coach()), theme::dim())));
         lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(
-            "   j/k drill \u{00b7} < > key \u{00b7} h hands \u{00b7} w wait/flow \u{00b7} c click \u{00b7} [ ] tempo",
-            theme::dim(),
-        )));
-        lines.push(Line::from(Span::styled(
-            "   enter \u{2014} start \u{00b7} esc \u{2014} leave \u{00b7} your controller sounds the selected track",
-            theme::dim(),
-        )));
+        // Three short lines rather than two long ones, so each fits the
+        // smallest screen whole.
+        for hint in [
+            "   j/k drill \u{00b7} < > key \u{00b7} h hands \u{00b7} w wait/flow",
+            "   c click \u{00b7} [ ] tempo \u{00b7} enter start \u{00b7} esc leave",
+            "   your controller sounds the selected track",
+        ] {
+            lines.push(Line::from(Span::styled(hint, theme::dim())));
+        }
     } else {
         lines.push(Line::from(Span::styled("   enter start \u{00b7} j/k drill \u{00b7} < > key \u{00b7} w mode", theme::dim())));
     }

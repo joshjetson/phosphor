@@ -44,7 +44,7 @@ pub(super) struct Shape {
     pub gap: bool,
     /// Whether every C is named on its key, so the octaves can be counted.
     pub names: bool,
-    /// Whether a white key at rest is drawn in [`ivory`] rather than the
+    /// Whether a white key at rest is drawn in [`theme::key_ivory`] rather than the
     /// band's dark rest — a keyboard big enough to be looked at, not only
     /// read.
     pub ivory: bool,
@@ -177,7 +177,7 @@ impl Shape {
         }
         let mut k = face(white);
         if k.rest && self.ivory {
-            k.bg = ivory();
+            k.bg = theme::key_ivory();
         }
         let style = Style::default().bg(k.bg);
         if self.gap && off == self.key_w - 1 {
@@ -348,13 +348,6 @@ impl KeyPaint {
     }
 }
 
-/// The colour an untouched white key rests at on the grand keyboard: the
-/// theme's palest colour laid over its background, so the keys read as a
-/// keyboard — light whites, dark blacks — in every palette, and a lit key
-/// stands out against them.
-pub(super) fn ivory() -> Color {
-    theme::blend(theme::bg_val(), theme::glow().peak, 70)
-}
 
 /// The colour an untouched black key rests at: dark enough to read as the
 /// gap between two white keys in every palette.

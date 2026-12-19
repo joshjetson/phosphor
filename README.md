@@ -1645,7 +1645,7 @@ that chord, so nothing you play clashes.
 - your left-hand keys in the track's colour, and the chord's other notes
   (ones you didn't play) a shade darker;
 - the notes your right hand actually sounds, after fitting, in the accent
-  colour;
+  colour, and a key you pressed that the fit moved in a dimmer shade of it;
 - a dot under every key you're holding: filled when it sounds as you
   played it, hollow when the fit moved it;
 - the split, marked over the keys.
@@ -2451,7 +2451,7 @@ Everything in the room is **generated, in any key** — no canned lesson
 content. The fingerings are the published standards (verified against
 conservatory charts), and they're drawn **on the keys**: every target key
 lights up with the finger number that belongs on it, 1 = thumb through
-5 = pinky, right hand amber, left hand blue.
+5 = pinky, each hand in its own colour.
 
 ### Getting started
 
@@ -2507,7 +2507,9 @@ After every rep the room reports:
   percentage. Conservatory hands measure about 7%; below 8% is what
   "perfectly even" sounds like to a listener.
 
-Each number is green when it's good and violet when it isn't.
+Each number is in the on-time colour when it's good and the off-beat colour
+when it isn't (the colours themselves follow your theme; the key under the
+rep strip shows them).
 
 ### Reading the screen
 
@@ -2518,12 +2520,13 @@ Each number is green when it's good and violet when it isn't.
   says how the whole rep went, like `CLEAN ✓ 16/16`, or why it wasn't
   clean, like `1 wrong note`. A tempo step (`+5 → ♩=97`) and a new best
   get a tag of their own.
-- The keys you should play now are lit in your hand's colour (right hand
-  amber, left hand blue) with the finger number on them. A key you press
-  turns green if it's right and red if it's wrong. A dot under a key means
-  it's down.
-- Played notes in the row above the keys take their verdict's colour:
-  green on time, violet early or late, red wrong or missed.
+- The keys you should play now are lit in your hand's colour, with the
+  finger number on them; the labels under the hands show which colour is
+  which hand. A key you press turns the on-time colour if it's right and
+  the wrong-note colour if it isn't. A dot under a key means it's down.
+- Played notes in the row above the keys take their verdict's colour: on
+  time, near the edge, early or late, or wrong or missed. A one-line key
+  under the rep strip names each colour.
 - In **flow**, a field of small dots near the bottom shows where each note
   landed around the beat: early to the left, late to the right, on the
   beat in the middle. Dots bunched to one side mean you rush or drag; a wide spread
