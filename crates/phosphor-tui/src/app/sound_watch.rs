@@ -18,9 +18,9 @@ const STALLED: &str = "no sound \u{b7} the audio device stopped \u{b7} see READM
 /// The stalled device came back and has the engine again.
 const BACK: &str = "sound is back";
 
-/// The least time between two of these messages: a device that stalls and
-/// recovers over and over keeps its indicator honest without the bottom
-/// bar repeating itself.
+/// The least time between two "no sound" messages: a device that stalls
+/// and recovers over and over keeps its indicator honest without the
+/// bottom bar repeating itself.
 const QUIET: Duration = Duration::from_secs(10);
 
 /// What keeps time when no device does, and what has been said about it.
@@ -33,13 +33,15 @@ pub(crate) struct SoundWatch {
     device: bool,
     /// Silent as of the last look.
     was_silent: bool,
-    /// When the last message went to the bottom bar.
+    /// When the last "no sound" message went to the bottom bar.
     said_at: Option<Instant>,
+    /// The last thing said was a "no sound" message, not yet answered.
+    said_silence: bool,
 }
 
 impl SoundWatch {
     pub(crate) fn new(clock: Option<SilentClock>, expected: bool, device: bool) -> Self {
-        Self { clock, expected, device, was_silent: false, said_at: None }
+        Self { clock, expected, device, was_silent: false, said_at: None, said_silence: false }
     }
 
     /// Sound was expected and the clock, not a device, is keeping time.
@@ -53,15 +55,17 @@ impl SoundWatch {
             return None;
         }
         self.was_silent = silent;
+        if !silent {
+            // Always answered when a "no sound" was the last thing said, so
+            // that message never outstays the SILENT tag it explained.
+            return std::mem::take(&mut self.said_silence).then_some(BACK);
+        }
         if self.said_at.is_some_and(|at| now.saturating_duration_since(at) < QUIET) {
             return None;
         }
         self.said_at = Some(now);
-        Some(match (silent, self.device) {
-            (true, false) => NO_DEVICE,
-            (true, true) => STALLED,
-            (false, _) => BACK,
-        })
+        self.said_silence = true;
+        Some(if self.device { STALLED } else { NO_DEVICE })
     }
 }
 
@@ -98,8 +102,9 @@ mod tests {
         assert_eq!(watch.change(true, t0 + Duration::from_secs(1)), None);
     }
 
-    /// A device that stalls and recovers is reported both ways, but not
-    /// more often than every ten seconds however often it sputters.
+    /// A stall is reported no more than once every ten seconds however
+    /// often the device sputters, and every stall that was reported is
+    /// answered when the sound returns — never one that was not.
     #[test]
     fn a_sputtering_device_is_not_repeated() {
         let mut watch = SoundWatch::new(None, true, true);
@@ -107,9 +112,11 @@ mod tests {
         let at = |s: u64| t0 + Duration::from_secs(s);
         assert_eq!(watch.change(false, at(0)), None);
         assert_eq!(watch.change(true, at(1)), Some(STALLED));
-        assert_eq!(watch.change(false, at(3)), None);
+        assert_eq!(watch.change(false, at(3)), Some(BACK));
         assert_eq!(watch.change(true, at(5)), None);
-        assert_eq!(watch.change(false, at(12)), Some(BACK));
+        assert_eq!(watch.change(false, at(7)), None);
+        assert_eq!(watch.change(true, at(12)), Some(STALLED));
+        assert_eq!(watch.change(false, at(13)), Some(BACK));
     }
 
     /// A test app has no clock and is never silent.

@@ -469,8 +469,11 @@ to it:
 
 ```bash
 sudo apt install libasound2-plugins pulseaudio-utils alsa-utils
-printf 'pcm.!default { type pulse }\nctl.!default { type pulse }\n' > ~/.asoundrc
+printf 'pcm.!default { type pulse }\nctl.!default { type pulse }\n' >> ~/.asoundrc
 ```
+
+The `>>` adds the two lines to the end of `~/.asoundrc`, making it if
+there is none, so nothing you already have there is lost.
 
 Then check: `speaker-test -c2 -t sine` should play a tone (Ctrl+C stops
 it), and `pactl info` should name a server. If `pactl info` fails, WSLg is

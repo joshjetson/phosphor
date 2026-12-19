@@ -51,6 +51,8 @@ const STEADY: Duration = Duration::from_secs(1);
 
 /// The longest gap between a device's calls that still counts as steady.
 /// Generous, because a shared server's large buffers come ~100 ms apart.
+/// A device whose blocks are longer than this never counts as steady and
+/// never gets the engine back — no real device runs blocks that long.
 const STEADY_GAP: Duration = Duration::from_millis(250);
 
 /// How often the watchdog looks while the device is driving.
@@ -64,8 +66,10 @@ const SILENT_BLOCK: usize = 256;
 
 /// How far behind the wall clock the clock may fall before it stops trying
 /// to catch up. A sound card that misses its time does not render the gap
-/// afterwards, and nor does this: after a machine sleeps, time resumes
-/// rather than racing through the hours it slept.
+/// afterwards, and nor does this: a thread starved for longer starts again
+/// from now. That includes sleep on Windows, where `Instant` keeps counting
+/// while the machine sleeps; on Linux and macOS it stops, so waking is not
+/// seen as lost time at all.
 const MAX_LAG: Duration = Duration::from_millis(250);
 
 /// The engine, and which of its two drivers should be turning it.
@@ -88,14 +92,19 @@ impl EngineDrive {
     /// The engine, waiting for a driver: the device's turn until a
     /// [`SilentClock`] says otherwise.
     pub fn new(audio: EngineAudio, transport: Arc<Transport>) -> Arc<Self> {
-        Arc::new(Self {
+        let drive = Arc::new(Self {
             overruns: audio.overrun_counter(),
             audio: Mutex::new(audio),
             transport,
             silent: AtomicBool::new(false),
             device_calls: AtomicU32::new(0),
             stop: AtomicBool::new(false),
-        })
+        });
+        // Taken once here, on the thread building the app: on Apple
+        // platforms the mutex may allocate the first time it is locked,
+        // and otherwise that first time would be the first audio callback.
+        drop(drive.audio.try_lock());
+        drive
     }
 
     /// The device callback's whole body: render the block, unless the
