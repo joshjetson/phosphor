@@ -21,7 +21,7 @@ const COMP_HIGH_DB: f64 = 6.0;
 /// threshold ruled, the curve from the compressor's own parameters, and
 /// the live input as a dot riding it.
 pub(crate) fn transfer(buf: &mut Buffer, area: Rect, params: &[f32], input_db: Option<f32>, ink: Color, hot: bool) {
-    if too_small(area, 4, 2) {
+    if too_small(area, 4, 1) {
         return;
     }
     let words = labelled(area);
@@ -95,7 +95,7 @@ const TAPS_FLOOR_DB: f64 = -60.0;
 /// the repeats alternate above and below the middle, left and right.
 /// `feedback` is the fraction each repeat keeps (1.0 is unity).
 pub(crate) fn taps(buf: &mut Buffer, area: Rect, time_s: f64, feedback: f64, ping_pong: bool, span_s: f64, ink: Color) {
-    if too_small(area, 4, 2) || time_s <= 0.0 || span_s <= 0.0 {
+    if too_small(area, 4, 1) || time_s <= 0.0 || span_s <= 0.0 {
         return;
     }
     let mut dots = Dots::new(usize::from(area.width), usize::from(area.height));
@@ -152,7 +152,7 @@ pub(crate) fn decay_sketch(
     high_decay_s: f64,
     ink: Color,
 ) {
-    if too_small(area, 6, 2) || decay_s <= 0.0 {
+    if too_small(area, 6, 1) || decay_s <= 0.0 {
         return;
     }
     let span = predelay_s + decay_s * 1.1;
