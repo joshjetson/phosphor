@@ -157,7 +157,7 @@ pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavStat
         }
     }
 
-    frame.render_widget(Paragraph::new(Line::from(spans)), area);
+    frame.render_widget(Paragraph::new(fit_line(Line::from(spans), usize::from(area.width))), area);
 }
 
 pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
@@ -235,7 +235,8 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
 
             for (i, &val) in values[..count].iter().enumerate().skip(scroll_offset).take(visible_rows) {
                 let is_cur = focused && cursor == i;
-                let name = names.get(i).unwrap_or("?");
+                let name = params::control_name(&names, instrument, values, i);
+                let name = name.as_ref();
 
                 let indicator = if is_cur { "\u{25B6}" } else { " " };
                 let name_s = if is_cur { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
@@ -248,15 +249,20 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
                         Span::styled(format!(" {label}"), dim_s),
                     ]));
                 } else {
-                    // Marker, name and the space before the reading: 12 cells.
-                    let bar_w = (w.saturating_sub(14)).min(10);
-                    let reading = params::fit_reading(&params::value_text(instrument, values, i, plugin), w.saturating_sub(12 + bar_w));
+                    // Marker, name, a space either side of the bar and
+                    // the reading's four: the bar is the same width on
+                    // every row, whatever its number says, so the rows
+                    // line up as a column of faders.
+                    const READING: usize = 4;
+                    let bar_w = w.saturating_sub(13 + READING).min(10);
+                    let reading = params::fit_reading(&params::value_text(instrument, values, i, plugin), READING);
                     // A number that still will not fit takes its room from the bar.
-                    let bar_w = bar_w.min(w.saturating_sub(12 + reading.chars().count()));
+                    let bar_w = bar_w.min(w.saturating_sub(13 + reading.chars().count()));
                     let mark = super::lfo::Mark::on_panel(nav, i);
                     lines.push(Line::from(vec![
                         Span::styled(format!(" {indicator} "), name_s),
                         Span::styled(mark.name(name, 8), name_s),
+                        Span::styled(" ", theme::bg()),
                         Span::styled(params::bar(val, bar_w, mark.swing), if is_cur { theme::amber() } else { theme::muted() }),
                         Span::styled(format!(" {reading}"), dim_s),
                     ]));
@@ -366,7 +372,7 @@ pub(super) fn render_inst_config(frame: &mut Frame, area: Rect, nav: &NavState) 
     let first = page * per_page;
 
     let mut lines: Vec<Line> =
-        vec![inst_header(nav, track, instrument, count, page, pages, focused)];
+        vec![fit_line(inst_header(nav, track, instrument, count, page, pages, focused), w)];
     if orphaned_sampler {
         lines.push(Line::from(Span::styled(
             "  the sampler needs its own track for pads \u{00b7} these two are all this one has",
@@ -389,7 +395,7 @@ pub(super) fn render_inst_config(frame: &mut Frame, area: Rect, nav: &NavState) 
                 instrument,
                 values,
                 index,
-                names.get(index).unwrap_or("?"),
+                &params::control_name(&names, instrument, values, index),
                 focused && index == cursor,
                 cell_w,
             ));
@@ -504,8 +510,14 @@ fn inst_cell(
             },
         ));
     } else {
-        let reading = params::value_text(instrument, values, index, nav.panel().and_then(|v| v.plugin));
-        let bar_w = value_w.saturating_sub(reading.chars().count() + 1).min(12);
+        // The bar keeps one width whatever its reading — `50%`, `full` and
+        // `800ms` used to give three different bars in one column.
+        const READING: usize = 5;
+        let reading = params::fit_reading(
+            &params::value_text(instrument, values, index, nav.panel().and_then(|v| v.plugin)),
+            READING,
+        );
+        let bar_w = value_w.saturating_sub(READING.max(reading.chars().count()) + 1).min(12);
         let value = values.get(index).copied().unwrap_or(0.0);
         spans.push(Span::styled(
             params::bar(value, bar_w, mark.swing),
@@ -544,7 +556,10 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     let focused = nav.focused_pane == Pane::ClipView && nav.clip_view.focus == ClipViewFocus::PianoRoll;
     let in_col_mode = focused; // columns always visible when piano roll is focused
     let in_row_mode = focused && pr.focus == PianoRollFocus::Row;
-    let key_w = 6usize;
+    // A drum track's keys are its kit's sounds, named — `kick 3`, `BD` —
+    // in a wider column than a note name needs.
+    let kit = track.drum_kit();
+    let key_w = if kit.is_some() { 9 } else { 6 };
     let note_w = w.saturating_sub(key_w + 1);
 
     // Column geometry — based on actual clip length
@@ -578,19 +593,20 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         // velocity, which is otherwise a byte with no face. A note left to
         // chance shows its chance instead: the rarer and stranger fact, and
         // the gutter holds one (the velocity is still its brightness).
+        let kw = key_w - 1;
         if snap.recording {
-            hdr_spans.push(Span::styled(" \u{25CF}REC", Style::default().fg(theme::rec_active_val()).add_modifier(Modifier::BOLD)));
+            hdr_spans.push(Span::styled(format!("{:>kw$}", "\u{25CF}REC"), Style::default().fg(theme::rec_active_val()).add_modifier(Modifier::BOLD)));
             hdr_spans.push(Span::styled(" ", theme::bg()));
         } else if pr.edit_mode {
             let label = match notes.get(pr.edit_cursor) {
                 Some(n) if n.chance < phosphor_core::chance::ALWAYS => format!("{:>4}%", n.chance),
                 Some(n) => format!("v{:>4}", n.velocity),
-                None => "     ".to_string(),
+                None => String::new(),
             };
-            hdr_spans.push(Span::styled(label, theme::amber()));
+            hdr_spans.push(Span::styled(format!("{label:>kw$}"), theme::amber()));
             hdr_spans.push(Span::styled(" ", theme::bg()));
         } else {
-            hdr_spans.push(Span::styled("      ", theme::bg()));
+            hdr_spans.push(Span::styled(" ".repeat(key_w), theme::bg()));
         }
         hdr_spans.push(Span::styled("\u{2502}", theme::border_style()));
         for c in 0..visible_cols {
@@ -712,7 +728,11 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
         };
 
         let mut spans: Vec<Span> = Vec::new();
-        spans.push(Span::styled(format!("{:>5} ", phosphor_app::format::note_name(note)), Style::default().fg(key_fg).bg(key_bg)));
+        let label = match kit {
+            Some(kit) => super::sequencer_labels::key_label(note, kit, key_w - 1),
+            None => phosphor_app::format::note_name(note),
+        };
+        spans.push(Span::styled(format!("{label:>kw$} ", kw = key_w - 1), Style::default().fg(key_fg).bg(key_bg)));
         spans.push(Span::styled("\u{2502}",
             if note % 12 == 0 { Style::default().fg(theme::grid_major()).bg(theme::bg_val()) }
             else { theme::border_style() }));

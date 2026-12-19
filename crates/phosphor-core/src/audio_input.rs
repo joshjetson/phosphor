@@ -282,7 +282,9 @@ impl InputReceiver {
             peak[0] = peak[0].max(pair[0].abs());
             peak[1] = peak[1].max(pair[1].abs());
         }
-        crate::mixer::publish_vu(&self.status.meter, peak[0], peak[1]);
+        let frames = block.len() / CHANNELS;
+        let release = crate::engine::vu_release(frames, self.status.sample_rate as f32);
+        self.status.meter.publish(peak[0], peak[1], release);
         if peak[0] >= CLIP_LEVEL || peak[1] >= CLIP_LEVEL {
             self.status.clipped.store(true, Ordering::Relaxed);
         }

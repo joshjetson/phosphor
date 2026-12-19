@@ -442,6 +442,30 @@ fn curve_lines(
         );
     }
 
+    // Each band's number, on the curve at its own frequency, the way a
+    // parametric's nodes sit on its curve. The band strip below is evenly
+    // spaced so it can be read and walked; this is what ties a column of it
+    // to a place on the frequency axis — band 5 at 2.5k sits over 2.5k.
+    for band in 0..FxView::TRIM {
+        let at = |control: usize| f64::from(params.get(band * FxView::CONTROLS + control).copied().unwrap_or(0.0));
+        if at(5) < 0.5 {
+            continue;
+        }
+        let hz = at(1);
+        let Some(x) = hz_column(hz, plot_w) else { continue };
+        let db = composite.response_db(hz);
+        if !db.is_finite() {
+            continue;
+        }
+        let row = db_dot(db, dots_y) / 4;
+        let style = if band == view.band {
+            Style::default().fg(theme::bg_val()).bg(theme::amber_bright_val()).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme::bg_val()).bg(theme::normal_val())
+        };
+        cells[row][LABEL + x] = (char::from(b'1' + band as u8), style);
+    }
+
     let mut lines = grid_to_lines(cells);
 
     // Decade ticks, under the plot.
@@ -483,6 +507,14 @@ fn db_row(db: f64, rows: usize) -> Option<usize> {
     (dot < rows * 4).then_some(dot / 4)
 }
 
+/// The dot row a level sits on, of `dots_y` from the top. Clipped, not
+/// clamped away: a band driven past the window flattens on the edge of the
+/// drawing and its number keeps saying what it is.
+fn db_dot(db: f64, dots_y: usize) -> usize {
+    let t = ((CURVE_DB - db) / (2.0 * CURVE_DB)).clamp(0.0, 1.0);
+    ((t * (dots_y - 1) as f64).round() as usize).min(dots_y - 1)
+}
+
 /// Set the braille dot for one column of one curve.
 #[allow(clippy::too_many_arguments)]
 fn plot_dot(
@@ -499,10 +531,7 @@ fn plot_dot(
     if !db.is_finite() {
         return;
     }
-    // Clipped, not clamped away: a band driven past the window flattens on
-    // the edge of the drawing and its number keeps saying what it is.
-    let t = ((CURVE_DB - db) / (2.0 * CURVE_DB)).clamp(0.0, 1.0);
-    let dot_y = ((t * (dots_y - 1) as f64).round() as usize).min(dots_y - 1);
+    let dot_y = db_dot(db, dots_y);
     let (column, row) = (dot_x / 2, dot_y / 4);
     let index = row * plot_w + column;
     if index >= dots.len() {
@@ -551,7 +580,7 @@ fn render_eq(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, i
     let params = &slot.params;
     let rate = f64::from(nav.sample_rate.max(8_000));
 
-    let mut lines: Vec<Line> = vec![eq_readout(params, view, index)];
+    let mut lines: Vec<Line> = vec![fit_line(eq_readout(params, view, index), w)];
     if slot.bypass {
         lines.push(Line::from(Span::styled(
             "  bypassed \u{2014} b puts it back in the signal path",

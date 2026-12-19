@@ -112,7 +112,7 @@ pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
                 if is_cur {
                     row.push(Span::styled("   enter \u{2192} read", theme::amber()));
                 }
-                lines.push(Line::from(row));
+                lines.push(fit_line(Line::from(row), usize::from(list_area.width)));
             }
             frame.render_widget(Paragraph::new(lines), list_area);
         }
@@ -155,7 +155,7 @@ fn render_help_card(frame: &mut Frame, nav: &NavState, topic: &HelpTopic) {
         .iter()
         .skip(scroll)
         .take(rows)
-        .map(|line| help_line(*line, inner.width as usize))
+        .map(|line| fit_line(help_line(*line, inner.width as usize), inner.width as usize))
         .collect();
     frame.render_widget(
         Paragraph::new(lines),

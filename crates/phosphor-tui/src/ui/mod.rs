@@ -99,6 +99,37 @@ fn render_too_small(frame: &mut Frame, area: Rect) {
     );
 }
 
+/// `line` cut to `width` cells, ending in `…` where it was cut, in the
+/// style of the text it cut — the styled twin of
+/// [`phosphor_app::state::elide_right`], which does the cutting. A line a
+/// widget simply clipped read as a word that stopped (`lea`, `quanti`), not
+/// as a line with more to say.
+fn fit_line(line: Line<'_>, width: usize) -> Line<'_> {
+    if line.width() <= width {
+        return line;
+    }
+    if width == 0 {
+        return Line::default();
+    }
+    let mut room = width;
+    let mut spans = Vec::new();
+    for span in line.spans {
+        let len = span.content.chars().count();
+        if len < room {
+            room -= len;
+            spans.push(span);
+            continue;
+        }
+        // The span the edge falls in: cut it with room for the `…`, or —
+        // when it would end exactly at the edge — mark it anyway, since
+        // more follows it.
+        let text = phosphor_app::state::elide_right(&format!("{}\u{2026}", span.content), room);
+        spans.push(Span::styled(text, span.style));
+        break;
+    }
+    Line { spans, ..line }
+}
+
 /// Rendering context for a single track row. Bundles all the per-track
 /// state needed by render_header and render_clips so we don't pass 9 args.
 struct TrackCtx<'a> {

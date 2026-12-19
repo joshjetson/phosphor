@@ -2885,15 +2885,18 @@ fn render(mixer: &mut Mixer, transport: &Transport, frames: usize, blocks: usize
 ///
 /// It used to be wrong for a second reason as well: the decay fired on
 /// equality, so a steady signal alternated between the true peak and 85%
-/// of it. `publish_vu` holds on equality now, and this still takes the
+/// of it. `VuLevels::publish` holds on equality now, and this still takes the
 /// maximum because settling is the thing it is really waiting for.
+///
+/// The meter falls 20 dB a second (see `engine::vu_release`), so settling
+/// is waited out in time: three seconds covers any drop these tests make.
 fn settled_vu(
     mixer: &mut Mixer,
     transport: &Transport,
     frames: usize,
     handle: &TrackHandle,
 ) -> (f32, f32) {
-    let _ = render(mixer, transport, frames, 40);
+    let _ = render(mixer, transport, frames, 3 * 44_100 / frames);
     let first = handle.vu.get();
     let _ = render(mixer, transport, frames, 1);
     let second = handle.vu.get();
@@ -3175,8 +3178,8 @@ fn muting_a_track_kills_its_sends() {
     handle.config.muted.store(true, std::sync::atomic::Ordering::Relaxed);
     let out = render(&mut mixer, &transport, 256, 1);
     assert_eq!(peak_of(&out), 0.0, "a muted track was still audible");
-    // The meter decays rather than snapping, so run it out.
-    let _ = render(&mut mixer, &transport, 256, 60);
+    // The meter falls 20 dB a second rather than snapping, so run it out.
+    let _ = render(&mut mixer, &transport, 256, 3 * 44_100 / 256);
     assert!(bus.vu.get().0 < 1.0e-3, "the send survived the mute");
 }
 
@@ -3969,25 +3972,43 @@ impl Effect for Tail {
 #[test]
 fn a_steady_signal_holds_the_meter_still() {
     let vu = VuLevels::new();
+    let release = crate::engine::vu_release(256, 48_000.0);
     for _ in 0..8 {
-        publish_vu(&vu, 0.5, 0.25);
+        vu.publish(0.5, 0.25, release);
     }
     assert_eq!(vu.get(), (0.5, 0.25));
     // Ten more blocks of exactly the same level do not move it.
     for _ in 0..10 {
-        publish_vu(&vu, 0.5, 0.25);
+        vu.publish(0.5, 0.25, release);
         assert_eq!(vu.get(), (0.5, 0.25), "a level that is not moving moved the meter");
     }
 
     // ...and a signal that stops still falls.
-    publish_vu(&vu, 0.0, 0.0);
+    vu.publish(0.0, 0.0, release);
     let (l, r) = vu.get();
     assert!(l < 0.5 && l > 0.0, "the meter did not decay: {l}");
     assert!(r < 0.25 && r > 0.0);
 
     // ...and a louder block is taken at once.
-    publish_vu(&vu, 0.9, 0.9);
+    vu.publish(0.9, 0.9, release);
     assert_eq!(vu.get(), (0.9, 0.9));
+}
+
+/// A meter falls by time, not by blocks: a second of silence takes it down
+/// 20 dB whatever the block size, so a drum hit holds a 10 dB cell of the
+/// track meter for half a second rather than for a frame or two.
+#[test]
+fn a_meter_falls_twenty_db_a_second_at_any_block_size() {
+    for (frames, rate) in [(64, 44_100), (256, 48_000), (1024, 96_000)] {
+        let vu = VuLevels::new();
+        vu.publish(1.0, 1.0, 1.0);
+        let release = crate::engine::vu_release(frames, rate as f32);
+        for _ in 0..(rate / frames) {
+            vu.publish(0.0, 0.0, release);
+        }
+        let fallen = 20.0 * vu.get().0.log10();
+        assert!((-20.5..=-19.5).contains(&fallen), "{frames} frames at {rate}: fell {fallen} dB in a second");
+    }
 }
 
 /// The step clock follows the song's tempo map: a beat a half second

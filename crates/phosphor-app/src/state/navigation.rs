@@ -457,12 +457,38 @@ impl NavState {
             (ClipViewFocus::PianoRoll, _, ClipTab::PianoRoll) => {
                 self.clip_view.clip_tab = ClipTab::Settings;
             }
-            // Piano roll: auto → back to trk fx
+            // Piano roll: auto → back to trk fx. The right side goes back to
+            // the track's own view as well: left on the settings it would
+            // sit beside the chain with no tab lit to say whose it is.
             (ClipViewFocus::PianoRoll, _, ClipTab::Settings) => {
                 self.clip_view.focus = ClipViewFocus::FxPanel;
                 self.clip_view.fx_panel_tab = FxPanelTab::TrackFx;
                 self.clip_view.fx_cursor = 0;
+                self.clip_view.clip_tab = if has_sequencer {
+                    ClipTab::Sequencer
+                } else if has_pads {
+                    ClipTab::Pads
+                } else {
+                    ClipTab::PianoRoll
+                };
             }
+        }
+    }
+
+    /// A tab the cursor's track has not got cannot stay open behind it:
+    /// walking from a sampler to a synth, or opening a song whose last
+    /// track made was a sampler, would leave the pad map showing with
+    /// nothing on it and the mode tag still saying PADS. Such a tab falls
+    /// back to the instrument's panel, which every track has.
+    pub fn fit_clip_tab(&mut self) {
+        let Some(track) = self.tracks.get(self.track_cursor) else { return };
+        let fits = match self.clip_view.clip_tab {
+            ClipTab::Pads => track.sampler.is_some(),
+            ClipTab::Sequencer => track.sequencer.is_some(),
+            _ => true,
+        };
+        if !fits {
+            self.clip_view.clip_tab = ClipTab::InstConfig;
         }
     }
 

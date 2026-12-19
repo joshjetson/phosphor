@@ -500,9 +500,11 @@ Every note outside the keyboard is silent.
 The kit has one hi-hat: any closed hat cuts a ringing open hat off, and so
 does another open hat. Claps cut nothing, so you can stack one on a snare.
 
-The `level` knobs on the bd, sd, cp, ch and oh strips mix the five families.
-`tune` on bd and sd is a sampler's pitch slider — pitch and length move
-together. `decay` on bd, ch and oh shortens each sound: from the middle of
+The panel names its strips by family — `kick lvl`, `snar tun`, `open dcy`
+— and the piano roll names its keys by sound: `kick 3`, `snare 12`. (The
+same goes for Platinum Backline and Lo-Fi.) The `level` knobs on the kick,
+snare, clap, hat and open hat strips mix the five families. `tune` on kick
+and snare is a sampler's pitch slider — pitch and length move together. `decay` on bd, ch and oh shortens each sound: from the middle of
 the knob up you hear the whole sound (the knob reads `full`), and turning it
 down fades it out sooner (it reads how much is kept). Velocity reaches down
 to a ghost note, as on Basement Twelve, and every velocity is its own take, a
@@ -2805,9 +2807,9 @@ between grid, strength (25–100%) and apply, `h`/`l` adjusts, `Enter` on
 apply commits. To quantize *as you record*, set record quantize in the
 `[settings]` tab.
 
-**Quit** — `Ctrl+C` anywhere, or `q` in the tracks pane. With changes since
-the song was saved or opened it asks `Unsaved changes — quit anyway?  y/n`
-first; a second `Ctrl+C` there is yes.
+**Quit** — `Ctrl+C` anywhere, or `q` in the tracks or transport pane. With
+changes since the song was saved or opened it asks `Unsaved changes — quit
+anyway?  y/n` first; a second `Ctrl+C` there is yes.
 
 **Record** — Arm a track (see Arm), press `Space+R` to arm the transport,
 then `Space+P` to roll — with a count-in first if you set one. `R` on a
@@ -2964,7 +2966,7 @@ session keeps both. Full section:
 | Key | Action |
 |-----|--------|
 | `Space` | Open command menu |
-| `Ctrl+C` | Quit — with unsaved changes it asks first (`y`/`n`; a second `Ctrl+C` is yes) |
+| `Ctrl+C` | Quit — with unsaved changes it asks first (`y`/`n`; a second `Ctrl+C` is yes). `q` quits too, in the tracks or transport pane |
 | `Ctrl+S` | Save — straight back to the open file; on a new session it opens the save picker |
 | `u` | Undo last action (not while typing a name or a search, where it is a letter) |
 | `Ctrl+R` | Redo |

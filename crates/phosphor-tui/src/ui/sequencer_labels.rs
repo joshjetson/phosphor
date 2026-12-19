@@ -35,6 +35,26 @@ pub(super) fn drum_label(note: u8, kit: Option<DrumKit>) -> String {
     }
 }
 
+/// A drum track's key in the piano roll, in `width` cells: the sound the
+/// kit plays there, as a drum rack's rows are named rather than numbered.
+/// A kit that names its sounds gives the family and number (`snare 12`) or
+/// the pad's name; a machine gives its panel's letters (`BD`); a key that
+/// plays nothing reads as its note.
+pub(crate) fn key_label(note: u8, kit: DrumKit, width: usize) -> String {
+    match kit.sound_name(note) {
+        Some((family, Some(number))) => {
+            let number = number.to_string();
+            let family: String = family.chars().take(width.saturating_sub(number.len() + 1)).collect();
+            format!("{family} {number}")
+        }
+        Some((name, None)) => phosphor_app::state::elide_right(name, width),
+        None => {
+            let label = drum_label(note, Some(kit));
+            if label.parse::<u8>().is_ok() { phosphor_app::format::note_name(note) } else { label }
+        }
+    }
+}
+
 /// A role's two letters, as a drum machine's panel prints them; the second
 /// kick and the second snare carry a 2.
 fn role_label(role: DrumRole) -> &'static str {

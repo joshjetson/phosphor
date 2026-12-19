@@ -8,13 +8,17 @@ pub(super) fn render_bottom_bar(
     nav: &NavState,
     status: Option<&str>,
 ) {
+    // The tag's cell is sixteen wide, so the hints start in one place, and
+    // wider for a tag that needs it — `-- TRANSPORT --` and `-- KEY
+    // LISTEN --` ran into the first hint with no gap.
+    let (mt, ms) = mode_tag(nav);
+    let tag_w = (mt.chars().count() + 3).max(16) as u16;
     let cols = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Length(16), Constraint::Min(20), Constraint::Length(42)])
+        .constraints([Constraint::Length(tag_w), Constraint::Min(20), Constraint::Length(42)])
         .split(area);
 
     let Where { in_pads, in_source, in_keys_mode, .. } = Where::of(nav);
-    let (mt, ms) = mode_tag(nav);
     frame.render_widget(Paragraph::new(Span::styled(format!(" {mt} "), ms)), cols[0]);
 
     // A status message takes the rest of the bar for as long as it lives —
@@ -423,28 +427,31 @@ pub(super) fn render_bottom_bar(
             used += hint_width(hint);
             used <= usize::from(room.width) + 2
         })
-        .flat_map(|(k, v)| vec![Span::styled(*k, theme::dim()), Span::styled(format!("{d}{v}  "), theme::muted())])
+        .flat_map(|(k, v)| vec![Span::styled(*k, theme::quiet()), Span::styled(format!("{d}{v}  "), theme::muted())])
         .collect();
     frame.render_widget(Paragraph::new(Line::from(ks)), room);
     if whole_bar {
         return;
     }
 
+    // The clip number being typed comes first: the pane list fills the
+    // cell, and whatever followed it — the number, and a `:q` that was
+    // never a key — was cut off the end and never seen.
     let mut right: Vec<Span> = Vec::new();
-    for p in [Pane::Transport, Pane::Tracks, Pane::ClipView] {
-        let a = nav.focused_pane == p;
-        let s = if a { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::dim() };
-        right.push(Span::styled(format!("spc+{}", p.number()), s));
-        right.push(Span::styled(format!("{d}{}  ", p.label()), if a { theme::amber() } else { theme::muted() }));
-    }
     let nb = nav.number_buf.display();
     if !nb.is_empty() {
         right.push(Span::styled("clip:", theme::dim()));
         right.push(Span::styled(nb.to_string(), theme::amber_bright().add_modifier(Modifier::BOLD)));
         right.push(Span::styled("_ ", theme::amber()));
     }
-    right.push(Span::styled(":q", theme::dim()));
-    frame.render_widget(Paragraph::new(Line::from(right)).alignment(Alignment::Right), cols[2]);
+    for p in [Pane::Transport, Pane::Tracks, Pane::ClipView] {
+        let a = nav.focused_pane == p;
+        let s = if a { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::quiet() };
+        let gap = if p == Pane::ClipView { "" } else { "  " };
+        right.push(Span::styled(format!("spc+{}", p.number()), s));
+        right.push(Span::styled(format!("{d}{}{gap}", p.label()), if a { theme::amber() } else { theme::muted() }));
+    }
+    frame.render_widget(Paragraph::new(fit_line(Line::from(right), usize::from(cols[2].width))).alignment(Alignment::Right), cols[2]);
 }
 
 pub(super) fn grid_to_lines(grid: Vec<Vec<(char, Style)>>) -> Vec<Line<'static>> {

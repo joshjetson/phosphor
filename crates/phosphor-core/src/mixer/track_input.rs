@@ -4,17 +4,17 @@
 
 use std::sync::atomic::Ordering;
 
-use super::{publish_vu, AudioTrack};
+use super::AudioTrack;
 use crate::audio_input::{CHANNELS, CLIP_LEVEL};
 
 impl AudioTrack {
     /// Meter this block's `input` (inputs 1 and 2 interleaved, or empty
     /// when there is none), and add it to the track's buffers when the
     /// track is armed and monitoring. Constant work per frame.
-    pub(super) fn take_input(&mut self, input: &[f32], frames: usize) {
+    pub(super) fn take_input(&mut self, input: &[f32], frames: usize, vu_release: f32) {
         let config = &self.handle.config;
         if input.len() < frames * CHANNELS {
-            publish_vu(&self.handle.input_vu, 0.0, 0.0);
+            self.handle.input_vu.publish(0.0, 0.0, vu_release);
             return;
         }
         let choice = config.input();
@@ -29,7 +29,7 @@ impl AudioTrack {
                 self.buf_r[i] += r;
             }
         }
-        publish_vu(&self.handle.input_vu, peak_l, peak_r);
+        self.handle.input_vu.publish(peak_l, peak_r, vu_release);
         if peak_l.max(peak_r) >= CLIP_LEVEL {
             self.handle.input_clipped.store(true, Ordering::Relaxed);
         }

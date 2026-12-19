@@ -273,6 +273,7 @@ impl NavState {
         // What the keyboard plays is kept for Space+K against the track it
         // went to — this one, live or not, so a refusal can name it.
         self.capture.set_track(self.tracks.get(self.track_cursor).and_then(|t| t.mixer_id));
+        self.fit_clip_tab();
         if let Some(track) = self.tracks.get(self.track_cursor) {
             if track.is_live() {
                 if let Some(ref h) = track.handle {
@@ -287,13 +288,6 @@ impl NavState {
                 };
                 self.clip_view_target = Some((self.track_cursor, clip_idx));
 
-                // A tab this track has not got cannot stay open behind it:
-                // walking from a sampler to a synth would leave the pad map
-                // showing with nothing on it, and highlighted on a strip
-                // that no longer lists it.
-                if self.clip_view.clip_tab == ClipTab::Pads && track.sampler.is_none() {
-                    self.clip_view.clip_tab = ClipTab::InstConfig;
-                }
 
                 // A sequencer track opens on its grid: the pattern is the
                 // thing being worked on, and its clips — if it has any — are
@@ -334,6 +328,11 @@ impl NavState {
                 self.clip_view_visible = false;
                 self.clip_view_target = None;
             }
+        }
+        // Aimed through `target_clip`, so the roll opens on the clip's notes
+        // rather than on whatever octave it last showed.
+        if let Some((track, clip)) = self.clip_view_target {
+            self.target_clip(track, clip);
         }
     }
 

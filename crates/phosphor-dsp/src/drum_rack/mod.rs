@@ -2413,6 +2413,9 @@ pub use racks::platinum::sounds as platinum_sounds;
 pub use racks::backline::sounds as backline_sounds;
 pub use racks::lofi::sounds as lofi_sounds;
 
+// What the produced kits call their strips and their keys.
+mod names;
+
 // Which note is each kit's kick, snare and hats.
 mod roles;
 pub use roles::DrumRole;

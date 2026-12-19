@@ -23,6 +23,8 @@ pub(super) struct Pass<'a> {
     /// only plays back, every track is held back, so its clips stay in time
     /// wherever the cursor is.
     pub live_input: bool,
+    /// How far a meter falls this block. See [`crate::engine::vu_release`].
+    pub vu_release: f32,
 }
 
 /// Every track into `master` (or its group), then every group into
@@ -48,11 +50,11 @@ pub(super) fn mix_tracks(
             Some(group) => {
                 let (track, group) = groups::with_group(tracks, index, group);
                 let sum = (&mut group.buf_l[..frames], &mut group.buf_r[..frames]);
-                mix_strip(track, volume, frames, sum, [&mut **a, &mut **b], pass.live_input);
+                mix_strip(track, volume, sum, [&mut **a, &mut **b], pass);
             }
             None => {
                 let sum = (&mut *master_l, &mut *master_r);
-                mix_strip(&mut tracks[index], volume, frames, sum, [&mut **a, &mut **b], pass.live_input);
+                mix_strip(&mut tracks[index], volume, sum, [&mut **a, &mut **b], pass);
             }
         }
     }
@@ -74,7 +76,7 @@ pub(super) fn mix_tracks(
             }
             let volume = groups::strip_volume(tracks, index, pass.any_solo);
             let [a, b] = &mut buses;
-            mix_strip(&mut tracks[index], volume, frames, (&mut *master_l, &mut *master_r), [&mut **a, &mut **b], pass.live_input);
+            mix_strip(&mut tracks[index], volume, (&mut *master_l, &mut *master_r), [&mut **a, &mut **b], pass);
         }
     }
 }
@@ -88,11 +90,11 @@ pub(super) fn mix_tracks(
 fn mix_strip(
     track: &mut AudioTrack,
     volume: f32,
-    frames: usize,
     sum: (&mut [f32], &mut [f32]),
     buses: [&mut BusStrip; 2],
-    live_input: bool,
+    pass: &Pass,
 ) {
+    let Pass { frames, live_input, vu_release, .. } = *pass;
     let (sum_l, sum_r) = sum;
     let work_l = &mut track.work_l;
     let work_r = &mut track.work_r;
@@ -115,7 +117,7 @@ fn mix_strip(
     // would render the *master* as silence rather than the one track the
     // user muted.
     if volume == 0.0 {
-        publish_vu(&track.handle.vu, 0.0, 0.0);
+        track.handle.vu.publish(0.0, 0.0, vu_release);
         // The strip was silent, so a ramp after a jump starts from silence,
         // not from the gains it had before it was muted.
         track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; 2] });
@@ -179,6 +181,6 @@ fn mix_strip(
     // pan — so that pulling the fader down moves it. It used to read the
     // instrument's raw output, which meant the meter showed what the track
     // *would* have been.
-    publish_vu(&track.handle.vu, peak_l, peak_r);
+    track.handle.vu.publish(peak_l, peak_r, vu_release);
 }
 

@@ -622,7 +622,7 @@ impl AudioTrack {
         }
         if self.kind == TrackKind::Audio {
             self.playhead.render(&self.clips, audio, None, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
-            self.take_input(input, frames);
+            self.take_input(input, frames, crate::engine::vu_release(frames, context.sample_rate));
         }
         if self.lfos.steps_instrument() {
             self.play_stepped(frames, context);
@@ -1621,6 +1621,9 @@ impl Mixer {
 
         // ── Pass 2: inserts, fader, pan, meters, sends ──
 
+        // How far every meter falls this block, worked out once for all.
+        let vu_release = crate::engine::vu_release(num_frames, self.sample_rate as f32);
+
         // Buses and the master are exempt from solo. Without that, soloing
         // one track takes the reverb return with it and the mix goes dry —
         // and since the buses are not in the track list at all, the exemption
@@ -1689,7 +1692,7 @@ impl Mixer {
                 [&mut *bus_a, &mut *bus_b],
                 workers,
                 (&mut master_l[..num_frames], &mut master_r[..num_frames]),
-                &mix::Pass { frames: num_frames, any_solo, has_groups, key_listen, context: &context, live_input },
+                &mix::Pass { frames: num_frames, any_solo, has_groups, key_listen, context: &context, live_input, vu_release },
             );
 
             // ── The buses ──
@@ -1710,7 +1713,7 @@ impl Mixer {
                 line.process(&mut master_l[..num_frames], &mut master_r[..num_frames]);
             }
             for bus in [&mut *bus_a, &mut *bus_b] {
-                return_bus(bus, &mut master_l[..num_frames], &mut master_r[..num_frames]);
+                return_bus(bus, &mut master_l[..num_frames], &mut master_r[..num_frames], vu_release);
             }
         }
 
@@ -1818,9 +1821,9 @@ impl Mixer {
             mp_r = mp_r.max(output[i * 2 + 1].abs());
         }
 
-        publish_vu(&self.master_vu, mp_l, mp_r);
+        self.master_vu.publish(mp_l, mp_r, vu_release);
         if let Some(handle) = &self.master_handle {
-            publish_vu(&handle.vu, mp_l, mp_r);
+            handle.vu.publish(mp_l, mp_r, vu_release);
         }
     }
 
@@ -1930,25 +1933,6 @@ fn is_audible(kind: TrackKind, muted: bool, soloed: bool, any_solo: bool) -> boo
     is_bus(kind) || !any_solo || soloed
 }
 
-/// One VU update: fast attack, slow decay. The decay is per callback rather
-/// than per second — it always has been — so a meter falls at a rate that
-/// depends on the block size. Left as it was; changing it would move every
-/// meter in the application in a milestone about routing.
-///
-/// The comparison is `>=` rather than `>`, and that one character is a fix.
-/// A steady signal produces the same peak every block; with a strict `>` the
-/// meter took the decay branch on every one of them, so it alternated
-/// between the true peak and 85% of it forever — a needle that flickers on a
-/// tone that is not moving. Holding on equality cannot make a meter read
-/// high: it only ever holds a level the signal is still producing.
-pub(crate) fn publish_vu(vu: &VuLevels, peak_l: f32, peak_r: f32) {
-    let (old_l, old_r) = vu.get();
-    let decay = 0.85f32;
-    vu.set(
-        if peak_l >= old_l { peak_l } else { old_l * decay },
-        if peak_r >= old_r { peak_r } else { old_r * decay },
-    );
-}
 
 /// Return a send bus into the master: its return level, its meter, and the
 /// sum. Its inserts have already run — see [`inserts::run_bus`].
@@ -1958,10 +1942,10 @@ pub(crate) fn publish_vu(vu: &VuLevels, peak_l: f32, peak_r: f32) {
 /// harmless arithmetically, but it is the difference between "a session with
 /// no sends renders exactly as it did before sends existed" being a
 /// guarantee and being a claim about floating-point zero.
-fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mut [f32]) {
+fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mut [f32], vu_release: f32) {
     if !bus.fed && bus.chain.is_empty() {
         if let Some(handle) = &bus.handle {
-            publish_vu(&handle.vu, 0.0, 0.0);
+            handle.vu.publish(0.0, 0.0, vu_release);
         }
         return;
     }
@@ -1983,7 +1967,7 @@ fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mut [f32]) {
     // The bus meter reads after its own chain and its return level, which is
     // the level it actually contributes to the mix.
     if let Some(handle) = &bus.handle {
-        publish_vu(&handle.vu, peak_l, peak_r);
+        handle.vu.publish(peak_l, peak_r, vu_release);
     }
 }
 

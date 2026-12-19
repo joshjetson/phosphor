@@ -61,6 +61,11 @@ struct Palette {
     border: Color,
     dim: Color,
     muted: Color,
+    /// A label that is resting rather than secondary — `play:off`, `keep`,
+    /// a key in the hint bar, a strip's letter. Between muted and normal,
+    /// and never under about 2.2:1 on the background: drawn in `dim`, these
+    /// were all but invisible on the darker themes.
+    quiet: Color,
     normal: Color,
     bright: Color,
     highlight: Color,
@@ -94,6 +99,9 @@ const PHOSPHOR: Palette = Palette {
     border: Color::Rgb(15, 37, 53),
     dim: Color::Rgb(22, 46, 60),
     muted: Color::Rgb(26, 58, 76),
+    // A touch above `normal`, which on this theme is itself under the
+    // floor; halfway between muted and normal would read 1.7:1.
+    quiet: Color::Rgb(42, 88, 106),
     normal: Color::Rgb(37, 78, 98),
     bright: Color::Rgb(56, 113, 127),
     highlight: Color::Rgb(88, 160, 176),
@@ -126,6 +134,7 @@ const SPACEVIM: Palette = Palette {
     border: Color::Rgb(50, 50, 65),
     dim: Color::Rgb(65, 65, 80),
     muted: Color::Rgb(90, 90, 110),
+    quiet: Color::Rgb(110, 110, 130),
     normal: Color::Rgb(130, 130, 150),
     bright: Color::Rgb(180, 180, 200),
     highlight: Color::Rgb(210, 210, 230),
@@ -158,6 +167,7 @@ const GRUVBOX: Palette = Palette {
     border: Color::Rgb(60, 56, 54),
     dim: Color::Rgb(80, 73, 69),
     muted: Color::Rgb(102, 92, 84),
+    quiet: Color::Rgb(135, 122, 108),
     normal: Color::Rgb(168, 153, 132),
     bright: Color::Rgb(213, 196, 161),
     highlight: Color::Rgb(235, 219, 178),
@@ -190,6 +200,7 @@ const MIDNIGHT: Palette = Palette {
     border: Color::Rgb(30, 30, 55),
     dim: Color::Rgb(40, 40, 70),
     muted: Color::Rgb(60, 60, 100),
+    quiet: Color::Rgb(80, 80, 125),
     normal: Color::Rgb(100, 100, 150),
     bright: Color::Rgb(150, 150, 200),
     highlight: Color::Rgb(190, 190, 230),
@@ -222,6 +233,7 @@ const DRACULA: Palette = Palette {
     border: Color::Rgb(68, 71, 90),
     dim: Color::Rgb(68, 71, 90),
     muted: Color::Rgb(98, 114, 164),
+    quiet: Color::Rgb(123, 132, 168),
     normal: Color::Rgb(148, 150, 172),
     bright: Color::Rgb(208, 210, 224),
     highlight: Color::Rgb(248, 248, 242),
@@ -254,6 +266,7 @@ const NORD: Palette = Palette {
     border: Color::Rgb(59, 66, 82),
     dim: Color::Rgb(67, 76, 94),
     muted: Color::Rgb(76, 86, 106),
+    quiet: Color::Rgb(102, 123, 149),
     normal: Color::Rgb(129, 161, 193),
     bright: Color::Rgb(216, 222, 233),
     highlight: Color::Rgb(236, 239, 244),
@@ -286,6 +299,7 @@ const JELLYBEAN: Palette = Palette {
     border: Color::Rgb(48, 48, 48),
     dim: Color::Rgb(68, 68, 68),
     muted: Color::Rgb(98, 98, 98),
+    quiet: Color::Rgb(121, 121, 121),
     normal: Color::Rgb(144, 144, 144),
     bright: Color::Rgb(198, 198, 198),
     highlight: Color::Rgb(218, 218, 218),
@@ -318,6 +332,7 @@ const CATPPUCCIN: Palette = Palette {
     border: Color::Rgb(49, 50, 68),
     dim: Color::Rgb(69, 71, 90),
     muted: Color::Rgb(88, 91, 112),
+    quiet: Color::Rgb(127, 132, 156),
     normal: Color::Rgb(166, 173, 200),
     bright: Color::Rgb(205, 214, 244),
     highlight: Color::Rgb(245, 245, 255),
@@ -350,6 +365,7 @@ const SPACEVIM2: Palette = Palette {
     border: Color::Rgb(48, 48, 48),           // 236
     dim: Color::Rgb(68, 68, 68),              // 238
     muted: Color::Rgb(78, 78, 78),            // 239
+    quiet: Color::Rgb(128, 128, 128),         // 244
     normal: Color::Rgb(178, 178, 178),        // 249 (Normal fg)
     bright: Color::Rgb(204, 204, 204),        // bright text
     highlight: Color::Rgb(230, 230, 230),     // highlight
@@ -435,6 +451,14 @@ pub fn muted() -> Style {
     let p = palette();
     Style::default().fg(p.muted).bg(p.bg)
 }
+
+/// A resting label that still has to be read. See `Palette::quiet`.
+pub fn quiet() -> Style {
+    let p = palette();
+    Style::default().fg(p.quiet).bg(p.bg)
+}
+
+pub fn quiet_val() -> Color { palette().quiet }
 
 pub fn normal() -> Style {
     let p = palette();

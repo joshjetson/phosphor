@@ -201,7 +201,9 @@ pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
     let ac_tc = group_tc.unwrap_or(tc);
     let ac_s = if cur || sel || in_sel { Style::default().fg(ac_tc).bg(theme::bg_val()) }
         else { Style::default().fg(theme::dim_color(ac_tc, if dim { 15 } else { 30 })).bg(theme::bg_val()) };
-    let id_s = Style::default().fg(theme::dim_color(tc, if dim { 20 } else { 40 })).bg(theme::bg_val());
+    // The strip's letter names the row; at 40% of a bus's darker colour it
+    // could not be read.
+    let id_s = Style::default().fg(theme::dim_color(tc, if dim { 35 } else { 75 })).bg(theme::bg_val());
 
     // VU — horizontal bar on row 1
     let vu_filled = vu_cells(vu_level);

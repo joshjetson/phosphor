@@ -997,7 +997,7 @@ pub(super) fn render_sequencer(
 
     let mut lines: Vec<Line> = Vec::new();
     if show[HEADER] > 0 {
-        lines.push(header_line(&seq));
+        lines.push(fit_line(header_line(&seq), seq.width));
     }
     if show[STRIP] > 0 {
         lines.push(lane_strip(&seq));

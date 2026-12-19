@@ -338,16 +338,22 @@ fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -> Vec<Vec<u
     // A clip that uses fewer pitches than there are dot rows is centred
     // rather than stretched, so a one-note drum part sits on one line.
     let pad = levels.saturating_sub(span + 1) / 2;
+    // Each note's place is rounded from the cell the clip starts in, not
+    // from the song's start: rounded against the song, the same notes in
+    // two copies of a clip fell on different halves of a cell and drew two
+    // different pictures. Measured from the clip's first cell, every copy
+    // is the same picture, only moved.
+    let origin = view.column(clip.start_tick, w) * 2;
+    let at = |offset: i64| origin + view.column(view.first_tick() + offset, w * 2);
     for note in visible() {
         let from = usize::from(note.note - low);
         let level = if span < levels { pad + from } else { from * (levels - 1) / span.max(1) };
         let dot_row = levels - 1 - level.min(levels - 1);
-        let start = clip.start_tick + note.start_tick;
-        let stop = clip.start_tick + (note.start_tick + note.duration_ticks).min(clip.length_ticks);
+        let stop = (note.start_tick + note.duration_ticks).min(clip.length_ticks);
         // Half-cell time resolution; a gap before the next note so repeated
         // hits read as separate dots, not one line.
-        let x0 = view.column(start, w * 2);
-        let x1 = (view.column(stop, w * 2) - 1).max(x0 + 1);
+        let x0 = at(note.start_tick);
+        let x1 = (at(stop) - 1).max(x0 + 1);
         for half in x0..x1 {
             if !(0..(w * 2) as i64).contains(&half) {
                 continue;
@@ -482,6 +488,28 @@ mod tests {
         for beat in 0..4 {
             assert!(dots[0][2 * beat] | dots[1][2 * beat] != 0, "hit {beat} is missing");
             assert_eq!((dots[0][2 * beat + 1] | dots[1][2 * beat + 1]) & RIGHT, 0, "hit {beat} ran into the next");
+        }
+    }
+
+    /// Copies of one clip draw one picture: the same notes at two places in
+    /// the song, on a screen whose cells do not divide the bars evenly.
+    #[test]
+    fn copies_of_a_clip_draw_the_same_picture() {
+        let view = TimelineView { first_bar: 0, bars: 16 }.window(&plain());
+        let w = 46;
+        let beat = phosphor_core::transport::Transport::PPQ;
+        let notes = [(60, 0, beat / 2), (63, 3 * beat + 37, beat), (67, 5 * beat + 11, beat / 3), (60, 7 * beat, beat / 2)];
+        let picture = |bar: i64| {
+            let mut clip = clip_of(&notes, 2 * TICKS_PER_BAR);
+            clip.start_tick = bar * TICKS_PER_BAR;
+            let first = view.column(clip.start_tick, w) as usize;
+            let dots = note_dots(&view, &clip, w, 2);
+            dots.iter().map(|row| row[first..first + 5].to_vec()).collect::<Vec<_>>()
+        };
+        let first = picture(0);
+        assert!(first.iter().flatten().any(|&d| d != 0), "the clip drew nothing");
+        for bar in [2, 4, 7] {
+            assert_eq!(picture(bar), first, "the copy at bar {} drew a different picture", bar + 1);
         }
     }
 

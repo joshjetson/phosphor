@@ -77,6 +77,12 @@ pub(crate) fn listing<F: Runs>() -> impl Iterator<Item = (u8, &'static str, usiz
     })
 }
 
+/// The family a panel strip plays, by its label — the first, where two
+/// families share a strip. `None` when no family plays from it.
+pub(crate) fn strip_label<F: Runs>(strip: Instrument) -> Option<&'static str> {
+    F::all().iter().find(|f| f.panel() == strip).map(|f| f.label())
+}
+
 /// The note a family's sound called `name` sits on. A short search, for
 /// setting a part up, never per sample.
 pub(crate) fn note_of<F: Runs>(family: F, name: &str) -> Option<u8> {

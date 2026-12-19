@@ -46,6 +46,43 @@ impl VuLevels {
             f32::from_bits(self.peak_r.load(Ordering::Relaxed)),
         )
     }
+
+    /// One block's peaks onto the meter: a louder peak is taken at once, a
+    /// quieter one lets the meter fall by `release` (see [`vu_release`]).
+    ///
+    /// The comparison is `>=` rather than `>`: a steady signal produces the
+    /// same peak every block, and a strict `>` took the fall on every one of
+    /// them, so the meter flickered on a tone that was not moving. Holding
+    /// on equality never reads high — it only holds a level the signal is
+    /// still producing.
+    pub fn publish(&self, peak_l: f32, peak_r: f32, release: f32) {
+        let (old_l, old_r) = self.get();
+        self.set(
+            if peak_l >= old_l { peak_l } else { old_l * release },
+            if peak_r >= old_r { peak_r } else { old_r * release },
+        );
+    }
+}
+
+/// How fast a meter falls once the signal drops, in dB a second.
+///
+/// The fall used to be a fixed 0.85 a block — about 60 ms per 10 dB at the
+/// usual block size, and faster still at a small one. The track meters are
+/// three cells of 10 dB, drawn about 30 times a second, so a drum hit lit a
+/// cell for a frame or two and the meter sat dark most of the time it was
+/// playing. Twenty decibels a second is a peak meter's usual fall (IEC
+/// 60268-10's is 20 dB in 1.5 to 2.8 s, a DAW channel's a little quicker):
+/// a hit holds a cell for half a second, so a groove reads as a level.
+const VU_RELEASE_DB_PER_SEC: f32 = 20.0;
+
+/// The factor a meter falls by over a block of `frames` at `sample_rate`:
+/// a time, not a count of blocks, so it falls at the same speed whatever
+/// the device's block size. One `powf`, worked out once a block for all
+/// the strips' meters (and once more per audio track for its input meter,
+/// which is filled in that track's own job).
+#[must_use]
+pub fn vu_release(frames: usize, sample_rate: f32) -> f32 {
+    10f32.powf(-VU_RELEASE_DB_PER_SEC * frames as f32 / (20.0 * sample_rate.max(1.0)))
 }
 
 /// The core audio engine. Lives on the audio thread.
@@ -373,16 +410,7 @@ impl EngineAudio {
             }
         }
 
-        // Smooth VU: fast attack, slow decay. `>=` holds the level on a
-        // steady signal; a strict `>` decayed on equality too, so a tone that
-        // was not moving made the meter alternate between its peak and 85% of
-        // it every callback. See `mixer::publish_vu`, which had the same
-        // character wrong.
-        let (old_l, old_r) = self.vu_levels.get();
-        let decay = 0.85f32; // ~60ms decay at 44.1k/64
-        let new_l = if peak_l >= old_l { peak_l } else { old_l * decay };
-        let new_r = if peak_r >= old_r { peak_r } else { old_r * decay };
-        self.vu_levels.set(new_l, new_r);
+        self.vu_levels.publish(peak_l, peak_r, vu_release(num_frames, self.sample_rate as f32));
 
         // Advance transport
         transport.advance(num_frames as u32, self.sample_rate);

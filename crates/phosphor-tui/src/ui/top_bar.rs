@@ -62,7 +62,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
                     _ if editing && key_sel => theme::playhead_fg(),
                     Some(_) => theme::amber_val(),
                     None if key_sel => theme::normal_val(),
-                    None => theme::dim_val(),
+                    None => theme::quiet_val(),
                 })
                 .bg(if key_sel { hi } else { theme::bg_val() }),
         ),
@@ -94,7 +94,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         .fg(match waiting {
             Some(track) => theme::track_color(track.color_index),
             None if keep_sel => theme::normal_val(),
-            None => theme::dim_val(),
+            None => theme::quiet_val(),
         })
         .bg(if keep_sel { hi } else { theme::bg_val() }));
 
@@ -115,7 +115,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         )
     } else {
         Span::styled("loop:off", Style::default()
-            .fg(if loop_sel { theme::normal_val() } else { theme::dim_val() })
+            .fg(if loop_sel { theme::normal_val() } else { theme::quiet_val() })
             .bg(if loop_sel { hi } else { theme::bg_val() }))
     };
 
@@ -136,7 +136,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
             .bg(if met_sel { hi } else { theme::bg_val() }))
     } else {
         Span::styled("\u{266A}".to_string(), Style::default()
-            .fg(if snap.metronome { theme::amber_val() } else { theme::dim_val() })
+            .fg(if snap.metronome { theme::amber_val() } else { theme::quiet_val() })
             .bg(if met_sel { hi } else { theme::bg_val() }))
     };
 
@@ -166,7 +166,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
     // Seq
     // "seq" predates the step sequencer; with a real sequencer in the rack a
     // top-bar "seq:on" that means "the transport is rolling" reads as a lie.
-    let seq = if snap.playing { Span::styled("play:on", theme::normal()) } else { Span::styled("play:off", theme::dim()) };
+    let seq = if snap.playing { Span::styled("play:on", theme::normal()) } else { Span::styled("play:off", theme::quiet()) };
 
     // Count-in: the setting when idle, the countdown itself — beats left,
     // loud and bold — while the bars click down.
@@ -190,7 +190,7 @@ pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap
         )
     } else {
         Span::styled("cnt:off", Style::default()
-            .fg(if cnt_sel { theme::normal_val() } else { theme::dim_val() })
+            .fg(if cnt_sel { theme::normal_val() } else { theme::quiet_val() })
             .bg(if cnt_sel { hi } else { theme::bg_val() }))
     };
 

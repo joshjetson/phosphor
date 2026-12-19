@@ -11,7 +11,8 @@
 //! format and the discrete-step logic consult — so a panel cannot disagree
 //! with the sound. What each control is *called* is
 //! [`phosphor_app::param_names::panel_names`]'s answer, shared with the
-//! presets and MIDI learn.
+//! presets and MIDI learn — drawn through [`control_name`], which names a
+//! drum kit's strips the way that kit does.
 
 use super::*;
 
@@ -125,16 +126,51 @@ pub(crate) fn value_text(
     }
 }
 
+/// What a panel calls control `index`: the instrument's own name, except
+/// on a drum kit laid out by family, where a strip is named for the family
+/// it mixes — `kick lvl`, not the `bd level` of a machine the kit is not.
+/// Eight cells, as every panel name is.
+pub(super) fn control_name<'a>(
+    names: &'a phosphor_app::param_names::Names,
+    instrument: Option<InstrumentType>,
+    values: &[f32],
+    index: usize,
+) -> std::borrow::Cow<'a, str> {
+    let name = names.get(index).unwrap_or("?");
+    if instrument != Some(InstrumentType::DrumRack) {
+        return name.into();
+    }
+    let kit = phosphor_dsp::drum_rack::DrumKit::from_param(
+        values.get(phosphor_dsp::drum_rack::P_KIT).copied().unwrap_or(0.0),
+    );
+    let Some(family) = kit.strip_family(index) else { return name.into() };
+    let control = match name.split_once(' ').map_or(name, |(_, control)| control) {
+        "level" => "lvl",
+        "tune" => "tun",
+        "tone" => "ton",
+        "attk" => "atk",
+        "decay" => "dcy",
+        "snap" => "snp",
+        other => other,
+    };
+    let family: String = family.chars().take(4).collect();
+    format!("{family} {control}").into()
+}
+
 /// A knob's travel as a bar `width` cells wide — filled to the setting,
 /// with a `▒` where an LFO has the control now, when one does (`swing`, a
 /// knob position).
+///
+/// Filled with `▇` rather than the full block: knobs stand in rows one
+/// above the other, and full blocks met the row below and fused a panel of
+/// them into one slab. The eighth left over is the line between two knobs.
 pub(super) fn bar(value: f32, width: usize, swing: Option<f32>) -> String {
     let filled = ((value.clamp(0.0, 1.0) * width as f32) as usize).min(width);
     let marker = swing.map(|p| ((p.clamp(0.0, 1.0) * width as f32) as usize).min(width.saturating_sub(1)));
     (0..width)
         .map(|cell| match cell {
             _ if Some(cell) == marker => '\u{2592}',
-            _ if cell < filled => '\u{2588}',
+            _ if cell < filled => '\u{2587}',
             _ => '\u{2591}',
         })
         .collect()

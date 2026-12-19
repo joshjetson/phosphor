@@ -360,7 +360,8 @@
     "Esc": "release element",
     "count_in": "Enter on the count element cycles off → 1 bar → 2 bars. With count-in set AND record armed (Space+r) AND play pressed — all three — the bars click down before recording rolls. R counts in too; any transport key during the countdown cancels it.",
     "take_mode": "Enter on the take element toggles overdub (passes layer up) vs re-record (R clears the loop range first, undoable); while recording the cell shows the running pass count",
-    "punch_in": "R while the transport is already playing punches recording in at the playhead — no rewind, no count-in"
+    "punch_in": "R while the transport is already playing punches recording in at the playhead — no rewind, no count-in",
+    "q": "quit (asks first over unsaved changes)"
   },
   "grid_settings": {
     "resolutions": [
