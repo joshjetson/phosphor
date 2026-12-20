@@ -11,7 +11,8 @@
 
 use std::time::Instant;
 
-use phosphor_core::mixer::playground::{PlayerId, PlayerView};
+use phosphor_core::mixer::playground::{PlayerId, PlaygroundCommand, Views};
+use phosphor_core::mixer::MixerCommand;
 use phosphor_core::transport::Transport;
 
 use super::{PlaygroundState, SlotSource, Song};
@@ -198,7 +199,7 @@ impl PlaygroundState {
         let Some(id) = self.slots.get(index).map(|s| s.id) else { return false };
         let holding: Vec<PlayerId> = PlayerId::ALL.into_iter().filter(|&p| self.on(p) == Some(id)).collect();
         for &player in &holding {
-            if player != PlayerId::Preview {
+            if !player.cue_only() {
                 self.mix = None;
             }
             self.stop(player, out);
@@ -224,6 +225,20 @@ impl PlaygroundState {
         on
     }
 
+    /// Push `deck`'s loop `ms` milliseconds ahead (behind, negative) — a
+    /// DJ's nudge for a loop drifting off the beat, for this play only:
+    /// the circle's own downbeat is grid mode's. Answers whether a loop
+    /// was there to push.
+    pub fn nudge(&mut self, deck: Deck, ms: f64, song: Song, out: &mut Commands) -> bool {
+        let player = self.player_of(deck);
+        if self.meter.view(player).slot.is_none() {
+            return false;
+        }
+        let ticks = ms / 1000.0 * song.tempo.base_bpm() / 60.0 * Transport::PPQ as f64;
+        out.push(MixerCommand::Playground(PlaygroundCommand::Nudge { player, ticks }));
+        true
+    }
+
     /// Whether `deck`'s cue switch is on.
     #[must_use]
     pub fn deck_cued(&self, deck: Deck) -> bool {
@@ -245,10 +260,17 @@ impl PlaygroundState {
         if self.on(self.player_of(Deck::A)).is_none() {
             return Err("deck A is empty \u{b7} B plays on its own".into());
         }
-        let bar_ticks = song.tempo.signature_at(0).bar_ticks();
-        let seconds = self.seconds(i64::from(self.mix_bars) * bar_ticks, song);
-        self.mix = Some(AutoMix { into, from: self.crossfader, to: self.engine_x(1.0), seconds, began: None });
+        self.begin_mix(self.mix_bars, song);
         Ok(true)
+    }
+
+    /// An automatic mix into deck B over `bars`, from the moment B is
+    /// heard: `m`'s, and a chain's link's.
+    pub(super) fn begin_mix(&mut self, bars: u32, song: Song) {
+        let bar_ticks = song.tempo.signature_at(0).bar_ticks();
+        let seconds = self.seconds(i64::from(bars) * bar_ticks, song);
+        let into = self.player_of(Deck::B);
+        self.mix = Some(AutoMix { into, from: self.crossfader, to: self.engine_x(1.0), seconds, began: None });
     }
 
     /// How far the automatic mix has come, 0..1 — 0 while deck B waits for
@@ -261,10 +283,13 @@ impl PlaygroundState {
         }))
     }
 
-    /// Once a frame, after [`PlaygroundState::follow`]: the automatic mix
-    /// carried on, and deck B made A when A has run out. Answers what the
-    /// player should be told.
-    pub fn tick(&mut self, now: Instant, out: &mut Commands) -> Option<String> {
+    /// Once a frame, after [`PlaygroundState::follow`]: a chain carried on
+    /// and a rehearsal gone round again (see [`super::chain`]), the
+    /// automatic mix carried on, and deck B made A when A has run out.
+    /// Answers what the player should be told.
+    pub fn tick(&mut self, now: Instant, song: Song, out: &mut Commands) -> Option<String> {
+        let chained = self.follow_chain(song, out);
+        self.follow_rehearsal(song, out);
         if let Some(mut mix) = self.mix {
             let on = self.on(mix.into);
             let heard = on.is_some() && self.meter.view(mix.into).slot == on;
@@ -286,7 +311,7 @@ impl PlaygroundState {
                 }
             }
         }
-        self.take_over(out)
+        self.take_over(out).or(chained)
     }
 
     /// Deck A has run out — played once to its end, or stopped — with B
@@ -309,7 +334,7 @@ impl PlaygroundState {
     /// What circle `id` is doing, read off the engine's `views` of the
     /// three players — a lookup each.
     #[must_use]
-    pub fn look(&self, id: u16, views: &[PlayerView; 3]) -> Look {
+    pub fn look(&self, id: u16, views: &Views) -> Look {
         let mut look = Look::default();
         for deck in Deck::BOTH {
             let player = self.player_of(deck);
@@ -322,14 +347,16 @@ impl PlaygroundState {
                 look.waiting = Some(deck);
             }
         }
-        look.cued = views[PlayerId::Preview.index()].slot == Some(id) || self.on(PlayerId::Preview) == Some(id);
+        look.cued = [PlayerId::Preview, PlayerId::Next]
+            .into_iter()
+            .any(|p| views[p.index()].slot == Some(id) || self.on(p) == Some(id));
         look
     }
 
     /// What `deck` holds, as its strip draws it — the circle playing, or
     /// the one waiting to — or `None` when it is empty.
     #[must_use]
-    pub fn deck_view(&self, deck: Deck, views: &[PlayerView; 3], song: Song) -> Option<DeckView> {
+    pub fn deck_view(&self, deck: Deck, views: &Views, song: Song) -> Option<DeckView> {
         let player = self.player_of(deck);
         let view = &views[player.index()];
         let id = view.slot.or(self.on(player))?;

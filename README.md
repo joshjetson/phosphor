@@ -2966,6 +2966,48 @@ A long file (a whole song) plays once and the ring turns red near its end,
 so you know to bring the next one in. A short loop goes round until you stop
 it. `o` switches a circle between the two.
 
+### Chains — a set that plays itself
+
+Link circles in the order you want them, and the playground mixes from one
+to the next on its own:
+
+1. Put the cursor on a circle and press `L`. Walk to the circle it should
+   lead into and press `Enter` (or click it). Each chained circle now shows
+   its place in the chain — `1`, `2`, `3` — at its top left.
+2. Do the same from that one to the next. Link the last back to the first
+   and the set goes round.
+3. Launch the first. When its time is nearly up, the next starts on deck B,
+   on the bar, and the mix runs. Then B becomes A, and its own link goes on.
+
+Each link has its own transition. `t` (or a click on the circle's number)
+holds it: `h`/`l` bring the next one in earlier or later (in bars before
+the end), `H`/`L` make the mix shorter or longer, `j`/`k` set how many times
+a loop plays first. `Enter` keeps it, `Esc` puts it back, `d` unlinks.
+
+**Hear a link before it happens.** `E` plays the circle into the one it
+leads to in your headphones only, at the real timing, round and round, while
+the room keeps hearing the decks. Change the link with `t` and you hear the
+change the next time round. `E` again stops it.
+
+### Beat one, and a nudge
+
+A real track often starts with silence or a pickup, so beat one is not its
+first sound. When a file is read, the playground guesses where beat one is
+from its first hit. To set it by ear, press `g`: the start of the recording
+is drawn under the circles with beat one marked. `h`/`l` move it 5 ms,
+`H`/`L` a whole beat, `r` guesses again, `e` lets you hear it, `Enter`
+keeps it.
+
+If a deck drifts off the beat while it plays, `.` pushes it ahead and `,`
+holds it back, 10 ms at a time (`>` and `<` by a sixteenth of a beat).
+
+### Record the set
+
+Press `b` to record everything the room hears into a wav file, in the same
+folder exports go to. A red `● REC` light shows how long it has run; `b`
+again (or a click on the light) stops it and keeps it. It never writes over
+another file.
+
 ### Hear the next one in your headphones first
 
 `e` plays the circle under the cursor in your headphones only (the **cue**),
@@ -2995,6 +3037,12 @@ Until it is set, `e` tells you the cue is off.
 | `y` / `p` | Copy / paste a circle |
 | `o` | Play once, or loop |
 | `{` / `}` | Halve or double its tempo, when the guess was off |
+| `L` | Link it into the next circle you pick (a chain) |
+| `t` | Its link's transition: `h`/`l` when, `H`/`L` mix length, `j`/`k` plays, `d` unlinks |
+| `E` | Hear its link in your headphones; again stops |
+| `g` | Set beat one by ear: `h`/`l` 5 ms, `H`/`L` a beat, `r` guesses |
+| `,` / `.` | Nudge a playing deck behind / ahead 10 ms (`<` / `>` a sixteenth of a beat) |
+| `b` | Record the set to a wav; again stops and keeps it |
 | `h` / `l` on the mixer | Move the crossfader; `H` / `L` all the way |
 | `u` / `Ctrl+R` | Undo / redo any change to the circles |
 | `Esc` | Back out; from the circles, back to the song (the decks play on) |
@@ -3124,6 +3172,11 @@ plays normally. Press `e` in this panel for your own progressions (see
 Progressions). Its `key` knob set to *chord track* plays in the chord
 track's chord instead.
 
+**Chain loops (a set that plays itself)** — In the playground (`Space+X`):
+`L` on a circle, walk to the next, `Enter`. Linked circles mix into each
+other on their own; `t` sets how, `E` previews it in your headphones. See
+[The playground](#the-playground--launch-loops-mix-two-decks-spacex).
+
 **Chord track** — `Space+T`, `j` `j` to the chords row: `a` types a chord
 (`Cm7`, `C/E`, `N.C.`), `r` learns one from the keyboard (`Enter` takes
 it), `P` puts in a saved progression, `Enter` holds a chord for `h`/`l`
@@ -3179,6 +3232,11 @@ take rolls. Any transport key cancels mid-count.
 a y/n confirmation. Inside modes, `d` deletes the thing under the cursor:
 a note in edit mode, an effect in the chain, a chord row in the
 progression editor, a sound on a sampler pad.
+
+**Downbeat (where beat one is in a file)** — In the playground, `g` on a
+file's circle: `h`/`l` move beat one 5 ms, `H`/`L` a beat, `r` guesses it
+again, `Enter` keeps it. See
+[The playground](#the-playground--launch-loops-mix-two-decks-spacex).
 
 **Duplicate a track** — Select the track, press `D` (capital). Instrument,
 panel, effects, mix and clips all copy to a fresh track directly below,
@@ -3470,6 +3528,9 @@ right there, no rewind. `Space+1` → the `take` element chooses overdub
 (each pass layers) or re-record (the loop range clears first). While
 recording, `u` scraps the pass under your fingers and the loop keeps
 rolling.
+
+**Record the set (the playground)** — `b` in the playground records what
+the room hears to a wav in the export folder; `b` again stops and keeps it.
 
 **Redo** — `Ctrl+R`, everywhere.
 

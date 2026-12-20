@@ -151,6 +151,14 @@ pub(crate) enum Spot {
     CueRoute,
     /// A row of the add list, as j/k to it — Enter on a double click.
     AddRow(usize),
+    /// A circle's place in its chain: its link held for its transition, as
+    /// `t`.
+    Link(usize),
+    /// Grid mode's strip of the recording's start: beat one put where the
+    /// click is, as h/l walk it there.
+    Strip,
+    /// The REC light: the set's recording stopped and kept, as `b`.
+    Rec,
 }
 
 /// The keyboards a click can play.

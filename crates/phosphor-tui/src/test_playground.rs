@@ -27,7 +27,7 @@ type Keys<'a> = &'a dyn Fn(&mut App);
 
 /// The two synth tracks of the mouse's tests, the second given a clip of
 /// its own: two tracks, so two circles can play on two decks.
-fn song() -> App {
+pub(crate) fn song() -> App {
     let mut app = two_tracks();
     let second = app.nav.tracks.iter().rposition(|t| t.instrument_type.is_some()).unwrap();
     app.nav.tracks[second].clips.push(crate::state::Clip::of_notes(0, BAR, Vec::new()));
@@ -37,7 +37,7 @@ fn song() -> App {
 
 /// The playground up, with a circle for the first clip of each track:
 /// `a`, down the add list to the row, Enter.
-fn with_circles(app: &mut App) {
+pub(crate) fn with_circles(app: &mut App) {
     space(app, 'x');
     assert!(app.nav.playground_screen.open, "Space X did not open the playground");
     let rows = |app: &App| app.nav.playground_screen.adding.as_ref().map(|(r, _)| r.clone()).unwrap_or_default();
@@ -331,30 +331,33 @@ fn esc_backs_out_and_the_decks_play_on() {
 
 /// The app and a mixer playing what it sends, the playground's meter
 /// shared, as the audio thread and the screen share it.
-struct Rig {
-    app: App,
+pub(crate) struct Rig {
+    pub(crate) app: App,
     mixer: Mixer,
     transport: Arc<Transport>,
     _clips: crossbeam_channel::Receiver<phosphor_core::clip::ClipSnapshot>,
+    /// Everything the device was given, interleaved.
+    pub(crate) heard: Vec<f32>,
 }
 
 impl Rig {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let app = song();
         let rx = app.mixer_rx.clone().expect("a headless app keeps the command receiver");
         let (clip_tx, clips) = clip_snapshot_channel();
         let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), clip_tx, 44_100, 64);
         mixer.set_playground_meter(Arc::clone(&app.nav.playground.meter));
         let transport = app.engine.transport.clone();
-        Self { app, mixer, transport, _clips: clips }
+        Self { app, mixer, transport, _clips: clips, heard: Vec::new() }
     }
 
     /// `seconds` of audio, a frame of the screen every 16 blocks.
-    fn run(&mut self, seconds: f64) {
+    pub(crate) fn run(&mut self, seconds: f64) {
         let mut out = vec![0.0f32; 64 * 2];
         let blocks = (seconds * 44_100.0 / 64.0) as usize;
         for n in 0..blocks {
             self.mixer.process(&mut out, &[], &self.transport);
+            self.heard.extend_from_slice(&out);
             if n % 16 == 0 {
                 self.app.follow_tempo();
                 self.app.tick_playground();

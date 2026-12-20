@@ -355,6 +355,14 @@ pub enum MixerCommand {
     SetTestTone {
         on: bool,
     },
+    /// Give the master the ring a recorded set leaves by — see
+    /// [`crate::record_tap`]. Sent once, before the first set is recorded;
+    /// it stays for the mixer's life, so starting and stopping a recording
+    /// never moves a ring in or out of the audio thread.
+    SetSetTap(crate::record_tap::RecordTap),
+    /// Start (marking where) or stop recording the set: every frame the
+    /// device is given, after the limiter — what the room hears.
+    RecordSet(bool),
     /// Give an audio track the ring its recordings leave by — see
     /// [`crate::record_tap`]. Sent once, when the track is made. The tap
     /// travels by value, a few handles onto rings the screen also keeps,
@@ -834,6 +842,10 @@ pub struct Mixer {
     input_frames: usize,
     /// The setup card's test tone, while it is on.
     test_tone: Option<test_tone::TestTone>,
+    /// Where a set being recorded leaves — the master as it leaves for the
+    /// device — and whether one is: see [`MixerCommand::RecordSet`].
+    set_tap: Option<crate::record_tap::RecordTap>,
+    recording_set: bool,
     /// One scratch buffer for the whole MIDI-FX layer. Pass 1 is
     /// sequential, so one is enough for every track's chain.
     midi_fx_scratch: Vec<MidiEvent>,
@@ -1013,6 +1025,8 @@ impl Mixer {
             input: vec![0.0; max_buffer_size * crate::audio_input::CHANNELS],
             input_frames: 0,
             test_tone: None,
+            set_tap: None,
+            recording_set: false,
             midi_fx_scratch: Vec::with_capacity(crate::midi_fx::MIDI_FX_EVENT_CAPACITY),
             last_window: None,
             loop_pass: 0,
@@ -1891,6 +1905,13 @@ impl Mixer {
         // limiting before it would leave a gap in the guarantee.
         if self.limiting {
             self.limiter.process(output);
+        }
+        // A set being recorded takes what leaves for the device, to the
+        // sample: what is recorded is what was heard.
+        if let Some(tap) = self.set_tap.as_mut().filter(|_| self.recording_set) {
+            for i in 0..num_frames {
+                tap.push(output[i * 2], output[i * 2 + 1]);
+            }
         }
 
         // What it took off, as a number a meter can draw. Computed here

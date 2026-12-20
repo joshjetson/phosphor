@@ -36,6 +36,33 @@ pub struct Screen {
     /// when it is asked, so the answer lands on that circle whatever the
     /// cursor or the circles have done meanwhile.
     pub asked: Option<u16>,
+    /// `L`: a link being made from this circle, the cursor walking to the
+    /// one it will lead into.
+    pub linking: Option<usize>,
+    /// A circle held for an edit made of many presses — its link's
+    /// transition (`t`) or its downbeat (`g`). The circles as they were
+    /// are the app's held edit, for Esc to put back and Enter to make one
+    /// undo step of.
+    pub held: Option<Held>,
+    /// How long the set being recorded has run, in seconds, while one is:
+    /// the screen's copy of the recorder's, set once a frame.
+    pub recording: Option<f64>,
+}
+
+/// An edit held open on one circle.
+#[derive(Debug)]
+pub struct Held {
+    pub index: usize,
+    pub what: Holding,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Holding {
+    /// Its link's transition.
+    Link,
+    /// Its downbeat, with the start of its recording drawn as a strip of
+    /// peaks over this many seconds.
+    Downbeat { peaks: Vec<f32>, seconds: f64 },
 }
 
 impl Screen {
@@ -48,6 +75,7 @@ impl Screen {
     pub fn close(&mut self) {
         self.open = false;
         self.adding = None;
+        self.linking = None;
     }
 
     /// Move the cursor `dx` circles across or `dy` rows down, over `count`

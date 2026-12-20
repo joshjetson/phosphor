@@ -224,15 +224,24 @@ pub(super) fn render_bottom_bar(
     } else if nav.playground_screen.open {
         use phosphor_app::playground::screen::Focus;
         // Launch and the way out first, so 60 columns keep them to click.
+        use phosphor_app::playground::screen::Holding;
+        let held = nav.playground_screen.held.as_ref().map(|h| &h.what);
         if nav.playground_screen.adding.is_some() {
             vec![("jk","move"),("enter","add"),("esc","close")]
+        } else if nav.playground_screen.linking.is_some() {
+            vec![("hjkl","pick"),("enter","link"),("esc","cancel")]
+        } else if held == Some(&Holding::Link) {
+            vec![("hl","when"),("H/L","mix"),("jk","plays"),("enter","keep"),("esc","undo"),("E","hear"),("d","unlink")]
+        } else if held.is_some() {
+            vec![("hl","5 ms"),("H/L","a beat"),("enter","keep"),("esc","undo"),("r","guess"),("e","hear")]
         } else if nav.playground_screen.focus == Focus::Mixer {
             vec![("hl","fader"),("H/L","ends"),("enter","mix"),("k","circles"),("esc","back"),
                  ("1/2","cue A/B"),("X","stop all")]
         } else {
             vec![("enter","launch"),("esc","back"),("a","add"),("e","cue"),("x","stop"),("m","mix"),
+                 ("L","link"),("t","transition"),("E","hear link"),("b","rec set"),("g","downbeat"),
                  ("1/2","cue A/B"),("q","launch on"),("[]","mix len"),("d","delete"),("n","name"),
-                 ("y/p","copy"),("o","once")]
+                 ("y/p","copy"),("o","once"),(",.","nudge")]
         }
     } else if nav.ruler.open && nav.ruler.learn.is_some() {
         vec![("play","a chord"),("enter","take it"),("esc","cancel")]

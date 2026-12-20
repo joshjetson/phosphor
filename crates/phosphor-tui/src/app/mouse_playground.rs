@@ -18,10 +18,26 @@ impl App {
             self.nav.playground_screen.adding = None;
         }
         match spot {
+            // A link being made takes the circle clicked, as Enter on it.
+            Spot::Circle(index) | Spot::Name(index) if self.nav.playground_screen.linking.is_some() => {
+                self.point_at_circle(index);
+                self.finish_link(index);
+            }
             Spot::Circle(index) => {
                 self.point_at_circle(index);
                 self.launch_circle(index);
             }
+            Spot::Link(index) => {
+                self.point_at_circle(index);
+                self.hold_link(index);
+            }
+            Spot::Strip => {
+                let at = self.mouse.at.zip(self.mouse.hits.find(Target::Playground(Spot::Strip)));
+                if let Some(seconds) = at.and_then(|((x, _), r)| crate::ui::playground::set::strip_seconds(&self.nav, r, x)) {
+                    self.put_downbeat(seconds);
+                }
+            }
+            Spot::Rec => self.toggle_set_recording(),
             Spot::Name(index) => self.point_at_circle(index),
             Spot::CircleCue(index) => {
                 self.point_at_circle(index);

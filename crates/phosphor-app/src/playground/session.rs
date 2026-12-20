@@ -51,6 +51,21 @@ pub struct SessionSlot {
     pub sync: String,
     #[serde(default, skip_serializing_if = "crate::session::is_false")]
     pub once: bool,
+    /// A file's first downbeat, seconds in; absent at its very start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downbeat: Option<f64>,
+    /// The link out of it, the circle it leads into by its place in this
+    /// list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<SessionLink>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionLink {
+    pub to: usize,
+    pub start: u32,
+    pub mix: u32,
+    pub plays: u32,
 }
 
 impl PlaygroundState {
@@ -74,6 +89,11 @@ impl PlaygroundState {
                     clip_tick: None,
                     sync: if slot.sync == SyncMode::Beats { String::new() } else { slot.sync.label().into() },
                     once: slot.once,
+                    downbeat: (slot.downbeat > 0.0).then_some(slot.downbeat),
+                    link: slot.link.and_then(|l| {
+                        let to = self.index_of(l.to)?;
+                        Some(SessionLink { to, start: l.start, mix: l.mix, plays: l.plays })
+                    }),
                 };
                 match &slot.source {
                     SlotSource::File { path, bpm, bars, .. } => {
@@ -141,11 +161,20 @@ impl PlaygroundState {
             let added = &mut state.slots[index];
             added.sync = if slot.sync.is_empty() { SyncMode::Beats } else { SyncMode::from_label(&slot.sync) };
             added.once = slot.once;
+            added.downbeat = slot.downbeat.filter(|d| d.is_finite()).unwrap_or(0.0).max(0.0);
             if let SlotSource::File { path, .. } = &added.source {
                 let found = crate::sampler::sidecar::find_layer_file(session_dir, path);
                 let id = added.id;
                 state.loader.start(id, found, None);
             }
+        }
+        // The links once every circle has its id: a link names its circle
+        // by its place in the file, which is its place here.
+        for (index, slot) in saved.slots.iter().enumerate() {
+            let Some(l) = slot.link else { continue };
+            let Some(to) = state.slots.get(l.to).map(|s| s.id).filter(|_| l.to != index) else { continue };
+            let mix = super::decks::mix_bars_held(l.mix);
+            state.slots[index].link = Some(super::chain::Link { to, start: l.start, mix, plays: l.plays.max(1) });
         }
         state
     }

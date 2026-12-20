@@ -41,7 +41,7 @@ impl App {
 
     /// The folder exports go to: where the player last chose, else the
     /// music folder.
-    fn export_folder(&self) -> PathBuf {
+    pub(super) fn export_folder(&self) -> PathBuf {
         self.export_dir
             .clone()
             .or_else(|| phosphor_app::config::read(EXPORT_DIR_KEY)?.as_str().map(PathBuf::from))

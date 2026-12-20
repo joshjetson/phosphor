@@ -91,7 +91,14 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     } else if nav.history.open {
         ("-- HISTORY --", theme::amber_bright())
     } else if nav.playground_screen.open {
-        ("-- PLAYGROUND --", theme::amber_bright())
+        use phosphor_app::playground::screen::Holding;
+        let screen = &nav.playground_screen;
+        match screen.held.as_ref().map(|h| &h.what) {
+            _ if screen.linking.is_some() => ("-- LINK --", theme::amber_bright()),
+            Some(Holding::Link) => ("-- TRANSITION --", theme::amber_bright()),
+            Some(Holding::Downbeat { .. }) => ("-- GRID --", theme::amber_bright()),
+            None => ("-- PLAYGROUND --", theme::amber_bright()),
+        }
     } else if nav.key_listen.is_some() {
         (
             "-- KEY LISTEN --",

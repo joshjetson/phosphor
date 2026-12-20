@@ -1,0 +1,75 @@
+//! The set through the whole mixer: a link rehearsed on the cue alone at
+//! its real timing, a deck nudged, and the set recorded to the sample.
+
+use super::super::*;
+use super::tests::{audio, steady, Rig, BAR, BAR_FRAMES};
+use super::*;
+
+/// A rehearsal is heard on the cue alone: the loop it leaves whole for its
+/// lead, the two crossed by the decks' law over the mix, the one it goes
+/// into after, then nothing — and never a sample on the main.
+#[test]
+fn a_rehearsal_is_on_the_cue_alone_at_its_timing() {
+    let mut rig = Rig::new(120.0);
+    let (from, into) = (steady(BAR_FRAMES * 4, 0.5), steady(BAR_FRAMES * 4, 0.25));
+    rig.send(PlaygroundCommand::Rehearse {
+        from: audio(1, &from, BAR * 4),
+        into: audio(2, &into, BAR * 4),
+        lead_ticks: BAR,
+        point_ticks: 2 * BAR,
+        mix_ticks: BAR,
+        tail_ticks: BAR,
+    });
+    rig.run(BAR_FRAMES * 4, 512);
+    assert!(rig.main.iter().all(|&s| s == 0.0), "a rehearsal reached the main");
+    let at = |bars: f64| rig.cue[(bars * BAR_FRAMES as f64) as usize];
+    assert!((at(0.5) - 0.5).abs() < 1e-3, "the lead: {}", at(0.5));
+    let middle = 0.5 * deck_a_gain(0.5) + 0.25 * deck_b_gain(0.5);
+    assert!((at(1.5) - middle).abs() < 1e-2, "the middle of the mix: {} for {middle}", at(1.5));
+    assert!((at(2.5) - 0.25).abs() < 1e-3, "after the mix: {}", at(2.5));
+    assert!(at(3.5).abs() < 1e-6, "the rehearsal did not end: {}", at(3.5));
+    // The loop it goes into starts at its own beginning, on the point.
+    assert!(rig.cue[BAR_FRAMES - 1] > 0.49, "the next came in before its point");
+}
+
+/// A nudge moves where a deck reads, by as much as it says, and only it.
+#[test]
+fn a_nudge_pushes_a_deck_ahead() {
+    let mut rig = Rig::new(120.0);
+    let frames = BAR_FRAMES;
+    let ramp = Arc::new(SamplePcm {
+        data: (0..frames).map(|i| i as f32 / frames as f32).collect(),
+        channels: 1,
+        sample_rate: super::tests::RATE as f32,
+    });
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: audio(1, &ramp, BAR) });
+    rig.run(BAR_FRAMES / 4, 256);
+    rig.send(PlaygroundCommand::Nudge { player: PlayerId::A, ticks: BAR as f64 / 8.0 });
+    rig.run(BAR_FRAMES / 4, 256);
+    // Half a bar in, plus the eighth of a bar it was pushed.
+    let last = *rig.main.last().unwrap();
+    assert!((last - 0.625).abs() < 2e-3, "the deck reads {last}");
+}
+
+/// A set recorded is every frame the device was given, from the start to
+/// the stop, and nothing else.
+#[test]
+fn a_recorded_set_is_what_was_heard() {
+    let mut rig = Rig::new(120.0);
+    let (tap, mut reader, _keep) = crate::record_tap::record_tap(super::tests::RATE);
+    rig.tx.send(MixerCommand::SetSetTap(tap)).unwrap();
+    let loop_ = steady(BAR_FRAMES, 0.3);
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: audio(1, &loop_, BAR) });
+    rig.run(4_000, 500);
+    rig.tx.send(MixerCommand::RecordSet(true)).unwrap();
+    rig.run(10_000, 512);
+    rig.tx.send(MixerCommand::RecordSet(false)).unwrap();
+    rig.run(3_000, 512);
+    assert!(matches!(reader.pop_mark(), Some(crate::record_tap::TakeMark::Start { frame: 0, .. })));
+    let mut got = vec![0.0f32; 20_000 * 2];
+    let n = reader.read(&mut got);
+    assert_eq!(n, 10_000, "the set held other than the frames heard while recording");
+    let heard = &rig.main[4_000..14_000];
+    assert!(got[..n * 2].iter().step_by(2).zip(heard).all(|(a, b)| a == b), "the set is not what was heard");
+    assert_eq!(reader.pop_mark(), Some(crate::record_tap::TakeMark::Stop { frame: 10_000 }));
+}

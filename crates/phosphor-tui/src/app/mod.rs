@@ -87,6 +87,7 @@ mod practice_ops;
 mod mouse_playground;
 mod playground_keys;
 mod playground_ops;
+mod playground_set;
 mod sampler_chop;
 mod sampler_clipboard;
 mod sampler_keys;
@@ -254,6 +255,9 @@ pub struct App {
     /// reason `preset_dir` is one — under test it is a scratch folder, so no
     /// suite run writes into a player's music.
     pub(crate) export_dir: Option<std::path::PathBuf>,
+    /// The playground's set, recorded while it plays — see
+    /// [`phosphor_app::playground::record`].
+    pub(crate) set_recorder: phosphor_app::playground::record::SetRecorder,
     /// Status message shown briefly at bottom of screen.
     pub(crate) status_message: Option<(String, std::time::Instant)>,
     /// Yanked (copied) clips, for paste and for cross-track layering. One
@@ -738,6 +742,7 @@ impl App {
             export_dir: cfg!(test).then(|| {
                 std::env::temp_dir().join(format!("phosphor-exports-{}", std::process::id()))
             }),
+            set_recorder: phosphor_app::playground::record::SetRecorder::default(),
             // A device that would not take the requested format says so on the
             // bottom bar. Stderr is not available here — it would be painted
             // over by the UI — and silence is how the mismatch went unnoticed.
@@ -971,6 +976,8 @@ impl App {
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
         self.abandon_freeze();
+        // A set being recorded is kept, whole to the last frame heard.
+        self.set_recorder.finish();
         // A version being written is finished — and a hangup's take and
         // changes kept — before the recordings a version may name are
         // touched.

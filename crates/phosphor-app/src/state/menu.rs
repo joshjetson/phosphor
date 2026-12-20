@@ -560,6 +560,9 @@ pub enum ConfirmKind {
     /// for an effect's reason: `d` is one key from the ones that walk the
     /// circles, and a circle playing stops with it.
     DeleteCircle,
+    /// Taking a circle's link out of its chain. Undoable; asked about for
+    /// the circle's reason — `d` deletes on the circles.
+    Unlink,
 }
 
 #[derive(Debug)]

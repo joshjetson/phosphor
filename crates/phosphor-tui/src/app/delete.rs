@@ -99,6 +99,7 @@ impl App {
             ConfirmKind::CancelFreeze => self.cancel_freeze(),
             ConfirmKind::QuitOverChanges => self.quit_past_changes(),
             ConfirmKind::DeleteCircle => self.delete_circle(),
+            ConfirmKind::Unlink => self.unlink_circle(),
         }
     }
 
@@ -215,7 +216,8 @@ impl App {
             | ConfirmKind::Unfreeze
             | ConfirmKind::CancelFreeze
             | ConfirmKind::QuitOverChanges
-            | ConfirmKind::DeleteCircle => {}
+            | ConfirmKind::DeleteCircle
+            | ConfirmKind::Unlink => {}
         }
     }
 

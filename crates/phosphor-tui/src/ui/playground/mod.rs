@@ -23,7 +23,7 @@ use ratatui::Frame;
 use phosphor_app::playground::decks::{clock_words, Look};
 use phosphor_app::playground::screen::Focus;
 use phosphor_app::playground::{PlaygroundState, SlotSource, Song};
-use phosphor_core::mixer::playground::{PlayerId, PlayerView};
+use phosphor_core::mixer::playground::{PlayerId, Views};
 
 use super::hit::{HitMap, Spot, Target};
 use super::kit::{put_char, put_str};
@@ -32,6 +32,7 @@ use crate::theme;
 
 mod circle;
 mod mixer;
+pub(crate) mod set;
 
 use circle::{draw_ring, words_in, Ink, SIZES};
 
@@ -80,11 +81,12 @@ pub(super) fn render_playground(frame: &mut Frame, area: Rect, nav: &NavState, h
         return;
     }
     let pg = &nav.playground;
-    let views = PlayerId::ALL.map(|p| pg.meter.view(p));
+    let views = pg.meter.views();
     let shape = shape(area, pg.slots.len());
     let buf = frame.buffer_mut();
     header(buf, Rect { height: 1, ..area }, nav, hits);
     grid(buf, &shape, nav, &views, hits);
+    set::strip(buf, shape.grid, nav, hits);
     let strip = Rect { y: area.bottom() - MIXER_ROWS, height: MIXER_ROWS, ..area };
     mixer::render(buf, strip, nav, &views, hits);
     if let Some((rows, at)) = nav.playground_screen.adding.as_ref() {
@@ -95,6 +97,27 @@ pub(super) fn render_playground(frame: &mut Frame, area: Rect, nav: &NavState, h
 /// The line over the circles: the quantum, the mix's length, the cue's
 /// route and the tempo the loops follow — each a click on its key.
 fn header(buf: &mut Buffer, area: Rect, nav: &NavState, hits: &mut HitMap) {
+    // The set's own news at the right — recording, a rehearsal — over the
+    // tempo; a link being made or an edit held says what it is about in
+    // place of the line's chips.
+    let right = set::right_side(nav);
+    let room = right.as_ref().map_or(0, |(text, ..)| text.chars().count() as u16);
+    let left = Rect { width: area.width.saturating_sub(room), ..area };
+    if !set::held_line(buf, left, nav) {
+        chips(buf, left, nav, hits, right.is_none());
+    }
+    if let Some((text, style, spot)) = right {
+        let x = area.right().saturating_sub(room);
+        put_str(buf, x, area.y, &text, style);
+        if let Some(spot) = spot {
+            hits.add(Rect::new(x, area.y, room, 1).intersection(area), Target::Playground(spot));
+        }
+    }
+}
+
+/// The line's chips — the quantum, the mix's length, the cue's route —
+/// and the tempo at the right when `tempo`.
+fn chips(buf: &mut Buffer, area: Rect, nav: &NavState, hits: &mut HitMap, tempo: bool) {
     let pg = &nav.playground;
     let (dim, key) = (theme::muted(), theme::key_hint());
     let route = nav.audio_setup.cue.route();
@@ -114,15 +137,15 @@ fn header(buf: &mut Buffer, area: Rect, nav: &NavState, hits: &mut HitMap) {
         x = put_str(buf, x, area.y, &value, key);
         hits.add(Rect::new(start, area.y, x - start, 1).intersection(area), Target::Playground(spot));
     }
-    let tempo = format!("{:.0} bpm ", nav.tempo.base_bpm());
-    let tx = area.right().saturating_sub(tempo.chars().count() as u16);
-    if tx > x {
-        put_str(buf, tx, area.y, &tempo, theme::normal());
+    let bpm = format!("{:.0} bpm ", nav.tempo.base_bpm());
+    let tx = area.right().saturating_sub(bpm.chars().count() as u16);
+    if tempo && tx > x {
+        put_str(buf, tx, area.y, &bpm, theme::normal());
     }
 }
 
 /// The circles on the screen, and the add circle after them.
-fn grid(buf: &mut Buffer, shape: &Shape, nav: &NavState, views: &[PlayerView; 3], hits: &mut HitMap) {
+fn grid(buf: &mut Buffer, shape: &Shape, nav: &NavState, views: &Views, hits: &mut HitMap) {
     let screen = &nav.playground_screen;
     let count = nav.playground.slots.len();
     // The circles drawn sit in the middle of the room they have, across and
@@ -131,6 +154,7 @@ fn grid(buf: &mut Buffer, shape: &Shape, nav: &NavState, views: &[PlayerView; 3]
     let used = (cells.min(shape.cols) as u16, cells.div_ceil(shape.cols).min(shape.rows) as u16);
     let left = shape.grid.x + shape.grid.width.saturating_sub(used.0 * shape.pitch.0) / 2 + 1;
     let top = shape.grid.y + shape.grid.height.saturating_sub(used.1 * shape.pitch.1) / 2;
+    let ctx = Ctx { nav, views, chains: nav.playground.chain_marks(), up_next: set::up_next(nav, views) };
     for k in 0..shape.cols * shape.rows {
         let index = (screen.scroll * shape.cols) + k;
         if index > count {
@@ -145,7 +169,7 @@ fn grid(buf: &mut Buffer, shape: &Shape, nav: &NavState, views: &[PlayerView; 3]
         if index == count {
             add_circle(buf, at, shape.size, mark, hits);
         } else {
-            circle(buf, at, shape.size, index, nav, views, mark, hits);
+            circle(buf, (at, shape.size), index, &ctx, mark, hits);
         }
     }
     // What the scroll hides, said at the grid's top and bottom right.
@@ -187,7 +211,7 @@ struct Face {
 /// A song clip's circle finds its clip by walking its track's clips — a
 /// few dozen at most, for the few dozen circles on the screen; a file's is
 /// read off the circle.
-fn face(pg: &PlaygroundState, index: usize, look: Look, views: &[PlayerView; 3], song: Song) -> Face {
+fn face(pg: &PlaygroundState, index: usize, look: Look, views: &Views, song: Song) -> Face {
     let g = theme::glow();
     let unlit = g.knob_unlit;
     let slot = &pg.slots[index];
@@ -227,22 +251,27 @@ fn face(pg: &PlaygroundState, index: usize, look: Look, views: &[PlayerView; 3],
     at_rest(Ink { lit: theme::quiet_val(), unlit, from: 0.0 }, state.into(), theme::normal_val())
 }
 
-/// Circle `index`, its ring's top left at `at`.
-#[allow(clippy::too_many_arguments)]
-fn circle(
-    buf: &mut Buffer,
-    at: (u16, u16),
-    size: usize,
-    index: usize,
-    nav: &NavState,
-    views: &[PlayerView; 3],
-    mark: Mark,
-    hits: &mut HitMap,
-) {
+/// What every circle of a frame is drawn against, worked out once for it.
+struct Ctx<'a> {
+    nav: &'a NavState,
+    views: &'a Views,
+    /// Each circle's chain and place in it.
+    chains: Vec<Option<(usize, usize)>>,
+    /// The circle deck A's leads into.
+    up_next: Option<usize>,
+}
+
+/// Circle `index`, its ring's top left at `at`, at `size`.
+fn circle(buf: &mut Buffer, (at, size): ((u16, u16), usize), index: usize, ctx: &Ctx, mark: Mark, hits: &mut HitMap) {
+    let (nav, views) = (ctx.nav, ctx.views);
     let pg = &nav.playground;
     let song = song(nav);
     let look = pg.look(pg.slots[index].id, views);
-    let face = face(pg, index, look, views, song);
+    let mut face = face(pg, index, look, views, song);
+    let idle = look.playing.is_none() && look.waiting.is_none() && !look.cued;
+    if idle && ctx.up_next == Some(index) {
+        face.lines[2] = "up next".into();
+    }
     let (w, h) = SIZES[size];
     draw_ring(buf, at, size, &face.ink);
     let bold = Style::default().fg(face.ink.lit);
@@ -260,6 +289,9 @@ fn circle(
     }
     let ring = Rect::new(at.0, at.1, w, h);
     hits.add(ring.intersection(buf.area), Target::Playground(Spot::Circle(index)));
+    if let Some(place) = ctx.chains.get(index).copied().flatten() {
+        set::chain_mark(buf, at, place, index, hits);
+    }
     let label = Rect::new(at.0, at.1 + h, w, 1);
     name_row(buf, label, &pg.slots[index].name, face.name, mark);
     // The name picks the circle without launching it, as h/j/k/l do.
@@ -331,6 +363,9 @@ pub(super) fn tip(spot: Spot, nav: &NavState) -> Option<String> {
     Some(match spot {
         Spot::Circle(i) => format!("{} {d} click launches {d} key enter", name(i)),
         Spot::Name(i) => format!("{} {d} click picks it {d} keys h j k l", name(i)),
+        Spot::Link(i) => format!("{}'s link {d} click edits it {d} key t", name(i)),
+        Spot::Strip => format!("the recording's start {d} click puts beat one {d} h/l"),
+        Spot::Rec => format!("recording the set {d} click stops it {d} key b"),
         Spot::CircleCue(i) => format!("{} {d} click cues it {d} key e", name(i)),
         Spot::Add => format!("add {d} a file or a song clip {d} key a"),
         Spot::DeckCue(deck) => format!("deck {} cue {d} click toggles {d} key {}", deck.letter(), deck_key(deck)),

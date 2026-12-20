@@ -7,7 +7,10 @@
 //! rest are the decks': `e` the cue, `x` stop (`X` both), `m` the mix,
 //! `1`/`2` the decks' cue switches, `q` the quantum, `[`/`]` the mix's
 //! length, `o` once, `{`/`}` a tempo halved or doubled — the keys an audio
-//! clip's tempo takes too.
+//! clip's tempo takes too. The set's: `L` links a circle into the next one
+//! picked, `t` holds its link's transition (`-- TRANSITION --`), `E`
+//! rehearses it in the headphones, `g` holds its downbeat (`-- GRID --`),
+//! `,` `.` and `<` `>` nudge a deck, `b` records the set.
 //!
 //! Space still opens the menu (Space Space plays the song), and `+`/`-`
 //! still ride the tempo: those fall through. Every other key is the
@@ -41,9 +44,12 @@ impl App {
         }
         let count = self.nav.playground.slots.len();
         let key = capital(key, Arrows::Across);
+        let step = |app: &mut Self, dx: i32, dy: i32| app.nav.playground_screen.step(dx, dy, count);
+        if self.held_keys(key.code) || self.linking_keys(key.code, step) {
+            return true;
+        }
         let on_mixer = self.nav.playground_screen.focus == Focus::Mixer;
         let cursor = self.playground_cursor();
-        let step = |app: &mut Self, dx: i32, dy: i32| app.nav.playground_screen.step(dx, dy, count);
         match key.code {
             // The mixer strip's own.
             KeyCode::Char('h') | KeyCode::Left if on_mixer => self.nudge_crossfader(-1),
@@ -70,7 +76,16 @@ impl App {
             KeyCode::Char('Q') => self.step_launch_quantum(false),
             KeyCode::Char(']') => self.step_mix_length(true),
             KeyCode::Char('[') => self.step_mix_length(false),
+            KeyCode::Char('b') => self.toggle_set_recording(),
+            KeyCode::Char('.') => self.nudge_deck(true, false),
+            KeyCode::Char(',') => self.nudge_deck(false, false),
+            KeyCode::Char('>') => self.nudge_deck(true, true),
+            KeyCode::Char('<') => self.nudge_deck(false, true),
             KeyCode::Char(c) => match (c, cursor) {
+                ('L', Some(i)) => self.start_link(i),
+                ('t', Some(i)) => self.hold_link(i),
+                ('E', Some(i)) => self.toggle_rehearsal(i),
+                ('g', Some(i)) => self.hold_downbeat(i),
                 ('e', Some(i)) => self.cue_circle(i),
                 ('x', Some(i)) => self.stop_circle(i),
                 ('d', Some(i)) => self.ask_delete_circle(i),
@@ -79,11 +94,76 @@ impl App {
                 ('o', Some(i)) => self.toggle_circle_once(i),
                 ('}', Some(i)) => self.scale_circle_bpm(i, 2.0),
                 ('{', Some(i)) => self.scale_circle_bpm(i, 0.5),
-                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '{' | '}', None) => {
+                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '{' | '}' | 'L' | 't' | 'E' | 'g', None) => {
                     self.flash("no circle here \u{b7} a adds one");
                 }
                 _ => {}
             },
+            _ => {}
+        }
+        true
+    }
+
+    /// A key while an edit is held open on a circle — its link's transition
+    /// or its downbeat. Answers whether one is.
+    fn held_keys(&mut self, code: KeyCode) -> bool {
+        use phosphor_app::playground::chain::Part;
+        use phosphor_app::playground::screen::Holding;
+        let Some(held) = self.nav.playground_screen.held.as_ref() else { return false };
+        let index = held.index;
+        if matches!(held.what, Holding::Link) {
+            match code {
+                // l brings the next in later — fewer bars before the end.
+                KeyCode::Char('h') | KeyCode::Left => self.step_held_link(Part::Start, 1),
+                KeyCode::Char('l') | KeyCode::Right => self.step_held_link(Part::Start, -1),
+                KeyCode::Char('H') => self.step_held_link(Part::Mix, -1),
+                KeyCode::Char('L') => self.step_held_link(Part::Mix, 1),
+                KeyCode::Char('k') | KeyCode::Up => self.step_held_link(Part::Plays, 1),
+                KeyCode::Char('j') | KeyCode::Down => self.step_held_link(Part::Plays, -1),
+                KeyCode::Char('E') => self.toggle_rehearsal(index),
+                KeyCode::Char('d') => self.ask_unlink(),
+                KeyCode::Enter | KeyCode::Char('t') => self.settle_held(true),
+                KeyCode::Esc => self.settle_held(false),
+                _ => {}
+            }
+        } else {
+            let beat = self.beat_seconds(index);
+            let step = phosphor_app::playground::downbeat::STEP_SECONDS;
+            match code {
+                KeyCode::Char('h') | KeyCode::Left => self.move_downbeat(Some(-step)),
+                KeyCode::Char('l') | KeyCode::Right => self.move_downbeat(Some(step)),
+                KeyCode::Char('H') => self.move_downbeat(Some(-beat)),
+                KeyCode::Char('L') => self.move_downbeat(Some(beat)),
+                KeyCode::Char('r') => self.move_downbeat(None),
+                KeyCode::Char('e') => self.cue_circle(index),
+                KeyCode::Enter | KeyCode::Char('g') => self.settle_held(true),
+                KeyCode::Esc => self.settle_held(false),
+                _ => {}
+            }
+        }
+        true
+    }
+
+    /// A key while a link is being made: the cursor walks to the circle
+    /// it will lead into, Enter links, Esc lets it go. Answers whether one
+    /// is.
+    fn linking_keys(&mut self, code: KeyCode, step: impl Fn(&mut Self, i32, i32)) -> bool {
+        if self.nav.playground_screen.linking.is_none() {
+            return false;
+        }
+        match code {
+            KeyCode::Char('h') | KeyCode::Left => step(self, -1, 0),
+            KeyCode::Char('l') | KeyCode::Right => step(self, 1, 0),
+            KeyCode::Char('j') | KeyCode::Down => step(self, 0, 1),
+            KeyCode::Char('k') | KeyCode::Up => step(self, 0, -1),
+            KeyCode::Enter => match self.playground_cursor() {
+                Some(to) => self.finish_link(to),
+                None => self.flash("pick a circle to lead into"),
+            },
+            KeyCode::Esc => {
+                self.nav.playground_screen.linking = None;
+                self.flash("no link made");
+            }
             _ => {}
         }
         true

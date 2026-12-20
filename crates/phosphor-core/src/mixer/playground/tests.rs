@@ -9,23 +9,23 @@ use super::super::*;
 use super::*;
 use crate::clip::ClipEvent;
 
-const RATE: u32 = 48_000;
+pub(super) const RATE: u32 = 48_000;
 /// One bar of 4/4 at 120 bpm: two seconds.
-const BAR_FRAMES: usize = 96_000;
-const BAR: i64 = Transport::PPQ * 4;
+pub(super) const BAR_FRAMES: usize = 96_000;
+pub(super) const BAR: i64 = Transport::PPQ * 4;
 
-struct Rig {
-    mixer: Mixer,
-    tx: Sender<MixerCommand>,
+pub(super) struct Rig {
+    pub(super) mixer: Mixer,
+    pub(super) tx: Sender<MixerCommand>,
     transport: Arc<Transport>,
     _clips: Receiver<ClipSnapshot>,
     /// Frames of main (left) and cue (left) rendered so far.
-    main: Vec<f32>,
-    cue: Vec<f32>,
+    pub(super) main: Vec<f32>,
+    pub(super) cue: Vec<f32>,
 }
 
 impl Rig {
-    fn new(bpm: f64) -> Self {
+    pub(super) fn new(bpm: f64) -> Self {
         let (tx, rx) = mixer_command_channel();
         let (clip_tx, clip_rx) = clip_snapshot_channel();
         let mut mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, RATE, 1024, 1);
@@ -38,12 +38,12 @@ impl Rig {
         Self { mixer, tx, transport, _clips: clip_rx, main: Vec::new(), cue: Vec::new() }
     }
 
-    fn send(&self, command: PlaygroundCommand) {
+    pub(super) fn send(&self, command: PlaygroundCommand) {
         self.tx.send(MixerCommand::Playground(command)).unwrap();
     }
 
     /// `frames` more frames, in blocks of `block`, the way the engine runs.
-    fn run(&mut self, frames: usize, block: usize) {
+    pub(super) fn run(&mut self, frames: usize, block: usize) {
         let mut out = vec![0.0f32; block * 2];
         let mut cue = vec![0.0f32; block * 2];
         let mut done = 0;
@@ -60,11 +60,11 @@ impl Rig {
 }
 
 /// A buffer holding `value` everywhere.
-fn steady(frames: usize, value: f32) -> Arc<SamplePcm> {
+pub(super) fn steady(frames: usize, value: f32) -> Arc<SamplePcm> {
     Arc::new(SamplePcm { data: vec![value; frames], channels: 1, sample_rate: RATE as f32 })
 }
 
-fn audio(slot: u16, pcm: &Arc<SamplePcm>, loop_ticks: i64) -> Source {
+pub(super) fn audio(slot: u16, pcm: &Arc<SamplePcm>, loop_ticks: i64) -> Source {
     Source {
         slot,
         sound: Sound::Audio(LoopAudio { pcm: Arc::clone(pcm), start: 0.0, frames: pcm.frames() as f64 }),

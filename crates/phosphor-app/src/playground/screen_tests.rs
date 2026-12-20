@@ -47,9 +47,9 @@ fn when_a_runs_out_b_becomes_a() {
     let mut out = Commands::new();
     pg.launch_circle(first, song, &mut out).unwrap();
     pg.launch_circle(second, song, &mut out).unwrap();
-    assert!(pg.tick(std::time::Instant::now(), &mut out).is_none(), "B took over with A still playing");
+    assert!(pg.tick(std::time::Instant::now(), song, &mut out).is_none(), "B took over with A still playing");
     pg.stop_deck(Deck::A, &mut out);
-    let said = pg.tick(std::time::Instant::now(), &mut out).expect("B did not take over");
+    let said = pg.tick(std::time::Instant::now(), song, &mut out).expect("B did not take over");
     assert!(said.contains("deck B is now deck A"), "{said}");
     assert_eq!(pg.player_of(Deck::A), PlayerId::B);
     assert_eq!(pg.on(PlayerId::B), Some(pg.slots[second].id));
@@ -95,13 +95,13 @@ fn the_circles_come_back_from_an_undo_step() {
     assert!(!before.same_as(&after));
 
     let mut undone = Commands::new();
-    pg.put_circles(&before, &mut undone);
+    pg.put_circles(&before, song, &mut undone);
     assert!(pg.circles().same_as(&before));
     assert_eq!((pg.mix_bars, pg.quantum), (DEFAULT_MIX_BARS, Quantum::Bar));
     assert_eq!(pg.on(PlayerId::A), None, "a circle undone away kept playing");
     assert!(undone.iter().any(|c| matches!(c, MixerCommand::Playground(PlaygroundCommand::Cut { player: PlayerId::A }))));
 
-    pg.put_circles(&after, &mut Commands::new());
+    pg.put_circles(&after, song, &mut Commands::new());
     assert!(pg.circles().same_as(&after));
     assert!(pg.slots[added].once);
 }
@@ -129,8 +129,8 @@ fn a_circle_caught_loading_comes_back_loaded() {
     pg.collect_loads();
     let landed = pg.slots[0].clone();
     assert!(matches!(landed.source, SlotSource::File { pcm: Some(_), .. }), "the file did not land");
-    pg.put_circles(&before, &mut Commands::new());
-    pg.put_circles(&caught, &mut Commands::new());
+    pg.put_circles(&before, song, &mut Commands::new());
+    pg.put_circles(&caught, song, &mut Commands::new());
     let back = &pg.slots[0];
     match (&back.source, &landed.source) {
         (SlotSource::File { pcm: Some(a), bpm, bars, .. }, SlotSource::File { pcm: Some(b), bpm: lb, bars: lbars, .. }) => {
@@ -224,4 +224,60 @@ fn the_cursor_walks_the_circles_and_the_mixer() {
     assert_eq!((screen.cursor, screen.scroll), (1, 0));
     screen.step(9, 0, count);
     assert_eq!(screen.cursor, count, "past the add circle");
+}
+
+/// Links make chains, numbered in place; one back to the start goes round;
+/// a circle cannot lead into itself; a link's transition steps and holds
+/// to its ranges; deleting a circle takes the link into it, a paste
+/// carries none.
+#[test]
+fn links_make_chains() {
+    let mut pg = PlaygroundState::default();
+    let [a, b, c, d] = [0; 4].map(|_| read_slot(&mut pg));
+    assert!(pg.link(a, a).is_err());
+    assert_eq!(pg.link(a, b), Ok(None));
+    assert_eq!(pg.link(b, c), Ok(None));
+    assert_eq!(pg.chain_marks(), vec![Some((1, 1)), Some((1, 2)), Some((1, 3)), None]);
+    // Relinked: the new target, the transition kept.
+    pg.step_link(a, chain::Part::Plays, 2);
+    assert_eq!(pg.link(a, d), Ok(Some(pg.slots[b].id)));
+    assert_eq!(pg.slots[a].link.unwrap().plays, chain::DEFAULT_PLAYS + 2);
+    assert_eq!(pg.chain_marks(), vec![Some((1, 1)), Some((2, 1)), Some((2, 2)), Some((1, 2))]);
+    // Round: c back to b.
+    pg.link(c, b).unwrap();
+    assert_eq!(pg.chain_marks()[b], Some((2, 1)));
+    let link = pg.step_link(b, chain::Part::Mix, 9).unwrap();
+    assert_eq!(link.mix, 16, "the mix went past its longest");
+    let link = pg.step_link(b, chain::Part::Start, -99).unwrap();
+    assert_eq!(link.start, 0);
+    // The undo snapshot sees a link change.
+    let before = pg.circles();
+    pg.unlink(b);
+    assert!(!before.same_as(&pg.circles()));
+    pg.link(b, c).unwrap();
+    let c_id = pg.slots[c].id;
+    pg.remove(c, &mut Commands::new());
+    assert!(pg.slots.iter().all(|s| s.link.is_none_or(|l| l.to != c_id)), "a link into a deleted circle stayed");
+    let copy = pg.copy(a).unwrap();
+    let pasted = pg.paste(&copy, 0);
+    assert!(pg.slots[pasted].link.is_none(), "a paste carried a link");
+}
+
+/// Links and downbeats go into the song and come back, by place.
+#[test]
+fn links_and_downbeats_round_trip_through_a_session() {
+    let mut pg = PlaygroundState::default();
+    let [a, b] = [0; 2].map(|_| read_slot(&mut pg));
+    pg.link(b, a).unwrap();
+    pg.step_link(b, chain::Part::Start, -3);
+    pg.slots[a].downbeat = 0.125;
+    let saved = pg.to_session(|_| None).unwrap();
+    let text = serde_json::to_string(&saved).unwrap();
+    let back_saved: session::SessionPlayground = serde_json::from_str(&text).unwrap();
+    let mut back = PlaygroundState::default();
+    back.restore(Some(&back_saved), (std::path::Path::new("/songs"), &[]), 120.0, &mut Commands::new());
+    assert_eq!(back.slots[a].downbeat, 0.125);
+    let link = back.slots[b].link.expect("the link was lost");
+    assert_eq!((link.to, link.start), (back.slots[a].id, chain::DEFAULT_START - 3));
+    assert!(back.slots[a].link.is_none());
 }

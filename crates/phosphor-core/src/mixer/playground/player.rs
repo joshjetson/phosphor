@@ -152,6 +152,20 @@ impl Player {
         }
     }
 
+    /// The loop playing pushed `ticks` ahead of where it is (behind, when
+    /// negative): its start moved back by as much. Audio jumps, so what it
+    /// played is faded out under it as a refresh fades; a clip's notes
+    /// carry on from the new place.
+    pub(super) fn nudge(&mut self, ticks: f64, clock: Now) {
+        let Some(now) = self.now.as_mut() else { return };
+        if matches!(now.source.sound, Sound::Audio(_)) && self.old.is_none() {
+            let before = Playing { source: now.source.clone(), start: now.start, fade_in: 0.0, held: Sounding::default() };
+            self.old = Some(Old { playing: before, until: 0, fade: self.fade, faded: 0.0 });
+            now.fade_in = self.fade;
+        }
+        now.start = now.start.shifted(-ticks, clock.rate);
+    }
+
     /// Off at once, with the fade.
     pub(super) fn stop_now(&mut self) {
         self.waiting = None;

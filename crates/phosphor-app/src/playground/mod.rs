@@ -12,10 +12,13 @@
 //! and the screen that makes them records them.
 
 pub mod add;
+pub mod chain;
 pub mod decks;
+pub mod downbeat;
 pub mod edit;
 pub mod loader;
 pub mod screen;
+pub mod record;
 pub mod session;
 
 use std::collections::HashMap;
@@ -24,6 +27,7 @@ use std::sync::Arc;
 
 use phosphor_core::mixer::playground::{
     crossfader_position, LoopAudio, PlayerId, PlayerView, PlaygroundCommand, PlaygroundMeter, Quantum, Sound, Source,
+    Views,
 };
 use phosphor_core::mixer::MixerCommand;
 use phosphor_core::tempo_map::TempoMap;
@@ -71,6 +75,13 @@ pub struct Slot {
     pub once: bool,
     /// The render it plays for the song's tempo. Derived, never saved.
     pub follow: Option<Follow>,
+    /// Where a file's first downbeat is, in seconds into it: what its loop
+    /// starts from, so a recording with silence or a pickup ahead of beat
+    /// one still lands beat one on the bar. Guessed when it is read; set
+    /// by ear in grid mode. A song clip's is always nothing.
+    pub downbeat: f64,
+    /// The circle this one leads into in a chain, and how. See [`chain`].
+    pub link: Option<chain::Link>,
 }
 
 /// What a player was last given, as this side knows it: `confirmed` once
@@ -96,14 +107,18 @@ pub struct PlaygroundState {
     pub cued: [bool; 2],
     /// How many bars an automatic mix takes. See [`decks`].
     pub mix_bars: u32,
-    /// What each player — A, B, the preview — was last given.
-    given: [Option<Given>; 3],
+    /// What each player — A, B, the cue's two — was last given.
+    given: [Option<Given>; PlayerId::COUNT],
     next_id: u16,
     /// The engine's deck B is the one the screen calls A: deck A ran out
     /// and B took its place. See [`decks`].
     swapped: bool,
     /// The automatic mix under way.
     mix: Option<decks::AutoMix>,
+    /// Deck A's circle, as a chain follows it. See [`chain`].
+    run: chain::Run,
+    /// The link being rehearsed on the cue, by the circle it leaves.
+    rehearsing: Option<chain::Rehearsing>,
     /// Every file that finished loading, by slot id: what an undo step
     /// taken while it loaded puts back. See [`edit`].
     landed: HashMap<u16, Landed>,
@@ -113,12 +128,12 @@ pub struct PlaygroundState {
     pub loader: loader::Loader,
 }
 
-/// A file as its load left it: its sound, and the tempo, bars and
-/// once-through the reading guessed.
+/// A file as its load left it: its sound, what the reading guessed, and
+/// whether it plays through once.
 #[derive(Debug, Clone)]
 struct Landed {
     pcm: Arc<SamplePcm>,
-    guess: Option<(f64, u32, bool)>,
+    guess: Option<(loader::Guess, bool)>,
 }
 
 impl Default for PlaygroundState {
@@ -129,10 +144,12 @@ impl Default for PlaygroundState {
             crossfader: 0.0,
             cued: [false; 2],
             mix_bars: decks::DEFAULT_MIX_BARS,
-            given: [None; 3],
+            given: [None; PlayerId::COUNT],
             next_id: 0,
             swapped: false,
             mix: None,
+            run: chain::Run::default(),
+            rehearsing: None,
             landed: HashMap::new(),
             meter: Arc::new(PlaygroundMeter::default()),
             loader: loader::Loader::default(),
@@ -202,7 +219,7 @@ impl PlaygroundState {
     /// A slot for `source`, named `name`. Answers its index.
     fn add(&mut self, name: String, source: SlotSource) -> usize {
         let id = self.take_id();
-        self.slots.push(Slot { id, name, source, sync: SyncMode::Beats, once: false, follow: None });
+        self.slots.push(Slot { id, name, source, sync: SyncMode::Beats, once: false, follow: None, downbeat: 0.0, link: None });
         self.slots.len() - 1
     }
 
@@ -247,7 +264,7 @@ impl PlaygroundState {
                 return Err(format!("{} is missing \u{b7} {} was not found", slot.name, path.display()));
             }
             SlotSource::File { bpm, bars, pcm: Some(pcm), .. } => {
-                Sound::Audio(loop_audio(pcm, slot.follow.as_ref(), *bpm, *bars, song.quarters_per_bar()))
+                Sound::Audio(loop_audio(pcm, slot.follow.as_ref(), (*bpm, *bars, slot.downbeat), song.quarters_per_bar()))
             }
             SlotSource::Track { track, clip_start } => {
                 let Some((clip, _)) = song.clip(*track, *clip_start) else {
@@ -313,13 +330,23 @@ impl PlaygroundState {
             Sound::Track { clip_index, .. } => Some(clip_index),
             Sound::Audio(_) => None,
         };
+        self.cue_taken(player);
         self.given[player.index()] = Some(Given { slot: source.slot, confirmed: false, clip });
         out.push(MixerCommand::Playground(PlaygroundCommand::Launch { player, source }));
         Ok(())
     }
 
+    /// A launch, a stop or a cut of a cue player ends a rehearsal, as it
+    /// does on the engine's side: the cue is wanted for something else.
+    fn cue_taken(&mut self, player: PlayerId) {
+        if player.cue_only() && self.rehearsing.take().is_some() {
+            self.given[PlayerId::Next.index()] = None;
+        }
+    }
+
     /// Stop `player` at its next quantum (the preview at once).
     pub fn stop(&mut self, player: PlayerId, out: &mut Commands) {
+        self.cue_taken(player);
         self.given[player.index()] = None;
         out.push(MixerCommand::Playground(PlaygroundCommand::Stop { player }));
     }
@@ -327,8 +354,9 @@ impl PlaygroundState {
     /// Stop `player` now rather than at its quantum: what plays a circle
     /// that is gone. An automatic mix it was part of ends with it.
     pub fn cut(&mut self, player: PlayerId, out: &mut Commands) {
+        self.cue_taken(player);
         self.given[player.index()] = None;
-        if player != PlayerId::Preview {
+        if !player.cue_only() {
             self.mix = None;
         }
         out.push(MixerCommand::Playground(PlaygroundCommand::Cut { player }));
@@ -336,7 +364,8 @@ impl PlaygroundState {
 
     /// Everything off now: a song closing.
     pub fn stop_all(&mut self, out: &mut Commands) {
-        self.given = [None; 3];
+        self.given = [None; PlayerId::COUNT];
+        self.rehearsing = None;
         out.push(MixerCommand::Playground(PlaygroundCommand::StopAll));
     }
 
@@ -366,9 +395,9 @@ impl PlaygroundState {
         Ok(true)
     }
 
-    /// A deck's cue switch. The preview is always on the cue.
+    /// A deck's cue switch. The cue's own players are always on the cue.
     pub fn cue_deck(&mut self, player: PlayerId, on: bool, out: &mut Commands) {
-        if player != PlayerId::Preview {
+        if !player.cue_only() {
             self.cued[player.index()] = on;
             out.push(MixerCommand::Playground(PlaygroundCommand::Cue { player, on }));
         }
@@ -417,20 +446,14 @@ impl PlaygroundState {
     pub fn follow(&mut self, song: Song, table: &dyn Table, asks: &mut Asks, out: &mut Commands) -> Vec<String> {
         let mut said = self.collect_loads();
         self.follow_tracks(song, out, &mut said);
-        let views = PlayerId::ALL.map(|p| self.meter.view(p));
+        let views = self.meter.views();
         let song_bpm = song.tempo.base_bpm();
         for index in 0..self.slots.len() {
             let slot = &mut self.slots[index];
             let SlotSource::File { bpm, pcm: Some(pcm), .. } = &slot.source else { continue };
             let pcm = Arc::clone(pcm);
-            if !follow_loop(&mut slot.follow, &pcm, (slot.sync, *bpm), song_bpm, table, asks) {
-                continue;
-            }
-            let id = slot.id;
-            let held = |v: &PlayerView| v.slot == Some(id) || v.queued == Some(Some(id));
-            let playing = views.iter().any(held) || self.given.iter().flatten().any(|g| g.slot == id);
-            if let (true, Ok(source)) = (playing, self.source(index, song)) {
-                out.push(MixerCommand::Playground(PlaygroundCommand::Refresh { slot: id, sound: source.sound }));
+            if follow_loop(&mut slot.follow, &pcm, (slot.sync, *bpm), song_bpm, table, asks) {
+                self.refresh_holders(index, &views, song, out);
             }
         }
         for (given, view) in self.given.iter_mut().zip(&views) {
@@ -442,6 +465,30 @@ impl PlaygroundState {
             }
         }
         said
+    }
+
+    /// Circle `index`'s sound changed — a render landed, its downbeat
+    /// moved: every player holding it, or about to, carries on in phase on
+    /// the new one.
+    fn refresh_holders(&self, index: usize, views: &Views, song: Song, out: &mut Commands) {
+        let Some(id) = self.slots.get(index).map(|s| s.id) else { return };
+        let held = |v: &PlayerView| v.slot == Some(id) || v.queued == Some(Some(id));
+        let playing = views.iter().any(held) || self.given.iter().flatten().any(|g| g.slot == id);
+        if let (true, Ok(source)) = (playing, self.source(index, song)) {
+            out.push(MixerCommand::Playground(PlaygroundCommand::Refresh { slot: id, sound: source.sound }));
+        }
+    }
+
+    /// Put circle `index`'s downbeat at `seconds`, held inside its
+    /// recording, and let whatever plays it hear the move at once.
+    /// Answers where it landed; nothing for a song clip.
+    pub fn set_downbeat(&mut self, index: usize, seconds: f64, song: Song, out: &mut Commands) -> Option<f64> {
+        let slot = self.slots.get_mut(index)?;
+        let SlotSource::File { pcm, .. } = &slot.source else { return None };
+        slot.downbeat = downbeat::held(pcm.as_deref(), seconds);
+        let at = slot.downbeat;
+        self.refresh_holders(index, &self.meter.views(), song, out);
+        Some(at)
     }
 
     /// The players holding a track's clip, kept on it as the song changes
@@ -487,7 +534,7 @@ impl PlaygroundState {
                     continue;
                 }
             };
-            let guess = read.guess.map(|(bpm, bars)| (bpm, bars, plays_through(&read.pcm, bars)));
+            let guess = read.guess.map(|g| (g, plays_through(&read.pcm, g.bars)));
             let landed = Landed { pcm: read.pcm, guess };
             if let Some(slot) = self.slots.iter_mut().find(|s| s.id == id) {
                 landed.fill(slot);
@@ -505,8 +552,9 @@ impl Landed {
     fn fill(&self, slot: &mut Slot) {
         let SlotSource::File { bpm, bars, pcm, .. } = &mut slot.source else { return };
         *pcm = Some(Arc::clone(&self.pcm));
-        if let Some((guessed_bpm, guessed_bars, through)) = self.guess {
-            (*bpm, *bars) = (guessed_bpm, guessed_bars);
+        if let Some((guess, through)) = self.guess {
+            (*bpm, *bars) = (guess.bpm, guess.bars);
+            slot.downbeat = guess.downbeat;
             slot.once = through;
         }
     }
@@ -529,23 +577,25 @@ fn player_words(player: PlayerId) -> &'static str {
     match player {
         PlayerId::A => "deck A",
         PlayerId::B => "deck B",
-        PlayerId::Preview => "the cue",
+        PlayerId::Preview | PlayerId::Next => "the cue",
     }
 }
 
 /// A file's loop as a player reads it: the render for the song's tempo
-/// when it has one, else the recording; and how many of that buffer's
-/// frames one time round covers — `bars` bars at the tempo it was made at,
-/// moved onto the render by the render's own line.
-fn loop_audio(pcm: &Arc<SamplePcm>, follow: Option<&Follow>, bpm: f64, bars: u32, quarters_per_bar: f64) -> LoopAudio {
+/// when it has one, else the recording; and where in that buffer it
+/// starts — its downbeat, `downbeat` seconds into the recording — and how
+/// many of its frames one time round covers — `bars` bars at the tempo it
+/// was made at — both moved onto the render by the render's own line.
+fn loop_audio(pcm: &Arc<SamplePcm>, follow: Option<&Follow>, (bpm, bars, downbeat): (f64, u32, f64), quarters_per_bar: f64) -> LoopAudio {
+    let rate = f64::from(pcm.sample_rate);
     let seconds = f64::from(bars) * quarters_per_bar * 60.0 / bpm.max(f64::MIN_POSITIVE);
-    let frames = seconds * f64::from(pcm.sample_rate);
+    let (first, frames) = (downbeat.max(0.0) * rate, seconds * rate);
     match follow.filter(|f| f.is_of(pcm) && f.key.is_some()) {
         Some(render) => {
-            let start = render.warp.output_at(0.0);
-            LoopAudio { pcm: Arc::clone(&render.pcm), start, frames: render.warp.output_at(frames) - start }
+            let start = render.warp.output_at(first);
+            LoopAudio { pcm: Arc::clone(&render.pcm), start, frames: render.warp.output_at(first + frames) - start }
         }
-        None => LoopAudio { pcm: Arc::clone(pcm), start: 0.0, frames },
+        None => LoopAudio { pcm: Arc::clone(pcm), start: first, frames },
     }
 }
 

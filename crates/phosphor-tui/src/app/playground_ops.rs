@@ -43,6 +43,8 @@ impl App {
     /// Back to the song's screen. The decks play on, as a session's clips
     /// do under the arrangement; the bar says so, and how to get back.
     pub(crate) fn close_playground(&mut self) {
+        // An edit held open is kept, as Enter keeps it.
+        self.settle_held(true);
         self.nav.playground_screen.close();
         if self.nav.playground.decks_playing() {
             self.flash("the decks play on \u{b7} spc x comes back");
@@ -51,7 +53,7 @@ impl App {
 
     /// `edit` on the playground as one undo step called `label`, its
     /// commands sent: making and changing circles.
-    fn edit_playground<R>(
+    pub(super) fn edit_playground<R>(
         &mut self,
         label: &'static str,
         edit: impl FnOnce(&mut PlaygroundState, Song, &mut engine_build::Commands) -> R,
@@ -64,7 +66,7 @@ impl App {
 
     /// `act` on the playground, its commands sent: performance, never an
     /// undo step.
-    fn play_playground<R>(&mut self, act: impl FnOnce(&mut PlaygroundState, Song, &mut engine_build::Commands) -> R) -> R {
+    pub(super) fn play_playground<R>(&mut self, act: impl FnOnce(&mut PlaygroundState, Song, &mut engine_build::Commands) -> R) -> R {
         let mut out = engine_build::Commands::new();
         let song = Song { tracks: &self.nav.tracks, tempo: &self.nav.tempo };
         let answer = act(&mut self.nav.playground, song, &mut out);
@@ -79,7 +81,17 @@ impl App {
         (at < self.nav.playground.slots.len()).then_some(at)
     }
 
-    fn circle_name(&self, index: usize) -> String {
+    /// Whether the cue goes nowhere — said, as everything that would play
+    /// in the headphones refuses: never into the room instead.
+    pub(super) fn cue_refused(&mut self) -> bool {
+        let off = self.nav.audio_setup.cue.route() == CueRoute::Off;
+        if off {
+            self.flash(CUE_OFF);
+        }
+        off
+    }
+
+    pub(super) fn circle_name(&self, index: usize) -> String {
         self.nav.playground.slots.get(index).map_or_else(String::new, |s| s.name.clone())
     }
 
@@ -104,8 +116,8 @@ impl App {
     /// or out of them. Never on the main output — with the cue going
     /// nowhere, nothing plays and the bar says how to set it.
     pub(crate) fn cue_circle(&mut self, index: usize) {
-        if self.nav.audio_setup.cue.route() == CueRoute::Off {
-            return self.flash(CUE_OFF);
+        if self.cue_refused() {
+            return;
         }
         let name = self.circle_name(index);
         match self.play_playground(|pg, song, out| pg.cue_slot(index, song, out)) {
@@ -137,8 +149,8 @@ impl App {
     /// `1` and `2`, or a deck's `cue`: the deck in the headphones too.
     /// Refused, as `e` is, while the cue goes nowhere.
     pub(crate) fn cue_deck(&mut self, deck: Deck) {
-        if self.nav.audio_setup.cue.route() == CueRoute::Off {
-            return self.flash(CUE_OFF);
+        if self.cue_refused() {
+            return;
         }
         let on = self.play_playground(|pg, _, out| pg.toggle_deck_cue(deck, out));
         self.flash(format!("deck {} {} the cue", deck.letter(), if on { "in" } else { "out of" }));
@@ -230,13 +242,13 @@ impl App {
     }
 
     /// Note which circle a question is about, as it is asked.
-    fn ask_about(&mut self, index: usize) {
+    pub(super) fn ask_about(&mut self, index: usize) {
         self.nav.playground_screen.asked = self.nav.playground.slots.get(index).map(|s| s.id);
     }
 
     /// The circle the last question was about, where it is now — `None`
     /// once it has gone.
-    fn asked_circle(&mut self) -> Option<usize> {
+    pub(super) fn asked_circle(&mut self) -> Option<usize> {
         let id = self.nav.playground_screen.asked.take()?;
         self.nav.playground.index_of(id)
     }
@@ -312,14 +324,18 @@ impl App {
     /// runs out.
     pub(crate) fn tick_playground(&mut self) {
         let now = std::time::Instant::now();
-        if let Some(words) = self.play_playground(|pg, _, out| pg.tick(now, out)) {
+        if let Some(words) = self.play_playground(|pg, song, out| pg.tick(now, song, out)) {
             self.flash(words);
         }
+        for words in self.set_recorder.said() {
+            self.flash(words);
+        }
+        self.nav.playground_screen.recording = self.set_recorder.recording().map(|_| self.set_recorder.seconds());
     }
 
     /// A playground slice of the undo stack put back.
     pub(crate) fn apply_playground_slice(&mut self, circles: &phosphor_app::playground::edit::Circles) {
-        self.play_playground(|pg, _, out| pg.put_circles(circles, out));
+        self.play_playground(|pg, song, out| pg.put_circles(circles, song, out));
         self.nav.playground_screen.keep_in_view(self.nav.playground.slots.len());
     }
 }

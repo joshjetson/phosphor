@@ -72,6 +72,8 @@ mod test_practice;
 #[cfg(test)]
 mod test_playground;
 #[cfg(test)]
+mod test_playground_set;
+#[cfg(test)]
 mod test_ruler;
 #[cfg(test)]
 mod test_section;

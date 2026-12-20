@@ -31,16 +31,19 @@ const SONG: Button = ("song", Target::Action(SpaceAction::Playground));
 /// The playground's button while its decks play under the song's screen:
 /// the sound is never from nowhere the screen shows.
 const PLAYING: Button = ("\u{25B6} playground", Target::Action(SpaceAction::Playground));
+/// ...and while the set is being recorded: a recording never runs unseen.
+const RECORDING: Button = ("\u{25CF} rec playground", Target::Action(SpaceAction::Playground));
 
 /// Draw the buttons at the left of the top bar's `area` and register each
 /// where it landed. Answers the room left for the rest of the bar.
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) -> Rect {
     // The practice room keeps undo to itself: nothing there is undone.
     let undoes = area.width >= UNDO_FROM && !nav.practice.open;
-    let room = match (nav.playground_screen.open, nav.playground.decks_playing()) {
-        (true, _) => SONG,
-        (false, true) => PLAYING,
-        (false, false) => PLAYGROUND,
+    let room = match (nav.playground_screen.open, nav.playground_screen.recording.is_some(), nav.playground.decks_playing()) {
+        (true, ..) => SONG,
+        (false, true, _) => RECORDING,
+        (false, false, true) => PLAYING,
+        (false, false, false) => PLAYGROUND,
     };
     let one_row = [MENU, UNDO, REDO, room];
     let rows: &[&[Button]] = match (area.height >= 2, undoes) {

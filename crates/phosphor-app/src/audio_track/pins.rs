@@ -48,6 +48,14 @@ impl Pins {
                 PlaygroundCommand::Launch { source: Source { sound: Sound::Audio(audio), .. }, .. }
                 | PlaygroundCommand::Refresh { sound: Sound::Audio(audio), .. },
             ) => self.hold_any(audio.pcm.clone()),
+            // A rehearsal's two loops, on the cue.
+            MixerCommand::Playground(PlaygroundCommand::Rehearse { from, into, .. }) => {
+                for source in [from, into] {
+                    if let Sound::Audio(audio) = &source.sound {
+                        self.hold_any(audio.pcm.clone());
+                    }
+                }
+            }
             _ => {}
         }
     }

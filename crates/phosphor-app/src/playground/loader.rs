@@ -14,12 +14,21 @@ use phosphor_plugin::sample::SamplePcm;
 
 use crate::stretch::guess;
 
-/// A file read: its sound, and — when it was asked for — the tempo it was
-/// made at and how many bars one time round is.
+/// A file read: its sound, and — when it was asked for — what the reading
+/// guessed of it.
 #[derive(Debug)]
 pub struct Read {
     pub pcm: Arc<SamplePcm>,
-    pub guess: Option<(f64, u32)>,
+    pub guess: Option<Guess>,
+}
+
+/// The tempo a file was made at, how many bars one time round is from its
+/// first downbeat, and where that downbeat is, in seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Guess {
+    pub bpm: f64,
+    pub bars: u32,
+    pub downbeat: f64,
 }
 
 /// What a read guesses against: the song's tempo, and the quarter notes in
@@ -116,9 +125,11 @@ impl Loader {
     }
 }
 
-/// Decode `path`, and guess its tempo and bars when asked: the sampler's
-/// guess, from its name, its length and its beat; the song's tempo when
-/// nothing says one. A loop is at least a bar.
+/// Decode `path`, and guess its tempo, bars and downbeat when asked: the
+/// sampler's guess of the tempo, from its name, its length and its beat —
+/// the song's tempo when nothing says one; the first hit for beat one (see
+/// [`super::downbeat`]); the bars from there to the end. A loop is at
+/// least a bar.
 fn read(path: &std::path::Path, guess_in: GuessIn) -> Result<Read, String> {
     let pcm = crate::audio_file::load_sound(path)?;
     let guess = guess_in.map(|(song_bpm, quarters_per_bar)| {
@@ -126,8 +137,10 @@ fn read(path: &std::path::Path, guess_in: GuessIn) -> Result<Read, String> {
         let frames = pcm.frames();
         let bpm = guess::guess(&name, &pcm, (0, frames), quarters_per_bar, song_bpm).map_or(song_bpm, |g| g.bpm);
         let bpm = crate::stretch::clamp_source_bpm(bpm);
-        let seconds = frames as f64 / f64::from(pcm.sample_rate.max(1.0));
-        (bpm, guess::bars_at(bpm, seconds, quarters_per_bar).round().max(1.0) as u32)
+        let downbeat = super::downbeat::guess(&pcm);
+        let seconds = frames as f64 / f64::from(pcm.sample_rate.max(1.0)) - downbeat;
+        let bars = guess::bars_at(bpm, seconds, quarters_per_bar).round().max(1.0) as u32;
+        Guess { bpm, bars, downbeat }
     });
     Ok(Read { pcm, guess })
 }

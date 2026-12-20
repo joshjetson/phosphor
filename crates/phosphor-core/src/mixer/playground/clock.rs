@@ -20,6 +20,16 @@ impl Mark {
     pub fn at(tick: i64) -> Self {
         Self { tick, residual: 0 }
     }
+
+    /// The point `ticks` later (earlier, negative), at `rate`: whole ticks
+    /// moved as integers, only the fraction as a float, so a mark a long
+    /// way into a set keeps every bit of where it was.
+    pub fn shifted(self, ticks: f64, rate: u32) -> Self {
+        let unit = 6000 * u64::from(rate.max(1));
+        let whole = ticks.floor();
+        let carried = self.residual + ((ticks - whole) * unit as f64) as u64;
+        Self { tick: self.tick + whole as i64 + (carried / unit) as i64, residual: carried % unit }
+    }
 }
 
 /// The clock at the top of a block, and the tempo it runs at in it.

@@ -43,7 +43,13 @@ fn same_slot(a: &Slot, b: &Slot) -> bool {
         }
         _ => false,
     };
-    source && a.id == b.id && a.name == b.name && a.sync == b.sync && a.once == b.once
+    source
+        && a.id == b.id
+        && a.name == b.name
+        && a.sync == b.sync
+        && a.once == b.once
+        && a.downbeat == b.downbeat
+        && a.link == b.link
 }
 
 /// The longest name a circle keeps — what the grid's largest circle and
@@ -65,8 +71,14 @@ impl PlaygroundState {
     /// Put `circles` back. A circle that is gone stops whatever was playing
     /// it; a file caught loading by the step gets the sound it has landed
     /// with since; a render kept on a circle that stays is kept.
-    pub fn put_circles(&mut self, circles: &Circles, out: &mut Commands) {
+    pub fn put_circles(&mut self, circles: &Circles, song: super::Song, out: &mut Commands) {
         let mut slots = circles.slots.clone();
+        // A downbeat put back moves what a deck playing it reads.
+        let moved: Vec<u16> = slots
+            .iter()
+            .filter(|s| self.slot(s.id).is_some_and(|now| now.downbeat != s.downbeat))
+            .map(|s| s.id)
+            .collect();
         for slot in &mut slots {
             let now = self.slots.iter().find(|s| s.id == slot.id);
             if let (Some(now), true) = (now, slot.follow.is_none()) {
@@ -81,6 +93,12 @@ impl PlaygroundState {
         }
         self.slots = slots;
         self.cut_the_gone(out);
+        let views = self.meter.views();
+        for id in moved {
+            if let Some(index) = self.index_of(id) {
+                self.refresh_holders(index, &views, song, out);
+            }
+        }
         if self.quantum != circles.quantum {
             self.set_quantum(circles.quantum, out);
         }
@@ -93,6 +111,12 @@ impl PlaygroundState {
             return None;
         }
         let gone = self.slots.remove(index);
+        // A link into it goes with it; its undo brings both back.
+        for slot in &mut self.slots {
+            if slot.link.is_some_and(|l| l.to == gone.id) {
+                slot.link = None;
+            }
+        }
         self.cut_the_gone(out);
         Some(gone)
     }
@@ -120,12 +144,13 @@ impl PlaygroundState {
     }
 
     /// A copy of `slot` as a new circle at `at` (or the end), with a name
-    /// and an id of its own; a file shares the sound already read. Answers
-    /// its index.
+    /// and an id of its own; a file shares the sound already read. Not its
+    /// link: a chain passes through a circle once. Answers its index.
     pub fn paste(&mut self, slot: &Slot, at: usize) -> usize {
         let mut copy = slot.clone();
         copy.id = self.take_id();
         copy.follow = None;
+        copy.link = None;
         let at = at.min(self.slots.len());
         self.slots.insert(at, copy);
         at

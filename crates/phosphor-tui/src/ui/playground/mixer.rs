@@ -9,7 +9,7 @@ use ratatui::style::{Modifier, Style};
 
 use phosphor_app::playground::decks::{clock_words, Deck};
 use phosphor_app::playground::screen::Focus;
-use phosphor_core::mixer::playground::PlayerView;
+use phosphor_core::mixer::playground::Views;
 
 use super::super::hit::{HitMap, Spot, Target};
 use super::super::kit::meter::{bar_h, rail};
@@ -17,7 +17,7 @@ use super::super::kit::put_str;
 use crate::state::NavState;
 use crate::theme;
 
-pub(super) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, views: &[PlayerView; 3], hits: &mut HitMap) {
+pub(super) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, views: &Views, hits: &mut HitMap) {
     let fader_w = (area.width / 4).clamp(12, 28).min(area.width);
     let deck_w = (area.width - fader_w) / 2;
     let a = Rect { width: deck_w, ..area };
@@ -30,7 +30,7 @@ pub(super) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, views: &[Play
 
 /// One deck's two rows: what it holds, its cue and its stop; then the bar
 /// of what it has left and the time.
-fn deck(buf: &mut Buffer, area: Rect, deck: Deck, nav: &NavState, views: &[PlayerView; 3], hits: &mut HitMap) {
+fn deck(buf: &mut Buffer, area: Rect, deck: Deck, nav: &NavState, views: &Views, hits: &mut HitMap) {
     if area.width < 8 {
         return;
     }

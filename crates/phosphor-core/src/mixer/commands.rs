@@ -97,6 +97,10 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // A frozen track's audio arrives built; this stores one pointer.
         | MixerCommand::SetFrozen { .. }
         | MixerCommand::SetTestTone { .. }
+        // A tap moves in by value, as a track's does; a start or a stop is
+        // a flag and a mark.
+        | MixerCommand::SetSetTap(_)
+        | MixerCommand::RecordSet(_)
         // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
         // a handful of note-offs into a buffer that already exists.
         | MixerCommand::SetMidiFxParam { .. }
@@ -515,6 +519,18 @@ impl Mixer {
             }
             MixerCommand::SetTestTone { on } => {
                 self.test_tone = on.then(test_tone::TestTone::default);
+            }
+            MixerCommand::SetSetTap(tap) => self.set_tap = Some(tap),
+            MixerCommand::RecordSet(on) => {
+                if let Some(tap) = self.set_tap.as_mut().filter(|_| on != self.recording_set) {
+                    let frame = tap.frame();
+                    tap.mark(if on {
+                        crate::record_tap::TakeMark::Start { frame, tick: 0, channels: 2 }
+                    } else {
+                        crate::record_tap::TakeMark::Stop { frame }
+                    });
+                    self.recording_set = on;
+                }
             }
             MixerCommand::Playground(command) => self.playground.apply(command),
             MixerCommand::SetKeyListen { track } => {
