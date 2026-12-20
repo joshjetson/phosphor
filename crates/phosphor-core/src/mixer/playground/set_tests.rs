@@ -99,6 +99,7 @@ fn a_placed_launch_lands_on_its_tick_to_the_frame() {
             after: PlayerId::A,
             ticks_into: point,
             mix: Some((1.0, BAR)),
+            placement: 1,
         });
         rig.run(BAR_FRAMES * 3, 1024);
         let landed = rig.cue.iter().position(|&s| (s - 0.25).abs() < 1e-6 || s > 0.5 + 1e-4);
@@ -129,6 +130,7 @@ fn a_late_landing_mixes_from_where_it_lands() {
         after: PlayerId::A,
         ticks_into: BAR,
         mix: Some((1.0, BAR)),
+        placement: 1,
     });
     rig.run(BAR_FRAMES * 2, 512);
     let landed = BAR_FRAMES * 2;
@@ -138,6 +140,38 @@ fn a_late_landing_mixes_from_where_it_lands() {
     let half = landed + BAR_FRAMES / 2;
     assert!((rig.main[half] - middle).abs() < 2e-2, "half way: {} for {middle}", rig.main[half]);
     assert!((rig.main[landed + BAR_FRAMES + 4_096] - 0.25).abs() < 1e-4, "after the mix");
+}
+
+/// An edit sent on its way as the next begins — placed again, then taken
+/// back, by a screen that has not yet seen it land — is dropped: the room
+/// hears exactly what it would have with no edit at all.
+#[test]
+fn an_edit_crossing_the_moment_leaves_the_next_alone() {
+    let (a, b) = (steady(BAR_FRAMES * 4, 0.5), steady(BAR_FRAMES * 4, 0.25));
+    let place = |ticks_into: i64| PlaygroundCommand::LaunchAt {
+        player: PlayerId::B,
+        source: audio(2, &b, BAR * 4),
+        after: PlayerId::A,
+        ticks_into,
+        mix: Some((1.0, BAR)),
+        placement: 7,
+    };
+    let mut rigs = [Rig::new(120.0), Rig::new(120.0)];
+    for rig in &mut rigs {
+        rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: audio(1, &a, BAR * 4) });
+        rig.send(place(BAR));
+        // Up to the block B begins in, and that block.
+        rig.run(BAR_FRAMES + 500, 500);
+    }
+    assert_eq!(rigs[1].mixer.playground_meter().landed(PlayerId::B), 7);
+    rigs[1].send(place(2 * BAR));
+    rigs[1].send(PlaygroundCommand::Unplace { player: PlayerId::B, placement: 7 });
+    for rig in &mut rigs {
+        rig.run(BAR_FRAMES * 2, 500);
+    }
+    assert!(rigs[0].main == rigs[1].main, "the edit reached the next after it began");
+    let after = BAR_FRAMES * 2 + 4_096;
+    assert!((rigs[1].main[after] - 0.25).abs() < 1e-4, "the mix did not finish: {}", rigs[1].main[after]);
 }
 
 /// What a link sounds like rehearsed on the cue is what it sounds like
@@ -154,6 +188,7 @@ fn a_rehearsal_sounds_as_the_performance_will() {
         after: PlayerId::A,
         ticks_into: point,
         mix: Some((1.0, BAR)),
+        placement: 1,
     });
     room.run(BAR_FRAMES * 3, 512);
     let mut cue = Rig::new(120.0);

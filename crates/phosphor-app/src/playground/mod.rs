@@ -117,6 +117,8 @@ pub struct PlaygroundState {
     mix: Option<decks::AutoMix>,
     /// Deck A's circle, as a chain follows it. See [`chain`].
     run: chain::Run,
+    /// The last placement a chain's next was given: each next's own.
+    placements: u32,
     /// The link being rehearsed on the cue, by the circle it leaves.
     rehearsing: Option<chain::Rehearsing>,
     /// Every file that finished loading, by slot id: what an undo step
@@ -149,6 +151,7 @@ impl Default for PlaygroundState {
             swapped: false,
             mix: None,
             run: chain::Run::default(),
+            placements: 0,
             rehearsing: None,
             landed: HashMap::new(),
             meter: Arc::new(PlaygroundMeter::default()),

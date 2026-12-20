@@ -71,6 +71,8 @@ pub enum Part {
 pub(super) struct Run {
     on: Option<u16>,
     placed: Option<(Link, u16)>,
+    /// The engine's name for the next placed, kept as it is placed again.
+    placement: u32,
     waited: bool,
 }
 
@@ -198,8 +200,10 @@ impl PlaygroundState {
         }
         let id = a_on?;
         // Landed, the next is the room's: an edit, an undo or an unlink
-        // from here on leaves it, its mix and the crossfader alone.
-        if self.run.placed.is_some_and(|(_, placed)| self.meter.view(b).slot == Some(placed)) {
+        // from here on leaves it, its mix and the crossfader alone — and
+        // the engine drops one that crossed its landing on the way.
+        if self.placed_landed(b) {
+            self.learn_landed(b, song);
             return None;
         }
         let index = self.index_of(id)?;
@@ -217,6 +221,10 @@ impl PlaygroundState {
             return first.then(|| "the chain waits \u{b7} deck B is in use".to_string());
         }
         let first_time = self.run.placed.is_none();
+        if first_time {
+            self.placements = self.placements.wrapping_add(1).max(1);
+            self.run.placement = self.placements;
+        }
         self.run.placed = Some((link, self.slots[to].id));
         // The room wins over the headphones: a rehearsal holding the
         // next's track lets go of it.
@@ -234,7 +242,8 @@ impl PlaygroundState {
         let bar = song.tempo.signature_at(0).bar_ticks();
         let mix = Some((self.engine_x(1.0), i64::from(link.mix) * bar));
         self.give(b, &source);
-        out.push(MixerCommand::Playground(PlaygroundCommand::LaunchAt { player: b, source, after: a, ticks_into: point, mix }));
+        let placement = self.run.placement;
+        out.push(MixerCommand::Playground(PlaygroundCommand::LaunchAt { player: b, source, after: a, ticks_into: point, mix, placement }));
         self.mix_asked(b);
         first_time.then(|| format!("next in the chain: {}", self.slots[to].name))
     }
@@ -249,8 +258,8 @@ impl PlaygroundState {
         if self.mix.is_none() || self.meter.mix().is_some() {
             return None;
         }
-        let (link, placed) = self.run.placed?;
-        if self.meter.view(b).slot == Some(placed) {
+        let (link, _) = self.run.placed?;
+        if self.placed_landed(b) {
             return None;
         }
         let a = self.meter.view(self.player_of(Deck::A));
@@ -258,13 +267,37 @@ impl PlaygroundState {
         Some(self.seconds((point - a.ticks as i64).max(0), song))
     }
 
+    /// Whether the next placed on deck B `b` has begun, as the engine
+    /// says.
+    fn placed_landed(&self, b: PlayerId) -> bool {
+        self.run.placed.is_some() && self.meter.landed(b) == self.run.placement
+    }
+
+    /// The next has begun: should an edit that crossed its landing have
+    /// told this side of another circle — the engine dropped it — this
+    /// side learns what deck B plays, and the mix it runs.
+    fn learn_landed(&mut self, b: PlayerId, song: Song) {
+        let Some(slot) = self.meter.view(b).slot.filter(|&s| self.on(b) != Some(s)) else { return };
+        let Some(source) = self.index_of(slot).and_then(|i| self.source(i, song).ok()) else { return };
+        self.give(b, &source);
+        if self.meter.mix().is_some() {
+            self.mix_asked(b);
+        }
+    }
+
     /// The next placed on deck B `b` comes off — while it still waits for
-    /// its moment; one already heard is the room's and stays.
+    /// its moment, which the engine judges: one already heard is the
+    /// room's and stays, and this side keeps it as the meter shows it.
     fn take_back_placed(&mut self, b: PlayerId, out: &mut Commands) {
         let Some((_, placed)) = self.run.placed.take() else { return };
-        // The stop forgets the mix asked into it.
-        if self.on(b) == Some(placed) && self.meter.view(b).slot != Some(placed) {
-            self.stop(b, out);
+        if self.on(b) != Some(placed) || self.meter.landed(b) == self.run.placement {
+            return;
+        }
+        out.push(MixerCommand::Playground(PlaygroundCommand::Unplace { player: b, placement: self.run.placement }));
+        self.drop_mix_into(b);
+        // Forgotten once the meter shows the deck empty (see `follow`).
+        if let Some(given) = self.given[b.index()].as_mut() {
+            given.confirmed = true;
         }
     }
 

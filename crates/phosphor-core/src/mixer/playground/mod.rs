@@ -216,7 +216,15 @@ pub enum PlaygroundCommand {
     /// goes on waiting if that loop goes first — the sender takes it. With
     /// `mix`, the crossfader is carried to `.0` over `.1` ticks from that
     /// moment — see [`PlaygroundCommand::MixInto`].
-    LaunchAt { player: PlayerId, source: Source, after: PlayerId, ticks_into: i64, mix: Option<(f32, i64)> },
+    ///
+    /// `placement` names it — never zero, the same when it is placed
+    /// again: one sent
+    /// after the launch it names has begun is dropped, so an edit that
+    /// crosses the moment on its way never restarts what the room hears.
+    LaunchAt { player: PlayerId, source: Source, after: PlayerId, ticks_into: i64, mix: Option<(f32, i64)>, placement: u32 },
+    /// The placed launch `placement` taken back from `player` — while it
+    /// still waits; one that has begun stays.
+    Unplace { player: PlayerId, placement: u32 },
     /// The crossfader carried to `to` over `ticks`, from the moment `into`
     /// is heard (at once when it is): the automatic mix, on the audio
     /// thread's clock, by the law a rehearsal crosses its two by. At its
@@ -263,6 +271,8 @@ struct MeterSlot {
     queued: AtomicU32,
     phase: AtomicU32,
     ticks: AtomicU32,
+    /// The last placed launch it began, by its placement; zero for none.
+    landed: AtomicU32,
 }
 
 impl PlaygroundMeter {
@@ -287,6 +297,13 @@ impl PlaygroundMeter {
             phase: f32::from_bits(m.phase.load(Ordering::Relaxed)),
             ticks: f32::from_bits(m.ticks.load(Ordering::Relaxed)),
         }
+    }
+
+    /// The placement of the last placed launch `player` began (see
+    /// [`PlaygroundCommand::LaunchAt`]); zero for none.
+    #[must_use]
+    pub fn landed(&self, player: PlayerId) -> u32 {
+        self.players[player.index()].landed.load(Ordering::Relaxed)
     }
 
     /// The crossfader as the audio thread has it — an automatic mix's
@@ -364,8 +381,9 @@ enum Pin {
     /// two launches.
     Fixed { start: Mark, at: Mark },
     /// Its loop's tick zero, and its first sound, `ticks` after the tick
-    /// zero of the loop player `after` plays: a chain's next.
-    After { after: usize, ticks: i64 },
+    /// zero of the loop player `after` plays: a chain's next, by its
+    /// placement.
+    After { after: usize, ticks: i64, placement: u32 },
 }
 
 /// The automatic mix under way: the crossfader carried from where it was
@@ -383,6 +401,8 @@ pub struct Playground {
     /// The launches placed rather than quantised, by player, until they
     /// land.
     pins: [Option<Pin>; PlayerId::COUNT],
+    /// By player, the placement of the last placed launch it began.
+    landed: [u32; PlayerId::COUNT],
     rehearsal: Option<Rehearsal>,
     fade: Option<Fade>,
     /// The clock, in ticks since bar one, and the tempo it runs at this
@@ -401,6 +421,7 @@ impl Playground {
         Self {
             players: std::array::from_fn(|_| Player::new(max_frames, (FADE_MS * 1e-3 * f64::from(sample_rate)).max(1.0))),
             pins: [None; PlayerId::COUNT],
+            landed: [0; PlayerId::COUNT],
             rehearsal: None,
             fade: None,
             clock: Now { mark: Mark::default(), centibpm: 12_000, rate: sample_rate },
@@ -431,15 +452,26 @@ impl Playground {
                     self.players[player.index()].queue(Some(source));
                 }
             }
-            PlaygroundCommand::LaunchAt { player, source, after, ticks_into, mix } => {
+            PlaygroundCommand::LaunchAt { player, source, after, ticks_into, mix, placement } => {
+                if self.landed[player.index()] == placement {
+                    return;
+                }
                 self.taken_over(player);
                 if !self.track_taken(player, &source) {
-                    self.pins[player.index()] = Some(Pin::After { after: after.index(), ticks: ticks_into });
+                    self.pins[player.index()] = Some(Pin::After { after: after.index(), ticks: ticks_into, placement });
                     self.players[player.index()].queue(Some(source));
                     // Begun on the very tick it lands.
                     if let Some((to, ticks)) = mix {
                         self.fade = Some(Fade { into: player.index(), to: crossfader_position(to), ticks: ticks.max(1), began: None });
                     }
+                }
+            }
+            PlaygroundCommand::Unplace { player, placement } => {
+                // Placed only on an empty deck: off at once, no stop left
+                // waiting for a quantum.
+                if matches!(self.pins[player.index()], Some(Pin::After { placement: p, .. }) if p == placement) {
+                    self.taken_over(player);
+                    self.players[player.index()].stop_now();
                 }
             }
             PlaygroundCommand::Stop { player } => {
@@ -626,7 +658,9 @@ impl Playground {
             let at = if self.players[index].waiting() { self.start_of(index, idle, block) } else { (self.clock.mark, u64::MAX) };
             self.players[index].begin(at, self.clock, block.frames);
             if !self.players[index].waiting() {
-                self.pins[index] = None;
+                if let Some(Pin::After { placement, .. }) = self.pins[index].take() {
+                    self.landed[index] = placement;
+                }
             }
         }
         self.follow_fade(block.frames);
@@ -645,7 +679,7 @@ impl Playground {
         let now = self.clock;
         match self.pins[index] {
             Some(Pin::Fixed { start, at }) => return (start, now.frames_to_mark(at)),
-            Some(Pin::After { after, ticks }) => {
+            Some(Pin::After { after, ticks, .. }) => {
                 let leader = &self.players[after];
                 return match leader.started() {
                     // Placed by the loop it follows, read afresh each block
@@ -781,6 +815,7 @@ impl Playground {
             // The meter is written every block, idle or not, so the
             // screen never reads a deck that has stopped as playing.
             self.meter.publish(index, player.view(self.clock));
+            self.meter.players[index].landed.store(self.landed[index], Ordering::Relaxed);
         }
         self.meter.crossfader.store(self.crossfader.to_bits(), Ordering::Relaxed);
         // A mix waiting for its deck to land is no mix yet.
