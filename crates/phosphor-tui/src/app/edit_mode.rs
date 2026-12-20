@@ -531,40 +531,7 @@ impl App {
     /// dynamic. A held ride folds into one undo step.
     pub(crate) fn nudge_velocity(&mut self, delta: i32) {
         let indices = self.edit_targets();
-        let track_idx = match self.nav.clip_view_target {
-            Some((ti, _)) => ti,
-            None => return,
-        };
-
-        let cursor = self.nav.clip_view.piano_roll.edit_cursor;
-        let undo_before = self.checkpoint_viewed_track();
-        let mut touched = 0usize;
-        let mut cursor_vel = 0u8;
-        if let Some(clip) = self.nav.active_clip_mut() {
-            for &i in &indices {
-                if let Some(n) = clip.notes.get_mut(i) {
-                    n.velocity = (n.velocity as i32 + delta).clamp(1, 127) as u8;
-                    touched += 1;
-                }
-            }
-            if let Some(n) = clip.notes.get(cursor) {
-                cursor_vel = n.velocity;
-            }
-        }
-        if touched == 0 {
-            return;
-        }
-        self.commit_viewed_track_coalesced(
-            undo_before,
-            "velocity",
-            crate::state::undo::UndoGesture::Velocity { track_idx },
-        );
-        self.send_clip_update();
-        if touched > 1 {
-            self.flash(format!("vel {cursor_vel} \u{00b7} {touched} notes"));
-        } else {
-            self.flash(format!("vel {cursor_vel}"));
-        }
+        self.velocity_edit(&indices, |v| i32::from(v) + delta);
     }
 
     /// `%`: the cursor note one rung down the chance ladder, and the

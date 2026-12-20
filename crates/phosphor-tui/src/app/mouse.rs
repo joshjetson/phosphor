@@ -195,6 +195,8 @@ impl App {
             // `App::press_editor`.
             Target::RollRow { .. }
             | Target::RollCell { .. }
+            | Target::LaneRow { .. }
+            | Target::LaneCell { .. }
             | Target::Note(_)
             | Target::NoteEnd(_)
             | Target::PianoKey(..)

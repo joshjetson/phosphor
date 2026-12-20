@@ -165,6 +165,7 @@ Tell us what you think, and what you're making, on
 
 **Writing** — [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob) ·
 [Chance](#chance--notes-that-sometimes-play) ·
+[Velocity lane](#velocity-lane--how-hard-each-note-plays) ·
 [Chord track](#chord-track--chords-the-other-tracks-can-follow) ·
 [Chordulator](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss) ·
 [Song key](#song-key--keep-every-note-in-the-scale) ·
@@ -481,6 +482,10 @@ step of undo.
   where the terminal lets it through); drag one of them
   to move them all. Right-click a note to delete it (as `d`), or right-drag
   across several. Click the note names on the left to hear them.
+- **The lane under the notes** (`A`). Click a column to set it — the top
+  row is loudest — and drag across to draw a line through every column
+  you cross. In the velocity lane, only highlighted notes change while
+  some are highlighted.
 - **Step grid.** Click a step to write or clear it (as `n`); drag along the
   row to paint the rest the same way. Right-click clears (as `x`). Click a
   lane's name to pick it.
@@ -1359,6 +1364,34 @@ It is not random. Play the song again and the same notes play; each time
 round the loop they change. An export, a freeze, a print (`c`) and a MIDI
 file all hold the first time through, which is what you heard on the first
 pass. Bouncing a pattern (`b`) keeps each step's chance on the clip's notes.
+
+---
+
+## Velocity lane — how hard each note plays
+
+Velocity is how hard a note is hit. Notes in the piano roll are drawn
+brighter the harder they are, and you can change it three ways.
+
+- **On the grid:** stand on a note and press `,` for softer or `.` for
+  louder (8 a press), `<` and `>` for bigger steps (24). With notes
+  highlighted (`H`/`L`, `Shift`+`j`/`k`, or `Ctrl`-drag), they all move.
+- **In the lane:** press `A`. A lane opens under the notes with a stem
+  for every note, as tall as it is loud, and the lane takes the keys.
+  `h`/`l` walk the columns, `k`/`j` make the column's notes louder or
+  softer (`K`/`J` four times as far). With notes highlighted, `k`/`j` move
+  all of them together, `r` draws a straight line from the first one's
+  velocity to the last one's (a crescendo or a fade), and `d` puts them
+  back to the default velocity. The label reads the value out:
+  `vel 96`, or `vel 64–112 · 3 notes` when they differ. `A` gives the keys
+  back to the notes, `Esc` closes the lane.
+- **With the mouse:** click a column of the lane to set its notes — the
+  top row is loudest, the bottom row softest — or drag across the lane to
+  draw a line through every column you cross. While notes are highlighted,
+  only they change, so you can shape one voice of a chord.
+
+`[`/`]` switch the same lane to the mod wheel, pitch bend or aftertouch
+(see Automation). Each ride of the keys, each drag and each ramp is one
+`u`. What you set is what plays, in the song and in an export.
 
 ---
 
@@ -2851,11 +2884,12 @@ input, `i` turns monitoring on and off. Full section:
 8ths, dilla 16ths, wide updown, chord pulse), `Esc` backs out. The latch
 knob keeps a chord running after your hands lift.
 
-**Automation** — Open the piano roll, press `A`: a controller lane opens
-under the notes and takes the keys. `k`/`j` draw the value up/down (`K`/`J`
-bigger), `h`/`l` walk columns, `[`/`]` switch controllers (mod, bend,
-aftertouch), `r` fills a straight ramp back to your last point, `d` clears
-a point, `Esc` closes the lane. Wheels you *play* while recording are
+**Automation** — Open the piano roll, press `A`: a lane opens under the
+notes and takes the keys. It opens on velocity; `[`/`]` switch to the
+controllers (mod, bend, aftertouch). `k`/`j` draw the value up/down
+(`K`/`J` bigger), `h`/`l` walk columns, `r` fills a straight ramp back to
+your last point, `d` clears a point, `Esc` closes the lane. Click a column
+to set it, drag across to draw. Wheels you *play* while recording are
 captured automatically; `X` in the piano roll erases a clip's recorded
 controllers.
 
@@ -3308,10 +3342,15 @@ stamps, pads and zones. A sweep of one knob folds into a single step. While reco
 newest-first. `Space+Z` lists every step to go back to any of them.
 
 **Velocity** — Notes draw brighter the harder they were hit, so dynamics
-are visible at a glance. To change them: edit mode (see Edit notes),
-`,`/`.` nudges, `<`/`>` strides, and the header reads the value out. The
-velocity new notes get is in the `[settings]` tab. For how *often* a note
-plays rather than how hard, see Chance.
+are visible at a glance. In the piano roll, `,`/`.` make the note under
+the cursor (or the highlighted notes) softer or louder, `<`/`>` in bigger
+steps. Press `A` for the velocity lane under the notes: a stem per note,
+as tall as it is loud. `k`/`j` move the column's notes (or the highlight)
+up and down, `r` ramps the highlight, `d` puts them back to the default.
+Click a column of the lane to set it, or drag across to draw a line.
+Edit mode's `,`/`.` work too. The velocity new notes get is in the
+`[settings]` tab. For how *often* a note plays rather than how hard, see
+Chance. Full section: [Velocity lane](#velocity-lane--how-hard-each-note-plays).
 
 **Versions** — `Space+U`: copies of the song kept on their own — every
 5 minutes of changes, each save's old file, before a plugin loads, and
@@ -3863,7 +3902,22 @@ reloads the whole panel, and every value of it reaches the audio thread.
 | `Enter` | Select column (enter edit mode) |
 | `n` | Toggle note at cursor (draw or remove) — on an empty track this makes the clip, and the status bar says so |
 | `f` | Fold the rows to the song key (rows holding a note stay, out-of-key ones in red) · `f` again unfolds |
+| `,` / `.` | Velocity of the note under the cursor (or the highlight) down / up by 8 · `<` / `>` by 24 |
+| `A` | The lane under the notes: velocity first, `[` / `]` for the controllers · `A` again gives the keys back |
 | `Esc` | Clear highlights or exit piano roll |
+
+### Piano Roll — The Lane (`A`)
+
+| Key | Action |
+|-----|--------|
+| `h` / `l` | Walk the columns |
+| `k` / `j` | Velocity lane: the column's notes (or the highlight) louder / softer by 4 · a controller: draw its value up / down |
+| `K` / `J` | The same, by 16 |
+| `[` / `]` | Velocity, mod wheel, bend, aftertouch and any recorded controller |
+| `r` | Velocity: a straight line across the highlight · a controller: a ramp back to the last point |
+| `d` | Velocity: back to the default · a controller: clear the point |
+| `A` / `Esc` | Give the keys back to the notes / close the lane |
+| click / drag | Set the column clicked (top row loudest) / draw a line across the columns |
 
 ### Piano Roll — Column/Row Highlighting
 

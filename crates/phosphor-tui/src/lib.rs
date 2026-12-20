@@ -126,6 +126,8 @@ mod test_mouse_edit;
 #[cfg(test)]
 mod test_mouse_modes;
 #[cfg(test)]
+mod test_velocity_lane;
+#[cfg(test)]
 mod test_arrows;
 #[cfg(test)]
 mod test_update;

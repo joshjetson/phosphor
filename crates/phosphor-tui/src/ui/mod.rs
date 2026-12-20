@@ -28,6 +28,7 @@ use hit::{BracePart, Control, Edge, HitMap, KeyRoom, List, Target, ViewTab};
 mod hit_tips;
 mod clip_view;
 use clip_view::*;
+mod roll_lane;
 mod overlays;
 use overlays::*;
 mod device;
@@ -290,7 +291,7 @@ pub(crate) fn piano_rows(nav: &NavState, w: u16, h: u16) -> u8 {
     let body = panes(nav, Rect::new(0, 0, w, h))[5];
     let focused = nav.focused_pane == Pane::ClipView && nav.clip_view.focus == ClipViewFocus::PianoRoll;
     let lane_open = nav.clip_view.piano_roll.automation_open && nav.active_clip().is_some();
-    clip_view::roll_rows(usize::from(body.height), focused, lane_open).clamp(1, 127) as u8
+    roll_lane::roll_rows(usize::from(body.height), focused, lane_open).clamp(1, 127) as u8
 }
 
 /// Whatever is open over the panes, each covering what it hides in the

@@ -36,6 +36,10 @@ mod tests {
         app.nav.clip_view.piano_roll.grid = GridResolution::Quarter;
         app.nav.clip_view.piano_roll.total_beats = 4;
         app.nav.clip_view.piano_roll.update_column_count();
+        // The lane opens on velocity; these are the controllers' tests, so
+        // it is pointed one along, at the first controller stream, as `]`
+        // would point it.
+        app.nav.clip_view.piano_roll.automation_lane = 1;
         (app, ti)
     }
 

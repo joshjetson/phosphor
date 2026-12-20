@@ -15,6 +15,7 @@ mod audio_landing;
 mod clip_loop;
 pub mod clip_link;
 mod automation;
+mod velocity;
 pub mod groups;
 mod midi_fx;
 mod section;

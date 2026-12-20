@@ -52,7 +52,7 @@ pub(crate) fn roll_app(notes: &[(u8, i64, i64)]) -> App {
 
 /// Where the last frame put something `wanted` picks: the first cell, top
 /// to bottom and left to right, that answers it.
-fn find(app: &App, wanted: impl Fn(Target) -> bool) -> (u16, u16) {
+pub(crate) fn find(app: &App, wanted: impl Fn(Target) -> bool) -> (u16, u16) {
     (0..H)
         .flat_map(|y| (0..W).map(move |x| (x, y)))
         .find(|&(x, y)| app.mouse.hits.at(x, y).is_some_and(|(_, t)| wanted(t)))
@@ -64,7 +64,7 @@ fn cell(app: &App, col: u16, pitch: u8) -> (u16, u16) {
 }
 
 /// Press at `from`, drag through `path`, let go at the last of them.
-fn drag(app: &mut App, button: MouseButton, from: (u16, u16), path: &[(u16, u16)], modifiers: KeyModifiers) {
+pub(crate) fn drag(app: &mut App, button: MouseButton, from: (u16, u16), path: &[(u16, u16)], modifiers: KeyModifiers) {
     mouse(app, MouseEventKind::Down(button), from, modifiers);
     for &at in path {
         mouse(app, MouseEventKind::Drag(button), at, modifiers);
@@ -101,7 +101,7 @@ fn highlight(app: &mut App, cols: (usize, usize), rows: (u8, u8)) {
     (roll.row_highlight_low, roll.row_highlight_high) = (Some(rows.0), Some(rows.1));
 }
 
-fn freeze(app: &mut App) {
+pub(crate) fn freeze(app: &mut App) {
     let track = app.nav.track_cursor;
     app.nav.tracks[track].frozen = Some(phosphor_app::freeze::Frozen {
         path: "frozen.wav".into(),

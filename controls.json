@@ -248,6 +248,8 @@
     "Enter_with_highlights": "lock highlights for STRETCHING (Right-Left-Trick on group)",
     "Esc": "clear highlights, or exit piano roll if no highlights",
     "X": "clear the clip's recorded controller data (mod wheel, pitch bend, aftertouch; undoable)",
+    ", / .": "velocity of the note under the cursor — or of every highlighted note — down/up by 8 (< / > by 24); the status line reads it out; a held ride is one undo step",
+    "A": "the lane under the notes: velocity first, [ / ] for the controllers — see automation_lane",
     "{ / }": "jump the cursor down / up a whole octave (12 semitones) at once",
     "[ / ]": "snap the cursor to the nearest pitch below / above that has a note",
     "_framing": "opening a clip frames the view on its notes, so you start on the music",
@@ -438,15 +440,17 @@
     "piano_roll_sync": "Clip view always shows the selected clip. Stretching/trimming updates piano roll in real time."
   },
   "automation_lane": {
-    "description": "A in the piano roll opens a controller lane under the note grid, sharing the column grid so points sit under the notes in each column.",
+    "description": "A in the piano roll opens a lane under the note grid — velocity first, then the controllers — sharing the column grid so stems and points sit under the notes in each column.",
     "A": "open the lane and give it the keys; A again hands them back to the note grid",
-    "k/j": "raise/lower the controller value at the cursor column and draw a point (K/J = bigger steps)",
-    "h/l": "walk columns; the value carries along, so a ramp is walk-right-and-raise",
-    "[ / ]": "cycle which controller the lane shows (recorded streams first, then mod/bend/aftertouch)",
-    "d": "clear the point in the cursor column",
+    "k/j": "velocity lane: the cursor column's notes — or every highlighted note, together — louder/softer by 4 (K/J by 16), clamped 1-127, the label reading 'vel 96' or 'vel 64–112 · 3 notes'; a controller: raise/lower its value at the cursor column and draw a point (K/J = bigger steps)",
+    "h/l": "walk columns; on a controller the value carries along, so a ramp is walk-right-and-raise",
+    "[ / ]": "cycle what the lane shows: velocity, then the recorded controller streams, then mod/bend/aftertouch",
+    "d": "velocity lane: the column's notes (or the highlight) back to the default velocity from [settings], no question since nothing is deleted; a controller: clear the point in the cursor column",
+    "velocity_stems": "a stem where each note starts, as tall as it is loud in eighth-row steps, never blank for a quiet note; the loudest of notes that start together; with notes highlighted, theirs bright and the rest dim",
     "Esc": "close the lane",
     "note": "an empty clip offers mod, bend and aftertouch to draw from scratch; a recorded sweep opens on its own stream; edits are undoable and play back",
-    "r": "ramp: draw both end values with k/j, then r fills every column back to the previous point with a straight line (one undo step)"
+    "r": "velocity lane: a straight line of velocity across the highlighted notes, from the first one's to the last one's (one undo step); a controller: draw both end values with k/j, then r fills every column back to the previous point with a straight line (one undo step)",
+    "mouse": "click a column of the lane: the keys go to the lane, its cursor to the column, and the column takes the value of the row clicked (top row 127, bottom row the softest); drag across to draw a straight line through every column crossed; straying above or below reads the top or bottom row; velocity changes the notes starting in each column, only the highlighted ones while notes are highlighted; one drag is one undo step"
   },
   "midi_fx": {
     "_about": "MIDI effects run on the notes before the instrument, on live playing AND clip playback; recording stores the raw keys you played, never the generated notes — change the effect later and old takes play through the new setting",
@@ -618,6 +622,7 @@
     "drag a note's end": "its last cell stretches it a grid step at a time, as L and H on a held highlight",
     "ctrl+drag the piano roll": "highlights the box of columns and rows it spans; shift+drag too, where the terminal does not keep it for selecting text",
     "right-click a note": "deletes it, as d on a highlight; right-drag deletes every note it crosses",
+    "click the lane under the notes": "sets the column clicked to the row's value — velocity or a controller — and gives the lane the keys, as A; dragging across draws a line through every column crossed; see automation_lane",
     "click a note name": "plays it while held, through the computer keyboard's way in; drag along the names to play each one",
     "click a step": "writes or clears it, as n; dragging along the row paints the rest the way the first went; right-click clears, as x",
     "click a lane name": "picks that lane of the step grid, as [ and ] walk to it",
