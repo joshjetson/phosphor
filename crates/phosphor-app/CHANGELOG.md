@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.131 — Drag what you would press
+
+The mouse now reaches everything. Drag a knob or fader up and down to turn it (a whole drag is one undo step), and double-click an instrument or effect knob to type a value. Drag an EQ band's number around the curve, and wheel it for Q. Click a rack slot's dot to bypass it, drag slots to reorder the chain. Every list is clickable: the add browser, presets, files, plugins, versions, undo history, practice drills; double-click opens. Questions get y and n buttons, and a stray click never answers one.
+
+In the editors: click the piano roll to draw a note and keep dragging to set its length; drag notes to move them, drag their end to stretch, Ctrl+drag to box-select several, right-click to delete, and click a note to hear it. Click steps in the step grid and drag to paint a row. Drag a clip to move it, its ends to stretch or trim it. Drag the loop brace, click a section to jump to it, and click a sampler pad or Chordulator key to play it. Everything refuses where its key would, with the same words, and every drag undoes as one step.
+
+Also: moving or stretching highlighted notes with the keys now keeps the highlight on them, and on a frozen track moving notes asks to unfreeze first. The piano roll scrolls exactly when the cursor reaches its edge, at every window size.
+
 ## 0.3.130 — Click what you would press
 
 Phosphor now works with a mouse too, while every key works exactly as before. Click a pane to focus it, a track to select it, a clip to pick it (double-click opens it), a tab to switch to it; click mute, solo and arm, the transport's play, record, loop and click; click the Space menu's items and help topics. Every key shown in the bottom bar is a button: click it and it does what the key does. The wheel scrolls whatever is under the pointer and never changes a value. Hover over something and the bottom bar says what a click will do. Space then M (a capital M) turns the mouse off and remembers it, and --no-mouse turns it off for one run; to select text with the mouse on, hold Shift while dragging (Option in iTerm2). Knobs, menus and the editors come next.
