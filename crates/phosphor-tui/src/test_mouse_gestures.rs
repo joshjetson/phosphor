@@ -185,14 +185,20 @@ fn dragging_a_cut_moves_it_and_esc_puts_it_back() {
     assert!(cut.pinned, "a moved cut was not pinned");
     assert_eq!(app.nav.chop_here().unwrap().plan.selected, 1, "its slice is not the one under the cursor");
 
-    // Called off: every cut as it was, pinned or not.
+    // Called off: every cut as it was, pinned or not, and the cursor on
+    // the slice and the row it was on.
     let mut app = chop_app();
+    press(&mut app, KeyCode::Char('j'));
     let before = cuts(&app);
+    let cursor = |app: &App| app.nav.chop_here().map(|c| (c.plan.selected, c.row));
+    let was = cursor(&app);
     let from = wave_at(&app, cut_column(&app, 2));
     hold(&mut app, from, (from.0 - 4, from.1), KeyModifiers::NONE);
     assert_ne!(cuts(&app), before);
+    assert_ne!(cursor(&app), was, "the press did not pick the cut");
     press(&mut app, KeyCode::Esc);
     assert_eq!(cuts(&app), before, "esc kept the drag");
+    assert_eq!(cursor(&app), was, "esc left the cursor on the cut");
     assert!(app.nav.chop_here().is_some(), "esc threw the chop away as well");
 }
 
@@ -236,6 +242,27 @@ fn esc_puts_a_dragged_clip_back_and_lets_it_go() {
     assert!(!app.nav.element_locked, "the clip is still held");
     assert_eq!(steps(&app), 0);
     assert!(!app.nav.undo_stack.can_redo());
+}
+
+/// A take recorded while the button is down — a loop pass landing — is
+/// never thrown away by Esc: the drag is kept, and so is the take.
+#[test]
+fn esc_keeps_a_drag_a_take_landed_in() {
+    let mut app = lanes_app();
+    let track = app.nav.track_cursor;
+    let from = find(&app, |t| t == Target::Track(track, TrackElement::Clip(0)));
+    let to = beats_along(&app, from.0, 4);
+    hold(&mut app, from, (to, from.1), KeyModifiers::NONE);
+    let before = app.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackClips { track_idx: track });
+    let mut take = app.nav.tracks[track].clips[0].clone();
+    (take.start_tick, take.number) = (8 * BAR, 2);
+    app.nav.tracks[track].clips.push(take);
+    app.nav.commit_undo_take(before);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.mouse.grab.is_none(), "the drag is still held");
+    assert_eq!(clips(&app), vec![(3 * BAR, BAR), (8 * BAR, BAR)], "the drag or the take was lost");
+    assert_eq!(app.live_status(), Some("other changes landed mid-drag \u{00b7} drag kept"));
+    assert!(app.nav.undo_stack.top_is_take(), "the take is not on the stack");
 }
 
 #[test]
@@ -345,6 +372,19 @@ fn a_copy_shows_where_it_will_land_and_esc_drops_nothing() {
     assert!(app.mouse.grab.is_none());
     assert_eq!(clips(&app), vec![(2 * BAR, BAR)]);
     assert_eq!(steps(&app), 0);
+
+    // The lanes turning the page under the drag hide the outline, never
+    // the copy: the drop still lands where the drag took it.
+    let mut app = lanes_app();
+    let from = find(&app, |t| t == Target::Track(track, TrackElement::Clip(0)));
+    let to = beats_along(&app, from.0, 8);
+    hold(&mut app, from, (to, from.1), KeyModifiers::CONTROL);
+    app.nav.timeline.first_bar = 40;
+    frame(&mut app);
+    app.refresh_copy_ghost();
+    assert!(app.mouse.grab.as_ref().is_some_and(|g| g.ghost.is_none()), "an outline over a clip that is not on screen");
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (to, from.1), KeyModifiers::CONTROL);
+    assert_eq!(clips(&app), vec![(2 * BAR, BAR), (4 * BAR, BAR)]);
 
     // A Ctrl+click that never moves lays nothing and says nothing of it.
     let mut app = lanes_app();
