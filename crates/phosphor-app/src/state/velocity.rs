@@ -54,7 +54,8 @@ impl Clip {
         for &i in indices {
             if let Some(n) = self.notes.get_mut(i) {
                 let along = n.start_tick - first.0;
-                n.velocity = (from + (to - from) * along / span).clamp(i64::from(VELOCITY_FLOOR), 127) as u8;
+                // Between two velocities, so a velocity itself.
+                n.velocity = (from + (to - from) * along / span) as u8;
                 touched += 1;
             }
         }

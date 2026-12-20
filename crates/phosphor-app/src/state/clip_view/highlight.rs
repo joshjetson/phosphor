@@ -48,6 +48,16 @@ impl PianoRollState {
             && note_in_selection(note, clip.content_ticks(), columns, rows, self.column_count)
     }
 
+    /// The note of `clip` on the cursor's row that sounds in the cursor's
+    /// column — the one note a key on the grid speaks of with nothing
+    /// highlighted.
+    #[must_use]
+    pub fn note_under_cursor(&self, clip: &Clip) -> Option<usize> {
+        let columns = self.column_count.max(1);
+        let (start, end) = (clip.column_tick(self.column, columns), clip.column_tick(self.column + 1, columns));
+        clip.notes.iter().position(|n| n.note == self.cursor_note && n.start_tick < end && n.end_tick() > start)
+    }
+
     /// Every highlighted note of `clip`.
     #[must_use]
     pub fn highlighted_notes(&self, clip: &Clip) -> Vec<usize> {

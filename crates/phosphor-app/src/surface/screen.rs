@@ -48,8 +48,8 @@ pub enum Screen {
     Notes,
     /// The piano roll's note-by-note edit mode.
     EditMode,
-    /// The piano roll's automation lane.
-    Automation,
+    /// The lane under the piano roll's notes: velocity or a controller.
+    Lane,
     /// A clip's settings.
     Settings,
     /// The practice room.
@@ -87,7 +87,7 @@ impl Screen {
         Self::Steps,
         Self::Notes,
         Self::EditMode,
-        Self::Automation,
+        Self::Lane,
         Self::Settings,
         Self::Practice,
         Self::Progressions,
@@ -114,7 +114,7 @@ impl Screen {
             Self::Steps => "Steps",
             Self::Notes => "Notes",
             Self::EditMode => "Edit notes",
-            Self::Automation => "Automation",
+            Self::Lane => "Lane",
             Self::Settings => "Clip settings",
             Self::Practice => "Practice",
             Self::Progressions => "Progressions",
@@ -133,7 +133,7 @@ impl Screen {
             | Self::Trim
             | Self::Notes
             | Self::EditMode
-            | Self::Automation => Axis::Row,
+            | Self::Lane => Axis::Row,
             _ => Axis::List,
         }
     }
@@ -203,7 +203,7 @@ fn clip_view_screen(nav: &NavState) -> Screen {
         ClipTab::Pads => Screen::Pads,
         ClipTab::InstConfig => Screen::Instrument,
         ClipTab::Settings => Screen::Settings,
-        ClipTab::PianoRoll if view.piano_roll.automation_focus => Screen::Automation,
+        ClipTab::PianoRoll if view.piano_roll.automation_focus => Screen::Lane,
         ClipTab::PianoRoll => Screen::Notes,
     }
 }

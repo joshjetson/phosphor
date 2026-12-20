@@ -473,11 +473,11 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.clip_tab == ClipTab::PianoRoll
                 && nav.clip_view.piano_roll.automation_focus =>
                 if nav.clip_view.piano_roll.lane_is_velocity() {
-                    vec![("kj","vel"),("K/J","stride"),("hl","col"),("[]","lane"),("esc","close"),
-                         ("A","notes"),("r","ramp"),("d","reset")]
+                    vec![("kj","vel"),("hl","col"),("esc","close"),("[]","lane"),("A","notes"),
+                         ("K/J","stride"),("r","ramp"),("d","reset")]
                 } else {
-                    vec![("kj","draw"),("K/J","stride"),("hl","col"),("[]","lane"),("esc","close"),
-                         ("A","notes"),("r","ramp"),("d","clear")]
+                    vec![("kj","draw"),("hl","col"),("esc","close"),("[]","lane"),("A","notes"),
+                         ("K/J","stride"),("r","ramp"),("d","clear")]
                 },
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll =>
                 // The fold early, so the smallest terminal still shows it —

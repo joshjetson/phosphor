@@ -8,7 +8,7 @@
 //! both kinds draw a value so that its top lands on that row: what is
 //! clicked is what is drawn.
 
-use phosphor_app::state::{lane_value, LaneKind};
+use phosphor_app::state::{lane_value, note_in_selection, LaneKind};
 
 use super::*;
 
@@ -172,6 +172,8 @@ fn velocity_cells(clip: &Clip, pr: &PianoRollState, grid: &Grid, rows: usize) ->
     let visible = grid.visible_cols as f64 / col_count;
     let clip_len = clip.content_ticks().max(1);
     let marking = pr.has_highlights();
+    // The highlight's ranges once a frame, for the rule `holds` applies.
+    let (columns, pitches) = (pr.highlight_range(), pr.row_highlight_range());
     // Each cell's tallest stem, and whether a highlighted note is in it.
     let mut stems: Vec<Option<(usize, bool)>> = vec![None; grid.note_w];
     for n in &clip.notes {
@@ -180,7 +182,8 @@ fn velocity_cells(clip: &Clip, pr: &PianoRollState, grid: &Grid, rows: usize) ->
             continue;
         }
         let x = ((at * grid.note_w as f64) as usize).min(grid.note_w.saturating_sub(1));
-        let (eighths, held) = (stem_eighths(n.velocity, rows), marking && pr.holds(clip, n));
+        let held = marking && note_in_selection(n, clip_len, columns, pitches, pr.column_count);
+        let eighths = stem_eighths(n.velocity, rows);
         if let Some(cell) = stems.get_mut(x) {
             let (was, was_held) = cell.unwrap_or((0, false));
             *cell = Some((was.max(eighths), was_held || held));

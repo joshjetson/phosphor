@@ -157,10 +157,18 @@ pub fn actions(screen: Screen, shift: bool) -> &'static [Action] {
             ("◀ NOTE", k!('[')),
             ("NOTE ▶", k!(']')),
             ("PLAYHEAD", k!('g')),
-            ("AUTOMATION", k!('A')),
+            ("LANE", k!('A')),
             ("EDIT NOTES", m!('e')),
         ],
-        (S::Notes, true) => &[("CLEAR CTRL", k!('X')), ("QUANTIZE", m!('q')), ("RECORD", k!('r'))],
+        (S::Notes, true) => &[
+            ("CLEAR CTRL", k!('X')),
+            ("QUANTIZE", m!('q')),
+            ("RECORD", k!('r')),
+            ("VEL −", k!(',')),
+            ("VEL +", k!('.')),
+            ("VEL −−", k!('<')),
+            ("VEL ++", k!('>')),
+        ],
         (S::EditMode, false) => &[
             ("VEL −", k!(',')),
             ("VEL +", k!('.')),
@@ -170,12 +178,14 @@ pub fn actions(screen: Screen, shift: bool) -> &'static [Action] {
             ("DELETE", k!('d')),
             ("DONE", k!('e')),
         ],
-        (S::Automation, false) => &[
+        // `d` resets the notes' velocity on the velocity lane and clears a
+        // point on a controller's; `A` gives the keys back to the notes.
+        (S::Lane, false) => &[
             ("◀ LANE", k!('[')),
             ("LANE ▶", k!(']')),
             ("RAMP", k!('r')),
-            ("CLEAR", k!('d')),
-            ("CLOSE", k!('A')),
+            ("CLR/RST", k!('d')),
+            ("NOTES", k!('A')),
         ],
         (S::Loop, false) => &[
             ("ON / OFF", ENTER),

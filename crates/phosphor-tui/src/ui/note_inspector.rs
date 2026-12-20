@@ -41,14 +41,10 @@ fn length_words(ticks: i64) -> String {
 
 /// The note under the roll's cursor: the edit cursor's in edit mode, else
 /// the note on the cursor's row in its column.
-fn under_cursor<'a>(nav: &NavState, notes: &'a [NoteSnapshot], clip_len: i64) -> Option<&'a NoteSnapshot> {
+fn under_cursor<'a>(nav: &NavState, clip: &'a Clip) -> Option<&'a NoteSnapshot> {
     let pr = &nav.clip_view.piano_roll;
-    if pr.edit_mode {
-        return notes.get(pr.edit_cursor);
-    }
-    let cols = pr.column_count.max(1) as i64;
-    let (a, b) = (pr.column as i64 * clip_len / cols, (pr.column as i64 + 1) * clip_len / cols);
-    notes.iter().find(|n| n.note == pr.cursor_note && n.start_tick < b && n.start_tick + n.duration_ticks > a)
+    let index = if pr.edit_mode { Some(pr.edit_cursor) } else { pr.note_under_cursor(clip) };
+    clip.notes.get(index?)
 }
 
 /// The inspector, framed, in `area`.
@@ -86,7 +82,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState) {
             lines.push(Line::from(vec![label("vel"), Span::styled(format!("{lo}\u{2013}{hi}"), theme::normal())]));
         }
         lines.push(Line::from(vec![label("spans"), Span::styled(length_words(b - a), theme::normal())]));
-    } else if let Some(n) = under_cursor(nav, notes, clip_len) {
+    } else if let Some(n) = under_cursor(nav, clip) {
         let accent = theme::glow().accent;
         let at = super::transport::position_text(&nav.tempo, clip.start_tick + n.start_tick);
         lines.push(Line::from(vec![

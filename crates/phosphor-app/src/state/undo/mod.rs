@@ -204,6 +204,13 @@ impl NavState {
         self.undo_stack.newest_id()
     }
 
+    /// A gesture is over — the button came up. Its step is closed to
+    /// folding too, so a key pressed straight after is a step of its own
+    /// rather than part of the drag.
+    pub fn end_undo_gesture(&mut self) {
+        self.undo_stack.close_top();
+    }
+
     /// Fold every step made since `mark` into one, so a drag — many
     /// key-sized edits made by one hand — is one press of `u`. The folded
     /// step keeps the first step's `before` and name — what the press did,

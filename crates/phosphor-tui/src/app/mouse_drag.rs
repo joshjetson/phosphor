@@ -201,6 +201,7 @@ impl App {
             self.drop_clip_copy(&grab);
         }
         let _ = self.nav.fold_undo_since(grab.undo_mark);
+        self.nav.end_undo_gesture();
         if !keep {
             return;
         }
