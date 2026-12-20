@@ -18,7 +18,6 @@
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
 use super::mouse_drag::Grab;
-use super::piano_roll::note_in_selection;
 use super::*;
 use crate::ui::hit::{Target, ViewTab};
 
@@ -99,10 +98,16 @@ impl App {
 
     /// The roll ready for the mouse: its tab open and focused, the cursor
     /// back to browsing as Esc takes it from a held column or note, a held
-    /// stretch let go and the grid given the keys back from the automation
-    /// lane. Not on an audio clip, which has no notes, nor in edit mode,
+    /// stretch let go and the grid given the keys back from the lane under
+    /// it. Not on an audio clip, which has no notes, nor in edit mode,
     /// whose cursor is a note of its own.
     fn take_roll(&mut self) -> bool {
+        self.take_roll_for(false)
+    }
+
+    /// [`Self::take_roll`], with the keys given to the lane under the
+    /// notes when `lane`, as `A` gives them.
+    pub(super) fn take_roll_for(&mut self, lane: bool) -> bool {
         self.open_tab(ViewTab::Main(ClipTab::PianoRoll));
         let cv = &self.nav.clip_view;
         let here = self.nav.focused_pane == Pane::ClipView
@@ -116,7 +121,7 @@ impl App {
                 roll.escape();
             }
             roll.highlight_locked = false;
-            roll.automation_focus = false;
+            roll.automation_focus = lane;
         }
         here
     }
@@ -152,10 +157,8 @@ impl App {
     /// highlighted edit uses.
     fn note_highlighted(&self, i: usize) -> bool {
         let roll = &self.nav.clip_view.piano_roll;
-        let (columns, rows) = (roll.highlight_range(), roll.row_highlight_range());
         let Some(clip) = self.nav.active_clip() else { return false };
-        (columns.is_some() || rows.is_some())
-            && clip.notes.get(i).is_some_and(|n| note_in_selection(n, clip.content_ticks(), columns, rows, roll.column_count))
+        clip.notes.get(i).is_some_and(|n| roll.holds(clip, n))
     }
 
     /// Highlight note `i` alone: the columns it covers, on its row — what

@@ -155,6 +155,7 @@ impl App {
     fn drag(&mut self, grab: &mut Grab) {
         match grab.target {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.drag_roll(grab),
+            Target::LaneCell { .. } => self.drag_lane(grab),
             Target::PianoKey(..) => self.drag_keys(grab),
             Target::Step(..) => self.drag_steps(grab),
             Target::Track(_, crate::state::TrackElement::Clip(_)) | Target::ClipEdge(..) => self.drag_clip(grab),
@@ -210,6 +211,7 @@ impl App {
         let mark = self.nav.begin_undo_gesture();
         match target {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.press_roll(target, event),
+            Target::LaneCell { col, value } => self.press_lane(target, event, col, value),
             Target::PianoKey(_, note) => self.press_key(target, event, note),
             Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),
             Target::Track(track, crate::state::TrackElement::Clip(clip)) if !double => {

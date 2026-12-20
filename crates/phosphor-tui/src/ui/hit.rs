@@ -67,6 +67,13 @@ pub(crate) enum Target {
     Note(usize),
     /// A note's last cell, the end a drag stretches.
     NoteEnd(usize),
+    /// A row of the lane under the notes as drawn: the column at its left
+    /// edge, the cells a column takes, and the value a click on the row
+    /// sets. The map hands out the cell — see [`Target::LaneCell`].
+    LaneRow { first: u16, col_w: u16, value: u8 },
+    /// A cell of the lane under the notes: the column the lane's h and l
+    /// walk to, and the value a click there sets.
+    LaneCell { col: u16, value: u8 },
     /// A key of a drawn keyboard, by the room it is in and its pitch.
     PianoKey(KeyRoom, u8),
     /// A step of the step grid: its lane and its step.
@@ -204,23 +211,32 @@ impl Target {
     /// a click and would underline half the screen.
     fn rings(self, rect: Rect) -> bool {
         match self {
-            Self::Cover | Self::Dismiss | Self::Sheet | Self::Pane(_) | Self::Ruler | Self::RollRow { .. } => false,
+            Self::Cover
+            | Self::Dismiss
+            | Self::Sheet
+            | Self::Pane(_)
+            | Self::Ruler
+            | Self::RollRow { .. }
+            | Self::LaneRow { .. } => false,
             Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::PianoKey(..) | Self::Control(_) => true,
             _ => rect.height == 1,
         }
     }
 
     /// What a place drawn as a whole stands for at the cell `x`: a row of
-    /// the piano roll is the cell under the pointer, at that cell's rect.
-    /// Everything else is what it was drawn as.
+    /// the piano roll or of its lane is the cell under the pointer, at that
+    /// cell's rect. Everything else is what it was drawn as.
     fn at_cell(self, rect: Rect, x: u16) -> (Rect, Target) {
+        let (first, col_w) = match self {
+            Self::RollRow { first, col_w, .. } | Self::LaneRow { first, col_w, .. } => (first, col_w.max(1)),
+            _ => return (rect, self),
+        };
+        let k = (x - rect.x) / col_w;
+        let cell = Rect { x: rect.x + k * col_w, width: col_w.min(rect.right() - rect.x - k * col_w), ..rect };
+        let col = first + k;
         match self {
-            Self::RollRow { pitch, first, col_w } => {
-                let w = col_w.max(1);
-                let k = (x - rect.x) / w;
-                let cell = Rect { x: rect.x + k * w, width: w.min(rect.right() - rect.x - k * w), ..rect };
-                (cell, Self::RollCell { col: first + k, pitch })
-            }
+            Self::LaneRow { value, .. } => (cell, Self::LaneCell { col, value }),
+            Self::RollRow { pitch, .. } => (cell, Self::RollCell { col, pitch }),
             _ => (rect, self),
         }
     }
@@ -289,6 +305,19 @@ impl HitMap {
             .rev()
             .find(|(r, t)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom() && wanted(*t))
             .map(|&(r, t)| t.at_cell(r, x))
+    }
+
+    /// The place `wanted` picks nearest `x`, `y` up or down, read at the
+    /// point pulled inside it: a drag that strays above or below a strip,
+    /// or off its end, still reads the strip at its edge.
+    pub(crate) fn nearest(&self, x: u16, y: u16, wanted: impl Fn(Target) -> bool) -> Option<(Rect, Target)> {
+        let off = |r: &Rect| if y < r.y { r.y - y } else { y.saturating_sub(r.bottom() - 1) };
+        self.spots
+            .iter()
+            .rev()
+            .filter(|(_, t)| wanted(*t))
+            .min_by_key(|(r, _)| off(r))
+            .map(|&(r, t)| t.at_cell(r, x.clamp(r.x, r.right() - 1)))
     }
 
     /// Where `target` was drawn last — the topmost place it took.
@@ -404,7 +433,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         }
         // The waveform is a whole panel, not a thing to ring: its own row
         // of keys says what moves the markers.
-        Target::Ruler | Target::RollRow { .. } | Target::Wave => return None,
+        Target::Ruler | Target::RollRow { .. } | Target::LaneRow { .. } | Target::Wave => return None,
+        Target::LaneCell { value, .. } => format!("{value} {d} click sets it {d} drag draws a line {d} key kj"),
         Target::RollCell { .. } => format!("empty {d} click draws a note {d} ctrl+drag selects {d} n"),
         Target::Note(i) => {
             let name = nav.active_clip().and_then(|c| c.notes.get(i)).map_or(String::new(), |n| note_name(n.note));

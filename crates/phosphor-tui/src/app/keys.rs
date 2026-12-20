@@ -1181,28 +1181,9 @@ impl App {
             PianoRollFocus::Navigation => {
                 let shift = key.modifiers.contains(KeyModifiers::SHIFT);
 
-                // Automation lane has the keys: h/l walk columns (shared with
-                // the note grid, so the highlight lines up), k/j raise/lower
-                // the curve at the cursor and draw it, [ ] change lane, d
-                // clears the point, A hands the keys back, Esc closes.
+                // The lane under the notes has the keys — see `roll_lane`.
                 if self.nav.clip_view.piano_roll.automation_focus {
-                    match key.code {
-                        KeyCode::Char('h') | KeyCode::Left => {
-                            self.nav.clip_view.piano_roll.move_column_left();
-                        }
-                        KeyCode::Char('l') | KeyCode::Right => {
-                            self.nav.clip_view.piano_roll.move_column_right();
-                        }
-                        KeyCode::Char('k') | KeyCode::Up => self.automation_draw(if shift { 16 } else { 4 }),
-                        KeyCode::Char('j') | KeyCode::Down => self.automation_draw(if shift { -16 } else { -4 }),
-                        KeyCode::Char('[') => self.automation_cycle_stream(-1),
-                        KeyCode::Char(']') => self.automation_cycle_stream(1),
-                        KeyCode::Char('d') => self.automation_clear_point(),
-                        KeyCode::Char('r') => self.automation_ramp(),
-                        KeyCode::Char('A') => self.toggle_automation_lane(),
-                        KeyCode::Esc => self.close_automation_lane(),
-                        _ => {}
-                    }
+                    self.lane_key(key);
                     return;
                 }
 
@@ -1362,6 +1343,11 @@ impl App {
                     KeyCode::Char('X') => {
                         self.clear_clip_controls();
                     }
+                    // Velocity, as edit mode rides it — see `velocity`.
+                    KeyCode::Char(',') => self.velocity_grid_nudge(-8),
+                    KeyCode::Char('.') => self.velocity_grid_nudge(8),
+                    KeyCode::Char('<') => self.velocity_grid_nudge(-24),
+                    KeyCode::Char('>') => self.velocity_grid_nudge(24),
                     KeyCode::Char('f') => self.toggle_roll_fold(),
                     KeyCode::Char('A') => {
                         self.toggle_automation_lane();

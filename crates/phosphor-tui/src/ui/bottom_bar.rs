@@ -467,12 +467,24 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.piano_roll.focus == PianoRollFocus::Selected =>
                 vec![("hl","left\u{2194}"),("H/L","right\u{2194}"),("jk","\u{2193}row"),("esc","nav")],
+            // The lane under the notes has the keys: the same keys whatever
+            // it shows, but for what d does to it.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.clip_tab == ClipTab::PianoRoll
+                && nav.clip_view.piano_roll.automation_focus =>
+                if nav.clip_view.piano_roll.lane_is_velocity() {
+                    vec![("kj","vel"),("K/J","stride"),("hl","col"),("[]","lane"),("esc","close"),
+                         ("A","notes"),("r","ramp"),("d","reset")]
+                } else {
+                    vec![("kj","draw"),("K/J","stride"),("hl","col"),("[]","lane"),("esc","close"),
+                         ("A","notes"),("r","ramp"),("d","clear")]
+                },
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll =>
                 // The fold early, so the smallest terminal still shows it —
                 // a folded roll must always say how to unfold.
                 vec![("hl","col"),("H/L","highlight"),
                      ("f", if nav.clip_view.piano_roll.folded { "unfold" } else { "fold" }),
-                     ("d","del hl"),("1-9","jump"),("enter","sel")],
+                     ("d","del hl"),("A","lane"),(",.","vel"),("1-9","jump"),("enter","sel")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::Synth =>
                 vec![("jk","nav"),("hl","panel"),("~","lfo"),("M","learn"),("tab","tabs"),("esc","back")],

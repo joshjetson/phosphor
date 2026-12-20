@@ -79,7 +79,39 @@ impl AutomationStream {
     }
 }
 
+/// What the lane under the note grid shows: the notes' velocities, or one
+/// of the clip's controller streams. The lane is one strip with one set of
+/// keys and one picker, `[` and `]`, whichever it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaneKind {
+    Velocity,
+    Control(AutomationStream),
+}
+
+/// The value a click on bar row `row` of a lane `rows` tall sets, counted
+/// from the top: the top row is 127 and the bottom row 1, evenly between.
+/// Both kinds of lane draw a value so that its top lands on the row this
+/// gives back, so a click puts the bar's top where it was clicked.
+#[must_use]
+pub fn lane_value(row: usize, rows: usize) -> u8 {
+    if rows < 2 {
+        return 127;
+    }
+    let from_bottom = rows - 1 - row.min(rows - 1);
+    (1 + from_bottom * 126 / (rows - 1)) as u8
+}
+
 impl Clip {
+    /// The lanes this clip offers, in the order `[` and `]` step through
+    /// them: velocity first, as every DAW's note lane opens on it, then
+    /// the controller streams.
+    #[must_use]
+    pub fn lanes(&self) -> Vec<LaneKind> {
+        std::iter::once(LaneKind::Velocity)
+            .chain(self.control_streams().into_iter().map(LaneKind::Control))
+            .collect()
+    }
+
     /// The controller streams this clip offers a lane: every one it has
     /// recorded, in first-seen order, then any of the default three it does
     /// not already have — so the lane always has something to draw onto,
