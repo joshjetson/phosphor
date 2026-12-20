@@ -90,7 +90,10 @@ impl App {
         // arrives late in the frame's wait still brings its burst with it.
         let mut started: Option<std::time::Instant> = None;
         let mut handled = 0;
-        // Whether a key or a click has changed the screen since it was drawn.
+        // What has happened since the screen was drawn: anything at all
+        // (a wheel scrolls what a click would land on), and a key or a
+        // click (either can open what a wheel would scroll).
+        let mut moved_on = false;
         let mut changed = false;
         while handled < BURST_EVENTS
             && started.is_none_or(|at| at.elapsed() < BURST_TIME)
@@ -111,9 +114,11 @@ impl App {
                 // one store each, read by the next frame.
                 Event::Mouse(mouse) if self.mouse.follow(mouse) => continue,
                 // A click or the wheel acts on what the last frame showed.
-                // After a key or a click has changed the screen, it waits
-                // for the frame that shows what it is landing on.
-                Event::Mouse(_) if changed => {
+                // When the screen has changed under it since, it waits for
+                // the frame that shows what it is landing on: a click after
+                // anything, a wheel after a key or a click. Turns of the
+                // wheel, many events each, still carry on together.
+                Event::Mouse(mouse) if (if is_wheel(mouse) { changed } else { moved_on }) => {
                     self.mouse.waiting = Some(event);
                     break;
                 }
@@ -122,9 +127,9 @@ impl App {
             };
             let key = matches!(event, Event::Key(_));
             self.handle_event(event);
-            // A wheel only scrolls, and a turn of it is many events: they
-            // carry on together. A click ends the pass, like a resize.
+            moved_on = true;
             changed |= !wheel;
+            // A click ends the pass, like a resize.
             if !key && !wheel {
                 break;
             }

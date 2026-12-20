@@ -81,8 +81,8 @@ pub(crate) struct HitMap {
 
 impl Default for HitMap {
     fn default() -> Self {
-        // A busy screen registers a few hundred places; sized once here,
-        // the list never grows again.
+        // A busy screen registers a few hundred places. Past this the list
+        // grows once and keeps the room, since a frame only clears it.
         Self { spots: Vec::with_capacity(512), hover: None }
     }
 }

@@ -167,8 +167,11 @@ fn list_body(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) -
     let mut lines = Vec::new();
     let mut cursor_line = 0;
     let mut row = 0;
-    for &(name, count) in SPACE_GROUPS {
+    // Each group's rows, and the line its first one is drawn on.
+    let mut groups: [(std::ops::Range<usize>, usize); SPACE_GROUPS.len()] = std::array::from_fn(|_| (0..0, 0));
+    for (g, &(name, count)) in SPACE_GROUPS.iter().enumerate() {
         lines.push(Line::from(Span::styled(name, theme::muted().add_modifier(Modifier::BOLD))));
+        groups[g] = (row..row + count, lines.len());
         for i in row..row + count {
             if nav.space_menu.cursor == i {
                 cursor_line = lines.len();
@@ -180,12 +183,8 @@ fn list_body(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) -
     let rows = usize::from(area.height).max(1);
     let first = (cursor_line + 1).saturating_sub(rows);
     frame.render_widget(Paragraph::new(lines).scroll((first as u16, 0)), area);
-    // Each group's rows sit under its name, one line further down for
-    // every group before.
-    let mut row = 0;
-    for (g, &(_, count)) in SPACE_GROUPS.iter().enumerate() {
-        rows_at(hits, area, row..row + count, row + g + 1, first);
-        row += count;
+    for (items, line) in groups {
+        rows_at(hits, area, items, line, first);
     }
     action_sentence(nav.space_menu.cursor.min(SPACE_ACTIONS.len() - 1))
 }

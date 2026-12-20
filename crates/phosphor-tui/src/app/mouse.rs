@@ -27,7 +27,7 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 /// What the bar says when the mouse comes on: how to select text, which a
 /// terminal gives up while a program reads its mouse.
-const ON_WORDS: &str = "mouse on \u{00b7} Shift+drag selects text \u{00b7} spc+M: off";
+const ON_WORDS: &str = concat!("mouse on \u{00b7} ", phosphor_app::select_drag!(), " selects text \u{00b7} spc+M: off");
 
 /// The mouse's state in the app: whether the terminal reports it, the map
 /// of the last frame, and where the pointer is.
@@ -149,9 +149,11 @@ impl App {
         let down = matches!(wheel, Wheel::Down | Wheel::Right);
         let sideways = matches!(wheel, Wheel::Left | Wheel::Right);
         match target {
-            // A menu, a help card, the what's-new card: j and k.
+            // A menu, its search, a help card, the what's-new card: the
+            // arrows, which every one of them walks — j and k would type
+            // into a search.
             Target::Sheet | Target::MenuRow(_) if !sideways => {
-                self.press_code(KeyCode::Char(if down { 'j' } else { 'k' }), KeyModifiers::NONE);
+                self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
             }
             _ if self.mode_holds_keys().is_some() => {}
             // Along the song, as [ and ] move the lanes' window.

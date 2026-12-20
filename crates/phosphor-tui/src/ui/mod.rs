@@ -300,57 +300,54 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     if let Some(open) = nav.lfo.open.filter(|_| !nav.whats_new.open) {
         lfo::render_lfo_panel(frame, nav, open, transport);
     }
-    let cover = if nav.whats_new.open {
+    // Each modal lays its cover first, so anything it registers itself
+    // lies above it.
+    let cover = |hits: &mut HitMap| hits.cover(area, Target::Cover);
+    if nav.whats_new.open {
+        // The card is read with the wheel, as with the arrows.
+        hits.cover(area, Target::Sheet);
         render_whats_new(frame, nav);
-        // The card is read with the wheel, as with j/k.
-        Some(Target::Sheet)
     } else if nav.confirm_modal.open {
+        cover(hits);
         render_confirm_modal(frame, nav);
-        Some(Target::Cover)
     } else if nav.quantize_modal.open {
+        cover(hits);
         render_quantize_modal(frame, nav);
-        Some(Target::Cover)
     } else if nav.input_modal.open {
+        cover(hits);
         render_input_modal(frame, nav);
-        Some(Target::Cover)
     } else if nav.file_picker.open {
+        cover(hits);
         render_file_picker(frame, nav);
-        Some(Target::Cover)
     } else if nav.prog_editor.open {
+        cover(hits);
         render_prog_editor(frame, nav);
-        Some(Target::Cover)
     } else if let Some(pick) = nav.ruler.stamp.as_ref() {
+        cover(hits);
         render_stamp_list(frame, pick);
-        Some(Target::Cover)
     } else if let Some(browser) = nav.plugin_browser().filter(|_| !nav.space_menu.open) {
+        cover(hits);
         plugin_browser::render(frame, nav, browser);
-        Some(Target::Cover)
     } else if nav.instrument_modal.open {
+        cover(hits);
         add_browser::render(frame, nav);
-        Some(Target::Cover)
     } else if nav.preset_modal.open {
+        cover(hits);
         render_preset_modal(frame, nav);
-        Some(Target::Cover)
     } else if nav.midi_learn.list_open {
+        cover(hits);
         render_midi_map(frame, nav);
-        Some(Target::Cover)
     } else if nav.space_menu.open {
         render_space_menu(frame, nav, hits);
-        None
     } else if nav.versions.open {
+        cover(hits);
         versions::render_versions(frame, nav);
-        Some(Target::Cover)
     } else if nav.history.open {
+        cover(hits);
         history::render_history(frame, nav);
-        Some(Target::Cover)
     } else if nav.fx_menu.open {
+        cover(hits);
         render_fx_menu(frame, nav);
-        Some(Target::Cover)
-    } else {
-        None
-    };
-    if let Some(cover) = cover {
-        hits.cover(area, cover);
     }
 }
 

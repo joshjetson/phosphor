@@ -216,6 +216,24 @@ impl SpaceMenu {
 /// which is Ctrl+K from anywhere and so from the menu too.
 pub const KEYS_ROW: &str = "ctrl+k";
 
+/// How text is selected while the mouse is on: the key a terminal wants
+/// held while dragging — Option in iTerm2 (fn in Terminal), Shift almost
+/// everywhere else. A macro so the words can be joined into constants.
+#[cfg(target_os = "macos")]
+#[macro_export]
+macro_rules! select_drag {
+    () => {
+        "Option+drag"
+    };
+}
+#[cfg(not(target_os = "macos"))]
+#[macro_export]
+macro_rules! select_drag {
+    () => {
+        "Shift+drag"
+    };
+}
+
 /// Space menu action entries: (key, label, description), in the groups of
 /// [`SPACE_GROUPS`]. The sheet shows as much of a description as its
 /// column holds, so each one leads with the few words that matter; the
@@ -252,7 +270,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+g", "audio",     "input, latency, test tone"),
     ("spc+c", "midi map",  "what your controller's knobs do"),
     ("spc+v", "vibe",      "the next colour theme"),
-    ("spc+M", "mouse",     "clicks on or off · Shift+drag still selects text"),
+    ("spc+M", "mouse",     concat!("clicks on or off · ", crate::select_drag!(), " still selects text")),
     (KEYS_ROW, "keys",     "play the computer keyboard"),
     ("spc+h", "help",      "help topics, a card each"),
 ];

@@ -300,6 +300,50 @@ fn a_question_covers_the_screen_and_a_stray_click_answers_nothing() {
 }
 
 #[test]
+fn a_row_a_modal_registers_lies_above_every_cover() {
+    // The undo history is open and the Space menu over it: the menu's rows
+    // are what a click finds, not a cover beneath them.
+    let mut app = app();
+    press(&mut app, KeyCode::Char('m'));
+    space(&mut app, 'z');
+    press(&mut app, KeyCode::Char(' '));
+    frame(&mut app);
+    assert!(app.nav.history.open && app.nav.space_menu.open, "{:?}", app.live_status());
+    let at = spot(&app, Target::MenuRow(0));
+    assert_eq!(app.mouse.hits.at(at.0, at.1).map(|h| h.1), Some(Target::MenuRow(0)));
+}
+
+#[test]
+fn the_wheel_over_a_search_moves_it_and_never_types() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::Char('/'));
+    crate::test_support::type_line(&mut app, "lo");
+    frame(&mut app);
+    let at = spot(&app, Target::MenuRow(0));
+    mouse(&mut app, MouseEventKind::ScrollDown, at, KeyModifiers::NONE);
+    assert_eq!(app.nav.space_menu.search.as_deref(), Some("lo"));
+    assert_eq!(app.nav.space_menu.cursor, 1);
+}
+
+#[test]
+fn a_click_after_a_turn_of_the_wheel_waits_for_the_frame() {
+    let mut app = app();
+    let track = app.nav.track_cursor;
+    let at = spot(&app, Target::Track(track, TrackElement::Label));
+    let scroll = |kind| Event::Mouse(MouseEvent { kind, column: at.0, row: at.1, modifiers: KeyModifiers::NONE });
+    let mut queue = vec![
+        scroll(MouseEventKind::ScrollDown),
+        scroll(MouseEventKind::ScrollDown),
+        scroll(MouseEventKind::Down(MouseButton::Left)),
+    ]
+    .into_iter();
+    // Both turns of the wheel together, the click held for the next frame.
+    assert_eq!(app.drain_input((W, H), || queue.next()), 3);
+    assert!(app.mouse.waiting.is_some());
+}
+
+#[test]
 fn a_mode_holding_the_keys_holds_the_clicks() {
     let mut app = app();
     space(&mut app, 't');
