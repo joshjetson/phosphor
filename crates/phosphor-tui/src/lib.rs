@@ -70,6 +70,8 @@ mod test_plugins;
 #[cfg(test)]
 mod test_practice;
 #[cfg(test)]
+mod test_playground;
+#[cfg(test)]
 mod test_ruler;
 #[cfg(test)]
 mod test_section;

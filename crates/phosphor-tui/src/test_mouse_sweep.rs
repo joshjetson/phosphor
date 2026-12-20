@@ -635,3 +635,37 @@ fn a_held_eq_bands_controls_are_clicked_dragged_and_typed() {
     assert!(app.nav.input_modal.open && app.nav.input_modal.kind == InputModalKind::ControlValue);
     assert_eq!(app.nav.clip_view.fx.control, 1);
 }
+
+/// Every place on the playground is drawn and registered at the usual
+/// size and the smallest — each circle and its cue mark, the add circle,
+/// both decks' cue and stop, the crossfader, the mix, the top line's
+/// three, and the add list's rows — and the crossfader drags.
+#[test]
+fn every_playground_place_is_registered_at_every_size() {
+    use phosphor_app::playground::decks::Deck;
+    use crate::ui::hit::Spot;
+    for (w, h) in SIZES {
+        let mut app = song();
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('x'));
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Enter);
+        frame_at(&mut app, w, h);
+        let mut spots = vec![Spot::Circle(0), Spot::CircleCue(0), Spot::Add, Spot::Crossfader, Spot::Mix];
+        spots.extend([Spot::Quantum, Spot::MixLength, Spot::CueRoute]);
+        for deck in Deck::BOTH {
+            spots.extend([Spot::DeckCue(deck), Spot::DeckStop(deck)]);
+        }
+        for spot in spots {
+            assert!(app.mouse.hits.find(Target::Playground(spot)).is_some(), "{spot:?} is not on the {w}x{h} screen");
+        }
+        let fader = |app: &App| app.nav.playground.shown_crossfader();
+        let before = fader(&app);
+        assert!(drag_along(&mut app, (w, h), Target::Playground(Spot::Crossfader), Axis::Sideways, 3));
+        assert!(fader(&app) > before, "a drag along the crossfader did not move it");
+        press(&mut app, KeyCode::Char('a'));
+        frame_at(&mut app, w, h);
+        assert!(app.mouse.hits.find(Target::Playground(Spot::AddRow(0))).is_some(), "the add list is not on the {w}x{h} screen");
+    }
+}

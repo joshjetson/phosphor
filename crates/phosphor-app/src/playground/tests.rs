@@ -6,12 +6,12 @@ use phosphor_core::project::TrackKind;
 use super::*;
 use crate::stretch::{Made, RenderKey};
 
-fn map(bpm: f64) -> TempoMap {
+pub(super) fn map(bpm: f64) -> TempoMap {
     TempoMap::constant(phosphor_core::tempo_map::centibpm(bpm))
 }
 
 /// A track with mixer id 5 and one clip of a bar.
-fn tracks() -> Vec<TrackState> {
+pub(super) fn tracks() -> Vec<TrackState> {
     let mut track = TrackState::new("bass", 0, false, TrackKind::Instrument, Vec::new());
     track.mixer_id = Some(5);
     track.clips.push(crate::state::Clip::of_notes(0, Transport::PPQ * 4, Vec::new()));
@@ -19,7 +19,7 @@ fn tracks() -> Vec<TrackState> {
 }
 
 /// A file slot already read: a bar of 100-bpm audio at 48 kHz.
-fn read_slot(state: &mut PlaygroundState) -> usize {
+pub(super) fn read_slot(state: &mut PlaygroundState) -> usize {
     let frames = (4.0 * 60.0 / 100.0 * 48_000.0) as usize;
     let pcm = Arc::new(SamplePcm { data: vec![0.2; frames], channels: 1, sample_rate: 48_000.0 });
     state.add("break".into(), SlotSource::File { path: "/loops/break.wav".into(), bpm: 100.0, bars: 1, pcm: Some(pcm) })

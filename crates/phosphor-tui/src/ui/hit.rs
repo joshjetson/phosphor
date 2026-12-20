@@ -120,6 +120,35 @@ pub(crate) enum Target {
     /// The ✂ beside the bar numbers: razor mode on and off, as `t` on the
     /// lanes — from wherever the keys are.
     Razor,
+    /// A place on the playground's screen, each a key's.
+    Playground(Spot),
+}
+
+/// The playground's places, by the key each one is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Spot {
+    /// A circle: launched, as Enter launches the one under the cursor.
+    Circle(usize),
+    /// A circle's cue mark: heard in the headphones, as `e`.
+    CircleCue(usize),
+    /// The circle after the last: `a`.
+    Add,
+    /// A deck's cue switch: `1` and `2`.
+    DeckCue(phosphor_app::playground::decks::Deck),
+    /// A deck's stop: `x` on its circle.
+    DeckStop(phosphor_app::playground::decks::Deck),
+    /// The crossfader: dragged, or clicked to a place, as h/l move it.
+    Crossfader,
+    /// The automatic mix: `m`.
+    Mix,
+    /// The launch quantum: `q`.
+    Quantum,
+    /// The mix's length: `]`.
+    MixLength,
+    /// Where the cue goes: Space G.
+    CueRoute,
+    /// A row of the add list, as j/k to it — Enter on a double click.
+    AddRow(usize),
 }
 
 /// The keyboards a click can play.
@@ -232,6 +261,7 @@ impl Target {
             | Self::RollRow { .. }
             | Self::LaneRow { .. } => false,
             Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::PianoKey(..) | Self::Control(_) => true,
+            Self::Playground(Spot::Circle(_) | Spot::Add) => true,
             _ => rect.height == 1,
         }
     }
@@ -494,6 +524,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         }
         Target::PlayStop => format!("play/stop {d} click plays or stops {d} key spc spc"),
         Target::Razor => format!("razor {d} click cuts clips {d} again stops {d} key t"),
+        Target::Playground(spot) => return super::playground::tip(spot, nav),
+        Target::Action(SpaceAction::Playground) => format!("playground {d} launch loops, mix decks {d} key spc x"),
         // The buttons say what they are; the line teaches their key.
         Target::Press(KeyCode::Char(' '), _) => format!("menu {d} every action and the help {d} key spc"),
         Target::Press(KeyCode::Char('u'), _) => format!("undo {d} takes back the last change {d} key u"),

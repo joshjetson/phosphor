@@ -76,6 +76,10 @@ pub enum UndoScope {
     LoopRange,
     /// The chord track, whole — every chord on the ruler's chord row.
     Chords,
+    /// The playground's circles and its two settings, the quantum and the
+    /// mix length — never what its decks are playing. See
+    /// [`crate::playground::edit`].
+    Playground,
 }
 
 /// A captured slice: the scope plus everything that was in it.
@@ -160,6 +164,7 @@ pub enum StateSlice {
     Frozen { track_idx: usize, frozen: Option<crate::freeze::Frozen>, armed: bool },
     LoopRange { start: i64, end: i64 },
     Chords { track: crate::chords::ChordTrack },
+    Playground { circles: Box<crate::playground::edit::Circles> },
     /// Several slices that change together, applied in order — a gesture
     /// that makes many tracks at once (a MIDI file's import) and must come
     /// back as one press of `u`. Built by hand for
@@ -321,6 +326,7 @@ impl StateSlice {
                 end: nav.loop_editor.end,
             },
             UndoScope::Chords => Self::Chords { track: nav.chords.clone() },
+            UndoScope::Playground => Self::Playground { circles: Box::new(nav.playground.circles()) },
         }
     }
 
@@ -350,6 +356,7 @@ impl StateSlice {
             Self::Frozen { track_idx, .. } => UndoScope::Frozen { track_idx: *track_idx },
             Self::LoopRange { .. } => UndoScope::LoopRange,
             Self::Chords { .. } => UndoScope::Chords,
+            Self::Playground { .. } => UndoScope::Playground,
             // A group is never re-captured, so its scope is only ever asked
             // by the fold check, which a hand-built step never reaches. Its
             // first member's is the honest answer to give.
@@ -388,6 +395,7 @@ impl StateSlice {
             ) => a == b && la == lb && ca == cb && fa == fb,
             (Self::Song { tracks: a, chords: ca }, Self::Song { tracks: b, chords: cb }) => a == b && ca == cb,
             (Self::Chords { track: a }, Self::Chords { track: b }) => a == b,
+            (Self::Playground { circles: a }, Self::Playground { circles: b }) => a.same_as(b),
             // A kit by its identity: two captures of one kit are the same
             // kit, and its pads are never walked to find that out.
             (

@@ -49,6 +49,14 @@ impl App {
             self.nav.track_rows = rows;
             self.nav.keep_cursor_in_view();
         }
+        // How many circles the playground lays across a row and how many
+        // rows it shows, so j and k step as it draws.
+        if self.nav.playground_screen.open {
+            let shape = crate::ui::playground_shape(&self.nav, w, h);
+            let screen = &mut self.nav.playground_screen;
+            (screen.cols, screen.rows) = (shape.cols, shape.rows);
+            screen.keep_in_view(self.nav.playground.slots.len());
+        }
         // Key listen never outlives the panel it was armed from. One rule
         // here rather than a clear on each of the half-dozen ways out of a
         // panel — see `App::enforce_key_listen`.

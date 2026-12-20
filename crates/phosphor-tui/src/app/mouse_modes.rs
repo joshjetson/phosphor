@@ -77,6 +77,10 @@ impl App {
                 | Target::Answer(_)
                 | Target::Section(_)
                 | Target::PlayStop
+                // The playground covers the song's screen, and every mode
+                // of it: a control held there is let go of by its own Esc,
+                // never by a click here that would press the playground's.
+                | Target::Playground(_)
         )
     }
 

@@ -252,6 +252,8 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::LoopTempo => " the loop's own tempo ",
         InputModalKind::SectionName => " name section ",
         InputModalKind::ControlValue => " type a value ",
+        InputModalKind::CircleName => " name circle ",
+        InputModalKind::LoopPath => " a loop for a circle ",
     };
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
@@ -268,7 +270,8 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::PresetName | InputModalKind::KitName => "name: ",
         InputModalKind::RenameTrack => "name: ",
         InputModalKind::ProgressionName => "name: ",
-        InputModalKind::SamplePath | InputModalKind::ChopPath | InputModalKind::MidiPath => "path: ",
+        InputModalKind::SamplePath | InputModalKind::ChopPath | InputModalKind::MidiPath | InputModalKind::LoopPath => "path: ",
+        InputModalKind::CircleName => "name: ",
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => "bpm: ",
             crate::state::ruler::RulerRow::Chords => "chord: ",

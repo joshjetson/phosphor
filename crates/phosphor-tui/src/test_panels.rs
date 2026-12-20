@@ -580,6 +580,7 @@ mod help {
                 "step sequencer",
                 "chance",
                 "fingers",
+                "playground",
                 "keys",
                 "effects",
                 "lfo",

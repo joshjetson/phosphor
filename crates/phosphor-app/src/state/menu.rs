@@ -556,6 +556,10 @@ pub enum ConfirmKind {
     CancelFreeze,
     /// Quitting with changes made since the song was saved or opened.
     QuitOverChanges,
+    /// Taking a circle out of the playground. Undoable, and asked about
+    /// for an effect's reason: `d` is one key from the ones that walk the
+    /// circles, and a circle playing stops with it.
+    DeleteCircle,
 }
 
 #[derive(Debug)]

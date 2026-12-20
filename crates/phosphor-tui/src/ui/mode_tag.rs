@@ -90,6 +90,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         ("-- VERSIONS --", theme::amber_bright())
     } else if nav.history.open {
         ("-- HISTORY --", theme::amber_bright())
+    } else if nav.playground_screen.open {
+        ("-- PLAYGROUND --", theme::amber_bright())
     } else if nav.key_listen.is_some() {
         (
             "-- KEY LISTEN --",

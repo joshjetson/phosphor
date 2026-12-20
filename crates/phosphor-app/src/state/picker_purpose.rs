@@ -24,6 +24,9 @@ pub enum PickerPurpose {
     /// keys. Same files, same folder as a sound for a pad — only what the
     /// answer is for differs.
     ChopSample,
+    /// `a` in the playground: the answer is a loop or a song for a new
+    /// circle — a WAV or an MP3, from the samples folder.
+    Loop,
     /// Space+S, and Ctrl+S on a session that has never been saved: the
     /// answer is a folder and a name to write into it.
     SaveSession,
@@ -39,7 +42,7 @@ impl PickerPurpose {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_EXT,
             Self::ImportMidi => crate::midi_file::EXTENSIONS[0],
-            Self::LoadSample | Self::ChopSample => "wav",
+            Self::LoadSample | Self::ChopSample | Self::Loop => "wav",
             Self::Export(format) => format.extension(),
         }
     }
@@ -50,7 +53,7 @@ impl PickerPurpose {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_DOT_EXT,
             Self::ImportMidi => crate::midi_file::DOT_EXTENSION,
-            Self::LoadSample | Self::ChopSample => ".wav",
+            Self::LoadSample | Self::ChopSample | Self::Loop => ".wav",
             Self::Export(format) => format.dot_extension(),
         }
     }
@@ -97,6 +100,7 @@ impl PickerPurpose {
         match self {
             Self::OpenSession => self.has_extension(path) || crate::midi_file::is_midi_path(path),
             Self::ImportMidi => crate::midi_file::is_midi_path(path),
+            Self::Loop => self.has_extension(path) || crate::audio_file::is_mp3(path),
             _ => self.has_extension(path),
         }
     }
@@ -113,6 +117,7 @@ impl PickerPurpose {
             Self::ImportMidi => "import midi",
             Self::LoadSample => "load sample",
             Self::ChopSample => "chop a recording",
+            Self::Loop => "a loop for a circle",
             Self::SaveSession => "save project",
             Self::Export(_) => "export to",
         }
@@ -128,6 +133,7 @@ impl PickerPurpose {
             Self::LoadSample | Self::ChopSample => {
                 "drop .wav files in this folder, or press / to type a path"
             }
+            Self::Loop => "drop .wav or .mp3 files here, or / types a path",
             // An empty folder is a perfectly good place to save into, so
             // this says that rather than reading as a dead end.
             Self::SaveSession => "nothing here yet \u{00b7} a name still saves into this folder",

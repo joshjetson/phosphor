@@ -84,6 +84,9 @@ mod deck_lights;
 mod deck_tracks;
 mod midi_fx_ops;
 mod practice_ops;
+mod mouse_playground;
+mod playground_keys;
+mod playground_ops;
 mod sampler_chop;
 mod sampler_clipboard;
 mod sampler_keys;
@@ -1026,6 +1029,7 @@ impl App {
             self.poll_export();
             self.poll_plugins();
             self.follow_tempo();
+            self.tick_playground();
             self.poll_freeze();
             self.poll_recorder();
             self.tick_versions(std::time::Instant::now());

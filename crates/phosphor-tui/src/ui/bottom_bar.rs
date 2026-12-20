@@ -221,6 +221,19 @@ pub(super) fn render_bottom_bar(
         // Undo and the way out before Enter, so 60 columns keep them to
         // click: a double click on a row is its Enter.
         vec![("jk","move"),("u/^R","step"),("esc","close"),("enter","go there")]
+    } else if nav.playground_screen.open {
+        use phosphor_app::playground::screen::Focus;
+        // Launch and the way out first, so 60 columns keep them to click.
+        if nav.playground_screen.adding.is_some() {
+            vec![("jk","move"),("enter","add"),("esc","close")]
+        } else if nav.playground_screen.focus == Focus::Mixer {
+            vec![("hl","fader"),("H/L","ends"),("enter","mix"),("k","circles"),("esc","back"),
+                 ("1/2","cue A/B"),("X","stop all")]
+        } else {
+            vec![("enter","launch"),("esc","back"),("a","add"),("e","cue"),("x","stop"),("m","mix"),
+                 ("1/2","cue A/B"),("q","launch on"),("[]","mix len"),("d","delete"),("n","name"),
+                 ("y/p","copy"),("o","once")]
+        }
     } else if nav.ruler.open && nav.ruler.learn.is_some() {
         vec![("play","a chord"),("enter","take it"),("esc","cancel")]
     } else if nav.ruler.open && nav.ruler.stamp.is_some() {
