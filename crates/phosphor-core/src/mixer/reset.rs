@@ -1,0 +1,105 @@
+//! The panic and the reset: everything sounding stopped, every tail cut,
+//! every recording kept — or, with the playground playing, the song's half
+//! of that only.
+//!
+//! Moved out of the mixer's own file whole.
+
+use super::*;
+
+impl Mixer {
+    pub fn reset_all(&mut self) {
+        self.reset(false);
+    }
+
+    /// The engine's panic flag, which the song's stop raises as well as
+    /// the panic key. The queue is taken first, so a playground stop sent
+    /// with a panic lands before it. With the playground still playing,
+    /// this is the song stopping: the decks, the tracks they hold, and the
+    /// buses and master they play through are spared, and the block is
+    /// rendered as usual — the design has the decks play on while the song
+    /// is stopped. Otherwise everything is reset. Answers whether it was
+    /// spared.
+    pub fn panic(&mut self) -> bool {
+        let _ = self.drain_commands();
+        let spare = self.playground.playing();
+        self.reset(spare);
+        spare
+    }
+
+    fn reset(&mut self, spare_playground: bool) {
+        // The panic stops the playground's decks too: a loop still running
+        // after the panic key is the sound it exists to stop.
+        if !spare_playground {
+            self.playground.reset();
+            self.cue_frames = 0;
+        }
+        let clip_tx = &self.clip_tx;
+        let tempo_map = &*self.tempo_map;
+        for track in &mut self.tracks {
+            if spare_playground && self.playground.holds_arrangement(track.id) {
+                continue;
+            }
+            if let Some(ref mut inst) = track.instrument {
+                inst.reset();
+            }
+            // A panic kills the tails too. A reverb still ringing after the
+            // instruments have been silenced is exactly the sound the panic
+            // key exists to stop.
+            track.chain.reset();
+            // And the MIDI effects drop their state silently — a latched arp
+            // still firing note-ons a millisecond after the panic is the
+            // worst possible version of a panic that does not panic.
+            for slot in &mut track.midi_fx {
+                slot.fx.reset();
+            }
+            track.midi_fx_owed.clear();
+            track.follower.reset();
+            // A panic is a hard cut, and an audio clip's is no exception:
+            // the engine sends silence for the block the panic lands on —
+            // the instruments' tails and the reverb's are cut the same
+            // way — so a 5 ms fade owed after it would be sound coming
+            // back out of that silence, a second click rather than none.
+            // A stop that is not a panic (an export's end, a pause from a
+            // controller) still fades; see `audio_clips`.
+            track.playhead.reset();
+            track.stop_recording_audio(f64::from(self.sample_rate));
+            track.handle.vu.set(0.0, 0.0);
+            // Commit any active recording before resetting (don't lose overdubs)
+            if track.record_buf.is_active() && track.was_recording {
+                let end_tick = track.last_record_tick.max(0);
+                commit_recording(track, end_tick, clip_tx, tempo_map);
+            } else if track.record_buf.is_active() {
+                track.record_buf.discard();
+            }
+            track.was_recording = false;
+            // A panic resets the instruments underneath the sequencer, so the
+            // notes it is holding are already gone: the table is dropped
+            // rather than sounded, which would only send offs to voices that
+            // no longer exist.
+            if let Some(ref mut player) = track.pattern {
+                player.silence();
+            }
+        }
+        self.last_window = None;
+        self.key_listen = None;
+        self.metronome.reset();
+        if spare_playground {
+            return;
+        }
+        for bus in [&mut self.bus_a, &mut self.bus_b] {
+            bus.chain.reset();
+            bus.buf_l.fill(0.0);
+            bus.buf_r.fill(0.0);
+            if let Some(handle) = &bus.handle {
+                handle.vu.set(0.0, 0.0);
+            }
+        }
+        self.master_chain.reset();
+        if let Some(handle) = &self.master_handle {
+            handle.vu.set(0.0, 0.0);
+        }
+        self.limiter.reset();
+        self.limiter_gr.reset();
+        self.limiter_gr_meter.reset();
+    }
+}

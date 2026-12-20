@@ -1,0 +1,130 @@
+//! The send buses, and the rules every strip that is not a track answers
+//! to: what a bus is, its gain, who solo spares, and how a bus returns into
+//! the master.
+//!
+//! Moved out of the mixer's own file whole; a bus's inserts run in
+//! [`inserts::run_bus`].
+
+use super::*;
+
+/// One of the two send buses: what the tracks feed, what it runs, and what it
+/// returns to the master.
+///
+/// Not an [`AudioTrack`]. A bus has no instrument, no clips, no pattern, no
+/// recording and no sends of its own — modelling it as a track would mean six
+/// fields that are permanently `None` on two of the three strips in every
+/// session, and an `audible` rule that has to remember to exempt it from
+/// solo. Being a different type means the solo exemption is structural: the
+/// bus is not in the list solo is computed over.
+pub(super) struct BusStrip {
+    /// The UI's handle: mute, return level and the bus meter. `None` until
+    /// the front end attaches one, which is what an `AddTrack` carrying a bus
+    /// kind does.
+    pub(super) handle: Option<Arc<TrackHandle>>,
+    /// The bus's own six inserts — the reverb, the delay.
+    pub(super) chain: FxChain,
+    pub(super) buf_l: Vec<f32>,
+    pub(super) buf_r: Vec<f32>,
+    /// The dry copy a bypass crossfade in the bus's chain needs.
+    pub(super) fx_scratch: FxScratch,
+    /// Whether any track sent to the bus this block. A bus with nothing in it
+    /// and nothing fed to it is skipped entirely, which is what keeps a
+    /// session with no sends bit-identical to one from before they existed.
+    pub(super) fed: bool,
+    /// How far the bus is held back to meet a later bus. See
+    /// [`compensation`].
+    pub(super) pdc: Option<compensation::DelayLine>,
+}
+
+impl BusStrip {
+    pub(super) fn new(sample_rate: u32, max_buffer_size: usize) -> Self {
+        Self {
+            handle: None,
+            chain: FxChain::new(sample_rate),
+            buf_l: vec![0.0; max_buffer_size],
+            buf_r: vec![0.0; max_buffer_size],
+            fx_scratch: FxScratch::new(max_buffer_size),
+            fed: false,
+            pdc: None,
+        }
+    }
+
+    /// The bus's return level into the master, and whether it is muted.
+    ///
+    /// Both come from the same [`TrackHandle`] a track's fader does, so the
+    /// return is the strip's fader rather than a control of its own. A bus
+    /// with no handle attached returns at unity: the audio has to go
+    /// somewhere, and silence would be a worse default than loud.
+    pub(super) fn return_gain(&self) -> f32 {
+        strip_gain(self.handle.as_deref())
+    }
+}
+
+/// Whether a track kind is one of the strips the mix returns *into*, rather
+/// than one that feeds it.
+pub(super) fn is_bus(kind: TrackKind) -> bool {
+    matches!(kind, TrackKind::SendA | TrackKind::SendB | TrackKind::Master)
+}
+
+/// A bus's or the master's gain this block: its fader, or nothing when it
+/// is muted. A strip with no handle attached passes at unity: the audio has
+/// to go somewhere, and silence would be a worse default than loud.
+///
+/// Read once a block and applied flat, the way a track's fader is.
+pub(super) fn strip_gain(handle: Option<&TrackHandle>) -> f32 {
+    match handle {
+        Some(h) if h.config.is_muted() => 0.0,
+        Some(h) => h.config.get_volume(),
+        None => 1.0,
+    }
+}
+
+/// Whether a strip's fader passes signal this block.
+///
+/// Solo is a statement about the tracks, not about the mix bus: a soloed
+/// track still wants its reverb, and a master that solo could silence would
+/// make the whole feature a mute button. So the buses and the master answer
+/// to mute alone.
+pub(super) fn is_audible(kind: TrackKind, muted: bool, soloed: bool, any_solo: bool) -> bool {
+    if muted {
+        return false;
+    }
+    is_bus(kind) || !any_solo || soloed
+}
+
+/// Return a send bus into the master: its return level, its meter, and the
+/// sum. Its inserts have already run — see [`inserts::run_bus`].
+///
+/// Skipped whole when nothing was sent to it and it has no effects in it. An
+/// empty bus that still ran would add `+0.0` to every sample of the master —
+/// harmless arithmetically, but it is the difference between "a session with
+/// no sends renders exactly as it did before sends existed" being a
+/// guarantee and being a claim about floating-point zero.
+pub(super) fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mut [f32], vu_release: f32) {
+    if !bus.fed && bus.chain.is_empty() {
+        if let Some(handle) = &bus.handle {
+            handle.vu.publish(0.0, 0.0, vu_release);
+        }
+        return;
+    }
+
+    let frames = master_l.len();
+
+    let gain = bus.return_gain();
+    let mut peak_l = 0.0f32;
+    let mut peak_r = 0.0f32;
+    for i in 0..frames {
+        let l = bus.buf_l[i] * gain;
+        let r = bus.buf_r[i] * gain;
+        peak_l = peak_l.max(l.abs());
+        peak_r = peak_r.max(r.abs());
+        master_l[i] += l;
+        master_r[i] += r;
+    }
+
+    // The bus meter reads after its own chain and its return level, which is
+    // the level it actually contributes to the mix.
+    if let Some(handle) = &bus.handle {
+        handle.vu.publish(peak_l, peak_r, vu_release);
+    }
+}

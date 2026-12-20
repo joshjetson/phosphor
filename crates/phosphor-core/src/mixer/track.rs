@@ -1,0 +1,258 @@
+//! One track on the audio thread: its strip's state and buffers, how its
+//! sound is made, and the small helpers that fill and commit its events.
+//!
+//! Moved out of the mixer's own file whole; the rest of a track's work is
+//! in the modules beside it — [`track_record`], [`track_input`], [`frozen`],
+//! [`midi_stage`], [`lfo`] and [`sounding`].
+
+use super::*;
+
+/// How many events one track's plugin queue holds before it would have to
+/// grow.
+///
+/// It never grows: the pattern player is handed the queue's remaining room as
+/// its budget and stops when it runs out, and clip playback has always fitted
+/// inside it. Sized for the densest thing the sequencer can ask for — eight
+/// lanes of five-note chords, each with the note-off of whatever it replaced,
+/// across the two or three steps a callback can span — plus room for live
+/// MIDI on top.
+const PLUGIN_EVENT_CAPACITY: usize = 512;
+
+pub struct AudioTrack {
+    pub id: usize,
+    pub kind: TrackKind,
+    pub handle: Arc<TrackHandle>,
+    pub instrument: Option<Box<dyn Plugin>>,
+    /// The six insert slots, run between the instrument and the fader.
+    pub chain: FxChain,
+    /// Where the track sits in the image, −1..=1. See [`pan_gains`].
+    pub(super) pan: f32,
+    /// Post-fader send levels, as linear gains. Zero — off — is where both
+    /// start, so a session that has never opened a send mixes exactly as it
+    /// did before sends existed.
+    pub(super) send: [f32; 2],
+    /// Which track's pre-insert signal this track's chain keys off, by track
+    /// id. Resolved to a position once per block; `None` is the internal key.
+    pub(super) key_source: Option<usize>,
+    /// Recorded clips on this track's timeline.
+    pub clips: Vec<MidiClip>,
+    /// The step sequencer on this track, when it has one.
+    ///
+    /// Boxed because it carries all eight pattern slots — around 19 kB — and
+    /// a track without a sequencer should not pay for them, least of all
+    /// inside the `Vec<AudioTrack>` that is memcpy'd when a track is added.
+    pub(super) pattern: Option<Box<PatternPlayer>>,
+    /// Where this track is reading its audio clips, on an audio track.
+    pub(super) playhead: audio_clips::AudioPlayhead,
+    /// Where an audio track's recordings leave the audio thread.
+    pub(super) tap: Option<crate::record_tap::RecordTap>,
+    /// Where an audio track's recorder is.
+    pub(super) recorder: track_record::AudioRecorder,
+    /// Active recording buffer (when armed + transport recording).
+    pub(super) record_buf: RecordBuffer,
+    /// Whether we were recording last buffer (to detect stop).
+    pub(super) was_recording: bool,
+    /// Last tick position seen during recording (to detect loop wraps).
+    pub(super) last_record_tick: i64,
+    /// Pass one's output: the instrument's sound, and the sidechain tap
+    /// every keyed chain reads. Left as the instrument made it.
+    pub(super) buf_l: Vec<f32>,
+    pub(super) buf_r: Vec<f32>,
+    /// Pass two's working copy: the inserts, then the fader, run here so
+    /// that `buf_l`/`buf_r` stay a clean tap. See [`inserts`].
+    pub(super) work_l: Vec<f32>,
+    pub(super) work_r: Vec<f32>,
+    /// The dry copy a bypass crossfade in this track's chain needs.
+    pub(super) fx_scratch: FxScratch,
+    /// Where this block's key comes from: a position in the track list,
+    /// resolved from `key_source` before the inserts run.
+    pub(super) key_from: Option<usize>,
+    /// The group this track plays into, by identity, as the front end set
+    /// it; and where that group is in the track list, worked out whenever
+    /// the list or a membership changes — never in the block. See
+    /// [`groups`].
+    pub(super) group: Option<usize>,
+    pub(super) group_at: Option<usize>,
+    /// The track's own sound, rendered, playing in place of its instrument
+    /// and inserts: one audio region, read by the track's `playhead`. See
+    /// [`frozen`].
+    pub(super) frozen: Option<MidiClip>,
+    /// Where the frozen track's music ends: a stop from here on lets its
+    /// region ring out. See [`MixerCommand::SetFrozen`].
+    pub(super) frozen_ring_from: i64,
+    /// Kept audible under solo by its family: a child whose group is
+    /// soloed, a group with a soloed child. Set each block while anything
+    /// is soloed in a song with groups.
+    pub(super) solo_kin: bool,
+    pub(super) plugin_events: Vec<MidiEvent>,
+    /// The clip notes chance left out, whose note-offs are left out with
+    /// them. See [`crate::chance::Skipped`].
+    pub(super) skipped: crate::chance::Skipped,
+    /// The clip notes sounding, so an edit never leaves one hanging. See
+    /// [`sounding`].
+    pub(super) sounding: sounding::Sounding,
+    /// Pre-instrument MIDI effects, run over the assembled event list.
+    pub(super) midi_fx: Vec<crate::midi_fx::MidiFxSlot>,
+    /// Note-offs owed by a slot that was just bypassed or removed, played
+    /// into the instrument on the next block so nothing hangs.
+    pub(super) midi_fx_owed: Vec<MidiEvent>,
+    /// The chord-follow stage's book of held keys. See
+    /// [`crate::midi_fx::Follower`].
+    pub(super) follower: crate::midi_fx::Follower,
+    /// How far the track is held back, after its inserts, to meet the
+    /// latest track. See [`compensation`].
+    pub(super) pdc: Option<compensation::DelayLine>,
+    /// The LFOs on the track's controls. See [`lfo`].
+    pub(super) lfos: lfo::TrackLfos,
+}
+
+impl AudioTrack {
+    /// Pass one's expensive half: this track's sound — its audio clips on
+    /// an audio track, its instrument playing the events assembled for it
+    /// on any other — into its own buffers. Touches nothing but this track,
+    /// so every track's can run at once.
+    pub(super) fn render_source(&mut self, frames: usize, audio: &audio_clips::AudioBlock, input: &[f32], context: &FxContext<'_>) {
+        if let Some(region) = &self.frozen {
+            let region = std::slice::from_ref(region);
+            let ring = Some(self.frozen_ring_from);
+            self.playhead.render(region, audio, ring, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
+            return;
+        }
+        if self.kind == TrackKind::Audio {
+            self.playhead.render(&self.clips, audio, None, &mut self.buf_l[..frames], &mut self.buf_r[..frames]);
+            self.take_input(input, frames, crate::engine::vu_release(frames, context.sample_rate));
+        }
+        if self.lfos.steps_instrument() {
+            self.play_stepped(frames, context);
+        } else if let Some(ref mut instrument) = self.instrument {
+            let out_l = &mut self.buf_l[..frames];
+            let out_r = &mut self.buf_r[..frames];
+            let mut out_slices: [&mut [f32]; 2] = [out_l, out_r];
+            instrument.transport(&context.transport);
+            instrument.process(&[], &mut out_slices, &self.plugin_events);
+        }
+    }
+
+    /// This track's inserts, when nothing keys them: they read only this
+    /// track, so they can follow its instrument in the same job. A keyed
+    /// strip waits for every instrument instead (see [`inserts`]).
+    pub(super) fn render_unkeyed_strip(&mut self, frames: usize, key_listen: Option<usize>, context: &FxContext<'_>) {
+        debug_assert!(self.key_from.is_none());
+        inserts::run_strip(
+            (&mut self.chain, &self.lfos),
+            (&self.buf_l[..frames], &self.buf_r[..frames]),
+            None,
+            (&mut self.work_l[..frames], &mut self.work_r[..frames]),
+            &mut self.fx_scratch,
+            key_listen == Some(self.id),
+            context,
+        );
+    }
+
+    pub fn new(handle: Arc<TrackHandle>, sample_rate: u32, max_buffer_size: usize) -> Self {
+        Self {
+            id: handle.id,
+            kind: handle.kind,
+            handle,
+            instrument: None,
+            chain: FxChain::new(sample_rate),
+            pan: 0.0,
+            send: [0.0; 2],
+            key_source: None,
+            clips: Vec::new(),
+            pattern: None,
+            playhead: audio_clips::AudioPlayhead::default(),
+            tap: None,
+            recorder: track_record::AudioRecorder::default(),
+            record_buf: RecordBuffer::new(),
+            was_recording: false,
+            last_record_tick: -1,
+            buf_l: vec![0.0; max_buffer_size],
+            buf_r: vec![0.0; max_buffer_size],
+            work_l: vec![0.0; max_buffer_size],
+            work_r: vec![0.0; max_buffer_size],
+            fx_scratch: FxScratch::new(max_buffer_size),
+            key_from: None,
+            group: None,
+            group_at: None,
+            frozen: None,
+            frozen_ring_from: i64::MAX,
+            solo_kin: false,
+            plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
+            skipped: crate::chance::Skipped::default(),
+            sounding: sounding::Sounding::default(),
+            midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
+            // Room for every key's off: the follow stage can owe one per
+            // pitch when the transport stops.
+            midi_fx_owed: Vec::with_capacity(128),
+            follower: crate::midi_fx::Follower::new(),
+            pdc: None,
+            lfos: lfo::TrackLfos::default(),
+        }
+    }
+}
+
+/// Writes pattern events straight into a track's plugin queue.
+///
+/// The conversion from song time to buffer position happens here, through
+/// [`PlaybackWindow::sample_offset`] — the same call clip playback makes a few
+/// lines further down, which is what "a pattern step and a clip note on the
+/// same beat land on the same sample" rests on.
+///
+/// The queue is never grown. When it is full the sink refuses, and the
+/// generator stops rather than dropping events out of the middle of a step.
+pub(super) struct TrackEventSink<'a> {
+    pub(super) events: &'a mut Vec<MidiEvent>,
+    pub(super) window: &'a PlaybackWindow,
+}
+
+impl EventSink for TrackEventSink<'_> {
+    fn accept(&mut self, event: PatternEvent) -> bool {
+        if self.events.len() >= self.events.capacity() {
+            return false;
+        }
+        self.events.push(MidiEvent {
+            sample_offset: self.window.sample_offset(event.tick),
+            status: event.status,
+            data1: event.data1,
+            data2: event.data2,
+        });
+        true
+    }
+}
+
+/// Put a track's events in the order the instrument will read them.
+///
+/// A hand-written insertion sort, and not for speed: `slice::sort_by_key` is
+/// a merge sort that allocates a scratch buffer past twenty elements, which
+/// on the audio thread is exactly the thing this whole crate is arranged to
+/// avoid. These lists are short and arrive nearly sorted — clips are stored
+/// in tick order and a pattern generates step by step — so the insertion sort
+/// is linear in practice as well as allocation-free.
+///
+/// Stable, which is load-bearing: a note-off written before a note-on at the
+/// same offset has to stay before it, or a pattern switch kills the voice it
+/// just started.
+pub(super) fn sort_events_by_offset(events: &mut [MidiEvent]) {
+    for i in 1..events.len() {
+        let mut j = i;
+        while j > 0 && events[j - 1].sample_offset > events[j].sample_offset {
+            events.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+}
+
+/// Commit a recording buffer into a clip and send snapshot to UI.
+pub(super) fn commit_recording(track: &mut AudioTrack, end_tick: i64, clip_tx: &Sender<ClipSnapshot>, bars: &TempoMap) {
+    if let Some(clip) = track.record_buf.commit(end_tick, bars) {
+        let idx = track.clips.len();
+        tracing::debug!(
+            "rec commit track={}: {} events, ticks {}..{}",
+            track.id, clip.events.len(), clip.start_tick, clip.end_tick()
+        );
+        let snapshot = ClipSnapshot::from_clip(track.id, idx, &clip);
+        track.clips.push(clip);
+        let _ = clip_tx.send(snapshot);
+    }
+}

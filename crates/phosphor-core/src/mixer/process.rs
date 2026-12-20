@@ -1,0 +1,763 @@
+//! One block of the mix, from the commands drained at its top to the
+//! samples handed to the device: the window, recording, clip and pattern
+//! playback, the two passes over the tracks, the buses, the master, the
+//! metronome and the limiter.
+//!
+//! Moved out of the mixer's own file whole. One function, because the
+//! block is one sequence and every step of it reads what the one before
+//! left; the work each step hands off lives in the modules beside it.
+
+use super::*;
+
+impl Mixer {
+    /// The tempo this block plays at, and how many ticks a frame is worth.
+    ///
+    /// One tempo for the song: the transport's own, read as it always was.
+    /// A tempo map with changes: the map's tempo at the playhead, written
+    /// back into the transport so the count-in and the screen read it too;
+    /// and the block's ticks-per-frame taken from where the map says the
+    /// playhead will be after it — the average over the block — so that a
+    /// window ends where the next block starts even when a change falls
+    /// inside it (see [`PlaybackWindow::MAX_TICK_GAP`]). The half tick is
+    /// there so the window's `frames × rate` truncates to that span and not
+    /// one under it. Effects, the arpeggiator and the sequencer's clock all
+    /// read these, so they follow the map block by block. Inside the one
+    /// block that straddles a change, events are placed by that average:
+    /// a few milliseconds either side of exact at the change at most, and
+    /// exact again from the next block's edge, which the transport lands on
+    /// to the tick.
+    fn block_tempo(&mut self, transport: &Transport, tick: i64, frames: usize) -> (f64, f64) {
+        let map = &*self.tempo_map;
+        let fresh = std::mem::take(&mut self.tempo_map_fresh);
+        if map.is_constant() {
+            // A map of one tempo arriving is the song's tempo being set — or
+            // the last change being taken away, after the block before this
+            // one wrote the old map's tempo into the transport.
+            if fresh {
+                transport.set_tempo_centi(map.base_centibpm());
+            }
+            let bpm = transport.tempo_bpm();
+            return (bpm, (bpm * Transport::PPQ as f64) / (60.0 * self.sample_rate as f64));
+        }
+        let centibpm = map.centibpm_at(tick);
+        transport.set_tempo_centi(centibpm);
+        let frames = frames.max(1);
+        let (end, _) = map.advance(tick, 0, frames as u64, self.sample_rate);
+        let loop_end = transport.loop_end();
+        let tps = if transport.is_looping() && tick < loop_end && end > loop_end {
+            // The block goes round the loop: its window stops at the loop's
+            // end, so its ticks are spread at the tempo up to there, not
+            // at whatever follows the loop.
+            (loop_end - tick) as f64 / map.frames_to(tick, loop_end, self.sample_rate).max(f64::MIN_POSITIVE)
+        } else {
+            ((end - tick) as f64 + 0.5) / frames as f64
+        };
+        (f64::from(centibpm) / 100.0, tps)
+    }
+
+    /// Process one buffer cycle.
+    ///
+    /// # Two passes
+    ///
+    /// ```text
+    /// pass 1  every track: MIDI → instrument → buf_l/buf_r    ← the key tap
+    /// pass 2  every track: buf → inserts → fader → pan → meter
+    ///                                            ├→ send A ─┐
+    ///                                            └→ send B ─┤
+    /// buses   send sum → inserts → return → bus meter ───────┤
+    /// master  mix ─────────────────────────────────────────→ inserts
+    ///                                → metronome → limiter → out
+    /// ```
+    ///
+    /// The split into two passes is what makes sidechaining honest. A single
+    /// pass would let a compressor on track 3 key off track 1's *current*
+    /// block and track 5's *previous* one, because track 5 has not rendered
+    /// yet — a one-block error that depends on the order tracks happen to sit
+    /// in and moves when the user reorders them. With every instrument
+    /// rendered before any insert runs, every key is the same block, whatever
+    /// the order.
+    ///
+    /// It also means pass 2 must not write over what pass 1 produced: a
+    /// track's own buffers *are* the key tap, so the inserts run on the
+    /// track's work pair (`work_l`/`work_r`) instead of in place. That is one
+    /// memcpy per track per block, and it is what buys order-independence.
+    ///
+    /// Pass 2 is itself two halves. Every strip's inserts run first, each
+    /// strip on its own ([`inserts`]); then, in track order, each strip's
+    /// fader, pan, meter and sends add it into the mix. The first half is
+    /// the expensive one and has no order; the second is cheap and keeps the
+    /// summing order, which keeps the mix bit-identical however the first
+    /// half was run.
+    pub fn process(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport) {
+        // Fading tails make subnormal numbers, and subnormal arithmetic can be
+        // many times slower than ordinary arithmetic: flush them to zero for
+        // the whole block, the same way the worker threads always do, so a
+        // track sounds the same whichever thread renders it. See
+        // `crate::denormal`.
+        let _no_denormals = crate::denormal::NoDenormals::new();
+
+        // Bounded: whatever does not fit in this callback's budget is applied
+        // by the next one, in order. See `commands`.
+        let _ = self.drain_commands();
+
+        let num_frames = output.len() / 2;
+        let playing = transport.is_playing();
+
+        // ── Key listen clears itself on a stop ──
+        //
+        // The audio thread's own safety net, on the edge rather than on the
+        // level: a front end that crashed, or a panel that was closed by
+        // something that forgot, cannot leave a track monitoring its
+        // sidechain for the rest of the session. Setting it while the
+        // transport is already stopped is left alone, because auditioning a
+        // key against live playing is a thing people do.
+        if self.was_playing && !playing {
+            self.key_listen = None;
+            // A stop cuts clip playback mid-note, and the note-offs that
+            // would have closed those notes never render. Anything in the
+            // MIDI-FX layer that tracks held notes — the arpeggiator's
+            // pool, a chord device's release book — would keep them
+            // forever and fold them into whatever the player does next.
+            // Flush on the edge: generated notes get their offs, the pools
+            // empty, and the next play starts from what the hands say.
+            for track in &mut self.tracks {
+                for slot in &mut track.midi_fx {
+                    slot.fx.flush(&mut track.midi_fx_owed);
+                }
+                // The follow stage's held pitches close the same way.
+                track.follower.flush(&mut track.midi_fx_owed);
+            }
+        }
+        self.was_playing = playing;
+
+        let recording = transport.is_recording();
+        let looping = transport.is_looping();
+        let current_tick = transport.position_ticks();
+        let (bpm, ticks_per_sample) = self.block_tempo(transport, current_tick, num_frames);
+        let loop_end = transport.loop_end();
+
+        // ── The window ──
+        //
+        // The span of song time this callback renders, computed once and read
+        // by everything that turns song time into notes. Clip playback and
+        // pattern playback both take their events from this one value, which
+        // is what makes them sample-identical on the same beat rather than
+        // two implementations that have to be kept in agreement.
+        //
+        // A section jump waiting on a bar line inside this block ends the
+        // window there, the way a loop's end does; the block after the jump
+        // starts where it landed.
+        let loop_region = looping.then(|| (transport.loop_start(), loop_end));
+        let reach = current_tick + (num_frames as f64 * ticks_per_sample) as i64;
+        let jump = transport
+            .pending_jump()
+            .filter(|&(at, _)| at > current_tick && at <= reach && loop_region.is_none_or(|(_, end)| at <= end))
+            .map(|(at, to)| (to, at));
+        let region = jump.or(loop_region);
+        // Chance throws new dice each time the loop goes round: a playhead
+        // that went backwards while the loop is on is a new pass, and a
+        // stop puts the next play back on the first. Two comparisons a
+        // block.
+        if !playing {
+            self.loop_pass = 0;
+        } else if looping && self.last_window.is_some_and(|prev| current_tick < prev.position()) {
+            self.loop_pass = self.loop_pass.wrapping_add(1);
+        }
+        let mut window =
+            PlaybackWindow::for_block(current_tick, num_frames as u32, ticks_per_sample, region, self.last_window);
+        if let Some(landed) = transport.take_landing() {
+            window = window.landed(landed);
+        }
+        self.last_window = playing.then_some(window);
+        // The same block, as audio clips read it: the transport's position
+        // to the fraction of a tick, and the song's clock — its one tempo,
+        // or the map — which they move through themselves, splitting at the
+        // loop wrap. The map is borrowed for the block, not counted.
+        let clock_map: &crate::tempo_map::TempoMap = &self.tempo_map;
+        let audio_block = audio_clips::AudioBlock {
+            frames: num_frames,
+            playing,
+            position: current_tick,
+            residual: transport.residual(),
+            clock: if clock_map.is_constant() {
+                audio_clips::Clock::Steady(transport.tempo_centi())
+            } else {
+                audio_clips::Clock::Map(clock_map)
+            },
+            // A jump back to an earlier section is a wrap from its bar line
+            // to its target for this one block, so audio is split on the
+            // very frame the transport jumps. A jump forward is played as
+            // a jump: the next block finds the new place and fades to it.
+            loop_region: jump.filter(|&(to, at)| to < at).or(loop_region),
+            sample_rate: self.sample_rate,
+        };
+        // The playground's block: at the song's tempo — the playhead's
+        // while it rolls, the song's own while it is stopped — and on the
+        // song's grid while it rolls.
+        self.playground.begin_block(&playground::Block {
+            frames: num_frames,
+            sample_rate: self.sample_rate,
+            centibpm: if playing || clock_map.is_constant() { transport.tempo_centi() } else { clock_map.base_centibpm() },
+            signature: clock_map.signature_at(0),
+            song: playing.then_some(playground::SongAt {
+                position: current_tick,
+                residual: audio_block.residual,
+                clock: audio_block.clock,
+                map: clock_map,
+            }),
+        });
+        // This block's input, or nothing: a block the engine did not
+        // fill — no interface, or a render — has none.
+        let input_len =
+            if self.input_frames == num_frames { num_frames * crate::audio_input::CHANNELS } else { 0 };
+
+        // Convert live MIDI to plugin events (reuse pre-allocated buffer).
+        // Each event carries its age in ticks: how far into the past, in
+        // song time, the note was actually struck. Messages arrive between
+        // callbacks and are drained at the top of the next one, so with no
+        // correction every note lands on a block edge — a 10ms-plus grid at
+        // large buffers. The age puts it back where the player put it.
+        self.live_events.clear();
+        let drain_micros = phosphor_midi::clock::now_micros();
+        // The pair every live note is placed against, for the app's capture
+        // to place notes by the same rule. Four atomic stores.
+        transport.anchor.publish(current_tick, drain_micros);
+        for msg in midi_messages {
+            if let Some(ev) = midi_to_plugin_event(msg) {
+                let age = event_age_ticks(
+                    msg.received_micros,
+                    drain_micros,
+                    ticks_per_sample,
+                    self.sample_rate,
+                );
+                self.live_events.push((ev, age));
+            }
+        }
+
+        // Where the LFOs are, for the whole block: read off the song while
+        // it plays, off the engine's own count while it is stopped.
+        let lfo_clock = lfo::LfoClock::of(
+            playing,
+            (transport.position_exact(self.sample_rate), ticks_per_sample, bpm),
+            &self.tempo_map,
+            (num_frames, self.lfo_free_frames, self.sample_rate),
+        );
+        if !playing {
+            self.lfo_free_frames = self.lfo_free_frames.wrapping_add(num_frames as u64);
+        }
+
+        let live_events = std::mem::take(&mut self.live_events);
+        let clip_tx = &self.clip_tx;
+        let tempo_map = &*self.tempo_map;
+        // Taken, not read: a discard applies to exactly one block, whether or
+        // not anything was recording when it landed.
+        let discard = std::mem::take(&mut self.discard_recording);
+        let loop_pass = self.loop_pass;
+
+        // ── Pass 1: every instrument into its own buffers ──
+        //
+        // Nothing downstream of the instrument happens here. What each track
+        // leaves behind is the sidechain key tap: post-instrument,
+        // pre-insert, and still there when pass 2 reads it. The events each
+        // instrument plays are gathered first, in track order; the
+        // instruments then run together.
+        for track in &mut self.tracks {
+            if track.buf_l.len() < num_frames {
+                track.buf_l.resize(num_frames, 0.0);
+                track.buf_r.resize(num_frames, 0.0);
+            }
+            track.buf_l[..num_frames].fill(0.0);
+            track.buf_r[..num_frames].fill(0.0);
+            track.plugin_events.clear();
+            track.run_lfos(&lfo_clock);
+
+            // An audio track records here, before anything is heard: the
+            // input raw, the edges as marks. See `track_record`.
+            if track.kind == TrackKind::Audio {
+                track.record_audio(&self.input[..input_len], &audio_block, recording, discard);
+            }
+
+            let is_midi_active = track.kind == TrackKind::Instrument
+                && track.handle.config.is_midi_active();
+            let is_armed = track.handle.config.is_armed();
+            let should_record = playing && recording && is_armed && is_midi_active;
+
+            // ── Recording ──
+            if should_record && !track.was_recording {
+                // Start recording at the loop start, not the current position,
+                // so the clip spans the full loop region
+                let rec_start = if looping { transport.loop_start() } else { current_tick };
+                track.record_buf.start(rec_start);
+                tracing::debug!("rec start track={} tick={}", track.id, current_tick);
+            }
+
+            // Detect loop wrap: current tick jumped backward means transport looped.
+            if should_record && track.was_recording && looping
+                && track.record_buf.is_active() && track.last_record_tick >= 0
+                && current_tick < track.last_record_tick
+            {
+                // A downbeat played a hair early belongs to the pass it was
+                // aimed at. Notes still held within a 32nd of the wrap come
+                // out of this take and re-strike at the top of the next —
+                // without this they commit as a stray sliver at the far
+                // right of the previous bar.
+                let window = RecordBuffer::ANTICIPATION;
+                let end_rel = loop_end - track.record_buf.start_tick();
+                let (anticipated, carried) = track.record_buf.take_anticipated(end_rel, window);
+                commit_recording(track, loop_end, clip_tx, tempo_map);
+                // Start new recording at loop start, not current_tick
+                // (current_tick may be a few ticks past 0 due to buffer boundaries)
+                track.record_buf.start(transport.loop_start());
+                for &(note, velocity) in anticipated.iter().take(carried) {
+                    track.record_buf.record(transport.loop_start(), 0x90, note, velocity);
+                }
+            }
+            if should_record {
+                track.last_record_tick = current_tick;
+            }
+
+            // ── A scrapped pass ──
+            //
+            // Undo, while the recorder is holding uncommitted notes. The
+            // buffer restarts where a fresh pass would — loop start, or the
+            // playhead when not looping — and stays active, so the player
+            // replays the part without the transport so much as flinching.
+            //
+            // Before the stop-commit below on purpose: a discard racing a
+            // stop must not have the stop commit the very notes the discard
+            // was sent to remove. Emptied first, the stop then commits
+            // nothing at all.
+            if discard && track.was_recording && track.record_buf.is_active() {
+                let rec_start = if looping { transport.loop_start() } else { current_tick };
+                track.record_buf.start(rec_start);
+                tracing::debug!("rec discard track={} restart at tick={}", track.id, rec_start);
+            }
+
+            // Commit when recording stops (user pressed stop)
+            if !should_record && track.was_recording {
+                commit_recording(track, current_tick, clip_tx, tempo_map);
+            }
+            track.was_recording = should_record;
+
+            // Record live MIDI events (and pass through for monitoring).
+            // Monitoring renders at the block edge — an already-played note
+            // should sound as soon as possible. The recorded tick walks back
+            // by the event's age, clamped to the take's start so a note
+            // struck just before the loop wrapped lands on the downbeat
+            // instead of before the take exists.
+            //
+            // And back by the plugins' delay too: the player kept time with
+            // a mix heard that much late. See [`compensation`].
+            if is_midi_active {
+                let heard_late = delay_ticks(self.pdc_total, ticks_per_sample);
+                for (ev, age_ticks) in &live_events {
+                    track.plugin_events.push(*ev);
+                    if should_record {
+                        let played_tick =
+                            (current_tick - age_ticks - heard_late).max(track.record_buf.start_tick());
+                        track.record_buf.record(played_tick, ev.status, ev.data1, ev.data2);
+                    }
+                }
+            }
+
+            // ── Chance ──
+            //
+            // Decided here, as the notes are gathered and before the chord
+            // follow and the MIDI effects, so a note that does not play never
+            // reaches an arpeggiator's pool. A note-off still owed to a
+            // skipped note belongs to a time a stop, a jump or the loop's
+            // wrap has left behind, so the book starts clean with the window.
+            let dice = crate::chance::Dice { seat: track.handle.config.seat(), pass: loop_pass };
+            // The clip notes sounding end with them — and, after an edit to
+            // the clips, any whose off is no longer coming. See `sounding`.
+            let edited = std::mem::take(&mut track.sounding.edited);
+            if !playing || !window.is_continuous() {
+                track.skipped.clear();
+                track.sounding.release_all(&mut track.plugin_events);
+            } else if edited {
+                track.sounding.release_orphans(&track.clips, window.from(), &mut track.plugin_events);
+            }
+
+            // ── Pattern playback ──
+            //
+            // Before the clips, and unconditionally: a player that has just
+            // been stopped still has note-offs to write, and the transport
+            // being stopped is exactly when it has to write them.
+            if let Some(ref mut player) = track.pattern {
+                let mut sink = TrackEventSink { events: &mut track.plugin_events, window: &window };
+                player.render(&window, playing, tempo_map, dice, &mut sink);
+                track.handle.pattern.publish(
+                    player.live_slot(),
+                    player.queued_slot(),
+                    player.current_step(),
+                    playing && player.is_playing(),
+                );
+            }
+
+            // ── Clip playback ──
+            //
+            // Same window, same `sample_offset`. The loop wrap needs no
+            // branch of its own any more: the window already starts at the
+            // loop point when the transport has just gone round. A track
+            // the playground is playing a clip of has that in place of its
+            // arrangement, the way a session clip overrides one.
+            // What the arrangement has sounding is released as a player
+            // takes the track — first, so the player's own notes on the
+            // same keys come after the releases — or they would hang.
+            let held = self.playground.holds_arrangement(track.id);
+            if held {
+                track.sounding.release_all(&mut track.plugin_events);
+            }
+            self.playground.track_events(track.id, &track.clips, &mut track.plugin_events);
+            if playing && !track.clips.is_empty() && !held {
+                for clip in &track.clips {
+                    for (tick, event) in clip.events_between(window.from(), window.to()) {
+                        if track.plugin_events.len() >= track.plugin_events.capacity() {
+                            break;
+                        }
+                        if !track.skipped.admit(dice, tick, event) {
+                            continue;
+                        }
+                        track.sounding.note(event.status, event.data1, event.data2);
+                        track.plugin_events.push(MidiEvent {
+                            sample_offset: window.sample_offset(tick),
+                            status: event.status,
+                            data1: event.data1,
+                            data2: event.data2,
+                        });
+                    }
+                }
+            }
+
+            if !track.plugin_events.is_empty() {
+                sort_events_by_offset(&mut track.plugin_events);
+            }
+
+            // ── Chord follow, then the MIDI effects ──
+            let ctx = crate::midi_fx::MidiFxContext {
+                sample_rate: self.sample_rate as f32,
+                tempo_bpm: bpm,
+                playing,
+                num_frames: num_frames as u32,
+                block_start_tick: current_tick,
+                ticks_per_sample,
+                chords: &self.chord_map,
+                first_tick: window.from(),
+            };
+            track.run_midi_stage(&ctx, &mut self.midi_fx_scratch);
+
+            // Track position for wrap detection (used by both recording and playback)
+            if playing {
+                track.last_record_tick = current_tick;
+            }
+        }
+        self.live_events = live_events;
+
+        // ── The sidechain keys ──
+        //
+        // Resolved from the stored identity to a position every block,
+        // never cached: a track that has been deleted must fall back to
+        // the internal key *this* block rather than reading whatever now
+        // sits where it used to. A key that names this same track is no
+        // key at all. Monitoring the key needs it resolved whether or not
+        // anything in the chain asked for one — the point of the switch
+        // is to hear what a compressor *would* be keying off, including
+        // on a track that has not got one yet.
+        //
+        // Settled before any sound is made, because it decides which
+        // strips can run alongside their own instrument.
+        let key_listen = self.key_listen;
+        for index in 0..self.tracks.len() {
+            let track = &self.tracks[index];
+            let listening = key_listen == Some(track.id);
+            // A frozen track's inserts are in its frozen audio: there is
+            // nothing left on it to key.
+            let from = track
+                .key_source
+                .filter(|_| !track.is_frozen() && (track.chain.wants_key() || listening))
+                // A group is never a key: what a key reads is a track's own
+                // sound before its inserts, and a group's is its tracks' sum,
+                // which is not made until after every keyed strip has run —
+                // a key on one would read silence. The chain keys off its
+                // own track instead, as with a key whose track is gone.
+                //
+                // Nor is a frozen track: its sound before its inserts is
+                // gone, rendered into audio that is after them — keying off
+                // that would duck differently from the song as it was. The
+                // chain keys off its own track, and the front end says so.
+                .and_then(|id| {
+                    self.tracks.iter().position(|t| t.id == id && t.kind != TrackKind::Group && !t.is_frozen())
+                })
+                .filter(|&position| position != index);
+            let track = &mut self.tracks[index];
+            track.key_from = from;
+            if track.work_l.len() < num_frames {
+                track.work_l.resize(num_frames, 0.0);
+                track.work_r.resize(num_frames, 0.0);
+            }
+        }
+
+        // Where the song is, for whatever syncs to it: a few binary searches
+        // of the map, once a block. A song of one tempo is the transport's
+        // own tempo, which the map need not know about yet.
+        let context = FxContext {
+            sample_rate: self.sample_rate as f32,
+            tempo_bpm: bpm as f32,
+            playing,
+            transport: self.tempo_map.transport_at(current_tick, bpm, playing),
+            key: None,
+        };
+
+        // ── Every instrument, and every unkeyed strip, spread over the cores ──
+        //
+        // The events are assembled; what is left is the sound, and each
+        // track's touches only that track — its inserts too, unless another
+        // track keys them, so they run straight after its instrument in the
+        // same job.
+        {
+            let input = &self.input[..input_len];
+            let each = EachMut::new(&mut self.tracks);
+            self.workers.for_each(each.len(), &|index| {
+                // SAFETY: the job's own index.
+                let track = unsafe { each.get(index) };
+                track.render_source(num_frames, &audio_block, input, &context);
+                // A frozen track's inserts are in its frozen audio; a
+                // group's wait for its children's sum.
+                if track.is_frozen() {
+                    track.frozen_strip(num_frames);
+                } else if track.key_from.is_none() && track.kind != TrackKind::Group {
+                    track.render_unkeyed_strip(num_frames, key_listen, &context);
+                }
+            });
+        }
+
+        // ── Pass 2: inserts, fader, pan, meters, sends ──
+
+        // How far every meter falls this block, worked out once for all.
+        let vu_release = crate::engine::vu_release(num_frames, self.sample_rate as f32);
+
+        // Buses and the master are exempt from solo. Without that, soloing
+        // one track takes the reverb return with it and the mix goes dry —
+        // and since the buses are not in the track list at all, the exemption
+        // is structural rather than a rule someone has to remember.
+        let any_solo = self
+            .tracks
+            .iter()
+            .any(|t| !is_bus(t.kind) && t.handle.config.is_soloed());
+
+        // Reuse pre-allocated scratch buffers for master mix.
+        // Swap out of self to avoid borrow conflicts in the track loop.
+        let mut master_l = std::mem::take(&mut self.scratch_l);
+        let mut master_r = std::mem::take(&mut self.scratch_r);
+        // Dead code in practice, and deliberately kept. `max_buffer_size` is
+        // the largest block the device said it could deliver, so a block that
+        // does not fit means a driver exceeded its own stated maximum. One
+        // allocation is a glitch; the alternative here is wrong output or a
+        // panic on the audio thread.
+        if master_l.len() < num_frames {
+            master_l.resize(num_frames, 0.0);
+            master_r.resize(num_frames, 0.0);
+        }
+        master_l[..num_frames].fill(0.0);
+        master_r[..num_frames].fill(0.0);
+
+        {
+            // Disjoint fields, borrowed at once: the track list is split
+            // around the track being rendered so its key can be read out of
+            // one of the halves, while the work buffers and the crossfade
+            // scratch come from the mixer itself.
+            let Self { tracks, bus_a, bus_b, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, .. } =
+                self;
+            // Someone can be playing along only while the song is not just
+            // playing back: stopped, or recording. See `mix::Pass`.
+            let (has_groups, live_input) = (*has_groups, *live_input && (!playing || recording));
+
+            for bus in [&mut *bus_a, &mut *bus_b] {
+                if bus.buf_l.len() < num_frames {
+                    bus.buf_l.resize(num_frames, 0.0);
+                    bus.buf_r.resize(num_frames, 0.0);
+                }
+                bus.buf_l[..num_frames].fill(0.0);
+                bus.buf_r[..num_frames].fill(0.0);
+                bus.fed = false;
+            }
+
+            // ── The keyed strips, spread over the cores ──
+            //
+            // Every other strip ran beside its instrument. These read
+            // another track's instrument as well, so they wait until every
+            // instrument is done — and when nothing is keyed, which is most
+            // sessions, there is no second batch at all.
+            if tracks.iter().any(|t| t.key_from.is_some()) {
+                let strips = inserts::Strips::new(tracks, num_frames, key_listen);
+                workers.for_each(strips.len(), &|index| {
+                    if strips.keyed(index) {
+                        // SAFETY: each index is one job.
+                        unsafe { strips.run(index, &context) };
+                    }
+                });
+            }
+
+            // ── Fader, pan, meter, sends — into the master or the groups,
+            // and the groups into the master. See [`mix`].
+            playground.render_audio(num_frames);
+            mix::mix_tracks(
+                tracks,
+                [&mut *bus_a, &mut *bus_b],
+                workers,
+                (&mut master_l[..num_frames], &mut master_r[..num_frames]),
+                playground,
+                &mix::Pass { frames: num_frames, any_solo, has_groups, key_listen, context: &context, live_input, vu_release },
+            );
+
+            // ── The buses ──
+            //
+            // Their own inserts, then their returns into the mix: A before
+            // B, as always.
+            {
+                let mut buses = [&mut *bus_a, &mut *bus_b];
+                let each = EachMut::new(&mut buses);
+                workers.for_each(each.len(), &|index| {
+                    // SAFETY: the job's own index.
+                    inserts::run_bus(unsafe { each.get(index) }, num_frames, &context);
+                });
+            }
+            // The master holds only the tracks' direct sum so far: held back
+            // here to meet the latest bus's return.
+            if let Some(line) = direct_pdc.as_mut() {
+                line.process(&mut master_l[..num_frames], &mut master_r[..num_frames]);
+            }
+            for bus in [&mut *bus_a, &mut *bus_b] {
+                return_bus(bus, &mut master_l[..num_frames], &mut master_r[..num_frames], vu_release);
+            }
+            // The decks through the crossfader, ahead of the master's
+            // inserts so they play through them; the cue beside.
+            if cue_l.len() < num_frames {
+                cue_l.resize(num_frames, 0.0);
+                cue_r.resize(num_frames, 0.0);
+            }
+            let cued = playground.finish(
+                (&mut master_l[..num_frames], &mut master_r[..num_frames]),
+                (&mut cue_l[..num_frames], &mut cue_r[..num_frames]),
+                num_frames,
+            );
+            *cue_frames = if cued { num_frames } else { 0 };
+        }
+
+        // ── The master's inserts, then its fader ──
+        //
+        // Ahead of the metronome and the limiter: the click is a monitoring
+        // aid rather than part of the mix, and the limiter is a safety device
+        // rather than a slot. Post-insert, the way a console's master fader
+        // sits after its inserts, so a compressor there sees the same level
+        // whatever the fader says.
+        if !self.master_chain.is_empty() {
+            self.master_chain.process(
+                &mut master_l[..num_frames],
+                &mut master_r[..num_frames],
+                &context,
+                &mut self.fx_scratch,
+            );
+        }
+        let master_gain = strip_gain(self.master_handle.as_deref());
+        // Unity is left alone rather than multiplied, so a song that never
+        // touched the master is the very same samples it always was. Mute
+        // writes zeros rather than multiplying by zero: `NaN * 0.0` is
+        // `NaN`, and a muted master has to be silent.
+        if master_gain == 0.0 {
+            master_l[..num_frames].fill(0.0);
+            master_r[..num_frames].fill(0.0);
+        } else if master_gain != 1.0 {
+            for i in 0..num_frames {
+                master_l[i] *= master_gain;
+                master_r[i] *= master_gain;
+            }
+        }
+
+        // Write tracks to interleaved output
+        for i in 0..num_frames {
+            output[i * 2] = master_l[i];
+            output[i * 2 + 1] = master_r[i];
+        }
+        // The setup card's tone, after the master fader so a muted song
+        // still sounds it — it is a test of the speakers, not of the song.
+        if let Some(tone) = self.test_tone.as_mut() {
+            tone.add(&mut output[..num_frames * 2], self.sample_rate);
+        }
+        self.input_frames = 0;
+
+        // Return scratch buffers to self (no allocation, just moves)
+        self.scratch_l = master_l;
+        self.scratch_r = master_r;
+
+        // Mix metronome click into output (after tracks, so it's always audible)
+        //
+        // The count-in owns this spot while it runs: the transport is still
+        // stopped — no clips, no recording — and only the countdown's click
+        // sounds. The countdown is consumed here on the audio thread, and
+        // the block it reaches zero on is the block that fires the
+        // transport, which is what lands the take's first downbeat exactly
+        // on the bar rather than a UI frame late.
+        if transport.is_counting_in() {
+            if !self.was_counting {
+                self.metronome.reset();
+            }
+            let elapsed = transport.count_in_total_ticks() - transport.count_in_remaining();
+            let sig = self.tempo_map.signature_at(current_tick);
+            self.metronome.count_in(output, elapsed, sig, ticks_per_sample, self.pdc_total);
+            let fired = transport.consume_count_in(num_frames as u32, self.sample_rate);
+            self.was_counting = !fired;
+        } else if let Some((bpm, pattern)) = self.practice_click {
+            // The practice room's click owns the metronome while it is set:
+            // free-running on its own beat phase, transport ignored, so a
+            // player can drill with the song stopped — or with it playing,
+            // where the ordinary metronome would double it.
+            self.was_counting = false;
+            let mut phase = self.practice_beat_phase;
+            self.metronome.practice_click(output, bpm, pattern, &mut phase);
+            self.practice_beat_phase = phase;
+        } else {
+            self.was_counting = false;
+            self.metronome.process(output, transport, &self.tempo_map, ticks_per_sample, self.pdc_total);
+        }
+
+        // ── Master limiter ──
+        // Everything that reaches the device passes through here, the
+        // metronome included: it is summed on top of the track mix, so
+        // limiting before it would leave a gap in the guarantee.
+        if self.limiting {
+            self.limiter.process(output);
+        }
+        // A set being recorded takes what leaves for the device, to the
+        // sample: what is recorded is what was heard.
+        if let Some(tap) = self.set_tap.as_mut().filter(|_| self.recording_set) {
+            for i in 0..num_frames {
+                tap.push(output[i * 2], output[i * 2 + 1]);
+            }
+        }
+
+        // What it took off, as a number a meter can draw. Computed here
+        // rather than in the UI because only this side sees every sample —
+        // see `fx::GrBallistics`.
+        self.limiter_gr.publish(
+            &self.limiter_gr_meter,
+            self.limiter.block_min_gain,
+            num_frames,
+            self.sample_rate as f32,
+        );
+
+        // Master VU (includes metronome), read after limiting so the meter
+        // shows what actually left rather than what would have.
+        let mut mp_l = 0.0f32;
+        let mut mp_r = 0.0f32;
+        for i in 0..num_frames {
+            mp_l = mp_l.max(output[i * 2].abs());
+            mp_r = mp_r.max(output[i * 2 + 1].abs());
+        }
+
+        self.master_vu.publish(mp_l, mp_r, vu_release);
+        if let Some(handle) = &self.master_handle {
+            handle.vu.publish(mp_l, mp_r, vu_release);
+        }
+    }
+}

@@ -2,7 +2,7 @@
 //! queue one callback drains, and what each command does when it is applied.
 //!
 //! Moved out of the mixer's own file whole; the audio path that calls
-//! [`Mixer::drain_commands`] once a block is in `mod.rs`.
+//! [`Mixer::drain_commands`] once a block is in `process.rs`.
 
 use super::*;
 use crate::modulation::{ChainEdit, Target};

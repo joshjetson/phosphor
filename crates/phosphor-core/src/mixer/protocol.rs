@@ -1,0 +1,381 @@
+//! What the front end can tell the mixer: the command type, and the two
+//! channels between the screen and the audio thread.
+//!
+//! Moved out of the mixer's own file whole; what each command does when it
+//! is applied is in [`commands`].
+
+use super::*;
+
+// Clippy would have `SetPattern` box its block, and boxing it is exactly the
+// thing this design exists to avoid: a `Box` arriving on the audio thread is a
+// `free` on the audio thread when the command is dropped. The command queue is
+// short and the memory is nothing; the deadline is not.
+#[allow(clippy::large_enum_variant)]
+pub enum MixerCommand {
+    AddTrack {
+        kind: TrackKind,
+        handle: Arc<TrackHandle>,
+    },
+    SetInstrument {
+        track_id: usize,
+        instrument: Box<dyn Plugin + Send>,
+    },
+    RemoveTrack {
+        track_id: usize,
+    },
+    SetParameter {
+        track_id: usize,
+        param_index: usize,
+        value: f32,
+    },
+    /// Create a new empty clip on a track.
+    CreateClip {
+        track_id: usize,
+        start_tick: i64,
+        length_ticks: i64,
+    },
+    /// Replace a clip's events with edited data from the UI.
+    UpdateClip {
+        track_id: usize,
+        clip_index: usize,
+        events: Vec<ClipEvent>,
+    },
+    /// Update a clip's timeline position and length on the audio thread.
+    UpdateClipPosition {
+        track_id: usize,
+        clip_index: usize,
+        start_tick: i64,
+        length_ticks: i64,
+    },
+    /// Remove a clip from a track on the audio thread.
+    RemoveClip {
+        track_id: usize,
+        clip_index: usize,
+    },
+    /// Give a clip the recording it plays, or take it away. Audio tracks
+    /// only read it; see [`audio_clips`].
+    ///
+    /// The `Arc` inside is a refcount handle under the ownership contract
+    /// of [`phosphor_plugin::sample`], so replacing one here is a pointer
+    /// move and a decrement — nothing for the allocator.
+    SetClipAudio {
+        track_id: usize,
+        clip_index: usize,
+        audio: Option<crate::clip::ClipAudio>,
+    },
+    /// Throw away whatever the recorder is holding, but keep recording.
+    ///
+    /// This is undo's reach into the pass that has not committed yet: the
+    /// player is still recording, dislikes what they just played, and wants
+    /// it gone *without* the transport stopping. The buffer empties and
+    /// restarts — at the loop start when looping, at the playhead when not —
+    /// so the next thing played lands exactly as if the pass had just begun.
+    /// Committed takes are not touched; those live in clips and are undone
+    /// from the UI side.
+    DiscardRecording,
+    /// Give one of a sequencer track's eight pattern slots new contents, and
+    /// with it the UI's current word on the track-level settings that ride on
+    /// a block — see [`PatternBlock`].
+    ///
+    /// The block travels by value. It is [`Copy`] and about two and a half
+    /// kilobytes, so receiving one is a memcpy into memory that already
+    /// exists: no `Vec` to free, no `Box` to drop, nothing for the audio
+    /// thread to hand back to the allocator. The first pattern a track is
+    /// given allocates its player, exactly as `SetInstrument` allocates a
+    /// voice array; every one after it does not.
+    SetPattern {
+        track_id: usize,
+        slot: u8,
+        block: PatternBlock,
+    },
+
+    // ── Inserts ──
+    //
+    // Every one of these addresses a chain by [`FxTarget`] rather than by
+    // track id, because three of the four chains are not on tracks: the two
+    // send buses and the master are strips of their own, and a `usize` that
+    // sometimes means a track and sometimes means the master is an addressing
+    // bug waiting for its first bus effect.
+    /// Put an effect into a slot, sliding the ones after it along.
+    ///
+    /// The box travels like `SetInstrument`'s does, and for the same reason:
+    /// the effect has to be built somewhere, the UI thread is the only place
+    /// that can allocate, and the audio thread's cost is a pointer move plus
+    /// the `init` this command charges [`commands::HEAVY_COMMAND`] for. A chain that is
+    /// already full drops the effect rather than growing — the cap is
+    /// enforced where the memory is.
+    AddFx {
+        target: FxTarget,
+        slot: usize,
+        effect: Box<dyn Effect>,
+    },
+    /// Put a MIDI effect in a track's pre-instrument slot. Tracks only —
+    /// buses and the master have no MIDI, so the address is a track id
+    /// rather than an [`FxTarget`] with two impossible variants.
+    AddMidiFx {
+        track_id: usize,
+        slot: usize,
+        fx: Box<dyn crate::midi_fx::MidiEffect>,
+    },
+    /// Take a MIDI effect out. The slot flushes its note-offs first, so a
+    /// generated chord does not hang under the instrument.
+    RemoveMidiFx {
+        track_id: usize,
+        slot: usize,
+    },
+    SetMidiFxParam {
+        track_id: usize,
+        slot: usize,
+        param_index: usize,
+        value: f32,
+    },
+    SetMidiFxBypass {
+        track_id: usize,
+        slot: usize,
+        bypassed: bool,
+    },
+    /// The practice room's click: a free metronome at `bpm`, transport
+    /// ignored. `bpm` 0.0 turns it off. `pattern` 0 = every beat with a
+    /// downbeat accent, 1 = beats 2 and 4 only.
+    SetPracticeClick { bpm: f64, pattern: u8 },
+    /// The song's tempo and signature map, whole and already worked out.
+    ///
+    /// Built on the UI thread — every table in it allocated there — and
+    /// handed over behind an `Arc`, so taking it is a pointer swap. The map
+    /// it replaces is let go here: the UI keeps its own reference to the map
+    /// it is showing, so that is usually a count going down, and at worst
+    /// the free `RemoveFx` already pays, which is what this is charged.
+    SetTempoMap(Arc<TempoMap>),
+    /// The song's chord track, whole and already worked out — the same
+    /// road as [`MixerCommand::SetTempoMap`], for the same reasons: built
+    /// on the UI thread, taken here as a pointer swap, the old one let go
+    /// while the UI still holds it.
+    SetChordMap(Arc<crate::chord_map::ChordMap>),
+    /// Hand a MIDI effect a user progression. The Vec travels in and is
+    /// copied into the effect's own storage; dropping it here frees it,
+    /// the same road `UpdateClip` events already take.
+    SetMidiFxProgression {
+        track_id: usize,
+        slot: usize,
+        chords: Vec<crate::midi_fx::UserChord>,
+    },
+    /// Hand the sampler one pad, whole: config plus layers.
+    ///
+    /// The `Arc`s inside the layers are refcount handles — the UI side
+    /// keeps a reference to every buffer it has ever sent, so the clones
+    /// and drops here never touch the allocator's free path. The `Vec`
+    /// itself is copied into slots the engine already owns and freed on
+    /// this thread, the road `UpdateClip` events already take.
+    SetSamplerPad {
+        track_id: usize,
+        pad: u8,
+        config: phosphor_plugin::sample::PadConfig,
+        layers: Vec<phosphor_plugin::sample::PadLayer>,
+    },
+    /// Hand the sampler a stretch of pads at once — each one's config, its
+    /// layers and its phrases together.
+    ///
+    /// One command instead of two per key, because in keys mode a *single*
+    /// keypress can change every key on the bed: one nudge of a trim marker
+    /// under a bed-wide zone used to queue 88 `SetSamplerPad` and 88
+    /// `SetSamplerPhrases`, 176 allocating commands against a drain of four
+    /// per callback. Held at a terminal's auto-repeat that is a queue that
+    /// grows faster than it empties, and the player hears a trim they set
+    /// seconds ago.
+    ///
+    /// Measured, release, on a full bed (88 pads × 8 layers × 4 phrases):
+    /// applying the whole range is **8.6 µs**, or 18 µs counting the `Vec`s
+    /// being built and freed. One callback's own rendering with 32 voices on
+    /// it is 48 µs, and the shortest deadline the budget is sized against is
+    /// 726 µs. So the range is charged by its length — see [`commands::command_cost`] —
+    /// rather than being made the one heavy item a callback may take, which
+    /// would have spread a single keypress over three callbacks for no
+    /// measurable gain.
+    ///
+    /// Entries past [`phosphor_plugin::sample::NUM_PADS`] are ignored: a
+    /// range can never honestly name more keys than the bed has, and the
+    /// work one command can ask for has to be bounded by something the audio
+    /// thread can see.
+    ///
+    /// The `Arc`s travel exactly as `SetSamplerPad`'s do.
+    SetSamplerRange {
+        track_id: usize,
+        pads: Vec<(
+            u8,
+            phosphor_plugin::sample::PadConfig,
+            Vec<phosphor_plugin::sample::PadLayer>,
+            Vec<phosphor_plugin::sample::PadPhrase>,
+        )>,
+    },
+    /// Audition one sampler layer, or `None` to stop auditioning.
+    ///
+    /// The layer travels whole for the reason
+    /// [`PreviewLayer`](phosphor_plugin::sample::PreviewLayer) gives: an
+    /// index into the pad table would name the wrong sound the moment a file
+    /// above it went missing. The `Arc` is a refcount handle like every other
+    /// one on this road.
+    SetSamplerPreview {
+        track_id: usize,
+        preview: Option<phosphor_plugin::sample::PreviewLayer>,
+    },
+    /// Give the sampler the one child instrument its phrase layers play
+    /// through, or `None` to take it away.
+    ///
+    /// The box travels exactly as `SetInstrument`'s does, and the note there
+    /// applies whole: the UI thread builds it because it is the only thread
+    /// allowed to allocate, the audio thread calls `init` on it, and the
+    /// child it replaces is freed here. That free is what this command is
+    /// charged [`commands::HEAVY_COMMAND`] for.
+    SetSamplerChild {
+        track_id: usize,
+        child: Option<Box<dyn Plugin + Send>>,
+    },
+    /// One control on the sampler's child instrument.
+    ///
+    /// A child arrives at its own defaults, and a phrase has to sound like
+    /// the thing it was played on, so the panel follows it across one of
+    /// these per control — `SetInstrument` and its parameter block, in
+    /// miniature. There is no panel for the child on the screen yet; this
+    /// is what the landing of a phrase sends.
+    SetSamplerChildParam {
+        track_id: usize,
+        param_index: usize,
+        value: f32,
+    },
+    /// Hand the sampler one pad's phrase layers, whole.
+    ///
+    /// The `Arc` inside each phrase is a refcount handle on the road
+    /// `SetSamplerPad`'s buffers already take: the UI keeps a reference to
+    /// every event list it has sent, so the clones and drops on the far side
+    /// never reach the allocator's free path. The `Vec` itself is copied into
+    /// slots the engine already owns and freed on this thread.
+    SetSamplerPhrases {
+        track_id: usize,
+        pad: u8,
+        phrases: Vec<phosphor_plugin::sample::PadPhrase>,
+    },
+    /// Take the effect out of a slot. Frees on the audio thread, as
+    /// `RemoveTrack` and `UpdateClip` already do.
+    RemoveFx {
+        target: FxTarget,
+        slot: usize,
+    },
+    /// Reorder one slot. Chain order is the chain's meaning, so this is an
+    /// explicit move rather than anything that could be mistaken for a sort.
+    MoveFx {
+        target: FxTarget,
+        from: usize,
+        to: usize,
+    },
+    /// One control on one effect, in the control's own unit.
+    SetFxParam {
+        target: FxTarget,
+        slot: usize,
+        param: usize,
+        value: f32,
+    },
+    /// Throw a slot's bypass switch. The audio thread crossfades it.
+    SetFxBypass {
+        target: FxTarget,
+        slot: usize,
+        bypass: bool,
+    },
+
+    // ── Sends and pan ──
+    /// How much of this track goes to a send bus, as a linear gain. Zero is
+    /// off, which is where every send starts.
+    SetSendLevel {
+        track_id: usize,
+        send: SendSlot,
+        gain: f32,
+    },
+    /// Where this track sits in the image, −1 hard left to +1 hard right.
+    SetPan {
+        track_id: usize,
+        pan: f32,
+    },
+    /// Which track's signal this track's chain keys off, by track identity —
+    /// not by position, which changes whenever a track is added or removed.
+    /// `None` is the internal key.
+    SetKeySource {
+        track_id: usize,
+        source: Option<usize>,
+    },
+    /// Put one track's output on the monitor path in place of its own signal
+    /// — what a compressor's sidechain is keyed off, heard on its own.
+    ///
+    /// Transient by construction. One track at a time, because it is an
+    /// `Option` and not a flag per track; never written to a session; and
+    /// cleared by the audio thread itself the moment the transport stops, so
+    /// a front end that forgets cannot leave a mix with a hole in it.
+    SetKeyListen {
+        track: Option<usize>,
+    },
+    /// Put a track in a group — by the group's identity, like a key source
+    /// — or take it out with `None`. It then plays into the group rather
+    /// than the master; its sends still go straight to the buses.
+    SetGroup {
+        track_id: usize,
+        group: Option<usize>,
+    },
+    /// Play this region in place of the track's instrument and inserts —
+    /// its own sound, frozen, one audio clip from the top of the song — or
+    /// `None` to play them live again. The front end keeps its own
+    /// reference to the audio, so the one this side lets go of is never
+    /// the last.
+    ///
+    /// `ring_from` is where the track's music ends: a stop at or after it
+    /// lets the region play on to its end, the ring the instrument and
+    /// inserts would make live; a stop before it fades, as a recording's
+    /// does. `i64::MAX` never rings (a track whose patterns run on).
+    SetFrozen {
+        track_id: usize,
+        region: Option<crate::clip::MidiClip>,
+        ring_from: i64,
+    },
+    /// The audio setup card's test tone, on or off.
+    SetTestTone {
+        on: bool,
+    },
+    /// Give the master the ring a recorded set leaves by — see
+    /// [`crate::record_tap`]. Sent once, before the first set is recorded;
+    /// it stays for the mixer's life, so starting and stopping a recording
+    /// never moves a ring in or out of the audio thread.
+    SetSetTap(crate::record_tap::RecordTap),
+    /// Start (marking where) or stop recording the set: every frame the
+    /// device is given, after the limiter — what the room hears.
+    RecordSet(bool),
+    /// Give an audio track the ring its recordings leave by — see
+    /// [`crate::record_tap`]. Sent once, when the track is made. The tap
+    /// travels by value, a few handles onto rings the screen also keeps,
+    /// so moving it in — or dropping one it replaces, or the track's with
+    /// it — is refcounts and nothing for the allocator.
+    SetRecordTap {
+        track_id: usize,
+        tap: crate::record_tap::RecordTap,
+    },
+    /// Plugin delay compensation: the delay lines that hold every path back
+    /// to the latest, made off the audio thread. The mixer swaps them in and
+    /// retires the plan with the lines it replaced. See [`compensation`].
+    SetCompensation(Box<Compensation>),
+    /// Put an LFO in one of a track's eight LFO slots, or take it away with
+    /// `None`. The spec travels by value — a few dozen bytes into a slot
+    /// the track already has. See [`lfo`].
+    SetLfo {
+        track_id: usize,
+        slot: usize,
+        spec: Option<crate::modulation::LfoSpec>,
+    },
+    /// The playground's decks, crossfader and cue — see [`playground`].
+    /// A sound travels by value, an `Arc` onto a buffer the screen keeps.
+    Playground(playground::PlaygroundCommand),
+}
+
+pub fn mixer_command_channel() -> (Sender<MixerCommand>, Receiver<MixerCommand>) {
+    crossbeam_channel::unbounded()
+}
+
+/// Create a channel for clip snapshots (audio → UI).
+pub fn clip_snapshot_channel() -> (Sender<ClipSnapshot>, Receiver<ClipSnapshot>) {
+    crossbeam_channel::unbounded()
+}
