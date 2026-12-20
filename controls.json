@@ -336,6 +336,7 @@
     "H/L": "nudge by 10 ms",
     "t": "test tone on/off (440 Hz in both speakers; closing the card stops it)",
     "s": "scan for plugins again — the same scan as the rescan row of the plugin list; the plugins row shows its progress",
+    "o": "the playground's cue (headphones): off / outputs 3/4 (a device with 4+ outputs; the main stays on 1/2) / split (left ear cue, right ear main, both mono) — kept for this machine",
     "Esc / q / g": "close (Esc stops a running plugin scan first)"
   },
   "export_panel": {

@@ -6,6 +6,7 @@ pub mod chord_vocab;
 pub mod clip;
 pub mod cpal_backend;
 pub mod cpal_input;
+pub mod cue;
 pub mod denormal;
 pub mod engine;
 pub mod fx;

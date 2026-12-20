@@ -452,8 +452,19 @@ impl App {
         // between them.
         //
         // `--no-audio` never gets here at all, so it queries no device.
+        //
+        // The cue on outputs 3/4 is the one thing that opens the device
+        // wider than its own default, and only when this machine chose it.
+        let cue_route = if cfg!(test) {
+            phosphor_core::cue::CueRoute::Off
+        } else {
+            phosphor_app::config::read(phosphor_app::audio_track::setup::CUE_KEY)
+                .and_then(|v| v.as_str().map(phosphor_core::cue::CueRoute::from_label))
+                .unwrap_or_default()
+        };
+        let cue = Arc::new(phosphor_core::cue::CueOut::new(cue_route));
         let mut backend = enable_audio
-            .then(|| CpalBackend::new(request))
+            .then(|| CpalBackend::open(request, cue_route == phosphor_core::cue::CueRoute::Outs34))
             .transpose()
             .unwrap_or_else(|e| {
                 tracing::warn!("Failed to init audio: {e}");
@@ -484,6 +495,7 @@ impl App {
         let engine = Arc::new(Engine::with_command_tx(config, mixer_tx.clone()));
         let transport = engine.transport.clone();
         let limiter_gr = Arc::new(GrMeter::new());
+        let playground_meter = Arc::new(phosphor_core::mixer::playground::PlaygroundMeter::default());
 
         let midi_status = Arc::new(MidiStatus::new());
         let (midi_tx, midi_rx) = midi_ring_buffer();
@@ -547,6 +559,7 @@ impl App {
                 max_buffer_frames,
             );
             mixer.set_limiter_gr_meter(limiter_gr.clone());
+            mixer.set_playground_meter(Arc::clone(&playground_meter));
             // What the mix is done with comes back here to be dropped,
             // rather than being freed — or a plugin destroyed — on the
             // audio thread. See `phosphor_core::mixer::Retired`.
@@ -574,6 +587,8 @@ impl App {
                 input_handoff = Some(handoff);
                 audio_setup.output = Some(backend.device_name());
                 audio_setup.no_input = None;
+                audio_setup.outputs = backend.channels();
+                audio_setup.most_outputs = backend.most_outputs();
             }
 
             let drive = EngineDrive::new(engine_audio, transport.clone());
@@ -582,7 +597,9 @@ impl App {
             device_runs = backend.as_mut().is_some_and(|backend| {
                 let drive = Arc::clone(&drive);
                 backend
-                    .start(move |data: &mut [f32], heard_in| drive.device_block(data, heard_in))
+                    .start(Arc::clone(&cue), move |data: &mut [f32], cue: &mut [f32], heard_in| {
+                        drive.device_block_cued(data, cue, heard_in);
+                    })
                     .inspect_err(|e| tracing::warn!("Failed to start audio stream: {e}"))
                     .is_ok()
             });
@@ -598,8 +615,10 @@ impl App {
                 .and_then(|v| v.as_i64())
                 .map_or(0, |ms| ms as i32)
         };
+        audio_setup.cue = cue;
         let mut nav = NavState::new(state::initial_tracks());
         nav.audio_setup = audio_setup;
+        nav.playground.meter = playground_meter;
         // A learned layout is this computer's, kept as a preference.
         if !cfg!(test) {
             let saved = phosphor_app::config::read(phosphor_app::computer_keys::LAYOUT_PREF);

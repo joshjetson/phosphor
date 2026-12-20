@@ -213,6 +213,9 @@ mod tests {
             }
             MixerCommand::SetPracticeClick { bpm, pattern } => format!("SetPracticeClick {bpm} {pattern}"),
             MixerCommand::SetLfo { track_id, slot, spec } => format!("SetLfo t{track_id} slot{slot} {spec:?}"),
+            // Never part of a song's build: the playground is told by its
+            // own moves.
+            MixerCommand::Playground(_) => "Playground".into(),
             MixerCommand::SetTempoMap(map) => format!("SetTempoMap {map:?}"),
             MixerCommand::SetChordMap(map) => format!("SetChordMap {map:?}"),
             MixerCommand::SetMidiFxProgression { track_id, slot, chords } => {

@@ -195,7 +195,7 @@ pub(super) fn render_bottom_bar(
             Phase::Done(_) => vec![("enter","back"),("esc","close")],
         }
     } else if nav.audio_setup.open {
-        vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close")]
+        vec![("hl","nudge"),("H/L","by 10"),("t","tone"),("esc","close"),("o","cue")]
     } else if nav.lfo.open.is_some_and(|open| open.held) {
         vec![("hl","turn"),("H/L","stride"),("esc","let go")]
     } else if nav.lfo.open.is_some() {

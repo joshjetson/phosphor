@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use phosphor_core::audio_input::InputStatus;
+use phosphor_core::cue::{CueOut, CueRoute};
 
 /// The config key the latency nudge is kept under: it belongs to this
 /// machine and its interface, not to any song.
@@ -51,7 +52,18 @@ pub struct AudioSetup {
     /// own meters. A clip is over in a sample; the warning has to outlast
     /// it long enough to be read.
     pub clip_holds: std::collections::HashMap<usize, std::time::Instant>,
+    /// Where the playground's cue goes, shared with the device callback.
+    /// See [`phosphor_core::cue`].
+    pub cue: Arc<CueOut>,
+    /// The outputs the device was opened with, and the most it offers:
+    /// what says whether the cue can go to outputs 3/4.
+    pub outputs: u16,
+    pub most_outputs: u16,
 }
+
+/// The config key the cue's route is kept under: like the nudge, it
+/// belongs to this machine and its interface, not to a song.
+pub const CUE_KEY: &str = "cue_output";
 
 /// The key [`AudioSetup::clip_holds`] keeps the interface's own clip under.
 pub const INTERFACE: usize = usize::MAX;
@@ -139,6 +151,30 @@ impl AudioSetup {
         self.nudge_ms
     }
 
+    /// The cue's next route round — off, outputs 3/4, split — set at once
+    /// for the device callback. Answers it, for the caller to remember
+    /// under [`CUE_KEY`] and say in [`AudioSetup::cue_words`].
+    pub fn step_cue(&mut self) -> CueRoute {
+        let route = self.cue.route().next();
+        self.cue.set_route(route);
+        route
+    }
+
+    /// What the cue's route means on this device, in a line for the card
+    /// and the flash that changed it — short enough for the card's row in
+    /// a 60-column terminal.
+    #[must_use]
+    pub fn cue_words(&self) -> String {
+        match self.cue.route() {
+            CueRoute::Off => "off \u{b7} the playground's cue goes nowhere".into(),
+            _ if self.output.is_none() => format!("{} \u{b7} no audio device to send it to", self.cue.route().label()),
+            CueRoute::Outs34 if self.outputs >= 4 => "outputs 3/4 \u{b7} the main stays on 1/2".into(),
+            CueRoute::Outs34 if self.most_outputs >= 4 => "outputs 3/4 \u{b7} start Phosphor again to open them".into(),
+            CueRoute::Outs34 => format!("outputs 3/4 \u{b7} only {} outputs here \u{b7} o for split", self.most_outputs.max(self.outputs)),
+            CueRoute::Split => "split \u{b7} left ear cue, right ear main (mono)".into(),
+        }
+    }
+
     /// Why a new audio track should not monitor by default, if it should
     /// not: a computer's own microphone hears its own speakers, and an
     /// armed track that played what it heard would howl.
@@ -172,6 +208,33 @@ mod tests {
         assert!(with_input("MacBook Pro Microphone", "MacBook Pro Headphones").feedback_risk().is_none());
         assert!(with_input("Scarlett 2i2 USB", "MacBook Pro Speakers").feedback_risk().is_none());
         assert!(with_input("Scarlett 2i2 USB", "Scarlett 2i2 USB").feedback_risk().is_none());
+    }
+
+    /// Every way the cue can be set reads whole on the card's row in a
+    /// 60-column terminal, and says what to do on a device that cannot
+    /// carry it.
+    #[test]
+    fn the_cue_says_where_it_goes_in_a_row_that_fits() {
+        let mut setup = AudioSetup { output: Some("Speakers".into()), outputs: 2, most_outputs: 2, ..AudioSetup::default() };
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            seen.push(setup.cue_words());
+            setup.step_cue();
+        }
+        setup.output = None;
+        setup.step_cue();
+        seen.push(setup.cue_words());
+        (setup.outputs, setup.most_outputs, setup.output) = (2, 4, Some("Interface".into()));
+        seen.push(setup.cue_words());
+        setup.outputs = 4;
+        seen.push(setup.cue_words());
+        for words in &seen {
+            assert!(words.chars().count() <= 47, "{words}");
+        }
+        assert!(seen[1].contains("o for split"), "{}", seen[1]);
+        assert!(seen[3].contains("no audio device"), "{}", seen[3]);
+        assert!(seen[4].contains("start Phosphor again"), "{}", seen[4]);
+        assert!(seen[5].contains("main stays on 1/2"), "{}", seen[5]);
     }
 
     #[test]

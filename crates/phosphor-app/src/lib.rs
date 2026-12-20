@@ -29,6 +29,7 @@ pub mod midi_file;
 pub mod midi_learn;
 pub mod param_names;
 pub mod paths;
+pub mod playground;
 pub mod plugins;
 pub mod preset;
 pub mod process;

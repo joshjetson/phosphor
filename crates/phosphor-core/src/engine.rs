@@ -317,6 +317,16 @@ impl EngineAudio {
         self.timed = timed;
     }
 
+    /// The cue of the block [`EngineAudio::process`] just rendered, into
+    /// `out` (interleaved stereo, the block's length): the playground's
+    /// pre-fader listen, or silence. See [`crate::cue`].
+    pub fn cue_into(&self, out: &mut [f32]) {
+        match self.mixer.as_ref() {
+            Some(mixer) => mixer.cue_into(out),
+            None => out.fill(0.0),
+        }
+    }
+
     /// Drain and discard any pending MIDI events. Call before starting
     /// the audio stream to flush controller init bursts.
     pub fn flush_midi(&mut self) {

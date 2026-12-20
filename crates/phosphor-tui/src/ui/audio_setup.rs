@@ -79,6 +79,7 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
         lines.push(row("delay", format!("plugins: {:.1} ms \u{b7} every track kept in time", setup.plugin_delay_ms())));
     }
     lines.push(row("tone", if setup.test_tone { "on \u{b7} 440 Hz".into() } else { "off".into() }));
+    lines.push(row("cue", setup.cue_words()));
     lines.push(row("plugins", nav.plugin_scan.line()));
     if setup.input.is_some() && cfg!(target_os = "macos") {
         lines.push(Line::from(Span::styled(
@@ -87,7 +88,7 @@ fn card_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
         )));
     }
     lines.push(Line::from(Span::styled(
-        elide_right("h/l nudge \u{b7} H/L by 10 \u{b7} t tone \u{b7} s scan \u{b7} esc close", width),
+        elide_right("h/l nudge \u{b7} H/L by 10 \u{b7} t tone \u{b7} o cue \u{b7} s scan \u{b7} esc", width),
         theme::muted(),
     )));
     lines

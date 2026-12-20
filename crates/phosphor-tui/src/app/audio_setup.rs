@@ -5,7 +5,7 @@
 use super::*;
 
 use phosphor_app::audio_track::recorder::{Event, Landed};
-use phosphor_app::audio_track::setup::{OpenInput, NUDGE_KEY};
+use phosphor_app::audio_track::setup::{OpenInput, CUE_KEY, NUDGE_KEY};
 
 
 impl App {
@@ -268,8 +268,17 @@ impl App {
             KeyCode::Char('t') => self.toggle_test_tone(),
             // The same scan as the rescan row at the top of the plugin list.
             KeyCode::Char('s') => self.start_plugin_scan(true),
+            KeyCode::Char('o') => self.step_cue_output(),
             _ => {}
         }
+    }
+
+    /// The playground's cue to its next route, kept for this machine.
+    pub(crate) fn step_cue_output(&mut self) {
+        let route = self.nav.audio_setup.step_cue();
+        phosphor_app::config::write(CUE_KEY, serde_json::Value::from(route.label()));
+        let words = self.nav.audio_setup.cue_words();
+        self.flash(format!("cue {words}"));
     }
 
     /// Turn the setup card's test tone on or off.

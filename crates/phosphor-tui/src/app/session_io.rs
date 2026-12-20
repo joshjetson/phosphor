@@ -293,6 +293,11 @@ impl App {
         // Nor does what was played to its tracks: Space+K keeps nothing
         // from before the open.
         self.nav.capture.clear();
+        // The playground's decks stop with the song they belong to, and
+        // its circles go with it.
+        let mut playground = engine_build::Commands::new();
+        self.nav.playground.clear(&mut playground);
+        self.send_built(|out| out.extend(playground));
         // A linked yank names a clip of the song being closed: in the next
         // one it would link a stranger. What was yanked stays, as a copy.
         self.yanked_link = None;
@@ -622,6 +627,15 @@ impl App {
 
         // ── The buses ──
         self.restore_buses(session.buses.as_ref());
+
+        // ── The playground ──
+        //
+        // After the tracks, whose ids its track circles name; its files
+        // are read off this thread and land a frame or more later.
+        let mut playground = engine_build::Commands::new();
+        let song_bpm = self.nav.tempo.base_bpm();
+        self.nav.playground.restore(session.playground.as_ref(), (&session_dir, &created_ids), song_bpm, &mut playground);
+        self.send_built(|out| out.extend(playground));
 
         // Clean up any phantom/duplicate clips
         self.sync_dedup_to_audio();

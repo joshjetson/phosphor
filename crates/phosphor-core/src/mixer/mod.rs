@@ -376,6 +376,9 @@ pub enum MixerCommand {
         slot: usize,
         spec: Option<crate::modulation::LfoSpec>,
     },
+    /// The playground's decks, crossfader and cue — see [`playground`].
+    /// A sound travels by value, an `Arc` onto a buffer the screen keeps.
+    Playground(playground::PlaygroundCommand),
 }
 
 
@@ -911,6 +914,14 @@ pub struct Mixer {
     /// Frames rendered with the transport stopped: what the LFOs free-run
     /// on until the song plays. See [`lfo`].
     lfo_free_frames: u64,
+    /// The playground's decks and preview. See [`playground`].
+    playground: playground::Playground,
+    /// The cue the last block made, beside the main mix — see
+    /// [`crate::cue`] — and how many frames of it there are; none when
+    /// nothing was cued.
+    cue_l: Vec<f32>,
+    cue_r: Vec<f32>,
+    cue_frames: usize,
 }
 
 /// An instrument or effect the mix is done with, on its way back to the
@@ -1024,7 +1035,36 @@ impl Mixer {
             chord_map: Arc::new(crate::chord_map::ChordMap::default()),
             has_groups: false,
             lfo_free_frames: 0,
+            playground: playground::Playground::new(sample_rate, max_buffer_size),
+            cue_l: vec![0.0; max_buffer_size],
+            cue_r: vec![0.0; max_buffer_size],
+            cue_frames: 0,
         }
+    }
+
+    /// What the playground's players are doing, as the screen reads it.
+    /// Handed out before the mixer moves to the audio thread, like the
+    /// limiter's meter.
+    #[must_use]
+    pub fn playground_meter(&self) -> Arc<playground::PlaygroundMeter> {
+        self.playground.meter()
+    }
+
+    /// Point the playground's meter at one the front end already holds.
+    /// Called once, before the mixer reaches the audio thread.
+    pub fn set_playground_meter(&mut self, meter: Arc<playground::PlaygroundMeter>) {
+        self.playground.set_meter(meter);
+    }
+
+    /// The last block's cue into `out`, interleaved stereo of the block's
+    /// length: what the playground put on the cue, or silence.
+    pub fn cue_into(&self, out: &mut [f32]) {
+        let frames = (out.len() / 2).min(self.cue_frames);
+        for i in 0..frames {
+            out[i * 2] = self.cue_l[i];
+            out[i * 2 + 1] = self.cue_r[i];
+        }
+        out[frames * 2..].fill(0.0);
     }
 
     /// Send what the mix is done with to `to` rather than dropping it on
@@ -1311,6 +1351,21 @@ impl Mixer {
             loop_region: jump.filter(|&(to, at)| to < at).or(loop_region),
             sample_rate: self.sample_rate,
         };
+        // The playground's block: at the song's tempo — the playhead's
+        // while it rolls, the song's own while it is stopped — and on the
+        // song's grid while it rolls.
+        self.playground.begin_block(&playground::Block {
+            frames: num_frames,
+            sample_rate: self.sample_rate,
+            centibpm: if playing || clock_map.is_constant() { transport.tempo_centi() } else { clock_map.base_centibpm() },
+            signature: clock_map.signature_at(0),
+            song: playing.then_some(playground::SongAt {
+                position: current_tick,
+                residual: audio_block.residual,
+                clock: audio_block.clock,
+                map: clock_map,
+            }),
+        });
         // This block's input, or nothing: a block the engine did not
         // fill — no interface, or a render — has none.
         let input_len =
@@ -1497,8 +1552,11 @@ impl Mixer {
             //
             // Same window, same `sample_offset`. The loop wrap needs no
             // branch of its own any more: the window already starts at the
-            // loop point when the transport has just gone round.
-            if playing && !track.clips.is_empty() {
+            // loop point when the transport has just gone round. A track
+            // the playground is playing a clip of has that in place of its
+            // arrangement, the way a session clip overrides one.
+            self.playground.track_events(track.id, &track.clips, &mut track.plugin_events);
+            if playing && !track.clips.is_empty() && !self.playground.holds_arrangement(track.id) {
                 for clip in &track.clips {
                     for (tick, event) in clip.events_between(window.from(), window.to()) {
                         if track.plugin_events.len() >= track.plugin_events.capacity() {
@@ -1654,7 +1712,8 @@ impl Mixer {
             // around the track being rendered so its key can be read out of
             // one of the halves, while the work buffers and the crossfade
             // scratch come from the mixer itself.
-            let Self { tracks, bus_a, bus_b, workers, has_groups, direct_pdc, live_input, .. } = self;
+            let Self { tracks, bus_a, bus_b, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, .. } =
+                self;
             // Someone can be playing along only while the song is not just
             // playing back: stopped, or recording. See `mix::Pass`.
             let (has_groups, live_input) = (*has_groups, *live_input && (!playing || recording));
@@ -1687,11 +1746,13 @@ impl Mixer {
 
             // ── Fader, pan, meter, sends — into the master or the groups,
             // and the groups into the master. See [`mix`].
+            playground.render_audio(num_frames);
             mix::mix_tracks(
                 tracks,
                 [&mut *bus_a, &mut *bus_b],
                 workers,
                 (&mut master_l[..num_frames], &mut master_r[..num_frames]),
+                playground,
                 &mix::Pass { frames: num_frames, any_solo, has_groups, key_listen, context: &context, live_input, vu_release },
             );
 
@@ -1715,6 +1776,18 @@ impl Mixer {
             for bus in [&mut *bus_a, &mut *bus_b] {
                 return_bus(bus, &mut master_l[..num_frames], &mut master_r[..num_frames], vu_release);
             }
+            // The decks through the crossfader, ahead of the master's
+            // inserts so they play through them; the cue beside.
+            if cue_l.len() < num_frames {
+                cue_l.resize(num_frames, 0.0);
+                cue_r.resize(num_frames, 0.0);
+            }
+            let cued = playground.finish(
+                (&mut master_l[..num_frames], &mut master_r[..num_frames]),
+                (&mut cue_l[..num_frames], &mut cue_r[..num_frames]),
+                num_frames,
+            );
+            *cue_frames = if cued { num_frames } else { 0 };
         }
 
         // ── The master's inserts, then its fader ──
@@ -1836,6 +1909,10 @@ impl Mixer {
     }
 
     pub fn reset_all(&mut self) {
+        // The panic stops the playground's decks too: a loop still running
+        // after the panic key is the sound it exists to stop.
+        self.playground.reset();
+        self.cue_frames = 0;
         let clip_tx = &self.clip_tx;
         let tempo_map = &*self.tempo_map;
         for track in &mut self.tracks {
@@ -2073,6 +2150,7 @@ mod groups;
 mod mix;
 mod inserts;
 mod lfo;
+pub mod playground;
 mod test_tone;
 mod track_input;
 mod track_record;

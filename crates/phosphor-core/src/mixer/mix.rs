@@ -27,13 +27,14 @@ pub(super) struct Pass<'a> {
     pub vu_release: f32,
 }
 
-/// Every track into `master` (or its group), then every group into
-/// `master`.
+/// Every track into `master` (or its group, or the playground player
+/// playing it), then every group into `master`.
 pub(super) fn mix_tracks(
     tracks: &mut [AudioTrack],
     mut buses: [&mut BusStrip; 2],
     workers: &Workers,
     (master_l, master_r): (&mut [f32], &mut [f32]),
+    playground: &mut playground::Playground,
     pass: &Pass,
 ) {
     let frames = pass.frames;
@@ -46,6 +47,13 @@ pub(super) fn mix_tracks(
         }
         let volume = groups::strip_volume(tracks, index, pass.any_solo);
         let [a, b] = &mut buses;
+        // A track a playground player holds plays into that player — the
+        // deck's crossfader and cue are its — rather than its group or the
+        // master. Three comparisons a track.
+        if let Some(sum) = playground.track_sum(tracks[index].id, frames) {
+            mix_strip(&mut tracks[index], volume, sum, [&mut **a, &mut **b], pass);
+            continue;
+        }
         match tracks[index].group_at {
             Some(group) => {
                 let (track, group) = groups::with_group(tracks, index, group);

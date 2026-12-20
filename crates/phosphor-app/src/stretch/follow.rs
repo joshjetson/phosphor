@@ -216,6 +216,34 @@ pub fn clip_is_pending(clip: &Clip, map: &TempoMap) -> bool {
     waiting(audio.follow.as_ref(), clip_want(audio, source, clip.start_tick, map, super::clip::digest(map)))
 }
 
+/// What a playground loop should play: a player reads its loop tick-locked
+/// — its phase onto its length — so the recording itself, read that way,
+/// is already a repitch in time. Only the modes that keep the pitch need a
+/// render, made as a pad's is, for the song's tempo.
+fn loop_want(sync: SyncMode, bpm: f64, source: &Arc<SamplePcm>, song_bpm: f64) -> Want {
+    match sync {
+        SyncMode::Beats | SyncMode::Smooth if centi(bpm) != centi(song_bpm) => {
+            Want::Render(RenderKey::for_tempo(source, sync, bpm, song_bpm))
+        }
+        _ => Want::Plain,
+    }
+}
+
+/// The live pass over one playground loop, recorded at `bpm`: its follow
+/// brought up to the render for `song_bpm` when one is wanted and ready,
+/// asked for when not. Answers whether what it plays changed.
+pub fn follow_loop(
+    follow: &mut Option<Follow>,
+    source: &Arc<SamplePcm>,
+    (sync, bpm): (SyncMode, f64),
+    song_bpm: f64,
+    table: &dyn Table,
+    asks: &mut Asks,
+) -> bool {
+    let want = loop_want(sync, bpm, source, song_bpm);
+    settle(follow, source, want, || Job::for_tempo(source, sync, bpm, song_bpm), table, asks)
+}
+
 /// The live pass over one sampler. Answers whether anything it plays
 /// changed — the pads then go to the engine again.
 pub fn follow_sampler(state: &mut SamplerState, song_bpm: f64, table: &dyn Table, asks: &mut Asks) -> bool {

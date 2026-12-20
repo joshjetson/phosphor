@@ -62,6 +62,10 @@ pub struct SessionFile {
     /// are none — every session written before groups existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<SessionGroup>,
+    /// The playground's circles and settings. Absent when it was never
+    /// used — every session written before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playground: Option<crate::playground::session::SessionPlayground>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -793,6 +797,7 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             .then(|| nav.export.settings.clone()),
         chords: nav.chords.to_session(),
         key: nav.chords.key().map(|key| key.to_session()),
+        playground: nav.playground.to_session(position_of),
         groups,
     }
 }
@@ -1048,6 +1053,7 @@ mod tests {
             ],
             key: None,
             groups: Vec::new(),
+            playground: None,
             tracks: vec![
                 SessionTrack {
                     name: "synth".into(),
@@ -1175,6 +1181,7 @@ mod tests {
             chords: Vec::new(),
             key: None,
             groups: Vec::new(),
+            playground: None,
             tracks: vec![SessionTrack {
                 name: "synth".into(),
                 instrument_type: "synth".into(),

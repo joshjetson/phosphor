@@ -111,7 +111,10 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetLfo { .. }
         // Clearing a record buffer keeps its capacity: a store and a length
         // reset, nothing for the allocator.
-        | MixerCommand::DiscardRecording => 1,
+        | MixerCommand::DiscardRecording
+        // A launch moves a sound in by value and drops the one it replaces:
+        // refcounts onto buffers the screen keeps, never a free.
+        | MixerCommand::Playground(_) => 1,
         MixerCommand::AddTrack { .. }
         | MixerCommand::SetInstrument { .. }
         | MixerCommand::RemoveTrack { .. }
@@ -507,6 +510,7 @@ impl Mixer {
             MixerCommand::SetTestTone { on } => {
                 self.test_tone = on.then(test_tone::TestTone::default);
             }
+            MixerCommand::Playground(command) => self.playground.apply(command),
             MixerCommand::SetKeyListen { track } => {
                 self.key_listen =
                     track.filter(|id| self.tracks.iter().any(|t| t.id == *id && !is_bus(t.kind)));

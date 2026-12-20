@@ -56,6 +56,15 @@ impl App {
                 clips_changed.push((track_idx, clip_idx));
             }
         }
+        // The playground's loops follow by the same pass, and its files
+        // land from their loader here.
+        let mut playground = engine_build::Commands::new();
+        let song = phosphor_app::playground::Song { tracks: &self.nav.tracks, tempo: &map };
+        let said = self.nav.playground.follow(song, &self.stretch, &mut asks, &mut playground);
+        self.send_built(|out| out.extend(playground));
+        for words in said {
+            self.flash(words);
+        }
         self.stretch.want(asks.jobs, &asks.keys, std::time::Instant::now());
         for track_idx in pads_changed {
             let pads = self.nav.tracks[track_idx].sampler.as_deref().map(SamplerState::sounding_pads);

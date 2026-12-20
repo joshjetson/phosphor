@@ -111,9 +111,23 @@ impl EngineDrive {
     /// clock has the engine, in which case the device plays silence and is
     /// counted as alive.
     pub fn device_block(&self, out: &mut [f32], heard_in: Duration) {
+        self.device(out, None, heard_in);
+    }
+
+    /// [`EngineDrive::device_block`] with the cue beside it — the cue
+    /// output's (see [`crate::cue`]); silence in both when the clock has
+    /// the engine.
+    pub fn device_block_cued(&self, out: &mut [f32], cue: &mut [f32], heard_in: Duration) {
+        self.device(out, Some(cue), heard_in);
+    }
+
+    fn device(&self, out: &mut [f32], mut cue: Option<&mut [f32]>, heard_in: Duration) {
         self.device_calls.fetch_add(1, Ordering::Relaxed);
-        if self.is_silent() || !self.render(out, Some(heard_in)) {
+        if self.is_silent() || !self.render(out, Some((heard_in, cue.as_deref_mut()))) {
             out.fill(0.0);
+            if let Some(cue) = cue {
+                cue.fill(0.0);
+            }
         }
     }
 
@@ -124,10 +138,11 @@ impl EngineDrive {
 
     /// Render one block, for whichever driver calls: the one path into the
     /// engine. False when the other driver holds it — only possible in the
-    /// block where they change hands. `heard_in` is the device's word on
-    /// when the block is heard; `None` from the clock, which has no device
-    /// deadline to be timed against.
-    fn render(&self, out: &mut [f32], heard_in: Option<Duration>) -> bool {
+    /// block where they change hands. `device` is the device's word on
+    /// when the block is heard, and where its cue goes; `None` from the
+    /// clock, which has no device deadline to be timed against and no
+    /// headphones to fill.
+    fn render(&self, out: &mut [f32], device: Option<(Duration, Option<&mut [f32]>)>) -> bool {
         let mut audio = match self.audio.try_lock() {
             Ok(audio) => audio,
             // A panic mid-block leaves nothing half-shared that matters
@@ -135,11 +150,14 @@ impl EngineDrive {
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
             Err(TryLockError::WouldBlock) => return false,
         };
-        audio.set_timed(heard_in.is_some());
-        if let Some(heard_in) = heard_in {
-            audio.set_heard_in(heard_in);
+        audio.set_timed(device.is_some());
+        if let Some((heard_in, _)) = device.as_ref() {
+            audio.set_heard_in(*heard_in);
         }
         audio.process(out, &self.transport);
+        if let Some((_, Some(cue))) = device {
+            audio.cue_into(cue);
+        }
         true
     }
 

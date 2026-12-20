@@ -1556,6 +1556,19 @@ how late recordings arrive (measured by itself, every time) and a test
 tone (`t`). If takes land a little early or late, `h`/`l` nudges them by a
 millisecond (`H`/`L` by ten); the nudge is kept for this computer.
 
+**The cue (headphones).** `o` on the same card picks where the
+playground's cue goes — what you listen to before the room hears it:
+
+- **off** — the default; the speakers play the main mix as always.
+- **outputs 3/4** — on an interface with four or more outputs, plug your
+  headphones into 3/4; the main stays on 1/2. Takes effect the next time
+  Phosphor starts.
+- **split** — on any stereo output: the left ear hears the cue, the right
+  ear the main mix, both in mono.
+
+The cue never reaches the main outputs. The choice is kept for this
+computer.
+
 - Recordings are 24-bit WAV files in `<song>.samples` beside the song once
   it is saved. Before the first save they wait in a scratch folder and the
   save moves them in; quitting without saving lets them go.
@@ -2892,7 +2905,7 @@ not selected.
 
 **Audio setup** — `Space+G` from anywhere: the input and output, the
 input's meters, the measured latency, `h`/`l` to nudge it, `t` for a test
-tone, `Esc` to close.
+tone, `o` for where the cue (headphones) goes, `Esc` to close.
 
 **Audio track (record a voice or a guitar)** — `Space+A`, the **Tracks**
 family, `Enter` on **Audio track**, then `R` to record and `R` to stop. Loop passes stack as takes: lock the

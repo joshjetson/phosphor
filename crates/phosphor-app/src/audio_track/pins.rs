@@ -18,6 +18,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::sync::Arc;
 
+use phosphor_core::mixer::playground::{PlaygroundCommand, Sound, Source};
 use phosphor_core::mixer::MixerCommand;
 
 /// Everything handed to the live engine and still alive somewhere.
@@ -42,6 +43,11 @@ impl Pins {
                     self.hold_any(audio.pcm.clone());
                 }
             }
+            // A playground loop: its recording, or the render it plays.
+            MixerCommand::Playground(
+                PlaygroundCommand::Launch { source: Source { sound: Sound::Audio(audio), .. }, .. }
+                | PlaygroundCommand::Refresh { sound: Sound::Audio(audio), .. },
+            ) => self.hold_any(audio.pcm.clone()),
             _ => {}
         }
     }

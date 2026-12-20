@@ -375,6 +375,8 @@ pub struct NavState {
     /// The LFO panel while it is up, and the LFO settings `y` copied. See
     /// [`crate::lfo::panel`].
     pub lfo: crate::lfo::panel::LfoUi,
+    /// The playground's circles, decks and cue. See [`crate::playground`].
+    pub playground: crate::playground::PlaygroundState,
 }
 
 impl NavState {
@@ -451,6 +453,7 @@ impl NavState {
             recent_plugins: Vec::new(),
             audio_setup: crate::audio_track::setup::AudioSetup::silent(48_000, "no audio device"),
             lfo: crate::lfo::panel::LfoUi::default(),
+            playground: crate::playground::PlaygroundState::default(),
         }
     }
 
