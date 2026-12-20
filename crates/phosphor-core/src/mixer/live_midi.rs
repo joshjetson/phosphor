@@ -6,15 +6,6 @@
 
 use super::*;
 
-/// Which live MIDI messages reach a plugin.
-///
-/// Channel pressure is here because instruments route it: the Prophet-6 has
-/// an aftertouch section with six destinations and an amount that reads as
-/// bipolar, and every one of its 500 factory programs stores a setting for
-/// it. It is a two-byte message, so `raw[2]` is whatever the parser left
-/// there and a plugin reads the pressure from `data1`, as the MIDI
-/// specification puts it.
-///
 /// The oldest arrival stamp the recorder will believe, in microseconds.
 /// Two blocks at the largest common buffer size (2048 frames at 44.1k is
 /// about 46ms) plus headroom. A stamp older than this is not a note that
@@ -57,6 +48,15 @@ pub fn delay_ticks(frames: usize, ticks_per_sample: f64) -> i64 {
     (frames as f64 * ticks_per_sample).round() as i64
 }
 
+/// Which live MIDI messages reach a plugin.
+///
+/// Channel pressure is here because instruments route it: the Prophet-6 has
+/// an aftertouch section with six destinations and an amount that reads as
+/// bipolar, and every one of its 500 factory programs stores a setting for
+/// it. It is a two-byte message, so `raw[2]` is whatever the parser left
+/// there and a plugin reads the pressure from `data1`, as the MIDI
+/// specification puts it.
+///
 /// Polyphonic key pressure is *not* here, and that is the instruments rather
 /// than an oversight — the Prophet-6 provides "monophonic (or 'channel')
 /// aftertouch" and nothing in the rack has a per-key pressure destination.
