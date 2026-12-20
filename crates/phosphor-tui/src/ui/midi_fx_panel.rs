@@ -40,7 +40,13 @@ pub(super) fn render(
     }
     lines.push(Line::from(""));
 
-    for (row, info) in fx_type.params().iter().enumerate() {
+    // A pane too short for every knob shows a window of them with the
+    // cursor's among them, as every other panel does: a knob the keys are
+    // on and the screen is not is one nobody can see or click.
+    let knobs = fx_type.params();
+    let room = usize::from(area.height).saturating_sub(lines.len()).max(1);
+    let first = super::knobs::window_start(knobs.len(), room, cursor.min(knobs.len().saturating_sub(1)));
+    for (row, info) in knobs.iter().enumerate().skip(first).take(room) {
         let here = cursor == row;
         let value = instance.params.get(row).copied().unwrap_or(info.default);
         let shown = fx_type.value_text(row, value);

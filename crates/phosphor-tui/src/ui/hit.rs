@@ -152,6 +152,9 @@ pub(crate) enum Control {
     EqKnob(usize),
     /// Band `n` of the EQ: its chip, its number on the curve.
     EqBand(usize),
+    /// Control `n` of the EQ band held on its panel — shape, frequency,
+    /// gain, Q, slope, switch — on the line under the chips.
+    EqHeld(usize),
     /// Row `n` of the LFO panel.
     Lfo(usize),
     /// Knob `n` of the sampler's pad panel, in the order j/k walk them.
@@ -168,7 +171,7 @@ impl Control {
     /// LFO and the rest of the pads' and the step grid's knobs only turn.
     pub(crate) fn types(self, nav: &NavState) -> bool {
         match self {
-            Self::Inst(_) | Self::EqKnob(_) => true,
+            Self::Inst(_) | Self::EqKnob(_) | Self::EqHeld(_) => true,
             Self::Fx(_) => nav.clip_view.fx.midi_slot.is_none(),
             Self::Pad(knob) => knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT,
             Self::Strip(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) => false,

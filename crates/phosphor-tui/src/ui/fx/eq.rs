@@ -355,8 +355,19 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
         }
     }
     if usize::from(strip_y + 1 - area.y) < h {
-        let detail = fit_line(band_detail(params, view, focused), w);
+        let (detail, first) = band_detail(params, view, focused, w);
+        let detail = fit_line(detail, w);
         buf.set_line(area.x, strip_y + 1, &detail, area.width);
+        // A held band's controls, each its name and its value, where the
+        // line put them: the lead-in, then a pair of spans a control.
+        if view.locked && view.band < FxView::TRIM {
+            let mut x = area.x + detail.spans.first().map_or(0, |s| s.width() as u16);
+            for (control, pair) in detail.spans.get(1..).unwrap_or(&[]).chunks(2).enumerate() {
+                let width = pair.iter().map(|s| s.width() as u16).sum();
+                hits.add(Rect::new(x, strip_y + 1, width, 1).intersection(area), Target::Control(Control::EqHeld(first + control)));
+                x += width;
+            }
+        }
     }
 }
 
@@ -424,29 +435,36 @@ fn band_chips(params: &[f32], view: &FxView, width: usize, focused: bool) -> (Li
 }
 
 /// Under the chips: held, the band's six controls with the cursor's lit;
-/// free, the keys.
-fn band_detail(params: &[f32], view: &FxView, focused: bool) -> Line<'static> {
+/// free, the keys. Where the held band's line is wider than `width` it
+/// starts at a later control, so the cursor's is always on it — and
+/// answers which control it starts at.
+fn band_detail(params: &[f32], view: &FxView, focused: bool, width: usize) -> (Line<'static>, usize) {
     if view.band >= FxView::TRIM {
         let mut spans = vec![Span::styled(format!("  trim {:+.1} dB ", trim_of(params)), cell_style(true, view.locked, true, focused))];
         spans.push(Span::styled("  h/l turns it \u{00b7} j/k back to the bands", theme::dim()));
-        return Line::from(spans);
+        return (Line::from(spans), 0);
     }
     if !view.locked {
-        return Line::from(Span::styled(
-            "  j/k band \u{00b7} h/l freq \u{00b7} enter holds the band for the rest",
-            theme::dim(),
-        ));
+        let line = Line::from(Span::styled("  j/k band \u{00b7} h/l freq \u{00b7} enter holds the band for the rest", theme::dim()));
+        return (line, 0);
     }
     let cells = band_cells(params, view.band);
-    let mut spans = vec![Span::styled(format!("  band {} ", view.band + 1), theme::muted())];
-    for (control, name) in CONTROL_NAMES.iter().enumerate() {
+    let lead = format!("  band {} ", view.band + 1);
+    let pair_w = |control: usize| CONTROL_NAMES[control].chars().count() + 2 + cells.text[control].chars().count();
+    let cursor = view.control.min(FxView::CONTROLS - 1);
+    let mut first = 0;
+    while first < cursor && lead.chars().count() + (first..=cursor).map(pair_w).sum::<usize>() > width {
+        first += 1;
+    }
+    let mut spans = vec![Span::styled(lead, theme::muted())];
+    for (control, name) in CONTROL_NAMES.iter().enumerate().skip(first) {
         spans.push(Span::styled(format!(" {name} "), theme::dim()));
         spans.push(Span::styled(
             cells.text[control].clone(),
             cell_style(view.control == control, view.locked, cells.live[control], focused),
         ));
     }
-    Line::from(spans)
+    (Line::from(spans), first)
 }
 
 // ── The face ──
