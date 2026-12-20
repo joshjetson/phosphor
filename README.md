@@ -241,7 +241,10 @@ holds the last peak, the loudest peak in numbers, and a red clip light.
 The peaks and clip lights reset each time you start playing. Every width
 has the same cells, so `h`/`l` reaches the same things at any size. With
 the fader held (`Enter` on it), `h`/`l` move it 1 dB and `H`/`L` move it
-6 dB. A big move stops at 0 dB on the way past.
+6 dB. A big move stops at 0 dB on the way past. The send buses (`snd a`,
+`snd b`) and the master have the same fader: on a bus it sets how loud
+the effect comes back into the mix, on the master how loud the whole
+song is. They start at 0 dB.
 
 **The ruler.** On a terminal 36 rows or taller, the song's sections get a
 row of their own above the bar numbers. On a shorter one, their names sit
@@ -3377,7 +3380,8 @@ as well. Full section: [Saved versions](#saved-versions--spaceu).
 
 **Volume (the fader)** — Select the track, `h`/`l` to its fader, `Enter`
 to hold it: `h`/`l` move it 1 dB, `H`/`L` 6 dB (a big move stops at 0 dB on
-the way past), `Esc` lets go.
+the way past), `Esc` lets go. The send buses and the master have one too:
+a bus's sets its return level, the master's the whole song's.
 
 **Vintage sampler (the 12-bit sound)** — Select the track, `h`/`l` to its
 `fx` cell, `Enter`, `j`/`k` to *vintage sampler 1*, `Enter`. `Enter` on

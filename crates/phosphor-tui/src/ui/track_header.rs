@@ -124,10 +124,10 @@ struct Cells {
     spine: (&'static str, Style),
     /// The row's letter.
     letter: Span<'static>,
-    /// `fx` (or `frz`), the fader's dB and the arm switch or a group's
-    /// fold — not on a bus.
+    /// `fx` (or `frz`) and the arm switch or a group's fold — not on a
+    /// bus — and the fader's dB, on every row.
     fx: Option<Span<'static>>,
-    vol: Option<Span<'static>>,
+    vol: Span<'static>,
     arm: Option<Span<'static>>,
     mute: Span<'static>,
     solo: Span<'static>,
@@ -198,9 +198,13 @@ impl Cells {
         };
 
         let focus = |e: TrackElement| sel && nav.track_element == e;
+        // Every row has a fader: a send's return level and the master's
+        // volume are faders as much as a track's is.
         let v_f = focus(TrackElement::Volume);
-        let (fx, vol, arm) = if is_special {
-            (None, None, None)
+        let volume = super::lfo::Mark::strip_value(track, phosphor_app::lfo::Target::Volume, track.volume, v_f);
+        let vol = Span::styled(fader_label(volume), cell(nav.element_locked && v_f, v_f, tc));
+        let (fx, arm) = if is_special {
+            (None, None)
         } else {
             let fx_f = focus(TrackElement::Fx);
             // A frozen track's inserts are in its frozen audio, so the cell
@@ -213,15 +217,13 @@ impl Cells {
                 Some(_) => Span::styled("frz", Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())),
                 None => Span::styled("fx", cell(!track.fx_chain.is_empty(), fx_f, tc)),
             };
-            let volume = super::lfo::Mark::strip_value(track, phosphor_app::lfo::Target::Volume, track.volume, v_f);
-            let vol = Span::styled(fader_label(volume), cell(nav.element_locked && v_f, v_f, tc));
             // A group records nothing; where its arm would be, its fold.
             let arm = if track.is_group() {
                 Span::styled(if track.folded { "\u{25B8}" } else { "\u{25BE}" }, Style::default().fg(tc).bg(theme::bg_val()))
             } else {
                 Span::styled(if track.armed { "\u{25CF}" } else { " " }, arm_s)
             };
-            (Some(fx), Some(vol), Some(arm))
+            (Some(fx), Some(arm))
         };
 
         let s_f = focus(TrackElement::Solo);
@@ -457,12 +459,17 @@ fn narrow(c: &Cells) -> Vec<Row> {
     r0.push(spine());
     r0.cell(c.letter.clone(), TrackElement::Label);
     r0.gap(1);
-    if let (Some(fx), Some(vol), Some(arm)) = (&c.fx, &c.vol, &c.arm) {
-        r0.cell(fx.clone(), TrackElement::Fx);
-        if fx.content.chars().count() < 3 {
-            r0.gap(1);
+    // A bus has no `fx` or arm here; its dB keeps the column every other
+    // row's does, so the levels read straight down the pane.
+    match &c.fx {
+        Some(fx) => {
+            r0.cell(fx.clone(), TrackElement::Fx);
+            r0.gap(3usize.saturating_sub(fx.content.chars().count()));
         }
-        r0.cell(vol.clone(), TrackElement::Volume);
+        None => r0.gap(3),
+    }
+    r0.cell(c.vol.clone(), TrackElement::Volume);
+    if let Some(arm) = &c.arm {
         r0.gap(1);
         r0.cell_if(arm.clone(), c.arm_is);
     }
@@ -532,20 +539,14 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     }
 
     // Row 1: the fader and its dB, then m s and the arm, then the input or
-    // the follow. A bus has no fader here: its level is the master's
-    // business, and a rail that does not move is not drawn.
+    // the follow. A bus's fader is its return level, the master's the
+    // song's: the same rail in the same place as a track's.
     let mut r1 = Row::default();
     r1.push(spine());
     let tail = 1 + 5 + c.side.as_ref().map_or(0, |s| 1 + s.content.chars().count()) as u16;
-    if let Some(vol) = &c.vol {
-        let fader_w = (width - 1).saturating_sub(tail + 4);
-        r1.fader = Some(r1.hole(fader_w));
-        r1.cell(vol.clone(), TrackElement::Volume);
-        r1.gap(1);
-    } else {
-        r1.meter = Some(r1.hole((width - 1).saturating_sub(tail)));
-        r1.gap(1);
-    }
+    r1.fader = Some(r1.hole((width - 1).saturating_sub(tail + 4)));
+    r1.cell(c.vol.clone(), TrackElement::Volume);
+    r1.gap(1);
     r1.cell(c.mute.clone(), TrackElement::Mute);
     r1.gap(1);
     r1.cell(c.solo.clone(), TrackElement::Solo);
@@ -560,28 +561,28 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     }
 
     // Row 2: the meter, its peak number at 28, then pan and the sends. A
-    // bus's meter is on the row above; this row is the line between strips.
+    // bus has no pan or sends, so their place is left blank: its meter
+    // keeps the width every row's has, and the levels compare down the
+    // pane.
     let mut r2 = Row::default();
     r2.push(spine());
+    let peak = c.peak_number.filter(|_| roomy);
+    let routing_w = 12u16;
+    let meter_w = (width - 1).saturating_sub(routing_w + if peak.is_some() { 5 } else { 0 });
+    r2.meter = Some(r2.hole(meter_w));
+    if let Some(peak) = peak {
+        let s = if c.level.clipped {
+            Style::default().fg(theme::glow().clip).bg(theme::bg_val())
+        } else {
+            theme::quiet()
+        };
+        r2.push(Span::styled(peak_words(peak), s));
+        r2.gap(1);
+    }
+    r2.gap(1);
     match &c.routing {
-        Some(routing) => {
-            let peak = c.peak_number.filter(|_| roomy);
-            let routing_w = 12u16;
-            let meter_w = (width - 1).saturating_sub(routing_w + if peak.is_some() { 5 } else { 0 });
-            r2.meter = Some(r2.hole(meter_w));
-            if let Some(peak) = peak {
-                let s = if c.level.clipped {
-                    Style::default().fg(theme::glow().clip).bg(theme::bg_val())
-                } else {
-                    theme::quiet()
-                };
-                r2.push(Span::styled(peak_words(peak), s));
-                r2.gap(1);
-            }
-            r2.gap(1);
-            r2.routing(routing);
-        }
-        None => r2.push(Span::styled("\u{2500}".repeat(usable), theme::border_style())),
+        Some(routing) => r2.routing(routing),
+        None => r2.gap(usize::from(routing_w) - 1),
     }
     vec![r0, r1, r2]
 }

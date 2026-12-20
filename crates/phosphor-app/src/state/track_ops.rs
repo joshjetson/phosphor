@@ -163,10 +163,10 @@ impl NavState {
             TrackElement::Volume => {
                 // Lock the fader so h/l adjusts it instead of stepping to the
                 // next element — the same Enter-to-lock, Esc-to-release shape
-                // as a clip and as the transport's BPM field. Only on tracks
-                // that have a fader: a bus track's header does not draw one,
-                // and locking a control that is not on screen is a dead end.
-                if self.current_track().is_some_and(super::TrackState::is_live) {
+                // as a clip and as the transport's BPM field. Every strip
+                // the engine has draws a fader — a send's return level and
+                // the master's volume among them — so every one holds.
+                if self.current_track().is_some_and(|t| t.handle.is_some()) {
                     self.element_locked = true;
                 }
             }

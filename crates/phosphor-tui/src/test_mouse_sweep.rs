@@ -441,6 +441,27 @@ fn other_sweeps(size: (u16, u16)) -> Vec<Sweep> {
         &|_, _| {},
         &|i| Target::Track(first, elements[i]),
     ));
+    // The two sends' return levels and the master's volume: the same
+    // fader, on rows the pane may have to scroll to.
+    let buses: Vec<usize> = song().nav.tracks.iter().enumerate().filter(|(_, t)| t.is_bus()).map(|(i, _)| i).collect();
+    assert_eq!(buses.len(), 3, "the song has two sends and a master");
+    out.push(sweep(
+        "bus and master faders",
+        size,
+        &|| {
+            let mut app = song();
+            app.nav.focused_pane = Pane::Tracks;
+            app
+        },
+        &|_| buses.len(),
+        &|app, i| {
+            app.nav.track_cursor = buses[i];
+            app.nav.track_selected = true;
+            app.nav.track_element = TrackElement::Volume;
+            app.nav.keep_cursor_in_view();
+        },
+        &|i| Target::Track(buses[i], TrackElement::Volume),
+    ));
     // The LFO's box, opened on the synth's cutoff: a box of its own five
     // rows that neither scrolls nor pages, so the usual size is enough.
     if size != SIZES[0] {

@@ -981,8 +981,8 @@ mod tests {
         assert!((db - db.round()).abs() < 0.01, "off the grid at {db:.3} dB");
     }
 
-    /// Enter locks the fader so h/l edits it, and only on tracks that have
-    /// one — a bus track's header does not draw a fader.
+    /// Enter locks the fader so h/l edits it, on every track that has one
+    /// — a send bus's return level and the master's volume included.
     #[test]
     fn enter_locks_the_fader_only_on_tracks_that_have_one() {
         let mut nav = NavState::new(initial_tracks()); // bus tracks only
@@ -991,7 +991,8 @@ mod tests {
         nav.move_right(); // Fx -> Volume
         assert_eq!(nav.track_element, TrackElement::Volume);
         nav.enter();
-        assert!(!nav.element_locked, "locked the fader on a bus track");
+        assert!(nav.element_locked, "did not lock the fader on a bus track");
+        nav.escape();
 
         nav.tracks.push(live_track());
         nav.track_cursor = nav.tracks.len() - 1;
