@@ -144,6 +144,20 @@ pub(crate) enum Control {
     Lfo(usize),
 }
 
+impl Control {
+    /// Whether a double click types a value into it — where the keys'
+    /// Enter types one: an instrument's control on its tab, an audio
+    /// effect's knob. A MIDI effect's knobs, the strip and the LFO only
+    /// turn.
+    pub(crate) fn types(self, nav: &NavState) -> bool {
+        match self {
+            Self::Inst(_) | Self::EqKnob(_) => true,
+            Self::Fx(_) => nav.clip_view.fx.midi_slot.is_none(),
+            Self::Strip(_) | Self::EqBand(_) | Self::Lfo(_) => false,
+        }
+    }
+}
+
 /// A list a click walks, by the keys that walk it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum List {

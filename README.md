@@ -443,9 +443,10 @@ and down to turn it down — one `h`/`l` step a row, and the knob stays in
 your hand wherever the pointer wanders. A track's fader, pan and sends
 drag sideways; the tempo drags up and down. A whole drag is one `u`.
 The wheel turns a knob too, but only the one you have already picked, so
-scrolling past a panel never moves anything. Double-click a knob to type a
-value. This works on every instrument panel and face, the `[synth]`
-column, every effect, the MIDI effects, the Chordulator and the LFO box.
+scrolling past a panel never moves anything. Clicking, dragging and the
+wheel work on every instrument panel and face, the `[synth]` column, every
+effect, the MIDI effects, the Chordulator and the LFO box. Double-click a
+knob on an instrument's panel or face, or an effect's, to type a value.
 
 **The EQ.** Click a band's number on the curve (or its chip under it) to
 pick it, drag across to move its frequency and up or down for its gain.

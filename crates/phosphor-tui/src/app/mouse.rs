@@ -138,7 +138,7 @@ impl App {
                 self.mouse.pressed = Some(now);
                 // A question's answer wants a click of its own, not the
                 // second half of the double click that asked it.
-                if (matches!(target, Target::Answer(_)) && hasty) || self.mode_holds_clicks(target) {
+                if (self.answers(target) && hasty) || self.mode_holds_clicks(target) {
                     return;
                 }
                 // What a drag can follow is its editor's; the rest is a
@@ -257,6 +257,17 @@ impl App {
             Wheel::Down => roll.move_down(),
             Wheel::Left => roll.move_column_left(),
             Wheel::Right => roll.move_column_right(),
+        }
+    }
+
+    /// Whether a click on `target` answers the question up: its buttons,
+    /// or its keys on the hint bar. Such a click wants a press of its own,
+    /// never the second half of the double click that asked.
+    fn answers(&self, target: Target) -> bool {
+        match target {
+            Target::Answer(_) => true,
+            Target::Key(KeyCode::Char(c), _) => self.nav.confirm_modal.open && matches!(c, 'y' | 'Y' | 'n' | 'N'),
+            _ => false,
         }
     }
 

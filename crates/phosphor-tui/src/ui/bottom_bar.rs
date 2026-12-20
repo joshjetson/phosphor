@@ -156,7 +156,14 @@ pub(super) fn render_bottom_bar(
             format!("vel {}", k.velocity),
         ]
     });
-    let keys: Vec<(&str, &str)> = if let Some([span, octave_keys, octave, velocity_keys, velocity]) = &computer_keys {
+    // A question or a typed field has every key while it is up, so the
+    // bar says its keys and no others: a pane's hint left showing would be
+    // a button that answers the question, or types its letter, unasked.
+    let keys: Vec<(&str, &str)> = if nav.confirm_modal.open {
+        vec![("y","yes"),("n","no"),("esc","no")]
+    } else if nav.input_modal.open {
+        vec![("enter","ok"),("esc","cancel")]
+    } else if let Some([span, octave_keys, octave, velocity_keys, velocity]) = &computer_keys {
         if nav.computer_keys.learning.is_some() {
             vec![("tap","the next key"),("\u{232b}","back"),("esc","cancel")]
         } else {

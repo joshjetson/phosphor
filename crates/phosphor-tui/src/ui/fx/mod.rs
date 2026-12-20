@@ -156,7 +156,8 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
                     if slot.is_active() { style } else { theme::dim() },
                 ),
                 Span::styled(format!("{label:<6}"), style),
-                Span::styled(if slot.is_active() { "" } else { "byp" }, theme::dim()),
+                // A space first: a six-letter name fills its column.
+                Span::styled(if slot.is_active() { "" } else { " byp" }, theme::dim()),
                 Span::styled(if open { "\u{25B8}" } else { "" }, theme::amber()),
             ]));
         }

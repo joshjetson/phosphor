@@ -10,9 +10,13 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
     let d = "\u{00b7}";
     Some(match target {
         Target::Control(control) => {
-            let (name, types) = control_name(control, nav);
-            let then = if types { "dbl-click types" } else { "key h/l" };
+            let name = control_name(control, nav);
+            let then = if control.types(nav) { "dbl-click types" } else { "key h/l" };
             match control {
+                // The trim is all gain: the wheel turns it.
+                Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => {
+                    format!("{name} {d} drag moves it {d} wheel turns it")
+                }
                 Control::EqBand(_) => format!("{name} {d} drag moves it {d} wheel turns its Q"),
                 _ => format!("{name} {d} drag turns {d} {then}"),
             }
@@ -41,26 +45,25 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
     })
 }
 
-/// What a control is called where it is drawn, and whether a double click
-/// types a value into it.
-fn control_name(control: Control, nav: &NavState) -> (String, bool) {
+/// The most cells a control's name takes on the line: a plugin's can be
+/// long, and what the mouse does must still fit beside it.
+const NAME_ROOM: usize = 24;
+
+/// What a control is called where it is drawn.
+fn control_name(control: Control, nav: &NavState) -> String {
     let synth = |index: usize| {
         let view = nav.panel();
         let instrument = view.as_ref().map(|v| v.instrument);
         let values: &[f32] = view.as_ref().map_or(&[], |v| v.params);
         params::control_name(&phosphor_app::param_names::panel_names(instrument), instrument, values, index)
     };
-    match control {
-        Control::Inst(i) => (synth(i), true),
-        Control::Strip(i) => (synth(i), false),
-        // A MIDI effect's knobs turn and take no typing.
-        Control::Fx(row) => (fx::open_row_name(nav, row).unwrap_or_else(|| "knob".into()), nav.clip_view.fx.midi_slot.is_none()),
-        Control::EqKnob(knob) => (fx::EQ_FACE_KNOBS.get(knob).copied().unwrap_or("knob").into(), true),
-        Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => ("trim".into(), true),
-        Control::EqBand(band) => (format!("band {}", band + 1), true),
-        Control::Lfo(row) => {
-            let rows = phosphor_app::lfo::panel::Row::ALL;
-            (rows.get(row).map_or("", |r| r.label()).into(), false)
-        }
-    }
+    let name = match control {
+        Control::Inst(i) | Control::Strip(i) => synth(i),
+        Control::Fx(row) => fx::open_row_name(nav, row).unwrap_or_else(|| "knob".into()),
+        Control::EqKnob(knob) => fx::EQ_FACE_KNOBS.get(knob).copied().unwrap_or("knob").into(),
+        Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => "trim".into(),
+        Control::EqBand(band) => format!("band {}", band + 1),
+        Control::Lfo(row) => phosphor_app::lfo::panel::Row::ALL.get(row).map_or("", |r| r.label()).into(),
+    };
+    phosphor_app::state::elide_right(&name, NAME_ROOM)
 }

@@ -311,6 +311,77 @@ fn a_drag_whose_click_was_refused_turns_nothing_else() {
 }
 
 #[test]
+fn no_hint_bar_click_answers_a_question_yes() {
+    let ask = || {
+        let mut app = app();
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Char('d'));
+        frame(&mut app);
+        assert!(app.nav.confirm_modal.open);
+        app
+    };
+    let tracks = ask().nav.tracks.len();
+    let bar = crate::test_mouse::H - 1;
+    for x in 0..crate::test_mouse::W {
+        let mut app = ask();
+        // Let the click that asked go stale: only the bar is under test.
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (x, bar), KeyModifiers::NONE);
+        if let Some((_, Target::Key(KeyCode::Char(c), _))) = app.mouse.hits.at(x, bar) {
+            assert!(matches!(c, 'y' | 'n'), "the bar offered {c:?} over a question");
+        }
+        // A press with no click before it is not hasty: `y` on the bar
+        // answers yes as the key does — the only cell that may.
+        let answered_yes = app.nav.tracks.len() < tracks;
+        let on_y = app.mouse.hits.at(x, bar).is_some_and(|h| h.1 == Target::Key(KeyCode::Char('y'), KeyModifiers::NONE));
+        assert!(!answered_yes || on_y, "column {x} of the bar answered yes");
+    }
+    // And `y` on the bar straight after another click waits its moment.
+    let mut app = ask();
+    let y = (0..crate::test_mouse::W)
+        .find(|&x| app.mouse.hits.at(x, bar).is_some_and(|h| h.1 == Target::Key(KeyCode::Char('y'), KeyModifiers::NONE)))
+        .expect("the bar says y");
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (0, 0), KeyModifiers::NONE);
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (y, bar), KeyModifiers::NONE);
+    assert!(app.nav.confirm_modal.open, "a hasty click on the bar's y answered");
+    assert_eq!(app.nav.tracks.len(), tracks);
+}
+
+#[test]
+fn a_face_page_turns_from_the_rack_and_never_reorders_it() {
+    // Two effects of two pages each, the first one's face showing.
+    let mut app = fx_app(&[FxType::Reverb, FxType::Delay], true);
+    let order = |app: &App| app.nav.current_track().unwrap().fx_chain.iter().map(|f| f.fx_type).collect::<Vec<_>>();
+    let before = order(&app);
+    // The keys over on the rack, the face still showing beside it.
+    app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+    app.nav.clip_view.fx_panel_tab = FxPanelTab::TrackFx;
+    frame(&mut app);
+    click(&mut app, Target::Page(1));
+    assert_eq!(order(&app), before, "the page click reordered the chain");
+    assert_eq!(app.nav.clip_view.clip_tab, ClipTab::Fx);
+    assert_eq!(app.nav.clip_view.fx.band / phosphor_app::device::sections::PAGE, 1);
+}
+
+#[test]
+fn the_wheel_turns_a_held_bands_q_and_leaves_it_held_where_it_was() {
+    let mut app = fx_app(&[FxType::Eq], false);
+    click(&mut app, Target::Control(Control::EqBand(2)));
+    // Held, and walked on to the slope, past the Q.
+    press(&mut app, KeyCode::Enter);
+    keys(&mut app, "jjj");
+    let held_on = app.nav.clip_view.fx.control;
+    let q = |app: &App| fx_params(app, 0)[2 * phosphor_app::state::FxView::CONTROLS + 3];
+    let before = q(&app);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    wheel(&mut app, Target::Control(Control::EqBand(2)), true);
+    assert!(q(&app) > before, "the wheel did not turn the held band's Q");
+    assert!(app.nav.clip_view.fx.locked);
+    assert_eq!(app.nav.clip_view.fx.control, held_on);
+}
+
+#[test]
 fn a_device_on_the_chain_opens_as_the_braces_walk_to_it() {
     let mut clicked = fx_app(&[FxType::Eq], true);
     click(&mut clicked, Target::Row(List::Devices, 0));

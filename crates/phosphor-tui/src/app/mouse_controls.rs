@@ -33,11 +33,8 @@ impl App {
     /// A click on `control`: its tab reached as the mouse reaches a tab,
     /// the cursor put on it; a double click types a value into it.
     pub(super) fn click_control(&mut self, control: Control, double: bool) {
-        if let Some(tab) = Self::tab_of(control) {
-            self.open_tab(tab);
-            if !self.on_tab(tab) {
-                return;
-            }
+        if Self::tab_of(control).is_some_and(|tab| !self.reach_tab(tab)) {
+            return;
         }
         let last = self.nav.panel_len().saturating_sub(1);
         let view = &mut self.nav.clip_view;
@@ -70,7 +67,7 @@ impl App {
                 }
             }
         }
-        if double && matches!(control, Control::Inst(_) | Control::Fx(_) | Control::EqKnob(_)) {
+        if double && control.types(&self.nav) {
             self.ask_control_value();
         }
     }
@@ -84,6 +81,29 @@ impl App {
             // The LFO's panel lies over the screen, its keys already up.
             Control::Lfo(_) => None,
         }
+    }
+
+    /// The keys onto the clip view's `tab`, answering whether they are
+    /// there. A tab already showing on the other side is stepped straight
+    /// across to: Tab round to it would take it away on the way — the
+    /// `[inst]` tab beside its index, an effect's panel beside its rack.
+    /// Otherwise Tab round, refused past a held control as Tab is.
+    pub(super) fn reach_tab(&mut self, tab: ViewTab) -> bool {
+        let cv = &self.nav.clip_view;
+        let showing = match tab {
+            ViewTab::Main(t) => cv.clip_tab == t,
+            ViewTab::Side(t) => cv.fx_panel_tab == t,
+        };
+        let held = cv.synth_locked || cv.fx.locked;
+        if showing && !held && self.reach(Pane::ClipView) {
+            self.nav.clip_view.focus = match tab {
+                ViewTab::Main(_) => ClipViewFocus::PianoRoll,
+                ViewTab::Side(_) => ClipViewFocus::FxPanel,
+            };
+        } else {
+            self.open_tab(tab);
+        }
+        self.on_tab(tab)
     }
 
     /// Whether the keys have the clip view's `tab` now.
@@ -245,22 +265,39 @@ impl App {
     }
 
     /// Hold the EQ's band under the cursor, walk to its control `control`
-    /// as j does, do `turn`, and let it go — the keys' way to a band's
-    /// gain and Q.
+    /// as j and k do, do `turn`, and leave the band as it was: let go as
+    /// Esc lets go, or, if it was held already, back on the control it was
+    /// held on — the keys' way to a band's gain and Q.
     fn on_band_control(&mut self, control: usize, turn: impl FnOnce(&mut Self)) {
-        self.press_code(KeyCode::Enter, KeyModifiers::NONE);
-        if !self.nav.clip_view.fx.locked {
-            return;
-        }
-        while self.nav.clip_view.fx.control < control {
-            let was = self.nav.clip_view.fx.control;
-            self.press_code(KeyCode::Char('j'), KeyModifiers::NONE);
-            if self.nav.clip_view.fx.control == was {
-                break;
+        let (held, was) = (self.nav.clip_view.fx.locked, self.nav.clip_view.fx.control);
+        if !held {
+            self.press_code(KeyCode::Enter, KeyModifiers::NONE);
+            if !self.nav.clip_view.fx.locked {
+                return;
             }
         }
+        self.walk_band_control(control);
         turn(self);
-        self.press_code(KeyCode::Esc, KeyModifiers::NONE);
+        if held {
+            self.walk_band_control(was);
+        } else {
+            self.press_code(KeyCode::Esc, KeyModifiers::NONE);
+        }
+    }
+
+    /// The held band's cursor walked onto its control `control`, j or k a
+    /// control, as far as the band has controls.
+    fn walk_band_control(&mut self, control: usize) {
+        loop {
+            let now = self.nav.clip_view.fx.control;
+            if now == control {
+                return;
+            }
+            self.press_code(KeyCode::Char(if control > now { 'j' } else { 'k' }), KeyModifiers::NONE);
+            if self.nav.clip_view.fx.control == now {
+                return;
+            }
+        }
     }
 
     /// A slot in the rack dragged `down` rows: moved along the chain as
@@ -302,6 +339,11 @@ impl App {
 
     /// Face page `page`: `[` or `]` pressed until it is the page shown.
     pub(super) fn click_page(&mut self, page: usize) {
+        // The face's own tab first, as its devices are reached: `[` and
+        // `]` anywhere else reorder the chain or slide the lanes.
+        if !self.reach_list(List::Devices) {
+            return;
+        }
         for _ in 0..64 {
             let now = self.page_shown();
             if now == page {

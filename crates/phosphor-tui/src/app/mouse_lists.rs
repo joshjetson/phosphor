@@ -72,27 +72,20 @@ impl App {
 
     /// The keys put where `list` takes them: its tab in the clip view, its
     /// column in the add browser. Answers whether they are there.
-    fn reach_list(&mut self, list: List) -> bool {
-        // The index stands beside the `[inst]` tab it indexes; Tab round
-        // to the column would take that tab away, so the keys step across
-        // to it as `l` steps back.
-        if list == List::Sections {
-            if self.reach(Pane::ClipView) && self.nav.synth_column_is_index() {
-                self.nav.clip_view.focus = ClipViewFocus::FxPanel;
-            }
-            return self.nav.clip_view.focus == ClipViewFocus::FxPanel && self.nav.synth_column_is_index();
-        }
+    pub(super) fn reach_list(&mut self, list: List) -> bool {
         let tab = match list {
+            // The index is the `[synth]` column beside the `[inst]` tab.
+            List::Sections => Some(ViewTab::Side(FxPanelTab::Synth)),
             List::Rack => Some(ViewTab::Side(FxPanelTab::TrackFx)),
             List::Devices => Some(ViewTab::Main(self.nav.clip_view.clip_tab)),
             _ => None,
         };
-        if let Some(tab) = tab {
-            self.open_tab(tab);
-            // Refused — Tab is, past a held control: the keys stay put.
-            if !self.on_tab(tab) {
-                return false;
-            }
+        // Refused — Tab is, past a held control: the keys stay put.
+        if tab.is_some_and(|tab| !self.reach_tab(tab)) {
+            return false;
+        }
+        if list == List::Sections {
+            return self.nav.synth_column_is_index();
         }
         let column = match list {
             List::Families => Column::Families,
