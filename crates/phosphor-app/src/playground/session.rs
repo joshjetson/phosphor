@@ -174,7 +174,7 @@ impl PlaygroundState {
             let Some(l) = slot.link else { continue };
             let Some(to) = state.slots.get(l.to).map(|s| s.id).filter(|_| l.to != index) else { continue };
             let mix = super::decks::mix_bars_held(l.mix);
-            state.slots[index].link = Some(super::chain::Link { to, start: l.start, mix, plays: l.plays.max(1) });
+            state.slots[index].link = Some(super::chain::Link::held(to, l.start, mix, l.plays));
         }
         state
     }

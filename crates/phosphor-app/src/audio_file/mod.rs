@@ -15,7 +15,7 @@ use std::sync::Arc;
 use phosphor_plugin::sample::SamplePcm;
 
 pub use part::{free_space, part_path, sync_folder, PartFile};
-pub use wav::{wav_bytes, Depth, WavFile};
+pub use wav::{is_full, wav_bytes, Depth, WavFile, WAV_MOST_BYTES};
 
 /// Whether `path` names an MP3, by its extension in any case.
 #[must_use]

@@ -21,7 +21,7 @@ use phosphor_core::mixer::playground::{PlayerId, PlaygroundCommand};
 use phosphor_core::mixer::MixerCommand;
 
 use super::decks::{Deck, MIX_BARS};
-use super::{Given, PlaygroundState, Song};
+use super::{PlaygroundState, Song};
 use crate::engine_build::Commands;
 
 /// How a link's transition goes.
@@ -37,6 +37,15 @@ pub struct Link {
     /// Times a loop goes round before its end; a file played once plays
     /// to its own.
     pub plays: u32,
+}
+
+impl Link {
+    /// A link with its start and plays held to their ranges — what a
+    /// session's numbers become.
+    #[must_use]
+    pub fn held(to: u16, start: u32, mix: u32, plays: u32) -> Self {
+        Self { to, start: start.min(MOST), mix, plays: plays.clamp(1, MOST) }
+    }
 }
 
 /// A new link's transition: four times round a loop, the next coming in
@@ -55,14 +64,13 @@ pub enum Part {
     Plays,
 }
 
-/// Deck A's circle as a chain follows it: how many times its loop has
-/// gone round since it came on, and whether it has brought the next in.
+/// Deck A's circle as a chain follows it: the next placed for it — the
+/// link as it was sent, and the circle it leads into — and whether a busy
+/// deck B has been said.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Run {
     on: Option<u16>,
-    rounds: u32,
-    last_phase: f32,
-    advanced: bool,
+    placed: Option<(Link, u16)>,
     waited: bool,
 }
 
@@ -170,47 +178,61 @@ impl PlaygroundState {
         Some((length, (whole - i64::from(link.start) * bar).max(0)))
     }
 
-    /// Once a frame: deck A's circle followed — its times round counted
-    /// off the meter's phase — and, when its link's moment comes, the next
-    /// launched onto deck B and the link's mix begun. A deck B already in
-    /// use is waited for, and said once.
+    /// Once a frame: deck A's circle followed, and as soon as it is heard
+    /// its link's next is placed on deck B — the engine launches it at the
+    /// transition's tick counted from that loop's own start, to the frame,
+    /// as its rehearsal does, and begins the link's mix there. Placed
+    /// early, so no late frame of the screen can miss the moment; placed
+    /// again when the link is edited before it comes, and taken back when
+    /// the link goes. A deck B already in use is waited for, and said once.
     pub(super) fn follow_chain(&mut self, song: Song, out: &mut Commands) -> Option<String> {
-        let view = self.meter.view(self.player_of(Deck::A));
-        let Some(id) = view.slot else {
+        let a = self.player_of(Deck::A);
+        let b = self.player_of(Deck::B);
+        let Some(id) = self.meter.view(a).slot else {
             self.run = Run::default();
             return None;
         };
-        if self.run.on == Some(id) {
-            // A loop wraps as its phase falls back past half way.
-            if view.phase + 0.5 < self.run.last_phase {
-                self.run.rounds += 1;
-            }
-            self.run.last_phase = view.phase;
-        } else {
-            self.run = Run { on: Some(id), last_phase: view.phase, ..Run::default() };
-        }
-        if self.run.advanced {
-            return None;
+        if self.run.on != Some(id) {
+            self.run = Run { on: Some(id), ..Run::default() };
         }
         let index = self.index_of(id)?;
-        let link = self.slots[index].link?;
-        let to = self.index_of(link.to)?;
-        let (length, point) = self.transition(index, link, song)?;
-        let played = (f64::from(self.run.rounds) + f64::from(view.phase)) * length as f64;
-        if played < point as f64 {
+        let next = self.slots[index].link.and_then(|link| Some((link, self.index_of(link.to)?)));
+        let Some((link, to)) = next else {
+            // The link went before its moment: the next placed comes off.
+            if let Some((_, placed)) = self.run.placed.take() {
+                if self.on(b) == Some(placed) {
+                    self.stop(b, out);
+                    self.mix = None;
+                }
+            }
+            return None;
+        };
+        if self.run.placed == Some((link, self.slots[to].id)) {
             return None;
         }
-        let b = self.player_of(Deck::B);
-        if self.on(b).is_some() {
+        if self.run.placed.is_none() && self.on(b).is_some() {
             let first = !std::mem::replace(&mut self.run.waited, true);
             return first.then(|| "the chain waits \u{b7} deck B is in use".to_string());
         }
-        self.run.advanced = true;
-        if let Err(why) = self.launch_on(to, b, song, out) {
-            return Some(format!("the chain stops \u{b7} {why}"));
+        let first_time = self.run.placed.is_none();
+        self.run.placed = Some((link, self.slots[to].id));
+        // The room wins over the headphones: a rehearsal holding the
+        // next's track lets go of it.
+        let track = self.track_of(self.slots[to].id);
+        if track.is_some() && [PlayerId::Preview, PlayerId::Next].into_iter().any(|p| self.on(p).and_then(|s| self.track_of(s)) == track) {
+            self.stop_rehearsal(out);
         }
-        self.begin_mix(link.mix, song);
-        Some(format!("next in the chain: {}", self.slots[to].name))
+        let source = match self.source(to, song) {
+            Ok(source) => source,
+            Err(why) => return Some(format!("the chain stops \u{b7} {why}")),
+        };
+        let (_, point) = self.transition(index, link, song)?;
+        let bar = song.tempo.signature_at(0).bar_ticks();
+        let mix = Some((self.engine_x(1.0), i64::from(link.mix) * bar));
+        self.give(b, &source);
+        out.push(MixerCommand::Playground(PlaygroundCommand::LaunchAt { player: b, source, after: a, ticks_into: point, mix }));
+        self.mix_asked(b);
+        first_time.then(|| format!("next in the chain: {}", self.slots[to].name))
     }
 
     /// Rehearse circle `index`'s link on the cue: see the module's notes.
@@ -232,9 +254,8 @@ impl PlaygroundState {
         let (from, into) = (self.source(index, song)?, self.source(to, song)?);
         let (_, point) = self.transition(index, link, song).unwrap_or((1, 0));
         let bar = song.tempo.signature_at(0).bar_ticks();
-        for (player, source) in [(PlayerId::Preview, &from), (PlayerId::Next, &into)] {
-            self.given[player.index()] = Some(Given { slot: source.slot, confirmed: false, clip: None });
-        }
+        self.give(PlayerId::Preview, &from);
+        self.give(PlayerId::Next, &into);
         out.push(MixerCommand::Playground(PlaygroundCommand::Rehearse {
             from,
             into,

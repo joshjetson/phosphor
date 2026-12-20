@@ -326,14 +326,21 @@ impl PlaygroundState {
                 return Err(format!("{} \u{b7} its track is on {} already", self.slots[index].name, player_words(other)));
             }
         }
+        self.cue_taken(player);
+        self.give(player, &source);
+        out.push(MixerCommand::Playground(PlaygroundCommand::Launch { player, source }));
+        Ok(())
+    }
+
+    /// What `player` is told to play, as this side keeps it. A mix asked
+    /// into it is over: the engine drops it as the player is told anew.
+    fn give(&mut self, player: PlayerId, source: &Source) {
+        self.drop_mix_into(player);
         let clip = match source.sound {
             Sound::Track { clip_index, .. } => Some(clip_index),
             Sound::Audio(_) => None,
         };
-        self.cue_taken(player);
         self.given[player.index()] = Some(Given { slot: source.slot, confirmed: false, clip });
-        out.push(MixerCommand::Playground(PlaygroundCommand::Launch { player, source }));
-        Ok(())
     }
 
     /// A launch, a stop or a cut of a cue player ends a rehearsal, as it
@@ -347,6 +354,7 @@ impl PlaygroundState {
     /// Stop `player` at its next quantum (the preview at once).
     pub fn stop(&mut self, player: PlayerId, out: &mut Commands) {
         self.cue_taken(player);
+        self.drop_mix_into(player);
         self.given[player.index()] = None;
         out.push(MixerCommand::Playground(PlaygroundCommand::Stop { player }));
     }

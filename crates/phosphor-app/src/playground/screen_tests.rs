@@ -47,9 +47,9 @@ fn when_a_runs_out_b_becomes_a() {
     let mut out = Commands::new();
     pg.launch_circle(first, song, &mut out).unwrap();
     pg.launch_circle(second, song, &mut out).unwrap();
-    assert!(pg.tick(std::time::Instant::now(), song, &mut out).is_none(), "B took over with A still playing");
+    assert!(pg.tick(song, &mut out).is_none(), "B took over with A still playing");
     pg.stop_deck(Deck::A, &mut out);
-    let said = pg.tick(std::time::Instant::now(), song, &mut out).expect("B did not take over");
+    let said = pg.tick(song, &mut out).expect("B did not take over");
     assert!(said.contains("deck B is now deck A"), "{said}");
     assert_eq!(pg.player_of(Deck::A), PlayerId::B);
     assert_eq!(pg.on(PlayerId::B), Some(pg.slots[second].id));
@@ -69,9 +69,9 @@ fn a_mix_wants_both_decks() {
     let song = Song { tracks: &tracks, tempo: &tempo };
     let mut pg = PlaygroundState::default();
     let first = read_slot(&mut pg);
-    assert!(pg.toggle_mix(song).unwrap_err().contains("deck B is empty"));
+    assert!(pg.toggle_mix(song, &mut Commands::new()).unwrap_err().contains("deck B is empty"));
     pg.launch_circle(first, song, &mut Commands::new()).unwrap();
-    assert!(pg.toggle_mix(song).unwrap_err().contains("deck B is empty"));
+    assert!(pg.toggle_mix(song, &mut Commands::new()).unwrap_err().contains("deck B is empty"));
 }
 
 /// What an undo step keeps of the playground comes back whole: a circle

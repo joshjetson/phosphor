@@ -162,7 +162,7 @@ impl App {
         let seconds = (2.0 * bar).max(slot.downbeat + bar);
         let peaks = downbeat::peaks(pcm, seconds, STRIP_PEAKS);
         self.hold(index, Holding::Downbeat { peaks, seconds });
-        self.flash("h/l nudge \u{b7} H/L a beat \u{b7} r guesses \u{b7} enter keeps");
+        self.flash("h/l nudge \u{b7} H/L a beat \u{b7} G guesses \u{b7} enter keeps");
     }
 
     /// The held downbeat moved: by `seconds`, or — `None` — to the guess.
@@ -236,7 +236,12 @@ impl App {
         let song = phosphor_app::export::default_name(self.session_path.as_deref(), phosphor_app::export::today());
         let target = record::free_name(&self.export_folder(), &format!("{song}-set-{h:02}{m:02}"));
         match self.set_recorder.start(target, self.nav.sample_rate, &mut out) {
-            Ok(()) => {
+            Ok(kept) => {
+                // The rings the mixer's end shares, held here, as an audio
+                // track's are: the audio thread's drop is never their free.
+                for part in kept.into_iter().flat_map(|keep| keep.into_parts()) {
+                    self.audio_pins.hold_any(part);
+                }
                 self.send_built(|commands| commands.extend(out));
                 self.nav.playground_screen.recording = Some(0.0);
                 self.flash("recording the set \u{b7} b stops and keeps it");

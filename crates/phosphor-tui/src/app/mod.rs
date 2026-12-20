@@ -976,7 +976,12 @@ impl App {
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
         self.abandon_freeze();
-        // A set being recorded is kept, whole to the last frame heard.
+        // A set being recorded is kept, whole to the last frame heard: the
+        // engine is told to stop first, so the writer ends at that mark
+        // rather than waiting on a ring that keeps filling.
+        let mut stop = engine_build::Commands::new();
+        self.set_recorder.stop(&mut stop);
+        self.send_built(|commands| commands.extend(stop));
         self.set_recorder.finish();
         // A version being written is finished — and a hangup's take and
         // changes kept — before the recordings a version may name are

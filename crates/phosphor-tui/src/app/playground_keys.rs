@@ -124,7 +124,7 @@ impl App {
                 KeyCode::Char('d') => self.ask_unlink(),
                 KeyCode::Enter | KeyCode::Char('t') => self.settle_held(true),
                 KeyCode::Esc => self.settle_held(false),
-                _ => {}
+                code => return !Self::plays_on(code),
             }
         } else {
             let beat = self.beat_seconds(index);
@@ -134,14 +134,21 @@ impl App {
                 KeyCode::Char('l') | KeyCode::Right => self.move_downbeat(Some(step)),
                 KeyCode::Char('H') => self.move_downbeat(Some(-beat)),
                 KeyCode::Char('L') => self.move_downbeat(Some(beat)),
-                KeyCode::Char('r') => self.move_downbeat(None),
+                KeyCode::Char('G') => self.move_downbeat(None),
                 KeyCode::Char('e') => self.cue_circle(index),
                 KeyCode::Enter | KeyCode::Char('g') => self.settle_held(true),
                 KeyCode::Esc => self.settle_held(false),
-                _ => {}
+                code => return !Self::plays_on(code),
             }
         }
         true
+    }
+
+    /// Whether `code` is a performance key that goes on working while an
+    /// edit is held — the set never waits on an edit: recording, nudges,
+    /// stops, the mix, the quantum.
+    fn plays_on(code: KeyCode) -> bool {
+        matches!(code, KeyCode::Char('b' | ',' | '.' | '<' | '>' | 'x' | 'X' | 'm' | 'q' | 'Q'))
     }
 
     /// A key while a link is being made: the cursor walks to the circle

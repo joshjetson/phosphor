@@ -68,6 +68,13 @@ impl Now {
         self.clock().frames_until(self.mark.tick, self.mark.residual, target, self.rate)
     }
 
+    /// The first frame at or past `at`, to the fraction of a tick: none
+    /// when it has passed.
+    pub fn frames_to_mark(self, at: Mark) -> u64 {
+        let ticks = -self.since(at);
+        if ticks <= 0.0 { 0 } else { (ticks / self.per_frame().max(f64::MIN_POSITIVE)).ceil() as u64 }
+    }
+
     /// The next multiple of `quantum` ticks at or after now — now itself
     /// only when the clock sits exactly on one.
     pub fn next_multiple(self, quantum: i64) -> i64 {

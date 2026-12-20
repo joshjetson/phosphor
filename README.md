@@ -2995,7 +2995,7 @@ A real track often starts with silence or a pickup, so beat one is not its
 first sound. When a file is read, the playground guesses where beat one is
 from its first hit. To set it by ear, press `g`: the start of the recording
 is drawn under the circles with beat one marked. `h`/`l` move it 5 ms,
-`H`/`L` a whole beat, `r` guesses again, `e` lets you hear it, `Enter`
+`H`/`L` a whole beat, `G` guesses again, `e` lets you hear it, `Enter`
 keeps it.
 
 If a deck drifts off the beat while it plays, `.` pushes it ahead and `,`
@@ -3006,7 +3006,9 @@ holds it back, 10 ms at a time (`>` and `<` by a sixteenth of a beat).
 Press `b` to record everything the room hears into a wav file, in the same
 folder exports go to. A red `● REC` light shows how long it has run; `b`
 again (or a click on the light) stops it and keeps it. It never writes over
-another file.
+another file. A set longer than the 4 GB a wav can hold (about three hours)
+carries on in a second file, `-2`; if the disk fills, everything recorded
+until then is kept and the bar says so.
 
 ### Hear the next one in your headphones first
 
@@ -3040,7 +3042,7 @@ Until it is set, `e` tells you the cue is off.
 | `L` | Link it into the next circle you pick (a chain) |
 | `t` | Its link's transition: `h`/`l` when, `H`/`L` mix length, `j`/`k` plays, `d` unlinks |
 | `E` | Hear its link in your headphones; again stops |
-| `g` | Set beat one by ear: `h`/`l` 5 ms, `H`/`L` a beat, `r` guesses |
+| `g` | Set beat one by ear: `h`/`l` 5 ms, `H`/`L` a beat, `G` guesses again |
 | `,` / `.` | Nudge a playing deck behind / ahead 10 ms (`<` / `>` a sixteenth of a beat) |
 | `b` | Record the set to a wav; again stops and keeps it |
 | `h` / `l` on the mixer | Move the crossfader; `H` / `L` all the way |
@@ -3234,7 +3236,7 @@ a note in edit mode, an effect in the chain, a chord row in the
 progression editor, a sound on a sampler pad.
 
 **Downbeat (where beat one is in a file)** — In the playground, `g` on a
-file's circle: `h`/`l` move beat one 5 ms, `H`/`L` a beat, `r` guesses it
+file's circle: `h`/`l` move beat one 5 ms, `H`/`L` a beat, `G` guesses it
 again, `Enter` keeps it. See
 [The playground](#the-playground--launch-loops-mix-two-decks-spacex).
 

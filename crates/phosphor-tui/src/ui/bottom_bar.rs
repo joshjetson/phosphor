@@ -233,7 +233,7 @@ pub(super) fn render_bottom_bar(
         } else if held == Some(&Holding::Link) {
             vec![("hl","when"),("H/L","mix"),("jk","plays"),("enter","keep"),("esc","undo"),("E","hear"),("d","unlink")]
         } else if held.is_some() {
-            vec![("hl","5 ms"),("H/L","a beat"),("enter","keep"),("esc","undo"),("r","guess"),("e","hear")]
+            vec![("hl","5 ms"),("H/L","a beat"),("enter","keep"),("esc","undo"),("G","guess"),("e","hear")]
         } else if nav.playground_screen.focus == Focus::Mixer {
             vec![("hl","fader"),("H/L","ends"),("enter","mix"),("k","circles"),("esc","back"),
                  ("1/2","cue A/B"),("X","stop all")]

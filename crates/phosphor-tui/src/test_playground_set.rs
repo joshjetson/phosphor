@@ -87,12 +87,16 @@ fn a_chain_plays_itself_through_the_engine() {
     let (first, second) = (app.nav.playground.slots[0].id, app.nav.playground.slots[1].id);
     rig.run(0.5);
     assert_eq!(rig.app.nav.playground.meter.view(PlayerId::A).slot, Some(first));
-    assert_eq!(rig.app.nav.playground.on(PlayerId::B), None, "the next came in early");
-    // One bar at 120 is two seconds; the mix's clock is the wall's.
-    let began = std::time::Instant::now();
-    while began.elapsed().as_secs_f64() < 8.0 && rig.app.nav.playground.player_of(Deck::A) != PlayerId::B {
+    let pg = &rig.app.nav.playground;
+    assert_eq!(pg.on(PlayerId::B), Some(second), "the next was not placed as soon as A was heard");
+    assert_eq!(pg.meter.view(PlayerId::B).slot, None, "the next came in early");
+    // One bar at 120 is two seconds, on the engine's own clock: the
+    // screen's frames may come as slowly as they like.
+    for _ in 0..80 {
+        if rig.app.nav.playground.player_of(Deck::A) == PlayerId::B {
+            break;
+        }
         rig.run(0.1);
-        std::thread::sleep(std::time::Duration::from_millis(30));
     }
     let pg = &rig.app.nav.playground;
     assert_eq!(pg.player_of(Deck::A), PlayerId::B, "B never became A");

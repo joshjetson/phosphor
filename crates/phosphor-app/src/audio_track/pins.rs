@@ -46,6 +46,7 @@ impl Pins {
             // A playground loop: its recording, or the render it plays.
             MixerCommand::Playground(
                 PlaygroundCommand::Launch { source: Source { sound: Sound::Audio(audio), .. }, .. }
+                | PlaygroundCommand::LaunchAt { source: Source { sound: Sound::Audio(audio), .. }, .. }
                 | PlaygroundCommand::Refresh { sound: Sound::Audio(audio), .. },
             ) => self.hold_any(audio.pcm.clone()),
             // A rehearsal's two loops, on the cue.

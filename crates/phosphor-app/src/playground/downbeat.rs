@@ -29,14 +29,20 @@ pub fn guess(pcm: &SamplePcm) -> f64 {
         return 0.0;
     }
     let curve = OnsetCurve::analyse(pcm, 0, end, Band::Full);
-    match curve.pick(pcm, DEFAULT_SENSITIVITY).first() {
+    let at = match curve.pick(pcm, DEFAULT_SENSITIVITY).first() {
         Some(cut) => cut.frame as f64 / rate,
         // The chop weighs a hit by the body after its attack, so a bare
         // click — a metronome, a rimshot — is no hit to it. Then the
         // first sound that stands out of the silence before it is.
         None => first_sound(pcm, end).map_or(0.0, |frame| frame as f64 / rate),
-    }
+    };
+    // A loop cut on its downbeat finds its first hit a hair in — a
+    // pre-roll, a soft attack: that is its start, not a pickup.
+    if at < SNAP_SECONDS { 0.0 } else { at }
 }
+
+/// A guess nearer the start than this is the start.
+const SNAP_SECONDS: f64 = 0.02;
 
 /// The first frame of `pcm`'s first `end` louder than a tenth of their
 /// peak.

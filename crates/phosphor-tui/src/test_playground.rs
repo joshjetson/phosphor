@@ -73,7 +73,7 @@ fn decks(app: &App) -> String {
         pg.deck_cued(Deck::A),
         pg.deck_cued(Deck::B),
         pg.shown_crossfader(),
-        pg.mix_progress(std::time::Instant::now()).is_some(),
+        pg.mix_progress().is_some(),
     )
 }
 
@@ -411,14 +411,15 @@ fn the_mix_carries_a_into_b_through_the_engine() {
     app.nav.playground_screen.cursor = 1;
     press(app, KeyCode::Enter);
     press(app, KeyCode::Char('m'));
-    assert!(app.nav.playground.mix_progress(std::time::Instant::now()).is_some());
+    assert!(app.nav.playground.mix_progress().is_some());
     let second = app.nav.playground.slots[1].id;
-    // A bar at 120 is two seconds; the screen's clock is the wall's.
-    let began = std::time::Instant::now();
+    // A bar at 120 is two seconds of the engine's own clock.
     let mut halfway = None;
-    while began.elapsed().as_secs_f64() < 4.0 && rig.app.nav.playground.mix_progress(std::time::Instant::now()).is_some() {
+    for _ in 0..80 {
+        if rig.app.nav.playground.mix_progress().is_none() {
+            break;
+        }
         rig.run(0.05);
-        std::thread::sleep(std::time::Duration::from_millis(20));
         let x = rig.app.nav.playground.shown_crossfader();
         if (0.2..0.8).contains(&x) {
             halfway = Some(x);

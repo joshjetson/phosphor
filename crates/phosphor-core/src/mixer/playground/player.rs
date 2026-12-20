@@ -108,6 +108,11 @@ impl Player {
         self.waiting.is_some()
     }
 
+    /// Where on the clock the loop playing started — its tick zero.
+    pub(super) fn started(&self) -> Option<Mark> {
+        self.now.as_ref().map(|p| p.start)
+    }
+
     pub(super) fn sounded(&self) -> bool {
         self.sounded
     }
@@ -158,12 +163,19 @@ impl Player {
     /// carry on from the new place.
     pub(super) fn nudge(&mut self, ticks: f64, clock: Now) {
         let Some(now) = self.now.as_mut() else { return };
-        if matches!(now.source.sound, Sound::Audio(_)) && self.old.is_none() {
+        // Crossfaded from where it reads now — a nudge on top of one still
+        // fading takes over that fade from the current read.
+        if matches!(now.source.sound, Sound::Audio(_)) {
             let before = Playing { source: now.source.clone(), start: now.start, fade_in: 0.0, held: Sounding::default() };
             self.old = Some(Old { playing: before, until: 0, fade: self.fade, faded: 0.0 });
             now.fade_in = self.fade;
         }
         now.start = now.start.shifted(-ticks, clock.rate);
+        // Held back past its first tick, a loop reads from its last time
+        // round rather than from silence.
+        if !now.source.once && clock.since(now.start) < 0.0 {
+            now.start = now.start.shifted(-(now.source.loop_ticks.max(1) as f64), clock.rate);
+        }
     }
 
     /// Off at once, with the fade.
@@ -321,12 +333,18 @@ impl Player {
 
     /// What the screen is told: the slot playing, the change waiting, and
     /// where the loop is.
-    pub(super) fn view(&self, clock: Now) -> (Option<u16>, Option<Option<u16>>, f32) {
+    pub(super) fn view(&self, clock: Now) -> super::PlayerView {
+        let ticks = self.now.as_ref().map_or(0.0, |p| clock.since(p.start));
         let phase = self.now.as_ref().map_or(0.0, |p| {
             let length = p.source.loop_ticks.max(1) as f64;
-            (p.phase(clock.since(p.start)) / length).clamp(0.0, 1.0) as f32
+            (p.phase(ticks) / length).clamp(0.0, 1.0) as f32
         });
-        (self.now.as_ref().map(|p| p.source.slot), self.waiting.as_ref().map(|w| w.as_ref().map(|s| s.slot)), phase)
+        super::PlayerView {
+            slot: self.now.as_ref().map(|p| p.source.slot),
+            queued: self.waiting.as_ref().map(|w| w.as_ref().map(|s| s.slot)),
+            phase,
+            ticks: ticks.max(0.0) as f32,
+        }
     }
 }
 
@@ -341,7 +359,14 @@ fn read(audio: &LoopAudio, playing: &Playing, t: f64) -> (f32, f32) {
         return (0.0, 0.0);
     }
     let total = audio.pcm.frames() as f64;
-    let at = audio.start + phase / length * audio.frames;
+    let mut at = audio.start + phase / length * audio.frames;
+    // A loop that starts past the recording's first frame — its downbeat
+    // later than its start — runs off the end before its time round is
+    // up: the rest is read from the recording's own start, so it goes
+    // round without a gap. Played once, it is silence.
+    if at >= total && !playing.source.once {
+        at -= total;
+    }
     if at >= total {
         return (0.0, 0.0);
     }

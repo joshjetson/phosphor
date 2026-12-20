@@ -171,7 +171,7 @@ impl App {
     /// from A to B, or stopped where it is.
     pub(crate) fn toggle_mix(&mut self) {
         let bars = self.nav.playground.mix_bars;
-        match self.play_playground(|pg, song, _| pg.toggle_mix(song)) {
+        match self.play_playground(|pg, song, out| pg.toggle_mix(song, out)) {
             Ok(true) => self.flash(format!("mixing A to B over {bars} bars")),
             Ok(false) => self.flash("mix stopped \u{b7} the fader stays"),
             Err(why) => self.flash(why),
@@ -323,9 +323,13 @@ impl App {
     /// Once a frame: the automatic mix carried on, deck B made A when A
     /// runs out.
     pub(crate) fn tick_playground(&mut self) {
-        let now = std::time::Instant::now();
-        if let Some(words) = self.play_playground(|pg, song, out| pg.tick(now, song, out)) {
+        if let Some(words) = self.play_playground(|pg, song, out| pg.tick(song, out)) {
             self.flash(words);
+        }
+        // A set the writer had to stop: the engine stops sending it too.
+        let mut out = engine_build::Commands::new();
+        if self.set_recorder.stopped(&mut out) {
+            self.send_built(|commands| commands.extend(out));
         }
         for words in self.set_recorder.said() {
             self.flash(words);

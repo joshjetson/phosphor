@@ -93,7 +93,7 @@ fn fader(buf: &mut Buffer, area: Rect, nav: &NavState, hits: &mut HitMap) {
     rail(buf, x + 1, y, rail_w, pg.shown_crossfader(), sides, bg);
     hits.add(Rect::new(x + 1, y, rail_w, 1), Target::Playground(Spot::Crossfader));
     put_str(buf, x + 1 + rail_w, y, "B", ends(Deck::B));
-    let (words, style) = match pg.mix_progress(std::time::Instant::now()) {
+    let (words, style) = match pg.mix_progress() {
         Some(done) => (format!("mixing {:.0}%", done * 100.0), theme::amber_bright()),
         None => (format!("mix {} bars", pg.mix_bars), theme::key_hint()),
     };

@@ -208,6 +208,20 @@ pub enum PlaygroundCommand {
     /// it is: a DJ's nudge for a loop that has drifted off the beat. The
     /// jump is crossfaded over the cut's few milliseconds, never a click.
     Nudge { player: PlayerId, ticks: f64 },
+    /// Launch `source` on `player` `ticks_into` ticks after the start of
+    /// the loop `after` plays — a chain's next, placed by the loop it
+    /// follows rather than by a quantum, so it comes in where that loop's
+    /// transition is to the frame, as its rehearsal did. Sent early; it
+    /// waits, following the loop it is placed by if that is nudged. With
+    /// `mix`, the crossfader is carried to `.0` over `.1` ticks from that
+    /// moment — see [`PlaygroundCommand::MixInto`].
+    LaunchAt { player: PlayerId, source: Source, after: PlayerId, ticks_into: i64, mix: Option<(f32, i64)> },
+    /// The crossfader carried to `to` over `ticks`, from the moment `into`
+    /// is heard (at once when it is): the automatic mix, on the audio
+    /// thread's clock, by the law a rehearsal crosses its two by. At its
+    /// end the other deck, silent now, is let go. A hand on the
+    /// crossfader stops it where it is.
+    MixInto { into: PlayerId, to: f32, ticks: i64 },
 }
 
 /// A player as the screen sees it.
@@ -218,13 +232,26 @@ pub struct PlayerView {
     pub queued: Option<Option<u16>>,
     /// Where the playing loop is, 0..1: the ring that drains.
     pub phase: f32,
+    /// Ticks since the playing loop started — its times round and where
+    /// in this one, from its true start, nudges and all.
+    pub ticks: f32,
 }
 
-/// What the audio thread says about the players, read by the screen. Three
-/// atomics a player, written once a block.
-#[derive(Debug, Default)]
+/// What the audio thread says about the players, read by the screen: four
+/// atomics a player, and the crossfader and the automatic mix's progress,
+/// written once a block.
+#[derive(Debug)]
 pub struct PlaygroundMeter {
     players: [MeterSlot; PlayerId::COUNT],
+    crossfader: AtomicU32,
+    /// The automatic mix's progress, 0..1; below zero while none runs.
+    mix: AtomicU32,
+}
+
+impl Default for PlaygroundMeter {
+    fn default() -> Self {
+        Self { players: Default::default(), crossfader: AtomicU32::new(0), mix: AtomicU32::new((-1.0f32).to_bits()) }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -234,6 +261,7 @@ struct MeterSlot {
     /// The slot waiting, plus two; one for a stop waiting; zero for none.
     queued: AtomicU32,
     phase: AtomicU32,
+    ticks: AtomicU32,
 }
 
 impl PlaygroundMeter {
@@ -256,21 +284,36 @@ impl PlaygroundMeter {
                 q => Some(Some((q - 2) as u16)),
             },
             phase: f32::from_bits(m.phase.load(Ordering::Relaxed)),
+            ticks: f32::from_bits(m.ticks.load(Ordering::Relaxed)),
         }
     }
 
-    fn publish(&self, player: usize, slot: Option<u16>, queued: Option<Option<u16>>, phase: f32) {
+    /// The crossfader as the audio thread has it — an automatic mix's
+    /// moving included.
+    #[must_use]
+    pub fn crossfader(&self) -> f32 {
+        f32::from_bits(self.crossfader.load(Ordering::Relaxed))
+    }
+
+    /// How far the automatic mix running has come, 0..1.
+    #[must_use]
+    pub fn mix(&self) -> Option<f32> {
+        Some(f32::from_bits(self.mix.load(Ordering::Relaxed))).filter(|m| *m >= 0.0)
+    }
+
+    fn publish(&self, player: usize, view: PlayerView) {
         let m = &self.players[player];
-        m.slot.store(slot.map_or(0, |s| u32::from(s) + 1), Ordering::Relaxed);
+        m.slot.store(view.slot.map_or(0, |s| u32::from(s) + 1), Ordering::Relaxed);
         m.queued.store(
-            match queued {
+            match view.queued {
                 None => 0,
                 Some(None) => 1,
                 Some(Some(s)) => u32::from(s) + 2,
             },
             Ordering::Relaxed,
         );
-        m.phase.store(phase.to_bits(), Ordering::Relaxed);
+        m.phase.store(view.phase.to_bits(), Ordering::Relaxed);
+        m.ticks.store(view.ticks.to_bits(), Ordering::Relaxed);
     }
 }
 
@@ -308,24 +351,39 @@ const FADE_MS: f64 = super::audio_clips::CLIP_FADE_MS;
 /// loop it goes into starts, how long the mix is, and when it all ends.
 #[derive(Debug, Clone, Copy)]
 struct Rehearsal {
-    into_at: i64,
+    into_at: Mark,
     mix_ticks: i64,
     end_at: i64,
 }
 
-/// A launch placed on the clock rather than on a quantum: its loop's tick
-/// zero at `start`, sounding from `at`. A rehearsal's two launches.
+/// A launch placed rather than quantised.
 #[derive(Debug, Clone, Copy)]
-struct Pin {
-    start: Mark,
-    at: Mark,
+enum Pin {
+    /// Its loop's tick zero at `start`, sounding from `at`: a rehearsal's
+    /// two launches.
+    Fixed { start: Mark, at: Mark },
+    /// Its loop's tick zero, and its first sound, `ticks` after the tick
+    /// zero of the loop player `after` plays: a chain's next.
+    After { after: usize, ticks: i64 },
+}
+
+/// The automatic mix under way: the crossfader carried from where it was
+/// when `into` was first heard, at `began`, to `to` over `ticks`.
+#[derive(Debug, Clone, Copy)]
+struct Fade {
+    into: usize,
+    to: f32,
+    ticks: i64,
+    began: Option<(Mark, f32)>,
 }
 
 pub struct Playground {
     players: [Player; PlayerId::COUNT],
-    /// The rehearsal's launches, by player, until they land.
+    /// The launches placed rather than quantised, by player, until they
+    /// land.
     pins: [Option<Pin>; PlayerId::COUNT],
     rehearsal: Option<Rehearsal>,
+    fade: Option<Fade>,
     /// The clock, in ticks since bar one, and the tempo it runs at this
     /// block. See [`clock`].
     clock: Now,
@@ -343,6 +401,7 @@ impl Playground {
             players: std::array::from_fn(|_| Player::new(max_frames, (FADE_MS * 1e-3 * f64::from(sample_rate)).max(1.0))),
             pins: [None; PlayerId::COUNT],
             rehearsal: None,
+            fade: None,
             clock: Now { mark: Mark::default(), centibpm: 12_000, rate: sample_rate },
             quantum: Quantum::default(),
             crossfader: 0.0,
@@ -366,33 +425,28 @@ impl Playground {
     pub(crate) fn apply(&mut self, command: PlaygroundCommand) {
         match command {
             PlaygroundCommand::Launch { player, source } => {
-                // One track, one player: its strip can only sum into one
-                // buffer. The screen refuses with words; this is the guard.
-                let taken = match source.sound {
-                    Sound::Track { track_id, .. } => self
-                        .players
-                        .iter()
-                        .enumerate()
-                        .any(|(i, p)| i != player.index() && p.claims_track(track_id)),
-                    Sound::Audio(_) => false,
-                };
-                if player.cue_only() {
-                    self.end_rehearsal();
-                }
-                if !taken {
+                self.taken_over(player);
+                if !self.track_taken(player, &source) {
                     self.players[player.index()].queue(Some(source));
                 }
             }
-            PlaygroundCommand::Stop { player } => {
-                if player.cue_only() {
-                    self.end_rehearsal();
+            PlaygroundCommand::LaunchAt { player, source, after, ticks_into, mix } => {
+                self.taken_over(player);
+                if !self.track_taken(player, &source) {
+                    self.pins[player.index()] = Some(Pin::After { after: after.index(), ticks: ticks_into });
+                    self.players[player.index()].queue(Some(source));
+                    // Begun on the very tick it lands.
+                    if let Some((to, ticks)) = mix {
+                        self.fade = Some(Fade { into: player.index(), to: crossfader_position(to), ticks: ticks.max(1), began: None });
+                    }
                 }
+            }
+            PlaygroundCommand::Stop { player } => {
+                self.taken_over(player);
                 self.players[player.index()].queue(None);
             }
             PlaygroundCommand::Cut { player } => {
-                if player.cue_only() {
-                    self.end_rehearsal();
-                }
+                self.taken_over(player);
                 self.players[player.index()].stop_now();
             }
             PlaygroundCommand::Rehearse { from, into, lead_ticks, point_ticks, mix_ticks, tail_ticks } => {
@@ -400,20 +454,22 @@ impl Playground {
                 let now = self.clock.mark;
                 let shift = |ticks: i64| Mark { tick: now.tick + ticks, residual: now.residual };
                 let into_at = shift(lead_ticks.max(0));
-                let (preview, next) = (PlayerId::Preview.index(), PlayerId::Next.index());
-                // One track, one player, as for a launch: the same track
-                // into itself rehearses the loop it leaves alone.
-                let same_track = matches!((&from.sound, &into.sound),
-                    (Sound::Track { track_id: a, .. }, Sound::Track { track_id: b, .. }) if a == b);
-                self.pins[preview] = Some(Pin { start: shift(lead_ticks - point_ticks), at: now });
-                self.players[preview].queue(Some(from));
-                if !same_track {
-                    self.pins[next] = Some(Pin { start: into_at, at: into_at });
-                    self.players[next].queue(Some(into));
+                let (preview, next) = (PlayerId::Preview, PlayerId::Next);
+                // One track, one player, as for a launch: a track a deck
+                // holds stays with it, and the same track into itself
+                // rehearses the loop it leaves alone.
+                if !self.track_taken(preview, &from) {
+                    self.pins[preview.index()] = Some(Pin::Fixed { start: shift(lead_ticks - point_ticks), at: now });
+                    self.players[preview.index()].queue(Some(from));
+                }
+                if !self.track_taken(next, &into) {
+                    self.pins[next.index()] = Some(Pin::Fixed { start: into_at, at: into_at });
+                    self.players[next.index()].queue(Some(into));
                 }
                 let mix_ticks = mix_ticks.max(1);
-                self.rehearsal = Some(Rehearsal { into_at: into_at.tick, mix_ticks, end_at: into_at.tick + mix_ticks + tail_ticks.max(0) });
+                self.rehearsal = Some(Rehearsal { into_at, mix_ticks, end_at: into_at.tick + mix_ticks + tail_ticks.max(0) });
             }
+            PlaygroundCommand::MixInto { into, to, ticks } => self.begin_fade(into.index(), to, ticks),
             PlaygroundCommand::Nudge { player, ticks } => {
                 let now = self.clock;
                 self.players[player.index()].nudge(ticks, now);
@@ -423,11 +479,17 @@ impl Playground {
                     player.refresh(slot, &sound);
                 }
             }
-            PlaygroundCommand::Crossfader(x) => self.crossfader = crossfader_position(x),
+            // A hand on the crossfader takes it from the automatic mix.
+            PlaygroundCommand::Crossfader(x) => {
+                self.fade = None;
+                self.crossfader = crossfader_position(x);
+            }
             PlaygroundCommand::Cue { player, on } => self.players[player.index()].cued = on,
             PlaygroundCommand::Quantum(q) => self.quantum = q,
             PlaygroundCommand::StopAll => {
                 self.end_rehearsal();
+                self.fade = None;
+                self.pins = [None; PlayerId::COUNT];
                 for player in &mut self.players {
                     player.stop_now();
                 }
@@ -435,18 +497,90 @@ impl Playground {
         }
     }
 
-    /// The rehearsal over: nothing pinned, its second player let go — the
-    /// preview is the caller's to replace or stop.
+    /// Whether `source`'s track is one another player holds or is about
+    /// to: one track, one player — its strip can only sum into one buffer.
+    /// The screen refuses with words; this is the guard.
+    fn track_taken(&self, player: PlayerId, source: &Source) -> bool {
+        match source.sound {
+            Sound::Track { track_id, .. } => {
+                self.players.iter().enumerate().any(|(i, p)| i != player.index() && p.claims_track(track_id))
+            }
+            Sound::Audio(_) => false,
+        }
+    }
+
+    /// A player told something new: what was placed for it goes, and a
+    /// cue player's rehearsal ends.
+    fn taken_over(&mut self, player: PlayerId) {
+        if player.cue_only() {
+            self.end_rehearsal();
+        }
+        self.pins[player.index()] = None;
+        // A mix into a deck told something else is no mix.
+        if self.fade.is_some_and(|f| f.into == player.index()) {
+            self.fade = None;
+        }
+    }
+
+    /// The rehearsal over: its launches unplaced, its second player let
+    /// go — the preview is the caller's to replace or stop.
     fn end_rehearsal(&mut self) {
         if self.rehearsal.take().is_some() {
             self.players[PlayerId::Next.index()].stop_now();
         }
-        self.pins = [None; PlayerId::COUNT];
+        for player in [PlayerId::Preview, PlayerId::Next] {
+            self.pins[player.index()] = None;
+        }
+    }
+
+    /// The automatic mix into player `into`: begun now if it is heard,
+    /// else the moment it lands.
+    fn begin_fade(&mut self, into: usize, to: f32, ticks: i64) {
+        let heard = self.players[into].started().is_some() && !self.players[into].waiting();
+        let began = heard.then_some((self.clock.mark, self.crossfader));
+        self.fade = Some(Fade { into, to: crossfader_position(to), ticks: ticks.max(1), began });
+    }
+
+    /// The automatic mix carried to the end of this block: begun when its
+    /// deck lands, on the very tick its loop starts, from wherever the
+    /// crossfader then is; at its end the deck it left — silent at the
+    /// fader's far end — let go.
+    fn follow_fade(&mut self, frames: usize) {
+        let Some(mut fade) = self.fade else { return };
+        let player = &self.players[fade.into];
+        let (began, from) = match fade.began {
+            Some(began) => began,
+            None => match player.started().filter(|_| !player.waiting()) {
+                Some(start) => *fade.began.insert((start, self.crossfader)),
+                // Its deck let go before it was heard: no mix.
+                None if !player.waiting() => {
+                    self.fade = None;
+                    return;
+                }
+                None => return,
+            },
+        };
+        // Over by the top of this block: the deck it left, silent since
+        // the last, let go now — never under the block that finishes it.
+        if self.clock.since(began) >= fade.ticks as f64 {
+            self.crossfader = fade.to;
+            self.fade = None;
+            if fade.into < 2 {
+                self.players[1 - fade.into].stop_now();
+            }
+            return;
+        }
+        let end = self.clock.mark.shifted(frames as f64 * self.clock.per_frame(), self.clock.rate);
+        let ticks_in = Now { mark: end, ..self.clock }.since(began);
+        let t = (ticks_in / fade.ticks as f64).clamp(0.0, 1.0) as f32;
+        self.crossfader = from + (fade.to - from) * t;
+        self.fade = Some(fade);
     }
 
     /// A panic: every player silent at once, nothing waiting.
     pub(crate) fn reset(&mut self) {
         self.rehearsal = None;
+        self.fade = None;
         self.pins = [None; PlayerId::COUNT];
         for player in &mut self.players {
             player.reset();
@@ -489,6 +623,7 @@ impl Playground {
                 self.pins[index] = None;
             }
         }
+        self.follow_fade(block.frames);
     }
 
     /// Whether any player is playing on — not only fading out: what a
@@ -502,9 +637,24 @@ impl Playground {
     fn start_of(&self, index: usize, idle: bool, block: &Block) -> (Mark, u64) {
         let quantum = self.quantum.ticks(block.signature);
         let now = self.clock;
-        if let Some(pin) = self.pins[index] {
-            let frames = if pin.at.tick <= now.mark.tick { 0 } else { now.frames_to(pin.at.tick) };
-            return (pin.start, frames);
+        match self.pins[index] {
+            Some(Pin::Fixed { start, at }) => return (start, now.frames_to_mark(at)),
+            Some(Pin::After { after, ticks }) => {
+                let leader = &self.players[after];
+                return match leader.started() {
+                    // Placed by the loop it follows, read afresh each block
+                    // so a nudge of that loop carries it along.
+                    Some(s) => {
+                        let start = Mark { tick: s.tick + ticks, residual: s.residual };
+                        (start, now.frames_to_mark(start))
+                    }
+                    // That loop is not on yet: wait for it.
+                    None if leader.waiting() => (now.mark, u64::MAX),
+                    // It has gone: the next comes in now.
+                    None => (now.mark, 0),
+                };
+            }
+            None => {}
         }
         if index == PlayerId::Preview.index() {
             // Phase-aligned: where it would be had it been launched on the
@@ -589,12 +739,14 @@ impl Playground {
                 }
             }
             // A rehearsal's two players through the cue's own crossfade, at
-            // the clock's ticks across the block; anything else whole.
-            let ticks = (self.clock.mark.tick as f64, self.clock.mark.tick as f64 + frames as f64 * self.clock.per_frame());
+            // the clock's ticks across the block, to the fraction — the
+            // room's automatic mix reads the same — anything else whole.
             let rehearsal = self.rehearsal;
-            let cue_gain = |index: usize, tick: f64| match rehearsal {
+            let into = rehearsal.map_or(0.0, |r| self.clock.since(r.into_at));
+            let ticks = (into, into + frames as f64 * self.clock.per_frame());
+            let cue_gain = |index: usize, ticks_in: f64| match rehearsal {
                 Some(r) if index >= PlayerId::Preview.index() => {
-                    let x = ((tick - r.into_at as f64) / r.mix_ticks as f64).clamp(0.0, 1.0) as f32;
+                    let x = (ticks_in / r.mix_ticks as f64).clamp(0.0, 1.0) as f32;
                     if index == PlayerId::Preview.index() { deck_a_gain(x) } else { deck_b_gain(x) }
                 }
                 _ => 1.0,
@@ -622,9 +774,14 @@ impl Playground {
             player.end_block();
             // The meter is written every block, idle or not, so the
             // screen never reads a deck that has stopped as playing.
-            let (slot, queued, phase) = player.view(self.clock);
-            self.meter.publish(index, slot, queued, phase);
+            self.meter.publish(index, player.view(self.clock));
         }
+        self.meter.crossfader.store(self.crossfader.to_bits(), Ordering::Relaxed);
+        let mix = self.fade.map_or(-1.0, |f| match f.began {
+            Some((began, _)) => (self.clock.since(began) / f.ticks as f64).clamp(0.0, 1.0) as f32,
+            None => 0.0,
+        });
+        self.meter.mix.store(mix.to_bits(), Ordering::Relaxed);
         cued
     }
 }

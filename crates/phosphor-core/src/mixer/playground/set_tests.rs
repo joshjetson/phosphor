@@ -73,3 +73,78 @@ fn a_recorded_set_is_what_was_heard() {
     assert!(got[..n * 2].iter().step_by(2).zip(heard).all(|(a, b)| a == b), "the set is not what was heard");
     assert_eq!(reader.pop_mark(), Some(crate::record_tap::TakeMark::Stop { frame: 10_000 }));
 }
+
+/// Frames a tick at 120 bpm and 48 kHz.
+const FRAMES_PER_TICK: usize = 25;
+
+/// A chain's next, placed by the loop it follows, comes in on that loop's
+/// transition tick to the frame — whatever the launch quantum, counted
+/// from the loop's true start however many times round a one-beat loop
+/// has gone — and the mix placed with it runs from there.
+#[test]
+fn a_placed_launch_lands_on_its_tick_to_the_frame() {
+    for quantum in [Quantum::Bar, Quantum::FourBars] {
+        let mut rig = Rig::new(120.0);
+        rig.send(PlaygroundCommand::Quantum(quantum));
+        let (a, b) = (steady(BAR_FRAMES, 0.5), steady(BAR_FRAMES * 4, 0.25));
+        let beat = Transport::PPQ;
+        rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: audio(1, &a, beat) });
+        rig.run(1_000, 333);
+        rig.send(PlaygroundCommand::Cue { player: PlayerId::B, on: true });
+        // Seven times round the one-beat loop, then in.
+        let point = 7 * beat;
+        rig.send(PlaygroundCommand::LaunchAt {
+            player: PlayerId::B,
+            source: audio(2, &b, BAR * 4),
+            after: PlayerId::A,
+            ticks_into: point,
+            mix: Some((1.0, BAR)),
+        });
+        rig.run(BAR_FRAMES * 3, 1024);
+        let landed = rig.cue.iter().position(|&s| (s - 0.25).abs() < 1e-6 || s > 0.5 + 1e-4);
+        assert_eq!(landed, Some(point as usize * FRAMES_PER_TICK), "at {quantum:?}");
+        // The mix ran from there: half way, the equal-power middle.
+        let at = point as usize * FRAMES_PER_TICK + BAR_FRAMES / 2;
+        let middle = 0.5 * deck_a_gain(0.5) + 0.25 * deck_b_gain(0.5);
+        assert!((rig.main[at] - middle).abs() < 2e-2, "the middle of the mix is {} for {middle}", rig.main[at]);
+        // And over: only B, A let go.
+        let after = point as usize * FRAMES_PER_TICK + BAR_FRAMES + 4_096;
+        assert!((rig.main[after] - 0.25).abs() < 1e-4, "after the mix: {}", rig.main[after]);
+    }
+}
+
+/// What a link sounds like rehearsed on the cue is what it sounds like
+/// played to the room: the same moment, the same law, sample for sample.
+#[test]
+fn a_rehearsal_sounds_as_the_performance_will() {
+    let (a, b) = (steady(BAR_FRAMES * 4, 0.5), steady(BAR_FRAMES * 4, 0.25));
+    let point = BAR + BAR / 2;
+    let mut room = Rig::new(120.0);
+    room.send(PlaygroundCommand::Launch { player: PlayerId::A, source: audio(1, &a, BAR * 4) });
+    room.send(PlaygroundCommand::LaunchAt {
+        player: PlayerId::B,
+        source: audio(2, &b, BAR * 4),
+        after: PlayerId::A,
+        ticks_into: point,
+        mix: Some((1.0, BAR)),
+    });
+    room.run(BAR_FRAMES * 3, 512);
+    let mut cue = Rig::new(120.0);
+    cue.send(PlaygroundCommand::Rehearse {
+        from: audio(1, &a, BAR * 4),
+        into: audio(2, &b, BAR * 4),
+        lead_ticks: point,
+        point_ticks: point,
+        mix_ticks: BAR,
+        tail_ticks: BAR,
+    });
+    cue.run(BAR_FRAMES * 3, 512);
+    let span = point as usize * FRAMES_PER_TICK + BAR_FRAMES;
+    let (at, worst) = room.main[..span]
+        .iter()
+        .zip(&cue.cue[..span])
+        .map(|(r, c)| (r - c).abs())
+        .enumerate()
+        .fold((0, 0.0f32), |m, (i, d)| if d > m.1 { (i, d) } else { m });
+    assert!(worst < 1e-5, "the rehearsal and the room part by {worst} at frame {at}");
+}

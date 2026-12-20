@@ -2,7 +2,7 @@
 
 use std::fs::File;
 use std::io::{self, BufWriter};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::part::PartFile;
 
@@ -53,12 +53,28 @@ pub fn wav_bytes(frames: u64, channels: u16, depth: Depth) -> u64 {
     WAV_HEADER_BYTES + frames * u64::from(channels) * depth.bytes()
 }
 
+/// The most sound bytes a WAV holds: its sizes are 32-bit, the file's own
+/// header counted in, and past it the writer's count wraps — a silently
+/// broken file, or one thrown away — so nothing is ever written past it.
+pub const WAV_MOST_BYTES: u64 = u32::MAX as u64 - 64;
+
 /// A WAV being written block by block under a `.part` name.
 pub struct WavFile {
     writer: hound::WavWriter<BufWriter<File>>,
     part: PartFile,
     depth: Depth,
     dither: Dither,
+    /// Sound bytes written, and the most it may hold — [`WAV_MOST_BYTES`],
+    /// or a test's smaller.
+    bytes: u64,
+    most: u64,
+}
+
+/// Whether `error` is a WAV that would pass its 4 GB: the one error a
+/// writer can go on from, into another file.
+#[must_use]
+pub fn is_full(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::FileTooLarge
 }
 
 impl WavFile {
@@ -66,11 +82,33 @@ impl WavFile {
         let (part, file) = PartFile::create(target)?;
         let writer = hound::WavWriter::new(BufWriter::new(file), depth.spec(sample_rate, channels))
             .map_err(hound_error)?;
-        Ok(Self { writer, part, depth, dither: Dither::new() })
+        Ok(Self { writer, part, depth, dither: Dither::new(), bytes: 0, most: WAV_MOST_BYTES })
     }
 
-    /// Interleaved samples, in order.
+    /// The same file held to `most` bytes of sound: a test's way to reach
+    /// the limit without writing four gigabytes.
+    #[must_use]
+    pub fn holding_at_most(mut self, most: u64) -> Self {
+        self.most = most;
+        self
+    }
+
+    /// Write the header for what is written so far, and push it all to the
+    /// disk: a recording a crash or a power cut ends is a `.part` that
+    /// plays up to here.
+    pub fn flush(&mut self) -> io::Result<()> {
+        self.writer.flush().map_err(hound_error)
+    }
+
+    /// Interleaved samples, in order — refused whole, as a
+    /// [`io::ErrorKind::FileTooLarge`] (see [`is_full`]), when they would
+    /// take the file past what a WAV holds.
     pub fn write(&mut self, samples: &[f32]) -> io::Result<()> {
+        let bytes = samples.len() as u64 * self.depth.bytes();
+        if self.bytes + bytes > self.most {
+            return Err(io::Error::new(io::ErrorKind::FileTooLarge, "a wav file holds 4 GB at most"));
+        }
+        self.bytes += bytes;
         for &sample in samples {
             let written = match self.depth {
                 Depth::Float32 => self.writer.write_sample(sample),
@@ -92,6 +130,17 @@ impl WavFile {
         self.writer.finalize().map_err(hound_error)?;
         self.part.sync()?;
         Ok(self.part)
+    }
+
+    /// Close it and give it its name whatever happens: what a recording
+    /// keeps when the disk fills under it. The header is finished when it
+    /// can be; when it cannot, the file keeps the one last flushed, and
+    /// plays up to there. Answers its name, and why the close failed if
+    /// it did; an error only when even the rename failed.
+    pub fn keep(self) -> io::Result<(PathBuf, Option<io::Error>)> {
+        let closed = self.writer.finalize().map_err(hound_error).err();
+        let _ = self.part.sync();
+        Ok((self.part.commit()?, closed))
     }
 }
 

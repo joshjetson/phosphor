@@ -9,7 +9,6 @@
 //! sounds moves. Everything here speaks in the screen's decks and asks
 //! [`PlaygroundState::player_of`] for the engine's player.
 
-use std::time::Instant;
 
 use phosphor_core::mixer::playground::{PlayerId, PlaygroundCommand, Views};
 use phosphor_core::mixer::MixerCommand;
@@ -61,18 +60,14 @@ impl Deck {
     }
 }
 
-/// The automatic mix under way.
+/// The automatic mix asked of the engine, which runs it on its own clock
+/// (see `PlaygroundCommand::MixInto`): the player it goes into, and
+/// whether the engine's meter has shown it yet — after which its end is
+/// the meter showing none.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct AutoMix {
-    /// The engine's player faded in.
     into: PlayerId,
-    /// The crossfader's travel, in the engine's terms.
-    from: f32,
-    to: f32,
-    seconds: f64,
-    /// When the deck faded in was first heard: the fade waits for a
-    /// launch still waiting for its bar.
-    began: Option<Instant>,
+    seen: bool,
 }
 
 /// What a circle is doing this frame.
@@ -118,7 +113,7 @@ impl PlaygroundState {
 
     /// A position from deck A's end in the engine's terms, and back: the
     /// same flip both ways.
-    fn engine_x(&self, x: f32) -> f32 {
+    pub(super) fn engine_x(&self, x: f32) -> f32 {
         if self.swapped {
             1.0 - x
         } else {
@@ -234,7 +229,7 @@ impl PlaygroundState {
         if self.meter.view(player).slot.is_none() {
             return false;
         }
-        let ticks = ms / 1000.0 * song.tempo.base_bpm() / 60.0 * Transport::PPQ as f64;
+        let ticks = ms / 1000.0 * ticks_per_second(song);
         out.push(MixerCommand::Playground(PlaygroundCommand::Nudge { player, ticks }));
         true
     }
@@ -249,8 +244,11 @@ impl PlaygroundState {
     /// B's end over [`PlaygroundState::mix_bars`], from the moment B is
     /// heard; at the end deck A is stopped, and B becomes A. Pressed again
     /// while it runs, it stops where it is. Answers whether one runs now.
-    pub fn toggle_mix(&mut self, song: Song) -> Result<bool, String> {
-        if self.mix.take().is_some() {
+    pub fn toggle_mix(&mut self, song: Song, out: &mut Commands) -> Result<bool, String> {
+        if self.mix.is_some() {
+            // Stopped where it is: the fader held at the engine's place.
+            self.set_crossfader(self.meter.crossfader(), out);
+            self.mix = None;
             return Ok(false);
         }
         let into = self.player_of(Deck::B);
@@ -260,56 +258,50 @@ impl PlaygroundState {
         if self.on(self.player_of(Deck::A)).is_none() {
             return Err("deck A is empty \u{b7} B plays on its own".into());
         }
-        self.begin_mix(self.mix_bars, song);
+        let into = self.player_of(Deck::B);
+        let ticks = i64::from(self.mix_bars) * song.tempo.signature_at(0).bar_ticks();
+        let to = self.engine_x(1.0);
+        out.push(MixerCommand::Playground(PlaygroundCommand::MixInto { into, to, ticks }));
+        self.mix = Some(AutoMix { into, seen: false });
         Ok(true)
     }
 
-    /// An automatic mix into deck B over `bars`, from the moment B is
-    /// heard: `m`'s, and a chain's link's.
-    pub(super) fn begin_mix(&mut self, bars: u32, song: Song) {
-        let bar_ticks = song.tempo.signature_at(0).bar_ticks();
-        let seconds = self.seconds(i64::from(bars) * bar_ticks, song);
-        let into = self.player_of(Deck::B);
-        self.mix = Some(AutoMix { into, from: self.crossfader, to: self.engine_x(1.0), seconds, began: None });
+    /// Forget a mix asked into `player`: it has been told something else.
+    pub(super) fn drop_mix_into(&mut self, player: PlayerId) {
+        if self.mix.is_some_and(|m| m.into == player) {
+            self.mix = None;
+        }
+    }
+
+    /// A mix into `into`, asked of the engine with a placed launch: a
+    /// chain's link's.
+    pub(super) fn mix_asked(&mut self, into: PlayerId) {
+        self.mix = Some(AutoMix { into, seen: false });
     }
 
     /// How far the automatic mix has come, 0..1 — 0 while deck B waits for
-    /// its bar — or `None` when none runs.
+    /// its moment — or `None` when none runs.
     #[must_use]
-    pub fn mix_progress(&self, now: Instant) -> Option<f32> {
-        let mix = self.mix?;
-        Some(mix.began.map_or(0.0, |began| {
-            (now.saturating_duration_since(began).as_secs_f64() / mix.seconds.max(1e-3)).min(1.0) as f32
-        }))
+    pub fn mix_progress(&self) -> Option<f32> {
+        self.mix?;
+        Some(self.meter.mix().unwrap_or(0.0))
     }
 
     /// Once a frame, after [`PlaygroundState::follow`]: a chain carried on
     /// and a rehearsal gone round again (see [`super::chain`]), the
-    /// automatic mix carried on, and deck B made A when A has run out.
-    /// Answers what the player should be told.
-    pub fn tick(&mut self, now: Instant, song: Song, out: &mut Commands) -> Option<String> {
+    /// automatic mix followed — the crossfader the engine is moving, and
+    /// its end — and deck B made A when A has run out. Answers what the
+    /// player should be told.
+    pub fn tick(&mut self, song: Song, out: &mut Commands) -> Option<String> {
         let chained = self.follow_chain(song, out);
         self.follow_rehearsal(song, out);
         if let Some(mut mix) = self.mix {
-            let on = self.on(mix.into);
-            let heard = on.is_some() && self.meter.view(mix.into).slot == on;
-            if on.is_none() {
-                self.mix = None;
-            } else if heard || mix.began.is_some() {
-                let began = *mix.began.get_or_insert(now);
-                let t = (now.saturating_duration_since(began).as_secs_f64() / mix.seconds.max(1e-3)).min(1.0) as f32;
-                let x = mix.from + (mix.to - mix.from) * t;
-                if t >= 1.0 || (x - self.crossfader).abs() > 1e-4 {
-                    self.set_crossfader(x, out);
-                }
-                self.mix = (t < 1.0).then_some(mix);
-                if t >= 1.0 {
-                    // Silent at the fader's far end already; stopped so
-                    // that B can become A.
-                    let faded = if mix.into == PlayerId::A { PlayerId::B } else { PlayerId::A };
-                    self.stop(faded, out);
-                }
-            }
+            let running = self.meter.mix().is_some();
+            self.crossfader = self.meter.crossfader();
+            mix.seen |= running;
+            // Over: shown and gone, or its deck let go before it was heard.
+            let over = (mix.seen && !running) || self.on(mix.into).is_none();
+            self.mix = (!over).then_some(mix);
         }
         self.take_over(out).or(chained)
     }
@@ -332,7 +324,7 @@ impl PlaygroundState {
     }
 
     /// What circle `id` is doing, read off the engine's `views` of the
-    /// three players — a lookup each.
+    /// four players — a lookup each.
     #[must_use]
     pub fn look(&self, id: u16, views: &Views) -> Look {
         let mut look = Look::default();
@@ -374,7 +366,7 @@ impl PlaygroundState {
 
     /// `ticks` at the song's tempo, in seconds.
     fn seconds(&self, ticks: i64, song: Song) -> f64 {
-        ticks as f64 / Transport::PPQ as f64 * 60.0 / song.tempo.base_bpm().max(1.0)
+        ticks as f64 / ticks_per_second(song)
     }
 
     /// How long circle `index` has left of its time round from `phase`.
@@ -407,6 +399,12 @@ impl PlaygroundState {
         let bar = song.tempo.signature_at(0).bar_ticks().max(1);
         self.loop_ticks(index, song).unwrap_or(0) as f64 / bar as f64
     }
+}
+
+/// Ticks a second at the song's tempo: the one way seconds and ticks
+/// become each other here.
+fn ticks_per_second(song: Song) -> f64 {
+    song.tempo.base_bpm().max(1.0) / 60.0 * Transport::PPQ as f64
 }
 
 /// Seconds as the screen shows a time left: `m:ss`.
