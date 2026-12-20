@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.135 — Every fader in the mixer
+
+The send buses and the master now show a fader beside their meter, like every other track, and it holds with Enter, turns with h/l, drags with the mouse and undoes with u. A group's fader, pan and sends now hold and drag too. Before this only a controller could change these levels. Each send and the master also show their fx cell, so the cursor lands on something you can see and click.
+
 ## 0.3.134 — Drag any knob
 
 Click and drag now turns every control on every instrument, effect, MIDI effect and plugin, in the panel, the face and the narrow strip alike, and a track's fader, pan and sends too. Drag whichever way you start: up or right turns it up, down or left turns it down, and the way you start is the way it goes, so a little wobble never nudges it. The EQ's low and high cuts drag too (up and down sets their Q), double-click a band to hold it and drag any of its six settings, and the chord and arp panels scroll so every row is reachable in a small window. A switch or a picker steps through its choices as you drag. Every key works exactly as before.
