@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.130 — Click what you would press
+
+Phosphor now works with a mouse too, while every key works exactly as before. Click a pane to focus it, a track to select it, a clip to pick it (double-click opens it), a tab to switch to it; click mute, solo and arm, the transport's play, record, loop and click; click the Space menu's items and help topics. Every key shown in the bottom bar is a button: click it and it does what the key does. The wheel scrolls whatever is under the pointer and never changes a value. Hover over something and the bottom bar says what a click will do. Space then M (a capital M) turns the mouse off and remembers it, and --no-mouse turns it off for one run; to select text with the mouse on, hold Shift while dragging (Option in iTerm2). Knobs, menus and the editors come next.
+
 ## 0.3.129 — Time keeps moving with no sound card
 
 With no working audio output — a server, a fresh WSL install, a sound card that drops out — Phosphor used to sit still: the playhead, the step sequencer and recording only move when the sound card asks for sound. Now a silent clock keeps time in their place, so everything moves as it should, and the transport shows SILENT in red with a note on what to do. If your sound card stops calling for more than a moment, the clock takes over, and hands back the moment it returns. Running with --no-audio now keeps time too. On WSL, the README has a short "No sound" section with the two steps that route sound through to Windows.
