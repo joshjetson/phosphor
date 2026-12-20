@@ -20,7 +20,7 @@ use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
 use super::*;
 use crate::state::TrackElement;
-use crate::ui::hit::{HitMap, Target, ViewTab};
+use crate::ui::hit::{HitMap, KeyRoom, Target, ViewTab};
 
 /// Two clicks on one thing within this long are a double click.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
@@ -45,16 +45,24 @@ pub(crate) struct Mouse {
     /// A click read after a key had changed the screen, held for the next
     /// pass — after the frame that shows what it lands on. See `drain`.
     pub(crate) waiting: Option<Event>,
+    /// What a press is holding while it drags — see [`super::mouse_drag`].
+    pub(crate) grab: Option<super::mouse_drag::Grab>,
 }
 
 impl Mouse {
     /// A move, a drag or a button let go is only where the pointer is now
     /// (a click is the press): answers whether `event` was one, so a flood
-    /// of them costs a store each.
+    /// of them costs a store each. A held grab is told where the pointer
+    /// went, and that it was let go — a move with no button down is a
+    /// release a terminal did not report.
     pub(crate) fn follow(&mut self, event: &MouseEvent) -> bool {
         let moved = matches!(event.kind, MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Up(_));
         if moved {
             self.at = Some((event.column, event.row));
+            if let Some(grab) = self.grab.as_mut() {
+                grab.at = (event.column, event.row);
+                grab.released |= !matches!(event.kind, MouseEventKind::Drag(_));
+            }
         }
         moved
     }
@@ -96,22 +104,38 @@ impl App {
     /// One mouse event, from `handle_event`.
     pub(crate) fn handle_mouse(&mut self, event: MouseEvent) {
         if self.mouse.follow(&event) {
+            // The main loop settles a drag once a pass; an event handed in
+            // on its own is settled on its own.
+            self.settle_grab();
             return;
         }
+        // A press or the wheel: whatever was held is put down first.
+        self.let_go();
         let Some((_, target)) = self.mouse.hits.at(event.column, event.row) else { return };
         self.mouse.at = Some((event.column, event.row));
         let sideways = event.modifiers.contains(KeyModifiers::SHIFT);
         match event.kind {
-            MouseEventKind::Down(MouseButton::Left) => {
+            MouseEventKind::Down(button) => {
                 let now = Instant::now();
-                let double = self.mouse.last.is_some_and(|(at, was)| was == target && now - at < DOUBLE_CLICK);
+                let left = button == MouseButton::Left;
+                let double = left && self.mouse.last.is_some_and(|(at, was)| was == target && now - at < DOUBLE_CLICK);
                 // A third click starts again rather than being a second
                 // double.
-                self.mouse.last = (!double).then_some((now, target));
-                self.click(target, double);
+                if left {
+                    self.mouse.last = (!double).then_some((now, target));
+                }
+                if self.mode_holds_clicks(target) {
+                    return;
+                }
+                // What a drag can follow is its editor's; the rest is a
+                // click. The right button is an editor's alone: it
+                // deletes there, and is kept elsewhere for a menu of what
+                // is under it.
+                if !self.press_editor(target, &event, double) && left {
+                    self.click(target, double);
+                }
             }
-            // Right and middle are kept for later: a right click for a menu
-            // of what is under it, a middle one for pasting on Linux.
+            // The middle button is kept for pasting on Linux.
             MouseEventKind::ScrollUp => self.wheel(target, if sideways { Wheel::Left } else { Wheel::Up }),
             MouseEventKind::ScrollDown => self.wheel(target, if sideways { Wheel::Right } else { Wheel::Down }),
             MouseEventKind::ScrollLeft => self.wheel(target, Wheel::Left),
@@ -122,9 +146,6 @@ impl App {
 
     /// A click on `target`; `double` when it is the second of two.
     fn click(&mut self, target: Target, double: bool) {
-        if self.mode_holds_clicks(target) {
-            return;
-        }
         match target {
             Target::Cover | Target::Sheet => {}
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
@@ -140,6 +161,19 @@ impl App {
                 self.nav.space_menu.cursor = row;
                 self.press_code(KeyCode::Enter, KeyModifiers::NONE);
             }
+            // The editors' places, answered on the press — see
+            // `App::press_editor`.
+            Target::RollRow { .. }
+            | Target::RollCell { .. }
+            | Target::Note(_)
+            | Target::NoteEnd(_)
+            | Target::PianoKey(..)
+            | Target::Step(..)
+            | Target::SeqLane(_)
+            | Target::ClipEdge(..)
+            | Target::Ruler
+            | Target::Brace(_)
+            | Target::Section(_) => {}
         }
     }
 
@@ -159,7 +193,11 @@ impl App {
             // Along the song, as [ and ] move the lanes' window.
             Target::Track(..) if sideways => self.nav.timeline.scroll_halves(if down { 1 } else { -1 }),
             Target::Track(..) => self.wheel_tracks(down),
-            Target::Tab(ViewTab::Main(ClipTab::PianoRoll)) => self.wheel_roll(wheel),
+            Target::Tab(ViewTab::Main(ClipTab::PianoRoll))
+            | Target::RollCell { .. }
+            | Target::Note(_)
+            | Target::NoteEnd(_)
+            | Target::PianoKey(KeyRoom::Roll, _) => self.wheel_roll(wheel),
             _ => {}
         }
     }
@@ -207,7 +245,9 @@ impl App {
     /// taken here.
     fn mode_holds_clicks(&mut self, target: Target) -> bool {
         let on_top = matches!(target, Target::Key(..) | Target::Cover | Target::Dismiss | Target::Sheet | Target::MenuRow(_));
-        let Some(mode) = self.mode_holds_keys().filter(|_| !on_top) else { return false };
+        // The loop brace's own mode lets its brace be dragged.
+        let its_own = matches!(target, Target::Brace(_)) && self.nav.loop_editor.active;
+        let Some(mode) = self.mode_holds_keys().filter(|_| !on_top && !its_own) else { return false };
         if self.nav.midi_learn.armed.is_some() {
             self.press_code(KeyCode::Esc, KeyModifiers::NONE);
         } else {
@@ -232,7 +272,7 @@ impl App {
     /// Focus `pane` as Space and its number do, unless it has the focus
     /// already. Answers whether it has it now: the clip view refuses a
     /// track with none.
-    fn reach(&mut self, pane: Pane) -> bool {
+    pub(super) fn reach(&mut self, pane: Pane) -> bool {
         if self.nav.focused_pane != pane {
             let letter = char::from(b'0' + pane.number());
             if let Some(action) = self.nav.space_menu_handle(letter) {
@@ -245,7 +285,7 @@ impl App {
     /// A clip-view tab: Tab round to it, as the keys get there. Not past a
     /// held control, where Tab is refused, and not to an effect's panel,
     /// which only a slot in the chain opens.
-    fn open_tab(&mut self, tab: ViewTab) {
+    pub(super) fn open_tab(&mut self, tab: ViewTab) {
         let track = self.nav.current_track();
         let reachable = match tab {
             ViewTab::Main(ClipTab::Fx) => false,
@@ -301,7 +341,7 @@ impl App {
     /// the track selected as Enter selects it. Mute, solo and arm switch as
     /// their letters switch them; a double click is Enter on the cell — a
     /// clip opens, a fader holds.
-    fn click_track(&mut self, track: usize, element: TrackElement, double: bool) {
+    pub(super) fn click_track(&mut self, track: usize, element: TrackElement, double: bool) {
         let exists = self.nav.tracks.get(track).is_some_and(|t| match element {
             TrackElement::Clip(i) => i < t.clips.len(),
             _ => true,

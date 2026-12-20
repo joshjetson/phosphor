@@ -194,6 +194,29 @@ impl NavState {
         self.undo_stack.push(UndoStep::new(before, after, label, false, Some(gesture)));
     }
 
+    /// A gesture begins — a press of the mouse that a drag may follow.
+    /// The newest step is closed to folding, so the gesture never joins a
+    /// sweep made before it, and the mark returned is what
+    /// [`Self::fold_undo_since`] folds back to.
+    #[must_use]
+    pub fn begin_undo_gesture(&mut self) -> u64 {
+        self.undo_stack.close_top();
+        self.undo_stack.newest_id()
+    }
+
+    /// Fold every step made since `mark` into one, so a drag — many
+    /// key-sized edits made by one hand — is one press of `u`. The folded
+    /// step keeps the first step's `before` and name — what the press did,
+    /// "draw note" before the drag that stretched it — and the newest
+    /// one's `after`; a drag that came back to where it began leaves
+    /// nothing.
+    /// Steps of different slices, or a recorded take among them, are left
+    /// as they are: a fold across two slices would weld half of one change
+    /// onto half of another.
+    pub fn fold_undo_since(&mut self, mark: u64) {
+        self.undo_stack.fold_since(mark);
+    }
+
     /// Push a step whose two sides the caller built by hand.
     ///
     /// For changes to a track's *existence*. The checkpoint/commit pair

@@ -260,15 +260,17 @@ impl App {
         let cv = &self.nav.clip_view;
         let roll = &cv.piano_roll;
         // Where a held control or a mode turns the cursor keys into edits —
-        // note editing, a stretch, the automation lane, a locked knob —
+        // note editing, a stretch, the automation lane, a locked knob,
+        // notes highlighted on the roll, which the cursor keys carry —
         // only Esc and Tab are moves.
+        let sideways = cv.focus == ClipViewFocus::PianoRoll && cv.clip_tab == ClipTab::PianoRoll;
         let held = roll.edit_mode
             || roll.highlight_locked
             || roll.automation_focus
+            || (sideways && roll.has_highlights())
             || cv.sequencer.locked
             || cv.fx.locked
             || cv.sampler.locked;
-        let sideways = cv.focus == ClipViewFocus::PianoRoll && cv.clip_tab == ClipTab::PianoRoll;
         match key.code {
             KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab => true,
             _ if held => false,
@@ -276,6 +278,13 @@ impl App {
             KeyCode::Char('h') | KeyCode::Char('l') | KeyCode::Left | KeyCode::Right => sideways,
             _ => false,
         }
+    }
+
+    /// An edit in the clip view, refused on a frozen track — asked about —
+    /// or on a clip with a copy on one — said. Answers whether it was. The
+    /// keys ask before every edit, and a mouse drag before each step.
+    pub(crate) fn clip_view_edit_refused(&mut self) -> bool {
+        self.ask_unfreeze_to_edit(self.nav.track_cursor) || self.refuse_frozen_copy()
     }
 
     /// An edit reaching the frozen track at `index` asks to unfreeze it

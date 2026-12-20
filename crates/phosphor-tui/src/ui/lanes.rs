@@ -84,6 +84,17 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         if let Some((a, b)) = draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo) {
             let rect = Rect::new(area.x + a as u16, area.y, (b - a) as u16, body_rows.min(h) as u16);
             hits.add(rect, Target::Track(index, TrackElement::Clip(ci)));
+            // Its ends, where they are on screen and the clip has a body
+            // between them to drag by.
+            if b - a >= 3 {
+                let edge = |x: usize| Rect { x: area.x + x as u16, width: 1, ..rect };
+                if view.column(clip.start_tick, w) >= 0 {
+                    hits.add(edge(a), Target::ClipEdge(index, ci, Edge::Left));
+                }
+                if view.column(clip.start_tick + clip.length_ticks, w) <= w as i64 {
+                    hits.add(edge(b - 1), Target::ClipEdge(index, ci, Edge::Right));
+                }
+            }
         }
     }
 

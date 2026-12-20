@@ -225,14 +225,14 @@ pub(crate) fn row_reading(nav: &NavState, fx: &FxInstance, row: usize, value: f3
 // ── The panel ──
 
 /// One effect's panel or face, in the wide pane.
-pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
+pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
     let (w, h) = (area.width as usize, area.height as usize);
     if w == 0 || h == 0 {
         return;
     }
     let Some(track) = nav.current_track() else { return };
     if let Some(mslot) = nav.clip_view.fx.midi_slot {
-        super::midi_fx_panel::render(frame, area, nav, track, mslot);
+        super::midi_fx_panel::render(frame, area, nav, track, mslot, hits);
         return;
     }
     let Some(index) = nav.clip_view.fx.slot else {

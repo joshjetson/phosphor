@@ -135,6 +135,8 @@ impl App {
             }
             self.follow_layout(w, h);
         }
+        // A drag goes to where the pointer got to, once for the whole pass.
+        self.settle_grab();
         handled
     }
 }

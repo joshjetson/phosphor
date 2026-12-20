@@ -23,6 +23,7 @@ use ratatui::Frame;
 use phosphor_core::midi_fx::{HandKeys, Heard, CHORDULATOR_FIT_PARAM, CHORDULATOR_SPLIT_PARAM};
 use phosphor_midi::note::{note_name, pitch_class_spelled};
 
+use super::hit::{HitMap, KeyRoom, Target};
 use super::keyboard::{self, KeyPaint, Marks, Shape};
 use crate::state::{MidiFxInstance, MidiFxType, NavState, TrackState};
 use crate::theme;
@@ -147,6 +148,7 @@ pub(super) fn render(
     nav: &NavState,
     track: &TrackState,
     instance: &MidiFxInstance,
+    hits: &mut HitMap,
 ) {
     if area.width == 0 || area.height == 0 {
         return;
@@ -170,16 +172,22 @@ pub(super) fn render(
         let right = Rect { x: body.x + KNOBS_W + 2, width: body.width - KNOBS_W - 2, ..body };
         let used = draw_knobs(frame, left, nav, instance, tc);
         draw_fit(frame, Rect { y: left.y + used + 1, height: left.height.saturating_sub(used + 1), ..left }, instance, &live);
-        draw_hands(frame, right, nav, &live, &inks, tc);
+        draw_hands(frame, right, nav, &live, &inks, tc, hits);
     } else {
         // Narrow: the knobs keep their rows, since they are what is being
         // edited; the keyboard takes what is left above them.
         let keys_h = body.height.saturating_sub(knobs);
         let keys = Rect { height: keys_h, ..body };
-        draw_small_keyboard(frame, keys, &live, &inks);
+        draw_small_keyboard(frame, keys, &live, &inks, hits);
         let knob_area = Rect { y: body.y + keys_h, height: body.height - keys_h, ..body };
         draw_knobs(frame, knob_area, nav, instance, tc);
     }
+}
+
+/// What a key of the chordulator's keyboard is to a click: a note played
+/// into it, as from the keyboard it listens to.
+fn chord_key(note: u8) -> Target {
+    Target::PianoKey(KeyRoom::Chords, note)
 }
 
 /// One line at row `dy` of `area`, cut to its width.
@@ -314,7 +322,7 @@ fn action_span(live: &Live) -> (u8, u8) {
 
 /// The wide right-hand side: the chord in words, the split, the keyboard,
 /// the dots, the key, the chord lane.
-fn draw_hands(frame: &mut Frame, area: Rect, nav: &NavState, live: &Live, inks: &Inks, tc: Color) {
+fn draw_hands(frame: &mut Frame, area: Rect, nav: &NavState, live: &Live, inks: &Inks, tc: Color, hits: &mut HitMap) {
     let mut y = 0u16;
     // The chord, in words.
     match live.chord {
@@ -350,7 +358,7 @@ fn draw_hands(frame: &mut Frame, area: Rect, nav: &NavState, live: &Live, inks: 
     let rows = spare.min(KEYS_MAX);
     if rows < KEYS_MIN {
         // Too short for the grand keyboard: the band, as narrow panes draw.
-        draw_small_keyboard(frame, Rect { y: area.y + y, height: area.height - y, ..area }, live, inks);
+        draw_small_keyboard(frame, Rect { y: area.y + y, height: area.height - y, ..area }, live, inks, hits);
         return;
     }
     let shape = Shape::grand(usize::from(rows));
@@ -360,6 +368,7 @@ fn draw_hands(frame: &mut Frame, area: Rect, nav: &NavState, live: &Live, inks: 
 
     put(frame, area, y, split_marks(shape, lo, live.split, width, tc));
     y += 1;
+    shape.register(lo, HIGHEST, Rect { y: area.y + y, height: rows, ..area }, hits, chord_key);
     for line in shape.draw(lo, HIGHEST, width, |n| inks.paint(live, n)) {
         put(frame, area, y, line);
         y += 1;
@@ -376,7 +385,7 @@ fn draw_hands(frame: &mut Frame, area: Rect, nav: &NavState, live: &Live, inks: 
 /// The keyboard in a pane too small for the grand one: the band's narrow
 /// keys at whatever height there is, the split's key marked with a caret
 /// on the dot row when a row is left for it.
-fn draw_small_keyboard(frame: &mut Frame, area: Rect, live: &Live, inks: &Inks) {
+fn draw_small_keyboard(frame: &mut Frame, area: Rect, live: &Live, inks: &Inks, hits: &mut HitMap) {
     if area.height < 2 {
         return;
     }
@@ -385,6 +394,7 @@ fn draw_small_keyboard(frame: &mut Frame, area: Rect, live: &Live, inks: &Inks) 
     let width = usize::from(area.width);
     let (from, to) = action_span(live);
     let lo = shape.window_lo(LOWEST, HIGHEST, width, from, to);
+    shape.register(lo, HIGHEST, area, hits, chord_key);
     for (dy, line) in shape.draw(lo, HIGHEST, width, |n| inks.paint(live, n)).into_iter().enumerate() {
         put(frame, area, dy as u16, line);
     }

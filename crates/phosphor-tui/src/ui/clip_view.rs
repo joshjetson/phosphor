@@ -204,14 +204,14 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
             // The note inspector, on a screen wide enough to spare it.
             let side = super::note_inspector::inspector_width(area.width);
             let roll = Rect { width: cols[2].width.saturating_sub(side), ..cols[2] };
-            render_piano_roll(frame, roll, nav, snap);
+            render_piano_roll(frame, roll, nav, snap, hits);
             if side > 0 {
                 super::note_inspector::render(frame, Rect { x: roll.right(), width: side, ..cols[2] }, nav);
             }
         }
-        ClipTab::Sequencer => render_sequencer(frame, cols[2], nav, snap),
-        ClipTab::Pads => sampler::render_pads(frame, cols[2], nav),
-        ClipTab::Fx => fx::render_fx_panel(frame, cols[2], nav),
+        ClipTab::Sequencer => render_sequencer(frame, cols[2], nav, snap, hits),
+        ClipTab::Pads => sampler::render_pads(frame, cols[2], nav, hits),
+        ClipTab::Fx => fx::render_fx_panel(frame, cols[2], nav, hits),
     }
 }
 
@@ -329,7 +329,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     let (w, h) = (area.width as usize, area.height as usize);
     if w == 0 || h == 0 { return; }
     crate::debug_log::log("PIANO", &format!("w={w} h={h} note_w={}", w.saturating_sub(7)));
@@ -498,6 +498,14 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             lines.push(Line::from(Span::styled(" ".repeat(w), theme::bg())));
             continue;
         };
+        // Where a click finds the row's key, its cells and its notes.
+        let y = area.y + lines.len() as u16;
+        let grid_x = area.x + key_w as u16 + 1;
+        hits.add(Rect::new(area.x, y, key_w as u16, 1), Target::PianoKey(KeyRoom::Roll, note));
+        hits.add(
+            Rect::new(grid_x, y, note_w as u16, 1),
+            Target::RollRow { pitch: note, first: scroll_offset as u16, col_w: col_w as u16 },
+        );
         let is_cur = focused && note == pr.cursor_note;
         let black = is_black_key(note);
 
@@ -650,6 +658,12 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 let ex = (rel_end * note_w as f64) as usize;
                 let ex = ex.max(sx + 1).min(note_w);
                 let note_len = ex - sx;
+                hits.add(Rect::new(grid_x + sx as u16, y, note_len as u16, 1), Target::Note(ni));
+                // Its end, when it is on screen and the note has a body
+                // to drag besides.
+                if note_len >= 2 && rel_end <= 1.0 {
+                    hits.add(Rect::new(grid_x + (ex - 1) as u16, y, 1, 1), Target::NoteEnd(ni));
+                }
                 // A note left to chance is drawn in a light shade, still at
                 // its velocity's brightness: there, but not for certain. A
                 // muted note keeps its solid, darkened, struck-through body.

@@ -91,6 +91,37 @@ impl UndoStack {
         }
     }
 
+    /// Close the newest step to folding, as an undo does: what comes next
+    /// is a new gesture, not more of the sweep before it.
+    pub(super) fn close_top(&mut self) {
+        if let Some(top) = self.undo.last_mut() {
+            top.gesture = None;
+        }
+    }
+
+    /// Fold the steps made since `mark` into the newest of them — see
+    /// [`crate::state::NavState::fold_undo_since`]. Steps of more than one
+    /// slice, or a recorded take among them, are left as they are.
+    pub(super) fn fold_since(&mut self, mark: u64) {
+        // Ids rise from the bottom of the stack to the top.
+        let first = self.undo.partition_point(|s| s.id <= mark);
+        let Some(scope) = self.undo.get(first).map(|s| s.before.scope()) else { return };
+        if self.undo.len() - first < 2 || self.undo[first..].iter().any(|s| s.is_take || s.before.scope() != scope) {
+            self.close_top();
+            return;
+        }
+        let mut made = self.undo.split_off(first);
+        let Some(mut step) = made.pop() else { return };
+        let first = made.swap_remove(0);
+        step.before = first.before;
+        step.label = first.label;
+        step.gesture = None;
+        // A drag that came back to where it began changed nothing.
+        if !step.before.same_as(&step.after) {
+            self.undo.push(step);
+        }
+    }
+
     /// The song's state, as the id of the step that made it.
     fn state(&self) -> u64 {
         self.undo.last().map_or(0, |s| s.id)

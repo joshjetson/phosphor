@@ -36,12 +36,12 @@ const SECTION_ROW_FROM: u16 = 36;
 
 // ── Bar numbers ──
 
-pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     // The sections' own row, when there is one; the names then stay off
     // the bar numbers, so each is said in one place.
     let named_above = area.height >= 2;
     if named_above {
-        render_section_row(frame, Rect { height: 1, ..area }, nav, snap);
+        render_section_row(frame, Rect { height: 1, ..area }, nav, snap, hits);
     }
     let area = Rect { y: area.bottom().saturating_sub(1), height: area.height.min(1), ..area };
     let cols = Layout::default()
@@ -66,6 +66,8 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
     let view = lane_view(nav, snap);
     let map = &nav.tempo;
     let mut cells: Vec<(char, Style)> = vec![(' ', theme::dim()); w];
+    hits.add(cols[2], Target::Ruler);
+    let at = |a: usize, b: usize| Rect { x: cols[2].x + a as u16, width: (b - a) as u16, ..cols[2] };
 
     // Bar numbers, as many as fit: every bar when there is room, every
     // second or fourth (and so on) when the lanes are zoomed out, and the
@@ -107,6 +109,14 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
                 let fg = if cell.0 == ' ' { Color::Rgb(50, 100, 110) } else { theme::normal_val() };
                 cell.1 = Style::default().fg(fg).bg(theme::loop_band());
             }
+            // The span drags the whole brace and each end drags itself.
+            hits.add(at(a, b), Target::Brace(BracePart::Body));
+            if view.column(start, w) >= 0 {
+                hits.add(at(a, a + 1), Target::Brace(BracePart::Start));
+            }
+            if view.column(end, w) <= w as i64 {
+                hits.add(at(b - 1, b), Target::Brace(BracePart::End));
+            }
             if loop_focused {
                 let edge = |c: Color| Style::default().fg(c).bg(theme::loop_band()).add_modifier(Modifier::BOLD);
                 if view.column(start, w) >= 0 {
@@ -122,10 +132,13 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
     // The song's sections, named where they start, in their colours — and
     // the one the window opens in, at its left edge.
     if !named_above {
-        for (_, p) in sections_shown(&view, map) {
+        for (i, p) in sections_shown(&view, map) {
             let x = view.column(p.tick, w).max(0) as usize;
             let style = Style::default().fg(theme::section_color(&p.name)).add_modifier(Modifier::BOLD);
             put(&mut cells, x, &p.name, style);
+            if i < 10 {
+                hits.add(at(x.min(w), (x + p.name.chars().count()).min(w)), Target::Section(i));
+            }
         }
     }
 
@@ -141,7 +154,7 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
 /// colour, and a line in that colour under the rest of its bars, so where
 /// a chorus ends reads without counting. The one the playhead is in is
 /// lit. A song with no sections says how to add one.
-fn render_section_row(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+fn render_section_row(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Length(header_width(area.width)), Constraint::Length(1), Constraint::Min(4)])
@@ -181,6 +194,12 @@ fn render_section_row(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Tran
             cells[a] = ('\u{2595}', Style::default().fg(colour));
         }
         put(&mut cells, a + 1, &p.name, name);
+        // The whole of its bars, name and line, is where a click jumps —
+        // on the ten sections `'` and a digit reach.
+        if i < 10 {
+            let end = b.max(a + 1 + p.name.chars().count()).min(w);
+            hits.add(Rect { x: cols[2].x + a as u16, width: end.saturating_sub(a) as u16, ..cols[2] }, Target::Section(i));
+        }
     }
     frame.render_widget(Paragraph::new(Line::from(spans_of(cells))), cols[2]);
 }

@@ -18,6 +18,7 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
+use phosphor_midi::note::note_name;
 
 use crate::state::{ClipTab, FxPanelTab, NavState, Pane, TrackElement, TransportElement};
 
@@ -55,6 +56,61 @@ pub(crate) enum Target {
     /// Row `n` of the Space menu's open list — actions, search hits or help
     /// topics — as j/k to it and Enter.
     MenuRow(usize),
+    /// A row of the piano roll's grid as drawn: its pitch, the column at
+    /// its left edge and the cells a column takes. The map hands out the
+    /// cell under the pointer instead — see [`Target::RollCell`].
+    RollRow { pitch: u8, first: u16, col_w: u16 },
+    /// A cell of the piano roll's grid: the column and the pitch the roll's
+    /// cursor walks to with h/l and j/k.
+    RollCell { col: u16, pitch: u8 },
+    /// A note of the open clip, by its place in the clip's notes.
+    Note(usize),
+    /// A note's last cell, the end a drag stretches.
+    NoteEnd(usize),
+    /// A key of a drawn keyboard, by the room it is in and its pitch.
+    PianoKey(KeyRoom, u8),
+    /// A step of the step grid: its lane and its step.
+    Step(usize, usize),
+    /// A lane's name at the left of the step grid.
+    SeqLane(usize),
+    /// A clip's first or last column on its lane, by track and clip: the
+    /// edge a drag trims or stretches.
+    ClipEdge(usize, usize, Edge),
+    /// The bar numbers over the lanes. No click of their own — no key puts
+    /// the playhead on a bar — but they span the lanes' columns, so a drag
+    /// along the lanes reads its ticks off them.
+    Ruler,
+    /// The loop brace on the bar numbers: an edge, or the span between.
+    Brace(BracePart),
+    /// One of the first ten sections' names, by its place in the song —
+    /// the ten `'` and a digit reach.
+    Section(usize),
+}
+
+/// The keyboards a click can play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyRoom {
+    /// The note names down the piano roll's left side.
+    Roll,
+    /// The sampler's band of pads.
+    Pads,
+    /// The chordulator's keyboard.
+    Chords,
+}
+
+/// Which end of a clip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Edge {
+    Left,
+    Right,
+}
+
+/// A part of the loop brace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BracePart {
+    Start,
+    End,
+    Body,
 }
 
 impl Target {
@@ -63,9 +119,24 @@ impl Target {
     /// a click and would underline half the screen.
     fn rings(self, rect: Rect) -> bool {
         match self {
-            Self::Cover | Self::Dismiss | Self::Sheet | Self::Pane(_) => false,
-            Self::Track(_, TrackElement::Clip(_)) => true,
+            Self::Cover | Self::Dismiss | Self::Sheet | Self::Pane(_) | Self::Ruler | Self::RollRow { .. } => false,
+            Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::PianoKey(..) => true,
             _ => rect.height == 1,
+        }
+    }
+
+    /// What a place drawn as a whole stands for at the cell `x`: a row of
+    /// the piano roll is the cell under the pointer, at that cell's rect.
+    /// Everything else is what it was drawn as.
+    fn at_cell(self, rect: Rect, x: u16) -> (Rect, Target) {
+        match self {
+            Self::RollRow { pitch, first, col_w } => {
+                let w = col_w.max(1);
+                let k = (x - rect.x) / w;
+                let cell = Rect { x: rect.x + k * w, width: w.min(rect.right() - rect.x - k * w), ..rect };
+                (cell, Self::RollCell { col: first + k, pitch })
+            }
+            _ => (rect, self),
         }
     }
 }
@@ -111,15 +182,20 @@ impl HitMap {
     /// from the top, once per click or per frame the pointer moved — a few
     /// hundred rectangles at most, and nowhere near the audio thread.
     pub(crate) fn at(&self, x: u16, y: u16) -> Option<(Rect, Target)> {
+        self.at_where(x, y, |_| true)
+    }
+
+    /// The topmost place under `x`, `y` that `wanted` picks — what lies
+    /// under a note being dragged, say, rather than the note itself.
+    pub(crate) fn at_where(&self, x: u16, y: u16, wanted: impl Fn(Target) -> bool) -> Option<(Rect, Target)> {
         self.spots
             .iter()
             .rev()
-            .find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
-            .copied()
+            .find(|(r, t)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom() && wanted(*t))
+            .map(|&(r, t)| t.at_cell(r, x))
     }
 
     /// Where `target` was drawn last — the topmost place it took.
-    #[cfg(test)]
     pub(crate) fn find(&self, target: Target) -> Option<Rect> {
         self.spots.iter().rev().find(|(_, t)| *t == target).map(|(r, _)| *r)
     }
@@ -226,6 +302,26 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::Cover | Target::Dismiss | Target::Sheet | Target::Pane(_) | Target::Key(..) | Target::MenuRow(_) => {
             return None;
         }
+        Target::Ruler | Target::RollRow { .. } => return None,
+        Target::RollCell { .. } => format!("empty {d} click draws a note {d} drag sets its length {d} n"),
+        Target::Note(i) => {
+            let name = nav.active_clip().and_then(|c| c.notes.get(i)).map_or(String::new(), |n| note_name(n.note));
+            format!("{name} {d} drag moves {d} right-click deletes {d} d")
+        }
+        Target::NoteEnd(_) => format!("note end {d} drag stretches it {d} key H/L held"),
+        Target::PianoKey(KeyRoom::Pads, note) => format!("pad {} {d} click plays and selects it", note_name(note)),
+        Target::PianoKey(_, note) => format!("{} {d} click plays it", note_name(note)),
+        Target::Step(_, step) => format!("step {} {d} click toggles {d} drag paints {d} n", step + 1),
+        Target::SeqLane(_) => format!("lane {d} click selects it {d} key [ ]"),
+        Target::ClipEdge(_, _, Edge::Left) => format!("clip start {d} drag trims it {d} key ctrl+h/l held"),
+        Target::ClipEdge(_, _, Edge::Right) => format!("clip end {d} drag stretches it {d} key H/L held"),
+        Target::Brace(BracePart::Start) => format!("loop start {d} drag moves it {d} key h/l"),
+        Target::Brace(BracePart::End) => format!("loop end {d} drag moves it {d} key H/L"),
+        Target::Brace(BracePart::Body) => format!("loop {d} drag slides it {d} key j/k"),
+        Target::Section(i) => {
+            let name = nav.tempo.sections().get(i).map_or("section", |p| &*p.name);
+            format!("{name} {d} click jumps there {d} key ' {}", (i + 1) % 10)
+        }
         Target::Tab(tab) => {
             let label = match tab {
                 ViewTab::Side(t) => t.label(),
@@ -248,7 +344,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             let name = nav.tracks.get(track).map_or("", |t| t.name.as_str());
             match el {
                 TrackElement::Label => format!("{name} {d} click selects {d} key enter"),
-                TrackElement::Clip(i) => select(&format!("clip {}", i + 1), "opens it", "enter"),
+                TrackElement::Clip(i) => format!("clip {} {d} drag moves {d} double-click opens {d} enter", i + 1),
                 TrackElement::Mute => toggle("mute", "m"),
                 TrackElement::Solo => toggle("solo", "s"),
                 TrackElement::RecordArm => toggle("arm", "r"),

@@ -43,7 +43,12 @@ impl App {
             return;
         }
         let key = match event {
-            Event::Key(key) => key,
+            Event::Key(key) => {
+                // A drag under way is put down first, so the key acts on
+                // what the drag left.
+                self.let_go();
+                key
+            }
             // A click or the wheel, answered through these same doors.
             Event::Mouse(mouse) => return self.handle_mouse(mouse),
             _ => return,
@@ -635,9 +640,7 @@ impl App {
             // audio: an edit there asks to unfreeze it first. Moving about
             // just moves.
             Pane::ClipView => {
-                if self.only_moves_here(key)
-                    || !(self.ask_unfreeze_to_edit(self.nav.track_cursor) || self.refuse_frozen_copy())
-                {
+                if self.only_moves_here(key) || !self.clip_view_edit_refused() {
                     self.handle_clip_view_keys(key);
                 }
             }

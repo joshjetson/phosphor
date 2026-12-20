@@ -24,7 +24,7 @@ mod deck_strip;
 use deck_strip::*;
 mod export;
 pub(crate) mod hit;
-use hit::{HitMap, Target, ViewTab};
+use hit::{BracePart, Edge, HitMap, KeyRoom, Target, ViewTab};
 mod clip_view;
 use clip_view::*;
 mod overlays;
@@ -255,7 +255,7 @@ pub(crate) fn draw(
     let mut ci = 0;
     render_top_bar(frame, chunks[ci], nav, transport, hits); ci += 1;
     render_ruler_strip(frame, chunks[ci], nav, transport); ci += 1;
-    render_ruler(frame, chunks[ci], nav, transport); ci += 1;
+    render_ruler(frame, chunks[ci], nav, transport, hits); ci += 1;
     render_tracks(frame, chunks[ci], nav, transport, hits); ci += 1;
 
     if nav.clip_view_visible {

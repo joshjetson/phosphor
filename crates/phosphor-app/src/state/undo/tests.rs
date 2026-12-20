@@ -354,3 +354,46 @@ fn the_stack_is_bounded() {
     }
     assert_eq!(count, UndoStack::MAX);
 }
+
+// ── A drag ──
+
+fn move_clip_to(nav: &mut NavState, start: i64) {
+    let before = nav.undo_checkpoint(UndoScope::TrackClips { track_idx: 0 });
+    nav.tracks[0].clips[0].start_tick = start;
+    nav.commit_undo(before, "move clip");
+}
+
+/// Everything a drag did since its press is one step: the press's
+/// `before`, the last move's `after`; the step before the press stays its
+/// own, and a sweep under way when the press came is not joined.
+#[test]
+fn a_drag_folds_into_one_step() {
+    let mut nav = nav_with_fx();
+    turn_knob(&mut nav, 1.0);
+    let mark = nav.begin_undo_gesture();
+    turn_knob(&mut nav, 2.0);
+    nav.fold_undo_since(mark);
+    assert_eq!(nav.undo_stack.done().len(), 2, "a press joined the sweep before it");
+
+    move_clip_to(&mut nav, 10);
+    let mark = nav.begin_undo_gesture();
+    for start in [20, 30, 40] {
+        move_clip_to(&mut nav, start);
+        nav.fold_undo_since(mark);
+    }
+    assert_eq!(nav.undo_stack.done().len(), 4, "the drag left more than one step");
+    let step = nav.undo_stack.pop_undo().unwrap();
+    let starts = |slice: &StateSlice| match slice {
+        StateSlice::TrackClips { clips, .. } => clips[0].start_tick,
+        _ => panic!("not the clips"),
+    };
+    assert_eq!((starts(&step.before), starts(&step.after)), (10, 40));
+
+    // Dragged back to where it began, it leaves nothing.
+    nav.tracks[0].clips[0].start_tick = 10;
+    let mark = nav.begin_undo_gesture();
+    move_clip_to(&mut nav, 50);
+    move_clip_to(&mut nav, 10);
+    nav.fold_undo_since(mark);
+    assert_eq!(nav.undo_stack.done().len(), 3, "a drag that came home left a step");
+}

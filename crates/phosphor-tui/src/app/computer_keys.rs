@@ -176,7 +176,7 @@ impl App {
 
     /// Why a note would go nowhere: only an instrument track plays one,
     /// and only the selected track, the one the keys are routed to.
-    fn computer_keys_refusal(&self) -> Option<&'static str> {
+    pub(crate) fn computer_keys_refusal(&self) -> Option<&'static str> {
         let heard = self.nav.current_track().is_some_and(|t| t.kind == TrackKind::Instrument && t.is_midi_target());
         (!heard).then_some("keys play an instrument track \u{00b7} pick one")
     }
@@ -184,17 +184,25 @@ impl App {
     /// Each note through the doors a controller's notes take.
     fn play_edges(&mut self, edges: Vec<Edge>) {
         for edge in edges {
-            let bytes = match edge {
-                Edge::On(note) => [0x90, note, self.nav.computer_keys.velocity],
-                Edge::Off(note) => [0x80, note, 0],
-            };
-            let Some(mut message) = MidiMessage::from_bytes(&bytes) else { continue };
-            message.received_micros = Some(clock::now_micros());
-            if let Ok(mut ring) = self.keys_ring.lock() {
-                ring.push(message);
+            match edge {
+                Edge::On(note) => self.play_live_note(note, true),
+                Edge::Off(note) => self.play_live_note(note, false),
             }
-            self.handle_tap(Tap { message, deck: false, port: NO_PORT });
         }
+    }
+
+    /// One note starting or ending on the selected track, played as the
+    /// computer keyboard plays it — and so as a controller does: heard,
+    /// recorded while recording, followed by the sampler's pad cursor. The
+    /// mouse's keyboards play through here too.
+    pub(crate) fn play_live_note(&mut self, note: u8, on: bool) {
+        let bytes = if on { [0x90, note, self.nav.computer_keys.velocity] } else { [0x80, note, 0] };
+        let Some(mut message) = MidiMessage::from_bytes(&bytes) else { return };
+        message.received_micros = Some(clock::now_micros());
+        if let Ok(mut ring) = self.keys_ring.lock() {
+            ring.push(message);
+        }
+        self.handle_tap(Tap { message, deck: false, port: NO_PORT });
     }
 
     /// A key while learning a layout: a tap, a tap taken back, or the

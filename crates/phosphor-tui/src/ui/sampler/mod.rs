@@ -258,14 +258,7 @@ use phosphor_app::state::elide_right as clip_text;
 /// The caret over the key being edited, the keyboard under it, and — in
 /// keys mode — the rule that braces each zone.
 fn band_lines(map: &Map, width: usize) -> Vec<Line<'static>> {
-    // While a chop is open the caret is the landing's, not the pad
-    // cursor's: the keys the slices will take are what the band is about,
-    // and the window follows them so they are on screen however far up the
-    // player moves them.
-    let caret = map.chop.map_or(map.state.cursor, |chop| chop.plan.first);
-    let cursor_note = SamplerState::note_of_pad(caret);
-    let lo = keyboard::window_lo(LOW, HIGH, width, cursor_note);
-
+    let (lo, cursor_note) = band_window(map, width);
     let mut lines = vec![caret_line(map, lo, cursor_note, width)];
     lines.extend(keyboard::band(lo, HIGH, width, |note| key_paint(map, note)));
     // The rule only exists where zones do. In pads mode the row would be
@@ -275,6 +268,17 @@ fn band_lines(map: &Map, width: usize) -> Vec<Line<'static>> {
         lines.push(rule_line(map, lo, width));
     }
     lines
+}
+
+/// The band's lowest key across `width`, and the key the caret is on.
+fn band_window(map: &Map, width: usize) -> (u8, u8) {
+    // While a chop is open the caret is the landing's, not the pad
+    // cursor's: the keys the slices will take are what the band is about,
+    // and the window follows them so they are on screen however far up the
+    // player moves them.
+    let caret = map.chop.map_or(map.state.cursor, |chop| chop.plan.first);
+    let cursor_note = SamplerState::note_of_pad(caret);
+    (keyboard::window_lo(LOW, HIGH, width, cursor_note), cursor_note)
 }
 
 /// How one key on the bed is painted.
@@ -402,7 +406,7 @@ fn source_banner(map: &Map, width: usize) -> Option<Line<'static>> {
 
 // ── The view ──
 
-pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState) {
+pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
     let (width, height) = (area.width as usize, area.height as usize);
     if width == 0 || height == 0 {
         return;
@@ -439,6 +443,10 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState) {
         let mut top = area;
         top.height = rows;
         frame.render_widget(Paragraph::new(lines), top);
+        // The keys under the caret's row, each a pad a click plays.
+        let keys = Rect { y: top.y + 1, height: (keyboard::ROWS as u16).min(rows.saturating_sub(1)), ..top };
+        let lo = band_window(&map, width).0;
+        keyboard::Shape::BAND.register(lo, HIGH, keys, hits, |note| Target::PianoKey(KeyRoom::Pads, note));
         body.y += rows;
         body.height -= rows;
     }

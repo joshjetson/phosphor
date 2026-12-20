@@ -5,17 +5,20 @@
 //! geometry lives here once — which keys are black, where a black key sits
 //! over the white ones beside it, how many whites fit in a width, and which
 //! column a given key lands in. What a key *means* stays with the caller: it
-//! answers with a colour and, if it wants one, a glyph for the key's face.
-//! Nothing about targets, pads or chords reaches this module.
+//! answers with a colour and, if it wants one, a glyph for the key's face,
+//! and names what a click on the key is (see [`Shape::register`]). Nothing
+//! about practice targets, pads or chords reaches this module.
 //!
 //! A keyboard comes in a [`Shape`]: the sampler's band, five rows of keys
 //! two cells wide, and the grand keyboard the chordulator and the practice
 //! room draw, four cells a key with a hairline between whites and each C
 //! named on its key.
 
+use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
+use super::hit::{HitMap, Target};
 use crate::theme;
 
 /// The margin to the left of a keyboard, in cells. Matched on the right so
@@ -157,6 +160,26 @@ impl Shape {
                 row_spans.finish()
             })
             .collect()
+    }
+
+    /// Say where each key [`Shape::draw`] drew into `area` lies, as the
+    /// target `of` its note: the white keys, and the black ones over their
+    /// shoulders on top of them — the same arithmetic as the cells.
+    pub fn register(self, lo: u8, hi: u8, area: Rect, hits: &mut HitMap, of: impl Fn(u8) -> Target) {
+        let width = usize::from(area.width);
+        let shown = self.whites_fitting(width).min(white_index(lo, hi) + 1);
+        let whites = || (lo..=hi).filter(|n| !is_black(*n)).take(shown).enumerate();
+        let fit = |x: usize, w: usize, rows: usize| {
+            let x = area.x + x as u16;
+            let w = (w as u16).min(area.right().saturating_sub(x));
+            Rect::new(x, area.y, w, (rows as u16).min(area.height))
+        };
+        for (i, white) in whites() {
+            hits.add(fit(MARGIN + i * self.key_w, self.key_w - usize::from(self.gap), self.rows), of(white));
+        }
+        for (i, white) in whites().filter(|&(_, w)| has_black_after(w, hi)) {
+            hits.add(fit(MARGIN + i * self.key_w + self.black_at, self.black_w, self.black_rows), of(white + 1));
+        }
     }
 
     /// One cell of the keyboard: `off` cells into white key `white`, on

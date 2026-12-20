@@ -441,6 +441,27 @@ While the ruler, the loop brace, edit mode or the computer keyboard has the
 keys, it has the clicks too: press `Esc` (or click `esc` on the bottom bar)
 first.
 
+**Editing with the mouse.** The editors take drags, and each drag is one
+step of undo.
+
+- **Piano roll.** Click an empty cell to draw a note there (as `n`), and
+  keep dragging to set its length. Click a note to select it, drag it to
+  move it along the grid and up or down, or drag its last cell to stretch
+  it. `Shift`-drag on empty space selects a box of notes; drag one of them
+  to move them all. Right-click a note to delete it (as `d`), or right-drag
+  across several. Click the note names on the left to hear them.
+- **Step grid.** Click a step to write or clear it (as `n`); drag along the
+  row to paint the rest the same way. Right-click clears (as `x`). Click a
+  lane's name to pick it.
+- **Clips.** Drag a clip to move it, its right edge to stretch it, its left
+  edge to trim its front — a beat at a time, as `h`/`l`, `H`/`L` and
+  `Ctrl`+`h`/`l` do with the clip held. A frozen track asks first, and a
+  clip stops when it meets the next one.
+- **Over the lanes.** Click a section's name to jump to it, as `'` and its
+  number do. Drag the loop brace's ends, or its middle to slide it.
+- **Keyboards.** Click a pad on the sampler's keyboard to pick and play it,
+  or a key of the chordulator's keyboard to play it.
+
 **Selecting text.** While Phosphor reads the mouse, your terminal wants a
 key held to select text: `Shift` in most (kitty, WezTerm, Alacritty, GNOME
 Terminal, Konsole, Windows Terminal), `Option` in iTerm2, `fn` in macOS
@@ -3050,7 +3071,8 @@ room's click is its own (see Fingers).
 
 **Mouse** — Click a track, a clip, a tab, a transport switch or a hint on
 the bottom bar: it does what the key for it does. Double-click is `Enter`,
-the wheel scrolls. `Space` then capital `M` turns it off or on; `Shift`
+the wheel scrolls. Drag notes, steps, clips and the loop brace; right-click
+deletes a note. `Space` then capital `M` turns it off or on; `Shift`
 while dragging selects text. See
 [Using the mouse](#using-the-mouse--click-what-youd-press).
 

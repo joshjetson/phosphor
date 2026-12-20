@@ -874,6 +874,7 @@ pub(super) fn render_sequencer(
     area: Rect,
     nav: &NavState,
     snap: &TransportSnapshot,
+    hits: &mut HitMap,
 ) {
     let (width, height) = (area.width as usize, area.height as usize);
     if width == 0 || height == 0 {
@@ -993,6 +994,22 @@ pub(super) fn render_sequencer(
         }
         let spare = height.saturating_sub(sum(&show));
         show[index] += spare.min(wanted - show[index]);
+    }
+
+    // Where a click finds each lane's name and each of its steps.
+    let grid_y = area.y + (show[HEADER] + show[STRIP] + show[RULER]) as u16;
+    for (row, &lane) in seq.lane_rows().iter().take(show[GRID]).enumerate() {
+        let y = grid_y + row as u16;
+        if y >= area.bottom() {
+            break;
+        }
+        hits.add(Rect::new(area.x, y, LABEL_W as u16, 1), Target::SeqLane(lane));
+        for step in geometry.first..geometry.first + geometry.count {
+            if let Some(x) = geometry.x_of(step) {
+                let w = geometry.cell.saturating_sub(1).max(1) as u16;
+                hits.add(Rect::new(area.x + x as u16, y, w, 1), Target::Step(lane, step));
+            }
+        }
     }
 
     let mut lines: Vec<Line> = Vec::new();

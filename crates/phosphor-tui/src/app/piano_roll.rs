@@ -6,7 +6,7 @@ use super::*;
 /// membership rule every column/row operation shares. Column membership is
 /// judged by the note's centre, in ticks, with doubled arithmetic so the
 /// half-tick centre stays exact.
-fn note_in_selection(
+pub(super) fn note_in_selection(
     n: &phosphor_core::clip::NoteSnapshot,
     length_ticks: i64,
     col_range: Option<(usize, usize)>,
@@ -176,7 +176,7 @@ impl App {
         let col_count = self.nav.clip_view.piano_roll.column_count.max(1);
         let col = clip
             .content_position(self.engine.transport.position_ticks())
-            .map_or(0, |pos| ((pos * col_count as i64) / clip.content_ticks()) as usize);
+            .map_or(0, |pos| Self::column_of_tick(pos, col_count, clip.content_ticks()) as usize);
         // A note sounding in this column, nearest the cursor pitch, if any.
         let col_lo = (col as i64 * clip.content_ticks()) / col_count as i64;
         let col_hi = ((col + 1) as i64 * clip.content_ticks()) / col_count as i64;
@@ -455,6 +455,12 @@ impl App {
         ((col as i64 * length_ticks) / cc, ((col + 1) as i64 * length_ticks) / cc)
     }
 
+    /// The column a tick of a clip falls in: the other way round from
+    /// [`Self::column_tick_range`].
+    pub(crate) fn column_of_tick(tick: i64, col_count: usize, length_ticks: i64) -> i64 {
+        tick * col_count.max(1) as i64 / length_ticks.max(1)
+    }
+
     /// Apply a delta to a note's left or right edge. The floor is a 64th
     /// note — the same minimum the recorder keeps — so an edge drag can
     /// shorten a note to a tick of colour but never to nothing.
@@ -666,8 +672,10 @@ impl App {
         if col_count == 0 { return; }
 
         let mut touched = 0usize;
+        let mut col_ticks = 1;
         if let Some(clip) = self.nav.active_clip_mut() {
             let len = clip.content_ticks();
+            col_ticks = (len / col_count as i64).max(1);
             for note in clip.notes.iter_mut() {
                 if note_in_selection(note, len, col_range, row_range, col_count) {
                     touched += 1;
@@ -677,6 +685,20 @@ impl App {
         }
 
         if touched > 0 {
+            // A note is in the highlight by its middle, which a stretch
+            // moves: the highlight grows with the notes it lengthened, so
+            // the next press stretches the same ones.
+            let grow = (delta_ticks.abs() + col_ticks - 1) / col_ticks;
+            let pr = &mut self.nav.clip_view.piano_roll;
+            if let Some((s, e)) = col_range {
+                if right_edge && delta_ticks > 0 {
+                    pr.highlight_end = Some((e + grow as usize).min(col_count - 1));
+                    pr.highlight_start = Some(s);
+                } else if !right_edge && delta_ticks < 0 {
+                    pr.highlight_start = Some(s.saturating_sub(grow as usize));
+                    pr.highlight_end = Some(e);
+                }
+            }
             self.commit_viewed_track(undo_before, "stretch notes");
             self.send_clip_update();
             dbg::system(&format!("piano roll: stretched highlighted notes edge={} delta={}",
@@ -724,6 +746,20 @@ impl App {
         }
 
         if touched > 0 {
+            // The highlight goes with the notes it moved, so the next press
+            // carries the same ones on rather than finding the place they
+            // left empty.
+            let pr = &mut self.nav.clip_view.piano_roll;
+            if let Some((s, e)) = col_range {
+                let by = i64::from(grid_steps).clamp(-(s as i64), col_count.saturating_sub(1 + e) as i64);
+                pr.highlight_start = Some((s as i64 + by) as usize);
+                pr.highlight_end = Some((e as i64 + by) as usize);
+            }
+            if let Some((lo, hi)) = row_range {
+                let by = semitones.clamp(-i32::from(lo), 127 - i32::from(hi));
+                pr.row_highlight_low = Some((i32::from(lo) + by) as u8);
+                pr.row_highlight_high = Some((i32::from(hi) + by) as u8);
+            }
             self.commit_viewed_track(undo_before, "move notes");
             self.send_clip_update();
             dbg::system(&format!("piano roll: moved highlighted notes steps={} semi={}", grid_steps, semitones));

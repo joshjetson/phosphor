@@ -49,7 +49,7 @@ fn app() -> App {
 }
 
 /// Draw a frame the way the main loop does, filling the app's hit map.
-fn frame(app: &mut App) {
+pub(crate) fn frame(app: &mut App) {
     app.follow_layout(W, H);
     let backend = ratatui::backend::TestBackend::new(W, H);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -66,12 +66,12 @@ fn frame(app: &mut App) {
         .unwrap();
 }
 
-fn mouse(app: &mut App, kind: MouseEventKind, (x, y): (u16, u16), modifiers: KeyModifiers) {
+pub(crate) fn mouse(app: &mut App, kind: MouseEventKind, (x, y): (u16, u16), modifiers: KeyModifiers) {
     app.handle_event(Event::Mouse(MouseEvent { kind, column: x, row: y, modifiers }));
 }
 
 /// Where `target` was drawn: a cell inside it.
-fn spot(app: &App, target: Target) -> (u16, u16) {
+pub(crate) fn spot(app: &App, target: Target) -> (u16, u16) {
     let r: Rect = app.mouse.hits.find(target).unwrap_or_else(|| panic!("{target:?} is not on the screen"));
     (r.x + r.width / 2, r.y)
 }

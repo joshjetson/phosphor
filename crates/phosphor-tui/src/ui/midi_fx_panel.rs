@@ -12,11 +12,12 @@ pub(super) fn render(
     nav: &NavState,
     track: &crate::state::TrackState,
     slot: usize,
+    hits: &mut HitMap,
 ) {
     let Some(instance) = track.midi_fx.get(slot) else { return };
     let fx_type = instance.fx_type;
     if fx_type == crate::state::MidiFxType::Chordulator {
-        super::chordulator_panel::render(frame, area, nav, track, instance);
+        super::chordulator_panel::render(frame, area, nav, track, instance, hits);
         return;
     }
     let cursor = nav.clip_view.fx.band;
