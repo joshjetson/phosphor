@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::audio_file::{free_space, sync_folder, wav_bytes, Depth, PartFile, WavFile};
+use crate::audio_file::{free_space, sync_folder, wav_bytes, Depth, PartFile, WavFile, WAV_MOST_BYTES};
 use crate::render::{self, Progress, Song, Span, Stopped};
 
 // ── Settings ──
@@ -318,6 +318,8 @@ pub enum Failed {
     Cancelled,
     /// The disk has `free` bytes and the export could need `needed`.
     NoRoom { needed: u64, free: u64 },
+    /// Longer than one WAV file can hold.
+    TooLong,
     /// A sentence naming the file and what went wrong.
     Write(String),
 }
@@ -333,6 +335,7 @@ impl Failed {
                 needed.div_ceil(1 << 20),
                 free / (1 << 20)
             ),
+            Self::TooLong => "too long for one wav \u{00b7} export a shorter range or as MP3".to_string(),
             Self::Write(why) => format!("export failed: {why} \u{00b7} nothing written"),
         }
     }
@@ -437,6 +440,11 @@ impl Job {
     pub fn run(&self, progress: &Progress) -> Result<Report, Failed> {
         if let Some(target) = self.targets.iter().find(|t| t.kind == Kind::Midi) {
             return self.write_midi(&target.path);
+        }
+        // Known before a frame is rendered, rather than found at 4 GB.
+        let frames = render::span_frames(self.span, self.rate, &self.song.tempo);
+        if self.targets.iter().any(|t| matches!(t.kind, Kind::Wav(depth) if wav_bytes(frames, 2, depth) > WAV_MOST_BYTES)) {
+            return Err(Failed::TooLong);
         }
         if let Some(first) = self.targets.first() {
             if let Some(free) = free_space(&first.path) {

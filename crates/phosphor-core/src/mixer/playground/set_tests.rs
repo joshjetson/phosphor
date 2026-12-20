@@ -113,6 +113,33 @@ fn a_placed_launch_lands_on_its_tick_to_the_frame() {
     }
 }
 
+/// A placed launch that lands late — its moment gone by while the deck was
+/// busy — begins its mix where it lands, never part done: the crossfader
+/// does not jump.
+#[test]
+fn a_late_landing_mixes_from_where_it_lands() {
+    let mut rig = Rig::new(120.0);
+    let (a, b) = (steady(BAR_FRAMES * 4, 0.5), steady(BAR_FRAMES * 4, 0.25));
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: audio(1, &a, BAR * 4) });
+    rig.run(BAR_FRAMES * 2, 512);
+    // Its moment, a bar in, is a bar gone.
+    rig.send(PlaygroundCommand::LaunchAt {
+        player: PlayerId::B,
+        source: audio(2, &b, BAR * 4),
+        after: PlayerId::A,
+        ticks_into: BAR,
+        mix: Some((1.0, BAR)),
+    });
+    rig.run(BAR_FRAMES * 2, 512);
+    let landed = BAR_FRAMES * 2;
+    let start = 0.5 * deck_a_gain(0.0) + 0.25 * deck_b_gain(0.0);
+    assert!((rig.main[landed + 64] - start).abs() < 1e-2, "the fader jumped: {} for {start}", rig.main[landed + 64]);
+    let middle = 0.5 * deck_a_gain(0.5) + 0.25 * deck_b_gain(0.5);
+    let half = landed + BAR_FRAMES / 2;
+    assert!((rig.main[half] - middle).abs() < 2e-2, "half way: {} for {middle}", rig.main[half]);
+    assert!((rig.main[landed + BAR_FRAMES + 4_096] - 0.25).abs() < 1e-4, "after the mix");
+}
+
 /// What a link sounds like rehearsed on the cue is what it sounds like
 /// played to the room: the same moment, the same law, sample for sample.
 #[test]

@@ -280,7 +280,7 @@ impl PlaygroundState {
     }
 
     /// How far the automatic mix has come, 0..1 — 0 while deck B waits for
-    /// its moment — or `None` when none runs.
+    /// its moment (see [`Self::next_in`]) — or `None` when none runs.
     #[must_use]
     pub fn mix_progress(&self) -> Option<f32> {
         self.mix?;
@@ -365,7 +365,7 @@ impl PlaygroundState {
     }
 
     /// `ticks` at the song's tempo, in seconds.
-    fn seconds(&self, ticks: i64, song: Song) -> f64 {
+    pub(super) fn seconds(&self, ticks: i64, song: Song) -> f64 {
         ticks as f64 / ticks_per_second(song)
     }
 

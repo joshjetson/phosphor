@@ -79,8 +79,10 @@ impl Default for SetRecorder {
     }
 }
 
+/// The writer thread's end: each recording's first file, and the stem the
+/// files after it are named from.
 struct Writer {
-    files: Sender<PathBuf>,
+    files: Sender<(PathBuf, String)>,
     thread: std::thread::JoinHandle<()>,
 }
 
@@ -110,10 +112,13 @@ impl SetRecorder {
     /// rings are answered — for the caller to keep as long as the mixer
     /// may hold its end, so the audio thread's drop of it is never the
     /// free.
-    pub fn start(&mut self, target: PathBuf, rate: u32, out: &mut Commands) -> Result<Option<TapKeep>, String> {
+    /// The file is the first free name for `stem` in `dir` (see
+    /// [`free_name`]); a set too long for one WAV goes on in the next.
+    pub fn start(&mut self, dir: &Path, stem: &str, rate: u32, out: &mut Commands) -> Result<Option<TapKeep>, String> {
         if self.recording.is_some() {
             return Err("a set is being recorded already".into());
         }
+        let target = free_name(dir, stem);
         let least = u64::from(rate) * 2 * Depth::Float32.bytes() * LEAST_SECONDS;
         if free_space(&target).is_some_and(|free| free < least) {
             return Err("no room for a set \u{b7} free some space, b again".into());
@@ -134,7 +139,7 @@ impl SetRecorder {
             kept = Some(keep);
         }
         let writer = self.writer.as_ref().expect("made above");
-        writer.files.send(target.clone()).map_err(|_| "the set's writer has stopped".to_string())?;
+        writer.files.send((target.clone(), stem.to_string())).map_err(|_| "the set's writer has stopped".to_string())?;
         self.shared.stopped.store(false, Ordering::Relaxed);
         out.push(MixerCommand::RecordSet(true));
         self.recording = Some(target);
@@ -179,32 +184,33 @@ impl SetRecorder {
 /// A free name for a set recorded into `dir` as `stem`: `stem.wav`, or
 /// `stem-2.wav` and on when that is taken — a recording never replaces a
 /// file.
-#[must_use]
-pub fn free_name(dir: &Path, stem: &str) -> PathBuf {
+fn free_name(dir: &Path, stem: &str) -> PathBuf {
     let named = |n: u32| dir.join(if n < 2 { format!("{stem}.wav") } else { format!("{stem}-{n}.wav") });
     (1..).map(named).find(|p| !p.exists() && !crate::audio_file::part_path(p).exists()).unwrap_or_else(|| named(1))
 }
 
-/// A file of the set being written: where it is, what it began as — the
-/// name the next file follows on from — and the frame its header was last
-/// brought up to date at.
+/// A file of the set being written: the file, the folder and stem the set
+/// was asked for — the next file is the stem's next free name, `set-2`
+/// then `set-3` — and the frame of the set its header was last brought up
+/// to date at.
 struct Take {
     file: WavFile,
-    first: PathBuf,
+    named: (PathBuf, String),
     flushed: u64,
 }
 
 impl Take {
-    fn open(target: &Path, first: PathBuf, (rate, most): (u32, u64)) -> std::io::Result<Self> {
+    fn open(target: &Path, stem: String, flushed: u64, (rate, most): (u32, u64)) -> std::io::Result<Self> {
         let file = WavFile::create(target, rate, 2, Depth::Float32)?.holding_at_most(most);
-        Ok(Self { file, first, flushed: 0 })
+        let dir = target.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+        Ok(Self { file, named: (dir, stem), flushed })
     }
 }
 
 /// The writer thread: the ring into files, in stream order — frames up to
 /// each mark, then the mark. When the screen lets go it writes what is
 /// left, closes a file still open and keeps it.
-fn write(mut reader: TakeReader, files: &Receiver<PathBuf>, shared: &Shared, (rate, most): (u32, u64)) {
+fn write(mut reader: TakeReader, files: &Receiver<(PathBuf, String)>, shared: &Shared, (rate, most): (u32, u64)) {
     let mut take: Option<Take> = None;
     let mut at: u64 = 0;
     let mut buf = vec![0.0f32; 4096];
@@ -226,7 +232,7 @@ fn write(mut reader: TakeReader, files: &Receiver<PathBuf>, shared: &Shared, (ra
                     TakeMark::Start { .. } => {
                         shared.frames.store(0, Ordering::Relaxed);
                         let target = files.recv_timeout(Duration::from_secs(1)).ok();
-                        take = target.and_then(|t| match Take::open(&t, t.clone(), (rate, most)) {
+                        take = target.and_then(|(t, stem)| match Take::open(&t, stem, 0, (rate, most)) {
                             Ok(take) => Some(take),
                             Err(e) => {
                                 shared.say(format!("the set could not be started \u{b7} {e}"));
@@ -247,7 +253,7 @@ fn write(mut reader: TakeReader, files: &Receiver<PathBuf>, shared: &Shared, (ra
                     }
                     TakeMark::Stop { .. } => {
                         if let Some(t) = take.take() {
-                            shared.say(keep(t.file, shared, rate));
+                            shared.say(keep(t, None, shared, rate));
                         }
                     }
                     TakeMark::Wrap { .. } | TakeMark::Discard { .. } => {}
@@ -256,7 +262,7 @@ fn write(mut reader: TakeReader, files: &Receiver<PathBuf>, shared: &Shared, (ra
             None => {
                 if gone {
                     if let Some(t) = take.take() {
-                        shared.say(keep(t.file, shared, rate));
+                        shared.say(keep(t, None, shared, rate));
                     }
                     return;
                 }
@@ -279,10 +285,10 @@ fn put(take: &mut Option<Take>, samples: &[f32], shared: &Shared, (rate, most): 
     if written.as_ref().is_err_and(is_full) {
         // A full WAV: kept, and the set goes on in the next name.
         let Some(t) = take.take() else { return };
-        let stem = t.first.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-        let next = free_name(t.first.parent().unwrap_or(Path::new(".")), &stem);
-        shared.say(keep(t.file, shared, rate));
-        match Take::open(&next, t.first, (rate, most)) {
+        let (dir, stem) = t.named.clone();
+        let next = free_name(&dir, &stem);
+        shared.say(keep(t, None, shared, rate));
+        match Take::open(&next, stem, shared.frames.load(Ordering::Relaxed), (rate, most)) {
             Ok(mut opened) => {
                 let name = next.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 shared.say(format!("the set goes on in {name}"));
@@ -301,37 +307,38 @@ fn put(take: &mut Option<Take>, samples: &[f32], shared: &Shared, (rate, most): 
             }
         }
         Err(e) => {
-            let words = if e.kind() == std::io::ErrorKind::StorageFull {
-                format!("disk full \u{b7} set saved up to {} \u{b7} free space, b again", clock_words(shared.seconds(rate)))
-            } else {
-                format!("the set stopped at {} \u{b7} {e}", clock_words(shared.seconds(rate)))
-            };
-            if let Some(t) = take.take() {
-                shared.say(keep(t.file, shared, rate));
+            match take.take() {
+                Some(t) => shared.say(keep(t, Some(&e), shared, rate)),
+                None => shared.say(format!("the set stopped \u{b7} {e}")),
             }
-            shared.say(words);
             shared.stopped.store(true, Ordering::Relaxed);
         }
     }
 }
 
-/// Close `file` and give it its name whatever happens — a header that
-/// could not be finished leaves the one last brought up to date; the
-/// sentence that says so.
-fn keep(file: WavFile, shared: &Shared, rate: u32) -> String {
-    let seconds = shared.seconds(rate);
-    match file.keep() {
-        Ok((path, closed)) => {
-            if let Some(dir) = path.parent() {
-                crate::audio_file::sync_folder(dir);
-            }
-            let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            match closed {
-                None => format!("set saved \u{b7} {name} \u{b7} {}", clock_words(seconds)),
-                Some(_) => format!("set kept, its end unfinished \u{b7} {name}"),
-            }
-        }
-        Err(e) => format!("the set could not be named \u{b7} {e}"),
+/// Close the take's file and give it its name whatever happens — a header
+/// that could not be finished leaves the one last brought up to date, and
+/// a name that cannot be given leaves the `.part` — and the one sentence
+/// that says so: how long the file plays, and, when `why` the set stopped
+/// is given, how to go on.
+fn keep(t: Take, why: Option<&std::io::Error>, shared: &Shared, rate: u32) -> String {
+    let name = |path: &Path| path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let flushed = t.flushed;
+    let (path, closed) = match t.file.keep() {
+        Ok(kept) => kept,
+        Err((part, e)) => return format!("set left as {} \u{b7} name it .wav \u{b7} {e}", name(&part)),
+    };
+    if let Some(dir) = path.parent() {
+        crate::audio_file::sync_folder(dir);
+    }
+    // An unfinished header plays to its last update.
+    let frames = if closed.is_some() { flushed } else { shared.frames.load(Ordering::Relaxed) };
+    let time = clock_words(frames as f64 / f64::from(rate.max(1)));
+    match why {
+        Some(e) if e.kind() == std::io::ErrorKind::StorageFull => format!("disk full \u{b7} set kept to {time} \u{b7} free space, b again"),
+        Some(e) => format!("the set stopped at {time} \u{b7} {e}"),
+        None if closed.is_some() => format!("set kept to {time}, its end unfinished \u{b7} {}", name(&path)),
+        None => format!("set saved \u{b7} {} \u{b7} {time}", name(&path)),
     }
 }
 
@@ -344,6 +351,7 @@ mod tests {
     #[test]
     fn a_full_wav_goes_on_in_the_next() {
         let dir = std::env::temp_dir().join(format!("phosphor-set-full-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // The tap's rate sizes its ring (four seconds of it), and this one
         // holds every frame pushed below: the push never waits for the
@@ -358,7 +366,10 @@ mod tests {
             // writer takes off the ring at a time.
             std::thread::spawn(move || write(reader, &waiting, &shared, (1_000, 20_000)))
         };
-        files.send(dir.join("set.wav")).unwrap();
+        // Asked as "set" with set.wav taken: set-2, and on from the stem —
+        // set-3, set-4 — never set-2-2.
+        std::fs::write(dir.join("set.wav"), b"an older set").unwrap();
+        files.send((free_name(&dir, "set"), "set".into())).unwrap();
         tap.mark(TakeMark::Start { frame: tap.frame(), tick: 0, channels: 2 });
         for i in 0..6_000 {
             tap.push(i as f32, i as f32);
@@ -367,11 +378,12 @@ mod tests {
         shared.closing.store(true, Ordering::Relaxed);
         writer.join().unwrap();
         let frames = |name: &str| hound::WavReader::open(dir.join(name)).map(|r| r.len() / 2);
-        let counts: Vec<u32> = ["set.wav", "set-2.wav", "set-3.wav"].iter().map(|n| frames(n).unwrap()).collect();
+        let counts: Vec<u32> = ["set-2.wav", "set-3.wav", "set-4.wav"].iter().map(|n| frames(n).unwrap()).collect();
         assert_eq!(counts.iter().sum::<u32>(), 6_000, "{counts:?}");
         assert!(counts.iter().all(|&c| c <= 2_500), "{counts:?}");
+        assert_eq!(std::fs::read(dir.join("set.wav")).unwrap(), b"an older set");
         let said = shared.said.lock().unwrap().join(" | ");
-        assert!(said.contains("goes on in set-2.wav"), "{said}");
+        assert!(said.contains("goes on in set-3.wav"), "{said}");
         assert!(!shared.stopped.load(Ordering::Relaxed));
         std::fs::remove_dir_all(&dir).ok();
     }

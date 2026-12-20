@@ -2976,8 +2976,10 @@ to the next on its own:
    its place in the chain — `1`, `2`, `3` — at its top left.
 2. Do the same from that one to the next. Link the last back to the first
    and the set goes round.
-3. Launch the first. When its time is nearly up, the next starts on deck B,
-   on the bar, and the mix runs. Then B becomes A, and its own link goes on.
+3. Launch the first. Under the crossfader, `next in 0:12` counts down to
+   the change. Then the next starts on deck B, on the bar, and the mix
+   runs; B becomes A, and its own link goes on. `m` during the countdown
+   calls the mix off: the next still comes in, and you mix by hand.
 
 Each link has its own transition. `t` (or a click on the circle's number)
 holds it: `h`/`l` bring the next one in earlier or later (in bars before

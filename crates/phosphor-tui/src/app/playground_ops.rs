@@ -168,12 +168,19 @@ impl App {
     }
 
     /// `m`, Enter on the strip, or the mix's button: the automatic mix
-    /// from A to B, or stopped where it is.
+    /// from A to B, or stopped where it is. A chain's mix still waiting
+    /// for its moment is called off the same way: its next still comes in
+    /// then, under a fader left on A, for a mix by hand.
     pub(crate) fn toggle_mix(&mut self) {
         let bars = self.nav.playground.mix_bars;
-        match self.play_playground(|pg, song, out| pg.toggle_mix(song, out)) {
-            Ok(true) => self.flash(format!("mixing A to B over {bars} bars")),
-            Ok(false) => self.flash("mix stopped \u{b7} the fader stays"),
+        let asked = self.play_playground(|pg, song, out| {
+            let waiting = pg.next_in(song).is_some();
+            pg.toggle_mix(song, out).map(|on| (on, waiting))
+        });
+        match asked {
+            Ok((true, _)) => self.flash(format!("mixing A to B over {bars} bars")),
+            Ok((false, true)) => self.flash("the chain's mix is off \u{b7} B still comes in \u{b7} m mixes"),
+            Ok((false, false)) => self.flash("mix stopped \u{b7} the fader stays"),
             Err(why) => self.flash(why),
         }
     }

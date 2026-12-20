@@ -188,23 +188,25 @@ impl PlaygroundState {
     pub(super) fn follow_chain(&mut self, song: Song, out: &mut Commands) -> Option<String> {
         let a = self.player_of(Deck::A);
         let b = self.player_of(Deck::B);
-        let Some(id) = self.meter.view(a).slot else {
-            self.run = Run::default();
+        let a_on = self.meter.view(a).slot;
+        if a_on.is_none() || self.run.on != a_on {
+            // Deck A let go or took another circle: a next still waiting
+            // for the old one's moment would come in at once, or at a
+            // moment that no longer means anything — it comes off.
+            self.take_back_placed(b, out);
+            self.run = Run { on: a_on, ..Run::default() };
+        }
+        let id = a_on?;
+        // Landed, the next is the room's: an edit, an undo or an unlink
+        // from here on leaves it, its mix and the crossfader alone.
+        if self.run.placed.is_some_and(|(_, placed)| self.meter.view(b).slot == Some(placed)) {
             return None;
-        };
-        if self.run.on != Some(id) {
-            self.run = Run { on: Some(id), ..Run::default() };
         }
         let index = self.index_of(id)?;
         let next = self.slots[index].link.and_then(|link| Some((link, self.index_of(link.to)?)));
         let Some((link, to)) = next else {
             // The link went before its moment: the next placed comes off.
-            if let Some((_, placed)) = self.run.placed.take() {
-                if self.on(b) == Some(placed) {
-                    self.stop(b, out);
-                    self.mix = None;
-                }
-            }
+            self.take_back_placed(b, out);
             return None;
         };
         if self.run.placed == Some((link, self.slots[to].id)) {
@@ -222,7 +224,9 @@ impl PlaygroundState {
         if track.is_some() && [PlayerId::Preview, PlayerId::Next].into_iter().any(|p| self.on(p).and_then(|s| self.track_of(s)) == track) {
             self.stop_rehearsal(out);
         }
-        let source = match self.source(to, song) {
+        // Refused here, not dropped by the engine without a word with its
+        // mix waiting on it for ever.
+        let source = match self.track_free(to, b).and_then(|()| self.source(to, song)) {
             Ok(source) => source,
             Err(why) => return Some(format!("the chain stops \u{b7} {why}")),
         };
@@ -233,6 +237,35 @@ impl PlaygroundState {
         out.push(MixerCommand::Playground(PlaygroundCommand::LaunchAt { player: b, source, after: a, ticks_into: point, mix }));
         self.mix_asked(b);
         first_time.then(|| format!("next in the chain: {}", self.slots[to].name))
+    }
+
+    /// How long until the chain's next comes in and its mix begins, in
+    /// seconds — while it waits for that moment; `None` once it is heard,
+    /// or when no chain's mix waits. Counted from deck A's loop's start,
+    /// as the engine counts the moment.
+    #[must_use]
+    pub fn next_in(&self, song: Song) -> Option<f64> {
+        let b = self.player_of(Deck::B);
+        if self.mix.is_none() || self.meter.mix().is_some() {
+            return None;
+        }
+        let (link, placed) = self.run.placed?;
+        if self.meter.view(b).slot == Some(placed) {
+            return None;
+        }
+        let a = self.meter.view(self.player_of(Deck::A));
+        let (_, point) = self.transition(self.index_of(a.slot?)?, link, song)?;
+        Some(self.seconds((point - a.ticks as i64).max(0), song))
+    }
+
+    /// The next placed on deck B `b` comes off — while it still waits for
+    /// its moment; one already heard is the room's and stays.
+    fn take_back_placed(&mut self, b: PlayerId, out: &mut Commands) {
+        let Some((_, placed)) = self.run.placed.take() else { return };
+        // The stop forgets the mix asked into it.
+        if self.on(b) == Some(placed) && self.meter.view(b).slot != Some(placed) {
+            self.stop(b, out);
+        }
     }
 
     /// Rehearse circle `index`'s link on the cue: see the module's notes.

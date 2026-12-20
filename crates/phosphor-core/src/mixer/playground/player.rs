@@ -163,19 +163,21 @@ impl Player {
     /// carry on from the new place.
     pub(super) fn nudge(&mut self, ticks: f64, clock: Now) {
         let Some(now) = self.now.as_mut() else { return };
-        // Crossfaded from where it reads now — a nudge on top of one still
-        // fading takes over that fade from the current read.
-        if matches!(now.source.sound, Sound::Audio(_)) {
+        // Crossfaded from where it reads now, at the gain it has reached:
+        // one still fading in fades out from there. A loop it took over
+        // from, still in its few milliseconds of fading out, is left to
+        // finish rather than cut, and the nudged read rides the fade-in
+        // already running.
+        let fading_another = self.old.as_ref().is_some_and(|o| o.playing.source.slot != now.source.slot);
+        if matches!(now.source.sound, Sound::Audio(_)) && !fading_another {
             let before = Playing { source: now.source.clone(), start: now.start, fade_in: 0.0, held: Sounding::default() };
-            self.old = Some(Old { playing: before, until: 0, fade: self.fade, faded: 0.0 });
+            self.old = Some(Old { playing: before, until: 0, fade: self.fade, faded: now.fade_in });
             now.fade_in = self.fade;
         }
+        // Held back past its first tick, a loop reads its last time round
+        // there (see `read`): its start, what the clock and a placed launch
+        // count from, moves by the nudge and no more.
         now.start = now.start.shifted(-ticks, clock.rate);
-        // Held back past its first tick, a loop reads from its last time
-        // round rather than from silence.
-        if !now.source.once && clock.since(now.start) < 0.0 {
-            now.start = now.start.shifted(-(now.source.loop_ticks.max(1) as f64), clock.rate);
-        }
     }
 
     /// Off at once, with the fade.
@@ -349,13 +351,14 @@ impl Player {
 }
 
 /// The loop's sound `t` ticks after it started: its phase mapped onto its
-/// length in the buffer — tick-locked — or silence past the end of a loop
-/// played once, before its start, or off the end of a buffer shorter than
-/// the loop says.
+/// length in the buffer — tick-locked; a loop read before its start, as a
+/// nudge behind it does, reads its time round before — or silence before
+/// the start or past the end of a loop played once, or off the end of a
+/// buffer shorter than the loop says.
 fn read(audio: &LoopAudio, playing: &Playing, t: f64) -> (f32, f32) {
     let length = playing.source.loop_ticks.max(1) as f64;
     let phase = playing.phase(t);
-    if t < 0.0 || phase >= length {
+    if (t < 0.0 && playing.source.once) || phase >= length {
         return (0.0, 0.0);
     }
     let total = audio.pcm.frames() as f64;
@@ -406,7 +409,8 @@ fn emit(playing: &mut Playing, clip: &MidiClip, (from, to): (usize, usize), cloc
     let tb = t0 + to as f64 * per_frame;
     let len = length as f64;
     let (first, last) = if playing.source.once { (0, 0) } else { ((ta / len).floor() as i64, (tb / len).floor() as i64) };
-    for round in first.max(0)..=last {
+    // A loop nudged behind its start is in its time round before, -1.
+    for round in first..=last {
         for event in &clip.events {
             let off = event.status & 0xF0 == 0x80 || (event.status & 0xF0 == 0x90 && event.data2 == 0);
             let tick = match event.tick {

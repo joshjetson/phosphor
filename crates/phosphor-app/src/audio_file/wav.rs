@@ -136,11 +136,12 @@ impl WavFile {
     /// keeps when the disk fills under it. The header is finished when it
     /// can be; when it cannot, the file keeps the one last flushed, and
     /// plays up to there. Answers its name, and why the close failed if
-    /// it did; an error only when even the rename failed.
-    pub fn keep(self) -> io::Result<(PathBuf, Option<io::Error>)> {
+    /// it did; when even the rename fails, the `.part` it stayed under
+    /// and why.
+    pub fn keep(self) -> Result<(PathBuf, Option<io::Error>), (PathBuf, io::Error)> {
         let closed = self.writer.finalize().map_err(hound_error).err();
         let _ = self.part.sync();
-        Ok((self.part.commit()?, closed))
+        Ok((self.part.commit_or_keep()?, closed))
     }
 }
 

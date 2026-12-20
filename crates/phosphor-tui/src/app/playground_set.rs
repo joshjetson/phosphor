@@ -12,7 +12,7 @@ use crate::state::undo::{StateSlice, UndoScope};
 use phosphor_app::playground::chain::Part;
 use phosphor_app::playground::decks::{clock_words, Deck};
 use phosphor_app::playground::screen::{Held, Holding};
-use phosphor_app::playground::{downbeat, record, SlotSource, Song};
+use phosphor_app::playground::{downbeat, SlotSource, Song};
 
 /// The small nudge of a deck, in milliseconds, and the big one as a share
 /// of a beat.
@@ -234,8 +234,8 @@ impl App {
         }
         let (h, m, _) = phosphor_app::wall_clock::time(phosphor_app::wall_clock::now());
         let song = phosphor_app::export::default_name(self.session_path.as_deref(), phosphor_app::export::today());
-        let target = record::free_name(&self.export_folder(), &format!("{song}-set-{h:02}{m:02}"));
-        match self.set_recorder.start(target, self.nav.sample_rate, &mut out) {
+        let stem = format!("{song}-set-{h:02}{m:02}");
+        match self.set_recorder.start(&self.export_folder(), &stem, self.nav.sample_rate, &mut out) {
             Ok(kept) => {
                 // The rings the mixer's end shares, held here, as an audio
                 // track's are: the audio thread's drop is never their free.

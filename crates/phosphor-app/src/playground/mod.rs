@@ -314,22 +314,28 @@ impl PlaygroundState {
     /// preview at once, phase-aligned.
     pub fn launch_on(&mut self, index: usize, player: PlayerId, song: Song, out: &mut Commands) -> Result<(), String> {
         let source = self.source(index, song)?;
-        // A track plays on one player at a time: its strip has one place
-        // to go, and a preview of it would be the deck's sound in the cue
-        // with the deck's own notes cut under it.
-        if let Some(track) = self.track_of(source.slot) {
-            let elsewhere = PlayerId::ALL
-                .into_iter()
-                .filter(|&p| p != player)
-                .find(|&p| self.on(p).and_then(|slot| self.track_of(slot)) == Some(track));
-            if let Some(other) = elsewhere {
-                return Err(format!("{} \u{b7} its track is on {} already", self.slots[index].name, player_words(other)));
-            }
-        }
+        self.track_free(index, player)?;
         self.cue_taken(player);
         self.give(player, &source);
         out.push(MixerCommand::Playground(PlaygroundCommand::Launch { player, source }));
         Ok(())
+    }
+
+    /// Whether circle `index` may play on `player`: a track plays on one
+    /// player at a time — its strip has one place to go, and a preview of
+    /// it would be the deck's sound in the cue with the deck's own notes
+    /// cut under it. The engine refuses the same, without a word; this is
+    /// where the words are.
+    fn track_free(&self, index: usize, player: PlayerId) -> Result<(), String> {
+        let Some(track) = self.slots.get(index).and_then(|s| self.track_of(s.id)) else { return Ok(()) };
+        let elsewhere = PlayerId::ALL
+            .into_iter()
+            .filter(|&p| p != player)
+            .find(|&p| self.on(p).and_then(|slot| self.track_of(slot)) == Some(track));
+        match elsewhere {
+            Some(other) => Err(format!("{} \u{b7} its track is on {} already", self.slots[index].name, player_words(other))),
+            None => Ok(()),
+        }
     }
 
     /// What `player` is told to play, as this side keeps it. A mix asked

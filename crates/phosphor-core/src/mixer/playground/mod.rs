@@ -212,7 +212,8 @@ pub enum PlaygroundCommand {
     /// the loop `after` plays — a chain's next, placed by the loop it
     /// follows rather than by a quantum, so it comes in where that loop's
     /// transition is to the frame, as its rehearsal did. Sent early; it
-    /// waits, following the loop it is placed by if that is nudged. With
+    /// waits, following the loop it is placed by if that is nudged, and
+    /// goes on waiting if that loop goes first — the sender takes it. With
     /// `mix`, the crossfader is carried to `.0` over `.1` ticks from that
     /// moment — see [`PlaygroundCommand::MixInto`].
     LaunchAt { player: PlayerId, source: Source, after: PlayerId, ticks_into: i64, mix: Option<(f32, i64)> },
@@ -551,7 +552,12 @@ impl Playground {
         let (began, from) = match fade.began {
             Some(began) => began,
             None => match player.started().filter(|_| !player.waiting()) {
-                Some(start) => *fade.began.insert((start, self.crossfader)),
+                // From the tick its loop starts — or, landed late with that
+                // tick behind it, from now: a mix never jumps in part done.
+                Some(start) => {
+                    let began = if self.clock.since(start) > 0.0 { self.clock.mark } else { start };
+                    *fade.began.insert((began, self.crossfader))
+                }
                 // Its deck let go before it was heard: no mix.
                 None if !player.waiting() => {
                     self.fade = None;
@@ -648,10 +654,10 @@ impl Playground {
                         let start = Mark { tick: s.tick + ticks, residual: s.residual };
                         (start, now.frames_to_mark(start))
                     }
-                    // That loop is not on yet: wait for it.
-                    None if leader.waiting() => (now.mark, u64::MAX),
-                    // It has gone: the next comes in now.
-                    None => (now.mark, 0),
+                    // That loop is not on yet, or has gone before the
+                    // moment: wait — for it, or for the screen, which
+                    // takes a next whose leader went back.
+                    None => (now.mark, u64::MAX),
                 };
             }
             None => {}
@@ -777,10 +783,11 @@ impl Playground {
             self.meter.publish(index, player.view(self.clock));
         }
         self.meter.crossfader.store(self.crossfader.to_bits(), Ordering::Relaxed);
-        let mix = self.fade.map_or(-1.0, |f| match f.began {
-            Some((began, _)) => (self.clock.since(began) / f.ticks as f64).clamp(0.0, 1.0) as f32,
-            None => 0.0,
-        });
+        // A mix waiting for its deck to land is no mix yet.
+        let mix = match self.fade {
+            Some(Fade { began: Some((began, _)), ticks, .. }) => (self.clock.since(began) / ticks as f64).clamp(0.0, 1.0) as f32,
+            _ => -1.0,
+        };
         self.meter.mix.store(mix.to_bits(), Ordering::Relaxed);
         cued
     }

@@ -56,6 +56,18 @@ impl PartFile {
         self.committed = true;
         Ok(self.target.clone())
     }
+
+    /// Give it its real name, or — the rename refused — leave it under
+    /// its `.part` name rather than take it away: for a recording, which
+    /// cannot be made again, where a commit is the whole of a take. The
+    /// error answers where the file stayed.
+    pub fn commit_or_keep(mut self) -> Result<PathBuf, (PathBuf, io::Error)> {
+        self.committed = true;
+        match std::fs::rename(&self.part, &self.target) {
+            Ok(()) => Ok(self.target.clone()),
+            Err(e) => Err((self.part.clone(), e)),
+        }
+    }
 }
 
 impl Drop for PartFile {
@@ -149,6 +161,29 @@ mod tests {
         assert_eq!(part.commit().unwrap(), target);
         assert_eq!(std::fs::read(&target).unwrap(), b"the new one");
         assert!(!part_path(&target).exists());
+    }
+
+    /// A recording's commit that cannot rename leaves the `.part`, and
+    /// says where; the plain commit still takes it away.
+    #[test]
+    fn a_kept_part_survives_a_refused_name() {
+        let dir = scratch("kept");
+        // A folder with something in it where the file should go: no
+        // file can be renamed onto it.
+        let target = dir.join("set.wav");
+        std::fs::create_dir_all(target.join("in the way")).unwrap();
+        let (part, mut file) = PartFile::create(&target).unwrap();
+        file.write_all(b"the set").unwrap();
+        drop(file);
+        let (left, _) = part.commit_or_keep().unwrap_err();
+        assert_eq!(left, part_path(&target));
+        assert_eq!(std::fs::read(&left).unwrap(), b"the set");
+
+        let (part, file) = PartFile::create(&dir.join("other.wav")).unwrap();
+        drop(file);
+        std::fs::create_dir_all(dir.join("other.wav/in the way")).unwrap();
+        assert!(part.commit().is_err());
+        assert!(!part_path(&dir.join("other.wav")).exists());
     }
 
     #[test]

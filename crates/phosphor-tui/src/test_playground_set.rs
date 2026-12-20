@@ -104,6 +104,101 @@ fn a_chain_plays_itself_through_the_engine() {
     assert_eq!(pg.on(PlayerId::A), None, "the circle mixed out of still plays");
 }
 
+/// Once the next has come in, an edit of the link, its Esc, its undo and
+/// an unlink leave it, its mix and the crossfader alone: the mix runs on
+/// and B becomes A as it would have.
+#[test]
+fn a_landed_next_is_left_alone() {
+    let mut rig = Rig::new();
+    with_circles(&mut rig.app);
+    link_quickly(&mut rig.app);
+    rig.app.nav.playground_screen.cursor = 0;
+    press(&mut rig.app, KeyCode::Enter);
+    let second = rig.app.nav.playground.slots[1].id;
+    for _ in 0..60 {
+        if rig.app.nav.playground.meter.view(PlayerId::B).slot == Some(second) {
+            break;
+        }
+        rig.run(0.1);
+    }
+    rig.run(0.2);
+    assert!(rig.app.nav.playground.meter.mix().is_some(), "the link's mix did not begin");
+    let edits: [&[KeyCode]; 4] = [
+        &[KeyCode::Char('t'), KeyCode::Char('l'), KeyCode::Enter],
+        &[KeyCode::Char('t'), KeyCode::Char('L'), KeyCode::Esc],
+        &[KeyCode::Char('u')],
+        &[KeyCode::Char('t'), KeyCode::Char('d'), KeyCode::Char('y')],
+    ];
+    for keys in edits {
+        let before = rig.app.nav.playground.meter.mix().unwrap_or(1.0);
+        for &key in keys {
+            press(&mut rig.app, key);
+        }
+        rig.run(0.1);
+        let pg = &rig.app.nav.playground;
+        assert_eq!(pg.meter.view(PlayerId::B).slot, Some(second), "{keys:?} took the next off the room");
+        assert!(pg.meter.mix().is_none_or(|m| m > before), "{keys:?} froze the mix at {before}");
+    }
+    for _ in 0..40 {
+        if rig.app.nav.playground.player_of(Deck::A) == PlayerId::B {
+            break;
+        }
+        rig.run(0.1);
+    }
+    assert_eq!(rig.app.nav.playground.player_of(Deck::A), PlayerId::B, "the mix never finished");
+}
+
+/// A next still waiting for its moment comes off when deck A lets go of
+/// the circle it follows: it never comes in at once, or at a moment that
+/// no longer means anything.
+#[test]
+fn a_waiting_next_goes_with_its_leader() {
+    let mut rig = Rig::new();
+    with_circles(&mut rig.app);
+    link_quickly(&mut rig.app);
+    let link = rig.app.nav.playground.slots[0].link.unwrap();
+    rig.app.nav.playground.slots[0].link = Some(phosphor_app::playground::chain::Link { plays: 4, ..link });
+    rig.app.nav.playground_screen.cursor = 0;
+    press(&mut rig.app, KeyCode::Enter);
+    rig.run(0.5);
+    let second = rig.app.nav.playground.slots[1].id;
+    assert_eq!(rig.app.nav.playground.on(PlayerId::B), Some(second), "the next was not placed");
+    // Waiting, the mix says when the next comes, not "mixing 0%": four
+    // one-bar times round at 120, less the half second gone.
+    let song = phosphor_app::playground::Song { tracks: &rig.app.nav.tracks, tempo: &rig.app.nav.tempo };
+    let next_in = rig.app.nav.playground.next_in(song).expect("no wait shown");
+    assert!((next_in - 7.5).abs() < 0.1, "next in {next_in}");
+    press(&mut rig.app, KeyCode::Char('x'));
+    rig.run(4.0);
+    let pg = &rig.app.nav.playground;
+    assert_eq!(pg.meter.view(PlayerId::A).slot, None, "x did not stop the circle");
+    assert_eq!(pg.meter.view(PlayerId::B).slot, None, "the next came in without its leader");
+    assert_eq!(pg.on(PlayerId::B), None);
+    assert!(pg.mix_progress().is_none());
+}
+
+/// A chain into a circle of the track deck A is playing is refused, said,
+/// and leaves no mix waiting for ever.
+#[test]
+fn a_chain_into_the_track_on_air_stops_and_says_so() {
+    let mut rig = Rig::new();
+    with_circles(&mut rig.app);
+    let app = &mut rig.app;
+    app.nav.playground_screen.cursor = 0;
+    press(app, KeyCode::Char('y'));
+    press(app, KeyCode::Char('p'));
+    assert_eq!(app.nav.playground.slots.len(), 3);
+    app.nav.playground.link(0, 1).unwrap();
+    app.nav.playground_screen.cursor = 0;
+    press(app, KeyCode::Enter);
+    rig.run(0.5);
+    let pg = &rig.app.nav.playground;
+    assert_eq!(pg.on(PlayerId::B), None, "the next was placed onto its own track");
+    assert!(pg.mix_progress().is_none(), "a mix waits on a next that will never come");
+    let said = rig.app.live_status().unwrap_or_default().to_string();
+    assert!(said.contains("the chain stops"), "{said}");
+}
+
 /// `E` rehearses a link in the headphones, never on the main; refused
 /// with the cue going nowhere; `E` again stops it.
 #[test]

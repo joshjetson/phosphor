@@ -93,9 +93,10 @@ fn fader(buf: &mut Buffer, area: Rect, nav: &NavState, hits: &mut HitMap) {
     rail(buf, x + 1, y, rail_w, pg.shown_crossfader(), sides, bg);
     hits.add(Rect::new(x + 1, y, rail_w, 1), Target::Playground(Spot::Crossfader));
     put_str(buf, x + 1 + rail_w, y, "B", ends(Deck::B));
-    let (words, style) = match pg.mix_progress() {
-        Some(done) => (format!("mixing {:.0}%", done * 100.0), theme::amber_bright()),
-        None => (format!("mix {} bars", pg.mix_bars), theme::key_hint()),
+    let (words, style) = match (pg.next_in(super::song(nav)), pg.mix_progress()) {
+        (Some(seconds), _) => (format!("next in {}", clock_words(seconds)), theme::amber_bright()),
+        (None, Some(done)) => (format!("mixing {:.0}%", done * 100.0), theme::amber_bright()),
+        (None, None) => (format!("mix {} bars", pg.mix_bars), theme::key_hint()),
     };
     let w = (words.chars().count() as u16).min(area.width);
     let at = area.x + (area.width - w) / 2;
