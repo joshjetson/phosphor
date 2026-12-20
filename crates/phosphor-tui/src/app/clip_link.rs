@@ -71,7 +71,7 @@ impl App {
     /// Lay `clip` down on `track_idx` as [`Self::link_landing`] resolved
     /// it, in one undo step — the song's, when the clip it was yanked from
     /// joins its group from another track. Says where it is linked to.
-    pub(crate) fn place_linked(&mut self, track_idx: usize, clip: crate::state::Clip, link: crate::state::LinkPaste) {
+    pub(crate) fn place_linked(&mut self, track_idx: usize, clip: crate::state::Clip, link: crate::state::LinkPaste) -> usize {
         let (t, c) = link.source;
         let scope = if link.fresh && t != track_idx {
             crate::state::undo::UndoScope::Song
@@ -82,9 +82,12 @@ impl App {
         if link.fresh {
             self.nav.tracks[t].clips[c].link = Some(link.id);
         }
-        self.place_clip(track_idx, clip);
+        // The source keeps its start, not always its place: the new clip
+        // may land before it on the same track.
+        let source_start = self.nav.tracks[t].clips[c].start_tick;
+        let new_idx = self.place_clip(track_idx, clip);
         self.nav.commit_undo(before, "paste linked clip");
-        let new_idx = self.nav.tracks[track_idx].clips.len() - 1;
+        let c = self.nav.tracks[t].clips.iter().position(|x| x.start_tick == source_start).unwrap_or(c);
         let size = self.nav.link_copies(track_idx, new_idx).len() + 1;
         let number = self.nav.tracks[track_idx].clips[new_idx].number;
         // On the same track the clip it is linked to; on another, that
@@ -97,6 +100,7 @@ impl App {
             phosphor_app::state::clip_link::fit_name(&self.nav.tracks[t].name, words)
         };
         self.flash(words);
+        new_idx
     }
 
     /// Whether an edit moving this clip's start by `shift` and making it

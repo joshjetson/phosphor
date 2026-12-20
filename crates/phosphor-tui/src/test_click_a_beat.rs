@@ -321,6 +321,38 @@ fn the_buttons_are_their_keys_at_every_size() {
     assert!(walk.app.nav.tracks[track].muted, "redo did not redo");
 }
 
+/// A take recorded over bar 1 with a clip already at bar 8 lands as clip 1,
+/// numbered by where it sits, and the engine is handed the track again in
+/// that order, so what plays is what the screen shows.
+#[test]
+fn a_take_before_a_clip_is_numbered_by_its_place_and_the_engine_follows() {
+    use phosphor_core::clip::{ClipSnapshot, NoteSnapshot};
+    use phosphor_core::mixer::MixerCommand;
+    let bar = 4 * phosphor_core::transport::Transport::PPQ;
+    let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
+    app.create_instrument_track(InstrumentType::Synth);
+    let track = app.nav.track_cursor;
+    app.make_clip_on_lane(track, 7 * bar);
+    let _ = app.drain_mixer_commands();
+    let mixer = app.nav.tracks[track].mixer_id.expect("an instrument track");
+    let notes = vec![NoteSnapshot::new(60, 100, 0, bar / 4)];
+    let take = ClipSnapshot { track_id: mixer, clip_index: 1, start_tick: 0, length_ticks: bar, event_count: 2, notes, controls: Vec::new() };
+    app.receive_take(take, true);
+
+    let clips = &app.nav.tracks[track].clips;
+    let shown: Vec<_> = clips.iter().map(|c| (c.number, c.start_tick, c.notes.len())).collect();
+    assert_eq!(shown, [(1, 0, 1), (2, 7 * bar, 0)], "the take before the clip is not clip 1");
+    let created: Vec<i64> = app
+        .drain_mixer_commands()
+        .into_iter()
+        .filter_map(|c| match c {
+            MixerCommand::CreateClip { start_tick, .. } => Some(start_tick),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(created, [0, 7 * bar], "the engine's copy is not in the screen's order");
+}
+
 /// A double click on an empty lane makes a clip from the bar clicked,
 /// shortened to the next clip and refused where there is no room, on a
 /// group, a bus or an audio track — and one undo takes it away.
@@ -335,12 +367,30 @@ fn a_double_click_on_an_empty_lane_makes_a_clip_there() {
     let clip = &walk.app.nav.tracks[track].clips[0];
     assert_eq!((clip.start_tick, clip.length_ticks), (5 * bar, 4 * bar), "from the bar clicked, four bars");
     walk.app.make_clip_on_lane(track, 3 * bar);
-    let clip = &walk.app.nav.tracks[track].clips[1];
+    let clip = &walk.app.nav.tracks[track].clips[0];
     assert_eq!((clip.start_tick, clip.length_ticks), (3 * bar, 2 * bar), "shortened to the next clip");
+    let numbers: Vec<_> = walk.app.nav.tracks[track].clips.iter().map(|c| c.number).collect();
+    assert_eq!(numbers, [1, 2], "clips are numbered by where they sit in the song");
+    assert_eq!(walk.app.nav.track_element, TrackElement::Clip(0), "the new clip is not the one selected");
     walk.app.make_clip_on_lane(track, 6 * bar);
     assert_eq!(walk.app.nav.tracks[track].clips.len(), 2, "a clip on a clip");
     crate::test_support::press(&mut walk.app, KeyCode::Char('u'));
     assert_eq!(walk.app.nav.tracks[track].clips.len(), 1, "one u did not take the clip back");
+
+    // The row under a clip is the clip's: a double click there opens it.
+    walk.frame();
+    let row = walk.find(|t| t == Target::Track(track, TrackElement::Label)).map(|(_, y)| y).expect("the row");
+    let ruler = walk.app.mouse.hits.find(Target::Ruler).expect("the bar numbers");
+    let under = (ruler.x..ruler.right())
+        .find(|&x| walk.app.lane_tick_within(x).is_some_and(|t| (5 * bar..9 * bar).contains(&t)))
+        .expect("a column over the clip");
+    let bottom = (row..row + 3)
+        .rev()
+        .find(|&y| walk.app.mouse.hits.at(under, y).is_some_and(|(_, t)| t == Target::Track(track, TrackElement::Label)))
+        .expect("the row under the clip");
+    walk.double_at((under, bottom));
+    assert_eq!(walk.app.nav.tracks[track].clips.len(), 1, "a double click under a clip made another");
+    assert_eq!(walk.app.nav.track_element, TrackElement::Clip(0), "it did not open the clip over it");
 
     walk.app.create_audio_track();
     let audio = walk.app.nav.track_cursor;

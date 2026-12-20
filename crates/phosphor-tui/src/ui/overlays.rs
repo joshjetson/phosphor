@@ -494,21 +494,31 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState, hits: &mut H
     // so the keys that move change, and the line has to change with them.
     // The words come from the picker itself, which is what the key handler
     // asks too, so the line cannot describe a state the keys are not in.
-    let mut keys = vec![Span::styled("  ", theme::dim())];
-    for (key, what) in picker.footer() {
-        keys.push(Span::styled(*key, theme::dim()));
-        keys.push(Span::styled(*what, theme::muted()));
-    }
-    // Its keys click where they are drawn, past the two-cell indent.
-    if let Some(row) = u16::try_from(lines.len()).ok().filter(|&row| row < inner.height) {
-        let line = Rect { x: inner.x + 2, y: inner.y + row, width: inner.width.saturating_sub(2), height: 1 };
-        super::hit::footer_keys(hits, line, picker.footer());
-    }
-    lines.push(Line::from(keys));
+    lines.push(keys_line(hits, inner, lines.len(), picker.footer()));
     lines.truncate(inner.height as usize);
 
     frame.render_widget(Paragraph::new(lines), inner);
 }
+
+/// A box's line of keys and their words, as line `row` of its text in
+/// `inner` past a two-cell indent — each key a button where it is drawn.
+fn keys_line(hits: &mut HitMap, inner: Rect, row: usize, pairs: &[(&'static str, &'static str)]) -> Line<'static> {
+    if let Some(row) = u16::try_from(row).ok().filter(|&row| row < inner.height) {
+        let line = Rect { x: inner.x + 2, y: inner.y + row, width: inner.width.saturating_sub(2), height: 1 };
+        super::hit::footer_keys(hits, line, pairs);
+    }
+    let mut keys = vec![Span::styled("  ", theme::dim())];
+    for (key, what) in pairs {
+        keys.push(Span::styled(*key, theme::dim()));
+        keys.push(Span::styled(*what, theme::muted()));
+    }
+    Line::from(keys)
+}
+
+/// The preset box's keys, said once for its footer and the bottom bar —
+/// the way out before `d`, so a narrow bar keeps it.
+pub(super) const PRESET_KEYS: &[(&str, &str)] =
+    &[("j/k", " nav  "), ("enter", " save/load  "), ("esc", " close  "), ("d", " delete")];
 
 pub(super) fn render_preset_modal(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let pm = &nav.preset_modal;
@@ -602,16 +612,7 @@ pub(super) fn render_preset_modal(frame: &mut Frame, nav: &NavState, hits: &mut 
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(vec![
-        Span::styled("  j/k", theme::dim()),
-        Span::styled(" nav  ", theme::muted()),
-        Span::styled("enter", theme::dim()),
-        Span::styled(" save/load  ", theme::muted()),
-        Span::styled("d", theme::dim()),
-        Span::styled(" delete  ", theme::muted()),
-        Span::styled("esc", theme::dim()),
-        Span::styled(" close", theme::muted()),
-    ]));
+    lines.push(keys_line(hits, inner, lines.len(), PRESET_KEYS));
     if kit_footer {
         lines.push(Line::from(vec![
             Span::styled("  drum kit: ", theme::muted()),

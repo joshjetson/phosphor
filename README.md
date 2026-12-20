@@ -428,8 +428,8 @@ Keys and mouse always work together, with no setting to switch: click
 anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
 
 - **Click** `menu` at the top left for the Space menu, and `undo` and
-  `redo` beside it (`u` and `Ctrl+R`; on a screen under 100 columns they
-  are in the menu's undo history).
+  `redo` (`u` and `Ctrl+R`) under it — beside it on a short screen. They
+  show from 100 columns; narrower, they are in the menu's undo history.
 - **Click** `+ add` over the track names to add a track, as `Space` `a`.
 - **Click** a pane, a track, a clip or a clip-view tab and the cursor goes
   there — a track is selected the way `Enter` selects it.
