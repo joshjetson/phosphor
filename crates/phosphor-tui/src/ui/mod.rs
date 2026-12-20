@@ -52,6 +52,7 @@ mod versions;
 mod history;
 mod practice;
 mod sampler;
+pub(crate) use sampler::{wave_column, wave_frame};
 pub(crate) use params::{selector_label, value_text};
 pub(crate) mod meters;
 mod params;

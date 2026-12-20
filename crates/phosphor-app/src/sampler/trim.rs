@@ -236,21 +236,35 @@ impl LayerState {
         snap: bool,
     ) -> Option<Nudge> {
         let (start, end) = self.region()?;
+        let rate = self.pcm.as_ref()?.sample_rate;
+        let here = match edge {
+            TrimEdge::Start => start,
+            TrimEdge::End => end,
+        };
+        // Unclamped: a press past the other edge is told it was floored.
+        let to = here as i64 + i64::from(delta) * unit.frames(bpm, rate) as i64;
+        self.set_trim(edge, to, snap)
+    }
+
+    /// Put one edge of the region at frame `asked` of the recording — the
+    /// one way an edge moves, whether a key nudged it there or the mouse
+    /// dragged it. `None` when there is no audio behind the layer, as for
+    /// [`Self::nudge_trim`].
+    pub fn set_trim(&mut self, edge: TrimEdge, asked: i64, snap: bool) -> Option<Nudge> {
+        let (start, end) = self.region()?;
         let pcm = self.pcm.as_ref()?;
         let frames = pcm.frames() as i64;
         let floor = min_region_frames(pcm.sample_rate) as i64;
-        let step = i64::from(delta) * unit.frames(bpm, pcm.sample_rate) as i64;
 
         // Each edge's travel is bounded by the file at one end and by the
         // minimum region at the other. Both bounds are pulled inside the
         // file first, so a recording shorter than the minimum region — half
         // a millisecond of audio — collapses to "the whole of it" instead of
         // to an inverted range.
-        let (lo, hi, here) = match edge {
-            TrimEdge::Start => (0, (end as i64 - floor).max(0), start as i64),
-            TrimEdge::End => ((start as i64 + floor).min(frames), frames, end as i64),
+        let (lo, hi) = match edge {
+            TrimEdge::Start => (0, (end as i64 - floor).max(0)),
+            TrimEdge::End => ((start as i64 + floor).min(frames), frames),
         };
-        let asked = here + step;
         let floored = match edge {
             TrimEdge::Start => asked > hi,
             TrimEdge::End => asked < lo,
@@ -417,6 +431,21 @@ mod tests {
         // And a press back is a press back: the ladder is not a ratchet.
         l.nudge_trim(TrimEdge::Start, -3, NudgeUnit::TenMs, 120.0, false).unwrap();
         assert_eq!(l.start_frame, 0);
+    }
+
+    /// An edge put at a frame — where a drag takes it — lands there, and
+    /// meets the same walls a nudge does, saying so the same way.
+    #[test]
+    fn an_edge_put_anywhere_stops_where_a_nudge_would() {
+        let mut l = layer(44_100, 44_100.0);
+        assert_eq!(l.set_trim(TrimEdge::Start, 1_000, false), Some(Nudge { frame: 1_000, floored: false }));
+        assert_eq!(l.set_trim(TrimEdge::End, 90_000, false), Some(Nudge { frame: 44_100, floored: false }));
+        let floor = min_region_frames(44_100.0);
+        assert_eq!(
+            l.set_trim(TrimEdge::Start, 50_000, false),
+            Some(Nudge { frame: 44_100 - floor, floored: true }),
+        );
+        assert_eq!(l.set_trim(TrimEdge::Start, -5, false), Some(Nudge { frame: 0, floored: false }));
     }
 
     /// The edges may not cross, may not meet, and may not leave the file —

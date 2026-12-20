@@ -272,6 +272,12 @@ impl PadKnob {
         }
     }
 
+    /// [`Self::visible`] for the sound on row `row` of what `state` is
+    /// editing: the list the keys walk, the panel draws and a click names.
+    pub fn offered(state: &super::SamplerState, row: usize) -> &'static [PadKnob] {
+        Self::visible(state.edited().and_then(|p| p.row_kind(row)), state.mode)
+    }
+
     /// Whether this control belongs to the row under the sound cursor
     /// rather than to the pad.
     pub fn is_layer(self) -> bool {

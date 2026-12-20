@@ -43,6 +43,7 @@ use phosphor_app::sampler::{
 };
 
 use super::keyboard::{self, KeyPaint, INK};
+use super::knobs::register;
 
 mod chop;
 mod list;
@@ -53,9 +54,12 @@ mod zones;
 
 use chop::{chop_lines, target_keys};
 use list::pad_list;
+#[cfg(test)]
 use panel::panel_lines;
+use panel::panel_view;
 use strip::strip_lines;
 use wave::MINI_ROWS;
+pub(crate) use wave::{column_of as wave_column, frame_at as wave_frame};
 use zones::{rule_line, zone_list};
 
 /// The lowest and highest key on the bed.
@@ -471,6 +475,9 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
     // reason, and before it: the chop is the mode the keys are in.
     if let Some(lines) = chop_lines(&map, body.width as usize, body.height as usize) {
         frame.render_widget(Paragraph::new(lines), body);
+        if let Some(chop) = map.chop {
+            register_wave(hits, body, chop::wave_span(chop, body.height as usize));
+        }
         return;
     }
 
@@ -480,6 +487,7 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
     // pad they are trimming has lost the plot entirely.
     if let Some(lines) = strip_lines(&map, body.width as usize, body.height as usize) {
         frame.render_widget(Paragraph::new(lines), body);
+        register_wave(hits, body, strip::wave_span(body.height as usize));
         return;
     }
 
@@ -498,7 +506,9 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
         let (w, h) = (panel.width as usize, panel.height as usize);
         let picture = mini_picture(&map, w, h);
         let rows = picture.as_ref().map_or(0, Vec::len);
-        draw_under(frame, panel, panel_lines(&map, w, h - rows), picture);
+        let (lines, spots) = panel_view(&map, w, h - rows);
+        register(hits, Rect { height: (lines.len() as u16).min(panel.height), ..panel }, &spots, Control::Pad);
+        draw_under(frame, panel, lines, picture);
         return;
     }
 
@@ -511,13 +521,21 @@ pub(super) fn render_pads(frame: &mut Frame, area: Rect, nav: &NavState, hits: &
     let body_w = body.width as usize;
     let picture = mini_picture(&map, body_w, body.height as usize);
     let body_h = (body.height as usize) - picture.as_ref().map_or(0, Vec::len);
-    let mut lines = panel_lines(&map, body_w, body_h.saturating_sub(2).max(1));
+    let (mut lines, spots) = panel_view(&map, body_w, body_h.saturating_sub(2).max(1));
+    register(hits, Rect { height: lines.len().min(body_h) as u16, ..body }, &spots, Control::Pad);
     let left = body_h.saturating_sub(lines.len());
     if left > 1 {
         lines.extend(side_list(&map, body_w, left));
     }
     lines.truncate(body_h);
     draw_under(frame, body, lines, picture);
+}
+
+/// The waveform's rows `span` of `body`, where the trim strip or the chop
+/// screen drew it, for the mouse to drag its markers along.
+fn register_wave(hits: &mut HitMap, body: Rect, span: std::ops::Range<usize>) {
+    let rows = Rect { y: body.y + span.start as u16, height: span.len() as u16, ..body };
+    hits.add(rows.intersection(body), Target::Wave);
 }
 
 /// The picture of the sound under the cursor, when the pane can spare the

@@ -50,6 +50,21 @@ impl ChopScreen {
         self.row = (self.row as i32 + delta).clamp(0, last) as usize;
     }
 
+    /// Whether a moved cut lands on a zero crossing: always, but at the
+    /// single-sample unit — the snap reaches a millisecond and would undo
+    /// the very step a player moving a sample at a time asked for.
+    pub fn snaps(&self) -> bool {
+        self.unit != NudgeUnit::Sample
+    }
+
+    /// Put the cursor on the cuts row, where h/l walk the slices — the
+    /// row a click on the waveform means.
+    pub fn to_cuts_row(&mut self) {
+        if let Some(row) = self.rows().iter().position(|r| *r == ChopRow::Cuts) {
+            self.row = row;
+        }
+    }
+
     /// Pull the cursor back inside the rows the mode has.
     pub fn clamp(&mut self) {
         self.row = self.row.min(self.rows().len() - 1);

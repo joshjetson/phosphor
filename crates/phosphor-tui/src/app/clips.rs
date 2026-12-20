@@ -302,19 +302,31 @@ impl App {
     /// Returns whether it landed, so a caller does not announce a paste
     /// that was refused.
     fn paste_clip_at(&mut self, start_tick: i64) -> bool {
-        use crate::debug_log as dbg;
-
         let Some(yanked) = self.yanked_clips.first().cloned() else {
             self.flash("no clip to paste");
             return false;
         };
-        let track_idx = self.nav.track_cursor;
-        if !self.track_takes_clips(track_idx, std::slice::from_ref(&yanked)) {
-            return false;
-        }
         // After `Y`, the group's music as it is now: it may have been
         // edited, or stretched, since the yank.
-        let (mut clip, link) = self.link_landing(yanked);
+        let (clip, link) = self.link_landing(yanked);
+        self.lay_clip_at(clip, link, start_tick)
+    }
+
+    /// A copy of a clip dropped on the current track at `start_tick` — a
+    /// paste, or the mouse's copy-drag — refused in a paste's words where
+    /// a paste would be, and one undo step. Returns whether it landed.
+    pub(crate) fn lay_clip_at(
+        &mut self,
+        mut clip: crate::state::Clip,
+        link: Option<crate::state::LinkPaste>,
+        start_tick: i64,
+    ) -> bool {
+        use crate::debug_log as dbg;
+
+        let track_idx = self.nav.track_cursor;
+        if !self.track_takes_clips(track_idx, std::slice::from_ref(&clip)) {
+            return false;
+        }
         if !self.clip_room(track_idx, start_tick, clip.length_ticks) {
             let ppq = phosphor_core::transport::Transport::PPQ;
             self.flash(format!(

@@ -449,8 +449,10 @@ drag sideways; the tempo drags up and down. A whole drag is one `u`.
 The wheel turns a knob too, but only the one you have already picked, so
 scrolling past a panel never moves anything. Clicking, dragging and the
 wheel work on every instrument panel and face, the `[synth]` column, every
-effect, the MIDI effects, the Chordulator and the LFO box. Double-click a
-knob on an instrument's panel or face, or an effect's, to type a value.
+effect, the MIDI effects, the Chordulator, the LFO box, the sampler's pad
+knobs and the step grid's step and pattern knobs. Double-click a knob on
+an instrument's panel or face, or an effect's, to type a value (on a
+sampled loop's `bpm` it holds the knob so you can type the tempo).
 
 **The EQ.** Click a band's number on the curve (or its chip under it) to
 pick it, drag across to move its frequency and up or down for its gain.
@@ -473,7 +475,9 @@ cursor there. The computer keyboard (`Ctrl+K`) stays on while you click:
 clicks act, and the letters go on playing.
 
 **Editing with the mouse.** The editors take drags, and each drag is one
-step of undo.
+step of undo. Press `Esc` while still holding the button to call a drag
+off: everything it did is put back, as if it never happened. Any other key
+ends the drag and keeps it.
 
 - **Piano roll.** Click an empty cell to draw a note there (as `n`), and
   keep dragging to set its length. Click a note to select it, drag it to
@@ -492,7 +496,15 @@ step of undo.
 - **Clips.** Drag a clip to move it, its right edge to stretch it, its left
   edge to trim its front — a beat at a time, as `h`/`l`, `H`/`L` and
   `Ctrl`+`h`/`l` do with the clip held. A frozen track asks first, and a
-  clip stops when it meets the next one.
+  clip stops when it meets the next one. Hold `Ctrl` (or `Alt`) while you
+  drag a clip to copy it: an outline follows the pointer and the copy lands
+  where you let go, refused just as `p` would be if another clip is in the
+  way. On a Mac use `Ctrl`, since Option is kept for selecting text.
+- **Sampler.** In the trim strip (`t`), drag the `[` or `]` marker to move
+  the start or end; press anywhere else on the waveform and the nearer
+  marker jumps there. You hear the region when you let go. On the chop
+  screen, drag a cut to move it, or click between cuts to pick and hear
+  that slice.
 - **Over the lanes.** Click a section's name to jump to it, as `'` and its
   number do. Drag the loop brace's ends, or its middle to slide it.
 - **Keyboards.** Click a pad on the sampler's keyboard to pick and play it,

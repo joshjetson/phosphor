@@ -12,7 +12,7 @@ use super::*;
 use phosphor_app::format::db_text;
 use phosphor_app::sampler::{MAX_LAYERS, MAX_PHRASES};
 
-use super::super::knobs::{window, Knob, Panel};
+use super::super::knobs::{window, window_spots, Knob, Panel, Spot};
 
 fn knob_of(map: &Map, pad: &PadState, knob: PadKnob) -> Knob {
     let (row, zone) = (map.row(), map.zone());
@@ -30,26 +30,33 @@ fn knob_of(map: &Map, pad: &PadState, knob: PadKnob) -> Knob {
 /// The pad's own controls, the selected layer's under them, and the layer
 /// list under that — scrolled so the control under the cursor is on the
 /// screen whatever height it was given.
+#[cfg(test)]
 pub(super) fn panel_lines(map: &Map, width: usize, height: usize) -> Vec<Line<'static>> {
+    panel_view(map, width, height).0
+}
+
+/// [`panel_lines`], and where each knob landed on them — for the clicks.
+pub(super) fn panel_view(map: &Map, width: usize, height: usize) -> (Vec<Line<'static>>, Vec<Spot>) {
     if height == 0 {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     // Narrower than one knob and its heading, there is no panel to draw —
     // only the line that says what the keys are on, so that a player in a
     // small terminal can still see the caret move.
     if width < MIN_PANEL_W {
-        return vec![Line::from(Span::styled(
+        let line = Line::from(Span::styled(
             clip_text(
                 &format!(" {} \u{00b7} {} sounds", map.state.edit_title(), map.row_count()),
                 width,
             ),
             map.heading(),
-        ))];
+        ));
+        return (vec![line], Vec::new());
     }
     // Keys mode on a key no zone covers: there is nothing to draw controls
     // for, and the useful thing to say is which three keys make one.
     let Some(pad) = map.pad() else {
-        return no_zone_lines(map, width, height);
+        return (no_zone_lines(map, width, height), Vec::new());
     };
     let knobs = map.knobs();
     let cursor = map.knob_cursor();
@@ -68,8 +75,8 @@ pub(super) fn panel_lines(map: &Map, width: usize, height: usize) -> Vec<Line<'s
     let pad_knobs: Vec<Knob> =
         knobs[..PadKnob::PAD_CONTROLS].iter().map(|k| knob_of(map, pad, *k)).collect();
     let title = map.state.edit_title();
-    let (mut rows, pad_cursor_row) =
-        panel(cursor.min(PadKnob::PAD_CONTROLS - 1), !on_layer).rows(&title, &pad_knobs);
+    let (mut rows, pad_cursor_row, mut spots) =
+        panel(cursor.min(PadKnob::PAD_CONTROLS - 1), !on_layer).laid_out(&title, &pad_knobs);
 
     // Which row the window has to keep on the screen. The two panels have
     // their own cursors, so the one the keys are actually in decides.
@@ -84,18 +91,25 @@ pub(super) fn panel_lines(map: &Map, width: usize, height: usize) -> Vec<Line<'s
             Some(PadRow::Phrase(phrase)) => phrase.name.clone(),
             _ => format!("layer {}", map.layer_cursor() + 1),
         };
-        let (layer_rows, layer_cursor_row) =
-            panel(cursor.saturating_sub(PadKnob::PAD_CONTROLS), on_layer)
-                .rows(&title, &layer_knobs);
+        let (layer_rows, layer_cursor_row, layer_spots) =
+            panel(cursor.saturating_sub(PadKnob::PAD_CONTROLS), on_layer).laid_out(&title, &layer_knobs);
         if on_layer {
             cursor_row = rows.len() + layer_cursor_row;
         }
+        // The layer's knobs, numbered on from the pad's as j/k walk them.
+        let below = rows.len();
+        spots.extend(layer_spots.into_iter().map(|s| Spot {
+            row: s.row + below,
+            index: s.index + PadKnob::PAD_CONTROLS,
+            ..s
+        }));
         rows.extend(layer_rows);
     }
 
     rows.extend(source_line(pad, width));
     rows.extend(sound_list(map, pad, width));
-    window(rows, height, cursor_row)
+    let spots = window_spots(spots, rows.len(), height, cursor_row);
+    (window(rows, height, cursor_row), spots)
 }
 
 /// What this pad was last recorded from, when it has been.

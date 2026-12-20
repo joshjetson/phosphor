@@ -20,7 +20,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use phosphor_midi::note::note_name;
 
-use crate::state::{ClipTab, FxPanelTab, NavState, Pane, TrackElement, TransportElement};
+use crate::state::{ClipTab, FxPanelTab, NavState, Pane, SeqBand, TrackElement, TransportElement};
 
 /// A tab of the clip view: the effect panel's on the left, the clip's on
 /// the right.
@@ -92,6 +92,11 @@ pub(crate) enum Target {
     /// One of the first ten sections' names, by its place in the song —
     /// the ten `'` and a digit reach.
     Section(usize),
+    /// The sampler's waveform with its markers under it: the trim strip's
+    /// or the chop screen's, the whole recording across the width — so a
+    /// column is a stretch of frames, read off where it was drawn. Its
+    /// markers drag as h/l and H/L move them.
+    Wave,
     /// A control: a click picks it as j/k would, a drag turns it as h/l
     /// do, a double click types a value into it as Enter does.
     Control(Control),
@@ -149,18 +154,24 @@ pub(crate) enum Control {
     EqBand(usize),
     /// Row `n` of the LFO panel.
     Lfo(usize),
+    /// Knob `n` of the sampler's pad panel, in the order j/k walk them.
+    Pad(usize),
+    /// Knob `n` of one of the step grid's two panels: the step's or the
+    /// pattern's.
+    Seq(SeqBand, usize),
 }
 
 impl Control {
-    /// Whether a double click types a value into it — where the keys'
-    /// Enter types one: an instrument's control on its tab, an audio
-    /// effect's knob. A MIDI effect's knobs, the strip and the LFO only
-    /// turn.
+    /// Whether a double click types a value into it — where the keys can
+    /// type one: an instrument's control on its tab, an audio effect's
+    /// knob, a sampled loop's tempo. A MIDI effect's knobs, the strip, the
+    /// LFO and the rest of the pads' and the step grid's knobs only turn.
     pub(crate) fn types(self, nav: &NavState) -> bool {
         match self {
             Self::Inst(_) | Self::EqKnob(_) => true,
             Self::Fx(_) => nav.clip_view.fx.midi_slot.is_none(),
-            Self::Strip(_) | Self::EqBand(_) | Self::Lfo(_) => false,
+            Self::Pad(knob) => knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT,
+            Self::Strip(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) => false,
         }
     }
 }
@@ -420,7 +431,9 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::Control(_) | Target::Row(..) | Target::RowKey(..) | Target::Page(_) | Target::Answer(_) => {
             return super::hit_tips::tip(target, nav);
         }
-        Target::Ruler | Target::RollRow { .. } | Target::LaneRow { .. } => return None,
+        // The waveform is a whole panel, not a thing to ring: its own row
+        // of keys says what moves the markers.
+        Target::Ruler | Target::RollRow { .. } | Target::LaneRow { .. } | Target::Wave => return None,
         Target::LaneCell { value, .. } => format!("{value} {d} click sets it {d} drag draws a line {d} key kj"),
         Target::RollCell { .. } => format!("empty {d} click draws a note {d} ctrl+drag selects {d} n"),
         Target::Note(i) => {
@@ -465,7 +478,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             let name = nav.tracks.get(track).map_or("", |t| t.name.as_str());
             match el {
                 TrackElement::Label => format!("{name} {d} click selects {d} key enter"),
-                TrackElement::Clip(i) => format!("clip {} {d} drag moves {d} double-click opens {d} enter", i + 1),
+                TrackElement::Clip(i) => format!("clip {} {d} drag moves {d} ctrl+drag copies {d} dbl-click opens", i + 1),
                 TrackElement::Mute => toggle("mute", "m"),
                 TrackElement::Solo => toggle("solo", "s"),
                 TrackElement::RecordArm => toggle("arm", "r"),

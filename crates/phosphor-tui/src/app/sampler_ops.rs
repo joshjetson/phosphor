@@ -335,8 +335,7 @@ impl App {
         let Some(sampler) = self.cursor_sampler() else {
             return PadKnob::visible(None, MapMode::Pads);
         };
-        let row = sampler.edited().and_then(|p| p.row_kind(self.nav.clip_view.sampler.layer));
-        PadKnob::visible(row, sampler.mode)
+        PadKnob::offered(sampler, self.nav.clip_view.sampler.layer)
     }
 
     /// How many rows the sound list under the cursor has — the layers and
