@@ -366,11 +366,14 @@ impl EngineAudio {
         // Check panic flag — kill all sound immediately
         if self.panic_flag.swap(false, Ordering::Relaxed) {
             self.synth.reset();
-            if let Some(ref mut mixer) = self.mixer {
-                mixer.reset_all();
+            // A playground still playing is the song stopping under it:
+            // the mixer spares the decks, and the block renders on rather
+            // than dropping out from under them.
+            let spared = self.mixer.as_mut().is_some_and(Mixer::panic);
+            if !spared {
+                output.fill(0.0);
+                return;
             }
-            output.fill(0.0);
-            return;
         }
 
         let num_frames = output.len() / self.channels as usize;

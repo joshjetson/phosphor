@@ -246,12 +246,17 @@ impl CpalBackend {
         let default = device.default_output_config()?;
         let sample_format = default.sample_format();
         let offered: Vec<_> = device.supported_output_configs().map(Iterator::collect).unwrap_or_default();
-        let most_outputs = offered.iter().map(cpal::SupportedStreamConfigRange::channels).max().unwrap_or(0).max(default.channels());
-        let channels = if cue_outputs {
-            wide_enough(default.channels(), offered.iter().filter(|c| c.sample_format() == sample_format).map(cpal::SupportedStreamConfigRange::channels))
-        } else {
-            default.channels()
+        // Only a width the hardware really has can carry the cue apart from
+        // the main; see `widths_are_real`.
+        let real = widths_are_real(cfg!(target_os = "linux"), &name);
+        let widths = || {
+            offered
+                .iter()
+                .filter(|c| real && c.sample_format() == sample_format)
+                .map(cpal::SupportedStreamConfigRange::channels)
         };
+        let most_outputs = widths().max().unwrap_or(0).max(default.channels());
+        let channels = if cue_outputs { wide_enough(default.channels(), widths()) } else { default.channels() };
 
         // Only ranges matching the channel count and sample format are
         // candidates; see `resolve_sample_rate`.
@@ -418,6 +423,16 @@ fn heard_in(info: &cpal::OutputCallbackInfo) -> std::time::Duration {
     stamp.playback.duration_since(&stamp.callback).unwrap_or_default()
 }
 
+/// Whether the channel counts a device offers are outputs it has. On
+/// Linux the usual devices — `default`, `pipewire`, `pulse`, a `plug` —
+/// offer anything from 1 to 32 and mix whatever they are given down to
+/// the speakers, so a "4-channel" stream there plays outputs 3 and 4 out
+/// of the speakers: the cue in the room. Only a `hw:` device is its
+/// hardware; any other is trusted for its own default width alone.
+fn widths_are_real(linux: bool, device_name: &str) -> bool {
+    !linux || device_name.starts_with("hw:")
+}
+
 /// The channel count to open for the cue on outputs 3/4: the default when
 /// it already has four, else the fewest of four or more the device offers
 /// in its own sample format, else the default — the setup card then says
@@ -427,6 +442,20 @@ fn wide_enough(default: u16, offered: impl Iterator<Item = u16>) -> u16 {
         return default;
     }
     offered.filter(|&c| c >= 4).min().unwrap_or(default)
+}
+
+/// `attempt` wide, for the cue on outputs 3/4, and — when that was asked
+/// for and fails — once more as the device is, so a saved setting can
+/// never leave the whole application silent. Answers the result and
+/// whether it fell back.
+pub fn wide_or_as_is<T, E: std::fmt::Display>(wide: bool, mut attempt: impl FnMut(bool) -> Result<T, E>) -> (Result<T, E>, bool) {
+    match attempt(wide) {
+        Err(e) if wide => {
+            tracing::warn!("Failed to open the output wide for the cue: {e}");
+            (attempt(false), true)
+        }
+        result => (result, false),
+    }
 }
 
 /// What sits between the device's frame and the engine's stereo blocks.
@@ -553,6 +582,27 @@ mod tests {
         assert_eq!(wide_enough(2, [2, 4, 8, 1].into_iter()), 4);
         assert_eq!(wide_enough(6, [2, 4].into_iter()), 6);
         assert_eq!(wide_enough(2, [1, 2].into_iter()), 2);
+        // On Linux a mixing device's long list of widths is not believed:
+        // with none, a stereo default stays stereo.
+        assert!(!widths_are_real(true, "default") && !widths_are_real(true, "pipewire"));
+        assert!(widths_are_real(true, "hw:CARD=U192k,DEV=0") && widths_are_real(false, "default"));
+        assert_eq!(wide_enough(2, std::iter::empty()), 2);
+    }
+
+    /// A wide open that fails is tried once more as the device is, and
+    /// says so; a narrow one that fails is the failure it was.
+    #[test]
+    fn a_wide_open_that_fails_falls_back_to_the_device_as_it_is() {
+        let mut asked = Vec::new();
+        let (got, fell) = wide_or_as_is(true, |w| {
+            asked.push(w);
+            if w { Err("busy") } else { Ok(2) }
+        });
+        assert_eq!((got, fell, asked), (Ok(2), true, vec![true, false]));
+        let (got, fell) = wide_or_as_is(false, |_| Err::<u16, _>("gone"));
+        assert_eq!((got, fell), (Err("gone"), false));
+        let (got, fell) = wide_or_as_is(true, |_| Ok::<_, &str>(4));
+        assert_eq!((got, fell), (Ok(4), false));
     }
 
     /// The device this was developed against: MacBook Pro Speakers, sitting at

@@ -39,9 +39,13 @@ pub enum SlotSource {
     /// missing file keeps its slot, drawn in red, as a missing sample
     /// keeps its pad.
     File { path: PathBuf, bpm: f64, bars: u32, pcm: Option<Arc<SamplePcm>> },
-    /// A song track's clip, looped by the track's own instrument — by the
-    /// track's mixer id, so it survives the tracks being reordered.
-    Track { track: usize, clip: usize },
+    /// A song track's clip, looped by the track's own instrument — the
+    /// track by its mixer id, so it survives the tracks being reordered;
+    /// the clip by the tick it starts on, which is what names a clip on its
+    /// track: a track's clips are kept in order of where they start, so
+    /// their numbers move as clips are added before them, their starts
+    /// do not.
+    Track { track: usize, clip_start: i64 },
 }
 
 /// One circle.
@@ -71,6 +75,9 @@ pub struct Slot {
 struct Given {
     slot: u16,
     confirmed: bool,
+    /// For a track's clip, the number the engine was given for it — what
+    /// is sent again when the clip's place in its track's list moves.
+    clip: Option<usize>,
 }
 
 /// The playground as a song holds it.
@@ -125,8 +132,10 @@ impl<'a> Song<'a> {
         self.tracks.iter().find(|t| t.mixer_id == Some(track))
     }
 
-    fn clip(self, track: usize, clip: usize) -> Option<&'a crate::state::Clip> {
-        self.track(track)?.clips.get(clip)
+    /// The clip of `track` starting on `clip_start`, and its number in the
+    /// track's list as the engine numbers it.
+    fn clip(self, track: usize, clip_start: i64) -> Option<(usize, &'a crate::state::Clip)> {
+        self.track(track)?.clips.iter().enumerate().find(|(_, c)| c.start_tick == clip_start)
     }
 }
 
@@ -156,7 +165,7 @@ impl PlaygroundState {
     pub fn is_missing(&self, index: usize, song: Song) -> bool {
         self.slots.get(index).is_some_and(|slot| match &slot.source {
             SlotSource::File { pcm, .. } => pcm.is_none() && !self.loader.is_loading(slot.id),
-            SlotSource::Track { track, clip } => song.clip(*track, *clip).is_none(),
+            SlotSource::Track { track, clip_start } => song.clip(*track, *clip_start).is_none(),
         })
     }
 
@@ -180,10 +189,10 @@ impl PlaygroundState {
         index
     }
 
-    /// A slot looping clip `clip` of the track with mixer id `track`,
-    /// named `name`. Answers its index.
-    pub fn add_track_slot(&mut self, track: usize, clip: usize, name: String) -> usize {
-        self.add(name, SlotSource::Track { track, clip })
+    /// A slot looping the clip starting on `clip_start` of the track with
+    /// mixer id `track`, named `name`. Answers its index.
+    pub fn add_track_slot(&mut self, track: usize, clip_start: i64, name: String) -> usize {
+        self.add(name, SlotSource::Track { track, clip_start })
     }
 
     /// The engine's source for slot `index`, or why it cannot play.
@@ -201,8 +210,8 @@ impl PlaygroundState {
                 let audio = loop_audio(pcm, slot.follow.as_ref(), *bpm, *bars, song.quarters_per_bar());
                 (Sound::Audio(audio), i64::from(*bars) * bar)
             }
-            SlotSource::Track { track, clip } => {
-                let Some(found) = song.clip(*track, *clip) else {
+            SlotSource::Track { track, clip_start } => {
+                let Some((clip, found)) = song.clip(*track, *clip_start) else {
                     return Err(format!("{} is missing \u{b7} its track or clip is gone from the song", slot.name));
                 };
                 // Only an instrument plays a clip's notes: an audio track's
@@ -217,7 +226,7 @@ impl PlaygroundState {
                     }
                     _ => {}
                 }
-                (Sound::Track { track_id: *track, clip_index: *clip }, found.length_ticks)
+                (Sound::Track { track_id: *track, clip_index: clip }, found.length_ticks)
             }
         };
         Ok(Source { slot: slot.id, sound, loop_ticks: loop_ticks.max(1), once: slot.once })
@@ -228,12 +237,18 @@ impl PlaygroundState {
     /// leaning to, so the deck on air is never cut. Answers the deck, or
     /// why the slot cannot play.
     pub fn launch(&mut self, index: usize, song: Song, out: &mut Commands) -> Result<PlayerId, String> {
-        let player = match (self.given[0].is_some(), self.given[1].is_some()) {
+        // A track already on a deck changes clip there, as a session
+        // view's track plays one clip at a time.
+        let track = self.slots.get(index).and_then(|s| self.track_of(s.id));
+        let holding = [PlayerId::A, PlayerId::B]
+            .into_iter()
+            .find(|&p| track.is_some() && self.on(p).and_then(|slot| self.track_of(slot)) == track);
+        let player = holding.unwrap_or(match (self.given[0].is_some(), self.given[1].is_some()) {
             (false, _) => PlayerId::A,
             (true, false) => PlayerId::B,
             (true, true) if self.crossfader > 0.5 => PlayerId::A,
             (true, true) => PlayerId::B,
-        };
+        });
         self.launch_on(index, player, song, out)?;
         Ok(player)
     }
@@ -242,7 +257,23 @@ impl PlaygroundState {
     /// preview at once, phase-aligned.
     pub fn launch_on(&mut self, index: usize, player: PlayerId, song: Song, out: &mut Commands) -> Result<(), String> {
         let source = self.source(index, song)?;
-        self.given[player.index()] = Some(Given { slot: source.slot, confirmed: false });
+        // A track plays on one player at a time: its strip has one place
+        // to go, and a preview of it would be the deck's sound in the cue
+        // with the deck's own notes cut under it.
+        if let Some(track) = self.track_of(source.slot) {
+            let elsewhere = PlayerId::ALL
+                .into_iter()
+                .filter(|&p| p != player)
+                .find(|&p| self.on(p).and_then(|slot| self.track_of(slot)) == Some(track));
+            if let Some(other) = elsewhere {
+                return Err(format!("{} \u{b7} its track is on {} already", self.slots[index].name, player_words(other)));
+            }
+        }
+        let clip = match source.sound {
+            Sound::Track { clip_index, .. } => Some(clip_index),
+            Sound::Audio(_) => None,
+        };
+        self.given[player.index()] = Some(Given { slot: source.slot, confirmed: false, clip });
         out.push(MixerCommand::Playground(PlaygroundCommand::Launch { player, source }));
         Ok(())
     }
@@ -320,13 +351,22 @@ impl PlaygroundState {
         self.given[player.index()].map(|g| g.slot)
     }
 
+    /// The track slot `id` plays, if it is a track's.
+    fn track_of(&self, id: u16) -> Option<usize> {
+        match self.slot(id)?.source {
+            SlotSource::Track { track, .. } => Some(track),
+            SlotSource::File { .. } => None,
+        }
+    }
+
     /// Once a frame: files that finished loading into their slots, every
     /// file slot onto the render for the song's tempo (asking for missing
     /// ones), the players holding a slot whose sound changed told, and the
     /// players the engine has emptied let go. Answers what the player
     /// should be told — a file that would not load.
     pub fn follow(&mut self, song: Song, table: &dyn Table, asks: &mut Asks, out: &mut Commands) -> Vec<String> {
-        let said = self.collect_loads();
+        let mut said = self.collect_loads();
+        self.follow_tracks(song, out, &mut said);
         let views = PlayerId::ALL.map(|p| self.meter.view(p));
         let song_bpm = song.tempo.base_bpm();
         for index in 0..self.slots.len() {
@@ -354,6 +394,34 @@ impl PlaygroundState {
         said
     }
 
+    /// The players holding a track's clip, kept on it as the song changes
+    /// under them: a clip whose number moved (one added before it) is
+    /// followed there; one deleted, or a track frozen, made a recording
+    /// or deleted, stops its player and says why. Three players, a lookup
+    /// each.
+    fn follow_tracks(&mut self, song: Song, out: &mut Commands, said: &mut Vec<String>) {
+        for player in PlayerId::ALL {
+            let Some(given) = self.given[player.index()] else { continue };
+            let Some(index) = self.slots.iter().position(|s| s.id == given.slot) else { continue };
+            if !matches!(self.slots[index].source, SlotSource::Track { .. }) {
+                continue;
+            }
+            match self.source(index, song) {
+                Ok(source) => {
+                    let Sound::Track { clip_index, .. } = source.sound else { continue };
+                    if given.clip != Some(clip_index) {
+                        self.given[player.index()] = Some(Given { clip: Some(clip_index), ..given });
+                        out.push(MixerCommand::Playground(PlaygroundCommand::Refresh { slot: given.slot, sound: source.sound }));
+                    }
+                }
+                Err(why) => {
+                    self.stop(player, out);
+                    said.push(format!("{} stopped \u{b7} {why}", player_words(player)));
+                }
+            }
+        }
+    }
+
     /// Files whose reading finished, into their slots: their sound, and
     /// the tempo and bars the reading guessed. Answers what would not
     /// load, in words.
@@ -373,6 +441,15 @@ impl PlaygroundState {
             }
         }
         said
+    }
+}
+
+/// A player in a sentence.
+fn player_words(player: PlayerId) -> &'static str {
+    match player {
+        PlayerId::A => "deck A",
+        PlayerId::B => "deck B",
+        PlayerId::Preview => "the cue",
     }
 }
 

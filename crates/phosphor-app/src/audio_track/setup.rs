@@ -171,6 +171,7 @@ impl AudioSetup {
             CueRoute::Outs34 if self.outputs >= 4 => "outputs 3/4 \u{b7} the main stays on 1/2".into(),
             CueRoute::Outs34 if self.most_outputs >= 4 => "outputs 3/4 \u{b7} start Phosphor again to open them".into(),
             CueRoute::Outs34 => format!("outputs 3/4 \u{b7} only {} outputs here \u{b7} o for split", self.most_outputs.max(self.outputs)),
+            CueRoute::Split if self.outputs > 2 => "split \u{b7} off on 4 outputs \u{b7} o for outputs 3/4".into(),
             CueRoute::Split => "split \u{b7} left ear cue, right ear main (mono)".into(),
         }
     }
@@ -228,6 +229,9 @@ mod tests {
         seen.push(setup.cue_words());
         setup.outputs = 4;
         seen.push(setup.cue_words());
+        setup.step_cue();
+        seen.push(setup.cue_words());
+        assert!(seen[6].contains("o for outputs 3/4"), "split on four outputs was offered: {}", seen[6]);
         for words in &seen {
             assert!(words.chars().count() <= 47, "{words}");
         }

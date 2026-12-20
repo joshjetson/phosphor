@@ -181,7 +181,7 @@ fn the_playground_round_trips_through_a_session() {
         SlotSource::Track { .. } => panic!("a file came back as a track"),
     }
     match &b.source {
-        SlotSource::Track { track, clip } => assert_eq!((*track, *clip), (11, 0)),
+        SlotSource::Track { track, clip_start } => assert_eq!((*track, *clip_start), (11, 0)),
         SlotSource::File { .. } => panic!("a track came back as a file"),
     }
     assert!(out.iter().any(|c| matches!(c, MixerCommand::Playground(PlaygroundCommand::Quantum(Quantum::FourBars)))));
@@ -206,4 +206,52 @@ fn an_old_session_opens_and_saves_without_a_playground() {
     assert!(out.is_empty(), "a song that never used the playground told the engine about it");
     let written = crate::session::to_json(&file).unwrap();
     assert!(!written.contains("playground"), "{written}");
+}
+
+/// One track plays on one player: a second clip of a track on deck A
+/// launches on deck A in its place, and neither the other deck nor the cue
+/// may have it while A does — each refusal says where it is.
+#[test]
+fn a_track_on_a_deck_is_not_taken_by_another_player() {
+    let (tracks, tempo) = (tracks(), map(120.0));
+    let song = Song { tracks: &tracks, tempo: &tempo };
+    let mut state = PlaygroundState::default();
+    let first = state.add_track_slot(5, 0, "bass".into());
+    let second = state.add_track_slot(5, 0, "bass again".into());
+    let mut out = Commands::new();
+    assert_eq!(state.launch(first, song, &mut out), Ok(PlayerId::A));
+    assert_eq!(state.launch(second, song, &mut out), Ok(PlayerId::A), "the track's second clip went to another deck");
+    let refused = state.launch_on(first, PlayerId::B, song, &mut out).unwrap_err();
+    assert!(refused.contains("deck A"), "{refused}");
+    assert!(state.cue_slot(first, song, &mut out).unwrap_err().contains("deck A"));
+}
+
+/// A track slot names its clip by where it starts: a clip added before it
+/// moves its number, and the deck playing it is told the new one; the
+/// clip deleted stops the deck, and says so.
+#[test]
+fn a_deck_follows_its_clip_when_the_tracks_clips_move() {
+    let mut tracks = tracks();
+    let tempo = map(120.0);
+    let mut state = PlaygroundState::default();
+    let index = state.add_track_slot(5, 0, "bass".into());
+    let table = HashMap::<RenderKey, Made>::new();
+    let mut out = Commands::new();
+    state.launch(index, Song { tracks: &tracks, tempo: &tempo }, &mut out).unwrap();
+
+    tracks[0].clips[0].start_tick = Transport::PPQ * 8;
+    state.slots[index].source = SlotSource::Track { track: 5, clip_start: Transport::PPQ * 8 };
+    tracks[0].clips.insert(0, crate::state::Clip::of_notes(0, Transport::PPQ * 4, Vec::new()));
+    let mut moved = Commands::new();
+    state.follow(Song { tracks: &tracks, tempo: &tempo }, &table, &mut Asks::default(), &mut moved);
+    assert!(
+        matches!(moved.as_slice(), [MixerCommand::Playground(PlaygroundCommand::Refresh { sound: Sound::Track { clip_index: 1, .. }, .. })]),
+        "the deck was not told where its clip went"
+    );
+
+    tracks[0].clips.remove(1);
+    let mut gone = Commands::new();
+    let said = state.follow(Song { tracks: &tracks, tempo: &tempo }, &table, &mut Asks::default(), &mut gone);
+    assert!(matches!(gone.as_slice(), [MixerCommand::Playground(PlaygroundCommand::Stop { player: PlayerId::A })]));
+    assert!(said.iter().any(|s| s.starts_with("deck A stopped")), "{said:?}");
 }

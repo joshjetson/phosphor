@@ -87,7 +87,7 @@ impl App {
                 dbg::system(&format!("metronome={}", self.engine.transport.is_metronome_on()));
             }
             SpaceAction::Panic => {
-                self.engine.panic();
+                self.panic_everything();
                 self.nav.live_keys.clear();
                 tracing::info!("PANIC: all sound killed");
             }
@@ -482,6 +482,16 @@ impl App {
             engine_build::params(track_id, params, out);
             phosphor_app::lfo::after_instrument(track, instrument, out);
         });
+    }
+
+    /// The panic key: every sound off, the playground's decks included. The
+    /// engine's panic alone is also what a stop of the song raises, and
+    /// that spares the decks, which play on while the song is stopped.
+    pub(crate) fn panic_everything(&mut self) {
+        let mut playground = engine_build::Commands::new();
+        self.nav.playground.stop_all(&mut playground);
+        self.send_built(|out| out.extend(playground));
+        self.engine.panic();
     }
 
     /// Build with [`engine_build`] and hand the audio thread the result, in

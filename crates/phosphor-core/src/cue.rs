@@ -112,13 +112,15 @@ impl CueOut {
 }
 
 /// Whether a route can be heard on a device of `channels` outputs: 3/4
-/// needs four, split needs two.
+/// needs four; split needs a stereo pair and no more — on a wider device
+/// output 1 is a main speaker, and the cue in it would be heard in the
+/// room, so there the cue belongs on 3/4.
 #[must_use]
 pub fn route_fits(route: CueRoute, channels: usize) -> bool {
     match route {
         CueRoute::Off => true,
         CueRoute::Outs34 => channels >= 4,
-        CueRoute::Split => channels >= 2,
+        CueRoute::Split => channels == 2,
     }
 }
 
@@ -237,7 +239,9 @@ mod tests {
     #[test]
     fn off_and_routes_the_device_cannot_carry_play_the_main_as_before() {
         let (main, cue) = blocks(4);
-        for (route, channels) in [(CueRoute::Off, 2), (CueRoute::Outs34, 2), (CueRoute::Split, 1)] {
+        // Split on a four-output device would put the cue on a main
+        // speaker: it plays the main as before instead.
+        for (route, channels) in [(CueRoute::Off, 2), (CueRoute::Outs34, 2), (CueRoute::Split, 1), (CueRoute::Split, 4)] {
             let mut data = vec![9.0; 4 * channels];
             route_block(&main, &cue, &mut data, channels, route, 0.0);
             let mut expected = vec![9.0; 4 * channels];

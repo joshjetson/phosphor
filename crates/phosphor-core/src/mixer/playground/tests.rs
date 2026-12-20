@@ -297,13 +297,15 @@ impl Plugin for Gate {
         0.0
     }
     fn set_parameter(&mut self, _: usize, _: f32) {}
-    fn reset(&mut self) {}
+    fn reset(&mut self) {
+        self.held.store(0, Ordering::Relaxed);
+    }
 }
 
-/// A track with a Gate and two clips: the playground's (index 0, a note
-/// on each beat of one bar) and the arrangement's (index 1, one long note
-/// at bar one).
-fn gate_track(rig: &Rig) -> (Arc<AtomicI32>, Arc<AtomicI32>) {
+/// A track with a Gate and two clips: the arrangement's (index 0, one long
+/// note at bar one) and the playground's (index 1, at bar nine, a note on
+/// each beat of one bar).
+fn gate_track(rig: &mut Rig) -> (Arc<AtomicI32>, Arc<AtomicI32>) {
     let (held, strikes) = (Arc::new(AtomicI32::new(0)), Arc::new(AtomicI32::new(0)));
     let handle = Arc::new(TrackHandle::new(7, TrackKind::Instrument));
     handle.config.set_volume(1.0);
@@ -313,16 +315,21 @@ fn gate_track(rig: &Rig) -> (Arc<AtomicI32>, Arc<AtomicI32>) {
     let beat = Transport::PPQ;
     let notes: Vec<ClipEvent> =
         (0..4).flat_map(|b| [ClipEvent::note_on(b * beat, 60, 100, 100), ClipEvent::note_off(b * beat + beat / 2, 60)]).collect();
-    rig.tx.send(MixerCommand::CreateClip { track_id: 7, start_tick: BAR * 8, length_ticks: BAR }).unwrap();
-    rig.tx.send(MixerCommand::UpdateClip { track_id: 7, clip_index: 0, events: notes }).unwrap();
+    // In order of where they start, as a track keeps its clips.
     rig.tx.send(MixerCommand::CreateClip { track_id: 7, start_tick: 0, length_ticks: BAR }).unwrap();
     let long = vec![ClipEvent::note_on(0, 72, 100, 100), ClipEvent::note_off(BAR, 72)];
-    rig.tx.send(MixerCommand::UpdateClip { track_id: 7, clip_index: 1, events: long }).unwrap();
+    rig.tx.send(MixerCommand::UpdateClip { track_id: 7, clip_index: 0, events: long }).unwrap();
+    rig.tx.send(MixerCommand::CreateClip { track_id: 7, start_tick: BAR * 8, length_ticks: BAR }).unwrap();
+    rig.tx.send(MixerCommand::UpdateClip { track_id: 7, clip_index: 1, events: notes }).unwrap();
+    // The song in place before the first block, as a session load's
+    // commands would be by the time anything plays.
+    rig.mixer.apply_pending();
     (held, strikes)
 }
 
+/// The beats clip of [`gate_track`], as a slot.
 fn track_source(slot: u16) -> Source {
-    Source { slot, sound: Sound::Track { track_id: 7, clip_index: 0 }, loop_ticks: BAR, once: false }
+    Source { slot, sound: Sound::Track { track_id: 7, clip_index: 1 }, loop_ticks: BAR, once: false }
 }
 
 /// A song track on a deck: its instrument plays the clip round and round
@@ -331,7 +338,7 @@ fn track_source(slot: u16) -> Source {
 #[test]
 fn a_song_track_on_a_deck_loops_its_clip_and_lets_go_on_a_stop() {
     let mut rig = Rig::new(120.0);
-    let (held, strikes) = gate_track(&rig);
+    let (held, strikes) = gate_track(&mut rig);
     rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: track_source(3) });
     rig.run(BAR_FRAMES * 2, 512);
     assert_eq!(strikes.load(Ordering::Relaxed), 8, "two bars of four beats");
@@ -358,7 +365,7 @@ fn a_song_track_on_a_deck_loops_its_clip_and_lets_go_on_a_stop() {
 #[test]
 fn a_track_on_a_deck_silences_its_arrangement_until_it_stops() {
     let mut rig = Rig::new(120.0);
-    let (_held, strikes) = gate_track(&rig);
+    let (_held, strikes) = gate_track(&mut rig);
     rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: track_source(0) });
     rig.run(BAR_FRAMES / 2, 512);
     let before = strikes.load(Ordering::Relaxed);
@@ -381,7 +388,7 @@ fn a_track_on_a_deck_silences_its_arrangement_until_it_stops() {
 #[test]
 fn the_playground_never_reaches_the_allocator() {
     let mut rig = Rig::new(120.0);
-    let _ = gate_track(&rig);
+    let _ = gate_track(&mut rig);
     let pcm = steady(BAR_FRAMES, 0.3);
     rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: audio(0, &pcm, BAR) });
     rig.send(PlaygroundCommand::Launch { player: PlayerId::B, source: track_source(1) });
@@ -412,4 +419,97 @@ fn the_quanta_read_back_from_their_words() {
         assert_eq!(Quantum::from_label(q.label()), q);
     }
     assert_eq!(Quantum::from_label("16 bars"), Quantum::Bar);
+}
+
+/// A song track on the preview is heard on the cue alone: its sends, which
+/// return into the main, are not fed. On a deck its sends follow the
+/// deck's crossfader share, so a deck faded out is out of the reverb too.
+/// And one track goes to one player: a second player asking for it is
+/// refused.
+#[test]
+fn a_track_on_the_preview_or_a_faded_deck_never_reaches_the_main_through_its_sends() {
+    let mut rig = Rig::new(120.0);
+    let _ = gate_track(&mut rig);
+    rig.tx.send(MixerCommand::SetSendLevel { track_id: 7, send: crate::fx::SendSlot::A, gain: 1.0 }).unwrap();
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::Preview, source: track_source(0) });
+    rig.run(BAR_FRAMES / 2, 512);
+    assert!(rig.main.iter().all(|&s| s == 0.0), "the preview reached the main through a send");
+    assert!(rig.cue.iter().any(|&s| s > 0.2), "the preview was not on the cue");
+
+    // The same track on deck A as well is refused while the preview has it.
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: track_source(1) });
+    rig.run(BAR_FRAMES, 512);
+    assert_eq!(rig.mixer.playground_meter().view(PlayerId::A).slot, None, "one track went to two players");
+
+    let mut rig = Rig::new(120.0);
+    let _ = gate_track(&mut rig);
+    rig.tx.send(MixerCommand::SetSendLevel { track_id: 7, send: crate::fx::SendSlot::A, gain: 1.0 }).unwrap();
+    // The fader is moved a block ahead: a move ramps across its block.
+    rig.send(PlaygroundCommand::Crossfader(1.0));
+    rig.run(512, 512);
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: track_source(0) });
+    rig.run(BAR_FRAMES / 2 - 512, 512);
+    assert!(rig.main.iter().all(|&s| s == 0.0), "a deck faded out was heard through its send");
+    rig.send(PlaygroundCommand::Crossfader(0.0));
+    rig.run(BAR_FRAMES / 2, 512);
+    // Fader and send together: the strip and its send, each at unity.
+    let loudest = rig.main[BAR_FRAMES / 2 + 1_024..].iter().fold(0.0f32, |m, s| m.max(*s));
+    assert!((loudest - 0.5).abs() < 1e-4, "the deck's send did not follow it back in: {loudest}");
+}
+
+/// A track taken onto a deck while the song plays lets go of what its
+/// arrangement was holding — nothing hangs under the deck's loop.
+#[test]
+fn a_track_taken_while_the_song_plays_releases_its_arrangement() {
+    let mut rig = Rig::new(120.0);
+    let (held, _) = gate_track(&mut rig);
+    rig.transport.play();
+    rig.run(BAR_FRAMES / 4, 512);
+    assert_eq!(held.load(Ordering::Relaxed), 1, "the arrangement's long note should be sounding");
+    rig.send(PlaygroundCommand::Quantum(Quantum::None));
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: track_source(0) });
+    // Into the second half of the deck's first beat, where its own note
+    // has been let go of.
+    rig.run(BAR_FRAMES / 8 + 8_000, 512);
+    assert_eq!(held.load(Ordering::Relaxed), 0, "the arrangement's note hung under the deck");
+}
+
+/// Stopping the song spares the decks: the engine's panic flag, which a
+/// stop raises, leaves a playing playground — and the tracks it holds —
+/// as they are, and the block goes on. With the playground stopped first,
+/// as the panic key does, everything is reset.
+#[test]
+fn a_song_stop_spares_the_decks_and_the_panic_key_does_not() {
+    let mut rig = Rig::new(120.0);
+    let (held, _) = gate_track(&mut rig);
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: track_source(0) });
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::B, source: audio(1, &steady(BAR_FRAMES, 0.125), BAR) });
+    rig.send(PlaygroundCommand::Crossfader(0.5));
+    rig.run(1_000, 500);
+    assert_eq!(held.load(Ordering::Relaxed), 1);
+    assert!(rig.mixer.panic(), "a song stop reset the playground");
+    assert_eq!(held.load(Ordering::Relaxed), 1, "a song stop reset a deck's instrument");
+    rig.run(1_000, 500);
+    assert!(rig.main[1_000..].iter().all(|s| s.abs() > 0.05), "the decks dropped out at the stop");
+
+    rig.send(PlaygroundCommand::StopAll);
+    assert!(!rig.mixer.panic(), "the panic key spared the playground");
+    rig.run(1_000, 500);
+    assert!(rig.main[2_000..].iter().all(|&s| s == 0.0), "the panic key left a deck sounding");
+}
+
+/// Launching one track's clip after another on the same player, in the
+/// same block, releases the first clip's notes and keeps the second's.
+#[test]
+fn a_clip_change_on_a_deck_keeps_the_new_clips_notes() {
+    let mut rig = Rig::new(120.0);
+    let (held, _) = gate_track(&mut rig);
+    rig.send(PlaygroundCommand::Quantum(Quantum::None));
+    let long = Source { sound: Sound::Track { track_id: 7, clip_index: 0 }, ..track_source(1) };
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: long });
+    rig.run(1_000, 500);
+    assert_eq!(held.load(Ordering::Relaxed), 1, "the long note should sound");
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::A, source: Source { slot: 2, ..track_source(0) } });
+    rig.run(1_000, 500);
+    assert_eq!(held.load(Ordering::Relaxed), 1, "the switch left the old note or lost the new one");
 }

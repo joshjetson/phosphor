@@ -228,6 +228,23 @@ fn a_razor_cut_plays_through_and_any_other_butt_joint_fades() {
     assert!(out[BEAT_FRAMES - 1].abs() < 0.01 && out[BEAT_FRAMES].abs() < 0.01, "a jump in the sound was not faded");
 }
 
+/// A razor cut on the loop's end is a cut after all: the wrap jumps back
+/// rather than carrying on into the next piece, so the piece before it
+/// fades out as any clip's end does.
+#[test]
+fn a_razor_cut_on_the_loop_end_still_fades() {
+    let data: Vec<f32> = (0..BEAT_FRAMES * 4).map(|i| 0.3 * (i as f32 / 3_000.0).sin() + 0.4).collect();
+    let pcm = mono(data, RATE as f32);
+    let mut rig = Rig::new();
+    rig.clip(0, 0, BEAT, &pcm, 0);
+    rig.clip(1, BEAT, BEAT * 3, &pcm, BEAT_FRAMES as i64);
+    rig.transport.set_loop_range(0, BEAT);
+    rig.transport.toggle_loop();
+    rig.transport.play();
+    let out = rig.run(BEAT_FRAMES + 100, 333);
+    assert!(out[BEAT_FRAMES - 1].abs() < 0.01, "the loop's end at the cut did not fade: {}", out[BEAT_FRAMES - 1]);
+}
+
 #[test]
 fn a_stop_fades_the_sound_out_instead_of_cutting_it() {
     let mut rig = Rig::new();

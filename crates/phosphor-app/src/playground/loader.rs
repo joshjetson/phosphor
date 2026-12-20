@@ -1,11 +1,14 @@
 //! Reading a playground file off the screen's thread: an MP3 of a whole
 //! track is seconds of decoding on a Raspberry Pi, and the screen must
-//! not stop for it. One thread a file, polled once a frame — the export's
-//! pattern — with the tempo guessed on that thread too.
+//! not stop for it. One worker thread reads the files in the order they
+//! were asked for — a crate of fifty dropped at once is fifty reads one
+//! after another, not fifty threads fighting the audio for four cores —
+//! and its answers are collected once a frame, the tempo guessed on that
+//! thread too.
 
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::thread::JoinHandle;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 
 use phosphor_plugin::sample::SamplePcm;
 
@@ -24,67 +27,93 @@ pub struct Read {
 /// is read without.
 pub type GuessIn = Option<(f64, f64)>;
 
-/// The files being read, by slot id.
+type Answer = (u16, Result<Read, String>);
+
 #[derive(Debug, Default)]
-pub struct Loader {
-    running: Vec<(u16, JoinHandle<Result<Read, String>>)>,
-    /// Reads that could not start, to be told at the next poll.
-    failed: Vec<(u16, Result<Read, String>)>,
+struct Worker {
+    /// Where reads are asked for; the thread starts with the first.
+    jobs: Option<Sender<(u16, PathBuf, GuessIn)>>,
+    answers: Option<Receiver<Answer>>,
+    /// The slots asked for and not answered yet.
+    pending: Vec<u16>,
+    /// Answers held for the next poll: reads that could not be asked for,
+    /// and a test's waited-for ones.
+    ready: Vec<Answer>,
 }
 
-impl Clone for Loader {
-    /// A copy of the song's state — undo's — reads nothing: the reading
-    /// belongs to the live song.
-    fn clone(&self) -> Self {
-        Self::default()
-    }
+/// The files being read, by slot id. A copy of a song's playground —
+/// undo's — shares the one worker, so a slot that was loading when the
+/// copy was made still gets its sound.
+#[derive(Debug, Clone, Default)]
+pub struct Loader {
+    worker: Arc<Mutex<Worker>>,
 }
 
 impl Loader {
+    fn worker(&self) -> std::sync::MutexGuard<'_, Worker> {
+        // Only the screen's thread touches it; a poisoned lock is a panic
+        // already reported, and the reads go on.
+        self.worker.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// Read `path` for slot `id`, guessing its tempo against `guess`.
-    pub fn start(&mut self, id: u16, path: PathBuf, guess: GuessIn) {
-        let reading = std::thread::Builder::new()
-            .name("phosphor-load".into())
-            .spawn(move || read(&path, guess));
-        match reading {
-            Ok(thread) => self.running.push((id, thread)),
-            Err(why) => self.failed.push((id, Err(format!("no thread to read it on \u{b7} {why}")))),
+    pub fn start(&self, id: u16, path: PathBuf, guess: GuessIn) {
+        let mut worker = self.worker();
+        if worker.jobs.is_none() {
+            let (jobs, inbox) = channel::<(u16, PathBuf, GuessIn)>();
+            let (outbox, answers) = channel();
+            let spawned = std::thread::Builder::new().name("phosphor-load".into()).spawn(move || {
+                for (id, path, guess) in inbox {
+                    // A decoder that panics is a file that could not be
+                    // read, not a lost worker.
+                    let read = std::panic::catch_unwind(|| read(&path, guess))
+                        .unwrap_or_else(|_| Err("the file could not be decoded".into()));
+                    if outbox.send((id, read)).is_err() {
+                        return;
+                    }
+                }
+            });
+            if let Err(why) = spawned {
+                worker.ready.push((id, Err(format!("no thread to read it on \u{b7} {why}"))));
+                return;
+            }
+            (worker.jobs, worker.answers) = (Some(jobs), Some(answers));
+        }
+        let sent = worker.jobs.as_ref().is_some_and(|jobs| jobs.send((id, path, guess)).is_ok());
+        if sent {
+            worker.pending.push(id);
+        } else {
+            worker.ready.push((id, Err("the reader has stopped".into())));
         }
     }
 
     #[must_use]
     pub fn is_loading(&self, id: u16) -> bool {
-        self.running.iter().any(|(at, _)| *at == id)
+        self.worker().pending.contains(&id)
     }
 
     /// The reads that have finished, taken.
-    pub fn poll(&mut self) -> Vec<(u16, Result<Read, String>)> {
-        let mut done = std::mem::take(&mut self.failed);
-        let mut index = 0;
-        while index < self.running.len() {
-            if self.running[index].1.is_finished() {
-                let (id, thread) = self.running.swap_remove(index);
-                done.push((id, joined(thread)));
-            } else {
-                index += 1;
-            }
+    pub fn poll(&self) -> Vec<Answer> {
+        let mut worker = self.worker();
+        let mut done = std::mem::take(&mut worker.ready);
+        if let Some(answers) = worker.answers.as_ref() {
+            done.extend(answers.try_iter());
         }
+        worker.pending.retain(|id| !done.iter().any(|(at, _)| at == id));
         done
     }
 
-    /// Wait for every read under way, for a test that needs the sound now.
+    /// Wait for every read under way, for a test that needs the sound now;
+    /// what was read is kept for the next poll.
     #[cfg(test)]
-    pub fn wait(&mut self) {
-        while self.running.iter().any(|(_, thread)| !thread.is_finished()) {
-            std::thread::yield_now();
+    pub fn wait(&self) {
+        let mut worker = self.worker();
+        while !worker.pending.is_empty() {
+            let Some(answer) = worker.answers.as_ref().and_then(|a| a.recv().ok()) else { return };
+            worker.pending.retain(|id| *id != answer.0);
+            worker.ready.push(answer);
         }
     }
-}
-
-/// A finished read's answer; a decoder that panicked is a file that could
-/// not be read, not a crash.
-fn joined(thread: JoinHandle<Result<Read, String>>) -> Result<Read, String> {
-    thread.join().unwrap_or_else(|_| Err("the file could not be decoded".into()))
 }
 
 /// Decode `path`, and guess its tempo and bars when asked: the sampler's

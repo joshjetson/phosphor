@@ -260,6 +260,9 @@ pub(crate) struct Block<'a> {
     pub song: Option<SongAt<'a>>,
 }
 
+/// A player's buffers, left and right.
+pub(crate) type Stereo<'a> = (&'a mut [f32], &'a mut [f32]);
+
 /// The fade every cut in a player's sound gets, in milliseconds — the
 /// same few an audio clip's edges get.
 const FADE_MS: f64 = super::audio_clips::CLIP_FADE_MS;
@@ -303,7 +306,21 @@ impl Playground {
 
     pub(crate) fn apply(&mut self, command: PlaygroundCommand) {
         match command {
-            PlaygroundCommand::Launch { player, source } => self.players[player.index()].queue(Some(source)),
+            PlaygroundCommand::Launch { player, source } => {
+                // One track, one player: its strip can only sum into one
+                // buffer. The screen refuses with words; this is the guard.
+                let taken = match source.sound {
+                    Sound::Track { track_id, .. } => self
+                        .players
+                        .iter()
+                        .enumerate()
+                        .any(|(i, p)| i != player.index() && p.claims_track(track_id)),
+                    Sound::Audio(_) => false,
+                };
+                if !taken {
+                    self.players[player.index()].queue(Some(source));
+                }
+            }
             PlaygroundCommand::Stop { player } => self.players[player.index()].queue(None),
             PlaygroundCommand::Refresh { slot, sound } => {
                 for player in &mut self.players {
@@ -336,16 +353,31 @@ impl Playground {
         if !self.active() && !self.players.iter().any(Player::waiting) {
             return;
         }
-        // Into an idle playground with the song stopped, a deck starts at
-        // once and bar one is where it starts.
+        // Into an idle playground a deck sets the clock: with the song
+        // stopped, bar one is where it starts, at once; with the song
+        // rolling, the clock takes the song's place in its bar, so this
+        // launch, the ones after it and a preview share the song's grid.
         let idle = !self.active();
-        if idle && block.song.is_none() && self.players[..2].iter().any(Player::waiting) {
-            self.clock.mark = Mark::default();
+        if idle && self.players[..2].iter().any(Player::waiting) {
+            self.clock.mark = match block.song {
+                None => Mark::default(),
+                Some(song) => {
+                    let bar = song.map.bar_start(song.map.bar_at(song.position));
+                    Mark { tick: song.position - bar, residual: song.residual }
+                }
+            };
         }
         for index in 0..self.players.len() {
-            let (start, frames_to) = self.start_of(index, idle, block);
-            self.players[index].begin((start, frames_to), self.clock, block.frames);
+            // Only a player with a change waiting needs to know when.
+            let at = if self.players[index].waiting() { self.start_of(index, idle, block) } else { (self.clock.mark, u64::MAX) };
+            self.players[index].begin(at, self.clock, block.frames);
         }
+    }
+
+    /// Whether any player is playing on — not only fading out: what a
+    /// stop of the song must spare.
+    pub(crate) fn playing(&self) -> bool {
+        self.players.iter().any(Player::playing)
     }
 
     /// Where a waiting launch or stop on player `index` happens: the mark
@@ -389,9 +421,19 @@ impl Playground {
     }
 
     /// The buffer `track_id`'s strip sums into this block, when a player
-    /// holds it.
-    pub(crate) fn track_sum(&mut self, track_id: usize, frames: usize) -> Option<(&mut [f32], &mut [f32])> {
-        self.players.iter_mut().find(|p| p.sums_track(track_id)).map(|p| p.buffers(frames))
+    /// holds it, and what its sends are scaled by: a deck's sends by the
+    /// deck's crossfader share — a deck faded out is out of the reverb
+    /// too — and the preview's not at all, for it is heard on the cue
+    /// alone and the buses return into the main.
+    pub(crate) fn track_sum(&mut self, track_id: usize, frames: usize) -> Option<(Stereo<'_>, f32)> {
+        let x = self.crossfader;
+        let (index, player) = self.players.iter_mut().enumerate().find(|(_, p)| p.sums_track(track_id))?;
+        let sends = match index {
+            0 => deck_a_gain(x),
+            1 => deck_b_gain(x),
+            _ => 0.0,
+        };
+        Some((player.buffers(frames), sends))
     }
 
     /// The audio loops into the players' buffers.

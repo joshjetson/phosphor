@@ -308,6 +308,9 @@ impl AudioPlayhead {
 /// rounding leaves. What the razor leaves when it cuts a recording, and
 /// nothing else can make by chance.
 fn joins(before: &MidiClip, after: &MidiClip, clock: Clock, rate: u32) -> bool {
+    if std::ptr::eq(before, after) {
+        return false;
+    }
     let (Some(a), Some(b)) = (&before.audio, &after.audio) else { return false };
     let seam = before.start_tick + before.length_ticks;
     if after.start_tick != seam || !Arc::ptr_eq(&a.pcm, &b.pcm) || a.gain != b.gain {
@@ -316,6 +319,21 @@ fn joins(before: &MidiClip, after: &MidiClip, clock: Clock, rate: u32) -> bool {
     let ratio = f64::from(a.pcm.sample_rate) / f64::from(rate.max(1));
     let reached = a.source_start as f64 + clock.frames(before.start_tick, seam, rate) * ratio;
     (reached - b.source_start as f64).abs() <= 1.0
+}
+
+/// The clip `clip` plays on from — the one ending on its first tick that
+/// [`joins`] it — found by halving the track's clips, which the front end
+/// keeps in order of their start. Out of order, the search may miss one:
+/// the edge then fades as any other, never joins wrongly.
+fn joined_before<'a>(clips: &'a [MidiClip], clip: &MidiClip, clock: Clock, rate: u32) -> Option<&'a MidiClip> {
+    let at = clips.partition_point(|c| c.start_tick < clip.start_tick);
+    clips[..at].last().filter(|before| joins(before, clip, clock, rate))
+}
+
+/// The clip that plays on from `clip`, the other way round.
+fn joined_after<'a>(clips: &'a [MidiClip], clip: &MidiClip, clock: Clock, rate: u32) -> Option<&'a MidiClip> {
+    let at = clips.partition_point(|c| c.start_tick <= clip.start_tick);
+    clips.get(at).filter(|after| joins(clip, after, clock, rate))
 }
 
 /// A run of frames inside one block with no loop wrap in it.
@@ -362,25 +380,52 @@ impl Span {
         // Everything in frames since the clip's first tick: where the run
         // starts, and the stretch of the clip that sounds.
         let (clip_start, clip_end) = (clip.start_tick, clip.start_tick + clip.length_ticks);
-        let mut at = clock.frames(clip_start, self.tick, rate) + clock.residual_frames(self.tick, self.residual);
+        let residual = clock.residual_frames(self.tick, self.residual);
+        let own_frames = clock.frames(clip_start, clip_end, rate);
+        // A clip the run cannot reach — give or take the frame a join below
+        // can move an edge by — is passed by before anything is looked up.
+        let rough = clock.frames(clip_start, self.tick, rate) + residual;
+        if rough >= own_frames + 2.0 || rough + self.frames as f64 <= -2.0 {
+            return;
+        }
+        // Clips the razor cut from one recording play it as one: each is
+        // read through the first of the run of them (`head`), so every
+        // piece rounds the playhead the same way and the boundary between
+        // two is one frame of the take — never a frame played twice or
+        // skipped — and no fade marks it. Two lookups in the track's clips,
+        // kept in order, per piece back to the head: only for the few
+        // clips the run reaches.
+        let mut head = clip;
+        for _ in 0..clips.len() {
+            match joined_before(clips, head, clock, rate) {
+                Some(before) => head = before,
+                None => break,
+            }
+        }
+        let head_audio = head.audio.as_ref().unwrap_or(audio);
+        let mut at = clock.frames(head.start_tick, self.tick, rate) + residual;
         // A recording at the device's own rate is read sample for sample:
         // the playhead's fraction of a frame is rounded away rather than
         // interpolated, which would soften the top end of every take.
         if ratio == 1.0 {
             at = at.round();
         }
+        let shift = (source_start - head_audio.source_start as f64) / ratio;
+        at -= shift;
+        // The transport's loop wrapping on the boundary is a cut after all.
+        let loop_at = |tick: i64, edge: fn((i64, i64)) -> i64| looped.is_some_and(|l| edge(l) == tick);
+        let joined_in = !std::ptr::eq(head, clip) && !loop_at(clip_start, |l| l.0);
+        let after = joined_after(clips, clip, clock, rate).filter(|_| !loop_at(clip_end, |l| l.1));
         let mut from = 0.0f64;
-        let mut to = clock.frames(clip_start, clip_end, rate);
-        // An edge where the razor cut one recording in two is no edge: the
-        // clip on the other side plays on from the very frame, so neither
-        // fades and the cut is heard as the recording it was. Asked only
-        // in the runs that reach a fade's length of the edge — a walk of
-        // the track's clips, as the block's own scan is, a few times a
-        // clip rather than once a block.
-        let near = |edge: f64| at < edge + fade && at + self.frames as f64 > edge - fade;
-        let joined_in = near(0.0) && clips.iter().any(|before| joins(before, clip, clock, rate));
-        let clip_frames = to;
-        let joined_out = near(to) && clips.iter().any(|after| joins(clip, after, clock, rate));
+        let clip_frames = match after.and_then(|a| a.audio.as_ref()) {
+            Some(next) => (next.source_start as f64 - source_start) / ratio,
+            // Its own end, where the head's clock puts it: the end the
+            // recording had before it was cut.
+            None if !std::ptr::eq(head, clip) => clock.frames(head.start_tick, clip_end, rate) - shift,
+            None => own_frames,
+        };
+        let mut to = clip_frames;
+        let joined_out = after.is_some();
         // The recording runs out before the clip does when the clip was
         // drawn longer than the take...
         to = to.min((total - source_start) / ratio);
@@ -437,7 +482,7 @@ impl Span {
                 continue;
             }
             let source = source_start + offset * ratio;
-            let (l, r) = pcm.read_cubic(source, source_start.max(0.0), total);
+            let (l, r) = pcm.read_cubic(source, (head_audio.source_start as f64).max(0.0), total);
             let at = self.first + i;
             out_l[at] += l * gain;
             out_r[at] += r * gain;

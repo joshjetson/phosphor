@@ -371,6 +371,10 @@ pub struct App {
 /// is dropped on the audio thread, as everything was before.
 const RETIRE_CAPACITY: usize = 256;
 
+/// What the bottom bar says when the cue's outputs 3/4 would not open and
+/// the device was opened as it is instead.
+const CUE_NOT_OPENED: &str = "outputs 3/4 would not open \u{b7} no cue this time \u{b7} Space G";
+
 /// What the engine gets built from once the device has had its say.
 struct AudioFormat {
     /// The rate and block size the engine actually runs at.
@@ -464,8 +468,19 @@ impl App {
                 .unwrap_or_default()
         };
         let cue = Arc::new(phosphor_core::cue::CueOut::new(cue_route));
+        let wide = cue_route == phosphor_core::cue::CueRoute::Outs34;
+        // A device that will not open wide is opened as it is: the setting
+        // is kept, the main plays on 1/2, and the player is told.
+        let mut cue_notice = None;
         let mut backend = enable_audio
-            .then(|| CpalBackend::open(request, cue_route == phosphor_core::cue::CueRoute::Outs34))
+            .then(|| {
+                let (opened, fell_back) =
+                    phosphor_core::cpal_backend::wide_or_as_is(wide, |w| CpalBackend::open(request, w));
+                if fell_back {
+                    cue_notice = Some(CUE_NOT_OPENED.to_string());
+                }
+                opened
+            })
             .transpose()
             .unwrap_or_else(|e| {
                 tracing::warn!("Failed to init audio: {e}");
@@ -595,7 +610,7 @@ impl App {
             let drive = EngineDrive::new(engine_audio, transport.clone());
             // A stream that would not start is no device at all; one that
             // started is watched, in case it never calls or stops calling.
-            device_runs = backend.as_mut().is_some_and(|backend| {
+            let start = |backend: &mut CpalBackend| {
                 let drive = Arc::clone(&drive);
                 backend
                     .start(Arc::clone(&cue), move |data: &mut [f32], cue: &mut [f32], heard_in| {
@@ -603,7 +618,24 @@ impl App {
                     })
                     .inspect_err(|e| tracing::warn!("Failed to start audio stream: {e}"))
                     .is_ok()
-            });
+            };
+            device_runs = backend.as_mut().is_some_and(start);
+            // Opened wide for the cue and would not start: the device as it
+            // is, at the rate the engine was built for, rather than silence
+            // every launch for a setting.
+            if !device_runs && wide && backend.is_some() {
+                let narrow = CpalBackend::open(request, false)
+                    .ok()
+                    .filter(|b| b.sample_rate() == config.sample_rate);
+                if let Some(mut narrow) = narrow {
+                    device_runs = start(&mut narrow);
+                    if device_runs {
+                        audio_setup.outputs = narrow.channels();
+                        cue_notice = Some(CUE_NOT_OPENED.to_string());
+                        backend = Some(narrow);
+                    }
+                }
+            }
             silent_clock = SilentClock::start(drive, config.sample_rate, max_buffer_frames, device_runs)
                 .inspect_err(|e| tracing::warn!("Failed to start the silent clock: {e}"))
                 .ok();
@@ -706,7 +738,7 @@ impl App {
             // A device that would not take the requested format says so on the
             // bottom bar. Stderr is not available here — it would be painted
             // over by the UI — and silence is how the mismatch went unnoticed.
-            status_message: format_notice.map(|m| (m, std::time::Instant::now())),
+            status_message: format_notice.or(cue_notice).map(|m| (m, std::time::Instant::now())),
             yanked_clips: Vec::new(),
             yanked_link: None,
             sampler_clip: None,
@@ -823,7 +855,7 @@ impl App {
                 self.engine.transport.toggle_metronome();
             }
             Action::Panic => {
-                self.engine.panic();
+                self.panic_everything();
             }
             Action::Save => { /* future */ }
 

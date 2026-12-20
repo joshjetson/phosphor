@@ -596,6 +596,9 @@ pub struct AudioTrack {
     /// The clip notes chance left out, whose note-offs are left out with
     /// them. See [`crate::chance::Skipped`].
     skipped: crate::chance::Skipped,
+    /// The clip notes sounding, so an edit never leaves one hanging. See
+    /// [`sounding`].
+    sounding: sounding::Sounding,
     /// Pre-instrument MIDI effects, run over the assembled event list.
     midi_fx: Vec<crate::midi_fx::MidiFxSlot>,
     /// Note-offs owed by a slot that was just bypassed or removed, played
@@ -685,6 +688,7 @@ impl AudioTrack {
             solo_kin: false,
             plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
             skipped: crate::chance::Skipped::default(),
+            sounding: sounding::Sounding::default(),
             midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
             // Room for every key's off: the follow stage can owe one per
             // pitch when the transport stops.
@@ -1528,8 +1532,14 @@ impl Mixer {
             // skipped note belongs to a time a stop, a jump or the loop's
             // wrap has left behind, so the book starts clean with the window.
             let dice = crate::chance::Dice { seat: track.handle.config.seat(), pass: loop_pass };
+            // The clip notes sounding end with them — and, after an edit to
+            // the clips, any whose off is no longer coming. See `sounding`.
+            let edited = std::mem::take(&mut track.sounding.edited);
             if !playing || !window.is_continuous() {
                 track.skipped.clear();
+                track.sounding.release_all(&mut track.plugin_events);
+            } else if edited {
+                track.sounding.release_orphans(&track.clips, window.from(), &mut track.plugin_events);
             }
 
             // ── Pattern playback ──
@@ -1555,8 +1565,15 @@ impl Mixer {
             // loop point when the transport has just gone round. A track
             // the playground is playing a clip of has that in place of its
             // arrangement, the way a session clip overrides one.
+            // What the arrangement has sounding is released as a player
+            // takes the track — first, so the player's own notes on the
+            // same keys come after the releases — or they would hang.
+            let held = self.playground.holds_arrangement(track.id);
+            if held {
+                track.sounding.release_all(&mut track.plugin_events);
+            }
             self.playground.track_events(track.id, &track.clips, &mut track.plugin_events);
-            if playing && !track.clips.is_empty() && !self.playground.holds_arrangement(track.id) {
+            if playing && !track.clips.is_empty() && !held {
                 for clip in &track.clips {
                     for (tick, event) in clip.events_between(window.from(), window.to()) {
                         if track.plugin_events.len() >= track.plugin_events.capacity() {
@@ -1565,6 +1582,7 @@ impl Mixer {
                         if !track.skipped.admit(dice, tick, event) {
                             continue;
                         }
+                        track.sounding.note(event.status, event.data1, event.data2);
                         track.plugin_events.push(MidiEvent {
                             sample_offset: window.sample_offset(tick),
                             status: event.status,
@@ -1909,13 +1927,37 @@ impl Mixer {
     }
 
     pub fn reset_all(&mut self) {
+        self.reset(false);
+    }
+
+    /// The engine's panic flag, which the song's stop raises as well as
+    /// the panic key. The queue is taken first, so a playground stop sent
+    /// with a panic lands before it. With the playground still playing,
+    /// this is the song stopping: the decks, the tracks they hold, and the
+    /// buses and master they play through are spared, and the block is
+    /// rendered as usual — the design has the decks play on while the song
+    /// is stopped. Otherwise everything is reset. Answers whether it was
+    /// spared.
+    pub fn panic(&mut self) -> bool {
+        let _ = self.drain_commands();
+        let spare = self.playground.playing();
+        self.reset(spare);
+        spare
+    }
+
+    fn reset(&mut self, spare_playground: bool) {
         // The panic stops the playground's decks too: a loop still running
         // after the panic key is the sound it exists to stop.
-        self.playground.reset();
-        self.cue_frames = 0;
+        if !spare_playground {
+            self.playground.reset();
+            self.cue_frames = 0;
+        }
         let clip_tx = &self.clip_tx;
         let tempo_map = &*self.tempo_map;
         for track in &mut self.tracks {
+            if spare_playground && self.playground.holds_arrangement(track.id) {
+                continue;
+            }
             if let Some(ref mut inst) = track.instrument {
                 inst.reset();
             }
@@ -1957,6 +1999,12 @@ impl Mixer {
                 player.silence();
             }
         }
+        self.last_window = None;
+        self.key_listen = None;
+        self.metronome.reset();
+        if spare_playground {
+            return;
+        }
         for bus in [&mut self.bus_a, &mut self.bus_b] {
             bus.chain.reset();
             bus.buf_l.fill(0.0);
@@ -1969,9 +2017,6 @@ impl Mixer {
         if let Some(handle) = &self.master_handle {
             handle.vu.set(0.0, 0.0);
         }
-        self.last_window = None;
-        self.key_listen = None;
-        self.metronome.reset();
         self.limiter.reset();
         self.limiter_gr.reset();
         self.limiter_gr_meter.reset();
@@ -2151,6 +2196,7 @@ mod mix;
 mod inserts;
 mod lfo;
 pub mod playground;
+mod sounding;
 mod test_tone;
 mod track_input;
 mod track_record;
@@ -2178,5 +2224,7 @@ mod tests_follow;
 mod tests_chordulator;
 #[cfg(test)]
 mod tests_chance;
+#[cfg(test)]
+mod tests_sounding;
 #[cfg(test)]
 mod tests_lfo;

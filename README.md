@@ -1427,8 +1427,9 @@ Good to know:
 - On a frozen track you're asked to unfreeze it first.
 - A cut right on a clip's edge does nothing, and says so.
 - If the playhead isn't in the clip, `S` says so instead of guessing.
-- While the song plays, `S` cuts at the next sixteenth, so no note gets
-  left hanging.
+- Cutting while the song plays is fine: a note ringing across a cut the
+  playhead has already passed stops there instead of hanging. The same
+  goes for shrinking, trimming or moving a clip while it plays.
 - Apart from a note ringing across the cut, a split song plays, exports
   and freezes exactly as it did before.
 
@@ -1662,8 +1663,15 @@ playground's cue goes — what you listen to before the room hears it:
 - **outputs 3/4** — on an interface with four or more outputs, plug your
   headphones into 3/4; the main stays on 1/2. Takes effect the next time
   Phosphor starts.
-- **split** — on any stereo output: the left ear hears the cue, the right
-  ear the main mix, both in mono.
+- **split** — on a stereo output: the left ear hears the cue, the right
+  ear the main mix, both in mono. On an interface with four or more
+  outputs, split stays off (it would put the cue in a main speaker) — use
+  outputs 3/4 there.
+
+On Linux, outputs 3/4 needs an interface whose own default is four
+channels (or a `hw:` device): the shared `default`/PipeWire output mixes
+every channel into the speakers, so use split there. If outputs 3/4 will
+not open, Phosphor starts on the speakers as usual and says so.
 
 The cue never reaches the main outputs. The choice is kept for this
 computer.

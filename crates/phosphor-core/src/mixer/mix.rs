@@ -49,20 +49,21 @@ pub(super) fn mix_tracks(
         let [a, b] = &mut buses;
         // A track a playground player holds plays into that player — the
         // deck's crossfader and cue are its — rather than its group or the
-        // master. Three comparisons a track.
-        if let Some(sum) = playground.track_sum(tracks[index].id, frames) {
-            mix_strip(&mut tracks[index], volume, sum, [&mut **a, &mut **b], pass);
+        // master, its sends scaled as the player says. Three comparisons a
+        // track.
+        if let Some((sum, sends)) = playground.track_sum(tracks[index].id, frames) {
+            mix_strip(&mut tracks[index], (volume, sends), sum, [&mut **a, &mut **b], pass);
             continue;
         }
         match tracks[index].group_at {
             Some(group) => {
                 let (track, group) = groups::with_group(tracks, index, group);
                 let sum = (&mut group.buf_l[..frames], &mut group.buf_r[..frames]);
-                mix_strip(track, volume, sum, [&mut **a, &mut **b], pass);
+                mix_strip(track, (volume, 1.0), sum, [&mut **a, &mut **b], pass);
             }
             None => {
                 let sum = (&mut *master_l, &mut *master_r);
-                mix_strip(&mut tracks[index], volume, sum, [&mut **a, &mut **b], pass);
+                mix_strip(&mut tracks[index], (volume, 1.0), sum, [&mut **a, &mut **b], pass);
             }
         }
     }
@@ -84,7 +85,7 @@ pub(super) fn mix_tracks(
             }
             let volume = groups::strip_volume(tracks, index, pass.any_solo);
             let [a, b] = &mut buses;
-            mix_strip(&mut tracks[index], volume, (&mut *master_l, &mut *master_r), [&mut **a, &mut **b], pass);
+            mix_strip(&mut tracks[index], (volume, 1.0), (&mut *master_l, &mut *master_r), [&mut **a, &mut **b], pass);
         }
     }
 }
@@ -95,9 +96,12 @@ pub(super) fn mix_tracks(
 /// Mute and solo are applied here, at the fader (`volume` is already
 /// nothing when either silences the strip), which is what makes them kill
 /// the sends as well: everything downstream reads the post-fader signal.
+/// `send_scale` multiplies the sends on top — one for every strip but a
+/// track a playground player holds (see `Playground::track_sum`); times
+/// one is the very same samples.
 fn mix_strip(
     track: &mut AudioTrack,
-    volume: f32,
+    (volume, send_scale): (f32, f32),
     sum: (&mut [f32], &mut [f32]),
     buses: [&mut BusStrip; 2],
     pass: &Pass,
@@ -168,7 +172,7 @@ fn mix_strip(
         // Post-fader and post-pan, so a track that is muted, soloed out or
         // faded down goes quiet in the reverb too.
         for (slot, bus) in [&mut bus_a, &mut bus_b].into_iter().enumerate() {
-            let (a, b) = (from.send[slot], to.send[slot]);
+            let (a, b) = (from.send[slot] * send_scale, to.send[slot] * send_scale);
             if a <= 0.0 && b <= 0.0 {
                 continue;
             }

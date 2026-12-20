@@ -37,11 +37,12 @@ pub struct SessionSlot {
     pub bpm: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bars: Option<u32>,
-    /// A track slot's track, by its place in the file, and its clip.
+    /// A track slot's track, by its place in the file, and its clip by the
+    /// tick it starts on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub track: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub clip: Option<usize>,
+    pub clip_tick: Option<i64>,
     /// The sync's word; absent at beats, the default.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sync: String,
@@ -67,7 +68,7 @@ impl PlaygroundState {
                     bpm: None,
                     bars: None,
                     track: None,
-                    clip: None,
+                    clip_tick: None,
                     sync: if slot.sync == SyncMode::Beats { String::new() } else { slot.sync.label().into() },
                     once: slot.once,
                 };
@@ -76,7 +77,9 @@ impl PlaygroundState {
                         saved.file = Some(crate::sampler::session::portable_path(path));
                         (saved.bpm, saved.bars) = (Some(*bpm), Some(*bars));
                     }
-                    SlotSource::Track { track, clip } => (saved.track, saved.clip) = (position_of(*track), Some(*clip)),
+                    SlotSource::Track { track, clip_start } => {
+                        (saved.track, saved.clip_tick) = (position_of(*track), Some(*clip_start));
+                    }
                 }
                 saved
             })
@@ -126,7 +129,7 @@ impl PlaygroundState {
                 // slot stays, missing.
                 None => SlotSource::Track {
                     track: slot.track.and_then(|at| ids.get(at).copied().flatten()).unwrap_or(usize::MAX),
-                    clip: slot.clip.unwrap_or(0),
+                    clip_start: slot.clip_tick.unwrap_or(0),
                 },
             };
             let index = state.add(slot.name.clone(), source);
