@@ -20,7 +20,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use phosphor_midi::note::note_name;
 
-use crate::state::{ClipTab, FxPanelTab, NavState, Pane, SeqBand, TrackElement, TransportElement};
+use crate::state::{ClipTab, FxPanelTab, NavState, Pane, SeqBand, SpaceAction, TrackElement, TransportElement};
 
 /// A tab of the clip view: the effect panel's on the left, the clip's on
 /// the right.
@@ -42,6 +42,13 @@ pub(crate) enum Target {
     Sheet,
     /// A key from the hint bar, pressed as typed.
     Key(KeyCode, KeyModifiers),
+    /// A button the top bar draws for a key — `menu` for Space, `undo`
+    /// for u, `redo` for Ctrl+R — pressed through the keys' own door, so
+    /// it is never a note of the computer keyboard.
+    Press(KeyCode, KeyModifiers),
+    /// A Space menu action drawn as a button where it is wanted — `+ add`
+    /// over the track headers — run as Space and its letter run it.
+    Action(SpaceAction),
     /// A pane, focused as Space and its number focus it.
     Pane(Pane),
     /// A clip-view tab, reached the way Tab reaches it.
@@ -110,6 +117,9 @@ pub(crate) enum Target {
     Page(usize),
     /// A question's answer, `y` or `n`, pressed as typed.
     Answer(char),
+    /// The ✂ beside the bar numbers: razor mode on and off, as `t` on the
+    /// lanes — from wherever the keys are.
+    Razor,
 }
 
 /// The keyboards a click can play.
@@ -384,6 +394,19 @@ pub(crate) fn hint_keys(label: &str, mut each: impl FnMut(u16, u16, KeyCode, Key
     }
 }
 
+/// A box's own line of keys and their words, drawn from the left of
+/// `line`: each key a button for itself where it sits, as the hint bar's
+/// are — so a card or a picker can be answered where the eye already is.
+pub(crate) fn footer_keys(hits: &mut HitMap, line: Rect, pairs: &[(&str, &str)]) {
+    let mut x = line.x;
+    for (key, words) in pairs {
+        hint_keys(key, |offset, width, code, mods| {
+            hits.add(Rect::new(x.saturating_add(offset), line.y, width, 1).intersection(line), Target::Key(code, mods));
+        });
+        x = x.saturating_add((key.chars().count() + words.chars().count()) as u16);
+    }
+}
+
 /// A key written as a word.
 fn named_key(word: &str) -> Option<KeyCode> {
     Some(match word {
@@ -437,6 +460,9 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         // The waveform is a whole panel, not a thing to ring: its own row
         // of keys says what moves the markers.
         Target::Ruler | Target::RollRow { .. } | Target::LaneRow { .. } | Target::Wave => return None,
+        Target::Track(track, TrackElement::Clip(_)) | Target::ClipEdge(track, ..) if nav.razor.on => {
+            return razor_tip(track, nav);
+        }
         Target::LaneCell { value, .. } => format!("{value} {d} click sets it {d} drag draws a line {d} key kj"),
         Target::RollCell { .. } => format!("empty {d} click draws a note {d} ctrl+drag selects {d} n"),
         Target::Note(i) => {
@@ -467,6 +493,14 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             format!("{label} tab {d} click opens {d} key tab")
         }
         Target::PlayStop => format!("play/stop {d} click plays or stops {d} key spc spc"),
+        Target::Razor => format!("razor {d} click cuts clips {d} again stops {d} key t"),
+        // The buttons say what they are; the line teaches their key.
+        Target::Press(KeyCode::Char(' '), _) => format!("menu {d} every action and the help {d} key spc"),
+        Target::Press(KeyCode::Char('u'), _) => format!("undo {d} takes back the last change {d} key u"),
+        Target::Press(KeyCode::Char('r'), _) => format!("redo {d} puts back what undo took {d} key ^R"),
+        Target::Press(..) => return None,
+        Target::Action(SpaceAction::AddInstrument) => format!("add a track {d} instruments, kits, audio {d} key spc a"),
+        Target::Action(_) => return None,
         Target::Transport(el) => match el {
             TransportElement::Bpm => turn("tempo"),
             TransportElement::Key => select("song key", "holds it", "enter"),
@@ -494,6 +528,18 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 TrackElement::Follow => select("chord follow", "steps it", "enter"),
             }
         }
+    })
+}
+
+/// What a click on a clip would do in razor mode: cut it where the line
+/// under the pointer stands — or, said ahead, why it would not.
+fn razor_tip(track: usize, nav: &NavState) -> Option<String> {
+    let (_, at) = nav.razor.hover.filter(|&(t, _)| t == track)?;
+    let index = nav.clip_at(track, at)?;
+    nav.cut_refusal(track, index, at).or_else(|| {
+        let number = nav.tracks[track].clips[index].number;
+        let place = phosphor_app::state::position_words(&nav.tempo, at);
+        Some(format!("click cuts clip {number} at {place} \u{00b7} key enter"))
     })
 }
 

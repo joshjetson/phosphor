@@ -238,6 +238,7 @@ pub(crate) fn draw(
         render_clip_view_tabs(frame, chunks[ci], nav, hits); ci += 1;
         render_clip_view(frame, chunks[ci], nav, transport, hits); ci += 1;
     } else {
+        tracks::render_empty_song(frame, chunks[ci], nav, hits);
         ci += 1;
     }
     if let Some(text) = nav.deck_strip.as_deref() {
@@ -327,9 +328,10 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     // lies above it.
     let cover = |hits: &mut HitMap| hits.cover(area, Target::Cover);
     if nav.whats_new.open {
-        // The card is read with the wheel, as with the arrows.
-        hits.cover(area, Target::Sheet);
-        render_whats_new(frame, nav);
+        // A click off the card puts it away, as Esc does; the card itself
+        // is read with the wheel, as with the arrows, and its keys click.
+        hits.cover(area, Target::Dismiss);
+        render_whats_new(frame, nav, hits);
     } else if nav.confirm_modal.open {
         cover(hits);
         render_confirm_modal(frame, nav, hits);

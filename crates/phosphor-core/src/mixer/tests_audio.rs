@@ -199,6 +199,35 @@ fn the_loop_wrap_carries_straight_on_with_no_gap() {
     assert!(out[bar_frames - 1].abs() < 0.01 && out[bar_frames].abs() < 0.01);
 }
 
+/// Two clips the razor cut from one recording play it straight through:
+/// no fade at the cut, every frame where it was. Butted clips that do not
+/// carry on from the same frame keep their fades — a jump in the sound is
+/// an edge.
+#[test]
+fn a_razor_cut_plays_through_and_any_other_butt_joint_fades() {
+    let data: Vec<f32> = (0..BEAT_FRAMES * 4).map(|i| 0.3 * (i as f32 / 3_000.0).sin() + 0.4).collect();
+    let pcm = mono(data, RATE as f32);
+    let mut whole = Rig::new();
+    whole.clip(0, 0, BEAT * 4, &pcm, 0);
+    whole.transport.play();
+    let heard = whole.run(BEAT_FRAMES * 3, 333);
+
+    let mut cut = Rig::new();
+    cut.clip(0, 0, BEAT, &pcm, 0);
+    cut.clip(1, BEAT, BEAT * 3, &pcm, BEAT_FRAMES as i64);
+    cut.transport.play();
+    let out = cut.run(BEAT_FRAMES * 3, 333);
+    let differs = heard.iter().zip(&out).position(|(a, b)| a.to_bits() != b.to_bits());
+    assert_eq!(differs, None, "the cut is heard");
+
+    let mut jump = Rig::new();
+    jump.clip(0, 0, BEAT, &pcm, 0);
+    jump.clip(1, BEAT, BEAT * 3, &pcm, BEAT_FRAMES as i64 + 5_000);
+    jump.transport.play();
+    let out = jump.run(BEAT_FRAMES * 2, 333);
+    assert!(out[BEAT_FRAMES - 1].abs() < 0.01 && out[BEAT_FRAMES].abs() < 0.01, "a jump in the sound was not faded");
+}
+
 #[test]
 fn a_stop_fades_the_sound_out_instead_of_cutting_it() {
     let mut rig = Rig::new();

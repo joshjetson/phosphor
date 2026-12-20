@@ -30,13 +30,16 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     let (x0, y0) = (area.x, area.y);
     let counting = snap.count_in_remaining > 0;
 
-    // What fits, widest first to go: the branding, the meter, the lights.
-    let brand = w >= 110;
-    let meter = w >= 140;
+    // What fits, widest first to go: the branding, the meter, the lights —
+    // judged on the screen's width, which the bar runs to the edge of
+    // whatever the buttons at its left take.
+    let screen_w = area.right();
+    let brand = screen_w >= 110;
+    let meter = screen_w >= 140;
     let pulse = pulse(&nav.tempo, snap.position_ticks);
-    let light_cell = if w >= 140 { 2 } else { 1 };
+    let light_cell = if screen_w >= 140 { 2 } else { 1 };
     let lights_w = pulse.map_or(0, |p| lights_width(p.lights, light_cell));
-    let lights = w >= 80 && lights_w > 0;
+    let lights = screen_w >= 80 && lights_w > 0;
 
     let mut x = x0;
     if brand {

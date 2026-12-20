@@ -284,18 +284,73 @@ impl App {
             .any(|c| start_tick < c.start_tick + c.length_ticks && c.start_tick < end_tick)
     }
 
-    /// Put one clip on a track, on both sides of the fence. No checks and
-    /// no undo step — the caller has already done both.
-    pub(crate) fn place_clip(&mut self, track_idx: usize, mut clip: crate::state::Clip) {
+    /// Put one clip on a track, on both sides of the fence, in song order —
+    /// numbered by where it lands among the others. No checks and no undo
+    /// step — the caller has already done both. Answers its place on the
+    /// track.
+    pub(crate) fn place_clip(&mut self, track_idx: usize, clip: crate::state::Clip) -> usize {
+        let Some(track) = self.nav.tracks.get_mut(track_idx) else { return 0 };
+        let (clip_index, start) = (track.clips.len(), clip.start_tick);
+        track.clips.push(clip);
+        if self.nav.order_track_clips(track_idx) {
+            // The engine's copy is in the old order: built again whole.
+            self.resync_track_clips_to_audio(track_idx, clip_index);
+        } else if let Some(track) = self.nav.tracks.get(track_idx) {
+            if let (Some(mixer_id), Some(clip)) = (track.mixer_id, track.clips.get(clip_index)) {
+                self.send_built(|out| engine_build::new_clip(mixer_id, clip_index, clip, out));
+            }
+        }
+        let clips = &self.nav.tracks[track_idx].clips;
+        clips.iter().position(|c| c.start_tick == start).unwrap_or(clip_index)
+    }
+
+    /// A new empty clip on a track, the one the clip view shows, said on
+    /// the bottom bar: drawing the first note on an empty track makes a clip
+    /// out of nothing, and the only other sign of it is a block appearing in
+    /// a pane the player is not looking at. No checks and no undo step — the
+    /// caller has done both. Answers the new clip's place on the track.
+    pub(crate) fn make_clip(&mut self, track_idx: usize, start_tick: i64, length_ticks: i64) -> usize {
+        let clip = self.place_clip(track_idx, empty_clip(start_tick, length_ticks));
+        self.nav.clip_view_target = Some((track_idx, clip));
+        crate::debug_log::system(&format!("created clip: {length_ticks} ticks (TUI + audio)"));
+        let map = &self.nav.tempo;
+        let bars = phosphor_app::timeline::bars_spanned(map, start_tick, length_ticks);
+        let words = format!(
+            "clip {} created \u{00B7} {bars} bar{} from bar {}",
+            clip + 1,
+            if bars == 1 { "" } else { "s" },
+            map.bar_at(start_tick) + 1,
+        );
+        self.flash(words);
+        clip
+    }
+
+    /// A double click on an empty stretch of a track's lane: a new clip
+    /// from the bar clicked, four bars as the piano roll's first note makes,
+    /// fewer where the next clip comes sooner, and it opens in the piano
+    /// roll. One undo step. Refused in the words a paste would get on a
+    /// track that holds no notes, and asked about on a frozen one.
+    pub(crate) fn make_clip_on_lane(&mut self, track_idx: usize, tick: i64) {
+        const BARS: i64 = 4;
+        if self.ask_unfreeze_to_edit(track_idx) {
+            return;
+        }
         let Some(track) = self.nav.tracks.get(track_idx) else { return };
-        clip.number = track.clips.len() + 1;
-        let clip_index = track.clips.len();
-        if let Some(mixer_id) = track.mixer_id {
-            self.send_built(|out| engine_build::new_clip(mixer_id, clip_index, &clip, out));
+        let map = &self.nav.tempo;
+        let bars = phosphor_app::timeline::free_bars(&track.clips, tick, BARS, map);
+        let start = map.bar_start(map.bar_at(tick));
+        let length = map.bar_start(map.bar_at(tick) + bars) - start;
+        if !self.track_takes_clips(track_idx, &[empty_clip(start, length)]) {
+            return;
         }
-        if let Some(track) = self.nav.tracks.get_mut(track_idx) {
-            track.clips.push(clip);
+        if bars == 0 {
+            return self.flash("no whole bar free here \u{00b7} move or shorten a clip");
         }
+        let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackClips { track_idx });
+        let clip = self.make_clip(track_idx, start, length);
+        self.nav.commit_undo(before, "new clip");
+        self.nav.track_element = crate::state::TrackElement::Clip(clip);
+        self.nav.open_clip_view(track_idx, clip);
     }
 
     /// Paste the yanked clip at a specific start tick on the current track.
@@ -337,19 +392,19 @@ impl App {
         }
 
         clip.start_tick = start_tick;
-        if let Some(link) = link {
-            self.place_linked(track_idx, clip, link);
+        let new_idx = if let Some(link) = link {
+            self.place_linked(track_idx, clip, link)
         } else {
             let undo_before = self.nav.undo_checkpoint(
                 crate::state::undo::UndoScope::TrackClips { track_idx },
             );
-            self.place_clip(track_idx, clip);
+            let new_idx = self.place_clip(track_idx, clip);
             self.nav.commit_undo(undo_before, "paste clip");
-        }
+            new_idx
+        };
         dbg::system(&format!("pasted clip to track {} at tick {}", track_idx, start_tick));
 
         // Select the newly pasted clip
-        let new_idx = self.nav.tracks[track_idx].clips.len() - 1;
         self.nav.track_element = crate::state::TrackElement::Clip(new_idx);
         self.nav.open_clip_view(track_idx, new_idx);
         true
@@ -429,6 +484,17 @@ impl App {
         self.yank_clip(clip_idx);
         if self.paste_clip_after(clip_idx) {
             self.flash("clip duplicated");
+        }
+    }
+
+    /// A recorded pass from the audio thread, landed on its track, and the
+    /// engine's copy of the track rebuilt when the landing absorbed clips
+    /// (the engine still holds them) or put the list in song order.
+    pub(crate) fn receive_take(&mut self, snap: phosphor_core::clip::ClipSnapshot, is_recording: bool) {
+        let Some((mid, absorbed)) = self.nav.receive_clip_snapshot(snap, is_recording) else { return };
+        if let Some(track_idx) = self.nav.tracks.iter().position(|t| t.mixer_id == Some(mid)) {
+            let ui_len = self.nav.tracks[track_idx].clips.len();
+            self.resync_track_clips_to_audio(track_idx, ui_len + absorbed);
         }
     }
 
@@ -527,5 +593,25 @@ impl App {
                 dbg::system(&format!("dedup audio: resynced {} clips on mixer {}", track.clips.len(), mid));
             }
         }
+    }
+}
+
+/// A MIDI clip with nothing in it yet, `length_ticks` long from
+/// `start_tick`: what a note drawn on an empty track and a double click on
+/// an empty lane both start from.
+fn empty_clip(start_tick: i64, length_ticks: i64) -> crate::state::Clip {
+    let beats = (length_ticks as f64 / phosphor_core::transport::Transport::PPQ as f64).ceil() as u16;
+    crate::state::Clip {
+        number: 0,
+        width: beats.max(2),
+        has_content: true,
+        start_tick,
+        length_ticks,
+        notes: Vec::new(),
+        hidden_notes: Vec::new(),
+        controls: Vec::new(),
+        audio: None,
+        loop_ticks: None,
+        link: None,
     }
 }

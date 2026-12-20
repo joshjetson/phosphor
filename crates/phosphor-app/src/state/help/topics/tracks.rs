@@ -37,6 +37,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Heading("the lanes"),
         Key("z / Z", "zoom in / out: 1 to 128 bars across"),
         Key("[ / ]", "scroll back / on by half a screen"),
+        Key("S \u{00b7} t", "split a clip \u{00b7} the razor (see clips)"),
         Note("The lanes follow the clip you are on, the loop brace"),
         Note("and the playhead, and each clip shows its notes."),
         Gap,

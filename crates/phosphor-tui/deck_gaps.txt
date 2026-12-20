@@ -75,6 +75,7 @@ handle_plugin_fx_keys	Char('q')	alias of Esc: BACK does the same
 handle_practice_keys	Char('q')	alias of Esc: BACK does the same
 handle_prog_editor_keys	Char('q')	alias of Esc: BACK does the same
 handle_ruler_key	Char('=')	alias of +: the function knob's TEMPO sends +
+handle_razor_key	Char('Z')	zoom out: the razor's line keeps itself on the lanes without it
 handle_sampler_keys	Char('0')	typing a tempo: needs the on-screen keyboard; h/l and H/L reach any tempo
 handle_sampler_keys	Char('5')	jump shortcut: the arrows reach the same place
 handle_sampler_keys	Char('6')	jump shortcut: the arrows reach the same place
@@ -101,6 +102,7 @@ handle_tracks_keys	Char('q')	quit: deliberately not on the deck
 handle_tracks_keys	Ctrl+Left	alias of Ctrl+h: a held clip's TRIM ◀ action sends that
 handle_tracks_keys	Ctrl+Right	alias of Ctrl+l: a held clip's TRIM ▶ action sends that
 handle_tracks_keys	Char('F')	freeze: needs a keyboard; a frozen track plays and mixes the same from the deck
+handle_tracks_keys	Char('S')	split a clip at the playhead: needs a keyboard for now, as the razor's t does on the tracks screen
 handle_transport_keys	Char('q')	alias of Esc: BACK does the same
 handle_trim_keys	Char('q')	alias of Esc: BACK does the same
 sequencer_enter_key	Char('0')	jump shortcut: the arrows reach the same place

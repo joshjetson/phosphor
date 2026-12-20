@@ -5,7 +5,7 @@ use crate::state::help::HelpLine::{Gap, Heading, Key, Note};
 
 pub(crate) const TOPIC: HelpTopic = HelpTopic {
     title: "clips",
-    summary: "move, stretch, trim, copy",
+    summary: "move, stretch, trim, copy, cut",
     body: &[
         Note("With a track selected, h/l walks its clips; the clip"),
         Note("view follows whichever one the cursor is on."),
@@ -22,6 +22,17 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("Y", "yank a linked copy \u{00b7} p or P lays it"),
         Key("c", "print a linked copy as a clip of its own"),
         Key("esc", "release"),
+        Gap,
+        Heading("cutting (the razor)"),
+        Key("S", "split the clip at the playhead"),
+        Key("t or click \u{2702}", "razor mode \u{2014} -- RAZOR --"),
+        Key("h / l", "the cut line a grid step"),
+        Key("H / L \u{00b7} j / k", "a bar \u{00b7} another track"),
+        Key("enter or click", "cut there \u{00b7} esc done"),
+        Note("Notes stay in the half they start in; one ringing"),
+        Note("across the cut ends there. A recording plays on"),
+        Note("unbroken. The right half is selected. z zooms in for"),
+        Note("a finer grid. Linked clips refuse; u undoes a cut."),
         Gap,
         Heading("linked clips"),
         Note("Linked copies are one clip in several places, marked"),

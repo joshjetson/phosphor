@@ -36,6 +36,19 @@ const SECTION_ROW_FROM: u16 = 36;
 
 // ── Bar numbers ──
 
+/// The razor's ✂ in the header beside the bar numbers, ending before
+/// column `until` (where `+ add` starts), lit while razor mode is on: a
+/// click there is `t` on the lanes. Clear of the `²trk` at the left.
+fn render_razor_button(frame: &mut Frame, header: Rect, until: u16, nav: &NavState, hits: &mut HitMap) {
+    if until < header.x + 6 {
+        return;
+    }
+    let rect = Rect { x: until - 2, width: 2, ..header };
+    let style = if nav.razor.on { theme::amber_bright().add_modifier(Modifier::REVERSED) } else { theme::dim() };
+    frame.render_widget(Paragraph::new(Span::styled("\u{2702} ", style)), rect);
+    hits.add(rect, Target::Razor);
+}
+
 pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     // The sections' own row, when there is one; the names then stay off
     // the bar numbers, so each is said in one place.
@@ -57,7 +70,19 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         ])),
         cols[0],
     );
+    // A track is added from over the track headers, where a GUI puts its
+    // plus: Space+A, as a button.
+    let add = "+ add";
+    let add_w = add.chars().count() as u16;
+    let mut free_until = cols[0].right().saturating_sub(1);
+    if cols[0].width >= add_w + 6 {
+        let at = Rect { x: cols[0].right() - add_w - 1, width: add_w, ..cols[0] };
+        frame.render_widget(Paragraph::new(Span::styled(add, theme::key_hint())), at);
+        hits.add(at, Target::Action(SpaceAction::AddInstrument));
+        free_until = at.x;
+    }
     frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
+    render_razor_button(frame, cols[0], free_until, nav, hits);
 
     let w = cols[2].width as usize;
     if w == 0 {

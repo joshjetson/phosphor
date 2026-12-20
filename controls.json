@@ -149,7 +149,9 @@
       "n": "on the label element: rename the track (trimmed, 8 chars max, undoable)",
       "Enter_on_input": "audio tracks: the input it records — in1 → in2 → 1+2 (stereo); one undo step",
       "Enter_on_follow": "instrument tracks (the cell after arm, shown as fol): how the track follows the chord track — off → scale → chords → voicing → off; one undo step; the header shows scl / chd / vce while it follows; Drum Racks and sampler pad maps refuse and say why; a live chordulator on the track leads instead (follow off: the chordulator leads)",
-      "i": "audio tracks: monitoring on/off — hear the input while armed; crossed out on the header when off"
+      "i": "audio tracks: monitoring on/off — hear the input while armed; crossed out on the header when off",
+      "S": "on a clip: split it at the playhead, to the nearest sixteenth (while playing, the next sixteenth, so no note is left hanging) — see razor",
+      "t": "razor mode on the lanes (-- RAZOR --) — see razor; also with no track selected"
     },
     "clip_locked": {
       "description": "Enter on a clip enters this mode. h/l moves clip, Shift stretches, Ctrl trims.",
@@ -164,6 +166,8 @@
       "Y": "yank a linked copy — p or P lays it down linked to this clip (y stays a plain copy)",
       "c": "print this linked copy as a clip of its own: it keeps its notes and its edits stay here; a group left with one clip is a clip of its own",
       "o": "clip loop on/off (clips of notes; audio clips refuse) — on, the loop is the clip's length now and nothing changes until Shift+L stretches it: the start repeats across the span, drawn dimmer with ┊ where each repeat starts; the piano roll shows one time round (header: loop 3 bars ×4) and edits play in every repeat; off, the span stays, the start plays once and notes a shrink hid inside it come back; Shift+H under the loop shortens it; Ctrl+H/L refuses while it loops; the loop brace's y/x/p unroll the repeats they cut into real notes; recording onto the clip folds the take into the loop; renders, freezes and MIDI export hold the repeats; one undo step",
+      "S": "split it at the playhead (see razor); the right half stays held",
+      "t": "razor mode (see razor); lets go of the clip",
       "[ / ]": "audio clips: play the take before / after (the newest is on top)",
       "j/k": "audio clips: clip gain down / up by 1 dB (one undo step a ride)",
       "w / W": "audio clips: sync — off → beats → smooth → repitch → off, round (W the other way); a recording starts off, and on it follows every tempo change in the song, ramps included",
@@ -546,6 +550,20 @@
     "Esc / Ctrl+K": "leave (keys off); leaving lets go of every note held, and so does a Space menu action that opens something; the window losing focus lets go of the notes and keeps the mode",
     "held notes": "a terminal that reports keys coming up (kitty, Ghostty, WezTerm, iTerm2, foot, Windows) plays chords and holds; elsewhere one note at a time, held while the key repeats — the hint says mono"
   },
+  "razor": {
+    "description": "Cutting clips in two. S on a selected or held clip cuts it at the playhead. t on the tracks pane, or a click on the ✂ left of the bar numbers, turns razor mode on: -- RAZOR --, a red cut line on the track under the cursor, and over a clip a dotted line under the pointer where a click would cut. Keys and clicks mix freely; the mode stays until esc, t or the ✂ again",
+    "h/l": "the cut line one grid step — the grid follows the zoom: the finest of bar, beat, 1/8, 1/16, 1/32 still a cell wide (z zooms in for finer cuts)",
+    "H/L": "the cut line a bar",
+    "j/k": "the cut line to the next track down / up, at the same time",
+    "Enter": "cut the clip under the line (no clip there: no clip under the cut on <track>)",
+    "click a clip": "cut it where the dotted line is; a click on an empty stretch of lane does nothing; a click anywhere away from the lanes leaves the mode as esc does, then does its job",
+    "z/Z, [ ]": "zoom and scroll the lanes, as ever",
+    "esc / t / ✂": "leave razor mode; changing pane leaves it too",
+    "other keys": "nothing — so a letter never lands on a track you are not looking at",
+    "what a cut does": "notes stay in the half they start in; a note ringing across the cut ends there (Ableton's split); controllers go by their tick, and the right half starts with each one's value at the cut; a recording keeps its sound in both halves, the right half playing on from the very sample — no fade at the cut, so it plays as one; a looped clip is unrolled into real notes, then cut; the left half keeps the clip's number, the right takes the next and is selected (a held clip stays held); notes a shrink or trim hid stay by the edge that hid them",
+    "refusals": "a linked clip: clip 3 is linked · Enter, c makes it its own, then cut; on an edge: 5.1 is clip 3's edge · nothing to cut; S with the playhead outside the clip: the playhead isn't in clip 3 · park it inside, then S; a frozen track asks to unfreeze it first",
+    "undo": "one u per cut puts the clip back whole; a split song renders exactly as before but for notes ringing across the cut"
+  },
   "loop_section": {
     "_about": "the loop brace is both a selection and a cursor: spc+l focuses it, and what's between the markers can be lifted and stamped anywhere",
     "grid": "g cycles the marker grid: bar / beat / 1/8 / 1/16 — the brace can shrink to a single 1/16 (below that a loop is a buzz); display reads bars ('1-4') or positions ('1.2-1.3' = bar.beat, '1.1.2' adds the 16th)",
@@ -601,10 +619,15 @@
     "click a track": "select it, as enter selects it; a cell of its header (name, fx, fader, pan, sends, input or follow) puts the cursor there",
     "click m / s / arm": "mute, solo or arm that track, as m, s and r do",
     "click a clip": "select it — the cursor on it and the clip view following, as h/l reach it",
+    "click ✂": "the ✂ left of the bar numbers: razor mode on and off, as t on the lanes; in razor mode a click on a clip cuts it — see razor",
     "click a clip-view tab": "go to it the way tab does, a held control let go first; the chop screen keeps it as it keeps tab; the [fx] tab only opens from the chain",
     "click a transport cell": "rec, keep, loop, click, count, take: as enter on it · bpm and key: the cursor there (a double click holds it for h/l) · PLAY / STOP or play:on: space space",
     "click a hint": "presses that key — enter·open, esc·back; a pair like jk or H/L is each letter's own key",
     "click a space menu row": "runs it (a help topic opens); click outside the menu: esc",
+    "click menu / undo / redo": "the buttons at the top left: menu is space (the space menu), undo is u, redo is ctrl+r — undo and redo from 100 columns, and not in the practice room",
+    "click + add": "over the track names, and under the buses of a song with no tracks: space a, the add browser",
+    "double-click an empty lane": "a new empty clip from the bar clicked, four bars or up to the next clip, selected and shown in the piano roll; one undo step; a group, a bus or an audio track says why not, a frozen track asks first",
+    "click off the what's-new card": "closes it, as esc; its esc/enter and j/k click; the wheel over the card reads it",
     "double-click": "enter on what was clicked: a clip locks and opens in the piano roll, a fader, pan, send, the tempo or the key holds for h/l; on a knob of an instrument's panel or face, or an audio effect's, it types a value (the knob's own enter; midi effects, the [synth] column and the lfo only turn); on a sampled loop's bpm in the sampler's pad panel it holds the knob to type a tempo; on a list row it chooses, as enter does",
     "click a knob": "any knob or fader on an instrument's panel or face, the [synth] column, an effect's panel or face, a midi effect, the chordulator, the lfo panel, the sampler's pad panel, the step grid's step and pattern panels: the cursor there, as j/k reach it · a pad or step-grid knob is held with enter for the drag and let go after; a double click on a sampled loop's bpm holds it to type a tempo",
     "drag a knob": "press and move either way: one h/l step a row or a column, up or right for more, down or left for less, the button held wherever the pointer goes — so a knob drags up and down and a fader drawn along its row (a panel's, the [synth] column's, a track's fader, pan and sends) drags sideways, and either works on both: whichever way the drag starts is the way it turns for the whole drag, so drift off that line changes nothing; the tempo too · held for the drag and let go after, as enter and esc · the whole drag is one undo step however long it rests",

@@ -2,8 +2,10 @@
 //! or more ([`two_row`]), one below that ([`one_row`]). Both lay out the
 //! same fields ([`fields`]) — the cells the transport cursor walks are the
 //! same cells in either — and both draw the same song strip ([`minimap`]).
+//! Both start after the buttons at the top left ([`buttons`]).
 
 mod beat;
+mod buttons;
 mod fields;
 mod minimap;
 mod one_row;
@@ -23,6 +25,7 @@ pub(super) fn transport_rows(screen_height: u16) -> u16 {
 pub(super) fn render_top_bar(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     // Anywhere on the bar focuses the transport; its cells lie on top.
     hits.add(area, Target::Pane(Pane::Transport));
+    let area = buttons::render(frame, area, nav, hits);
     if area.height >= 2 {
         two_row::render(frame, area, nav, snap, hits);
     } else {

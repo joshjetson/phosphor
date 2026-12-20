@@ -61,6 +61,7 @@ mod mouse_modes;
 mod mouse_roll;
 mod mouse_steps;
 mod mouse_wave;
+mod razor;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
 mod sequencer_record;
@@ -1005,16 +1006,7 @@ impl App {
             let mut committed_while_recording = false;
             while let Ok(snap) = self.clip_rx.try_recv() {
                 let take_track = snap.track_id;
-                if let Some((mid, absorbed)) = self.nav.receive_clip_snapshot(snap, is_recording) {
-                    // Absorption changed the UI's clip list; rebuild the audio
-                    // thread's copy, which still holds the absorbed clips too.
-                    if let Some(track_idx) =
-                        self.nav.tracks.iter().position(|t| t.mixer_id == Some(mid))
-                    {
-                        let ui_len = self.nav.tracks[track_idx].clips.len();
-                        self.resync_track_clips_to_audio(track_idx, ui_len + absorbed);
-                    }
-                }
+                self.receive_take(snap, is_recording);
                 // An overdub into a linked copy went into every copy.
                 self.sync_take_copies(take_track);
                 // A commit emptied the recorder's buffer: the in-flight pass
@@ -1073,6 +1065,7 @@ impl App {
             // the draw, which borrows the rest of the app.
             let edit_id = self.nav.undo_stack.edit_id();
             self.refresh_copy_ghost();
+            self.refresh_razor_hover();
             let mut flash = std::mem::take(&mut self.value_flash);
             let status = Self::live(&self.status_message);
             let mouse = &mut self.mouse;

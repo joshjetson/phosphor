@@ -492,6 +492,28 @@ impl NavState {
     /// an undone paste, a redone delete. One rule for every caller: point at
     /// the last clip when the pointed-at one is gone, and at nothing when
     /// they all are.
+    /// A track's clips put in song order and numbered by it — see
+    /// [`TrackState::order_clips`] — with the clip view and the cursor
+    /// following the clip they were on. Answers whether the order changed:
+    /// the engine's copy of the track is in the old order, and the caller
+    /// rebuilds it.
+    pub fn order_track_clips(&mut self, track_idx: usize) -> bool {
+        let Some(moved) = self.tracks.get_mut(track_idx).and_then(TrackState::order_clips) else { return false };
+        if let Some((ti, ci)) = self.clip_view_target.filter(|&(ti, _)| ti == track_idx) {
+            if let Some(&new) = moved.get(ci) {
+                self.clip_view_target = Some((ti, new));
+            }
+        }
+        if track_idx == self.track_cursor {
+            if let TrackElement::Clip(i) = self.track_element {
+                if let Some(&new) = moved.get(i) {
+                    self.track_element = TrackElement::Clip(new);
+                }
+            }
+        }
+        true
+    }
+
     pub fn clamp_clip_selection(&mut self, track_idx: usize) {
         let num_clips = self.tracks.get(track_idx).map(|t| t.clips.len()).unwrap_or(0);
 

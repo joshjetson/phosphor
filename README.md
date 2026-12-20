@@ -151,6 +151,7 @@ Tell us what you think, and what you're making, on
 [Quick Start](#quick-start) ·
 [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) ·
 [Using the mouse](#using-the-mouse--click-what-youd-press) ·
+[Make a beat with the mouse](#make-a-beat-with-the-mouse) ·
 [Plugging in MIDI gear](#plugging-in-midi-gear) ·
 [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) ·
 [No sound (WSL, servers)](#no-sound-or-nothing-moves-wsl-servers)
@@ -172,6 +173,7 @@ Tell us what you think, and what you're making, on
 [Keep what you just played](#keep-what-you-just-played-spacek) ·
 [Clip loop](#clip-loop--a-clip-that-repeats-its-start-o) ·
 [Linked clips](#linked-clips--one-clip-in-several-places-d-y) ·
+[Cutting clips](#cutting-clips--the-razor-s-t) ·
 [MIDI files](#midi-files--bring-a-song-in-send-one-out)
 
 **Recording and arranging** — [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) ·
@@ -425,6 +427,10 @@ still undoes the same way.
 Keys and mouse always work together, with no setting to switch: click
 anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
 
+- **Click** `menu` at the top left for the Space menu, and `undo` and
+  `redo` (`u` and `Ctrl+R`) under it — beside it on a short screen. They
+  show from 100 columns; narrower, they are in the menu's undo history.
+- **Click** `+ add` over the track names to add a track, as `Space` `a`.
 - **Click** a pane, a track, a clip or a clip-view tab and the cursor goes
   there — a track is selected the way `Enter` selects it.
 - **Click** `m` `s` or the arm dot on a track to mute, solo or arm it.
@@ -435,7 +441,10 @@ anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
 - **Click** a row of the Space menu or a help topic to run it; click
   outside the menu to close it.
 - **Double-click** is `Enter`: a clip opens in the piano roll, a fader or
-  the tempo holds for `h`/`l`.
+  the tempo holds for `h`/`l`. On an empty stretch of a track's lane it
+  makes a new four-bar clip there (shorter if the next clip comes
+  sooner), ready for notes.
+- **Click** off the what's-new card to close it, or its `esc`.
 - **Wheel** moves through the tracks, the piano roll's notes, or a list.
   `Shift` + wheel moves along the song.
 - **Drag** a knob or a fader to turn it — see below.
@@ -475,8 +484,13 @@ bypass it and drag a slot up or down to move it along the chain. Click a
 page name or dot on a face to turn to it, or a device along the top to
 open it. A question's `y yes` and `n no` are buttons too.
 
-**Clicking out of a mode.** A click outside the ruler, the loop brace or
-edit mode closes it the way `Esc` would, keeping your work, and then does
+**Cutting clips.** Click the `✂` left of the bar numbers for the razor:
+a dotted line follows the pointer over a clip, and a click cuts there.
+Click the `✂` again (or `Esc`) when done — see
+[Cutting clips](#cutting-clips--the-razor-s-t).
+
+**Clicking out of a mode.** A click outside the ruler, the loop brace,
+the razor's lanes or edit mode closes it the way `Esc` would, keeping your work, and then does
 its job. A click away from a control search (`/`) closes it the way
 `Enter` would, keeping the control it found. A knob, fader or clip held with `Enter` is
 let go, its value kept. In edit mode, a click on a note moves the note
@@ -526,6 +540,41 @@ Terminal. In tmux, clicks reach Phosphor with `set -g mouse on`.
 
 **Turning it off.** `Space` then capital `M` turns the mouse off, and on
 again; Phosphor remembers. `phosphor --no-mouse` leaves it off for one run.
+
+### Make a beat with the mouse
+
+Every step below is a click. Only naming the song needs the keyboard.
+
+1. **Close the card.** On a first run, click anywhere off the what's-new
+   card.
+2. **Add drums.** Click `+ add` over the track names. Click **Tracks**,
+   then double-click **Step sequencer**. It plays the 808 kit; drag the
+   `kit` knob on the left to try another kit.
+3. **Write the beat.** Click the squares of the grid: `BD` is the kick,
+   `SD` the snare, `CH` the hats. Drag along a row to fill it. Right-click
+   clears a step.
+4. **Play it.** Click `STOP` / `PLAY` at the top (or `play:off` on a small
+   screen). Click it again to stop.
+5. **Add a bass.** Click `+ add`, click **Synths**, and double-click a
+   synth. To pick its sound first, click the synth once, then double-click
+   a patch on the right.
+6. **Write the bassline.** Click a square in the piano roll to draw a
+   note; the first one makes the clip. Drag to make a note longer. Or
+   double-click an empty part of the track's lane to make a clip at that
+   bar first.
+7. **Loop it.** Click `loop` at the top, then `enter·on` on the bottom bar.
+   Drag the brace's ends on the bar numbers.
+8. **Record.** The new track is armed (the dot by its name). Click `rec`,
+   then `PLAY`, and play your MIDI keyboard — or click the note names down
+   the piano roll's left side. Click `STOP`, then `rec` to switch recording
+   off. On a small screen `rec` and `loop` are in the menu.
+9. **Tempo.** Drag `bpm` up or down.
+10. **Mix.** Click `m` or `s` on a track to mute or solo it, and drag its
+    fader.
+11. **Undo.** Click `undo` at the top left (or `redo`). On a screen under
+    100 columns: `menu`, then **history**, then `u` on the bottom bar.
+12. **Save.** Click `menu`, then **save**, type a name, and click `enter`.
+    To make an audio file, click `menu`, then **export**, then `enter`.
 
 ### Teaching it your knobs and pads — MIDI learn (`M`)
 
@@ -1332,6 +1381,56 @@ Good to know:
 - Links are saved with the song. An older Phosphor opens the copies as
   ordinary clips.
 - `u` undoes each step, even when the copies are on different tracks.
+
+---
+
+## Cutting clips — the razor (`S`, `t`)
+
+Cut a long take into pieces, or split off the last bar of a riff:
+
+1. Put the playhead where you want the cut.
+2. Select the track, `h`/`l` to the clip.
+3. `S` (capital S) — the clip splits at the playhead, to the nearest
+   sixteenth.
+
+The right half is selected after a cut, so you can move the playhead on and
+press `S` again. It works on a held clip too.
+
+To cut with the mouse, turn on the razor: `t` on the tracks pane, or click
+the `✂` left of the bar numbers. The bottom bar says `-- RAZOR --`.
+
+- Move the mouse over a clip: a dotted line shows where a click will cut,
+  snapped to the grid. Click to cut. Keep clicking to keep cutting.
+- Or use the keys: a red line marks the cut. `h`/`l` move it one grid step,
+  `H`/`L` a bar, `j`/`k` to another track, and `Enter` cuts.
+- The grid follows the zoom: `z` zooms in for finer cuts (down to 1/32),
+  `Z` zooms out.
+- `Esc`, `t` or the `✂` again turns the razor off. Clicking anywhere
+  away from the lanes turns it off too, and the click does its usual job.
+
+What a cut does:
+
+- Notes stay in the half they start in. A note still ringing at the cut
+  ends there, the way Ableton's split does it.
+- Mod wheel and pitch bend split too, and the right half starts where they
+  were at the cut.
+- A recording keeps its sound in both halves. Played back, the cut can't be
+  heard: the right half carries on from the very same sample.
+- A looped clip is laid out as real notes first, then cut.
+- The left half keeps the clip's number; the right half takes the next one.
+- One `u` puts the clip back together.
+
+Good to know:
+
+- A linked clip can't be cut. Hold it, `c` makes it a clip of its own, then
+  cut.
+- On a frozen track you're asked to unfreeze it first.
+- A cut right on a clip's edge does nothing, and says so.
+- If the playhead isn't in the clip, `S` says so instead of guessing.
+- While the song plays, `S` cuts at the next sixteenth, so no note gets
+  left hanging.
+- Apart from a note ringing across the cut, a split song plays, exports
+  and freezes exactly as it did before.
 
 ---
 
@@ -3262,6 +3361,13 @@ apply commits. To quantize *as you record*, set record quantize in the
 changes since the song was saved or opened it asks `Unsaved changes — quit
 anyway?  y/n` first; a second `Ctrl+C` there is yes.
 
+**Razor (cut clips with the mouse or the keys)** — On the tracks pane press
+`t`, or click the `✂` left of the bar numbers: `-- RAZOR --`. Click a clip
+to cut it where the line under the pointer is; or `h`/`l` walk the red cut
+line a grid step (`H`/`L` a bar, `j`/`k` another track) and `Enter` cuts.
+`Esc`, `t` or the `✂` again ends it. Full section:
+[Cutting clips](#cutting-clips--the-razor-s-t).
+
 **Record** — Arm a track (see Arm), press `Space+R` to arm the transport,
 then `Space+P` to roll — with a count-in first if you set one. `R` on a
 selected track starts loop-recording; `R` while already playing punches in
@@ -3335,6 +3441,11 @@ bounces the pattern to a clip, `X` clears the pattern.
 **Solo** — `s`, on a selected track or a sequencer lane. Solo is for
 listening, like arm and the click: it is not on the undo stack, so `u`
 never un-solos. Mute is part of the mix and undoes like any other change.
+
+**Split a clip** — Put the playhead where you want the cut, select the
+track, `h`/`l` to the clip and press `S` (capital S): it splits there, to
+the nearest sixteenth. The right half is selected, so the next `S` keeps
+going. See Razor for cutting with the mouse.
 
 **Tempo** — `+`/`-` from anywhere. Or `Space+1`, `Enter` on the BPM
 element, `h`/`l` to walk it, `Esc` to release. With tempo changes in the
@@ -3768,6 +3879,8 @@ step), `_` ties the previous step. `r` again to disarm.
 | `F` | Freeze the track / unfreeze it |
 | `z` / `Z` | Zoom the lanes in / out (1 to 128 bars across) |
 | `[` / `]` | Scroll the lanes back / forward by half a screen |
+| `S` on a clip | Split it at the playhead (to the nearest sixteenth) |
+| `t` | Razor mode: `h`/`l` move the cut line, `H`/`L` a bar, `j`/`k` a track, `Enter` or a click cuts, `Esc` ends it (also the `✂` left of the bar numbers) |
 | `Enter` on `in1` | Audio tracks: the input it records — in1 → in2 → 1+2 |
 | `Enter` on `fol` | Instrument tracks: follow the chord track — off → scale → chords → voicing |
 | `i` | Audio tracks: monitoring on / off |
@@ -3811,6 +3924,8 @@ in a mix.
 | `Y` | Yank a linked copy — `p` / `P` lays it down |
 | `c` | Print this linked copy as a clip of its own (it keeps its notes) |
 | `o` | Clip loop on/off — then `L` repeats the start across the clip |
+| `S` | Split it at the playhead — the right half stays held |
+| `t` | Razor mode (see Tracks Pane) |
 | `[` / `]` | Audio clips: the take before / after |
 | `j` / `k` | Audio clips: clip gain down / up by 1 dB |
 | `w` / `W` | Audio clips: sync — follow the tempo by beats, smooth, repitch, or off |

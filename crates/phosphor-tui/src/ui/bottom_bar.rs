@@ -159,10 +159,23 @@ pub(super) fn render_bottom_bar(
     // A question or a typed field has every key while it is up, so the
     // bar says its keys and no others: a pane's hint left showing would be
     // a button that answers the question, or types its letter, unasked.
+    // A box's own footer of keys, as hints: the same pairs, unpadded.
+    let footer = |pairs: &[(&'static str, &'static str)]| pairs.iter().map(|(key, words)| (*key, words.trim())).collect();
     let keys: Vec<(&str, &str)> = if nav.confirm_modal.open {
         vec![("y","yes"),("n","no"),("esc","no")]
     } else if nav.input_modal.open {
         vec![("enter","ok"),("esc","cancel")]
+    // So does a box over the panes: the pane's hints left under it would be
+    // buttons typing into the box. A picker's keys are its own footer's.
+    } else if nav.file_picker.open {
+        footer(nav.file_picker.footer())
+    } else if nav.preset_modal.open {
+        footer(super::overlays::PRESET_KEYS)
+    } else if !nav.space_menu.open
+        && (nav.quantize_modal.open || nav.prog_editor.open || nav.midi_learn.list_open
+            || nav.fx_menu.open || nav.plugin_browser().is_some())
+    {
+        vec![("esc","close")]
     } else if let Some([span, octave_keys, octave, velocity_keys, velocity]) = &computer_keys {
         if nav.computer_keys.learning.is_some() {
             vec![("tap","the next key"),("\u{232b}","back"),("esc","cancel")]
@@ -181,7 +194,8 @@ pub(super) fn render_bottom_bar(
         vec![("\u{2191}\u{2193}","move"),("enter","add"),("tab","patches"),("esc","clear"),("\u{2190}\u{2192}","column")]
     } else if nav.instrument_modal.open {
         let enter = if nav.instrument_modal.target == crate::state::InstrumentPick::NewTrack { "add" } else { "choose" };
-        vec![("jk","move"),("hl","family\u{b7}patches"),("enter",enter),("/","filter"),("esc","close"),
+        // The way out early, so 60 columns keep it to click.
+        vec![("jk","move"),("enter",enter),("esc","close"),("hl","family\u{b7}patches"),("/","filter"),
              ("f","favourite"),("1-4","recent")]
     } else if nav.space_menu.open && nav.space_menu.topic.is_none() {
         vec![("letter","run it"),("jk","move"),("enter","run"),("/","search"),("esc","close"),("spc","play"),("tab","help")]
@@ -204,7 +218,9 @@ pub(super) fn render_bottom_bar(
     } else if nav.versions.open && !nav.space_menu.open {
         vec![("jk","move"),("enter","go back"),("esc","close")]
     } else if nav.history.open && !nav.space_menu.open {
-        vec![("jk","move"),("enter","go there"),("u/^R","step"),("esc","close")]
+        // Undo and the way out before Enter, so 60 columns keep them to
+        // click: a double click on a row is its Enter.
+        vec![("jk","move"),("u/^R","step"),("esc","close"),("enter","go there")]
     } else if nav.ruler.open && nav.ruler.learn.is_some() {
         vec![("play","a chord"),("enter","take it"),("esc","cancel")]
     } else if nav.ruler.open && nav.ruler.stamp.is_some() {
@@ -233,11 +249,14 @@ pub(super) fn render_bottom_bar(
         keys
     } else if nav.loop_editor.active {
         let toggle = if nav.loop_editor.enabled { "off" } else { "on" };
+        // The switch and the way out early, so 60 columns keep them to
+        // click: the brace's ends are dragged on the bar numbers anyway.
         vec![
-            ("hl","start"),("H/L","end"),("jk","slide"),("g","grid"),("c","clip"),("a","all"),
-            ("y","lift"),("x","cut"),("p/P","stamp/layer"),("2-9","times"),("z","fit"),
-            ("enter", toggle),("esc","done"),
+            ("hl","start"),("H/L","end"),("enter", toggle),("esc","done"),("jk","slide"),("g","grid"),
+            ("c","clip"),("a","all"),("y","lift"),("x","cut"),("p/P","stamp/layer"),("2-9","times"),("z","fit"),
         ]
+    } else if nav.razor.on {
+        vec![("hl","step"),("H/L","bar"),("jk","track"),("enter","cut"),("esc","done"),("z/Z","zoom")]
     } else {
         match nav.focused_pane {
             Pane::Transport if nav.transport_ui.editing && nav.transport_ui.element == TransportElement::Key =>
@@ -266,15 +285,16 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view_target.is_some_and(|(t, c)| !nav.link_copies(t, c).is_empty()) =>
                 vec![("hl","move"),("H/L","end"),("c","own"),("esc","release"),("ctrl hl","start"),("o","loop"),("y/p","copy"),("D","link")],
             Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_)) =>
-                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("o","loop"),("y/p","copy"),("d","dup"),("D","link")],
+                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("o","loop"),("y/p","copy"),("d","dup"),("D","link"),("S","split")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>
                 vec![("enter","follow"),("spc t","chords"),("hl","cell"),("esc","back")],
-            Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back")],
+            Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back"),
+                                                        ("S","split"),("t","razor")],
             Pane::Tracks if nav.track_anchor.is_some() => vec![("J/K","widen"),("g","group"),("esc","clear")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
-                                 ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll")],
+                                 ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll"),("t","razor")],
             // An audio track's clip view: its takes and its gain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
                 vec![("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],
@@ -530,7 +550,7 @@ pub(super) fn render_bottom_bar(
         // down the row, and its word a step quieter beside it.
         .flat_map(|(k, v)| {
             vec![
-                Span::styled(*k, Style::default().fg(theme::glow().accent).add_modifier(Modifier::BOLD)),
+                Span::styled(*k, theme::key_hint()),
                 Span::styled(format!("{d}{v}  "), theme::quiet()),
             ]
         })
@@ -702,6 +722,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         }
     } else if nav.loop_editor.active {
         ("-- LOOP --", Style::default().fg(Color::Rgb(80, 180, 80)).bg(theme::bg_val()))
+    } else if nav.razor.on {
+        ("-- RAZOR --", theme::amber_bright())
     } else if nav.focused_pane == Pane::Transport && nav.transport_ui.editing {
         if nav.transport_ui.element == TransportElement::Key {
             ("-- KEY --", theme::amber_bright())

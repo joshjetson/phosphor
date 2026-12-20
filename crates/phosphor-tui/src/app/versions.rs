@@ -199,7 +199,7 @@ impl App {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         while let Ok(snapshot) = self.clip_rx.try_recv() {
-            let _ = self.nav.receive_clip_snapshot(snapshot, false);
+            self.receive_take(snapshot, false);
         }
         if let Some(recorder) = self.recorder.take() {
             let events = recorder.finish();

@@ -154,6 +154,7 @@ impl App {
         // a kit saved over; the engine hears about all of them from here.
         self.reconcile_user_kits();
         self.reconcile_ruler();
+        self.reconcile_razor();
         // Whatever moved the cursor — a key, an undo, a track added or
         // taken away — its row is one the pane draws.
         self.nav.keep_cursor_in_view();

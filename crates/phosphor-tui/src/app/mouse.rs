@@ -151,6 +151,10 @@ impl App {
                 if !left && !(right && deletes) {
                     return;
                 }
+                // Razor mode has the lanes — see `razor`.
+                if left && self.razor_press(target, &event) {
+                    return;
+                }
                 // The mode the keys are in makes way — see `mouse_modes`.
                 if self.make_way(target, right) {
                     return;
@@ -175,6 +179,8 @@ impl App {
             Target::Cover | Target::Sheet => {}
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
             Target::Key(code, modifiers) => self.press_typed(code, modifiers),
+            Target::Press(code, modifiers) => self.press_code(code, modifiers),
+            Target::Action(action) => self.handle_space_action(action),
             Target::Pane(pane) => {
                 self.reach(pane);
             }
@@ -191,6 +197,12 @@ impl App {
             Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
             Target::Page(page) => self.click_page(page),
             Target::Answer(key) => self.press_code(KeyCode::Char(key), KeyModifiers::NONE),
+            // The ✂ beside the bar numbers: `t` on the lanes.
+            Target::Razor => {
+                if self.reach(Pane::Tracks) {
+                    self.toggle_razor();
+                }
+            }
             // The editors' places, answered on the press — see
             // `App::press_editor`.
             Target::RollRow { .. }
@@ -387,8 +399,23 @@ impl App {
             TrackElement::RecordArm => Some('r'),
             _ => None,
         };
+        // A double click on the lane past the header, where no clip is,
+        // makes one there, as a GUI's arranger does. The row under a clip
+        // is still that clip's: a double click there opens it.
+        let on_lane = || self.mouse.at.and_then(|(x, _)| self.lane_tick_within(x));
+        let clip_at = |app: &Self, tick: i64| {
+            let clips = &app.nav.tracks[track].clips;
+            clips.iter().position(|c| (c.start_tick..c.start_tick + c.length_ticks).contains(&tick))
+        };
         match letter {
             Some(letter) => self.press_code(KeyCode::Char(letter), KeyModifiers::NONE),
+            None if double && element == TrackElement::Label => match on_lane() {
+                Some(tick) => match clip_at(self, tick) {
+                    Some(clip) => self.click_track(track, TrackElement::Clip(clip), true),
+                    None => self.make_clip_on_lane(track, tick),
+                },
+                None => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
+            },
             None if double => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
             None => {}
         }
@@ -397,7 +424,7 @@ impl App {
     /// The tracks pane's cursor on `element` of `track`, the track
     /// selected: the place h and l walk to, reached in one go. Moving off a
     /// held cell lets go of it, as Esc does.
-    fn point_at(&mut self, track: usize, element: TrackElement) {
+    pub(super) fn point_at(&mut self, track: usize, element: TrackElement) {
         let here = self.nav.focused_pane == Pane::Tracks && self.nav.track_selected && self.nav.track_cursor == track;
         if !here {
             self.select_track(track);

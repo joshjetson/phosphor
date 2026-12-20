@@ -230,7 +230,7 @@ impl App {
     /// Whether `key` on the tracks pane leaves a frozen track's music,
     /// patch and inserts alone: moving about, the mix (fader, pan, sends,
     /// mute, solo), the arm (which says no), the row keys — groups, F,
-    /// zoom, rename, copy. Everything else asks to unfreeze it first. One
+    /// zoom, rename, copy, razor mode. Everything else asks to unfreeze it first. One
     /// list, so a key added to the pane is an edit until it is put here.
     pub(crate) fn frozen_track_lets(&self, key: crossterm::event::KeyEvent) -> bool {
         use crate::state::TrackElement as E;
@@ -247,7 +247,8 @@ impl App {
             }
             KeyCode::Esc | KeyCode::Tab | KeyCode::BackTab
             | KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => true,
-            KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDnyY0123456789".contains(c),
+            // `t` only turns razor mode on: a cut asks for itself.
+            KeyCode::Char(c) => "hjklHLmsrRFgGfJKzZ[]qDnyY0123456789t".contains(c),
             _ => false,
         }
     }

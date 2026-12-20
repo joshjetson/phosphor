@@ -165,7 +165,7 @@ impl App {
                             }
                             let is_recording = self.engine.transport.is_recording();
                             for snap in keep {
-                                let _ = self.nav.receive_clip_snapshot(snap, is_recording);
+                                self.receive_take(snap, is_recording);
                             }
                         }
 

@@ -574,6 +574,12 @@ pub fn loop_band() -> Color { blend(palette().bg, Color::Rgb(70, 170, 180), 16) 
 /// The active theme's Glow roles — see [`Glow`].
 pub(crate) fn glow() -> &'static Glow { palette().glow }
 
+/// A key to press, or a button that presses one: the hint bar's keys, the
+/// top bar's `menu`, `undo` and `redo`, and `+ add`, in the glow's accent.
+pub(crate) fn key_hint() -> Style {
+    Style::default().fg(glow().accent).add_modifier(ratatui::style::Modifier::BOLD)
+}
+
 /// The colour an untouched white key rests at on the grand keyboard: the
 /// theme's palest colour laid over its background, so the keys read as a
 /// keyboard — light whites, dark blacks — in every palette, and a lit key

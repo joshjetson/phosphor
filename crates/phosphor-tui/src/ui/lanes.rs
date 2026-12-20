@@ -98,6 +98,8 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         }
     }
 
+    draw_razor(&mut grid, &view, nav, index, body_rows);
+
     let label_end = if h > 1 { draw_floor(&mut grid, &view, track, &lane_name(ctx), tc, dim, w) } else { 0 };
 
     // The playhead runs down the lane but stops short of the lane's name on
@@ -116,6 +118,33 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     }
 
     frame.render_widget(Paragraph::new(grid_to_lines(grid)), area);
+}
+
+/// Razor mode's lines down this lane: where a click would cut, under the
+/// pointer, and — on the track under the cursor — the cut line the keys
+/// walk, which `Enter` cuts at. Each in the cell its tick starts.
+fn draw_razor(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, nav: &NavState, index: usize, rows: usize) {
+    if !nav.razor.on {
+        return;
+    }
+    let w = grid.first().map_or(0, Vec::len);
+    let mut line = |tick: i64, ch: char, fg: Color| {
+        let x = view.column(tick, w);
+        if !(0..w as i64).contains(&x) {
+            return;
+        }
+        for row in grid.iter_mut().take(rows) {
+            let cell = &mut row[x as usize];
+            let bg = cell.1.bg.unwrap_or(theme::bg_val());
+            *cell = (ch, Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD));
+        }
+    };
+    if let Some((_, tick)) = nav.razor.hover.filter(|&(track, _)| track == index) {
+        line(tick, '\u{250A}', theme::amber_val());
+    }
+    if nav.track_cursor == index {
+        line(nav.razor.tick, '\u{2503}', theme::rec_active_val());
+    }
 }
 
 /// Bar lines, a heavier one every four bars, and beat lines once the lanes

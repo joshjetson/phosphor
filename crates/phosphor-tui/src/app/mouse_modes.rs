@@ -66,7 +66,7 @@ impl App {
     /// Whether a click on `target` passes every mode by, as its key does:
     /// the hint bar's keys, whatever lies over the screen, a section's
     /// jump (`'` and a digit work in every mode) and play and stop.
-    fn reaches_through(target: Target) -> bool {
+    pub(super) fn reaches_through(target: Target) -> bool {
         matches!(
             target,
             Target::Key(..)
