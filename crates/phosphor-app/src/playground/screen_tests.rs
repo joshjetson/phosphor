@@ -99,7 +99,7 @@ fn the_circles_come_back_from_an_undo_step() {
     assert!(pg.circles().same_as(&before));
     assert_eq!((pg.mix_bars, pg.quantum), (DEFAULT_MIX_BARS, Quantum::Bar));
     assert_eq!(pg.on(PlayerId::A), None, "a circle undone away kept playing");
-    assert!(undone.iter().any(|c| matches!(c, MixerCommand::Playground(PlaygroundCommand::Stop { player: PlayerId::A }))));
+    assert!(undone.iter().any(|c| matches!(c, MixerCommand::Playground(PlaygroundCommand::Cut { player: PlayerId::A }))));
 
     pg.put_circles(&after, &mut Commands::new());
     assert!(pg.circles().same_as(&after));

@@ -260,6 +260,44 @@ fn with_circles_again(app: &mut App, count: usize) {
     }
 }
 
+/// A click on a circle's name picks it without launching it; a circle
+/// deleted while it plays stops at once, and its undo brings it back
+/// stopped; a deck's cue switch is refused, as `e` is, with the cue off;
+/// and a screen too small for every circle says how many are hidden.
+#[test]
+fn a_name_picks_a_deleted_circle_stops_and_the_hidden_are_counted() {
+    let mut app = song();
+    with_circles(&mut app);
+    click(&mut app, Target::Playground(Spot::Name(0)));
+    assert_eq!(app.nav.playground_screen.cursor, 0);
+    assert_eq!(app.nav.playground.on(PlayerId::A), None, "a click on the name launched it");
+    press(&mut app, KeyCode::Enter);
+    let id = app.nav.playground.slots[0].id;
+    assert_eq!(app.nav.playground.on(PlayerId::A), Some(id));
+    press(&mut app, KeyCode::Char('d'));
+    // The cursor walks away before the answer: the circle asked about goes.
+    app.nav.playground_screen.cursor = 1;
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.nav.playground.index_of(id).is_none(), "the wrong circle was deleted");
+    assert_eq!(app.nav.playground.on(PlayerId::A), None, "the deck played on under a deleted circle");
+    press(&mut app, KeyCode::Char('u'));
+    assert!(app.nav.playground.index_of(id).is_some());
+    assert_eq!(app.nav.playground.on(PlayerId::A), None, "undo launched the circle again");
+
+    press(&mut app, KeyCode::Char('1'));
+    assert!(!app.nav.playground.deck_cued(Deck::A), "a deck went into a cue that goes nowhere");
+    assert!(app.live_status().unwrap_or_default().contains("spc g"));
+
+    with_circles_again(&mut app, 30);
+    app.nav.playground_screen.cursor = 0;
+    frame_at(&mut app, 60, 16);
+    let text = screen(&app, 60, 16);
+    assert!(text.contains("\u{2193}") && text.contains("more"), "the hidden circles were not counted:\n{text}");
+    app.nav.playground_screen.cursor = 29;
+    frame_at(&mut app, 60, 16);
+    assert!(screen(&app, 60, 16).contains("\u{2191}"), "the circles above were not counted");
+}
+
 /// Esc backs out a step at a time, and the song's keys are the song's
 /// again: Space X closes as it opened, and the decks play on.
 #[test]

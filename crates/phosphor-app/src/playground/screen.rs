@@ -32,6 +32,10 @@ pub struct Screen {
     pub adding: Option<(Vec<AddRow>, usize)>,
     /// The circle `y` copied, for `p`.
     pub clipboard: Option<Slot>,
+    /// The circle a question or a name prompt is about, by its id — taken
+    /// when it is asked, so the answer lands on that circle whatever the
+    /// cursor or the circles have done meanwhile.
+    pub asked: Option<u16>,
 }
 
 impl Screen {

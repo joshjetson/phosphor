@@ -80,11 +80,7 @@ impl PlaygroundState {
             }
         }
         self.slots = slots;
-        for player in PlayerId::ALL {
-            if self.on(player).is_some_and(|id| self.slot(id).is_none()) {
-                self.stop(player, out);
-            }
-        }
+        self.cut_the_gone(out);
         if self.quantum != circles.quantum {
             self.set_quantum(circles.quantum, out);
         }
@@ -96,8 +92,22 @@ impl PlaygroundState {
         if index >= self.slots.len() {
             return None;
         }
-        self.stop_circle(index, out);
-        Some(self.slots.remove(index))
+        let gone = self.slots.remove(index);
+        self.cut_the_gone(out);
+        Some(gone)
+    }
+
+    /// Every player still holding a circle that is gone — given it, or
+    /// sounding it on to a stop's quantum — stopped now, as a DAW stops a
+    /// clip deleted while it plays: no deck plays what the screen cannot
+    /// show. Its undo brings the circle back stopped.
+    fn cut_the_gone(&mut self, out: &mut Commands) {
+        for player in PlayerId::ALL {
+            let held = self.on(player).or(self.meter.view(player).slot);
+            if held.is_some_and(|id| self.slot(id).is_none()) {
+                self.cut(player, out);
+            }
+        }
     }
 
     /// Name circle `index`: trimmed, and kept to [`NAME_CHARS`]. Answers

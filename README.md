@@ -2994,15 +2994,17 @@ Until it is set, `e` tells you the cue is off.
 | `n` | Name it |
 | `y` / `p` | Copy / paste a circle |
 | `o` | Play once, or loop |
-| `*` / `/` | Double or halve its tempo, when the guess was off |
+| `{` / `}` | Halve or double its tempo, when the guess was off |
 | `h` / `l` on the mixer | Move the crossfader; `H` / `L` all the way |
 | `u` / `Ctrl+R` | Undo / redo any change to the circles |
 | `Esc` | Back out; from the circles, back to the song (the decks play on) |
 
 `Space Space` still starts and stops the song, and `+`/`-` still change the
-tempo. Everything is clickable too: the circles, the small `◖` beside each
-name (the headphones), each deck's `cue` and `■`, the crossfader, `mix`, and
-the line at the top.
+tempo. Everything is clickable too: a circle launches it, its name only picks
+it, the small `◖` beside the name plays it in the headphones; each deck's
+`cue` and `■`, the crossfader, `mix`, and the line at the top. On the mixer
+strip the circle you picked stays underlined, since `e`, `x`, `d` and the
+rest still act on it. Deleting a circle that is playing stops it at once.
 
 The circles are saved with your song. A file that has gone missing keeps its
 circle, drawn in red, until it is back.

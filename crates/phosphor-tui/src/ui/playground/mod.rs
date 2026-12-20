@@ -137,13 +137,37 @@ fn grid(buf: &mut Buffer, shape: &Shape, nav: &NavState, views: &[PlayerView; 3]
             break;
         }
         let at = (left + (k % shape.cols) as u16 * shape.pitch.0, top + (k / shape.cols) as u16 * shape.pitch.1);
-        let cursor = screen.cursor == index;
+        let mark = match (screen.cursor == index, screen.focus) {
+            (false, _) => Mark::None,
+            (true, Focus::Grid) => Mark::Here,
+            (true, Focus::Mixer) => Mark::Held,
+        };
         if index == count {
-            add_circle(buf, at, shape.size, cursor && screen.focus == Focus::Grid, hits);
+            add_circle(buf, at, shape.size, mark, hits);
         } else {
-            circle(buf, at, shape.size, index, nav, views, cursor, hits);
+            circle(buf, at, shape.size, index, nav, views, mark, hits);
         }
     }
+    // What the scroll hides, said at the grid's top and bottom right.
+    let above = screen.scroll * shape.cols;
+    let below = cells.saturating_sub((screen.scroll + shape.rows) * shape.cols);
+    for (n, arrow, y) in [(above, '\u{2191}', shape.grid.y), (below, '\u{2193}', shape.grid.bottom().saturating_sub(1))] {
+        if n > 0 {
+            let words = format!("{arrow} {n} more ");
+            let x = shape.grid.right().saturating_sub(words.chars().count() as u16);
+            put_str(buf, x, y, &words, theme::muted());
+        }
+    }
+}
+
+/// How the cursor marks a circle's name: on it with the circles' keys, or
+/// held while the keys are on the mixer strip — still the circle `e`, `x`,
+/// `d` and the rest act on, so it stays in sight.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    None,
+    Here,
+    Held,
 }
 
 /// The colours and the words of a circle, from what it is doing.
@@ -212,7 +236,7 @@ fn circle(
     index: usize,
     nav: &NavState,
     views: &[PlayerView; 3],
-    cursor: bool,
+    mark: Mark,
     hits: &mut HitMap,
 ) {
     let pg = &nav.playground;
@@ -237,8 +261,9 @@ fn circle(
     let ring = Rect::new(at.0, at.1, w, h);
     hits.add(ring.intersection(buf.area), Target::Playground(Spot::Circle(index)));
     let label = Rect::new(at.0, at.1 + h, w, 1);
-    name_row(buf, label, &pg.slots[index].name, face.name, cursor && nav.playground_screen.focus == Focus::Grid);
-    hits.add(label.intersection(buf.area), Target::Playground(Spot::Circle(index)));
+    name_row(buf, label, &pg.slots[index].name, face.name, mark);
+    // The name picks the circle without launching it, as h/j/k/l do.
+    hits.add(label.intersection(buf.area), Target::Playground(Spot::Name(index)));
     // The cue mark beside the name: the headphones, as `e`.
     let mark = (label.right(), label.y);
     let cue = if look.cued { theme::cue_color() } else { theme::quiet_val() };
@@ -247,11 +272,11 @@ fn circle(
 }
 
 /// A circle's name under its ring, the cursor's lit.
-fn name_row(buf: &mut Buffer, area: Rect, name: &str, fg: ratatui::style::Color, cursor: bool) {
-    let style = if cursor {
-        Style::default().fg(theme::bright_val()).bg(theme::selection_bg()).add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(fg)
+fn name_row(buf: &mut Buffer, area: Rect, name: &str, fg: ratatui::style::Color, mark: Mark) {
+    let style = match mark {
+        Mark::Here => Style::default().fg(theme::bright_val()).bg(theme::selection_bg()).add_modifier(Modifier::BOLD),
+        Mark::Held => Style::default().fg(fg).add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+        Mark::None => Style::default().fg(fg),
     };
     let text = phosphor_app::state::elide_right(name, usize::from(area.width));
     let pad = format!("{text:^width$}", width = usize::from(area.width));
@@ -259,13 +284,13 @@ fn name_row(buf: &mut Buffer, area: Rect, name: &str, fg: ratatui::style::Color,
 }
 
 /// The circle after the last: `a` adds one.
-fn add_circle(buf: &mut Buffer, at: (u16, u16), size: usize, cursor: bool, hits: &mut HitMap) {
+fn add_circle(buf: &mut Buffer, at: (u16, u16), size: usize, mark: Mark, hits: &mut HitMap) {
     let (w, h) = SIZES[size];
     let unlit = theme::glow().knob_unlit;
     draw_ring(buf, at, size, &Ink { lit: unlit, unlit, from: 0.0 });
     words_in(buf, at, size, h / 2, "+", theme::key_hint());
     let label = Rect::new(at.0, at.1 + h, w, 1);
-    name_row(buf, label, "a adds", theme::quiet_val(), cursor);
+    name_row(buf, label, "a adds", theme::quiet_val(), mark);
     hits.add(Rect::new(at.0, at.1, w, h + 1).intersection(buf.area), Target::Playground(Spot::Add));
 }
 
@@ -305,10 +330,11 @@ pub(super) fn tip(spot: Spot, nav: &NavState) -> Option<String> {
     let name = |i: usize| pg.slots.get(i).map_or_else(String::new, |s| phosphor_app::state::elide_right(&s.name, 20));
     Some(match spot {
         Spot::Circle(i) => format!("{} {d} click launches {d} key enter", name(i)),
+        Spot::Name(i) => format!("{} {d} click picks it {d} keys h j k l", name(i)),
         Spot::CircleCue(i) => format!("{} {d} click cues it {d} key e", name(i)),
         Spot::Add => format!("add {d} a file or a song clip {d} key a"),
         Spot::DeckCue(deck) => format!("deck {} cue {d} click toggles {d} key {}", deck.letter(), deck_key(deck)),
-        Spot::DeckStop(deck) => format!("deck {} {d} click stops it {d} key x", deck.letter()),
+        Spot::DeckStop(deck) => format!("deck {} {d} click stops it {d} X stops both", deck.letter()),
         Spot::Crossfader => format!("crossfader {d} drag or click {d} keys h/l H/L"),
         Spot::Mix => format!("mix A to B over {} bars {d} key m", pg.mix_bars),
         Spot::Quantum => format!("launch on the next {} {d} click changes {d} key q", pg.quantum.label()),

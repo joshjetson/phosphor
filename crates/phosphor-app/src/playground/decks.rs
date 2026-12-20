@@ -148,7 +148,8 @@ impl PlaygroundState {
     }
 
     /// The circle `id` is, by its place in the grid.
-    fn index_of(&self, id: u16) -> Option<usize> {
+    #[must_use]
+    pub fn index_of(&self, id: u16) -> Option<usize> {
         self.slots.iter().position(|s| s.id == id)
     }
 

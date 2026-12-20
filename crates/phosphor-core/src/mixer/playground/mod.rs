@@ -167,6 +167,9 @@ pub enum PlaygroundCommand {
     Launch { player: PlayerId, source: Source },
     /// Stop `player` at the next quantum (the preview at once).
     Stop { player: PlayerId },
+    /// Stop `player` now, with the short fade: its circle was deleted, and
+    /// a deck playing a circle that is gone would be sound from nowhere.
+    Cut { player: PlayerId },
     /// A slot's sound changed under it — a stretch render landed: every
     /// player holding the slot carries on, in phase, on the new one.
     Refresh { slot: u16, sound: Sound },
@@ -322,6 +325,7 @@ impl Playground {
                 }
             }
             PlaygroundCommand::Stop { player } => self.players[player.index()].queue(None),
+            PlaygroundCommand::Cut { player } => self.players[player.index()].stop_now(),
             PlaygroundCommand::Refresh { slot, sound } => {
                 for player in &mut self.players {
                     player.refresh(slot, &sound);

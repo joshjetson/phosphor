@@ -135,14 +135,13 @@ impl App {
     }
 
     /// `1` and `2`, or a deck's `cue`: the deck in the headphones too.
+    /// Refused, as `e` is, while the cue goes nowhere.
     pub(crate) fn cue_deck(&mut self, deck: Deck) {
-        let on = self.play_playground(|pg, _, out| pg.toggle_deck_cue(deck, out));
-        let words = format!("deck {} {} the cue", deck.letter(), if on { "in" } else { "out of" });
-        if on && self.nav.audio_setup.cue.route() == CueRoute::Off {
-            self.flash(CUE_OFF);
-        } else {
-            self.flash(words);
+        if self.nav.audio_setup.cue.route() == CueRoute::Off {
+            return self.flash(CUE_OFF);
         }
+        let on = self.play_playground(|pg, _, out| pg.toggle_deck_cue(deck, out));
+        self.flash(format!("deck {} {} the cue", deck.letter(), if on { "in" } else { "out of" }));
     }
 
     /// The crossfader put at `x` from deck A's end: a click, a drag.
@@ -226,13 +225,26 @@ impl App {
     /// `d`: ask before circle `index` goes.
     pub(crate) fn ask_delete_circle(&mut self, index: usize) {
         let name = self.circle_name(index);
+        self.ask_about(index);
         self.nav.confirm_modal.show(ConfirmKind::DeleteCircle, &format!("Delete circle '{name}'?  y/n"));
     }
 
-    /// Yes to the question: the circle under the cursor goes, and whatever
-    /// plays it stops.
+    /// Note which circle a question is about, as it is asked.
+    fn ask_about(&mut self, index: usize) {
+        self.nav.playground_screen.asked = self.nav.playground.slots.get(index).map(|s| s.id);
+    }
+
+    /// The circle the last question was about, where it is now — `None`
+    /// once it has gone.
+    fn asked_circle(&mut self) -> Option<usize> {
+        let id = self.nav.playground_screen.asked.take()?;
+        self.nav.playground.index_of(id)
+    }
+
+    /// Yes to the question: the circle asked about goes, and whatever plays
+    /// it stops at once.
     pub(crate) fn delete_circle(&mut self) {
-        let Some(index) = self.playground_cursor() else { return };
+        let Some(index) = self.asked_circle() else { return };
         let gone = self.edit_playground("delete circle", |pg, _, out| pg.remove(index, out));
         if let Some(slot) = gone {
             self.flash(format!("{} deleted \u{b7} u brings it back", slot.name));
@@ -243,11 +255,12 @@ impl App {
     /// `n`: a new name for circle `index`, typed.
     pub(crate) fn ask_circle_name(&mut self, index: usize) {
         let name = self.circle_name(index);
+        self.ask_about(index);
         self.nav.input_modal.open_named(InputModalKind::CircleName, &name);
     }
 
     pub(crate) fn name_circle(&mut self, typed: &str) {
-        let Some(index) = self.playground_cursor() else { return };
+        let Some(index) = self.asked_circle() else { return };
         if self.edit_playground("name circle", |pg, _, _| pg.rename(index, typed)).is_none() {
             self.flash("a circle needs a name \u{b7} it keeps its old one");
         }
@@ -284,7 +297,7 @@ impl App {
         }
     }
 
-    /// `*` and `/`: circle `index`'s tempo doubled or halved — a guess
+    /// `}` and `{`: circle `index`'s tempo doubled or halved — a guess
     /// that came out at twice or half, put right.
     pub(crate) fn scale_circle_bpm(&mut self, index: usize, factor: f64) {
         let name = self.circle_name(index);

@@ -6,7 +6,8 @@
 //! `n` names, `y`/`p` copy, `u`/Ctrl+R undo through the global keys. The
 //! rest are the decks': `e` the cue, `x` stop (`X` both), `m` the mix,
 //! `1`/`2` the decks' cue switches, `q` the quantum, `[`/`]` the mix's
-//! length, `o` once, `*`/`/` a tempo doubled or halved.
+//! length, `o` once, `{`/`}` a tempo halved or doubled — the keys an audio
+//! clip's tempo takes too.
 //!
 //! Space still opens the menu (Space Space plays the song), and `+`/`-`
 //! still ride the tempo: those fall through. Every other key is the
@@ -76,9 +77,9 @@ impl App {
                 ('n', Some(i)) => self.ask_circle_name(i),
                 ('y', Some(i)) => self.copy_circle(i),
                 ('o', Some(i)) => self.toggle_circle_once(i),
-                ('*', Some(i)) => self.scale_circle_bpm(i, 2.0),
-                ('/', Some(i)) => self.scale_circle_bpm(i, 0.5),
-                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '*' | '/', None) => {
+                ('}', Some(i)) => self.scale_circle_bpm(i, 2.0),
+                ('{', Some(i)) => self.scale_circle_bpm(i, 0.5),
+                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '{' | '}', None) => {
                     self.flash("no circle here \u{b7} a adds one");
                 }
                 _ => {}

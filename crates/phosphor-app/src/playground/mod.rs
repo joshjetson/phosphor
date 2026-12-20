@@ -324,6 +324,16 @@ impl PlaygroundState {
         out.push(MixerCommand::Playground(PlaygroundCommand::Stop { player }));
     }
 
+    /// Stop `player` now rather than at its quantum: what plays a circle
+    /// that is gone. An automatic mix it was part of ends with it.
+    pub fn cut(&mut self, player: PlayerId, out: &mut Commands) {
+        self.given[player.index()] = None;
+        if player != PlayerId::Preview {
+            self.mix = None;
+        }
+        out.push(MixerCommand::Playground(PlaygroundCommand::Cut { player }));
+    }
+
     /// Everything off now: a song closing.
     pub fn stop_all(&mut self, out: &mut Commands) {
         self.given = [None; 3];

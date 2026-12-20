@@ -22,6 +22,7 @@ impl App {
                 self.point_at_circle(index);
                 self.launch_circle(index);
             }
+            Spot::Name(index) => self.point_at_circle(index),
             Spot::CircleCue(index) => {
                 self.point_at_circle(index);
                 self.cue_circle(index);

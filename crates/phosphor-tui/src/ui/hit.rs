@@ -129,6 +129,8 @@ pub(crate) enum Target {
 pub(crate) enum Spot {
     /// A circle: launched, as Enter launches the one under the cursor.
     Circle(usize),
+    /// A circle's name under it: the cursor put there, as h/j/k/l walk.
+    Name(usize),
     /// A circle's cue mark: heard in the headphones, as `e`.
     CircleCue(usize),
     /// The circle after the last: `a`.

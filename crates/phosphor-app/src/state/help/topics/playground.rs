@@ -21,7 +21,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("d / n", "delete (asks) / name"),
         Key("y / p", "copy / paste a circle"),
         Key("o", "play once, or loop"),
-        Key("* / /", "its tempo doubled / halved"),
+        Key("{ / }", "its tempo halved / doubled"),
         Gap,
         Heading("the decks"),
         Key("m", "mix A to B over the mix length"),
