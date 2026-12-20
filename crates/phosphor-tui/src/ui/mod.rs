@@ -225,6 +225,31 @@ pub(crate) fn draw(
         return;
     }
 
+    let chunks = panes(nav, area);
+    let mut ci = 0;
+    render_top_bar(frame, chunks[ci], nav, transport, hits); ci += 1;
+    render_ruler_strip(frame, chunks[ci], nav, transport); ci += 1;
+    render_ruler(frame, chunks[ci], nav, transport, hits); ci += 1;
+    render_tracks(frame, chunks[ci], nav, transport, hits); ci += 1;
+
+    if nav.clip_view_visible {
+        render_clip_view_tabs(frame, chunks[ci], nav, hits); ci += 1;
+        render_clip_view(frame, chunks[ci], nav, transport, hits); ci += 1;
+    } else {
+        ci += 1;
+    }
+    if let Some(text) = nav.deck_strip.as_deref() {
+        render_deck_strip(frame, chunks[ci], text);
+    }
+    ci += 1;
+    render_bottom_bar(frame, chunks[ci], nav, status, hits);
+    overlays(frame, transport, nav, hits);
+}
+
+/// The screen's rows, top to bottom: the transport, the ruler's strip,
+/// the ruler, the tracks, the clip view's tabs and its body (or the space
+/// they would take), the deck's line and the bottom bar.
+fn panes(nav: &NavState, area: Rect) -> std::rc::Rc<[Rect]> {
     // The front end sizes `track_rows` from the screen each frame; a frame
     // drawn without it (a test's, the first) still fits the rows it has.
     let actual_track_count = nav.shown_rows().len().min(track_rows(nav, area.height));
@@ -248,29 +273,24 @@ pub(crate) fn draw(
     constraints.push(Constraint::Length(u16::from(nav.deck_strip.is_some()))); // the deck's line
     constraints.push(Constraint::Length(1)); // bottom bar
 
-    let chunks = Layout::default()
+    Layout::default()
         .direction(Direction::Vertical)
         .constraints(constraints)
-        .split(area);
+        .split(area)
+}
 
-    let mut ci = 0;
-    render_top_bar(frame, chunks[ci], nav, transport, hits); ci += 1;
-    render_ruler_strip(frame, chunks[ci], nav, transport); ci += 1;
-    render_ruler(frame, chunks[ci], nav, transport, hits); ci += 1;
-    render_tracks(frame, chunks[ci], nav, transport, hits); ci += 1;
-
-    if nav.clip_view_visible {
-        render_clip_view_tabs(frame, chunks[ci], nav, hits); ci += 1;
-        render_clip_view(frame, chunks[ci], nav, transport, hits); ci += 1;
-    } else {
-        ci += 1;
+/// How many pitch rows the piano roll draws on a `w` × `h` screen — what
+/// the keys' scrolling has to agree with, or the cursor walks out of the
+/// drawn rows before the view follows it (or the view scrolls with the
+/// cursor still in sight).
+pub(crate) fn piano_rows(nav: &NavState, w: u16, h: u16) -> u8 {
+    if w < MIN_WIDTH || h < MIN_HEIGHT || !nav.clip_view_visible {
+        return 1;
     }
-    if let Some(text) = nav.deck_strip.as_deref() {
-        render_deck_strip(frame, chunks[ci], text);
-    }
-    ci += 1;
-    render_bottom_bar(frame, chunks[ci], nav, status, hits);
-    overlays(frame, transport, nav, hits);
+    let body = panes(nav, Rect::new(0, 0, w, h))[5];
+    let focused = nav.focused_pane == Pane::ClipView && nav.clip_view.focus == ClipViewFocus::PianoRoll;
+    let lane_open = nav.clip_view.piano_roll.automation_open && nav.active_clip().is_some();
+    clip_view::roll_rows(usize::from(body.height), focused, lane_open).clamp(1, 127) as u8
 }
 
 /// Whatever is open over the panes, each covering what it hides in the

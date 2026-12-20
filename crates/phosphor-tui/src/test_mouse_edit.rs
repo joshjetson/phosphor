@@ -225,6 +225,45 @@ fn a_press_that_focuses_the_roll_selects_and_does_not_carry() {
     assert_eq!(notes(&app), vec![(60, 0, STEP)], "a drag ran on a roll the press had just focused");
 }
 
+/// A stretch grows the highlight only as far as the stretched notes'
+/// middles went: a note beside them is never swept in.
+#[test]
+fn a_stretch_never_sweeps_in_a_neighbour() {
+    let mut app = roll_app(&[(60, 0, STEP), (64, 2 * STEP, STEP)]);
+    app.nav.clip_view.piano_roll.highlight_start = Some(0);
+    app.nav.clip_view.piano_roll.highlight_end = Some(0);
+    press(&mut app, KeyCode::Enter);
+    for _ in 0..3 {
+        press_shift(&mut app, 'L');
+    }
+    assert_eq!(notes(&app), vec![(60, 0, 4 * STEP), (64, 2 * STEP, STEP)]);
+}
+
+/// The highlight goes as far as the notes went: a note the clip's end
+/// held back keeps its highlight, and the next key still carries it.
+#[test]
+fn a_held_back_note_keeps_its_highlight() {
+    // Three steps long from step 6 of 8: l has nowhere to take it.
+    let mut app = roll_app(&[(60, 5 * STEP, 3 * STEP)]);
+    highlight(&mut app, (6, 6), (60, 60));
+    press(&mut app, KeyCode::Char('l'));
+    assert_eq!(notes(&app), vec![(60, 5 * STEP, 3 * STEP)]);
+    press(&mut app, KeyCode::Char('h'));
+    assert_eq!(notes(&app), vec![(60, 4 * STEP, 3 * STEP)], "the highlight left the note behind");
+}
+
+/// The roll's view is as tall as the rows it draws, so the keys scroll it
+/// where the drawing ends.
+#[test]
+fn the_rolls_view_is_the_rows_it_draws() {
+    for (w, h) in [(60, 16), (120, 48)] {
+        let mut app = roll_app(&[]);
+        crate::test_mouse::frame_at(&mut app, w, h);
+        let drawn = (0..h).filter(|&y| (0..w).any(|x| matches!(app.mouse.hits.at(x, y), Some((_, Target::RollCell { .. }))))).count();
+        assert_eq!(usize::from(app.nav.clip_view.piano_roll.view_height), drawn, "at {w}x{h}");
+    }
+}
+
 #[test]
 fn the_keys_carry_a_highlight_further_than_one_press() {
     let mut app = roll_app(&[(60, 0, STEP)]);
@@ -378,6 +417,23 @@ fn dragging_a_clip_moves_it_as_h_and_l_do_and_is_one_step() {
     assert_eq!(clip(&dragged), clip(&keyed));
     assert_eq!(steps(&dragged), 1);
     assert!(!dragged.nav.element_locked, "the drag left the clip held");
+}
+
+/// A flick across more beats than the undo history holds is still one
+/// step, and one u puts the clip back.
+#[test]
+fn a_long_clip_flick_is_one_step() {
+    let mut app = lanes_app();
+    app.nav.timeline.bars = 64;
+    frame(&mut app);
+    let track = app.nav.track_cursor;
+    let from = find(&app, |t| t == Target::Track(track, TrackElement::Clip(0)));
+    let to = beats_along(&app, from.0, 160);
+    drag(&mut app, MouseButton::Left, from, &[(to, from.1)], KeyModifiers::NONE);
+    assert!(clip(&app).0 >= 2 * BAR + 100 * PPQ, "the clip went only to {}", clip(&app).0);
+    assert_eq!(steps(&app), 1);
+    press(&mut app, KeyCode::Char('u'));
+    assert_eq!(clip(&app), (2 * BAR, BAR));
 }
 
 #[test]

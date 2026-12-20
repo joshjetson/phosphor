@@ -102,16 +102,23 @@ impl UndoStack {
     /// Fold the steps made since `mark` into the newest of them — see
     /// [`crate::state::NavState::fold_undo_since`]. Steps of more than one
     /// slice, or a recorded take among them, are left as they are.
-    pub(super) fn fold_since(&mut self, mark: u64) {
+    pub(super) fn fold_since(&mut self, mark: u64) -> u64 {
         // Ids rise from the bottom of the stack to the top.
         let first = self.undo.partition_point(|s| s.id <= mark);
-        let Some(scope) = self.undo.get(first).map(|s| s.before.scope()) else { return };
-        if self.undo.len() - first < 2 || self.undo[first..].iter().any(|s| s.is_take || s.before.scope() != scope) {
+        let Some(scope) = self.undo.get(first).map(|s| s.before.scope()) else { return mark };
+        if self.undo.len() - first < 2 {
             self.close_top();
-            return;
+            return mark;
+        }
+        if self.undo[first..].iter().any(|s| s.is_take || s.before.scope() != scope) {
+            // The run is broken here: the newest step starts the next one,
+            // so the rest of the gesture still folds rather than leaving a
+            // step per move.
+            self.close_top();
+            return self.undo.len().checked_sub(2).map_or(mark, |below| self.undo[below].id);
         }
         let mut made = self.undo.split_off(first);
-        let Some(mut step) = made.pop() else { return };
+        let Some(mut step) = made.pop() else { return mark };
         let first = made.swap_remove(0);
         step.before = first.before;
         step.label = first.label;
@@ -120,6 +127,7 @@ impl UndoStack {
         if !step.before.same_as(&step.after) {
             self.undo.push(step);
         }
+        mark
     }
 
     /// The song's state, as the id of the step that made it.

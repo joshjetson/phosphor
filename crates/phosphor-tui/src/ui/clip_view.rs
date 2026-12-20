@@ -425,14 +425,8 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // label row and a few bar rows. It shares the column grid above it to
     // the cell, so a point drawn in a column sits under the notes in it.
     let lane_open = pr.automation_open && clip.is_some();
-    let lane_h = if lane_open { LANE_ROWS.min(h.saturating_sub(2)) } else { 0 };
-
-    let rows_before_lane = h.saturating_sub(lane_h);
-    let rows_for_notes = if in_col_mode && rows_before_lane > 1 {
-        rows_before_lane - 1
-    } else {
-        rows_before_lane
-    };
+    let lane_h = lane_rows(h, lane_open);
+    let rows_for_notes = roll_rows(h, in_col_mode, lane_open);
 
     // The gridlines, worked out once for every row: the subdivisions of the
     // grid, the song's beats over them and its bar lines heavier still —
@@ -725,6 +719,18 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
 
 /// How many rows the automation lane's bars get, below its one label row.
 const LANE_ROWS: usize = 6;
+
+/// The rows the automation lane takes off a roll `h` rows tall.
+fn lane_rows(h: usize, lane_open: bool) -> usize {
+    if lane_open { LANE_ROWS.min(h.saturating_sub(2)) } else { 0 }
+}
+
+/// The pitch rows a roll `h` rows tall draws: less the lane, and less the
+/// column numbers a focused roll shows over them.
+pub(super) fn roll_rows(h: usize, focused: bool, lane_open: bool) -> usize {
+    let rows = h.saturating_sub(lane_rows(h, lane_open));
+    if focused && rows > 1 { rows - 1 } else { rows }
+}
 
 /// Draw the automation lane under the note grid: a label row naming the
 /// stream, then bar rows whose height is the controller value in each

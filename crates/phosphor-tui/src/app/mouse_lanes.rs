@@ -21,9 +21,11 @@ use super::*;
 use crate::state::TrackElement;
 use crate::ui::hit::{BracePart, Edge, Target};
 
-/// The most grid steps the brace walks in one settle of a drag; a drag
-/// further than this in one pass catches up on the next.
-const BRACE_WALK: usize = 256;
+/// A bound on the grid steps one settle of a brace drag walks. The walk
+/// stops on its own once the edge is at the pointer; the furthest a drag
+/// can ask for — the widest zoom at the finest grid, 128 bars of 32nds —
+/// is within it, so the edge always arrives in the one pass.
+const BRACE_WALK: usize = 4096;
 
 impl App {
     /// A press on a clip or one of its edges: the clip selected as a click
@@ -78,6 +80,7 @@ impl App {
         };
         for _ in 0..presses.abs() {
             self.press_code(KeyCode::Char(code), modifiers);
+            self.fold_grab(grab);
         }
         // What the clip did, in beats, read back from it: a clip that met
         // its neighbour has gone no further, and the pointer coming back
@@ -131,6 +134,7 @@ impl App {
                 BracePart::End => self.edit_loop_range(|l, m| l.move_end_left(m)),
                 BracePart::Body => self.slide_loop_brace(forward, false, 1),
             }
+            self.fold_grab(grab);
             if (self.nav.loop_editor.start, self.nav.loop_editor.end) == was {
                 break;
             }

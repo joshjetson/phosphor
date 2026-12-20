@@ -372,14 +372,14 @@ fn a_drag_folds_into_one_step() {
     turn_knob(&mut nav, 1.0);
     let mark = nav.begin_undo_gesture();
     turn_knob(&mut nav, 2.0);
-    nav.fold_undo_since(mark);
+    let _ = nav.fold_undo_since(mark);
     assert_eq!(nav.undo_stack.done().len(), 2, "a press joined the sweep before it");
 
     move_clip_to(&mut nav, 10);
-    let mark = nav.begin_undo_gesture();
+    let mut mark = nav.begin_undo_gesture();
     for start in [20, 30, 40] {
         move_clip_to(&mut nav, start);
-        nav.fold_undo_since(mark);
+        mark = nav.fold_undo_since(mark);
     }
     assert_eq!(nav.undo_stack.done().len(), 4, "the drag left more than one step");
     let step = nav.undo_stack.pop_undo().unwrap();
@@ -394,6 +394,25 @@ fn a_drag_folds_into_one_step() {
     let mark = nav.begin_undo_gesture();
     move_clip_to(&mut nav, 50);
     move_clip_to(&mut nav, 10);
-    nav.fold_undo_since(mark);
+    let _ = nav.fold_undo_since(mark);
     assert_eq!(nav.undo_stack.done().len(), 3, "a drag that came home left a step");
+}
+
+/// A step of another slice in the middle of a drag breaks the run there,
+/// and the rest of the drag still folds into one step after it — not a
+/// step per move.
+#[test]
+fn a_broken_drag_folds_on_after_the_break() {
+    let mut nav = nav_with_fx();
+    let mut mark = nav.begin_undo_gesture();
+    move_clip_to(&mut nav, 10);
+    mark = nav.fold_undo_since(mark);
+    turn_knob(&mut nav, 1.0);
+    mark = nav.fold_undo_since(mark);
+    for start in [20, 30, 40] {
+        move_clip_to(&mut nav, start);
+        mark = nav.fold_undo_since(mark);
+    }
+    // The move before the break, the knob, and every move after it as one.
+    assert_eq!(nav.undo_stack.done().len(), 3);
 }

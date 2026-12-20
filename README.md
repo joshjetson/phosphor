@@ -469,7 +469,8 @@ step of undo.
 - **Piano roll.** Click an empty cell to draw a note there (as `n`), and
   keep dragging to set its length. Click a note to select it, drag it to
   move it along the grid and up or down, or drag its last cell to stretch
-  it. `Shift`-drag on empty space selects a box of notes; drag one of them
+  it. `Ctrl`-drag on empty space selects a box of notes (`Shift`-drag too,
+  where the terminal lets it through); drag one of them
   to move them all. Right-click a note to delete it (as `d`), or right-drag
   across several. Click the note names on the left to hear them.
 - **Step grid.** Click a step to write or clear it (as `n`); drag along the

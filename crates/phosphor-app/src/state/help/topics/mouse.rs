@@ -24,7 +24,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Heading("editing"),
         Key("click", "an empty roll cell: draws a note (n)"),
         Key("drag", "a note: moves it; its last cell: stretches it"),
-        Key("shift+drag", "empty roll space: selects a box of notes"),
+        Key("ctrl+drag", "empty roll space: selects a box of notes"),
         Key("right-click", "a note: deletes it (d); a step: clears it"),
         Key("click", "a step: writes or clears it (n); drag paints"),
         Key("drag", "a clip: moves it; its edges: stretch or trim"),

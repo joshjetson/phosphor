@@ -615,7 +615,7 @@
     "click the piano roll": "an empty cell draws a note there, as n with the cursor on it; dragging on sets its length",
     "drag a note": "clicking selects it (its columns and its row highlighted); dragging moves it along the grid and up or down, as h/l and j/k move a highlight; a note inside a highlight takes the whole highlight with it",
     "drag a note's end": "its last cell stretches it a grid step at a time, as L and H on a held highlight",
-    "shift+drag the piano roll": "highlights the box of columns and rows it spans",
+    "ctrl+drag the piano roll": "highlights the box of columns and rows it spans; shift+drag too, where the terminal does not keep it for selecting text",
     "right-click a note": "deletes it, as d on a highlight; right-drag deletes every note it crosses",
     "click a note name": "plays it while held, through the computer keyboard's way in; drag along the names to play each one",
     "click a step": "writes or clears it, as n; dragging along the row paints the rest the way the first went; right-click clears, as x",

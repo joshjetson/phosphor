@@ -54,7 +54,9 @@ impl App {
         // panel — see `App::enforce_key_listen`.
         self.enforce_key_listen();
         self.enforce_key_lock();
-        let piano_h = h.saturating_sub(30).max(6) as u8;
+        // The rows the roll draws, so its cursor scrolls the view where
+        // the drawing ends rather than a guess at it.
+        let piano_h = crate::ui::piano_rows(&self.nav, w, h);
         self.nav.clip_view.piano_roll.set_view_height(piano_h);
         self.nav.refresh_piano_rows();
 

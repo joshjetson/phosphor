@@ -50,8 +50,13 @@ pub(crate) fn app() -> App {
 
 /// Draw a frame the way the main loop does, filling the app's hit map.
 pub(crate) fn frame(app: &mut App) {
-    app.follow_layout(W, H);
-    let backend = ratatui::backend::TestBackend::new(W, H);
+    frame_at(app, W, H);
+}
+
+/// [`frame`] on a screen of `w` × `h`.
+pub(crate) fn frame_at(app: &mut App, w: u16, h: u16) {
+    app.follow_layout(w, h);
+    let backend = ratatui::backend::TestBackend::new(w, h);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     let snapshot = app.engine.transport.snapshot();
     let status = app.live_status().map(str::to_string);

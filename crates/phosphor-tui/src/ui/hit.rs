@@ -378,7 +378,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             return super::hit_tips::tip(target, nav);
         }
         Target::Ruler | Target::RollRow { .. } => return None,
-        Target::RollCell { .. } => format!("empty {d} click draws a note {d} drag sets its length {d} n"),
+        Target::RollCell { .. } => format!("empty {d} click draws a note {d} ctrl+drag selects {d} n"),
         Target::Note(i) => {
             let name = nav.active_clip().and_then(|c| c.notes.get(i)).map_or(String::new(), |n| note_name(n.note));
             format!("{name} {d} drag moves {d} right-click deletes {d} d")
@@ -394,7 +394,9 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::Brace(BracePart::End) => format!("loop end {d} drag moves it {d} key H/L"),
         Target::Brace(BracePart::Body) => format!("loop {d} drag slides it {d} key j/k"),
         Target::Section(i) => {
+            // Cut to leave the line its 60 columns, however long the name.
             let name = nav.tempo.sections().get(i).map_or("section", |p| &*p.name);
+            let name = phosphor_app::state::elide_right(name, 30);
             format!("{name} {d} click jumps there {d} key ' {}", (i + 1) % 10)
         }
         Target::Tab(tab) => {

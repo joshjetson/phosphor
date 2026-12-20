@@ -37,6 +37,11 @@ impl App {
     fn dispatch_event(&mut self, event: Event) {
         use crate::debug_log as dbg;
 
+        // The terminal losing the focus may never send the button coming
+        // up: a drag is put down, and a key it is sounding ends.
+        if matches!(event, Event::FocusLost) {
+            self.let_go();
+        }
         // Ctrl+K's computer keyboard, ahead of the filter below: a key
         // coming up is when its note ends. See `computer_keys`.
         if self.computer_keys_event(&event) {

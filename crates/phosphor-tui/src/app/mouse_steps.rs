@@ -61,6 +61,7 @@ impl App {
             self.sequencer_op(SeqOp::SelectStep(s as u8));
             if self.step_is_on() != on {
                 self.sequencer_op(if on || grab.button == MouseButton::Left { SeqOp::ToggleStep } else { SeqOp::ClearStep });
+                self.fold_grab(grab);
             }
             if self.nav.question_is_up() {
                 return;

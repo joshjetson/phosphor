@@ -5,7 +5,7 @@
 //! a pencil works in FL Studio. A click on a note highlights it, as Shift
 //! with h, l, j and k highlights a column and a row; a drag carries the
 //! highlight as h, l, j and k carry it, and a drag from the note's last
-//! cell stretches it as the held highlight's `L` does. Shift and a drag
+//! cell stretches it as the held highlight's `L` does. Ctrl and a drag
 //! from empty space highlights the rectangle it spans, and a press on a
 //! note inside a highlight carries all of it. The right button deletes the
 //! note under it, as `d` deletes the highlight, and every note it is
@@ -21,6 +21,11 @@ use super::mouse_drag::Grab;
 use super::piano_roll::note_in_selection;
 use super::*;
 use crate::ui::hit::{Target, ViewTab};
+
+/// The keys that turn a drag on empty space into a box of highlight:
+/// Ctrl, as FL Studio has it — most terminals keep a Shift-drag for
+/// selecting text — and Shift where the terminal passes it on.
+const BOX_SELECT: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
 
 impl App {
     /// A press on the roll's grid or on one of its notes.
@@ -63,7 +68,7 @@ impl App {
                 self.nav.clip_view.piano_roll.clear_all_highlights();
                 if right && focused {
                     self.take_hold(target, event, cell);
-                } else if event.modifiers.contains(KeyModifiers::SHIFT) {
+                } else if event.modifiers.intersects(BOX_SELECT) {
                     self.band_roll(cell, cell);
                     if focused {
                         self.take_hold(target, event, cell);

@@ -212,9 +212,12 @@ impl NavState {
     /// nothing.
     /// Steps of different slices, or a recorded take among them, are left
     /// as they are: a fold across two slices would weld half of one change
-    /// onto half of another.
-    pub fn fold_undo_since(&mut self, mark: u64) {
-        self.undo_stack.fold_since(mark);
+    /// onto half of another. Answers the mark to fold back to next: the
+    /// same one, or — when the run was broken — the one before the newest
+    /// step, so the rest of the gesture still folds into one more step.
+    #[must_use]
+    pub fn fold_undo_since(&mut self, mark: u64) -> u64 {
+        self.undo_stack.fold_since(mark)
     }
 
     /// Push a step whose two sides the caller built by hand.

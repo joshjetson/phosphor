@@ -84,7 +84,7 @@ impl App {
         if grab.at != grab.settled {
             grab.settled = grab.at;
             self.drag(&mut grab);
-            self.nav.fold_undo_since(grab.undo_mark);
+            self.fold_grab(&mut grab);
         }
         // A question the drag raised — unfreeze this track? — ends it.
         if grab.released || self.nav.question_is_up() {
@@ -124,20 +124,28 @@ impl App {
             self.play_live_note(note, false);
         }
         // A clip, a fader or the tempo the drag held is let go, as Esc
-        // lets go of it.
+        // lets go of it — never while a question is up, which the Esc
+        // would answer.
         let held = match grab.target {
             Target::Track(..) | Target::ClipEdge(..) => self.nav.element_locked,
             Target::Transport(_) => self.nav.transport_ui.editing,
             _ => false,
         };
-        if grab.opened && held {
+        if grab.opened && held && !self.nav.question_is_up() {
             self.press_code(KeyCode::Esc, KeyModifiers::NONE);
         }
-        self.nav.fold_undo_since(grab.undo_mark);
+        let _ = self.nav.fold_undo_since(grab.undo_mark);
         // A value's double click, when the press did not become a drag.
         if grab.double && grab.moved == (0, 0) {
             self.click(grab.target, true);
         }
+    }
+
+    /// Fold what the gesture has done so far into one step. Called after
+    /// every key's worth of a long drag too, so a flick across a hundred
+    /// beats never pushes the press's own step off the end of the history.
+    pub(super) fn fold_grab(&mut self, grab: &mut Grab) {
+        grab.undo_mark = self.nav.fold_undo_since(grab.undo_mark);
     }
 
     /// A press on something a drag can follow, answered by its editor.

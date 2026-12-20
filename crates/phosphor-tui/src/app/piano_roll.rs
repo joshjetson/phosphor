@@ -461,6 +461,12 @@ impl App {
         tick * col_count.max(1) as i64 / length_ticks.max(1)
     }
 
+    /// The column a note's middle is in — the column a highlight holds it
+    /// by (see `note_in_selection`).
+    fn middle_column(note: &phosphor_core::clip::NoteSnapshot, col_count: usize, length_ticks: i64) -> i64 {
+        Self::column_of_tick(note.start_tick + note.duration_ticks / 2, col_count, length_ticks)
+    }
+
     /// Apply a delta to a note's left or right edge. The floor is a 64th
     /// note — the same minimum the recorder keeps — so an edge drag can
     /// shorten a note to a tick of colour but never to nothing.
@@ -672,32 +678,29 @@ impl App {
         if col_count == 0 { return; }
 
         let mut touched = 0usize;
-        let mut col_ticks = 1;
+        // The columns the stretched notes' middles have reached.
+        let (mut lowest, mut highest) = (i64::MAX, i64::MIN);
         if let Some(clip) = self.nav.active_clip_mut() {
             let len = clip.content_ticks();
-            col_ticks = (len / col_count as i64).max(1);
             for note in clip.notes.iter_mut() {
                 if note_in_selection(note, len, col_range, row_range, col_count) {
                     touched += 1;
                     Self::apply_edge_delta(note, delta_ticks, right_edge, len);
+                    let middle = Self::middle_column(note, col_count, len);
+                    (lowest, highest) = (lowest.min(middle), highest.max(middle));
                 }
             }
         }
 
         if touched > 0 {
             // A note is in the highlight by its middle, which a stretch
-            // moves: the highlight grows with the notes it lengthened, so
-            // the next press stretches the same ones.
-            let grow = (delta_ticks.abs() + col_ticks - 1) / col_ticks;
+            // moves: the highlight reaches as far as the middles went and
+            // no further, so the next press stretches the same notes and
+            // takes in none beside them.
             let pr = &mut self.nav.clip_view.piano_roll;
             if let Some((s, e)) = col_range {
-                if right_edge && delta_ticks > 0 {
-                    pr.highlight_end = Some((e + grow as usize).min(col_count - 1));
-                    pr.highlight_start = Some(s);
-                } else if !right_edge && delta_ticks < 0 {
-                    pr.highlight_start = Some(s.saturating_sub(grow as usize));
-                    pr.highlight_end = Some(e);
-                }
+                pr.highlight_start = Some(s.min(lowest.max(0) as usize));
+                pr.highlight_end = Some(e.max(highest.max(0) as usize).min(col_count - 1));
             }
             self.commit_viewed_track(undo_before, "stretch notes");
             self.send_clip_update();
@@ -723,11 +726,14 @@ impl App {
         let step = grid.step_ticks(Transport::PPQ);
 
         let mut touched = 0usize;
+        // How far the first note moved, in columns and semitones: what the
+        // highlight follows, once clamping and the grid have had their say.
+        let mut moved = (0i64, 0i32);
         if let Some(clip) = self.nav.active_clip_mut() {
             let len = clip.content_ticks();
             for note in clip.notes.iter_mut() {
                 if note_in_selection(note, len, col_range, row_range, col_count) {
-                    touched += 1;
+                    let was = (Self::middle_column(note, col_count, len), i32::from(note.note));
                     if grid_steps != 0 {
                         let new_tick = note.start_tick + grid_steps as i64 * step;
                         let new_tick = if snap {
@@ -741,22 +747,26 @@ impl App {
                         let new_note = note.note as i32 + semitones;
                         note.note = new_note.clamp(0, 127) as u8;
                     }
+                    if touched == 0 {
+                        moved = (Self::middle_column(note, col_count, len) - was.0, i32::from(note.note) - was.1);
+                    }
+                    touched += 1;
                 }
             }
         }
 
         if touched > 0 {
-            // The highlight goes with the notes it moved, so the next press
-            // carries the same ones on rather than finding the place they
-            // left empty.
+            // The highlight goes with the notes it moved, as far as they
+            // went, so the next press carries the same ones on rather than
+            // finding the place they left empty.
             let pr = &mut self.nav.clip_view.piano_roll;
             if let Some((s, e)) = col_range {
-                let by = i64::from(grid_steps).clamp(-(s as i64), col_count.saturating_sub(1 + e) as i64);
+                let by = moved.0.clamp(-(s as i64), col_count.saturating_sub(1 + e) as i64);
                 pr.highlight_start = Some((s as i64 + by) as usize);
                 pr.highlight_end = Some((e as i64 + by) as usize);
             }
             if let Some((lo, hi)) = row_range {
-                let by = semitones.clamp(-i32::from(lo), 127 - i32::from(hi));
+                let by = moved.1.clamp(-i32::from(lo), 127 - i32::from(hi));
                 pr.row_highlight_low = Some((i32::from(lo) + by) as u8);
                 pr.row_highlight_high = Some((i32::from(hi) + by) as u8);
             }
