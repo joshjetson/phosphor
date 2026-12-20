@@ -140,6 +140,20 @@ fn control_rows(map: &Map, chop: &ChopScreen, width: usize) -> Vec<Line<'static>
         .collect()
 }
 
+/// The rows of waveform on a screen `height` tall. Header, landing, ruler,
+/// keys, and the controls: the waveform takes what they leave, never less
+/// than a row.
+fn picture_rows(chop: &ChopScreen, height: usize) -> usize {
+    let chrome = 4 + chop.rows().len();
+    height.saturating_sub(chrome).clamp(1, MAX_WAVE_ROWS)
+}
+
+/// The screen's rows a click reads as the waveform: the picture under the
+/// header and the landing, and the cuts' ruler under it.
+pub(super) fn wave_span(chop: &ChopScreen, height: usize) -> std::ops::Range<usize> {
+    2.min(height)..(3 + picture_rows(chop, height)).min(height)
+}
+
 /// The screen, for a pane `width` by `height`. `None` when no chop is open
 /// on this track.
 pub(super) fn chop_lines(map: &Map, width: usize, height: usize) -> Option<Vec<Line<'static>>> {
@@ -152,10 +166,7 @@ pub(super) fn chop_lines(map: &Map, width: usize, height: usize) -> Option<Vec<L
     let frames = pcm.frames();
 
     let controls = control_rows(map, chop, width);
-    // Header, landing, ruler, keys, and the controls: the waveform takes
-    // what they leave, never less than a row.
-    let chrome = 4 + controls.len();
-    let wave = height.saturating_sub(chrome).clamp(1, MAX_WAVE_ROWS);
+    let wave = picture_rows(chop, height);
 
     let (start, end) = plan.region();
     let selected = plan.selected_slice();

@@ -48,6 +48,16 @@ impl App {
         Some((track_idx, cursor))
     }
 
+    /// The strip's region and the length of its recording, in frames —
+    /// what the mouse reads the strip's columns against. `None` while the
+    /// strip is shut or its layer has no audio.
+    pub(crate) fn trim_region(&self) -> Option<((u64, u64), u64)> {
+        self.nav.clip_view.sampler.trim?;
+        let (track_idx, cursor) = self.trim_layer()?;
+        let layer = self.nav.tracks[track_idx].sampler.as_ref()?.edited()?.layers.get(cursor)?;
+        Some((layer.region()?, layer.pcm.as_ref()?.frames()))
+    }
+
     /// `t` on the pad map: open the strip over the layer under the cursor.
     ///
     /// A layer with no audio behind it is refused in words rather than
@@ -87,23 +97,46 @@ impl App {
         self.stop_sampler_preview();
     }
 
-    /// `h`/`l` and `H`/`L`: move one edge of the region by one unit.
+    /// `h`/`l` and `H`/`L`: move one edge of the region by one unit, and
+    /// hear it.
     pub(crate) fn nudge_trim(&mut self, edge: TrimEdge, delta: i32) {
         let Some(view) = self.nav.clip_view.sampler.trim else { return };
+        let bpm = self.engine.transport.tempo_bpm();
+        if self.move_trim_edge(edge, |layer, snap| layer.nudge_trim(edge, delta, view.unit, bpm, snap)) {
+            // The audition follows the edge that moved. Moving the start
+            // and hearing the old start is worse than hearing nothing.
+            self.preview_sampler_layer(self.sampler_preview_mode());
+        }
+    }
+
+    /// Put one edge of the region at `frame` of the recording: where a
+    /// drag takes it. Heard once the drag is let go, not on every column
+    /// it crosses.
+    pub(crate) fn set_trim_edge(&mut self, edge: TrimEdge, frame: i64) {
+        self.move_trim_edge(edge, |layer, snap| layer.set_trim(edge, frame, snap));
+    }
+
+    /// Move one edge, by a nudge or to where a drag put it — `to` does the
+    /// moving, snapped as the strip's `z` says. Answers whether it moved.
+    fn move_trim_edge(
+        &mut self,
+        edge: TrimEdge,
+        to: impl FnOnce(&mut phosphor_app::sampler::LayerState, bool) -> Option<phosphor_app::sampler::trim::Nudge>,
+    ) -> bool {
+        let Some(view) = self.nav.clip_view.sampler.trim else { return false };
         let Some((track_idx, cursor)) = self.trim_layer() else {
             self.flash("nothing here to trim");
-            return;
+            return false;
         };
-        let bpm = self.engine.transport.tempo_bpm();
 
         let before = self.nav.undo_checkpoint(UndoScope::Sampler { track_idx });
-        let Some(sampler) = self.nav.tracks[track_idx].sampler.as_mut() else { return };
-        let Some((pad, _)) = sampler.edit_span() else { return };
+        let Some(sampler) = self.nav.tracks[track_idx].sampler.as_mut() else { return false };
+        let Some((pad, _)) = sampler.edit_span() else { return false };
         let Some(layer) = sampler.edited_mut().and_then(|p| p.layers.get_mut(cursor)) else {
-            return;
+            return false;
         };
-        let Some(nudge) = layer.nudge_trim(edge, delta, view.unit, bpm, view.snap) else {
-            return;
+        let Some(nudge) = to(layer, view.snap) else {
+            return false;
         };
         let seconds = layer.edge_seconds(edge);
         let length = layer.seconds();
@@ -116,9 +149,6 @@ impl App {
             UndoGesture::SamplerPad { track_idx, pad },
         );
         self.sync_sampler_edit(track_idx);
-        // The audition follows the edge that moved. Moving the start and
-        // hearing the old start is worse than hearing nothing.
-        self.preview_sampler_layer(self.sampler_preview_mode());
         if nudge.floored {
             self.flash(format!(
                 "{} \u{00b7} {MIN} ms is the shortest region",
@@ -131,6 +161,7 @@ impl App {
                 edge.label(),
             ));
         }
+        true
     }
 
     /// `w`: pull both markers onto the audible part of the recording.

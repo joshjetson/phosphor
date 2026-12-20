@@ -60,6 +60,7 @@ mod mouse_lists;
 mod mouse_modes;
 mod mouse_roll;
 mod mouse_steps;
+mod mouse_wave;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
 mod sequencer_record;
@@ -1056,6 +1057,7 @@ impl App {
                 ui::draw(frame, &snapshot, &self.nav, status, &mut mouse.hits);
                 flash.apply(frame.buffer_mut(), edit_id, std::time::Instant::now());
                 mouse.hits.settle(frame.buffer_mut(), mouse.at);
+                mouse.paint_ghost(frame.buffer_mut());
             });
             self.value_flash = flash;
             drawn?;

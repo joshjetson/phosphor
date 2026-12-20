@@ -42,6 +42,13 @@ impl App {
         if matches!(event, Event::FocusLost) {
             self.let_go();
         }
+        // Esc mid-drag calls the drag off, and that is all it does — ahead
+        // of the computer keyboard, whose Esc would otherwise take it.
+        if let Event::Key(key) = &event {
+            if key.code == KeyCode::Esc && key.kind != KeyEventKind::Release && self.cancel_grab() {
+                return;
+            }
+        }
         // Ctrl+K's computer keyboard, ahead of the filter below: a key
         // coming up is when its note ends. See `computer_keys`.
         if self.computer_keys_event(&event) {

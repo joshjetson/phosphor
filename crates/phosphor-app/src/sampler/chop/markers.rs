@@ -127,6 +127,14 @@ impl Markers {
     ///
     /// Returns where it landed.
     pub fn nudge(&mut self, pcm: &SamplePcm, index: usize, delta: i64, snap: bool) -> Option<u64> {
+        let to = self.list.get(index)?.frame.saturating_add_signed(delta);
+        self.move_to(pcm, index, to, snap)
+    }
+
+    /// Put one cut at frame `wanted`, pinning it — the one way a cut
+    /// moves, a key's nudge or the mouse's drag, held between its
+    /// neighbours as [`Self::nudge`] says. Returns where it landed.
+    pub fn move_to(&mut self, pcm: &SamplePcm, index: usize, wanted: u64, snap: bool) -> Option<u64> {
         let current = self.list.get(index)?;
         let low = match index.checked_sub(1) {
             Some(prev) => self.list[prev].frame + self.min_gap,
@@ -139,7 +147,7 @@ impl Markers {
         if low > high {
             return Some(current.frame);
         }
-        let wanted = current.frame.saturating_add_signed(delta).clamp(low, high);
+        let wanted = wanted.clamp(low, high);
         // The snap may not undo the clamp: a crossing past a neighbour is a
         // crossing the player did not ask for.
         let strength = current.strength;
@@ -262,6 +270,19 @@ mod tests {
         assert_eq!(m.nudge(&pcm, 2, 1_000, true), Some(999), "left the region");
         assert_eq!(m.nudge(&pcm, 9, 1, true), None);
         assert!(m.list().iter().all(|c| c.pinned), "a moved cut is the player's");
+    }
+
+    /// A cut put somewhere — where a drag takes it — is held by the same
+    /// walls a nudge is.
+    #[test]
+    fn a_cut_put_anywhere_stops_where_a_nudge_would() {
+        let pcm = flat();
+        let mut m = Markers::new(100, 1_000, RATE);
+        m.propose(proposed(&[(200, 0.0), (500, 0.0), (800, 0.0)]));
+        assert_eq!(m.move_to(&pcm, 1, 0, true), Some(240), "passed the cut before it");
+        assert_eq!(m.move_to(&pcm, 1, 650, true), Some(650));
+        assert_eq!(m.move_to(&pcm, 2, 5_000, true), Some(999), "left the region");
+        assert!(m.list()[1].pinned && m.list()[2].pinned);
     }
 
     #[test]

@@ -235,6 +235,24 @@ impl ChopPlan {
         self.markers.nudge(&self.pcm, self.selected, delta, snap)
     }
 
+    /// Put the cut under the cursor at `frame`, pinning it — where a drag
+    /// takes it. Returns where it went.
+    pub fn set_cut(&mut self, frame: u64, snap: bool) -> Option<u64> {
+        self.markers.move_to(&self.pcm, self.selected, frame, snap)
+    }
+
+    /// The cuts as they stand, to be put back by [`Self::restore_cuts`] —
+    /// a drag called off. The plan is not on the undo stack until it
+    /// lands, so a gesture taken back is taken back here.
+    pub fn cuts_now(&self) -> Markers {
+        self.markers.clone()
+    }
+
+    pub fn restore_cuts(&mut self, cuts: Markers) {
+        self.markers = cuts;
+        self.clamp_selected();
+    }
+
     /// The keys the slices will land on, first and last.
     pub fn keys(&self) -> Option<(usize, usize)> {
         let count = self.markers.len();

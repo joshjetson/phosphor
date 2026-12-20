@@ -12,9 +12,13 @@
 //! and is folded as it goes into the step the press made, so the whole
 //! gesture is one press of `u` (see `NavState::fold_undo_since`). A key
 //! pressed mid-drag lets go first, so the key acts on the song as the drag
-//! left it.
+//! left it — all but Esc, which calls the drag off: what the gesture did,
+//! the press's own work included, is taken back as `u` would take it and
+//! left off the redo list, as Esc mid-drag does in every DAW.
 
 use crossterm::event::{MouseButton, MouseEvent};
+use phosphor_app::sampler::chop::markers::Markers;
+use ratatui::layout::Rect;
 
 use super::*;
 use crate::ui::hit::Target;
@@ -34,6 +38,18 @@ pub(crate) struct Grab {
     /// The undo stack's newest step when the press came, which the steps
     /// the gesture makes are folded back to.
     undo_mark: u64,
+    /// The same, kept as the press left it: a long drag's folds move
+    /// `undo_mark` on, and Esc takes back everything after this.
+    press_mark: u64,
+    /// The chop's cuts as the press found them. The chop is a plan, not on
+    /// the undo stack until it lands, so this is what Esc puts back.
+    pub(crate) cuts_before: Option<Markers>,
+    /// The press held Alt or Ctrl on a clip: the drop lays a copy, and the
+    /// clip stays where it is.
+    pub(crate) copy: bool,
+    /// Where the copy would land, outlined over the lanes as it follows
+    /// the pointer.
+    pub(crate) ghost: Option<Rect>,
     /// Where the press landed in the thing's own terms — a column and a
     /// pitch, a tick, a step — and how far the drag has moved it in them.
     pub(crate) origin: (i64, i64),
@@ -67,6 +83,10 @@ impl App {
             settled: at,
             released: false,
             undo_mark,
+            press_mark: undo_mark,
+            cuts_before: None,
+            copy: false,
+            ghost: None,
             origin,
             moved: (0, 0),
             opened: false,
@@ -88,10 +108,37 @@ impl App {
         }
         // A question the drag raised — unfreeze this track? — ends it.
         if grab.released || self.nav.question_is_up() {
-            self.put_down(grab);
+            self.put_down(grab, true);
         } else {
             self.mouse.grab = Some(grab);
         }
+    }
+
+    /// Esc while something is held: the drag called off. It is put down
+    /// where it is, then everything the gesture did — the press's own work
+    /// too, a note drawn or a copy's ghost — is taken back as `u` would
+    /// take it, and left off the redo list: a cancelled drag never
+    /// happened. Answers whether there was a drag to call off.
+    pub(crate) fn cancel_grab(&mut self) -> bool {
+        let Some(grab) = self.mouse.grab.take() else { return false };
+        let (mark, cuts) = (grab.press_mark, grab.cuts_before.clone());
+        let wave = grab.target == Target::Wave;
+        self.put_down(grab, false);
+        let mut undone = 0;
+        while self.nav.undo_stack.newest_id() > mark && self.step_back().is_some() {
+            undone += 1;
+        }
+        for _ in 0..undone {
+            let _ = self.nav.undo_stack.pop_redo();
+        }
+        if let Some(cuts) = cuts {
+            self.restore_chop_cuts(cuts);
+        }
+        if wave {
+            self.stop_sampler_preview();
+        }
+        self.flash("drag cancelled \u{00b7} nothing changed");
+        true
     }
 
     /// Let go of whatever is held, wherever the pointer is: the button
@@ -112,29 +159,36 @@ impl App {
             Target::Step(..) => self.drag_steps(grab),
             Target::Track(_, crate::state::TrackElement::Clip(_)) | Target::ClipEdge(..) => self.drag_clip(grab),
             Target::Brace(_) => self.drag_brace(grab),
+            Target::Wave => self.drag_wave(grab),
             target if Self::drags_control(target) => self.drag_control(grab),
             _ => {}
         }
     }
 
     /// The gesture is over: the note it sounded ends, what it held is let
-    /// go, and what it did is one step.
-    fn put_down(&mut self, grab: Grab) {
+    /// go, and what it did is one step. `keep` is false when Esc called it
+    /// off: then a copy is not dropped, nothing is heard, and no double
+    /// click is answered.
+    fn put_down(&mut self, grab: Grab, keep: bool) {
         if let Some(note) = grab.sounding {
             self.play_live_note(note, false);
         }
-        // A clip, a fader or the tempo the drag held is let go, as Esc
-        // lets go of it — never while a question is up, which the Esc
+        // A clip, a fader, a knob or the tempo the drag held is let go, as
+        // Esc lets go of it — never while a question is up, which the Esc
         // would answer.
-        let held = match grab.target {
-            Target::Track(..) | Target::ClipEdge(..) => self.nav.element_locked,
-            Target::Transport(_) => self.nav.transport_ui.editing,
-            _ => false,
-        };
-        if grab.opened && held && !self.nav.question_is_up() {
+        if grab.opened && self.holds(grab.target) && !self.nav.question_is_up() {
             self.press_code(KeyCode::Esc, KeyModifiers::NONE);
         }
+        if keep && grab.copy {
+            self.drop_clip_copy(&grab);
+        }
         let _ = self.nav.fold_undo_since(grab.undo_mark);
+        if !keep {
+            return;
+        }
+        if grab.target == Target::Wave {
+            self.hear_wave(&grab);
+        }
         // A value's double click, when the press did not become a drag.
         if grab.double && grab.moved == (0, 0) {
             self.click(grab.target, true);
@@ -163,11 +217,12 @@ impl App {
             }
             Target::ClipEdge(track, clip, _) => self.press_clip(target, event, track, clip),
             Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event),
+            Target::Wave => self.press_wave(event),
             target if Self::drags_control(target) => self.press_control(target, event, double),
             _ => return false,
         }
         if let Some(grab) = self.mouse.grab.as_mut() {
-            grab.undo_mark = mark;
+            (grab.undo_mark, grab.press_mark) = (mark, mark);
         }
         true
     }

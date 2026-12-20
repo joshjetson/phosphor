@@ -2,6 +2,8 @@
 //! pointer: what it is, what the mouse does to it, and the key that does
 //! the same. The rest of the targets are said in `hit::tip`.
 
+use phosphor_app::sampler::knobs::PadKnob;
+
 use super::hit::{Control, List, Target};
 use super::*;
 
@@ -11,7 +13,12 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
     Some(match target {
         Target::Control(control) => {
             let name = control_name(control, nav);
-            let then = if control.types(nav) { "dbl-click types" } else { "key h/l" };
+            let then = match control {
+                _ if control.types(nav) => "dbl-click types",
+                // The pads' and the step grid's knobs turn once held.
+                Control::Pad(_) | Control::Seq(..) => "key enter h/l",
+                _ => "key h/l",
+            };
             match control {
                 // The trim is all gain: the wheel turns it.
                 Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => {
@@ -64,6 +71,16 @@ fn control_name(control: Control, nav: &NavState) -> String {
         Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => "trim".into(),
         Control::EqBand(band) => format!("band {}", band + 1),
         Control::Lfo(row) => phosphor_app::lfo::panel::Row::ALL.get(row).map_or("", |r| r.label()).into(),
+        Control::Pad(knob) => {
+            let state = nav.current_track().and_then(|t| t.sampler.as_deref());
+            let knobs = state.map_or(&[][..], |s| PadKnob::offered(s, nav.clip_view.sampler.layer));
+            knobs.get(knob).map_or("knob", |k| k.label()).into()
+        }
+        Control::Seq(band, knob) => {
+            let state = nav.current_track().and_then(|t| t.sequencer.as_deref());
+            let knobs = state.map_or(&[][..], |s| crate::app::sequencer_keys::knobs_of(s, band));
+            knobs.get(knob).map_or("knob", |k| k.label()).into()
+        }
     };
     phosphor_app::state::elide_right(&name, NAME_ROOM)
 }

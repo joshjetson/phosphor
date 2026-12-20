@@ -203,7 +203,8 @@ impl App {
             | Target::ClipEdge(..)
             | Target::Ruler
             | Target::Brace(_)
-            | Target::Section(_) => {}
+            | Target::Section(_)
+            | Target::Wave => {}
         }
     }
 

@@ -149,9 +149,15 @@ pub(super) fn with_peaks<T>(
 
 /// The column a frame falls in. `frames` is never zero here — a layer with
 /// no frames has no region and never reaches either view.
-pub(super) fn column_of(frame: u64, frames: u64, width: usize) -> usize {
+pub(crate) fn column_of(frame: u64, frames: u64, width: usize) -> usize {
     ((frame.min(frames) * width as u64) / frames.max(1)) as usize
     // The exclusive end lands one past the last column; the caller clamps.
+}
+
+/// [`column_of`] the other way: the first frame drawn in `column`, so a
+/// marker put there by the mouse is drawn in the column it was put in.
+pub(crate) fn frame_at(column: usize, frames: u64, width: usize) -> u64 {
+    (column as u64 * frames).div_ceil(width.max(1) as u64).min(frames)
 }
 
 /// Partial blocks, an eighth of a row each, from a sliver to a full cell.

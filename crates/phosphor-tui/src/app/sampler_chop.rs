@@ -29,7 +29,6 @@ use std::path::{Path, PathBuf};
 
 use phosphor_app::sampler::chop::controls::ChopRow;
 use phosphor_app::sampler::chop::plan::ChopPlan;
-use phosphor_app::sampler::trim::NudgeUnit;
 use phosphor_app::sampler::{LayerState, SamplerState, NUM_PADS};
 use phosphor_app::state::{ChopScreen, PickerPurpose};
 use phosphor_plugin::sample::{PadConfig, PreviewLayer, PreviewMode};
@@ -149,7 +148,7 @@ impl App {
     // ── The audition ──
 
     /// Sound the slice under the cursor, once.
-    fn audition_chop_slice(&mut self) {
+    pub(crate) fn audition_chop_slice(&mut self) {
         let Some(track_idx) = self.cursor_sampler_track() else { return };
         let Some(mixer_id) = self.nav.tracks[track_idx].mixer_id else { return };
         let Some(chop) = self.chop_here() else { return };
@@ -378,8 +377,7 @@ impl App {
         let bpm = self.engine.transport.tempo_bpm();
         let Some(chop) = self.chop_mut() else { return };
         let step = chop.unit.frames(bpm, chop.plan.pcm().sample_rate) as i64;
-        // A single-sample move is the one a snap would undo.
-        let snap = chop.unit != NudgeUnit::Sample;
+        let snap = chop.snaps();
         match key.code {
             KeyCode::Char('h') | KeyCode::Left => self.nudge_chop_cut(0, -step, snap),
             KeyCode::Char('l') | KeyCode::Right => self.nudge_chop_cut(0, step, snap),
@@ -395,10 +393,24 @@ impl App {
         }
     }
 
-    /// Move a cut: `which` 0 is the slice's own start, 1 its end — the next
-    /// slice's cut. The last slice ends where the region does, and that end
-    /// is the source's trim, not a cut.
+    /// Nudge a cut by `delta` frames, and hear its slice.
     fn nudge_chop_cut(&mut self, which: usize, delta: i64, snap: bool) {
+        self.move_chop_cut(which, |plan| plan.nudge_cut(delta, snap));
+        self.audition_chop_slice();
+    }
+
+    /// Put the cut under the cursor at `frame`: where a drag takes it,
+    /// snapped as the keys snap.
+    pub(crate) fn set_chop_cut(&mut self, frame: u64) {
+        let snap = self.chop_here().is_some_and(ChopScreen::snaps);
+        self.move_chop_cut(0, |plan| plan.set_cut(frame, snap));
+    }
+
+    /// Move a cut, by a nudge or to where a drag put it: `which` 0 is the
+    /// slice's own start, 1 its end — the next slice's cut. The last slice
+    /// ends where the region does, and that end is the source's trim, not
+    /// a cut.
+    fn move_chop_cut(&mut self, which: usize, to: impl FnOnce(&mut ChopPlan) -> Option<u64>) {
         let Some(chop) = self.chop_mut() else { return };
         let here = chop.plan.selected;
         let target = here + which;
@@ -406,7 +418,7 @@ impl App {
             return self.flash("the last slice ends where the sound does \u{00b7} t trims the sound");
         }
         chop.plan.selected = target;
-        let moved = chop.plan.nudge_cut(delta, snap);
+        let moved = to(&mut chop.plan);
         chop.plan.selected = here;
         let rate = chop.plan.pcm().sample_rate.max(1.0);
         let start = chop.plan.region().0;
@@ -415,6 +427,26 @@ impl App {
             let what = if which == 0 { "cut" } else { "end" };
             self.flash(format!("{what} at {at:.3}s"));
         }
-        self.audition_chop_slice();
+    }
+
+    /// The cursor onto the cuts row and slice `slice`, as j/k and h/l walk
+    /// there — a click on the waveform. A held cut is let go of when
+    /// another slice is picked, as moving off a held control lets go.
+    pub(crate) fn pick_chop_slice(&mut self, slice: usize) {
+        let Some(chop) = self.chop_mut() else { return };
+        chop.to_cuts_row();
+        if slice != chop.plan.selected {
+            chop.held = false;
+        }
+        chop.plan.selected = slice.min(chop.plan.cuts().len().saturating_sub(1));
+    }
+
+    /// The cuts put back as `cuts` had them: a drag called off with Esc.
+    /// The plan is not on the undo stack until it lands, so this is its
+    /// undo.
+    pub(crate) fn restore_chop_cuts(&mut self, cuts: phosphor_app::sampler::chop::markers::Markers) {
+        if let Some(chop) = self.chop_mut() {
+            chop.plan.restore_cuts(cuts);
+        }
     }
 }

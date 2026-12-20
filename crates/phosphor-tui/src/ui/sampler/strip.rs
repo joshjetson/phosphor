@@ -86,6 +86,20 @@ fn header(
     row.line()
 }
 
+/// The rows of waveform in a strip `height` tall. The waveform takes what
+/// the words leave, and the words go one at a time when even that is not
+/// enough: on a two-row pane a header and a single row of waveform beats
+/// three rows of chrome and nothing to look at.
+fn picture_rows(height: usize) -> usize {
+    height.saturating_sub(CHROME_ROWS).clamp(1, MAX_WAVE_ROWS).min(height.saturating_sub(1))
+}
+
+/// The strip's rows a click reads as the waveform: the picture under the
+/// header, and the marker ruler under it.
+pub(super) fn wave_span(height: usize) -> std::ops::Range<usize> {
+    1..(2 + picture_rows(height)).min(height)
+}
+
 /// The strip, for a pane `width` by `height`.
 ///
 /// `None` when there is nothing to draw one of — an empty pad, or a layer
@@ -109,15 +123,10 @@ pub(super) fn strip_lines(map: &Map, width: usize, height: usize) -> Option<Vec<
     let mark = if map.focused { theme::amber_bright() } else { theme::amber() };
 
     let mut lines = vec![header(map, layer, view.unit, view.snap, width)];
-    // The waveform takes what the words leave, and the words go one at a
-    // time when even that is not enough: on a two-row pane a header and a
-    // single row of waveform beats three rows of chrome and nothing to look
-    // at.
-    let wave = height.saturating_sub(CHROME_ROWS).clamp(1, MAX_WAVE_ROWS);
     if height > 1 {
         lines.extend(with_peaks(pcm, width, |peaks| {
             let paint = region_paint(region, frames, peaks.columns.len(), lit, cut);
-            wave_rows(peaks, wave.min(height - 1), paint)
+            wave_rows(peaks, picture_rows(height), paint)
         }));
     }
     if height > lines.len() {

@@ -38,7 +38,7 @@
 //! is paged rather than squeezed.
 
 use super::*;
-use super::knobs::{window, Knob, Panel};
+use super::knobs::{register, window, window_spots, Knob, LaidOut, Panel};
 
 use phosphor_app::sequencer::{chords, SequencerState};
 use phosphor_dsp::drum_rack::DrumKit;
@@ -157,13 +157,8 @@ impl Seq<'_> {
         }
     }
 
-    fn knob_rows(
-        &self,
-        title: &str,
-        knobs: &[Knob],
-        band: SeqBand,
-    ) -> (Vec<Line<'static>>, usize) {
-        self.panel(band).rows(title, knobs)
+    fn knob_rows(&self, title: &str, knobs: &[Knob], band: SeqBand) -> LaidOut {
+        self.panel(band).laid_out(title, knobs)
     }
 }
 
@@ -720,7 +715,7 @@ fn knob_of(seq: &Seq, knob: SeqKnob) -> Knob {
 
 /// The controls belonging to the step under the cursor — or to the lane,
 /// when the lane is a drum voice and the step only says *when*.
-fn step_rows(seq: &Seq) -> (Vec<Line<'static>>, usize) {
+fn step_rows(seq: &Seq) -> LaidOut {
     let knobs: Vec<Knob> = crate::app::sequencer_keys::step_knobs(seq.state)
         .iter()
         .map(|&knob| knob_of(seq, knob))
@@ -781,7 +776,7 @@ fn readout_line(seq: &Seq) -> Line<'static> {
 }
 
 /// The pattern's own settings.
-fn pattern_rows(seq: &Seq) -> (Vec<Line<'static>>, usize) {
+fn pattern_rows(seq: &Seq) -> LaidOut {
     let knobs: Vec<Knob> = crate::app::sequencer_keys::PATTERN_KNOBS
         .iter()
         .map(|&knob| knob_of(seq, knob))
@@ -929,8 +924,8 @@ pub(super) fn render_sequencer(
 
     let geometry = geometry(&seq);
     let grid = grid_lines(&seq, geometry);
-    let (step_panel, step_cursor_row) = step_rows(&seq);
-    let (pattern_panel, pattern_cursor_row) = pattern_rows(&seq);
+    let (step_panel, step_cursor_row, step_spots) = step_rows(&seq);
+    let (pattern_panel, pattern_cursor_row, pattern_spots) = pattern_rows(&seq);
 
     // header, strip, ruler, grid, coaching, step, readout, pattern, slots
     const HEADER: usize = 0;
@@ -1026,11 +1021,18 @@ pub(super) fn render_sequencer(
     if show[COACH] > 0 {
         lines.push(coaching_line(&seq));
     }
-    lines.extend(window(step_panel, show[STEP], step_cursor_row));
+    // Each panel's knobs where its window of rows lands, for the clicks.
+    let mut panel = |lines: &mut Vec<Line<'static>>, rows: Vec<Line<'static>>, spots, count, cursor, band| {
+        let shown = window_spots(spots, rows.len(), count, cursor);
+        let top = Rect { y: area.y + lines.len() as u16, height: count as u16, ..area }.intersection(area);
+        register(hits, top, &shown, |knob| Control::Seq(band, knob));
+        lines.extend(window(rows, count, cursor));
+    };
+    panel(&mut lines, step_panel, step_spots, show[STEP], step_cursor_row, SeqBand::Step);
     if show[READOUT] > 0 {
         lines.push(readout_line(&seq));
     }
-    lines.extend(window(pattern_panel, show[PATTERN], pattern_cursor_row));
+    panel(&mut lines, pattern_panel, pattern_spots, show[PATTERN], pattern_cursor_row, SeqBand::Pattern);
     if show[SLOTS] > 0 {
         lines.push(slots_line(&seq));
     }

@@ -66,9 +66,27 @@ impl App {
                     open.row = row;
                 }
             }
+            Control::Pad(knob) => {
+                let pads = &mut view.sampler;
+                pads.locked &= pads.knob == knob;
+                pads.knob = knob;
+            }
+            Control::Seq(band, knob) => {
+                let seq = &mut view.sequencer;
+                seq.locked &= (seq.band, seq.knob) == (band, knob);
+                if seq.band != band {
+                    seq.digits.clear();
+                }
+                (seq.band, seq.knob) = (band, knob);
+            }
         }
         if double && control.types(&self.nav) {
-            self.ask_control_value();
+            match control {
+                // A loop's tempo takes a number once held, as Enter holds
+                // it and says so.
+                Control::Pad(_) => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
+                _ => self.ask_control_value(),
+            }
         }
     }
 
@@ -78,6 +96,8 @@ impl App {
             Control::Inst(_) => Some(ViewTab::Main(ClipTab::InstConfig)),
             Control::Strip(_) => Some(ViewTab::Side(FxPanelTab::Synth)),
             Control::Fx(_) | Control::EqKnob(_) | Control::EqBand(_) => Some(ViewTab::Main(ClipTab::Fx)),
+            Control::Pad(_) => Some(ViewTab::Main(ClipTab::Pads)),
+            Control::Seq(..) => Some(ViewTab::Main(ClipTab::Sequencer)),
             // The LFO's panel lies over the screen, its keys already up.
             Control::Lfo(_) => None,
         }
@@ -133,9 +153,14 @@ impl App {
                         let row = phosphor_app::lfo::panel::Row::ALL.get(row).copied();
                         nav.lfo.open.is_some_and(|open| Some(open.row) == row)
                     }
+                    Control::Pad(knob) => cv.sampler.knob == knob,
+                    Control::Seq(band, knob) => (cv.sequencer.band, cv.sequencer.knob) == (band, knob),
                 };
                 cursor_on && Self::tab_of(control).is_none_or(|tab| self.on_tab(tab))
             }
+            // The strip or the chop screen the keys are in: a press on it
+            // keeps them there.
+            Target::Wave => self.on_tab(ViewTab::Main(ClipTab::Pads)),
             Target::Track(track, element) => {
                 nav.focused_pane == Pane::Tracks
                     && nav.track_selected
@@ -159,11 +184,17 @@ impl App {
         )
     }
 
-    /// Whether the keys hold `target` now, so h and l turn it.
-    fn holds(&self, target: Target) -> bool {
+    /// Whether the keys hold `target` now, so h and l turn it — what Enter
+    /// holds and Esc lets go of: a track's cell or clip, the tempo, a pad's
+    /// knob, a step grid's knob. The other panels turn with h and l
+    /// unheld.
+    pub(super) fn holds(&self, target: Target) -> bool {
+        let cv = &self.nav.clip_view;
         match target {
-            Target::Track(..) => self.nav.element_locked,
+            Target::Track(..) | Target::ClipEdge(..) => self.nav.element_locked,
             Target::Transport(_) => self.nav.transport_ui.editing,
+            Target::Control(Control::Pad(_)) => cv.sampler.locked,
+            Target::Control(Control::Seq(..)) => cv.sequencer.locked,
             _ => true,
         }
     }
