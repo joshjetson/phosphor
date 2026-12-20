@@ -15,6 +15,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Line;
 
 use crate::theme::{self, lighten};
+use crate::ui::hit::{Control, HitMap, Target};
 use crate::ui::kit::knob::{knob, KnobSize, Ring};
 use crate::ui::kit::{put_char, put_str};
 
@@ -82,8 +83,16 @@ fn knobs_for(area: Rect) -> Knobs {
     Knobs::Words { per_row: if area.width >= 60 { 4 } else { 2 } }
 }
 
-/// Draw a face into `area`.
+/// [`draw`] for a test, which has no mouse to keep a map for.
+#[cfg(test)]
 pub(crate) fn render(buf: &mut Buffer, area: Rect, face: &Face, focused: bool) {
+    draw(buf, area, face, focused, &mut HitMap::default(), &Control::Inst);
+}
+
+/// Draw a face into `area`, each knob a place a click picks and a drag
+/// turns — knob `i` of the page is the control `control(i)` — and each
+/// page a place a click turns to.
+pub(crate) fn draw(buf: &mut Buffer, area: Rect, face: &Face, focused: bool, hits: &mut HitMap, control: &dyn Fn(usize) -> Control) {
     if area.width < 8 || area.height < 3 {
         return;
     }
@@ -100,13 +109,15 @@ pub(crate) fn render(buf: &mut Buffer, area: Rect, face: &Face, focused: bool) {
     } else if face.pages.len() > 1 {
         for i in 0..face.pages.len() {
             let here = i == face.page;
+            let x = marks_x + i as u16 * 2;
             put_char(
                 buf,
-                marks_x + i as u16 * 2,
+                x,
                 area.y,
                 if here { '\u{25CF}' } else { '\u{25CB}' },
                 Style::default().fg(if here { theme::glow().accent } else { theme::dim_val() }).bg(theme::bg_val()),
             );
+            hits.add(Rect::new(x, area.y, 1, 1).intersection(area), Target::Page(i));
         }
     }
     let readout_y = area.bottom() - 1;
@@ -117,11 +128,15 @@ pub(crate) fn render(buf: &mut Buffer, area: Rect, face: &Face, focused: bool) {
         (face.picture)(buf, picture);
     }
     if pages_y > area.y {
-        page_row(buf, Rect { y: pages_y, height: 1, ..area }, &face.pages, face.page);
+        page_row(buf, Rect { y: pages_y, height: 1, ..area }, &face.pages, face.page, hits);
     }
-    match knobs {
-        Knobs::Rings(size) => rings(buf, Rect { y: knobs_y, height: knobs.rows(), ..area }, face, size, focused),
-        Knobs::Words { per_row } => words(buf, Rect { y: knobs_y, height: knobs.rows(), ..area }, face, per_row, focused),
+    let knobs_area = Rect { y: knobs_y, height: knobs.rows(), ..area };
+    let spots = match knobs {
+        Knobs::Rings(size) => rings(buf, knobs_area, face, size, focused),
+        Knobs::Words { per_row } => words(buf, knobs_area, face, per_row, focused),
+    };
+    for (i, spot) in spots.into_iter().enumerate() {
+        hits.add(spot.intersection(area), Target::Control(control(i)));
     }
     let line = crate::ui::fit_line(face.readout.clone(), usize::from(area.width));
     buf.set_line(area.x, readout_y, &line, area.width);
@@ -129,7 +144,7 @@ pub(crate) fn render(buf: &mut Buffer, area: Rect, face: &Face, focused: bool) {
 
 /// `[ OSC  FILTER  ENV ]`, the page under the cursor lit; where they do not
 /// all fit, a window of them round it with `…` either side.
-fn page_row(buf: &mut Buffer, area: Rect, pages: &[&str], page: usize) {
+fn page_row(buf: &mut Buffer, area: Rect, pages: &[&str], page: usize, hits: &mut HitMap) {
     let bracket = Style::default().fg(theme::glow().accent).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
     // Each page is ` NAME ` and the gap before it; the brackets and the two
     // `…` marks round them.
@@ -161,7 +176,9 @@ fn page_row(buf: &mut Buffer, area: Rect, pages: &[&str], page: usize) {
         } else {
             theme::muted()
         };
-        x = put_str(buf, x + 1, area.y, &format!(" {name} "), style);
+        let start = x + 1;
+        x = put_str(buf, start, area.y, &format!(" {name} "), style);
+        hits.add(Rect::new(start, area.y, x - start, 1).intersection(area), Target::Page(i));
     }
     if to < pages.len() {
         x = put_str(buf, x + 1, area.y, "\u{2026}", theme::dim());
@@ -181,13 +198,19 @@ fn word_style(face: &Face, i: usize, focused: bool) -> Style {
     }
 }
 
+/// Where each of a page's knobs was drawn, for the hit map; a knob not
+/// drawn has no room.
+type Spots = [Rect; 8];
+
 /// Eight slots across, a ring in each with its value in the gap and its name
 /// under it.
-fn rings(buf: &mut Buffer, area: Rect, face: &Face, size: KnobSize, focused: bool) {
+fn rings(buf: &mut Buffer, area: Rect, face: &Face, size: KnobSize, focused: bool) -> Spots {
     let slot = area.width / 8;
     let (w, h) = size.cells();
+    let mut spots = Spots::default();
     for (i, k) in face.knobs.iter().enumerate().take(8) {
         let sx = area.x + i as u16 * slot;
+        spots[i] = Rect { x: sx, width: slot.saturating_sub(1), ..area };
         let here = face.selected == Some(i) && focused;
         if here {
             for y in area.y..area.bottom() {
@@ -212,18 +235,21 @@ fn rings(buf: &mut Buffer, area: Rect, face: &Face, size: KnobSize, focused: boo
         let bg = buf[(nx.min(area.right() - 1), area.y + h)].bg;
         put_str(buf, nx, area.y + h, &name, word_style(face, i, focused).bg(bg));
     }
+    spots
 }
 
 /// No room for rings: each knob as `name value`, `per_row` to a row, the
 /// selected one lit.
-fn words(buf: &mut Buffer, area: Rect, face: &Face, per_row: u16, focused: bool) {
+fn words(buf: &mut Buffer, area: Rect, face: &Face, per_row: u16, focused: bool) -> Spots {
     let cell = area.width / per_row;
+    let mut spots = Spots::default();
     for (i, k) in face.knobs.iter().enumerate().take(8) {
         let (col, row) = (i as u16 % per_row, i as u16 / per_row);
         let (x, y) = (area.x + col * cell, area.y + row);
         if y >= area.bottom() {
             break;
         }
+        spots[i] = Rect::new(x, y, cell.saturating_sub(1), 1);
         let here = face.selected == Some(i) && focused;
         let style = if here {
             Style::default().fg(theme::bg_val()).bg(theme::glow().accent).add_modifier(Modifier::BOLD)
@@ -236,6 +262,7 @@ fn words(buf: &mut Buffer, area: Rect, face: &Face, per_row: u16, focused: bool)
         let text = format!("{name:<w$} {value}", w = room.saturating_sub(value.chars().count() + 1));
         put_str(buf, x, y, &phosphor_app::state::elide_right(&text, room), style);
     }
+    spots
 }
 
 #[cfg(test)]

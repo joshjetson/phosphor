@@ -18,6 +18,7 @@ use ratatui::Frame;
 use phosphor_app::state::add_browser::{catalog, Column, Family, InstrumentPick, Item, Pick};
 use phosphor_app::state::{elide_right, InstrumentType, NavState};
 
+use super::hit::{HitMap, List, Target};
 use super::kit::put_str;
 use super::kit::sheet::{sentence, veil};
 use crate::theme::{self, blend, lighten};
@@ -31,7 +32,7 @@ const WIDE_H: u16 = 26;
 const FAMILIES_W: u16 = 22;
 
 /// Draw the browser over whatever is on the screen.
-pub(super) fn render(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let area = frame.area();
     let buf = frame.buffer_mut();
     // Everything but the bottom bar, which keeps saying the mode and keys.
@@ -69,45 +70,45 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState) {
     if wide {
         rule(buf, sheet.x + 1, inner.y + 1, sheet.width - 2);
         let body = Rect::new(inner.x, inner.y + 3, inner.width, inner.height.saturating_sub(6));
-        wide_body(buf, nav, body);
+        wide_body(buf, nav, body, hits);
         rule(buf, sheet.x + 1, inner.bottom() - 2, sheet.width - 2);
         let (key, words) = enter_sentence(nav);
         sentence(buf, Rect::new(sheet.x + 1, inner.bottom() - 1, sheet.width - 2, 1), key, &words);
     } else {
         let body = Rect::new(inner.x, inner.y + 1, inner.width, inner.height.saturating_sub(3));
-        small_body(buf, nav, body);
+        small_body(buf, nav, body, hits);
         card::folded(buf, nav, Rect::new(sheet.x, inner.bottom() - 2, sheet.width, 2));
     }
 }
 
 /// Three columns: families, the list, the card.
-fn wide_body(buf: &mut Buffer, nav: &NavState, body: Rect) {
+fn wide_body(buf: &mut Buffer, nav: &NavState, body: Rect, hits: &mut HitMap) {
     if body.height < 4 {
         return;
     }
-    families(buf, nav, Rect { width: FAMILIES_W - 3, ..body });
+    families(buf, nav, Rect { width: FAMILIES_W - 3, ..body }, hits);
     rule_down(buf, body.x + FAMILIES_W - 2, body.y.saturating_sub(1), body.height + 1);
     let rest = body.width.saturating_sub(FAMILIES_W);
     let list_w = (rest * 45 / 100).clamp(30, 60);
     let list_area = Rect::new(body.x + FAMILIES_W, body.y, list_w, body.height);
-    list::render(buf, nav, list_area, true);
+    list::render(buf, nav, list_area, true, hits);
     let card_x = list_area.right() + 3;
     rule_down(buf, card_x - 2, body.y.saturating_sub(1), body.height + 1);
     let card_area = Rect::new(card_x, body.y, body.right().saturating_sub(card_x), body.height);
-    card::render(buf, nav, card_area);
+    card::render(buf, nav, card_area, hits);
 }
 
 /// Two columns: families with short names, and the list — or the patches,
 /// with the patch column open.
-fn small_body(buf: &mut Buffer, nav: &NavState, body: Rect) {
+fn small_body(buf: &mut Buffer, nav: &NavState, body: Rect, hits: &mut HitMap) {
     if body.height < 2 {
         return;
     }
     let fw = 12;
-    families(buf, nav, Rect { width: fw, ..body });
+    families(buf, nav, Rect { width: fw, ..body }, hits);
     rule_down(buf, body.x + fw + 1, body.y, body.height);
     let list_area = Rect::new(body.x + fw + 3, body.y, body.width.saturating_sub(fw + 3), body.height);
-    list::render(buf, nav, list_area, false);
+    list::render(buf, nav, list_area, false, hits);
 }
 
 /// The top row: the tag, the search, and where the track will land.
@@ -158,7 +159,7 @@ fn lands(nav: &NavState, wide: bool) -> String {
 }
 
 /// The families, down the left: a mark, the name, how many it holds.
-fn families(buf: &mut Buffer, nav: &NavState, area: Rect) {
+fn families(buf: &mut Buffer, nav: &NavState, area: Rect, hits: &mut HitMap) {
     let modal = &nav.instrument_modal;
     let bg = theme::overlay_bg();
     let short = area.width < 16;
@@ -168,7 +169,7 @@ fn families(buf: &mut Buffer, nav: &NavState, area: Rect) {
         y += 1;
     }
     let plugins = nav.add_plugins();
-    for &family in modal.families() {
+    for (i, &family) in modal.families().iter().enumerate() {
         if y >= area.bottom() {
             break;
         }
@@ -181,6 +182,7 @@ fn families(buf: &mut Buffer, nav: &NavState, area: Rect) {
         let focus = open && modal.column == Column::Families;
         let row_bg = if focus { lighten(theme::bg_val(), 16) } else if open { lighten(theme::bg_val(), 9) } else { bg };
         fill(buf, Rect::new(area.x, y, area.width, 1), row_bg);
+        hits.add(Rect::new(area.x, y, area.width, 1), Target::Row(List::Families, i));
         let empty = count == 0 && modal.filter.is_some();
         let fc = family_colour(family);
         let mark = match family {

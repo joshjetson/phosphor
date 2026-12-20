@@ -365,7 +365,7 @@ fn picture(buf: &mut Buffer, area: Rect, fx: &FxInstance, ink: Color, hot: bool)
 }
 
 /// The compressor's fourteen rows as a column of knobs, the picture beside.
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let cursor = nav.clip_view.fx.band.min(COMP_ROWS - 1);
     let draw = |buf: &mut Buffer, r: Rect| picture(buf, r, slot, ink, false);
@@ -392,11 +392,12 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             picture: Some(&draw),
             meter: Some(Line::from(meter)),
         },
+        hits,
     );
 }
 
 /// The compressor's face: the picture, and its rows on two pages.
-pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color) {
+pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let draw = |buf: &mut Buffer, r: Rect| picture(buf, r, slot, ink, false);
     render_list_face(
@@ -422,6 +423,7 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
             },
             picture: &draw,
         },
+        hits,
     );
 }
 

@@ -19,12 +19,13 @@ use phosphor_dsp::synth::EnvShape;
 use super::super::kit::pictures;
 use super::{family_colour, fill, text};
 use crate::theme::{self, blend, lighten};
+use crate::ui::hit::{HitMap, List, Target};
 
 /// How tall the picture's frame is.
 const PICTURE_H: u16 = 8;
 
 /// The card, in `area`.
-pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect) {
+pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, hits: &mut HitMap) {
     let modal = &nav.instrument_modal;
     let plugins_now = nav.add_plugins();
     if area.width < 16 || area.height < 4 {
@@ -116,7 +117,7 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect) {
     let good_rows = 3;
     if !list.is_empty() && y + 2 < area.bottom() {
         let room = area.bottom().saturating_sub(y + 1 + good_rows + 1);
-        y = patches(buf, nav, Rect::new(area.x, y, area.width, room + 1), list.len(), instrument.unwrap_or(InstrumentType::Synth)) + 1;
+        y = patches(buf, nav, Rect::new(area.x, y, area.width, room + 1), list.len(), instrument.unwrap_or(InstrumentType::Synth), hits) + 1;
     }
 
     // What it is good for.
@@ -147,7 +148,7 @@ fn place(pick: Pick) -> String {
 /// The patches: the first few, the one Enter loads marked — or, with the
 /// patch column open, the whole list scrolling under its cursor. Answers
 /// the row after it.
-fn patches(buf: &mut Buffer, nav: &NavState, r: Rect, count: usize, instrument: InstrumentType) -> u16 {
+fn patches(buf: &mut Buffer, nav: &NavState, r: Rect, count: usize, instrument: InstrumentType, hits: &mut HitMap) -> u16 {
     let modal = &nav.instrument_modal;
     let bg = theme::overlay_bg();
     let accent = theme::glow().accent;
@@ -176,6 +177,7 @@ fn patches(buf: &mut Buffer, nav: &NavState, r: Rect, count: usize, instrument: 
         let fav = modal.prefs.is_favourite(Pick::Sound { instrument, patch: Some(p) });
         let row_bg = if here && open { lighten(theme::bg_val(), 16) } else { bg };
         fill(buf, Rect::new(x, y, col_w.saturating_sub(1), 1), row_bg);
+        hits.add(Rect::new(x, y, col_w.saturating_sub(1), 1), Target::Row(List::Patches, i));
         if here {
             text(buf, x, y, "\u{25B8}", Style::default().fg(accent).bg(row_bg));
         }

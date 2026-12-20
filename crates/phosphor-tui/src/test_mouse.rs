@@ -13,13 +13,13 @@ use crate::app::App;
 use crate::test_support::{press, press_shift};
 use crate::ui::hit::{Target, ViewTab};
 
-const W: u16 = 120;
-const H: u16 = 40;
+pub(crate) const W: u16 = 120;
+pub(crate) const H: u16 = 40;
 const BAR: i64 = 4 * Transport::PPQ;
 
 /// Two synth tracks, the first with a one-bar clip and an eight-bar one,
 /// and the tracks pane focused with nothing selected.
-fn app() -> App {
+pub(crate) fn app() -> App {
     let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
     app.create_instrument_track(InstrumentType::Synth);
     let first = app.nav.track_cursor;
@@ -77,16 +77,20 @@ pub(crate) fn spot(app: &App, target: Target) -> (u16, u16) {
 }
 
 /// Click `target` where the last frame drew it, then draw the next frame.
-fn click(app: &mut App, target: Target) {
+pub(crate) fn click(app: &mut App, target: Target) {
     let at = spot(app, target);
     mouse(app, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
     frame(app);
 }
 
-fn double_click(app: &mut App, target: Target) {
+/// Two clicks, each a press and a release, as a terminal reports them: a
+/// value that drags answers its double click when the button comes up.
+pub(crate) fn double_click(app: &mut App, target: Target) {
     let at = spot(app, target);
-    mouse(app, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
-    mouse(app, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
+    for _ in 0..2 {
+        mouse(app, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
+        mouse(app, MouseEventKind::Up(MouseButton::Left), at, KeyModifiers::NONE);
+    }
     frame(app);
 }
 

@@ -66,7 +66,7 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) 
     });
 }
 
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, hits: &mut HitMap) {
     let params = &slot.params;
     let cursor = nav.clip_view.fx.band.min(TAPE_PARAMS - 1);
     render_knob_list(
@@ -86,6 +86,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             picture: None,
             meter: None,
         },
+        hits,
     );
 }
 

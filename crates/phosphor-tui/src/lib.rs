@@ -120,6 +120,8 @@ mod test_undo;
 #[cfg(test)]
 mod test_mouse;
 #[cfg(test)]
+mod test_mouse_controls;
+#[cfg(test)]
 mod test_mouse_edit;
 #[cfg(test)]
 mod test_update;

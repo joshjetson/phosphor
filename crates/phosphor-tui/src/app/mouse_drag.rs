@@ -43,6 +43,9 @@ pub(crate) struct Grab {
     /// A note the press is sounding, ended when the pointer leaves its key
     /// or the button comes up.
     pub(crate) sounding: Option<u8>,
+    /// The press was the second of a double click on a value, answered as
+    /// one when the button comes up without a drag — see `press_control`.
+    pub(crate) double: bool,
 }
 
 impl App {
@@ -68,6 +71,7 @@ impl App {
             moved: (0, 0),
             opened: false,
             sounding: None,
+            double: false,
         })
     }
 
@@ -108,6 +112,7 @@ impl App {
             Target::Step(..) => self.drag_steps(grab),
             Target::Track(_, crate::state::TrackElement::Clip(_)) | Target::ClipEdge(..) => self.drag_clip(grab),
             Target::Brace(_) => self.drag_brace(grab),
+            target if Self::drags_control(target) => self.drag_control(grab),
             _ => {}
         }
     }
@@ -118,11 +123,21 @@ impl App {
         if let Some(note) = grab.sounding {
             self.play_live_note(note, false);
         }
-        // A clip the drag held is let go, as Esc lets go of it.
-        if matches!(grab.target, Target::Track(..) | Target::ClipEdge(..)) && grab.opened && self.nav.element_locked {
+        // A clip, a fader or the tempo the drag held is let go, as Esc
+        // lets go of it.
+        let held = match grab.target {
+            Target::Track(..) | Target::ClipEdge(..) => self.nav.element_locked,
+            Target::Transport(_) => self.nav.transport_ui.editing,
+            _ => false,
+        };
+        if grab.opened && held {
             self.press_code(KeyCode::Esc, KeyModifiers::NONE);
         }
         self.nav.fold_undo_since(grab.undo_mark);
+        // A value's double click, when the press did not become a drag.
+        if grab.double && grab.moved == (0, 0) {
+            self.click(grab.target, true);
+        }
     }
 
     /// A press on something a drag can follow, answered by its editor.
@@ -140,6 +155,7 @@ impl App {
             }
             Target::ClipEdge(track, clip, _) => self.press_clip(target, event, track, clip),
             Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event),
+            target if Self::drags_control(target) => self.press_control(target, event, double),
             _ => return false,
         }
         if let Some(grab) = self.mouse.grab.as_mut() {

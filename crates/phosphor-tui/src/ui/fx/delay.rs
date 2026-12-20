@@ -140,7 +140,7 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], bpm: f64, in
 }
 
 /// The delay's sixteen controls as a column of knobs, the repeats beside.
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let bpm = f64::from(nav.tempo_bpm);
     let cursor = nav.clip_view.fx.band.min(DELAY_PARAMS - 1);
@@ -162,11 +162,12 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             picture: Some(&repeats),
             meter: None,
         },
+        hits,
     );
 }
 
 /// The delay's face: the repeats, and its sixteen knobs on two pages.
-pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color) {
+pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let bpm = f64::from(nav.tempo_bpm);
     let (seconds, _) = delay_resolved(params, bpm);
@@ -193,5 +194,6 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
             },
             picture: &repeats,
         },
+        hits,
     );
 }

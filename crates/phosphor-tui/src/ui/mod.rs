@@ -24,7 +24,8 @@ mod deck_strip;
 use deck_strip::*;
 mod export;
 pub(crate) mod hit;
-use hit::{BracePart, Edge, HitMap, KeyRoom, Target, ViewTab};
+use hit::{BracePart, Control, Edge, HitMap, KeyRoom, List, Target, ViewTab};
+mod hit_tips;
 mod clip_view;
 use clip_view::*;
 mod overlays;
@@ -216,7 +217,7 @@ pub(crate) fn draw(
             ])
             .split(area);
         render_top_bar(frame, chunks[0], nav, transport, hits);
-        practice::render_practice(frame, chunks[1], nav);
+        practice::render_practice(frame, chunks[1], nav, hits);
         if let Some(text) = nav.deck_strip.as_deref() {
             render_deck_strip(frame, chunks[2], text);
         }
@@ -298,7 +299,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     }
     // The LFO panel, under the questions it raises.
     if let Some(open) = nav.lfo.open.filter(|_| !nav.whats_new.open) {
-        lfo::render_lfo_panel(frame, nav, open, transport);
+        lfo::render_lfo_panel(frame, nav, open, transport, hits);
     }
     // Each modal lays its cover first, so anything it registers itself
     // lies above it.
@@ -309,7 +310,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         render_whats_new(frame, nav);
     } else if nav.confirm_modal.open {
         cover(hits);
-        render_confirm_modal(frame, nav);
+        render_confirm_modal(frame, nav, hits);
     } else if nav.quantize_modal.open {
         cover(hits);
         render_quantize_modal(frame, nav);
@@ -318,7 +319,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         render_input_modal(frame, nav);
     } else if nav.file_picker.open {
         cover(hits);
-        render_file_picker(frame, nav);
+        render_file_picker(frame, nav, hits);
     } else if nav.prog_editor.open {
         cover(hits);
         render_prog_editor(frame, nav);
@@ -327,13 +328,13 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         render_stamp_list(frame, pick);
     } else if let Some(browser) = nav.plugin_browser().filter(|_| !nav.space_menu.open) {
         cover(hits);
-        plugin_browser::render(frame, nav, browser);
+        plugin_browser::render(frame, nav, browser, hits);
     } else if nav.instrument_modal.open {
         cover(hits);
-        add_browser::render(frame, nav);
+        add_browser::render(frame, nav, hits);
     } else if nav.preset_modal.open {
         cover(hits);
-        render_preset_modal(frame, nav);
+        render_preset_modal(frame, nav, hits);
     } else if nav.midi_learn.list_open {
         cover(hits);
         render_midi_map(frame, nav);
@@ -341,13 +342,13 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         render_space_menu(frame, nav, hits);
     } else if nav.versions.open {
         cover(hits);
-        versions::render_versions(frame, nav);
+        versions::render_versions(frame, nav, hits);
     } else if nav.history.open {
         cover(hits);
-        history::render_history(frame, nav);
+        history::render_history(frame, nav, hits);
     } else if nav.fx_menu.open {
         cover(hits);
-        render_fx_menu(frame, nav);
+        render_fx_menu(frame, nav, hits);
     }
 }
 

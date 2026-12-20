@@ -20,6 +20,7 @@ use phosphor_app::practice::{Hand, Run, TargetNote, NOTE_NAMES};
 
 use crate::state::NavState;
 use crate::theme;
+use super::hit::HitMap;
 use super::keyboard::INK;
 
 mod browse;
@@ -27,12 +28,12 @@ mod drill;
 mod gauges;
 mod hands;
 
-pub(super) fn render_practice(frame: &mut Frame, area: Rect, nav: &NavState) {
+pub(super) fn render_practice(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
     if area.width == 0 || area.height == 0 {
         return;
     }
     let room = &nav.practice;
-    let lines = if room.run.is_some() { drill::lines(area, room) } else { browse::lines(area, room) };
+    let lines = if room.run.is_some() { drill::lines(area, room) } else { browse::drawn(area, room, hits) };
     frame.render_widget(Paragraph::new(lines), area);
 }
 

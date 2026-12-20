@@ -180,7 +180,7 @@ fn plugins_row(here: bool) -> Line<'static> {
     ])
 }
 
-pub(super) fn render_confirm_modal(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_confirm_modal(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let area = frame.area();
     let msg = &nav.confirm_modal.message;
     let mw = (msg.len() as u16 + 6).min(area.width.saturating_sub(4)).max(30);
@@ -204,6 +204,21 @@ pub(super) fn render_confirm_modal(frame: &mut Frame, nav: &NavState) {
     // A question wider than a small terminal goes onto the box's second
     // line rather than losing its y/n off the edge.
     frame.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), inner);
+
+    // The two answers as buttons on the bottom edge, for the mouse: each
+    // presses its key. Everywhere else on the screen a click is ignored,
+    // so a stray one never answers.
+    let y = my + mh - 1;
+    let mut x = (mx + mw).saturating_sub(2);
+    for (key, word, style) in [('n', "no", theme::normal()), ('y', "yes", theme::amber_bright().add_modifier(Modifier::BOLD))] {
+        let label = format!(" {key} {word} ");
+        let w = label.chars().count() as u16;
+        x = x.saturating_sub(w);
+        let button = Rect::new(x, y, w, 1).intersection(menu_area);
+        frame.render_widget(Paragraph::new(Span::styled(label, style.bg(theme::overlay_bg()))), button);
+        hits.add(button, Target::Answer(key));
+        x = x.saturating_sub(1);
+    }
 }
 
 pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
@@ -338,7 +353,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
 /// with a cursor in it and one answer. What it adds is a header naming the
 /// folder, a filter line for what has been typed, and a footer that names
 /// the way out to a typed path, which is the one thing a list cannot do.
-pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let picker = &nav.file_picker;
     let area = frame.area();
     // Wide enough for the footer and for the sentence an empty folder
@@ -390,6 +405,7 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState) {
     // The export picker's here row comes first; the entries follow it.
     let head = usize::from(picker.here_row);
     for offset in (picker.scroll..picker.row_count()).take(rows) {
+        hits.line(inner, lines.len(), Target::Row(List::Files, offset));
         let here = picker.cursor == offset;
         let marker = if here { "\u{25B6} " } else { "  " };
         let Some(entry) = offset.checked_sub(head).and_then(|i| visible.get(i)) else {
@@ -486,7 +502,7 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState) {
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-pub(super) fn render_preset_modal(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_preset_modal(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let pm = &nav.preset_modal;
     let area = frame.area();
     let mw = 46u16.min(area.width.saturating_sub(4));
@@ -539,6 +555,7 @@ pub(super) fn render_preset_modal(frame: &mut Frame, nav: &NavState) {
     let mut lines: Vec<Line> = Vec::new();
     for row in first..pm.item_count() {
         if lines.len() >= list_rows { break; }
+        hits.line(inner, lines.len(), Target::Row(List::Presets, row));
         let (style, indicator) = row_style(pm.cursor == row);
         let mut spans = vec![Span::styled(indicator, style)];
         match pm.row_at(row) {
@@ -598,7 +615,7 @@ pub(super) fn render_preset_modal(frame: &mut Frame, nav: &NavState) {
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let area = frame.area();
     // Position menu near center
     let mw = 28u16;
@@ -628,6 +645,7 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState) {
 
     let mut lines: Vec<Line> = Vec::new();
     for (i, (label, active)) in items.iter().enumerate() {
+        hits.line(inner, lines.len(), Target::Row(List::FxMenu, i));
         let is_cur = nav.fx_menu.cursor == i;
         let indicator = if is_cur { "\u{25B6} " } else { "  " };
         let check = if *active { "\u{25CF} " } else { "  " };
@@ -638,6 +656,7 @@ pub(super) fn render_fx_menu(frame: &mut Frame, nav: &NavState) {
             Span::styled(label.clone(), s),
         ]));
     }
+    hits.line(inner, lines.len(), Target::Row(List::FxMenu, items.len()));
     lines.push(plugins_row(nav.fx_menu.on_plugins_row()));
 
     frame.render_widget(Paragraph::new(lines), inner);

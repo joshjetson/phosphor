@@ -81,7 +81,7 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) 
 }
 
 /// The reverb's twelve controls as a column of knobs, the sketch beside.
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let algorithm = reverb_algorithm(params);
     let cursor = nav.clip_view.fx.band.min(REVERB_PARAMS - 1);
@@ -103,11 +103,12 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             picture: Some(&sketch),
             meter: None,
         },
+        hits,
     );
 }
 
 /// The reverb's face: the sketch, and its twelve knobs on two pages.
-pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color) {
+pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color, hits: &mut HitMap) {
     let params = &slot.params;
     let algorithm = reverb_algorithm(params);
     let sketch = |buf: &mut Buffer, r: Rect| picture(buf, r, params, ink);
@@ -128,5 +129,6 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
             },
             picture: &sketch,
         },
+        hits,
     );
 }

@@ -29,7 +29,7 @@ pub(super) fn picture(buf: &mut Buffer, area: Rect, params: &[f32], ink: Color) 
     crate::ui::kit::pictures::filter(buf, area, corner, &|hz| response_db(params, hz), ink, false);
 }
 
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, hits: &mut HitMap) {
     let params = &slot.params;
     let cursor = nav.clip_view.fx.band.min(PARAM_COUNT - 1);
     render_knob_list(
@@ -57,6 +57,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
             picture: None,
             meter: None,
         },
+        hits,
     );
 }
 

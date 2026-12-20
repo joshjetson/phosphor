@@ -23,7 +23,7 @@ use ratatui::Frame;
 use phosphor_core::midi_fx::{HandKeys, Heard, CHORDULATOR_FIT_PARAM, CHORDULATOR_SPLIT_PARAM};
 use phosphor_midi::note::{note_name, pitch_class_spelled};
 
-use super::hit::{HitMap, KeyRoom, Target};
+use super::hit::{Control, HitMap, KeyRoom, Target};
 use super::keyboard::{self, KeyPaint, Marks, Shape};
 use crate::state::{MidiFxInstance, MidiFxType, NavState, TrackState};
 use crate::theme;
@@ -170,7 +170,7 @@ pub(super) fn render(
     if wide {
         let left = Rect { width: KNOBS_W, ..body };
         let right = Rect { x: body.x + KNOBS_W + 2, width: body.width - KNOBS_W - 2, ..body };
-        let used = draw_knobs(frame, left, nav, instance, tc);
+        let used = draw_knobs(frame, left, nav, instance, tc, hits);
         draw_fit(frame, Rect { y: left.y + used + 1, height: left.height.saturating_sub(used + 1), ..left }, instance, &live);
         draw_hands(frame, right, nav, &live, &inks, tc, hits);
     } else {
@@ -180,7 +180,7 @@ pub(super) fn render(
         let keys = Rect { height: keys_h, ..body };
         draw_small_keyboard(frame, keys, &live, &inks, hits);
         let knob_area = Rect { y: body.y + keys_h, height: body.height - keys_h, ..body };
-        draw_knobs(frame, knob_area, nav, instance, tc);
+        draw_knobs(frame, knob_area, nav, instance, tc, hits);
     }
 }
 
@@ -221,7 +221,7 @@ fn title(instance: &MidiFxInstance, live: &Live, wide: bool) -> Line<'static> {
 
 /// The knob list: name, a fader and the value in words. Returns the rows
 /// used.
-fn draw_knobs(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxInstance, tc: Color) -> u16 {
+fn draw_knobs(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxInstance, tc: Color, hits: &mut HitMap) -> u16 {
     let fx = MidiFxType::Chordulator;
     let (cursor, locked) = (nav.clip_view.fx.band, nav.clip_view.fx.locked);
     let value_w = 7u16;
@@ -240,6 +240,7 @@ fn draw_knobs(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxIn
             _ => theme::normal(),
         };
         let y = area.y + row;
+        hits.add(Rect { y, height: 1, ..area }, Target::Control(Control::Fx(i)));
         let words = fx.value_text(i, value);
         put(frame, Rect { y, height: 1, ..area }, 0, Line::from(vec![
             Span::styled(if here { " \u{25B6} " } else { "   " }, style),

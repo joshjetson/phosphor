@@ -10,6 +10,7 @@ use phosphor_app::practice::{exercise_id, Family, Room, KEY_CYCLE, NOTE_NAMES};
 use super::gauges::tempo_bar;
 use super::{centered, mode_pill, Inks};
 use crate::theme;
+use crate::ui::hit::{HitMap, List, Target};
 
 /// The page's width on a screen with room for every column.
 const PAGE_W: usize = 82;
@@ -25,10 +26,18 @@ const KEYS_FROM_W: usize = 76;
 /// its coaching line.
 const ROOMY_H: u16 = 22;
 
-pub(super) fn lines(area: Rect, room: &Room) -> Vec<Line<'static>> {
+/// [`drawn`] for a test, which has no mouse to keep a map for.
+#[cfg(test)]
+fn lines(area: Rect, room: &Room) -> Vec<Line<'static>> {
+    drawn(area, room, &mut HitMap::default())
+}
+
+/// The list's lines for `area`, each drill's row a place a click picks.
+pub(super) fn drawn(area: Rect, room: &Room, hits: &mut HitMap) -> Vec<Line<'static>> {
     let inks = Inks::new();
     let width = usize::from(area.width);
     let roomy = area.height >= ROOMY_H;
+    let top = if roomy { 2 } else { 0 };
     let page_w = PAGE_W.min(width);
     let keys_col = width >= KEYS_FROM_W;
     // On a narrow screen the title and bar give way so the record stays.
@@ -64,6 +73,7 @@ pub(super) fn lines(area: Rect, room: &Room) -> Vec<Line<'static>> {
             spans.push(Span::raw("  "));
             spans.extend(keys_strip(room, *family, &inks));
         }
+        hits.line(area, top + lines.len(), Target::Row(List::Drills, i));
         lines.push(Line::from(spans));
     }
 
@@ -97,7 +107,7 @@ pub(super) fn lines(area: Rect, room: &Room) -> Vec<Line<'static>> {
     } else {
         lines.push(Line::from(Span::styled("   enter start \u{00b7} j/k drill \u{00b7} < > key \u{00b7} w mode", theme::dim())));
     }
-    centered(lines, area, page_w, if roomy { 2 } else { 0 })
+    centered(lines, area, page_w, top)
 }
 
 /// Twelve dots for a keyed drill, the keys in the order `<` `>` walk them,

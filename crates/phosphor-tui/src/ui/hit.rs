@@ -85,6 +85,19 @@ pub(crate) enum Target {
     /// One of the first ten sections' names, by its place in the song —
     /// the ten `'` and a digit reach.
     Section(usize),
+    /// A control: a click picks it as j/k would, a drag turns it as h/l
+    /// do, a double click types a value into it as Enter does.
+    Control(Control),
+    /// Row `n` of a list: a click walks the cursor there as the arrows do,
+    /// a double click chooses it as Enter does.
+    Row(List, usize),
+    /// Row `n` of a list, then a key on it: a slot's bypass switch (`b`),
+    /// a browser row's star (`f`).
+    RowKey(List, usize, char),
+    /// Page `n` of a face, reached as `[` and `]` reach it.
+    Page(usize),
+    /// A question's answer, `y` or `n`, pressed as typed.
+    Answer(char),
 }
 
 /// The keyboards a click can play.
@@ -113,6 +126,53 @@ pub(crate) enum BracePart {
     Body,
 }
 
+/// A control by the cursor that picks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Control {
+    /// The instrument's control `n` on the `[inst]` tab: panel or face.
+    Inst(usize),
+    /// The instrument's control `n` in the narrow `[synth]` column.
+    Strip(usize),
+    /// Row `n` of the open effect's panel or face: an audio effect's, a
+    /// MIDI effect's.
+    Fx(usize),
+    /// Knob `n` of the EQ's face.
+    EqKnob(usize),
+    /// Band `n` of the EQ: its chip, its number on the curve.
+    EqBand(usize),
+    /// Row `n` of the LFO panel.
+    Lfo(usize),
+}
+
+/// A list a click walks, by the keys that walk it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum List {
+    /// The `[synth]` column's index of the panel's sections.
+    Sections,
+    /// The `[trk fx]` rack: MIDI effects, effects, LFOs.
+    Rack,
+    /// The devices along the top of a device's page, as `{` `}` walk.
+    Devices,
+    /// The add-fx menu.
+    FxMenu,
+    /// The preset list.
+    Presets,
+    /// The file picker, and the save picker.
+    Files,
+    /// Saved versions, Space+U.
+    Versions,
+    /// The undo history, Space+Z.
+    History,
+    /// The installed plugins.
+    Plugins,
+    /// The add browser's families, its list, its patches.
+    Families,
+    Items,
+    Patches,
+    /// The practice room's drills.
+    Drills,
+}
+
 impl Target {
     /// Whether hovering draws a ring on it at `rect`: a cell or a clip a
     /// click acts on — not a cover, a pane or a whole row, which only catch
@@ -120,7 +180,7 @@ impl Target {
     fn rings(self, rect: Rect) -> bool {
         match self {
             Self::Cover | Self::Dismiss | Self::Sheet | Self::Pane(_) | Self::Ruler | Self::RollRow { .. } => false,
-            Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::PianoKey(..) => true,
+            Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::PianoKey(..) | Self::Control(_) => true,
             _ => rect.height == 1,
         }
     }
@@ -168,6 +228,17 @@ impl HitMap {
     pub(crate) fn add(&mut self, rect: Rect, target: Target) {
         if rect.width > 0 && rect.height > 0 {
             self.spots.push((rect, target));
+        }
+    }
+
+    /// `target` drawn as line `line` of a block of lines starting at the
+    /// top of `area`, across its width: a list's row, where a paragraph
+    /// put it. Nothing for a line past the bottom.
+    pub(crate) fn line(&mut self, area: Rect, line: usize, target: Target) {
+        if let Ok(line) = u16::try_from(line) {
+            if line < area.height {
+                self.add(Rect { y: area.y + line, height: 1, ..area }, target);
+            }
         }
     }
 
@@ -296,11 +367,15 @@ fn one_key(text: &str) -> Option<(KeyCode, KeyModifiers)> {
 /// `None` where the thing says itself: a hint, a menu row, a cover.
 pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
     let d = "\u{00b7}";
-    let select = |what: &str, double: &str, key: &str| format!("{what} {d} click selects {d} double-click {double} {d} key {key}");
+    let select = |what: &str, double: &str, key: &str| format!("{what} {d} click selects {d} dbl-click {double} {d} key {key}");
     let toggle = |what: &str, key: &str| format!("{what} {d} click toggles {d} key {key}");
+    let turn = |what: &str| format!("{what} {d} drag turns {d} dbl-click holds {d} key enter");
     Some(match target {
         Target::Cover | Target::Dismiss | Target::Sheet | Target::Pane(_) | Target::Key(..) | Target::MenuRow(_) => {
             return None;
+        }
+        Target::Control(_) | Target::Row(..) | Target::RowKey(..) | Target::Page(_) | Target::Answer(_) => {
+            return super::hit_tips::tip(target, nav);
         }
         Target::Ruler | Target::RollRow { .. } => return None,
         Target::RollCell { .. } => format!("empty {d} click draws a note {d} drag sets its length {d} n"),
@@ -331,8 +406,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         }
         Target::PlayStop => format!("play/stop {d} click plays or stops {d} key spc spc"),
         Target::Transport(el) => match el {
-            TransportElement::Bpm => select("tempo", "holds it for h/l", "enter"),
-            TransportElement::Key => select("song key", "holds it for h/l", "enter"),
+            TransportElement::Bpm => turn("tempo"),
+            TransportElement::Key => select("song key", "holds it", "enter"),
             TransportElement::Loop => format!("loop brace {d} click edits it {d} key spc l"),
             TransportElement::Keep => format!("keep {d} click keeps what you played {d} key spc K"),
             TransportElement::Record => toggle("record", "enter"),
@@ -349,10 +424,10 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 TrackElement::Solo => toggle("solo", "s"),
                 TrackElement::RecordArm => toggle("arm", "r"),
                 TrackElement::Fx => select("effects", "opens them", "enter"),
-                TrackElement::Volume => select("fader", "holds it for h/l", "enter"),
-                TrackElement::Pan => select("pan", "holds it for h/l", "enter"),
-                TrackElement::SendA => select("send a", "holds it for h/l", "enter"),
-                TrackElement::SendB => select("send b", "holds it for h/l", "enter"),
+                TrackElement::Volume => turn("fader"),
+                TrackElement::Pan => turn("pan"),
+                TrackElement::SendA => turn("send a"),
+                TrackElement::SendB => turn("send b"),
                 TrackElement::Input => select("input", "steps it", "enter"),
                 TrackElement::Follow => select("chord follow", "steps it", "enter"),
             }

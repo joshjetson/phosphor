@@ -16,6 +16,7 @@ use phosphor_app::plugins;
 use phosphor_app::state::plugin_browser::Row;
 use phosphor_app::state::PluginBrowser;
 
+use super::hit::{HitMap, List, Target};
 use crate::state::*;
 use crate::theme;
 
@@ -23,7 +24,7 @@ use crate::theme;
 const NAME_W: usize = 28;
 const VENDOR_W: usize = 16;
 
-pub(super) fn render(frame: &mut Frame, nav: &NavState, browser: &PluginBrowser) {
+pub(super) fn render(frame: &mut Frame, nav: &NavState, browser: &PluginBrowser, hits: &mut HitMap) {
     let area = frame.area();
     let rows = browser.rows(&nav.plugin_scan, &nav.recent_plugins);
     let recent = browser.recent_count(&nav.recent_plugins);
@@ -61,6 +62,7 @@ pub(super) fn render(frame: &mut Frame, nav: &NavState, browser: &PluginBrowser)
         if recent > 0 && index == recent && index != first {
             lines.push(Line::from(Span::styled("\u{2500}".repeat(width), theme::dim())));
         }
+        hits.line(inner, lines.len(), Target::Row(List::Plugins, index));
         lines.push(row_line(nav, browser, row, index == browser.cursor, width));
     }
     if rows.is_empty() {

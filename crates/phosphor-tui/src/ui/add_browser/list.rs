@@ -14,6 +14,7 @@ use phosphor_app::state::add_browser::{filter, Column, InstrumentPick, Item, Pic
 use phosphor_app::state::{elide_right, InstrumentType, NavState};
 
 use super::{family_colour, fill, text};
+use crate::ui::hit::{HitMap, List, Target};
 use crate::theme::{self, blend, lighten};
 
 /// One line of the column.
@@ -30,13 +31,13 @@ enum Shown {
 
 /// Draw the column into `area`. `wide`: the three-column sheet, with room
 /// for headings and the recent strip.
-pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool) {
+pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool, hits: &mut HitMap) {
     let modal = &nav.instrument_modal;
     if area.width < 8 || area.height == 0 {
         return;
     }
     if !wide && modal.column == Column::Patches {
-        return patches(buf, nav, area);
+        return patches(buf, nav, area, hits);
     }
     let bg = theme::overlay_bg();
     let fc = family_colour(modal.family);
@@ -78,7 +79,15 @@ pub(super) fn render(buf: &mut Buffer, nav: &NavState, area: Rect, wide: bool) {
             Shown::Owner(instrument) => {
                 text(buf, body.x + 2, y, &instrument.label(), Style::default().fg(blend(bg, fc, 90)).bg(bg));
             }
-            Shown::Row(i) => item_row(buf, nav, Rect::new(body.x, y, body.width, 1), items[i], i == cursor, focused, &wanted),
+            Shown::Row(i) => {
+                let r = Rect::new(body.x, y, body.width, 1);
+                item_row(buf, nav, r, items[i], i == cursor, focused, &wanted);
+                hits.add(r, Target::Row(List::Items, i));
+                // The star's cell stars the row, as `f` does.
+                if items[i].pick().is_some() {
+                    hits.add(Rect::new(r.x + 1, y, 1, 1).intersection(r), Target::RowKey(List::Items, i, 'f'));
+                }
+            }
         }
     }
     // More below the window, said with how many.
@@ -229,7 +238,7 @@ fn pick_words(pick: Pick) -> (String, String, String, bool) {
 
 /// The patches of the instrument under the cursor, in the list's place on a
 /// small terminal.
-fn patches(buf: &mut Buffer, nav: &NavState, area: Rect) {
+fn patches(buf: &mut Buffer, nav: &NavState, area: Rect, hits: &mut HitMap) {
     let modal = &nav.instrument_modal;
     let Some(instrument) = modal.selected_item(nav.add_plugins()).and_then(Item::pick).and_then(Pick::instrument_type) else {
         return;
@@ -245,6 +254,7 @@ fn patches(buf: &mut Buffer, nav: &NavState, area: Rect) {
         let pick = Pick::Sound { instrument, patch: Some(p) };
         let y = area.y + (p - first) as u16;
         item_row(buf, nav, Rect::new(area.x, y, area.width, 1), Item::Pick(pick), p == cursor, true, "");
+        hits.add(Rect::new(area.x, y, area.width, 1), Target::Row(List::Patches, p));
     }
 }
 

@@ -64,7 +64,15 @@ fn pictured(slot: &FxInstance, area: Rect) -> bool {
 }
 
 /// The slot list in the narrow column.
-pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, focused: bool) {
+pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, focused: bool, hits: &mut HitMap) {
+    // A row picks its slot, and an effect's switch — the dot after the
+    // marker — throws its bypass, as `b` does.
+    let mut slot_hit = |line: usize, slot: usize, switch: bool| {
+        hits.line(area, line, Target::Row(List::Rack, slot));
+        if switch {
+            hits.line(Rect { x: area.x + 3, width: 1, ..area }.intersection(area), line, Target::RowKey(List::Rack, slot, 'b'));
+        }
+    };
     let (w, h) = (area.width as usize, area.height as usize);
     if w == 0 || h == 0 {
         return;
@@ -95,6 +103,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
             } else {
                 theme::dim()
             };
+            slot_hit(lines.len(), index, true);
             lines.push(Line::from(vec![
                 Span::styled(if here { " \u{25B6} " } else { "   " }, style),
                 Span::styled(
@@ -135,6 +144,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
             } else {
                 theme::dim()
             };
+            slot_hit(lines.len(), index_all, true);
             lines.push(Line::from(vec![
                 Span::styled(if here { " \u{25B6} " } else { "   " }, style),
                 // The switch, as a switch: a filled dot is an effect in the
@@ -157,6 +167,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
         if let Some(track) = nav.current_track() {
             for (index, place) in track.lfos.iter().enumerate() {
                 let here = focused && cursor == midi.len() + chain.len() + index;
+                slot_hit(lines.len(), midi.len() + chain.len() + index, false);
                 lines.push(super::lfo::lfo_row(track, place, here, w));
             }
         }
@@ -222,6 +233,27 @@ pub(crate) fn row_reading(nav: &NavState, fx: &FxInstance, row: usize, value: f3
     })
 }
 
+/// What the open effect's panel calls its row `row` — the name its panel
+/// and its face print, from the same tables — for the hint bar's line
+/// about a knob under the pointer.
+pub(crate) fn open_row_name(nav: &NavState, row: usize) -> Option<String> {
+    let track = nav.current_track()?;
+    if let Some(slot) = nav.clip_view.fx.midi_slot {
+        return Some(track.midi_fx.get(slot)?.fx_type.params().get(row)?.name.to_string());
+    }
+    let fx = track.fx_chain.get(nav.clip_view.fx.slot?)?;
+    let name = match fx.fx_type {
+        FxType::Reverb => phosphor_dsp::fx::reverb::natural_param(row)?.name,
+        FxType::Delay => phosphor_dsp::fx::delay::natural_param(row)?.name,
+        FxType::Tape => phosphor_dsp::fx::tape::natural_param(row)?.name,
+        FxType::VintageSampler => phosphor_dsp::fx::vintage_sampler::natural_param(row)?.name,
+        FxType::Compressor => comp_row_name(row),
+        FxType::Plugin(id) => return Some(phosphor_app::plugins::layout(id)?.params.get(row)?.name.clone()),
+        FxType::Eq => return None,
+    };
+    Some(name.to_string())
+}
+
 // ── The panel ──
 
 /// One effect's panel or face, in the wide pane.
@@ -247,10 +279,10 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
 
     if nav.face_here().is_some() {
         match slot.fx_type {
-            FxType::Eq => return eq::render_face(frame, area, nav, slot, ink),
-            FxType::Compressor => return comp::render_face(frame, area, nav, slot, ink),
-            FxType::Reverb => return reverb::render_face(frame, area, nav, slot, ink),
-            FxType::Delay => return delay::render_face(frame, area, nav, slot, ink),
+            FxType::Eq => return eq::render_face(frame, area, nav, slot, ink, hits),
+            FxType::Compressor => return comp::render_face(frame, area, nav, slot, ink, hits),
+            FxType::Reverb => return reverb::render_face(frame, area, nav, slot, ink, hits),
+            FxType::Delay => return delay::render_face(frame, area, nav, slot, ink, hits),
             _ => {}
         }
     }
@@ -260,13 +292,13 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
     // has a panel, which is a better guarantee than a fallback that
     // apologises at run time.
     match slot.fx_type {
-        FxType::Eq => eq::render(frame, area, nav, slot, index),
-        FxType::Compressor => comp::render(frame, area, nav, slot, index, ink),
-        FxType::Reverb => reverb::render(frame, area, nav, slot, index, ink),
-        FxType::Delay => delay::render(frame, area, nav, slot, index, ink),
-        FxType::Tape => tape::render(frame, area, nav, slot, index),
-        FxType::VintageSampler => vintage::render(frame, area, nav, slot, index),
-        FxType::Plugin(id) => super::plugin_panel::render_fx(frame, area, nav, (slot, index), id),
+        FxType::Eq => eq::render(frame, area, nav, slot, index, hits),
+        FxType::Compressor => comp::render(frame, area, nav, slot, index, ink, hits),
+        FxType::Reverb => reverb::render(frame, area, nav, slot, index, ink, hits),
+        FxType::Delay => delay::render(frame, area, nav, slot, index, ink, hits),
+        FxType::Tape => tape::render(frame, area, nav, slot, index, hits),
+        FxType::VintageSampler => vintage::render(frame, area, nav, slot, index, hits),
+        FxType::Plugin(id) => super::plugin_panel::render_fx(frame, area, nav, (slot, index), id, hits),
     }
 }
 
@@ -366,7 +398,7 @@ const PICTURE_PANE_W: u16 = 72;
 /// Draw a column-of-knobs panel: the readout, the bypass note when the slot
 /// is bypassed, the knobs in one column or two, the keys — and the picture
 /// beside them where there is room.
-pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index): (&FxInstance, usize), list: KnobList<'_>) {
+pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavState, (slot, index): (&FxInstance, usize), list: KnobList<'_>, hits: &mut HitMap) {
     let picture = list.picture.filter(|_| area.width >= PICTURE_PANE_W && area.height >= 8);
     let (list_area, picture_area) = match picture {
         Some(_) => {
@@ -407,6 +439,7 @@ pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavSt
                 continue;
             }
             let here = cursor == control;
+            let x = spans.iter().map(Span::width).sum::<usize>();
             spans.push(Span::styled(
                 row_name(nav, index, control, (list.name)(control), here),
                 if here && focused { theme::amber_bright() } else { theme::dim() },
@@ -415,6 +448,10 @@ pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavSt
                 format!("{:<width$}", (list.value)(control), width = list.width),
                 if (list.alarm)(control) { alarm_style() } else { cell_style(here, view.locked, (list.live)(control), focused) },
             ));
+            // The control's name and value, where this row put them.
+            let cell = spans.iter().map(Span::width).sum::<usize>() - x;
+            let column_area = Rect { x: list_area.x + x as u16, width: if columns == 1 { list_area.width } else { cell as u16 }, ..list_area };
+            hits.line(column_area.intersection(list_area), lines.len(), Target::Control(Control::Fx(control)));
             if column + 1 < columns {
                 spans.push(Span::styled("  ", theme::dim()));
             }
@@ -485,7 +522,7 @@ pub(in crate::ui) fn natural_position(value: f32, min: f32, max: f32) -> (f32, b
 
 /// Draw a list effect's face: the chain, then the face, its pages the rows
 /// eight at a time and the cursor's row its selected knob.
-pub(in crate::ui) fn render_list_face(frame: &mut Frame, area: Rect, nav: &NavState, ink: Color, f: ListFace<'_>) {
+pub(in crate::ui) fn render_list_face(frame: &mut Frame, area: Rect, nav: &NavState, ink: Color, f: ListFace<'_>, hits: &mut HitMap) {
     let cursor = nav.clip_view.fx.band.min(f.count.saturating_sub(1));
     let page = cursor / phosphor_app::device::sections::PAGE;
     let start = page * phosphor_app::device::sections::PAGE;
@@ -500,9 +537,9 @@ pub(in crate::ui) fn render_list_face(frame: &mut Frame, area: Rect, nav: &NavSt
         Span::styled(format!(" {} ", (f.name)(cursor)), theme::amber_bright().add_modifier(Modifier::BOLD)),
         Span::styled((f.value)(cursor), theme::bright()),
     ]);
-    let chain = crate::ui::device::chain::render(frame.buffer_mut(), area, nav);
+    let chain = crate::ui::device::chain::render(frame.buffer_mut(), area, nav, hits);
     let rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
-    face::render(
+    face::draw(
         frame.buffer_mut(),
         rest,
         &Face {
@@ -516,5 +553,7 @@ pub(in crate::ui) fn render_list_face(frame: &mut Frame, area: Rect, nav: &NavSt
             picture: f.picture,
         },
         panel_focused(nav),
+        hits,
+        &|knob| Control::Fx(start + knob),
     );
 }

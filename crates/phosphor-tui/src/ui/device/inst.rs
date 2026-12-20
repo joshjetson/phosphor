@@ -39,7 +39,7 @@ const NAME_W: u16 = 8;
 
 /// The `[inst]` tab: the face where the instrument has one and the player
 /// has not swapped it for the panel, the panel otherwise.
-pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState) {
+pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
     let (w, h) = (area.width as usize, area.height as usize);
     if w == 0 || h == 0 {
         return;
@@ -80,9 +80,9 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState) {
         ink: super::ink(track),
     };
     if nav.face_here().is_some() {
-        face(frame, area, &ctx, track);
+        face(frame, area, &ctx, track, hits);
     } else {
-        panel(frame, area, &ctx, track);
+        panel(frame, area, &ctx, track, hits);
     }
 }
 
@@ -129,7 +129,7 @@ impl Ctx<'_> {
 
 // ── The panel ──
 
-fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState) {
+fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut HitMap) {
     let h = area.height;
     // A sampler in a plugin slot with no pads behind it is a sequencer's
     // child: its two globals are real, and the kit lives on a track of its
@@ -159,7 +159,7 @@ fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState) {
         picture_strip(buf, Rect { y: area.y + top, height: strip, ..area }, ctx);
     }
     if let Some(list) = pages.get(page) {
-        draw_page(buf, boxes, ctx, list);
+        draw_page(buf, boxes, ctx, list, hits);
     }
 }
 
@@ -283,7 +283,7 @@ fn pack(sections: &[Section], width: u16, height: u16) -> Vec<Vec<Placed>> {
 }
 
 /// A page's sections, where the packing put them.
-fn draw_page(buf: &mut Buffer, area: Rect, ctx: &Ctx, page: &[Placed]) {
+fn draw_page(buf: &mut Buffer, area: Rect, ctx: &Ctx, page: &[Placed], hits: &mut HitMap) {
     if area.height < 2 || area.width < 12 {
         return;
     }
@@ -292,19 +292,21 @@ fn draw_page(buf: &mut Buffer, area: Rect, ctx: &Ctx, page: &[Placed]) {
         let section = ctx.sections[placed.section];
         let rows = (section.len() as u16 + 1).min(area.height.saturating_sub(placed.y));
         let r = Rect::new(area.x + placed.column * col_w, area.y + placed.y, col_w.saturating_sub(1), rows);
-        draw_box(buf, r, ctx, section);
+        draw_box(buf, r, ctx, section, hits);
     }
 }
 
 /// One section: its name on a rule, then a row a control. A box cut short
 /// by the pane scrolls to keep the cursor in it.
-fn draw_box(buf: &mut Buffer, area: Rect, ctx: &Ctx, section: Section) {
+fn draw_box(buf: &mut Buffer, area: Rect, ctx: &Ctx, section: Section, hits: &mut HitMap) {
     let here = section.contains(ctx.cursor);
     title_rule(buf, area, section.name, here && ctx.focused);
     let rows = usize::from(area.height.saturating_sub(1));
     let first = if here { (ctx.cursor - section.start + 1).saturating_sub(rows) } else { 0 };
     for (row, index) in (section.start..section.end).skip(first).take(rows).enumerate() {
-        control_row(buf, Rect::new(area.x, area.y + 1 + row as u16, area.width, 1), ctx, index);
+        let r = Rect::new(area.x, area.y + 1 + row as u16, area.width, 1);
+        control_row(buf, r, ctx, index);
+        hits.add(r, Target::Control(Control::Inst(index)));
     }
 }
 
@@ -351,8 +353,8 @@ fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
 
 // ── The face ──
 
-fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState) {
-    let chain = super::chain::render(frame.buffer_mut(), area, ctx.nav);
+fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut HitMap) {
+    let chain = super::chain::render(frame.buffer_mut(), area, ctx.nav, hits);
     let rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
     let Some(page) = ctx.here() else { return };
     let section = ctx.sections[page];
@@ -376,7 +378,7 @@ fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState) {
     let (hot, stage) = ctx.hot();
     let picture = |buf: &mut Buffer, r: Rect| face_picture(buf, r, ctx, hot, stage);
     let names: Vec<&str> = ctx.sections.iter().map(|s| s.name).collect();
-    super::face::render(
+    super::face::draw(
         frame.buffer_mut(),
         rest,
         &Face {
@@ -390,6 +392,8 @@ fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState) {
             picture: &picture,
         },
         ctx.focused,
+        hits,
+        &|knob| Control::Inst(section.start + knob),
     );
 }
 
@@ -412,7 +416,7 @@ fn face_picture(buf: &mut Buffer, area: Rect, ctx: &Ctx, hot: Option<Picture>, s
 /// The narrow column's list of the panel's sections while the `[inst]` tab
 /// shows the controls: the cursor's section lit, `j`/`k` jumping between
 /// them.
-pub(in crate::ui) fn render_index(frame: &mut Frame, area: Rect, nav: &NavState, focused: bool) {
+pub(in crate::ui) fn render_index(frame: &mut Frame, area: Rect, nav: &NavState, focused: bool, hits: &mut HitMap) {
     let list = nav.panel_sections();
     let here = section_of(&list, nav.clip_view.synth_param_cursor);
     let rows = usize::from(area.height.saturating_sub(2));
@@ -432,6 +436,7 @@ pub(in crate::ui) fn render_index(frame: &mut Frame, area: Rect, nav: &NavState,
         } else {
             section.name.to_string()
         };
+        hits.line(area, lines.len(), Target::Row(List::Sections, i));
         lines.push(Line::from(vec![
             Span::styled(if lit { " \u{25B6} " } else { "   " }, style),
             Span::styled(format!("{name:<11}"), style),

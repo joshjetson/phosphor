@@ -15,6 +15,7 @@ use ratatui::style::{Modifier, Style};
 
 use super::inst_pictures::{self as pictures, Sound};
 use crate::theme;
+use crate::ui::hit::{HitMap, List, Target};
 use crate::ui::kit::{put_char, put_str};
 
 /// Rows a pane needs before the chain is drawn as tiles rather than a line.
@@ -42,25 +43,26 @@ fn active(nav: &NavState, device: DeviceRef) -> bool {
 }
 
 /// Draw the chain along the top of `area`, answering how many rows it took.
-pub(crate) fn render(buf: &mut Buffer, area: Rect, nav: &NavState) -> u16 {
+/// Each device is a place a click opens it, as `{` and `}` walk to it.
+pub(crate) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, hits: &mut HitMap) -> u16 {
     let devices = nav.devices();
     if devices.is_empty() || area.height < 3 {
         return 0;
     }
     if area.height >= TILES_FROM_ROWS && area.width >= 40 {
-        tiles(buf, area, nav, &devices);
+        tiles(buf, area, nav, &devices, hits);
         TILE_ROWS
     } else {
-        line(buf, area, nav, &devices);
+        line(buf, area, nav, &devices, hits);
         1
     }
 }
 
 /// `Pad ▸ Juno-60 eq comp`, the open device lit.
-fn line(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef]) {
+fn line(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef], hits: &mut HitMap) {
     let track = nav.current_track().map_or("", |t| t.name.as_str());
     let mut x = put_str(buf, area.x, area.y, &format!("{track} \u{25B8}"), theme::muted());
-    for &device in devices {
+    for (i, &device) in devices.iter().enumerate() {
         let open = nav.device_open() == Some(device);
         let style = if open {
             Style::default().fg(theme::bg_val()).bg(theme::glow().accent).add_modifier(Modifier::BOLD)
@@ -74,12 +76,14 @@ fn line(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef]) {
             put_str(buf, x + 1, area.y, "\u{2026}", theme::dim());
             break;
         }
-        x = put_str(buf, x + 1, area.y, &label, style);
+        let start = x + 1;
+        x = put_str(buf, start, area.y, &label, style);
+        hits.add(Rect::new(start, area.y, x - start, 1), Target::Row(List::Devices, i));
     }
 }
 
 /// A row of tiles, each a framed name and a picture.
-fn tiles(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef]) {
+fn tiles(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef], hits: &mut HitMap) {
     let n = devices.len() as u16;
     let tile_w = ((area.width.saturating_sub(n)) / n).clamp(8, 22);
     let mut x = area.x;
@@ -90,6 +94,7 @@ fn tiles(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef]) {
         }
         let r = Rect::new(x, area.y, tile_w, TILE_ROWS);
         tile(buf, r, nav, device, i + 1);
+        hits.add(r, Target::Row(List::Devices, i));
         x += tile_w;
         if i + 1 < devices.len() {
             put_char(buf, x, area.y + 2, '\u{25B6}', theme::normal());

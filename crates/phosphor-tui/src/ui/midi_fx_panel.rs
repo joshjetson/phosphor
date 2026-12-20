@@ -51,6 +51,7 @@ pub(super) fn render(
         } else {
             theme::normal()
         };
+        hits.line(area, lines.len(), Target::Control(Control::Fx(row)));
         lines.push(Line::from(vec![
             Span::styled(if here { " \u{25B6} " } else { "   " }, style),
             Span::styled(format!("{:<8}", info.name), style),

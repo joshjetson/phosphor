@@ -89,7 +89,7 @@ pub(crate) fn plugin_fx_hint(id: PluginId, live: Option<u64>) -> String {
 
 /// An insert slot holding a plugin: its controls, one a row — name, travel
 /// and value — scrolled to keep the cursor in view.
-pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, (slot, at): (&FxInstance, usize), id: PluginId) {
+pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, (slot, at): (&FxInstance, usize), id: PluginId, hits: &mut super::HitMap) {
     let width = area.width as usize;
     let key = slot.plugin.as_ref().and_then(|p| p.live);
     if let Some(reason) = missing_reason(id, key) {
@@ -121,6 +121,7 @@ pub(super) fn render_fx(frame: &mut Frame, area: Rect, nav: &NavState, (slot, at
         let mark = nav.current_track().map_or_else(Default::default, |track| {
             super::lfo::Mark::of(track, phosphor_app::lfo::Target::Effect { slot: at, param: index })
         });
+        hits.line(area, lines.len(), super::Target::Control(super::Control::Fx(index)));
         lines.push(Line::from(vec![
             Span::styled(if here { " \u{25B6} " } else { "   " }, style),
             Span::styled(mark.name(&elide_right(&param.name, name_w), name_w), style),

@@ -1,0 +1,330 @@
+//! The mouse on controls: knobs, faders and the EQ's bands.
+//!
+//! A click puts the keys' cursor on the control, as j/k would walk it
+//! there; a drag turns it by pressing the keys that turn it, h or l once a
+//! cell, so every control's own steps, limits and undo come along; a double
+//! click types a value where Enter types one. A control the keys must
+//! hold before they turn it — a track's fader, the tempo — is held for the
+//! turn and let go after, as Enter and Esc would.
+//!
+//! The wheel turns a control only when the pointer is on the one the keys
+//! are already on: a first click picks, then the wheel turns. A wheel run
+//! that began scrolling stays a scroll until the wheel rests, so a panel
+//! scrolled under a resting pointer never turns the knob it slides there.
+//!
+//! A drag is the one gesture every drag is (`mouse_drag`): the press takes
+//! hold, each settle turns by the cells crossed, and the whole drag folds
+//! into one undo step.
+
+use std::time::{Duration, Instant};
+
+use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+use phosphor_app::device::sections::{section_of, PAGE};
+
+use super::mouse_drag::Grab;
+use super::*;
+use crate::state::TrackElement;
+use crate::ui::hit::{Control, List, Target, ViewTab};
+
+/// How long the wheel rests before its next turn is a new run.
+const WHEEL_REST: Duration = Duration::from_millis(250);
+
+impl App {
+    /// A click on `control`: its tab reached as the mouse reaches a tab,
+    /// the cursor put on it; a double click types a value into it.
+    pub(super) fn click_control(&mut self, control: Control, double: bool) {
+        if let Some(tab) = Self::tab_of(control) {
+            self.open_tab(tab);
+            if !self.on_tab(tab) {
+                return;
+            }
+        }
+        let last = self.nav.panel_len().saturating_sub(1);
+        let view = &mut self.nav.clip_view;
+        match control {
+            Control::Inst(i) | Control::Strip(i) => {
+                // Moving off a held control lets go of it, as Esc does.
+                if view.synth_param_cursor != i {
+                    view.synth_locked = false;
+                }
+                view.synth_param_cursor = i.min(last);
+            }
+            Control::Fx(i) => {
+                if view.fx.band != i {
+                    view.fx.locked = false;
+                }
+                view.fx.band = i;
+            }
+            // A band held on one of its other controls is let go: a band's
+            // number is dragged by its frequency and gain.
+            Control::EqBand(band) => {
+                view.fx.locked = false;
+                view.fx.band = band;
+            }
+            Control::EqKnob(knob) => view.fx.face_knob = knob,
+            Control::Lfo(row) => {
+                let row = phosphor_app::lfo::panel::Row::ALL.get(row).copied();
+                if let (Some(open), Some(row)) = (self.nav.lfo.open.as_mut(), row) {
+                    open.held &= open.row == row;
+                    open.row = row;
+                }
+            }
+        }
+        if double && matches!(control, Control::Inst(_) | Control::Fx(_) | Control::EqKnob(_)) {
+            self.ask_control_value();
+        }
+    }
+
+    /// The clip view's tab whose keys turn `control`.
+    fn tab_of(control: Control) -> Option<ViewTab> {
+        match control {
+            Control::Inst(_) => Some(ViewTab::Main(ClipTab::InstConfig)),
+            Control::Strip(_) => Some(ViewTab::Side(FxPanelTab::Synth)),
+            Control::Fx(_) | Control::EqKnob(_) | Control::EqBand(_) => Some(ViewTab::Main(ClipTab::Fx)),
+            // The LFO's panel lies over the screen, its keys already up.
+            Control::Lfo(_) => None,
+        }
+    }
+
+    /// Whether the keys have the clip view's `tab` now.
+    pub(super) fn on_tab(&self, tab: ViewTab) -> bool {
+        let cv = &self.nav.clip_view;
+        self.nav.focused_pane == Pane::ClipView
+            && match tab {
+                ViewTab::Side(t) => cv.focus == ClipViewFocus::FxPanel && cv.fx_panel_tab == t,
+                ViewTab::Main(t) => cv.focus == ClipViewFocus::PianoRoll && cv.clip_tab == t,
+            }
+    }
+
+    /// Whether `target` is the control the keys are on now: the one the
+    /// wheel may turn.
+    pub(super) fn is_picked(&self, target: Target) -> bool {
+        let nav = &self.nav;
+        let cv = &nav.clip_view;
+        match target {
+            Target::Control(control) => {
+                let cursor_on = match control {
+                    Control::Inst(i) | Control::Strip(i) => cv.synth_param_cursor == i,
+                    Control::Fx(i) | Control::EqBand(i) => cv.fx.band == i,
+                    Control::EqKnob(knob) => cv.fx.face_knob == knob,
+                    Control::Lfo(row) => {
+                        let row = phosphor_app::lfo::panel::Row::ALL.get(row).copied();
+                        nav.lfo.open.is_some_and(|open| Some(open.row) == row)
+                    }
+                };
+                cursor_on && Self::tab_of(control).is_none_or(|tab| self.on_tab(tab))
+            }
+            Target::Track(track, element) => {
+                nav.focused_pane == Pane::Tracks
+                    && nav.track_selected
+                    && nav.track_cursor == track
+                    && nav.track_element == element
+            }
+            Target::Transport(element) => {
+                nav.focused_pane == Pane::Transport && nav.transport_ui.element == element
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `target` is a value the wheel or a drag turns.
+    pub(super) fn turns(target: Target) -> bool {
+        matches!(
+            target,
+            Target::Control(_)
+                | Target::Transport(TransportElement::Bpm)
+                | Target::Track(_, TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB)
+        )
+    }
+
+    /// Whether the keys hold `target` now, so h and l turn it.
+    fn holds(&self, target: Target) -> bool {
+        match target {
+            Target::Track(..) => self.nav.element_locked,
+            Target::Transport(_) => self.nav.transport_ui.editing,
+            _ => true,
+        }
+    }
+
+    /// Turn `target` by `steps` presses of l, or of h when negative —
+    /// held first with Enter where the keys must hold it. A turn for the
+    /// wheel lets go after with Esc; a drag's (`keep`) stays held for the
+    /// grab to let go when the button comes up. Answers whether this turn
+    /// took hold.
+    pub(super) fn turn(&mut self, target: Target, steps: i32, keep: bool) -> bool {
+        // Only the control the keys are on: where the click that picks it
+        // was refused, the keys are still somewhere else, and h and l would
+        // turn whatever that is.
+        if steps == 0 || !Self::turns(target) || !self.is_picked(target) {
+            return false;
+        }
+        let held_before = self.holds(target);
+        if !held_before {
+            self.press_code(KeyCode::Enter, KeyModifiers::NONE);
+            if !self.holds(target) {
+                return false;
+            }
+        }
+        let key = if steps > 0 { 'l' } else { 'h' };
+        for _ in 0..steps.unsigned_abs() {
+            self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+        }
+        if !held_before && !keep {
+            self.press_code(KeyCode::Esc, KeyModifiers::NONE);
+        }
+        !held_before && keep
+    }
+
+    /// Whether a press on `target` takes hold of a control for a drag:
+    /// the values a drag turns, and a slot the rack moves.
+    pub(super) fn drags_control(target: Target) -> bool {
+        Self::turns(target) || matches!(target, Target::Row(List::Rack, _))
+    }
+
+    /// A press on a control: the click it is, and hold of it for a drag.
+    /// A value's double click waits for the button to come up without a
+    /// drag — a click to pick and a quick press to turn is a drag, never a
+    /// double click (see `put_down`). The grab counts in cells from the
+    /// press.
+    pub(super) fn press_control(&mut self, target: Target, event: &MouseEvent, double: bool) {
+        if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
+            return;
+        }
+        let later = double && Self::turns(target);
+        self.click(target, double && !later);
+        let at = (i64::from(event.column), i64::from(event.row));
+        self.take_hold(target, event, at).double = later;
+    }
+
+    /// A held control dragged: the cells crossed since it was last settled
+    /// — right and up are more — each a key's worth of turn.
+    pub(super) fn drag_control(&mut self, grab: &mut Grab) {
+        let total = (i64::from(grab.at.0) - grab.origin.0, grab.origin.1 - i64::from(grab.at.1));
+        let (across, up) = ((total.0 - grab.moved.0) as i32, (total.1 - grab.moved.1) as i32);
+        grab.moved = total;
+        match grab.target {
+            Target::Control(Control::EqBand(band)) => self.drag_eq_band(band, across, up),
+            // The header's level, pan and sends lie along the row.
+            target @ Target::Track(..) => grab.opened |= self.turn(target, across, true),
+            // A knob turns up and down, as on every DAW's panel; so does
+            // the tempo, as a number dragged in a field does.
+            target @ (Target::Control(_) | Target::Transport(_)) => grab.opened |= self.turn(target, up, true),
+            // A slot dragged down the rack moves later in the chain.
+            Target::Row(List::Rack, _) => self.drag_rack(-up),
+            _ => {}
+        }
+    }
+
+    /// An EQ band's number dragged on the curve: across is its frequency,
+    /// as h and l move it; up is its gain, three decibels a row, as the
+    /// band held on its gain strides it.
+    pub(super) fn drag_eq_band(&mut self, band: usize, across: i32, up: i32) {
+        if !self.is_picked(Target::Control(Control::EqBand(band))) {
+            return;
+        }
+        let key = |more: bool| KeyCode::Char(if more { 'l' } else { 'h' });
+        // The trim has no frequency: it is all gain.
+        if band < phosphor_app::state::FxView::TRIM {
+            for _ in 0..across.unsigned_abs() {
+                self.press_code(key(across > 0), KeyModifiers::NONE);
+            }
+        }
+        if up != 0 {
+            let stride = KeyCode::Char(if up > 0 { 'L' } else { 'H' });
+            self.on_band_control(EQ_GAIN, |app| {
+                for _ in 0..up.unsigned_abs() {
+                    app.press_code(stride, KeyModifiers::SHIFT);
+                }
+            });
+        }
+    }
+
+    /// The wheel on the picked EQ band: its Q, a notch a step.
+    fn wheel_eq_band(&mut self, up: bool) {
+        self.on_band_control(EQ_Q, |app| app.press_code(KeyCode::Char(if up { 'l' } else { 'h' }), KeyModifiers::NONE));
+    }
+
+    /// Hold the EQ's band under the cursor, walk to its control `control`
+    /// as j does, do `turn`, and let it go — the keys' way to a band's
+    /// gain and Q.
+    fn on_band_control(&mut self, control: usize, turn: impl FnOnce(&mut Self)) {
+        self.press_code(KeyCode::Enter, KeyModifiers::NONE);
+        if !self.nav.clip_view.fx.locked {
+            return;
+        }
+        while self.nav.clip_view.fx.control < control {
+            let was = self.nav.clip_view.fx.control;
+            self.press_code(KeyCode::Char('j'), KeyModifiers::NONE);
+            if self.nav.clip_view.fx.control == was {
+                break;
+            }
+        }
+        turn(self);
+        self.press_code(KeyCode::Esc, KeyModifiers::NONE);
+    }
+
+    /// A slot in the rack dragged `down` rows: moved along the chain as
+    /// `[` and `]` move it, a row a press.
+    pub(super) fn drag_rack(&mut self, down: i32) {
+        if !self.on_tab(ViewTab::Side(FxPanelTab::TrackFx)) {
+            return;
+        }
+        let key = KeyCode::Char(if down > 0 { ']' } else { '[' });
+        for _ in 0..down.unsigned_abs() {
+            self.press_code(key, KeyModifiers::NONE);
+        }
+    }
+
+    /// The wheel over `target`: turns it a step a notch when it is a value
+    /// the keys are already on, and the run did not begin as a scroll.
+    /// Answers whether the wheel was the control's.
+    pub(super) fn wheel_turns(&mut self, target: Target, up: bool) -> bool {
+        let now = Instant::now();
+        let picked = Self::turns(target) && self.is_picked(target);
+        let turning = match self.mouse.wheel_run {
+            Some((at, turning)) if now.duration_since(at) < WHEEL_REST => turning,
+            _ => picked,
+        };
+        self.mouse.wheel_run = Some((now, turning));
+        if !turning {
+            return false;
+        }
+        if picked {
+            match target {
+                Target::Control(Control::EqBand(_)) => self.wheel_eq_band(up),
+                _ => {
+                    self.turn(target, if up { 1 } else { -1 }, false);
+                }
+            }
+        }
+        true
+    }
+
+    /// Face page `page`: `[` or `]` pressed until it is the page shown.
+    pub(super) fn click_page(&mut self, page: usize) {
+        for _ in 0..64 {
+            let now = self.page_shown();
+            if now == page {
+                return;
+            }
+            self.press_code(KeyCode::Char(if page > now { ']' } else { '[' }), KeyModifiers::NONE);
+            if self.page_shown() == now {
+                return;
+            }
+        }
+    }
+
+    /// The page of the face shown: the instrument's section under the
+    /// cursor, or the effect's eight knobs it is among.
+    fn page_shown(&self) -> usize {
+        if self.nav.clip_view.clip_tab == ClipTab::InstConfig {
+            section_of(&self.nav.panel_sections(), self.nav.clip_view.synth_param_cursor).unwrap_or(0)
+        } else {
+            self.nav.clip_view.fx.band / PAGE
+        }
+    }
+}
+
+/// A band's gain and its Q, in the order its held controls go.
+const EQ_GAIN: usize = 2;
+const EQ_Q: usize = 3;

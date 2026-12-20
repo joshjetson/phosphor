@@ -8,7 +8,10 @@
 //! questions and every mode's own rules come along unchanged.
 //!
 //! A double click is Enter on what was clicked. The wheel moves through
-//! what is under it — tracks, the piano roll, a list — never a value.
+//! what is under it — tracks, the piano roll, a list — and turns a value
+//! only when it is the control the keys are already on (see
+//! `mouse_controls`); lists are walked as the arrows walk them
+//! (`mouse_lists`).
 //!
 //! A mode that holds the keys (the ruler, the loop brace, edit mode, the
 //! computer keyboard) holds the clicks too: the hint bar still works, and
@@ -42,11 +45,18 @@ pub(crate) struct Mouse {
     pub(crate) at: Option<(u16, u16)>,
     /// The last click, for telling a double one.
     last: Option<(Instant, Target)>,
+    /// When the last press was, on anything: a question that has just
+    /// come up does not take the second half of a double click as its
+    /// answer.
+    pressed: Option<Instant>,
     /// A click read after a key had changed the screen, held for the next
     /// pass — after the frame that shows what it lands on. See `drain`.
     pub(crate) waiting: Option<Event>,
     /// What a press is holding while it drags — see [`super::mouse_drag`].
     pub(crate) grab: Option<super::mouse_drag::Grab>,
+    /// The wheel's last notch and whether its run turns a control — see
+    /// [`App::wheel_turns`].
+    pub(crate) wheel_run: Option<(Instant, bool)>,
 }
 
 impl Mouse {
@@ -119,12 +129,16 @@ impl App {
                 let now = Instant::now();
                 let left = button == MouseButton::Left;
                 let double = left && self.mouse.last.is_some_and(|(at, was)| was == target && now - at < DOUBLE_CLICK);
+                let hasty = self.mouse.pressed.is_some_and(|at| now - at < DOUBLE_CLICK);
                 // A third click starts again rather than being a second
                 // double.
                 if left {
                     self.mouse.last = (!double).then_some((now, target));
                 }
-                if self.mode_holds_clicks(target) {
+                self.mouse.pressed = Some(now);
+                // A question's answer wants a click of its own, not the
+                // second half of the double click that asked it.
+                if (matches!(target, Target::Answer(_)) && hasty) || self.mode_holds_clicks(target) {
                     return;
                 }
                 // What a drag can follow is its editor's; the rest is a
@@ -145,7 +159,7 @@ impl App {
     }
 
     /// A click on `target`; `double` when it is the second of two.
-    fn click(&mut self, target: Target, double: bool) {
+    pub(super) fn click(&mut self, target: Target, double: bool) {
         match target {
             Target::Cover | Target::Sheet => {}
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
@@ -161,6 +175,11 @@ impl App {
                 self.nav.space_menu.cursor = row;
                 self.press_code(KeyCode::Enter, KeyModifiers::NONE);
             }
+            Target::Control(control) => self.click_control(control, double),
+            Target::Row(list, row) => self.click_row(list, row, double),
+            Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
+            Target::Page(page) => self.click_page(page),
+            Target::Answer(key) => self.press_code(KeyCode::Char(key), KeyModifiers::NONE),
             // The editors' places, answered on the press — see
             // `App::press_editor`.
             Target::RollRow { .. }
@@ -190,6 +209,9 @@ impl App {
                 self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
             }
             _ if self.mode_holds_keys().is_some() => {}
+            // A control the keys are on turns with it; see `wheel_turns`.
+            _ if !sideways && self.wheel_turns(target, !down) => {}
+            Target::Row(list, _) if !sideways => self.wheel_list(list, down),
             // Along the song, as [ and ] move the lanes' window.
             Target::Track(..) if sideways => self.nav.timeline.scroll_halves(if down { 1 } else { -1 }),
             Target::Track(..) => self.wheel_tracks(down),
@@ -283,12 +305,13 @@ impl App {
     }
 
     /// A clip-view tab: Tab round to it, as the keys get there. Not past a
-    /// held control, where Tab is refused, and not to an effect's panel,
-    /// which only a slot in the chain opens.
+    /// held control, where Tab is refused, and not to an effect's panel
+    /// unless one is open: only a slot in the chain opens it.
     pub(super) fn open_tab(&mut self, tab: ViewTab) {
         let track = self.nav.current_track();
+        let fx = &self.nav.clip_view.fx;
         let reachable = match tab {
-            ViewTab::Main(ClipTab::Fx) => false,
+            ViewTab::Main(ClipTab::Fx) => fx.slot.is_some() || fx.midi_slot.is_some(),
             ViewTab::Main(ClipTab::Sequencer) => track.is_some_and(|t| t.sequencer.is_some()),
             ViewTab::Main(ClipTab::Pads) => track.is_some_and(|t| t.sampler.is_some()),
             _ => true,

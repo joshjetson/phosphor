@@ -118,11 +118,15 @@ fn eq_readout(params: &[f32], view: &FxView, slot_index: usize) -> Line<'static>
 /// One dot column per half-cell across a log frequency axis, and the drawing
 /// is clipped rather than the data: a band pushed past ±18 dB flattens
 /// against the top of the window and its number goes on reading what it is.
-fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, rows: usize) -> Vec<Line<'static>> {
+///
+/// Also answers where each band's number landed — its column and row —
+/// for the hit map: the number is the band's handle.
+fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, rows: usize) -> (Vec<Line<'static>>, Handles) {
     const LABEL: usize = 5;
+    let mut handles = Handles::default();
     let plot_w = width.saturating_sub(LABEL);
     if plot_w < 8 || rows < CURVE_MIN_ROWS {
-        return Vec::new();
+        return (Vec::new(), handles);
     }
     let dots_x = plot_w * 2;
     let dots_y = rows * 4;
@@ -219,6 +223,7 @@ fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, ro
             Style::default().fg(theme::bg_val()).bg(theme::normal_val())
         };
         cells[row][LABEL + x] = (char::from(b'1' + band as u8), style);
+        handles[band] = Some((LABEL + x, row));
     }
 
     let mut lines = grid_to_lines(cells);
@@ -241,8 +246,11 @@ fn curve_lines(params: &[f32], sample_rate: f64, view: &FxView, width: usize, ro
         }
     }
     lines.extend(grid_to_lines(vec![ticks]));
-    lines
+    (lines, handles)
 }
+
+/// Where each band's number sits on the curve, column and row, if drawn.
+type Handles = [Option<(usize, usize)>; FxView::TRIM];
 
 /// The frequency at a dot column, log-spaced across the window.
 fn curve_hz(dot_x: usize, dots_x: usize) -> f64 {
@@ -286,11 +294,20 @@ fn then_solo(params: &[f32], band: usize, sample_rate: f64) -> Option<Parametric
     Some(eq_from_natural_params(&solo, sample_rate))
 }
 
-/// The curve drawn into `area`, every row of it.
-fn curve(buf: &mut Buffer, area: Rect, params: &[f32], rate: f64, view: &FxView) {
-    let lines = curve_lines(params, rate, view, usize::from(area.width), usize::from(area.height.saturating_sub(1)));
+/// The curve drawn into `area`, every row of it — and, on the panel, each
+/// band's number a handle a click picks and a drag moves.
+fn curve(buf: &mut Buffer, area: Rect, params: &[f32], rate: f64, view: &FxView, hits: Option<&mut HitMap>) {
+    let (lines, handles) = curve_lines(params, rate, view, usize::from(area.width), usize::from(area.height.saturating_sub(1)));
     for (row, line) in lines.iter().enumerate() {
         buf.set_line(area.x, area.y + row as u16, line, area.width);
+    }
+    if let Some(hits) = hits {
+        for (band, at) in handles.iter().enumerate() {
+            if let Some((x, y)) = at {
+                let spot = Rect::new(area.x + *x as u16, area.y + *y as u16, 1, 1).intersection(area);
+                hits.add(spot, Target::Control(Control::EqBand(band)));
+            }
+        }
     }
 }
 
@@ -302,7 +319,7 @@ pub(super) fn thumb(buf: &mut Buffer, area: Rect, params: &[f32], rate: f64, ink
 
 /// The panel: the readout, the chain, the curve as tall as the pane
 /// allows, and the band strip.
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, index: usize, hits: &mut HitMap) {
     let (w, h) = (area.width as usize, area.height as usize);
     let view = &nav.clip_view.fx;
     let focused = panel_focused(nav);
@@ -316,18 +333,26 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
     let top_rows = top.len() as u16;
     frame.render_widget(Paragraph::new(top), Rect { height: top_rows.min(area.height), ..area });
     let buf = frame.buffer_mut();
-    let chain = crate::ui::device::chain::render(buf, Rect { y: area.y + top_rows, height: area.height.saturating_sub(top_rows), ..area }, nav);
+    let chain = crate::ui::device::chain::render(buf, Rect { y: area.y + top_rows, height: area.height.saturating_sub(top_rows), ..area }, nav, hits);
     let used = top_rows + chain;
     // The strip: the chips and the line under them.
     const STRIP: u16 = 2;
     let spare = area.height.saturating_sub(used + STRIP);
     if usize::from(spare) > CURVE_MIN_ROWS {
-        curve(buf, Rect { y: area.y + used, height: spare, ..area }, params, rate, view);
+        curve(buf, Rect { y: area.y + used, height: spare, ..area }, params, rate, view, Some(hits));
     }
     let strip_y = area.y + used + if usize::from(spare) > CURVE_MIN_ROWS { spare } else { 0 };
     if usize::from(strip_y - area.y) < h {
-        let chips = band_chips(params, view, w, focused);
+        let (chips, bands) = band_chips(params, view, w, focused);
         buf.set_line(area.x, strip_y, &chips, area.width);
+        // Each chip picks its band: the line is the lead-in, then a chip
+        // and a gap a band.
+        let mut x = area.x + chips.spans.first().map_or(0, |s| s.width() as u16);
+        for (band, chip) in bands.zip(chips.spans.iter().skip(1).step_by(2)) {
+            let width = chip.width() as u16;
+            hits.add(Rect::new(x, strip_y, width, 1).intersection(area), Target::Control(Control::EqBand(band)));
+            x += width + 1;
+        }
     }
     if usize::from(strip_y + 1 - area.y) < h {
         let detail = fit_line(band_detail(params, view, focused), w);
@@ -337,8 +362,8 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxIns
 
 /// Every band as a chip — ` 5 B 3.2k ` — the cursor's lit, an off band dim,
 /// and the trim last. Where they do not all fit, a window of them round
-/// the cursor.
-fn band_chips(params: &[f32], view: &FxView, width: usize, focused: bool) -> Line<'static> {
+/// the cursor — which bands, answered with the line.
+fn band_chips(params: &[f32], view: &FxView, width: usize, focused: bool) -> (Line<'static>, std::ops::Range<usize>) {
     let chip = |band: usize| -> (String, Style) {
         if band >= FxView::TRIM {
             return (format!(" trim {:+.1} ", trim_of(params)), theme::muted());
@@ -395,7 +420,7 @@ fn band_chips(params: &[f32], view: &FxView, width: usize, focused: bool) -> Lin
     if to <= FxView::TRIM {
         spans.push(Span::styled("\u{2026}", theme::dim()));
     }
-    Line::from(spans)
+    (Line::from(spans), from..to)
 }
 
 /// Under the chips: held, the band's six controls with the cursor's lit;
@@ -430,7 +455,7 @@ fn band_detail(params: &[f32], view: &FxView, focused: bool) -> Line<'static> {
 pub(crate) const FACE_KNOBS: [&str; 8] = ["band", "type", "freq", "gain", "q", "slope", "on", "trim"];
 
 /// The EQ's face: the curve big, the band's controls as knobs.
-pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color) {
+pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &FxInstance, ink: Color, hits: &mut HitMap) {
     let view = &nav.clip_view.fx;
     let params = &slot.params;
     let rate = f64::from(nav.sample_rate.max(8_000));
@@ -460,11 +485,12 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
         knob(6, (at(5), false), if at(5) >= 0.5 { "on".into() } else { "off".into() }, true),
         knob(7, position(PARAM_COUNT - 1, trim_of(params)), format!("{:+.1}", trim_of(params)), true),
     ];
-    let chain = crate::ui::device::chain::render(frame.buffer_mut(), area, nav);
+    let chain = crate::ui::device::chain::render(frame.buffer_mut(), area, nav, hits);
     let rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
     let readout = eq_readout(params, &FxView { band, ..view.clone() }, nav.clip_view.fx.slot.unwrap_or(0));
-    let picture = |buf: &mut Buffer, r: Rect| curve(buf, r, params, rate, &FxView { band, ..view.clone() });
-    face::render(
+    // The face's curve is a picture: its bands are turned by the knobs.
+    let picture = |buf: &mut Buffer, r: Rect| curve(buf, r, params, rate, &FxView { band, ..view.clone() }, None);
+    face::draw(
         frame.buffer_mut(),
         rest,
         &Face {
@@ -478,5 +504,7 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
             picture: &picture,
         },
         panel_focused(nav),
+        hits,
+        &Control::EqKnob,
     );
 }

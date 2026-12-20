@@ -186,7 +186,7 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
     hits.add(cols[0], Target::Tab(ViewTab::Side(nav.clip_view.fx_panel_tab)));
     hits.add(cols[2], Target::Tab(ViewTab::Main(nav.clip_view.clip_tab)));
 
-    render_fx_panel(frame, cols[0], nav);
+    render_fx_panel(frame, cols[0], nav, hits);
 
     let sep: Vec<Line> = (0..area.height)
         .map(|_| Line::from(Span::styled("\u{2502}", theme::border_style())))
@@ -194,7 +194,7 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
     frame.render_widget(Paragraph::new(sep), cols[1]);
 
     match nav.clip_view.clip_tab {
-        ClipTab::InstConfig => super::device::inst::render(frame, cols[2], nav),
+        ClipTab::InstConfig => super::device::inst::render(frame, cols[2], nav, hits),
         ClipTab::Settings => render_settings(frame, cols[2], nav),
         // An audio track has no notes: its clip view is the recording's.
         ClipTab::PianoRoll if nav.clip_view_is_audio() => {
@@ -215,7 +215,7 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
     }
 }
 
-pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
+pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
     let h = area.height as usize;
     let w = area.width as usize;
     if h == 0 || w == 0 { return; }
@@ -231,7 +231,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
     // While the `[inst]` tab beside this column shows the controls, the
     // column is their index rather than a second copy of them.
     if nav.synth_column_is_index() {
-        super::device::inst::render_index(frame, area, nav, focused);
+        super::device::inst::render_index(frame, area, nav, focused, hits);
         return;
     }
     if nav.clip_view.fx_panel_tab == FxPanelTab::Synth {
@@ -266,6 +266,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
             let reading_w = params::reading_width(w);
             for (i, &val) in values[..count].iter().enumerate().skip(scroll_offset).take(visible_rows) {
                 let is_cur = focused && cursor == i;
+                hits.line(area, lines.len(), Target::Control(Control::Strip(i)));
                 let name = params::control_name(&names, instrument, values, i);
                 let name = name.as_str();
 
@@ -321,7 +322,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState) {
         if !lines.is_empty() {
             frame.render_widget(Paragraph::new(lines), area);
         }
-        fx::render_fx_chain(frame, area, nav, focused);
+        fx::render_fx_chain(frame, area, nav, focused, hits);
         return;
     }
 

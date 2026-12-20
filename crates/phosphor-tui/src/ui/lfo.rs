@@ -20,7 +20,7 @@ const ROOM_FOR_KEYS: u16 = 20;
 /// Rows the LFO's wave takes in the panel, where there is room for it.
 const WAVE_ROWS: u16 = 3;
 
-pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open, snap: &TransportSnapshot) {
+pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open, snap: &TransportSnapshot, hits: &mut HitMap) {
     let Some(track) = open.track(&nav.tracks).and_then(|at| nav.tracks.get(at)) else { return };
     let Some(lfo) = track.lfos.get(open.slot) else { return };
     let area = frame.area();
@@ -74,7 +74,8 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open, sn
     for _ in 0..wave_rows {
         lines.push(Line::from(""));
     }
-    for row in Row::ALL {
+    for (i, row) in Row::ALL.into_iter().enumerate() {
+        hits.line(inner, lines.len(), Target::Control(Control::Lfo(i)));
         let here = open.row == row;
         let value_style = if here && open.held {
             Style::default().fg(theme::bg_val()).bg(theme::amber_bright_val()).add_modifier(Modifier::BOLD)

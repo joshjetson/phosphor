@@ -42,7 +42,7 @@ pub(super) fn list_rows(inner: Rect) -> usize {
     inner.height.saturating_sub(3).max(1) as usize
 }
 
-pub(super) fn render_versions(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_versions(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let list = &nav.versions;
     // The header, the rows, the other list's door and the footer.
     let inner = list_card(frame, "versions", 56, list.rows.len() + 3);
@@ -55,6 +55,7 @@ pub(super) fn render_versions(frame: &mut Frame, nav: &NavState) {
         theme::muted(),
     ))];
     for (i, version) in list.rows.iter().enumerate().skip(first).take(list_rows) {
+        hits.line(inner, lines.len(), Target::Row(List::Versions, i));
         let (style, indicator) = if i == list.cursor {
             (theme::amber_bright().add_modifier(Modifier::BOLD), "\u{25B6} ")
         } else {

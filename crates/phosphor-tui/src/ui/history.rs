@@ -13,7 +13,7 @@ use super::*;
 /// Below this many columns the age column goes: the labels need the room.
 const AGE_FROM_WIDTH: u16 = 70;
 
-pub(super) fn render_history(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_history(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let stack = &nav.undo_stack;
     let show_age = frame.area().width >= AGE_FROM_WIDTH;
     let count = history::row_count(stack);
@@ -28,6 +28,7 @@ pub(super) fn render_history(frame: &mut Frame, nav: &NavState) {
         vec![Line::from(Span::styled(elide_right(&history::header(stack), width), theme::muted()))];
     for index in first..count.min(first + rows) {
         let Some(row) = history::row(stack, index) else { break };
+        hits.line(inner, lines.len(), Target::Row(List::History, index));
         let age = match row {
             Row::Step { step, .. } => history::age_of(step, now),
             Row::Start { .. } => String::new(),

@@ -433,9 +433,31 @@ still undoes the same way.
   the tempo holds for `h`/`l`.
 - **Wheel** moves through the tracks, the piano roll's notes, or a list.
   `Shift` + wheel moves along the song.
+- **Drag** a knob or a fader to turn it — see below.
 - Rest the pointer on something and it is underlined, and the bottom bar
   says what a click does and which key does the same. Any key puts the
   hints back.
+
+**Knobs and faders.** Click a knob to pick it, then drag up to turn it up
+and down to turn it down — one `h`/`l` step a row, and the knob stays in
+your hand wherever the pointer wanders. A track's fader, pan and sends
+drag sideways; the tempo drags up and down. A whole drag is one `u`.
+The wheel turns a knob too, but only the one you have already picked, so
+scrolling past a panel never moves anything. Double-click a knob to type a
+value. This works on every instrument panel and face, the `[synth]`
+column, every effect, the MIDI effects, the Chordulator and the LFO box.
+
+**The EQ.** Click a band's number on the curve (or its chip under it) to
+pick it, drag across to move its frequency and up or down for its gain.
+The wheel on the picked band turns its Q.
+
+**Lists and buttons.** Click any row of a list — the effect rack, the
+add-instrument browser, presets, the file picker, saved versions, the undo
+history, plugins, the practice drills — to move there; double-click to
+choose it, the same as `Enter`. In `[trk fx]`, click a slot's dot to
+bypass it and drag a slot up or down to move it along the chain. Click a
+page name or dot on a face to turn to it, or a device along the top to
+open it. A question's `y yes` and `n no` are buttons too.
 
 While the ruler, the loop brace, edit mode or the computer keyboard has the
 keys, it has the clicks too: press `Esc` (or click `esc` on the bottom bar)
@@ -3069,9 +3091,10 @@ playback clears them. See [The main screen](#the-main-screen).
 **Metronome** — `Space+M` toggles the click while playing. The practice
 room's click is its own (see Fingers).
 
-**Mouse** — Click a track, a clip, a tab, a transport switch or a hint on
-the bottom bar: it does what the key for it does. Double-click is `Enter`,
-the wheel scrolls. Drag notes, steps, clips and the loop brace; right-click
+**Mouse** — Click a track, a clip, a tab, a transport switch, a knob, a
+list row or a hint on the bottom bar: it does what the key for it does.
+Double-click is `Enter`, the wheel scrolls (and turns a knob you have
+picked). Drag notes, steps, clips, the loop brace and knobs; right-click
 deletes a note. `Space` then capital `M` turns it off or on; `Shift`
 while dragging selects text. See
 [Using the mouse](#using-the-mouse--click-what-youd-press).
