@@ -159,6 +159,8 @@ pub(super) fn render_bottom_bar(
     // A question or a typed field has every key while it is up, so the
     // bar says its keys and no others: a pane's hint left showing would be
     // a button that answers the question, or types its letter, unasked.
+    // A box's own footer of keys, as hints: the same pairs, unpadded.
+    let footer = |pairs: &[(&'static str, &'static str)]| pairs.iter().map(|(key, words)| (*key, words.trim())).collect();
     let keys: Vec<(&str, &str)> = if nav.confirm_modal.open {
         vec![("y","yes"),("n","no"),("esc","no")]
     } else if nav.input_modal.open {
@@ -166,9 +168,9 @@ pub(super) fn render_bottom_bar(
     // So does a box over the panes: the pane's hints left under it would be
     // buttons typing into the box. A picker's keys are its own footer's.
     } else if nav.file_picker.open {
-        nav.file_picker.footer().iter().map(|(key, words)| (*key, words.trim())).collect()
+        footer(nav.file_picker.footer())
     } else if nav.preset_modal.open {
-        vec![("jk","move"),("enter","save/load"),("esc","close"),("d","delete")]
+        footer(super::overlays::PRESET_KEYS)
     } else if !nav.space_menu.open
         && (nav.quantize_modal.open || nav.prog_editor.open || nav.midi_learn.list_open
             || nav.fx_menu.open || nav.plugin_browser().is_some())

@@ -75,6 +75,7 @@ impl NavState {
         });
 
         let mut absorbed_count = 0usize;
+        let landed_start;
         {
             let track = &mut self.tracks[track_idx];
             let ppq = phosphor_core::transport::Transport::PPQ;
@@ -186,17 +187,16 @@ impl NavState {
             if let Some(clip) = track.clips.last_mut() {
                 clip.fold_in(take_notes, take_controls);
             }
-
-            // Renumber clips sequentially
-            for (i, c) in track.clips.iter_mut().enumerate() {
-                c.number = i + 1;
-            }
+            landed_start = union_start;
         }
+        // Numbered by where they sit in the song, the new clip among them.
+        let reordered = self.order_track_clips(track_idx);
 
         // Absorption may have shortened the clip list out from under the
         // cursor and the clip view.
         self.clamp_clip_selection(track_idx);
-        let landed = self.tracks[track_idx].clips.len() - 1;
+        let clips = &self.tracks[track_idx].clips;
+        let landed = clips.iter().position(|c| c.start_tick == landed_start).unwrap_or(clips.len() - 1);
         self.spread_link(track_idx, landed);
         let take = &self.tracks[track_idx].clips[landed];
         self.take_left_link = match take.link {
@@ -209,8 +209,9 @@ impl NavState {
         // somehow did, the checkpoint would see no change and push nothing.
         self.commit_undo_take(undo_before);
 
-        // Return absorption info so caller can sync removed clips to audio
-        if absorbed_count > 0 {
+        // Return absorption info so caller can sync removed clips to audio —
+        // and a list put in song order, whose engine copy is in the old one.
+        if absorbed_count > 0 || reordered {
             Some((snap.track_id, absorbed_count))
         } else {
             None

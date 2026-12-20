@@ -390,12 +390,20 @@ impl App {
             _ => None,
         };
         // A double click on the lane past the header, where no clip is,
-        // makes one there, as a GUI's arranger does.
+        // makes one there, as a GUI's arranger does. The row under a clip
+        // is still that clip's: a double click there opens it.
         let on_lane = || self.mouse.at.and_then(|(x, _)| self.lane_tick_within(x));
+        let clip_at = |app: &Self, tick: i64| {
+            let clips = &app.nav.tracks[track].clips;
+            clips.iter().position(|c| (c.start_tick..c.start_tick + c.length_ticks).contains(&tick))
+        };
         match letter {
             Some(letter) => self.press_code(KeyCode::Char(letter), KeyModifiers::NONE),
             None if double && element == TrackElement::Label => match on_lane() {
-                Some(tick) => self.make_clip_on_lane(track, tick),
+                Some(tick) => match clip_at(self, tick) {
+                    Some(clip) => self.click_track(track, TrackElement::Clip(clip), true),
+                    None => self.make_clip_on_lane(track, tick),
+                },
                 None => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
             },
             None if double => self.press_code(KeyCode::Enter, KeyModifiers::NONE),

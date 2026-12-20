@@ -258,8 +258,7 @@ impl App {
             clips,
             &self.nav.tempo,
         )?;
-        let clip_index = clips.len();
-        self.place_clip(track_idx, replay.clip());
+        let clip_index = self.place_clip(track_idx, replay.clip());
         self.nav.target_clip(track_idx, clip_index);
         // A break at the song's tempo — or synced to it — fills whole bars
         // and loops on the bar line. One that does not still plays exactly

@@ -13,7 +13,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("the arrows. Nothing to switch on."),
         Gap,
         Key("click", "menu at the top left: the Space menu"),
-        Key("click", "undo, redo beside it: u, Ctrl+R"),
+        Key("click", "undo, redo by it, 100 columns up: u, ^R"),
         Key("click", "+ add over the track names: add a track"),
         Key("click", "a pane, track, clip or tab: the cursor goes there"),
         Key("click", "m s r on a track: mute, solo, arm"),

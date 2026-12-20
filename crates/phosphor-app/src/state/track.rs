@@ -641,6 +641,29 @@ impl TrackState {
         self.kind == TrackKind::Group
     }
 
+    /// The clips in song order and numbered by it — clip 1 is the first on
+    /// the timeline, whatever order they were made in. Answers where each
+    /// clip went, `moved[old] = new`, when the order changed, so whatever
+    /// points at a clip by its place can follow it; `None` when it did not.
+    pub fn order_clips(&mut self) -> Option<Vec<usize>> {
+        let mut order: Vec<usize> = (0..self.clips.len()).collect();
+        order.sort_by_key(|&i| self.clips[i].start_tick);
+        let changed = order.iter().enumerate().any(|(new, &old)| new != old);
+        let moved = changed.then(|| {
+            let mut moved = vec![0; order.len()];
+            for (new, &old) in order.iter().enumerate() {
+                moved[old] = new;
+            }
+            let mut taken: Vec<Option<Clip>> = std::mem::take(&mut self.clips).into_iter().map(Some).collect();
+            self.clips = order.iter().filter_map(|&old| taken[old].take()).collect();
+            moved
+        });
+        for (i, c) in self.clips.iter_mut().enumerate() {
+            c.number = i + 1;
+        }
+        moved
+    }
+
     /// Whether this is an audio track: recordings on its clips, nothing in
     /// its slot.
     pub fn is_audio(&self) -> bool {

@@ -92,9 +92,8 @@ impl App {
         if cleared == 0 {
             return;
         }
-        for (i, c) in track.clips.iter_mut().enumerate() {
-            c.number = i + 1;
-        }
+        // What is left is numbered again by song order, closing the gap.
+        self.nav.order_track_clips(track_idx);
         self.nav.clamp_clip_selection(track_idx);
         self.nav.commit_undo(undo_before, "clear for re-record");
         self.resync_track_clips_to_audio(track_idx, audio_len);
