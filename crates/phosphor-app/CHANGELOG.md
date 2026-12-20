@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.134 — Drag any knob
+
+Click and drag now turns every control on every instrument, effect, MIDI effect and plugin, in the panel, the face and the narrow strip alike, and a track's fader, pan and sends too. Drag whichever way you start: up or right turns it up, down or left turns it down, and the way you start is the way it goes, so a little wobble never nudges it. The EQ's low and high cuts drag too (up and down sets their Q), double-click a band to hold it and drag any of its six settings, and the chord and arp panels scroll so every row is reachable in a small window. A switch or a picker steps through its choices as you drag. Every key works exactly as before.
+
 ## 0.3.133 — Velocity, and the last of the mouse
 
 The piano roll can now edit velocity. Press A and a lane of stems opens under the notes, one per note, as tall as it is loud. k and j make the notes at the cursor louder or softer (K and J in bigger steps), r ramps a highlight from its first note to its last, d puts them back to the default. Click a stem to set it, or drag across the lane to draw a line through every note you cross. On the grid itself , and . change the note under the cursor (< and > in bigger steps). [ and ] still step through the mod wheel, bend and the other controllers, and those lanes now take clicks and drags too. The Deck's Automation screen is now called Lane.
