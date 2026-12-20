@@ -44,7 +44,10 @@ pub(super) fn render(
     // cursor's among them, as every other panel does: a knob the keys are
     // on and the screen is not is one nobody can see or click.
     let knobs = fx_type.params();
-    let room = usize::from(area.height).saturating_sub(lines.len()).max(1);
+    // Two rows kept for the keys under the knobs, where the pane has more
+    // than a handful to give.
+    let spare = usize::from(area.height).saturating_sub(lines.len());
+    let room = spare.saturating_sub(2).max(spare.min(3)).max(1);
     let first = super::knobs::window_start(knobs.len(), room, cursor.min(knobs.len().saturating_sub(1)));
     for (row, info) in knobs.iter().enumerate().skip(first).take(room) {
         let here = cursor == row;

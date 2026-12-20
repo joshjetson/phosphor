@@ -111,13 +111,14 @@ fn drag_along(app: &mut App, (w, h): (u16, u16), target: Target, axis: Axis, cel
         mouse(app, MouseEventKind::Drag(MouseButton::Left), at(now), KeyModifiers::NONE);
     }
     mouse(app, MouseEventKind::Up(MouseButton::Left), at(now), KeyModifiers::NONE);
-    frame_at(app, w, h);
     true
 }
 
-/// One control along one axis: registered where it is drawn, turned by a
-/// drag one way or the other, and the drag one undo step. `Dead` here may
-/// yet be idle — see [`keys_turn`].
+/// One control along one axis: registered where the one frame drawn with
+/// the cursor on it put it, turned by a drag one way or the other, and the
+/// drag one undo step. `Dead` here may yet be idle — see [`keys_turn`].
+/// The map that frame made serves both drags: a value turning moves
+/// nothing on the screen.
 fn sweep_one(app: &mut App, size: (u16, u16), target: Target, axis: Axis) -> Verdict {
     frame_at(app, size.0, size.1);
     if app.mouse.hits.find(target).is_none() {
@@ -136,7 +137,6 @@ fn sweep_one(app: &mut App, size: (u16, u16), target: Target, axis: Axis) -> Ver
                 return Verdict::KeysKeepOffUndo;
             }
             app.perform_undo();
-            frame_at(app, size.0, size.1);
             return if song_state(app) == before { Verdict::Drags } else { Verdict::NotOneUndo };
         }
     }
@@ -185,11 +185,12 @@ impl Sweep {
     /// whether every control drags.
     fn line(&self) -> String {
         let axis = |axis: Axis| {
+            let tried = self.found.iter().filter(|f| f.1 == axis).count();
             let bad: Vec<_> = self.found.iter().filter(|f| f.1 == axis && !f.2.fine()).map(|f| (f.0, f.2)).collect();
             match bad.len() {
                 0 => "yes".to_string(),
-                n if n == self.total => format!("no {:?}", bad[0].1),
-                n => format!("partial {n}/{} {:?}", self.total, &bad[..n.min(4)]),
+                n if n == tried => format!("no {:?}", bad[0].1),
+                n => format!("partial {n}/{tried} {:?}", &bad[..n.min(4)]),
             }
         };
         let count = |verdict: Verdict| self.found.iter().filter(|f| f.1 == Axis::UpDown && f.2 == verdict).count();
@@ -218,8 +219,13 @@ fn sweep(
     let mut app = setup();
     let total = count(&app);
     let mut found = Vec::new();
+    // Every control is dragged up and down. Sideways goes through the same
+    // turn, so once a view proves it — but every time where across is a
+    // control's own: a track's level, pan and sends, an EQ band.
+    let across_each = total > 0 && matches!(target(0), Target::Track(..) | Target::Control(Control::EqBand(_)));
     for i in 0..total {
-        for axis in [Axis::UpDown, Axis::Sideways] {
+        let axes: &[Axis] = if i == 0 || across_each { &[Axis::UpDown, Axis::Sideways] } else { &[Axis::UpDown] };
+        for &axis in axes {
             place(&mut app, i);
             let mut verdict = sweep_one(&mut app, size, target(i), axis);
             if verdict == Verdict::Dead {
@@ -419,7 +425,27 @@ fn other_sweeps(size: (u16, u16)) -> Vec<Sweep> {
             &|i| Target::Control(Control::Seq(band, i)),
         ));
     }
-    // The LFO's box, opened on the synth's cutoff.
+    // The track header's level, pan and sends: laid out afresh on a small
+    // screen, so swept at both sizes.
+    let first = song().nav.track_cursor;
+    let elements = [TrackElement::Volume, TrackElement::Pan, TrackElement::SendA, TrackElement::SendB];
+    out.push(sweep(
+        "track strip: fader pan sends",
+        size,
+        &|| {
+            let mut app = song();
+            app.nav.focused_pane = Pane::Tracks;
+            app
+        },
+        &|_| elements.len(),
+        &|_, _| {},
+        &|i| Target::Track(first, elements[i]),
+    ));
+    // The LFO's box, opened on the synth's cutoff: a box of its own five
+    // rows that neither scrolls nor pages, so the usual size is enough.
+    if size != SIZES[0] {
+        return out;
+    }
     out.push(sweep(
         "lfo box",
         size,
@@ -440,21 +466,6 @@ fn other_sweeps(size: (u16, u16)) -> Vec<Sweep> {
             }
         },
         &|i| Target::Control(Control::Lfo(i)),
-    ));
-    // The track header's level, pan and sends.
-    let first = song().nav.track_cursor;
-    let elements = [TrackElement::Volume, TrackElement::Pan, TrackElement::SendA, TrackElement::SendB];
-    out.push(sweep(
-        "track strip: fader pan sends",
-        size,
-        &|| {
-            let mut app = song();
-            app.nav.focused_pane = Pane::Tracks;
-            app
-        },
-        &|_| elements.len(),
-        &|_, _| {},
-        &|i| Target::Track(first, elements[i]),
     ));
     out
 }
@@ -488,6 +499,57 @@ fn every_effect_pad_step_lfo_and_strip_control_drags_at_the_usual_size() {
 #[test]
 fn every_effect_pad_step_lfo_and_strip_control_drags_at_the_smallest_size() {
     check(&other_sweeps(SIZES[1]));
+}
+
+/// Press `target`, walk the pointer through `path` (cells from the press,
+/// right and up positive), and let go.
+fn drag_path(app: &mut App, target: Target, path: &[(i32, i32)]) {
+    let r = app.mouse.hits.find(target).unwrap();
+    let (x, y) = (i32::from(r.x + r.width / 2), i32::from(r.y));
+    let cell = |(dx, dy): (i32, i32)| ((x + dx) as u16, (y - dy) as u16);
+    mouse(app, MouseEventKind::Down(MouseButton::Left), cell((0, 0)), KeyModifiers::NONE);
+    for &step in path {
+        mouse(app, MouseEventKind::Drag(MouseButton::Left), cell(step), KeyModifiers::NONE);
+    }
+    mouse(app, MouseEventKind::Up(MouseButton::Left), cell(*path.last().unwrap()), KeyModifiers::NONE);
+}
+
+/// A drag turns by the way it starts and that way only: a diagonal three
+/// up and three right is three steps, not six, and a drag up that drifts
+/// sideways turns by the rows alone — as three presses of `l`.
+#[test]
+fn a_drag_turns_along_the_way_it_starts() {
+    let setup = || {
+        let mut app = inst(InstrumentType::Synth, false).unwrap();
+        place_inst(&mut app, 2);
+        frame_at(&mut app, 120, 40);
+        app
+    };
+    let target = inst_control(2);
+    let mut keyed = setup();
+    for _ in 0..3 {
+        press(&mut keyed, KeyCode::Char('l'));
+    }
+    let params = |app: &App| app.nav.current_track().unwrap().synth_params.clone();
+
+    let mut diagonal = setup();
+    drag_path(&mut diagonal, target, &[(1, 1), (2, 2), (3, 3)]);
+    assert_eq!(params(&diagonal), params(&keyed), "a diagonal counted both ways");
+
+    let mut drifting = setup();
+    drag_path(&mut drifting, target, &[(0, 1), (-1, 2), (-2, 2), (-3, 3), (2, 3)]);
+    assert_eq!(params(&drifting), params(&keyed), "sideways drift turned a drag up");
+
+    // And a track's fader started sideways ignores the rows it strays over.
+    let mut app = song();
+    let track = app.nav.track_cursor;
+    let fader = Target::Track(track, TrackElement::Volume);
+    let level = app.nav.tracks[track].volume;
+    drag_path(&mut app, fader, &[(1, 0), (2, 1), (3, -1)]);
+    let mut straight = song();
+    drag_path(&mut straight, fader, &[(1, 0), (2, 0), (3, 0)]);
+    assert_eq!(app.nav.tracks[track].volume, straight.nav.tracks[track].volume);
+    assert_ne!(app.nav.tracks[track].volume, level);
 }
 
 /// The EQ's band picker on its face is a knob too: a drag walks the bands

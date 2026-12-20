@@ -445,8 +445,9 @@ turn it up and down or left to turn it down — one `h`/`l` step a row or a
 column, and the knob stays in your hand wherever the pointer wanders. So
 a knob drags up and down, a fader drawn along its row (a panel's, the
 `[synth]` column's, a track's fader, pan and sends) drags sideways, and
-either way works on both. Switches and pickers step through their
-choices as you drag. A whole drag is one `u`.
+both work on either: whichever way you start is the way it turns, so a
+hand drifting off the line changes nothing. Switches and pickers step
+through their choices as you drag. A whole drag is one `u`.
 The wheel turns a knob too, but only the one you have already picked, so
 scrolling past a panel never moves anything. Clicking, dragging and the
 wheel work on every instrument panel and face, the `[synth]` column, every

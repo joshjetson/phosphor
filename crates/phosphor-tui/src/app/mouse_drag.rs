@@ -66,6 +66,17 @@ pub(crate) struct Grab {
     /// The press was the second of a double click on a value, answered as
     /// one when the button comes up without a drag — see `press_control`.
     pub(crate) double: bool,
+    /// Which way a control's drag goes — sideways or up and down — told
+    /// by the first move off the press's cell and kept for the gesture,
+    /// so a hand drifting off the line it started on turns nothing.
+    pub(crate) axis: Option<Axis>,
+}
+
+/// The way a control's drag was started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Axis {
+    Across,
+    Up,
 }
 
 impl App {
@@ -97,6 +108,7 @@ impl App {
             opened: false,
             sounding: None,
             double: false,
+            axis: None,
         })
     }
 

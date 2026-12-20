@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use phosphor_app::device::sections::{section_of, PAGE};
 
-use super::mouse_drag::Grab;
+use super::mouse_drag::{Axis, Grab};
 use super::*;
 use crate::state::TrackElement;
 use crate::ui::hit::{Control, List, Target, ViewTab};
@@ -241,9 +241,8 @@ impl App {
                 return false;
             }
         }
-        let key = if steps > 0 { 'l' } else { 'h' };
         for _ in 0..steps.unsigned_abs() {
-            self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+            self.press_code(lh(steps > 0), KeyModifiers::NONE);
         }
         if !held_before && !keep {
             self.press_code(KeyCode::Esc, KeyModifiers::NONE);
@@ -278,15 +277,24 @@ impl App {
         let total = (i64::from(grab.at.0) - grab.origin.0, grab.origin.1 - i64::from(grab.at.1));
         let (across, up) = ((total.0 - grab.moved.0) as i32, (total.1 - grab.moved.1) as i32);
         grab.moved = total;
+        // A knob turns up, as on every DAW's panel; a fader drawn along its
+        // row — a panel's, the strip's, the header's level, pan and sends —
+        // turns along it; the tempo turns up, as a number dragged in a
+        // field does. Each takes whichever way the drag starts, so the hand
+        // never has to know which kind it is on: right and up are more.
+        let axis = *grab.axis.get_or_insert(if total.0.abs() > total.1.abs() { Axis::Across } else { Axis::Up });
+        let along = match axis {
+            Axis::Across => across,
+            Axis::Up => up,
+        };
         match grab.target {
+            // The trim has no frequency: it is all gain, a knob like the rest.
+            Target::Control(Control::EqBand(band)) if band >= phosphor_app::state::FxView::TRIM => {
+                self.drag_eq_band(band, 0, along);
+            }
             Target::Control(Control::EqBand(band)) => self.drag_eq_band(band, across, up),
-            // A knob turns up, as on every DAW's panel; a fader drawn along
-            // its row — a panel's, the strip's, the header's level, pan and
-            // sends — turns along it; the tempo turns up, as a number
-            // dragged in a field does. Each takes either way, so the hand
-            // never has to know which kind it is on: right and up are more.
             target @ (Target::Control(_) | Target::Transport(_) | Target::Track(..)) => {
-                grab.opened |= self.turn(target, across + up, true);
+                grab.opened |= self.turn(target, along, true);
             }
             // A slot dragged down the rack moves later in the chain.
             Target::Row(List::Rack, _) => self.drag_rack(-up),
@@ -303,24 +311,19 @@ impl App {
         if !self.is_picked(Target::Control(Control::EqBand(band))) {
             return;
         }
-        let key = |more: bool| KeyCode::Char(if more { 'l' } else { 'h' });
-        // The trim has no frequency: it is all gain, either way it goes,
-        // as every other knob turns.
-        let up = if band < phosphor_app::state::FxView::TRIM {
+        // The trim has no frequency: it is all gain.
+        if band < phosphor_app::state::FxView::TRIM {
             for _ in 0..across.unsigned_abs() {
-                self.press_code(key(across > 0), KeyModifiers::NONE);
+                self.press_code(lh(across > 0), KeyModifiers::NONE);
             }
-            up
-        } else {
-            up + across
-        };
+        }
         if up == 0 {
             return;
         }
         let (control, press, mods) = if self.eq_band_has_gain(band) {
             (EQ_GAIN, KeyCode::Char(if up > 0 { 'L' } else { 'H' }), KeyModifiers::SHIFT)
         } else {
-            (EQ_Q, key(up > 0), KeyModifiers::NONE)
+            (EQ_Q, lh(up > 0), KeyModifiers::NONE)
         };
         self.on_band_control(control, |app| {
             for _ in 0..up.unsigned_abs() {
@@ -340,7 +343,7 @@ impl App {
 
     /// The wheel on the picked EQ band: its Q, a notch a step.
     fn wheel_eq_band(&mut self, up: bool) {
-        self.on_band_control(EQ_Q, |app| app.press_code(KeyCode::Char(if up { 'l' } else { 'h' }), KeyModifiers::NONE));
+        self.on_band_control(EQ_Q, |app| app.press_code(lh(up), KeyModifiers::NONE));
     }
 
     /// Hold the EQ's band under the cursor, walk to its control `control`
@@ -449,3 +452,8 @@ impl App {
 /// A band's gain and its Q, in the order its held controls go.
 const EQ_GAIN: usize = 2;
 const EQ_Q: usize = 3;
+
+/// The key that turns a control one step: `l` for more, `h` for less.
+fn lh(more: bool) -> KeyCode {
+    KeyCode::Char(if more { 'l' } else { 'h' })
+}
