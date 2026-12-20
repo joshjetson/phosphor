@@ -345,7 +345,11 @@ mod tests {
     fn a_full_wav_goes_on_in_the_next() {
         let dir = std::env::temp_dir().join(format!("phosphor-set-full-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let (mut tap, reader, _keep) = record_tap(1_000);
+        // The tap's rate sizes its ring (four seconds of it), and this one
+        // holds every frame pushed below: the push never waits for the
+        // writer, so a smaller ring would drop frames, as the real tap
+        // rightly does when a disk lags, whenever this thread outran it.
+        let (mut tap, reader, _keep) = record_tap(16_384);
         let (files, waiting) = channel();
         let shared = Arc::new(Shared::default());
         let writer = {
