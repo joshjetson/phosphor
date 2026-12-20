@@ -57,7 +57,7 @@ impl App {
         if self.nav.clip_view.piano_roll.edit_mode {
             return self.click_in_edit_mode(target, right);
         }
-        if !self.is_picked(target) {
+        if !self.is_picked(target) && !self.within_hold(target) {
             self.let_go_of_held();
         }
         false

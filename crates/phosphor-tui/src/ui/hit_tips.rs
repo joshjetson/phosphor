@@ -24,7 +24,7 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => {
                     format!("{name} {d} drag moves it {d} wheel turns it")
                 }
-                Control::EqBand(_) => format!("{name} {d} drag moves it {d} wheel turns its Q"),
+                Control::EqBand(_) => format!("{name} {d} drag moves it {d} wheel turns Q {d} dbl-click holds"),
                 _ => format!("{name} {d} drag turns {d} {then}"),
             }
         }
@@ -68,6 +68,7 @@ fn control_name(control: Control, nav: &NavState) -> String {
         Control::Inst(i) | Control::Strip(i) => synth(i),
         Control::Fx(row) => fx::open_row_name(nav, row).unwrap_or_else(|| "knob".into()),
         Control::EqKnob(knob) => fx::EQ_FACE_KNOBS.get(knob).copied().unwrap_or("knob").into(),
+        Control::EqHeld(control) => fx::CONTROL_NAMES.get(control).copied().unwrap_or("knob").into(),
         Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => "trim".into(),
         Control::EqBand(band) => format!("band {}", band + 1),
         Control::Lfo(row) => phosphor_app::lfo::panel::Row::ALL.get(row).map_or("", |r| r.label()).into(),

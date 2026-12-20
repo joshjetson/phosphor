@@ -440,21 +440,28 @@ anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
   says what a click does and which key does the same. Any key puts the
   hints back.
 
-**Knobs and faders.** Click a knob to pick it, then drag up to turn it up
-and down to turn it down — one `h`/`l` step a row, and the knob stays in
-your hand wherever the pointer wanders. A track's fader, pan and sends
-drag sideways; the tempo drags up and down. A whole drag is one `u`.
+**Knobs and faders.** Click a knob to pick it, then drag up or right to
+turn it up and down or left to turn it down — one `h`/`l` step a row or a
+column, and the knob stays in your hand wherever the pointer wanders. So
+a knob drags up and down, a fader drawn along its row (a panel's, the
+`[synth]` column's, a track's fader, pan and sends) drags sideways, and
+either way works on both. Switches and pickers step through their
+choices as you drag. A whole drag is one `u`.
 The wheel turns a knob too, but only the one you have already picked, so
 scrolling past a panel never moves anything. Clicking, dragging and the
 wheel work on every instrument panel and face, the `[synth]` column, every
-effect, the MIDI effects, the Chordulator, the LFO box, the sampler's pad
-knobs and the step grid's step and pattern knobs. Double-click a knob on
+effect, a plugin's controls, the MIDI effects, the Chordulator, the LFO
+box, the sampler's pad knobs, the step grid's step and pattern knobs and
+a track's fader, pan and sends. Double-click a knob on
 an instrument's panel or face, or an effect's, to type a value (on a
 sampled loop's `bpm` it holds the knob so you can type the tempo).
 
 **The EQ.** Click a band's number on the curve (or its chip under it) to
-pick it, drag across to move its frequency and up or down for its gain.
-The wheel on the picked band turns its Q.
+pick it, drag across to move its frequency and up or down for its gain
+(a low or high cut has no gain, so up and down is its Q). The wheel on
+the picked band turns its Q. Double-click a band to hold it: its type,
+frequency, gain, Q, slope and on switch come up under the chips, and each
+clicks, drags and double-clicks like any other knob.
 
 **Lists and buttons.** Click any row of a list — the effect rack, the
 add-instrument browser, presets, the file picker, saved versions, the undo
