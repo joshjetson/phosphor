@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.138 — Chains, and the set recorded
+
+The playground can now play a whole set. Press L on a circle, then pick the one that follows, to chain them: numbers show the order, and a link back to the first makes the set go round. Press t on a linked circle to set how the next comes in: how many times the loop plays, how many bars before its end the next starts, and how long the mix runs. When the moment comes the next circle starts on deck B exactly on its bar, the mix runs, and B becomes A for the next link. While A plays to the room, E plays that link in your headphones only, at its real timing, so you can hear it and adjust it before it comes. When a loop is added, Phosphor guesses where its first beat is; g shows the start of the recording so you can move beat one by ear, and , . < > nudge a playing deck that drifts. Press b to record the set, exactly as it leaves the speakers, to a wav in your export folder; it never overwrites a file, keeps everything if the disk fills, and carries on in a second file past what one wav can hold.
+
 ## 0.3.137 — The playground
 
 A new screen for playing loops live: Space then x (or click playground at the top left). Each loop is a circle showing its name, tempo and bars; press a to add one, from a wav or mp3 file or from one of your song's clips, so you can play live over it. Click a circle or press Enter and it starts on the next bar on deck A, with a ring that drains as it plays; the next one goes on deck B. Drag the crossfader, or press m to mix A into B over eight bars ([ and ] change that), and when A ends B becomes A, ready for the next. Every loop follows the song's tempo, so they stay in time. Press e to hear a circle in your headphones first, once Space G sets where the cue goes. Circles can be named, copied, deleted (it asks) and undone, and they are saved with the song. Space x again goes back; the decks keep playing.
