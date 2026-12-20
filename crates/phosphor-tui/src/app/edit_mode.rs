@@ -531,7 +531,7 @@ impl App {
     /// dynamic. A held ride folds into one undo step.
     pub(crate) fn nudge_velocity(&mut self, delta: i32) {
         let indices = self.edit_targets();
-        self.velocity_edit(&indices, |v| i32::from(v) + delta);
+        self.velocity_edit(&indices, None, |v| i32::from(v) + delta);
     }
 
     /// `%`: the cursor note one rung down the chance ladder, and the

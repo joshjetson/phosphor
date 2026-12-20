@@ -136,6 +136,7 @@ impl App {
             self.press_code(KeyCode::Esc, KeyModifiers::NONE);
         }
         let _ = self.nav.fold_undo_since(grab.undo_mark);
+        self.nav.end_undo_gesture();
         // A value's double click, when the press did not become a drag.
         if grab.double && grab.moved == (0, 0) {
             self.click(grab.target, true);

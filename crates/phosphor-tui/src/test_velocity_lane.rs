@@ -181,6 +181,27 @@ fn r_ramps_the_highlight_and_d_resets_it() {
     assert_eq!(steps(&app), 2);
 }
 
+/// A reset straight after a ride is a step of its own, and a ride straight
+/// after a click is too: `u` takes back one thing at a time.
+#[test]
+fn a_reset_and_a_click_never_fold_into_a_ride() {
+    let mut app = lane_app(&[(60, 0, STEP)]);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Char('k'));
+    }
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(steps(&app), 2, "the reset folded into the ride");
+    app.perform_undo();
+    assert_eq!(velocities(&app), vec![112], "u did not take back the reset alone");
+
+    let at = lane_cell(&app, 0, 127);
+    click(&mut app, at);
+    press(&mut app, KeyCode::Char('j'));
+    assert_eq!(velocities(&app), vec![123]);
+    app.perform_undo();
+    assert_eq!(velocities(&app), vec![127], "the key folded into the click's step");
+}
+
 /// The controller lane takes a click the same way: the point drawn where
 /// the keys would draw it.
 #[test]

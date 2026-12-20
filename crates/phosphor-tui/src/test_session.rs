@@ -46,8 +46,20 @@ mod tests {
         app.create_instrument_track(instrument);
     }
 
+    /// Each test's folder name, taken once: two tests that asked for the
+    /// same name would share a folder and, running side by side, wipe each
+    /// other's files — so a second ask fails at once, every run, rather
+    /// than now and then.
+    fn claim(name: &str) {
+        static TAKEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        let mut taken = TAKEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(!taken.iter().any(|t| t == name), "two tests share the folder name {name:?}");
+        taken.push(name.to_string());
+    }
+
     /// A directory of this test's own, so two of them cannot race on a file.
     fn scratch(name: &str) -> std::path::PathBuf {
+        claim(name);
         let dir = std::env::temp_dir()
             .join(format!("phosphor-session-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -280,6 +292,7 @@ mod tests {
     /// A folder for a picker to open on, with nothing of anybody else's in
     /// it.
     fn projects(name: &str) -> std::path::PathBuf {
+        claim(name);
         let dir = std::env::temp_dir()
             .join(format!("phosphor-picker-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -403,7 +416,7 @@ mod tests {
     /// derail this is not even in the list.
     #[test]
     fn saving_over_the_open_session_is_one_key() {
-        let dir = projects("overwrite");
+        let dir = projects("own-session");
         let mut app = saved_into(&dir, "918");
         let session = dir.join("918.phos");
         assert_eq!(app.session_path.as_deref(), Some(session.as_path()));
