@@ -153,26 +153,44 @@ impl App {
     }
 
     /// A copy being dragged: how many beats from the clip the pointer has
-    /// taken it — never before the song's start — and its outline there,
-    /// on the clip's own rows.
+    /// taken it, never before the song's start, and its outline there.
     fn follow_copy(&mut self, grab: &mut Grab, clip: usize, beats: i64) {
         let track = self.nav.track_cursor;
-        let Some(c) = self.nav.tracks.get(track).and_then(|t| t.clips.get(clip)) else { return };
-        let (start, length) = (c.start_tick, c.length_ticks);
-        let ppq = Transport::PPQ;
-        let beats = beats.max(-(start / ppq));
-        grab.moved.0 = beats;
-        if grab.ghost.is_none() {
+        let Some(start) = self.nav.tracks.get(track).and_then(|t| t.clips.get(clip)).map(|c| c.start_tick) else {
+            return;
+        };
+        grab.moved.0 = beats.max(-(start / Transport::PPQ));
+        if !grab.travelled {
             self.flash("copying clip \u{00b7} drop to place \u{00b7} esc cancels");
         }
-        let rows = self.mouse.hits.find(Target::Track(track, TrackElement::Clip(clip)));
-        grab.ghost = rows.zip(self.lane_view()).map(|(rows, (ruler, view))| {
-            let width = usize::from(ruler.width);
-            let at = start + beats * ppq;
-            let a = view.column(at, width).clamp(0, width as i64 - 1);
-            let b = view.column(at + length, width).clamp(a + 1, width as i64);
-            Rect { x: ruler.x + a as u16, width: (b - a) as u16, ..rows }
-        });
+        grab.ghost = self.copy_ghost(grab);
+    }
+
+    /// Where a copy being dragged would land, on the clip's own rows: from
+    /// the clip's start and the beats the drag has taken it, through the
+    /// lanes' window as it is now — so it keeps its place when the lanes
+    /// turn the page under a running playhead. `None` while the clip is
+    /// off the screen, which only hides the outline: the drop still lands.
+    fn copy_ghost(&self, grab: &Grab) -> Option<Rect> {
+        let (track, TrackElement::Clip(clip)) = (self.nav.track_cursor, self.nav.track_element) else { return None };
+        let c = self.nav.tracks.get(track)?.clips.get(clip)?;
+        let rows = self.mouse.hits.find(Target::Track(track, TrackElement::Clip(clip)))?;
+        let (ruler, view) = self.lane_view()?;
+        let width = usize::from(ruler.width);
+        let at = c.start_tick + grab.moved.0 * Transport::PPQ;
+        let a = view.column(at, width).clamp(0, width as i64 - 1);
+        let b = view.column(at + c.length_ticks, width).clamp(a + 1, width as i64);
+        Some(Rect { x: ruler.x + a as u16, width: (b - a) as u16, ..rows })
+    }
+
+    /// Before each frame: a copy's outline placed afresh, the lanes having
+    /// perhaps moved since the pointer last did.
+    pub(crate) fn refresh_copy_ghost(&mut self) {
+        let Some(mut grab) = self.mouse.grab.take() else { return };
+        if grab.copy && grab.travelled {
+            grab.ghost = self.copy_ghost(&grab);
+        }
+        self.mouse.grab = Some(grab);
     }
 
     /// The button come up on a copy that was dragged: it is laid down where
@@ -181,7 +199,7 @@ impl App {
     /// clipboard is left as it was. A Ctrl+click that never moved lays
     /// nothing.
     pub(super) fn drop_clip_copy(&mut self, grab: &Grab) {
-        if grab.ghost.is_none() {
+        if !grab.travelled {
             return;
         }
         let (track, TrackElement::Clip(clip)) = (self.nav.track_cursor, self.nav.track_element) else { return };

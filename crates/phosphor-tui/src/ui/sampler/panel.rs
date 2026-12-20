@@ -76,7 +76,7 @@ pub(super) fn panel_view(map: &Map, width: usize, height: usize) -> (Vec<Line<'s
         knobs[..PadKnob::PAD_CONTROLS].iter().map(|k| knob_of(map, pad, *k)).collect();
     let title = map.state.edit_title();
     let (mut rows, pad_cursor_row, mut spots) =
-        panel(cursor.min(PadKnob::PAD_CONTROLS - 1), !on_layer).laid_out(&title, &pad_knobs);
+        panel(cursor.min(PadKnob::PAD_CONTROLS - 1), !on_layer).rows(&title, &pad_knobs);
 
     // Which row the window has to keep on the screen. The two panels have
     // their own cursors, so the one the keys are actually in decides.
@@ -92,7 +92,7 @@ pub(super) fn panel_view(map: &Map, width: usize, height: usize) -> (Vec<Line<'s
             _ => format!("layer {}", map.layer_cursor() + 1),
         };
         let (layer_rows, layer_cursor_row, layer_spots) =
-            panel(cursor.saturating_sub(PadKnob::PAD_CONTROLS), on_layer).laid_out(&title, &layer_knobs);
+            panel(cursor.saturating_sub(PadKnob::PAD_CONTROLS), on_layer).rows(&title, &layer_knobs);
         if on_layer {
             cursor_row = rows.len() + layer_cursor_row;
         }

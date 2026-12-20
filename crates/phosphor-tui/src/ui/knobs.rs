@@ -125,8 +125,9 @@ impl Panel {
     ///
     /// Answers which of the rows the cursor ended up on, so that a panel too
     /// tall for the space it has can be scrolled to the row being used rather
-    /// than cut off at the bottom — see [`window`].
-    pub fn rows(&self, title: &str, knobs: &[Knob]) -> (Vec<Line<'static>>, usize) {
+    /// than cut off at the bottom — see [`window`] — and where each knob
+    /// landed on them, for the clicks.
+    pub fn rows(&self, title: &str, knobs: &[Knob]) -> LaidOut {
         let heading = if self.active {
             theme::amber_bright().add_modifier(Modifier::BOLD)
         } else if self.focused {
@@ -140,7 +141,8 @@ impl Panel {
         let head = self.head(title);
         let mut spans: Vec<Span> = vec![Span::styled(head, heading)];
 
-        for (spot, knob) in self.spots(title, knobs).into_iter().zip(knobs) {
+        let spots = self.spots(title, knobs);
+        for (spot, knob) in spots.iter().zip(knobs) {
             if spot.row > rows.len() {
                 rows.push(Line::from(std::mem::take(&mut spans)));
                 spans.push(Span::styled(" ".repeat(self.indent.max(1)), theme::bg()));
@@ -151,13 +153,7 @@ impl Panel {
             spans.extend(self.spans(knob, spot.index));
         }
         rows.push(Line::from(spans));
-        (rows, cursor_row)
-    }
-
-    /// [`Self::rows`], and where each knob landed on them — for the clicks.
-    pub fn laid_out(&self, title: &str, knobs: &[Knob]) -> LaidOut {
-        let (rows, cursor_row) = self.rows(title, knobs);
-        (rows, cursor_row, self.spots(title, knobs))
+        (rows, cursor_row, spots)
     }
 
     /// The heading, padded to the indent but not cut to it: a title longer
@@ -169,7 +165,7 @@ impl Panel {
 
     /// Where each knob goes, wrapped to the width — the one placing the
     /// rows are drawn from and a click is read against.
-    pub fn spots(&self, title: &str, knobs: &[Knob]) -> Vec<Spot> {
+    fn spots(&self, title: &str, knobs: &[Knob]) -> Vec<Spot> {
         let indent = self.indent.max(1);
         let (mut row, mut used) = (0, self.head(title).chars().count());
         knobs
@@ -310,7 +306,7 @@ mod tests {
         for width in 20..240usize {
             let mut panel = panel(width);
             panel.indent = 6;
-            let (rows, _) = panel.rows("zone C3-B4", &knobs);
+            let (rows, _, _) = panel.rows("zone C3-B4", &knobs);
             for row in &rows {
                 let cells: usize = row.spans.iter().map(|s| s.content.chars().count()).sum();
                 // A lone knob wider than the pane is the only overflow there
@@ -326,7 +322,7 @@ mod tests {
         let knobs: Vec<Knob> = (0..6).map(|_| Knob::new("release", "1.50 s", 0.4)).collect();
         for width in [12usize, 20, 30, 60, 200] {
             let panel = panel(width);
-            let (rows, _) = panel.rows("pad", &knobs);
+            let (rows, _, _) = panel.rows("pad", &knobs);
             let longest = rows
                 .iter()
                 .map(|r| r.spans.iter().map(|s| s.content.chars().count()).sum::<usize>())

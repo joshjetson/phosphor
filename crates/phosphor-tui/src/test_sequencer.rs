@@ -1156,10 +1156,9 @@ mod screen {
     /// that hardcodes one is a view that is unreadable in eight of them.
     #[test]
     fn the_grid_belongs_to_the_theme() {
-        assert!(
-            !include_str!("ui/sequencer.rs").contains("Color::Rgb"),
-            "the step grid names a colour instead of asking the theme for one",
-        );
+        for (name, source) in GRID_SOURCES {
+            assert!(!source.contains("Color::Rgb"), "{name} names a colour instead of asking the theme for one");
+        }
 
         let mut app = grid_app();
         four_on_the_floor(&mut app);
@@ -1515,19 +1514,27 @@ mod screen {
             ("app/sequencer_keys.rs", include_str!("app/sequencer_keys.rs")),
             ("app/sequencer_bounce.rs", include_str!("app/sequencer_bounce.rs")),
             ("app/sequencer_record.rs", include_str!("app/sequencer_record.rs")),
-            ("ui/sequencer.rs", include_str!("ui/sequencer.rs")),
-        ] {
+        ]
+        .into_iter()
+        .chain(GRID_SOURCES)
+        {
             assert!(
                 !source.contains("sequencer.as_mut") && !source.contains("as_deref_mut"),
                 "{name} takes a mutable sequencer out of a track",
             );
         }
         // ...and the renderer does not edit at all.
-        assert!(
-            !include_str!("ui/sequencer.rs").contains("sequencer_op"),
-            "the step grid's renderer dispatches an operation",
-        );
+        for (name, source) in GRID_SOURCES {
+            assert!(!source.contains("sequencer_op"), "{name}, the step grid's renderer, dispatches an operation");
+        }
     }
+
+    /// The step grid's renderer, every file of it.
+    const GRID_SOURCES: [(&str, &str); 3] = [
+        ("ui/sequencer/mod.rs", include_str!("ui/sequencer/mod.rs")),
+        ("ui/sequencer/grid.rs", include_str!("ui/sequencer/grid.rs")),
+        ("ui/sequencer/panels.rs", include_str!("ui/sequencer/panels.rs")),
+    ];
 
     /// The step grid is a tab, and it is only a tab on a track that has a
     /// sequencer: Tab on an ordinary track steps straight over it.

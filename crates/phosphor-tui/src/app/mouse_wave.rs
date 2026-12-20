@@ -111,7 +111,7 @@ impl App {
             }
             return;
         };
-        let cuts = plan.cuts_now();
+        let cuts = chop.mark();
         self.pick_chop_slice(cut);
         let grab = self.take_hold(Target::Wave, event, (column as i64, cut as i64));
         grab.moved = (column as i64, 0);

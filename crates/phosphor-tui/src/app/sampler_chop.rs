@@ -441,12 +441,11 @@ impl App {
         chop.plan.selected = slice.min(chop.plan.cuts().len().saturating_sub(1));
     }
 
-    /// The cuts put back as `cuts` had them: a drag called off with Esc.
-    /// The plan is not on the undo stack until it lands, so this is its
-    /// undo.
-    pub(crate) fn restore_chop_cuts(&mut self, cuts: phosphor_app::sampler::chop::markers::Markers) {
+    /// The chop's cuts and cursor put back as `mark` had them: a drag
+    /// called off with Esc.
+    pub(crate) fn restore_chop(&mut self, mark: phosphor_app::state::ChopMark) {
         if let Some(chop) = self.chop_mut() {
-            chop.plan.restore_cuts(cuts);
+            chop.restore(mark);
         }
     }
 }

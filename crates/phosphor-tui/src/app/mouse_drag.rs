@@ -17,7 +17,7 @@
 //! left off the redo list, as Esc mid-drag does in every DAW.
 
 use crossterm::event::{MouseButton, MouseEvent};
-use phosphor_app::sampler::chop::markers::Markers;
+use phosphor_app::state::ChopMark;
 use ratatui::layout::Rect;
 
 use super::*;
@@ -41,15 +41,19 @@ pub(crate) struct Grab {
     /// The same, kept as the press left it: a long drag's folds move
     /// `undo_mark` on, and Esc takes back everything after this.
     press_mark: u64,
-    /// The chop's cuts as the press found them. The chop is a plan, not on
-    /// the undo stack until it lands, so this is what Esc puts back.
-    pub(crate) cuts_before: Option<Markers>,
+    /// The chop's cuts and cursor as the press found them. The chop is a
+    /// plan, not on the undo stack until it lands, so this is what Esc
+    /// puts back.
+    pub(crate) cuts_before: Option<ChopMark>,
     /// The press held Alt or Ctrl on a clip: the drop lays a copy, and the
     /// clip stays where it is.
     pub(crate) copy: bool,
     /// Where the copy would land, outlined over the lanes as it follows
     /// the pointer.
     pub(crate) ghost: Option<Rect>,
+    /// The pointer has left the cell the press landed in: a drag, not a
+    /// click, whatever it went on to do.
+    pub(crate) travelled: bool,
     /// Where the press landed in the thing's own terms — a column and a
     /// pitch, a tick, a step — and how far the drag has moved it in them.
     pub(crate) origin: (i64, i64),
@@ -87,6 +91,7 @@ impl App {
             cuts_before: None,
             copy: false,
             ghost: None,
+            travelled: false,
             origin,
             moved: (0, 0),
             opened: false,
@@ -104,6 +109,7 @@ impl App {
         if grab.at != grab.settled {
             grab.settled = grab.at;
             self.drag(&mut grab);
+            grab.travelled = true;
             self.fold_grab(&mut grab);
         }
         // A question the drag raised — unfreeze this track? — ends it.
@@ -119,9 +125,20 @@ impl App {
     /// too, a note drawn or a copy's ghost — is taken back as `u` would
     /// take it, and left off the redo list: a cancelled drag never
     /// happened. Answers whether there was a drag to call off.
+    ///
+    /// Not when something else landed on the stack while the button was
+    /// down — a take recorded on a loop pass, a controller's knob: undoing
+    /// back to the press would take that with it, and a take is never
+    /// thrown away by a key that means "never mind". The drag is kept, as
+    /// any other key keeps it, and the bar says why.
     pub(crate) fn cancel_grab(&mut self) -> bool {
         let Some(grab) = self.mouse.grab.take() else { return false };
         let (mark, cuts) = (grab.press_mark, grab.cuts_before.clone());
+        if self.nav.undo_stack.mixed_since(mark) {
+            self.put_down(grab, true);
+            self.flash("other changes landed mid-drag \u{00b7} drag kept");
+            return true;
+        }
         let wave = grab.target == Target::Wave;
         self.put_down(grab, false);
         let mut undone = 0;
@@ -132,7 +149,7 @@ impl App {
             let _ = self.nav.undo_stack.pop_redo();
         }
         if let Some(cuts) = cuts {
-            self.restore_chop_cuts(cuts);
+            self.restore_chop(cuts);
         }
         if wave {
             self.stop_sampler_preview();

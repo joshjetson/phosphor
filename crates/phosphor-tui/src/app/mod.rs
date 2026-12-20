@@ -1053,6 +1053,7 @@ impl App {
             // flash drains smoothly with no tick of its own. Held aside for
             // the draw, which borrows the rest of the app.
             let edit_id = self.nav.undo_stack.edit_id();
+            self.refresh_copy_ghost();
             let mut flash = std::mem::take(&mut self.value_flash);
             let status = Self::live(&self.status_message);
             let mouse = &mut self.mouse;

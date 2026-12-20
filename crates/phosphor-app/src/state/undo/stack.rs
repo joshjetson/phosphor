@@ -105,12 +105,14 @@ impl UndoStack {
     pub(super) fn fold_since(&mut self, mark: u64) -> u64 {
         // Ids rise from the bottom of the stack to the top.
         let first = self.undo.partition_point(|s| s.id <= mark);
-        let Some(scope) = self.undo.get(first).map(|s| s.before.scope()) else { return mark };
+        if first == self.undo.len() {
+            return mark;
+        }
         if self.undo.len() - first < 2 {
             self.close_top();
             return mark;
         }
-        if self.undo[first..].iter().any(|s| s.is_take || s.before.scope() != scope) {
+        if self.mixed_since(mark) {
             // The run is broken here: the newest step starts the next one,
             // so the rest of the gesture still folds rather than leaving a
             // step per move.
@@ -128,6 +130,16 @@ impl UndoStack {
             self.undo.push(step);
         }
         mark
+    }
+
+    /// Whether the steps made since `mark` are more than one hand's work:
+    /// a recorded take among them, or steps of different slices. Such a
+    /// run is never folded into one step, and never taken back as one.
+    #[must_use]
+    pub fn mixed_since(&self, mark: u64) -> bool {
+        let first = self.undo.partition_point(|s| s.id <= mark);
+        let Some(scope) = self.undo.get(first).map(|s| s.before.scope()) else { return false };
+        self.undo[first..].iter().any(|s| s.is_take || s.before.scope() != scope)
     }
 
     /// The song's state, as the id of the step that made it.
