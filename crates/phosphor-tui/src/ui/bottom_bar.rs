@@ -238,6 +238,8 @@ pub(super) fn render_bottom_bar(
             ("y","lift"),("x","cut"),("p/P","stamp/layer"),("2-9","times"),("z","fit"),
             ("enter", toggle),("esc","done"),
         ]
+    } else if nav.razor.on {
+        vec![("hl","step"),("H/L","bar"),("jk","track"),("enter","cut"),("esc","done"),("z/Z","zoom")]
     } else {
         match nav.focused_pane {
             Pane::Transport if nav.transport_ui.editing && nav.transport_ui.element == TransportElement::Key =>
@@ -266,15 +268,16 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view_target.is_some_and(|(t, c)| !nav.link_copies(t, c).is_empty()) =>
                 vec![("hl","move"),("H/L","end"),("c","own"),("esc","release"),("ctrl hl","start"),("o","loop"),("y/p","copy"),("D","link")],
             Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_)) =>
-                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("o","loop"),("y/p","copy"),("d","dup"),("D","link")],
+                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("o","loop"),("y/p","copy"),("d","dup"),("D","link"),("S","split")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>
                 vec![("enter","follow"),("spc t","chords"),("hl","cell"),("esc","back")],
-            Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back")],
+            Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back"),
+                                                        ("S","split"),("t","razor")],
             Pane::Tracks if nav.track_anchor.is_some() => vec![("J/K","widen"),("g","group"),("esc","clear")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
-                                 ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll")],
+                                 ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll"),("t","razor")],
             // An audio track's clip view: its takes and its gain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
                 vec![("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],
@@ -702,6 +705,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         }
     } else if nav.loop_editor.active {
         ("-- LOOP --", Style::default().fg(Color::Rgb(80, 180, 80)).bg(theme::bg_val()))
+    } else if nav.razor.on {
+        ("-- RAZOR --", theme::amber_bright())
     } else if nav.focused_pane == Pane::Transport && nav.transport_ui.editing {
         if nav.transport_ui.element == TransportElement::Key {
             ("-- KEY --", theme::amber_bright())

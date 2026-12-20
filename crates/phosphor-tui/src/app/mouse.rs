@@ -151,6 +151,10 @@ impl App {
                 if !left && !(right && deletes) {
                     return;
                 }
+                // Razor mode has the lanes — see `razor`.
+                if left && self.razor_press(target, &event) {
+                    return;
+                }
                 // The mode the keys are in makes way — see `mouse_modes`.
                 if self.make_way(target, right) {
                     return;
@@ -191,6 +195,12 @@ impl App {
             Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
             Target::Page(page) => self.click_page(page),
             Target::Answer(key) => self.press_code(KeyCode::Char(key), KeyModifiers::NONE),
+            // The ✂ beside the bar numbers: `t` on the lanes.
+            Target::Razor => {
+                if self.reach(Pane::Tracks) {
+                    self.toggle_razor();
+                }
+            }
             // The editors' places, answered on the press — see
             // `App::press_editor`.
             Target::RollRow { .. }
@@ -397,7 +407,7 @@ impl App {
     /// The tracks pane's cursor on `element` of `track`, the track
     /// selected: the place h and l walk to, reached in one go. Moving off a
     /// held cell lets go of it, as Esc does.
-    fn point_at(&mut self, track: usize, element: TrackElement) {
+    pub(super) fn point_at(&mut self, track: usize, element: TrackElement) {
         let here = self.nav.focused_pane == Pane::Tracks && self.nav.track_selected && self.nav.track_cursor == track;
         if !here {
             self.select_track(track);

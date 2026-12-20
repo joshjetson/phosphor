@@ -31,6 +31,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("click", "a step: writes or clears it (n); drag paints"),
         Key("drag", "a clip: moves it; its edges: stretch or trim"),
         Key("ctrl+drag", "a clip: drops a copy (alt+drag off the Mac)"),
+        Key("click \u{2702}", "the razor (t): then a click on a clip cuts it"),
         Key("click", "a section's name: jumps there (' and its digit)"),
         Key("drag", "the loop brace's ends, or its middle"),
         Key("drag", "a trim marker or a chop cut: moves it"),

@@ -31,6 +31,7 @@ pub mod plugin_browser;
 pub mod control_search;
 mod quantize_modal;
 pub mod ruler;
+pub mod razor;
 mod space_menu;
 mod space_search;
 pub use space_search::SpaceHit;
@@ -173,6 +174,8 @@ pub struct NavState {
     pub loop_editor: LoopEditor,
     /// The stretch of the song the track lanes show.
     pub timeline: TimelineView,
+    /// Razor mode on the lanes (`t`) and where its cut line stands.
+    pub razor: razor::Razor,
     /// The song's tempo and signature map — where the bars are, what the
     /// tempo is where. The one copy the screen asks; the engine holds the
     /// same `Arc`, sent whole whenever it changes.
@@ -398,6 +401,7 @@ impl NavState {
             instrument_modal: InstrumentModal::new(),
             loop_editor: LoopEditor::new(),
             timeline: TimelineView::default(),
+            razor: razor::Razor::default(),
             tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()),
             chords: crate::chords::ChordTrack::default(),
             chord_map: std::sync::Arc::default(),

@@ -32,7 +32,11 @@
 //! voice's edge fade, at the length a clip edge wants. A region whose ends
 //! are not cuts — a frozen track's render, which begins with the song —
 //! says so (`MidiClip::edge_fades`), and keeps only the transport's fades:
-//! a start inside it, a jump, a seam, a stop.
+//! a start inside it, a jump, a seam, a stop. Nor does the edge between
+//! two clips the razor cut from one recording, where the second plays on
+//! from the frame the first stops — see [`joins`].
+
+use std::sync::Arc;
 
 use crate::clip::MidiClip;
 use crate::tempo_map::TempoMap;
@@ -288,7 +292,7 @@ impl AudioPlayhead {
             };
             let span = Span { first: done, frames: run, tick, residual, since_start: self.since_start, tail };
             for clip in clips {
-                span.read_clip(clip, block, looped, fade, out_l, out_r);
+                span.read_clip(clip, clips, block, looped, fade, out_l, out_r);
             }
             self.since_start += run as f64;
             (tick, residual) = block.clock.advance(tick, residual, run as u64, block.sample_rate, looped);
@@ -296,6 +300,22 @@ impl AudioPlayhead {
         }
         (tick, residual)
     }
+}
+
+/// Whether clip `after` plays on from the very frame clip `before` stops:
+/// it starts on `before`'s last tick, in the same buffer at the same gain,
+/// from where `before` has reached in it — to within the frame a cut's
+/// rounding leaves. What the razor leaves when it cuts a recording, and
+/// nothing else can make by chance.
+fn joins(before: &MidiClip, after: &MidiClip, clock: Clock, rate: u32) -> bool {
+    let (Some(a), Some(b)) = (&before.audio, &after.audio) else { return false };
+    let seam = before.start_tick + before.length_ticks;
+    if after.start_tick != seam || !Arc::ptr_eq(&a.pcm, &b.pcm) || a.gain != b.gain {
+        return false;
+    }
+    let ratio = f64::from(a.pcm.sample_rate) / f64::from(rate.max(1));
+    let reached = a.source_start as f64 + clock.frames(before.start_tick, seam, rate) * ratio;
+    (reached - b.source_start as f64).abs() <= 1.0
 }
 
 /// A run of frames inside one block with no loop wrap in it.
@@ -311,9 +331,12 @@ struct Span {
 }
 
 impl Span {
+    /// Read one of the track's `clips` into the run.
+    #[allow(clippy::too_many_arguments)]
     fn read_clip(
         &self,
         clip: &MidiClip,
+        clips: &[MidiClip],
         block: &AudioBlock,
         looped: Option<(i64, i64)>,
         fade: f64,
@@ -348,6 +371,16 @@ impl Span {
         }
         let mut from = 0.0f64;
         let mut to = clock.frames(clip_start, clip_end, rate);
+        // An edge where the razor cut one recording in two is no edge: the
+        // clip on the other side plays on from the very frame, so neither
+        // fades and the cut is heard as the recording it was. Asked only
+        // in the runs that reach a fade's length of the edge — a walk of
+        // the track's clips, as the block's own scan is, a few times a
+        // clip rather than once a block.
+        let near = |edge: f64| at < edge + fade && at + self.frames as f64 > edge - fade;
+        let joined_in = near(0.0) && clips.iter().any(|before| joins(before, clip, clock, rate));
+        let clip_frames = to;
+        let joined_out = near(to) && clips.iter().any(|after| joins(clip, after, clock, rate));
         // The recording runs out before the clip does when the clip was
         // drawn longer than the take...
         to = to.min((total - source_start) / ratio);
@@ -377,14 +410,18 @@ impl Span {
         if to <= at || from >= at + self.frames as f64 {
             return;
         }
+        // A join is an edge of the clip itself: not one a later take, a
+        // take run out or a loop seam has moved.
+        let fades_in = clip.edge_fades && !(joined_in && from == 0.0);
+        let fades_out = clip.edge_fades && !(joined_out && to == clip_frames);
 
         for i in 0..self.frames {
             let offset = at + i as f64;
             if offset < from || offset >= to {
                 continue;
             }
-            let into = if clip.edge_fades || seam_from { offset - from } else { f64::INFINITY };
-            let left = if clip.edge_fades || seam_to { to - offset } else { f64::INFINITY };
+            let into = if fades_in || seam_from { offset - from } else { f64::INFINITY };
+            let left = if fades_out || seam_to { to - offset } else { f64::INFINITY };
             // A start of playback fades in — unless, on a region with no
             // edge fades, it started on the region's own first frame,
             // where nothing was cut.

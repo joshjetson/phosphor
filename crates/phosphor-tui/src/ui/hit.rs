@@ -110,6 +110,9 @@ pub(crate) enum Target {
     Page(usize),
     /// A question's answer, `y` or `n`, pressed as typed.
     Answer(char),
+    /// The ✂ beside the bar numbers: razor mode on and off, as `t` on the
+    /// lanes — from wherever the keys are.
+    Razor,
 }
 
 /// The keyboards a click can play.
@@ -437,6 +440,9 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         // The waveform is a whole panel, not a thing to ring: its own row
         // of keys says what moves the markers.
         Target::Ruler | Target::RollRow { .. } | Target::LaneRow { .. } | Target::Wave => return None,
+        Target::Track(track, TrackElement::Clip(_)) | Target::ClipEdge(track, ..) if nav.razor.on => {
+            return razor_tip(track, nav);
+        }
         Target::LaneCell { value, .. } => format!("{value} {d} click sets it {d} drag draws a line {d} key kj"),
         Target::RollCell { .. } => format!("empty {d} click draws a note {d} ctrl+drag selects {d} n"),
         Target::Note(i) => {
@@ -467,6 +473,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             format!("{label} tab {d} click opens {d} key tab")
         }
         Target::PlayStop => format!("play/stop {d} click plays or stops {d} key spc spc"),
+        Target::Razor => format!("razor {d} click cuts clips {d} again stops {d} key t"),
         Target::Transport(el) => match el {
             TransportElement::Bpm => turn("tempo"),
             TransportElement::Key => select("song key", "holds it", "enter"),
@@ -494,6 +501,18 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 TrackElement::Follow => select("chord follow", "steps it", "enter"),
             }
         }
+    })
+}
+
+/// What a click on a clip would do in razor mode: cut it where the line
+/// under the pointer stands — or, said ahead, why it would not.
+fn razor_tip(track: usize, nav: &NavState) -> Option<String> {
+    let (_, at) = nav.razor.hover.filter(|&(t, _)| t == track)?;
+    let index = nav.clip_at(track, at)?;
+    nav.cut_refusal(track, index, at).or_else(|| {
+        let number = nav.tracks[track].clips[index].number;
+        let place = phosphor_app::state::position_words(&nav.tempo, at);
+        Some(format!("click cuts clip {number} at {place} \u{00b7} key enter"))
     })
 }
 

@@ -124,10 +124,9 @@ impl Clip {
         length_ticks: i64,
         notes: Vec<phosphor_core::clip::NoteSnapshot>,
     ) -> Self {
-        let ppq = phosphor_core::transport::Transport::PPQ;
         Self {
             number: 0,
-            width: ((length_ticks + ppq - 1) / ppq).max(2) as u16,
+            width: Self::width_for(length_ticks),
             has_content: !notes.is_empty(),
             start_tick,
             length_ticks,
@@ -138,6 +137,14 @@ impl Clip {
             loop_ticks: None,
             link: None,
         }
+    }
+
+    /// How many cells a clip `length_ticks` long is drawn: one a beat,
+    /// never fewer than two.
+    #[must_use]
+    pub fn width_for(length_ticks: i64) -> u16 {
+        let ppq = phosphor_core::transport::Transport::PPQ;
+        ((length_ticks + ppq - 1) / ppq).max(2) as u16
     }
 
     /// A clip of recorded sound, `length_ticks` long from `start_tick`.

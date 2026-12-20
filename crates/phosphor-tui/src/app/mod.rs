@@ -61,6 +61,7 @@ mod mouse_modes;
 mod mouse_roll;
 mod mouse_steps;
 mod mouse_wave;
+mod razor;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
 mod sequencer_record;
@@ -1054,6 +1055,7 @@ impl App {
             // the draw, which borrows the rest of the app.
             let edit_id = self.nav.undo_stack.edit_id();
             self.refresh_copy_ghost();
+            self.refresh_razor_hover();
             let mut flash = std::mem::take(&mut self.value_flash);
             let status = Self::live(&self.status_message);
             let mouse = &mut self.mouse;

@@ -36,6 +36,18 @@ const SECTION_ROW_FROM: u16 = 36;
 
 // ── Bar numbers ──
 
+/// The razor's ✂ at the end of the header beside the bar numbers, lit while
+/// razor mode is on: a click there is `t` on the lanes.
+fn render_razor_button(frame: &mut Frame, header: Rect, nav: &NavState, hits: &mut HitMap) {
+    if header.width < 8 {
+        return;
+    }
+    let rect = Rect { x: header.right() - 4, width: 3, ..header };
+    let style = if nav.razor.on { theme::amber_bright().add_modifier(Modifier::REVERSED) } else { theme::dim() };
+    frame.render_widget(Paragraph::new(Span::styled(" \u{2702} ", style)), rect);
+    hits.add(rect, Target::Razor);
+}
+
 pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     // The sections' own row, when there is one; the names then stay off
     // the bar numbers, so each is said in one place.
@@ -58,6 +70,7 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         cols[0],
     );
     frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
+    render_razor_button(frame, cols[0], nav, hits);
 
     let w = cols[2].width as usize;
     if w == 0 {

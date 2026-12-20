@@ -732,6 +732,13 @@ impl App {
     pub(crate) fn handle_tracks_keys(&mut self, key: crossterm::event::KeyEvent) {
         use crate::debug_log as dbg;
 
+        // Razor mode: its cut line has the lanes' keys — see `razor`. A cut
+        // on a frozen track asks for itself.
+        if self.nav.razor.on {
+            self.handle_razor_key(key);
+            return;
+        }
+
         // A frozen track's music, patch and inserts are in its frozen audio:
         // anything but moving about and mixing asks to unfreeze it first.
         if !self.frozen_track_lets(key) && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
@@ -822,6 +829,9 @@ impl App {
                     KeyCode::Char('D') => self.duplicate_linked_clip(idx),
                     KeyCode::Char('c') => self.unlink_clip(idx),
                     KeyCode::Char('o') => self.toggle_clip_loop(idx),
+                    // The razor: cut it at the playhead, or the mode.
+                    KeyCode::Char('S') => self.split_at_playhead(idx),
+                    KeyCode::Char('t') => self.toggle_razor(),
                     // An audio clip's own: the take it plays, its gain, and
                     // how it follows the tempo.
                     code if self.audio_clip_tempo_key(idx, code) => {}
@@ -1024,6 +1034,18 @@ impl App {
             KeyCode::Char(ch @ '0'..='9') if self.nav.track_selected && !self.nav.fx_menu.open => {
                 self.nav.digit_input(ch);
             }
+            // The razor: S cuts the clip under the cursor at the playhead,
+            // t puts the lanes in razor mode.
+            KeyCode::Char('S')
+                if self.nav.track_selected
+                && matches!(self.nav.track_element, crate::state::TrackElement::Clip(_))
+                && !self.nav.fx_menu.open =>
+            {
+                if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
+                    self.split_at_playhead(idx);
+                }
+            }
+            KeyCode::Char('t') if !self.nav.fx_menu.open => self.toggle_razor(),
             _ => {}
         }
     }

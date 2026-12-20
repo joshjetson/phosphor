@@ -217,7 +217,7 @@ impl App {
 
     /// The lanes' columns as the bar numbers span them, and the window of
     /// the song they show.
-    fn lane_view(&self) -> Option<(Rect, phosphor_app::state::LaneWindow)> {
+    pub(super) fn lane_view(&self) -> Option<(Rect, phosphor_app::state::LaneWindow)> {
         let ruler = self.mouse.hits.find(Target::Ruler)?;
         let transport = &self.engine.transport;
         let view = self.nav.timeline.following(transport.position_ticks(), transport.is_playing(), &self.nav.tempo);
@@ -225,7 +225,7 @@ impl App {
     }
 
     /// The tick under column `x` of the lanes, which the bar numbers span.
-    fn lane_tick(&self, x: u16) -> Option<i64> {
+    pub(super) fn lane_tick(&self, x: u16) -> Option<i64> {
         let (ruler, view) = self.lane_view()?;
         let column = x.saturating_sub(ruler.x).min(ruler.width.saturating_sub(1));
         Some(view.tick_at(usize::from(column), usize::from(ruler.width)))
