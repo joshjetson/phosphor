@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.137 — The playground
+
+A new screen for playing loops live: Space then x (or click playground at the top left). Each loop is a circle showing its name, tempo and bars; press a to add one, from a wav or mp3 file or from one of your song's clips, so you can play live over it. Click a circle or press Enter and it starts on the next bar on deck A, with a ring that drains as it plays; the next one goes on deck B. Drag the crossfader, or press m to mix A into B over eight bars ([ and ] change that), and when A ends B becomes A, ready for the next. Every loop follows the song's tempo, so they stay in time. Press e to hear a circle in your headphones first, once Space G sets where the cue goes. Circles can be named, copied, deleted (it asks) and undone, and they are saved with the song. Space x again goes back; the decks keep playing.
+
 ## 0.3.136 — The razor, and a beat from clicks alone
 
 Clips can be cut in two. Press S on a clip to split it at the playhead, or press t (or click the scissors beside + add) for the razor: a line follows the pointer, a click cuts there, and h/l with Enter cut from the keys. Notes crossing the cut end there, a recording plays on seamlessly across it, and one u puts the clip back whole.
