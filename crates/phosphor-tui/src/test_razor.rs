@@ -116,6 +116,23 @@ fn a_note_across_the_cut_ends_there() {
     assert!(right.controls.contains(&ClipEvent::new(2 * BAR, 0xB0, 1, 90)));
 }
 
+/// A clip that is not the track's last: its right half lands in order
+/// between it and the next, and is the one selected and named.
+#[test]
+fn cutting_a_clip_before_another_selects_its_own_right_half() {
+    let mut app = riff();
+    let first = app.nav.track_cursor;
+    select(&mut app, 0);
+    app.engine.transport.set_position(2 * BEAT);
+    press(&mut app, KeyCode::Char('S'));
+    let clips = &app.nav.tracks[first].clips;
+    assert_eq!(clips.iter().map(|c| c.start_tick).collect::<Vec<_>>(), vec![0, 2 * BEAT, BAR]);
+    assert_eq!(app.nav.track_element, TrackElement::Clip(1), "the wrong clip is selected");
+    let (left, right) = (clips[0].number, clips[1].number);
+    let said = format!("clip {left} cut at 1.3 \u{b7} right half is clip {right} \u{b7} u undoes");
+    assert_eq!(app.live_status(), Some(said.as_str()));
+}
+
 /// One `u` puts the clip back whole, engine included; Ctrl+R cuts again.
 #[test]
 fn a_cut_is_one_undo_step() {
@@ -288,10 +305,10 @@ fn the_scissors_button_and_the_pointer() {
 }
 
 /// Render `app`'s song, `bars` bars and its tail.
-fn render_of(app: &App, bars: i64) -> Vec<f32> {
+fn render_of(app: &App, bars: i64, rate: u32) -> Vec<f32> {
     let mut out = Vec::new();
     let span = Span { start: 0, end: bars * BAR, tail: true };
-    render::render(&Song::of(&app.nav), span, 48_000, 1, &Progress::default(), |b| {
+    render::render(&Song::of(&app.nav), span, rate, 1, &Progress::default(), |b| {
         out.extend_from_slice(b);
         Ok(())
     })
@@ -304,7 +321,21 @@ fn render_of(app: &App, bars: i64) -> Vec<f32> {
 /// whose two halves play on from the very sample, with no fade at the cut.
 #[test]
 fn a_cut_song_renders_as_the_whole_one() {
-    let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 48_000 }, false, false);
+    renders_whole_after_cuts(48_000, &[BAR + BEAT]);
+}
+
+/// The same at 44.1 kHz, cut twice on sixteenths that fall between two
+/// samples — 5512.5 frames a sixteenth at 120 bpm — so every piece rounds
+/// its place the same way and no frame is played twice or skipped.
+#[test]
+fn a_recording_cut_between_samples_renders_as_the_whole_one() {
+    renders_whole_after_cuts(44_100, &[BAR + BEAT + 3 * BEAT / 4, BAR + 3 * BEAT + 3 * BEAT / 4]);
+}
+
+/// A synth clip and a recording at `rate`, rendered whole, then cut with
+/// `S` at each of `cuts` and rendered again: the two renders must match.
+fn renders_whole_after_cuts(rate: u32, cuts: &[i64]) {
+    let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: rate }, false, false);
     app.create_instrument_track(InstrumentType::Synth);
     let synth = app.nav.tracks.iter().position(|t| t.instrument_type.is_some()).unwrap();
     let notes = (0..8).map(|b| NoteSnapshot::new(57 + b as u8, 100, b * BEAT, BEAT / 2)).collect();
@@ -315,26 +346,56 @@ fn a_cut_song_renders_as_the_whole_one() {
 
     app.create_audio_track();
     let voice = app.nav.track_cursor;
-    let wave: Vec<f32> = (0..4 * 48_000).map(|i| (i as f32 * 0.031).sin() * 0.5).collect();
-    let pcm = Arc::new(SamplePcm { data: wave, channels: 1, sample_rate: 48_000.0 });
+    let wave: Vec<f32> = (0..4 * rate as usize).map(|i| (i as f32 * 0.031).sin() * 0.5).collect();
+    let pcm = Arc::new(SamplePcm { data: wave, channels: 1, sample_rate: rate as f32 });
     let take = AudioTake { path: "voice.wav".into(), pcm: Some(pcm), skip: 32 };
     app.nav.tracks[voice].clips = vec![Clip::of_audio(0, 2 * BAR, AudioClip::of_take(take))];
     app.resync_track_clips_to_audio(voice, 0);
-    let whole = render_of(&app, 3);
+    let whole = render_of(&app, 3, rate);
 
     for track in [synth, voice] {
-        app.nav.focused_pane = phosphor_app::state::Pane::Tracks;
-        app.nav.track_cursor = track;
+        for &at in cuts {
+            app.nav.focused_pane = phosphor_app::state::Pane::Tracks;
+            app.nav.track_cursor = track;
+            app.nav.track_selected = true;
+            app.nav.track_element = TrackElement::Clip(app.nav.clip_at(track, at).unwrap());
+            app.engine.transport.set_position(at);
+            press(&mut app, KeyCode::Char('S'));
+        }
+        assert_eq!(app.nav.tracks[track].clips.len(), cuts.len() + 1, "track {track} was not cut");
+    }
+    let cut = render_of(&app, 3, rate);
+    assert_eq!(cut.len(), whole.len());
+    let first_difference = whole.iter().zip(&cut).position(|(a, b)| a.to_bits() != b.to_bits());
+    assert_eq!(first_difference, None, "the cut song renders differently");
+}
+
+/// A recording that follows the tempo — by beats and smoothly — cut in two
+/// renders as it did whole: its halves play on through the render that
+/// follows the tempo, ends included.
+#[test]
+fn a_synced_recording_cut_renders_as_the_whole_one() {
+    use phosphor_app::stretch::SyncMode;
+    for sync in [SyncMode::Beats, SyncMode::Smooth] {
+        let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 48_000 }, false, false);
+        app.create_audio_track();
+        let voice = app.nav.track_cursor;
+        let wave: Vec<f32> = (0..6 * 48_000).map(|i| (i as f32 * 0.031).sin() * 0.5).collect();
+        let pcm = Arc::new(SamplePcm { data: wave, channels: 1, sample_rate: 48_000.0 });
+        let mut audio = AudioClip::of_take(AudioTake { path: "voice.wav".into(), pcm: Some(pcm), skip: 32 });
+        (audio.sync, audio.bpm) = (sync, Some(100.0));
+        app.nav.tracks[voice].clips = vec![Clip::of_audio(0, 2 * BAR, audio)];
+        app.resync_track_clips_to_audio(voice, 0);
+        let whole = render_of(&app, 3, 48_000);
         app.nav.track_selected = true;
         app.nav.track_element = TrackElement::Clip(0);
         app.engine.transport.set_position(BAR + BEAT);
         press(&mut app, KeyCode::Char('S'));
-        assert_eq!(app.nav.tracks[track].clips.len(), 2, "track {track} was not cut");
+        assert_eq!(app.nav.tracks[voice].clips.len(), 2);
+        let cut = render_of(&app, 3, 48_000);
+        let first_difference = whole.iter().zip(&cut).position(|(a, b)| a.to_bits() != b.to_bits());
+        assert_eq!(first_difference, None, "{sync:?}: the cut recording renders differently");
     }
-    let cut = render_of(&app, 3);
-    assert_eq!(cut.len(), whole.len());
-    let first_difference = whole.iter().zip(&cut).position(|(a, b)| a.to_bits() != b.to_bits());
-    assert_eq!(first_difference, None, "the cut song renders differently");
 }
 
 /// The halves are saved and come back as they were cut.

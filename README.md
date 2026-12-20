@@ -1427,8 +1427,9 @@ Good to know:
 - On a frozen track you're asked to unfreeze it first.
 - A cut right on a clip's edge does nothing, and says so.
 - If the playhead isn't in the clip, `S` says so instead of guessing.
-- While the song plays, `S` cuts at the next sixteenth, so no note gets
-  left hanging.
+- Cutting while the song plays is fine: a note ringing across a cut the
+  playhead has already passed stops there instead of hanging. The same
+  goes for shrinking, trimming or moving a clip while it plays.
 - Apart from a note ringing across the cut, a split song plays, exports
   and freezes exactly as it did before.
 

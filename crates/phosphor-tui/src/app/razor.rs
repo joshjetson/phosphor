@@ -35,19 +35,20 @@ impl App {
             return false;
         }
         let held = self.nav.element_locked;
-        let clip = &self.nav.tracks[track_idx].clips[clip_idx];
-        let (number, looped) = (clip.number, clip.loop_ticks.is_some());
+        let looped = self.nav.tracks[track_idx].clips[clip_idx].loop_ticks.is_some();
         let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackClips { track_idx });
         let Some(right) = self.nav.cut_clip(track_idx, clip_idx, at) else { return false };
-        self.place_clip(track_idx, right);
-        self.nav.commit_undo(before, "cut clip");
+        // The left half shrinks on the engine before the right half lands,
+        // so no block ever hears the two over the same stretch.
         self.sync_clip_to_audio(track_idx, clip_idx);
+        let right_idx = self.place_clip(track_idx, right);
+        self.nav.commit_undo(before, "cut clip");
 
-        let right_idx = self.nav.tracks[track_idx].clips.len() - 1;
         self.point_at(track_idx, TrackElement::Clip(right_idx));
         self.nav.element_locked = held;
         let place = phosphor_app::state::position_words(&self.nav.tempo, at);
-        let other = self.nav.tracks[track_idx].clips[right_idx].number;
+        let clips = &self.nav.tracks[track_idx].clips;
+        let (number, other) = (clips[right_idx - 1].number, clips[right_idx].number);
         self.flash(if looped {
             format!("clip {number} unrolled and cut at {place} \u{b7} right half is clip {other}")
         } else {
@@ -58,26 +59,20 @@ impl App {
 
     /// `S`: the clip cut at the playhead, to the nearest sixteenth — the
     /// playhead is a place the player chose, and a sixteenth only tidies
-    /// where a pause left it. While the song plays, the next sixteenth: a
-    /// note ringing across a cut the playhead had already passed would
-    /// lose its note-off behind it and hold until the song stops.
+    /// where a pause left it. While the song plays too: a note ringing
+    /// across a cut the playhead has passed is ended by the engine, which
+    /// ends any note an edit takes the off away from.
     pub(crate) fn split_at_playhead(&mut self, clip_idx: usize) {
         let track_idx = self.nav.track_cursor;
         let Some(number) = self.nav.tracks.get(track_idx).and_then(|t| t.clips.get(clip_idx)).map(|c| c.number) else {
             return;
         };
-        let transport = &self.engine.transport;
-        let playhead = transport.position_ticks();
+        let playhead = self.engine.transport.position_ticks();
         if self.nav.clip_at(track_idx, playhead) != Some(clip_idx) {
             self.flash(format!("the playhead isn't in clip {number} \u{b7} park it inside, then S"));
             return;
         }
-        let map = &self.nav.tempo;
-        let at = if transport.is_playing() {
-            LoopStep::Sixteenth.after(map, playhead)
-        } else {
-            snap(LoopStep::Sixteenth, map, playhead)
-        };
+        let at = snap(LoopStep::Sixteenth, &self.nav.tempo, playhead);
         self.cut_clip(track_idx, clip_idx, at);
     }
 

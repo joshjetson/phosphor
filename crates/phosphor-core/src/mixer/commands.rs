@@ -269,10 +269,14 @@ impl Mixer {
             MixerCommand::CreateClip { track_id, start_tick, length_ticks } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     track.clips.push(MidiClip::new(start_tick, length_ticks, Vec::new()));
+                    // Any clip edit may take away a sounding note's off —
+                    // see `sounding`.
+                    track.sounding.edited = true;
                 }
             }
             MixerCommand::UpdateClip { track_id, clip_index, events } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    track.sounding.edited = true;
                     if let Some(clip) = track.clips.get_mut(clip_index) {
                         clip.events = events;
                         // Offs first, controllers between, ons last — see
@@ -283,6 +287,7 @@ impl Mixer {
             }
             MixerCommand::UpdateClipPosition { track_id, clip_index, start_tick, length_ticks } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    track.sounding.edited = true;
                     if let Some(clip) = track.clips.get_mut(clip_index) {
                         clip.start_tick = start_tick;
                         clip.length_ticks = length_ticks;
@@ -291,6 +296,7 @@ impl Mixer {
             }
             MixerCommand::RemoveClip { track_id, clip_index } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    track.sounding.edited = true;
                     if clip_index < track.clips.len() {
                         track.clips.remove(clip_index);
                     }

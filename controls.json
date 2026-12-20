@@ -150,7 +150,7 @@
       "Enter_on_input": "audio tracks: the input it records — in1 → in2 → 1+2 (stereo); one undo step",
       "Enter_on_follow": "instrument tracks (the cell after arm, shown as fol): how the track follows the chord track — off → scale → chords → voicing → off; one undo step; the header shows scl / chd / vce while it follows; Drum Racks and sampler pad maps refuse and say why; a live chordulator on the track leads instead (follow off: the chordulator leads)",
       "i": "audio tracks: monitoring on/off — hear the input while armed; crossed out on the header when off",
-      "S": "on a clip: split it at the playhead, to the nearest sixteenth (while playing, the next sixteenth, so no note is left hanging) — see razor",
+      "S": "on a clip: split it at the playhead, to the nearest sixteenth, playing or stopped (a note ringing across a cut the playhead has passed is ended, never left hanging) — see razor",
       "t": "razor mode on the lanes (-- RAZOR --) — see razor; also with no track selected"
     },
     "clip_locked": {

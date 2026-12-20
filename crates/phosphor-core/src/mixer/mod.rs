@@ -596,6 +596,9 @@ pub struct AudioTrack {
     /// The clip notes chance left out, whose note-offs are left out with
     /// them. See [`crate::chance::Skipped`].
     skipped: crate::chance::Skipped,
+    /// The clip notes sounding, so an edit never leaves one hanging. See
+    /// [`sounding`].
+    sounding: sounding::Sounding,
     /// Pre-instrument MIDI effects, run over the assembled event list.
     midi_fx: Vec<crate::midi_fx::MidiFxSlot>,
     /// Note-offs owed by a slot that was just bypassed or removed, played
@@ -685,6 +688,7 @@ impl AudioTrack {
             solo_kin: false,
             plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
             skipped: crate::chance::Skipped::default(),
+            sounding: sounding::Sounding::default(),
             midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
             // Room for every key's off: the follow stage can owe one per
             // pitch when the transport stops.
@@ -1528,8 +1532,14 @@ impl Mixer {
             // skipped note belongs to a time a stop, a jump or the loop's
             // wrap has left behind, so the book starts clean with the window.
             let dice = crate::chance::Dice { seat: track.handle.config.seat(), pass: loop_pass };
+            // The clip notes sounding end with them — and, after an edit to
+            // the clips, any whose off is no longer coming. See `sounding`.
+            let edited = std::mem::take(&mut track.sounding.edited);
             if !playing || !window.is_continuous() {
                 track.skipped.clear();
+                track.sounding.release_all(&mut track.plugin_events);
+            } else if edited {
+                track.sounding.release_orphans(&track.clips, window.from(), &mut track.plugin_events);
             }
 
             // ── Pattern playback ──
@@ -1565,6 +1575,7 @@ impl Mixer {
                         if !track.skipped.admit(dice, tick, event) {
                             continue;
                         }
+                        track.sounding.note(event.status, event.data1, event.data2);
                         track.plugin_events.push(MidiEvent {
                             sample_offset: window.sample_offset(tick),
                             status: event.status,
@@ -2151,6 +2162,7 @@ mod mix;
 mod inserts;
 mod lfo;
 pub mod playground;
+mod sounding;
 mod test_tone;
 mod track_input;
 mod track_record;
@@ -2178,5 +2190,7 @@ mod tests_follow;
 mod tests_chordulator;
 #[cfg(test)]
 mod tests_chance;
+#[cfg(test)]
+mod tests_sounding;
 #[cfg(test)]
 mod tests_lfo;
