@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.133 — Velocity, and the last of the mouse
+
+The piano roll can now edit velocity. Press A and a lane of stems opens under the notes, one per note, as tall as it is loud. k and j make the notes at the cursor louder or softer (K and J in bigger steps), r ramps a highlight from its first note to its last, d puts them back to the default. Click a stem to set it, or drag across the lane to draw a line through every note you cross. On the grid itself , and . change the note under the cursor (< and > in bigger steps). [ and ] still step through the mod wheel, bend and the other controllers, and those lanes now take clicks and drags too. The Deck's Automation screen is now called Lane.
+
+The mouse's last pieces: drag the sampler's trim markers and chop cuts, press Esc during any drag to call it off and put everything back, Ctrl+drag (or Alt+drag) a clip to drop a copy, and click or drag the knobs on the step grid and the sampler pads.
+
 ## 0.3.132 — Keys and clicks together
 
 The keys and the mouse now always work together, with nothing to switch. A click no longer asks you to leave a mode first: clicking away from the ruler, the loop brace, edit mode, a control search or a waiting MIDI learn leaves it the way its key does, keeping your work, and then does what you clicked. A click past a held knob, fader or clip lets go of it and acts. The computer keyboard (Ctrl+K) stays on while you click around, and keys pressed by a click or the Deck never play notes (the Deck's Back still leaves it). Right after a click, h/j/k/l and the arrows carry on from what you clicked. Shift with an arrow now does what the capital letter does (H/L, J/K) wherever those exist.
