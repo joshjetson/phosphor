@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.136 — The razor, and a beat from clicks alone
+
+Clips can be cut in two. Press S on a clip to split it at the playhead, or press t (or click the scissors beside + add) for the razor: a line follows the pointer, a click cuts there, and h/l with Enter cut from the keys. Notes crossing the cut end there, a recording plays on seamlessly across it, and one u puts the clip back whole.
+
+A whole beat can now be made with the mouse alone: a menu button at the top left opens everything the Space menu holds, + add puts in a track, undo and redo sit under it on a wide screen, and a double-click on an empty lane makes a clip there. The README walks through it in twelve steps.
+
+Also: clips are numbered in the order they sit in the song, even after a recording; a note no longer hangs when its clip is shortened, cut or removed behind the playhead while playing; and the audio setup (Space G) has a cue output, for headphones on outputs 3/4 or split across the ears, ready for the playground coming next.
+
 ## 0.3.135 — Every fader in the mixer
 
 The send buses and the master now show a fader beside their meter, like every other track, and it holds with Enter, turns with h/l, drags with the mouse and undoes with u. A group's fader, pan and sends now hold and drag too. Before this only a controller could change these levels. Each send and the master also show their fx cell, so the cursor lands on something you can see and click.
