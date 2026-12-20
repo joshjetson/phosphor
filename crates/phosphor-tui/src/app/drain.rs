@@ -90,24 +90,54 @@ impl App {
         // arrives late in the frame's wait still brings its burst with it.
         let mut started: Option<std::time::Instant> = None;
         let mut handled = 0;
+        // Whether a key or a click has changed the screen since it was drawn.
+        let mut changed = false;
         while handled < BURST_EVENTS
             && started.is_none_or(|at| at.elapsed() < BURST_TIME)
             && self.running
             && !self.hangup.raised()
             && self.plugin_wait.is_none()
         {
-            let Some(event) = next() else { break };
+            let Some(event) = self.mouse.waiting.take().or_else(&mut next) else { break };
             started.get_or_insert_with(std::time::Instant::now);
+            handled += 1;
+            let wheel = match &event {
+                Event::Key(_) => {
+                    // A key puts the hints back where the pointer's line was.
+                    self.mouse.at = None;
+                    false
+                }
+                // Where the pointer is, and no more: a flood of moves is
+                // one store each, read by the next frame.
+                Event::Mouse(mouse) if self.mouse.follow(mouse) => continue,
+                // A click or the wheel acts on what the last frame showed.
+                // After a key or a click has changed the screen, it waits
+                // for the frame that shows what it is landing on.
+                Event::Mouse(_) if changed => {
+                    self.mouse.waiting = Some(event);
+                    break;
+                }
+                Event::Mouse(mouse) => is_wheel(mouse),
+                _ => false,
+            };
             let key = matches!(event, Event::Key(_));
             self.handle_event(event);
-            handled += 1;
-            if !key {
+            // A wheel only scrolls, and a turn of it is many events: they
+            // carry on together. A click ends the pass, like a resize.
+            changed |= !wheel;
+            if !key && !wheel {
                 break;
             }
             self.follow_layout(w, h);
         }
         handled
     }
+}
+
+/// Whether a mouse event is the wheel's.
+fn is_wheel(event: &crossterm::event::MouseEvent) -> bool {
+    use crossterm::event::MouseEventKind as Kind;
+    matches!(event.kind, Kind::ScrollUp | Kind::ScrollDown | Kind::ScrollLeft | Kind::ScrollRight)
 }
 
 #[cfg(test)]

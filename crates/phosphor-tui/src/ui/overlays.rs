@@ -8,7 +8,7 @@ use super::*;
 /// be — the step sequencer's is forty lines — and a card that is trimmed to
 /// the terminal is a card that silently stops telling the truth on a short
 /// one.
-pub(super) fn render_help_card(frame: &mut Frame, nav: &NavState, topic: &HelpTopic) {
+pub(super) fn render_help_card(frame: &mut Frame, nav: &NavState, topic: &HelpTopic) -> Rect {
     let area = frame.area();
     let height = phosphor_app::state::help_box_height(area.height, topic.body.len());
     let width = area.width.clamp(20, 72).min(area.width);
@@ -63,6 +63,7 @@ pub(super) fn render_help_card(frame: &mut Frame, nav: &NavState, topic: &HelpTo
         Paragraph::new(Line::from(footer)),
         Rect::new(inner.x, inner.y + rows as u16, inner.width, 1),
     );
+    card
 }
 
 /// The "what's new" card, shown once after an update.

@@ -43,6 +43,8 @@ pub enum SpaceAction {
     UndoHistory,
     /// The computer keyboard as a MIDI keyboard — Ctrl+K anywhere.
     ComputerKeys,
+    /// The mouse on or off: a preference of this computer.
+    ToggleMouse,
 }
 
 impl SpaceAction {
@@ -55,7 +57,7 @@ impl SpaceAction {
         matches!(
             self,
             Self::PlayPause | Self::Stop | Self::ToggleRecord | Self::KeepPlayed
-                | Self::ToggleMetronome | Self::Panic | Self::CycleTheme
+                | Self::ToggleMetronome | Self::Panic | Self::CycleTheme | Self::ToggleMouse
         )
     }
 }
@@ -250,13 +252,14 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+g", "audio",     "input, latency, test tone"),
     ("spc+c", "midi map",  "what your controller's knobs do"),
     ("spc+v", "vibe",      "the next colour theme"),
+    ("spc+M", "mouse",     "clicks on or off · Shift+drag still selects text"),
     (KEYS_ROW, "keys",     "play the computer keyboard"),
     ("spc+h", "help",      "help topics, a card each"),
 ];
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 7), ("SONG", 7), ("EDIT", 5), ("GO TO", 4), ("SETUP", 5)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 7), ("SONG", 7), ("EDIT", 5), ("GO TO", 4), ("SETUP", 6)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

@@ -7,6 +7,7 @@ pub(super) fn render_bottom_bar(
     area: Rect,
     nav: &NavState,
     status: Option<&str>,
+    hits: &mut HitMap,
 ) {
     // The tag's cell is sixteen wide, so the hints start in one place, and
     // wider for a tag that needs it — `-- TRANSPORT --` and `-- KEY
@@ -102,6 +103,18 @@ pub(super) fn render_bottom_bar(
                 phosphor_app::state::elide_right(msg, usize::from(room.width)),
                 theme::amber_bright(),
             )),
+            room,
+        );
+        return;
+    }
+
+    // What the pointer rests on, said where the hints go: the thing, what
+    // a click does, and the key that does the same. Only once the mouse
+    // has moved, and a key puts the hints back.
+    if let Some(tip) = hits.hovered().and_then(|(_, target)| hit::tip(target, nav)) {
+        let room = Rect::new(cols[1].x, area.y, area.right().saturating_sub(cols[1].x), area.height);
+        frame.render_widget(
+            Paragraph::new(Span::styled(phosphor_app::state::elide_right(&tip, usize::from(room.width)), theme::muted())),
             room,
         );
         return;
@@ -479,8 +492,20 @@ pub(super) fn render_bottom_bar(
     let ks: Vec<Span> = keys
         .iter()
         .take_while(|hint| {
+            let fits = used + hint_width(hint) <= usize::from(room.width) + 2;
+            // Each key of a hint is a button for that key, at the cells it
+            // is drawn in: a pair's own letters, or a lone key's whole
+            // hint, its word too.
+            if fits {
+                let x = room.x + used as u16;
+                let whole = hint_width(hint) as u16 - 2;
+                hit::hint_keys(hint.0, |offset, width, code, mods| {
+                    let width = if hint.0.chars().count() as u16 == width { whole } else { width };
+                    hits.add(Rect::new(x + offset, area.y, width, 1).intersection(room), Target::Key(code, mods));
+                });
+            }
             used += hint_width(hint);
-            used <= usize::from(room.width) + 2
+            fits
         })
         // The Glow hint: the key in the accent, so the eye finds the keys
         // down the row, and its word a step quieter beside it.
@@ -506,14 +531,26 @@ pub(super) fn render_bottom_bar(
         right.push(Span::styled(nb.to_string(), theme::amber_bright().add_modifier(Modifier::BOLD)));
         right.push(Span::styled("_ ", theme::amber()));
     }
-    for p in [Pane::Transport, Pane::Tracks, Pane::ClipView] {
+    let mut panes = [(0, 0, Pane::Transport); 3];
+    for (i, p) in [Pane::Transport, Pane::Tracks, Pane::ClipView].into_iter().enumerate() {
         let a = nav.focused_pane == p;
         let s = if a { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::quiet() };
         let gap = if p == Pane::ClipView { "" } else { "  " };
+        let from = right.iter().map(Span::width).sum::<usize>();
         right.push(Span::styled(format!("spc+{}", p.number()), s));
-        right.push(Span::styled(format!("{d}{}{gap}", p.label()), if a { theme::amber() } else { theme::muted() }));
+        let word = if a { theme::amber() } else { theme::muted() };
+        right.push(Span::styled(format!("{d}{}", p.label()), word));
+        panes[i] = (from, right.iter().map(Span::width).sum::<usize>() - from, p);
+        right.push(Span::styled(gap, word));
     }
-    frame.render_widget(Paragraph::new(fit_line(Line::from(right), usize::from(cols[2].width))).alignment(Alignment::Right), cols[2]);
+    // Each pane's name focuses it, where the right-aligned line put it.
+    let line = fit_line(Line::from(right), usize::from(cols[2].width));
+    let start = cols[2].right().saturating_sub(line.width() as u16);
+    for (from, width, p) in panes {
+        let rect = Rect::new(start.saturating_add(from as u16), area.y, width as u16, 1).intersection(cols[2]);
+        hits.add(rect, Target::Pane(p));
+    }
+    frame.render_widget(Paragraph::new(line).alignment(Alignment::Right), cols[2]);
 }
 
 pub(super) fn grid_to_lines(grid: Vec<Vec<(char, Style)>>) -> Vec<Line<'static>> {

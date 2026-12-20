@@ -1,0 +1,45 @@
+//! Help topic: the mouse.
+
+use crate::state::help::HelpTopic;
+use crate::state::help::HelpLine::{Gap, Heading, Key, Note};
+
+pub(crate) const TOPIC: HelpTopic = HelpTopic {
+    title: "mouse",
+    summary: "click what you would press; selecting text",
+    body: &[
+        Note("Every click does what a key already does \u{2014} nothing"),
+        Note("is mouse-only, and the keys work as they always have."),
+        Gap,
+        Key("click", "a pane, track, clip or tab: the cursor goes there"),
+        Key("click", "m s r on a track: mute, solo, arm"),
+        Key("click", "rec, loop, click, count, take: as Enter on them"),
+        Key("click", "a hint on the bottom bar: presses its key"),
+        Key("click", "a Space menu row or help topic: runs it"),
+        Key("click", "outside the Space menu: closes it"),
+        Key("double-click", "Enter on it: a clip opens, a fader holds"),
+        Key("wheel", "tracks up and down, the piano roll's notes, a list"),
+        Key("shift+wheel", "along the song, or the piano roll's columns"),
+        Key("spc+M", "the mouse on or off, remembered"),
+        Gap,
+        Note("Resting the pointer on something underlines it and the"),
+        Note("bottom bar says what a click does and its key. A key"),
+        Note("puts the hints back."),
+        Gap,
+        Note("A mode that holds the keys \u{2014} the ruler, the loop"),
+        Note("brace, edit mode, the computer keyboard \u{2014} holds the"),
+        Note("clicks too: Esc first, or click esc on the bottom bar."),
+        Gap,
+        Heading("selecting text"),
+        Note("While Phosphor reads the mouse the terminal's own"),
+        Note("selection needs a key held while dragging:"),
+        Note("Shift \u{2014} kitty, WezTerm, Alacritty, GNOME Terminal,"),
+        Note("Konsole, xterm, Windows Terminal"),
+        Note("Option \u{2014} iTerm2"),
+        Note("fn \u{2014} macOS Terminal (or Cmd+R turns reporting off)"),
+        Note("In tmux, clicks reach Phosphor with set -g mouse on."),
+        Gap,
+        Note("spc+M (a capital M) turns the mouse off and keeps it off, in"),
+        Note("config.json; phosphor --no-mouse leaves it off for one"),
+        Note("run. Over SSH it works wherever the terminal sends it."),
+    ],
+};

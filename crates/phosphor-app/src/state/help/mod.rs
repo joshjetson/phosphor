@@ -59,6 +59,7 @@ pub const HELP_TOPICS: &[HelpTopic] = &[
     topics::chord_track::TOPIC,
     topics::undo_history::TOPIC,
     topics::themes::TOPIC,
+    topics::mouse::TOPIC,
     topics::shortcuts::TOPIC,
 ];
 

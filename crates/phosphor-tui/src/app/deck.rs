@@ -202,7 +202,9 @@ impl App {
         self.press_code(code, modifiers);
     }
 
-    fn press_code(&mut self, code: KeyCode, modifiers: KeyModifiers) {
+    /// A key pressed through the keyboard's own door, for the deck and the
+    /// mouse alike: whatever they do, a key already does.
+    pub(crate) fn press_code(&mut self, code: KeyCode, modifiers: KeyModifiers) {
         self.handle_event(crossterm::event::Event::Key(crossterm::event::KeyEvent {
             code,
             modifiers,

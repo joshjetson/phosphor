@@ -32,6 +32,11 @@ struct Cli {
     #[arg(long)]
     no_midi: bool,
 
+    /// Leave the mouse to the terminal for this run (Space M turns it off
+    /// for good)
+    #[arg(long)]
+    no_mouse: bool,
+
     /// Print the Phosphor Deck's control layout as JSON — every control and
     /// the MIDI message it sends — for building the deck's firmware, then exit.
     #[arg(long)]
@@ -120,7 +125,7 @@ fn main() -> Result<()> {
             .with_env_filter(tracing_subscriber::EnvFilter::new("off"))
             .init();
 
-        phosphor_tui::run(request, !cli.no_audio, !cli.no_midi)
+        phosphor_tui::run(request, !cli.no_audio, !cli.no_midi, !cli.no_mouse)
     }
 }
 

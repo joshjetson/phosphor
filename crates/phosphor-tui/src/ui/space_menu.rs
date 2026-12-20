@@ -25,14 +25,17 @@ const GROUP_MIN: u16 = 20;
 /// The label column inside a group.
 const LABEL_W: usize = 11;
 
-pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
+    let area = frame.area();
+    // A click outside the menu or the card backs out of it, as Esc does.
+    hits.cover(area, Target::Dismiss);
     // A topic being read replaces the menu rather than sitting beside it:
     // there is one thing on the screen and one set of keys for it.
     if let Some(topic) = nav.space_menu.open_help() {
-        super::overlays::render_help_card(frame, nav, topic);
+        let card = super::overlays::render_help_card(frame, nav, topic);
+        hits.add(card, Target::Sheet);
         return;
     }
-    let area = frame.area();
     let wanted = match nav.space_menu.section {
         SpaceMenuSection::Help => HELP_TOPICS.len() as u16 + 4,
         SpaceMenuSection::Actions => SHEET_ROWS,
@@ -50,6 +53,7 @@ pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
     }
     frame.render_widget(Clear, sheet);
     frame.render_widget(Block::default().style(Style::default().bg(theme::overlay_bg())), sheet);
+    hits.add(sheet, Target::Sheet);
 
     // The rule along the top, in the accent.
     let accent = theme::glow().accent;
@@ -59,15 +63,15 @@ pub(super) fn render_space_menu(frame: &mut Frame, nav: &NavState) {
     title_row(frame, Rect::new(sheet.x + 1, y0 + 1, sheet.width.saturating_sub(2), 1), nav);
     let body = Rect::new(sheet.x + 1, y0 + 2, sheet.width.saturating_sub(2), height.saturating_sub(4));
     let (key, says) = match (nav.space_menu.section, nav.space_menu.search.is_some()) {
-        (_, true) => search_body(frame, body, nav),
+        (_, true) => search_body(frame, body, nav, hits),
         (SpaceMenuSection::Actions, false) => {
             if body.width / SPACE_GROUPS.len() as u16 >= GROUP_MIN && body.height >= 8 {
-                sheet_body(frame, body, nav)
+                sheet_body(frame, body, nav, hits)
             } else {
-                list_body(frame, body, nav)
+                list_body(frame, body, nav, hits)
             }
         }
-        (SpaceMenuSection::Help, false) => help_body(frame, body, nav),
+        (SpaceMenuSection::Help, false) => help_body(frame, body, nav, hits),
     };
     let buf = frame.buffer_mut();
     sentence(buf, Rect::new(sheet.x + 1, sheet.bottom() - 1, sheet.width.saturating_sub(2), 1), &key, &says);
@@ -139,7 +143,7 @@ fn action_sentence(row: usize) -> (String, String) {
 }
 
 /// The five groups side by side.
-fn sheet_body(frame: &mut Frame, area: Rect, nav: &NavState) -> (String, String) {
+fn sheet_body(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) -> (String, String) {
     let col_w = area.width / SPACE_GROUPS.len() as u16;
     let mut row = 0;
     for (g, &(name, count)) in SPACE_GROUPS.iter().enumerate() {
@@ -148,7 +152,10 @@ fn sheet_body(frame: &mut Frame, area: Rect, nav: &NavState) -> (String, String)
         for i in row..row + count {
             lines.push(action_line(i, nav.space_menu.cursor == i, usize::from(col_w.saturating_sub(2))));
         }
-        frame.render_widget(Paragraph::new(lines), Rect::new(x, area.y + 1, col_w.saturating_sub(2), area.height.saturating_sub(1)));
+        let column = Rect::new(x, area.y + 1, col_w.saturating_sub(2), area.height.saturating_sub(1));
+        frame.render_widget(Paragraph::new(lines), column);
+        // The group's name takes the column's first line.
+        rows_at(hits, column, row..row + count, 1, 0);
         row += count;
     }
     action_sentence(nav.space_menu.cursor.min(SPACE_ACTIONS.len() - 1))
@@ -156,7 +163,7 @@ fn sheet_body(frame: &mut Frame, area: Rect, nav: &NavState) -> (String, String)
 
 /// The same items as one list, the group names between them, scrolled to
 /// keep the cursor in sight: a screen too narrow for five columns.
-fn list_body(frame: &mut Frame, area: Rect, nav: &NavState) -> (String, String) {
+fn list_body(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) -> (String, String) {
     let mut lines = Vec::new();
     let mut cursor_line = 0;
     let mut row = 0;
@@ -173,11 +180,31 @@ fn list_body(frame: &mut Frame, area: Rect, nav: &NavState) -> (String, String) 
     let rows = usize::from(area.height).max(1);
     let first = (cursor_line + 1).saturating_sub(rows);
     frame.render_widget(Paragraph::new(lines).scroll((first as u16, 0)), area);
+    // Each group's rows sit under its name, one line further down for
+    // every group before.
+    let mut row = 0;
+    for (g, &(_, count)) in SPACE_GROUPS.iter().enumerate() {
+        rows_at(hits, area, row..row + count, row + g + 1, first);
+        row += count;
+    }
     action_sentence(nav.space_menu.cursor.min(SPACE_ACTIONS.len() - 1))
 }
 
+/// Register the list's rows `items` as clickable: item `items.start` is on
+/// line `line` of `area`'s text, the rest follow it, and the text is
+/// scrolled down by `scroll` lines. A click on a row is the cursor put
+/// there and Enter.
+fn rows_at(hits: &mut HitMap, area: Rect, items: std::ops::Range<usize>, line: usize, scroll: usize) {
+    let shown = scroll..scroll + usize::from(area.height);
+    for (i, item) in items.enumerate() {
+        if shown.contains(&(line + i)) {
+            hits.add(Rect::new(area.x, area.y + (line + i - scroll) as u16, area.width, 1), Target::MenuRow(item));
+        }
+    }
+}
+
 /// What `/` has found: actions first, then keys from the help cards.
-fn search_body(frame: &mut Frame, area: Rect, nav: &NavState) -> (String, String) {
+fn search_body(frame: &mut Frame, area: Rect, nav: &NavState, hit_map: &mut HitMap) -> (String, String) {
     let hits = nav.space_menu.hits();
     let width = usize::from(area.width);
     if hits.is_empty() {
@@ -200,6 +227,7 @@ fn search_body(frame: &mut Frame, area: Rect, nav: &NavState) -> (String, String
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), area);
+    rows_at(hit_map, area, 0..hits.len(), 0, first);
     match hits[cursor] {
         SpaceHit::Action(row) => action_sentence(row),
         SpaceHit::Key { topic, line } => match HELP_TOPICS[topic].body[line] {
@@ -227,7 +255,7 @@ fn key_line(topic: usize, line: usize, here: bool, width: usize) -> Line<'static
 }
 
 /// The help topics, Tab from the actions.
-fn help_body(frame: &mut Frame, area: Rect, nav: &NavState) -> (String, String) {
+fn help_body(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) -> (String, String) {
     let rows = usize::from(area.height).max(1);
     let cursor = nav.space_menu.cursor.min(HELP_TOPICS.len() - 1);
     let first = (cursor + 1).saturating_sub(rows);
@@ -251,5 +279,6 @@ fn help_body(frame: &mut Frame, area: Rect, nav: &NavState) -> (String, String) 
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), area);
+    rows_at(hits, area, 0..HELP_TOPICS.len(), 0, first);
     ("enter".to_string(), format!("reads {}: {}", HELP_TOPICS[cursor].title, HELP_TOPICS[cursor].summary))
 }

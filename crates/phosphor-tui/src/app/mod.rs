@@ -50,6 +50,7 @@ mod lfo_ops;
 mod midi_files;
 mod midi_learn;
 mod midi_learn_apply;
+mod mouse;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
 mod sequencer_record;
@@ -307,6 +308,9 @@ pub struct App {
     pub(crate) held_edit: Option<(crate::state::undo::StateSlice, &'static str)>,
     /// `'` was pressed: the next digit jumps to that section.
     pub(crate) jump_armed: bool,
+    /// The mouse: whether it is on, the frame's clickable places, the
+    /// pointer — see [`mouse`].
+    pub(crate) mouse: mouse::Mouse,
     /// What the last change moved on the screen, lit and draining — see
     /// [`crate::ui::kit::flash`].
     value_flash: crate::ui::kit::flash::ValueFlash,
@@ -682,6 +686,7 @@ impl App {
             live_take_notes: 0,
             held_edit: None,
             jump_armed: false,
+            mouse: Default::default(),
             value_flash: Default::default(),
             tempo_maps_sent: Vec::new(),
             chord_maps_sent: Vec::new(),
@@ -713,8 +718,15 @@ impl App {
     const STATUS_TIMEOUT: Duration = Duration::from_secs(4);
 
     /// The status message if it is still current, `None` once it has expired.
+    #[cfg(test)]
     pub(crate) fn live_status(&self) -> Option<&str> {
-        self.status_message
+        Self::live(&self.status_message)
+    }
+
+    /// [`App::live_status`] of a message on its own, so the frame can read
+    /// it while it lends the mouse's map to the drawing.
+    fn live(message: &Option<(String, std::time::Instant)>) -> Option<&str> {
+        message
             .as_ref()
             .filter(|(_, at)| at.elapsed() < Self::STATUS_TIMEOUT)
             .map(|(msg, _)| msg.as_str())
@@ -869,6 +881,7 @@ impl App {
         execute!(screen, EnterAlternateScreen, crossterm::cursor::Hide)?;
         let backend = CrosstermBackend::new(screen);
         let mut terminal = Terminal::new(backend)?;
+        crate::console::capture_mouse(self.mouse.on);
 
         // Install panic hook that restores terminal before printing the panic
         let original_hook = std::panic::take_hook();
@@ -898,6 +911,7 @@ impl App {
 
         // Restore terminal — always runs even if main_loop errored
         crate::console::report_key_releases(false);
+        crate::console::capture_mouse(false);
         let _ = terminal::disable_raw_mode();
         let _ = execute!(
             terminal.backend_mut(),
@@ -1021,10 +1035,12 @@ impl App {
             // the draw, which borrows the rest of the app.
             let edit_id = self.nav.undo_stack.edit_id();
             let mut flash = std::mem::take(&mut self.value_flash);
-            let status = self.live_status();
+            let status = Self::live(&self.status_message);
+            let mouse = &mut self.mouse;
             let drawn = terminal.draw(|frame| {
-                ui::render(frame, &snapshot, &self.nav, status);
+                ui::draw(frame, &snapshot, &self.nav, status, &mut mouse.hits);
                 flash.apply(frame.buffer_mut(), edit_id, std::time::Instant::now());
+                mouse.hits.settle(frame.buffer_mut(), mouse.at);
             });
             self.value_flash = flash;
             drawn?;

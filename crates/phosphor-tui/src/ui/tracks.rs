@@ -3,7 +3,7 @@
 
 use super::*;
 
-pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     let shown = nav.shown_rows();
     let solo_on = nav.tracks.iter().any(|t| t.soloed);
     let links = phosphor_app::state::LinkCensus::of(&nav.tracks);
@@ -31,7 +31,7 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
         };
 
         let r = Rect::new(area.x, y, area.width, TRACK_H);
-        render_track_row(frame, r, &ctx, snap);
+        render_track_row(frame, r, &ctx, snap, hits);
     }
 
     // Rows above and below the pane are said in the gutter between the
@@ -49,18 +49,20 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
     }
 }
 
-pub(super) fn render_track_row(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: &TransportSnapshot) {
+pub(super) fn render_track_row(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: &TransportSnapshot, hits: &mut HitMap) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Length(header_width(area.width)), Constraint::Length(1), Constraint::Min(4)])
         .split(area);
 
-    render_header(frame, cols[0], ctx);
+    // The whole row selects its track; its cells and clips lie on top.
+    hits.add(area, Target::Track(ctx.index, TrackElement::Label));
+    render_header(frame, cols[0], ctx, hits);
 
     let sep: Vec<Line> = (0..area.height)
         .map(|_| Line::from(Span::styled("\u{2502}", theme::border_style())))
         .collect();
     frame.render_widget(Paragraph::new(sep), cols[1]);
 
-    render_clips(frame, cols[2], ctx, snap);
+    render_clips(frame, cols[2], ctx, snap, hits);
 }

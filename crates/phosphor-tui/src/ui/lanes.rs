@@ -47,8 +47,8 @@ pub(super) fn brace_shown(nav: &NavState) -> bool {
     nav.loop_editor.active || nav.loop_editor.enabled
 }
 
-pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: &TransportSnapshot) {
-    let TrackCtx { track, is_selected: sel, is_dimmed: dim, nav, links, held_link, .. } = *ctx;
+pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: &TransportSnapshot, hits: &mut HitMap) {
+    let TrackCtx { track, index, is_selected: sel, is_dimmed: dim, nav, links, held_link, .. } = *ctx;
     let tc = theme::track_color(track.color_index);
     let (w, h) = (area.width as usize, area.height as usize);
     if w == 0 || h == 0 {
@@ -80,7 +80,11 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         let mut look = ClipLook::new(colour, focused, dim, clip.has_content);
         look.link = links.live(clip);
         look.held_copy = !focused && look.link.is_some() && look.link == held_link;
-        draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo);
+        // Where it was drawn is where a click finds it.
+        if let Some((a, b)) = draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo) {
+            let rect = Rect::new(area.x + a as u16, area.y, (b - a) as u16, body_rows.min(h) as u16);
+            hits.add(rect, Target::Track(index, TrackElement::Clip(ci)));
+        }
     }
 
     let label_end = if h > 1 { draw_floor(&mut grid, &view, track, &lane_name(ctx), tc, dim, w) } else { 0 };
@@ -192,10 +196,10 @@ impl ClipLook {
     }
 }
 
-fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, look: ClipLook, rows: usize, map: &phosphor_core::tempo_map::TempoMap) {
+fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, look: ClipLook, rows: usize, map: &phosphor_core::tempo_map::TempoMap) -> Option<(usize, usize)> {
     let w = grid.first().map_or(0, Vec::len);
     let end = clip.start_tick + clip.length_ticks;
-    let Some((a, b)) = span_columns(view, clip.start_tick, end, w) else { return };
+    let (a, b) = span_columns(view, clip.start_tick, end, w)?;
     let starts_on_screen = view.column(clip.start_tick, w) >= 0;
 
     let fill = Style::default().fg(look.ink).bg(look.fill);
@@ -276,6 +280,7 @@ fn draw_clip(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, clip: &Clip, lo
             }
         }
     }
+    Some((a, b))
 }
 
 /// The braille dots of an audio clip's waveform: for each half cell of

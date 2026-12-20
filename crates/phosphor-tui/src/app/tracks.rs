@@ -123,6 +123,7 @@ impl App {
             SpaceAction::EditMode => {
                 self.enter_edit_mode();
             }
+            SpaceAction::ToggleMouse => self.toggle_mouse(),
             SpaceAction::Presets => {
                 self.open_preset_browser();
             }

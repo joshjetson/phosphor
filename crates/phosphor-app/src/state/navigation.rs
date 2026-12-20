@@ -43,6 +43,8 @@ impl NavState {
             'u' => Some(SpaceAction::Versions),
             'z' => Some(SpaceAction::UndoHistory),
             'v' => Some(SpaceAction::CycleTheme),
+            // A capital, as K is: m is the metronome.
+            'M' => Some(SpaceAction::ToggleMouse),
             'h' => {
                 self.space_menu.open = true;
                 self.space_menu.section = SpaceMenuSection::Help;

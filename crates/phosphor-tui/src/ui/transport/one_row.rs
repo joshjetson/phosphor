@@ -1,7 +1,7 @@
 //! The transport in one row, for a screen under 24 rows: the branding, the
 //! fields, the song strip in whatever room they leave, and the position.
 
-use super::fields::{drop_from, fields, line_of, width_of, Field, Keep};
+use super::fields::{drop_from, fields, line_of, register, width_of, Field, Keep};
 use super::super::*;
 
 /// The width the branding takes, when there is room for it.
@@ -10,7 +10,7 @@ const BRAND_WIDTH: u16 = 12;
 /// The least room the song strip is worth drawing in.
 const STRIP_MIN: u16 = 10;
 
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     let mut fields = fields(nav, snap, false);
 
     // Bar, real time through every tempo change, and bar.beat.tick in the
@@ -78,10 +78,15 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     let strip_w = middle_w.saturating_sub(used + 3);
     let middle = Rect::new(area.x + brand_width, area.y, middle_w, 1);
     if strip_w >= STRIP_MIN {
+        register(&fields, middle.x + 1, area.y, used, hits);
         frame.render_widget(Paragraph::new(line_of(fields)), Rect { x: middle.x + 1, width: used, ..middle });
         let strip = Rect::new(middle.x + used + 2, area.y, strip_w, 1);
         super::minimap::render(frame.buffer_mut(), strip, nav, snap);
     } else {
+        // Centred the way the paragraph centres a line: the spare cells
+        // halved, the odd one to the right.
+        let left = middle.width.saturating_sub(used) / 2;
+        register(&fields, middle.x + left, area.y, middle.width.saturating_sub(left), hits);
         frame.render_widget(Paragraph::new(line_of(fields)).alignment(Alignment::Center), middle);
     }
     frame.render_widget(

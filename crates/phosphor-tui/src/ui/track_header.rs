@@ -132,8 +132,12 @@ struct Cells {
     mute: Span<'static>,
     solo: Span<'static>,
     /// An audio track's input or an instrument's chord follow, when it
-    /// shows.
+    /// shows, and which of the two it is.
     side: Option<Span<'static>>,
+    side_is: TrackElement,
+    /// The arm switch as a cell: not a group's fold, which only looks like
+    /// one.
+    arm_is: Option<TrackElement>,
     /// Pan and the two sends — not on a bus.
     routing: Option<[Span<'static>; 3]>,
     /// The key-listen and pattern marks.
@@ -344,6 +348,8 @@ impl Cells {
             mute,
             solo,
             side,
+            side_is: if track.is_audio() { TrackElement::Input } else { TrackElement::Follow },
+            arm_is: (!track.is_group()).then_some(TrackElement::RecordArm),
             routing,
             marks,
             level,
@@ -364,12 +370,38 @@ struct Row {
     width: u16,
     meter: Option<(u16, u16)>,
     fader: Option<(u16, u16)>,
+    /// The cells the cursor steps onto, where they landed: a click on one
+    /// is the cursor put there.
+    cells: Vec<(u16, u16, TrackElement)>,
 }
 
 impl Row {
     fn push(&mut self, span: Span<'static>) {
         self.width += span.content.chars().count() as u16;
         self.spans.push(span);
+    }
+
+    /// `span`, as the cell `element`.
+    fn cell(&mut self, span: Span<'static>, element: TrackElement) {
+        self.cell_if(span, Some(element));
+    }
+
+    /// `span`, as the cell `element` if it is one.
+    fn cell_if(&mut self, span: Span<'static>, element: Option<TrackElement>) {
+        if let Some(element) = element {
+            self.cells.push((self.width, span.content.chars().count() as u16, element));
+        }
+        self.push(span);
+    }
+
+    /// Pan and the two sends, a space between: the same three cells at
+    /// every width.
+    fn routing(&mut self, [pan, a, b]: &[Span<'static>; 3]) {
+        self.cell(pan.clone(), TrackElement::Pan);
+        self.gap(1);
+        self.cell(a.clone(), TrackElement::SendA);
+        self.gap(1);
+        self.cell(b.clone(), TrackElement::SendB);
     }
 
     fn gap(&mut self, n: usize) {
@@ -384,11 +416,20 @@ impl Row {
     }
 }
 
-pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx) {
+pub(super) fn render_header(frame: &mut Frame, area: Rect, ctx: &TrackCtx, hits: &mut HitMap) {
     let c = Cells::of(ctx);
     let rows = if area.width >= 20 { wide(&c, ctx, area.width) } else { narrow(&c) };
     let lines: Vec<Line> = rows.iter().map(|r| Line::from(r.spans.clone())).collect();
     frame.render_widget(Paragraph::new(lines), area);
+    for (y, row) in rows.iter().enumerate().take(usize::from(area.height)) {
+        for &(x, w, element) in &row.cells {
+            let rect = Rect::new(area.x + x, area.y + y as u16, w, 1).intersection(area);
+            hits.add(rect, Target::Track(ctx.index, element));
+        }
+        if let Some((x, w)) = row.fader {
+            hits.add(Rect::new(area.x + x, area.y + y as u16, w, 1).intersection(area), Target::Track(ctx.index, TrackElement::Volume));
+        }
+    }
 
     // The pictures, into the holes the text left for them.
     let buf = frame.buffer_mut();
@@ -414,27 +455,27 @@ fn narrow(c: &Cells) -> Vec<Row> {
     let spine = || Span::styled(c.spine.0, c.spine.1);
     let mut r0 = Row::default();
     r0.push(spine());
-    r0.push(c.letter.clone());
+    r0.cell(c.letter.clone(), TrackElement::Label);
     r0.gap(1);
     if let (Some(fx), Some(vol), Some(arm)) = (&c.fx, &c.vol, &c.arm) {
-        r0.push(fx.clone());
+        r0.cell(fx.clone(), TrackElement::Fx);
         if fx.content.chars().count() < 3 {
             r0.gap(1);
         }
-        r0.push(vol.clone());
+        r0.cell(vol.clone(), TrackElement::Volume);
         r0.gap(1);
-        r0.push(arm.clone());
+        r0.cell_if(arm.clone(), c.arm_is);
     }
 
     let mut r1 = Row::default();
     r1.push(spine());
     r1.gap(if c.side.is_some() { 1 } else { 2 });
-    r1.push(c.mute.clone());
+    r1.cell(c.mute.clone(), TrackElement::Mute);
     r1.gap(1);
-    r1.push(c.solo.clone());
+    r1.cell(c.solo.clone(), TrackElement::Solo);
     r1.gap(1);
     if let Some(side) = &c.side {
-        r1.push(side.clone());
+        r1.cell(side.clone(), c.side_is);
     }
     r1.meter = Some(r1.hole(3));
     for mark in &c.marks {
@@ -444,13 +485,7 @@ fn narrow(c: &Cells) -> Vec<Row> {
     let mut r2 = Row::default();
     r2.push(spine());
     match &c.routing {
-        Some([pan, a, b]) => {
-            r2.push(pan.clone());
-            r2.gap(1);
-            r2.push(a.clone());
-            r2.gap(1);
-            r2.push(b.clone());
-        }
+        Some(routing) => r2.routing(routing),
         None => r2.push(Span::styled("\u{2500}".repeat(11), theme::border_style())),
     }
     vec![r0, r1, r2]
@@ -467,7 +502,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     // Row 0: the letter and the name, the marks, the device, then `fx`.
     let mut r0 = Row::default();
     r0.push(spine());
-    r0.push(c.letter.clone());
+    r0.cell(c.letter.clone(), TrackElement::Label);
     r0.gap(1);
     let fx_w = c.fx.as_ref().map_or(0, |fx| 1 + fx.content.chars().count().max(2));
     let marks_w: usize = c.marks.iter().map(|m| m.content.chars().count()).sum();
@@ -478,7 +513,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
         .add_modifier(Modifier::BOLD);
     let name = phosphor_app::state::elide_right(&ctx.track.name, room);
     let name_w = name.chars().count();
-    r0.push(Span::styled(name, name_s));
+    r0.cell(Span::styled(name, name_s), TrackElement::Label);
     for mark in &c.marks {
         r0.push(mark.clone());
     }
@@ -493,7 +528,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     }
     if let Some(fx) = &c.fx {
         r0.gap(1 + 2usize.saturating_sub(fx.content.chars().count()));
-        r0.push(fx.clone());
+        r0.cell(fx.clone(), TrackElement::Fx);
     }
 
     // Row 1: the fader and its dB, then m s and the arm, then the input or
@@ -505,20 +540,23 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     if let Some(vol) = &c.vol {
         let fader_w = (width - 1).saturating_sub(tail + 4);
         r1.fader = Some(r1.hole(fader_w));
-        r1.push(vol.clone());
+        r1.cell(vol.clone(), TrackElement::Volume);
         r1.gap(1);
     } else {
         r1.meter = Some(r1.hole((width - 1).saturating_sub(tail)));
         r1.gap(1);
     }
-    r1.push(c.mute.clone());
+    r1.cell(c.mute.clone(), TrackElement::Mute);
     r1.gap(1);
-    r1.push(c.solo.clone());
+    r1.cell(c.solo.clone(), TrackElement::Solo);
     r1.gap(1);
-    r1.push(c.arm.clone().unwrap_or_else(|| Span::styled(" ", theme::bg())));
+    match &c.arm {
+        Some(arm) => r1.cell_if(arm.clone(), c.arm_is),
+        None => r1.push(Span::styled(" ", theme::bg())),
+    }
     if let Some(side) = &c.side {
         r1.gap(1);
-        r1.push(side.clone());
+        r1.cell(side.clone(), c.side_is);
     }
 
     // Row 2: the meter, its peak number at 28, then pan and the sends. A
@@ -526,7 +564,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     let mut r2 = Row::default();
     r2.push(spine());
     match &c.routing {
-        Some([pan, a, b]) => {
+        Some(routing) => {
             let peak = c.peak_number.filter(|_| roomy);
             let routing_w = 12u16;
             let meter_w = (width - 1).saturating_sub(routing_w + if peak.is_some() { 5 } else { 0 });
@@ -541,11 +579,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
                 r2.gap(1);
             }
             r2.gap(1);
-            r2.push(pan.clone());
-            r2.gap(1);
-            r2.push(a.clone());
-            r2.gap(1);
-            r2.push(b.clone());
+            r2.routing(routing);
         }
         None => r2.push(Span::styled("\u{2500}".repeat(usable), theme::border_style())),
     }

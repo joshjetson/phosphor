@@ -118,6 +118,8 @@ mod test_session;
 #[cfg(test)]
 mod test_undo;
 #[cfg(test)]
+mod test_mouse;
+#[cfg(test)]
 mod test_update;
 #[cfg(test)]
 mod test_versions;
@@ -135,7 +137,10 @@ use phosphor_core::AudioRequest;
 /// `request` is what the command line asked for, which is usually nothing at
 /// all — see [`AudioRequest`]. What the engine ends up running at is decided
 /// by the device, inside [`app::App::new`].
-pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Result<()> {
+///
+/// `enable_mouse` false keeps the mouse off for this run whatever the
+/// preference says (`--no-mouse`).
+pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool, enable_mouse: bool) -> Result<()> {
     debug_log::init();
     // Pin the MIDI arrival clock before any audio or MIDI thread exists, so
     // reads on the audio thread never race a first-call initialisation.
@@ -186,5 +191,6 @@ pub fn run(request: AudioRequest, enable_audio: bool, enable_midi: bool) -> Resu
     // child processes) and walks system folders, and the crash note and the
     // recent list are files in Phosphor's folder — only a real launch.
     app.start_plugins();
+    app.start_mouse(enable_mouse);
     app.run()
 }

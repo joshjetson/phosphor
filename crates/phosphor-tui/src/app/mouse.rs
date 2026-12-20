@@ -1,0 +1,342 @@
+//! The mouse, for those who would rather click.
+//!
+//! Nothing here is new behaviour. The frame's hit map (`ui::hit`) says what
+//! is under the pointer; a click on it does what the keys for it do, through
+//! the functions those keys call — or through the keys themselves, pressed
+//! as typed. Click a track and it is selected as Enter selects it; click a
+//! hint on the bottom bar and its key is pressed. So undo, the frozen-track
+//! questions and every mode's own rules come along unchanged.
+//!
+//! A double click is Enter on what was clicked. The wheel moves through
+//! what is under it — tracks, the piano roll, a list — never a value.
+//!
+//! A mode that holds the keys (the ruler, the loop brace, edit mode, the
+//! computer keyboard) holds the clicks too: the hint bar still works, and
+//! anything else says to leave the mode first.
+
+use std::time::{Duration, Instant};
+
+use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+use super::*;
+use crate::state::TrackElement;
+use crate::ui::hit::{HitMap, Target, ViewTab};
+
+/// Two clicks on one thing within this long are a double click.
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+
+/// What the bar says when the mouse comes on: how to select text, which a
+/// terminal gives up while a program reads its mouse.
+const ON_WORDS: &str = "mouse on \u{00b7} Shift+drag selects text \u{00b7} spc+M: off";
+
+/// The mouse's state in the app: whether the terminal reports it, the map
+/// of the last frame, and where the pointer is.
+#[derive(Default)]
+pub(crate) struct Mouse {
+    /// Whether the terminal is reporting the mouse.
+    pub(crate) on: bool,
+    /// The clickable places of the frame on the screen.
+    pub(crate) hits: HitMap,
+    /// Where the pointer is, once it has moved. A key forgets it, so a
+    /// pointer left resting on the screen rings nothing.
+    pub(crate) at: Option<(u16, u16)>,
+    /// The last click, for telling a double one.
+    last: Option<(Instant, Target)>,
+    /// A click read after a key had changed the screen, held for the next
+    /// pass — after the frame that shows what it lands on. See `drain`.
+    pub(crate) waiting: Option<Event>,
+}
+
+impl Mouse {
+    /// A move, a drag or a button let go is only where the pointer is now
+    /// (a click is the press): answers whether `event` was one, so a flood
+    /// of them costs a store each.
+    pub(crate) fn follow(&mut self, event: &MouseEvent) -> bool {
+        let moved = matches!(event.kind, MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Up(_));
+        if moved {
+            self.at = Some((event.column, event.row));
+        }
+        moved
+    }
+}
+
+/// Which way the wheel turned, a trackpad's sideways swipe included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wheel {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl App {
+    /// At launch: the mouse on unless the player turned it off (Space M,
+    /// kept in config.json) or this run was started with `--no-mouse`.
+    /// The first run with it on says how text is still selected.
+    pub(crate) fn start_mouse(&mut self, allowed: bool) {
+        let kept = phosphor_app::config::read("mouse").and_then(|v| v.as_bool());
+        self.mouse.on = allowed && kept.unwrap_or(true);
+        if self.mouse.on && kept.is_none() {
+            self.flash(ON_WORDS);
+            phosphor_app::config::write("mouse", true.into());
+        }
+    }
+
+    /// Space M: the mouse on or off, remembered for the next run.
+    pub(crate) fn toggle_mouse(&mut self) {
+        self.mouse.on = !self.mouse.on;
+        self.mouse.at = None;
+        crate::console::capture_mouse(self.mouse.on);
+        if !cfg!(test) {
+            phosphor_app::config::write("mouse", self.mouse.on.into());
+        }
+        self.flash(if self.mouse.on { ON_WORDS } else { "mouse off \u{00b7} spc+M turns it back on" });
+    }
+
+    /// One mouse event, from `handle_event`.
+    pub(crate) fn handle_mouse(&mut self, event: MouseEvent) {
+        if self.mouse.follow(&event) {
+            return;
+        }
+        let Some((_, target)) = self.mouse.hits.at(event.column, event.row) else { return };
+        self.mouse.at = Some((event.column, event.row));
+        let sideways = event.modifiers.contains(KeyModifiers::SHIFT);
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                let now = Instant::now();
+                let double = self.mouse.last.is_some_and(|(at, was)| was == target && now - at < DOUBLE_CLICK);
+                // A third click starts again rather than being a second
+                // double.
+                self.mouse.last = (!double).then_some((now, target));
+                self.click(target, double);
+            }
+            // Right and middle are kept for later: a right click for a menu
+            // of what is under it, a middle one for pasting on Linux.
+            MouseEventKind::ScrollUp => self.wheel(target, if sideways { Wheel::Left } else { Wheel::Up }),
+            MouseEventKind::ScrollDown => self.wheel(target, if sideways { Wheel::Right } else { Wheel::Down }),
+            MouseEventKind::ScrollLeft => self.wheel(target, Wheel::Left),
+            MouseEventKind::ScrollRight => self.wheel(target, Wheel::Right),
+            _ => {}
+        }
+    }
+
+    /// A click on `target`; `double` when it is the second of two.
+    fn click(&mut self, target: Target, double: bool) {
+        if self.mode_holds_clicks(target) {
+            return;
+        }
+        match target {
+            Target::Cover | Target::Sheet => {}
+            Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
+            Target::Key(code, modifiers) => self.press_code(code, modifiers),
+            Target::Pane(pane) => {
+                self.reach(pane);
+            }
+            Target::Tab(tab) => self.open_tab(tab),
+            Target::Transport(element) => self.click_transport(element, double),
+            Target::PlayStop => self.handle_space_action(SpaceAction::PlayPause),
+            Target::Track(track, element) => self.click_track(track, element, double),
+            Target::MenuRow(row) => {
+                self.nav.space_menu.cursor = row;
+                self.press_code(KeyCode::Enter, KeyModifiers::NONE);
+            }
+        }
+    }
+
+    /// The wheel over `target`: through the list or the view under it, as
+    /// the keys that move through it would.
+    fn wheel(&mut self, target: Target, wheel: Wheel) {
+        let down = matches!(wheel, Wheel::Down | Wheel::Right);
+        let sideways = matches!(wheel, Wheel::Left | Wheel::Right);
+        match target {
+            // A menu, a help card, the what's-new card: j and k.
+            Target::Sheet | Target::MenuRow(_) if !sideways => {
+                self.press_code(KeyCode::Char(if down { 'j' } else { 'k' }), KeyModifiers::NONE);
+            }
+            _ if self.mode_holds_keys().is_some() => {}
+            // Along the song, as [ and ] move the lanes' window.
+            Target::Track(..) if sideways => self.nav.timeline.scroll_halves(if down { 1 } else { -1 }),
+            Target::Track(..) => self.wheel_tracks(down),
+            Target::Tab(ViewTab::Main(ClipTab::PianoRoll)) => self.wheel_roll(wheel),
+            _ => {}
+        }
+    }
+
+    /// The wheel over the tracks: the cursor down the rows, as j and k move
+    /// it — or, with a track selected, where j and k are spoken for, on to
+    /// the next track as a controller's track buttons step.
+    fn wheel_tracks(&mut self, down: bool) {
+        if self.nav.focused_pane == Pane::Tracks && !self.nav.track_selected {
+            if down { self.nav.move_down() } else { self.nav.move_up() }
+        } else {
+            self.step_selected_track(if down { 1 } else { -1 });
+        }
+    }
+
+    /// The wheel over the piano roll: up and down the notes, along the
+    /// columns sideways — what j, k, h and l do while just looking. Not
+    /// while those keys mean something else: notes highlighted (they move
+    /// them), a column or a row held, the automation lane up.
+    fn wheel_roll(&mut self, wheel: Wheel) {
+        if self.nav.clip_view_is_audio() {
+            return;
+        }
+        let roll = &mut self.nav.clip_view.piano_roll;
+        let browsing = roll.focus == PianoRollFocus::Navigation
+            && !roll.edit_mode
+            && !roll.automation_focus
+            && !roll.highlight_locked
+            && !roll.has_highlights();
+        if !browsing {
+            return;
+        }
+        match wheel {
+            Wheel::Up => roll.move_up(),
+            Wheel::Down => roll.move_down(),
+            Wheel::Left => roll.move_column_left(),
+            Wheel::Right => roll.move_column_right(),
+        }
+    }
+
+    /// A mode that owns the keys owns the clicks on the screen too: the
+    /// hint bar and whatever lies over the screen still answer, and the
+    /// rest says to leave the mode first. A controller learn waiting is
+    /// called off by a click, as by any key. Answers whether the click was
+    /// taken here.
+    fn mode_holds_clicks(&mut self, target: Target) -> bool {
+        let on_top = matches!(target, Target::Key(..) | Target::Cover | Target::Dismiss | Target::Sheet | Target::MenuRow(_));
+        let Some(mode) = self.mode_holds_keys().filter(|_| !on_top) else { return false };
+        if self.nav.midi_learn.armed.is_some() {
+            self.press_code(KeyCode::Esc, KeyModifiers::NONE);
+        } else {
+            self.flash(format!("{mode} mode \u{00b7} esc first, then click"));
+        }
+        true
+    }
+
+    /// The mode holding every key, by the name its tag gives it, if one is.
+    fn mode_holds_keys(&self) -> Option<String> {
+        let nav = &self.nav;
+        let holds = nav.midi_learn.armed.is_some()
+            || nav.computer_keys_play()
+            || nav.control_search.is_some()
+            || nav.ruler.open
+            || nav.loop_editor.active
+            || (nav.focused_pane == Pane::ClipView && nav.clip_view.piano_roll.edit_mode)
+            || self.in_sampler_source();
+        holds.then(|| crate::ui::mode_tag(nav).0.trim_matches(|c| c == '-' || c == ' ').to_lowercase())
+    }
+
+    /// Focus `pane` as Space and its number do, unless it has the focus
+    /// already. Answers whether it has it now: the clip view refuses a
+    /// track with none.
+    fn reach(&mut self, pane: Pane) -> bool {
+        if self.nav.focused_pane != pane {
+            let letter = char::from(b'0' + pane.number());
+            if let Some(action) = self.nav.space_menu_handle(letter) {
+                self.handle_space_action(action);
+            }
+        }
+        self.nav.focused_pane == pane
+    }
+
+    /// A clip-view tab: Tab round to it, as the keys get there. Not past a
+    /// held control, where Tab is refused, and not to an effect's panel,
+    /// which only a slot in the chain opens.
+    fn open_tab(&mut self, tab: ViewTab) {
+        let track = self.nav.current_track();
+        let reachable = match tab {
+            ViewTab::Main(ClipTab::Fx) => false,
+            ViewTab::Main(ClipTab::Sequencer) => track.is_some_and(|t| t.sequencer.is_some()),
+            ViewTab::Main(ClipTab::Pads) => track.is_some_and(|t| t.sampler.is_some()),
+            _ => true,
+        };
+        if !self.reach(Pane::ClipView) {
+            return;
+        }
+        let place = |nav: &NavState| (nav.clip_view.focus, nav.clip_view.fx_panel_tab, nav.clip_view.clip_tab);
+        // The longest way round the tabs is seven presses.
+        for _ in 0..8 {
+            let cv = &self.nav.clip_view;
+            let there = match tab {
+                ViewTab::Side(t) => cv.focus == ClipViewFocus::FxPanel && cv.fx_panel_tab == t,
+                ViewTab::Main(t) => cv.focus == ClipViewFocus::PianoRoll && cv.clip_tab == t,
+            };
+            if there || !reachable {
+                return;
+            }
+            let before = place(&self.nav);
+            self.press_code(KeyCode::Tab, KeyModifiers::NONE);
+            if place(&self.nav) == before {
+                return;
+            }
+        }
+    }
+
+    /// A transport cell: the cursor put on it, letting go of another held
+    /// first as Esc does. A switch is pressed as Enter presses it; the tempo
+    /// and the key, which Enter holds for h/l, wait for a double click, so
+    /// a stray click never arms a change of tempo.
+    fn click_transport(&mut self, element: TransportElement, double: bool) {
+        if !self.reach(Pane::Transport) {
+            return;
+        }
+        let ui = &self.nav.transport_ui;
+        if ui.editing && ui.element != element {
+            self.press_code(KeyCode::Esc, KeyModifiers::NONE);
+            if self.nav.transport_ui.editing {
+                return;
+            }
+        }
+        self.nav.transport_ui.element = element;
+        let holds = matches!(element, TransportElement::Bpm | TransportElement::Key);
+        if !holds || double {
+            self.press_code(KeyCode::Enter, KeyModifiers::NONE);
+        }
+    }
+
+    /// A cell of a track's row or one of its clips: the cursor put there,
+    /// the track selected as Enter selects it. Mute, solo and arm switch as
+    /// their letters switch them; a double click is Enter on the cell — a
+    /// clip opens, a fader holds.
+    fn click_track(&mut self, track: usize, element: TrackElement, double: bool) {
+        let exists = self.nav.tracks.get(track).is_some_and(|t| match element {
+            TrackElement::Clip(i) => i < t.clips.len(),
+            _ => true,
+        });
+        if !exists {
+            return;
+        }
+        self.point_at(track, element);
+        let letter = match element {
+            TrackElement::Mute => Some('m'),
+            TrackElement::Solo => Some('s'),
+            TrackElement::RecordArm => Some('r'),
+            _ => None,
+        };
+        match letter {
+            Some(letter) => self.press_code(KeyCode::Char(letter), KeyModifiers::NONE),
+            None if double => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
+            None => {}
+        }
+    }
+
+    /// The tracks pane's cursor on `element` of `track`, the track
+    /// selected: the place h and l walk to, reached in one go. Moving off a
+    /// held cell lets go of it, as Esc does.
+    fn point_at(&mut self, track: usize, element: TrackElement) {
+        let here = self.nav.focused_pane == Pane::Tracks && self.nav.track_selected && self.nav.track_cursor == track;
+        if !here {
+            self.select_track(track);
+        }
+        if self.nav.track_element != element {
+            self.nav.element_locked = false;
+            self.nav.track_element = element;
+            // The clip view follows the cursor onto a clip, as h and l
+            // keep it following.
+            if let TrackElement::Clip(clip) = element {
+                self.nav.open_clip_view(track, clip);
+            }
+        }
+    }
+}

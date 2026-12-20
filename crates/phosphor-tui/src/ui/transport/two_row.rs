@@ -14,7 +14,7 @@
 //! lights, before a field.
 
 use super::beat::{display_width, draw_display, draw_lights, lights_width, position_text, pulse, state_word};
-use super::fields::{drop_from, fields, line_of, width_of, Keep};
+use super::fields::{drop_from, fields, line_of, register, width_of, Keep};
 use super::super::kit::meter::{dbfs, meter_h, peak_words, Level};
 use super::super::*;
 
@@ -25,7 +25,7 @@ const STATE_W: u16 = 8;
 /// The master meter's block: a label, the bar, the peak.
 const METER_W: u16 = 26;
 
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     let w = area.width;
     let (x0, y0) = (area.x, area.y);
     let counting = snap.count_in_remaining > 0;
@@ -53,7 +53,9 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     }
 
     let (word, style) = state_word(snap.playing, snap.recording, counting, nav.audio_struggling);
-    frame.render_widget(Paragraph::new(Span::styled(word, style)), Rect::new(x, y0, STATE_W.min(w.saturating_sub(x - x0)), 1));
+    let state = Rect::new(x, y0, STATE_W.min(w.saturating_sub(x - x0)), 1);
+    frame.render_widget(Paragraph::new(Span::styled(word, style)), state);
+    hits.add(Rect { width: (word.chars().count() as u16).min(state.width), ..state }, Target::PlayStop);
     x += STATE_W;
 
     // The beat lights, or — a bar too long for them — its beat as a number.
@@ -95,6 +97,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
         }
         drop_from(&mut row, keep);
     }
+    register(&row, x, y0, middle_w, hits);
     frame.render_widget(Paragraph::new(line_of(row)), Rect::new(x, y0, middle_w, 1));
 
     // Row two: the clock, then the song.

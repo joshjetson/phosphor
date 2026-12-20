@@ -2,8 +2,17 @@
 
 use super::*;
 
-pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavState) {
+pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
     let focused = nav.focused_pane == Pane::ClipView;
+
+    // The strip focuses the clip view; each tab lies on top, where its
+    // label lands.
+    hits.add(area, Target::Pane(Pane::ClipView));
+    let mut tab_hit = |spans: &[Span], label: &Span, tab: ViewTab| {
+        let x = spans.iter().map(Span::width).sum::<usize>() as u16;
+        let rect = Rect::new(area.x.saturating_add(x), area.y, label.width() as u16, 1).intersection(area);
+        hits.add(rect, Target::Tab(tab));
+    };
 
     // Left tabs (FX panel)
     let mut spans: Vec<Span> = Vec::new();
@@ -16,7 +25,9 @@ pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavStat
         let s = if active { theme::amber_bright().add_modifier(Modifier::BOLD) }
             else if focused { theme::normal() }
             else { theme::dim() };
-        spans.push(Span::styled(format!("[{}]", tab.label()), s));
+        let label = Span::styled(format!("[{}]", tab.label()), s);
+        tab_hit(&spans, &label, ViewTab::Side(tab));
+        spans.push(label);
         spans.push(Span::styled(" ", theme::bg()));
     }
 
@@ -50,7 +61,9 @@ pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavStat
             else if focused { theme::normal() }
             else { theme::dim() };
         let label = if audio && *tab == ClipTab::PianoRoll { "takes" } else { tab.label() };
-        spans.push(Span::styled(format!("[{label}]"), s));
+        let label = Span::styled(format!("[{label}]"), s);
+        tab_hit(&spans, &label, ViewTab::Main(*tab));
+        spans.push(label);
         spans.push(Span::styled(" ", theme::bg()));
     }
 
@@ -160,7 +173,7 @@ pub(super) fn render_clip_view_tabs(frame: &mut Frame, area: Rect, nav: &NavStat
     frame.render_widget(Paragraph::new(fit_line(Line::from(spans), usize::from(area.width))), area);
 }
 
-pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
+pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot, hits: &mut HitMap) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
@@ -169,6 +182,9 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
             Constraint::Min(10),           // piano roll / clip content
         ])
         .split(area);
+    // Either side is its tab: a click there goes to what it shows.
+    hits.add(cols[0], Target::Tab(ViewTab::Side(nav.clip_view.fx_panel_tab)));
+    hits.add(cols[2], Target::Tab(ViewTab::Main(nav.clip_view.clip_tab)));
 
     render_fx_panel(frame, cols[0], nav);
 

@@ -40,6 +40,7 @@
     "q": "quantize notes to grid",
     "w": "write/recall instrument presets",
     "v": "cycle color theme",
+    "M": "the mouse on or off — a capital M, since m is the metronome; kept in config.json; see mouse",
     "f": "fingers — the practice room",
     "c": "MIDI map — what your controller's knobs and pads do",
     "b": "export — the song as a wav, mp3 or midi file (opens on ▶ export, so Space B Enter exports again)",
@@ -587,6 +588,23 @@
     "presets": "space then w saves and loads the sampler's two globals, level and vel, and nothing else: the pads, layers, zones and takes are the session's, not a preset bank's, and loading a preset leaves the kit exactly where it was",
     "sync": "the last two controls of a sound on a pad: sync (off · beats · smooth · repitch) — how it follows the song's tempo: beats cuts at the hits and moves them, each at its own speed (drums); smooth stretches with the pitch kept (pads, voices); repitch speeds up or slows down and the pitch moves with it — and bpm, the tempo the loop was made at · a loop loaded onto a pad learns its bpm from its file name or its length in whole bars (70–180, nearest the song) and starts on beats; one-shots and takes start off · held bpm: h/l ±1, H/L half/double, a digit opens the field to type it (92.5), Enter keeps it · a … beside sync while the new length is being made, the pad playing as it was until it lands · pads follow the song's first tempo · tune and keytrack still change speed",
     "trigger_modes": "each pad's trig knob has three modes: one-shot (a press plays the whole trimmed region, release ignored), gate (sounds while held, release runs the amp release), and mono (last-note-wins across the whole sampler — plays like a one-shot but the next note played on ANY pad cuts it, even a one-shot pad's; only one mono voice ever sounds, for monosynth bass and 808-style glides)"
+  },
+  "mouse": {
+    "description": "Optional clicking, on by default (space then capital M turns it off and on, kept in config.json; --no-mouse leaves it off for one run). Every click does what a key already does, through the same code, so undo and every mode's rules are unchanged. A mode that holds the keys (ruler, loop brace, edit mode, the computer keyboard, a find, source mode) holds the clicks too and says 'esc first, then click'; the bottom bar's hints still click. A controller learn waiting is called off by a click, as by any key.",
+    "click a pane": "focus it, as space and its number do — the transport bar, a track row, the clip view's tab strip, or a pane name at the bottom right",
+    "click a track": "select it, as enter selects it; a cell of its header (name, fx, fader, pan, sends, input or follow) puts the cursor there",
+    "click m / s / arm": "mute, solo or arm that track, as m, s and r do",
+    "click a clip": "select it — the cursor on it and the clip view following, as h/l reach it",
+    "click a clip-view tab": "go to it the way tab does; refused where tab is (a held control); the [fx] tab only opens from the chain",
+    "click a transport cell": "rec, keep, loop, click, count, take: as enter on it · bpm and key: the cursor there (a double click holds it for h/l) · PLAY / STOP or play:on: space space",
+    "click a hint": "presses that key — enter·open, esc·back; a pair like jk or H/L is each letter's own key",
+    "click a space menu row": "runs it (a help topic opens); click outside the menu: esc",
+    "double-click": "enter on what was clicked: a clip locks and opens in the piano roll, a fader, pan, send, the tempo or the key holds for h/l",
+    "wheel": "over the tracks, the cursor down the rows as j/k (a track selected: the next track); over the piano roll, its notes as j/k while just browsing; over the space menu, a help card or the what's-new card, j/k · never a value",
+    "shift+wheel / sideways": "along the song, as [ and ]; the piano roll's columns",
+    "hover": "after the mouse moves, what a click acts on is underlined and the bottom bar says what a click does and its key; any key puts the hints back",
+    "right / middle click": "nothing yet: kept for later",
+    "selecting text": "hold Shift while dragging (kitty, WezTerm, Alacritty, GNOME Terminal, Konsole, xterm, Windows Terminal), Option in iTerm2, fn in macOS Terminal; in tmux clicks reach phosphor with set -g mouse on"
   },
   "whats_new": {
     "description": "Shown once at startup, the first time you run a version you have not seen. A centred card listing what changed, newest first, in the same words as CHANGELOG.md. A first-ever run shows only the current version's card, never the whole history.",

@@ -42,7 +42,12 @@ impl App {
         if self.computer_keys_event(&event) {
             return;
         }
-        let Event::Key(key) = event else { return };
+        let key = match event {
+            Event::Key(key) => key,
+            // A click or the wheel, answered through these same doors.
+            Event::Mouse(mouse) => return self.handle_mouse(mouse),
+            _ => return,
+        };
 
         // One keystroke, one trip through everything below.
         //

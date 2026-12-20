@@ -1,0 +1,328 @@
+//! Where a click lands: the frame's hit map.
+//!
+//! A click never has logic of its own. While the screen is drawn, each
+//! renderer that draws something clickable says where it put it and what
+//! it is — a [`Target`] — and a click is looked up here and answered by
+//! the same functions the keys call (see `app::mouse`). Drawing and the
+//! map can never disagree about where a thing is, because they are the
+//! same pass.
+//!
+//! Draw order is z order: what is drawn later lies on top, and an overlay
+//! lays a cover over what it hides before it registers its own rows, so a
+//! click can never reach through a menu to the song behind it.
+//!
+//! The map is one list kept by the app and cleared each frame, so after
+//! the first few frames registering allocates nothing.
+
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::Modifier;
+
+use crate::state::{ClipTab, FxPanelTab, NavState, Pane, TrackElement, TransportElement};
+
+/// A tab of the clip view: the effect panel's on the left, the clip's on
+/// the right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewTab {
+    Side(FxPanelTab),
+    Main(ClipTab),
+}
+
+/// What is under the pointer. Each is something a key already does; the
+/// mouse module answers each with that key's own functions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    /// What a question or a panel hides: a click there does nothing.
+    Cover,
+    /// What a menu hides: a click there backs out, as Esc does.
+    Dismiss,
+    /// A sheet of text the wheel reads through, as j/k do.
+    Sheet,
+    /// A key from the hint bar, pressed as typed.
+    Key(KeyCode, KeyModifiers),
+    /// A pane, focused as Space and its number focus it.
+    Pane(Pane),
+    /// A clip-view tab, reached the way Tab reaches it.
+    Tab(ViewTab),
+    /// A cell of the transport.
+    Transport(TransportElement),
+    /// The play state: Space Space.
+    PlayStop,
+    /// A cell of a track's row, by track index: its name, a header
+    /// switch, or one of its clips.
+    Track(usize, TrackElement),
+    /// Row `n` of the Space menu's open list — actions, search hits or help
+    /// topics — as j/k to it and Enter.
+    MenuRow(usize),
+}
+
+impl Target {
+    /// Whether hovering draws a ring on it at `rect`: a cell or a clip a
+    /// click acts on — not a cover, a pane or a whole row, which only catch
+    /// a click and would underline half the screen.
+    fn rings(self, rect: Rect) -> bool {
+        match self {
+            Self::Cover | Self::Dismiss | Self::Sheet | Self::Pane(_) => false,
+            Self::Track(_, TrackElement::Clip(_)) => true,
+            _ => rect.height == 1,
+        }
+    }
+}
+
+/// The frame's clickable places, in draw order.
+pub(crate) struct HitMap {
+    spots: Vec<(Rect, Target)>,
+    /// What the pointer rested on when the last frame was drawn, for the
+    /// hint bar's line about it; `None` until the mouse moves, and again
+    /// after a key.
+    hover: Option<(Rect, Target)>,
+}
+
+impl Default for HitMap {
+    fn default() -> Self {
+        // A busy screen registers a few hundred places; sized once here,
+        // the list never grows again.
+        Self { spots: Vec::with_capacity(512), hover: None }
+    }
+}
+
+impl HitMap {
+    /// Forget the last frame's places, keeping the room they took.
+    pub(crate) fn clear(&mut self) {
+        self.spots.clear();
+    }
+
+    /// `target` was drawn at `rect`, over everything registered before it.
+    pub(crate) fn add(&mut self, rect: Rect, target: Target) {
+        if rect.width > 0 && rect.height > 0 {
+            self.spots.push((rect, target));
+        }
+    }
+
+    /// Lay `target` over the whole screen but its last row: an overlay's
+    /// cover. The hint bar stays above every overlay, so its keys — the
+    /// way out among them — can always be clicked.
+    pub(crate) fn cover(&mut self, screen: Rect, target: Target) {
+        self.add(Rect { height: screen.height.saturating_sub(1), ..screen }, target);
+    }
+
+    /// The topmost place under the cell at `x`, `y`. A walk down the list
+    /// from the top, once per click or per frame the pointer moved — a few
+    /// hundred rectangles at most, and nowhere near the audio thread.
+    pub(crate) fn at(&self, x: u16, y: u16) -> Option<(Rect, Target)> {
+        self.spots
+            .iter()
+            .rev()
+            .find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
+            .copied()
+    }
+
+    /// Where `target` was drawn last — the topmost place it took.
+    #[cfg(test)]
+    pub(crate) fn find(&self, target: Target) -> Option<Rect> {
+        self.spots.iter().rev().find(|(_, t)| *t == target).map(|(r, _)| *r)
+    }
+
+    /// What the pointer rests on, when it is a thing a click acts on — the
+    /// thing the ring and the hint bar's line are about.
+    pub(crate) fn hovered(&self) -> Option<(Rect, Target)> {
+        self.hover.filter(|(r, t)| t.rings(*r))
+    }
+
+    /// After a frame: what the pointer at `at` rests on now, ringed in the
+    /// buffer just drawn. The ring is an underline along the thing's top
+    /// row — dim enough never to be taken for the cursor.
+    pub(crate) fn settle(&mut self, buf: &mut Buffer, at: Option<(u16, u16)>) {
+        self.hover = at.and_then(|(x, y)| self.at(x, y));
+        if let Some((rect, _)) = self.hovered() {
+            let area = rect.intersection(buf.area);
+            for x in area.left()..area.right() {
+                if let Some(cell) = buf.cell_mut((x, area.y)) {
+                    cell.modifier.insert(Modifier::UNDERLINED);
+                }
+            }
+        }
+    }
+}
+
+/// The keys a hint's label names, each with where it sits in the label
+/// (`offset`, `width` in cells): `enter` is one key across the word, `jk`
+/// is `j` then `k`, `H/L` is `H` and `L`, `u/^R` is `u` and Ctrl+R. A
+/// label that names a range or a family of keys — `1-9`, `letter` — names
+/// none, and is not clickable.
+pub(crate) fn hint_keys(label: &str, mut each: impl FnMut(u16, u16, KeyCode, KeyModifiers)) {
+    if let Some(code) = named_key(label) {
+        return each(0, label.chars().count() as u16, code, KeyModifiers::NONE);
+    }
+    if label.contains('/') {
+        let mut offset = 0;
+        for part in label.split('/') {
+            let width = part.chars().count() as u16;
+            if let Some((code, mods)) = one_key(part) {
+                each(offset, width, code, mods);
+            }
+            offset += width + 1;
+        }
+        return;
+    }
+    if let Some((code, mods)) = one_key(label) {
+        return each(0, label.chars().count() as u16, code, mods);
+    }
+    // A pair written together — jk, hl, [], ↑↓ — is two keys, a cell each.
+    let count = label.chars().count();
+    if count == 2 && label.chars().all(|c| one_key(c.encode_utf8(&mut [0; 4])).is_some()) {
+        for (i, c) in label.chars().enumerate() {
+            if let Some((code, mods)) = one_key(c.encode_utf8(&mut [0; 4])) {
+                each(i as u16, 1, code, mods);
+            }
+        }
+    }
+}
+
+/// A key written as a word.
+fn named_key(word: &str) -> Option<KeyCode> {
+    Some(match word {
+        "enter" => KeyCode::Enter,
+        "esc" => KeyCode::Esc,
+        "tab" => KeyCode::Tab,
+        "spc" => KeyCode::Char(' '),
+        "\u{232b}" => KeyCode::Backspace,
+        _ => return None,
+    })
+}
+
+/// A single key: a printable character, an arrow, or `^x` for Ctrl+x.
+fn one_key(text: &str) -> Option<(KeyCode, KeyModifiers)> {
+    if let Some(code) = named_key(text) {
+        return Some((code, KeyModifiers::NONE));
+    }
+    let mut chars = text.chars();
+    let (first, second) = (chars.next()?, chars.next());
+    if chars.next().is_some() {
+        return None;
+    }
+    match (first, second) {
+        ('^', Some(c)) => Some((KeyCode::Char(c.to_ascii_lowercase()), KeyModifiers::CONTROL)),
+        ('\u{2191}', None) => Some((KeyCode::Up, KeyModifiers::NONE)),
+        ('\u{2193}', None) => Some((KeyCode::Down, KeyModifiers::NONE)),
+        ('\u{2190}', None) => Some((KeyCode::Left, KeyModifiers::NONE)),
+        ('\u{2192}', None) => Some((KeyCode::Right, KeyModifiers::NONE)),
+        // A capital is typed with Shift, and the terminal says so.
+        (c, None) if c.is_ascii_uppercase() => Some((KeyCode::Char(c), KeyModifiers::SHIFT)),
+        (c, None) if c.is_ascii_graphic() => Some((KeyCode::Char(c), KeyModifiers::NONE)),
+        _ => None,
+    }
+}
+
+/// The hint bar's line about what the pointer rests on: the thing, what a
+/// click does, and the key that does the same — the key is the lesson.
+/// `None` where the thing says itself: a hint, a menu row, a cover.
+pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
+    let d = "\u{00b7}";
+    let select = |what: &str, double: &str, key: &str| format!("{what} {d} click selects {d} double-click {double} {d} key {key}");
+    let toggle = |what: &str, key: &str| format!("{what} {d} click toggles {d} key {key}");
+    Some(match target {
+        Target::Cover | Target::Dismiss | Target::Sheet | Target::Pane(_) | Target::Key(..) | Target::MenuRow(_) => {
+            return None;
+        }
+        Target::Tab(tab) => {
+            let label = match tab {
+                ViewTab::Side(t) => t.label(),
+                ViewTab::Main(t) => t.label(),
+            };
+            format!("{label} tab {d} click opens {d} key tab")
+        }
+        Target::PlayStop => format!("play/stop {d} click plays or stops {d} key spc spc"),
+        Target::Transport(el) => match el {
+            TransportElement::Bpm => select("tempo", "holds it for h/l", "enter"),
+            TransportElement::Key => select("song key", "holds it for h/l", "enter"),
+            TransportElement::Loop => format!("loop brace {d} click edits it {d} key spc l"),
+            TransportElement::Keep => format!("keep {d} click keeps what you played {d} key spc K"),
+            TransportElement::Record => toggle("record", "enter"),
+            TransportElement::Metronome => toggle("metronome", "enter"),
+            TransportElement::CountIn => format!("count-in {d} click steps it {d} key enter"),
+            TransportElement::RecordMode => toggle("take mode", "enter"),
+        },
+        Target::Track(track, el) => {
+            let name = nav.tracks.get(track).map_or("", |t| t.name.as_str());
+            match el {
+                TrackElement::Label => format!("{name} {d} click selects {d} key enter"),
+                TrackElement::Clip(i) => select(&format!("clip {}", i + 1), "opens it", "enter"),
+                TrackElement::Mute => toggle("mute", "m"),
+                TrackElement::Solo => toggle("solo", "s"),
+                TrackElement::RecordArm => toggle("arm", "r"),
+                TrackElement::Fx => select("effects", "opens them", "enter"),
+                TrackElement::Volume => select("fader", "holds it for h/l", "enter"),
+                TrackElement::Pan => select("pan", "holds it for h/l", "enter"),
+                TrackElement::SendA => select("send a", "holds it for h/l", "enter"),
+                TrackElement::SendB => select("send b", "holds it for h/l", "enter"),
+                TrackElement::Input => select("input", "steps it", "enter"),
+                TrackElement::Follow => select("chord follow", "steps it", "enter"),
+            }
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys_of(label: &str) -> Vec<(u16, u16, KeyCode, KeyModifiers)> {
+        let mut found = Vec::new();
+        hint_keys(label, |o, w, c, m| found.push((o, w, c, m)));
+        found
+    }
+
+    #[test]
+    fn what_is_drawn_last_is_found_first() {
+        let mut map = HitMap::default();
+        map.add(Rect::new(0, 0, 10, 5), Target::Pane(Pane::Tracks));
+        map.add(Rect::new(2, 1, 3, 1), Target::Track(0, TrackElement::Mute));
+        assert_eq!(map.at(3, 1).map(|h| h.1), Some(Target::Track(0, TrackElement::Mute)));
+        assert_eq!(map.at(6, 1).map(|h| h.1), Some(Target::Pane(Pane::Tracks)));
+        assert_eq!(map.at(10, 1), None);
+    }
+
+    #[test]
+    fn an_overlay_covers_all_but_the_hint_bar() {
+        let screen = Rect::new(0, 0, 60, 16);
+        let mut map = HitMap::default();
+        map.add(Rect::new(0, 15, 5, 1), Target::Key(KeyCode::Esc, KeyModifiers::NONE));
+        map.add(Rect::new(0, 3, 60, 3), Target::Track(0, TrackElement::Label));
+        map.cover(screen, Target::Dismiss);
+        map.add(Rect::new(4, 10, 20, 1), Target::MenuRow(2));
+        assert_eq!(map.at(1, 4).map(|h| h.1), Some(Target::Dismiss));
+        assert_eq!(map.at(5, 10).map(|h| h.1), Some(Target::MenuRow(2)));
+        assert_eq!(map.at(1, 15).map(|h| h.1), Some(Target::Key(KeyCode::Esc, KeyModifiers::NONE)));
+    }
+
+    #[test]
+    fn clearing_keeps_the_room() {
+        let mut map = HitMap::default();
+        let room = map.spots.capacity();
+        for i in 0..300 {
+            map.add(Rect::new(0, 0, 1, 1), Target::MenuRow(i));
+        }
+        map.clear();
+        assert!(map.at(0, 0).is_none());
+        assert_eq!(map.spots.capacity(), room);
+    }
+
+    #[test]
+    fn a_hint_names_its_keys_where_they_sit() {
+        let none = KeyModifiers::NONE;
+        assert_eq!(keys_of("enter"), vec![(0, 5, KeyCode::Enter, none)]);
+        assert_eq!(keys_of("jk"), vec![(0, 1, KeyCode::Char('j'), none), (1, 1, KeyCode::Char('k'), none)]);
+        assert_eq!(
+            keys_of("H/L"),
+            vec![(0, 1, KeyCode::Char('H'), KeyModifiers::SHIFT), (2, 1, KeyCode::Char('L'), KeyModifiers::SHIFT)]
+        );
+        assert_eq!(keys_of("u/^R"), vec![(0, 1, KeyCode::Char('u'), none), (2, 2, KeyCode::Char('r'), KeyModifiers::CONTROL)]);
+        assert_eq!(keys_of("\u{2191}\u{2193}"), vec![(0, 1, KeyCode::Up, none), (1, 1, KeyCode::Down, none)]);
+        assert_eq!(keys_of("d"), vec![(0, 1, KeyCode::Char('d'), none)]);
+        assert_eq!(keys_of("^k"), vec![(0, 2, KeyCode::Char('k'), KeyModifiers::CONTROL)]);
+        assert!(keys_of("1-9").is_empty());
+        assert!(keys_of("letter").is_empty());
+    }
+}

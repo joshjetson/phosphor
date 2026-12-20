@@ -23,6 +23,8 @@ pub(crate) use bottom_bar::mode_tag;
 mod deck_strip;
 use deck_strip::*;
 mod export;
+pub(crate) mod hit;
+use hit::{HitMap, Target, ViewTab};
 mod clip_view;
 use clip_view::*;
 mod overlays;
@@ -158,18 +160,32 @@ struct TrackCtx<'a> {
     held_link: Option<u32>,
 }
 
-/// Draw a frame.
-///
-/// `status` is the transient message for the bottom bar — a save path, a
-/// deletion, a refusal — or `None` when the last one has expired. It is
-/// passed in rather than read off `NavState` because it belongs to the app,
-/// not to the navigation state.
-pub fn render(
+/// [`draw`] for a test, which has no mouse to keep a map for.
+#[cfg(test)]
+pub(crate) fn render(
     frame: &mut Frame,
     transport: &TransportSnapshot,
     nav: &NavState,
     status: Option<&str>,
 ) {
+    draw(frame, transport, nav, status, &mut HitMap::default());
+}
+
+/// Draw a frame, registering everything clickable in `hits` as it is
+/// drawn — the map the mouse reads (see [`hit`]).
+///
+/// `status` is the transient message for the bottom bar — a save path, a
+/// deletion, a refusal — or `None` when the last one has expired. It is
+/// passed in rather than read off `NavState` because it belongs to the app,
+/// not to the navigation state.
+pub(crate) fn draw(
+    frame: &mut Frame,
+    transport: &TransportSnapshot,
+    nav: &NavState,
+    status: Option<&str>,
+    hits: &mut HitMap,
+) {
+    hits.clear();
     let area = frame.area();
     crate::debug_log::log("RENDER", &format!(
         "area={}x{} tracks={} clip_view={} pane={:?}",
@@ -199,12 +215,12 @@ pub fn render(
                 Constraint::Length(1),
             ])
             .split(area);
-        render_top_bar(frame, chunks[0], nav, transport);
+        render_top_bar(frame, chunks[0], nav, transport, hits);
         practice::render_practice(frame, chunks[1], nav);
         if let Some(text) = nav.deck_strip.as_deref() {
             render_deck_strip(frame, chunks[2], text);
         }
-        render_bottom_bar(frame, chunks[3], nav, status);
+        render_bottom_bar(frame, chunks[3], nav, status, hits);
         return;
     }
 
@@ -237,14 +253,14 @@ pub fn render(
         .split(area);
 
     let mut ci = 0;
-    render_top_bar(frame, chunks[ci], nav, transport); ci += 1;
+    render_top_bar(frame, chunks[ci], nav, transport, hits); ci += 1;
     render_ruler_strip(frame, chunks[ci], nav, transport); ci += 1;
     render_ruler(frame, chunks[ci], nav, transport); ci += 1;
-    render_tracks(frame, chunks[ci], nav, transport); ci += 1;
+    render_tracks(frame, chunks[ci], nav, transport, hits); ci += 1;
 
     if nav.clip_view_visible {
-        render_clip_view_tabs(frame, chunks[ci], nav); ci += 1;
-        render_clip_view(frame, chunks[ci], nav, transport); ci += 1;
+        render_clip_view_tabs(frame, chunks[ci], nav, hits); ci += 1;
+        render_clip_view(frame, chunks[ci], nav, transport, hits); ci += 1;
     } else {
         ci += 1;
     }
@@ -252,14 +268,28 @@ pub fn render(
         render_deck_strip(frame, chunks[ci], text);
     }
     ci += 1;
-    render_bottom_bar(frame, chunks[ci], nav, status);
+    render_bottom_bar(frame, chunks[ci], nav, status, hits);
+    overlays(frame, transport, nav, hits);
+}
 
+/// Whatever is open over the panes, each covering what it hides in the
+/// hit map: a click never reaches through an overlay.
+fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hits: &mut HitMap) {
+    let area = frame.area();
     // Overlays. The what's-new card is checked first: it is shown at startup,
     // before the player has touched anything, and takes the screen until it is
     // dismissed — nothing else can be open beneath it.
     //
     // The export panel sits under its own questions and its picker, which
     // draw over it from the chain below.
+    //
+    // Each covers what it hides in the hit map. A panel or a question
+    // ignores a click outside its keys, so a stray click never answers it;
+    // the Space menu lays its own cover, which backs out as Esc does.
+    let panel = !nav.whats_new.open && (nav.export.open || nav.audio_setup.open || nav.lfo.open.is_some());
+    if panel {
+        hits.cover(area, Target::Cover);
+    }
     if nav.export.open && !nav.whats_new.open {
         export::render_export(frame, nav);
     }
@@ -270,36 +300,57 @@ pub fn render(
     if let Some(open) = nav.lfo.open.filter(|_| !nav.whats_new.open) {
         lfo::render_lfo_panel(frame, nav, open, transport);
     }
-    if nav.whats_new.open {
+    let cover = if nav.whats_new.open {
         render_whats_new(frame, nav);
+        // The card is read with the wheel, as with j/k.
+        Some(Target::Sheet)
     } else if nav.confirm_modal.open {
         render_confirm_modal(frame, nav);
+        Some(Target::Cover)
     } else if nav.quantize_modal.open {
         render_quantize_modal(frame, nav);
+        Some(Target::Cover)
     } else if nav.input_modal.open {
         render_input_modal(frame, nav);
+        Some(Target::Cover)
     } else if nav.file_picker.open {
         render_file_picker(frame, nav);
+        Some(Target::Cover)
     } else if nav.prog_editor.open {
         render_prog_editor(frame, nav);
+        Some(Target::Cover)
     } else if let Some(pick) = nav.ruler.stamp.as_ref() {
         render_stamp_list(frame, pick);
+        Some(Target::Cover)
     } else if let Some(browser) = nav.plugin_browser().filter(|_| !nav.space_menu.open) {
         plugin_browser::render(frame, nav, browser);
+        Some(Target::Cover)
     } else if nav.instrument_modal.open {
         add_browser::render(frame, nav);
+        Some(Target::Cover)
     } else if nav.preset_modal.open {
         render_preset_modal(frame, nav);
+        Some(Target::Cover)
     } else if nav.midi_learn.list_open {
         render_midi_map(frame, nav);
+        Some(Target::Cover)
     } else if nav.space_menu.open {
-        render_space_menu(frame, nav);
+        render_space_menu(frame, nav, hits);
+        None
     } else if nav.versions.open {
         versions::render_versions(frame, nav);
+        Some(Target::Cover)
     } else if nav.history.open {
         history::render_history(frame, nav);
+        Some(Target::Cover)
     } else if nav.fx_menu.open {
         render_fx_menu(frame, nav);
+        Some(Target::Cover)
+    } else {
+        None
+    };
+    if let Some(cover) = cover {
+        hits.cover(area, cover);
     }
 }
 

@@ -150,6 +150,7 @@ Tell us what you think, and what you're making, on
 [The main screen](#the-main-screen) ·
 [Quick Start](#quick-start) ·
 [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) ·
+[Using the mouse](#using-the-mouse--click-what-youd-press) ·
 [Plugging in MIDI gear](#plugging-in-midi-gear) ·
 [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) ·
 [No sound (WSL, servers)](#no-sound-or-nothing-moves-wsl-servers)
@@ -412,6 +413,41 @@ a tap back, `Esc` calls it off. Phosphor remembers them on this computer;
 
 Over SSH, notes can land a little early or late; record quantize (in the
 piano roll's `[settings]` tab) tidies a take.
+
+### Using the mouse — click what you'd press
+
+Phosphor is played from the keys, but you can click too. A click never
+does anything new: it does what the key for that thing does, so everything
+still undoes the same way.
+
+- **Click** a pane, a track, a clip or a clip-view tab and the cursor goes
+  there — a track is selected the way `Enter` selects it.
+- **Click** `m` `s` or the arm dot on a track to mute, solo or arm it.
+- **Click** a transport switch (rec, loop, click, count, take) to press it,
+  or `PLAY` / `STOP` to start and stop.
+- **Click a hint** on the bottom bar — `enter·open`, `esc·back` — and its
+  key is pressed. A good way to learn the keys.
+- **Click** a row of the Space menu or a help topic to run it; click
+  outside the menu to close it.
+- **Double-click** is `Enter`: a clip opens in the piano roll, a fader or
+  the tempo holds for `h`/`l`.
+- **Wheel** moves through the tracks, the piano roll's notes, or a list.
+  `Shift` + wheel moves along the song.
+- Rest the pointer on something and it is underlined, and the bottom bar
+  says what a click does and which key does the same. Any key puts the
+  hints back.
+
+While the ruler, the loop brace, edit mode or the computer keyboard has the
+keys, it has the clicks too: press `Esc` (or click `esc` on the bottom bar)
+first.
+
+**Selecting text.** While Phosphor reads the mouse, your terminal wants a
+key held to select text: `Shift` in most (kitty, WezTerm, Alacritty, GNOME
+Terminal, Konsole, Windows Terminal), `Option` in iTerm2, `fn` in macOS
+Terminal. In tmux, clicks reach Phosphor with `set -g mouse on`.
+
+**Turning it off.** `Space` then capital `M` turns the mouse off, and on
+again; Phosphor remembers. `phosphor --no-mouse` leaves it off for one run.
 
 ### Teaching it your knobs and pads — MIDI learn (`M`)
 
@@ -3012,6 +3048,12 @@ playback clears them. See [The main screen](#the-main-screen).
 **Metronome** — `Space+M` toggles the click while playing. The practice
 room's click is its own (see Fingers).
 
+**Mouse** — Click a track, a clip, a tab, a transport switch or a hint on
+the bottom bar: it does what the key for it does. Double-click is `Enter`,
+the wheel scrolls. `Space` then capital `M` turns it off or on; `Shift`
+while dragging selects text. See
+[Using the mouse](#using-the-mouse--click-what-youd-press).
+
 **Mute** — `m` mutes whatever you're standing on: a selected track, a
 sequencer lane, an effect in the chain or its open panel, a single note in
 edit mode, a sound on a sampler pad. `s` solos tracks and lanes the same way.
@@ -3287,6 +3329,7 @@ session keeps both. Full section:
 | `Space` `q` | Quantize notes to grid |
 | `Space` `w` | Instrument presets — save / load / delete |
 | `Space` `v` | Cycle color theme |
+| `Space` `M` | Mouse on or off (capital M), remembered; see [Using the mouse](#using-the-mouse--click-what-youd-press) |
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Ctrl+K` | Keys — play the computer keyboard (a row of the menu, and works with it open); see [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
@@ -4214,6 +4257,7 @@ Options:
     --sample-rate <N>     Request a sample rate in Hz
     --no-audio            Disable audio output (time still runs, silently)
     --no-midi             Disable MIDI input
+    --no-mouse            Leave the mouse to the terminal for this run
     --export <SESSION> <OUT>
                           Render a session to OUT (.wav or .mp3) and exit
     --range <song|loop>   With --export: the whole song (default) or the loop brace
@@ -4262,7 +4306,7 @@ is capped at 8 MB and starts over rather than growing without bound.
 
 ### Theme Persistence
 
-Theme selection is saved to `<app dir>/config.json` and automatically loaded on startup. The folder you last exported into is kept there too.
+Theme selection is saved to `<app dir>/config.json` and automatically loaded on startup. The folder you last exported into is kept there too, and whether the mouse is on.
 
 ---
 

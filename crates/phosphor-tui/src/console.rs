@@ -92,6 +92,7 @@ pub(crate) fn restore() {
 /// that gives up waiting.
 pub(crate) fn leave() {
     report_key_releases(false);
+    capture_mouse(false);
     restore();
     let _ = crossterm::terminal::disable_raw_mode();
     let _ = crossterm::execute!(io::stdout(), crossterm::terminal::LeaveAlternateScreen, crossterm::cursor::Show);
@@ -135,6 +136,21 @@ pub(crate) fn report_key_releases(on: bool) -> bool {
         crossterm::execute!(Out, PopKeyboardEnhancementFlags, DisableFocusChange)
     };
     supported
+}
+
+/// Whether the terminal has been asked to report the mouse, so the way out
+/// knows to take the request back.
+static MOUSE_ON: AtomicBool = AtomicBool::new(false);
+
+/// Ask the terminal to report the mouse — clicks, the wheel and the
+/// pointer's moves — or stop. While it does, its own text selection needs
+/// a modifier held (Shift in most terminals). A test has no terminal.
+pub(crate) fn capture_mouse(on: bool) {
+    use crossterm::event::{DisableMouseCapture, EnableMouseCapture};
+    if cfg!(test) || MOUSE_ON.swap(on, Ordering::SeqCst) == on {
+        return;
+    }
+    let _ = if on { crossterm::execute!(Out, EnableMouseCapture) } else { crossterm::execute!(Out, DisableMouseCapture) };
 }
 
 /// The terminal has gone (a hangup): what the screen still draws on the
