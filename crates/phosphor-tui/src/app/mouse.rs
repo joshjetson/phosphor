@@ -175,6 +175,8 @@ impl App {
             Target::Cover | Target::Sheet => {}
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
             Target::Key(code, modifiers) => self.press_typed(code, modifiers),
+            Target::Press(code, modifiers) => self.press_code(code, modifiers),
+            Target::Action(action) => self.handle_space_action(action),
             Target::Pane(pane) => {
                 self.reach(pane);
             }
@@ -387,8 +389,15 @@ impl App {
             TrackElement::RecordArm => Some('r'),
             _ => None,
         };
+        // A double click on the lane past the header, where no clip is,
+        // makes one there, as a GUI's arranger does.
+        let on_lane = || self.mouse.at.and_then(|(x, _)| self.lane_tick_within(x));
         match letter {
             Some(letter) => self.press_code(KeyCode::Char(letter), KeyModifiers::NONE),
+            None if double && element == TrackElement::Label => match on_lane() {
+                Some(tick) => self.make_clip_on_lane(track, tick),
+                None => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
+            },
             None if double => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
             None => {}
         }

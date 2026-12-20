@@ -224,6 +224,13 @@ impl App {
         Some((ruler, view))
     }
 
+    /// The tick under column `x` when it is one of the lanes' columns, and
+    /// not the headers beside them.
+    pub(crate) fn lane_tick_within(&self, x: u16) -> Option<i64> {
+        let (ruler, _) = self.lane_view()?;
+        (ruler.x..ruler.right()).contains(&x).then(|| self.lane_tick(x)).flatten()
+    }
+
     /// The tick under column `x` of the lanes, which the bar numbers span.
     fn lane_tick(&self, x: u16) -> Option<i64> {
         let (ruler, view) = self.lane_view()?;

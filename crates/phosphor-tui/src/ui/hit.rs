@@ -20,7 +20,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use phosphor_midi::note::note_name;
 
-use crate::state::{ClipTab, FxPanelTab, NavState, Pane, SeqBand, TrackElement, TransportElement};
+use crate::state::{ClipTab, FxPanelTab, NavState, Pane, SeqBand, SpaceAction, TrackElement, TransportElement};
 
 /// A tab of the clip view: the effect panel's on the left, the clip's on
 /// the right.
@@ -42,6 +42,13 @@ pub(crate) enum Target {
     Sheet,
     /// A key from the hint bar, pressed as typed.
     Key(KeyCode, KeyModifiers),
+    /// A button the top bar draws for a key — `menu` for Space, `undo`
+    /// for u, `redo` for Ctrl+R — pressed through the keys' own door, so
+    /// it is never a note of the computer keyboard.
+    Press(KeyCode, KeyModifiers),
+    /// A Space menu action drawn as a button where it is wanted — `+ add`
+    /// over the track headers — run as Space and its letter run it.
+    Action(SpaceAction),
     /// A pane, focused as Space and its number focus it.
     Pane(Pane),
     /// A clip-view tab, reached the way Tab reaches it.
@@ -384,6 +391,19 @@ pub(crate) fn hint_keys(label: &str, mut each: impl FnMut(u16, u16, KeyCode, Key
     }
 }
 
+/// A box's own line of keys and their words, drawn from the left of
+/// `line`: each key a button for itself where it sits, as the hint bar's
+/// are — so a card or a picker can be answered where the eye already is.
+pub(crate) fn footer_keys(hits: &mut HitMap, line: Rect, pairs: &[(&str, &str)]) {
+    let mut x = line.x;
+    for (key, words) in pairs {
+        hint_keys(key, |offset, width, code, mods| {
+            hits.add(Rect::new(x.saturating_add(offset), line.y, width, 1).intersection(line), Target::Key(code, mods));
+        });
+        x = x.saturating_add((key.chars().count() + words.chars().count()) as u16);
+    }
+}
+
 /// A key written as a word.
 fn named_key(word: &str) -> Option<KeyCode> {
     Some(match word {
@@ -467,6 +487,13 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             format!("{label} tab {d} click opens {d} key tab")
         }
         Target::PlayStop => format!("play/stop {d} click plays or stops {d} key spc spc"),
+        // The buttons say what they are; the line teaches their key.
+        Target::Press(KeyCode::Char(' '), _) => format!("menu {d} every action and the help {d} key spc"),
+        Target::Press(KeyCode::Char('u'), _) => format!("undo {d} takes back the last change {d} key u"),
+        Target::Press(KeyCode::Char('r'), _) => format!("redo {d} puts back what undo took {d} key ^R"),
+        Target::Press(..) => return None,
+        Target::Action(SpaceAction::AddInstrument) => format!("add a track {d} instruments, kits, audio {d} key spc a"),
+        Target::Action(_) => return None,
         Target::Transport(el) => match el {
             TransportElement::Bpm => turn("tempo"),
             TransportElement::Key => select("song key", "holds it", "enter"),

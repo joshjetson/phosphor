@@ -163,6 +163,17 @@ pub(super) fn render_bottom_bar(
         vec![("y","yes"),("n","no"),("esc","no")]
     } else if nav.input_modal.open {
         vec![("enter","ok"),("esc","cancel")]
+    // So does a box over the panes: the pane's hints left under it would be
+    // buttons typing into the box. A picker's keys are its own footer's.
+    } else if nav.file_picker.open {
+        nav.file_picker.footer().iter().map(|(key, words)| (*key, words.trim())).collect()
+    } else if nav.preset_modal.open {
+        vec![("jk","move"),("enter","save/load"),("esc","close"),("d","delete")]
+    } else if !nav.space_menu.open
+        && (nav.quantize_modal.open || nav.prog_editor.open || nav.midi_learn.list_open
+            || nav.fx_menu.open || nav.plugin_browser().is_some())
+    {
+        vec![("esc","close")]
     } else if let Some([span, octave_keys, octave, velocity_keys, velocity]) = &computer_keys {
         if nav.computer_keys.learning.is_some() {
             vec![("tap","the next key"),("\u{232b}","back"),("esc","cancel")]
@@ -181,7 +192,8 @@ pub(super) fn render_bottom_bar(
         vec![("\u{2191}\u{2193}","move"),("enter","add"),("tab","patches"),("esc","clear"),("\u{2190}\u{2192}","column")]
     } else if nav.instrument_modal.open {
         let enter = if nav.instrument_modal.target == crate::state::InstrumentPick::NewTrack { "add" } else { "choose" };
-        vec![("jk","move"),("hl","family\u{b7}patches"),("enter",enter),("/","filter"),("esc","close"),
+        // The way out early, so 60 columns keep it to click.
+        vec![("jk","move"),("enter",enter),("esc","close"),("hl","family\u{b7}patches"),("/","filter"),
              ("f","favourite"),("1-4","recent")]
     } else if nav.space_menu.open && nav.space_menu.topic.is_none() {
         vec![("letter","run it"),("jk","move"),("enter","run"),("/","search"),("esc","close"),("spc","play"),("tab","help")]
@@ -204,7 +216,9 @@ pub(super) fn render_bottom_bar(
     } else if nav.versions.open && !nav.space_menu.open {
         vec![("jk","move"),("enter","go back"),("esc","close")]
     } else if nav.history.open && !nav.space_menu.open {
-        vec![("jk","move"),("enter","go there"),("u/^R","step"),("esc","close")]
+        // Undo and the way out before Enter, so 60 columns keep them to
+        // click: a double click on a row is its Enter.
+        vec![("jk","move"),("u/^R","step"),("esc","close"),("enter","go there")]
     } else if nav.ruler.open && nav.ruler.learn.is_some() {
         vec![("play","a chord"),("enter","take it"),("esc","cancel")]
     } else if nav.ruler.open && nav.ruler.stamp.is_some() {
@@ -233,10 +247,11 @@ pub(super) fn render_bottom_bar(
         keys
     } else if nav.loop_editor.active {
         let toggle = if nav.loop_editor.enabled { "off" } else { "on" };
+        // The switch and the way out early, so 60 columns keep them to
+        // click: the brace's ends are dragged on the bar numbers anyway.
         vec![
-            ("hl","start"),("H/L","end"),("jk","slide"),("g","grid"),("c","clip"),("a","all"),
-            ("y","lift"),("x","cut"),("p/P","stamp/layer"),("2-9","times"),("z","fit"),
-            ("enter", toggle),("esc","done"),
+            ("hl","start"),("H/L","end"),("enter", toggle),("esc","done"),("jk","slide"),("g","grid"),
+            ("c","clip"),("a","all"),("y","lift"),("x","cut"),("p/P","stamp/layer"),("2-9","times"),("z","fit"),
         ]
     } else {
         match nav.focused_pane {
@@ -530,7 +545,7 @@ pub(super) fn render_bottom_bar(
         // down the row, and its word a step quieter beside it.
         .flat_map(|(k, v)| {
             vec![
-                Span::styled(*k, Style::default().fg(theme::glow().accent).add_modifier(Modifier::BOLD)),
+                Span::styled(*k, theme::key_hint()),
                 Span::styled(format!("{d}{v}  "), theme::quiet()),
             ]
         })

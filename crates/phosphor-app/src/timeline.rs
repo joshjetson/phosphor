@@ -87,6 +87,19 @@ pub fn next_free_bar(clips: &[Clip], playhead: i64, length: i64, map: &TempoMap)
     start
 }
 
+/// How many whole bars from the bar holding `tick`, up to `bars`, are clear
+/// of the clips already on a track: how long a new clip started on that bar
+/// can be before it meets the next one. Zero where a clip is already there.
+#[must_use]
+pub fn free_bars(clips: &[Clip], tick: i64, bars: i64, map: &TempoMap) -> i64 {
+    let first = map.bar_at(tick);
+    let clear = |bar: i64| {
+        let (a, b) = (map.bar_start(bar), map.bar_start(bar + 1));
+        !clips.iter().any(|c| c.start_tick < b && a < c.start_tick + c.length_ticks.max(1))
+    };
+    (0..bars.max(0)).take_while(|&i| clear(first + i)).count() as i64
+}
+
 /// Where a clip of music `span` ticks long goes, widened to whole bars:
 /// the first free bar line at or after `playhead` and the bar lines that
 /// cover the music from there. Measured where it lands, because bars are
@@ -239,6 +252,18 @@ mod tests {
 
         // A gap that is not big enough does not.
         assert_eq!(next_free_bar(&gap, 0, 3840 * 2, &plain()), 11_520);
+    }
+
+    /// A clip made on a bar runs on until the next clip, in whole bars, and
+    /// counts the bars where it lands — none where a clip already is.
+    #[test]
+    fn free_bars_stop_at_the_next_clip() {
+        assert_eq!(free_bars(&[], 100, 4, &plain()), 4);
+        let later = [clip(2 * 3840 + 960, 3840)];
+        assert_eq!(free_bars(&later, 0, 4, &plain()), 2, "the bar the clip starts in is taken");
+        assert_eq!(free_bars(&later, 2 * 3840, 4, &plain()), 0);
+        let map = into_seven_eight();
+        assert_eq!(free_bars(&[clip(2 * TICKS_PER_BAR + 3360, 3360)], 0, 4, &map), 3, "a 7/8 bar is a bar");
     }
 
     /// The search terminates whatever it is given, including clips of no

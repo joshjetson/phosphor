@@ -57,6 +57,15 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         ])),
         cols[0],
     );
+    // A track is added from over the track headers, where a GUI puts its
+    // plus: Space+A, as a button.
+    let add = "+ add";
+    let add_w = add.chars().count() as u16;
+    if cols[0].width >= add_w + 6 {
+        let at = Rect { x: cols[0].right() - add_w - 1, width: add_w, ..cols[0] };
+        frame.render_widget(Paragraph::new(Span::styled(add, theme::key_hint())), at);
+        hits.add(at, Target::Action(SpaceAction::AddInstrument));
+    }
     frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
 
     let w = cols[2].width as usize;
