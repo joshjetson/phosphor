@@ -300,14 +300,12 @@ Everything else is one command, `cargo install phosphor-studio --locked`,
 which needs the Rust toolchain; each platform has one thing to do first.
 Start with yours:
 
-**Windows, building it yourself** — install Rust from [rustup.rs](https://rustup.rs). The
-installer will say it needs the Visual Studio C++ Build Tools and offer
-to set them up — say yes; Rust compiles through them on Windows and
-nothing works without them. Then open **Windows Terminal** (built into
-Windows 11, free in the Microsoft Store on 10) rather than the old
-Command Prompt: Phosphor draws its keyboards, meters and braces in
-Unicode, and the legacy console mangles them. Audio and MIDI work out of
-the box. Your files land in `%APPDATA%\phosphor`.
+**Windows** — you don't need this section: use the
+[download above](#windows-download-and-run-no-setup), which is ready to
+run. Building from source is only for people who want to change the code
+(it needs Rust from [rustup.rs](https://rustup.rs) plus the Visual Studio
+C++ Build Tools, which its installer offers to set up). Your files land
+in `%APPDATA%\phosphor`.
 
 **macOS** — if you have never compiled anything on this machine, run
 `xcode-select --install` once and let it finish. Then install Rust from
