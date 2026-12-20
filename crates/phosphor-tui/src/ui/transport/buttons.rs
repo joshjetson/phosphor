@@ -25,15 +25,27 @@ type Button = (&'static str, Target);
 const MENU: Button = ("menu", Target::Press(KeyCode::Char(' '), KeyModifiers::NONE));
 const UNDO: Button = ("undo", Target::Press(KeyCode::Char('u'), KeyModifiers::NONE));
 const REDO: Button = ("redo", Target::Press(KeyCode::Char('r'), KeyModifiers::CONTROL));
+/// Space X, from the song's screen and back to it from the playground.
+const PLAYGROUND: Button = ("playground", Target::Action(SpaceAction::Playground));
+const SONG: Button = ("song", Target::Action(SpaceAction::Playground));
+/// The playground's button while its decks play under the song's screen:
+/// the sound is never from nowhere the screen shows.
+const PLAYING: Button = ("\u{25B6} playground", Target::Action(SpaceAction::Playground));
 
 /// Draw the buttons at the left of the top bar's `area` and register each
 /// where it landed. Answers the room left for the rest of the bar.
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) -> Rect {
     // The practice room keeps undo to itself: nothing there is undone.
     let undoes = area.width >= UNDO_FROM && !nav.practice.open;
+    let room = match (nav.playground_screen.open, nav.playground.decks_playing()) {
+        (true, _) => SONG,
+        (false, true) => PLAYING,
+        (false, false) => PLAYGROUND,
+    };
+    let one_row = [MENU, UNDO, REDO, room];
     let rows: &[&[Button]] = match (area.height >= 2, undoes) {
-        (true, true) => &[&[MENU], &[UNDO, REDO]],
-        (false, true) => &[&[MENU, UNDO, REDO]],
+        (true, true) => &[&[MENU, room], &[UNDO, REDO]],
+        (false, true) => &[&one_row],
         (_, false) => &[&[MENU]],
     };
     // A cell's margin at the left, as the bottom bar's mode tag has; the

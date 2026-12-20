@@ -223,6 +223,7 @@ impl App {
                 self.apply_chords_slice(chords);
             }
             StateSlice::Chords { track } => self.apply_chords_slice(track),
+            StateSlice::Playground { circles } => self.apply_playground_slice(circles),
             StateSlice::ClipsAndMidiFx { track_idx, clips, chain, follow } => {
                 self.apply_clips_slice(*track_idx, clips);
                 let chain = chain.clone();

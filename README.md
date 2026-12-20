@@ -186,6 +186,8 @@ Tell us what you think, and what you're making, on
 [Undo history](#undo-history--spacez) ·
 [Where files live](#where-files-live)
 
+**Performing** — [The playground: launch loops, mix two decks](#the-playground--launch-loops-mix-two-decks-spacex)
+
 **Practice and hardware** — [Fingers, the practice room](#fingers--the-practice-room) ·
 [The Phosphor Deck](#the-phosphor-deck--an-optional-controller)
 
@@ -2936,6 +2938,77 @@ the keys, and drops the hands, the bar and the hints.
 
 ---
 
+## The playground — launch loops, mix two decks (Space+X)
+
+A screen of circles, each holding a loop: a wav or an mp3, or a clip from one
+of your song's tracks (played live by that track's own instrument, so you can
+play over it). Click a circle and it plays. Launch a second and you can mix
+from one to the other, like a DJ with two decks.
+
+Every loop follows the song's tempo and starts on the next bar, so they are
+always in time with each other — no beat matching by hand.
+
+### Getting started
+
+1. Press `Space+X` (or click `playground` at the top left).
+2. **Add loops.** Press `a`: pick **a file** for a wav or mp3, or one of your
+   song's clips. Each one becomes a circle showing its name, its tempo and
+   how many bars it is.
+3. **Launch one.** Click it, or `Enter` on it. It plays on **deck A**, and
+   its ring drains as its time runs out.
+4. **Launch the next.** It goes on **deck B**, quiet for now.
+5. **Mix A to B.** Press `m`: the crossfader moves from A to B over 8 bars.
+   Or do it by hand — `j` down to the mixer strip and `h`/`l`, or drag the
+   crossfader with the mouse.
+6. When A stops, **B becomes A**, and the next circle you launch is the new B.
+
+A long file (a whole song) plays once and the ring turns red near its end,
+so you know to bring the next one in. A short loop goes round until you stop
+it. `o` switches a circle between the two.
+
+### Hear the next one in your headphones first
+
+`e` plays the circle under the cursor in your headphones only (the **cue**),
+in time with what is playing, while the room hears the decks. `1` and `2` put
+deck A or B in your headphones too.
+
+The headphones need their own output. Press `Space+G` and set **cue**:
+**outputs 3/4** on an interface with four outputs, or **split** on a plain
+stereo output (your left ear hears the cue, your right ear the main mix).
+Until it is set, `e` tells you the cue is off.
+
+### Keys in the playground
+
+| Key | Action |
+|-----|--------|
+| `h` `j` `k` `l` | Move between circles; `j` past the last row goes to the mixer |
+| `Enter` | Launch the circle (on the mixer: the automatic mix) |
+| `a` | Add a circle: a file, or a song clip |
+| `e` | The circle in your headphones, or out again |
+| `x` / `X` | Stop the circle's deck / stop everything |
+| `m` | Mix A to B automatically; again stops the mix |
+| `1` / `2` | Deck A / deck B in your headphones |
+| `q` / `Q` | What a launch waits for: none, a beat, a bar, 2 or 4 bars |
+| `[` / `]` | How long a mix takes: 1, 2, 4, 8 or 16 bars |
+| `d` | Delete the circle (asks first) |
+| `n` | Name it |
+| `y` / `p` | Copy / paste a circle |
+| `o` | Play once, or loop |
+| `*` / `/` | Double or halve its tempo, when the guess was off |
+| `h` / `l` on the mixer | Move the crossfader; `H` / `L` all the way |
+| `u` / `Ctrl+R` | Undo / redo any change to the circles |
+| `Esc` | Back out; from the circles, back to the song (the decks play on) |
+
+`Space Space` still starts and stops the song, and `+`/`-` still change the
+tempo. Everything is clickable too: the circles, the small `◖` beside each
+name (the headphones), each deck's `cue` and `■`, the crossfader, `mix`, and
+the line at the top.
+
+The circles are saved with your song. A file that has gone missing keeps its
+circle, drawn in red, until it is back.
+
+---
+
 ## The Phosphor Deck — an optional controller
 
 The Phosphor Deck is a hardware controller being designed for Phosphor:
@@ -3281,6 +3354,11 @@ playback clears them. See [The main screen](#the-main-screen).
 **Metronome** — `Space+M` toggles the click while playing. The practice
 room's click is its own (see Fingers).
 
+**Mix two loops (DJ style)** — In the playground (`Space+X`): launch one
+circle, then another — the second waits on deck B. `m` crossfades A into B
+over 8 bars (`[`/`]` change it), or `j` down to the mixer and `h`/`l` the
+crossfader yourself. See Playground.
+
 **Mouse** — Always on alongside the keys. Click a track, a clip, a tab, a
 transport switch, a knob, a list row or a hint on the bottom bar: it does
 what the key for it does, and the keys carry on from there. A click outside
@@ -3340,6 +3418,13 @@ playhead to bar 1.
 the selected instrument track, `a` is middle C. `z`/`x` octave, `c`/`v`
 velocity, `Backspace` undoes, `Esc` leaves. See
 [Play your computer keyboard](#play-your-computer-keyboard--ctrlk).
+
+**Playground (launch loops, mix A to B)** — `Space+X` from anywhere, or
+click `playground` at the top left. `a` adds a circle (a wav, an mp3 or a
+song clip), `Enter` or a click launches it, `m` mixes deck A into deck B,
+`e` plays a circle in your headphones, `x` stops, `Esc` goes back to the
+song while the decks play on. Full section:
+[The playground](#the-playground--launch-loops-mix-two-decks-spacex).
 
 **Plugins (CLAP, VST3)** — An instrument: `Space+A`, the **Plugins**
 family, `Enter`. An effect: select the track, `h`/`l` to its `fx`
@@ -3586,6 +3671,7 @@ session keeps both. Full section:
 | `Space` `v` | Cycle color theme |
 | `Space` `M` | Mouse on or off (capital M), remembered; see [Using the mouse](#using-the-mouse--click-what-youd-press) |
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
+| `Space` `x` | The playground — circles to launch, two decks to mix; `Space` `x` again goes back; see [The playground](#the-playground--launch-loops-mix-two-decks-spacex) |
 | `Ctrl+K` | Keys — play the computer keyboard (a row of the menu, and works with it open); see [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) |
 | `Space` `c` | MIDI map — what your controller's knobs and pads do; see [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) |
 | `Space` `b` | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
@@ -3593,7 +3679,7 @@ session keeps both. Full section:
 | `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
 | `Space` `u` | Saved versions — the song as it was, kept on its own; `Enter` goes back to one; see [Saved versions](#saved-versions--spaceu) |
 | `Space` `z` | Undo history — every step, newest first; `Enter` moves the song to one; see [Undo history](#undo-history--spacez) |
-| `Space` `h` | Open help — twenty-five topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `h` | Open help — twenty-seven topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 

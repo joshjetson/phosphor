@@ -29,6 +29,10 @@ impl App {
         if edits_track && self.ask_unfreeze_to_edit(self.nav.track_cursor) {
             return;
         }
+        // The song screen's actions show it, from under the playground.
+        if !action.keeps_playground() {
+            self.nav.playground_screen.close();
+        }
         // The two lists of the song's past hold the keys while they are up;
         // anything but the transport opens something that wants them
         // instead — the other list included.
@@ -130,6 +134,7 @@ impl App {
             SpaceAction::Fingers => {
                 self.open_practice();
             }
+            SpaceAction::Playground => self.toggle_playground(),
             SpaceAction::MidiMap => self.open_midi_map(),
             SpaceAction::Export => self.open_export_panel(),
             SpaceAction::AudioSetup => self.open_audio_setup(),

@@ -237,6 +237,21 @@ impl App {
         {
             return;
         }
+        // The playground's, the same way: a card or a list opened over it
+        // from the Space menu has its own keys while it is up.
+        if self.nav.playground_screen.open
+            && !self.nav.input_modal.open
+            && !self.nav.file_picker.open
+            && !self.nav.export.open
+            && !self.nav.space_menu.open
+            && !self.nav.audio_setup.open
+            && !self.nav.versions.open
+            && !self.nav.history.open
+            && !self.nav.midi_learn.list_open
+            && self.handle_playground_keys(key)
+        {
+            return;
+        }
 
         // After the input modal's check by way of the guard here: the name
         // prompt opens over the editor, and typing must land in the field.
@@ -303,6 +318,8 @@ impl App {
                             InputModalKind::LoopTempo => self.loop_tempo_typed(&path),
                             InputModalKind::SectionName => self.section_name_typed(&path),
                             InputModalKind::ControlValue => self.control_value_typed(&path),
+                            InputModalKind::CircleName => self.name_circle(&path),
+                            InputModalKind::LoopPath => self.add_loop_file(&path),
                         }
                     }
                 }

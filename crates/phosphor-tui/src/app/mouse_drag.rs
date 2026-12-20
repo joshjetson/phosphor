@@ -190,6 +190,7 @@ impl App {
             Target::Track(_, crate::state::TrackElement::Clip(_)) | Target::ClipEdge(..) => self.drag_clip(grab),
             Target::Brace(_) => self.drag_brace(grab),
             Target::Wave => self.drag_wave(grab),
+            Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
             target if Self::drags_control(target) => self.drag_control(grab),
             _ => {}
         }
@@ -250,6 +251,7 @@ impl App {
             Target::ClipEdge(track, clip, _) => self.press_clip(target, event, track, clip),
             Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event),
             Target::Wave => self.press_wave(event),
+            Target::Playground(crate::ui::hit::Spot::Crossfader) => self.press_crossfader(target, event),
             target if Self::drags_control(target) => self.press_control(target, event, double),
             _ => return false,
         }

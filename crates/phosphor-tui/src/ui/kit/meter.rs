@@ -141,16 +141,34 @@ pub(crate) fn input_line(label: &str, linear: f32, width: u16, clipped: bool) ->
 
 /// A fader `w` cells long at `v` (0..1): a rail lit in `fg` up to a handle.
 pub(crate) fn fader(buf: &mut Buffer, x: u16, y: u16, w: u16, v: f32, fg: Color, bg: Color) {
+    rail(buf, x, y, w, v, (fg, lighten(bg, 12)), bg);
+}
+
+/// A rail `w` cells long with its handle at `v` (0..1): the rail before
+/// the handle in `sides.0`, after it in `sides.1` — a fader lit up to its
+/// handle, or a crossfader each of whose ends is its deck's.
+pub(crate) fn rail(buf: &mut Buffer, x: u16, y: u16, w: u16, v: f32, sides: (Color, Color), bg: Color) {
     if w == 0 {
         return;
     }
     let at = (v.clamp(0.0, 1.0) * f32::from(w - 1)).round() as u16;
     for i in 0..w {
         let (ch, f) = match i.cmp(&at) {
-            std::cmp::Ordering::Less => ('\u{2501}', fg),
+            std::cmp::Ordering::Less => ('\u{2501}', sides.0),
             std::cmp::Ordering::Equal => ('\u{25CF}', theme::glow().accent),
-            std::cmp::Ordering::Greater => ('\u{2500}', lighten(bg, 12)),
+            std::cmp::Ordering::Greater => ('\u{2500}', sides.1),
         };
+        put(buf, x + i, y, ch, Style::default().fg(f).bg(bg));
+    }
+}
+
+/// A bar `w` cells long filled to `fill` (0..1) from the left in eighths
+/// of a cell, in `fg`: what a deck has left to play.
+pub(crate) fn bar_h(buf: &mut Buffer, x: u16, y: u16, w: u16, fill: f32, fg: Color, bg: Color) {
+    let eighths = fill.clamp(0.0, 1.0) * f32::from(w) * 8.0;
+    for i in 0..w {
+        let n = eighths_in(eighths, i);
+        let (ch, f) = if n > 0 { (LEFT_EIGHTHS[n], fg) } else { ('\u{00B7}', lighten(bg, 10)) };
         put(buf, x + i, y, ch, Style::default().fg(f).bg(bg));
     }
 }

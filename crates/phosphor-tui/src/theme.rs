@@ -574,6 +574,22 @@ pub fn loop_band() -> Color { blend(palette().bg, Color::Rgb(70, 170, 180), 16) 
 /// The active theme's Glow roles — see [`Glow`].
 pub(crate) fn glow() -> &'static Glow { palette().glow }
 
+/// The playground's deck colours: deck A in the theme's warm accent, deck
+/// B in its cool colour, and what the headphones hear in a third — the
+/// three the glow already keeps apart from each other and from the clip
+/// red a circle about to end blinks in, in every theme (see the glow's
+/// test). Drawn from roles rather than given roles of their own, so a
+/// deck and a lit knob are the same warm in each theme.
+pub(crate) fn deck_color(deck: phosphor_app::playground::decks::Deck) -> Color {
+    match deck {
+        phosphor_app::playground::decks::Deck::A => glow().accent,
+        phosphor_app::playground::decks::Deck::B => glow().left_hand,
+    }
+}
+
+/// What the cue sends to the headphones; see [`deck_color`].
+pub(crate) fn cue_color() -> Color { glow().off_beat }
+
 /// A key to press, or a button that presses one: the hint bar's keys, the
 /// top bar's `menu`, `undo` and `redo`, and `+ add`, in the glow's accent.
 pub(crate) fn key_hint() -> Style {

@@ -30,6 +30,10 @@ pub enum InputModalKind {
     /// A value typed into the control under the cursor of a device's face
     /// or panel ("2.5k", "300ms", "brass").
     ControlValue,
+    /// A new name for the playground's circle under the cursor.
+    CircleName,
+    /// A WAV or MP3 for a new circle in the playground, typed as a path.
+    LoopPath,
 }
 
 #[derive(Debug)]

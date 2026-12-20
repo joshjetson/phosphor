@@ -217,6 +217,7 @@ impl App {
                     }
                     PickerPurpose::LoadSample => self.open_sample_typed_prompt(),
                     PickerPurpose::ChopSample => self.open_chop_typed_prompt(),
+                    PickerPurpose::Loop => self.open_loop_typed_prompt(),
                     // Not offered on the export picker's footer: the panel
                     // is underneath, and the list walks to any folder.
                     PickerPurpose::Export(_) => {}
@@ -292,6 +293,7 @@ impl App {
             PickerPurpose::ImportMidi => self.do_import_midi(&path),
             PickerPurpose::LoadSample => self.do_load_sample(&path),
             PickerPurpose::ChopSample => self.do_chop_file(&path),
+            PickerPurpose::Loop => self.add_loop_file(&path),
             // Answered at the top of this function: a file row in the save
             // pickers is a name to take, not a file to open.
             PickerPurpose::SaveSession | PickerPurpose::Export(_) => {}

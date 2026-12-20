@@ -27,6 +27,8 @@ pub enum SpaceAction {
     Presets,
     /// The practice room.
     Fingers,
+    /// The playground: circles to launch, two decks to mix.
+    Playground,
     /// The list of what the player's controllers have been taught.
     MidiMap,
     /// The export panel: the song as an audio file.
@@ -59,6 +61,27 @@ impl SpaceAction {
             Self::PlayPause | Self::Stop | Self::ToggleRecord | Self::KeepPlayed
                 | Self::ToggleMetronome | Self::Panic | Self::CycleTheme | Self::ToggleMouse
         )
+    }
+
+    /// Whether the playground stays up under the action: the transport's
+    /// keys, and the cards and lists that open over any screen. The rest
+    /// are the song screen's, and leave the playground to show it.
+    #[must_use]
+    pub fn keeps_playground(self) -> bool {
+        self.leaves_lists_open()
+            || matches!(
+                self,
+                Self::Save
+                    | Self::Open
+                    | Self::Import
+                    | Self::Export
+                    | Self::AudioSetup
+                    | Self::Versions
+                    | Self::UndoHistory
+                    | Self::MidiMap
+                    | Self::ComputerKeys
+                    | Self::Playground
+            )
     }
 }
 
@@ -266,6 +289,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+2", "tracks",    "the tracks and their clips"),
     ("spc+3", "clip view", "the open clip: piano roll, instrument, effects"),
     ("spc+f", "fingers",   "the practice room: technique drills"),
+    ("spc+x", "playground","circles to launch, two decks to mix"),
     // SETUP
     ("spc+g", "audio",     "input, latency, test tone"),
     ("spc+c", "midi map",  "what your controller's knobs do"),
@@ -277,7 +301,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 7), ("SONG", 7), ("EDIT", 5), ("GO TO", 4), ("SETUP", 6)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 7), ("SONG", 7), ("EDIT", 5), ("GO TO", 5), ("SETUP", 6)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

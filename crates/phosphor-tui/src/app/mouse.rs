@@ -203,6 +203,7 @@ impl App {
                     self.toggle_razor();
                 }
             }
+            Target::Playground(spot) => self.click_playground(spot, double),
             // The editors' places, answered on the press — see
             // `App::press_editor`.
             Target::RollRow { .. }
@@ -234,6 +235,7 @@ impl App {
             Target::Sheet | Target::MenuRow(_) if !sideways => {
                 self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
             }
+            Target::Playground(spot) => self.wheel_playground(spot, down),
             _ if self.mode_has_the_keys() => {}
             // A control the keys are on turns with it; see `wheel_turns`.
             _ if !sideways && self.wheel_turns(target, !down) => {}
@@ -315,6 +317,8 @@ impl App {
     /// already. Answers whether it has it now: the clip view refuses a
     /// track with none.
     pub(super) fn reach(&mut self, pane: Pane) -> bool {
+        // A pane is on the song's screen: the playground over it goes.
+        self.nav.playground_screen.close();
         if self.nav.focused_pane != pane {
             let letter = char::from(b'0' + pane.number());
             if let Some(action) = self.nav.space_menu_handle(letter) {

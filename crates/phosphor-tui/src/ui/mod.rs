@@ -55,6 +55,7 @@ use midi_map::*;
 mod versions;
 mod history;
 mod practice;
+pub(crate) mod playground;
 mod sampler;
 pub(crate) use sampler::{wave_column, wave_frame};
 pub(crate) use params::{selector_label, value_text};
@@ -209,25 +210,25 @@ pub(crate) fn draw(
     frame.render_widget(Clear, area);
     frame.render_widget(Block::default().style(theme::bg()), area);
 
-    // The practice room takes the whole screen under the top bar: the
-    // drill is the thing being looked at, and the transport strip above it
-    // still says what sound it is running on.
-    if nav.practice.open {
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(1),
-                Constraint::Min(8),
-                Constraint::Length(u16::from(nav.deck_strip.is_some())),
-                Constraint::Length(1),
-            ])
-            .split(area);
+    // The practice room and the playground take the whole screen under the
+    // top bar: the drill or the circles are the thing being looked at, and
+    // the transport strip above still says where the song is.
+    if nav.practice.open || nav.playground_screen.open {
+        let chunks = room_rows(nav, area);
         render_top_bar(frame, chunks[0], nav, transport, hits);
-        practice::render_practice(frame, chunks[1], nav, hits);
+        if nav.practice.open {
+            practice::render_practice(frame, chunks[1], nav, hits);
+        } else {
+            playground::render_playground(frame, chunks[1], nav, hits);
+        }
         if let Some(text) = nav.deck_strip.as_deref() {
             render_deck_strip(frame, chunks[2], text);
         }
         render_bottom_bar(frame, chunks[3], nav, status, hits);
+        // The playground's pickers and questions open over it.
+        if nav.playground_screen.open {
+            overlays(frame, transport, nav, hits);
+        }
         return;
     }
 
@@ -251,6 +252,26 @@ pub(crate) fn draw(
     ci += 1;
     render_bottom_bar(frame, chunks[ci], nav, status, hits);
     overlays(frame, transport, nav, hits);
+}
+
+/// A room's rows, top to bottom — the practice room's, the playground's:
+/// the top bar, the room, the deck's line and the bottom bar.
+fn room_rows(nav: &NavState, area: Rect) -> std::rc::Rc<[Rect]> {
+    Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Min(8),
+            Constraint::Length(u16::from(nav.deck_strip.is_some())),
+            Constraint::Length(1),
+        ])
+        .split(area)
+}
+
+/// How the playground lays its circles out on a `w` × `h` screen: what
+/// its keys step by, the same the drawing uses.
+pub(crate) fn playground_shape(nav: &NavState, w: u16, h: u16) -> playground::Shape {
+    playground::shape(room_rows(nav, Rect::new(0, 0, w, h))[1], nav.playground.slots.len())
 }
 
 /// The screen's rows, top to bottom: the transport, the ruler's strip,

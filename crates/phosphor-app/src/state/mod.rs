@@ -380,6 +380,9 @@ pub struct NavState {
     pub lfo: crate::lfo::panel::LfoUi,
     /// The playground's circles, decks and cue. See [`crate::playground`].
     pub playground: crate::playground::PlaygroundState,
+    /// The playground's screen while it is up: its cursor, the add list,
+    /// the circle copied. See [`crate::playground::screen`].
+    pub playground_screen: crate::playground::screen::Screen,
 }
 
 impl NavState {
@@ -458,6 +461,7 @@ impl NavState {
             audio_setup: crate::audio_track::setup::AudioSetup::silent(48_000, "no audio device"),
             lfo: crate::lfo::panel::LfoUi::default(),
             playground: crate::playground::PlaygroundState::default(),
+            playground_screen: crate::playground::screen::Screen::default(),
         }
     }
 

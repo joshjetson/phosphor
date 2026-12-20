@@ -1,0 +1,48 @@
+//! Help topic: the playground.
+
+use crate::state::help::HelpTopic;
+use crate::state::help::HelpLine::{Gap, Heading, Key, Note};
+
+pub(crate) const TOPIC: HelpTopic = HelpTopic {
+    title: "playground",
+    summary: "circles to launch, two decks to mix",
+    body: &[
+        Note("spc+x opens it, and again goes back. Each circle"),
+        Note("holds a loop: a wav or mp3, or a clip of a song"),
+        Note("track. Loops follow the song's tempo and start on"),
+        Note("the next bar, so they are always in time."),
+        Gap,
+        Heading("the circles"),
+        Key("h j k l", "move \u{00b7} j off the last row: the mixer"),
+        Key("enter", "launch: deck A, or B when A plays"),
+        Key("a", "add a file or a song clip"),
+        Key("e", "hear it in the headphones (the cue)"),
+        Key("x / X", "stop its deck / stop everything"),
+        Key("d / n", "delete (asks) / name"),
+        Key("y / p", "copy / paste a circle"),
+        Key("o", "play once, or loop"),
+        Key("* / /", "its tempo doubled / halved"),
+        Gap,
+        Heading("the decks"),
+        Key("m", "mix A to B over the mix length"),
+        Key("1 / 2", "deck A / B in the headphones too"),
+        Key("q / Q", "launch on: none, beat, bar, 2, 4 bars"),
+        Key("[ / ]", "mix length: 1, 2, 4, 8, 16 bars"),
+        Key("h / l", "on the mixer: the crossfader"),
+        Key("H / L", "on the mixer: all A / all B"),
+        Key("esc", "back out \u{00b7} the decks play on"),
+        Gap,
+        Heading("A and B"),
+        Note("The first launch plays on A. The next goes on B,"),
+        Note("quiet until you mix: drag the crossfader, or m."),
+        Note("When A ends, B becomes A, ready for the next."),
+        Note("A long file plays once; a loop goes round."),
+        Note("The ring drains as time runs out, and blinks red"),
+        Note("near the end of one that plays once."),
+        Gap,
+        Heading("the cue"),
+        Note("The headphones need an output of their own:"),
+        Note("spc+g, cue \u{2014} outputs 3/4, or split (left ear the"),
+        Note("cue, right ear the main mix)."),
+    ],
+};

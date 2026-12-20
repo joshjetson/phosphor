@@ -25,6 +25,9 @@ pub struct SessionPlayground {
     pub quantum: String,
     #[serde(default, skip_serializing_if = "crate::session::is_zero")]
     pub crossfader: f32,
+    /// The bars an automatic mix takes; absent at the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mix_bars: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -88,6 +91,7 @@ impl PlaygroundState {
             slots,
             quantum: if self.quantum == Quantum::default() { String::new() } else { self.quantum.label().into() },
             crossfader: self.crossfader,
+            mix_bars: (self.mix_bars != super::decks::DEFAULT_MIX_BARS).then_some(self.mix_bars),
         })
     }
 
@@ -117,6 +121,7 @@ impl PlaygroundState {
         let Some(saved) = saved else { return state };
         state.quantum = if saved.quantum.is_empty() { Quantum::default() } else { Quantum::from_label(&saved.quantum) };
         state.crossfader = phosphor_core::mixer::playground::crossfader_position(saved.crossfader);
+        state.mix_bars = saved.mix_bars.map_or(super::decks::DEFAULT_MIX_BARS, super::decks::mix_bars_held);
         for slot in &saved.slots {
             let source = match &slot.file {
                 Some(file) => SlotSource::File {

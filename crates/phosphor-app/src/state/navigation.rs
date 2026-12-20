@@ -16,8 +16,10 @@ impl NavState {
     pub fn space_menu_handle(&mut self, ch: char) -> Option<SpaceAction> {
         self.space_menu.open = false;
         match ch {
-            '1' => { self.focus_pane(Pane::Transport); None }
-            '2' => { self.focus_pane(Pane::Tracks); None }
+            // A pane of the song's screen is reached by leaving the
+            // playground over it.
+            '1' => { self.playground_screen.close(); self.focus_pane(Pane::Transport); None }
+            '2' => { self.playground_screen.close(); self.focus_pane(Pane::Tracks); None }
             '3' => Some(SpaceAction::FocusClipView),
             // Space Space: the transport key every DAW has.
             'p' | ' ' => Some(SpaceAction::PlayPause),
@@ -36,6 +38,7 @@ impl NavState {
             'q' => Some(SpaceAction::Quantize),
             'w' => Some(SpaceAction::Presets),
             'f' => Some(SpaceAction::Fingers),
+            'x' => Some(SpaceAction::Playground),
             'c' => Some(SpaceAction::MidiMap),
             'b' => Some(SpaceAction::Export),
             'g' => Some(SpaceAction::AudioSetup),

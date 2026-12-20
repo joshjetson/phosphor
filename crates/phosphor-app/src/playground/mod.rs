@@ -11,9 +11,14 @@
 //! undo steps — no DAW undoes a clip launch. Making and editing slots are,
 //! and the screen that makes them records them.
 
+pub mod add;
+pub mod decks;
+pub mod edit;
 pub mod loader;
+pub mod screen;
 pub mod session;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -89,13 +94,31 @@ pub struct PlaygroundState {
     pub crossfader: f32,
     /// The decks' cue switches.
     pub cued: [bool; 2],
+    /// How many bars an automatic mix takes. See [`decks`].
+    pub mix_bars: u32,
     /// What each player — A, B, the preview — was last given.
     given: [Option<Given>; 3],
     next_id: u16,
+    /// The engine's deck B is the one the screen calls A: deck A ran out
+    /// and B took its place. See [`decks`].
+    swapped: bool,
+    /// The automatic mix under way.
+    mix: Option<decks::AutoMix>,
+    /// Every file that finished loading, by slot id: what an undo step
+    /// taken while it loaded puts back. See [`edit`].
+    landed: HashMap<u16, Landed>,
     /// What the engine says its players are doing.
     pub meter: Arc<PlaygroundMeter>,
     /// Files being read off the screen's thread.
     pub loader: loader::Loader,
+}
+
+/// A file as its load left it: its sound, and the tempo, bars and
+/// once-through the reading guessed.
+#[derive(Debug, Clone)]
+struct Landed {
+    pcm: Arc<SamplePcm>,
+    guess: Option<(f64, u32, bool)>,
 }
 
 impl Default for PlaygroundState {
@@ -105,8 +128,12 @@ impl Default for PlaygroundState {
             quantum: Quantum::default(),
             crossfader: 0.0,
             cued: [false; 2],
+            mix_bars: decks::DEFAULT_MIX_BARS,
             given: [None; 3],
             next_id: 0,
+            swapped: false,
+            mix: None,
+            landed: HashMap::new(),
             meter: Arc::new(PlaygroundMeter::default()),
             loader: loader::Loader::default(),
         }
@@ -144,7 +171,10 @@ impl PlaygroundState {
     /// for.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.slots.is_empty() && self.quantum == Quantum::default() && self.crossfader == 0.0
+        self.slots.is_empty()
+            && self.quantum == Quantum::default()
+            && self.crossfader == 0.0
+            && self.mix_bars == decks::DEFAULT_MIX_BARS
     }
 
     fn take_id(&mut self) -> u16 {
@@ -195,11 +225,21 @@ impl PlaygroundState {
         self.add(name, SlotSource::Track { track, clip_start })
     }
 
+    /// One time round slot `index`, in ticks — a file's bars, a clip's
+    /// length — or `None` when the slot or its clip is gone.
+    #[must_use]
+    pub fn loop_ticks(&self, index: usize, song: Song) -> Option<i64> {
+        let ticks = match &self.slots.get(index)?.source {
+            SlotSource::File { bars, .. } => i64::from(*bars) * song.tempo.signature_at(0).bar_ticks(),
+            SlotSource::Track { track, clip_start } => song.clip(*track, *clip_start)?.1.length_ticks,
+        };
+        Some(ticks.max(1))
+    }
+
     /// The engine's source for slot `index`, or why it cannot play.
     fn source(&self, index: usize, song: Song) -> Result<Source, String> {
         let slot = self.slots.get(index).ok_or_else(|| "no such circle".to_string())?;
-        let bar = song.tempo.signature_at(0).bar_ticks();
-        let (sound, loop_ticks) = match &slot.source {
+        let sound = match &slot.source {
             SlotSource::File { pcm: None, .. } if self.loader.is_loading(slot.id) => {
                 return Err(format!("{} is still loading \u{b7} a moment", slot.name));
             }
@@ -207,11 +247,10 @@ impl PlaygroundState {
                 return Err(format!("{} is missing \u{b7} {} was not found", slot.name, path.display()));
             }
             SlotSource::File { bpm, bars, pcm: Some(pcm), .. } => {
-                let audio = loop_audio(pcm, slot.follow.as_ref(), *bpm, *bars, song.quarters_per_bar());
-                (Sound::Audio(audio), i64::from(*bars) * bar)
+                Sound::Audio(loop_audio(pcm, slot.follow.as_ref(), *bpm, *bars, song.quarters_per_bar()))
             }
             SlotSource::Track { track, clip_start } => {
-                let Some((clip, found)) = song.clip(*track, *clip_start) else {
+                let Some((clip, _)) = song.clip(*track, *clip_start) else {
                     return Err(format!("{} is missing \u{b7} its track or clip is gone from the song", slot.name));
                 };
                 // Only an instrument plays a clip's notes: an audio track's
@@ -226,10 +265,11 @@ impl PlaygroundState {
                     }
                     _ => {}
                 }
-                (Sound::Track { track_id: *track, clip_index: clip }, found.length_ticks)
+                Sound::Track { track_id: *track, clip_index: clip }
             }
         };
-        Ok(Source { slot: slot.id, sound, loop_ticks: loop_ticks.max(1), once: slot.once })
+        let loop_ticks = self.loop_ticks(index, song).unwrap_or(1);
+        Ok(Source { slot: slot.id, sound, loop_ticks, once: slot.once })
     }
 
     /// Launch slot `index` on the deck it belongs on: deck A when A is
@@ -428,20 +468,50 @@ impl PlaygroundState {
     fn collect_loads(&mut self) -> Vec<String> {
         let mut said = Vec::new();
         for (id, loaded) in self.loader.poll() {
-            let Some(slot) = self.slots.iter_mut().find(|s| s.id == id) else { continue };
-            let SlotSource::File { bpm, bars, pcm, .. } = &mut slot.source else { continue };
-            match loaded {
-                Ok(read) => {
-                    if let Some((guessed_bpm, guessed_bars)) = read.guess {
-                        (*bpm, *bars) = (guessed_bpm, guessed_bars);
+            let read = match loaded {
+                Ok(read) => read,
+                Err(why) => {
+                    if let Some(slot) = self.slot(id) {
+                        said.push(format!("{} could not be read \u{b7} {why}", slot.name));
                     }
-                    *pcm = Some(read.pcm);
+                    continue;
                 }
-                Err(why) => said.push(format!("{} could not be read \u{b7} {why}", slot.name)),
+            };
+            let guess = read.guess.map(|(bpm, bars)| (bpm, bars, plays_through(&read.pcm, bars)));
+            let landed = Landed { pcm: read.pcm, guess };
+            if let Some(slot) = self.slots.iter_mut().find(|s| s.id == id) {
+                landed.fill(slot);
             }
+            // Kept for an undo step taken while it loaded, whose slot comes
+            // back without it — the slot may be gone now and back later.
+            self.landed.insert(id, landed);
         }
         said
     }
+}
+
+impl Landed {
+    /// Put the load into `slot`: its sound, and what the reading guessed.
+    fn fill(&self, slot: &mut Slot) {
+        let SlotSource::File { bpm, bars, pcm, .. } = &mut slot.source else { return };
+        *pcm = Some(Arc::clone(&self.pcm));
+        if let Some((guessed_bpm, guessed_bars, through)) = self.guess {
+            (*bpm, *bars) = (guessed_bpm, guessed_bars);
+            slot.once = through;
+        }
+    }
+}
+
+/// A file longer than this many bars, or [`SONG_SECONDS`], is a whole song
+/// rather than a loop: it plays through once, and the deck after it takes
+/// over when it ends, as a DJ's next track does.
+const SONG_BARS: u32 = 32;
+const SONG_SECONDS: f64 = 60.0;
+
+/// Whether a file `bars` long plays through once rather than looping.
+fn plays_through(pcm: &SamplePcm, bars: u32) -> bool {
+    let seconds = pcm.frames() as f64 / f64::from(pcm.sample_rate.max(1.0));
+    bars > SONG_BARS || seconds > SONG_SECONDS
 }
 
 /// A player in a sentence.
@@ -471,3 +541,5 @@ fn loop_audio(pcm: &Arc<SamplePcm>, follow: Option<&Follow>, bpm: f64, bars: u32
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod screen_tests;
