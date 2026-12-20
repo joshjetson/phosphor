@@ -18,11 +18,18 @@ fn tracks() -> Vec<TrackState> {
     vec![track]
 }
 
+/// Where the test loop "lives": a full path on whatever system runs the
+/// tests, since `/loops/…` has no drive letter and so is not a full path
+/// on Windows, where a session would look for it beside itself instead.
+fn break_path() -> std::path::PathBuf {
+    std::env::temp_dir().join("loops").join("break.wav")
+}
+
 /// A file slot already read: a bar of 100-bpm audio at 48 kHz.
 fn read_slot(state: &mut PlaygroundState) -> usize {
     let frames = (4.0 * 60.0 / 100.0 * 48_000.0) as usize;
     let pcm = Arc::new(SamplePcm { data: vec![0.2; frames], channels: 1, sample_rate: 48_000.0 });
-    state.add("break".into(), SlotSource::File { path: "/loops/break.wav".into(), bpm: 100.0, bars: 1, pcm: Some(pcm) })
+    state.add("break".into(), SlotSource::File { path: break_path(), bpm: 100.0, bars: 1, pcm: Some(pcm) })
 }
 
 fn launched(out: &Commands) -> Vec<(PlayerId, Source)> {
@@ -177,7 +184,7 @@ fn the_playground_round_trips_through_a_session() {
     let (a, b) = (&restored.slots[0], &restored.slots[1]);
     assert_eq!((a.name.as_str(), a.sync, a.once), ("break", SyncMode::Smooth, true));
     match &a.source {
-        SlotSource::File { path, bpm, bars, .. } => assert_eq!((path.as_path(), *bpm, *bars), (Path::new("/loops/break.wav"), 100.0, 1)),
+        SlotSource::File { path, bpm, bars, .. } => assert_eq!((path.as_path(), *bpm, *bars), (break_path().as_path(), 100.0, 1)),
         SlotSource::Track { .. } => panic!("a file came back as a track"),
     }
     match &b.source {
