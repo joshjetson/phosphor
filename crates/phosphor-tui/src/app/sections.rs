@@ -15,7 +15,7 @@ impl App {
     /// `n` names it, `e` marks the end, `y`/`p` take its music along.
     /// Returns whether the key was the row's.
     pub(crate) fn handle_section_row_key(&mut self, key: crossterm::event::KeyEvent) -> bool {
-        match key.code {
+        match capital(key, Arrows::UpDown).code {
             KeyCode::Enter => self.brace_section(),
             KeyCode::Char('a') => self.ask_new_section(),
             KeyCode::Char('n') => self.ask_section_rename(),

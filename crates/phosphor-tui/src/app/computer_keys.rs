@@ -47,7 +47,9 @@ impl App {
             }
             return true;
         }
-        if !self.nav.computer_keys_play() {
+        // A key a click or the deck pressed does its job and the mode
+        // stays on, as Ableton's computer keyboard stays on under clicks.
+        if !self.nav.computer_keys_play() || self.pressing {
             return false;
         }
         let found = match key.code {

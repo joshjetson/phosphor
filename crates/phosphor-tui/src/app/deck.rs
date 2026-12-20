@@ -203,14 +203,18 @@ impl App {
     }
 
     /// A key pressed through the keyboard's own door, for the deck and the
-    /// mouse alike: whatever they do, a key already does.
+    /// mouse alike: whatever they do, a key already does. Never a note of
+    /// the computer keyboard's: the letters typed play while it is on, and
+    /// the keys a button presses do the button's job.
     pub(crate) fn press_code(&mut self, code: KeyCode, modifiers: KeyModifiers) {
+        let was = std::mem::replace(&mut self.pressing, true);
         self.handle_event(crossterm::event::Event::Key(crossterm::event::KeyEvent {
             code,
             modifiers,
             kind: crossterm::event::KeyEventKind::Press,
             state: crossterm::event::KeyEventState::NONE,
         }));
+        self.pressing = was;
     }
 
     /// While a field that takes letters is up a letter is a letter, so the

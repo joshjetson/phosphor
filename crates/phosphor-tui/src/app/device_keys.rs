@@ -95,6 +95,8 @@ impl App {
 
     /// One key, in the instrument tab: its face, or its panel.
     pub(crate) fn handle_inst_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
+        // Shift and ←/→ are H and L, the stride.
+        let key = capital(key, Arrows::Across);
         if !self.nav.clip_view.synth_locked && self.device_keys(key) {
             return;
         }

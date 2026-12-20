@@ -524,6 +524,22 @@ impl NavState {
         self.computer_keys.on && !self.space_menu.open && !self.keys_spoken_for()
     }
 
+    /// Whether the clip view's tab holds a control with Enter, so h and l
+    /// turn it and Esc lets go of it: a step grid knob, an effect's band,
+    /// an instrument's knob, a pad's knob or the trim strip. Tab will not
+    /// leave such a tab, and a click elsewhere lets go first.
+    #[must_use]
+    pub fn tab_holds_a_control(&self) -> bool {
+        let cv = &self.clip_view;
+        match cv.clip_tab {
+            ClipTab::Sequencer => cv.sequencer.locked,
+            ClipTab::Fx => cv.fx.locked,
+            ClipTab::InstConfig => cv.synth_locked,
+            ClipTab::Pads => cv.sampler.locked || cv.sampler.trim.is_some(),
+            _ => false,
+        }
+    }
+
     /// Whether this track is the one whose key is being monitored.
     #[must_use]
     pub fn is_key_listening(&self, track_index: usize) -> bool {

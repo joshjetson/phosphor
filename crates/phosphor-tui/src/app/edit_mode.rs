@@ -301,11 +301,17 @@ impl App {
         ));
 
         if let Some((idx, note)) = best {
-            let pr = &mut self.nav.clip_view.piano_roll;
-            pr.edit_cursor = idx;
-            pr.cursor_note = note;
-            self.auto_scroll_edit_cursor();
+            self.put_edit_cursor(idx, note);
         }
+    }
+
+    /// The note cursor on note `idx` of the clip, whose pitch is `note`,
+    /// and the roll scrolled to show it.
+    pub(crate) fn put_edit_cursor(&mut self, idx: usize, note: u8) {
+        let pr = &mut self.nav.clip_view.piano_roll;
+        pr.edit_cursor = idx;
+        pr.cursor_note = note;
+        self.auto_scroll_edit_cursor();
     }
 
     /// Move cursor DOWN within the same column (lower pitch).
@@ -337,10 +343,7 @@ impl App {
         ));
 
         if let Some((idx, note)) = best {
-            let pr = &mut self.nav.clip_view.piano_roll;
-            pr.edit_cursor = idx;
-            pr.cursor_note = note;
-            self.auto_scroll_edit_cursor();
+            self.put_edit_cursor(idx, note);
         }
     }
 
@@ -373,10 +376,7 @@ impl App {
         }
 
         if let Some((idx, _)) = best {
-            let pr = &mut self.nav.clip_view.piano_roll;
-            pr.edit_cursor = idx;
-            pr.cursor_note = notes[idx].note;
-            self.auto_scroll_edit_cursor();
+            self.put_edit_cursor(idx, notes[idx].note);
         }
     }
 
@@ -406,10 +406,7 @@ impl App {
         }
 
         if let Some((idx, _)) = best {
-            let pr = &mut self.nav.clip_view.piano_roll;
-            pr.edit_cursor = idx;
-            pr.cursor_note = notes[idx].note;
-            self.auto_scroll_edit_cursor();
+            self.put_edit_cursor(idx, notes[idx].note);
         }
     }
 

@@ -26,6 +26,7 @@ use phosphor_app::engine_build;
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
 mod add_browser_keys;
 mod add_track;
+mod arrows;
 mod audio_clip_ops;
 mod audio_setup;
 mod capture;
@@ -56,6 +57,7 @@ pub(crate) mod mouse_drag;
 mod mouse_keys;
 mod mouse_lanes;
 mod mouse_lists;
+mod mouse_modes;
 mod mouse_roll;
 mod mouse_steps;
 mod sequencer_bounce;
@@ -95,6 +97,7 @@ mod update_ops;
 mod versions;
 mod whats_new;
 use crate::ui;
+use arrows::{capital, Arrows};
 
 /// Shared MIDI status for the UI to display.
 pub struct MidiStatus {
@@ -318,6 +321,10 @@ pub struct App {
     /// The mouse: whether it is on, the frame's clickable places, the
     /// pointer — see [`mouse`].
     pub(crate) mouse: mouse::Mouse,
+    /// A key pressed for a click or the deck is on its way through the
+    /// keys' door — see [`App::press_code`]. The computer keyboard stands
+    /// aside for it: a click on M mutes, it does not play the letter.
+    pub(crate) pressing: bool,
     /// What the last change moved on the screen, lit and draining — see
     /// [`crate::ui::kit::flash`].
     value_flash: crate::ui::kit::flash::ValueFlash,
@@ -694,6 +701,7 @@ impl App {
             held_edit: None,
             jump_armed: false,
             mouse: Default::default(),
+            pressing: false,
             value_flash: Default::default(),
             tempo_maps_sent: Vec::new(),
             chord_maps_sent: Vec::new(),

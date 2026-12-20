@@ -124,6 +124,10 @@ mod test_mouse_controls;
 #[cfg(test)]
 mod test_mouse_edit;
 #[cfg(test)]
+mod test_mouse_modes;
+#[cfg(test)]
+mod test_arrows;
+#[cfg(test)]
 mod test_update;
 #[cfg(test)]
 mod test_versions;

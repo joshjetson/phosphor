@@ -14,7 +14,8 @@ impl App {
     /// A tracks-pane key that is the groups': Shift+J/K, `g`, `G`, `f`.
     /// Returns whether it was.
     pub(crate) fn handle_group_key(&mut self, key: crossterm::event::KeyEvent) -> bool {
-        match key.code {
+        // Shift and ↑/↓ widen the selection too, as in every DAW's list.
+        match capital(key, Arrows::UpDown).code {
             KeyCode::Char('J') => self.nav.extend_track_selection(true),
             KeyCode::Char('K') => self.nav.extend_track_selection(false),
             KeyCode::Char('g') => self.group_selection(),

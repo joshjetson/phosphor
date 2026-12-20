@@ -13,9 +13,10 @@
 //! `mouse_controls`); lists are walked as the arrows walk them
 //! (`mouse_lists`).
 //!
-//! A mode that holds the keys (the ruler, the loop brace, edit mode, the
-//! computer keyboard) holds the clicks too: the hint bar still works, and
-//! anything else says to leave the mode first.
+//! The keys and the mouse work together, freely mixed: a click moves the
+//! same cursor the keys move, so the keys carry on from what was clicked.
+//! A click outside the mode the keys are in leaves it as its key out does
+//! and then acts; a held control is let go of first (see `mouse_modes`).
 
 use std::time::{Duration, Instant};
 
@@ -138,18 +139,28 @@ impl App {
                 self.mouse.pressed = Some(now);
                 // A question's answer wants a click of its own, not the
                 // second half of the double click that asked it.
-                if (self.answers(target) && hasty) || self.mode_holds_clicks(target) {
+                if self.answers(target) && hasty {
+                    return;
+                }
+                // The right button is an editor's alone: it deletes a note
+                // or clears a step, and is kept elsewhere for a menu of
+                // what is under it. The middle button is kept for pasting
+                // on Linux. A press that does nothing leaves every mode be.
+                let right = button == MouseButton::Right;
+                let deletes = matches!(target, Target::Note(_) | Target::NoteEnd(_) | Target::RollCell { .. } | Target::Step(..));
+                if !left && !(right && deletes) {
+                    return;
+                }
+                // The mode the keys are in makes way — see `mouse_modes`.
+                if self.make_way(target, right) {
                     return;
                 }
                 // What a drag can follow is its editor's; the rest is a
-                // click. The right button is an editor's alone: it
-                // deletes there, and is kept elsewhere for a menu of what
-                // is under it.
+                // click.
                 if !self.press_editor(target, &event, double) && left {
                     self.click(target, double);
                 }
             }
-            // The middle button is kept for pasting on Linux.
             MouseEventKind::ScrollUp => self.wheel(target, if sideways { Wheel::Left } else { Wheel::Up }),
             MouseEventKind::ScrollDown => self.wheel(target, if sideways { Wheel::Right } else { Wheel::Down }),
             MouseEventKind::ScrollLeft => self.wheel(target, Wheel::Left),
@@ -208,7 +219,7 @@ impl App {
             Target::Sheet | Target::MenuRow(_) if !sideways => {
                 self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
             }
-            _ if self.mode_holds_keys().is_some() => {}
+            _ if self.mode_has_the_keys() => {}
             // A control the keys are on turns with it; see `wheel_turns`.
             _ if !sideways && self.wheel_turns(target, !down) => {}
             Target::Row(list, _) if !sideways => self.wheel_list(list, down),
@@ -271,35 +282,18 @@ impl App {
         }
     }
 
-    /// A mode that owns the keys owns the clicks on the screen too: the
-    /// hint bar and whatever lies over the screen still answer, and the
-    /// rest says to leave the mode first. A controller learn waiting is
-    /// called off by a click, as by any key. Answers whether the click was
-    /// taken here.
-    fn mode_holds_clicks(&mut self, target: Target) -> bool {
-        let on_top = matches!(target, Target::Key(..) | Target::Cover | Target::Dismiss | Target::Sheet | Target::MenuRow(_));
-        // The loop brace's own mode lets its brace be dragged.
-        let its_own = matches!(target, Target::Brace(_)) && self.nav.loop_editor.active;
-        let Some(mode) = self.mode_holds_keys().filter(|_| !on_top && !its_own) else { return false };
-        if self.nav.midi_learn.armed.is_some() {
-            self.press_code(KeyCode::Esc, KeyModifiers::NONE);
-        } else {
-            self.flash(format!("{mode} mode \u{00b7} esc first, then click"));
-        }
-        true
-    }
-
-    /// The mode holding every key, by the name its tag gives it, if one is.
-    fn mode_holds_keys(&self) -> Option<String> {
+    /// Whether a mode has the keys that the wheel's turns would press —
+    /// the ruler's cursor, the brace, edit mode's note cursor, a search,
+    /// source mode, a learn. A scroll is no reason to leave one, so there
+    /// the wheel moves only what it moves without a key.
+    fn mode_has_the_keys(&self) -> bool {
         let nav = &self.nav;
-        let holds = nav.midi_learn.armed.is_some()
-            || nav.computer_keys_play()
+        nav.midi_learn.armed.is_some()
             || nav.control_search.is_some()
             || nav.ruler.open
             || nav.loop_editor.active
             || (nav.focused_pane == Pane::ClipView && nav.clip_view.piano_roll.edit_mode)
-            || self.in_sampler_source();
-        holds.then(|| crate::ui::mode_tag(nav).0.trim_matches(|c| c == '-' || c == ' ').to_lowercase())
+            || self.in_sampler_source()
     }
 
     /// Focus `pane` as Space and its number do, unless it has the focus
@@ -315,8 +309,8 @@ impl App {
         self.nav.focused_pane == pane
     }
 
-    /// A clip-view tab: Tab round to it, as the keys get there. Not past a
-    /// held control, where Tab is refused, and not to an effect's panel
+    /// A clip-view tab: Tab round to it, as the keys get there — a held
+    /// control already let go of by the click. Not to an effect's panel
     /// unless one is open: only a slot in the chain opens it.
     pub(super) fn open_tab(&mut self, tab: ViewTab) {
         let track = self.nav.current_track();

@@ -87,7 +87,9 @@ impl App {
     /// there. A tab already showing on the other side is stepped straight
     /// across to: Tab round to it would take it away on the way — the
     /// `[inst]` tab beside its index, an effect's panel beside its rack.
-    /// Otherwise Tab round, refused past a held control as Tab is.
+    /// Otherwise Tab round. A click has let go of a held control first
+    /// (`mouse_modes`); only the chop screen, which Tab will not leave,
+    /// keeps the keys where they are.
     pub(super) fn reach_tab(&mut self, tab: ViewTab) -> bool {
         let cv = &self.nav.clip_view;
         let showing = match tab {

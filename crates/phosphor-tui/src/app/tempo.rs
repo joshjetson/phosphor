@@ -76,8 +76,7 @@ impl App {
     /// Space+T: the ruler up on the bar the playhead is in, or down.
     pub(crate) fn toggle_ruler(&mut self) {
         if self.nav.ruler.open {
-            self.drop_held_edit();
-            self.nav.ruler.close();
+            self.close_ruler();
             return;
         }
         // One cursor at a time: the brace's editor and the ruler both own
@@ -100,9 +99,15 @@ impl App {
         let nav = &self.nav;
         let edit_mode = nav.focused_pane == Pane::ClipView && nav.clip_view.piano_roll.edit_mode;
         if nav.ruler.open && (nav.loop_editor.active || nav.instrument_modal.open || edit_mode) {
-            self.drop_held_edit();
-            self.nav.ruler.close();
+            self.close_ruler();
         }
+    }
+
+    /// The ruler down, a point it carries put down where it is — the
+    /// carry's one undo step kept, as Enter and Esc keep it.
+    pub(crate) fn close_ruler(&mut self) {
+        self.drop_held_edit();
+        self.nav.ruler.close();
     }
 
     /// A key while the ruler has the keyboard.
@@ -117,6 +122,8 @@ impl App {
             return self.handle_stamp_key(key);
         }
         let chords = self.nav.ruler.row == RulerRow::Chords;
+        // On the chords row Shift and ←/→ are H and L, a chord's end.
+        let key = if chords { capital(key, Arrows::Across) } else { key };
         // A held point takes only the keys that carry it and put it down —
         // and, a chord, the two that set its end: anything else would land
         // inside the carry's one undo step.

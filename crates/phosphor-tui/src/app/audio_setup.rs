@@ -248,7 +248,7 @@ impl App {
     /// The card's keys: the nudge, the tone, a plugin scan, and out. Closing it stops the
     /// tone — a tone left sounding under the song is nobody's intention.
     pub(crate) fn handle_audio_setup_keys(&mut self, key: crossterm::event::KeyEvent) {
-        match key.code {
+        match capital(key, Arrows::Across).code {
             // A scan started here is stopped here first, as in the list.
             KeyCode::Esc if self.plugin_scan.is_some() => {
                 if let Some((scanning, _)) = &self.plugin_scan {

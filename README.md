@@ -420,6 +420,9 @@ Phosphor is played from the keys, but you can click too. A click never
 does anything new: it does what the key for that thing does, so everything
 still undoes the same way.
 
+Keys and mouse always work together, with no setting to switch: click
+anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
+
 - **Click** a pane, a track, a clip or a clip-view tab and the cursor goes
   there — a track is selected the way `Enter` selects it.
 - **Click** `m` `s` or the arm dot on a track to mute, solo or arm it.
@@ -460,9 +463,12 @@ bypass it and drag a slot up or down to move it along the chain. Click a
 page name or dot on a face to turn to it, or a device along the top to
 open it. A question's `y yes` and `n no` are buttons too.
 
-While the ruler, the loop brace, edit mode or the computer keyboard has the
-keys, it has the clicks too: press `Esc` (or click `esc` on the bottom bar)
-first.
+**Clicking out of a mode.** A click outside the ruler, the loop brace,
+edit mode or a control search closes it the way `Esc` would, keeping your
+work, and then does its job. A knob, fader or clip held with `Enter` is
+let go, its value kept. In edit mode, a click on a note moves the note
+cursor there. The computer keyboard (`Ctrl+K`) stays on while you click:
+clicks act, and the letters go on playing.
 
 **Editing with the mouse.** The editors take drags, and each drag is one
 step of undo.
@@ -2797,6 +2803,11 @@ assumed. Four moves cover all the getting-around, so learn these first:
   selection, closes a panel, leaves a mode. Lost? Press `Esc` a few times
   and you're back on solid ground.
 
+The arrow keys are `h`/`j`/`k`/`l` everywhere, and `Shift` with an arrow is
+the capital (`H`/`J`/`K`/`L`) wherever the capitals move something — a
+stride, the far edge, a widened selection. Keys and the mouse work together:
+click anything, then carry on with the keys from there.
+
 Below, "select the track" always means: `Space+2`, `j`/`k` to it, `Enter`.
 "Open the piano roll" always means: select the track, then `Space+3` and
 `Tab` until `[piano roll]` is lit. "Open the pad map" always means: select a
@@ -3093,8 +3104,10 @@ playback clears them. See [The main screen](#the-main-screen).
 **Metronome** — `Space+M` toggles the click while playing. The practice
 room's click is its own (see Fingers).
 
-**Mouse** — Click a track, a clip, a tab, a transport switch, a knob, a
-list row or a hint on the bottom bar: it does what the key for it does.
+**Mouse** — Always on alongside the keys. Click a track, a clip, a tab, a
+transport switch, a knob, a list row or a hint on the bottom bar: it does
+what the key for it does, and the keys carry on from there. A click outside
+a mode leaves it as `Esc` would.
 Double-click is `Enter`, the wheel scrolls (and turns a knob you have
 picked). Drag notes, steps, clips, the loop brace and knobs; right-click
 deletes a note. `Space` then capital `M` turns it off or on; `Shift`

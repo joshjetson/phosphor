@@ -37,6 +37,11 @@ pub(crate) fn press_ctrl(app: &mut App, ch: char) {
     }));
 }
 
+/// A key with `modifiers` down: Shift and an arrow, Ctrl and an arrow.
+pub(crate) fn press_with(app: &mut App, code: KeyCode, modifiers: KeyModifiers) {
+    app.handle_event(Event::Key(KeyEvent { code, modifiers, kind: KeyEventKind::Press, state: KeyEventState::NONE }));
+}
+
 /// Type a line into whatever has the keys, a character at a time.
 pub(crate) fn type_line(app: &mut App, text: &str) {
     for ch in text.chars() {

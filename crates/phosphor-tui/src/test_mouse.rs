@@ -99,13 +99,13 @@ pub(crate) fn double_click(app: &mut App, target: Target) {
     frame(app);
 }
 
-fn space(app: &mut App, ch: char) {
+pub(crate) fn space(app: &mut App, ch: char) {
     press(app, KeyCode::Char(' '));
     press(app, KeyCode::Char(ch));
 }
 
 /// Everything a click could have moved, for comparing a click with keys.
-fn state(app: &App) -> String {
+pub(crate) fn state(app: &App) -> String {
     let n = &app.nav;
     let cv = &n.clip_view;
     format!(
@@ -352,17 +352,24 @@ fn a_click_after_a_turn_of_the_wheel_waits_for_the_frame() {
     assert!(app.mouse.waiting.is_some());
 }
 
+/// Once a mode held the clicks and said "esc first, then click". Now the
+/// click leaves it the way Esc does and then does its job, in one go.
 #[test]
-fn a_mode_holding_the_keys_holds_the_clicks() {
-    let mut app = app();
-    space(&mut app, 't');
-    frame(&mut app);
-    assert!(app.nav.ruler.open);
-    let before = state(&app);
-    let second = app.nav.next_shown(app.nav.track_cursor).unwrap();
-    click(&mut app, Target::Track(second, TrackElement::Label));
-    assert_eq!(state(&app), before);
-    assert!(app.live_status().is_some_and(|s| s.contains("esc first")), "{:?}", app.live_status());
+fn a_click_leaves_the_ruler_as_esc_does_and_then_acts() {
+    let mut clicked = app();
+    space(&mut clicked, 't');
+    frame(&mut clicked);
+    assert!(clicked.nav.ruler.open);
+    let second = clicked.nav.next_shown(clicked.nav.track_cursor).unwrap();
+    click(&mut clicked, Target::Track(second, TrackElement::Label));
+    assert!(!clicked.nav.ruler.open);
+
+    let mut keyed = app();
+    space(&mut keyed, 't');
+    press(&mut keyed, KeyCode::Esc);
+    press(&mut keyed, KeyCode::Char('j'));
+    press(&mut keyed, KeyCode::Enter);
+    assert_eq!(state(&clicked), state(&keyed));
 }
 
 #[test]

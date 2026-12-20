@@ -24,6 +24,8 @@ impl App {
                 return;
             }
         }
+        // Shift and ↑/↓ are J and K, the brace's leap by its own length.
+        let key = capital(key, Arrows::UpDown);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let times = self.nav.loop_editor.take_count();
         type Edit = fn(&mut crate::state::LoopEditor, &phosphor_core::tempo_map::TempoMap);

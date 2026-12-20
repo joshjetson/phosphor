@@ -573,16 +573,8 @@ impl App {
         match key.code {
             KeyCode::Tab | KeyCode::BackTab
                 if self.nav.focused_pane == Pane::ClipView
-                    && ((self.nav.clip_view.clip_tab == ClipTab::Sequencer
-                        && self.nav.clip_view.sequencer.locked)
-                        || (self.nav.clip_view.clip_tab == ClipTab::Fx
-                            && self.nav.clip_view.fx.locked)
-                        || (self.nav.clip_view.clip_tab == ClipTab::InstConfig
-                            && self.nav.clip_view.synth_locked)
-                        || (self.nav.clip_view.clip_tab == ClipTab::Pads
-                            && (self.nav.clip_view.sampler.locked
-                                || self.nav.clip_view.sampler.trim.is_some()
-                                || self.nav.chop_here().is_some()))) =>
+                    && (self.nav.tab_holds_a_control()
+                        || (self.nav.clip_view.clip_tab == ClipTab::Pads && self.nav.chop_here().is_some())) =>
             {
                 return;
             }
@@ -745,6 +737,8 @@ impl App {
         //       Y/D = linked yank/duplicate, c = unlink, Esc = unlock
         // Volume: h/l = fader down/up, Esc or Enter = release
         if self.nav.element_locked {
+            // Shift and ←/→ are H and L: a fader's stride, a clip's end.
+            let key = capital(key, Arrows::Across);
             // Pan and the sends: the fader's contract on the routing cells.
             // The readout goes to the status bar because the header cell has
             // three characters and a send that reads `-12` is not the same
@@ -1241,7 +1235,9 @@ impl App {
                     return;
                 }
 
-                match key.code {
+                // Shift and ←/→ highlight as H and L do; Shift and ↑/↓
+                // already do as J and K.
+                match capital(key, Arrows::Across).code {
                     KeyCode::Esc | KeyCode::Char('q') => {
                         let pr = &self.nav.clip_view.piano_roll;
                         if pr.highlight_start.is_some() || pr.row_highlight_low.is_some() {

@@ -84,6 +84,10 @@ use phosphor_app::sampler::MapMode;
 impl App {
     /// One key, on the pad map.
     pub(crate) fn handle_sampler_keys(&mut self, key: crossterm::event::KeyEvent) {
+        // Shift and ←/→ are H and L — an octave, a far edge, a stride —
+        // in every one of the map's modes. Not ↑/↓: K switches pads and
+        // keys, and an arrow never switches a mode.
+        let key = capital(key, Arrows::Across);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         self.clamp_sampler_cursors();
 

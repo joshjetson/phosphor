@@ -25,7 +25,7 @@ fn inst_app(instrument: InstrumentType) -> App {
 }
 
 /// The same, with the full panel in place of the face.
-fn panel_app(instrument: InstrumentType) -> App {
+pub(crate) fn panel_app(instrument: InstrumentType) -> App {
     let mut app = inst_app(instrument);
     if app.nav.face_here().is_some() {
         press(&mut app, KeyCode::Char('v'));
@@ -287,27 +287,36 @@ fn the_rack_picks_switches_reorders_and_opens_as_its_keys_do() {
     assert_eq!(clicked.nav.clip_view.clip_tab, ClipTab::Fx);
 }
 
+/// Once a click past a held knob was refused, as Tab is. Now it lets go
+/// of the knob as Esc does — its value kept — and then does its job: the
+/// drag moves the slot along the chain, and never turns the knob.
 #[test]
-fn a_drag_whose_click_was_refused_turns_nothing_else() {
-    // A knob held on the reverb's panel: Tab is refused, so a click on the
-    // rack cannot take the keys there — and its drag must not send `]` or
-    // `l` to the held knob instead.
+fn a_click_past_a_held_knob_lets_go_of_it_and_acts() {
     let mut app = fx_app(&[FxType::Reverb, FxType::Eq], false);
     press(&mut app, KeyCode::Enter);
     assert!(app.nav.clip_view.fx.locked);
     frame(&mut app);
     let order = |app: &App| app.nav.current_track().unwrap().fx_chain.iter().map(|f| f.fx_type).collect::<Vec<_>>();
-    let (params, before) = (fx_params(&app, 0), order(&app));
+    let (before, params) = (order(&app), fx_params(&app, 0));
     drag(&mut app, Target::Row(List::Rack, 0), 0, -1);
-    assert_eq!(fx_params(&app, 0), params);
-    assert_eq!(order(&app), before);
-    assert!(app.nav.clip_view.fx.locked);
-    // Nor does a double click send its Enter to the held knob.
-    let slot = app.nav.clip_view.fx.slot;
-    std::thread::sleep(std::time::Duration::from_millis(450));
-    double_click(&mut app, Target::Row(List::Rack, 1));
-    assert!(app.nav.clip_view.fx.locked, "Enter reached the held knob");
-    assert_eq!(app.nav.clip_view.fx.slot, slot);
+    assert!(!app.nav.clip_view.fx.locked, "the knob is still held");
+    assert_eq!(order(&app), before.into_iter().rev().collect::<Vec<_>>(), "the slot did not move as ] moves it");
+    assert_eq!(fx_params(&app, 1), params, "the held knob turned");
+}
+
+/// A clip-view tab clicked with an instrument's knob held: let go, then
+/// the tab, where Tab is refused while the knob is held.
+#[test]
+fn a_tab_clicked_past_a_held_knob_is_reached() {
+    let mut app = panel_app(InstrumentType::Synth);
+    press(&mut app, KeyCode::Enter);
+    assert!(app.nav.clip_view.synth_locked);
+    let before = params(&app);
+    frame(&mut app);
+    click(&mut app, Target::Tab(crate::ui::hit::ViewTab::Main(ClipTab::PianoRoll)));
+    assert!(!app.nav.clip_view.synth_locked);
+    assert_eq!(app.nav.clip_view.clip_tab, ClipTab::PianoRoll);
+    assert_eq!(params(&app), before, "letting go changed the sound");
 }
 
 #[test]

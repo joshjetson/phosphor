@@ -24,7 +24,7 @@ const STEP: i64 = PPQ / 2;
 
 /// A synth track holding a one-bar clip with `notes`, open in the piano
 /// roll with the roll focused.
-fn roll_app(notes: &[(u8, i64, i64)]) -> App {
+pub(crate) fn roll_app(notes: &[(u8, i64, i64)]) -> App {
     let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
     app.create_instrument_track(InstrumentType::Synth);
     let track = app.nav.track_cursor;
@@ -304,6 +304,65 @@ fn on_a_frozen_track_the_roll_asks_as_the_keys_do() {
     press(&mut keyed, KeyCode::Char('j'));
     assert!(keyed.nav.confirm_modal.open, "j carried a frozen track's notes without asking");
     assert_eq!(notes(&keyed), vec![(60, 0, STEP)]);
+}
+
+// ── Edit mode ──
+
+/// [`roll_app`] with edit mode on, as Space e turns it on.
+fn edit_app(notes: &[(u8, i64, i64)]) -> App {
+    let mut app = roll_app(notes);
+    app.enter_edit_mode();
+    frame(&mut app);
+    assert!(app.nav.clip_view.piano_roll.edit_mode);
+    app
+}
+
+fn note_at(app: &App, i: usize) -> (u16, u16) {
+    find(app, |t| t == Target::Note(i))
+}
+
+#[test]
+fn in_edit_mode_a_click_on_a_note_puts_the_note_cursor_there() {
+    let two = [(60, 0, STEP), (64, 4 * STEP, STEP)];
+    let mut app = edit_app(&two);
+    let at = note_at(&app, 0);
+    click(&mut app, at);
+    let roll = &app.nav.clip_view.piano_roll;
+    assert!(roll.edit_mode, "the click left edit mode");
+    assert_eq!((roll.edit_cursor, roll.cursor_note), (0, 60));
+    assert_eq!(notes(&app), two.to_vec(), "the click changed a note");
+    // The keys carry on from the clicked note: l is the next column's.
+    press(&mut app, KeyCode::Char('l'));
+    assert_eq!(app.nav.clip_view.piano_roll.edit_cursor, 1);
+}
+
+#[test]
+fn in_edit_mode_a_click_on_empty_space_only_leaves_it() {
+    let mut app = edit_app(&[(60, 0, STEP)]);
+    let at = cell(&app, 3, 67);
+    click(&mut app, at);
+    assert!(!app.nav.clip_view.piano_roll.edit_mode);
+    assert_eq!(notes(&app), vec![(60, 0, STEP)], "the click that left drew a note");
+}
+
+#[test]
+fn in_edit_mode_a_right_click_deletes_the_note_as_d() {
+    let mut app = edit_app(&[(60, 0, STEP), (64, 4 * STEP, STEP)]);
+    let at = note_at(&app, 1);
+    drag(&mut app, MouseButton::Right, at, &[], KeyModifiers::NONE);
+    assert!(app.nav.clip_view.piano_roll.edit_mode);
+    assert_eq!(notes(&app), vec![(60, 0, STEP)]);
+}
+
+#[test]
+fn in_edit_mode_a_click_outside_the_roll_leaves_it_and_acts() {
+    let mut app = edit_app(&[(60, 0, STEP)]);
+    let track = app.nav.track_cursor;
+    let at = find(&app, |t| t == Target::Track(track, TrackElement::Mute));
+    click(&mut app, at);
+    assert!(!app.nav.clip_view.piano_roll.edit_mode);
+    assert!(app.nav.tracks[track].muted, "the click did not mute as m does");
+    assert_eq!(notes(&app), vec![(60, 0, STEP)]);
 }
 
 // ── The step grid ──
