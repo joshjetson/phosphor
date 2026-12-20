@@ -298,6 +298,56 @@ impl App {
         }
     }
 
+    /// A new empty clip on a track, the one the clip view shows, said on
+    /// the bottom bar: drawing the first note on an empty track makes a clip
+    /// out of nothing, and the only other sign of it is a block appearing in
+    /// a pane the player is not looking at. No checks and no undo step — the
+    /// caller has done both. Answers the new clip's place on the track.
+    pub(crate) fn make_clip(&mut self, track_idx: usize, start_tick: i64, length_ticks: i64) -> usize {
+        self.place_clip(track_idx, empty_clip(start_tick, length_ticks));
+        let clip = self.nav.tracks.get(track_idx).map_or(0, |t| t.clips.len().saturating_sub(1));
+        self.nav.clip_view_target = Some((track_idx, clip));
+        crate::debug_log::system(&format!("created clip: {length_ticks} ticks (TUI + audio)"));
+        let map = &self.nav.tempo;
+        let bars = phosphor_app::timeline::bars_spanned(map, start_tick, length_ticks);
+        let words = format!(
+            "clip {} created \u{00B7} {bars} bar{} from bar {}",
+            clip + 1,
+            if bars == 1 { "" } else { "s" },
+            map.bar_at(start_tick) + 1,
+        );
+        self.flash(words);
+        clip
+    }
+
+    /// A double click on an empty stretch of a track's lane: a new clip
+    /// from the bar clicked, four bars as the piano roll's first note makes,
+    /// fewer where the next clip comes sooner, and it opens in the piano
+    /// roll. One undo step. Refused in the words a paste would get on a
+    /// track that holds no notes, and asked about on a frozen one.
+    pub(crate) fn make_clip_on_lane(&mut self, track_idx: usize, tick: i64) {
+        const BARS: i64 = 4;
+        if self.ask_unfreeze_to_edit(track_idx) {
+            return;
+        }
+        let Some(track) = self.nav.tracks.get(track_idx) else { return };
+        let map = &self.nav.tempo;
+        let bars = phosphor_app::timeline::free_bars(&track.clips, tick, BARS, map);
+        let start = map.bar_start(map.bar_at(tick));
+        let length = map.bar_start(map.bar_at(tick) + bars) - start;
+        if !self.track_takes_clips(track_idx, &[empty_clip(start, length)]) {
+            return;
+        }
+        if bars == 0 {
+            return self.flash("no room here \u{00b7} move or shorten the next clip");
+        }
+        let before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackClips { track_idx });
+        let clip = self.make_clip(track_idx, start, length);
+        self.nav.commit_undo(before, "new clip");
+        self.nav.track_element = crate::state::TrackElement::Clip(clip);
+        self.nav.open_clip_view(track_idx, clip);
+    }
+
     /// Paste the yanked clip at a specific start tick on the current track.
     /// Returns whether it landed, so a caller does not announce a paste
     /// that was refused.
@@ -527,5 +577,25 @@ impl App {
                 dbg::system(&format!("dedup audio: resynced {} clips on mixer {}", track.clips.len(), mid));
             }
         }
+    }
+}
+
+/// A MIDI clip with nothing in it yet, `length_ticks` long from
+/// `start_tick`: what a note drawn on an empty track and a double click on
+/// an empty lane both start from.
+fn empty_clip(start_tick: i64, length_ticks: i64) -> crate::state::Clip {
+    let beats = (length_ticks as f64 / phosphor_core::transport::Transport::PPQ as f64).ceil() as u16;
+    crate::state::Clip {
+        number: 0,
+        width: beats.max(2),
+        has_content: true,
+        start_tick,
+        length_ticks,
+        notes: Vec::new(),
+        hidden_notes: Vec::new(),
+        controls: Vec::new(),
+        audio: None,
+        loop_ticks: None,
+        link: None,
     }
 }

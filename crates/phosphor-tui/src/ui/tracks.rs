@@ -49,6 +49,20 @@ pub(super) fn render_tracks(frame: &mut Frame, area: Rect, nav: &NavState, snap:
     }
 }
 
+/// Under the buses of a song with nothing to play yet, the one thing to do
+/// next, said where the tracks will go — and a click on it does it, as the
+/// `+ add` over the headers does.
+pub(super) fn render_empty_song(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
+    if area.height == 0 || nav.tracks.iter().any(|t| t.is_live() || t.is_group()) {
+        return;
+    }
+    let words = elide_right("+ add a track \u{00b7} or spc a", usize::from(area.width));
+    let w = words.chars().count() as u16;
+    let at = Rect::new(area.x + area.width.saturating_sub(w) / 2, area.y, w, 1);
+    frame.render_widget(Paragraph::new(Span::styled(words, theme::muted())), at);
+    hits.add(at, Target::Action(SpaceAction::AddInstrument));
+}
+
 pub(super) fn render_track_row(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: &TransportSnapshot, hits: &mut HitMap) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)

@@ -73,7 +73,7 @@ pub(super) fn render_help_card(frame: &mut Frame, nav: &NavState, topic: &HelpTo
 /// to size to the terminal, read with `j`/`k` and closed with Esc. The entries
 /// and their wrapped lines come from [`WhatsNewCard::lines`], the same flatten
 /// the scroll clamp measures, so the keys and the drawing agree about the bottom.
-pub(super) fn render_whats_new(frame: &mut Frame, nav: &NavState) {
+pub(super) fn render_whats_new(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let card = &nav.whats_new;
     let area = frame.area();
     let width = card_box_width(area.width);
@@ -83,6 +83,7 @@ pub(super) fn render_whats_new(frame: &mut Frame, nav: &NavState) {
     let x = (area.width.saturating_sub(width)) / 2;
     let y = area.height.saturating_sub(height + 1);
     let rect = Rect::new(x, y, width, height);
+    hits.add(rect, Target::Sheet);
 
     frame.render_widget(Clear, rect);
     frame.render_widget(
@@ -114,22 +115,24 @@ pub(super) fn render_whats_new(frame: &mut Frame, nav: &NavState) {
 
     // The footer: how to get out, and how much is left below the window.
     let more = lines.len().saturating_sub(scroll + rows);
-    let mut footer = vec![
-        Span::styled("esc/enter", theme::amber()),
-        Span::styled(" close  ", theme::muted()),
-    ];
+    let keys: &[(&str, &str)] = if lines.len() > rows {
+        &[("esc/enter", " close  "), ("j/k", " scroll  ")]
+    } else {
+        &[("esc/enter", " close  ")]
+    };
+    let footer_line = Rect::new(inner.x, inner.y + rows as u16, inner.width, 1);
+    super::hit::footer_keys(hits, footer_line, keys);
+    let mut footer: Vec<Span> = keys
+        .iter()
+        .flat_map(|(key, words)| [Span::styled(*key, theme::amber()), Span::styled(*words, theme::muted())])
+        .collect();
     if lines.len() > rows {
-        footer.push(Span::styled("j/k", theme::amber()));
-        footer.push(Span::styled(" scroll  ", theme::muted()));
         footer.push(Span::styled(
             if more > 0 { format!("\u{2193} {more} more") } else { "\u{2193} end".to_string() },
             theme::dim(),
         ));
     }
-    frame.render_widget(
-        Paragraph::new(Line::from(footer)),
-        Rect::new(inner.x, inner.y + rows as u16, inner.width, 1),
-    );
+    frame.render_widget(Paragraph::new(Line::from(footer)), footer_line);
 }
 
 /// One line of the what's-new card.
@@ -495,6 +498,11 @@ pub(super) fn render_file_picker(frame: &mut Frame, nav: &NavState, hits: &mut H
     for (key, what) in picker.footer() {
         keys.push(Span::styled(*key, theme::dim()));
         keys.push(Span::styled(*what, theme::muted()));
+    }
+    // Its keys click where they are drawn, past the two-cell indent.
+    if let Some(row) = u16::try_from(lines.len()).ok().filter(|&row| row < inner.height) {
+        let line = Rect { x: inner.x + 2, y: inner.y + row, width: inner.width.saturating_sub(2), height: 1 };
+        super::hit::footer_keys(hits, line, picker.footer());
     }
     lines.push(Line::from(keys));
     lines.truncate(inner.height as usize);

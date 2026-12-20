@@ -186,7 +186,10 @@ impl App {
     /// click turns the mode off, and whatever reaches through every mode.
     /// Answers whether the press was used up here.
     pub(super) fn razor_press(&mut self, target: Target, event: &MouseEvent) -> bool {
-        if !self.nav.razor.on || Self::reaches_through(target) || target == Target::Razor {
+        // The menu, undo and redo buttons are their keys, which razor mode
+        // lets through.
+        let passes = Self::reaches_through(target) || matches!(target, Target::Razor | Target::Press(..));
+        if !self.nav.razor.on || passes {
             return false;
         }
         let lane = self.lane_view().is_some_and(|(ruler, _)| (ruler.x..ruler.right()).contains(&event.column));

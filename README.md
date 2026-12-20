@@ -151,6 +151,7 @@ Tell us what you think, and what you're making, on
 [Quick Start](#quick-start) ·
 [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) ·
 [Using the mouse](#using-the-mouse--click-what-youd-press) ·
+[Make a beat with the mouse](#make-a-beat-with-the-mouse) ·
 [Plugging in MIDI gear](#plugging-in-midi-gear) ·
 [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m) ·
 [No sound (WSL, servers)](#no-sound-or-nothing-moves-wsl-servers)
@@ -426,6 +427,10 @@ still undoes the same way.
 Keys and mouse always work together, with no setting to switch: click
 anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
 
+- **Click** `menu` at the top left for the Space menu, and `undo` and
+  `redo` beside it (`u` and `Ctrl+R`; on a screen under 100 columns they
+  are in the menu's undo history).
+- **Click** `+ add` over the track names to add a track, as `Space` `a`.
 - **Click** a pane, a track, a clip or a clip-view tab and the cursor goes
   there — a track is selected the way `Enter` selects it.
 - **Click** `m` `s` or the arm dot on a track to mute, solo or arm it.
@@ -436,7 +441,10 @@ anything to jump there, then carry on with `h`/`j`/`k`/`l` or the arrows.
 - **Click** a row of the Space menu or a help topic to run it; click
   outside the menu to close it.
 - **Double-click** is `Enter`: a clip opens in the piano roll, a fader or
-  the tempo holds for `h`/`l`.
+  the tempo holds for `h`/`l`. On an empty stretch of a track's lane it
+  makes a new four-bar clip there (shorter if the next clip comes
+  sooner), ready for notes.
+- **Click** off the what's-new card to close it, or its `esc`.
 - **Wheel** moves through the tracks, the piano roll's notes, or a list.
   `Shift` + wheel moves along the song.
 - **Drag** a knob or a fader to turn it — see below.
@@ -532,6 +540,41 @@ Terminal. In tmux, clicks reach Phosphor with `set -g mouse on`.
 
 **Turning it off.** `Space` then capital `M` turns the mouse off, and on
 again; Phosphor remembers. `phosphor --no-mouse` leaves it off for one run.
+
+### Make a beat with the mouse
+
+Every step below is a click. Only naming the song needs the keyboard.
+
+1. **Close the card.** On a first run, click anywhere off the what's-new
+   card.
+2. **Add drums.** Click `+ add` over the track names. Click **Tracks**,
+   then double-click **Step sequencer**. It plays the 808 kit; drag the
+   `kit` knob on the left to try another kit.
+3. **Write the beat.** Click the squares of the grid: `BD` is the kick,
+   `SD` the snare, `CH` the hats. Drag along a row to fill it. Right-click
+   clears a step.
+4. **Play it.** Click `STOP` / `PLAY` at the top (or `play:off` on a small
+   screen). Click it again to stop.
+5. **Add a bass.** Click `+ add`, click **Synths**, and double-click a
+   synth. To pick its sound first, click the synth once, then double-click
+   a patch on the right.
+6. **Write the bassline.** Click a square in the piano roll to draw a
+   note; the first one makes the clip. Drag to make a note longer. Or
+   double-click an empty part of the track's lane to make a clip at that
+   bar first.
+7. **Loop it.** Click `loop` at the top, then `enter·on` on the bottom bar.
+   Drag the brace's ends on the bar numbers.
+8. **Record.** The new track is armed (the dot by its name). Click `rec`,
+   then `PLAY`, and play your MIDI keyboard — or click the note names down
+   the piano roll's left side. Click `STOP`, then `rec` to switch recording
+   off. On a small screen `rec` and `loop` are in the menu.
+9. **Tempo.** Drag `bpm` up or down.
+10. **Mix.** Click `m` or `s` on a track to mute or solo it, and drag its
+    fader.
+11. **Undo.** Click `undo` at the top left (or `redo`). On a screen under
+    100 columns: `menu`, then **history**, then `u` on the bottom bar.
+12. **Save.** Click `menu`, then **save**, type a name, and click `enter`.
+    To make an audio file, click `menu`, then **export**, then `enter`.
 
 ### Teaching it your knobs and pads — MIDI learn (`M`)
 

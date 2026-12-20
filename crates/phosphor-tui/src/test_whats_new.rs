@@ -16,7 +16,7 @@
 //! never reach the disk and need neither.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Mutex;
 
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
@@ -60,14 +60,14 @@ mod tests {
             .join("\n")
     }
 
-    fn entry(version: &str, title: &str, body: &str) -> Entry {
+    pub(crate) fn entry(version: &str, title: &str, body: &str) -> Entry {
         Entry { version: version.into(), title: title.into(), body: body.into() }
     }
 
     /// Run `f` with the application directory pointed at a scratch folder of
     /// this test's own, the environment restored afterward, and no other
     /// disk-touching card test running alongside.
-    fn with_isolated_home<T>(name: &str, f: impl FnOnce() -> T) -> T {
+    pub(crate) fn with_isolated_home<T>(name: &str, f: impl FnOnce() -> T) -> T {
         let _lock = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let var = phosphor_app::paths::OVERRIDE_VAR;
         let previous = std::env::var(var).ok();

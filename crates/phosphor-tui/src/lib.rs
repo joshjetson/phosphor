@@ -132,6 +132,8 @@ mod test_mouse_sweep;
 #[cfg(test)]
 mod test_razor;
 #[cfg(test)]
+mod test_click_a_beat;
+#[cfg(test)]
 mod test_velocity_lane;
 #[cfg(test)]
 mod test_arrows;

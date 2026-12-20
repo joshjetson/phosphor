@@ -37,50 +37,7 @@ impl App {
                 let map = &self.nav.tempo;
                 map.bar_start(map.bar_at(start_tick) + 4) - start_tick
             };
-
-            if let Some(track) = self.nav.tracks.get_mut(self.nav.track_cursor) {
-                let clip_number = track.clips.len() + 1;
-                let beats = (length_ticks as f64 / Transport::PPQ as f64).ceil() as u16;
-                track.clips.push(crate::state::Clip {
-                    number: clip_number,
-                    width: beats.max(2),
-                    has_content: true,
-                    start_tick,
-                    length_ticks,
-                    notes: Vec::new(),
-                    hidden_notes: Vec::new(),
-                    controls: Vec::new(),
-                    audio: None,
-                    loop_ticks: None,
-                    link: None,
-                });
-                self.nav.clip_view_target = Some((self.nav.track_cursor, track.clips.len() - 1));
-
-                // Also create the clip on the audio thread
-                if let Some(mixer_id) = track.mixer_id {
-                    let _ = self.engine.shared.mixer_command_tx.send(
-                        MixerCommand::CreateClip {
-                            track_id: mixer_id,
-                            start_tick,
-                            length_ticks,
-                        }
-                    );
-                }
-                crate::debug_log::system(&format!("created clip: {} ticks (TUI + audio)", length_ticks));
-
-                // Say so. Drawing the first note on an empty track makes a
-                // clip out of nothing, and the only other sign of it is a
-                // block appearing in a pane the player is not looking at.
-                let bars = phosphor_app::timeline::bars_spanned(&self.nav.tempo, start_tick, length_ticks);
-                self.status_message = Some((
-                    format!(
-                        "clip {clip_number} created \u{00B7} {bars} bar{} from bar {}",
-                        if bars == 1 { "" } else { "s" },
-                        self.nav.tempo.bar_at(start_tick) + 1,
-                    ),
-                    std::time::Instant::now(),
-                ));
-            }
+            self.make_clip(self.nav.track_cursor, start_tick, length_ticks);
         }
 
         let mut label = "draw note";
