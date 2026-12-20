@@ -171,10 +171,11 @@ impl NavState {
                 }
             }
             // Pan and the two sends lock the same way the fader does. They
-            // are on every track that has a signal to route: a bus has no
-            // sends of its own, and the master has neither.
+            // are on every strip that has a signal to route, a group's
+            // among them: a bus has no sends of its own, and the master
+            // has neither.
             TrackElement::Pan | TrackElement::SendA | TrackElement::SendB => {
-                if self.current_track().is_some_and(super::TrackState::is_live) {
+                if self.current_track().is_some_and(|t| t.handle.is_some() && !t.is_bus()) {
                     self.element_locked = true;
                 }
             }

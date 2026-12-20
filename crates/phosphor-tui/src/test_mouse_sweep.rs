@@ -462,6 +462,23 @@ fn other_sweeps(size: (u16, u16)) -> Vec<Sweep> {
         },
         &|i| Target::Track(buses[i], TrackElement::Volume),
     ));
+    // A group's level, pan and sends: a strip of its own above the track
+    // it holds.
+    out.push(sweep(
+        "group strip: fader pan sends",
+        size,
+        &|| {
+            let mut app = song();
+            let strip = crate::state::TrackState::new("group 1", 0, false, phosphor_core::project::TrackKind::Group, vec![]);
+            app.build_group(strip, (first, first));
+            assert!(app.nav.tracks[first].is_group());
+            app.nav.focused_pane = Pane::Tracks;
+            app
+        },
+        &|_| elements.len(),
+        &|_, _| {},
+        &|i| Target::Track(first, elements[i]),
+    ));
     // The LFO's box, opened on the synth's cutoff: a box of its own five
     // rows that neither scrolls nor pages, so the usual size is enough.
     if size != SIZES[0] {

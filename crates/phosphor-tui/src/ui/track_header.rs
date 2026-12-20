@@ -124,9 +124,9 @@ struct Cells {
     spine: (&'static str, Style),
     /// The row's letter.
     letter: Span<'static>,
-    /// `fx` (or `frz`) and the arm switch or a group's fold — not on a
-    /// bus — and the fader's dB, on every row.
-    fx: Option<Span<'static>>,
+    /// `fx` (or `frz`) and the fader's dB, on every row, and the arm
+    /// switch or a group's fold — not on a bus.
+    fx: Span<'static>,
     vol: Span<'static>,
     arm: Option<Span<'static>>,
     mute: Span<'static>,
@@ -203,28 +203,27 @@ impl Cells {
         let v_f = focus(TrackElement::Volume);
         let volume = super::lfo::Mark::strip_value(track, phosphor_app::lfo::Target::Volume, track.volume, v_f);
         let vol = Span::styled(fader_label(volume), cell(nav.element_locked && v_f, v_f, tc));
-        let (fx, arm) = if is_special {
-            (None, None)
-        } else {
-            let fx_f = focus(TrackElement::Fx);
-            // A frozen track's inserts are in its frozen audio, so the cell
-            // says `frz` instead — red when the audio is missing or out of
-            // date and the track is playing live.
-            let fx = match &track.frozen {
-                Some(frozen) if frozen.audio_for(&nav.tempo, &nav.chord_map).is_ok() => {
-                    Span::styled("frz", cell(true, fx_f, tc))
-                }
-                Some(_) => Span::styled("frz", Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())),
-                None => Span::styled("fx", cell(!track.fx_chain.is_empty(), fx_f, tc)),
-            };
-            // A group records nothing; where its arm would be, its fold.
-            let arm = if track.is_group() {
+        // Every row has inserts too, a bus's and the master's among them.
+        // A frozen track's are in its frozen audio, so the cell says `frz`
+        // instead — red when the audio is missing or out of date and the
+        // track is playing live.
+        let fx_f = focus(TrackElement::Fx);
+        let fx = match &track.frozen {
+            Some(frozen) if frozen.audio_for(&nav.tempo, &nav.chord_map).is_ok() => {
+                Span::styled("frz", cell(true, fx_f, tc))
+            }
+            Some(_) => Span::styled("frz", Style::default().fg(theme::rec_active_val()).bg(theme::bg_val())),
+            None => Span::styled("fx", cell(!track.fx_chain.is_empty(), fx_f, tc)),
+        };
+        // A group records nothing; where its arm would be, its fold. A bus
+        // has neither.
+        let arm = (!is_special).then(|| {
+            if track.is_group() {
                 Span::styled(if track.folded { "\u{25B8}" } else { "\u{25BE}" }, Style::default().fg(tc).bg(theme::bg_val()))
             } else {
                 Span::styled(if track.armed { "\u{25CF}" } else { " " }, arm_s)
-            };
-            (Some(fx), Some(arm))
-        };
+            }
+        });
 
         let s_f = focus(TrackElement::Solo);
         let solo_s = if track.soloed {
@@ -459,14 +458,9 @@ fn narrow(c: &Cells) -> Vec<Row> {
     r0.push(spine());
     r0.cell(c.letter.clone(), TrackElement::Label);
     r0.gap(1);
-    // A bus has no `fx` or arm here; its dB keeps the column every other
-    // row's does, so the levels read straight down the pane.
-    match &c.fx {
-        Some(fx) => {
-            r0.cell(fx.clone(), TrackElement::Fx);
-            r0.gap(3usize.saturating_sub(fx.content.chars().count()));
-        }
-        None => r0.gap(3),
+    r0.cell(c.fx.clone(), TrackElement::Fx);
+    if c.fx.content.chars().count() < 3 {
+        r0.gap(1);
     }
     r0.cell(c.vol.clone(), TrackElement::Volume);
     if let Some(arm) = &c.arm {
@@ -511,7 +505,7 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     r0.push(spine());
     r0.cell(c.letter.clone(), TrackElement::Label);
     r0.gap(1);
-    let fx_w = c.fx.as_ref().map_or(0, |fx| 1 + fx.content.chars().count().max(2));
+    let fx_w = 1 + c.fx.content.chars().count().max(2);
     let marks_w: usize = c.marks.iter().map(|m| m.content.chars().count()).sum();
     let room = usable.saturating_sub(2 + fx_w + marks_w);
     let name_s = Style::default()
@@ -533,10 +527,8 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
     } else {
         r0.gap(left);
     }
-    if let Some(fx) = &c.fx {
-        r0.gap(1 + 2usize.saturating_sub(fx.content.chars().count()));
-        r0.cell(fx.clone(), TrackElement::Fx);
-    }
+    r0.gap(1 + 2usize.saturating_sub(c.fx.content.chars().count()));
+    r0.cell(c.fx.clone(), TrackElement::Fx);
 
     // Row 1: the fader and its dB, then m s and the arm, then the input or
     // the follow. A bus's fader is its return level, the master's the

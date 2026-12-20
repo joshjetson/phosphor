@@ -981,10 +981,11 @@ mod tests {
         assert!((db - db.round()).abs() < 0.01, "off the grid at {db:.3} dB");
     }
 
-    /// Enter locks the fader so h/l edits it, on every track that has one
-    /// — a send bus's return level and the master's volume included.
+    /// Enter locks the fader so h/l edits it, on every strip — a send
+    /// bus's return level, the master's volume and a group's included —
+    /// and a group's pan and sends as a track's, where a bus has none.
     #[test]
-    fn enter_locks_the_fader_only_on_tracks_that_have_one() {
+    fn enter_locks_every_strips_fader() {
         let mut nav = NavState::new(initial_tracks()); // bus tracks only
         nav.enter();
         nav.move_right(); // Label -> Fx
@@ -993,6 +994,21 @@ mod tests {
         nav.enter();
         assert!(nav.element_locked, "did not lock the fader on a bus track");
         nav.escape();
+        nav.track_element = TrackElement::Pan;
+        nav.enter();
+        assert!(!nav.element_locked, "locked a pan a bus does not have");
+
+        let mut group = TrackState::new("group 1", 0, false, TrackKind::Group, vec![]);
+        group.handle = Some(std::sync::Arc::new(TrackHandle::new(1, TrackKind::Group)));
+        nav.tracks.push(group);
+        nav.track_cursor = nav.tracks.len() - 1;
+        for element in [TrackElement::Volume, TrackElement::Pan, TrackElement::SendA, TrackElement::SendB] {
+            nav.track_element = element;
+            nav.enter();
+            assert!(nav.element_locked, "did not lock a group's {element:?}");
+            nav.escape();
+        }
+        nav.track_element = TrackElement::Volume;
 
         nav.tracks.push(live_track());
         nav.track_cursor = nav.tracks.len() - 1;

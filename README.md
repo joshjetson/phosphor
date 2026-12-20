@@ -1773,6 +1773,7 @@ Put several tracks under one fader — drums, say, or all the backing vocals.
 - **`g`** makes a group above them. The group has its own fader, mute,
   solo, pan, sends and effects, and everything in it plays through it.
   Its fader starts at 0 dB, so grouping changes nothing until you move it.
+  Its fader, pan and sends hold with `Enter` and drag like any track's.
 - **`f`** folds the group's tracks out of sight (and back).
 - **`G`** ungroups: the group goes, the tracks stay. If the group had
   effects on it, it asks first.
