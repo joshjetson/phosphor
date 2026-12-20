@@ -17,7 +17,9 @@
 //!
 //! Three modes stand. The computer keyboard (Ctrl+K) stays on, as
 //! Ableton's does under the mouse: a key a click presses does the click's
-//! job, never plays (see `App::press_code`). Source mode belongs to its pad
+//! job, never plays (see `App::press_code`) — only a hint on the bottom
+//! bar is the very key it names (`App::press_typed`), so its `esc` leaves
+//! the keyboard and its `z` drops an octave. Source mode belongs to its pad
 //! and stands while the player is elsewhere, as Tab already leaves it, a
 //! take running on. The chop screen stands too: its Esc throws the plan
 //! away.
@@ -26,7 +28,7 @@ use super::*;
 use crate::state::EditSubMode;
 use crate::ui::hit::Target;
 
-/// The most presses of Esc a way out takes: a band held on one of its
+/// The most presses of Esc a hold takes to let go: a band held on one of its
 /// controls lets go of the control, then of the band.
 const LET_GO_PRESSES: usize = 3;
 
@@ -94,7 +96,9 @@ impl App {
             self.exit_edit_mode();
             return matches!(target, Target::RollCell { .. });
         };
-        self.esc_until(|app| app.nav.clip_view.piano_roll.edit_sub == EditSubMode::Navigate);
+        if self.nav.clip_view.piano_roll.edit_sub != EditSubMode::Navigate {
+            self.put_down_edit_selection();
+        }
         self.put_edit_cursor(i, pitch);
         if right {
             self.press_code(KeyCode::Char('d'), KeyModifiers::NONE);
@@ -103,17 +107,13 @@ impl App {
     }
 
     /// Let go of the control the keys hold, as Esc lets go of it, so a
-    /// click that has moved on leaves nothing turning under h and l.
+    /// click that has moved on leaves nothing turning under h and l. Not
+    /// while a section jump waits for its bar line: that takes Esc as
+    /// "never mind", and the jump is kept rather than lost. Pressed as a
+    /// button presses it, so the computer keyboard stays on.
     fn let_go_of_held(&mut self) {
-        self.esc_until(|app| !app.holds_a_control());
-    }
-
-    /// Esc pressed until `done`, as the keys back out one level a press.
-    /// Not while a section jump waits for its bar line: that takes Esc as
-    /// "never mind", and the jump is kept rather than lost.
-    fn esc_until(&mut self, done: fn(&Self) -> bool) {
         for _ in 0..LET_GO_PRESSES {
-            if done(self) || self.engine.transport.pending_jump().is_some() {
+            if !self.holds_a_control() || self.engine.transport.pending_jump().is_some() {
                 return;
             }
             self.press_code(KeyCode::Esc, KeyModifiers::NONE);

@@ -59,6 +59,15 @@ impl App {
         self.status_message = Some(("edit mode".into(), std::time::Instant::now()));
     }
 
+    /// Esc while selecting or moving: the selection put down, every move
+    /// kept and played, the cursor back to walking the notes.
+    pub(crate) fn put_down_edit_selection(&mut self) {
+        let pr = &mut self.nav.clip_view.piano_roll;
+        pr.edit_selected.clear();
+        pr.edit_sub = EditSubMode::Navigate;
+        self.send_clip_update();
+    }
+
     pub(crate) fn exit_edit_mode(&mut self) {
         let pr = &mut self.nav.clip_view.piano_roll;
         pr.edit_mode = false;
@@ -151,8 +160,7 @@ impl App {
             EditSubMode::Selecting => {
                 match key.code {
                     KeyCode::Esc => {
-                        self.nav.clip_view.piano_roll.edit_selected.clear();
-                        self.nav.clip_view.piano_roll.edit_sub = EditSubMode::Navigate;
+                        self.put_down_edit_selection();
                         dbg::user("edit: selection cleared");
                         return;
                     }
@@ -185,9 +193,7 @@ impl App {
             EditSubMode::Moving => {
                 match key.code {
                     KeyCode::Esc => {
-                        self.nav.clip_view.piano_roll.edit_selected.clear();
-                        self.nav.clip_view.piano_roll.edit_sub = EditSubMode::Navigate;
-                        self.send_clip_update();
+                        self.put_down_edit_selection();
                         dbg::user("edit: notes locked");
                         return;
                     }

@@ -174,7 +174,7 @@ impl App {
         match target {
             Target::Cover | Target::Sheet => {}
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
-            Target::Key(code, modifiers) => self.press_code(code, modifiers),
+            Target::Key(code, modifiers) => self.press_typed(code, modifiers),
             Target::Pane(pane) => {
                 self.reach(pane);
             }

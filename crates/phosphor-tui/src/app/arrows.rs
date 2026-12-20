@@ -24,8 +24,10 @@ pub(crate) enum Arrows {
 
 /// `key` as its capital letter when it is Shift and one of `arrows`, with
 /// Shift still held, as the letter itself arrives; any other key as it is.
+/// Shift alone: Ctrl or Alt with it is a key of its own (Ctrl+Shift+← on a
+/// held clip is not its right edge).
 pub(crate) fn capital(key: KeyEvent, arrows: Arrows) -> KeyEvent {
-    if !key.modifiers.contains(KeyModifiers::SHIFT) {
+    if key.modifiers != KeyModifiers::SHIFT {
         return key;
     }
     let dir = match key.code {
@@ -64,6 +66,11 @@ mod tests {
         // A plain arrow, and anything that is not an arrow, are untouched.
         let plain = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
         assert_eq!(capital(plain, Arrows::Across), plain);
+        // Shift with Ctrl or Alt is not the capital.
+        let ctrl_shift = KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT | KeyModifiers::CONTROL);
+        assert_eq!(capital(ctrl_shift, Arrows::Across), ctrl_shift);
+        let alt_shift = KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT | KeyModifiers::ALT);
+        assert_eq!(capital(alt_shift, Arrows::UpDown), alt_shift);
         assert_eq!(capital(shifted(KeyCode::Char('H')), Arrows::Across).code, KeyCode::Char('H'));
     }
 }

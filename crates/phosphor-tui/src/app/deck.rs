@@ -186,6 +186,12 @@ impl App {
 
     /// A key, through the keyboard's own door.
     pub(crate) fn press_chord(&mut self, chord: Chord) {
+        // Back is the deck's way out of the computer keyboard, as Esc is
+        // the keyboard's: the deck's other keys are never its notes.
+        if chord.key == Key::Esc && self.nav.computer_keys_play() {
+            self.computer_keys_off();
+            return;
+        }
         let (code, mut modifiers) = match chord.key {
             Key::Char(c) => (
                 KeyCode::Char(c),
@@ -208,13 +214,20 @@ impl App {
     /// the keys a button presses do the button's job.
     pub(crate) fn press_code(&mut self, code: KeyCode, modifiers: KeyModifiers) {
         let was = std::mem::replace(&mut self.pressing, true);
+        self.press_typed(code, modifiers);
+        self.pressing = was;
+    }
+
+    /// A key exactly as if it were typed, the computer keyboard's included:
+    /// a hint on the bottom bar is the key it names, so under Ctrl+K its
+    /// `esc` leaves the keyboard and its `z` drops an octave.
+    pub(crate) fn press_typed(&mut self, code: KeyCode, modifiers: KeyModifiers) {
         self.handle_event(crossterm::event::Event::Key(crossterm::event::KeyEvent {
             code,
             modifiers,
             kind: crossterm::event::KeyEventKind::Press,
             state: crossterm::event::KeyEventState::NONE,
         }));
-        self.pressing = was;
     }
 
     /// While a field that takes letters is up a letter is a letter, so the

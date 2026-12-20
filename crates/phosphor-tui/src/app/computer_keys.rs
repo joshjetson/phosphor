@@ -151,8 +151,9 @@ impl App {
         crate::console::report_key_releases(false);
     }
 
-    /// Off by the player's hand — Esc or Ctrl+K — and said.
-    fn computer_keys_off(&mut self) {
+    /// Off by the player's hand — Esc, Ctrl+K or the deck's Back — and
+    /// said.
+    pub(crate) fn computer_keys_off(&mut self) {
         self.leave_computer_keys();
         self.flash("keys off");
     }

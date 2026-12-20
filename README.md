@@ -463,9 +463,10 @@ bypass it and drag a slot up or down to move it along the chain. Click a
 page name or dot on a face to turn to it, or a device along the top to
 open it. A question's `y yes` and `n no` are buttons too.
 
-**Clicking out of a mode.** A click outside the ruler, the loop brace,
-edit mode or a control search closes it the way `Esc` would, keeping your
-work, and then does its job. A knob, fader or clip held with `Enter` is
+**Clicking out of a mode.** A click outside the ruler, the loop brace or
+edit mode closes it the way `Esc` would, keeping your work, and then does
+its job. A click away from a control search (`/`) closes it the way
+`Enter` would, keeping the control it found. A knob, fader or clip held with `Enter` is
 let go, its value kept. In edit mode, a click on a note moves the note
 cursor there. The computer keyboard (`Ctrl+K`) stays on while you click:
 clicks act, and the letters go on playing.

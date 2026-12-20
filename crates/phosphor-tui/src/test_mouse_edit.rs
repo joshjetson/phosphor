@@ -354,6 +354,22 @@ fn in_edit_mode_a_right_click_deletes_the_note_as_d() {
     assert_eq!(notes(&app), vec![(60, 0, STEP)]);
 }
 
+/// A selection being moved is put down first, as Esc puts it down — so a
+/// right click deletes the one note clicked, never the whole selection.
+#[test]
+fn in_edit_mode_a_click_puts_a_moving_selection_down_first() {
+    let mut app = edit_app(&[(60, 0, STEP), (64, 4 * STEP, STEP)]);
+    let roll = &mut app.nav.clip_view.piano_roll;
+    roll.edit_selected = vec![0, 1];
+    roll.edit_sub = crate::state::EditSubMode::Moving;
+    let at = note_at(&app, 1);
+    drag(&mut app, MouseButton::Right, at, &[], KeyModifiers::NONE);
+    let roll = &app.nav.clip_view.piano_roll;
+    assert_eq!(roll.edit_sub, crate::state::EditSubMode::Navigate);
+    assert!(roll.edit_selected.is_empty());
+    assert_eq!(notes(&app), vec![(60, 0, STEP)], "the right click deleted the selection");
+}
+
 #[test]
 fn in_edit_mode_a_click_outside_the_roll_leaves_it_and_acts() {
     let mut app = edit_app(&[(60, 0, STEP)]);

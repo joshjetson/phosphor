@@ -89,6 +89,29 @@ fn shift_and_left_or_right_walk_the_pads_an_octave_as_h_and_l() {
     same(sampler_app, KeyCode::Right, 'L', pad_cursor);
 }
 
+/// Ctrl and Shift with an arrow is not the capital: on a held clip it is
+/// Ctrl's front trim, never the right edge.
+#[test]
+fn ctrl_and_shift_with_an_arrow_is_not_the_capital() {
+    let held = || {
+        let mut app = app();
+        app.nav.track_selected = true;
+        app.nav.track_element = TrackElement::Clip(1);
+        app.nav.element_locked = true;
+        app
+    };
+    let clip = |app: &App| {
+        let c = &app.nav.tracks[app.nav.track_cursor].clips[1];
+        format!("{} {}", c.start_tick, c.length_ticks)
+    };
+    let mut both = held();
+    press_with(&mut both, KeyCode::Right, KeyModifiers::CONTROL | KeyModifiers::SHIFT);
+    let mut ctrl = held();
+    press_with(&mut ctrl, KeyCode::Right, KeyModifiers::CONTROL);
+    assert_ne!(clip(&held()), clip(&ctrl), "ctrl+→ trimmed nothing, so this proves nothing");
+    assert_eq!(clip(&both), clip(&ctrl));
+}
+
 /// On the pad map K switches pads and keys, and an arrow never switches
 /// a mode: Shift and ↑ there is the arrow.
 #[test]
