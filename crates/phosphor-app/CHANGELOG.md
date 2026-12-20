@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.132 — Keys and clicks together
+
+The keys and the mouse now always work together, with nothing to switch. A click no longer asks you to leave a mode first: clicking away from the ruler, the loop brace, edit mode, a control search or a waiting MIDI learn leaves it the way its key does, keeping your work, and then does what you clicked. A click past a held knob, fader or clip lets go of it and acts. The computer keyboard (Ctrl+K) stays on while you click around, and keys pressed by a click or the Deck never play notes (the Deck's Back still leaves it). Right after a click, h/j/k/l and the arrows carry on from what you clicked. Shift with an arrow now does what the capital letter does (H/L, J/K) wherever those exist.
+
 ## 0.3.131 — Drag what you would press
 
 The mouse now reaches everything. Drag a knob or fader up and down to turn it (a whole drag is one undo step), and double-click an instrument or effect knob to type a value. Drag an EQ band's number around the curve, and wheel it for Q. Click a rack slot's dot to bypass it, drag slots to reorder the chain. Every list is clickable: the add browser, presets, files, plugins, versions, undo history, practice drills; double-click opens. Questions get y and n buttons, and a stray click never answers one.
