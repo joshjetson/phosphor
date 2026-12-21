@@ -137,20 +137,6 @@ fn black_key_rows_are_the_darker_on_every_ground() {
     set_theme(0);
 }
 
-/// Walking every theme, as the tests do, leaves the saved choice in the
-/// config.json of whoever runs them exactly as it was.
-#[test]
-fn walking_the_themes_leaves_the_saved_theme_alone() {
-    let saved = || phosphor_app::config::read("theme");
-    let before = saved();
-    for index in 0..THEME_COUNT {
-        super::set_theme(index);
-    }
-    super::next_theme();
-    super::set_theme(0);
-    assert_eq!(saved(), before, "walking the themes rewrote the saved theme");
-}
-
 /// Words get stronger up the ladder in every high-contrast theme — a label
 /// at rest never outshines one that is on.
 #[test]

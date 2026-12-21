@@ -93,8 +93,32 @@ pub const SESSION_DOT_EXT: &str = ".phos";
 ///
 /// `None` is not a path to fall back on — there genuinely is nowhere to write
 /// — so callers say so rather than writing relative to the working directory.
+///
+/// Every read and write of the player's folder comes through here, so this
+/// is where tests are kept out of it: built for tests — this crate's own,
+/// or any crate's that turns on the `test-home` feature, as the front end's
+/// do — an unset override answers a scratch folder of the test run's own,
+/// never the player's. A test that names a folder with [`OVERRIDE_VAR`]
+/// still gets that folder.
 pub fn app_dir() -> Option<PathBuf> {
+    #[cfg(any(test, feature = "test-home"))]
+    if std::env::var_os(OVERRIDE_VAR).is_none() {
+        return Some(test_home());
+    }
+    app_dir_from_environment()
+}
+
+/// The folder the environment names — what [`app_dir`] answers outside a
+/// test build.
+pub fn app_dir_from_environment() -> Option<PathBuf> {
     app_dir_in(NATIVE, |key| std::env::var(key).ok())
+}
+
+/// The scratch folder a test build uses in place of the player's: one per
+/// test process, under the system's temporary folder.
+#[cfg(any(test, feature = "test-home"))]
+pub fn test_home() -> PathBuf {
+    std::env::temp_dir().join(format!("phosphor-test-home-{}", std::process::id()))
 }
 
 /// [`app_dir`] with the platform and the environment supplied.
@@ -865,25 +889,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The real `app_dir` reads the real variables, and the derived
-    /// directories hang off it where they always have.
+    /// The real lookup reads the real variables, and the derived
+    /// directories hang off the application folder where they always have.
+    /// (A test build's `app_dir` answers its scratch folder instead, so the
+    /// lookup is asked directly and the derived folders against `app_dir`.)
     #[test]
     #[cfg(unix)]
     fn the_process_environment_reaches_app_dir() {
         with_env(&[("HOME", "/home/pinned")], || {
-            assert_eq!(app_dir(), Some(PathBuf::from("/home/pinned/.phosphor")));
-            assert_eq!(
-                preset_dir(),
-                Some(PathBuf::from("/home/pinned/.phosphor/presets"))
-            );
-            assert_eq!(
-                session_dir(),
-                Some(PathBuf::from("/home/pinned/.phosphor/sessions"))
-            );
+            assert_eq!(app_dir_from_environment(), Some(PathBuf::from("/home/pinned/.phosphor")));
+            let home = app_dir().unwrap();
+            assert_eq!(preset_dir(), Some(home.join("presets")));
+            assert_eq!(session_dir(), Some(home.join("sessions")));
             assert_eq!(
                 crate::preset::default_dir(),
-                Some(PathBuf::from("/home/pinned/.phosphor/presets")),
-                "the preset bank moved out of ~/.phosphor/presets"
+                Some(home.join("presets")),
+                "the preset bank moved out of <app dir>/presets"
             );
         });
     }
@@ -893,9 +914,21 @@ mod tests {
     #[test]
     fn an_unset_process_environment_gives_no_directory() {
         with_env(&[], || {
-            assert_eq!(app_dir(), None);
-            assert_eq!(preset_dir(), None);
-            assert_eq!(crate::preset::default_dir(), None);
+            assert_eq!(app_dir_from_environment(), None);
+        });
+    }
+
+    /// A test build never answers the player's folder: with the override
+    /// unset, the application folder is the test run's scratch folder,
+    /// whatever the home directory says; named, the override still wins.
+    #[test]
+    fn a_test_build_keeps_out_of_the_players_folder() {
+        with_env(&[("HOME", "/home/player"), ("APPDATA", "C:\\Users\\player\\AppData\\Roaming")], || {
+            assert_eq!(app_dir(), Some(test_home()));
+            assert_eq!(preset_dir(), Some(test_home().join("presets")));
+        });
+        with_env(&[(OVERRIDE_VAR, "/tmp/pinned-phosphor")], || {
+            assert_eq!(app_dir(), Some(PathBuf::from("/tmp/pinned-phosphor")));
         });
     }
 

@@ -65,16 +65,11 @@ pub fn load_preference() {
 }
 
 /// Save theme preference to the application directory's config.json,
-/// beside whatever else is kept there — see [`phosphor_app::config`].
-#[cfg(not(test))]
+/// beside whatever else is kept there — see [`phosphor_app::config`]. A
+/// test build writes a scratch folder's instead (`paths::app_dir`).
 fn save_preference() {
     phosphor_app::config::write("theme", serde_json::Value::from(current_theme()));
 }
-
-/// Under test nothing is saved: the tests walk every theme, and the
-/// config.json of whoever runs them is not theirs to rewrite.
-#[cfg(test)]
-fn save_preference() {}
 
 pub fn theme_name() -> &'static str {
     THEME_NAMES[current_theme()]

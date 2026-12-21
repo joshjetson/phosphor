@@ -31,7 +31,7 @@ libc.workspace = true
 
 [dev-dependencies]
 phosphor-core = { workspace = true, features = ["test-introspection"] }
-phosphor-app = { workspace = true, features = ["test-introspection"] }
+phosphor-app = { workspace = true, features = ["test-introspection", "test-home"] }
 # The sampler journeys fabricate real WAV files to load.
 hound.workspace = true
 # The plugin the plugin journeys host. A path with no version, so

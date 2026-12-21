@@ -27,6 +27,9 @@ midly.workspace = true
 # The engine's test-only reads, for the front end's tests — see
 # `render::Engine::queued` and the core's own flag of the same name.
 test-introspection = ["phosphor-core/test-introspection"]
+# For the front end's tests: the player's folder is never touched, and
+# `paths::app_dir` answers a scratch folder instead — see there.
+test-home = []
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
