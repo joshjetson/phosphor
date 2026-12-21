@@ -378,7 +378,15 @@ mod tests {
         shared.closing.store(true, Ordering::Relaxed);
         writer.join().unwrap();
         let frames = |name: &str| hound::WavReader::open(dir.join(name)).map(|r| r.len() / 2);
-        let counts: Vec<u32> = ["set-2.wav", "set-3.wav", "set-4.wav"].iter().map(|n| frames(n).unwrap()).collect();
+        // How full each file gets depends on the pieces the writer happens
+        // to read, so a slow machine can roll on to a fourth file: count
+        // every file the set went on in, in order, whatever their number.
+        let counts: Vec<u32> = (2..)
+            .map(|n| format!("set-{n}.wav"))
+            .take_while(|name| dir.join(name).exists())
+            .map(|name| frames(&name).unwrap())
+            .collect();
+        assert!(counts.len() >= 3, "{counts:?}");
         assert_eq!(counts.iter().sum::<u32>(), 6_000, "{counts:?}");
         assert!(counts.iter().all(|&c| c <= 2_500), "{counts:?}");
         assert_eq!(std::fs::read(dir.join("set.wav")).unwrap(), b"an older set");
