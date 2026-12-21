@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.139 — Six new themes
+
+Space V now cycles through fifteen themes. New: Koehler, vim's high-contrast classic, white on black with bright colours; SynthWave, neon pink, cyan and yellow on deep purple; Contrast Dark and Contrast Light, built for reading, where every word on screen is held to at least 4.5 to 1 against its background and lines and meters to 3 to 1; Console, a vintage studio desk in VU amber and cream; and Scope, an oscilloscope's phosphor green with amber highlights. Your theme stays as it was. The piano keys, playhead, solo light and loop brace now take their colours from the theme, so they read on a white background too.
+
 ## 0.3.138 — Chains, and the set recorded
 
 The playground can now play a whole set. Press L on a circle, then pick the one that follows, to chain them: numbers show the order, and a link back to the first makes the set go round. Press t on a linked circle to set how the next comes in: how many times the loop plays, how many bars before its end the next starts, and how long the mix runs. When the moment comes the next circle starts on deck B exactly on its bar, the mix runs, and B becomes A for the next link. While A plays to the room, E plays that link in your headphones only, at its real timing, so you can hear it and adjust it before it comes. When a loop is added, Phosphor guesses where its first beat is; g shows the start of the recording so you can move beat one by ear, and , . < > nudge a playing deck that drifts. Press b to record the set, exactly as it leaves the speakers, to a wav in your export folder; it never overwrites a file, keeps everything if the disk fills, and carries on in a second file past what one wav can hold.
