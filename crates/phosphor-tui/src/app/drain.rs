@@ -243,7 +243,11 @@ mod tests {
         let mut burst = keys("l");
         burst.push(press(KeyCode::Tab));
         burst.extend(keys(&"l".repeat(40)));
-        app.drain_input(SIZE, queue(burst));
+        // Frames until the keys run out, as the real loop does: a slow
+        // machine can spend a whole burst's time on opening the clip, and
+        // the rest of the keys then come in the next frame.
+        let mut waiting = queue(burst);
+        while app.drain_input(SIZE, &mut waiting) > 0 {}
         assert_eq!(app.nav.focused_pane, Pane::ClipView);
         let pr = &app.nav.clip_view.piano_roll;
         assert_eq!(pr.total_beats, 32, "the eight-bar clip is open");
