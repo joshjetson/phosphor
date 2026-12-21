@@ -50,8 +50,11 @@ fn pairings(p: &Palette) -> Vec<(String, Color, Color, f64)> {
     all.extend([
         ("border", p.border), ("beat", g.beat), ("meter_lo", g.meter_lo),
         ("meter_mid", g.meter_mid), ("meter_hot", g.meter_hot), ("clip", g.clip), ("peak", g.peak),
-        ("knob_lit", g.knob_lit),
+        ("knob_lit", g.knob_lit), ("brace_end", g.brace_end), ("cursor_note", g.cursor_note),
+        ("selected_note", g.selected_note),
     ].map(|(role, c)| (role.to_string(), c, p.bg, MARK)));
+    all.push(("words on amber".into(), g.amber_ink, p.amber, TEXT));
+    all.push(("a chance note held".into(), g.selected_note, g.selected_note_bg, MARK));
     // Words on the grounds that are not the background: a resting button,
     // a focused one, and a selection.
     all.push(("button".into(), p.btn_default_fg, p.btn_default_bg, TEXT));
@@ -79,6 +82,73 @@ fn high_contrast_themes_meet_wcag_aa() {
         }
     }
     assert!(failures.is_empty(), "a high-contrast theme falls short of AA:\n{}", failures.join("\n"));
+}
+
+/// The colours the screen makes from the roles, measured in the
+/// high-contrast themes: the glyph on a lit key, a faded label, the cursor
+/// note on the piano roll's rows.
+#[test]
+fn high_contrast_derived_inks_read() {
+    use super::{dim_color, key_ink, piano_black_bg, piano_white_bg, set_theme};
+    let mut failures = Vec::new();
+    for (index, name) in THEME_NAMES.iter().enumerate() {
+        if !HIGH_CONTRAST.contains(name) {
+            continue;
+        }
+        set_theme(index);
+        let p = palette_at(index);
+        let g = p.glow;
+        let ink = key_ink();
+        let mut check = |what: String, a: Color, b: Color, need: f64| {
+            let ratio = contrast(a, b);
+            if ratio < need {
+                failures.push(format!("{name}: {what} {ratio:.2}:1 (needs {need})"));
+            }
+        };
+        // A lit key is any of these, and its glyph is written in the ink.
+        let lit = [("accent", g.accent), ("left_hand", g.left_hand), ("meter_lo", g.meter_lo),
+                   ("off_beat", g.off_beat), ("beat", g.beat)];
+        for (role, key) in lit {
+            check(format!("ink on a lit {role} key"), ink, key, TEXT);
+        }
+        for (i, &tc) in p.track_colors.iter().enumerate() {
+            check(format!("ink on a track {i} key"), ink, tc, TEXT);
+            // A label faded to rest — a lane's name — still reads as a mark.
+            check(format!("track {i} faded to 65%"), dim_color(tc, 65), p.bg, MARK);
+        }
+        for (rows, ground) in [("white-key", piano_white_bg()), ("black-key", piano_black_bg())] {
+            check(format!("cursor note on a {rows} row"), g.cursor_note, ground, MARK);
+        }
+    }
+    set_theme(0);
+    assert!(failures.is_empty(), "a derived colour falls short:\n{}", failures.join("\n"));
+}
+
+/// On a light ground the black-key rows of the piano roll are still the
+/// darker ones, as they are on a dark ground.
+#[test]
+fn black_key_rows_are_the_darker_on_every_ground() {
+    use super::{piano_black_bg, piano_white_bg, set_theme};
+    for (index, name) in THEME_NAMES.iter().enumerate() {
+        set_theme(index);
+        let (black, white) = (luminance(piano_black_bg()), luminance(piano_white_bg()));
+        assert!(black < white, "{name}: black-key rows are not the darker");
+    }
+    set_theme(0);
+}
+
+/// Walking every theme, as the tests do, leaves the saved choice in the
+/// config.json of whoever runs them exactly as it was.
+#[test]
+fn walking_the_themes_leaves_the_saved_theme_alone() {
+    let saved = || phosphor_app::config::read("theme");
+    let before = saved();
+    for index in 0..THEME_COUNT {
+        super::set_theme(index);
+    }
+    super::next_theme();
+    super::set_theme(0);
+    assert_eq!(saved(), before, "walking the themes rewrote the saved theme");
 }
 
 /// Words get stronger up the ladder in every high-contrast theme — a label

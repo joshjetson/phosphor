@@ -44,6 +44,12 @@ const KOEHLER_GLOW: Glow = Glow {
     playhead: Color::Rgb(0, 255, 0),
     solo: Color::Rgb(96, 255, 96),
     brace: Color::Rgb(96, 255, 96),
+    brace_end: Color::Rgb(255, 96, 96),
+    cursor_note: Color::Rgb(255, 255, 255),
+    selected_note: Color::Rgb(255, 255, 96),
+    // The scheme's Visual grey.
+    selected_note_bg: Color::Rgb(102, 102, 102),
+    amber_ink: Color::Rgb(0, 0, 0),
 };
 
 pub(super) const KOEHLER: Palette = Palette {
@@ -102,6 +108,11 @@ const CONTRAST_DARK_GLOW: Glow = Glow {
     playhead: Color::Rgb(255, 255, 255),
     solo: Color::Rgb(0, 230, 0),
     brace: Color::Rgb(0, 255, 120),
+    brace_end: Color::Rgb(255, 90, 90),
+    cursor_note: Color::Rgb(255, 255, 255),
+    selected_note: Color::Rgb(255, 230, 80),
+    selected_note_bg: Color::Rgb(76, 57, 0),
+    amber_ink: Color::Rgb(0, 0, 0),
 };
 
 pub(super) const CONTRAST_DARK: Palette = Palette {
@@ -161,6 +172,11 @@ const CONTRAST_LIGHT_GLOW: Glow = Glow {
     playhead: Color::Rgb(0, 0, 0),
     solo: Color::Rgb(0, 125, 0),
     brace: Color::Rgb(0, 130, 60),
+    brace_end: Color::Rgb(200, 0, 0),
+    cursor_note: Color::Rgb(0, 0, 0),
+    selected_note: Color::Rgb(130, 60, 0),
+    selected_note_bg: Color::Rgb(229, 204, 178),
+    amber_ink: Color::Rgb(255, 255, 255),
 };
 
 pub(super) const CONTRAST_LIGHT: Palette = Palette {

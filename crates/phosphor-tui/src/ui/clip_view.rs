@@ -627,10 +627,11 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 // Determine style based on edit mode state
                 let note_style = if in_edit && ni == pr.edit_cursor {
                     // Edit cursor — bright highlight
-                    Style::default().fg(Color::Rgb(255, 255, 255)).bg(theme::amber_val()).add_modifier(Modifier::BOLD)
+                    Style::default().fg(theme::glow().cursor_note).bg(theme::amber_val()).add_modifier(Modifier::BOLD)
                 } else if in_edit && pr.edit_selected.contains(&ni) {
                     // Selected note — tinted highlight
-                    Style::default().fg(Color::Rgb(255, 255, 200)).bg(Color::Rgb(80, 60, 20)).add_modifier(Modifier::BOLD)
+                    let g = theme::glow();
+                    Style::default().fg(g.selected_note).bg(g.selected_note_bg).add_modifier(Modifier::BOLD)
                 } else if n.muted {
                     // A muted note is still on the page but out of the mix:
                     // darker than the softest sounding note can ever be, so
@@ -744,7 +745,7 @@ fn render_settings(frame: &mut Frame, area: Rect, nav: &NavState) {
         let is_cur = focused && i == cursor;
         let label_style = if is_cur { theme::amber_bright() } else { theme::normal() };
         let value_style = if is_cur {
-            Style::default().fg(Color::Rgb(255, 255, 255)).bg(theme::amber_val())
+            Style::default().fg(theme::glow().amber_ink).bg(theme::amber_val())
         } else {
             theme::muted()
         };

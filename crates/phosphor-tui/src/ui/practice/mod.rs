@@ -21,7 +21,7 @@ use phosphor_app::practice::{Hand, Run, TargetNote, NOTE_NAMES};
 use crate::state::NavState;
 use crate::theme;
 use super::hit::HitMap;
-use super::keyboard::ink;
+use crate::theme::key_ink;
 
 mod browse;
 mod drill;
@@ -96,7 +96,7 @@ pub(super) fn mode_pill(mode: Mode, inks: &Inks) -> Span<'static> {
         Mode::Wait => (" WAIT ", inks.left),
         Mode::Flow => (" FLOW ", theme::glow().beat),
     };
-    Span::styled(word, Style::default().bg(bg).fg(ink()).add_modifier(Modifier::BOLD))
+    Span::styled(word, Style::default().bg(bg).fg(key_ink()).add_modifier(Modifier::BOLD))
 }
 
 /// Center a block of lines on a FIXED page width, under `top` blank lines.

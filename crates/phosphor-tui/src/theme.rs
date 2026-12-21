@@ -66,9 +66,15 @@ pub fn load_preference() {
 
 /// Save theme preference to the application directory's config.json,
 /// beside whatever else is kept there — see [`phosphor_app::config`].
+#[cfg(not(test))]
 fn save_preference() {
     phosphor_app::config::write("theme", serde_json::Value::from(current_theme()));
 }
+
+/// Under test nothing is saved: the tests walk every theme, and the
+/// config.json of whoever runs them is not theirs to rewrite.
+#[cfg(test)]
+fn save_preference() {}
 
 pub fn theme_name() -> &'static str {
     THEME_NAMES[current_theme()]
@@ -564,8 +570,11 @@ pub fn border_style() -> Style {
 
 /// Piano roll row backgrounds (cursor, black key, white key).
 pub fn piano_cursor_bg() -> Color { lighten(palette().bg, 15) }
-pub fn piano_black_bg() -> Color { lighten(palette().bg, 2) }
-pub fn piano_white_bg() -> Color { lighten(palette().bg, 5) }
+/// The black-key rows are the darker on every ground: a step under the
+/// white-key rows on a dark theme, a step over them (toward the ink) on a
+/// light one.
+pub fn piano_black_bg() -> Color { lighten(palette().bg, if light_ground() { 7 } else { 2 }) }
+pub fn piano_white_bg() -> Color { lighten(palette().bg, if light_ground() { 2 } else { 5 }) }
 
 /// Column highlight background.
 pub fn col_highlight_bg() -> Color { lighten(palette().bg, 8) }
@@ -608,9 +617,6 @@ pub fn solo_focused_bg() -> Color { lighten(palette().bg, 10) }
 pub fn playhead_fg() -> Color { glow().playhead }
 pub fn playhead_bg() -> Color { blend(palette().bg, glow().playhead, 20) }
 
-/// The loop brace while it is being edited: its mode tag and start edge.
-pub fn brace_color() -> Color { glow().brace }
-
 /// A clip's fill: the track's colour laid over the background at `pct`.
 pub fn clip_tint(tc: Color, pct: u16) -> Color { blend(palette().bg, tc, pct) }
 
@@ -651,6 +657,17 @@ pub(crate) fn key_hint() -> Style {
 pub(crate) fn key_ivory() -> Color { key_ivory_in(palette()) }
 fn key_ivory_in(p: &Palette) -> Color {
     if is_light(p) { blend(p.bg, p.glow.peak, 6) } else { blend(p.bg, p.glow.peak, 70) }
+}
+
+/// What a glyph is written in on a lit key — a finger number, a layer
+/// count, a verdict on a lit banner.
+///
+/// One of two flat colours, and they earn it: a lit key is a bright colour
+/// in every dark palette — amber, green, red, a track colour — and a light
+/// character on any of them washes out, so near-black reads on all of them.
+/// A light palette lights its keys in deep colours, and there it is white.
+pub(crate) fn key_ink() -> Color {
+    if light_ground() { Color::Rgb(255, 255, 255) } else { Color::Rgb(12, 12, 12) }
 }
 
 /// A key pressed but moved elsewhere by the chordulator's fit: the accent
@@ -696,12 +713,14 @@ pub(crate) fn blend(c1: Color, c2: Color, pct: u16) -> Color {
 /// dimmed thing recedes into the ground on either. The eye is far keener
 /// near white than near black — a step toward white costs much more
 /// contrast than the same step toward black — so on a light ground it
-/// fades half as far, and a dimmed label still reads.
+/// keeps 30% plus 70% of `pct`: a label dimmed to 65% reads at about the
+/// contrast it has on a dark ground, and the steps below it (a muted note
+/// at 25%, the softest velocity at 45%) stay apart.
 pub fn dim_color(c: Color, pct: u16) -> Color {
     let light = light_ground();
     let fade = |v: u8| {
-        let v = u16::from(v);
-        if light { 255 - (255 - v) * (100 + pct) / 200 } else { v * pct / 100 }
+        let (v, pct) = (u32::from(v), u32::from(pct));
+        if light { 255 - (255 - v) * (3000 + 70 * pct) / 10_000 } else { v * pct / 100 }
     };
     Color::Rgb(fade(tc_r(c)) as u8, fade(tc_g(c)) as u8, fade(tc_b(c)) as u8)
 }

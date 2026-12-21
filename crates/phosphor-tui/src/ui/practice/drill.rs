@@ -21,7 +21,7 @@ use super::gauges;
 use super::hands::hand_diagrams;
 use super::{centered, keyboard_range, lane_focus, mode_pill, note_label, wanted_now, Inks};
 use crate::theme;
-use crate::ui::keyboard::{ink, white_index, KeyPaint, Marks, Shape};
+use crate::ui::keyboard::{white_index, KeyPaint, Marks, Shape};
 
 /// How many targets the lane always shows, and how wide each one is.
 const LANE_CELLS: usize = 16;
@@ -233,7 +233,7 @@ fn keys(
             (Some(&(_, finger, hand)), false) => {
                 let paint = KeyPaint::lit(inks.hand(hand));
                 match char::from_digit(u32::from(finger), 10).filter(|_| finger > 0) {
-                    Some(digit) => paint.with_glyph(digit, ink()),
+                    Some(digit) => paint.with_glyph(digit, theme::key_ink()),
                     None => paint,
                 }
             }

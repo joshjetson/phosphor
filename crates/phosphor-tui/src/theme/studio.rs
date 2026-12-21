@@ -44,6 +44,11 @@ const SYNTHWAVE_GLOW: Glow = Glow {
     playhead: Color::Rgb(255, 255, 255),
     solo: Color::Rgb(114, 241, 184),
     brace: Color::Rgb(114, 241, 184),
+    brace_end: Color::Rgb(254, 68, 80),
+    cursor_note: Color::Rgb(255, 255, 255),
+    selected_note: Color::Rgb(254, 222, 93),
+    selected_note_bg: Color::Rgb(90, 50, 50),
+    amber_ink: Color::Rgb(38, 35, 53),
 };
 
 pub(super) const SYNTHWAVE: Palette = Palette {
@@ -102,6 +107,11 @@ const CONSOLE_GLOW: Glow = Glow {
     playhead: Color::Rgb(255, 238, 195),
     solo: Color::Rgb(130, 195, 90),
     brace: Color::Rgb(130, 205, 110),
+    brace_end: Color::Rgb(232, 90, 45),
+    cursor_note: Color::Rgb(255, 238, 195),
+    selected_note: Color::Rgb(255, 198, 92),
+    selected_note_bg: Color::Rgb(80, 55, 20),
+    amber_ink: Color::Rgb(24, 18, 14),
 };
 
 pub(super) const CONSOLE: Palette = Palette {
@@ -161,6 +171,11 @@ const SCOPE_GLOW: Glow = Glow {
     playhead: Color::Rgb(215, 255, 225),
     solo: Color::Rgb(90, 255, 140),
     brace: Color::Rgb(70, 235, 115),
+    brace_end: Color::Rgb(255, 90, 60),
+    cursor_note: Color::Rgb(215, 255, 225),
+    selected_note: Color::Rgb(255, 210, 80),
+    selected_note_bg: Color::Rgb(70, 50, 0),
+    amber_ink: Color::Rgb(4, 14, 8),
 };
 
 pub(super) const SCOPE: Palette = Palette {

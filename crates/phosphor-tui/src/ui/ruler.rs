@@ -131,8 +131,7 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         let (start, end) = (nav.loop_editor.start, nav.loop_editor.end);
         if let Some((a, b)) = span_columns(&view, start, end, w) {
             for cell in &mut cells[a..b] {
-                let fg = if cell.0 == ' ' { Color::Rgb(50, 100, 110) } else { theme::normal_val() };
-                cell.1 = Style::default().fg(fg).bg(theme::loop_band());
+                cell.1 = Style::default().fg(theme::normal_val()).bg(theme::loop_band());
             }
             // The span drags the whole brace and each end drags itself.
             hits.add(at(a, b), Target::Brace(BracePart::Body));
@@ -145,10 +144,10 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
             if loop_focused {
                 let edge = |c: Color| Style::default().fg(c).bg(theme::loop_band()).add_modifier(Modifier::BOLD);
                 if view.column(start, w) >= 0 {
-                    cells[a] = ('\u{258F}', edge(theme::brace_color()));
+                    cells[a] = ('\u{258F}', edge(theme::glow().brace));
                 }
                 if view.column(end, w) <= w as i64 {
-                    cells[b - 1] = ('\u{2595}', edge(Color::Rgb(180, 80, 80)));
+                    cells[b - 1] = ('\u{2595}', edge(theme::glow().brace_end));
                 }
             }
         }

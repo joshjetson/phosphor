@@ -53,14 +53,27 @@ pub struct Glow {
     pub solo: Color,
     /// The loop brace being edited: its mode tag and its start edge.
     pub brace: Color,
+    /// The loop brace's end edge.
+    pub brace_end: Color,
+    /// The note under the piano roll's edit cursor.
+    pub cursor_note: Color,
+    /// A note held in the piano roll's selection, and the ground behind it.
+    pub selected_note: Color,
+    pub selected_note_bg: Color,
+    /// Words written on a field filled with the theme's amber.
+    pub amber_ink: Color,
 }
 
-// The first nine themes shared one playhead, one solo green and one brace
-// green before these were roles; they keep them, so nothing they draw
-// changes. Themes after them pick their own.
+// The first nine themes shared these before they were roles; they keep
+// them, so nothing they draw changes. Themes after them pick their own.
 const CLASSIC_PLAYHEAD: Color = Color::Rgb(255, 200, 50);
 const CLASSIC_SOLO: Color = Color::Rgb(84, 148, 46);
 const CLASSIC_BRACE: Color = Color::Rgb(80, 180, 80);
+const CLASSIC_BRACE_END: Color = Color::Rgb(180, 80, 80);
+const CLASSIC_CURSOR_NOTE: Color = Color::Rgb(255, 255, 255);
+const CLASSIC_SELECTED_NOTE: Color = Color::Rgb(255, 255, 200);
+const CLASSIC_SELECTED_NOTE_BG: Color = Color::Rgb(80, 60, 20);
+const CLASSIC_AMBER_INK: Color = Color::Rgb(255, 255, 255);
 
 pub(super) const PHOSPHOR: Glow = Glow {
     accent: Color::Rgb(206, 162, 54),
@@ -80,6 +93,11 @@ pub(super) const PHOSPHOR: Glow = Glow {
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
+    brace_end: CLASSIC_BRACE_END,
+    cursor_note: CLASSIC_CURSOR_NOTE,
+    selected_note: CLASSIC_SELECTED_NOTE,
+    selected_note_bg: CLASSIC_SELECTED_NOTE_BG,
+    amber_ink: CLASSIC_AMBER_INK,
 };
 
 pub(super) const SPACEVIM: Glow = Glow {
@@ -100,6 +118,11 @@ pub(super) const SPACEVIM: Glow = Glow {
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
+    brace_end: CLASSIC_BRACE_END,
+    cursor_note: CLASSIC_CURSOR_NOTE,
+    selected_note: CLASSIC_SELECTED_NOTE,
+    selected_note_bg: CLASSIC_SELECTED_NOTE_BG,
+    amber_ink: CLASSIC_AMBER_INK,
 };
 
 pub(super) const GRUVBOX: Glow = Glow {
@@ -123,6 +146,11 @@ pub(super) const GRUVBOX: Glow = Glow {
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
+    brace_end: CLASSIC_BRACE_END,
+    cursor_note: CLASSIC_CURSOR_NOTE,
+    selected_note: CLASSIC_SELECTED_NOTE,
+    selected_note_bg: CLASSIC_SELECTED_NOTE_BG,
+    amber_ink: CLASSIC_AMBER_INK,
 };
 
 pub(super) const MIDNIGHT: Glow = Glow {
@@ -143,6 +171,11 @@ pub(super) const MIDNIGHT: Glow = Glow {
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
+    brace_end: CLASSIC_BRACE_END,
+    cursor_note: CLASSIC_CURSOR_NOTE,
+    selected_note: CLASSIC_SELECTED_NOTE,
+    selected_note_bg: CLASSIC_SELECTED_NOTE_BG,
+    amber_ink: CLASSIC_AMBER_INK,
 };
 
 pub(super) const DRACULA: Glow = Glow {
@@ -164,6 +197,11 @@ pub(super) const DRACULA: Glow = Glow {
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
+    brace_end: CLASSIC_BRACE_END,
+    cursor_note: CLASSIC_CURSOR_NOTE,
+    selected_note: CLASSIC_SELECTED_NOTE,
+    selected_note_bg: CLASSIC_SELECTED_NOTE_BG,
+    amber_ink: CLASSIC_AMBER_INK,
 };
 
 pub(super) const NORD: Glow = Glow {
@@ -185,6 +223,11 @@ pub(super) const NORD: Glow = Glow {
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
+    brace_end: CLASSIC_BRACE_END,
+    cursor_note: CLASSIC_CURSOR_NOTE,
+    selected_note: CLASSIC_SELECTED_NOTE,
+    selected_note_bg: CLASSIC_SELECTED_NOTE_BG,
+    amber_ink: CLASSIC_AMBER_INK,
 };
 
 pub(super) const JELLYBEAN: Glow = Glow {
@@ -205,6 +248,11 @@ pub(super) const JELLYBEAN: Glow = Glow {
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
+    brace_end: CLASSIC_BRACE_END,
+    cursor_note: CLASSIC_CURSOR_NOTE,
+    selected_note: CLASSIC_SELECTED_NOTE,
+    selected_note_bg: CLASSIC_SELECTED_NOTE_BG,
+    amber_ink: CLASSIC_AMBER_INK,
 };
 
 pub(super) const CATPPUCCIN: Glow = Glow {
@@ -226,6 +274,11 @@ pub(super) const CATPPUCCIN: Glow = Glow {
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
+    brace_end: CLASSIC_BRACE_END,
+    cursor_note: CLASSIC_CURSOR_NOTE,
+    selected_note: CLASSIC_SELECTED_NOTE,
+    selected_note_bg: CLASSIC_SELECTED_NOTE_BG,
+    amber_ink: CLASSIC_AMBER_INK,
 };
 
 pub(super) const SPACEVIM2: Glow = Glow {
@@ -247,6 +300,11 @@ pub(super) const SPACEVIM2: Glow = Glow {
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
+    brace_end: CLASSIC_BRACE_END,
+    cursor_note: CLASSIC_CURSOR_NOTE,
+    selected_note: CLASSIC_SELECTED_NOTE,
+    selected_note_bg: CLASSIC_SELECTED_NOTE_BG,
+    amber_ink: CLASSIC_AMBER_INK,
 };
 
 #[cfg(test)]

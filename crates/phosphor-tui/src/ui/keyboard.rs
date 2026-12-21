@@ -380,16 +380,6 @@ pub(super) fn black_rest() -> Color {
     theme::blend(Color::Rgb(0, 0, 0), theme::bg_val(), 40)
 }
 
-/// What a glyph is written in on a lit key.
-///
-/// One of two flat colours, and they earn it: a lit key is a bright colour
-/// in every dark palette — amber, green, red, a track colour — and a light
-/// character on any of them washes out, so near-black reads on all of them.
-/// A light palette lights its keys in deep colours, and there it is white.
-pub(super) fn ink() -> Color {
-    if theme::light_ground() { Color::Rgb(255, 255, 255) } else { Color::Rgb(12, 12, 12) }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

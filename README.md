@@ -4433,9 +4433,10 @@ Theme choice is saved to `<app dir>/config.json` and persists across sessions.
 
 If the screen is hard to read — bright room, tired eyes, low vision — pick
 **Contrast Dark** or **Contrast Light** (or **Koehler**). In these, every
-word on the screen is at least 4.5 times brighter or darker than what is
-behind it, and every line and meter at least 3 times: the WCAG AA standard.
-A test keeps them that way.
+text colour is at least 4.5 times brighter or darker than what is behind
+it, and every line, meter and lit key at least 3 times: the WCAG AA
+standard. Things that are faded on purpose — a muted track, a resting lane
+name — stay at 3 times. A test keeps them that way.
 
 Press `Space` then `v` until the bottom bar says the one you want; it is
 remembered next time.

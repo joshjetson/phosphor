@@ -1153,7 +1153,7 @@ mod screen {
     }
 
     /// Every theme, one grid. Nothing here picks a colour of its own: a view
-    /// that hardcodes one is a view that is unreadable in eight of them.
+    /// that hardcodes one is a view that is unreadable in most of them.
     #[test]
     fn the_grid_belongs_to_the_theme() {
         for (name, source) in GRID_SOURCES {
