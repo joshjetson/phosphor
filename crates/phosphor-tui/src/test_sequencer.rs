@@ -1152,7 +1152,7 @@ mod screen {
         }
     }
 
-    /// Nine themes, one grid. Nothing here picks a colour of its own: a view
+    /// Every theme, one grid. Nothing here picks a colour of its own: a view
     /// that hardcodes one is a view that is unreadable in eight of them.
     #[test]
     fn the_grid_belongs_to_the_theme() {

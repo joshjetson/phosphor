@@ -122,7 +122,7 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
             ("-- RULER --", theme::amber_bright())
         }
     } else if nav.loop_editor.active {
-        ("-- LOOP --", Style::default().fg(Color::Rgb(80, 180, 80)).bg(theme::bg_val()))
+        ("-- LOOP --", Style::default().fg(theme::brace_color()).bg(theme::bg_val()))
     } else if nav.razor.on {
         ("-- RAZOR --", theme::amber_bright())
     } else if nav.focused_pane == Pane::Transport && nav.transport_ui.editing {

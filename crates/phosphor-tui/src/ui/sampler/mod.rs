@@ -42,7 +42,7 @@ use phosphor_app::sampler::{
     MapMode, PadRow, PadState, SamplerState, Zone, NUM_PADS, PAD_BASE_NOTE,
 };
 
-use super::keyboard::{self, KeyPaint, INK};
+use super::keyboard::{self, ink, KeyPaint};
 use super::knobs::register;
 
 mod chop;
@@ -324,7 +324,7 @@ fn key_paint(map: &Map, note: u8) -> KeyPaint {
     // every other key of the zone, and which key the sound was recorded at
     // is the thing that cannot be read anywhere else on the band.
     if map.state.is_zone_root(index) {
-        return paint.with_glyph(ROOT_MARK, INK);
+        return paint.with_glyph(ROOT_MARK, ink());
     }
     // The number of sounds stacked on the key, on the key. Eight layers and
     // four phrases is twelve, which no digit can say — so past nine the key
@@ -333,10 +333,10 @@ fn key_paint(map: &Map, note: u8) -> KeyPaint {
     match count {
         0 => paint,
         1..=9 => match char::from_digit(count as u32, 10) {
-            Some(digit) => paint.with_glyph(digit, INK),
+            Some(digit) => paint.with_glyph(digit, ink()),
             None => paint,
         },
-        _ => paint.with_glyph('+', INK),
+        _ => paint.with_glyph('+', ink()),
     }
 }
 

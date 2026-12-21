@@ -46,7 +46,21 @@ pub struct Glow {
     /// meter's green that means "in time" and from the clip red that means
     /// "wrong".
     pub off_beat: Color,
+    /// The playhead: the transport's moving line, the step grid's running
+    /// light, the field being edited on the transport.
+    pub playhead: Color,
+    /// A track's solo button while it is on.
+    pub solo: Color,
+    /// The loop brace being edited: its mode tag and its start edge.
+    pub brace: Color,
 }
+
+// The first nine themes shared one playhead, one solo green and one brace
+// green before these were roles; they keep them, so nothing they draw
+// changes. Themes after them pick their own.
+const CLASSIC_PLAYHEAD: Color = Color::Rgb(255, 200, 50);
+const CLASSIC_SOLO: Color = Color::Rgb(84, 148, 46);
+const CLASSIC_BRACE: Color = Color::Rgb(80, 180, 80);
 
 pub(super) const PHOSPHOR: Glow = Glow {
     accent: Color::Rgb(206, 162, 54),
@@ -63,6 +77,9 @@ pub(super) const PHOSPHOR: Glow = Glow {
     minimap_pct: 34,
     left_hand: Color::Rgb(90, 150, 220),
     off_beat: Color::Rgb(190, 130, 220),
+    playhead: CLASSIC_PLAYHEAD,
+    solo: CLASSIC_SOLO,
+    brace: CLASSIC_BRACE,
 };
 
 pub(super) const SPACEVIM: Glow = Glow {
@@ -80,6 +97,9 @@ pub(super) const SPACEVIM: Glow = Glow {
     minimap_pct: 30,
     left_hand: Color::Rgb(110, 160, 240),
     off_beat: Color::Rgb(200, 140, 230),
+    playhead: CLASSIC_PLAYHEAD,
+    solo: CLASSIC_SOLO,
+    brace: CLASSIC_BRACE,
 };
 
 pub(super) const GRUVBOX: Glow = Glow {
@@ -100,6 +120,9 @@ pub(super) const GRUVBOX: Glow = Glow {
     // Gruvbox's own blue and purple.
     left_hand: Color::Rgb(131, 165, 152),
     off_beat: Color::Rgb(211, 134, 155),
+    playhead: CLASSIC_PLAYHEAD,
+    solo: CLASSIC_SOLO,
+    brace: CLASSIC_BRACE,
 };
 
 pub(super) const MIDNIGHT: Glow = Glow {
@@ -117,6 +140,9 @@ pub(super) const MIDNIGHT: Glow = Glow {
     minimap_pct: 32,
     left_hand: Color::Rgb(100, 150, 240),
     off_beat: Color::Rgb(190, 140, 240),
+    playhead: CLASSIC_PLAYHEAD,
+    solo: CLASSIC_SOLO,
+    brace: CLASSIC_BRACE,
 };
 
 pub(super) const DRACULA: Glow = Glow {
@@ -135,6 +161,9 @@ pub(super) const DRACULA: Glow = Glow {
     // Dracula's cyan and purple.
     left_hand: Color::Rgb(139, 233, 253),
     off_beat: Color::Rgb(189, 147, 249),
+    playhead: CLASSIC_PLAYHEAD,
+    solo: CLASSIC_SOLO,
+    brace: CLASSIC_BRACE,
 };
 
 pub(super) const NORD: Glow = Glow {
@@ -153,6 +182,9 @@ pub(super) const NORD: Glow = Glow {
     // Nord's frost and aurora purple.
     left_hand: Color::Rgb(129, 161, 193),
     off_beat: Color::Rgb(180, 142, 173),
+    playhead: CLASSIC_PLAYHEAD,
+    solo: CLASSIC_SOLO,
+    brace: CLASSIC_BRACE,
 };
 
 pub(super) const JELLYBEAN: Glow = Glow {
@@ -170,6 +202,9 @@ pub(super) const JELLYBEAN: Glow = Glow {
     minimap_pct: 30,
     left_hand: Color::Rgb(129, 151, 191),
     off_beat: Color::Rgb(198, 160, 238),
+    playhead: CLASSIC_PLAYHEAD,
+    solo: CLASSIC_SOLO,
+    brace: CLASSIC_BRACE,
 };
 
 pub(super) const CATPPUCCIN: Glow = Glow {
@@ -188,6 +223,9 @@ pub(super) const CATPPUCCIN: Glow = Glow {
     // Catppuccin's blue and mauve.
     left_hand: Color::Rgb(137, 180, 250),
     off_beat: Color::Rgb(203, 166, 247),
+    playhead: CLASSIC_PLAYHEAD,
+    solo: CLASSIC_SOLO,
+    brace: CLASSIC_BRACE,
 };
 
 pub(super) const SPACEVIM2: Glow = Glow {
@@ -206,27 +244,16 @@ pub(super) const SPACEVIM2: Glow = Glow {
     minimap_pct: 30,
     left_hand: Color::Rgb(79, 151, 215),
     off_beat: Color::Rgb(188, 111, 236),
+    playhead: CLASSIC_PLAYHEAD,
+    solo: CLASSIC_SOLO,
+    brace: CLASSIC_BRACE,
 };
 
 #[cfg(test)]
 mod tests {
-    use super::super::{blend, palette_at, tc_b, tc_g, tc_r, THEME_COUNT, THEME_NAMES};
+    use super::super::contrast::contrast;
+    use super::super::{blend, palette_at, THEME_COUNT, THEME_NAMES};
     use super::*;
-
-    /// WCAG relative luminance.
-    fn luminance(c: Color) -> f64 {
-        let (r, g, b) = (tc_r(c), tc_g(c), tc_b(c));
-        let lin = |v: u8| {
-            let v = f64::from(v) / 255.0;
-            if v <= 0.039_28 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-        };
-        0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-    }
-
-    fn contrast(a: Color, b: Color) -> f64 {
-        let (la, lb) = (luminance(a), luminance(b));
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-    }
 
     /// Every theme names every role, each a real colour that reads on that
     /// theme's background: a meter that vanishes into the background, or a
@@ -258,7 +285,8 @@ mod tests {
             for (role, c) in [("accent", g.accent), ("beat", g.beat), ("meter_lo", g.meter_lo),
                               ("meter_mid", g.meter_mid), ("meter_hot", g.meter_hot), ("clip", g.clip),
                               ("peak", g.peak), ("knob_lit", g.knob_lit), ("left_hand", g.left_hand),
-                              ("off_beat", g.off_beat)] {
+                              ("off_beat", g.off_beat), ("playhead", g.playhead), ("solo", g.solo),
+                              ("brace", g.brace)] {
                 let ratio = contrast(c, p.bg);
                 assert!(ratio >= 3.0, "{name}: {role} is {ratio:.2}:1 on the background");
             }

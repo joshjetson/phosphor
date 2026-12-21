@@ -6,9 +6,24 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 // ── Theme selection ──
 
+// One theme for the whole program. Under test each test thread keeps its
+// own, so a test that walks every theme never repaints the screen another
+// test is reading colours from — the playhead, a deck, a meter.
+#[cfg(not(test))]
 static ACTIVE_THEME: AtomicU8 = AtomicU8::new(0);
+#[cfg(test)]
+thread_local! {
+    static ACTIVE_THEME: AtomicU8 = const { AtomicU8::new(0) };
+}
 
-pub const THEME_COUNT: usize = 9;
+#[cfg(not(test))]
+fn active_slot<R>(f: impl FnOnce(&AtomicU8) -> R) -> R { f(&ACTIVE_THEME) }
+#[cfg(test)]
+fn active_slot<R>(f: impl FnOnce(&AtomicU8) -> R) -> R { ACTIVE_THEME.with(f) }
+
+// config.json keeps the theme as its place in this list, so a theme is only
+// ever added at the end: moving one would hand old configs another theme.
+pub const THEME_COUNT: usize = 15;
 pub const THEME_NAMES: [&str; THEME_COUNT] = [
     "Phosphor",    // original solarized-dark
     "SpaceVim",    // spacevim-inspired dark
@@ -19,14 +34,20 @@ pub const THEME_NAMES: [&str; THEME_COUNT] = [
     "Jellybean",   // jellybean vim colorscheme
     "Catppuccin",  // catppuccin mocha
     "SpaceVim2",   // authentic SpaceVim colorscheme
+    "Koehler",        // vim's koehler: bright primaries on black
+    "SynthWave",      // SynthWave '84: neon on deep purple
+    "Contrast Dark",  // high contrast, white on black
+    "Contrast Light", // high contrast, black on white
+    "Console",        // a vintage mixing console: VU amber on brown-black
+    "Scope",          // an oscilloscope: phosphor green with amber
 ];
 
 pub fn current_theme() -> usize {
-    ACTIVE_THEME.load(Ordering::Relaxed) as usize
+    active_slot(|t| t.load(Ordering::Relaxed)) as usize
 }
 
 pub fn set_theme(index: usize) {
-    ACTIVE_THEME.store((index % THEME_COUNT) as u8, Ordering::Relaxed);
+    active_slot(|t| t.store((index % THEME_COUNT) as u8, Ordering::Relaxed));
     save_preference();
 }
 
@@ -39,7 +60,7 @@ pub fn next_theme() {
 /// startup — `~/.phosphor` on Unix, `%APPDATA%\phosphor` on Windows.
 pub fn load_preference() {
     if let Some(idx) = phosphor_app::config::read("theme").and_then(|v| v.as_u64()) {
-        ACTIVE_THEME.store((idx as usize % THEME_COUNT) as u8, Ordering::Relaxed);
+        active_slot(|t| t.store((idx as usize % THEME_COUNT) as u8, Ordering::Relaxed));
     }
 }
 
@@ -85,6 +106,10 @@ struct Palette {
 
 mod glow;
 pub(crate) use glow::Glow;
+mod high_contrast;
+mod studio;
+#[cfg(test)]
+mod contrast;
 
 // ── Phosphor (original solarized-dark) ──
 
@@ -414,9 +439,27 @@ fn palette_at(index: usize) -> &'static Palette {
         6 => &JELLYBEAN,
         7 => &CATPPUCCIN,
         8 => &SPACEVIM2,
+        9 => &high_contrast::KOEHLER,
+        10 => &studio::SYNTHWAVE,
+        11 => &high_contrast::CONTRAST_DARK,
+        12 => &high_contrast::CONTRAST_LIGHT,
+        13 => &studio::CONSOLE,
+        14 => &studio::SCOPE,
         _ => &PHOSPHOR,
     }
 }
+
+/// Whether a palette is drawn on a light ground. The helpers that move a
+/// colour toward or away from the background ([`lighten`], [`dim_color`])
+/// turn round on one, so "a step off the ground" and "faded" mean the same
+/// on white as on black. Read from the background itself, so a theme cannot
+/// say one thing and paint another.
+fn is_light(p: &Palette) -> bool {
+    u16::from(tc_r(p.bg)) + u16::from(tc_g(p.bg)) + u16::from(tc_b(p.bg)) > 3 * 128
+}
+
+/// Whether the active theme is drawn on a light ground; see [`is_light`].
+pub(crate) fn light_ground() -> bool { is_light(palette()) }
 
 /// Get the BG color for the active theme (for inline Color::Rgb replacement).
 pub fn bg_val() -> Color { palette().bg }
@@ -557,13 +600,16 @@ pub fn overlay_bg() -> Color { lighten(palette().bg, 4) }
 pub fn transport_hi_bg() -> Color { lighten(palette().bg, 12) }
 
 /// Solo active style.
-pub fn solo_active_fg() -> Color { Color::Rgb(84, 148, 46) }
+pub fn solo_active_fg() -> Color { glow().solo }
 pub fn solo_active_bg() -> Color { lighten(palette().bg, 6) }
 pub fn solo_focused_bg() -> Color { lighten(palette().bg, 10) }
 
 /// Playhead style.
-pub fn playhead_fg() -> Color { Color::Rgb(255, 200, 50) }
-pub fn playhead_bg() -> Color { blend(palette().bg, Color::Rgb(255, 200, 50), 20) }
+pub fn playhead_fg() -> Color { glow().playhead }
+pub fn playhead_bg() -> Color { blend(palette().bg, glow().playhead, 20) }
+
+/// The loop brace while it is being edited: its mode tag and start edge.
+pub fn brace_color() -> Color { glow().brace }
 
 /// A clip's fill: the track's colour laid over the background at `pct`.
 pub fn clip_tint(tc: Color, pct: u16) -> Color { blend(palette().bg, tc, pct) }
@@ -599,9 +645,13 @@ pub(crate) fn key_hint() -> Style {
 /// The colour an untouched white key rests at on the grand keyboard: the
 /// theme's palest colour laid over its background, so the keys read as a
 /// keyboard — light whites, dark blacks — in every palette, and a lit key
-/// stands out against them.
+/// stands out against them. On a light ground the palest colour is the
+/// ground itself, so the keys are the ground a shade off it, their gaps
+/// drawn in the ground between them.
 pub(crate) fn key_ivory() -> Color { key_ivory_in(palette()) }
-fn key_ivory_in(p: &Palette) -> Color { blend(p.bg, p.glow.peak, 70) }
+fn key_ivory_in(p: &Palette) -> Color {
+    if is_light(p) { blend(p.bg, p.glow.peak, 6) } else { blend(p.bg, p.glow.peak, 70) }
+}
 
 /// A key pressed but moved elsewhere by the chordulator's fit: the accent
 /// dimmed into the background, darker than the ivory around it and plainly
@@ -622,13 +672,13 @@ pub(crate) fn minimap_section(name: &str) -> Color {
 /// the moment of the change, in percent; it drains to nothing from there.
 pub(crate) const FLASH_PEAK_PCT: u16 = 60;
 
-/// Helper: lighten a color by adding a flat amount to each channel.
+/// Helper: lift a color a flat amount on each channel away from the
+/// ground, toward the ink — lighter on a dark theme, darker on a light one,
+/// so a cursor row or a band still stands off the background on white.
 pub(crate) fn lighten(c: Color, amt: u8) -> Color {
-    Color::Rgb(
-        tc_r(c).saturating_add(amt),
-        tc_g(c).saturating_add(amt),
-        tc_b(c).saturating_add(amt),
-    )
+    let light = light_ground();
+    let step = |v: u8| if light { v.saturating_sub(amt) } else { v.saturating_add(amt) };
+    Color::Rgb(step(tc_r(c)), step(tc_g(c)), step(tc_b(c)))
 }
 
 /// Helper: blend two colors. pct=0 → all c1, pct=100 → all c2.
@@ -641,9 +691,19 @@ pub(crate) fn blend(c1: Color, c2: Color, pct: u16) -> Color {
 
 // ── Color helpers ──
 
-/// Dim a color by a percentage (0..100).
+/// Dim a color by a percentage (0..100): keep `pct` of it, fading the rest
+/// toward black on a dark theme and toward white on a light one, so a
+/// dimmed thing recedes into the ground on either. The eye is far keener
+/// near white than near black — a step toward white costs much more
+/// contrast than the same step toward black — so on a light ground it
+/// fades half as far, and a dimmed label still reads.
 pub fn dim_color(c: Color, pct: u16) -> Color {
-    Color::Rgb((tc_r(c) as u16*pct/100) as u8, (tc_g(c) as u16*pct/100) as u8, (tc_b(c) as u16*pct/100) as u8)
+    let light = light_ground();
+    let fade = |v: u8| {
+        let v = u16::from(v);
+        if light { 255 - (255 - v) * (100 + pct) / 200 } else { v * pct / 100 }
+    };
+    Color::Rgb(fade(tc_r(c)) as u8, fade(tc_g(c)) as u8, fade(tc_b(c)) as u8)
 }
 
 pub fn tc_r(c: Color) -> u8 { if let Color::Rgb(r,_,_) = c { r } else { 128 } }

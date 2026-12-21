@@ -1033,7 +1033,7 @@ program with `program`.
 - `Space+Z` lists every step and moves the song to any of them — see [Undo history](#undo-history--spacez)
 
 **Themes**
-- 9 built-in color themes (see [Themes](#themes))
+- 15 built-in color themes, three of them high contrast (see [Themes](#themes))
 - `Space+V` cycles themes instantly
 - Theme choice persists across sessions (`<app dir>/config.json`)
 
@@ -1047,7 +1047,7 @@ program with `program`.
 
 **TUI**
 - Animated splash screen with shimmering aquamarine/violet dot-matrix art
-- 9 color themes with full UI coverage
+- 15 color themes with full UI coverage, dark and light
 - Vim-style navigation (j/k/h/l, Enter, Esc)
 - Space menu (spacevim-inspired leader key)
 - Per-track color coding, VU meters, mute/solo/arm controls
@@ -4407,7 +4407,7 @@ On the sections row (`k` from the tempo row):
 
 ## Themes
 
-9 built-in color themes, cycle with `Space+V`:
+15 built-in color themes, cycle with `Space+V`:
 
 | Theme | Description |
 |-------|-------------|
@@ -4420,8 +4420,25 @@ On the sections row (`k` from the tempo row):
 | **Jellybean** | True black with soft pastel accents |
 | **Catppuccin** | Mocha variant with mauve/pink/sky pastels |
 | **SpaceVim2** | Authentic SpaceVim colorscheme (from SpaceVim.vim) |
+| **Koehler** | Vim's classic high-contrast scheme: bright primaries on black |
+| **SynthWave** | Neon pink, cyan and yellow on deep purple, after SynthWave '84 |
+| **Contrast Dark** | High contrast: white on pure black, strong colours |
+| **Contrast Light** | High contrast: black on white, deep colours |
+| **Console** | A vintage mixing desk: VU amber and cream on brown-black |
+| **Scope** | An oscilloscope: phosphor green with amber highlights |
 
 Theme choice is saved to `<app dir>/config.json` and persists across sessions.
+
+### High contrast
+
+If the screen is hard to read — bright room, tired eyes, low vision — pick
+**Contrast Dark** or **Contrast Light** (or **Koehler**). In these, every
+word on the screen is at least 4.5 times brighter or darker than what is
+behind it, and every line and meter at least 3 times: the WCAG AA standard.
+A test keeps them that way.
+
+Press `Space` then `v` until the bottom bar says the one you want; it is
+remembered next time.
 
 ### What you changed lights up
 
@@ -4663,7 +4680,7 @@ phosphor/
 │   │       │   └── bottom_bar.rs  # Key hints
 │   │       ├── session.rs     # Session file format
 │   │       ├── splash.rs      # Animated splash screen
-│   │       └── theme.rs       # 9 color themes
+│   │       └── theme.rs       # 15 color themes (more in theme/)
 │   └── phosphor-gui/          # GUI frontend (planned)
 └── architect.md               # Architecture plan and roadmap
 ```

@@ -10,7 +10,7 @@ use phosphor_app::practice::Run;
 
 use super::Inks;
 use crate::theme;
-use crate::ui::keyboard::{Marks, INK};
+use crate::ui::keyboard::{ink, Marks};
 use crate::ui::kit::plot::Dots;
 
 /// The evenness a listener hears as perfectly even, in percent: under it
@@ -248,7 +248,7 @@ pub(super) fn rep_banner(run: &Run, bpm: u32, inks: &Inks) -> Line<'static> {
     if r.clean {
         spans.push(Span::styled(
             format!(" CLEAN \u{2713} {}/{} ", r.hit, r.total),
-            Style::default().bg(inks.hit).fg(INK).add_modifier(Modifier::BOLD),
+            Style::default().bg(inks.hit).fg(ink()).add_modifier(Modifier::BOLD),
         ));
     } else {
         spans.push(Span::styled(
@@ -263,7 +263,7 @@ pub(super) fn rep_banner(run: &Run, bpm: u32, inks: &Inks) -> Line<'static> {
         spans.push(Span::raw("  "));
         spans.push(Span::styled(
             format!(" NEW BEST \u{2669}={} ", bpm - if run.climbed { 5 } else { 0 }),
-            Style::default().bg(theme::glow().beat).fg(INK).add_modifier(Modifier::BOLD),
+            Style::default().bg(theme::glow().beat).fg(ink()).add_modifier(Modifier::BOLD),
         ));
     }
     Line::from(spans)

@@ -8,7 +8,7 @@ use phosphor_app::practice::{Hand, Run};
 
 use super::{wanted_now, Inks};
 use crate::theme;
-use crate::ui::keyboard::INK;
+use crate::ui::keyboard::ink;
 
 /// Finger column heights on a four-row hand: a hand seen palm-down, the
 /// middle finger tallest, the thumb a low nub at the side.
@@ -52,7 +52,7 @@ pub(super) fn hand_diagrams(run: &Run, focus: usize, page_w: usize, inks: &Inks)
                     (false, false) => " \u{2502} ".to_string(),
                 };
                 let style = match (is_lit, top) {
-                    (true, true) => Style::default().bg(color).fg(INK).add_modifier(Modifier::BOLD),
+                    (true, true) => Style::default().bg(color).fg(ink()).add_modifier(Modifier::BOLD),
                     (true, false) => Style::default().fg(color).add_modifier(Modifier::BOLD),
                     (false, _) => theme::dim(),
                 };

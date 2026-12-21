@@ -145,7 +145,7 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
             if loop_focused {
                 let edge = |c: Color| Style::default().fg(c).bg(theme::loop_band()).add_modifier(Modifier::BOLD);
                 if view.column(start, w) >= 0 {
-                    cells[a] = ('\u{258F}', edge(Color::Rgb(80, 180, 80)));
+                    cells[a] = ('\u{258F}', edge(theme::brace_color()));
                 }
                 if view.column(end, w) <= w as i64 {
                     cells[b - 1] = ('\u{2595}', edge(Color::Rgb(180, 80, 80)));

@@ -617,7 +617,7 @@ mod help {
         for name in ["Phosphor", "Gruvbox", "Catppuccin", "SpaceVim2"] {
             assert!(text.contains(name), "the theme {name} is not named on the card");
         }
-        // All nine of them, by the theme module's own list.
+        // Every one of them, by the theme module's own list.
         for name in crate::theme::THEME_NAMES {
             assert!(text.contains(name), "the theme {name} is missing from the card");
         }
@@ -713,7 +713,7 @@ mod help {
         );
     }
 
-    /// Nine themes, one card. Nothing in the help browser picks a colour of
+    /// Every theme, one card. Nothing in the help browser picks a colour of
     /// its own — the overlay is drawn from the palette like everything else.
     #[test]
     fn the_card_belongs_to_the_theme() {
@@ -1278,7 +1278,7 @@ mod fx {
         );
     }
 
-    /// Nine themes, one panel. The curve, the gridlines and the greyed
+    /// Every theme, one panel. The curve, the gridlines and the greyed
     /// controls all come from the palette.
     #[test]
     fn the_panel_belongs_to_the_theme() {

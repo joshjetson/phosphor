@@ -5,14 +5,19 @@ use crate::state::help::HelpLine::{Gap, Key, Note};
 
 pub(crate) const TOPIC: HelpTopic = HelpTopic {
     title: "themes",
-    summary: "nine palettes, and where the choice is kept",
+    summary: "fifteen palettes, and where the choice is kept",
     body: &[
         Key("spc+v", "cycle to the next theme"),
         Gap,
-        Note("Nine palettes, in this order:"),
+        Note("Fifteen palettes, in this order:"),
         Note("Phosphor \u{00b7} SpaceVim \u{00b7} Gruvbox \u{00b7} Midnight"),
         Note("Dracula \u{00b7} Nord \u{00b7} Jellybean \u{00b7} Catppuccin"),
-        Note("SpaceVim2"),
+        Note("SpaceVim2 \u{00b7} Koehler \u{00b7} SynthWave"),
+        Note("Contrast Dark \u{00b7} Contrast Light"),
+        Note("Console \u{00b7} Scope"),
+        Gap,
+        Note("Hard to read? Contrast Dark and Contrast Light"),
+        Note("(and Koehler) keep every word at 4.5:1 or more."),
         Gap,
         Note("The name of the one you land on is shown on the"),
         Note("bottom bar as you cycle."),

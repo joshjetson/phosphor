@@ -373,18 +373,22 @@ impl KeyPaint {
 
 
 /// The colour an untouched black key rests at: dark enough to read as the
-/// gap between two white keys in every palette.
+/// gap between two white keys in every palette. Black, and not faded into
+/// the ground: on a light theme the ground is white, and a black key is
+/// still black.
 pub(super) fn black_rest() -> Color {
-    theme::dim_color(theme::bg_val(), 40)
+    theme::blend(Color::Rgb(0, 0, 0), theme::bg_val(), 40)
 }
 
 /// What a glyph is written in on a lit key.
 ///
-/// The one flat colour in this module, and it earns it: a lit key is a
-/// bright colour in every palette — amber, green, red, a track colour — and
-/// a light character on any of them washes out. Near-black reads on all of
-/// them.
-pub(super) const INK: Color = Color::Rgb(12, 12, 12);
+/// One of two flat colours, and they earn it: a lit key is a bright colour
+/// in every dark palette — amber, green, red, a track colour — and a light
+/// character on any of them washes out, so near-black reads on all of them.
+/// A light palette lights its keys in deep colours, and there it is white.
+pub(super) fn ink() -> Color {
+    if theme::light_ground() { Color::Rgb(255, 255, 255) } else { Color::Rgb(12, 12, 12) }
+}
 
 #[cfg(test)]
 mod tests {
