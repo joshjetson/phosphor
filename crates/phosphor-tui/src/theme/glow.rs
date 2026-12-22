@@ -64,16 +64,20 @@ pub struct Glow {
     pub amber_ink: Color,
 }
 
-// The first nine themes shared these before they were roles; they keep
-// them, so nothing they draw changes. Themes after them pick their own.
+// The first nine themes shared these before they were roles, and still
+// share them; themes after them pick their own. The solo green and the
+// brace's two edges are lifted to read on the lightest of the nine grounds
+// (Nord's, and its focused solo button), and the words on a filled amber
+// are near-black, since every
+// amber is now light enough to be read as words itself.
 const CLASSIC_PLAYHEAD: Color = Color::Rgb(255, 200, 50);
-const CLASSIC_SOLO: Color = Color::Rgb(84, 148, 46);
-const CLASSIC_BRACE: Color = Color::Rgb(80, 180, 80);
-const CLASSIC_BRACE_END: Color = Color::Rgb(180, 80, 80);
+const CLASSIC_SOLO: Color = Color::Rgb(119, 186, 84);
+const CLASSIC_BRACE: Color = Color::Rgb(83, 183, 82);
+const CLASSIC_BRACE_END: Color = Color::Rgb(197, 96, 95);
 const CLASSIC_CURSOR_NOTE: Color = Color::Rgb(255, 255, 255);
 const CLASSIC_SELECTED_NOTE: Color = Color::Rgb(255, 255, 200);
 const CLASSIC_SELECTED_NOTE_BG: Color = Color::Rgb(80, 60, 20);
-const CLASSIC_AMBER_INK: Color = Color::Rgb(255, 255, 255);
+const CLASSIC_AMBER_INK: Color = Color::Rgb(12, 12, 12);
 
 pub(super) const PHOSPHOR: Glow = Glow {
     accent: Color::Rgb(206, 162, 54),
@@ -84,7 +88,7 @@ pub(super) const PHOSPHOR: Glow = Glow {
     clip: Color::Rgb(236, 64, 52),
     peak: Color::Rgb(176, 206, 212),
     knob_lit: Color::Rgb(196, 154, 48),
-    knob_unlit: Color::Rgb(30, 52, 66),
+    knob_unlit: Color::Rgb(40, 63, 77),
     flash: Color::Rgb(150, 116, 20),
     flash_ink: Color::Rgb(255, 228, 160),
     minimap_pct: 34,
@@ -162,7 +166,7 @@ pub(super) const MIDNIGHT: Glow = Glow {
     clip: Color::Rgb(232, 72, 86),
     peak: Color::Rgb(196, 196, 236),
     knob_lit: Color::Rgb(196, 164, 72),
-    knob_unlit: Color::Rgb(44, 44, 78),
+    knob_unlit: Color::Rgb(50, 50, 84),
     flash: Color::Rgb(130, 100, 40),
     flash_ink: Color::Rgb(250, 230, 170),
     minimap_pct: 32,
@@ -209,17 +213,17 @@ pub(super) const NORD: Glow = Glow {
     beat: Color::Rgb(235, 203, 139),
     meter_lo: Color::Rgb(163, 190, 140),
     meter_mid: Color::Rgb(235, 203, 139),
-    meter_hot: Color::Rgb(191, 97, 106),
+    meter_hot: Color::Rgb(193, 98, 107),
     clip: Color::Rgb(214, 104, 114),
     peak: Color::Rgb(236, 239, 244),
     knob_lit: Color::Rgb(235, 203, 139),
-    knob_unlit: Color::Rgb(67, 76, 94),
+    knob_unlit: Color::Rgb(71, 81, 99),
     flash: Color::Rgb(160, 130, 80),
     flash_ink: Color::Rgb(250, 240, 214),
     minimap_pct: 30,
-    // Nord's frost and aurora purple.
-    left_hand: Color::Rgb(129, 161, 193),
-    off_beat: Color::Rgb(180, 142, 173),
+    // Nord's frost and aurora purple, a shade lighter to read as words.
+    left_hand: Color::Rgb(133, 166, 198),
+    off_beat: Color::Rgb(189, 151, 182),
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
@@ -296,7 +300,7 @@ pub(super) const SPACEVIM2: Glow = Glow {
     flash_ink: Color::Rgb(255, 236, 170),
     minimap_pct: 30,
     left_hand: Color::Rgb(79, 151, 215),
-    off_beat: Color::Rgb(188, 111, 236),
+    off_beat: Color::Rgb(190, 112, 238),
     playhead: CLASSIC_PLAYHEAD,
     solo: CLASSIC_SOLO,
     brace: CLASSIC_BRACE,
@@ -309,7 +313,7 @@ pub(super) const SPACEVIM2: Glow = Glow {
 
 #[cfg(test)]
 mod tests {
-    use super::super::contrast::contrast;
+    use super::super::legible::{contrast, FAINT, MARK};
     use super::super::{blend, palette_at, THEME_COUNT, THEME_NAMES};
     use super::*;
 
@@ -350,7 +354,7 @@ mod tests {
             }
             // The unlit travel is seen but stays out of the way.
             let unlit = contrast(g.knob_unlit, p.bg);
-            assert!((1.15..3.0).contains(&unlit), "{name}: knob_unlit is {unlit:.2}:1");
+            assert!((FAINT..MARK).contains(&unlit), "{name}: knob_unlit is {unlit:.2}:1");
             // The practice room's five meanings are five colours: either
             // hand, in time, off the beat, wrong.
             let room = [g.accent, g.left_hand, g.meter_lo, g.off_beat, g.clip];

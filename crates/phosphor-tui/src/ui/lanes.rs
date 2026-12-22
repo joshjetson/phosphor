@@ -223,7 +223,10 @@ impl ClipLook {
         let label = if focused {
             Style::default().fg(theme::amber_bright_val()).bg(fill).add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(if dim { theme::dim_color(tc, 35) } else { theme::dim_color(tc, 85) }).bg(fill)
+            // The track's own colour: it is written on the clip's fill, a
+            // step lighter than the ground, and every track colour is
+            // chosen to read at AA there.
+            Style::default().fg(if dim { theme::dim_color(tc, 35) } else { tc }).bg(fill)
         };
         let ink = if dim {
             theme::dim_color(tc, 40)

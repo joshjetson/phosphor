@@ -84,9 +84,9 @@ struct Palette {
     dim: Color,
     muted: Color,
     /// A label that is resting rather than secondary — `play:off`, `keep`,
-    /// a key in the hint bar, a strip's letter. Between muted and normal,
-    /// and never under about 2.2:1 on the background: drawn in `dim`, these
-    /// were all but invisible on the darker themes.
+    /// a key in the hint bar, a strip's letter. Between muted and normal.
+    /// Like every grey here it is words, so it reads at AA (4.5:1) on the
+    /// background; the greys climb from `dim` to `highlight`.
     quiet: Color,
     normal: Color,
     bright: Color,
@@ -108,44 +108,45 @@ struct Palette {
 mod glow;
 pub(crate) use glow::Glow;
 mod high_contrast;
+mod legible;
 mod studio;
 #[cfg(test)]
 mod contrast;
 
 // ── Phosphor (original solarized-dark) ──
 
+// Every colour of the first nine themes keeps its hue; the dark ones are
+// lifted in lightness until they read at AA on their ground (see
+// `theme/contrast.rs`), and the text greys climb from there.
+
 const PHOSPHOR_TRACKS: [Color; 8] = [
-    Color::Rgb(56, 148, 142),  // teal
-    Color::Rgb(108, 130, 60),  // olive green
-    Color::Rgb(140, 100, 50),  // amber/brown
-    Color::Rgb(80, 110, 160),  // steel blue
-    Color::Rgb(130, 80, 130),  // muted purple
-    Color::Rgb(60, 140, 100),  // sea green
-    Color::Rgb(150, 90, 70),   // terracotta
-    Color::Rgb(70, 120, 140),  // slate cyan
+    Color::Rgb(96, 187, 171),  // teal
+    Color::Rgb(138, 162, 90),  // olive green
+    Color::Rgb(186, 145, 93),  // amber/brown
+    Color::Rgb(122, 153, 206), // steel blue
+    Color::Rgb(184, 131, 183), // muted purple
+    Color::Rgb(91, 171, 128),  // sea green
+    Color::Rgb(197, 134, 111), // terracotta
+    Color::Rgb(109, 161, 181), // slate cyan
 ];
 
 const PHOSPHOR: Palette = Palette {
     bg: Color::Rgb(11, 29, 40),
-    border: Color::Rgb(15, 37, 53),
-    dim: Color::Rgb(22, 46, 60),
-    muted: Color::Rgb(26, 58, 76),
-    // Halfway between muted and the old normal (37, 78, 98) read 1.7:1, so
-    // quiet sits at the floor and normal rises a step above it — the order
-    // muted < quiet < normal < bright every theme keeps, so a label at rest
-    // never outshines one that is on.
-    quiet: Color::Rgb(42, 88, 106),
-    normal: Color::Rgb(47, 97, 115),
-    bright: Color::Rgb(56, 113, 127),
-    highlight: Color::Rgb(88, 160, 176),
-    amber: Color::Rgb(114, 88, 14),
-    amber_bright: Color::Rgb(150, 116, 20),
-    rec_dim: Color::Rgb(90, 26, 26),
-    rec_active: Color::Rgb(180, 50, 50),
+    border: Color::Rgb(84, 108, 126),
+    dim: Color::Rgb(112, 139, 156),
+    muted: Color::Rgb(115, 150, 171),
+    quiet: Color::Rgb(115, 163, 183),
+    normal: Color::Rgb(125, 177, 196),
+    bright: Color::Rgb(131, 189, 204),
+    highlight: Color::Rgb(131, 204, 220),
+    amber: Color::Rgb(160, 132, 66),
+    amber_bright: Color::Rgb(204, 170, 84),
+    rec_dim: Color::Rgb(169, 125, 121),
+    rec_active: Color::Rgb(255, 77, 76),
     track_colors: &PHOSPHOR_TRACKS,
     btn_active_bg: Color::Rgb(12, 22, 32),
     btn_focused_bg: Color::Rgb(25, 40, 50),
-    btn_default_fg: Color::Rgb(18, 50, 72),
+    btn_default_fg: Color::Rgb(95, 129, 154),
     btn_default_bg: Color::Rgb(7, 17, 28),
     glow: &glow::PHOSPHOR,
 };
@@ -154,32 +155,32 @@ const PHOSPHOR: Palette = Palette {
 
 const SPACEVIM_TRACKS: [Color; 8] = [
     Color::Rgb(65, 166, 181),  // cyan
-    Color::Rgb(180, 142, 60),  // gold
+    Color::Rgb(192, 154, 72),  // gold
     Color::Rgb(130, 170, 100), // green
-    Color::Rgb(100, 130, 200), // blue
-    Color::Rgb(190, 100, 140), // pink
+    Color::Rgb(128, 160, 231), // blue
+    Color::Rgb(222, 130, 170), // pink
     Color::Rgb(80, 180, 130),  // mint
-    Color::Rgb(200, 120, 80),  // orange
-    Color::Rgb(140, 110, 190), // purple
+    Color::Rgb(212, 130, 90),  // orange
+    Color::Rgb(175, 144, 226), // purple
 ];
 
 const SPACEVIM: Palette = Palette {
     bg: Color::Rgb(30, 30, 40),
-    border: Color::Rgb(50, 50, 65),
-    dim: Color::Rgb(65, 65, 80),
-    muted: Color::Rgb(90, 90, 110),
-    quiet: Color::Rgb(110, 110, 130),
-    normal: Color::Rgb(130, 130, 150),
+    border: Color::Rgb(105, 106, 122),
+    dim: Color::Rgb(137, 138, 155),
+    muted: Color::Rgb(146, 147, 168),
+    quiet: Color::Rgb(158, 158, 180),
+    normal: Color::Rgb(171, 172, 193),
     bright: Color::Rgb(180, 180, 200),
     highlight: Color::Rgb(210, 210, 230),
     amber: Color::Rgb(200, 155, 50),
     amber_bright: Color::Rgb(230, 185, 70),
-    rec_dim: Color::Rgb(100, 30, 30),
-    rec_active: Color::Rgb(200, 60, 60),
+    rec_dim: Color::Rgb(175, 127, 123),
+    rec_active: Color::Rgb(255, 85, 84),
     track_colors: &SPACEVIM_TRACKS,
     btn_active_bg: Color::Rgb(40, 40, 55),
     btn_focused_bg: Color::Rgb(50, 50, 70),
-    btn_default_fg: Color::Rgb(70, 70, 90),
+    btn_default_fg: Color::Rgb(129, 130, 152),
     btn_default_bg: Color::Rgb(25, 25, 35),
     glow: &glow::SPACEVIM,
 };
@@ -187,33 +188,33 @@ const SPACEVIM: Palette = Palette {
 // ── Gruvbox Dark ──
 
 const GRUVBOX_TRACKS: [Color; 8] = [
-    Color::Rgb(104, 157, 106), // green
+    Color::Rgb(134, 191, 136), // green
     Color::Rgb(214, 153, 62),  // orange
-    Color::Rgb(69, 133, 136),  // aqua
-    Color::Rgb(177, 98, 134),  // purple
+    Color::Rgb(114, 180, 181), // aqua
+    Color::Rgb(226, 143, 179), // purple
     Color::Rgb(215, 186, 125), // yellow
-    Color::Rgb(131, 165, 152), // teal
-    Color::Rgb(204, 36, 29),   // red
-    Color::Rgb(152, 151, 26),  // lime
+    Color::Rgb(159, 208, 180), // teal
+    Color::Rgb(255, 116, 99),  // red
+    Color::Rgb(178, 179, 63),  // lime
 ];
 
 const GRUVBOX: Palette = Palette {
     bg: Color::Rgb(40, 40, 40),
-    border: Color::Rgb(60, 56, 54),
-    dim: Color::Rgb(80, 73, 69),
-    muted: Color::Rgb(102, 92, 84),
-    quiet: Color::Rgb(135, 122, 108),
-    normal: Color::Rgb(168, 153, 132),
+    border: Color::Rgb(119, 114, 112),
+    dim: Color::Rgb(154, 147, 142),
+    muted: Color::Rgb(167, 156, 147),
+    quiet: Color::Rgb(181, 168, 153),
+    normal: Color::Rgb(197, 182, 160),
     bright: Color::Rgb(213, 196, 161),
     highlight: Color::Rgb(235, 219, 178),
     amber: Color::Rgb(214, 153, 62),
     amber_bright: Color::Rgb(250, 189, 47),
-    rec_dim: Color::Rgb(120, 30, 30),
-    rec_active: Color::Rgb(204, 36, 29),
+    rec_dim: Color::Rgb(193, 133, 127),
+    rec_active: Color::Rgb(255, 108, 92),
     track_colors: &GRUVBOX_TRACKS,
     btn_active_bg: Color::Rgb(50, 48, 47),
     btn_focused_bg: Color::Rgb(60, 56, 54),
-    btn_default_fg: Color::Rgb(102, 92, 84),
+    btn_default_fg: Color::Rgb(145, 135, 126),
     btn_default_bg: Color::Rgb(32, 32, 32),
     glow: &glow::GRUVBOX,
 };
@@ -224,30 +225,30 @@ const MIDNIGHT_TRACKS: [Color; 8] = [
     Color::Rgb(80, 140, 200),  // bright blue
     Color::Rgb(100, 180, 160), // seafoam
     Color::Rgb(180, 130, 80),  // warm gold
-    Color::Rgb(150, 100, 180), // violet
+    Color::Rgb(173, 123, 205), // violet
     Color::Rgb(80, 170, 120),  // emerald
-    Color::Rgb(200, 100, 100), // coral
+    Color::Rgb(210, 108, 108), // coral
     Color::Rgb(120, 160, 80),  // lime
-    Color::Rgb(160, 120, 160), // mauve
+    Color::Rgb(193, 142, 188), // mauve
 ];
 
 const MIDNIGHT: Palette = Palette {
     bg: Color::Rgb(15, 15, 30),
-    border: Color::Rgb(30, 30, 55),
-    dim: Color::Rgb(40, 40, 70),
-    muted: Color::Rgb(60, 60, 100),
-    quiet: Color::Rgb(80, 80, 125),
-    normal: Color::Rgb(100, 100, 150),
-    bright: Color::Rgb(150, 150, 200),
+    border: Color::Rgb(94, 96, 125),
+    dim: Color::Rgb(123, 125, 160),
+    muted: Color::Rgb(131, 133, 178),
+    quiet: Color::Rgb(142, 144, 193),
+    normal: Color::Rgb(154, 156, 209),
+    bright: Color::Rgb(165, 166, 216),
     highlight: Color::Rgb(190, 190, 230),
-    amber: Color::Rgb(130, 100, 40),
-    amber_bright: Color::Rgb(170, 140, 60),
-    rec_dim: Color::Rgb(80, 20, 40),
-    rec_active: Color::Rgb(180, 40, 60),
+    amber: Color::Rgb(154, 123, 64),
+    amber_bright: Color::Rgb(187, 157, 77),
+    rec_dim: Color::Rgb(159, 116, 126),
+    rec_active: Color::Rgb(255, 44, 82),
     track_colors: &MIDNIGHT_TRACKS,
     btn_active_bg: Color::Rgb(25, 25, 50),
     btn_focused_bg: Color::Rgb(35, 35, 65),
-    btn_default_fg: Color::Rgb(50, 50, 85),
+    btn_default_fg: Color::Rgb(119, 120, 160),
     btn_default_bg: Color::Rgb(12, 12, 25),
     glow: &glow::MIDNIGHT,
 };
@@ -261,27 +262,27 @@ const DRACULA_TRACKS: [Color; 8] = [
     Color::Rgb(189, 147, 249), // purple
     Color::Rgb(255, 121, 198), // pink
     Color::Rgb(241, 250, 140), // yellow
-    Color::Rgb(255, 85, 85),   // red
-    Color::Rgb(98, 114, 164),  // comment blue
+    Color::Rgb(255, 136, 129), // red
+    Color::Rgb(151, 170, 222), // comment blue
 ];
 
 const DRACULA: Palette = Palette {
     bg: Color::Rgb(40, 42, 54),
-    border: Color::Rgb(68, 71, 90),
-    dim: Color::Rgb(68, 71, 90),
-    muted: Color::Rgb(98, 114, 164),
-    quiet: Color::Rgb(123, 132, 168),
-    normal: Color::Rgb(148, 150, 172),
+    border: Color::Rgb(113, 117, 137),
+    dim: Color::Rgb(146, 150, 171),
+    muted: Color::Rgb(142, 160, 212),
+    quiet: Color::Rgb(162, 172, 209),
+    normal: Color::Rgb(183, 186, 208),
     bright: Color::Rgb(208, 210, 224),
     highlight: Color::Rgb(248, 248, 242),
     amber: Color::Rgb(255, 184, 108),
     amber_bright: Color::Rgb(255, 214, 148),
-    rec_dim: Color::Rgb(120, 30, 30),
-    rec_active: Color::Rgb(255, 85, 85),
+    rec_dim: Color::Rgb(196, 136, 130),
+    rec_active: Color::Rgb(255, 113, 108),
     track_colors: &DRACULA_TRACKS,
     btn_active_bg: Color::Rgb(55, 57, 72),
     btn_focused_bg: Color::Rgb(65, 67, 82),
-    btn_default_fg: Color::Rgb(68, 71, 90),
+    btn_default_fg: Color::Rgb(134, 138, 159),
     btn_default_bg: Color::Rgb(33, 34, 44),
     glow: &glow::DRACULA,
 };
@@ -289,33 +290,33 @@ const DRACULA: Palette = Palette {
 // ── Nord ──
 
 const NORD_TRACKS: [Color; 8] = [
-    Color::Rgb(136, 192, 208), // frost cyan
+    Color::Rgb(153, 226, 242), // frost cyan
     Color::Rgb(163, 190, 140), // aurora green
-    Color::Rgb(208, 135, 112), // aurora orange
-    Color::Rgb(180, 142, 173), // aurora purple
-    Color::Rgb(191, 97, 106),  // aurora red
-    Color::Rgb(235, 203, 139), // aurora yellow
-    Color::Rgb(129, 161, 193), // frost blue
-    Color::Rgb(143, 188, 187), // frost teal
+    Color::Rgb(255, 186, 159), // aurora orange
+    Color::Rgb(217, 179, 210), // aurora purple
+    Color::Rgb(253, 153, 160), // aurora red
+    Color::Rgb(249, 215, 146), // aurora yellow
+    Color::Rgb(161, 195, 228), // frost blue
+    Color::Rgb(158, 218, 202), // frost teal
 ];
 
 const NORD: Palette = Palette {
     bg: Color::Rgb(46, 52, 64),
-    border: Color::Rgb(59, 66, 82),
-    dim: Color::Rgb(67, 76, 94),
-    muted: Color::Rgb(76, 86, 106),
-    quiet: Color::Rgb(102, 123, 149),
-    normal: Color::Rgb(129, 161, 193),
+    border: Color::Rgb(119, 127, 144),
+    dim: Color::Rgb(152, 163, 183),
+    muted: Color::Rgb(161, 173, 195),
+    quiet: Color::Rgb(165, 188, 216),
+    normal: Color::Rgb(170, 204, 237),
     bright: Color::Rgb(216, 222, 233),
     highlight: Color::Rgb(236, 239, 244),
     amber: Color::Rgb(235, 203, 139),
     amber_bright: Color::Rgb(245, 224, 170),
-    rec_dim: Color::Rgb(120, 50, 50),
-    rec_active: Color::Rgb(191, 97, 106),
+    rec_dim: Color::Rgb(199, 150, 147),
+    rec_active: Color::Rgb(255, 132, 143),
     track_colors: &NORD_TRACKS,
     btn_active_bg: Color::Rgb(59, 66, 82),
     btn_focused_bg: Color::Rgb(67, 76, 94),
-    btn_default_fg: Color::Rgb(76, 86, 106),
+    btn_default_fg: Color::Rgb(136, 148, 170),
     btn_default_bg: Color::Rgb(39, 43, 53),
     glow: &glow::NORD,
 };
@@ -326,7 +327,7 @@ const JELLYBEAN_TRACKS: [Color; 8] = [
     Color::Rgb(143, 191, 220), // light blue
     Color::Rgb(163, 211, 156), // light green
     Color::Rgb(226, 185, 130), // tan
-    Color::Rgb(207, 106, 76),  // salmon
+    Color::Rgb(217, 115, 84),  // salmon
     Color::Rgb(178, 148, 187), // lavender
     Color::Rgb(130, 196, 183), // seafoam
     Color::Rgb(222, 165, 132), // peach
@@ -335,21 +336,23 @@ const JELLYBEAN_TRACKS: [Color; 8] = [
 
 const JELLYBEAN: Palette = Palette {
     bg: Color::Rgb(18, 18, 18),
-    border: Color::Rgb(48, 48, 48),
-    dim: Color::Rgb(68, 68, 68),
-    muted: Color::Rgb(98, 98, 98),
-    quiet: Color::Rgb(121, 121, 121),
-    normal: Color::Rgb(144, 144, 144),
+    border: Color::Rgb(99, 99, 99),
+    dim: Color::Rgb(129, 129, 129),
+    muted: Color::Rgb(138, 138, 138),
+    quiet: Color::Rgb(149, 149, 149),
+    normal: Color::Rgb(161, 161, 161),
     bright: Color::Rgb(198, 198, 198),
     highlight: Color::Rgb(218, 218, 218),
     amber: Color::Rgb(226, 185, 130),
     amber_bright: Color::Rgb(255, 215, 160),
-    rec_dim: Color::Rgb(110, 35, 35),
-    rec_active: Color::Rgb(207, 106, 76),
+    rec_dim: Color::Rgb(166, 116, 112),
+    // The salmon pushed toward red, so recording is plainly not the idle
+    // label beside it.
+    rec_active: Color::Rgb(235, 80, 60),
     track_colors: &JELLYBEAN_TRACKS,
     btn_active_bg: Color::Rgb(32, 32, 32),
     btn_focused_bg: Color::Rgb(42, 42, 42),
-    btn_default_fg: Color::Rgb(68, 68, 68),
+    btn_default_fg: Color::Rgb(124, 124, 124),
     btn_default_bg: Color::Rgb(14, 14, 14),
     glow: &glow::JELLYBEAN,
 };
@@ -369,55 +372,57 @@ const CATPPUCCIN_TRACKS: [Color; 8] = [
 
 const CATPPUCCIN: Palette = Palette {
     bg: Color::Rgb(30, 30, 46),
-    border: Color::Rgb(49, 50, 68),
-    dim: Color::Rgb(69, 71, 90),
-    muted: Color::Rgb(88, 91, 112),
-    quiet: Color::Rgb(127, 132, 156),
+    border: Color::Rgb(105, 107, 127),
+    dim: Color::Rgb(136, 138, 159),
+    muted: Color::Rgb(144, 148, 170),
+    quiet: Color::Rgb(154, 160, 184),
     normal: Color::Rgb(166, 173, 200),
     bright: Color::Rgb(205, 214, 244),
     highlight: Color::Rgb(245, 245, 255),
     amber: Color::Rgb(249, 226, 175),
-    amber_bright: Color::Rgb(250, 236, 200),
-    rec_dim: Color::Rgb(120, 40, 50),
+    amber_bright: Color::Rgb(255, 243, 211),
+    rec_dim: Color::Rgb(179, 126, 128),
     rec_active: Color::Rgb(243, 139, 168),
     track_colors: &CATPPUCCIN_TRACKS,
     btn_active_bg: Color::Rgb(40, 40, 58),
     btn_focused_bg: Color::Rgb(49, 50, 68),
-    btn_default_fg: Color::Rgb(69, 71, 90),
+    btn_default_fg: Color::Rgb(127, 130, 151),
     btn_default_bg: Color::Rgb(24, 24, 37),
     glow: &glow::CATPPUCCIN,
 };
 
 // ── SpaceVim2 (authentic SpaceVim colorscheme from SpaceVim.vim) ──
 
+// The scheme's xterm colours, numbered; those too dark to read on its 235
+// ground are lifted in lightness, keeping their hue.
 const SPACEVIM2_TRACKS: [Color; 8] = [
-    Color::Rgb(51, 102, 204),  // keyword blue (68)
-    Color::Rgb(0, 153, 102),   // string green (36)
+    Color::Rgb(112, 162, 255), // keyword blue (68), lifted
+    Color::Rgb(62, 186, 132),  // string green (36), lifted
     Color::Rgb(204, 153, 0),   // boolean gold (178)
-    Color::Rgb(204, 51, 153),  // function pink (169)
-    Color::Rgb(153, 102, 204), // statusline purple (140)
-    Color::Rgb(0, 102, 102),   // comment teal (30)
-    Color::Rgb(204, 102, 0),   // warning orange (172)
-    Color::Rgb(102, 153, 255), // operator blue (111)
+    Color::Rgb(255, 102, 198), // function pink (169), lifted
+    Color::Rgb(195, 142, 249), // statusline purple (140), lifted
+    Color::Rgb(92, 172, 171),  // comment teal (30), lifted
+    Color::Rgb(244, 138, 60),  // warning orange (172), lifted
+    Color::Rgb(145, 189, 255), // operator blue (111), lifted to stay apart from 68
 ];
 
 const SPACEVIM2: Palette = Palette {
     bg: Color::Rgb(38, 38, 38),              // 235
-    border: Color::Rgb(48, 48, 48),           // 236
-    dim: Color::Rgb(68, 68, 68),              // 238
-    muted: Color::Rgb(78, 78, 78),            // 239
-    quiet: Color::Rgb(128, 128, 128),         // 244
-    normal: Color::Rgb(178, 178, 178),        // 249 (Normal fg)
+    border: Color::Rgb(113, 113, 113),       // 236, lifted
+    dim: Color::Rgb(146, 146, 146),          // 238, lifted
+    muted: Color::Rgb(156, 156, 156),        // 239, lifted
+    quiet: Color::Rgb(168, 168, 168),        // 244, lifted
+    normal: Color::Rgb(181, 181, 181),       // 249 (Normal fg)
     bright: Color::Rgb(204, 204, 204),        // bright text
     highlight: Color::Rgb(230, 230, 230),     // highlight
     amber: Color::Rgb(204, 153, 0),           // 178 (Boolean/StorageClass gold)
-    amber_bright: Color::Rgb(230, 180, 30),   // brighter gold
-    rec_dim: Color::Rgb(120, 25, 25),
-    rec_active: Color::Rgb(204, 0, 0),        // 160 (Error red)
+    amber_bright: Color::Rgb(233, 183, 35),   // brighter gold
+    rec_dim: Color::Rgb(192, 131, 124),
+    rec_active: Color::Rgb(255, 104, 86),     // 160 (Error red), lifted
     track_colors: &SPACEVIM2_TRACKS,
     btn_active_bg: Color::Rgb(48, 48, 48),    // 236
     btn_focused_bg: Color::Rgb(58, 58, 58),   // 237
-    btn_default_fg: Color::Rgb(68, 68, 68),   // 238
+    btn_default_fg: Color::Rgb(133, 133, 133), // 238, lifted
     btn_default_bg: Color::Rgb(28, 28, 28),   // 234
     glow: &glow::SPACEVIM2,
 };
@@ -475,20 +480,6 @@ pub fn normal_val() -> Color { palette().normal }
 pub fn highlight_val() -> Color { palette().highlight }
 pub fn rec_dim_val() -> Color { palette().rec_dim }
 pub fn rec_active_val() -> Color { palette().rec_active }
-
-// Old const names kept for backward compat — code that uses these directly
-// gets the Phosphor theme colors. Style functions above are theme-aware.
-#[allow(dead_code)] pub const BG: Color = Color::Rgb(11, 29, 40);
-#[allow(dead_code)] pub const BORDER: Color = Color::Rgb(15, 37, 53);
-#[allow(dead_code)] pub const DIM: Color = Color::Rgb(22, 46, 60);
-#[allow(dead_code)] pub const MUTED: Color = Color::Rgb(26, 58, 76);
-#[allow(dead_code)] pub const NORMAL: Color = Color::Rgb(37, 78, 98);
-#[allow(dead_code)] pub const BRIGHT: Color = Color::Rgb(56, 113, 127);
-#[allow(dead_code)] pub const HIGHLIGHT: Color = Color::Rgb(88, 160, 176);
-#[allow(dead_code)] pub const AMBER: Color = Color::Rgb(114, 88, 14);
-#[allow(dead_code)] pub const AMBER_BRIGHT: Color = Color::Rgb(150, 116, 20);
-#[allow(dead_code)] pub const REC_DIM: Color = Color::Rgb(90, 26, 26);
-#[allow(dead_code)] pub const REC_ACTIVE: Color = Color::Rgb(180, 50, 50);
 
 pub fn track_color(index: usize) -> Color {
     let p = palette();
@@ -575,17 +566,20 @@ pub fn piano_white_bg() -> Color { lighten(palette().bg, if light_ground() { 2 }
 pub fn col_highlight_bg() -> Color { lighten(palette().bg, 8) }
 /// Row+column intersection.
 pub fn col_row_bg() -> Color { lighten(palette().bg, 18) }
-/// Highlight selection (Shift+h/l).
+/// Highlight selection (Shift+h/l): the theme's amber faded into the
+/// ground. Set by contrast rather than by a share of the amber, so it is a
+/// plain warm tint in every theme and normal text still reads on it at AA.
 pub fn selection_bg() -> Color {
     let p = palette();
-    // Warm tint of amber on bg
-    blend(p.bg, p.amber, 30)
+    legible::at_contrast(p.amber, p.bg, SELECTION)
 }
-/// Selection + cursor overlap.
+/// Selection + cursor overlap: a step stronger than the selection.
 pub fn selection_cursor_bg() -> Color {
     let p = palette();
-    blend(p.bg, p.amber, 45)
+    legible::at_contrast(p.amber, p.bg, SELECTION_CURSOR)
 }
+const SELECTION: f64 = 1.35;
+const SELECTION_CURSOR: f64 = 1.55;
 
 /// Piano-roll cells under the chord track: the chord's own tones, and the
 /// rest of the scale it implies. A cool tint, so it never reads as the
@@ -593,9 +587,18 @@ pub fn selection_cursor_bg() -> Color {
 pub fn chord_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 22) }
 pub fn scale_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 9) }
 
-/// Gridline colors (major / minor).
-pub fn grid_major() -> Color { lighten(palette().bg, 10) }
-pub fn grid_minor() -> Color { lighten(palette().bg, 6) }
+/// Gridline colors (major / minor), and the dots between the beats: the
+/// theme's text faded to a set contrast, so a grid is as faint — and as
+/// findable — on every ground. The dots are the faintest, set a little
+/// over the decoration tier (1.5:1) so they still clear it on the piano
+/// roll's lighter rows.
+pub fn grid_major() -> Color { grid_at(1.9) }
+pub fn grid_minor() -> Color { grid_at(1.75) }
+pub fn grid_dot() -> Color { grid_at(1.65) }
+fn grid_at(ratio: f64) -> Color {
+    let p = palette();
+    legible::at_contrast(p.normal, p.bg, ratio)
+}
 
 /// Modal/overlay background.
 pub fn overlay_bg() -> Color { lighten(palette().bg, 4) }
@@ -710,14 +713,25 @@ pub(crate) fn blend(c1: Color, c2: Color, pct: u16) -> Color {
 /// contrast than the same step toward black — so on a light ground it
 /// keeps 30% plus 70% of `pct`: a label dimmed to 65% reads at about the
 /// contrast it has on a dark ground, and the steps below it (a muted note
-/// at 25%, the softest velocity at 45%) stay apart.
+/// at 30%, the softest velocity at 45%) stay apart.
+///
+/// However far it fades, a colour stays readable at the tier its
+/// percentage puts it in — a contrast of 1 + pct/15, up to AA, and never
+/// past the colour it started from. So from 53% up it is still words (a
+/// lane's name, a device) and reads at 4.5:1; at 30%, a muted track's
+/// name, 3:1; below that it is decoration, a muted track's spine at 15%
+/// reading 2:1. A fade that would sink under its tier stops on it instead,
+/// so the steps keep their order but the faintest of them stay in sight.
 pub fn dim_color(c: Color, pct: u16) -> Color {
-    let light = light_ground();
+    let p = palette();
+    let light = is_light(p);
     let fade = |v: u8| {
         let (v, pct) = (u32::from(v), u32::from(pct));
         if light { 255 - (255 - v) * (3000 + 70 * pct) / 10_000 } else { v * pct / 100 }
     };
-    Color::Rgb(fade(tc_r(c)) as u8, fade(tc_g(c)) as u8, fade(tc_b(c)) as u8)
+    let faded = Color::Rgb(fade(tc_r(c)) as u8, fade(tc_g(c)) as u8, fade(tc_b(c)) as u8);
+    let floor = (1.0 + f64::from(pct) / 15.0).min(legible::TEXT).min(legible::contrast(c, p.bg));
+    legible::no_fainter(c, faded, p.bg, floor)
 }
 
 pub fn tc_r(c: Color) -> u8 { if let Color::Rgb(r,_,_) = c { r } else { 128 } }
@@ -728,8 +742,11 @@ pub fn tc_b(c: Color) -> u8 { if let Color::Rgb(_,_,b) = c { b } else { 128 } }
 pub fn btn_style(active: bool, focused: bool, tc: Color) -> Style {
     let p = palette();
     if active {
-        Style::default().fg(dim_color(tc, 80))
-            .bg(if focused { p.btn_focused_bg } else { p.btn_active_bg })
+        // The track's colour, a touch dimmed, but never under AA on the
+        // button's own ground — a focused button's is the lighter.
+        let ground = if focused { p.btn_focused_bg } else { p.btn_active_bg };
+        Style::default().fg(legible::no_fainter(tc, dim_color(tc, 80), ground, legible::TEXT))
+            .bg(ground)
             .add_modifier(Modifier::BOLD)
     } else if focused {
         Style::default().fg(p.normal).bg(p.btn_focused_bg)

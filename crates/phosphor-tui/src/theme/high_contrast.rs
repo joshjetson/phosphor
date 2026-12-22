@@ -143,12 +143,12 @@ pub(super) const CONTRAST_DARK: Palette = Palette {
 // the darkest — because on white the strongest ink is black.
 
 const CONTRAST_LIGHT_TRACKS: [Color; 8] = [
-    Color::Rgb(0, 110, 170),  // blue
+    Color::Rgb(0, 98, 153),   // blue
     Color::Rgb(0, 120, 40),   // green
-    Color::Rgb(175, 80, 0),   // orange
+    Color::Rgb(158, 71, 0),   // orange
     Color::Rgb(40, 70, 200),  // indigo
     Color::Rgb(170, 0, 150),  // magenta
-    Color::Rgb(0, 120, 110),  // teal
+    Color::Rgb(0, 108, 98),   // teal
     Color::Rgb(190, 30, 50),  // crimson
     Color::Rgb(110, 60, 190), // violet
 ];
@@ -190,7 +190,7 @@ pub(super) const CONTRAST_LIGHT: Palette = Palette {
     highlight: Color::Rgb(0, 0, 0),
     amber: Color::Rgb(170, 85, 0),
     amber_bright: Color::Rgb(130, 60, 0),
-    rec_dim: Color::Rgb(175, 90, 90),
+    rec_dim: Color::Rgb(153, 101, 100),
     rec_active: Color::Rgb(200, 0, 0),
     track_colors: &CONTRAST_LIGHT_TRACKS,
     btn_active_bg: Color::Rgb(235, 235, 235),

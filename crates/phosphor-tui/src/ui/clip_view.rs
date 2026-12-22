@@ -457,7 +457,7 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             } else if at.tick_in_beat == 0 {
                 (x, '\u{2506}', theme::grid_minor())
             } else {
-                (x, '\u{00B7}', theme::dim_color(theme::grid_minor(), 40))
+                (x, '\u{00B7}', theme::grid_dot())
             })
         })
         .collect();
@@ -521,7 +521,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             theme::rec_active_val()
         } else if is_cur {
             theme::amber_bright_val()
-        } else if note % 12 == 0 {
+        } else if note % 12 == 0 || row_highlighted {
+            // On a selected row the label is written on the amber tint,
+            // where only normal text keeps AA.
             theme::normal_val()
         } else {
             theme::dim_val()
@@ -635,8 +637,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                 } else if n.muted {
                     // A muted note is still on the page but out of the mix:
                     // darker than the softest sounding note can ever be, so
-                    // the eye separates "quiet" from "silenced".
-                    base_note_style.fg(theme::dim_color(tc, 25)).add_modifier(Modifier::CROSSED_OUT)
+                    // the eye separates "quiet" from "silenced". At 30% it
+                    // still reads as a mark (3:1), struck through.
+                    base_note_style.fg(theme::dim_color(tc, 30)).add_modifier(Modifier::CROSSED_OUT)
                 } else {
                     // Velocity is the note's brightness: a ghost note reads
                     // faint, an accent reads hot, and a clip's dynamics are
