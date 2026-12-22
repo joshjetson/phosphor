@@ -18,7 +18,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Gap,
         Note("Every theme keeps every word at 4.5:1 or more."),
         Note("Still hard to read? Contrast Dark and Contrast"),
-        Note("Light (and Koehler) go well past that."),
+        Note("Light (and Koehler) go further."),
         Gap,
         Note("The name of the one you land on is shown on the"),
         Note("bottom bar as you cycle."),

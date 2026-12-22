@@ -225,8 +225,9 @@ impl ClipLook {
         } else {
             // The track's own colour: it is written on the clip's fill, a
             // step lighter than the ground, and every track colour is
-            // chosen to read at AA there.
-            Style::default().fg(if dim { theme::dim_color(tc, 35) } else { tc }).bg(fill)
+            // chosen to read at AA there. A muted track's label is faded to
+            // 40%, which still reads at 3:1 on its paler fill.
+            Style::default().fg(if dim { theme::dim_color(tc, 40) } else { tc }).bg(fill)
         };
         let ink = if dim {
             theme::dim_color(tc, 40)

@@ -104,6 +104,9 @@ fn pairings(p: &Palette) -> Vec<(String, Color, Color, f64)> {
             add(format!("track {i} faded to {pct}%"), dim_color(tc, pct), p.bg, MARK);
         }
         add(format!("track {i} faded to 15%"), dim_color(tc, 15), p.bg, FAINT);
+        add(format!("track {i}'s ghost notes"), dim_color(tc, 20), p.bg, FAINT);
+        // A muted track's clip label, on that clip's halved fill.
+        add(format!("track {i}'s muted clip label"), dim_color(tc, 40), clip_tint(tc, 6), MARK);
     }
     all
 }
@@ -136,6 +139,38 @@ fn black_key_rows_are_the_darker_on_every_ground() {
         assert!(black < white, "{name}: black-key rows are not the darker");
     }
     set_theme(0);
+}
+
+/// A fade is a scale, not a clamp: every percentage the screen uses, and
+/// the velocity steps a piano roll draws its notes at, reads stronger than
+/// the one below it, in every theme and for every track colour — so a
+/// soft note never looks the same as a louder one, nor a lane's edge as
+/// its ink.
+#[test]
+fn neighbouring_fades_stay_apart() {
+    use super::dim_color;
+    // Every percentage drawn, and apart from them the piano roll's velocity
+    // brightness (45 + velocity × 55 / 127) in steps of eight velocities.
+    let drawn: Vec<u16> = vec![15, 20, 30, 35, 40, 45, 55, 60, 65, 70, 75, 80, 85, 90, 100];
+    let velocity: Vec<u16> = (0..=127u16).step_by(8).chain([127]).map(|v| 45 + v * 55 / 127).collect();
+    let mut failures = Vec::new();
+    for (index, name) in THEME_NAMES.iter().enumerate() {
+        set_theme(index);
+        let p = palette_at(index);
+        for (i, &tc) in p.track_colors.iter().enumerate() {
+            for steps in [&drawn, &velocity] {
+                let ratios: Vec<f64> = steps.iter().map(|&pct| contrast(dim_color(tc, pct), p.bg)).collect();
+                for (w, pcts) in ratios.windows(2).zip(steps.windows(2)) {
+                    if w[1] <= w[0] {
+                        failures.push(format!("{name}: track {i} at {}% and {}% read the same ({:.3}, {:.3})",
+                                              pcts[0], pcts[1], w[0], w[1]));
+                    }
+                }
+            }
+        }
+    }
+    set_theme(0);
+    assert!(failures.is_empty(), "fades that meet:\n{}", failures.join("\n"));
 }
 
 /// Words get stronger up the ladder in every theme — a label at rest never

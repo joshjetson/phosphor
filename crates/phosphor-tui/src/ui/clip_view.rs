@@ -619,7 +619,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
             }
             let sx = (rel_start.max(0.0) * note_w as f64) as usize;
             let ex = ((rel_end * note_w as f64) as usize).max(sx + 1).min(note_w);
-            let ghost_style = base_note_style.fg(theme::dim_color(tc, 30));
+            // At 20%, fainter than a muted note's 30%, so the two never
+            // share a colour.
+            let ghost_style = base_note_style.fg(theme::dim_color(tc, 20));
             for cell in gr.iter_mut().take(ex).skip(sx) {
                 *cell = ('\u{2592}', ghost_style);
             }

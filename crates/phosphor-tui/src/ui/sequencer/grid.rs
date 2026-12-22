@@ -282,6 +282,10 @@ pub(super) fn grid_lines(seq: &Seq, geometry: Geometry) -> Vec<Line<'static>> {
     let pattern = state.pattern();
     let current = state.lane_cursor();
     let mut grid: Vec<Vec<(char, Style)>> = Vec::new();
+    // The colours every step cell picks from, worked out once per draw
+    // rather than once per cell.
+    let (empty_step, silent_step, tie_tail) =
+        (theme::grid_minor(), theme::dim_color(seq.colour, 40), theme::dim_color(seq.colour, 45));
 
     for &lane_index in seq.lane_rows().iter() {
         let lane = &pattern.lanes[lane_index];
@@ -338,10 +342,10 @@ pub(super) fn grid_lines(seq: &Seq, geometry: Geometry) -> Vec<Line<'static>> {
             } else if value.on {
                 (
                     if chancy { '\u{2592}' } else { '\u{2593}' },
-                    if audible { seq.colour } else { theme::dim_color(seq.colour, 40) },
+                    if audible { seq.colour } else { silent_step },
                 )
             } else {
-                ('\u{2591}', theme::grid_minor())
+                ('\u{2591}', empty_step)
             };
             let bg = if cursor_here {
                 if seq.on(SeqBand::Grid) { theme::col_row_bg() } else { theme::col_highlight_bg() }
@@ -364,7 +368,7 @@ pub(super) fn grid_lines(seq: &Seq, geometry: Geometry) -> Vec<Line<'static>> {
                 let tie = value.on && value.gate == Step::TIE;
                 *cell = (
                     if tie { '\u{2500}' } else { ' ' },
-                    Style::default().fg(theme::dim_color(seq.colour, 45)).bg(bg),
+                    Style::default().fg(tie_tail).bg(bg),
                 );
             }
 

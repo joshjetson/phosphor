@@ -9,6 +9,7 @@
 
 use super::{tc_b, tc_g, tc_r};
 use ratatui::style::Color;
+use std::sync::OnceLock;
 
 /// WCAG AA for words: 4.5:1.
 pub(crate) const TEXT: f64 = 4.5;
@@ -20,17 +21,29 @@ pub(crate) const MARK: f64 = 3.0;
 #[cfg(test)]
 pub(crate) const FAINT: f64 = 1.5;
 
-/// An sRGB channel in linear light.
-fn linear(v: u8) -> f64 {
-    let v = f64::from(v) / 255.0;
-    if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+/// Every sRGB channel value in linear light, worked out once: the colours
+/// derived here are drawn every frame, and a lookup is all they need.
+fn linear_table() -> &'static [f64; 256] {
+    static TABLE: OnceLock<[f64; 256]> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        std::array::from_fn(|i| {
+            let v = i as f64 / 255.0;
+            if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        })
+    })
 }
 
-/// Back to an sRGB channel, rounded up or down as asked.
+/// An sRGB channel in linear light.
+fn linear(v: u8) -> f64 { linear_table()[usize::from(v)] }
+
+/// Back to an sRGB channel: the nearest one at or above `v` in linear light
+/// when rounding up, at or below it when rounding down. A binary search of
+/// the table, since it climbs.
 fn encode(v: f64, up: bool) -> u8 {
-    let v = v.clamp(0.0, 1.0);
-    let s = 255.0 * if v <= 0.003_130_8 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
-    (if up { s.ceil() } else { s.floor() }).clamp(0.0, 255.0) as u8
+    let table = linear_table();
+    let above = table.partition_point(|&l| l < v);
+    let i = if up { above } else { table.partition_point(|&l| l <= v).saturating_sub(1) };
+    i.min(255) as u8
 }
 
 /// WCAG relative luminance.
@@ -64,6 +77,24 @@ pub(crate) fn at_contrast(c: Color, ground: Color, ratio: f64) -> Color {
         encode(moved, lighter)
     };
     Color::Rgb(channel(tc_r(c)), channel(tc_g(c)), channel(tc_b(c)))
+}
+
+/// The contrast a colour reading `full` against its ground is faded to at
+/// `pct` percent. Two stretches, both climbing, so neighbouring percentages
+/// never meet: from 52.5% up the words stretch runs from AA at its foot to
+/// `full` at 100%; under it the quiet stretch is 1 + pct/15, which reaches
+/// AA where the words begin. A colour that never reached AA fades evenly
+/// from 1:1 to what it has.
+pub(crate) fn faded_contrast(pct: u16, full: f64) -> f64 {
+    const WORDS_FROM: f64 = 52.5;
+    let pct = f64::from(pct.min(100));
+    if full <= TEXT {
+        1.0 + (full - 1.0) * pct / 100.0
+    } else if pct < WORDS_FROM {
+        1.0 + pct / 15.0
+    } else {
+        TEXT + (full - TEXT) * (pct - WORDS_FROM) / (100.0 - WORDS_FROM)
+    }
 }
 
 /// `faded`, a fade of `c`, unless it reads under `floor` on `ground`; then

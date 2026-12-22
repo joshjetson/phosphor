@@ -569,17 +569,43 @@ pub fn col_row_bg() -> Color { lighten(palette().bg, 18) }
 /// Highlight selection (Shift+h/l): the theme's amber faded into the
 /// ground. Set by contrast rather than by a share of the amber, so it is a
 /// plain warm tint in every theme and normal text still reads on it at AA.
-pub fn selection_bg() -> Color {
-    let p = palette();
-    legible::at_contrast(p.amber, p.bg, SELECTION)
-}
+pub fn selection_bg() -> Color { derived().selection }
 /// Selection + cursor overlap: a step stronger than the selection.
-pub fn selection_cursor_bg() -> Color {
-    let p = palette();
-    legible::at_contrast(p.amber, p.bg, SELECTION_CURSOR)
+pub fn selection_cursor_bg() -> Color { derived().selection_cursor }
+
+/// The grounds and lines a theme derives by contrast, worked out once per
+/// theme: they are asked for on every cell of a grid, every frame.
+struct Derived {
+    selection: Color,
+    selection_cursor: Color,
+    grid_major: Color,
+    grid_minor: Color,
+    grid_dot: Color,
 }
-const SELECTION: f64 = 1.35;
-const SELECTION_CURSOR: f64 = 1.55;
+
+impl Derived {
+    /// The selection is the amber at 1.35:1 (1.55:1 under the cursor). The
+    /// grid is the theme's text faded to a set contrast, so it is as faint
+    /// — and as findable — on every ground; its dots are the faintest, a
+    /// hair over the decoration tier (1.5:1) so they still clear it on the
+    /// piano roll's lighter rows, and the lines a little above them, so an
+    /// empty lane stays calm.
+    fn of(p: &Palette) -> Self {
+        let grid = |ratio| legible::at_contrast(p.normal, p.bg, ratio);
+        Self {
+            selection: legible::at_contrast(p.amber, p.bg, 1.35),
+            selection_cursor: legible::at_contrast(p.amber, p.bg, 1.55),
+            grid_major: grid(1.75),
+            grid_minor: grid(1.66),
+            grid_dot: grid(1.62),
+        }
+    }
+}
+
+fn derived() -> &'static Derived {
+    static ALL: std::sync::OnceLock<[Derived; THEME_COUNT]> = std::sync::OnceLock::new();
+    &ALL.get_or_init(|| std::array::from_fn(|i| Derived::of(palette_at(i))))[current_theme()]
+}
 
 /// Piano-roll cells under the chord track: the chord's own tones, and the
 /// rest of the scale it implies. A cool tint, so it never reads as the
@@ -587,18 +613,11 @@ const SELECTION_CURSOR: f64 = 1.55;
 pub fn chord_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 22) }
 pub fn scale_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 9) }
 
-/// Gridline colors (major / minor), and the dots between the beats: the
-/// theme's text faded to a set contrast, so a grid is as faint — and as
-/// findable — on every ground. The dots are the faintest, set a little
-/// over the decoration tier (1.5:1) so they still clear it on the piano
-/// roll's lighter rows.
-pub fn grid_major() -> Color { grid_at(1.9) }
-pub fn grid_minor() -> Color { grid_at(1.75) }
-pub fn grid_dot() -> Color { grid_at(1.65) }
-fn grid_at(ratio: f64) -> Color {
-    let p = palette();
-    legible::at_contrast(p.normal, p.bg, ratio)
-}
+/// Gridline colors (major / minor), and the dots between the beats; see
+/// [`Derived::of`].
+pub fn grid_major() -> Color { derived().grid_major }
+pub fn grid_minor() -> Color { derived().grid_minor }
+pub fn grid_dot() -> Color { derived().grid_dot }
 
 /// Modal/overlay background.
 pub fn overlay_bg() -> Color { lighten(palette().bg, 4) }
@@ -706,32 +725,18 @@ pub(crate) fn blend(c1: Color, c2: Color, pct: u16) -> Color {
 
 // ── Color helpers ──
 
-/// Dim a color by a percentage (0..100): keep `pct` of it, fading the rest
-/// toward black on a dark theme and toward white on a light one, so a
-/// dimmed thing recedes into the ground on either. The eye is far keener
-/// near white than near black — a step toward white costs much more
-/// contrast than the same step toward black — so on a light ground it
-/// keeps 30% plus 70% of `pct`: a label dimmed to 65% reads at about the
-/// contrast it has on a dark ground, and the steps below it (a muted note
-/// at 30%, the softest velocity at 45%) stay apart.
-///
-/// However far it fades, a colour stays readable at the tier its
-/// percentage puts it in — a contrast of 1 + pct/15, up to AA, and never
-/// past the colour it started from. So from 53% up it is still words (a
-/// lane's name, a device) and reads at 4.5:1; at 30%, a muted track's
-/// name, 3:1; below that it is decoration, a muted track's spine at 15%
-/// reading 2:1. A fade that would sink under its tier stops on it instead,
-/// so the steps keep their order but the faintest of them stay in sight.
+/// Dim a color by a percentage (0..100): the colour, hue kept, faded into
+/// the ground until it reads at the contrast `pct` stands for — toward
+/// black on a dark theme, toward white on a light one. The percentage is a
+/// place on a contrast scale rather than a share of the colour, so every
+/// step reads at its tier and two different steps never look the same:
+/// from 53% up it is still words (a lane's name, a device, a velocity) and
+/// climbs from AA to the colour's own contrast at 100%; below that it is a
+/// quieter thing at 1 + pct/15 — a muted track's name at 30% reads 3:1, a
+/// muted track's spine at 15% 2:1. See [`legible::faded_contrast`].
 pub fn dim_color(c: Color, pct: u16) -> Color {
-    let p = palette();
-    let light = is_light(p);
-    let fade = |v: u8| {
-        let (v, pct) = (u32::from(v), u32::from(pct));
-        if light { 255 - (255 - v) * (3000 + 70 * pct) / 10_000 } else { v * pct / 100 }
-    };
-    let faded = Color::Rgb(fade(tc_r(c)) as u8, fade(tc_g(c)) as u8, fade(tc_b(c)) as u8);
-    let floor = (1.0 + f64::from(pct) / 15.0).min(legible::TEXT).min(legible::contrast(c, p.bg));
-    legible::no_fainter(c, faded, p.bg, floor)
+    let bg = palette().bg;
+    legible::at_contrast(c, bg, legible::faded_contrast(pct, legible::contrast(c, bg)))
 }
 
 pub fn tc_r(c: Color) -> u8 { if let Color::Rgb(r,_,_) = c { r } else { 128 } }

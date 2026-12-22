@@ -4440,7 +4440,7 @@ and grid dots stay faint but visible. A test keeps every theme that way.
 
 If the screen is still hard to read — bright room, tired eyes, low vision
 — pick **Contrast Dark** or **Contrast Light** (or **Koehler**): they go
-well past that, with white or black words and the strongest colours.
+further, with white or black words and the strongest colours.
 
 Press `Space` then `v` until the bottom bar says the one you want; it is
 remembered next time.
