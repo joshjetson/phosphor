@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.140 — Every theme readable
+
+Faint text is gone from every theme. Each word on screen, in all fifteen themes, now stands out from its background at least as much as the web's accessibility standard asks (WCAG AA, 4.5 to 1), and meters, knob rings, notes and the cursor reach 3 to 1. Each theme keeps its own colours, only brighter or deeper where they were too dim, so the Phosphor theme still looks like itself with its dB numbers, buttons and lane names now easy to read. Notes still show how hard they were played, each velocity its own shade, and muted tracks still look muted.
+
 ## 0.3.139 — Six new themes
 
 Space V now cycles through fifteen themes. New: Koehler, vim's high-contrast classic, white on black with bright colours; SynthWave, neon pink, cyan and yellow on deep purple; Contrast Dark and Contrast Light, built for reading, where every word on screen is held to at least 4.5 to 1 against its background and lines and meters to 3 to 1; Console, a vintage studio desk in VU amber and cream; and Scope, an oscilloscope's phosphor green with amber highlights. Your theme stays as it was. The piano keys, playhead, solo light and loop brace now take their colours from the theme, so they read on a white background too.
