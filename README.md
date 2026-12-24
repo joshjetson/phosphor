@@ -2971,12 +2971,13 @@ it. `o` switches a circle between the two.
 The circles start in a grid, but you can put them anywhere, like the blocks
 in a node editor:
 
-- **Drag a circle** (its ring or its name) with the mouse. It follows the
-  pointer and lands where you let go. If it would land on another circle,
-  it moves to the nearest free spot instead — an empty ring shows where
-  while you drag. Drag to the edge and the canvas scrolls. `Esc` while
-  dragging puts it back. A click without moving still launches it.
-- **With the keys:** `M` on a circle (`-- MOVE --`), then `h`/`j`/`k`/`l`
+- **Drag a circle by its name** with the mouse. It follows the pointer
+  and lands where you let go. If it would land on (or right against)
+  another circle, it moves to the nearest free spot instead — an empty
+  ring shows where while you drag. Drag to the edge and the canvas
+  scrolls. `Esc` while dragging puts it back. Clicking the ring still
+  launches the circle straight away, and clicking the name only picks it.
+- **With the keys:** `v` on a circle (`-- MOVE --`), then `h`/`j`/`k`/`l`
   to move it a step, `H`/`J`/`K`/`L` four steps. `Enter` puts it down,
   `Esc` puts it back where it was.
 - The wheel scrolls the canvas, and `Shift` with the wheel scrolls across.
@@ -3083,7 +3084,7 @@ Until it is set, `e` tells you the cue is off.
 | Key | Action |
 |-----|--------|
 | `h` `j` `k` `l` | Go to the nearest circle that way; `j` with none below goes to the mixer |
-| `M` | Move the circle: `h`/`j`/`k`/`l` a step, `H`/`J`/`K`/`L` four, `Enter` puts it down, `Esc` puts it back |
+| `v` | Move the circle: `h`/`j`/`k`/`l` a step, `H`/`J`/`K`/`L` four, `Enter` puts it down, `Esc` puts it back |
 | `Enter` | Launch the circle (on the mixer: the automatic mix) |
 | `a` | Add a circle: a file, or a song clip |
 | `e` | The circle in your headphones, or out again |
@@ -3111,8 +3112,8 @@ Until it is set, `e` tells you the cue is off.
 
 `Space Space` still starts and stops the song, and `+`/`-` still change the
 tempo. Everything is clickable too: a circle launches it, its name only picks
-it, the small `◖` beside the name plays it in the headphones, a drag moves
-it, a drag from its `○` links it, a click on a wire edits that link; each deck's
+it, the small `◖` beside the name plays it in the headphones, a drag on
+the name moves it, a drag from its `○` links it, a click on a wire edits that link; each deck's
 `cue` and `■`, the crossfader, `mix`, and the line at the top. On the mixer
 strip the circle you picked stays underlined, since `e`, `x`, `d` and the
 rest still act on it. Deleting a circle that is playing stops it at once.
@@ -3491,8 +3492,8 @@ over 8 bars (`[`/`]` change it), or `j` down to the mixer and `h`/`l` the
 crossfader yourself. See Playground.
 
 **Move circles (the playground's canvas)** — In the playground
-(`Space+X`): drag a circle with the mouse and it lands where you let go. Or
-`M` on it, `h`/`j`/`k`/`l` to move it (`H`/`J`/`K`/`L` four at a time),
+(`Space+X`): drag a circle by its name and it lands where you let go. Or
+`v` on it, `h`/`j`/`k`/`l` to move it (`H`/`J`/`K`/`L` four at a time),
 `Enter` to put it down, `Esc` to put it back. See
 [The playground](#the-playground--launch-loops-mix-two-decks-spacex).
 

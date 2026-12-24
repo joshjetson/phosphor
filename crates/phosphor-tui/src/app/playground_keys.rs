@@ -1,7 +1,7 @@
 //! App methods: the playground's keys.
 //!
 //! The house grammar: h/j/k/l walk to the nearest circle that way, j with
-//! none below onto the mixer strip and k back; `M` holds a circle to carry
+//! none below onto the mixer strip and k back; `v` holds a circle to carry
 //! it about the canvas (`-- MOVE --`: h/j/k/l a step, capitals four, Enter
 //! puts it down, Esc back); Enter launches; Esc backs out — the add
 //! list, then the strip, then the screen. `a` adds, `d` deletes (asking),
@@ -92,7 +92,7 @@ impl App {
             KeyCode::Char('<') => self.nudge_deck(false, true),
             KeyCode::Char(c) => match (c, cursor) {
                 ('L', Some(i)) => self.start_link(i),
-                ('M', Some(i)) => self.hold_circle_place(i),
+                ('v', Some(i)) => self.hold_circle_place(i),
                 ('t', Some(i)) => self.hold_link(i),
                 ('E', Some(i)) => self.toggle_rehearsal(i),
                 ('g', Some(i)) => self.hold_downbeat(i),
@@ -105,7 +105,7 @@ impl App {
                 ('}', Some(i)) => self.scale_circle_bpm(i, 2.0),
                 ('{', Some(i)) => self.scale_circle_bpm(i, 0.5),
                 ('B', Some(i)) => self.toggle_circle_fx(i),
-                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '{' | '}' | 'L' | 'M' | 't' | 'E' | 'g' | 'B', None) => {
+                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '{' | '}' | 'L' | 'v' | 't' | 'E' | 'g' | 'B', None) => {
                     self.flash("no circle here \u{b7} a adds one");
                 }
                 _ => {}
@@ -132,7 +132,7 @@ impl App {
                 KeyCode::Char('L') => (4, 0),
                 KeyCode::Char('K') => (0, -4),
                 KeyCode::Char('J') => (0, 4),
-                KeyCode::Enter | KeyCode::Char('M') => {
+                KeyCode::Enter | KeyCode::Char('v') => {
                     self.put_circle_down(true);
                     return true;
                 }

@@ -1,5 +1,5 @@
 //! App methods: the playground's canvas — a circle carried to a new place
-//! by its keys (`M`, `-- MOVE --`) or by the pointer, a link drawn as a
+//! by its keys (`v`, `-- MOVE --`) or by the pointer, a link drawn as a
 //! wire from a circle's port to another, and the canvas scrolled.
 //!
 //! Both hands carry a circle the same way: it is held as a move (the
@@ -18,14 +18,18 @@ use crate::ui::playground::Shape;
 use phosphor_app::playground::canvas::Place;
 use phosphor_app::playground::screen::Holding;
 
+/// Cells the pointer must go from a name's press before the circle is
+/// carried: a click's wobble moves nothing.
+const DEAD_ZONE: u16 = 2;
+
 impl App {
     // ── By the keys ──
 
-    /// `M`: circle `index` held to be carried.
+    /// `v`, the move tool's letter: circle `index` held to be carried.
     pub(crate) fn hold_circle_place(&mut self, index: usize) {
         self.hold(index, Holding::Move);
         let name = self.circle_name(index);
-        self.flash(format!("moving {name} \u{b7} h j k l \u{b7} enter puts it down"));
+        self.flash(format!("moving {name} \u{b7} enter puts down"));
     }
 
     /// The carried circle moved `dx` units across and `dy` down, the canvas
@@ -55,9 +59,9 @@ impl App {
             self.nav.playground_screen.bring_into_view(at);
         }
         if at == was {
-            self.flash(format!("{name} put down \u{b7} u puts it back"));
+            self.flash(format!("{name} put down \u{b7} u undoes"));
         } else {
-            self.flash(format!("{name} moved off another circle \u{b7} u puts it back"));
+            self.flash(format!("{name} moved off another \u{b7} u undoes"));
         }
     }
 
@@ -95,37 +99,46 @@ impl App {
         Some(Shape::laid(room, self.nav.playground_screen.view))
     }
 
-    /// A press on circle `index`, its ring or its name: taken hold of,
-    /// where on it the pointer is kept — a carry once the pointer leaves
-    /// the cell, a click if the button comes up there.
+    /// A press on circle `index`'s name, its handle: the circle picked at
+    /// once, as a click on the name always did, and taken hold of — where
+    /// on it the pointer is kept — for a carry once the pointer is well
+    /// away.
     pub(super) fn press_circle(&mut self, target: Target, event: &MouseEvent, index: usize) {
+        self.click_playground(Spot::Name(index), false);
         let at = self.circle_place(index);
         let pointer = self.canvas_shape().map_or(at, |s| s.place_at((i32::from(event.column), i32::from(event.row))));
         let by = (i64::from(pointer.x) - i64::from(at.x), i64::from(pointer.y) - i64::from(at.y));
         self.take_hold(target, event, by);
     }
 
-    /// The pointer moved with circle `index` held: carried to it, and the
-    /// canvas scrolled a unit when the pointer is at its edge, so a circle
-    /// can be taken past what the screen shows.
+    /// The pointer moved with circle `index` held by its name: carried to
+    /// it, and the canvas scrolled a unit when the pointer is at its edge,
+    /// so a circle can be taken past what the screen shows. A hand's
+    /// wobble carries nothing: the carry starts only once the pointer is
+    /// [`DEAD_ZONE`] cells from the press and in another unit.
     pub(super) fn drag_circle(&mut self, grab: &Grab, index: usize) {
+        let Some(shape) = self.canvas_shape() else { return };
+        let (x, y) = grab.at;
+        let offset = (-(grab.origin.0 as i32), -(grab.origin.1 as i32));
         if self.carried() != Some(index) {
+            let away = grab.at.0.abs_diff(grab.pressed.0).max(grab.at.1.abs_diff(grab.pressed.1));
+            let to = shape.place_at((i32::from(x), i32::from(y))).moved(offset.0, offset.1);
+            if away < DEAD_ZONE || to == self.circle_place(index) {
+                return;
+            }
             // An edit held on another circle is kept, as Enter keeps it.
             self.settle_held(true);
             self.nav.playground_screen.adding = None;
             self.point_at_circle(index);
             self.hold(index, Holding::Move);
         }
-        let Some(shape) = self.canvas_shape() else { return };
-        let (x, y) = grab.at;
         let room = shape.grid;
         let dx = if x <= room.x { -1 } else { i32::from(x + 1 >= room.right()) };
         let dy = if y <= room.y { -1 } else { i32::from(y + 1 >= room.bottom()) };
         let view = &mut self.nav.playground_screen.view;
         view.pan = view.pan.moved(dx, dy);
         let shape = Shape::laid(room, *view);
-        let pointer = shape.place_at((i32::from(x), i32::from(y)));
-        let to = pointer.moved(-(grab.origin.0 as i32), -(grab.origin.1 as i32));
+        let to = shape.place_at((i32::from(x), i32::from(y))).moved(offset.0, offset.1);
         self.move_circle_to(index, to);
     }
 
@@ -133,20 +146,18 @@ impl App {
     /// false.
     pub(super) fn put_down_on_canvas(&mut self, grab: &Grab, keep: bool) {
         match grab.target {
-            Target::Playground(spot @ (Spot::Circle(_) | Spot::Name(_))) => self.put_down_circle(grab, spot, keep),
+            Target::Playground(Spot::Name(index)) => self.put_down_circle(index, keep),
             Target::Playground(Spot::Port(index)) => self.put_down_port(grab, index, keep),
             _ => {}
         }
     }
 
-    /// The button up over a circle held since its press, at `spot` — or
-    /// Esc, `keep` false: a carry put down, or put back; a press that never
-    /// moved is the click it was, launching the circle or picking it.
-    fn put_down_circle(&mut self, grab: &Grab, spot: Spot, keep: bool) {
-        if grab.travelled {
+    /// The button up over circle `index`'s name, held since its press — or
+    /// Esc, `keep` false: a carry put down, or put back. A press that never
+    /// carried it picked it already.
+    fn put_down_circle(&mut self, index: usize, keep: bool) {
+        if self.carried() == Some(index) {
             self.put_circle_down(keep);
-        } else if keep {
-            self.click_playground(spot, false);
         }
     }
 
@@ -174,7 +185,7 @@ impl App {
             Some(Target::Playground(Spot::Circle(to) | Spot::Name(to) | Spot::Port(to))) if to != index => {
                 self.link_circles(index, to);
             }
-            _ => self.flash("no link made \u{b7} let go on a circle to link"),
+            _ => self.flash("no link made \u{b7} let go on a circle"),
         }
     }
 

@@ -47,7 +47,7 @@ impl App {
         match self.edit_playground("link", |pg, _, _| pg.link(from, to)) {
             Ok(Some(was)) => {
                 let was = self.nav.playground.index_of(was).map_or_else(String::new, |i| self.circle_name(i));
-                self.flash(format!("{name} now goes to {into} (was {was}) \u{b7} its transition kept"));
+                self.flash(format!("{name} now goes to {into} (was {was})"));
             }
             Ok(None) => self.flash(format!("{name} goes to {into} \u{b7} t sets how")),
             Err(why) => self.flash(why),

@@ -248,7 +248,7 @@ pub(super) fn render_bottom_bar(
         } else {
             vec![("enter","launch"),("esc","back"),("tab","fx"),("a","add"),("e","cue"),("x","stop"),("m","mix"),
                  ("B","fx byp"),
-                 ("L","link"),("M","move"),("t","transition"),("E","hear link"),("b","rec set"),("g","downbeat"),
+                 ("L","link"),("v","move"),("t","transition"),("E","hear link"),("b","rec set"),("g","downbeat"),
                  ("1/2","cue A/B"),("q","launch on"),("[]","mix len"),("d","delete"),("n","name"),
                  ("y/p","copy"),("o","once"),(",.","nudge")]
         }

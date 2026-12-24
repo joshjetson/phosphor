@@ -287,15 +287,17 @@ fn circle(buf: &mut Buffer, (at, size): ((u16, u16), usize), index: usize, ctx: 
         set::chain_mark(buf, at, place, index, hits);
     }
     // The port its wire leaves by: a drag from it links, as `L`. The
-    // whole column beside the ring takes the press, a small circle's
-    // port being one cell.
+    // port's cell and the one above and below take the press — a bigger
+    // mark to hit than one cell, and the rest of the column left to the
+    // wires that run there.
     let linked = pg.slots[index].link.is_some();
     let (port, port_style) = match chain.filter(|_| linked) {
         Some((c, _)) => ('\u{25CF}', Style::default().fg(theme::track_color(c - 1))),
         None => ('\u{25CB}', Style::default().fg(theme::quiet_val())),
     };
     put_char(buf, ring.right(), at.1 + h / 2, port, port_style);
-    hits.add(Rect::new(ring.right(), at.1, 1, h).intersection(buf.area), Target::Playground(Spot::Port(index)));
+    let port_rows = Rect::new(ring.right(), (at.1 + h / 2).saturating_sub(1).max(at.1), 1, 3.min(h));
+    hits.add(port_rows.intersection(buf.area), Target::Playground(Spot::Port(index)));
     let label = Rect::new(at.0, at.1 + h, w, 1);
     name_row(buf, label, &pg.slots[index].name, face.name, mark);
     // The name picks the circle without launching it, as h/j/k/l do.
@@ -365,11 +367,11 @@ pub(super) fn tip(spot: Spot, nav: &NavState) -> Option<String> {
     let pg = &nav.playground;
     let name = |i: usize| pg.slots.get(i).map_or_else(String::new, |s| phosphor_app::state::elide_right(&s.name, 20));
     Some(match spot {
-        Spot::Circle(i) => format!("{} {d} click launches {d} drag moves {d} key enter", name(i)),
-        Spot::Name(i) => format!("{} {d} click picks it {d} drag moves {d} key M", name(i)),
+        Spot::Circle(i) => format!("{} {d} click launches {d} key enter {d} drag its name moves it", name(i)),
+        Spot::Name(i) => format!("{} {d} click picks it {d} drag moves it {d} key v", name(i)),
         Spot::Link(i) => format!("{}'s link {d} click edits it {d} key t", name(i)),
         Spot::Port(i) => format!("{} {d} drag to a circle links it {d} key L", name(i)),
-        Spot::Canvas => format!("drag a circle to move it {d} wheel scrolls {d} key M"),
+        Spot::Canvas => format!("drag a name to move its circle {d} wheel scrolls {d} key v"),
         Spot::Strip => format!("the recording's start {d} click puts beat one {d} h/l"),
         Spot::Rec => format!("recording the set {d} click stops it {d} key b"),
         Spot::CircleCue(i) => format!("{} {d} click cues it {d} key e", name(i)),

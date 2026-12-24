@@ -73,7 +73,7 @@ handle_plugin_browser_key	Ctrl+Char('n')	typing: needs the on-screen keyboard
 handle_plugin_browser_key	Ctrl+Char('p')	typing: needs the on-screen keyboard
 handle_plugin_fx_keys	Char('q')	alias of Esc: BACK does the same
 held_keys	Char('G')	beat one guessed again in grid mode: the deck has no playground screen yet
-held_keys	Char('M')	a carried circle put down, as Enter: the deck has no playground screen yet, and a circle is carried by the pointer
+held_keys	Char('v')	a carried circle put down, as Enter: the deck has no playground screen yet, and a circle is carried by the pointer
 plays_on	Char('Q')	the launch quantum let through a held edit: q goes round the same five, as handle_playground_keys's
 plays_on	Char('q')	the launch quantum let through a held edit: the deck has no playground screen yet
 held_keys	Char('E')	rehearsing a link in the headphones: the deck has no playground screen yet, and the cue is a keyboard's

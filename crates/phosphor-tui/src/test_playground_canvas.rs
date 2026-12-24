@@ -60,58 +60,84 @@ fn places(app: &App) -> Vec<Option<phosphor_app::playground::canvas::Place>> {
     app.nav.playground.slots.iter().map(|s| s.at).collect()
 }
 
-/// A circle dragged a circle's room across and down lands there, snapped
+/// Where circle `index`'s name — its handle — is drawn: a cell on it.
+fn handle(app: &App, index: usize) -> (u16, u16) {
+    let r = app.mouse.hits.find(Target::Playground(Spot::Name(index))).unwrap_or_else(|| panic!("no name for {index}"));
+    (r.x + 2, r.y)
+}
+
+/// A circle dragged by its name a circle's room on lands there, snapped
 /// to the canvas, every other circle where the grid had it; one `u` puts
-/// the grid back exactly, and Ctrl+R the move. A press let go where it
-/// landed is still the click that launches.
+/// the grid back exactly, and Ctrl+R the move. The ring launches on the
+/// press, as a clip's button does.
 #[test]
 fn a_dragged_circle_lands_where_it_is_let_go_and_one_undo_puts_it_back() {
     for size in [BIG, SMALL] {
-        let mut app = canvas(3, size);
-        let before: Vec<Rect> = (0..3).map(|i| ring(&app, i)).collect();
-        let r = before[0];
-        // A row down where there is room for one; at the smallest size,
-        // three across, to where the add circle was.
-        let (across, down) = if size == BIG { (r.width + 2, r.height + 1) } else { (3 * (r.width + 2), 0) };
-        let grab = (r.x + 1, r.y + 1);
+        let mut app = canvas(2, size);
+        let before: Vec<Rect> = (0..2).map(|i| ring(&app, i)).collect();
+        // The first a row down and across where there is room for one; at
+        // the smallest size, the second across onto where the add circle
+        // was — clear of the first by more than a unit.
+        let index = if size == BIG { 0 } else { 1 };
+        let r = before[index];
+        let (across, down) = if size == BIG { (r.width + 2, r.height + 1) } else { (r.width + 2, 0) };
+        let grab = handle(&app, index);
         drag(&mut app, grab, (grab.0 + across, grab.1 + down), size);
         assert!(app.nav.playground.pinned(), "{size:?}: the drag gave the circles no places");
-        let moved = ring(&app, 0);
+        let moved = ring(&app, index);
         assert_eq!((moved.x, moved.y), (r.x + across, r.y + down), "{size:?}: it did not land where it was let go");
-        for (i, was) in before.iter().enumerate().skip(1) {
-            assert_eq!(ring(&app, i), *was, "{size:?}: circle {i} moved with it");
-        }
-        assert_eq!(app.nav.playground_screen.cursor, 0);
+        let other = 1 - index;
+        assert_eq!(ring(&app, other), before[other], "{size:?}: circle {other} moved with it");
+        assert_eq!(app.nav.playground_screen.cursor, index);
         assert!(app.nav.playground_screen.held.is_none(), "{size:?}: the carry was left held");
         assert_eq!(app.nav.playground.on(phosphor_core::mixer::playground::PlayerId::A), None, "a drag launched it");
 
         press(&mut app, KeyCode::Char('u'));
         frame_at(&mut app, size.0, size.1);
         assert!(!app.nav.playground.pinned(), "{size:?}: undo kept the places");
-        assert_eq!((0..3).map(|i| ring(&app, i)).collect::<Vec<_>>(), before, "{size:?}: undo did not bring the grid back");
+        assert_eq!((0..2).map(|i| ring(&app, i)).collect::<Vec<_>>(), before, "{size:?}: undo did not bring the grid back");
         press_ctrl(&mut app, 'r');
         frame_at(&mut app, size.0, size.1);
-        assert_eq!(ring(&app, 0), moved, "{size:?}: redo did not move it again");
+        assert_eq!(ring(&app, index), moved, "{size:?}: redo did not move it again");
 
-        // A press that goes nowhere launches, on the button coming up.
+        // The ring launches on the press itself, before any release.
         let at = (moved.x + 1, moved.y + 1);
+        let placed = places(&app);
         mouse(&mut app, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
-        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), at, KeyModifiers::NONE);
-        let id = app.nav.playground.slots[0].id;
-        assert_eq!(app.nav.playground.on(phosphor_core::mixer::playground::PlayerId::A), Some(id), "{size:?}: a click no longer launches");
+        let id = app.nav.playground.slots[index].id;
+        assert_eq!(app.nav.playground.on(phosphor_core::mixer::playground::PlayerId::A), Some(id), "{size:?}: the press did not launch");
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (at.0 + 6, at.1), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (at.0 + 6, at.1), KeyModifiers::NONE);
+        assert_eq!(places(&app), placed, "{size:?}: a drag on the ring moved it");
     }
 }
 
-/// `M` and the keys carry a circle exactly as the pointer does: the same
+/// A click on a name that wobbles a cell picks the circle and moves
+/// nothing: no places given, no undo step.
+#[test]
+fn a_wobbling_click_on_a_name_moves_nothing() {
+    let mut app = canvas(3, BIG);
+    let steps = app.nav.undo_stack.newest_id();
+    let at = handle(&app, 1);
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
+    mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (at.0 + 1, at.1), KeyModifiers::NONE);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (at.0 + 1, at.1), KeyModifiers::NONE);
+    assert!(!app.nav.playground.pinned(), "a wobble gave the circles places");
+    assert_eq!(app.nav.undo_stack.newest_id(), steps, "a wobble made an undo step");
+    assert_eq!(app.nav.playground_screen.cursor, 1, "the click did not pick the circle");
+    assert_eq!(app.nav.playground.on(phosphor_core::mixer::playground::PlayerId::A), None, "a click on a name launched");
+}
+
+/// `v` and the keys carry a circle exactly as the pointer does: the same
 /// place, one undo step, the same grid back; Esc puts it back unmoved, and
 /// the carry says so in its mode tag.
 #[test]
 fn the_keys_carry_a_circle_as_the_pointer_does() {
     let (mut keys, mut hand) = (canvas(3, BIG), canvas(3, BIG));
     let r = ring(&hand, 0);
-    let grab = (r.x + 2, r.y + 1);
+    let grab = handle(&hand, 0);
     drag(&mut hand, grab, (grab.0 + r.width + 2, grab.1 + r.height + 1), BIG);
-    press(&mut keys, KeyCode::Char('M'));
+    press(&mut keys, KeyCode::Char('v'));
     frame_at(&mut keys, BIG.0, BIG.1);
     assert!(screen(&keys, BIG.0, BIG.1).contains("-- MOVE --"));
     // A circle's room is eight units across and four down.
@@ -126,16 +152,16 @@ fn the_keys_carry_a_circle_as_the_pointer_does() {
     assert!(!keys.nav.playground.pinned(), "the carry by keys was more than one step");
 
     // Esc puts it back as it was.
-    press(&mut keys, KeyCode::Char('M'));
+    press(&mut keys, KeyCode::Char('v'));
     press(&mut keys, KeyCode::Char('l'));
     press(&mut keys, KeyCode::Char('j'));
     press(&mut keys, KeyCode::Esc);
     assert!(!keys.nav.playground.pinned(), "Esc kept the carry");
     assert!(keys.nav.playground_screen.open, "Esc on a carry left the playground");
     // And Esc mid-drag puts a carried circle back too.
-    let r = ring(&hand, 1);
-    mouse(&mut hand, MouseEventKind::Down(MouseButton::Left), (r.x + 1, r.y + 1), KeyModifiers::NONE);
-    mouse(&mut hand, MouseEventKind::Drag(MouseButton::Left), (r.x + 4, r.y + 1), KeyModifiers::NONE);
+    let at = handle(&hand, 1);
+    mouse(&mut hand, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
+    mouse(&mut hand, MouseEventKind::Drag(MouseButton::Left), (at.0 + 4, at.1), KeyModifiers::NONE);
     let carried = places(&hand);
     assert!(matches!(hand.nav.playground_screen.held.as_ref().map(|h| &h.what), Some(Holding::Move)));
     press(&mut hand, KeyCode::Esc);
@@ -148,9 +174,9 @@ fn the_keys_carry_a_circle_as_the_pointer_does() {
 #[test]
 fn a_circle_dropped_on_another_moves_off_it() {
     let mut app = canvas(3, BIG);
-    let (a, b) = (ring(&app, 0), ring(&app, 1));
-    let grab = (a.x + 1, a.y + 1);
-    let onto = (b.x + 2, b.y + 1);
+    let b = ring(&app, 1);
+    let grab = handle(&app, 0);
+    let onto = (b.x + 4, grab.1);
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), grab, KeyModifiers::NONE);
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), onto, KeyModifiers::NONE);
     let shown = app.nav.playground.landing(0).unwrap();
@@ -192,7 +218,7 @@ fn wires_run_between_the_right_circles_and_a_set_that_goes_round_goes_round() {
     // along, and up into the first.
     let lane = rings[2].y + rings[2].height + 1;
     assert_eq!(at((rings[2].right() + 1, lane)), '\u{256F}', "the wire back does not turn under the last circle");
-    assert_eq!(at((rings[0].x - 2, lane)), '\u{2570}', "the wire back does not turn up into the first");
+    assert_eq!(at((rings[0].x - 1, lane)), '\u{2570}', "the wire back does not turn up into the first");
     assert_eq!(at((rings[1].x + 2, lane)), '\u{2500}', "the wire back does not run under the circles");
     // A click on a wire holds its link.
     let wire = (rings[1].x - 1, rings[1].y + mid);
@@ -266,8 +292,9 @@ fn a_session_keeps_the_places_and_an_old_one_keeps_its_grid() {
     let gap = grid[1].x - grid[0].x;
     assert_eq!(gap, grid[0].width + 2);
 
-    let r = grid[2];
-    drag(&mut app, (r.x + 1, r.y + 1), (r.x + 1, r.y + r.height + 2), BIG);
+    let (r, at) = (grid[2], handle(&app, 2));
+    drag(&mut app, at, (at.0, at.1 + r.height + 1), BIG);
+    assert!(app.nav.playground.pinned(), "the drag moved nothing");
     assert!(app.do_save(path.to_str().unwrap()));
     let mut back = App::new(phosphor_core::EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false);
     back.do_load(path.to_str().unwrap());
@@ -291,7 +318,7 @@ fn the_canvas_draws_at_every_size_and_scrolls() {
         assert!(text.contains('\u{25B8}'), "{size:?}: no wire drawn:\n{text}");
         // Carry the first circle far down and right: past the screen.
         app.nav.playground_screen.cursor = 0;
-        press(&mut app, KeyCode::Char('M'));
+        press(&mut app, KeyCode::Char('v'));
         for _ in 0..10 {
             press(&mut app, KeyCode::Char('J'));
             press(&mut app, KeyCode::Char('L'));
@@ -319,4 +346,31 @@ fn the_canvas_draws_at_every_size_and_scrolls() {
         let now = app.nav.playground_screen.view.pan;
         assert!(now.y > pan.y && now.x > pan.x, "{size:?}: the wheel did not scroll the canvas: {pan:?} to {now:?}");
     }
+}
+
+/// A wire reads as leaving its circle: level ports join straight, others
+/// turn once in the column just past the source's port — never in the
+/// port column of the circle before the target. A wire going back takes
+/// the nearest row clear of circles, over or under, and comes in down
+/// the arrow's own column.
+#[test]
+fn wires_turn_by_their_source_and_go_back_along_clear_rows() {
+    use crate::ui::playground::wires::route;
+    let room = Rect::new(0, 0, 100, 40);
+    let ring = (6, 3);
+    let all_open = |_: i32, _: i32, _: i32| true;
+    // Level: straight across.
+    let level = route((10, 10), (30, 10), ring, room, all_open);
+    assert_eq!(level.points(), &[(16, 11), (29, 11)]);
+    // A row down: the turn at the source's port + 1, not at the target's
+    // left neighbour's port (to.x - 2).
+    let down = route((10, 10), (40, 14), ring, room, all_open);
+    assert_eq!(down.points(), &[(16, 11), (17, 11), (17, 15), (39, 15)]);
+    // Back, with the row under blocked: the lane goes over instead.
+    let under_blocked = |y: i32, _: i32, _: i32| y != 14;
+    let back = route((40, 10), (10, 10), ring, room, under_blocked);
+    assert_eq!(back.points(), &[(46, 11), (47, 11), (47, 9), (9, 9), (9, 11)]);
+    // Nothing blocked: under the circles' names.
+    let back = route((40, 10), (10, 10), ring, room, all_open);
+    assert_eq!(back.points()[2], (47, 14));
 }

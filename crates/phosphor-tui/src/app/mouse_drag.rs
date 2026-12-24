@@ -33,6 +33,9 @@ pub(crate) struct Grab {
     /// leaves that cell, so a press let go where it landed is a click.
     pub(crate) at: (u16, u16),
     settled: (u16, u16),
+    /// Where the press landed, for a drag that waits to start until the
+    /// pointer is well away from it.
+    pub(crate) pressed: (u16, u16),
     /// The button has come up: the next settle is the last.
     pub(crate) released: bool,
     /// The undo stack's newest step when the press came, which the steps
@@ -96,6 +99,7 @@ impl App {
             },
             at,
             settled: at,
+            pressed: at,
             released: false,
             undo_mark,
             press_mark: undo_mark,
@@ -191,7 +195,7 @@ impl App {
             Target::Brace(_) => self.drag_brace(grab),
             Target::Wave => self.drag_wave(grab),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
-            Target::Playground(crate::ui::hit::Spot::Circle(i) | crate::ui::hit::Spot::Name(i)) => self.drag_circle(grab, i),
+            Target::Playground(crate::ui::hit::Spot::Name(i)) => self.drag_circle(grab, i),
             Target::Playground(crate::ui::hit::Spot::Port(i)) => self.drag_port(grab, i),
             target if Self::drags_control(target) => self.drag_control(grab),
             _ => {}
@@ -257,10 +261,10 @@ impl App {
             Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event),
             Target::Wave => self.press_wave(event),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.press_crossfader(target, event),
-            // A circle a link being made takes is a click, as Enter on it.
-            Target::Playground(crate::ui::hit::Spot::Circle(i) | crate::ui::hit::Spot::Name(i))
-                if self.nav.playground_screen.linking.is_none() =>
-            {
+            // A circle's name is its handle, as a clip's title bar is; its
+            // ring launches on the press. A link being made takes either
+            // as a click, as Enter on it.
+            Target::Playground(crate::ui::hit::Spot::Name(i)) if self.nav.playground_screen.linking.is_none() => {
                 self.press_circle(target, event, i);
             }
             Target::Playground(crate::ui::hit::Spot::Port(_)) => {

@@ -49,18 +49,21 @@ fn a_circle_put_down_on_another_lands_on_the_nearest_free_place() {
     pg.move_circle(0, Place::new(20, 8), GRID);
     pg.move_circle(1, Place::new(40, 8), GRID);
     // Dropped two units right of circle 0, on it: the free place nearest
-    // is beside it, clear of it, the same every time.
+    // is beside it with a unit to spare for the wires, the same every time.
     pg.move_circle(2, Place::new(22, 8), GRID);
     let landing = pg.landing(2).unwrap();
     assert_eq!(pg.land(2), Some(landing), "it landed elsewhere than it showed");
-    assert_eq!(landing, Place::new(28, 8), "not the nearest free place");
-    // Landed clear of every other circle.
+    assert_eq!(landing, Place::new(29, 8), "not the nearest free place");
+    // Landed clear of every other circle, a unit to spare across.
     let all = places(&pg);
     for (i, p) in all.iter().enumerate().take(2) {
-        let clear = p.x.abs_diff(landing.x) >= PITCH.x || p.y.abs_diff(landing.y) >= PITCH.y;
-        assert!(clear, "it covers circle {i}");
+        let clear = p.x.abs_diff(landing.x) > PITCH.x || p.y.abs_diff(landing.y) >= PITCH.y;
+        assert!(clear, "it is on or against circle {i}");
     }
-    // Where nothing is in the way, it stays where it was put.
+    // Right against another, it moves the unit off; where nothing is in
+    // the way, it stays where it was put.
+    pg.move_circle(2, Place::new(20 + PITCH.x, 8), GRID);
+    assert_eq!(pg.land(2), Some(Place::new(20 + PITCH.x + 1, 8)));
     pg.move_circle(2, Place::new(60, 30), GRID);
     assert_eq!(pg.land(2), Some(Place::new(60, 30)));
 }

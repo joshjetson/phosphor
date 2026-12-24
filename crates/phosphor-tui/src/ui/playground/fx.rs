@@ -165,7 +165,10 @@ pub(super) fn circle_marks(buf: &mut Buffer, ring: Rect, index: usize, nav: &Nav
         }
     }
     if nav.playground_screen.active(pg.slots.len()) == Some(index) {
-        let mid = ring.y + ring.height / 2;
+        // A row under the middle: the middle row's cells beside the ring
+        // are the wires' — the port a wire leaves by, the arrowhead one
+        // comes in on — and a pointer there would read as a link.
+        let mid = ring.y + (ring.height / 2 + 1).min(ring.height.saturating_sub(1));
         let style = Style::default().fg(theme::glow().accent).add_modifier(Modifier::BOLD);
         if ring.x > area.x && mid < area.bottom() {
             put_char(buf, ring.x - 1, mid, '\u{25B8}', style);

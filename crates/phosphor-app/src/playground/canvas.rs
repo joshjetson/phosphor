@@ -42,6 +42,10 @@ impl Place {
 /// gap beside it where its wire leaves and the next one's arrives.
 pub const PITCH: Place = Place { x: 8, y: 4 };
 
+/// The unit kept free beside a circle put down, across: its neighbours'
+/// wires run there. Circles never moved keep the grid's packing.
+const GUTTER: u16 = 1;
+
 /// The farthest a place goes, across or down: far past any screen, short
 /// of anything that could overflow on the way to one.
 const FARTHEST: u16 = 4000;
@@ -174,26 +178,35 @@ impl PlaygroundState {
 
     /// Circle `index` moved to `to` — by a key or the pointer, the same
     /// for both: the circles pinned first if they stood in the grid.
-    /// Where it lands for good is [`PlaygroundState::land`]'s. Answers
-    /// whether it moved.
+    /// Where it lands for good is [`PlaygroundState::land`]'s. A move to
+    /// where it stands is none: nothing is pinned, nothing changes for an
+    /// undo step to keep. Answers whether it moved.
     pub fn move_circle(&mut self, index: usize, to: Place, grid: Grid) -> bool {
-        if index >= self.slots.len() {
+        let to = to.moved(0, 0);
+        if index >= self.slots.len() || self.place(index, grid, 0) == to {
             return false;
         }
         self.pin(grid);
-        let to = to.moved(0, 0);
-        let slot = &mut self.slots[index];
-        let moved = slot.at != Some(to);
-        slot.at = Some(to);
-        moved
+        self.slots[index].at = Some(to);
+        true
+    }
+
+    /// Whether circle `index` put down at `at` would cover another, or
+    /// stand right against one across: a circle put down keeps a unit of
+    /// [`GUTTER`] beside its neighbours, so the wires between them have a
+    /// column of their own.
+    fn crowded(&self, at: Place, index: usize) -> bool {
+        self.slots.iter().enumerate().any(|(i, s)| {
+            i != index && s.at.is_some_and(|p| p.x.abs_diff(at.x) < PITCH.x + GUTTER && p.y.abs_diff(at.y) < PITCH.y)
+        })
     }
 
     /// Where circle `index` would land if it were put down now: where it
-    /// is, or — on another — the free place nearest it.
+    /// is, or — on or against another — the free place nearest it.
     #[must_use]
     pub fn landing(&self, index: usize) -> Option<Place> {
         let at = self.slots.get(index)?.at?;
-        Some(if self.covered(at, Some(index)) { self.free_near(at, index) } else { at })
+        Some(if self.crowded(at, index) { self.free_near(at, index) } else { at })
     }
 
     /// Circle `index` put down: moved off any circle it covers to the
@@ -222,7 +235,7 @@ impl PlaygroundState {
                     continue;
                 }
                 let at = Place { x: x as u16, y: y as u16 };
-                if !self.covered(at, Some(index)) {
+                if !self.crowded(at, index) {
                     best = Some((cost, at));
                 }
             }
