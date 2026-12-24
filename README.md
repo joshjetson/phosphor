@@ -2075,18 +2075,48 @@ A Tonnetz is a map of notes laid out so that every triangle on it is a
 chord: fifths run across, thirds run up the slopes, and the triangles that
 share a side share two notes. Moving to a neighbour changes one note by a
 step, so every move sounds smooth, and the Tonnetz effect lets you walk
-that map from your keyboard.
+that map from your keyboard or a pad controller.
 
 1. Select an instrument track, open `[trk fx]`, press **`a`** and pick
    **`tonnetz · midi`**.
-2. Play a key below the split (**C4**) to start somewhere: one key is its
+2. Play a key in the **C2** octave to start somewhere: one key is its
    major chord, a key with the minor third above it is the minor one.
-3. Play keys above the split. Each key is a move, not a note: the chord
-   goes to a neighbour and sounds while you hold the key. The notes the two
-   chords share keep ringing; only the voice that moves plays again.
+3. Play keys from **C3** up. Each key is a move, not a note: the chord
+   goes somewhere new and sounds while you hold the key. The notes the two
+   chords share keep ringing; only the voices that move play again.
 
-The key map is the same in every octave. From C major, most keys land on
-the chord with their own name:
+The **mode** knob picks how the keys are read: **layers** (the whole
+keyboard, the default), **simple** (one octave of moves, repeated) or
+**pads** (a pad grid). Songs made before the layers came open in simple
+and play exactly as they did.
+
+### Layers: every octave a different job
+
+Each octave of the keyboard does one kind of thing, and inside every
+octave the keys read the same way left to right, so once you know one
+octave you know the pattern of them all:
+
+| keys | layer | what a key does |
+|---|---|---|
+| A0 – B1 | bass | puts that note under the chord while you hold it (C/E, F/A …). On its own it plays the bass note |
+| C2 – B2 | start | picks a chord to jump to |
+| C3 – B3 | moves | the single moves (the table below) |
+| C4 – B4 | two-step | the 12 chords the single moves can't reach, so the two octaves cover all 24 |
+| C5 – B5 | named | moves with names, counted from the chord: C# the tritone sub, D the V of V, Eb E Ab A the chromatic mediants, F the borrowed iv, G the V7, Bb the backdoor bVII7, C home, F# and B a step round the octatonic and hexatonic cycles |
+| C6 – B6 | colour | the single moves again, landing with colour: maj7/m7, add9, sus2, sus4, and G lands on the dominant 7 |
+| C7 – C8 | voicing | C/D an octave down/up, C#/D# the inversion below/above, E closer, F wider, F# the next bass, G sevenths on/off, G# latch on/off, A back to the chord before, Bb again, B home, C8 everything off |
+
+The voicing keys change how the chord sounds, not your knobs. They reset
+when you press play or go home.
+
+On a keyboard with fewer than 88 keys, use its octave buttons to reach
+the other layers. The **keys** knob says how big your keyboard is, and
+the ribbon under the map shows the layers with the one you're on lit and
+your keyboard's reach bracketed under it, so you always know where you
+are.
+
+The single moves are the same in every layer that uses them. From C
+major, most keys land on the chord with their own name:
 
 | key | move | from C | from Am |
 |---|---|---|---|
@@ -2108,22 +2138,56 @@ triangle, and pressing the same one again comes back. The black keys pair
 up as mirrors: Eb and F# go a minor third each way, Ab and Bb a major
 third.
 
+**Simple.** The first layout, kept for anyone who likes it: keys below
+the split (**C4**) pick the chord and every octave above it plays the
+single moves.
+
+### Pads: the map under your fingers
+
+With **mode** on **pads**, each pad of a grid controller is a note of the
+map: fifths run to the right and major thirds run up. Any three pads that
+all touch make a chord, and every chord has the same shape in every key:
+
+- a pad, the pad to its right and the pad above it — **major** (an L);
+- a pad, the pad to its right and the pad below that one — **minor**.
+
+Hold one pad for a note, two for an interval, three for a chord, a fourth
+for a seventh. The notes are voiced in the low/high range and led from
+the last chord, so moving one finger moves one voice.
+
+Tell the Tonnetz which pad is which with the **pads** knob: **lpad** for
+a Launchpad in Programmer mode (switch it to Programmer mode first, from
+its settings), or **4×4**, **4×8** and **8×8** for grids whose rows count
+up from the **first** note (MPK, Maschine, Push's user mode, the Deck).
+Or press **`r`** on the panel and hit the bottom-left pad, then the one
+above it: the Tonnetz sets both knobs for you, and **`u`** undoes it.
+
+The bottom-left pad plays the start chord's root. The Launchpad's arrow
+buttons scroll the grid around the map; play and home put it back. The
+map wraps round, so on an 8×8 every chord is already there somewhere, and
+scrolling only moves it under your hand. On a 4×4 it changes what you can
+reach. Notes from keys that aren't pads play as themselves.
+
 **What the panel shows.** The map itself, with your chord lit in the
-middle and its three notes marked. Every triangle a key can reach is
-labelled with that key and its move, so you can see where each key will
-take you. A line runs back through the last few chords you walked, and
-`◆` marks the start chord. Beside the map: the chord in big letters, what
-it is counted from the start chord (`bVI of C`), the move you just made,
-the path so far, and the notes on a small keyboard, the ones that moved
-brightest. Under the map, each key with its move and the chord it plays
-from here. Click a triangle to play its chord; drag across triangles to
-walk with the mouse. The map keeps your chord in the middle and wraps round,
-because the notes repeat.
+middle and its three notes marked. Every triangle a key of the layer you're
+on can reach is labelled with that key and its move, so you can see where
+each key will take you. The two-step and named layers reach further, so
+the map zooms out for them. A line runs back through the last few chords
+you walked, and `◆` marks the start chord. Beside the map: the chord in
+big letters, what it is counted from the start chord (`bVI of C`), the
+move you just made, the path so far, and the notes on a small keyboard,
+the ones that moved brightest. Under the map, the layer ribbon, then the
+twelve keys of the layer you're on, each with its move and the chord it
+plays from here. On the pads, the map is your grid, note for note, with
+the pads you hold lit and the chord they make named. Click a triangle to
+play its chord; drag across triangles to walk with the mouse.
 
-The knobs (`Enter` on the tonnetz row, then `j`/`k` and `h`/`l`):
+The knobs (`Enter` on the tonnetz row, then `j`/`k` and `h`/`l`). A knob
+the mode doesn't use is drawn dim:
 
-- **mode** — **walk**, the keyboard way of playing it.
-- **split** — where the start keys end and the move keys begin. Default C4.
+- **mode** — **layers**, **simple** or **pads**.
+- **split** — simple only: where the start keys end and the move keys
+  begin. Default C4.
 - **start** — the chord the walk starts from. Default C.
 - **low** / **high** — the range the chords are voiced in. Default F3 to F5;
   keep at least an octave and a half between them.
@@ -2135,9 +2199,14 @@ The knobs (`Enter` on the tonnetz row, then `j`/`k` and `h`/`l`):
 - **latch** — **on** keeps the chord ringing after you let go, until the
   next key moves it.
 - **trail** — how many past chords the map draws.
+- **keys** — layers only: your keyboard's size (25, 37, 49, 61 or 88),
+  for the ribbon.
+- **pads** / **first** — pads only: the grid's layout and its bottom-left
+  note.
 
 Panel keys: **`g`** goes back to the start chord, **`G`** makes the chord
-you're on the start chord, **`x`** stops a latched chord.
+you're on the start chord, **`x`** stops a latched chord, **`r`** learns a
+pad grid.
 
 Every time you press play, every time a loop comes round and every time a
 clip begins, the walk starts again at the start chord. So a clip of moves
@@ -3344,13 +3413,16 @@ note that fits it. Its panel names the chord you hold. Knobs: `split`, `fit`
 in `[trk fx]` copies it to another track. Full section:
 [Chordulator](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss).
 
-**Tonnetz** — Add `tonnetz · midi` (see Add an effect). A key below C4 picks
-a chord; each key above it is a move to a neighbouring chord, voice-led, so
-one note moves at a time. Its panel draws the map with your chord lit and
-every key's destination labelled. Knobs: `mode`, `split`, `start`, `low`,
-`high`, `voicing`, `bass`, `7ths`, `latch`, `trail`. On the panel `g` goes
-home, `G` makes this chord home, `x` stops a latched chord; click a triangle
-to play it. Full section:
+**Tonnetz** — Add `tonnetz · midi` (see Add an effect). In layers mode
+each octave is a job: A0–B1 a bass note, C2 picks a chord, C3 the single
+moves, C4 two-step moves, C5 named moves, C6 moves with colour, C7 the
+voicing. Every move is voice-led, so few notes move at a time. Simple mode
+is one octave of moves repeated; pads mode makes a grid controller the map
+itself. Its panel draws the map with your chord lit and every key's
+destination labelled. Knobs: `mode`, `split`, `start`, `low`, `high`,
+`voicing`, `bass`, `7ths`, `latch`, `trail`, `keys`, `pads`, `first`. On
+the panel `g` goes home, `G` makes this chord home, `x` stops a latched
+chord, `r` learns a pad grid; click a triangle to play it. Full section:
 [Tonnetz](#tonnetz--walk-from-chord-to-chord-one-key-a-move).
 
 **Chop a recording** — On a sampler's pad map, `c` chops the sound on the

@@ -253,6 +253,9 @@ pub struct FxView {
     /// q, slope, on, trim. The other faces' knobs are their panels' rows,
     /// so `band` serves them.
     pub face_knob: usize,
+    /// The Tonnetz is learning a pad grid (`r`): `Some(None)` waits for the
+    /// bottom-left pad, `Some(Some(note))` for the pad above it.
+    pub pad_learn: Option<Option<u8>>,
 }
 
 impl FxView {
@@ -285,11 +288,13 @@ impl FxView {
         self.band = 0;
         self.control = 0;
         self.locked = false;
+        self.pad_learn = None;
     }
 
     /// Shut the panel, answering whether one was open.
     pub fn close(&mut self) -> bool {
         self.locked = false;
+        self.pad_learn = None;
         let midi = self.midi_slot.take().is_some();
         self.slot.take().is_some() || midi
     }

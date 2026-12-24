@@ -214,6 +214,7 @@ impl App {
             | Target::NoteEnd(_)
             | Target::PianoKey(..)
             | Target::Triangle(_)
+            | Target::PadTriangle(_)
             | Target::Step(..)
             | Target::SeqLane(_)
             | Target::ClipEdge(..)

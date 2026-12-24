@@ -1,12 +1,16 @@
 //! The Tonnetz's panel: the lattice, the chord on it, and where each key
 //! goes from here.
 //!
-//! The lattice takes the most room (see [`lattice`]). Beside it are the
+//! The lattice takes the most room (see [`lattice`]): around the chord for
+//! the keyboard's modes, the grid itself for the pads. Beside it are the
 //! knobs, the chord in big letters with its numeral from the start chord,
 //! the move just made, and the voicing on a small keyboard — the voices
 //! that moved lit in the accent, the ones held still a shade darker, the
-//! bass in the left hand's colour. Under the lattice, the key map: every
-//! key of the octave, its move, and the chord it plays from here.
+//! bass in the left hand's colour. Under the lattice (see [`strips`]): in
+//! the layers, a ribbon of the keyboard's layers with the one in play lit
+//! and the keys the keyboard covers bracketed; then that layer's twelve
+//! keys, each with its move and the chord it plays from here. On the pads,
+//! the two shapes a chord takes.
 //!
 //! Everything live comes from the engine through the track's handle — the
 //! walk in one word, the keys in six — read once a frame, nothing locked.
@@ -16,11 +20,14 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
-use phosphor_core::chord_vocab::by_suffix;
+use phosphor_core::chord_vocab::{by_suffix, identify_mask};
 use phosphor_core::midi_fx::tonnetz::lattice::Triad;
+use phosphor_core::midi_fx::tonnetz::layers::{key_to, Colour, Layer};
+use phosphor_core::midi_fx::tonnetz::pads::Grid;
 use phosphor_core::midi_fx::tonnetz::walk::{key_between, Move, Walk};
 use phosphor_core::midi_fx::tonnetz::{
-    MIN_RANGE, TONNETZ_BASS_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_LOW_PARAM, TONNETZ_SEVENTHS_PARAM,
+    Mode, Played, MIN_RANGE, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_KEYS_PARAM,
+    TONNETZ_LOW_PARAM, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM, TONNETZ_PARAMS, TONNETZ_SEVENTHS_PARAM,
     TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
 };
 use phosphor_core::midi_fx::HandKeys;
@@ -32,6 +39,7 @@ use crate::state::{MidiFxInstance, MidiFxType, NavState, TrackState};
 use crate::theme;
 
 mod lattice;
+mod strips;
 
 /// How wide the side column is in the wide layout.
 const SIDE_W: u16 = 34;
@@ -40,24 +48,28 @@ const SIDE_W: u16 = 34;
 /// lattice with room for both.
 const WIDE_W: u16 = 90;
 
-/// The rows the key map under the lattice takes.
-const MAP_H: u16 = 3;
-
 /// What the engine last said, and the knobs it is read against.
 struct Live {
+    mode: Mode,
     walk: Walk,
     sounding: bool,
     keys: HandKeys,
+    played: Played,
     home: Triad,
-    sevenths: bool,
     bass: bool,
     split: u8,
     trail: usize,
+    size: u8,
+    grid: Grid,
+    first: u8,
 }
 
 impl Live {
     fn read(track: &TrackState, slot: usize, instance: &MidiFxInstance) -> Self {
-        let param = |i: usize| instance.params.get(i).copied().unwrap_or(0.0).round().max(0.0) as u8;
+        let param = |i: usize| {
+            instance.params.get(i).copied().unwrap_or(TONNETZ_PARAMS[i].default).round().max(0.0) as u8
+        };
+        let mode = crate::state::tonnetz_mode(&instance.params);
         let home = Triad::from_index(param(TONNETZ_START_PARAM).min(23));
         let (word, keys) = track.handle.as_ref().map_or((0, HandKeys::default()), |h| {
             (h.walk.load(std::sync::atomic::Ordering::Relaxed), h.hand_keys.load(slot))
@@ -66,16 +78,28 @@ impl Live {
         // walk would start.
         let told = Walk::from_bits(word).filter(|_| !instance.bypass);
         let keys = if told.is_some() { keys } else { HandKeys::default() };
+        let mut played = Played::from_word(if told.is_some() { word } else { 0 }, mode == Mode::Pads);
+        if told.is_none() {
+            // Resting: the colour the knob gives and the start's corner.
+            played.corner = home.root;
+            if param(TONNETZ_SEVENTHS_PARAM) > 0 {
+                played.colour = Colour::Seventh;
+            }
+        }
         let (walk, sounding) = told.unwrap_or((Walk::at(home), false));
         Self {
+            mode,
             walk,
             sounding,
             keys,
+            played,
             home,
-            sevenths: param(TONNETZ_SEVENTHS_PARAM) > 0,
             bass: param(TONNETZ_BASS_PARAM) > 0,
             split: param(TONNETZ_SPLIT_PARAM),
             trail: usize::from(param(TONNETZ_TRAIL_PARAM)),
+            size: param(TONNETZ_KEYS_PARAM),
+            grid: Grid::from_index(param(TONNETZ_PADS_PARAM)),
+            first: param(TONNETZ_FIRST_PARAM),
         }
     }
 
@@ -84,29 +108,67 @@ impl Live {
         &t[..t.len().min(self.trail)]
     }
 
-    /// The chord's name as the vocabulary writes it: the triad, its
-    /// seventh when the knob adds one, over the bass when there is one.
-    fn name(&self) -> String {
-        let bass = self.bass.then(|| (0..128u8).find(|&n| self.keys.chord & 1 << n != 0)).flatten();
-        chord_name(self.walk.chord, self.sevenths, bass.map(|b| b % 12))
+    /// The layer in play: the one the last key was on, in the layers; the
+    /// single moves, the only ones, in the simple layout.
+    fn layer(&self) -> Option<Layer> {
+        match self.mode {
+            Mode::Simple => Some(Layer::Single),
+            Mode::Layers => Some(self.played.layer),
+            Mode::Pads => None,
+        }
     }
 
-    /// The move keys down now: the pitch classes above the split.
-    fn moves_down(&self) -> u16 {
-        let above = self.keys.pressed & !((1u128 << self.split.min(127)) - 1);
-        (0..128u8).filter(|&n| above & 1 << n != 0).fold(0, |m, n| m | 1 << (n % 12))
+    /// The pitch classes sounding.
+    fn sounding_pcs(&self) -> u16 {
+        if !self.sounding && self.mode == Mode::Pads {
+            return 0;
+        }
+        pcs_of(self.keys.chord)
+    }
+
+    /// The chord's name as the vocabulary writes it: the triad in its
+    /// colour, over the bass when there is one. On the pads, whatever the
+    /// pads sound, named if it is a chord and spelt out if not.
+    fn name(&self) -> String {
+        let lowest = (0..128u8).find(|&n| self.keys.chord & 1 << n != 0);
+        if self.mode == Mode::Pads && self.sounding {
+            let pcs = self.sounding_pcs();
+            let bass = lowest.map_or(0, |b| b % 12);
+            // Named over its bass only when the bass knob puts one there:
+            // the voicing's inversions are the voice leading's business.
+            return match identify_mask(pcs, bass) {
+                Some((root, quality)) => {
+                    let over = (self.bass && bass != root).then_some(bass);
+                    phosphor_app::chords::Chord::spelled(root, quality, over).name()
+                }
+                None => (0..12u8).filter(|pc| pcs & 1 << pc != 0).map(lattice_name).collect::<Vec<_>>().join(" "),
+            };
+        }
+        let bass = if self.bass || self.bass_key_down() { lowest } else { None };
+        chord_name(self.walk.chord, self.played.colour, bass.map(|b| b % 12))
+    }
+
+    /// Whether a key of the layers' bass octaves is down.
+    fn bass_key_down(&self) -> bool {
+        let (_, top) = Layer::Bass.span();
+        self.mode == Mode::Layers && self.keys.pressed & ((1u128 << (top + 1)) - 1) != 0
     }
 }
 
-/// A triad's name, with its seventh, over a bass.
-fn chord_name(triad: Triad, seventh: bool, bass: Option<u8>) -> String {
-    let suffix = match (triad.minor, seventh) {
-        (false, false) => "",
-        (true, false) => "m",
-        (false, true) => "maj7",
-        (true, true) => "m7",
-    };
-    let quality = by_suffix(suffix).unwrap_or(0);
+/// A note's name, flat or sharp the way its key signature writes it.
+fn lattice_name(pc: u8) -> &'static str {
+    phosphor_midi::note::pitch_class_spelled(pc, phosphor_app::chords::flat_by_default(pc, None))
+}
+
+/// The pitch classes of a set of keys.
+fn pcs_of(keys: u128) -> u16 {
+    (0..128u8).filter(|&n| keys & 1 << n != 0).fold(0, |m, n| m | 1 << (n % 12))
+}
+
+/// A triad's name in a colour, over a bass.
+pub(super) fn chord_name(triad: Triad, colour: Colour, bass: Option<u8>) -> String {
+    let quality = by_suffix(colour.suffix(triad.minor)).unwrap_or(0);
+    let bass = bass.filter(|&b| b != triad.root);
     phosphor_app::chords::Chord::spelled(triad.root, quality, bass).name()
 }
 
@@ -136,50 +198,93 @@ pub(super) fn render(
     let body = Rect { y: area.y + 1, height: area.height - 1, ..area };
     let hover = hits.hovered().and_then(|(_, t)| match t {
         Target::Triangle(i) => Some(Triad::from_index(i)),
+        Target::PadTriangle(notes) => pad_triad(&live, notes),
         _ => None,
     });
     let name = live.name();
+    let marks = strips::marks(&live);
+    let steps = match live.layer() {
+        Some(Layer::TwoStep | Layer::Named) => 7.0,
+        _ => 4.5,
+    };
     let scene = lattice::Scene {
         chord: live.walk.chord,
         trail: live.trail(),
-        partner: live.sevenths.then(|| live.walk.chord.seventh_partner()),
+        partner: (live.played.colour == Colour::Seventh).then(|| live.walk.chord.seventh_partner()),
         home: live.home,
         hover,
         sounding: live.sounding,
         tc,
         name: &name,
+        marks: &marks,
+        steps,
+    };
+    let pads = (live.mode == Mode::Pads).then(|| pad_scene(&live));
+    let draw = |frame: &mut Frame, grid: Rect, hits: &mut HitMap| match &pads {
+        Some(p) => lattice::draw_pads(frame.buffer_mut(), grid, &scene, p, hits),
+        None => lattice::draw(frame.buffer_mut(), grid, &scene, hits),
     };
     if wide {
         let side = Rect { width: SIDE_W, ..body };
         let right = Rect { x: body.x + SIDE_W + 1, width: body.width - SIDE_W - 1, ..body };
-        let map_h = if right.height >= 12 { MAP_H } else { 0 };
-        let grid = Rect { height: right.height - map_h, ..right };
-        lattice::draw(frame.buffer_mut(), grid, &scene, hits);
-        if map_h > 0 {
-            key_map(frame, Rect { y: grid.bottom(), height: map_h, ..right }, &live);
-        }
+        let under = strips::height(&live, right.height);
+        let grid = Rect { height: right.height - under, ..right };
+        draw(frame, grid, hits);
+        strips::draw(frame, Rect { y: grid.bottom(), height: under, ..right }, &live);
         draw_side(frame, side, nav, instance, &live, tc, hits);
     } else {
         // Narrow: the knobs keep a column, since they are what is being
-        // edited, and the lattice takes the rest; the move just made runs
-        // along the bottom.
+        // edited, and the lattice takes the rest; the layer ribbon, where
+        // there are layers, and the move just made run along the bottom.
         let knobs_w = 22.min(body.width / 2);
         let status_h = u16::from(body.height >= 6);
-        let grid = Rect { width: body.width - knobs_w - 1, height: body.height - status_h, ..body };
-        lattice::draw(frame.buffer_mut(), grid, &scene, hits);
+        let ribbon_h = u16::from(body.height >= 10 && live.mode == Mode::Layers);
+        let grid = Rect { width: body.width - knobs_w - 1, height: body.height - status_h - ribbon_h, ..body };
+        draw(frame, grid, hits);
         let knobs = Rect { x: grid.right() + 1, width: knobs_w, height: grid.height, ..body };
         knob_column(frame, knobs, nav, instance, tc, hits);
+        if ribbon_h > 0 {
+            strips::ribbon(frame, Rect { y: grid.bottom(), height: 1, ..body }, &live);
+        }
         if status_h > 0 {
             put(frame, Rect { y: body.bottom() - 1, height: 1, ..body }, 0, status(&live));
         }
     }
 }
 
-/// The top line: the device and its state, and — narrow, where the chord
+/// The pad grid as the knobs and the engine have it.
+fn pad_scene(live: &Live) -> lattice::PadScene {
+    let (cols, rows) = live.grid.size();
+    let mut notes = [[None; 8]; 8];
+    let mut pressed = 0u64;
+    for r in 0..rows {
+        for c in 0..cols {
+            let note = live.grid.note_of((c, r), live.first);
+            notes[usize::from(r)][usize::from(c)] = note;
+            if note.is_some_and(|n| live.keys.pressed & 1 << n != 0) {
+                pressed |= 1 << (c + 8 * r);
+            }
+        }
+    }
+    lattice::PadScene { cols, rows, corner: live.played.corner, notes, pressed, sounding: live.sounding_pcs() }
+}
+
+/// The triad three pads make, by the notes they send.
+fn pad_triad(live: &Live, notes: [u8; 3]) -> Option<Triad> {
+    let mut mask = 0u16;
+    for n in notes {
+        let pad = live.grid.pad_of(n, live.first)?;
+        mask |= 1 << phosphor_core::midi_fx::tonnetz::pads::pad_pitch(live.played.corner, pad);
+    }
+    (0..24u8).map(Triad::from_index).find(|t| t.mask() == mask)
+}
+
+/// The top line: the device and its mode, and — narrow, where the chord
 /// has no letters of its own — the chord.
 fn title(instance: &MidiFxInstance, live: &Live, wide: bool, fed: Option<&str>) -> Line<'static> {
     let mut spans = vec![Span::styled(" tonnetz ", theme::amber_bright().add_modifier(Modifier::BOLD))];
-    spans.push(Span::styled("walk ", theme::bright()));
+    let mode = instance.fx_type.value_text(TONNETZ_MODE_PARAM, live.mode as u8 as f32);
+    spans.push(Span::styled(format!("{mode} "), theme::bright()));
     if instance.bypass {
         spans.push(Span::styled("\u{00b7} bypassed ", theme::dim()));
     }
@@ -197,7 +302,7 @@ fn title(instance: &MidiFxInstance, live: &Live, wide: bool, fed: Option<&str>) 
 
 /// The chord's numeral from the start chord, or that it is home.
 fn numeral_words(live: &Live) -> String {
-    let start = chord_name(live.home, false, None);
+    let start = chord_name(live.home, Colour::Plain, None);
     if live.walk.chord == live.home {
         format!("home \u{00b7} start {start}")
     } else {
@@ -206,25 +311,33 @@ fn numeral_words(live: &Live) -> String {
 }
 
 /// The move just made, in words: which key, from what to what, and how
-/// many voices it moved.
+/// many voices it moved — or, before any, what the keys do.
 fn status(live: &Live) -> Line<'static> {
     let accent = Style::default().fg(theme::glow().accent).add_modifier(Modifier::BOLD);
     let Some(&before) = live.walk.trail().first() else {
-        return Line::from(vec![
-            Span::styled(" home ", accent),
-            Span::styled("\u{00b7} keys above the split walk", theme::muted()),
-        ]);
+        let hint = match live.mode {
+            Mode::Simple => "\u{00b7} keys above the split walk",
+            Mode::Layers => "\u{00b7} C2 picks, C3 up walks",
+            Mode::Pads => "\u{00b7} hold three pads that touch",
+        };
+        return Line::from(vec![Span::styled(" home ", accent), Span::styled(hint, theme::muted())]);
     };
-    let from = chord_name(before, false, None);
-    let to = chord_name(live.walk.chord, false, None);
-    let mv = key_between(before, live.walk.chord).map_or("jump", |k| Move::of_key(k).words());
+    let from = chord_name(before, Colour::Plain, None);
+    let to = chord_name(live.walk.chord, Colour::Plain, None);
+    let words = match live.layer() {
+        Some(layer) if live.mode == Mode::Layers => {
+            key_to(layer, before, live.walk.chord, live.home).map(|k| layer.key_at(k).words)
+        }
+        Some(_) => key_between(before, live.walk.chord).map(|k| Move::of_key(k).words()),
+        None => None,
+    };
     let moved = live.keys.fitted.count_ones();
     let voices = match moved {
         0 => "all held".to_string(),
         n => format!("{n} moved"),
     };
     Line::from(vec![
-        Span::styled(format!(" {mv} "), accent),
+        Span::styled(format!(" {} ", words.unwrap_or("jump")), accent),
         Span::styled("\u{00b7} ", theme::dim()),
         Span::styled(format!("{from}\u{2192}{to}"), theme::bright()),
         Span::styled(format!(" \u{00b7} {voices}"), theme::muted()),
@@ -238,8 +351,8 @@ fn path_words(live: &Live, width: usize) -> Line<'static> {
     if trail.is_empty() {
         return Line::default();
     }
-    let mut names: Vec<String> = trail.iter().rev().map(|&t| chord_name(t, false, None)).collect();
-    names.push(chord_name(live.walk.chord, false, None));
+    let mut names: Vec<String> = trail.iter().rev().map(|&t| chord_name(t, Colour::Plain, None)).collect();
+    names.push(chord_name(live.walk.chord, Colour::Plain, None));
     let mut text = names.join(" \u{203A} ");
     // Cut from the front, where the oldest steps are.
     while text.chars().count() + 3 > width && names.len() > 1 {
@@ -247,6 +360,14 @@ fn path_words(live: &Live, width: usize) -> Line<'static> {
         text = format!("\u{2026} {}", names.join(" \u{203A} "));
     }
     Line::from(Span::styled(format!("  {text}"), theme::muted()))
+}
+
+/// The panel's own keys, for the side column's last line.
+fn keys_words(live: &Live) -> &'static str {
+    match live.mode {
+        Mode::Pads => " g home \u{00b7} G set \u{00b7} x stop \u{00b7} r learn",
+        _ => "  g home \u{00b7} G start here \u{00b7} x stop",
+    }
 }
 
 /// The wide layout's side column: the knobs, the chord big, its numeral,
@@ -262,7 +383,11 @@ fn draw_side(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxIns
         let ink = if live.sounding { accent } else { theme::dim_color(accent, 60) };
         super::kit::led::led(frame.buffer_mut(), area.x + 2, area.y + y, &name, ink);
         let led_w = super::kit::led::led_width(&name);
-        let held = if live.sounding { "sounding" } else { "resting" };
+        let held = match (live.sounding, live.played.octaves) {
+            (false, _) => "resting".to_string(),
+            (true, 0) => "sounding".to_string(),
+            (true, o) => format!("sounding {o:+} oct"),
+        };
         put(frame, Rect { x: area.x + 4 + led_w, y: area.y + y + 1, width: area.width.saturating_sub(4 + led_w), height: 1 }, 0,
             Line::from(Span::styled(held, theme::muted())));
         y += 2;
@@ -282,7 +407,7 @@ fn draw_side(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxIns
         voicing_keys(frame, Rect { y: area.y + y, height: keys_h, ..area }, live, (low, high), tc);
         y += keys_h + 1;
     }
-    put(frame, area, y, Line::from(Span::styled("  g home \u{00b7} G start here \u{00b7} x stop", theme::dim())));
+    put(frame, area, y, Line::from(Span::styled(keys_words(live), theme::dim())));
 }
 
 /// The voicing on a small keyboard over the range.
@@ -313,58 +438,39 @@ fn voicing_keys(frame: &mut Frame, area: Rect, live: &Live, (low, high): (u8, u8
     }
 }
 
-/// Under the lattice: each key of the octave, its move, and the chord it
-/// plays from here — the keys down now lit.
-///
-/// Each key is a chip in the tint its triangle has on the lattice — warm
-/// for the flips, cool for the slides — so the strip is the lattice's
-/// legend; a key down is lit in the accent.
-fn key_map(frame: &mut Frame, area: Rect, live: &Live) {
-    let col_w = (usize::from(area.width).saturating_sub(1) / 12).clamp(4, 9);
-    let down = live.moves_down();
-    let mut rows: [Vec<Span>; 3] = [vec![Span::raw(" ")], vec![Span::raw(" ")], vec![Span::raw(" ")]];
-    for key in 0..12u8 {
-        let mv = Move::of_key(key);
-        let to = mv.apply(live.walk.chord);
-        let name = phosphor_midi::note::pitch_class_spelled(key, phosphor_app::chords::flat_by_default(key, None));
-        let field = if down & 1 << key != 0 {
-            theme::glow().accent
-        } else {
-            match mv {
-                Move::Stay => theme::lattice_rest(true),
-                Move::P | Move::L | Move::R => theme::lattice_reach(true),
-                _ => theme::lattice_reach(false),
-            }
-        };
-        let ink = Style::default().fg(theme::ink_on(field)).bg(field);
-        let chip = |text: &str| format!(" {text:<w$}", w = col_w - 2);
-        rows[0].push(Span::styled(chip(name), ink.add_modifier(Modifier::BOLD)));
-        rows[1].push(Span::styled(chip(mv.tag()), ink));
-        rows[2].push(Span::styled(chip(&chord_name(to, false, None)), ink));
-        for row in &mut rows {
-            row.push(Span::raw(" "));
-        }
-    }
-    for (dy, row) in rows.into_iter().enumerate() {
-        put(frame, area, dy as u16, Line::from(row));
-    }
+/// The open Tonnetz's live state, for the hint bar.
+fn open_live(nav: &NavState) -> Option<Live> {
+    let slot = nav.clip_view.fx.midi_slot?;
+    let track = nav.current_track()?;
+    Some(Live::read(track, slot, track.midi_fx.get(slot)?))
 }
 
 /// The hint bar's line about a triangle under the pointer: its chord, the
 /// key that reaches it from here, and that a click plays it.
 pub(crate) fn tip(nav: &NavState, index: u8) -> Option<String> {
     let d = "\u{00b7}";
-    let slot = nav.clip_view.fx.midi_slot?;
-    let track = nav.current_track()?;
-    let live = Live::read(track, slot, track.midi_fx.get(slot)?);
+    let live = open_live(nav)?;
     let to = Triad::from_index(index);
-    let name = chord_name(to, false, None);
-    Some(match key_between(live.walk.chord, to) {
-        Some(0) => format!("{name} {d} here {d} click strikes it again {d} key C"),
-        Some(k) => {
-            let key = phosphor_midi::note::pitch_class_spelled(k, phosphor_app::chords::flat_by_default(k, None));
-            format!("{name} {d} click plays it {d} key {key} ({})", Move::of_key(k).words())
-        }
-        None => format!("{name} {d} click jumps there {d} or hold it under the split"),
+    let name = chord_name(to, Colour::Plain, None);
+    let layer = live.layer().unwrap_or(Layer::Single);
+    let reach = if live.mode == Mode::Simple {
+        key_between(live.walk.chord, to).map(|k| (k, Move::of_key(k).words()))
+    } else {
+        key_to(layer, live.walk.chord, to, live.home).map(|k| (k, layer.key_at(k).words))
+    };
+    Some(match reach {
+        Some((0, _)) if to == live.walk.chord => format!("{name} {d} here {d} click strikes it again {d} key C"),
+        Some((k, words)) => format!("{name} {d} click plays it {d} key {} ({words})", lattice_name(k)),
+        None if live.mode == Mode::Simple => format!("{name} {d} click jumps there {d} or hold it under the split"),
+        None => format!("{name} {d} click jumps there {d} or play it in C2"),
     })
+}
+
+/// The hint bar's line about a triangle of the pad grid: its chord, and
+/// that a click plays its three pads.
+pub(crate) fn pad_tip(nav: &NavState, notes: [u8; 3]) -> Option<String> {
+    let live = open_live(nav)?;
+    let triad = pad_triad(&live, notes)?;
+    let d = "\u{00b7}";
+    Some(format!("{} {d} click plays its three pads", chord_name(triad, Colour::Plain, None)))
 }

@@ -532,7 +532,10 @@ impl App {
             }
             KeyCode::Enter => self.toggle_fx_hold(),
             KeyCode::Esc | KeyCode::Char('q') => {
-                if self.nav.clip_view.fx.locked {
+                if self.nav.clip_view.fx.pad_learn.is_some() {
+                    self.nav.clip_view.fx.pad_learn = None;
+                    self.flash("pad learn cancelled \u{00b7} the pads are as they were");
+                } else if self.nav.clip_view.fx.locked {
                     self.nav.clip_view.fx.locked = false;
                     self.status_message = None;
                 } else {
@@ -547,7 +550,7 @@ impl App {
                 let slot = self.nav.clip_view.fx.midi_slot.unwrap_or(0);
                 self.apply_arp_preset(slot, c as usize - '1' as usize);
             }
-            KeyCode::Char(c @ ('g' | 'G' | 'x')) => {
+            KeyCode::Char(c @ ('g' | 'G' | 'x' | 'r')) => {
                 let slot = self.nav.clip_view.fx.midi_slot.unwrap_or(0);
                 self.tonnetz_key(slot, c);
             }

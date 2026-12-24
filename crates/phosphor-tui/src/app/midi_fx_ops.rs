@@ -211,45 +211,6 @@ impl App {
         self.midi_rack_changed(track_index);
     }
 
-    /// The Tonnetz panel's own keys: `g` back to the start chord, `G` the
-    /// chord now as the start (one undo step), `x` a latched chord
-    /// stopped. Nothing on another device.
-    pub(crate) fn tonnetz_key(&mut self, slot: usize, key: char) {
-        use phosphor_core::midi_fx::tonnetz::{walk::Walk, TONNETZ_START_PARAM, TRIAD_LABELS};
-        use phosphor_core::midi_fx::MidiFxCue;
-        let track_index = self.nav.track_cursor;
-        let Some(track) = self.nav.tracks.get(track_index) else { return };
-        let Some(instance) = track.midi_fx.get(slot).filter(|i| i.fx_type == MidiFxType::Tonnetz) else { return };
-        if instance.bypass {
-            return self.flash("the tonnetz is bypassed \u{00b7} b turns it back on");
-        }
-        let start = instance.params.get(TONNETZ_START_PARAM).copied().unwrap_or(0.0).round() as usize;
-        let word = track.handle.as_ref().map_or(0, |h| h.walk.load(std::sync::atomic::Ordering::Relaxed));
-        let cue = |app: &mut Self, cue: MidiFxCue| {
-            if let Some(track_id) = app.nav.tracks.get(track_index).and_then(|t| t.mixer_id) {
-                let _ = app.engine.shared.mixer_command_tx.send(MixerCommand::CueMidiFx { track_id, slot, cue });
-            }
-        };
-        match key {
-            'g' => {
-                cue(self, MidiFxCue::Home);
-                self.flash(format!("back home to {} \u{00b7} G makes the chord here home", TRIAD_LABELS[start.min(23)]));
-            }
-            'G' => {
-                let Some((walk, _)) = Walk::from_bits(word) else {
-                    return self.flash("no walk yet \u{00b7} play a key first");
-                };
-                let here = walk.chord.index();
-                self.set_midi_fx_param(track_index, slot, TONNETZ_START_PARAM, f32::from(here));
-                self.flash(format!("start is now {} \u{00b7} g comes back here", TRIAD_LABELS[usize::from(here)]));
-            }
-            _ => {
-                cue(self, MidiFxCue::Silence);
-                self.flash("stopped \u{00b7} the next key plays from here");
-            }
-        }
-    }
-
     /// Install the mirror's whole rack onto the audio thread — session load
     /// and undo's reinstall path.
     pub(crate) fn install_midi_fx(&mut self, track_index: usize) {
