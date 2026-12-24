@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.142 — Tonnetz
+
+A new MIDI effect that turns a keyboard into a way of walking from chord to chord. The Tonnetz is a map of the twelve notes where every small triangle is a chord and neighbouring triangles share two notes, so stepping from one to the next moves just one note a little. Play a key below the split to choose where you start, then each key above it is a move: D flips major and minor, E and A step to the chords next door, F and G move by fifths, and the rest slide by thirds. Every new chord takes the voicing that moves the least, so anything you play sounds smooth and connected. The panel draws the map with your chord lit in the middle, each neighbour labelled with the key that reaches it, and the path you have walked; click a triangle to jump there. Bass notes, sevenths, latch and the range are knobs. The walk starts again from your start chord at the top of each clip, so what you export is what you hear.
+
 ## 0.3.141 — The playground as a canvas, with effects on loops
 
 The playground is now a canvas. Drag a circle by its name to anywhere you like and it lands where you let go; v moves the circle under the cursor with h/j/k/l, and u undoes any move. Chains are drawn as wires from one circle to the next, with an arrow showing which way the set goes; drag from a circle's port (the small dot on its right) to another circle to link them, click a wire to set its transition, and a chain that goes back round shows its loop. Pressing a circle's ring still launches it at once.
