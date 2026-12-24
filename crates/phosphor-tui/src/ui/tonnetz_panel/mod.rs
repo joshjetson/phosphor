@@ -414,7 +414,8 @@ fn grid_status(live: &Live, accent: Style) -> Line<'static> {
     }
     let names: Vec<String> = (0..128u8)
         .filter(|&k| lit & 1 << k != 0)
-        .map(|k| format!("{} {}", phosphor_app::format::note_name(k), live.grid_chord(k)))
+        // "key C7: Gm" — a bare "C7 Gm" reads as two chords.
+        .map(|k| format!("key {}: {}", phosphor_app::format::note_name(k), live.grid_chord(k)))
         .collect();
     let behind = (live.keys.pressed & !lit).count_ones();
     let rest = match behind {

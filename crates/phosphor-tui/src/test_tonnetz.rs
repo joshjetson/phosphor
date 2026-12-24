@@ -396,14 +396,14 @@ mod tests {
         let keys = HandKeys { chord: 1 << 59 | 1 << 64 | 1 << 67, pressed: 1 << 65 | 1 << 66, fitted: 1 << 59 };
         tell_all(&app, ti, &[Triad::C], em, played(Layer::Single), keys);
         let shown = screen(&app, 140, 40);
-        assert!(shown.contains("F#4 Em") && shown.contains("1 held behind"), "{shown}");
+        assert!(shown.contains("key F#4: Em") && shown.contains("1 held behind"), "{shown}");
         let small = screen(&app, 60, 16);
         assert!(small.contains("tonnetz grid \u{00b7} Em"), "{small}");
         let (mut app, ti) = with_panel(GRID);
         app.write_midi_fx_param(ti, 0, TONNETZ_KEYS_PARAM, 1.0);
         tell_all(&app, ti, &[Triad::C], em, played(Layer::Single), keys);
         let shown = screen(&app, 140, 40);
-        assert!(shown.contains("F4 C + F#4 Em"), "every key of a stack: {shown}");
+        assert!(shown.contains("key F4: C + key F#4: Em"), "every key of a stack: {shown}");
         for (w, h) in [(60, 16), (61, 17), (89, 20), (90, 14), (99, 23), (120, 32), (200, 60), (12, 5), (1, 1), (0, 0)] {
             let _ = screen(&app, w, h);
         }
@@ -433,15 +433,18 @@ mod tests {
     fn a_narrow_grid_lists_its_keys_and_names_what_sounds() {
         let (app, ti) = with_panel(GRID);
         let small = screen(&app, 60, 16);
-        assert!(small.contains("C4  Gm") && small.contains("F4  C"), "the C4 octave listed: {small}");
+        // The octave once at the top, each key by its letter: "C7 Gm" would
+        // read as a seventh chord.
+        assert!(small.contains("octave 4") && small.contains(" C  Gm") && small.contains("\u{25C6}F  C"), "{small}");
+        assert!(!small.contains("C4  Gm"), "no octave on the keys: {small}");
         let mut seventh = played(Layer::Single);
         seventh.colour = Colour::Seventh;
         let keys = HandKeys { chord: 1 << 60 | 1 << 64 | 1 << 67 | 1 << 71, pressed: 1 << 65, fitted: 0 };
         tell_all(&app, ti, &[], Triad::C, seventh, keys);
         let small = screen(&app, 60, 16);
-        assert!(small.contains("tonnetz grid \u{00b7} Cmaj7") && small.contains("F4  Cma"), "in its colour: {small}");
+        assert!(small.contains("tonnetz grid \u{00b7} Cmaj7") && small.contains("\u{25C6}F  Cmaj"), "in its colour: {small}");
         let shown = screen(&app, 140, 40);
-        assert!(shown.contains("F4 Cmaj7"), "so does the status line: {shown}");
+        assert!(shown.contains("key F4: Cmaj7"), "so does the status line: {shown}");
     }
 
     /// Every triangle of the grid is a place: pressed, it plays the one

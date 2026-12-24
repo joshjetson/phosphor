@@ -40,11 +40,11 @@ const NAMES_W: u16 = 4;
 /// The narrowest square that still names its two chords.
 const MIN_W: f64 = 8.0;
 
-/// Cells a key takes in the strip: " F#4 F#m7 ".
-const ENTRY_W: u16 = 11;
+/// Cells a key takes in the strip: "◆F# F#m7 ".
+const ENTRY_W: u16 = 10;
 
 /// The tight entry, where the roomy ones would not show all twelve:
-/// "◆F#4 F#m".
+/// "◆F# F#m".
 const TIGHT_W: u16 = 8;
 
 /// What the grid shows.
@@ -196,44 +196,44 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut H
     }
 }
 
-/// The grid too narrow for its triangles: the octave played last, each
-/// key with its chord on the field its triangle has — down the columns,
-/// as many across as fit — every key a place the mouse can press.
+/// The grid too narrow for its triangles: the octave played last, named
+/// once at the top, then each key with its chord on the field its
+/// triangle has — down the columns, as many across as fit — every key a
+/// place the mouse can press. A key is its letter alone, dim, beside its
+/// chord, bright: "C7 Gm" would read as a seventh chord.
 fn strip(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut HitMap) {
-    let Some(c) = c_of(scene.focus.clamp(ALL.0, ALL.1)) else { return };
-    let rows_at = |w: u16| 12u16.div_ceil((area.width / w).max(1));
+    let oct = scene.focus.clamp(ALL.0, ALL.1);
+    let Some(c) = c_of(oct) else { return };
+    put_str(buf, area.x, area.y, &format!(" octave {oct}"), Style::default().fg(theme::normal_val()));
+    let list = Rect { y: area.y + 1, height: area.height.saturating_sub(1), ..area };
+    let rows_at = |w: u16| 12u16.div_ceil((list.width / w).max(1));
     // Roomy entries where twelve fit, tight ones where they do not.
-    let entry = if rows_at(ENTRY_W) <= area.height { ENTRY_W } else { TIGHT_W };
+    let entry = if rows_at(ENTRY_W) <= list.height { ENTRY_W } else { TIGHT_W };
     let rows = rows_at(entry);
     // Rows that still do not fit scroll to keep the key sounding in view.
     let sounding = (c..c.saturating_add(12).min(128)).rposition(|k| scene.lit & 1 << k != 0);
-    let skip = sounding.map_or(0, |i| (i as u16 % rows + 1).saturating_sub(area.height));
+    let skip = sounding.map_or(0, |i| (i as u16 % rows + 1).saturating_sub(list.height));
     for (i, k) in (c..c.saturating_add(12).min(128)).enumerate() {
         let (col, row) = (i as u16 / rows, i as u16 % rows);
         let left = col * entry;
-        if row < skip || row - skip >= area.height || left >= area.width {
+        if row < skip || row - skip >= list.height || left >= list.width {
             continue;
         }
-        let row = row - skip;
-        let width = entry.min(area.width - left);
+        let at = Rect { x: list.x + left, y: list.y + row - skip, width: entry.min(list.width - left), height: 1 };
         let cell = cell_of(k, scene.start);
         let triad = cell.triad();
         let lit = scene.lit(k, triad);
         let field = ground_of(cell, lit, scene.sounding, scene.tc, 1);
+        let ink = theme::ink_on(field);
         let name = if lit == Lit::Chord { scene.name(triad) } else { chord_name(triad, Colour::Plain, None) };
         let mark = if triad == scene.start { "\u{25C6}" } else { " " };
-        let text = if entry == ENTRY_W {
-            format!("{mark}{:<4}{name:<6}", note_name(k))
-        } else {
-            format!("{mark}{:<3} {name}", note_name(k))
-        };
-        let text: String = text.chars().take(usize::from(width)).collect();
-        let at = Rect { x: area.x + left, y: area.y + row, width, height: 1 };
-        let mut style = Style::default().fg(theme::ink_on(field)).bg(field);
-        if lit == Lit::Chord {
-            style = style.add_modifier(Modifier::BOLD);
-        }
-        put_str(buf, at.x, at.y, &format!("{text:<w$}", w = usize::from(at.width)), style);
+        let key = format!("{mark}{:<3}", phosphor_midi::note::pitch_class_spelled(k % 12, false));
+        // The key a shade under its chord, except on the lit field, where
+        // a dimmed ink would lose its contrast.
+        let key_ink = if lit == Lit::Chord { ink } else { theme::dim_color(ink, 60) };
+        let fit = |text: &str, from: u16| text.chars().take(usize::from(at.width.saturating_sub(from))).collect::<String>();
+        put_str(buf, at.x, at.y, &format!("{:<w$}", fit(&key, 0), w = usize::from(at.width)), Style::default().fg(key_ink).bg(field));
+        put_str(buf, at.x + 4, at.y, &fit(&name, 4), Style::default().fg(ink).bg(field).add_modifier(Modifier::BOLD));
         hits.add(at, Target::GridKey(k));
     }
 }

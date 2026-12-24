@@ -197,8 +197,10 @@ fn grid_map(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
             } else {
                 theme::lattice_reach(triad == live.home)
             };
+            // The letter alone: the ribbon above lights the octave, and
+            // "C7" over "Gm" would read as a seventh chord.
             Chip {
-                key: phosphor_app::format::note_name(k),
+                key: phosphor_midi::note::pitch_class_spelled(k % 12, false).to_string(),
                 tag: chord_name(triad, Colour::Plain, None),
                 lands: triad.numeral(live.home).to_string(),
                 field,
