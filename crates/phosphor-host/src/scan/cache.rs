@@ -121,7 +121,8 @@ mod tests {
         let candidate = Candidate { format: Format::Clap, path: "/a.clap".into(), mtime: 5, size: 9 };
         let cache = Cache { version: VERSION, files: vec![Scanned::of(&candidate, Err("crashed while scanning".into()))] };
         cache.save(&path).unwrap();
-        assert!(!path.with_extension("json.part").exists(), "the part file was left behind");
+        let leftover = std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().ends_with(".part"));
+        assert!(!leftover, "the part file was left behind");
         let back = Cache::load(&path);
         assert_eq!(back, cache);
         assert_eq!(back.skipped().count(), 1);
