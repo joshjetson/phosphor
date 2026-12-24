@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.141 — The playground as a canvas, with effects on loops
+
+The playground is now a canvas. Drag a circle by its name to anywhere you like and it lands where you let go; v moves the circle under the cursor with h/j/k/l, and u undoes any move. Chains are drawn as wires from one circle to the next, with an arrow showing which way the set goes; drag from a circle's port (the small dot on its right) to another circle to link them, click a wire to set its transition, and a chain that goes back round shows its loop. Pressing a circle's ring still launches it at once.
+
+Every loop can carry its own effects: the same EQ, compressor, reverb, delay, tape and vintage sampler a track has. The circle you last picked or launched is the active one, marked on the canvas; Tab opens its effects to add, turn and bypass, exactly as on a track, with the mouse or the keys. A loop's effects play on whichever deck it lands on and in your headphones when you cue it, and their tails ring out when it stops. B turns a loop's effects off and on, and y and p copy an effect from one loop to another.
+
 ## 0.3.140 — Every theme readable
 
 Faint text is gone from every theme. Each word on screen, in all fifteen themes, now stands out from its background at least as much as the web's accessibility standard asks (WCAG AA, 4.5 to 1), and meters, knob rings, notes and the cursor reach 3 to 1. Each theme keeps its own colours, only brighter or deeper where they were too dim, so the Phosphor theme still looks like itself with its dB numbers, buttons and lane names now easy to read. Notes still show how hard they were played, each velocity its own shade, and muted tracks still look muted.
