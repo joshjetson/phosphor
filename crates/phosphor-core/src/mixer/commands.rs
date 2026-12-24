@@ -102,9 +102,11 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetSetTap(_)
         | MixerCommand::RecordSet(_)
         // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
-        // a handful of note-offs into a buffer that already exists.
+        // a handful of note-offs into a buffer that already exists, and a
+        // cue does no more.
         | MixerCommand::SetMidiFxParam { .. }
         | MixerCommand::SetMidiFxBypass { .. }
+        | MixerCommand::CueMidiFx { .. }
         // A control on the sampler's child is a clamp and a store inside an
         // instrument that is already built — the same bill a track's own
         // parameter pays, under a different name.
@@ -472,6 +474,13 @@ impl Mixer {
                             s.fx.flush(&mut track.midi_fx_owed);
                         }
                         s.bypassed = bypassed;
+                    }
+                }
+            }
+            MixerCommand::CueMidiFx { track_id, slot, cue } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    if let Some(s) = track.midi_fx.get_mut(slot).filter(|s| !s.bypassed) {
+                        s.fx.cue(cue, &mut track.midi_fx_owed);
                     }
                 }
             }

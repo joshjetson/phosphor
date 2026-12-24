@@ -31,18 +31,19 @@ mod tests {
         app.status_message.clone().map(|(m, _)| m).unwrap_or_default()
     }
 
-    /// Added in any order, the three devices sit chord → chordulator → arp,
-    /// and the rack holds exactly those three.
+    /// Added in any order, the devices sit chord → chordulator → tonnetz →
+    /// arp, and the rack holds exactly one of each.
     #[test]
-    fn the_rack_holds_three_in_signal_order() {
-        assert_eq!(MAX_MIDI_FX_SLOTS, 3);
+    fn the_rack_holds_one_of_each_in_signal_order() {
+        assert_eq!(MAX_MIDI_FX_SLOTS, 4);
         let (mut app, ti) = app_with(InstrumentType::Synth);
         app.add_midi_fx(ti, MidiFxType::Arp);
         app.add_midi_fx(ti, MidiFxType::Chordulator);
+        app.add_midi_fx(ti, MidiFxType::Tonnetz);
         app.add_midi_fx(ti, MidiFxType::Chord);
-        assert_eq!(types(&app, ti), vec![MidiFxType::Chord, MidiFxType::Chordulator, MidiFxType::Arp]);
+        assert_eq!(types(&app, ti), vec![MidiFxType::Chord, MidiFxType::Chordulator, MidiFxType::Tonnetz, MidiFxType::Arp]);
         app.add_midi_fx(ti, MidiFxType::Chordulator);
-        assert_eq!(app.nav.tracks[ti].midi_fx.len(), 3, "a second chordulator slipped in");
+        assert_eq!(app.nav.tracks[ti].midi_fx.len(), 4, "a second chordulator slipped in");
         assert_eq!(status(&app), "this track already has a chordulator");
     }
 

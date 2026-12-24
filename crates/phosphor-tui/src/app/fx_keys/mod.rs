@@ -547,6 +547,10 @@ impl App {
                 let slot = self.nav.clip_view.fx.midi_slot.unwrap_or(0);
                 self.apply_arp_preset(slot, c as usize - '1' as usize);
             }
+            KeyCode::Char(c @ ('g' | 'G' | 'x')) => {
+                let slot = self.nav.clip_view.fx.midi_slot.unwrap_or(0);
+                self.tonnetz_key(slot, c);
+            }
             KeyCode::Char('e') => {
                 let slot = self.nav.clip_view.fx.midi_slot.unwrap_or(0);
                 let is_chord = self

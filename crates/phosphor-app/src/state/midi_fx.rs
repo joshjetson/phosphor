@@ -5,6 +5,11 @@
 //! the one path that also tells the mixer.
 
 use phosphor_core::fx::FxParamInfo;
+use phosphor_core::midi_fx::tonnetz::{
+    BASS_LABELS, TONNETZ_BASS_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_LABELS,
+    TONNETZ_PARAMS, TONNETZ_SEVENTHS_PARAM, TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
+    TONNETZ_VOICING_PARAM, TRIAD_LABELS,
+};
 use phosphor_core::midi_fx::{
     ARP_PARAMS, CHORDULATOR_PARAMS, CHORDULATOR_SPLIT_PARAM, CHORD_PARAMS, COLOR_LABELS, FIT_LABELS, HOLD_LABELS,
     KEY_LABELS, LEFT_LABELS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, RATE_LABELS, SCALE_LABELS, STYLE_LABELS,
@@ -21,13 +26,15 @@ pub use print::*;
 pub enum MidiFxType {
     Chord,
     Chordulator,
+    Tonnetz,
     Arp,
 }
 
 impl MidiFxType {
     /// Every type, in menu order — which is the chain's order: the chord
-    /// device leads, the chordulator fits what it plays, the arp runs last.
-    pub const ALL: [MidiFxType; 3] = [MidiFxType::Chord, MidiFxType::Chordulator, MidiFxType::Arp];
+    /// device leads, the chordulator fits what it plays, the Tonnetz walks
+    /// its chords, the arp runs last.
+    pub const ALL: [MidiFxType; 4] = [MidiFxType::Chord, MidiFxType::Chordulator, MidiFxType::Tonnetz, MidiFxType::Arp];
 
     /// What the menu and the chain list call it.
     #[must_use]
@@ -35,6 +42,7 @@ impl MidiFxType {
         match self {
             Self::Chord => "chord",
             Self::Chordulator => "chordulator",
+            Self::Tonnetz => "tonnetz",
             Self::Arp => "arp",
         }
     }
@@ -62,6 +70,7 @@ impl MidiFxType {
         match self {
             Self::Chord => "chord \u{00b7} midi",
             Self::Chordulator => "chordulator \u{00b7} midi",
+            Self::Tonnetz => "tonnetz \u{00b7} midi",
             Self::Arp => "arp \u{00b7} midi",
         }
     }
@@ -72,6 +81,7 @@ impl MidiFxType {
         match self {
             Self::Chord => "chord",
             Self::Chordulator => "chordulator",
+            Self::Tonnetz => "tonnetz",
             Self::Arp => "arp",
         }
     }
@@ -87,6 +97,7 @@ impl MidiFxType {
         match self {
             Self::Chord => &CHORD_PARAMS,
             Self::Chordulator => &CHORDULATOR_PARAMS,
+            Self::Tonnetz => &TONNETZ_PARAMS,
             Self::Arp => &ARP_PARAMS,
         }
     }
@@ -113,6 +124,12 @@ impl MidiFxType {
             (Self::Chordulator, 1) => FIT_LABELS.get(idx).copied(),
             (Self::Chordulator, 2) => LEFT_LABELS.get(idx).copied(),
             (Self::Chordulator, 3) => HOLD_LABELS.get(idx).copied(),
+            (Self::Tonnetz, 0) => TONNETZ_MODE_LABELS.get(idx).copied(),
+            (Self::Tonnetz, TONNETZ_START_PARAM) => TRIAD_LABELS.get(idx).copied(),
+            (Self::Tonnetz, TONNETZ_VOICING_PARAM) => VOICING_LABELS.get(idx.min(1)).copied(),
+            (Self::Tonnetz, TONNETZ_BASS_PARAM) => BASS_LABELS.get(idx).copied(),
+            (Self::Tonnetz, TONNETZ_SEVENTHS_PARAM | TONNETZ_LATCH_PARAM) => HOLD_LABELS.get(idx).copied(),
+            (Self::Tonnetz, TONNETZ_TRAIL_PARAM) if idx == 0 => Some("off"),
             _ => None,
         }
     }
@@ -136,8 +153,17 @@ impl MidiFxType {
         match self {
             Self::Chord => Some(4),
             Self::Chordulator => Some(CHORDULATOR_SPLIT_PARAM),
+            Self::Tonnetz => Some(TONNETZ_SPLIT_PARAM),
             Self::Arp => None,
         }
+    }
+
+    /// Whether a parameter is a key on the keyboard — a split, or the
+    /// Tonnetz's range — and reads as a note name.
+    #[must_use]
+    pub fn is_note_param(self, param: usize) -> bool {
+        Some(param) == self.split_param()
+            || (self == Self::Tonnetz && matches!(param, TONNETZ_LOW_PARAM | TONNETZ_HIGH_PARAM))
     }
 
     /// The words a parameter's value reads as on the panel — the label
@@ -148,7 +174,7 @@ impl MidiFxType {
         if let Some(label) = self.value_label(param, value) {
             return label.to_string();
         }
-        if Some(param) == self.split_param() {
+        if self.is_note_param(param) {
             return crate::format::note_name(value.round().clamp(0.0, 127.0) as u8);
         }
         let unit = self.params().get(param).map(|p| p.unit).unwrap_or("");

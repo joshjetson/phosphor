@@ -4,7 +4,7 @@
 //! and the UI thread (TUI/GUI) can reference the same data without
 //! duplicating definitions. Audio-thread-safe state uses atomics.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 
 use crate::engine::VuLevels;
 
@@ -252,6 +252,10 @@ pub struct TrackHandle {
     /// down, the right hand's fitted pitches — for the panel's keyboard.
     /// Written once a block beside `left_hand`.
     pub hand_keys: crate::midi_fx::HandKeysCell,
+    /// A Tonnetz's walk — its chord, whether it sounds, the trail behind
+    /// it — packed by [`crate::midi_fx::tonnetz::walk::Walk::to_bits`];
+    /// zero for none. Written once a block beside `left_hand`.
+    pub walk: AtomicU64,
 }
 
 impl TrackHandle {
@@ -267,6 +271,7 @@ impl TrackHandle {
             lfo: std::array::from_fn(|_| AtomicU32::new(f32::NAN.to_bits())),
             left_hand: AtomicU32::new(0),
             hand_keys: crate::midi_fx::HandKeysCell::default(),
+            walk: AtomicU64::new(0),
         }
     }
 }

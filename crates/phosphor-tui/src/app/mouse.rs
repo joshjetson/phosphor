@@ -213,6 +213,7 @@ impl App {
             | Target::Note(_)
             | Target::NoteEnd(_)
             | Target::PianoKey(..)
+            | Target::Triangle(_)
             | Target::Step(..)
             | Target::SeqLane(_)
             | Target::ClipEdge(..)

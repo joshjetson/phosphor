@@ -33,7 +33,7 @@
 use phosphor_plugin::MidiEvent;
 
 use super::book::{is_off, is_on, push, NoteBook};
-use super::{HandKeys, MidiEffect, MidiFxContext};
+use super::{catch_samples, HandKeys, MidiEffect, MidiFxContext, SEEN_WORDS};
 use crate::chord_map::nearest_in;
 use crate::chord_vocab::{name_held, rotate12, scale_mask, QUALITIES};
 use crate::fx::FxParamInfo;
@@ -346,14 +346,6 @@ impl Chordulator {
         self.book = NoteBook::new();
     }
 }
-
-fn catch_samples(sample_rate: f64) -> u64 {
-    (CATCH_MS / 1000.0 * sample_rate).round() as u64
-}
-
-/// The most events one block can hold, as a bitset of which were taken
-/// early: the layer's own buffer size.
-const SEEN_WORDS: usize = super::MIDI_FX_EVENT_CAPACITY / 64;
 
 impl MidiEffect for Chordulator {
     fn name(&self) -> &'static str {

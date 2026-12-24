@@ -81,6 +81,13 @@ fn pairings(p: &Palette) -> Vec<(String, Color, Color, f64)> {
     for (i, &tc) in p.track_colors.iter().enumerate() {
         add(format!("ink on a track {i} key"), ink, tc, TEXT);
     }
+    // The Tonnetz's trail: every step, oldest too, a mark that reads.
+    for (i, &tc) in p.track_colors.iter().enumerate() {
+        let len = phosphor_core::midi_fx::tonnetz::walk::MAX_TRAIL;
+        for age in 0..len {
+            add(format!("tonnetz trail step {age} in track {i}"), super::lattice_trail(tc, age, len), p.bg, MARK);
+        }
+    }
     // Marks on their own grounds.
     // (The note under the edit cursor is a solid block in `cursor_note`, so
     // it is measured on the rows below, not on the amber it covers.)

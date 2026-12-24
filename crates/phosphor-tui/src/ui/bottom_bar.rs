@@ -364,6 +364,13 @@ pub(super) fn render_bottom_bar(
                 } else {
                     vec![("hl","adjust"),("H/L","stride"),("esc","release")]
                 },
+            // The Tonnetz adds its own three: home, start here, stop.
+            Pane::ClipView if nav.clip_view.clip_tab == ClipTab::Fx
+                && nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.fx.midi_slot.and_then(|s| nav.current_track()?.midi_fx.get(s).map(|i| i.fx_type))
+                    == Some(crate::state::MidiFxType::Tonnetz) =>
+                vec![("jk","knob"),("hl","adjust"),("g","home"),("G","start here"),
+                     ("x","stop"),("b","byp"),("esc","back")],
             // A MIDI effect's panel (chord, chordulator, arp) is a knob
             // list: j/k picks, h/l turns. Without this it fell through to
             // the EQ's band hints, which name keys that do nothing here.

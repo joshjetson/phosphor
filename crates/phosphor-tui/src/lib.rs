@@ -64,6 +64,8 @@ mod test_midi_fx;
 #[cfg(test)]
 mod test_chordulator;
 #[cfg(test)]
+mod test_tonnetz;
+#[cfg(test)]
 mod test_lfo;
 #[cfg(test)]
 mod test_midi_learn;

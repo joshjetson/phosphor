@@ -134,6 +134,14 @@ pub enum MixerCommand {
         slot: usize,
         bypassed: bool,
     },
+    /// A cue from a MIDI effect's panel — stop a latched chord, go back to
+    /// the start — acted on at once; any offs it owes go straight to the
+    /// instrument.
+    CueMidiFx {
+        track_id: usize,
+        slot: usize,
+        cue: crate::midi_fx::MidiFxCue,
+    },
     /// The practice room's click: a free metronome at `bpm`, transport
     /// ignored. `bpm` 0.0 turns it off. `pattern` 0 = every beat with a
     /// downbeat accent, 1 = beats 2 and 4 only.

@@ -169,6 +169,7 @@ Tell us what you think, and what you're making, on
 [Velocity lane](#velocity-lane--how-hard-each-note-plays) ·
 [Chord track](#chord-track--chords-the-other-tracks-can-follow) ·
 [Chordulator](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss) ·
+[Tonnetz](#tonnetz--walk-from-chord-to-chord-one-key-a-move) ·
 [Song key](#song-key--keep-every-note-in-the-scale) ·
 [Keep what you just played](#keep-what-you-just-played-spacek) ·
 [Clip loop](#clip-loop--a-clip-that-repeats-its-start-o) ·
@@ -2057,14 +2058,96 @@ playback.
 
 `y` on the chordulator copies it with its settings. `p` on another track's
 `[trk fx]` pastes it there, and it asks before replacing one that is already
-there. The rack holds a chord device, a chordulator and an arp, always in
-that order. The chord device can feed the chordulator: one finger makes a
+there. The rack holds a chord device, a chordulator, a Tonnetz and an arp,
+always in that order. The chord device can feed the chordulator: one finger makes a
 voicing, and your right hand fits to it.
 
 The chordulator only goes on instruments that play pitches. A Drum Rack or
 a sampler in pad mode says so and doesn't add it. While a chordulator is on
 a track, that track's chord-track follow stands aside, so notes are never
 fitted twice.
+
+---
+
+## Tonnetz — walk from chord to chord, one key a move
+
+A Tonnetz is a map of notes laid out so that every triangle on it is a
+chord: fifths run across, thirds run up the slopes, and the triangles that
+share a side share two notes. Moving to a neighbour changes one note by a
+step, so every move sounds smooth, and the Tonnetz effect lets you walk
+that map from your keyboard.
+
+1. Select an instrument track, open `[trk fx]`, press **`a`** and pick
+   **`tonnetz · midi`**.
+2. Play a key below the split (**C4**) to start somewhere: one key is its
+   major chord, a key with the minor third above it is the minor one.
+3. Play keys above the split. Each key is a move, not a note: the chord
+   goes to a neighbour and sounds while you hold the key. The notes the two
+   chords share keep ringing; only the voice that moves plays again.
+
+The key map is the same in every octave. From C major, most keys land on
+the chord with their own name:
+
+| key | move | from C | from Am |
+|---|---|---|---|
+| C | play the chord again | C | Am |
+| C# | slide (S) | C#m | Ab |
+| D | major ⇄ minor (P) | Cm | A |
+| Eb | up a minor 3rd | Eb | Cm |
+| E | L | Em | F |
+| F | down a 5th | F | Dm |
+| F# | down a minor 3rd | A | F#m |
+| G | up a 5th | G | Em |
+| Ab | down a major 3rd | Ab | Fm |
+| A | relative (R) | Am | C |
+| Bb | up a major 3rd | E | C#m |
+| B | N | Fm | E |
+
+D, E and A flip the chord between major and minor across one side of its
+triangle, and pressing the same one again comes back. The black keys pair
+up as mirrors: Eb and F# go a minor third each way, Ab and Bb a major
+third.
+
+**What the panel shows.** The map itself, with your chord lit in the
+middle and its three notes marked. Every triangle a key can reach is
+labelled with that key and its move, so you can see where each key will
+take you. A line runs back through the last few chords you walked, and
+`⌂` marks the start chord. Beside the map: the chord in big letters, what
+it is counted from the start chord (`bVI of C`), the move you just made,
+the path so far, and the notes on a small keyboard, the ones that moved
+brightest. Under the map, each key with its move and the chord it plays
+from here. Click a triangle to play its chord; drag across triangles to
+walk with the mouse. The map keeps your chord in the middle and wraps round,
+because the notes repeat.
+
+The knobs (`Enter` on the tonnetz row, then `j`/`k` and `h`/`l`):
+
+- **mode** — **walk**, the keyboard way of playing it.
+- **split** — where the start keys end and the move keys begin. Default C4.
+- **start** — the chord the walk starts from. Default C.
+- **low** / **high** — the range the chords are voiced in. Default F3 to F5;
+  keep at least an octave and a half between them.
+- **voicing** — **close** or **drop2** (wider).
+- **bass** — **off**, **root** (the chord's root under the range) or
+  **lowest** (the lowest voice an octave down, so you hear inversions).
+- **7ths** — **on** adds a seventh: maj7 on a major chord, m7 on a minor
+  one. On the map it's the triangle next door, lit with it.
+- **latch** — **on** keeps the chord ringing after you let go, until the
+  next key moves it.
+- **trail** — how many past chords the map draws.
+
+Panel keys: **`g`** goes back to the start chord, **`G`** makes the chord
+you're on the start chord, **`x`** stops a latched chord.
+
+Every time you press play, and every time a loop comes round, the walk
+begins again at the start chord, so a clip of moves plays the same chords
+every time and exports sound exactly like playback. With the song stopped
+you can wander as far as you like. The sustain pedal works as usual, and
+how hard you play each key sets how loud the new notes are.
+
+Like the other MIDI effects, recordings keep the keys you played, `c` on
+`[trk fx]` prints the chords into the clip, and `y` / `p` copy the Tonnetz
+to another track. It only goes on instruments that play pitches.
 
 ---
 
@@ -3188,7 +3271,7 @@ track**, for recording a voice, a guitar or a mic — see
 
 **Add an effect** — Select the track, then `h`/`l` to its `fx` cell and
 `Enter`: the effect menu opens. `j`/`k` to choose — audio effects first,
-then `chord · midi`, `chordulator · midi` and `arp · midi`, which transform
+then `chord · midi`, `chordulator · midi`, `tonnetz · midi` and `arp · midi`, which transform
 notes before the instrument — and `Enter` adds it. (The same menu opens with `a` from inside
 the `[trk fx]` tab.)
 
@@ -3254,6 +3337,15 @@ note that fits it. Its panel names the chord you hold. Knobs: `split`, `fit`
 (scale / chords), `left` (sounds / silent), `hold`. `y`/`p` on a MIDI effect
 in `[trk fx]` copies it to another track. Full section:
 [Chordulator](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss).
+
+**Tonnetz** — Add `tonnetz · midi` (see Add an effect). A key below C4 picks
+a chord; each key above it is a move to a neighbouring chord, voice-led, so
+one note moves at a time. Its panel draws the map with your chord lit and
+every key's destination labelled. Knobs: `mode`, `split`, `start`, `low`,
+`high`, `voicing`, `bass`, `7ths`, `latch`, `trail`. On the panel `g` goes
+home, `G` makes this chord home, `x` stops a latched chord; click a triangle
+to play it. Full section:
+[Tonnetz](#tonnetz--walk-from-chord-to-chord-one-key-a-move).
 
 **Chop a recording** — On a sampler's pad map, `c` chops the sound on the
 pad under the caret, or `C` picks a file from `samples/` to chop. Pick how it

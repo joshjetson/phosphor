@@ -583,6 +583,7 @@ mod help {
                 "playground",
                 "keys",
                 "effects",
+                "tonnetz",
                 "lfo",
                 "instruments",
                 "plugins",

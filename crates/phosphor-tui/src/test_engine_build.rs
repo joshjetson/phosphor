@@ -211,6 +211,7 @@ mod tests {
             MixerCommand::SetMidiFxBypass { track_id, slot, bypassed } => {
                 format!("SetMidiFxBypass t{track_id} slot{slot} {bypassed}")
             }
+            MixerCommand::CueMidiFx { track_id, slot, cue } => format!("CueMidiFx t{track_id} slot{slot} {cue:?}"),
             MixerCommand::SetPracticeClick { bpm, pattern } => format!("SetPracticeClick {bpm} {pattern}"),
             MixerCommand::SetLfo { track_id, slot, spec } => format!("SetLfo t{track_id} slot{slot} {spec:?}"),
             // Never part of a song's build: the playground is told by its
@@ -460,6 +461,37 @@ mod tests {
                 device.params[1] = (k % 2) as f32;
                 device.params[2] = f32::from(u8::from(k == 1));
                 let at = MidiFxType::Chordulator.slot_in(&track.midi_fx);
+                track.midi_fx.insert(at, device);
+            }
+        });
+    }
+
+    /// The same, for a song whose pitched tracks walk a Tonnetz: a start
+    /// chord struck under the split, then a bar of moves — flips, slides,
+    /// a key held across another, the stay key — with sevenths and a bass
+    /// on one track and latch on another. The walk starts again at the
+    /// start chord when play begins, so the export hears the same chords.
+    #[test]
+    fn an_export_with_a_tonnetz_is_what_playback_plays() {
+        use crate::state::{MidiFxInstance, MidiFxType};
+        use phosphor_core::clip::NoteSnapshot;
+        use phosphor_core::midi_fx::tonnetz::{TONNETZ_BASS_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_SEVENTHS_PARAM};
+        export_matches_playback("playback-tonnetz", |source| {
+            let beat = phosphor_core::transport::Transport::PPQ;
+            let mut notes = vec![NoteSnapshot::new(45, 90, 0, beat - 10), NoteSnapshot::new(48, 90, 0, beat - 10)];
+            for (k, key) in [64u8, 67, 62, 69, 70, 60, 65, 71, 66].into_iter().enumerate() {
+                let at = (k as i64 + 1) * beat;
+                notes.push(NoteSnapshot::new(key, 70 + k as u8 * 5, at, if k == 3 { 2 * beat } else { beat - 20 }));
+            }
+            for (k, track) in source.nav.tracks.iter_mut().filter(|t| t.midi_fx_refusal(MidiFxType::Tonnetz).is_none()).enumerate() {
+                if let Some(clip) = track.clips.first_mut() {
+                    clip.notes = notes.clone();
+                }
+                let mut device = MidiFxInstance::new(MidiFxType::Tonnetz);
+                device.params[TONNETZ_SEVENTHS_PARAM] = (k % 2) as f32;
+                device.params[TONNETZ_BASS_PARAM] = (k % 3) as f32;
+                device.params[TONNETZ_LATCH_PARAM] = f32::from(u8::from(k == 1));
+                let at = MidiFxType::Tonnetz.slot_in(&track.midi_fx);
                 track.midi_fx.insert(at, device);
             }
         });

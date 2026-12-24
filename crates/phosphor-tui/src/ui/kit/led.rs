@@ -1,6 +1,7 @@
-//! Dot-matrix digits for the big position display: a 5×7 LED font drawn in
-//! braille, two text rows tall and three cells a digit — a hardware
-//! display's look out of nothing a terminal over SSH cannot show.
+//! Dot-matrix digits for the big position display, and the letters of a
+//! chord's name for the Tonnetz: a 5×7 LED font drawn in braille, two text
+//! rows tall and three cells a glyph — a hardware display's look out of
+//! nothing a terminal over SSH cannot show.
 
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Style};
@@ -23,6 +24,22 @@ fn glyph(ch: char) -> Option<[u8; 7]> {
         '8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
         '9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100],
         '-' => [0, 0, 0, 0b11111, 0, 0, 0],
+        // The letters a chord's name is written with, for the Tonnetz's
+        // big chord: the seven roots, the accidentals, the slash, and the
+        // lower-case of "maj" and "m".
+        'A' => [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+        'B' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110],
+        'C' => [0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110],
+        'D' => [0b11100, 0b10010, 0b10001, 0b10001, 0b10001, 0b10010, 0b11100],
+        'E' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111],
+        'F' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000],
+        'G' => [0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111],
+        '#' => [0b01010, 0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010],
+        'b' => [0b10000, 0b10000, 0b10110, 0b11001, 0b10001, 0b10001, 0b11110],
+        '/' => [0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000],
+        'm' => [0, 0, 0b11010, 0b10101, 0b10101, 0b10001, 0b10001],
+        'a' => [0, 0, 0b01110, 0b00001, 0b01111, 0b10001, 0b01111],
+        'j' => [0b00010, 0, 0b00110, 0b00010, 0b00010, 0b10010, 0b01100],
         _ => return None,
     })
 }

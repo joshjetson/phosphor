@@ -62,6 +62,7 @@ handle_history_key	Home	scroll shortcut: the arrows reach the same place
 handle_knob_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_held_cut_keys	Char('q')	alias of Esc: BACK does the same
 handle_midi_fx_panel_keys	Char('q')	alias of Esc: BACK does the same
+handle_midi_fx_panel_keys	Char('G')	the Tonnetz's start-here: the start knob, turned with the deck's encoder, sets the same chord
 handle_control_search_key	Backspace	typing: needs the on-screen keyboard
 handle_control_search_key	Ctrl+Char('n')	typing: needs the on-screen keyboard
 handle_control_search_key	Ctrl+Char('p')	typing: needs the on-screen keyboard

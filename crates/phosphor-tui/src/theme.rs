@@ -613,6 +613,13 @@ fn derived() -> &'static Derived {
 pub fn chord_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 22) }
 pub fn scale_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 9) }
 
+/// A step of the Tonnetz's trail: the track's colour, fading into the
+/// background with its age out of `len` steps — a mark to be seen, never
+/// lost (see the contrast test).
+pub(crate) fn lattice_trail(tc: Color, age: usize, len: usize) -> Color {
+    dim_color(tc, 100u16.saturating_sub((age * 60 / len.max(1)) as u16).max(35))
+}
+
 /// Gridline colors (major / minor), and the dots between the beats; see
 /// [`Derived::of`].
 pub fn grid_major() -> Color { derived().grid_major }

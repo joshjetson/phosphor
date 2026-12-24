@@ -17,13 +17,13 @@
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
 use phosphor_core::midi_fx::{HandKeys, Heard, CHORDULATOR_FIT_PARAM, CHORDULATOR_SPLIT_PARAM};
 use phosphor_midi::note::{note_name, pitch_class_spelled};
 
-use super::hit::{Control, HitMap, KeyRoom, Target};
+use super::hit::{HitMap, KeyRoom, Target};
+use super::midi_fx_panel::{knob_column, put};
 use super::keyboard::{self, KeyPaint, Marks, Shape};
 use crate::state::{MidiFxInstance, MidiFxType, NavState, TrackState};
 use crate::theme;
@@ -170,7 +170,7 @@ pub(super) fn render(
     if wide {
         let left = Rect { width: KNOBS_W, ..body };
         let right = Rect { x: body.x + KNOBS_W + 2, width: body.width - KNOBS_W - 2, ..body };
-        let used = draw_knobs(frame, left, nav, instance, tc, hits);
+        let used = knob_column(frame, left, nav, instance, tc, hits);
         draw_fit(frame, Rect { y: left.y + used + 1, height: left.height.saturating_sub(used + 1), ..left }, instance, &live);
         draw_hands(frame, right, nav, &live, &inks, tc, hits);
     } else {
@@ -180,7 +180,7 @@ pub(super) fn render(
         let keys = Rect { height: keys_h, ..body };
         draw_small_keyboard(frame, keys, &live, &inks, hits);
         let knob_area = Rect { y: body.y + keys_h, height: body.height - keys_h, ..body };
-        draw_knobs(frame, knob_area, nav, instance, tc, hits);
+        knob_column(frame, knob_area, nav, instance, tc, hits);
     }
 }
 
@@ -188,14 +188,6 @@ pub(super) fn render(
 /// into it, as from the keyboard it listens to.
 fn chord_key(note: u8) -> Target {
     Target::PianoKey(KeyRoom::Chords, note)
-}
-
-/// One line at row `dy` of `area`, cut to its width.
-fn put(frame: &mut Frame, area: Rect, dy: u16, line: Line<'static>) {
-    if dy < area.height {
-        let line = super::fit_line(line, usize::from(area.width));
-        frame.render_widget(Paragraph::new(line), Rect { y: area.y + dy, height: 1, ..area });
-    }
 }
 
 /// The top line: the device, its state, and — narrow, where the chord has
@@ -217,46 +209,6 @@ fn title(instance: &MidiFxInstance, live: &Live, wide: bool) -> Line<'static> {
         }
     }
     Line::from(spans)
-}
-
-/// The knob list: name, a fader and the value in words. Returns the rows
-/// used.
-fn draw_knobs(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxInstance, tc: Color, hits: &mut HitMap) -> u16 {
-    let fx = MidiFxType::Chordulator;
-    let (cursor, locked) = (nav.clip_view.fx.band, nav.clip_view.fx.locked);
-    let value_w = 7u16;
-    let name_w = 9u16;
-    let rail = area.width.saturating_sub(name_w + value_w + 2);
-    let mut row = 0;
-    for (i, info) in fx.params().iter().enumerate() {
-        if row >= area.height {
-            break;
-        }
-        let here = i == cursor;
-        let value = instance.params.get(i).copied().unwrap_or(info.default);
-        let style = match (here, locked) {
-            (true, true) => theme::amber_bright().add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-            (true, false) => theme::amber_bright().add_modifier(Modifier::BOLD),
-            _ => theme::normal(),
-        };
-        let y = area.y + row;
-        hits.add(Rect { y, height: 1, ..area }, Target::Control(Control::Fx(i)));
-        let words = fx.value_text(i, value);
-        put(frame, Rect { y, height: 1, ..area }, 0, Line::from(vec![
-            Span::styled(if here { " \u{25B6} " } else { "   " }, style),
-            Span::styled(format!("{:<w$}", info.name, w = usize::from(name_w - 3)), style),
-        ]));
-        if rail >= 4 {
-            let pos = (value - info.min) / (info.max - info.min).max(f32::EPSILON);
-            let fg = if here { theme::glow().accent } else { tc };
-            super::kit::meter::fader(frame.buffer_mut(), area.x + name_w, y, rail, pos, fg, theme::bg_val());
-        }
-        let vx = area.x + area.width.saturating_sub(value_w);
-        put(frame, Rect { x: vx, y, width: value_w.min(area.width), height: 1 }, 0,
-            Line::from(Span::styled(format!("{words:>w$}", w = usize::from(value_w) - 1), style)));
-        row += 1;
-    }
-    row
 }
 
 /// The "how it fits" box: what the right hand is fitted to, and what the

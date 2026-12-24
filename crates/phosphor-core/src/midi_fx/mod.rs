@@ -27,8 +27,10 @@ mod chord;
 mod chordulator;
 mod follow;
 mod hand_keys;
+pub mod tonnetz;
 
 pub use hand_keys::{HandKeys, HandKeysCell};
+pub use tonnetz::Tonnetz;
 pub use arp::{Arpeggiator, ARP_PARAMS, RATE_LABELS, STYLE_LABELS};
 pub use chordulator::{
     Chordulator, Heard, CATCH_MS, CHORDULATOR_FIT_PARAM, CHORDULATOR_PARAMS, CHORDULATOR_SPLIT_PARAM, FIT_LABELS, HOLD_LABELS, LEFT_LABELS,
@@ -37,14 +39,34 @@ pub use follow::{Follow, Follower};
 pub use chord::{factory_progression, ChordDevice, UserChord, CHORD_KEY_PARAM, CHORD_PARAMS, KEY_LABELS, LEARNED_QUALITY, COLOR_LABELS, MAX_USER_CHORDS, MODE_LABELS, NOTE_NAMES, PROG_LABELS, QUALITIES, SCALE_LABELS, VOICING_LABELS};
 
 /// How many MIDI effects one track holds: one of each, in the canonical
-/// chain — a chord device feeding the chordulator feeding an arpeggiator.
-pub const MAX_MIDI_FX_SLOTS: usize = 3;
+/// chain — a chord device feeding the chordulator, the Tonnetz, then an
+/// arpeggiator.
+pub const MAX_MIDI_FX_SLOTS: usize = 4;
+
+/// A one-off instruction from a MIDI effect's panel: play state, not a
+/// setting, so nothing is saved and nothing is undone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MidiFxCue {
+    /// Stop what is sounding — a latched chord.
+    Silence,
+    /// Back to where the device starts: the Tonnetz's start chord.
+    Home,
+}
 
 /// How many events the layer's scratch buffer holds. An arpeggiator over a
 /// ten-finger chord at a fast rate multiplies the input; this is far past
 /// anything musical, and the chain truncates honestly rather than growing
 /// on the audio thread.
 pub const MIDI_FX_EVENT_CAPACITY: usize = 1024;
+
+/// The most events one block can hold, as a bitset in words: which ones a
+/// look-ahead took before their turn.
+const SEEN_WORDS: usize = MIDI_FX_EVENT_CAPACITY / 64;
+
+/// [`CATCH_MS`] in samples: how far apart keys meant together may land.
+fn catch_samples(sample_rate: f64) -> u64 {
+    (CATCH_MS / 1000.0 * sample_rate).round() as u64
+}
 
 /// What a MIDI effect is told about the block it is about to transform.
 #[derive(Clone, Copy)]
@@ -165,6 +187,18 @@ pub trait MidiEffect: Send {
     fn hand_keys(&self) -> HandKeys {
         HandKeys::default()
     }
+
+    /// Where a walking device's chord is and has been, packed for the
+    /// panel (see [`tonnetz::walk::Walk::to_bits`]); zero from every effect
+    /// that does not walk. Real-time.
+    fn walk_word(&self) -> u64 {
+        0
+    }
+
+    /// Act on a cue from the panel, pushing any offs it owes into `out`.
+    /// A default no-op: most effects have nothing to stop or go back to.
+    /// Real-time.
+    fn cue(&mut self, _cue: MidiFxCue, _out: &mut Vec<MidiEvent>) {}
 }
 
 /// One slot: an effect and its bypass.
@@ -180,6 +214,7 @@ pub fn build_midi_fx(name: &str) -> Option<Box<dyn MidiEffect>> {
         "arp" => Some(Box::new(Arpeggiator::new())),
         "chord" => Some(Box::new(ChordDevice::new())),
         "chordulator" => Some(Box::new(Chordulator::new())),
+        "tonnetz" => Some(Box::new(Tonnetz::new())),
         _ => None,
     }
 }
