@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.143 — Your settings are safe, and the Tonnetz fills the keyboard
+
+Your settings could have been lost: config.json was written straight over the old file, and a damaged one was replaced on the next change, taking every setting with it. Every file Phosphor writes for you, settings, songs, versions, presets, MIDI maps, practice progress, now goes to a temporary file first and only replaces the old one once it is whole. A damaged settings file is set aside, never overwritten, and the last good copy comes back; a file Phosphor cannot open is left alone. The bottom bar tells you if either happens.
+
+The Tonnetz now uses the whole keyboard. Each octave is a layer of its own: the lowest keys put a bass note under the chord, then the start chord, single moves, two-step moves to the chords further out, named progressions such as the tritone substitute and the backdoor cadence, moves that land with sevenths, ninths and sus colours, and voicing keys at the top. On a smaller keyboard, your octave buttons take you between layers, and the panel lights the one you are in. A new pads mode turns a Launchpad or any pad grid into the map itself: three touching pads make a chord, the same shape in every key, and the arrows scroll the grid. Songs made with the first Tonnetz open and play as before.
+
 ## 0.3.142 — Tonnetz
 
 A new MIDI effect that turns a keyboard into a way of walking from chord to chord. The Tonnetz is a map of the twelve notes where every small triangle is a chord and neighbouring triangles share two notes, so stepping from one to the next moves just one note a little. Play a key below the split to choose where you start, then each key above it is a move: D flips major and minor, E and A step to the chords next door, F and G move by fifths, and the rest slide by thirds. Every new chord takes the voicing that moves the least, so anything you play sounds smooth and connected. The panel draws the map with your chord lit in the middle, each neighbour labelled with the key that reaches it, and the path you have walked; click a triangle to jump there. Bass notes, sevenths, latch and the range are knobs. The walk starts again from your start chord at the top of each clip, so what you export is what you hear.
