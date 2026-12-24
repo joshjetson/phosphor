@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.144 — Tonnetz grid mode
+
+A new grid mode for the Tonnetz turns the keyboard into a map of chords: every key plays one fixed chord, so you can learn where chords live the way you learn a guitar neck. Each octave is a row of twelve neighbouring chords, major and minor in turn, so keys side by side share two notes and sliding along sounds smooth; the octave above is the next row up the map. Low keys play their chords low and high keys play them high, and an 88-key keyboard reaches every major and minor chord in several registers. F4 plays the start chord, with its family around it. A keys knob chooses one (the newest key sounds, gliding smoothly from the last) or stack (every key you hold sounds its chord together, without cutting the notes they share). The map lights every chord you hold and names it. Simple, layers and pads work as before.
+
 ## 0.3.143 — Your settings are safe, and the Tonnetz fills the keyboard
 
 Your settings could have been lost: config.json was written straight over the old file, and a damaged one was replaced on the next change, taking every setting with it. Every file Phosphor writes for you, settings, songs, versions, presets, MIDI maps, practice progress, now goes to a temporary file first and only replaces the old one once it is whole. A damaged settings file is set aside, never overwritten, and the last good copy comes back; a file Phosphor cannot open is left alone. The bottom bar tells you if either happens.
