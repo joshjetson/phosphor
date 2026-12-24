@@ -62,6 +62,45 @@ impl Voicing {
         v
     }
 
+    /// Only the notes whose pitch classes are in `pcs` (bit 0 = C), the
+    /// rest left where they are.
+    #[must_use]
+    pub fn keep(&self, pcs: u16) -> Self {
+        let mut v = Self::default();
+        for &n in self.notes().iter().filter(|&&n| pcs & 1 << (n % 12) != 0) {
+            v.notes[usize::from(v.len)] = n;
+            v.len += 1;
+        }
+        v
+    }
+
+    /// A step round its inversions: the lowest note up an octave, or the
+    /// highest down one.
+    #[must_use]
+    pub fn inverted(&self, up: bool) -> Self {
+        let mut notes = self.notes;
+        let n = usize::from(self.len);
+        if n == 0 {
+            return *self;
+        }
+        if up {
+            notes[0] = notes[0].saturating_add(12).min(127);
+        } else {
+            notes[n - 1] = notes[n - 1].saturating_sub(12);
+        }
+        Self::of(&notes[..n])
+    }
+
+    /// Every note moved by `semitones`, kept on the keys.
+    #[must_use]
+    pub fn shifted(&self, semitones: i16) -> Self {
+        let mut notes = self.notes;
+        for p in &mut notes {
+            *p = (i16::from(*p) + semitones).clamp(0, 127) as u8;
+        }
+        Self::of(&notes[..usize::from(self.len)])
+    }
+
     /// The notes as a 128-key set.
     #[must_use]
     pub fn keys(&self) -> u128 {

@@ -41,6 +41,7 @@ pub(super) fn knob_column(
         let style = match (here, locked) {
             (true, true) => theme::amber_bright().add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
             (true, false) => theme::amber_bright().add_modifier(Modifier::BOLD),
+            _ if !fx.param_active(&instance.params, i) => theme::dim(),
             _ => theme::normal(),
         };
         let y = area.y + row;
@@ -52,7 +53,13 @@ pub(super) fn knob_column(
         ]));
         if rail >= 4 {
             let pos = (value - info.min) / (info.max - info.min).max(f32::EPSILON);
-            let fg = if here { theme::glow().accent } else { tc };
+            let fg = if here {
+                theme::glow().accent
+            } else if fx.param_active(&instance.params, i) {
+                tc
+            } else {
+                theme::dim_color(tc, 40)
+            };
             super::kit::meter::fader(frame.buffer_mut(), area.x + name_w, y, rail, pos, fg, theme::bg_val());
         }
         let words = fx.value_text(i, value);

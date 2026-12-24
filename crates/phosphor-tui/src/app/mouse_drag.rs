@@ -66,9 +66,10 @@ pub(crate) struct Grab {
     /// A note the press is sounding, ended when the pointer leaves its key
     /// or the button comes up.
     pub(crate) sounding: Option<u8>,
-    /// A second note it is sounding with the first: the minor third that
-    /// makes a Tonnetz triangle's chord minor.
-    pub(crate) sounding_also: Option<u8>,
+    /// The notes it sounds with the first: the rest of a Tonnetz
+    /// triangle's chord — the minor third that makes it minor, or the
+    /// other two pads.
+    pub(crate) sounding_also: [Option<u8>; 2],
     /// The press was the second of a double click on a value, answered as
     /// one when the button comes up without a drag — see `press_control`.
     pub(crate) double: bool,
@@ -114,7 +115,7 @@ impl App {
             moved: (0, 0),
             opened: false,
             sounding: None,
-            sounding_also: None,
+            sounding_also: [None; 2],
             double: false,
             axis: None,
         })
@@ -194,7 +195,7 @@ impl App {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.drag_roll(grab),
             Target::LaneCell { .. } => self.drag_lane(grab),
             Target::PianoKey(..) => self.drag_keys(grab),
-            Target::Triangle(_) => self.drag_triangles(grab),
+            Target::Triangle(_) | Target::PadTriangle(_) => self.drag_triangles(grab),
             Target::Step(..) => self.drag_steps(grab),
             Target::Track(_, crate::state::TrackElement::Clip(_)) | Target::ClipEdge(..) => self.drag_clip(grab),
             Target::Brace(_) => self.drag_brace(grab),
@@ -212,7 +213,8 @@ impl App {
     /// off: then a copy is not dropped, nothing is heard, and no double
     /// click is answered.
     fn put_down(&mut self, grab: Grab, keep: bool) {
-        for note in [grab.sounding, grab.sounding_also].into_iter().flatten() {
+        let [a, b] = grab.sounding_also;
+        for note in [grab.sounding, a, b].into_iter().flatten() {
             self.play_live_note(note, false);
         }
         // A clip, a fader, a knob or the tempo the drag held is let go, as
@@ -258,7 +260,7 @@ impl App {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.press_roll(target, event),
             Target::LaneCell { col, value } => self.press_lane(target, event, col, value),
             Target::PianoKey(_, note) => self.press_key(target, event, note),
-            Target::Triangle(index) => self.press_triangle(target, event, index),
+            Target::Triangle(_) | Target::PadTriangle(_) => self.press_triangle(target, event),
             Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),
             Target::Track(track, crate::state::TrackElement::Clip(clip)) if !double => {
                 self.press_clip(target, event, track, clip)

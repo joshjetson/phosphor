@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// Whether the open panel is a Tonnetz playing the pads.
+fn tonnetz_on_pads(nav: &NavState) -> bool {
+    use phosphor_core::midi_fx::tonnetz::Mode;
+    nav.clip_view.fx.midi_slot.and_then(|s| nav.current_track()?.midi_fx.get(s)).is_some_and(|i| {
+        i.fx_type == crate::state::MidiFxType::Tonnetz && crate::state::tonnetz_mode(&i.params) == Mode::Pads
+    })
+}
+
 pub(super) fn render_bottom_bar(
     frame: &mut Frame,
     area: Rect,
@@ -370,8 +378,13 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.fx.midi_slot.and_then(|s| nav.current_track()?.midi_fx.get(s).map(|i| i.fx_type))
                     == Some(crate::state::MidiFxType::Tonnetz) =>
                 // Six, so the bar is whole at 60 columns: h/l turns a
-                // knob as on every panel.
-                vec![("jk","knob"),("g","home"),("G","set"),("x","stop"),("b","byp"),("esc","back")],
+                // knob as on every panel. On the pads, r learns the grid
+                // in bypass's place (b still bypasses).
+                if tonnetz_on_pads(nav) {
+                    vec![("jk","knob"),("g","home"),("G","set"),("x","stop"),("r","learn"),("esc","back")]
+                } else {
+                    vec![("jk","knob"),("g","home"),("G","set"),("x","stop"),("b","byp"),("esc","back")]
+                },
             // A MIDI effect's panel (chord, chordulator, arp) is a knob
             // list: j/k picks, h/l turns. Without this it fell through to
             // the EQ's band hints, which name keys that do nothing here.

@@ -27,6 +27,19 @@ pub enum Move {
     N,
     /// The same quality, `n` semitones up.
     Up(u8),
+    /// The other quality, the root `n` semitones up from a major chord and
+    /// `n` down from a minor one — the mirror P, L, R, S and N are cases
+    /// of, so every flip undoes itself.
+    Flip(u8),
+    /// A set chord counted from this one's root: `n` semitones up, minor
+    /// or major whatever this one is — the V7, the borrowed iv.
+    Fixed(u8, bool),
+    /// One step round the octatonic cycle: R from a major chord, P from a
+    /// minor one, so the same key again and again goes round all eight.
+    Octatonic,
+    /// One step round the hexatonic cycle: L from a major chord, P from a
+    /// minor one — six chords round.
+    Hexatonic,
 }
 
 /// The move each pitch class plays, C first.
@@ -69,6 +82,20 @@ impl Move {
             Self::R => from.r(),
             Self::N => from.r().l().p(),
             Self::Up(n) => from.transposed(n),
+            Self::Flip(n) => {
+                if from.minor {
+                    Triad::new(from.root + 12 - n % 12, false)
+                } else {
+                    Triad::new(from.root + n % 12, true)
+                }
+            }
+            Self::Fixed(n, minor) => Triad::new(from.root + n % 12, minor),
+            Self::Octatonic => {
+                if from.minor { from.p() } else { from.r() }
+            }
+            Self::Hexatonic => {
+                if from.minor { from.p() } else { from.l() }
+            }
         }
     }
 
@@ -89,7 +116,9 @@ impl Move {
             Self::Up(8) => "M3\u{2193}",
             Self::Up(5) => "5\u{2193}",
             Self::Up(7) => "5\u{2191}",
-            Self::Up(_) => "\u{00b7}",
+            // The other layers' moves carry their own tags (see
+            // `layers`).
+            Self::Up(_) | Self::Flip(_) | Self::Fixed(..) | Self::Octatonic | Self::Hexatonic => "\u{00b7}",
         }
     }
 
@@ -110,7 +139,7 @@ impl Move {
             Self::Up(8) => "down a major 3rd",
             Self::Up(5) => "down a 5th",
             Self::Up(7) => "up a 5th",
-            Self::Up(_) => "moved",
+            Self::Up(_) | Self::Flip(_) | Self::Fixed(..) | Self::Octatonic | Self::Hexatonic => "moved",
         }
     }
 }
@@ -164,12 +193,22 @@ impl Walk {
     /// before takes the step back; answers whether a step is still there.
     /// Only for a walk whose last change was a step.
     pub fn amend(&mut self, to: Triad) -> bool {
-        self.chord = to;
         if self.len > 0 && self.trail[0] == to {
-            self.trail.copy_within(1..MAX_TRAIL, 0);
-            self.len -= 1;
+            return !self.back();
+        }
+        self.chord = to;
+        true
+    }
+
+    /// Step back to the chord before, taking it off the trail; answers
+    /// whether there was one.
+    pub fn back(&mut self) -> bool {
+        if self.len == 0 {
             return false;
         }
+        self.chord = self.trail[0];
+        self.trail.copy_within(1..MAX_TRAIL, 0);
+        self.len -= 1;
         true
     }
 

@@ -27,55 +27,70 @@ impl App {
     }
 
     /// A press on a triangle of the Tonnetz: its chord, played as the keys
-    /// under the split name it, for as long as the button is held.
-    pub(super) fn press_triangle(&mut self, target: Target, event: &MouseEvent, index: u8) {
+    /// of the start zone name it — or, on the pad grid, as its three pads —
+    /// for as long as the button is held.
+    pub(super) fn press_triangle(&mut self, target: Target, event: &MouseEvent) {
         if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
             return;
         }
         if let Some(why) = self.computer_keys_refusal() {
             return self.flash(why);
         }
-        let Some((root, third)) = self.triangle_keys(index) else { return };
-        for note in std::iter::once(root).chain(third) {
+        let Some(keys) = self.triangle_keys(target) else { return };
+        for note in keys.into_iter().flatten() {
             self.play_live_note(note, true);
         }
         let grab = self.take_hold(target, event, (0, 0));
-        grab.sounding = Some(root);
-        grab.sounding_also = third;
+        grab.sounding = keys[0];
+        grab.sounding_also = [keys[1], keys[2]];
     }
 
-    /// The keys a triangle's chord is played with, by the open Tonnetz's
-    /// split.
-    fn triangle_keys(&self, index: u8) -> Option<(u8, Option<u8>)> {
-        use phosphor_core::midi_fx::tonnetz::{lattice::Triad, zone_keys, TONNETZ_SPLIT_PARAM};
+    /// The keys a triangle's chord is played with: under the open
+    /// Tonnetz's split in the simple layout, in the start octave in the
+    /// layers, the pads themselves on the grid.
+    fn triangle_keys(&self, target: Target) -> Option<[Option<u8>; 3]> {
+        use phosphor_core::midi_fx::tonnetz::{lattice::Triad, layer_zone_keys, zone_keys, Mode, TONNETZ_SPLIT_PARAM};
+        let index = match target {
+            Target::PadTriangle(notes) => return Some(notes.map(Some)),
+            Target::Triangle(index) => index,
+            _ => return None,
+        };
         let slot = self.nav.clip_view.fx.midi_slot?;
-        let split = *self.nav.current_track()?.midi_fx.get(slot)?.params.get(TONNETZ_SPLIT_PARAM)?;
-        Some(zone_keys(Triad::from_index(index), split.round().clamp(0.0, 127.0) as u8))
+        let params = &self.nav.current_track()?.midi_fx.get(slot)?.params;
+        let at = |i: usize| params.get(i).map(|v| v.round().clamp(0.0, 127.0) as u8);
+        let triad = Triad::from_index(index);
+        Some(match crate::state::tonnetz_mode(params) {
+            Mode::Simple => {
+                let (root, third) = zone_keys(triad, at(TONNETZ_SPLIT_PARAM)?);
+                [Some(root), third, None]
+            }
+            _ => layer_zone_keys(triad).map(Some),
+        })
     }
 
     /// The pointer moved with a triangle held: the triangle it reached
     /// plays instead, so a drag draws a walk.
     pub(super) fn drag_triangles(&mut self, grab: &mut Grab) {
-        let Some((_, Target::Triangle(index))) =
-            self.mouse.hits.at_where(grab.at.0, grab.at.1, |t| matches!(t, Target::Triangle(_)))
-        else {
+        let triangle = |t: Target| matches!(t, Target::Triangle(_) | Target::PadTriangle(_));
+        let Some((_, reached)) = self.mouse.hits.at_where(grab.at.0, grab.at.1, triangle) else {
             return;
         };
-        if grab.target == Target::Triangle(index) {
+        if grab.target == reached {
             return;
         }
-        let Some((root, third)) = self.triangle_keys(index) else { return };
+        let Some(keys) = self.triangle_keys(reached) else { return };
         // The old chord's keys come up before the new ones go down: held
         // together, the zone would name the two chords' keys as one chord.
-        for old in [grab.sounding.take(), grab.sounding_also.take()].into_iter().flatten() {
+        let [a, b] = grab.sounding_also;
+        for old in [grab.sounding.take(), a, b].into_iter().flatten() {
             self.play_live_note(old, false);
         }
-        for note in std::iter::once(root).chain(third) {
+        for note in keys.into_iter().flatten() {
             self.play_live_note(note, true);
         }
-        grab.target = Target::Triangle(index);
-        grab.sounding = Some(root);
-        grab.sounding_also = third;
+        grab.target = reached;
+        grab.sounding = keys[0];
+        grab.sounding_also = [keys[1], keys[2]];
     }
 
     /// The pointer moved with a key held: the key it reached on the same

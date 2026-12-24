@@ -504,6 +504,43 @@ mod tests {
         });
     }
 
+    /// The same, for the Tonnetz's other two modes: in the layers, a bar
+    /// through every layer — a bass key held under a start chord, a single
+    /// move, a two-step, a named V7, a move with colour, the voicing keys'
+    /// octave and inversion — and on the pads, a triad, a fourth pad, one
+    /// let go. Both start again at every clip, so the export hears the
+    /// same chords.
+    #[test]
+    fn an_export_with_tonnetz_layers_and_pads_is_what_playback_plays() {
+        use crate::state::{MidiFxInstance, MidiFxType};
+        use phosphor_core::clip::NoteSnapshot;
+        use phosphor_core::midi_fx::tonnetz::{TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM};
+        for (name, mode, keys) in [
+            ("playback-tonnetz-layers", 1.0, vec![(28u8, 0i64, 6i64), (36, 0, 1), (40, 0, 1), (52, 1, 1), (62, 2, 1), (79, 3, 1), (88, 4, 1), (98, 4, 1), (99, 5, 1), (48, 5, 2)]),
+            ("playback-tonnetz-pads", 2.0, vec![(11, 0, 4), (12, 0, 4), (21, 0, 2), (22, 2, 3), (13, 5, 1), (100, 5, 1)]),
+        ] {
+            export_matches_playback(name, |source| {
+                let beat = phosphor_core::transport::Transport::PPQ;
+                let notes: Vec<NoteSnapshot> =
+                    keys.iter().map(|&(k, at, len)| NoteSnapshot::new(k, 90, at * beat, len * beat - 10)).collect();
+                for track in source.nav.tracks.iter_mut().filter(|t| t.midi_fx_refusal(MidiFxType::Tonnetz).is_none()) {
+                    if let Some(clip) = track.clips.first_mut() {
+                        clip.notes = notes.clone();
+                        let mut second = clip.clone();
+                        second.start_tick = clip.start_tick + clip.length_ticks;
+                        track.clips.truncate(1);
+                        track.clips.push(second);
+                    }
+                    let mut device = MidiFxInstance::new(MidiFxType::Tonnetz);
+                    device.params[TONNETZ_MODE_PARAM] = mode;
+                    device.params[TONNETZ_PADS_PARAM] = 3.0;
+                    let at = MidiFxType::Tonnetz.slot_in(&track.midi_fx);
+                    track.midi_fx.insert(at, device);
+                }
+            });
+        }
+    }
+
     /// The same, for a song with a key and one chord that starts late and
     /// stops: every instrument follows the scale — the key's before the
     /// chord and under its N.C., the chord's under it.

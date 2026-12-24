@@ -3,20 +3,20 @@ use super::voice::{lead, movement, Spread, Voicing};
 use super::walk::{key_between, Move, Walk, MAX_TRAIL, WALK_KEYS};
 use super::*;
 
-const SR: f32 = 48_000.0;
-const BLOCK: u32 = 512;
+pub(super) const SR: f32 = 48_000.0;
+pub(super) const BLOCK: u32 = 512;
 
-fn on(at: u32, note: u8) -> MidiEvent {
+pub(super) fn on(at: u32, note: u8) -> MidiEvent {
     MidiEvent { sample_offset: at, status: 0x90, data1: note, data2: 100 }
 }
-fn off(at: u32, note: u8) -> MidiEvent {
+pub(super) fn off(at: u32, note: u8) -> MidiEvent {
     MidiEvent { sample_offset: at, status: 0x80, data1: note, data2: 0 }
 }
 
 /// What the instrument would be holding: every on and off the device has
 /// sent, counted per pitch. A pitch is never struck twice without an off
 /// between, so the count is 0 or 1.
-struct Ears {
+pub(super) struct Ears {
     held: [i32; 128],
 }
 
@@ -39,14 +39,14 @@ impl Ears {
         }
     }
 
-    fn sounding(&self) -> Vec<u8> {
+    pub(super) fn sounding(&self) -> Vec<u8> {
         (0..128u8).filter(|&p| self.held[usize::from(p)] > 0).collect()
     }
 }
 
-struct Rig {
-    d: Tonnetz,
-    ears: Ears,
+pub(super) struct Rig {
+    pub(super) d: Tonnetz,
+    pub(super) ears: Ears,
     out: Vec<MidiEvent>,
 }
 
@@ -55,62 +55,65 @@ impl Rig {
         Self::with(&[])
     }
 
-    fn with(params: &[(usize, f32)]) -> Self {
+    pub(super) fn with(params: &[(usize, f32)]) -> Self {
         let mut d = Tonnetz::new();
         d.init(f64::from(SR), BLOCK as usize);
+        // These are the simple layout's tests: new devices default to the
+        // layers (see `tests_layers`).
+        d.set_parameter(TONNETZ_MODE_PARAM, 0.0);
         for &(p, v) in params {
             d.set_parameter(p, v);
         }
         Self { d, ears: Ears::default(), out: Vec::with_capacity(256) }
     }
 
-    fn block(&mut self, input: &[MidiEvent]) -> Vec<MidiEvent> {
+    pub(super) fn block(&mut self, input: &[MidiEvent]) -> Vec<MidiEvent> {
         self.block_in(input, &MidiFxContext::bare(SR, BLOCK))
     }
 
-    fn block_in(&mut self, input: &[MidiEvent], ctx: &MidiFxContext) -> Vec<MidiEvent> {
+    pub(super) fn block_in(&mut self, input: &[MidiEvent], ctx: &MidiFxContext) -> Vec<MidiEvent> {
         self.out.clear();
         self.d.process(input, &mut self.out, ctx);
         self.ears.hear(&self.out);
         self.out.clone()
     }
 
-    fn flush(&mut self) {
+    pub(super) fn flush(&mut self) {
         self.out.clear();
         self.d.flush(&mut self.out);
         self.ears.hear(&self.out);
     }
 
     /// A cue, acted on in the next block, its offs out through `process`.
-    fn cue(&mut self, cue: MidiFxCue) {
+    pub(super) fn cue(&mut self, cue: MidiFxCue) {
         self.d.cue(cue);
         self.block(&[]);
     }
 
     /// Press and keep `note`, returning the chord now sounding.
-    fn press(&mut self, note: u8) -> Vec<u8> {
+    pub(super) fn press(&mut self, note: u8) -> Vec<u8> {
         self.block(&[on(0, note)]);
         self.ears.sounding()
     }
 
-    fn release(&mut self, note: u8) -> Vec<u8> {
+    pub(super) fn release(&mut self, note: u8) -> Vec<u8> {
         self.block(&[off(0, note)]);
         self.ears.sounding()
     }
 
     /// Tap `note`: down and up, returning what sounded while it was down.
-    fn tap(&mut self, note: u8) -> Vec<u8> {
+    pub(super) fn tap(&mut self, note: u8) -> Vec<u8> {
         let chord = self.press(note);
         self.release(note);
         chord
     }
 }
 
-fn pcs(notes: &[u8]) -> u16 {
+pub(super) fn pcs(notes: &[u8]) -> u16 {
     notes.iter().fold(0, |m, n| m | 1 << (n % 12))
 }
 
-fn every_triad() -> impl Iterator<Item = Triad> {
+pub(super) fn every_triad() -> impl Iterator<Item = Triad> {
     (0..24u8).map(Triad::from_index)
 }
 

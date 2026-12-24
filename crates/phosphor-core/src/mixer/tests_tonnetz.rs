@@ -104,7 +104,10 @@ fn second_clip_heard(from_top: bool) -> Vec<u8> {
     let first: Vec<ClipEvent> = [(0, 48), (bar, 67), (2 * bar, 69)].into_iter().flat_map(|(t, k)| note(t, k)).collect();
     let second: Vec<ClipEvent> = [(0, 64), (bar, 62)].into_iter().flat_map(|(t, k)| note(t, k)).collect();
     let b_start = 8 * bar;
-    let mut rig = Rig::new(Box::new(Tonnetz::new()));
+    // The simple layout, whose split and moves the keys above are.
+    let mut device = Tonnetz::new();
+    device.set_parameter(crate::midi_fx::tonnetz::TONNETZ_MODE_PARAM, 0.0);
+    let mut rig = Rig::new(Box::new(device));
     rig.send(MixerCommand::RemoveMidiFx { track_id: 0, slot: 1 });
     for (start, events) in [(0, first), (b_start, second)] {
         rig.send(MixerCommand::CreateClip { track_id: 0, start_tick: start, length_ticks: 4 * bar });

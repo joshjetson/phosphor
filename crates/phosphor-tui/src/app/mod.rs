@@ -83,6 +83,7 @@ mod deck_function;
 mod deck_lights;
 mod deck_tracks;
 mod midi_fx_ops;
+mod tonnetz_keys;
 mod practice_ops;
 mod mouse_playground;
 mod playground_canvas;

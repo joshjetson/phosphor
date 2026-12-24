@@ -5,8 +5,11 @@
 //! the one path that also tells the mixer.
 
 use phosphor_core::fx::FxParamInfo;
+use phosphor_core::midi_fx::tonnetz::layers::SIZE_LABELS;
+use phosphor_core::midi_fx::tonnetz::pads::{Grid, GRID_LABELS};
 use phosphor_core::midi_fx::tonnetz::{
-    BASS_LABELS, TONNETZ_BASS_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_LABELS,
+    Mode, BASS_LABELS, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_KEYS_PARAM,
+    TONNETZ_LATCH_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_LABELS, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM,
     TONNETZ_PARAMS, TONNETZ_SEVENTHS_PARAM, TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
     TONNETZ_VOICING_PARAM, TRIAD_LABELS,
 };
@@ -130,6 +133,8 @@ impl MidiFxType {
             (Self::Tonnetz, TONNETZ_BASS_PARAM) => BASS_LABELS.get(idx).copied(),
             (Self::Tonnetz, TONNETZ_SEVENTHS_PARAM | TONNETZ_LATCH_PARAM) => HOLD_LABELS.get(idx).copied(),
             (Self::Tonnetz, TONNETZ_TRAIL_PARAM) if idx == 0 => Some("off"),
+            (Self::Tonnetz, TONNETZ_KEYS_PARAM) => SIZE_LABELS.get(idx).copied(),
+            (Self::Tonnetz, TONNETZ_PADS_PARAM) => GRID_LABELS.get(idx).copied(),
             _ => None,
         }
     }
@@ -163,7 +168,28 @@ impl MidiFxType {
     #[must_use]
     pub fn is_note_param(self, param: usize) -> bool {
         Some(param) == self.split_param()
-            || (self == Self::Tonnetz && matches!(param, TONNETZ_LOW_PARAM | TONNETZ_HIGH_PARAM))
+            || (self == Self::Tonnetz && matches!(param, TONNETZ_LOW_PARAM | TONNETZ_HIGH_PARAM | TONNETZ_FIRST_PARAM))
+    }
+
+    /// Whether a knob does anything with the others where they are: the
+    /// Tonnetz's split only in the simple layout, its keyboard size only
+    /// in the layers, its pad layout only on the pads — and the first pad
+    /// only for a layout that has one to set. The panel draws the rest
+    /// dim, so no knob turns without a sound.
+    #[must_use]
+    pub fn param_active(self, params: &[f32], param: usize) -> bool {
+        if self != Self::Tonnetz {
+            return true;
+        }
+        let at = |i: usize| params.get(i).copied().unwrap_or(TONNETZ_PARAMS[i].default).round().max(0.0) as u8;
+        let mode = tonnetz_mode(params);
+        match param {
+            TONNETZ_SPLIT_PARAM => mode == Mode::Simple,
+            TONNETZ_KEYS_PARAM => mode == Mode::Layers,
+            TONNETZ_PADS_PARAM => mode == Mode::Pads,
+            TONNETZ_FIRST_PARAM => mode == Mode::Pads && Grid::from_index(at(TONNETZ_PADS_PARAM)) != Grid::Launchpad,
+            _ => true,
+        }
     }
 
     /// The words a parameter's value reads as on the panel — the label
@@ -180,6 +206,14 @@ impl MidiFxType {
         let unit = self.params().get(param).map(|p| p.unit).unwrap_or("");
         format!("{value:.0}{unit}")
     }
+}
+
+/// How a Tonnetz's knobs read its keys: its mode knob, or the default for
+/// a session too old to hold one.
+#[must_use]
+pub fn tonnetz_mode(params: &[f32]) -> Mode {
+    let value = params.get(TONNETZ_MODE_PARAM).copied().unwrap_or(TONNETZ_PARAMS[TONNETZ_MODE_PARAM].default);
+    Mode::from_index(value.round().max(0.0) as u8)
 }
 
 /// Which half of a track's combined rack a cursor position names. The

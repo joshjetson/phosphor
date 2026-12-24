@@ -116,6 +116,16 @@ impl App {
             }
             return false;
         }
+        // The Tonnetz learning a pad grid takes it the same way: the two
+        // pads asked for are answers, and still sound.
+        if self.pad_learn_armed() {
+            if let MidiMessageType::NoteOn { note, velocity, .. } = event {
+                if velocity > 0 {
+                    self.learn_pad(note);
+                }
+            }
+            return false;
+        }
         // The ruler's chord row takes it while it listens for a chord: a
         // chord played to be named should not also step-record.
         if self.nav.ruler.learn.is_some() {
