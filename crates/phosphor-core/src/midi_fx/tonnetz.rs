@@ -1,7 +1,7 @@
 //! The Tonnetz: a chord that walks the tone network, one key a move.
 //!
 //! The device holds a chord — a triangle of the lattice (see [`lattice`])
-//! — and keys move it. Three ways to play, by the mode knob:
+//! — and keys move it. Four ways to play, by the mode knob:
 //!
 //! - **layers**, the whole keyboard: each octave is a layer of moves (see
 //!   [`layers`]) — a bass under the chord, the start chord, the single
@@ -12,6 +12,9 @@
 //!   the single moves (see [`walk`]).
 //! - **pads**, a pad grid laid on the lattice itself (see [`pads`]): one
 //!   pad a note, three pads that touch a triad.
+//! - **grid**, every key a chord of its own (see [`grid`]): each octave a
+//!   row of the lattice, the register the key's, one chord at a time or
+//!   every key held stacked.
 //!
 //! Each new chord is voice-led from the last (see [`voice`]): the voicing
 //! that moves the hand least, inside the range, so a move along the
@@ -30,8 +33,9 @@
 //! back, so a clip plays the same chords wherever it is heard from, a
 //! print is what playback plays, and an export is what playback was. A
 //! chord ringing at that moment, held or latched, rings on as the start
-//! chord. While the transport is stopped, the walk goes wherever the hands
-//! take it.
+//! chord — except on the grid, whose keys hold chords of their own: there
+//! keys held ring on as they are, and a chord only latch kept goes. While
+//! the transport is stopped, the walk goes wherever the hands take it.
 //!
 //! Everything runs on the audio thread: fixed arrays, bitsets of the 128
 //! keys, and a few dozen candidate voicings on a chord change.
@@ -43,80 +47,26 @@ use super::{catch_samples, HandKeys, Heard, MidiEffect, MidiFxContext, MidiFxCue
 use crate::chord_vocab::QUALITIES;
 use crate::fx::FxParamInfo;
 
+pub mod grid;
 mod hands;
 pub mod lattice;
 pub mod layers;
 pub mod pads;
+mod params;
 mod played;
 pub mod voice;
 pub mod walk;
 
 pub use hands::{layer_zone_keys, zone_keys};
+pub use params::*;
 pub use played::Played;
 
+use grid::{GridHands, Keys};
 use lattice::Triad;
 use layers::{Colour, Layer};
 use pads::Grid;
 use voice::{lead, Spread, Voicing};
 use walk::Walk;
-
-/// Panel words for the mode knob. A device saved before the layers came
-/// holds 0 and plays as it always did.
-pub const TONNETZ_MODE_LABELS: [&str; 3] = ["simple", "layers", "pads"];
-
-/// Panel words for the bass knob.
-pub const BASS_LABELS: [&str; 3] = ["off", "root", "lowest"];
-
-/// The 24 chords the start knob steps through, each spelled the way its
-/// key signature writes it.
-pub const TRIAD_LABELS: [&str; 24] = [
-    "C", "Cm", "Db", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em", "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "G#m",
-    "A", "Am", "Bb", "Bbm", "B", "Bm",
-];
-
-pub const TONNETZ_MODE_PARAM: usize = 0;
-pub const TONNETZ_SPLIT_PARAM: usize = 1;
-pub const TONNETZ_START_PARAM: usize = 2;
-pub const TONNETZ_LOW_PARAM: usize = 3;
-pub const TONNETZ_HIGH_PARAM: usize = 4;
-pub const TONNETZ_VOICING_PARAM: usize = 5;
-pub const TONNETZ_BASS_PARAM: usize = 6;
-pub const TONNETZ_SEVENTHS_PARAM: usize = 7;
-pub const TONNETZ_LATCH_PARAM: usize = 8;
-pub const TONNETZ_TRAIL_PARAM: usize = 9;
-pub const TONNETZ_PADS_PARAM: usize = 10;
-pub const TONNETZ_FIRST_PARAM: usize = 11;
-
-/// The Tonnetz's parameter table, exported for the panel. New knobs go on
-/// the end, so a session saved with fewer opens with the rest at their
-/// defaults.
-pub const TONNETZ_PARAMS: [FxParamInfo; 12] = [
-    // New devices play the layers; 0 is the simple layout older sessions
-    // saved.
-    FxParamInfo { name: "mode", unit: "", min: 0.0, max: 2.0, default: 1.0 },
-    // The chordulator's split, range and default alike.
-    FxParamInfo { name: "split", unit: "", min: 24.0, max: 96.0, default: 60.0 },
-    // A triad index: root × 2, plus one for minor.
-    FxParamInfo { name: "start", unit: "", min: 0.0, max: 23.0, default: 0.0 },
-    // F3 to F5: low triads below F3 turn to mud, and two octaves leave the
-    // voices room to move.
-    FxParamInfo { name: "low", unit: "", min: 24.0, max: 96.0, default: 53.0 },
-    FxParamInfo { name: "high", unit: "", min: 36.0, max: 108.0, default: 77.0 },
-    // The chord device's words: 0 = close, 1 = drop2.
-    FxParamInfo { name: "voicing", unit: "", min: 0.0, max: 1.0, default: 0.0 },
-    FxParamInfo { name: "bass", unit: "", min: 0.0, max: 2.0, default: 0.0 },
-    FxParamInfo { name: "7ths", unit: "", min: 0.0, max: 1.0, default: 0.0 },
-    FxParamInfo { name: "latch", unit: "", min: 0.0, max: 1.0, default: 0.0 },
-    FxParamInfo { name: "trail", unit: "", min: 0.0, max: walk::MAX_TRAIL as f32, default: 4.0 },
-    // The pad layout, the Launchpad's by default.
-    FxParamInfo { name: "pads", unit: "", min: 0.0, max: 3.0, default: 3.0 },
-    // The bottom-left pad's note: C2, where pad controllers start.
-    FxParamInfo { name: "first", unit: "", min: 0.0, max: 127.0, default: 36.0 },
-];
-
-/// The narrowest range every voicing fits in: a drop2 seventh spans
-/// nineteen semitones.
-pub const MIN_RANGE: u8 = 19;
 
 /// How far the voicing keys can move the range: three octaves each way.
 const MAX_OCTAVES: i8 = 3;
@@ -130,6 +80,7 @@ pub enum Mode {
     Simple,
     Layers,
     Pads,
+    Grid,
 }
 
 impl Mode {
@@ -138,7 +89,8 @@ impl Mode {
         match index {
             0 => Self::Simple,
             1 => Self::Layers,
-            _ => Self::Pads,
+            2 => Self::Pads,
+            _ => Self::Grid,
         }
     }
 }
@@ -202,6 +154,9 @@ pub struct Tonnetz {
     /// The pad layout: which note is which pad.
     grid: Grid,
     first: u8,
+    /// The grid's keys knob, and what each of its keys down is sounding.
+    keys: Keys,
+    fingers: GridHands,
     walk: Walk,
     /// The colour the chord in force sounds with.
     colour: Colour,
@@ -295,6 +250,8 @@ impl Tonnetz {
             trail: 4,
             grid: Grid::Launchpad,
             first: 36,
+            keys: Keys::One,
+            fingers: GridHands::default(),
             walk: Walk::at(Triad::C),
             colour: Colour::Plain,
             overlay: Overlay::default(),
@@ -336,8 +293,15 @@ impl Tonnetz {
         &self.walk
     }
 
+    /// Latch, as the knob or the voicing keys have it — never on a stacked
+    /// grid, where each key's chord is its own.
     fn latched(&self) -> bool {
-        self.overlay.latch.unwrap_or(self.latch)
+        !self.stacking() && self.overlay.latch.unwrap_or(self.latch)
+    }
+
+    /// Whether every key held sounds its own chord: the grid, stacked.
+    fn stacking(&self) -> bool {
+        self.mode == Mode::Grid && self.keys == Keys::Stack
     }
 
     fn sevenths_now(&self) -> bool {
@@ -352,8 +316,12 @@ impl Tonnetz {
         self.overlay.bass.unwrap_or(self.bass)
     }
 
-    /// The range, moved by the voicing keys' octaves and kept on the keys.
+    /// The range, moved by the voicing keys' octaves and kept on the keys —
+    /// on the grid, the octave of the key whose chord is sounding.
     fn range(&self) -> (u8, u8) {
+        if let Some(key) = self.fingers.key.filter(|_| self.mode == Mode::Grid) {
+            return grid::band(key);
+        }
         let shift = i16::from(self.overlay.octaves) * 12;
         let at = |n: u8| (i16::from(n) + shift).clamp(0, 127) as u8;
         (at(self.low), at(self.high))
@@ -403,6 +371,7 @@ impl Tonnetz {
         self.colour = Colour::Plain;
         self.overlay = Overlay::default();
         self.scroll = 0;
+        self.fingers.key = None;
         self.voicing = Voicing::default();
         self.bass_note = None;
         self.revoice_silently();
@@ -440,20 +409,9 @@ impl Tonnetz {
         }
     }
 
-    /// The bass key heard: the newest of those down. A walk over the bass
-    /// keys held — a hand's worth at most.
+    /// The bass key heard: the newest of those down.
     fn bass_key(&self) -> Option<u8> {
-        let mut keys = self.bass_keys;
-        let mut newest: Option<u8> = None;
-        while keys != 0 {
-            let key = keys.trailing_zeros() as u8;
-            keys &= keys - 1;
-            let at = |k: u8| self.bass_at[usize::from(k)];
-            if newest.is_none_or(|n| at(key) > at(n)) {
-                newest = Some(key);
-            }
-        }
-        newest
+        newest(self.bass_keys, |k| self.bass_at[usize::from(k)])
     }
 
     /// Pitch class `pc` under the range: of its pitches from a fifth under
@@ -468,8 +426,12 @@ impl Tonnetz {
             .map(|p| p as u8)
     }
 
-    /// The chord as voiced, sounding or resting: its voicing and its bass.
+    /// The chord as voiced, sounding or resting: its voicing and its bass —
+    /// on a stacked grid, every held key's chord at once.
     fn voiced(&self) -> u128 {
+        if self.stacking() {
+            return self.fingers.book.union();
+        }
         self.voicing.keys() | self.bass_note.map_or(0, |b| 1u128 << b)
     }
 
@@ -490,6 +452,9 @@ impl Tonnetz {
     /// rings on as the start chord rather than falling silent; held pads
     /// ring on as themselves, voiced afresh.
     fn restart(&mut self, offset: u32, out: &mut Vec<MidiEvent>) {
+        if self.mode == Mode::Grid {
+            return self.restart_grid(offset, out);
+        }
         let ringing = self.sounding != 0;
         self.go_home();
         // Home puts back the voicing keys' latch too: a chord only they
@@ -510,12 +475,14 @@ impl Tonnetz {
         self.sounding = target;
     }
 
-    /// Offs for everything sounding; the chord and the pads let go.
+    /// Offs for everything sounding; the chord, the pads and the grid's
+    /// stack let go.
     fn silence(&mut self, offset: u32, out: &mut Vec<MidiEvent>) {
         emit(self.sounding, MidiEvent { sample_offset: offset, status: 0x80, data1: 0, data2: 0 }, out);
         self.sounding = 0;
         self.chord_live = false;
         self.set = 0;
+        self.fingers.book.clear();
     }
 
     /// Everything stopped and every key forgotten: the offs the keys send
@@ -552,7 +519,7 @@ impl Tonnetz {
         match self.mode {
             Mode::Simple => key < self.split,
             Mode::Layers => Layer::of_key(key) == Layer::Start,
-            Mode::Pads => false,
+            Mode::Pads | Mode::Grid => false,
         }
     }
 
@@ -562,11 +529,31 @@ impl Tonnetz {
             colour: self.colour_now(),
             layer: self.layer,
             corner: self.corner(),
-            octaves: self.overlay.octaves,
+            // The grid has no voicing keys: there the field tells the
+            // panel which row was played last, so a window of the rows
+            // stays on it after the keys come up.
+            octaves: match self.fingers.key.filter(|_| self.mode == Mode::Grid) {
+                Some(key) => (grid::octave(key) - grid::HOME_OCTAVE).clamp(-3, 3) as i8,
+                None => self.overlay.octaves,
+            },
         }
     }
 }
 
+
+/// The newest of `keys` by `at`, when each went down: a mono synth's
+/// last-note rule. A walk over the keys held — a hand's worth.
+fn newest(mut keys: u128, at: impl Fn(u8) -> u32) -> Option<u8> {
+    let mut newest: Option<u8> = None;
+    while keys != 0 {
+        let key = keys.trailing_zeros() as u8;
+        keys &= keys - 1;
+        if newest.is_none_or(|n| at(key) > at(n)) {
+            newest = Some(key);
+        }
+    }
+    newest
+}
 
 /// One event per key of `set`, lowest first, each `template` on that key.
 fn emit(mut set: u128, template: MidiEvent, out: &mut Vec<MidiEvent>) {
@@ -619,7 +606,11 @@ impl MidiEffect for Tonnetz {
         }
         if self.revoice {
             self.revoice = false;
-            self.revoice_silently();
+            if self.stacking() {
+                self.restack();
+            } else {
+                self.revoice_silently();
+            }
             if self.sounding != 0 {
                 self.sound(0, false, out);
             }
@@ -688,6 +679,7 @@ impl MidiEffect for Tonnetz {
         self.zone = 0;
         self.bass_keys = 0;
         self.swallow = 0;
+        self.fingers.book.clear();
         self.revoice = false;
         self.release = false;
         self.switched = false;
@@ -725,6 +717,7 @@ impl MidiEffect for Tonnetz {
             TONNETZ_TRAIL_PARAM => f32::from(self.trail),
             TONNETZ_PADS_PARAM => f32::from(self.grid.index()),
             TONNETZ_FIRST_PARAM => f32::from(self.first),
+            TONNETZ_KEYS_PARAM => self.keys as u8 as f32,
             _ => 0.0,
         }
     }
@@ -733,7 +726,7 @@ impl MidiEffect for Tonnetz {
         let before = self.get_parameter(index);
         let note = |lo: i32, hi: i32| (value.round() as i32).clamp(lo, hi) as u8;
         match index {
-            TONNETZ_MODE_PARAM => self.mode = Mode::from_index(note(0, 2)),
+            TONNETZ_MODE_PARAM => self.mode = Mode::from_index(note(0, 3)),
             TONNETZ_SPLIT_PARAM => self.split = note(24, 96),
             TONNETZ_START_PARAM => {
                 self.start = Triad::from_index(note(0, 23));
@@ -757,10 +750,14 @@ impl MidiEffect for Tonnetz {
             TONNETZ_TRAIL_PARAM => self.trail = note(0, walk::MAX_TRAIL as i32),
             TONNETZ_PADS_PARAM => self.grid = Grid::from_index(note(0, 3)),
             TONNETZ_FIRST_PARAM => self.first = note(0, 127),
+            TONNETZ_KEYS_PARAM => self.keys = if value >= 0.5 { Keys::Stack } else { Keys::One },
             _ => {}
         }
         let changed = (self.get_parameter(index) - before).abs() > f32::EPSILON;
-        if index == TONNETZ_MODE_PARAM && changed {
+        // The grid's keys turned under held keys reads them another way:
+        // let go of everything, as a mode change does.
+        let regrip = index == TONNETZ_KEYS_PARAM && self.mode == Mode::Grid;
+        if (index == TONNETZ_MODE_PARAM || regrip) && changed {
             self.switched = true;
         }
         let shapes = matches!(
@@ -783,5 +780,7 @@ impl MidiEffect for Tonnetz {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_grid;
 #[cfg(test)]
 mod tests_layers;

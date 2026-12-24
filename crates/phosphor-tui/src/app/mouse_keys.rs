@@ -27,8 +27,9 @@ impl App {
     }
 
     /// A press on a triangle of the Tonnetz: its chord, played as the keys
-    /// of the start zone name it — or, on the pad grid, as its three pads —
-    /// for as long as the button is held.
+    /// of the start zone name it — or, on the pad grid, as its three pads;
+    /// on the grid, as the one key that plays it — for as long as the
+    /// button is held.
     pub(super) fn press_triangle(&mut self, target: Target, event: &MouseEvent) {
         if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
             return;
@@ -47,11 +48,13 @@ impl App {
 
     /// The keys a triangle's chord is played with: under the open
     /// Tonnetz's split in the simple layout, in the start octave in the
-    /// layers, the pads themselves on the grid.
+    /// layers, the pads themselves on the pad grid, the key itself on the
+    /// grid.
     fn triangle_keys(&self, target: Target) -> Option<[Option<u8>; 3]> {
         use phosphor_core::midi_fx::tonnetz::{lattice::Triad, layer_zone_keys, zone_keys, Mode, TONNETZ_SPLIT_PARAM};
         let index = match target {
             Target::PadTriangle(notes) => return Some(notes.map(Some)),
+            Target::GridKey(key) => return Some([Some(key), None, None]),
             Target::Triangle(index) => index,
             _ => return None,
         };
@@ -71,7 +74,7 @@ impl App {
     /// The pointer moved with a triangle held: the triangle it reached
     /// plays instead, so a drag draws a walk.
     pub(super) fn drag_triangles(&mut self, grab: &mut Grab) {
-        let triangle = |t: Target| matches!(t, Target::Triangle(_) | Target::PadTriangle(_));
+        let triangle = |t: Target| matches!(t, Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_));
         let Some((_, reached)) = self.mouse.hits.at_where(grab.at.0, grab.at.1, triangle) else {
             return;
         };

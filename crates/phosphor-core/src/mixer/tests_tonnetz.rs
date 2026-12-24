@@ -93,6 +93,39 @@ fn a_stopped_tonnetz_stops_the_arp_after_it() {
     }
 }
 
+/// The same on the grid: a latched chord in one and a stack held under
+/// the keys stop on `x`, on a bypass and on a removal, and the arp after
+/// it lets go — the stack's held keys coming up later close nothing new.
+#[test]
+fn a_stopped_grid_stops_the_arp_after_it() {
+    use crate::midi_fx::tonnetz::{TONNETZ_KEYS_PARAM, TONNETZ_MODE_PARAM};
+    let stops: [fn(&Rig); 3] = [
+        |r| r.send(MixerCommand::CueMidiFx { track_id: 0, slot: 0, cue: MidiFxCue::Silence }),
+        |r| r.send(MixerCommand::SetMidiFxBypass { track_id: 0, slot: 0, bypassed: true }),
+        |r| r.send(MixerCommand::RemoveMidiFx { track_id: 0, slot: 0 }),
+    ];
+    for stack in [false, true] {
+        for (i, stop) in stops.iter().enumerate() {
+            let mut tonnetz = Tonnetz::new();
+            tonnetz.set_parameter(TONNETZ_MODE_PARAM, 3.0);
+            tonnetz.set_parameter(TONNETZ_KEYS_PARAM, f32::from(u8::from(stack)));
+            tonnetz.set_parameter(TONNETZ_LATCH_PARAM, 1.0);
+            let mut rig = Rig::new(Box::new(tonnetz));
+            rig.block(&[key(true, 65), key(true, 66)]);
+            if !stack {
+                rig.block(&[key(false, 65), key(false, 66)]);
+            }
+            assert!(rig.ons_over(40) > 0, "stack {stack}: the arp is not cycling the chord");
+            stop(&rig);
+            rig.block(&[]);
+            rig.block(&[]);
+            assert_eq!(rig.ons_over(40), 0, "stack {stack}, stop {i}: the arp cycles on");
+            rig.block(&[key(false, 65), key(false, 66)]);
+            assert_eq!(rig.ons_over(40), 0, "stack {stack}, stop {i}: the keys' offs struck something");
+        }
+    }
+}
+
 /// The notes a track with a Tonnetz plays over the second of two clips —
 /// played through from the top, or from the second clip's first bar.
 fn second_clip_heard(from_top: bool) -> Vec<u8> {

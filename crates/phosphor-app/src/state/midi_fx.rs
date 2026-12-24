@@ -7,8 +7,8 @@
 use phosphor_core::fx::FxParamInfo;
 use phosphor_core::midi_fx::tonnetz::pads::{Grid, GRID_LABELS};
 use phosphor_core::midi_fx::tonnetz::{
-    Mode, BASS_LABELS, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM,
-    TONNETZ_LATCH_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_LABELS, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM,
+    Mode, BASS_LABELS, KEYS_LABELS, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM,
+    TONNETZ_KEYS_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_LABELS, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM,
     TONNETZ_PARAMS, TONNETZ_SEVENTHS_PARAM, TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
     TONNETZ_VOICING_PARAM, TRIAD_LABELS,
 };
@@ -133,6 +133,7 @@ impl MidiFxType {
             (Self::Tonnetz, TONNETZ_SEVENTHS_PARAM | TONNETZ_LATCH_PARAM) => HOLD_LABELS.get(idx).copied(),
             (Self::Tonnetz, TONNETZ_TRAIL_PARAM) if idx == 0 => Some("off"),
             (Self::Tonnetz, TONNETZ_PADS_PARAM) => GRID_LABELS.get(idx).copied(),
+            (Self::Tonnetz, TONNETZ_KEYS_PARAM) => KEYS_LABELS.get(idx.min(1)).copied(),
             _ => None,
         }
     }
@@ -171,9 +172,11 @@ impl MidiFxType {
 
     /// Whether a knob does anything with the others where they are: the
     /// Tonnetz's split only in the simple layout, its pad layout only on
-    /// the pads — and the first pad
-    /// only for a layout that has one to set. The panel draws the rest
-    /// dim, so no knob turns without a sound.
+    /// the pads — and the first pad only for a layout that has one to set;
+    /// its range everywhere but the grid, whose keys set the register; the
+    /// keys knob only on the grid, and latch there only for one chord at a
+    /// time. The panel draws the rest dim, so no knob turns without a
+    /// sound.
     #[must_use]
     pub fn param_active(self, params: &[f32], param: usize) -> bool {
         if self != Self::Tonnetz {
@@ -185,6 +188,9 @@ impl MidiFxType {
             TONNETZ_SPLIT_PARAM => mode == Mode::Simple,
             TONNETZ_PADS_PARAM => mode == Mode::Pads,
             TONNETZ_FIRST_PARAM => mode == Mode::Pads && Grid::from_index(at(TONNETZ_PADS_PARAM)) != Grid::Launchpad,
+            TONNETZ_LOW_PARAM | TONNETZ_HIGH_PARAM => mode != Mode::Grid,
+            TONNETZ_KEYS_PARAM => mode == Mode::Grid,
+            TONNETZ_LATCH_PARAM => mode != Mode::Grid || at(TONNETZ_KEYS_PARAM) == 0,
             _ => true,
         }
     }

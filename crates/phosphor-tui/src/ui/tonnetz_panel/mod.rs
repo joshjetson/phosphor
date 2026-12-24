@@ -10,7 +10,9 @@
 //! the layers, a ribbon of the keyboard's layers with the one in play lit
 //! and the keys the keyboard covers bracketed; then that layer's twelve
 //! keys, each with its move and the chord it plays from here. On the pads,
-//! the two shapes a chord takes.
+//! the two shapes a chord takes. On the grid (see [`grid`]) the lattice is
+//! the keyboard's own patch, a row an octave, and under it the octaves'
+//! ribbon and the twelve chords of the octave last played.
 //!
 //! Everything live comes from the engine through the track's handle — the
 //! walk in one word, the keys in six — read once a frame, nothing locked.
@@ -26,7 +28,8 @@ use phosphor_core::midi_fx::tonnetz::layers::{key_to, key_words, Colour, Layer};
 use phosphor_core::midi_fx::tonnetz::pads::Grid;
 use phosphor_core::midi_fx::tonnetz::walk::{key_between, Move, Walk};
 use phosphor_core::midi_fx::tonnetz::{
-    Mode, Played, MIN_RANGE, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM,
+    grid::{chord_of, octave, HOME_OCTAVE},
+    Mode, Played, MIN_RANGE, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_KEYS_PARAM,
     TONNETZ_LOW_PARAM, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM, TONNETZ_PARAMS, TONNETZ_SEVENTHS_PARAM,
     TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
 };
@@ -38,6 +41,7 @@ use super::midi_fx_panel::{knob_column, put};
 use crate::state::{MidiFxInstance, MidiFxType, NavState, TrackState};
 use crate::theme;
 
+mod grid;
 mod lattice;
 mod strips;
 
@@ -61,6 +65,8 @@ struct Live {
     trail: usize,
     grid: Grid,
     first: u8,
+    /// The grid's keys knob on stack.
+    stack: bool,
 }
 
 impl Live {
@@ -98,7 +104,33 @@ impl Live {
             trail: usize::from(param(TONNETZ_TRAIL_PARAM)),
             grid: Grid::from_index(param(TONNETZ_PADS_PARAM)),
             first: param(TONNETZ_FIRST_PARAM),
+            stack: param(TONNETZ_KEYS_PARAM) > 0,
         }
+    }
+
+    /// The grid's keys sounding: every key down in stack; in one, those
+    /// playing the chord in force — the newest, and any that play the same
+    /// chord elsewhere.
+    fn grid_lit(&self) -> u128 {
+        let mut keys = self.keys.pressed;
+        let mut lit = 0u128;
+        while keys != 0 {
+            let k = keys.trailing_zeros() as u8;
+            keys &= keys - 1;
+            if self.stack || chord_of(k, self.home) == self.walk.chord {
+                lit |= 1 << k;
+            }
+        }
+        lit
+    }
+
+    /// The octave the grid keeps in view: the highest key sounding, or
+    /// held, or the row the engine says was played last.
+    fn grid_focus(&self) -> i32 {
+        let top = |set: u128| (set != 0).then(|| octave(127 - set.leading_zeros() as u8));
+        top(self.grid_lit())
+            .or_else(|| top(self.keys.pressed))
+            .unwrap_or(HOME_OCTAVE + i32::from(self.played.octaves))
     }
 
     fn trail(&self) -> &[Triad] {
@@ -112,7 +144,7 @@ impl Live {
         match self.mode {
             Mode::Simple => Some(Layer::Single),
             Mode::Layers => Some(self.played.layer),
-            Mode::Pads => None,
+            Mode::Pads | Mode::Grid => None,
         }
     }
 
@@ -194,7 +226,8 @@ pub(super) fn render(
         .map(|s| s.fx_type.label());
     put(frame, area, 0, title(instance, &live, wide, fed));
     let body = Rect { y: area.y + 1, height: area.height - 1, ..area };
-    let hover = hits.hovered().and_then(|(_, t)| match t {
+    let hovered = hits.hovered().map(|(_, t)| t);
+    let hover = hovered.and_then(|t| match t {
         Target::Triangle(i) => Some(Triad::from_index(i)),
         Target::PadTriangle(notes) => pad_triad(&live, notes),
         _ => None,
@@ -218,9 +251,20 @@ pub(super) fn render(
         steps,
     };
     let pads = (live.mode == Mode::Pads).then(|| pad_scene(&live));
-    let draw = |frame: &mut Frame, grid: Rect, hits: &mut HitMap| match &pads {
-        Some(p) => lattice::draw_pads(frame.buffer_mut(), grid, &scene, p, hits),
-        None => lattice::draw(frame.buffer_mut(), grid, &scene, hits),
+    let keys = grid::GridScene {
+        start: live.home,
+        chord: live.walk.chord,
+        sounding: live.sounding,
+        pressed: live.keys.pressed,
+        lit: live.grid_lit(),
+        hover: hovered.and_then(|t| if let Target::GridKey(k) = t { Some(k) } else { None }),
+        focus: live.grid_focus(),
+        tc,
+    };
+    let draw = |frame: &mut Frame, grid: Rect, hits: &mut HitMap| match (&pads, live.mode) {
+        (Some(p), _) => lattice::draw_pads(frame.buffer_mut(), grid, &scene, p, hits),
+        (None, Mode::Grid) => grid::draw(frame.buffer_mut(), grid, &keys, hits),
+        (None, _) => lattice::draw(frame.buffer_mut(), grid, &scene, hits),
     };
     if wide {
         let side = Rect { width: SIDE_W, ..body };
@@ -228,7 +272,7 @@ pub(super) fn render(
         let under = strips::height(&live, right.height);
         let grid = Rect { height: right.height - under, ..right };
         draw(frame, grid, hits);
-        strips::draw(frame, Rect { y: grid.bottom(), height: under, ..right }, &live);
+        strips::draw(frame, Rect { y: grid.bottom(), height: under, ..right }, &live, tc);
         draw_side(frame, side, nav, instance, &live, tc, hits);
     } else {
         // Narrow: the knobs keep a column, since they are what is being
@@ -236,7 +280,7 @@ pub(super) fn render(
         // there are layers, and the move just made run along the bottom.
         let knobs_w = 22.min(body.width / 2);
         let status_h = u16::from(body.height >= 6);
-        let ribbon_h = u16::from(body.height >= 10 && live.mode == Mode::Layers);
+        let ribbon_h = u16::from(body.height >= 10 && matches!(live.mode, Mode::Layers | Mode::Grid));
         let grid = Rect { width: body.width - knobs_w - 1, height: body.height - status_h - ribbon_h, ..body };
         draw(frame, grid, hits);
         let knobs = Rect { x: grid.right() + 1, width: knobs_w, height: grid.height, ..body };
@@ -312,11 +356,15 @@ fn numeral_words(live: &Live) -> String {
 /// many voices it moved — or, before any, what the keys do.
 fn status(live: &Live) -> Line<'static> {
     let accent = Style::default().fg(theme::glow().accent).add_modifier(Modifier::BOLD);
+    if live.mode == Mode::Grid {
+        return grid_status(live, accent);
+    }
     let Some(&before) = live.walk.trail().first() else {
         let hint = match live.mode {
             Mode::Simple => "\u{00b7} keys above the split walk",
             Mode::Layers => "\u{00b7} C2 picks, C3 up walks",
             Mode::Pads => "\u{00b7} hold three pads that touch",
+            Mode::Grid => "\u{00b7} each key a chord",
         };
         return Line::from(vec![Span::styled(" home ", accent), Span::styled(hint, theme::muted())]);
     };
@@ -342,6 +390,31 @@ fn status(live: &Live) -> Line<'static> {
     ])
 }
 
+/// The grid's line: each key sounding and its chord — with the keys held
+/// behind it, in one — or, at rest, where the start chord is.
+fn grid_status(live: &Live, accent: Style) -> Line<'static> {
+    let lit = live.grid_lit();
+    let start = chord_name(live.home, Colour::Plain, None);
+    if lit == 0 {
+        let (head, rest) = if live.sounding {
+            (format!(" {} ", live.name()), "\u{00b7} latched \u{00b7} x stops it".to_string())
+        } else {
+            (" grid ".to_string(), format!("\u{00b7} F4 plays {start}, the start"))
+        };
+        return Line::from(vec![Span::styled(head, accent), Span::styled(rest, theme::muted())]);
+    }
+    let names: Vec<String> = (0..128u8)
+        .filter(|&k| lit & 1 << k != 0)
+        .map(|k| format!("{} {}", phosphor_app::format::note_name(k), chord_name(chord_of(k, live.home), Colour::Plain, None)))
+        .collect();
+    let behind = (live.keys.pressed & !lit).count_ones();
+    let rest = match behind {
+        0 => String::new(),
+        n => format!(" \u{00b7} {n} held behind"),
+    };
+    Line::from(vec![Span::styled(format!(" {} ", names.join(" + ")), accent), Span::styled(rest, theme::muted())])
+}
+
 /// The walk so far in chord names, oldest first, ending at the chord now —
 /// as much of its end as fits `width`.
 fn path_words(live: &Live, width: usize) -> Line<'static> {
@@ -364,6 +437,7 @@ fn path_words(live: &Live, width: usize) -> Line<'static> {
 fn keys_words(live: &Live) -> &'static str {
     match live.mode {
         Mode::Pads => " g home \u{00b7} G set \u{00b7} x stop \u{00b7} r learn",
+        Mode::Grid => "  g home \u{00b7} G centre here \u{00b7} x stop",
         _ => "  g home \u{00b7} G start here \u{00b7} x stop",
     }
 }
@@ -381,7 +455,9 @@ fn draw_side(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxIns
         let ink = if live.sounding { accent } else { theme::dim_color(accent, 60) };
         super::kit::led::led(frame.buffer_mut(), area.x + 2, area.y + y, &name, ink);
         let led_w = super::kit::led::led_width(&name);
-        let held = match (live.sounding, live.played.octaves) {
+        // The grid's word for the row played last is not an octave shift.
+        let shift = if live.mode == Mode::Grid { 0 } else { live.played.octaves };
+        let held = match (live.sounding, shift) {
             (false, _) => "resting".to_string(),
             (true, 0) => "sounding".to_string(),
             (true, o) => format!("sounding {o:+} oct"),
@@ -394,9 +470,15 @@ fn draw_side(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxIns
     put(frame, area, y + 1, status(live));
     put(frame, area, y + 2, path_words(live, usize::from(area.width)));
     y += 4;
-    let low = instance.params.get(TONNETZ_LOW_PARAM).copied().unwrap_or(53.0) as u8;
-    let high = instance.params.get(TONNETZ_HIGH_PARAM).copied().unwrap_or(77.0) as u8;
-    if high < low.saturating_add(MIN_RANGE) {
+    let mut low = instance.params.get(TONNETZ_LOW_PARAM).copied().unwrap_or(53.0) as u8;
+    let mut high = instance.params.get(TONNETZ_HIGH_PARAM).copied().unwrap_or(77.0) as u8;
+    let chord = live.keys.chord;
+    if live.mode == Mode::Grid {
+        // The keys set the grid's register, not the range: the keyboard
+        // shows the chord where it is, or the middle at rest.
+        let top = 127 - chord.leading_zeros().min(127) as u8;
+        (low, high) = if chord == 0 { (60, 79) } else { (chord.trailing_zeros() as u8, top) };
+    } else if high < low.saturating_add(MIN_RANGE) {
         put(frame, area, y, Line::from(Span::styled("  range needs 1\u{00bd} octaves \u{00b7} raise high", theme::amber())));
         y += 1;
     }
@@ -462,6 +544,18 @@ pub(crate) fn tip(nav: &NavState, index: u8) -> Option<String> {
         None if live.mode == Mode::Simple => format!("{name} {d} click jumps there {d} or hold it under the split"),
         None => format!("{name} {d} click jumps there {d} or play it in C2"),
     })
+}
+
+/// The hint bar's line about a triangle of the grid: its chord, what it is
+/// in the start chord's key, and the key that plays it.
+pub(crate) fn grid_tip(nav: &NavState, key: u8) -> Option<String> {
+    let live = open_live(nav)?;
+    let d = "\u{00b7}";
+    let triad = chord_of(key, live.home);
+    let start = chord_name(live.home, Colour::Plain, None);
+    let name = chord_name(triad, Colour::Plain, None);
+    let at = phosphor_app::format::note_name(key);
+    Some(format!("{name} {d} {} of {start} {d} key {at} {d} click plays it", triad.numeral(live.home)))
 }
 
 /// The hint bar's line about a triangle of the pad grid: its chord, and

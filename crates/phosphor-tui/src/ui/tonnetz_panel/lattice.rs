@@ -5,7 +5,9 @@
 //! the keys reach fill the view — the lattice repeats every three thirds
 //! up and four fifths across, so wherever the walk goes it is drawn from
 //! the copy at the centre. The pads' is the grid itself: square, a note at
-//! each pad, the triangles between them the chords three pads make.
+//! each pad, the triangles between them the chords three pads make. The
+//! grid mode's patch of the keyboard is drawn with the same pieces (see
+//! [`super::grid`]).
 //!
 //! Every triangle is a field of colour: a quiet two-tone tiling at rest,
 //! the up triangles a shade off the down; the triangles a key reaches
@@ -108,13 +110,13 @@ pub(super) struct Scene<'a> {
 /// The pane's frame of reference: where its centre sits on the lattice,
 /// how big a step is, and how far each row up leans right — half a step
 /// for the walk's equilateral triangles, none for the pads' squares.
-struct View {
-    area: Rect,
-    w: f64,
-    h: f64,
-    shear: f64,
+pub(super) struct View {
+    pub area: Rect,
+    pub w: f64,
+    pub h: f64,
+    pub shear: f64,
     /// The lattice point at the middle of the area.
-    centre: (f64, f64),
+    pub centre: (f64, f64),
 }
 
 impl View {
@@ -126,7 +128,7 @@ impl View {
     }
 
     /// A lattice point's place on the screen, in cells (fractional).
-    fn to_screen(&self, p: (f64, f64)) -> (f64, f64) {
+    pub fn to_screen(&self, p: (f64, f64)) -> (f64, f64) {
         let (dx, dy) = (p.0 - self.centre.0, p.1 - self.centre.1);
         let (mx, my) = self.middle();
         (mx + (dx + dy * self.shear) * self.w, my - dy * self.h)
@@ -166,7 +168,7 @@ impl View {
 
 /// How a triangle is lit.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Lit {
+pub(super) enum Lit {
     Chord,
     Partner,
     Hover,
@@ -192,7 +194,7 @@ fn shade(cell: Cell, c: Color) -> Color {
 }
 
 /// The field a triangle lit `lit` is painted.
-fn ground_of(cell: Cell, lit: Lit, sounding: bool, tc: Color, trail: usize) -> Color {
+pub(super) fn ground_of(cell: Cell, lit: Lit, sounding: bool, tc: Color, trail: usize) -> Color {
     match lit {
         Lit::Chord => theme::lattice_chord(sounding),
         Lit::Partner => theme::lattice_partner(),
@@ -207,7 +209,7 @@ fn ground_of(cell: Cell, lit: Lit, sounding: bool, tc: Color, trail: usize) -> C
 /// for the mouse: a run of cells along a row whose middles lie in one
 /// triangle is one place. `ground` is `None` off the lattice drawn, where
 /// the pane's own background shows and nothing is clicked.
-fn fill(buf: &mut Buffer, view: &View, ground: &dyn Fn(Cell) -> Option<Color>, target: &dyn Fn(Cell) -> Option<Target>, hits: &mut HitMap) {
+pub(super) fn fill(buf: &mut Buffer, view: &View, ground: &dyn Fn(Cell) -> Option<Color>, target: &dyn Fn(Cell) -> Option<Target>, hits: &mut HitMap) {
     let area = view.area;
     let bg = theme::bg_val();
     for row in area.top()..area.bottom() {
@@ -244,7 +246,7 @@ fn fill(buf: &mut Buffer, view: &View, ground: &dyn Fn(Cell) -> Option<Color>, t
 
 /// A note at a lattice point: centred on it, cut to nothing where it would
 /// leave the area.
-fn note_at(buf: &mut Buffer, view: &View, p: (i32, i32), text: &str, style: Style) {
+pub(super) fn note_at(buf: &mut Buffer, view: &View, p: (i32, i32), text: &str, style: Style) {
     let (sx, sy) = view.to_screen((f64::from(p.0), f64::from(p.1)));
     let width = text.chars().count() as f64;
     let (col, row) = ((sx - width / 2.0 + 0.5).floor(), sy.round());
@@ -254,14 +256,14 @@ fn note_at(buf: &mut Buffer, view: &View, p: (i32, i32), text: &str, style: Styl
 }
 
 /// A note's name, flat or sharp the way its key signature writes it.
-fn spelled(pc: u8) -> &'static str {
+pub(super) fn spelled(pc: u8) -> &'static str {
     phosphor_midi::note::pitch_class_spelled(pc, phosphor_app::chords::flat_by_default(pc, None))
 }
 
 /// The chord's name in its triangle's middle: in big letters where the
 /// triangle can hold them, a word where it is only a few rows, nothing
 /// smaller.
-fn name_in(buf: &mut Buffer, view: &View, cell: Cell, name: &str, ink: Color, room: f64) {
+pub(super) fn name_in(buf: &mut Buffer, view: &View, cell: Cell, name: &str, ink: Color, room: f64) {
     let (sx, sy) = view.to_screen(cell.centre());
     let big = led::led_width(name);
     if view.h >= 5.0 && f64::from(big) < room {
@@ -501,7 +503,7 @@ pub(super) fn draw_pads(buf: &mut Buffer, area: Rect, scene: &Scene, pads: &PadS
 
 /// A word centred on a triangle's middle, `dy` rows below the row its
 /// centre falls on, over the triangle's own field.
-fn label(buf: &mut Buffer, view: &View, cell: Cell, dy: i32, text: &str, style: Style) {
+pub(super) fn label(buf: &mut Buffer, view: &View, cell: Cell, dy: i32, text: &str, style: Style) {
     let (sx, sy) = view.to_screen(cell.centre());
     let width = text.chars().count() as f64;
     let (col, row) = ((sx - width / 2.0).round(), sy.floor() + f64::from(dy));

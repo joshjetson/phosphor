@@ -1,7 +1,8 @@
 //! The Tonnetz driven the way the front end drives it: where it may go,
 //! its words, undo, saving, copy and paste, an old session's device, its
 //! panel in every mode at every size, the panel's own keys, learning a pad
-//! grid, and a click on the lattice and on the pads.
+//! grid, a click on the lattice and on the pads, and the grid mode's
+//! knobs, panel, window and clicks.
 
 #[cfg(test)]
 mod tests {
@@ -26,6 +27,7 @@ mod tests {
     const SIMPLE: f32 = 0.0;
     const LAYERS: f32 = 1.0;
     const PADS: f32 = 2.0;
+    const GRID: f32 = 3.0;
 
     fn fresh() -> App {
         App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false)
@@ -331,6 +333,122 @@ mod tests {
             app.settle_grab();
             assert!(app.mouse.grab.is_none(), "the button came up and the chord did not");
         }
+    }
+
+    /// The grid's knobs read in words, and the ones it does not use are
+    /// dim: the range (the keys set the register), and latch on a stack;
+    /// the keys knob is the grid's alone. Its turns undo, save and copy.
+    #[test]
+    fn the_grid_s_knobs() {
+        use phosphor_core::midi_fx::tonnetz::{TONNETZ_KEYS_PARAM, TONNETZ_LATCH_PARAM};
+        let t = MidiFxType::Tonnetz;
+        assert_eq!(t.value_text(0, GRID), "grid");
+        assert_eq!(t.value_text(TONNETZ_KEYS_PARAM, 0.0), "one");
+        assert_eq!(t.value_text(TONNETZ_KEYS_PARAM, 1.0), "stack");
+        let mut params: Vec<f32> = TONNETZ_PARAMS.iter().map(|p| p.default).collect();
+        assert!(!t.param_active(&params, TONNETZ_KEYS_PARAM), "keys does nothing in the layers");
+        params[TONNETZ_MODE_PARAM] = GRID;
+        assert!(t.param_active(&params, TONNETZ_KEYS_PARAM));
+        assert!(!t.param_active(&params, TONNETZ_LOW_PARAM) && !t.param_active(&params, TONNETZ_HIGH_PARAM));
+        assert!(t.param_active(&params, TONNETZ_LATCH_PARAM) && t.param_active(&params, TONNETZ_START_PARAM));
+        params[TONNETZ_KEYS_PARAM] = 1.0;
+        assert!(!t.param_active(&params, TONNETZ_LATCH_PARAM), "a stack does not latch");
+
+        let (mut app, ti) = with_panel(GRID);
+        app.set_midi_fx_param(ti, 0, TONNETZ_KEYS_PARAM, 1.0);
+        let stored = crate::session::midi_fx_to_session(&app.nav.tracks[ti].midi_fx);
+        let (rack, _) = crate::session::midi_fx_from_session(&stored);
+        assert_eq!(rack, app.nav.tracks[ti].midi_fx, "the grid crosses a session file");
+        app.copy_midi_fx(0);
+        app.perform_undo();
+        assert_eq!(app.nav.tracks[ti].midi_fx[0].params[TONNETZ_KEYS_PARAM], 0.0, "the turn undoes");
+        app.perform_redo();
+        app.create_instrument_track(InstrumentType::Synth);
+        let second = app.nav.track_cursor;
+        app.paste_midi_fx();
+        let pasted = &app.nav.tracks[second].midi_fx[0].params;
+        assert_eq!((pasted[TONNETZ_MODE_PARAM], pasted[TONNETZ_KEYS_PARAM]), (GRID, 1.0), "the copy carries both");
+        // A device saved with twelve knobs, before the grid, opens playing
+        // one chord at a time if it is turned to the grid.
+        let mut old = stored.clone();
+        old[0].params.truncate(12);
+        let (rack, _) = crate::session::midi_fx_from_session(&old);
+        assert!(t.param_active(&rack[0].params, TONNETZ_LATCH_PARAM), "latch works: the missing keys reads one");
+    }
+
+    /// The grid's panel: the rows of the keyboard named by octave, each
+    /// triangle its chord, the start chord marked; the keys down named in
+    /// the status line — the newest, and those held behind it, in one;
+    /// all of them in a stack — and the smallest screen still names the
+    /// mode and the chord.
+    #[test]
+    fn the_grid_panel_draws_the_keyboard() {
+        use phosphor_core::midi_fx::tonnetz::TONNETZ_KEYS_PARAM;
+        let (app, ti) = with_panel(GRID);
+        let shown = screen(&app, 140, 40);
+        for row in ["C1", "C4", "C7"] {
+            assert!(shown.contains(row), "{row} missing: {shown}");
+        }
+        assert!(shown.contains("F4 plays C"), "at rest it says where the start is: {shown}");
+        assert!(shown.contains("Gm") && shown.contains("F#m") && shown.contains("\u{25C6}"), "{shown}");
+        assert!(shown.contains("C4\u{00b7}C") && shown.contains("C5\u{00b7}E"), "the ribbon names each row: {shown}");
+        let em = Triad::new(4, true);
+        let keys = HandKeys { chord: 1 << 59 | 1 << 64 | 1 << 67, pressed: 1 << 65 | 1 << 66, fitted: 1 << 59 };
+        tell_all(&app, ti, &[Triad::C], em, played(Layer::Single), keys);
+        let shown = screen(&app, 140, 40);
+        assert!(shown.contains("F#4 Em") && shown.contains("1 held behind"), "{shown}");
+        let small = screen(&app, 60, 16);
+        assert!(small.contains("tonnetz grid \u{00b7} Em"), "{small}");
+        let (mut app, ti) = with_panel(GRID);
+        app.write_midi_fx_param(ti, 0, TONNETZ_KEYS_PARAM, 1.0);
+        tell_all(&app, ti, &[Triad::C], em, played(Layer::Single), keys);
+        let shown = screen(&app, 140, 40);
+        assert!(shown.contains("F4 C + F#4 Em"), "every key of a stack: {shown}");
+        for (w, h) in [(60, 16), (61, 17), (89, 20), (90, 14), (99, 23), (120, 32), (200, 60), (12, 5), (1, 1), (0, 0)] {
+            let _ = screen(&app, w, h);
+        }
+    }
+
+    /// A small panel shows a window of the rows, round the row played last
+    /// — C7's when a key there is down, or after it comes up.
+    #[test]
+    fn a_small_grid_follows_the_row_played() {
+        let (app, ti) = with_panel(GRID);
+        let rows = |app: &App| {
+            let shown = screen(app, 90, 20);
+            (1..=7).filter(|o| shown.contains(&format!(" C{o} "))).collect::<Vec<_>>()
+        };
+        let rest = rows(&app);
+        assert!(rest.contains(&4) && !rest.contains(&7), "at rest round C4: {rest:?}");
+        let mut at = played(Layer::Single);
+        at.octaves = 3;
+        tell_all(&app, ti, &[], Triad::C, at, HandKeys::default());
+        assert!(rows(&app).contains(&7), "round C7 after a key there came up: {:?}", rows(&app));
+    }
+
+    /// Every triangle of the grid is a place: pressed, it plays the one
+    /// key that plays it, and the hint bar names its chord and the key.
+    #[test]
+    fn a_click_on_the_grid_plays_its_key() {
+        let (mut app, _) = with_panel(GRID);
+        frame_at(&mut app, 140, 40);
+        let key = Target::GridKey(66);
+        let at = (0..40u16)
+            .flat_map(|y| (0..140u16).map(move |x| (x, y)))
+            .find(|&(x, y)| app.mouse.hits.at(x, y).is_some_and(|(_, t)| t == key))
+            .expect("no F#4 on the grid");
+        assert_eq!(crate::ui::hit::tip(key, &app.nav).unwrap(), "Em \u{00b7} iii of C \u{00b7} key F#4 \u{00b7} click plays it");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
+        app.settle_grab();
+        let grab = app.mouse.grab.as_ref().expect("the press took no hold");
+        assert_eq!([grab.sounding, grab.sounding_also[0], grab.sounding_also[1]], [Some(66), None, None]);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), at, KeyModifiers::NONE);
+        app.settle_grab();
+        assert!(app.mouse.grab.is_none());
+        // `G` on the grid says where the chord now is.
+        tell(&app, 0, &[Triad::C], Triad::new(4, true));
+        press_shift(&mut app, 'G');
+        assert_eq!(status(&app), "start is now Em \u{00b7} F4 plays it \u{00b7} u undoes");
     }
 
     /// On the pads every triangle is a place too: pressed, it plays its

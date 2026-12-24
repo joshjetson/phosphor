@@ -139,6 +139,23 @@ pub fn lead(from: &Voicing, tones: &[u8], spread: Spread, low: u8, high: u8) -> 
     best
 }
 
+/// `tones` (root first) in root position from `root`, a pitch of the
+/// first, spread as asked: the voicing a chord has with nothing to lead
+/// from. Where its top would leave MIDI the whole chord folds down an
+/// octave at a time, rather than notes piling up at the edge.
+#[must_use]
+pub fn stacked(tones: &[u8], root: u8, spread: Spread) -> Voicing {
+    let n = tones.len().min(MAX_TONES);
+    let mut start = i32::from(root);
+    while start >= 0 {
+        if let Some(v) = build(tones, n, 0, start, spread) {
+            return v;
+        }
+        start -= 12;
+    }
+    Voicing::default()
+}
+
 /// One candidate: the tones stacked up from `start` in close position from
 /// `inversion`, then spread. `None` where a note would leave MIDI.
 fn build(tones: &[u8], n: usize, inversion: usize, start: i32, spread: Spread) -> Option<Voicing> {

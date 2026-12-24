@@ -2086,9 +2086,9 @@ that map from your keyboard or a pad controller.
    chords share keep ringing; only the voices that move play again.
 
 The **mode** knob picks how the keys are read: **layers** (the whole
-keyboard, the default), **simple** (one octave of moves, repeated) or
-**pads** (a pad grid). Songs made before the layers came open in simple
-and play exactly as they did.
+keyboard, the default), **simple** (one octave of moves, repeated),
+**pads** (a pad grid) or **grid** (every key a chord of its own). Songs
+made before the layers came open in simple and play exactly as they did.
 
 ### Layers: every octave a different job
 
@@ -2166,6 +2166,49 @@ map wraps round, so on an 8×8 every chord is already there somewhere, and
 scrolling only moves it under your hand. On a 4×4 it changes what you can
 reach. Notes from keys that aren't pads play as themselves.
 
+### Grid: every key is a chord
+
+With **mode** on **grid**, every key plays one chord, always the same
+one. Each octave of the keyboard is one row of the map: twelve chords,
+major and minor in turn, and any two keys side by side share two notes,
+so sliding along the keys sounds smooth. The octave above is the row
+above on the map, a major third up, so the same key one octave up plays a
+different chord, and three octaves up you're back where you started. All
+24 major and minor chords are on the keyboard, most of them more than
+once, in different registers.
+
+The **start** knob picks the key chord, and **F4** plays it. With start on
+C:
+
+| octaves | C | C# | D | D# | E | **F** | F# | G | G# | A | A# | B |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| C1, C4, C7 | Gm | Bb | Dm | F | Am | **C** | Em | G | Bm | D | F#m | A |
+| C2, C5 | Bm | D | F#m | A | C#m | **E** | G#m | B | D#m | F# | A#m | C# |
+| C3, C6 | D#m | F# | A#m | C# | Fm | **Ab** | Cm | Eb | Gm | Bb | Dm | F |
+
+The six chords of C major (Dm F Am C Em G) sit together on D4 to G4, with
+the flat side's chords below them and the sharp side's above. Turn
+**start** to move the whole map, or play a chord and press **`G`** to make
+it the key chord.
+
+The chord sounds in the octave of the key you play, so C1's keys sound
+low and C7's high; the low and high knobs aren't used here. The **keys**
+knob says what happens when you hold more than one key:
+
+- **one** (the default): the newest key's chord plays. While your keys
+  overlap, the new chord moves as few notes as it can from the last, and
+  the notes they share keep ringing. Let go of it and the chord of the key
+  you're still holding comes back, like a mono synth. A chord struck on its
+  own plays with its root at the bottom. **latch** keeps the last chord
+  ringing.
+- **stack**: every key you hold plays its own chord at once, so you can
+  layer two or three chords. A note two chords share plays once, and
+  letting go of one key never stops a note another key still needs.
+
+**7ths**, **bass** and **voicing** work as in the other modes. Pressing
+play, a loop coming round or a clip starting stops a latched chord if no
+key is down, so a clip of grid chords plays the same from anywhere.
+
 **What the panel shows.** The map itself, with your chord lit in the
 middle and its three notes marked. Every triangle a key of the layer you're
 on can reach is labelled with that key and its move, so you can see where
@@ -2177,28 +2220,37 @@ move you just made, the path so far, and the notes on a small keyboard,
 the ones that moved brightest. Under the map, the layer ribbon, then the
 twelve keys of the layer you're on, each with its move and the chord it
 plays from here. On the pads, the map is your grid, note for note, with
-the pads you hold lit and the chord they make named. Click a triangle to
-play its chord; drag across triangles to walk with the mouse.
+the pads you hold lit and the chord they make named. On the grid, the map
+is your keyboard: one row an octave, named at the left, every triangle
+showing its chord and its key, the keys you play lit with their notes.
+Under it, a strip of the octaves (each with the chord its F plays) and the
+twelve keys of the octave you last played, each with its chord and what
+that chord is in the key. A small panel shows the rows around the one you
+last played. Click a triangle to play its chord; drag across triangles to
+walk with the mouse.
 
 The knobs (`Enter` on the tonnetz row, then `j`/`k` and `h`/`l`). A knob
 the mode doesn't use is drawn dim:
 
-- **mode** — **layers**, **simple** or **pads**.
+- **mode** — **layers**, **simple**, **pads** or **grid**.
 - **split** — simple only: where the start keys end and the move keys
   begin. Default C4.
-- **start** — the chord the walk starts from. Default C.
+- **start** — the chord the walk starts from; on the grid, the key chord
+  that F4 plays. Default C.
 - **low** / **high** — the range the chords are voiced in. Default F3 to F5;
-  keep at least an octave and a half between them.
+  keep at least an octave and a half between them. Not used on the grid.
 - **voicing** — **close** or **drop2** (wider).
 - **bass** — **off**, **root** (the chord's root under the range) or
   **lowest** (the lowest voice an octave down, so you hear inversions).
 - **7ths** — **on** adds a seventh: maj7 on a major chord, m7 on a minor
   one. On the map it's the triangle next door, lit with it.
 - **latch** — **on** keeps the chord ringing after you let go, until the
-  next key moves it.
+  next key moves it. Not used with keys on stack.
 - **trail** — how many past chords the map draws.
 - **pads** / **first** — pads only: the grid's layout and its bottom-left
   note.
+- **keys** — grid only: **one** chord at a time, or **stack** every key you
+  hold.
 
 Panel keys: **`g`** goes back to the start chord, **`G`** makes the chord
 you're on the start chord, **`x`** stops a latched chord, **`r`** learns a
@@ -3414,9 +3466,10 @@ each octave is a job: A0–B1 a bass note, C2 picks a chord, C3 the single
 moves, C4 two-step moves, C5 named moves, C6 moves with colour, C7 the
 voicing. Every move is voice-led, so few notes move at a time. Simple mode
 is one octave of moves repeated; pads mode makes a grid controller the map
-itself. Its panel draws the map with your chord lit and every key's
+itself; grid mode makes every key a chord, one row of the map an octave.
+Its panel draws the map with your chord lit and every key's
 destination labelled. Knobs: `mode`, `split`, `start`, `low`, `high`,
-`voicing`, `bass`, `7ths`, `latch`, `trail`, `pads`, `first`. On
+`voicing`, `bass`, `7ths`, `latch`, `trail`, `pads`, `first`, `keys`. On
 the panel `g` goes home, `G` makes this chord home, `x` stops a latched
 chord, `r` learns a pad grid; click a triangle to play it. Full section:
 [Tonnetz](#tonnetz--walk-from-chord-to-chord-one-key-a-move).

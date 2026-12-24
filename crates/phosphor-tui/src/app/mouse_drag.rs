@@ -195,7 +195,7 @@ impl App {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.drag_roll(grab),
             Target::LaneCell { .. } => self.drag_lane(grab),
             Target::PianoKey(..) => self.drag_keys(grab),
-            Target::Triangle(_) | Target::PadTriangle(_) => self.drag_triangles(grab),
+            Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.drag_triangles(grab),
             Target::Step(..) => self.drag_steps(grab),
             Target::Track(_, crate::state::TrackElement::Clip(_)) | Target::ClipEdge(..) => self.drag_clip(grab),
             Target::Brace(_) => self.drag_brace(grab),
@@ -260,7 +260,7 @@ impl App {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.press_roll(target, event),
             Target::LaneCell { col, value } => self.press_lane(target, event, col, value),
             Target::PianoKey(_, note) => self.press_key(target, event, note),
-            Target::Triangle(_) | Target::PadTriangle(_) => self.press_triangle(target, event),
+            Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.press_triangle(target, event),
             Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),
             Target::Track(track, crate::state::TrackElement::Clip(clip)) if !double => {
                 self.press_clip(target, event, track, clip)

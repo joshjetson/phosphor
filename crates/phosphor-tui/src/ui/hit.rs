@@ -89,6 +89,9 @@ pub(crate) enum Target {
     /// A triangle of the Tonnetz's pad grid, by the notes its three pads
     /// send: pressed, it plays them as the pads would.
     PadTriangle([u8; 3]),
+    /// A triangle of the Tonnetz's grid, by the key that plays it:
+    /// pressed, it plays that key.
+    GridKey(u8),
     /// A step of the step grid: its lane and its step.
     Step(usize, usize),
     /// A lane's name at the left of the step grid.
@@ -529,6 +532,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::PianoKey(_, note) => format!("{} {d} click plays it", note_name(note)),
         Target::Triangle(index) => super::tonnetz_panel::tip(nav, index)?,
         Target::PadTriangle(notes) => super::tonnetz_panel::pad_tip(nav, notes)?,
+        Target::GridKey(key) => super::tonnetz_panel::grid_tip(nav, key)?,
         Target::Step(_, step) => format!("step {} {d} click toggles {d} drag paints {d} n", step + 1),
         Target::SeqLane(_) => format!("lane {d} click selects it {d} key [ ]"),
         Target::ClipEdge(_, _, Edge::Left) => format!("clip start {d} drag trims it {d} key ctrl+h/l held"),

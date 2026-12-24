@@ -27,7 +27,8 @@ impl App {
     }
 
     /// The Tonnetz panel's own keys: `g` back to the start chord, `G` the
-    /// chord now as the start (one undo step), `x` a latched chord
+    /// chord now as the start (one undo step) — on the grid, the chord the
+    /// rows are laid round — `x` a latched chord
     /// stopped, `r` a pad grid learnt. Nothing on another device.
     pub(crate) fn tonnetz_key(&mut self, slot: usize, key: char) {
         let track_index = self.nav.track_cursor;
@@ -54,7 +55,12 @@ impl App {
                 };
                 let here = walk.chord.index();
                 self.set_midi_fx_param(track_index, slot, TONNETZ_START_PARAM, f32::from(here));
-                self.flash(format!("start is now {} \u{00b7} g comes back here", TRIAD_LABELS[usize::from(here)]));
+                let name = TRIAD_LABELS[usize::from(here)];
+                // On the grid the start chord is where the rows are laid.
+                if self.open_tonnetz().is_some_and(|(_, _, mode)| mode == Mode::Grid) {
+                    return self.flash(format!("start is now {name} \u{00b7} F4 plays it \u{00b7} u undoes"));
+                }
+                self.flash(format!("start is now {name} \u{00b7} g comes back here"));
             }
             'r' => {
                 if self.open_tonnetz().is_none_or(|(_, _, mode)| mode != Mode::Pads) {

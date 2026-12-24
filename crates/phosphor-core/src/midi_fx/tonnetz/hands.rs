@@ -1,6 +1,7 @@
 //! The Tonnetz's hands: what each key does when it goes down and comes up,
 //! in each mode — a move, the start zone, a bass key, a voicing key, a
-//! pad — and the controllers it takes.
+//! pad — and the controllers it takes. The grid's keys are its own (see
+//! [`super::grid`]).
 
 use phosphor_plugin::MidiEvent;
 
@@ -49,7 +50,7 @@ impl Tonnetz {
         match self.mode {
             Mode::Simple => Some(Action::Go(Move::of_key(key), Colour::Plain)),
             Mode::Layers => Some(Layer::of_key(key).key(key).action),
-            Mode::Pads => None,
+            Mode::Pads | Mode::Grid => None,
         }
     }
 
@@ -57,6 +58,9 @@ impl Tonnetz {
     pub(super) fn press(&mut self, ev: MidiEvent, out: &mut Vec<MidiEvent>) {
         let key = ev.data1 & 0x7F;
         self.note_seen(key);
+        if self.mode == Mode::Grid {
+            return self.press_grid(ev, out);
+        }
         if self.mode == Mode::Pads {
             return match self.grid.pad_of(key, self.first) {
                 Some(pad) => self.press_pad(ev, pad, out),
@@ -257,6 +261,9 @@ impl Tonnetz {
             // note off the pads.
             push(out, ev);
             return;
+        }
+        if self.mode == Mode::Grid {
+            return self.lift_grid(ev, out);
         }
         self.held &= !bit;
         self.zone &= !bit;

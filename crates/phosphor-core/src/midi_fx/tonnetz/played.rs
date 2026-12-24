@@ -11,6 +11,8 @@ pub struct Played {
     pub layer: Layer,
     /// The pitch class the bottom-left pad plays.
     pub corner: u8,
+    /// The voicing keys' octaves — on the grid, which has none, the row
+    /// played last, counted from C4's.
     pub octaves: i8,
 }
 
