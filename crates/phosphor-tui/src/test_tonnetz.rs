@@ -201,12 +201,12 @@ mod tests {
         assert!(shown.contains("V/V") && shown.contains("bk7") && shown.contains("bIII"), "the named keys: {shown}");
         assert!(shown.contains("the V7 \u{00b7} C\u{2192}G"), "the move in words: {shown}");
         assert!(shown.contains("G7"), "the chord in its colour: {shown}");
+        let small = screen(&app, 60, 16);
+        assert!(small.contains("tonnetz layers \u{00b7} G7"), "{small}");
         let a_minor = Triad::new(9, true);
         tell_all(&app, ti, &[c], a_minor, played(Layer::Named), keys);
         let shown = screen(&app, 140, 40);
         assert!(shown.contains("biii") && !shown.contains("bIII"), "from Am the mediants are minor: {shown}");
-        let small = screen(&app, 60, 16);
-        assert!(small.contains("tonnetz layers \u{00b7} G7"), "{small}");
     }
 
     /// The pads' panel draws the grid: every pad a note, the corner the
