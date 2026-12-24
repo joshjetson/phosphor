@@ -4685,7 +4685,9 @@ never writes over it. It renames it to `config.json.unreadable-<date>`
 in the same folder, brings back the `.bak` copy, and the bottom bar says
 `settings file was damaged · restored from backup`. With no copy to bring
 back it says `… reset, old copy kept`: your old file is still there to
-fix by hand.
+fix by hand. A file Phosphor is not allowed to read (its permissions, or
+another program holding it) is left exactly as it is — `… could not be
+read · left as it is` — and nothing is saved over it until that is fixed.
 
 ### How to save and open — the short version
 

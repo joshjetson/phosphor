@@ -1,7 +1,7 @@
 //! Session save/load — .phos file format.
 //!
 //! Serializes the full project state to a human-readable JSON file.
-//! Writes go through a `.part` and a rename, so a file is whole or untouched.
+//! Writes go through [`crate::safe_file`], so a file is whole or untouched.
 
 use std::borrow::Cow;
 use std::path::Path;

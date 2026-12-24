@@ -81,7 +81,8 @@ const LABEL: &str = "progressions";
 /// a bad edit never destroys what was there — the next save used to.
 #[must_use]
 pub fn load_library() -> Vec<UserProgression> {
-    library_path().and_then(|path| crate::player_file::load(&path, LABEL)).unwrap_or_default()
+    // One that cannot be read reads as empty, and the save refuses it.
+    library_path().and_then(|path| crate::player_file::load(&path, LABEL).ok().flatten()).unwrap_or_default()
 }
 
 /// Save the library, creating the app directory if needed.

@@ -116,7 +116,11 @@ fn writing_a_version_never_touches_the_song_and_keeps_one_of_the_same() {
     assert!(crate::session::load(&first).is_ok(), "the version does not open");
     assert_eq!(keep(job(at + 300)), Done::Same(first.clone()), "the same song was kept twice");
     assert_eq!(std::fs::read(&song).unwrap(), before, "keeping a version changed the song");
-    assert!(!crate::audio_file::part_path(&first).exists(), "a .part was left behind");
+    let leftover = std::fs::read_dir(folder_of(&song))
+        .unwrap()
+        .flatten()
+        .any(|e| e.file_name().to_string_lossy().ends_with(".part"));
+    assert!(!leftover, "a .part was left behind");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

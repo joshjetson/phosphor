@@ -989,6 +989,8 @@ impl App {
         // changes kept — before the recordings a version may name are
         // touched.
         self.finish_versions(self.hangup.raised());
+        // Preferences changed in the last moment, saved before the end.
+        phosphor_app::config::flush();
         // Recordings never saved into a song go with the run. The writer
         // finishes what it has first, so nothing is written into the
         // folder after it is removed.
