@@ -12,6 +12,7 @@
 //! and the screen that makes them records them.
 
 pub mod add;
+pub mod canvas;
 pub mod chain;
 pub mod decks;
 pub mod downbeat;
@@ -82,6 +83,9 @@ pub struct Slot {
     pub downbeat: f64,
     /// The circle this one leads into in a chain, and how. See [`chain`].
     pub link: Option<chain::Link>,
+    /// Where it stands on the canvas, once any circle has been moved —
+    /// until then the grid lays them out in order. See [`canvas`].
+    pub at: Option<canvas::Place>,
 }
 
 /// What a player was last given, as this side knows it: `confirmed` once
@@ -222,7 +226,9 @@ impl PlaygroundState {
     /// A slot for `source`, named `name`. Answers its index.
     fn add(&mut self, name: String, source: SlotSource) -> usize {
         let id = self.take_id();
-        self.slots.push(Slot { id, name, source, sync: SyncMode::Beats, once: false, follow: None, downbeat: 0.0, link: None });
+        // On a canvas, beside the last circle until the screen says where.
+        let at = self.pinned().then(|| self.spare(canvas::Grid::default(), self.slots.len()));
+        self.slots.push(Slot { id, name, source, sync: SyncMode::Beats, once: false, follow: None, downbeat: 0.0, link: None, at });
         self.slots.len() - 1
     }
 
@@ -620,3 +626,5 @@ fn loop_audio(pcm: &Arc<SamplePcm>, follow: Option<&Follow>, (bpm, bars, downbea
 mod tests;
 #[cfg(test)]
 mod screen_tests;
+#[cfg(test)]
+mod canvas_tests;

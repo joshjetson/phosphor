@@ -142,8 +142,23 @@ impl PlaygroundState {
     /// over the circles and their links, through a map of ids.
     #[must_use]
     pub fn chain_marks(&self) -> Vec<Option<(usize, usize)>> {
+        self.chain_marks_of(&self.link_targets())
+    }
+
+    /// The circle each circle leads into, by their places: the wires the
+    /// screen draws. One pass over the circles through a map of ids.
+    #[must_use]
+    pub fn link_targets(&self) -> Vec<Option<usize>> {
         let at: HashMap<u16, usize> = self.slots.iter().enumerate().map(|(i, s)| (s.id, i)).collect();
-        let next = |i: usize| self.slots[i].link.and_then(|l| at.get(&l.to).copied());
+        self.slots.iter().map(|s| s.link.and_then(|l| at.get(&l.to).copied())).collect()
+    }
+
+    /// [`PlaygroundState::chain_marks`] from the circles' `targets`, as
+    /// [`PlaygroundState::link_targets`] gives them — for a frame that
+    /// wants both.
+    #[must_use]
+    pub fn chain_marks_of(&self, targets: &[Option<usize>]) -> Vec<Option<(usize, usize)>> {
+        let next = |i: usize| targets.get(i).copied().flatten();
         let mut led_into = vec![false; self.slots.len()];
         for i in 0..self.slots.len() {
             if let Some(n) = next(i) {

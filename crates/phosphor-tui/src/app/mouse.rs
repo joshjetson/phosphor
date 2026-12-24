@@ -235,7 +235,7 @@ impl App {
             Target::Sheet | Target::MenuRow(_) if !sideways => {
                 self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
             }
-            Target::Playground(spot) => self.wheel_playground(spot, down),
+            Target::Playground(spot) => self.wheel_playground(spot, down, sideways),
             _ if self.mode_has_the_keys() => {}
             // A control the keys are on turns with it; see `wheel_turns`.
             _ if !sideways && self.wheel_turns(target, !down) => {}

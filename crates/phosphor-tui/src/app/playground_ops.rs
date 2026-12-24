@@ -100,7 +100,7 @@ impl App {
         let screen = &mut self.nav.playground_screen;
         screen.cursor = index;
         screen.focus = phosphor_app::playground::screen::Focus::Grid;
-        screen.keep_in_view(self.nav.playground.slots.len());
+        screen.keep_in_view(&self.nav.playground);
     }
 
     /// Enter, or a click: launch circle `index`.
@@ -215,7 +215,12 @@ impl App {
             Some(AddRow::File) => self.open_sample_picker_for(PickerPurpose::Loop),
             Some(AddRow::Clip { track, clip_start, name, .. }) => {
                 let (track, clip_start, name) = (*track, *clip_start, name.clone());
-                let index = self.edit_playground("add circle", |pg, _, _| pg.add_track_slot(track, clip_start, name.clone()));
+                let spot = self.new_circle_spot();
+                let index = self.edit_playground("add circle", |pg, _, _| {
+                    let index = pg.add_track_slot(track, clip_start, name.clone());
+                    pg.place_new(index, spot);
+                    index
+                });
                 self.point_at_circle(index);
                 self.flash(format!("{name} added \u{b7} enter launches it"));
             }
@@ -230,7 +235,12 @@ impl App {
         if !path.is_file() {
             return self.flash(format!("no file at {}", path.display()));
         }
-        let index = self.edit_playground("add circle", |pg, song, _| pg.load_file(path, song));
+        let spot = self.new_circle_spot();
+        let index = self.edit_playground("add circle", |pg, song, _| {
+            let index = pg.load_file(path, song);
+            pg.place_new(index, spot);
+            index
+        });
         self.point_at_circle(index);
         let name = self.circle_name(index);
         self.flash(format!("{name} added \u{b7} reading it\u{2026}"));
@@ -268,7 +278,7 @@ impl App {
         if let Some(slot) = gone {
             self.flash(format!("{} deleted \u{b7} u brings it back", slot.name));
         }
-        self.nav.playground_screen.keep_in_view(self.nav.playground.slots.len());
+        self.nav.playground_screen.keep_in_view(&self.nav.playground);
     }
 
     /// `n`: a new name for circle `index`, typed.
@@ -302,7 +312,12 @@ impl App {
             return self.flash("nothing copied \u{b7} y copies a circle");
         };
         let at = (self.nav.playground_screen.cursor + 1).min(self.nav.playground.slots.len());
-        let index = self.edit_playground("paste circle", |pg, _, _| pg.paste(&slot, at));
+        let spot = self.new_circle_spot();
+        let index = self.edit_playground("paste circle", |pg, _, _| {
+            let index = pg.paste(&slot, at);
+            pg.place_new(index, spot);
+            index
+        });
         self.point_at_circle(index);
     }
 
@@ -346,7 +361,23 @@ impl App {
 
     /// A playground slice of the undo stack put back.
     pub(crate) fn apply_playground_slice(&mut self, circles: &phosphor_app::playground::edit::Circles) {
+        let place = |app: &Self, i: usize| {
+            let screen = &app.nav.playground_screen;
+            app.nav.playground.place(i, screen.view.grid, screen.anchor)
+        };
+        let pinned = self.nav.playground.pinned();
+        let was: Vec<(u16, _)> = (0..self.nav.playground.slots.len()).map(|i| (self.nav.playground.slots[i].id, place(self, i))).collect();
         self.play_playground(|pg, song, out| pg.put_circles(circles, song, out));
-        self.nav.playground_screen.keep_in_view(self.nav.playground.slots.len());
+        // A move undone or redone shows the circle that moved, the cursor
+        // on it — as the lanes show a clip whose move is undone. In the
+        // grid nothing has been moved: a circle put back moves the rest.
+        let pinned = pinned || self.nav.playground.pinned();
+        let moved = (0..self.nav.playground.slots.len()).filter(|_| pinned).find(|&i| {
+            was.iter().any(|&(id, at)| id == self.nav.playground.slots[i].id && at != place(self, i))
+        });
+        match moved {
+            Some(index) => self.point_at_circle(index),
+            None => self.nav.playground_screen.keep_in_view(&self.nav.playground),
+        }
     }
 }

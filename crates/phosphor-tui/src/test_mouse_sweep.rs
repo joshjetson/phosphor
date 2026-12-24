@@ -652,7 +652,7 @@ fn every_playground_place_is_registered_at_every_size() {
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Enter);
         frame_at(&mut app, w, h);
-        let mut spots = vec![Spot::Circle(0), Spot::CircleCue(0), Spot::Add, Spot::Crossfader, Spot::Mix];
+        let mut spots = vec![Spot::Circle(0), Spot::CircleCue(0), Spot::Port(0), Spot::Canvas, Spot::Add, Spot::Crossfader, Spot::Mix];
         spots.extend([Spot::Quantum, Spot::MixLength, Spot::CueRoute]);
         for deck in Deck::BOTH {
             spots.extend([Spot::DeckCue(deck), Spot::DeckStop(deck)]);

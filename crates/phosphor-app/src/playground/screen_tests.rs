@@ -206,24 +206,39 @@ fn the_add_list_offers_a_file_and_the_songs_clips() {
     assert_eq!(rows[1].words(), "bass 1 \u{b7} 1 bars");
 }
 
-/// The cursor walks the grid, onto the add circle at the end, down onto
-/// the mixer strip from the last row and back up; it scrolls to stay on
-/// the screen.
+/// The cursor walks the grid to the nearest circle each way, onto the add
+/// circle at the end, down onto the mixer strip from the last row and back
+/// up; it scrolls to stay on the screen. (It walked by the grid's order
+/// before the circles could be moved; on a grid the nearest is the same.)
 #[test]
 fn the_cursor_walks_the_circles_and_the_mixer() {
-    let mut screen = Screen { cols: 3, rows: 1, ..Screen::default() };
+    use super::canvas::{Grid, Place, Way, PITCH};
+    let mut pg = PlaygroundState::default();
     let count = 4; // and the add circle: two rows of three
-    screen.step(1, 0, count);
-    screen.step(0, 1, count);
-    assert_eq!((screen.cursor, screen.scroll), (4, 1), "down a row, and scrolled to it");
-    screen.step(0, 1, count);
+    for _ in 0..count {
+        read_slot(&mut pg);
+    }
+    let mut screen = Screen::default();
+    screen.view.grid = Grid { cols: 3, from: Place::default() };
+    screen.view.size = Place::new(3 * PITCH.x, PITCH.y);
+    screen.step(Way::Right, &pg);
+    screen.step(Way::Down, &pg);
+    assert_eq!((screen.cursor, screen.view.pan.y), (4, PITCH.y), "down a row, and scrolled to it");
+    screen.step(Way::Down, &pg);
     assert_eq!(screen.focus, Focus::Mixer);
-    screen.step(0, -1, count);
+    screen.step(Way::Up, &pg);
     assert_eq!((screen.focus, screen.cursor), (Focus::Grid, 4));
-    screen.step(0, -1, count);
-    assert_eq!((screen.cursor, screen.scroll), (1, 0));
-    screen.step(9, 0, count);
+    screen.step(Way::Up, &pg);
+    assert_eq!((screen.cursor, screen.view.pan.y), (1, 0));
+    // The short last row from the end of the row above: its nearest.
+    screen.cursor = 2;
+    screen.step(Way::Down, &pg);
+    assert_eq!(screen.cursor, count, "the short last row");
+    screen.step(Way::Right, &pg);
     assert_eq!(screen.cursor, count, "past the add circle");
+    screen.step(Way::Left, &pg);
+    screen.step(Way::Right, &pg);
+    assert_eq!(screen.cursor, count, "l undoes h");
 }
 
 /// Links make chains, numbered in place; one back to the start goes round;

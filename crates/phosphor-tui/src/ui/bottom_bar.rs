@@ -228,8 +228,12 @@ pub(super) fn render_bottom_bar(
         let held = nav.playground_screen.held.as_ref().map(|h| &h.what);
         if nav.playground_screen.adding.is_some() {
             vec![("jk","move"),("enter","add"),("esc","close")]
+        } else if nav.playground_screen.wiring.is_some() {
+            vec![("let go","on a circle links"),("esc","cancel")]
         } else if nav.playground_screen.linking.is_some() {
             vec![("hjkl","pick"),("enter","link"),("esc","cancel")]
+        } else if held == Some(&Holding::Move) {
+            vec![("hjkl","move"),("HJKL","by 4"),("enter","put down"),("esc","put back")]
         } else if held == Some(&Holding::Link) {
             vec![("hl","when"),("H/L","mix"),("jk","plays"),("enter","keep"),("esc","undo"),("E","hear"),("d","unlink")]
         } else if held.is_some() {
@@ -239,7 +243,7 @@ pub(super) fn render_bottom_bar(
                  ("1/2","cue A/B"),("X","stop all")]
         } else {
             vec![("enter","launch"),("esc","back"),("a","add"),("e","cue"),("x","stop"),("m","mix"),
-                 ("L","link"),("t","transition"),("E","hear link"),("b","rec set"),("g","downbeat"),
+                 ("L","link"),("M","move"),("t","transition"),("E","hear link"),("b","rec set"),("g","downbeat"),
                  ("1/2","cue A/B"),("q","launch on"),("[]","mix len"),("d","delete"),("n","name"),
                  ("y/p","copy"),("o","once"),(",.","nudge")]
         }

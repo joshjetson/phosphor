@@ -271,7 +271,7 @@ fn room_rows(nav: &NavState, area: Rect) -> std::rc::Rc<[Rect]> {
 /// How the playground lays its circles out on a `w` × `h` screen: what
 /// its keys step by, the same the drawing uses.
 pub(crate) fn playground_shape(nav: &NavState, w: u16, h: u16) -> playground::Shape {
-    playground::shape(room_rows(nav, Rect::new(0, 0, w, h))[1], nav.playground.slots.len())
+    playground::shape(room_rows(nav, Rect::new(0, 0, w, h))[1], nav)
 }
 
 /// The screen's rows, top to bottom: the transport, the ruler's strip,

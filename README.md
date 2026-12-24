@@ -2966,14 +2966,39 @@ A long file (a whole song) plays once and the ring turns red near its end,
 so you know to bring the next one in. A short loop goes round until you stop
 it. `o` switches a circle between the two.
 
+### Lay out your circles
+
+The circles start in a grid, but you can put them anywhere, like the blocks
+in a node editor:
+
+- **Drag a circle** (its ring or its name) with the mouse. It follows the
+  pointer and lands where you let go. If it would land on another circle,
+  it moves to the nearest free spot instead — an empty ring shows where
+  while you drag. Drag to the edge and the canvas scrolls. `Esc` while
+  dragging puts it back. A click without moving still launches it.
+- **With the keys:** `M` on a circle (`-- MOVE --`), then `h`/`j`/`k`/`l`
+  to move it a step, `H`/`J`/`K`/`L` four steps. `Enter` puts it down,
+  `Esc` puts it back where it was.
+- The wheel scrolls the canvas, and `Shift` with the wheel scrolls across.
+  `↓ 3 more` and the like say how many circles are out of sight.
+- `h`/`j`/`k`/`l` always go to the nearest circle in that direction.
+- A new circle (`a`, or `p` to paste) lands next to the circle you were
+  on — where the `+` circle sits.
+
+Each move is one undo step. Where your circles are is saved with the song;
+a song you never moved them in opens in the grid, just as before.
+
 ### Chains — a set that plays itself
 
 Link circles in the order you want them, and the playground mixes from one
 to the next on its own:
 
 1. Put the cursor on a circle and press `L`. Walk to the circle it should
-   lead into and press `Enter` (or click it). Each chained circle now shows
-   its place in the chain — `1`, `2`, `3` — at its top left.
+   lead into and press `Enter` (or click it). Or with the mouse: drag from
+   the small `○` on the circle's right side and let go on the next circle.
+   A wire now runs from one to the other, with an arrow `▸` into the one it
+   leads to, and each chained circle shows its place in the chain — `1`,
+   `2`, `3` — at its top left.
 2. Do the same from that one to the next. Link the last back to the first
    and the set goes round.
 3. Launch the first. Under the crossfader, `next in 0:12` counts down to
@@ -2981,8 +3006,13 @@ to the next on its own:
    runs; B becomes A, and its own link goes on. `m` during the countdown
    calls the mix off: the next still comes in, and you mix by hand.
 
-Each link has its own transition. `t` (or a click on the circle's number)
-holds it: `h`/`l` bring the next one in earlier or later (in bars before
+Wires are in their chain's colour. A link back to an earlier circle runs
+under the circles and comes round into it, so a set that goes round looks
+like one. The link that is about to play (and one you are editing or
+hearing) is drawn in a thicker line.
+
+Each link has its own transition. `t` (or a click on its wire or on the
+circle's number) holds it: `h`/`l` bring the next one in earlier or later (in bars before
 the end), `H`/`L` make the mix shorter or longer, `j`/`k` set how many times
 a loop plays first. `Enter` keeps it, `Esc` puts it back, `d` unlinks.
 
@@ -3027,7 +3057,8 @@ Until it is set, `e` tells you the cue is off.
 
 | Key | Action |
 |-----|--------|
-| `h` `j` `k` `l` | Move between circles; `j` past the last row goes to the mixer |
+| `h` `j` `k` `l` | Go to the nearest circle that way; `j` with none below goes to the mixer |
+| `M` | Move the circle: `h`/`j`/`k`/`l` a step, `H`/`J`/`K`/`L` four, `Enter` puts it down, `Esc` puts it back |
 | `Enter` | Launch the circle (on the mixer: the automatic mix) |
 | `a` | Add a circle: a file, or a song clip |
 | `e` | The circle in your headphones, or out again |
@@ -3048,12 +3079,13 @@ Until it is set, `e` tells you the cue is off.
 | `,` / `.` | Nudge a playing deck behind / ahead 10 ms (`<` / `>` a sixteenth of a beat) |
 | `b` | Record the set to a wav; again stops and keeps it |
 | `h` / `l` on the mixer | Move the crossfader; `H` / `L` all the way |
-| `u` / `Ctrl+R` | Undo / redo any change to the circles |
+| `u` / `Ctrl+R` | Undo / redo any change to the circles, a move or a link included |
 | `Esc` | Back out; from the circles, back to the song (the decks play on) |
 
 `Space Space` still starts and stops the song, and `+`/`-` still change the
 tempo. Everything is clickable too: a circle launches it, its name only picks
-it, the small `◖` beside the name plays it in the headphones; each deck's
+it, the small `◖` beside the name plays it in the headphones, a drag moves
+it, a drag from its `○` links it, a click on a wire edits that link; each deck's
 `cue` and `■`, the crossfader, `mix`, and the line at the top. On the mixer
 strip the circle you picked stays underlined, since `e`, `x`, `d` and the
 rest still act on it. Deleting a circle that is playing stops it at once.
@@ -3177,7 +3209,8 @@ Progressions). Its `key` knob set to *chord track* plays in the chord
 track's chord instead.
 
 **Chain loops (a set that plays itself)** — In the playground (`Space+X`):
-`L` on a circle, walk to the next, `Enter`. Linked circles mix into each
+`L` on a circle, walk to the next, `Enter` — or drag from a circle's `○` to
+the next with the mouse. A wire shows each link. Linked circles mix into each
 other on their own; `t` sets how, `E` previews it in your headphones. See
 [The playground](#the-playground--launch-loops-mix-two-decks-spacex).
 
@@ -3422,6 +3455,12 @@ room's click is its own (see Fingers).
 circle, then another — the second waits on deck B. `m` crossfades A into B
 over 8 bars (`[`/`]` change it), or `j` down to the mixer and `h`/`l` the
 crossfader yourself. See Playground.
+
+**Move circles (the playground's canvas)** — In the playground
+(`Space+X`): drag a circle with the mouse and it lands where you let go. Or
+`M` on it, `h`/`j`/`k`/`l` to move it (`H`/`J`/`K`/`L` four at a time),
+`Enter` to put it down, `Esc` to put it back. See
+[The playground](#the-playground--launch-loops-mix-two-decks-spacex).
 
 **Mouse** — Always on alongside the keys. Click a track, a clip, a tab, a
 transport switch, a knob, a list row or a hint on the bottom bar: it does

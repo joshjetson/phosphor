@@ -1,11 +1,12 @@
 //! The playground's screen: a line saying how launches land and where the
-//! cue goes, the circles, and the mixer strip under them — deck A, the
-//! crossfader, deck B.
+//! cue goes, the circles on their canvas with their chains' wires between
+//! them (see [`canvas`] and [`wires`]), and the mixer strip under them —
+//! deck A, the crossfader, deck B.
 //!
 //! ```text
 //!  launch bar · mix 8 bars · cue 3/4                        120 bpm
 //!    ⢀⡴⠋⠉⠙⢦⡀   ⢀⡴⠋⠉⠙⢦⡀   ⢀⡴⠋⠉⠙⢦⡀
-//!    ⡇ 0:07 ⢸   ⡇  92  ⢸   ⡇  +   ⢸
+//!    ⡇ 0:07 ⢸●▸ ⡇  92  ⢸○  ⡇  +   ⢸
 //!    ⠈⠳⣄⣀⣠⠞⠁   ⠈⠳⣄⣀⣠⠞⠁   ⠈⠳⣄⣀⣠⠞⠁
 //!    break  ◖   pads   ◖   add
 //!  A break        cue ■  A━━━●───B  B pads         cue ■
@@ -21,7 +22,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::Frame;
 
 use phosphor_app::playground::decks::{clock_words, Look};
-use phosphor_app::playground::screen::Focus;
+use phosphor_app::playground::screen::{Focus, Holding};
 use phosphor_app::playground::{PlaygroundState, SlotSource, Song};
 use phosphor_core::mixer::playground::{PlayerId, Views};
 
@@ -30,46 +31,15 @@ use super::kit::{put_char, put_str};
 use crate::state::NavState;
 use crate::theme;
 
+pub(crate) mod canvas;
 mod circle;
 mod mixer;
 pub(crate) mod set;
+pub(crate) mod wires;
 
+use canvas::MIXER_ROWS;
+pub(crate) use canvas::{shape, Shape};
 use circle::{draw_ring, words_in, Ink, SIZES};
-
-/// The mixer strip's rows.
-const MIXER_ROWS: u16 = 2;
-
-/// How the circles are laid out on a screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Shape {
-    /// Which of [`SIZES`].
-    size: usize,
-    pub(crate) cols: usize,
-    pub(crate) rows: usize,
-    /// A circle's room, its name under it and the gap beside it included.
-    pitch: (u16, u16),
-    grid: Rect,
-}
-
-/// The circles' layout in the screen's `body`, for `count` circles and the
-/// add circle after them: the largest size at which all of them fit, or
-/// the smallest, scrolled. What the keys step by and what is drawn.
-pub(crate) fn shape(body: Rect, count: usize) -> Shape {
-    let grid = Rect { y: body.y + 1, height: body.height.saturating_sub(1 + MIXER_ROWS), ..body };
-    let cells = count + 1;
-    let at = |size: usize| {
-        let (w, h) = SIZES[size];
-        let pitch = (w + 2, h + 1);
-        let cols = usize::from(grid.width / pitch.0).max(1);
-        let rows = usize::from(grid.height / pitch.1).max(1);
-        Shape { size, cols, rows, pitch, grid }
-    };
-    (0..SIZES.len())
-        .rev()
-        .map(at)
-        .find(|s| s.cols * s.rows >= cells && grid.height >= s.pitch.1 && grid.width >= s.pitch.0)
-        .unwrap_or_else(|| at(0))
-}
 
 /// The song, as the playground reads it.
 fn song(nav: &NavState) -> Song<'_> {
@@ -82,7 +52,7 @@ pub(super) fn render_playground(frame: &mut Frame, area: Rect, nav: &NavState, h
     }
     let pg = &nav.playground;
     let views = pg.meter.views();
-    let shape = shape(area, pg.slots.len());
+    let shape = shape(area, nav);
     let buf = frame.buffer_mut();
     header(buf, Rect { height: 1, ..area }, nav, hits);
     grid(buf, &shape, nav, &views, hits);
@@ -144,44 +114,53 @@ fn chips(buf: &mut Buffer, area: Rect, nav: &NavState, hits: &mut HitMap, tempo:
     }
 }
 
-/// The circles on the screen, and the add circle after them.
+/// The circles on the canvas — their wires under them, the add circle
+/// where the next one lands, the one being carried over the rest — and
+/// what the scroll hides counted at the room's edges.
 fn grid(buf: &mut Buffer, shape: &Shape, nav: &NavState, views: &Views, hits: &mut HitMap) {
     let screen = &nav.playground_screen;
-    let count = nav.playground.slots.len();
-    // The circles drawn sit in the middle of the room they have, across and
-    // down: a few large ones in the centre, a full screen edge to edge.
-    let cells = count + 1;
-    let used = (cells.min(shape.cols) as u16, cells.div_ceil(shape.cols).min(shape.rows) as u16);
-    let left = shape.grid.x + shape.grid.width.saturating_sub(used.0 * shape.pitch.0) / 2 + 1;
-    let top = shape.grid.y + shape.grid.height.saturating_sub(used.1 * shape.pitch.1) / 2;
-    let ctx = Ctx { nav, views, chains: nav.playground.chain_marks(), up_next: set::up_next(nav, views) };
-    for k in 0..shape.cols * shape.rows {
-        let index = (screen.scroll * shape.cols) + k;
-        if index > count {
-            break;
+    let pg = &nav.playground;
+    let count = pg.slots.len();
+    let (layout, anchor) = (shape.view.grid, screen.anchor);
+    // The empty canvas under everything: the wheel scrolls it.
+    hits.add(shape.grid, Target::Playground(Spot::Canvas));
+    // One map of the links for the frame, as the chain marks need too.
+    let targets = pg.link_targets();
+    let chains = pg.chain_marks_of(&targets);
+    let ctx = Ctx { nav, views, chains, up_next: set::up_next(nav, views) };
+    let live = [set::on_air(nav, views), pg.rehearsing(), screen.held.as_ref().filter(|h| h.what == Holding::Link).map(|h| h.index)];
+    wires::draw_links(buf, shape, nav, &wires::Links { targets: &targets, chains: &ctx.chains, live }, hits);
+    let carried = screen.held.as_ref().filter(|h| h.what == Holding::Move).map(|h| h.index);
+    // The circle a wire being drawn would go into, lit as the cursor is.
+    let aimed = screen.wiring.and_then(|(from, at)| canvas::aimed_at(shape, nav, at).filter(|&i| i != from));
+    let mut hidden = canvas::Hidden::default();
+    for index in (0..=count).filter(|&i| Some(i) != carried).chain(carried) {
+        let place = pg.place(index, layout, anchor);
+        let Some(ring) = shape.ring(place) else {
+            hidden.count(shape, place);
+            continue;
+        };
+        if Some(index) == carried {
+            canvas::landing(buf, shape, pg, index);
         }
-        let at = (left + (k % shape.cols) as u16 * shape.pitch.0, top + (k / shape.cols) as u16 * shape.pitch.1);
-        let mark = match (screen.cursor == index, screen.focus) {
+        let mark = match (screen.cursor == index || aimed == Some(index), screen.focus) {
             (false, _) => Mark::None,
             (true, Focus::Grid) => Mark::Here,
             (true, Focus::Mixer) => Mark::Held,
         };
+        canvas::clear(buf, Rect { height: ring.height + 1, ..ring });
+        let at = (ring.x, ring.y);
         if index == count {
             add_circle(buf, at, shape.size, mark, hits);
         } else {
             circle(buf, (at, shape.size), index, &ctx, mark, hits);
         }
     }
-    // What the scroll hides, said at the grid's top and bottom right.
-    let above = screen.scroll * shape.cols;
-    let below = cells.saturating_sub((screen.scroll + shape.rows) * shape.cols);
-    for (n, arrow, y) in [(above, '\u{2191}', shape.grid.y), (below, '\u{2193}', shape.grid.bottom().saturating_sub(1))] {
-        if n > 0 {
-            let words = format!("{arrow} {n} more ");
-            let x = shape.grid.right().saturating_sub(words.chars().count() as u16);
-            put_str(buf, x, y, &words, theme::muted());
-        }
+    if let Some((from, to)) = screen.wiring {
+        let ring = shape.cell(pg.place(from, layout, anchor));
+        wires::draw_loose(buf, shape, ring, to, theme::glow().accent);
     }
+    hidden.say(buf, shape.grid);
 }
 
 /// How the cursor marks a circle's name: on it with the circles' keys, or
@@ -289,9 +268,20 @@ fn circle(buf: &mut Buffer, (at, size): ((u16, u16), usize), index: usize, ctx: 
     }
     let ring = Rect::new(at.0, at.1, w, h);
     hits.add(ring.intersection(buf.area), Target::Playground(Spot::Circle(index)));
-    if let Some(place) = ctx.chains.get(index).copied().flatten() {
+    let chain = ctx.chains.get(index).copied().flatten();
+    if let Some(place) = chain {
         set::chain_mark(buf, at, place, index, hits);
     }
+    // The port its wire leaves by: a drag from it links, as `L`. The
+    // whole column beside the ring takes the press, a small circle's
+    // port being one cell.
+    let linked = pg.slots[index].link.is_some();
+    let (port, port_style) = match chain.filter(|_| linked) {
+        Some((c, _)) => ('\u{25CF}', Style::default().fg(theme::track_color(c - 1))),
+        None => ('\u{25CB}', Style::default().fg(theme::quiet_val())),
+    };
+    put_char(buf, ring.right(), at.1 + h / 2, port, port_style);
+    hits.add(Rect::new(ring.right(), at.1, 1, h).intersection(buf.area), Target::Playground(Spot::Port(index)));
     let label = Rect::new(at.0, at.1 + h, w, 1);
     name_row(buf, label, &pg.slots[index].name, face.name, mark);
     // The name picks the circle without launching it, as h/j/k/l do.
@@ -361,9 +351,11 @@ pub(super) fn tip(spot: Spot, nav: &NavState) -> Option<String> {
     let pg = &nav.playground;
     let name = |i: usize| pg.slots.get(i).map_or_else(String::new, |s| phosphor_app::state::elide_right(&s.name, 20));
     Some(match spot {
-        Spot::Circle(i) => format!("{} {d} click launches {d} key enter", name(i)),
-        Spot::Name(i) => format!("{} {d} click picks it {d} keys h j k l", name(i)),
+        Spot::Circle(i) => format!("{} {d} click launches {d} drag moves {d} key enter", name(i)),
+        Spot::Name(i) => format!("{} {d} click picks it {d} drag moves {d} key M", name(i)),
         Spot::Link(i) => format!("{}'s link {d} click edits it {d} key t", name(i)),
+        Spot::Port(i) => format!("{} {d} drag to a circle links it {d} key L", name(i)),
+        Spot::Canvas => format!("drag a circle to move it {d} wheel scrolls {d} key M"),
         Spot::Strip => format!("the recording's start {d} click puts beat one {d} h/l"),
         Spot::Rec => format!("recording the set {d} click stops it {d} key b"),
         Spot::CircleCue(i) => format!("{} {d} click cues it {d} key e", name(i)),

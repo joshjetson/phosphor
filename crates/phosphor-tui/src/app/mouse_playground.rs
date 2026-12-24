@@ -1,7 +1,8 @@
 //! The mouse on the playground: a click is the key its place stands for
 //! (see `ui::hit::Spot`), through the same functions the keys call; the
-//! crossfader is dragged or clicked to a place; the wheel walks the
-//! circles' rows and nudges the crossfader as h and l do.
+//! crossfader is dragged or clicked to a place; the wheel scrolls the
+//! canvas and nudges the crossfader as h and l do. A circle carried and a
+//! wire drawn are `playground_canvas`'s.
 
 use crossterm::event::MouseEvent;
 
@@ -61,8 +62,15 @@ impl App {
                     self.choose_add_row(row);
                 }
             }
-            // Answered on the press — see `press_crossfader`.
-            Spot::Crossfader => {}
+            // A port's click is `L` from its circle; its drag is a wire —
+            // see `playground_canvas`.
+            Spot::Port(index) => {
+                self.point_at_circle(index);
+                self.start_link(index);
+            }
+            // Answered on the press — see `press_crossfader`; the empty
+            // canvas only takes the wheel.
+            Spot::Crossfader | Spot::Canvas => {}
         }
     }
 
@@ -84,18 +92,14 @@ impl App {
         self.put_crossfader(at);
     }
 
-    /// The wheel over the playground: the crossfader nudged, or the circles'
-    /// rows walked, as the keys do.
-    pub(super) fn wheel_playground(&mut self, spot: Spot, down: bool) {
+    /// The wheel over the playground: the crossfader nudged, the add list
+    /// walked, or the canvas scrolled — across with Shift or a sideways
+    /// swipe.
+    pub(super) fn wheel_playground(&mut self, spot: Spot, down: bool, sideways: bool) {
         match spot {
             Spot::Crossfader => self.nudge_crossfader(if down { -1 } else { 1 }),
             Spot::AddRow(_) => self.nav.playground_screen.step_add(if down { 1 } else { -1 }),
-            _ => {
-                let count = self.nav.playground.slots.len();
-                let screen = &mut self.nav.playground_screen;
-                screen.focus = phosphor_app::playground::screen::Focus::Grid;
-                screen.step(0, if down { 1 } else { -1 }, count);
-            }
+            _ => self.scroll_canvas(down, sideways),
         }
     }
 }

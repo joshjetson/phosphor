@@ -58,6 +58,10 @@ pub struct SessionSlot {
     /// list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<SessionLink>,
+    /// Where it stands on the canvas, across and down; absent until a
+    /// circle of the song is moved, when the grid lays them out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[u16; 2]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +98,7 @@ impl PlaygroundState {
                         let to = self.index_of(l.to)?;
                         Some(SessionLink { to, start: l.start, mix: l.mix, plays: l.plays })
                     }),
+                    at: slot.at.map(|p| [p.x, p.y]),
                 };
                 match &slot.source {
                     SlotSource::File { path, bpm, bars, .. } => {
@@ -162,6 +167,7 @@ impl PlaygroundState {
             added.sync = if slot.sync.is_empty() { SyncMode::Beats } else { SyncMode::from_label(&slot.sync) };
             added.once = slot.once;
             added.downbeat = slot.downbeat.filter(|d| d.is_finite()).unwrap_or(0.0).max(0.0);
+            added.at = slot.at.map(|[x, y]| super::canvas::Place::new(x, y).moved(0, 0));
             if let SlotSource::File { path, .. } = &added.source {
                 let found = crate::sampler::sidecar::find_layer_file(session_dir, path);
                 let id = added.id;
@@ -176,6 +182,7 @@ impl PlaygroundState {
             let mix = super::decks::mix_bars_held(l.mix);
             state.slots[index].link = Some(super::chain::Link::held(to, l.start, mix, l.plays));
         }
+        state.settle_places();
         state
     }
 }

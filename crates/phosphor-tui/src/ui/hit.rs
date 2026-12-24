@@ -159,6 +159,11 @@ pub(crate) enum Spot {
     Strip,
     /// The REC light: the set's recording stopped and kept, as `b`.
     Rec,
+    /// A circle's port, where its wire leaves: a drag from it to another
+    /// circle links them, as `L` and Enter; a click is `L`.
+    Port(usize),
+    /// The canvas under the circles: the wheel scrolls it.
+    Canvas,
 }
 
 /// The keyboards a click can play.

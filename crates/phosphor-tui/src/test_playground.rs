@@ -16,7 +16,7 @@ use phosphor_core::mixer::{clip_snapshot_channel, Mixer};
 use phosphor_core::transport::Transport;
 
 use crate::app::App;
-use crate::test_mouse::{app as two_tracks, click, frame, frame_at, mouse, space};
+use crate::test_mouse::{app as two_tracks, click, frame, frame_at, mouse, space, tap};
 use crate::test_support::{press, press_ctrl, press_shift, screen, type_line};
 use crate::ui::hit::{Spot, Target};
 
@@ -98,7 +98,9 @@ fn a_click_does_what_its_key_does() {
     for (n, (key, target)) in steps.iter().enumerate() {
         key(&mut keys);
         frame(&mut keys);
-        click(&mut clicks, *target);
+        // A press and its release: a circle answers on the release, as a
+        // press that moves carries it instead.
+        tap(&mut clicks, *target);
         assert_eq!(decks(&keys), decks(&clicks), "step {n}: {target:?}");
         assert_eq!(
             (keys.nav.playground.quantum, keys.nav.playground.mix_bars),
@@ -268,7 +270,7 @@ fn with_circles_again(app: &mut App, count: usize) {
 fn a_name_picks_a_deleted_circle_stops_and_the_hidden_are_counted() {
     let mut app = song();
     with_circles(&mut app);
-    click(&mut app, Target::Playground(Spot::Name(0)));
+    tap(&mut app, Target::Playground(Spot::Name(0)));
     assert_eq!(app.nav.playground_screen.cursor, 0);
     assert_eq!(app.nav.playground.on(PlayerId::A), None, "a click on the name launched it");
     press(&mut app, KeyCode::Enter);

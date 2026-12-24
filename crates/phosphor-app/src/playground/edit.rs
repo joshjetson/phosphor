@@ -50,6 +50,7 @@ fn same_slot(a: &Slot, b: &Slot) -> bool {
         && a.once == b.once
         && a.downbeat == b.downbeat
         && a.link == b.link
+        && a.at == b.at
 }
 
 /// The longest name a circle keeps — what the grid's largest circle and
@@ -152,6 +153,9 @@ impl PlaygroundState {
         copy.follow = None;
         copy.link = None;
         let at = at.min(self.slots.len());
+        // On a canvas, beside the circle it follows until the screen says
+        // where; in the grid, the cell after it.
+        copy.at = self.pinned().then(|| self.spare(super::canvas::Grid::default(), at.saturating_sub(1)));
         self.slots.insert(at, copy);
         at
     }

@@ -18,9 +18,12 @@ use crate::theme;
 
 /// The circle deck A's circle leads into, when its chain goes on.
 pub(super) fn up_next(nav: &NavState, views: &Views) -> Option<usize> {
-    let pg = &nav.playground;
-    let on_air = pg.deck_view(Deck::A, views, super::song(nav))?.index;
-    pg.linked_to(on_air)
+    nav.playground.linked_to(on_air(nav, views)?)
+}
+
+/// Deck A's circle: the one whose link the chain follows.
+pub(super) fn on_air(nav: &NavState, views: &Views) -> Option<usize> {
+    Some(nav.playground.deck_view(Deck::A, views, super::song(nav))?.index)
 }
 
 /// A chained circle's place in its chain, at its ring's top left, in its
@@ -38,7 +41,9 @@ pub(super) fn held_line(buf: &mut Buffer, area: Rect, nav: &NavState) -> bool {
     let pg = &nav.playground;
     let screen = &nav.playground_screen;
     let name = |i: usize| pg.slots.get(i).map_or("", |s| s.name.as_str());
-    let words = if let Some(from) = screen.linking {
+    let words = if let Some((from, _)) = screen.wiring {
+        format!("{} \u{2192} let go on the circle it goes to \u{b7} esc", name(from))
+    } else if let Some(from) = screen.linking {
         format!("pick where {} goes \u{2192} enter links", name(from))
     } else if let Some(held) = screen.held.as_ref() {
         match &held.what {
@@ -57,6 +62,7 @@ pub(super) fn held_line(buf: &mut Buffer, area: Rect, nav: &NavState) -> bool {
                 let at = pg.slots.get(held.index).map_or(0.0, |s| s.downbeat);
                 format!("{} \u{b7} beat one at {at:.3} s", name(held.index))
             }
+            Holding::Move => format!("moving {} \u{b7} enter puts it down \u{b7} esc puts it back", name(held.index)),
         }
     } else {
         return false;

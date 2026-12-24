@@ -1,7 +1,9 @@
 //! App methods: the playground's keys.
 //!
-//! The house grammar: h/j/k/l walk the circles, j off the bottom row onto
-//! the mixer strip and k back; Enter launches; Esc backs out — the add
+//! The house grammar: h/j/k/l walk to the nearest circle that way, j with
+//! none below onto the mixer strip and k back; `M` holds a circle to carry
+//! it about the canvas (`-- MOVE --`: h/j/k/l a step, capitals four, Enter
+//! puts it down, Esc back); Enter launches; Esc backs out — the add
 //! list, then the strip, then the screen. `a` adds, `d` deletes (asking),
 //! `n` names, `y`/`p` copy, `u`/Ctrl+R undo through the global keys. The
 //! rest are the decks': `e` the cue, `x` stop (`X` both), `m` the mix,
@@ -18,6 +20,7 @@
 
 use super::*;
 use super::arrows::{capital, Arrows};
+use phosphor_app::playground::canvas::Way;
 use phosphor_app::playground::decks::Deck;
 use phosphor_app::playground::screen::Focus;
 
@@ -42,9 +45,8 @@ impl App {
             self.cue_deck(deck);
             return true;
         }
-        let count = self.nav.playground.slots.len();
         let key = capital(key, Arrows::Across);
-        let step = |app: &mut Self, dx: i32, dy: i32| app.nav.playground_screen.step(dx, dy, count);
+        let step = |app: &mut Self, way: Way| app.nav.playground_screen.step(way, &app.nav.playground);
         if self.held_keys(key.code) || self.linking_keys(key.code, step) {
             return true;
         }
@@ -57,12 +59,12 @@ impl App {
             KeyCode::Char('H') if on_mixer => self.put_crossfader(0.0),
             KeyCode::Char('L') if on_mixer => self.put_crossfader(1.0),
             KeyCode::Enter if on_mixer => self.toggle_mix(),
-            KeyCode::Esc if on_mixer => step(self, 0, -1),
+            KeyCode::Esc if on_mixer => step(self, Way::Up),
             // The circles'.
-            KeyCode::Char('h') | KeyCode::Left => step(self, -1, 0),
-            KeyCode::Char('l') | KeyCode::Right => step(self, 1, 0),
-            KeyCode::Char('j') | KeyCode::Down => step(self, 0, 1),
-            KeyCode::Char('k') | KeyCode::Up => step(self, 0, -1),
+            KeyCode::Char('h') | KeyCode::Left => step(self, Way::Left),
+            KeyCode::Char('l') | KeyCode::Right => step(self, Way::Right),
+            KeyCode::Char('j') | KeyCode::Down => step(self, Way::Down),
+            KeyCode::Char('k') | KeyCode::Up => step(self, Way::Up),
             KeyCode::Enter => match cursor {
                 Some(index) => self.launch_circle(index),
                 None => self.open_add_list(),
@@ -83,6 +85,7 @@ impl App {
             KeyCode::Char('<') => self.nudge_deck(false, true),
             KeyCode::Char(c) => match (c, cursor) {
                 ('L', Some(i)) => self.start_link(i),
+                ('M', Some(i)) => self.hold_circle_place(i),
                 ('t', Some(i)) => self.hold_link(i),
                 ('E', Some(i)) => self.toggle_rehearsal(i),
                 ('g', Some(i)) => self.hold_downbeat(i),
@@ -94,7 +97,7 @@ impl App {
                 ('o', Some(i)) => self.toggle_circle_once(i),
                 ('}', Some(i)) => self.scale_circle_bpm(i, 2.0),
                 ('{', Some(i)) => self.scale_circle_bpm(i, 0.5),
-                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '{' | '}' | 'L' | 't' | 'E' | 'g', None) => {
+                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '{' | '}' | 'L' | 'M' | 't' | 'E' | 'g', None) => {
                     self.flash("no circle here \u{b7} a adds one");
                 }
                 _ => {}
@@ -111,7 +114,28 @@ impl App {
         use phosphor_app::playground::screen::Holding;
         let Some(held) = self.nav.playground_screen.held.as_ref() else { return false };
         let index = held.index;
-        if matches!(held.what, Holding::Link) {
+        if held.what == Holding::Move {
+            let (dx, dy) = match code {
+                KeyCode::Char('h') | KeyCode::Left => (-1, 0),
+                KeyCode::Char('l') | KeyCode::Right => (1, 0),
+                KeyCode::Char('k') | KeyCode::Up => (0, -1),
+                KeyCode::Char('j') | KeyCode::Down => (0, 1),
+                KeyCode::Char('H') => (-4, 0),
+                KeyCode::Char('L') => (4, 0),
+                KeyCode::Char('K') => (0, -4),
+                KeyCode::Char('J') => (0, 4),
+                KeyCode::Enter | KeyCode::Char('M') => {
+                    self.put_circle_down(true);
+                    return true;
+                }
+                KeyCode::Esc => {
+                    self.put_circle_down(false);
+                    return true;
+                }
+                code => return !Self::plays_on(code),
+            };
+            self.carry_held_circle(dx, dy);
+        } else if matches!(held.what, Holding::Link) {
             match code {
                 // l brings the next in later — fewer bars before the end.
                 KeyCode::Char('h') | KeyCode::Left => self.step_held_link(Part::Start, 1),
@@ -154,15 +178,15 @@ impl App {
     /// A key while a link is being made: the cursor walks to the circle
     /// it will lead into, Enter links, Esc lets it go. Answers whether one
     /// is.
-    fn linking_keys(&mut self, code: KeyCode, step: impl Fn(&mut Self, i32, i32)) -> bool {
+    fn linking_keys(&mut self, code: KeyCode, step: impl Fn(&mut Self, Way)) -> bool {
         if self.nav.playground_screen.linking.is_none() {
             return false;
         }
         match code {
-            KeyCode::Char('h') | KeyCode::Left => step(self, -1, 0),
-            KeyCode::Char('l') | KeyCode::Right => step(self, 1, 0),
-            KeyCode::Char('j') | KeyCode::Down => step(self, 0, 1),
-            KeyCode::Char('k') | KeyCode::Up => step(self, 0, -1),
+            KeyCode::Char('h') | KeyCode::Left => step(self, Way::Left),
+            KeyCode::Char('l') | KeyCode::Right => step(self, Way::Right),
+            KeyCode::Char('j') | KeyCode::Down => step(self, Way::Down),
+            KeyCode::Char('k') | KeyCode::Up => step(self, Way::Up),
             KeyCode::Enter => match self.playground_cursor() {
                 Some(to) => self.finish_link(to),
                 None => self.flash("pick a circle to lead into"),

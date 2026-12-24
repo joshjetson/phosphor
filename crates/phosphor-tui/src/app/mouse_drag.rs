@@ -191,6 +191,8 @@ impl App {
             Target::Brace(_) => self.drag_brace(grab),
             Target::Wave => self.drag_wave(grab),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
+            Target::Playground(crate::ui::hit::Spot::Circle(i) | crate::ui::hit::Spot::Name(i)) => self.drag_circle(grab, i),
+            Target::Playground(crate::ui::hit::Spot::Port(i)) => self.drag_port(grab, i),
             target if Self::drags_control(target) => self.drag_control(grab),
             _ => {}
         }
@@ -213,6 +215,9 @@ impl App {
         if keep && grab.copy {
             self.drop_clip_copy(&grab);
         }
+        // A circle carried, a wire drawn, or the click a press on either
+        // was — inside the gesture's one step.
+        self.put_down_on_canvas(&grab, keep);
         let _ = self.nav.fold_undo_since(grab.undo_mark);
         self.nav.end_undo_gesture();
         if !keep {
@@ -252,6 +257,15 @@ impl App {
             Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event),
             Target::Wave => self.press_wave(event),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.press_crossfader(target, event),
+            // A circle a link being made takes is a click, as Enter on it.
+            Target::Playground(crate::ui::hit::Spot::Circle(i) | crate::ui::hit::Spot::Name(i))
+                if self.nav.playground_screen.linking.is_none() =>
+            {
+                self.press_circle(target, event, i);
+            }
+            Target::Playground(crate::ui::hit::Spot::Port(_)) => {
+                self.take_hold(target, event, (0, 0));
+            }
             target if Self::drags_control(target) => self.press_control(target, event, double),
             _ => return false,
         }

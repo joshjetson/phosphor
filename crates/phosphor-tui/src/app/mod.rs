@@ -85,6 +85,7 @@ mod deck_tracks;
 mod midi_fx_ops;
 mod practice_ops;
 mod mouse_playground;
+mod playground_canvas;
 mod playground_keys;
 mod playground_ops;
 mod playground_set;

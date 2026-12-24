@@ -261,8 +261,12 @@ impl App {
     /// held edit itself.
     pub(crate) fn drop_held_edit(&mut self) {
         self.nav.ruler.held = false;
-        // The playground's held edit is this one too: kept, and let go.
-        self.nav.playground_screen.held = None;
+        // The playground's held edit is this one too: kept, and let go —
+        // a circle being carried put down where it can land.
+        let held = self.nav.playground_screen.held.take();
+        if let Some(held) = held.filter(|h| h.what == phosphor_app::playground::screen::Holding::Move) {
+            self.nav.playground.land(held.index);
+        }
         if let Some((before, label)) = self.held_edit.take() {
             self.nav.commit_undo(before, label);
         }

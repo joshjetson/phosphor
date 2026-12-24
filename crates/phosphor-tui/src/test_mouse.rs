@@ -88,6 +88,16 @@ pub(crate) fn click(app: &mut App, target: Target) {
     frame(app);
 }
 
+/// A press and its release where `target` was drawn, then the next frame:
+/// what a place that answers on the button coming up — a playground
+/// circle, which a drag would carry instead — needs to be clicked.
+pub(crate) fn tap(app: &mut App, target: Target) {
+    let at = spot(app, target);
+    mouse(app, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
+    mouse(app, MouseEventKind::Up(MouseButton::Left), at, KeyModifiers::NONE);
+    frame(app);
+}
+
 /// Two clicks, each a press and a release, as a terminal reports them: a
 /// value that drags answers its double click when the button comes up.
 pub(crate) fn double_click(app: &mut App, target: Target) {

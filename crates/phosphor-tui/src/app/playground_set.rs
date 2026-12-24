@@ -34,11 +34,20 @@ impl App {
     /// undo step.
     pub(crate) fn finish_link(&mut self, to: usize) {
         let Some(from) = self.nav.playground_screen.linking.take() else { return };
+        self.link_circles(from, to);
+    }
+
+    /// Circle `from` linked into circle `to`, one undo step: what `L` and
+    /// a wire drawn from a port both end in.
+    pub(crate) fn link_circles(&mut self, from: usize, to: usize) {
         let (name, into) = (self.circle_name(from), self.circle_name(to));
+        if from != to && self.nav.playground.linked_to(from) == Some(to) {
+            return self.flash(format!("{name} goes to {into} already \u{b7} t sets how"));
+        }
         match self.edit_playground("link", |pg, _, _| pg.link(from, to)) {
             Ok(Some(was)) => {
                 let was = self.nav.playground.index_of(was).map_or_else(String::new, |i| self.circle_name(i));
-                self.flash(format!("{name} now goes to {into} (was {was})"));
+                self.flash(format!("{name} now goes to {into} (was {was}) \u{b7} its transition kept"));
             }
             Ok(None) => self.flash(format!("{name} goes to {into} \u{b7} t sets how")),
             Err(why) => self.flash(why),
@@ -56,11 +65,12 @@ impl App {
 
     /// Hold `what` of circle `index` open: the app's one held edit, so
     /// undo, redo and anything else that drops it keep it first.
-    fn hold(&mut self, index: usize, what: Holding) {
+    pub(super) fn hold(&mut self, index: usize, what: Holding) {
         self.drop_held_edit();
         let label = match what {
             Holding::Link => "link transition",
             Holding::Downbeat { .. } => "downbeat",
+            Holding::Move => "move circle",
         };
         self.held_edit = Some((self.nav.undo_checkpoint(UndoScope::Playground), label));
         self.nav.playground_screen.held = Some(Held { index, what });
@@ -79,7 +89,7 @@ impl App {
     }
 
     /// The circle held, when what it holds is `what`.
-    fn held_index(&self, what: impl Fn(&Held) -> bool) -> Option<usize> {
+    pub(super) fn held_index(&self, what: impl Fn(&Held) -> bool) -> Option<usize> {
         self.nav.playground_screen.held.as_ref().filter(|h| what(h)).map(|h| h.index)
     }
 
