@@ -56,10 +56,10 @@ impl App {
             None => next,
         };
 
-        let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
-        self.set_fx_param(track, slot, control, next);
+        let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
+        self.set_fx_param_here(slot, control, next);
         if control == PARAM_SYNC {
-            self.carry_the_delay_time_over(track, slot, &params, next >= 0.5);
+            self.carry_the_delay_time_over(slot, &params, next >= 0.5);
         }
     }
 
@@ -70,14 +70,14 @@ impl App {
     /// so the switch writes whichever half was not being used to match the one
     /// that was. It also enables the workflow the switch is actually for:
     /// dial the delay in by ear, then lock it to the grid.
-    fn carry_the_delay_time_over(&mut self, track: usize, slot: usize, before: &[f32], now_synced: bool) {
+    fn carry_the_delay_time_over(&mut self, slot: usize, before: &[f32], now_synced: bool) {
         let bpm = f64::from(self.nav.tempo_bpm);
         if now_synced {
             // Free-running to synced: land on the division nearest the time
             // that was dialled in.
             let seconds = f64::from(before.get(PARAM_TIME_MS).copied().unwrap_or(0.0)) / 1000.0;
             let division = nearest_division(seconds, bpm);
-            self.set_fx_param(track, slot, PARAM_DIVISION, division as f32);
+            self.set_fx_param_here(slot, PARAM_DIVISION, division as f32);
             let (landed, _) = synced_seconds(division, bpm);
             self.status_message = Some((
                 format!(
@@ -93,7 +93,7 @@ impl App {
             let division = before.get(PARAM_DIVISION).copied().unwrap_or(0.0).round().max(0.0) as usize;
             let (seconds, _) = synced_seconds(division, bpm);
             let ms = (seconds * 1000.0) as f32;
-            self.set_fx_param(track, slot, PARAM_TIME_MS, ms);
+            self.set_fx_param_here(slot, PARAM_TIME_MS, ms);
             self.status_message = Some((
                 format!("free: {ms:.0} ms, carried over from {}", phosphor_dsp::fx::delay::SYNC_LABELS[division]),
                 std::time::Instant::now(),

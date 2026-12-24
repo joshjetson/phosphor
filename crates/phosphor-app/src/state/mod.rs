@@ -484,7 +484,7 @@ impl NavState {
     #[must_use]
     pub fn open_fx_type(&self) -> Option<FxType> {
         let slot = self.clip_view.fx.slot?;
-        Some(self.current_track()?.fx_chain.get(slot)?.fx_type)
+        Some(self.fx_chain_here().get(slot)?.fx_type)
     }
 
     /// Whether something on the screen is asking the player a question.

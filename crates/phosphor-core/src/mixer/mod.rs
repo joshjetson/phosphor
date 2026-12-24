@@ -176,6 +176,9 @@ pub struct Mixer {
 pub enum Retired {
     Instrument(Box<dyn Plugin + Send>),
     Effect(Box<dyn crate::fx::Effect>),
+    /// A circle's chain a playground player is done with — see
+    /// [`playground::LoopFx`].
+    Chain(FxChain),
     /// A compensation plan, holding the delay lines it replaced.
     Compensation(Box<Compensation>),
     /// A removed track's delay line.
@@ -312,24 +315,35 @@ impl Mixer {
     /// the audio thread. Called once, before the mixer moves there; see
     /// [`Retired`]. The channel should be bounded and made in advance.
     pub fn retire_into(&mut self, to: Sender<Retired>) {
+        self.playground.retire_into(&to);
         self.retire = Some(to);
     }
 
     /// Hand `item` back, or drop it here when there is nowhere to send it.
-    /// It is told it is done with first, here on the audio thread, where a
-    /// hosted plugin's processing has to stop.
-    fn retire(&self, mut item: Retired) {
-        match &mut item {
-            Retired::Instrument(instrument) => instrument.release(),
-            Retired::Effect(effect) => effect.release(),
-            Retired::Compensation(_) | Retired::DelayLine(_) => {}
-        }
-        if let Some(to) = &self.retire {
-            // A full channel hands the item back, and it drops here — the
-            // old behaviour, kept as the fallback rather than a block.
-            let _ = to.try_send(item);
-        }
+    fn retire(&self, item: Retired) {
+        retire_to(self.retire.as_ref(), item);
     }
+}
+
+/// Hand `item` back down `to`, or drop it here when there is nowhere to
+/// send it. It is told it is done with first, here on the audio thread,
+/// where a hosted plugin's processing has to stop. The one door every part
+/// of the mix retires through — the playground's chains too.
+pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
+    match &mut item {
+        Retired::Instrument(instrument) => instrument.release(),
+        Retired::Effect(effect) => effect.release(),
+        Retired::Chain(chain) => chain.release(),
+        Retired::Compensation(_) | Retired::DelayLine(_) => {}
+    }
+    if let Some(to) = to {
+        // A full channel hands the item back, and it drops here — the
+        // old behaviour, kept as the fallback rather than a block.
+        let _ = to.try_send(item);
+    }
+}
+
+impl Mixer {
 
     /// Take the master limiter out, for an offline render of one track on
     /// its own — see `limiting`. Never on the live engine: the limiter is

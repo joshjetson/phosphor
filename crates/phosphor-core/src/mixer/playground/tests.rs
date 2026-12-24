@@ -17,7 +17,7 @@ pub(super) const BAR: i64 = Transport::PPQ * 4;
 pub(super) struct Rig {
     pub(super) mixer: Mixer,
     pub(super) tx: Sender<MixerCommand>,
-    transport: Arc<Transport>,
+    pub(super) transport: Arc<Transport>,
     _clips: Receiver<ClipSnapshot>,
     /// Frames of main (left) and cue (left) rendered so far.
     pub(super) main: Vec<f32>,
@@ -305,7 +305,7 @@ impl Plugin for Gate {
 /// A track with a Gate and two clips: the arrangement's (index 0, one long
 /// note at bar one) and the playground's (index 1, at bar nine, a note on
 /// each beat of one bar).
-fn gate_track(rig: &mut Rig) -> (Arc<AtomicI32>, Arc<AtomicI32>) {
+pub(super) fn gate_track(rig: &mut Rig) -> (Arc<AtomicI32>, Arc<AtomicI32>) {
     let (held, strikes) = (Arc::new(AtomicI32::new(0)), Arc::new(AtomicI32::new(0)));
     let handle = Arc::new(TrackHandle::new(7, TrackKind::Instrument));
     handle.config.set_volume(1.0);
@@ -328,7 +328,7 @@ fn gate_track(rig: &mut Rig) -> (Arc<AtomicI32>, Arc<AtomicI32>) {
 }
 
 /// The beats clip of [`gate_track`], as a slot.
-fn track_source(slot: u16) -> Source {
+pub(super) fn track_source(slot: u16) -> Source {
     Source { slot, sound: Sound::Track { track_id: 7, clip_index: 1 }, loop_ticks: BAR, once: false }
 }
 

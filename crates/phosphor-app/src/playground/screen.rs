@@ -50,6 +50,8 @@ pub struct Screen {
     /// How long the set being recorded has run, in seconds, while one is:
     /// the screen's copy of the recorder's, set once a frame.
     pub recording: Option<f64>,
+    /// The fx panel: the active circle's chain. See [`super::fx_panel`].
+    pub fx: super::fx_panel::FxPanel,
 }
 
 /// An edit held open on one circle.
@@ -175,6 +177,14 @@ impl Screen {
         let view = &mut self.view;
         view.pan.x = view.pan.x.min(extent.x.saturating_sub(view.size.x));
         view.pan.y = view.pan.y.min(extent.y.saturating_sub(view.size.y));
+    }
+
+    /// The active circle: the one the cursor stands on — last picked,
+    /// clicked or launched — when it is on one rather than on the add
+    /// circle. Its effects are the fx panel's.
+    #[must_use]
+    pub fn active(&self, count: usize) -> Option<usize> {
+        (self.cursor < count).then_some(self.cursor)
     }
 
     /// The add list's cursor moved `delta` rows, held to its rows.

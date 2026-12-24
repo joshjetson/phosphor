@@ -78,6 +78,8 @@ mod test_playground_canvas;
 #[cfg(test)]
 mod test_playground_set;
 #[cfg(test)]
+mod test_loop_fx;
+#[cfg(test)]
 mod test_ruler;
 #[cfg(test)]
 mod test_section;

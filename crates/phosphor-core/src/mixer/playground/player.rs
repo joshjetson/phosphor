@@ -12,6 +12,7 @@ use crate::clip::MidiClip;
 
 use super::super::sounding::Sounding;
 use super::clock::{Mark, Now};
+use super::fx::PlayerFx;
 use super::{LoopAudio, Sound, Source};
 
 /// A sound playing, and where on the playground's clock its loop began.
@@ -77,10 +78,12 @@ pub(super) struct Player {
     frames: usize,
     /// The fade a cut gets, in frames.
     fade: f64,
+    /// The circles' chains this player plays through. See [`super::fx`].
+    pub(super) fx: PlayerFx,
 }
 
 impl Player {
-    pub(super) fn new(max_frames: usize, fade: f64) -> Self {
+    pub(super) fn new(max_frames: usize, fade: f64, fx: PlayerFx) -> Self {
         Self {
             now: None,
             old: None,
@@ -92,7 +95,25 @@ impl Player {
             sounded: false,
             frames: 0,
             fade,
+            fx,
         }
+    }
+
+    /// Whether this player is sounding — playing, letting go, or its
+    /// chain's tail ringing on silence.
+    pub(super) fn busy(&self) -> bool {
+        self.active() || self.fx.rings()
+    }
+
+    /// This block through the circle's chain, when it sounds at all. See
+    /// [`PlayerFx::run`].
+    pub(super) fn run_fx(&mut self, frames: usize, ctx: &crate::fx::FxContext) {
+        if !self.sounded {
+            return;
+        }
+        let switch = self.switch_at.map(|k| (k, self.now.as_ref().map(|p| p.source.slot)));
+        let sounding = self.active();
+        self.fx.run((&mut self.buf_l[..frames], &mut self.buf_r[..frames]), switch, sounding, ctx);
     }
 
     pub(super) fn active(&self) -> bool {
@@ -127,6 +148,7 @@ impl Player {
     /// A launch, or a stop — which with nothing playing cancels a launch
     /// still waiting, the way a stop button does.
     pub(super) fn queue(&mut self, source: Option<Source>) {
+        self.fx.queued(source.as_ref().map(|s| s.slot));
         self.waiting = if source.is_none() && self.now.is_none() { None } else { Some(source) };
     }
 
@@ -183,6 +205,7 @@ impl Player {
     /// Off at once, with the fade.
     pub(super) fn stop_now(&mut self) {
         self.waiting = None;
+        self.fx.unwait();
         if let Some(playing) = self.now.take() {
             self.old = Some(Old { playing, until: 0, fade: self.fade, faded: 0.0 });
         }
@@ -196,6 +219,7 @@ impl Player {
         self.waiting = None;
         self.switch_at = None;
         self.sounded = false;
+        self.fx.reset();
     }
 
     /// Settle this block: a waiting change — its loop starting from
@@ -239,7 +263,7 @@ impl Player {
                 }
             }
         }
-        self.sounded = self.active();
+        self.sounded = self.busy();
         if self.sounded {
             self.buf_l[..frames].fill(0.0);
             self.buf_r[..frames].fill(0.0);

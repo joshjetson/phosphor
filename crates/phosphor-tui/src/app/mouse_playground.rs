@@ -71,6 +71,15 @@ impl App {
             // Answered on the press — see `press_crossfader`; the empty
             // canvas only takes the wheel.
             Spot::Crossfader | Spot::Canvas => {}
+            Spot::Fx => self.take_loop_fx(),
+            // An effect on the strip opens, as Tab then Enter on it.
+            Spot::FxSlot(n) => {
+                self.take_loop_fx();
+                if self.nav.loop_fx().is_some() {
+                    self.nav.clip_view.fx_cursor = n;
+                    self.open_fx_panel(n);
+                }
+            }
         }
     }
 

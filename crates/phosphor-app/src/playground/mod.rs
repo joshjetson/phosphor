@@ -17,6 +17,8 @@ pub mod chain;
 pub mod decks;
 pub mod downbeat;
 pub mod edit;
+pub mod fx;
+pub mod fx_panel;
 pub mod loader;
 pub mod screen;
 pub mod record;
@@ -86,6 +88,9 @@ pub struct Slot {
     /// Where it stands on the canvas, once any circle has been moved —
     /// until then the grid lays them out in order. See [`canvas`].
     pub at: Option<canvas::Place>,
+    /// Its own effects, the same slots a track's insert chain has: what
+    /// every player plays it through. Empty for most. See [`fx`].
+    pub fx: Vec<crate::state::FxInstance>,
 }
 
 /// What a player was last given, as this side knows it: `confirmed` once
@@ -228,7 +233,8 @@ impl PlaygroundState {
         let id = self.take_id();
         // On a canvas, beside the last circle until the screen says where.
         let at = self.pinned().then(|| self.spare(canvas::Grid::default(), self.slots.len()));
-        self.slots.push(Slot { id, name, source, sync: SyncMode::Beats, once: false, follow: None, downbeat: 0.0, link: None, at });
+        let slot = Slot { id, name, source, sync: SyncMode::Beats, once: false, follow: None, downbeat: 0.0, link: None, at, fx: Vec::new() };
+        self.slots.push(slot);
         self.slots.len() - 1
     }
 
@@ -326,6 +332,7 @@ impl PlaygroundState {
         self.track_free(index, player)?;
         self.cue_taken(player);
         self.give(player, &source);
+        self.stage_fx(player, index, out);
         out.push(MixerCommand::Playground(PlaygroundCommand::Launch { player, source }));
         Ok(())
     }

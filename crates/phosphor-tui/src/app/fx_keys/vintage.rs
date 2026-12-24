@@ -38,7 +38,7 @@ impl App {
             PARAM_HISS_DBFS => current + step(HISS_FINE, HISS_COARSE),
             _ => current + step(1.0, 10.0),
         };
-        let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
-        self.set_fx_param(track, slot, control, next.clamp(info.min, info.max));
+        let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
+        self.set_fx_param_here(slot, control, next.clamp(info.min, info.max));
     }
 }

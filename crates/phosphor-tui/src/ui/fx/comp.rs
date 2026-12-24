@@ -77,8 +77,10 @@ pub(crate) fn comp_row_name(row: usize) -> &'static str {
 #[must_use]
 pub(crate) fn comp_row_live(nav: &NavState, params: &[f32], row: usize) -> bool {
     match row {
+        // A loop's compressor hears the loop: there is no track to key it.
         COMP_ROW_KEY | COMP_ROW_KEY_LISTEN => {
-            nav.current_track().is_some_and(|t| t.kind == TrackKind::Instrument || t.kind == TrackKind::Audio)
+            nav.loop_fx().is_none()
+                && nav.current_track().is_some_and(|t| t.kind == TrackKind::Instrument || t.kind == TrackKind::Audio)
         }
         _ => comp_param_uses(params, row),
     }
@@ -86,10 +88,11 @@ pub(crate) fn comp_row_live(nav: &NavState, params: &[f32], row: usize) -> bool 
 
 /// Why a greyed row is greyed, in the words a player would use.
 #[must_use]
-pub(crate) fn comp_why_not(row: usize) -> &'static str {
+pub(crate) fn comp_why_not(nav: &NavState, row: usize) -> &'static str {
     match row {
         PARAM_MAKEUP_DB => "the automatic makeup has it \u{2014} turn it to take it back",
         PARAM_RELEASE_MS => "the automatic release has it \u{2014} turn it to take it back",
+        _ if nav.loop_fx().is_some() => "a loop keys off itself",
         _ => "a bus has no key",
     }
 }
@@ -102,7 +105,7 @@ pub(crate) fn comp_why_not(row: usize) -> &'static str {
 /// point the key somewhere else.
 #[must_use]
 pub(crate) fn comp_key_label(nav: &NavState) -> String {
-    let Some(track) = nav.current_track() else {
+    let Some(track) = nav.current_track().filter(|_| nav.loop_fx().is_none()) else {
         return "internal".to_string();
     };
     if !matches!(track.kind, TrackKind::Instrument | TrackKind::Audio) {
@@ -214,7 +217,7 @@ pub(crate) fn comp_value(nav: &NavState, params: &[f32], row: usize) -> String {
 /// speakers, drawn in the warning colour for the same reason the record
 /// light is.
 fn listening(nav: &NavState) -> bool {
-    nav.current_track().and_then(|t| t.mixer_id).is_some_and(|id| nav.key_listen == Some(id))
+    nav.loop_fx().is_none() && nav.current_track().and_then(|t| t.mixer_id).is_some_and(|id| nav.key_listen == Some(id))
 }
 
 /// The line that always survives: what the row under the cursor is, in full,
@@ -235,7 +238,7 @@ fn comp_readout(nav: &NavState, params: &[f32], row: usize, slot_index: usize) -
     spans.push(Span::styled(format!("\u{00b7} {} ", comp_row_name(row)), theme::muted()));
     spans.push(Span::styled(comp_value(nav, params, row), theme::normal().add_modifier(Modifier::BOLD)));
     if !comp_row_live(nav, params, row) {
-        spans.push(Span::styled(format!("  \u{2014} {}", comp_why_not(row)), theme::dim()));
+        spans.push(Span::styled(format!("  \u{2014} {}", comp_why_not(nav, row)), theme::dim()));
     } else if let Some(info) = comp_param(row) {
         // The ratio's travel is a percentage of full limiting, and nobody
         // wants to read that: the two ends of the knob are what it means.

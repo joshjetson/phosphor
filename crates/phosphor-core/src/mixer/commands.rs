@@ -118,7 +118,11 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::DiscardRecording
         // A launch moves a sound in by value and drops the one it replaces:
         // refcounts onto buffers the screen keeps, never a free.
-        | MixerCommand::Playground(_) => 1,
+        | MixerCommand::Playground(_)
+        // A circle's chain moves in built, and what it replaces goes back
+        // down the retire channel: pointers moved, nothing allocated or
+        // freed; a knob is a store, as a track's is.
+        | MixerCommand::LoopFx(_) => 1,
         MixerCommand::AddTrack { .. }
         | MixerCommand::SetInstrument { .. }
         | MixerCommand::RemoveTrack { .. }
@@ -217,6 +221,16 @@ impl Mixer {
     }
 
     fn apply_command(&mut self, cmd: MixerCommand) {
+        // A chain staged for a launch goes with the very next command, or
+        // not at all — see `playground::LoopFx::Stage`.
+        let stages = matches!(cmd, MixerCommand::LoopFx(playground::LoopFx::Stage { .. }));
+        self.apply_one(cmd);
+        if !stages {
+            self.playground.unstage();
+        }
+    }
+
+    fn apply_one(&mut self, cmd: MixerCommand) {
         match cmd {
             // The `kind` finally decides something: a bus handle attaches to
             // the strip it names instead of becoming a track. The two send
@@ -533,6 +547,7 @@ impl Mixer {
                 }
             }
             MixerCommand::Playground(command) => self.playground.apply(command),
+            MixerCommand::LoopFx(command) => self.playground.apply_fx(command),
             MixerCommand::SetKeyListen { track } => {
                 self.key_listen =
                     track.filter(|id| self.tracks.iter().any(|t| t.id == *id && !is_bus(t.kind)));

@@ -80,6 +80,9 @@ held_keys	Char('E')	rehearsing a link in the headphones: the deck has no playgro
 handle_playground_keys	Char('Q')	the launch quantum a step back: q goes round the same five
 handle_playground_keys	Char('\')	let through for the section jump (' and a number): needs a keyboard, as dispatch_event's
 handle_playground_keys	Char('q')	the launch quantum: the deck has no playground screen yet; its click on the top line steps it
+loop_fx_keys	Char('B')	a loop's whole chain bypassed: the deck has no playground screen yet
+loop_fx_keys	Char('q')	alias of Esc: BACK does the same
+loop_fx_keys	Char('~')	refused on a loop's knobs (LFOs are a track's), said in words: nothing to send
 handle_practice_keys	Char('q')	alias of Esc: BACK does the same
 handle_prog_editor_keys	Char('q')	alias of Esc: BACK does the same
 handle_ruler_key	Char('=')	alias of +: the function knob's TEMPO sends +

@@ -40,7 +40,7 @@ impl App {
             );
         }
         let index = self.fx_param_here()?;
-        let fx = self.nav.current_track()?.fx_chain.get(self.nav.clip_view.fx.slot?)?;
+        let fx = self.nav.fx_chain_here().get(self.nav.clip_view.fx.slot?)?;
         let value = fx.params.get(index).copied()?;
         crate::ui::fx::row_reading(&self.nav, fx, index, value).or_else(|| Some(crate::ui::fx::trim_number(value)))
     }
@@ -85,7 +85,7 @@ impl App {
         let Some(fx_type) = self.open_fx_type() else { return false };
         let Some(index) = self.fx_param_here() else { return false };
         let Some(info) = phosphor_app::fx::param_info(fx_type, index) else { return false };
-        let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
+        let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
         // A control with a unit takes the number as typed, in its unit.
         if !info.unit.is_empty() {
             let Some(typed) = number(text) else { return false };
@@ -94,12 +94,12 @@ impl App {
                 (Some(per), "s") => typed.value * per,
                 _ => typed.value,
             };
-            self.set_fx_param(track, slot, index, (value as f32).clamp(info.min, info.max));
+            self.set_fx_param_here(slot, index, (value as f32).clamp(info.min, info.max));
             return true;
         }
         // A counted control — a type, a mode, a switch — steps to its
         // choice through its own keys, carrying whatever a step carries.
-        let Some(fx) = self.nav.current_track().and_then(|t| t.fx_chain.get(slot)) else { return false };
+        let Some(fx) = self.nav.fx_chain_here().get(slot) else { return false };
         let choices = (info.min.round() as i32..=info.max.round() as i32).map(|v| {
             let reading = match fx_type {
                 FxType::Eq => self.eq_reading(index, v as f32),

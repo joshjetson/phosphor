@@ -163,13 +163,8 @@ pub fn chain(target: FxTarget, chain: &[FxInstance], out: &mut Commands) -> Chai
                 }
                 plugin.engine
             }
-            builtin => match crate::fx::build(builtin) {
-                Some(mut effect) => {
-                    for (index, &value) in instance.params.iter().enumerate() {
-                        effect.set_parameter(index, value);
-                    }
-                    effect
-                }
+            _ => match builtin_effect(instance) {
+                Some(effect) => effect,
                 None => {
                     built.missing += 1;
                     Box::new(crate::plugins::missing::MissingEffect)
@@ -185,6 +180,18 @@ pub fn chain(target: FxTarget, chain: &[FxInstance], out: &mut Commands) -> Chai
         }
     }
     built
+}
+
+/// A built-in effect at a slot's settings, or `None` for a plugin or an
+/// effect this build cannot make — every chain's built-ins are made here,
+/// a track's and a circle's alike.
+#[must_use]
+pub fn builtin_effect(instance: &FxInstance) -> Option<Box<dyn phosphor_core::fx::Effect>> {
+    let mut effect = crate::fx::build(instance.fx_type)?;
+    for (index, &value) in instance.params.iter().enumerate() {
+        effect.set_parameter(index, value);
+    }
+    Some(effect)
 }
 
 /// One MIDI effect, with its progression and its bypass switch.

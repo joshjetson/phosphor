@@ -33,6 +33,7 @@ use crate::theme;
 
 pub(crate) mod canvas;
 mod circle;
+mod fx;
 mod mixer;
 pub(crate) mod set;
 pub(crate) mod wires;
@@ -52,16 +53,28 @@ pub(super) fn render_playground(frame: &mut Frame, area: Rect, nav: &NavState, h
     }
     let pg = &nav.playground;
     let views = pg.meter.views();
-    let shape = shape(area, nav);
+    // The fx panel's rows come off the circles' room, over the decks.
+    let (body, panel) = fx::split(nav, area);
+    let shape = shape(body, nav);
     let buf = frame.buffer_mut();
     header(buf, Rect { height: 1, ..area }, nav, hits);
-    grid(buf, &shape, nav, &views, hits);
-    set::strip(buf, shape.grid, nav, hits);
+    // The open panel may take every row the circles had.
+    if body.height > 1 + MIXER_ROWS {
+        grid(buf, &shape, nav, &views, hits);
+        set::strip(buf, shape.grid, nav, hits);
+    }
     let strip = Rect { y: area.bottom() - MIXER_ROWS, height: MIXER_ROWS, ..area };
     mixer::render(buf, strip, nav, &views, hits);
+    fx::render(frame, panel, nav, &views, hits);
     if let Some((rows, at)) = nav.playground_screen.adding.as_ref() {
-        add_list(buf, shape.grid, rows, *at, hits);
+        add_list(frame.buffer_mut(), shape.grid, rows, *at, hits);
     }
+}
+
+/// The room the circles are laid out in, of the playground's `area`: what
+/// the fx panel leaves them.
+pub(crate) fn body(nav: &NavState, area: Rect) -> Rect {
+    fx::split(nav, area).0
 }
 
 /// The line over the circles: the quantum, the mix's length, the cue's
@@ -268,6 +281,7 @@ fn circle(buf: &mut Buffer, (at, size): ((u16, u16), usize), index: usize, ctx: 
     }
     let ring = Rect::new(at.0, at.1, w, h);
     hits.add(ring.intersection(buf.area), Target::Playground(Spot::Circle(index)));
+    fx::circle_marks(buf, ring, index, nav);
     let chain = ctx.chains.get(index).copied().flatten();
     if let Some(place) = chain {
         set::chain_mark(buf, at, place, index, hits);
@@ -368,6 +382,7 @@ pub(super) fn tip(spot: Spot, nav: &NavState) -> Option<String> {
         Spot::MixLength => format!("mix length {d} click changes {d} keys [ ]"),
         Spot::CueRoute => format!("where the cue goes {d} click sets it {d} key spc g"),
         Spot::AddRow(_) => format!("click picks {d} dbl-click adds {d} key enter"),
+        Spot::Fx | Spot::FxSlot(_) => return fx::tip(spot, nav),
     })
 }
 

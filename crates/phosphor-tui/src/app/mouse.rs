@@ -317,8 +317,13 @@ impl App {
     /// already. Answers whether it has it now: the clip view refuses a
     /// track with none.
     pub(super) fn reach(&mut self, pane: Pane) -> bool {
+        // The clip view's place is the fx panel's while it has the keys:
+        // its rack and its effect's panel are reached where they are.
+        if pane == Pane::ClipView && self.nav.loop_fx().is_some() {
+            return true;
+        }
         // A pane is on the song's screen: the playground over it goes.
-        self.nav.playground_screen.close();
+        self.nav.leave_playground();
         if self.nav.focused_pane != pane {
             let letter = char::from(b'0' + pane.number());
             if let Some(action) = self.nav.space_menu_handle(letter) {

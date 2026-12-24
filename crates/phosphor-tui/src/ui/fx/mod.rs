@@ -77,17 +77,21 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
     if w == 0 || h == 0 {
         return;
     }
-    let chain: &[FxInstance] = nav.current_track().map(|t| t.fx_chain.as_slice()).unwrap_or(&[]);
-    let midi: &[crate::state::MidiFxInstance] = nav.current_track().map(|t| t.midi_fx.as_slice()).unwrap_or(&[]);
-    let lfo_count = nav.current_track().map_or(0, |t| t.lfos.len());
+    let chain = nav.fx_chain_here();
+    // A circle's rack is its chain alone: the MIDI rack and the LFOs are
+    // its track's, and a loop has neither.
+    let track = nav.current_track().filter(|_| nav.loop_fx().is_none());
+    let midi: &[crate::state::MidiFxInstance] = track.map(|t| t.midi_fx.as_slice()).unwrap_or(&[]);
+    let lfo_count = track.map_or(0, |t| t.lfos.len());
 
     let mut lines: Vec<Line> = Vec::new();
     if chain.is_empty() && midi.is_empty() && lfo_count == 0 {
         lines.push(Line::from(Span::styled("  (no fx)", theme::dim())));
         lines.push(Line::from(Span::styled("  a \u{2014} add one", theme::muted())));
         lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled("  works on tracks,", theme::dim())));
-        lines.push(Line::from(Span::styled("  buses and master", theme::dim())));
+        let (first, second) = if nav.loop_fx().is_some() { ("  the loop plays", "  through these") } else { ("  works on tracks,", "  buses and master") };
+        lines.push(Line::from(Span::styled(first, theme::dim())));
+        lines.push(Line::from(Span::styled(second, theme::dim())));
     } else {
         let total = midi.len() + chain.len() + lfo_count;
         let cursor = nav.clip_view.fx_cursor.min(total - 1);
@@ -165,7 +169,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
             lines.push(Line::from(Span::styled("   a \u{2014} add", theme::dim())));
         }
         // The LFOs on the track's controls, under the effects.
-        if let Some(track) = nav.current_track() {
+        if let Some(track) = track {
             for (index, place) in track.lfos.iter().enumerate() {
                 let here = focused && cursor == midi.len() + chain.len() + index;
                 slot_hit(lines.len(), midi.len() + chain.len() + index, false);
@@ -188,8 +192,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
 
     // Each effect's picture, small, at the end of its row: what it is doing
     // to the sound, read without opening it.
-    let Some(track) = nav.current_track() else { return };
-    let ink = crate::ui::device::ink(track);
+    let Some(ink) = crate::ui::device::ink_here(nav) else { return };
     for (index, slot) in chain.iter().enumerate() {
         let y = area.y + (midi.len() + index) as u16;
         if y >= area.bottom() || !pictured(slot, area) {
@@ -203,7 +206,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
 /// An effect's picture at a tile's or a row's size; nothing for an effect
 /// with no picture.
 pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, slot: usize, ink: Color) {
-    let Some(fx) = nav.current_track().and_then(|t| t.fx_chain.get(slot)) else { return };
+    let Some(fx) = nav.fx_chain_here().get(slot) else { return };
     let params = &fx.params;
     match fx.fx_type {
         FxType::Eq => eq::thumb(buf, area, params, f64::from(nav.sample_rate.max(8_000)), ink),
@@ -238,11 +241,11 @@ pub(crate) fn row_reading(nav: &NavState, fx: &FxInstance, row: usize, value: f3
 /// and its face print, from the same tables — for the hint bar's line
 /// about a knob under the pointer.
 pub(crate) fn open_row_name(nav: &NavState, row: usize) -> Option<String> {
-    let track = nav.current_track()?;
     if let Some(slot) = nav.clip_view.fx.midi_slot {
+        let track = nav.current_track()?;
         return Some(track.midi_fx.get(slot)?.fx_type.params().get(row)?.name.to_string());
     }
-    let fx = track.fx_chain.get(nav.clip_view.fx.slot?)?;
+    let fx = nav.fx_chain_here().get(nav.clip_view.fx.slot?)?;
     let name = match fx.fx_type {
         FxType::Reverb => phosphor_dsp::fx::reverb::natural_param(row)?.name,
         FxType::Delay => phosphor_dsp::fx::delay::natural_param(row)?.name,
@@ -263,8 +266,11 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
     if w == 0 || h == 0 {
         return;
     }
-    let Some(track) = nav.current_track() else { return };
+    if nav.loop_fx().is_none() && nav.current_track().is_none() {
+        return;
+    }
     if let Some(mslot) = nav.clip_view.fx.midi_slot {
+        let Some(track) = nav.current_track() else { return };
         super::midi_fx_panel::render(frame, area, nav, track, mslot, hits);
         return;
     }
@@ -275,8 +281,7 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         );
         return;
     };
-    let Some(slot) = track.fx_chain.get(index) else { return };
-    let ink = crate::ui::device::ink(track);
+    let (Some(slot), Some(ink)) = (nav.fx_chain_here().get(index), crate::ui::device::ink_here(nav)) else { return };
 
     if nav.face_here().is_some() {
         match slot.fx_type {
@@ -299,11 +304,18 @@ pub(in crate::ui) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavSta
         FxType::Delay => delay::render(frame, area, nav, slot, index, ink, hits),
         FxType::Tape => tape::render(frame, area, nav, slot, index, hits),
         FxType::VintageSampler => vintage::render(frame, area, nav, slot, index, hits),
+        // A plugin is a track's: one a hand-edited song put on a loop
+        // passes the loop through.
+        FxType::Plugin(_) if nav.loop_fx().is_some() => frame.render_widget(
+            Paragraph::new(Span::styled(format!("  {}", phosphor_app::playground::fx::PLUGINS_REFUSED), theme::dim())),
+            area,
+        ),
         FxType::Plugin(id) => super::plugin_panel::render_fx(frame, area, nav, (slot, index), id, hits),
     }
 }
 
-/// Whether the keys are on the effect's panel or face.
+/// Whether the keys are on the effect's panel or face. The clip view's
+/// place is the playground's fx panel's while it has the keys.
 fn panel_focused(nav: &NavState) -> bool {
     nav.focused_pane == Pane::ClipView && nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view.clip_tab == ClipTab::Fx
 }
@@ -484,7 +496,7 @@ pub(in crate::ui) fn render_knob_list(frame: &mut Frame, area: Rect, nav: &NavSt
 /// A row's name on a list panel — `▸decay  ` — with the `∿` its control
 /// carries when an LFO is on it. `slot` is the effect's place in the chain.
 fn row_name(nav: &NavState, slot: usize, control: usize, name: &str, here: bool) -> String {
-    let mark = nav.current_track().map_or_else(Default::default, |track| {
+    let mark = nav.current_track().filter(|_| nav.loop_fx().is_none()).map_or_else(Default::default, |track| {
         super::lfo::Mark::of(track, phosphor_app::lfo::Target::Effect { slot, param: control })
     });
     format!("{}{}", if here { "\u{25B8}" } else { " " }, mark.name(name, 7))

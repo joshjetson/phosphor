@@ -31,7 +31,7 @@ impl App {
         }
         // The song screen's actions show it, from under the playground.
         if !action.keeps_playground() {
-            self.nav.playground_screen.close();
+            self.nav.leave_playground();
         }
         // The two lists of the song's past hold the keys while they are up;
         // anything but the transport opens something that wants them
@@ -550,6 +550,10 @@ impl App {
     /// command — the same shape `SetInstrument` has, and for the same reason.
     /// Nothing is ever built on the audio thread.
     pub(crate) fn fx_menu_choose(&mut self) {
+        // The playground's fx panel adds to its circle's chain.
+        if self.nav.loop_fx().is_some() {
+            return self.loop_fx_menu_choose();
+        }
         // The last row opens the effect plugins, a step down in the same box.
         if self.nav.fx_menu.on_plugins_row() {
             self.open_plugin_browser();
@@ -714,6 +718,17 @@ impl App {
             "adjust effect",
             crate::state::undo::UndoGesture::FxSlot { track_idx: track_index, slot },
         );
+    }
+
+    /// [`Self::set_fx_param`] on the chain the panels are on: the cursor
+    /// track's, or the playground's fx panel's circle's while it has the
+    /// keys — what every panel, face and knob turns through.
+    pub(crate) fn set_fx_param_here(&mut self, slot: usize, param: usize, value: f32) {
+        if self.nav.loop_fx().is_some() {
+            self.loop_fx_param(slot, param, value);
+        } else {
+            self.set_fx_param(self.nav.track_cursor, slot, param, value);
+        }
     }
 
     /// [`Self::set_fx_param`] without the undo step — the half that undo

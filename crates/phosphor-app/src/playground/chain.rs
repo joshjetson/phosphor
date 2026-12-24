@@ -258,6 +258,7 @@ impl PlaygroundState {
         let mix = Some((self.engine_x(1.0), i64::from(link.mix) * bar));
         self.give(b, &source);
         let placement = self.run.placement;
+        self.stage_fx(b, to, out);
         out.push(MixerCommand::Playground(PlaygroundCommand::LaunchAt { player: b, source, after: a, ticks_into: point, mix, placement }));
         self.mix_asked(b);
         first_time.then(|| format!("next in the chain: {}", self.slots[to].name))
@@ -337,6 +338,8 @@ impl PlaygroundState {
         let bar = song.tempo.signature_at(0).bar_ticks();
         self.give(PlayerId::Preview, &from);
         self.give(PlayerId::Next, &into);
+        self.stage_fx(PlayerId::Preview, index, out);
+        self.stage_fx(PlayerId::Next, to, out);
         out.push(MixerCommand::Playground(PlaygroundCommand::Rehearse {
             from,
             into,

@@ -18,8 +18,8 @@ impl NavState {
         match ch {
             // A pane of the song's screen is reached by leaving the
             // playground over it.
-            '1' => { self.playground_screen.close(); self.focus_pane(Pane::Transport); None }
-            '2' => { self.playground_screen.close(); self.focus_pane(Pane::Tracks); None }
+            '1' => { self.leave_playground(); self.focus_pane(Pane::Transport); None }
+            '2' => { self.leave_playground(); self.focus_pane(Pane::Tracks); None }
             '3' => Some(SpaceAction::FocusClipView),
             // Space Space: the transport key every DAW has.
             'p' | ' ' => Some(SpaceAction::PlayPause),

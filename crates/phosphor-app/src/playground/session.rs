@@ -62,6 +62,9 @@ pub struct SessionSlot {
     /// circle of the song is moved, when the grid lays them out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<[u16; 2]>,
+    /// Its own effects, as a track's chain is kept; absent with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fx: Vec<crate::session::SessionFx>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +102,7 @@ impl PlaygroundState {
                         Some(SessionLink { to, start: l.start, mix: l.mix, plays: l.plays })
                     }),
                     at: slot.at.map(|p| [p.x, p.y]),
+                    fx: crate::session::chain_to_session(&slot.fx),
                 };
                 match &slot.source {
                     SlotSource::File { path, bpm, bars, .. } => {
@@ -168,6 +172,9 @@ impl PlaygroundState {
             added.once = slot.once;
             added.downbeat = slot.downbeat.filter(|d| d.is_finite()).unwrap_or(0.0).max(0.0);
             added.at = slot.at.map(|[x, y]| super::canvas::Place::new(x, y).moved(0, 0));
+            // Every slot kept, as a track's are: one this build cannot play
+            // passes the loop through, and is saved again as it was.
+            added.fx = crate::session::chain_from_session(&slot.fx).0;
             if let SlotSource::File { path, .. } = &added.source {
                 let found = crate::sampler::sidecar::find_layer_file(session_dir, path);
                 let id = added.id;

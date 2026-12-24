@@ -563,6 +563,14 @@ impl FxChain {
         }
     }
 
+    /// [`Effect::release`] on every effect: the mix is done with the whole
+    /// chain, which is on its way to be dropped off the audio thread.
+    pub fn release(&mut self) {
+        for slot in &mut self.slots {
+            slot.effect.release();
+        }
+    }
+
     /// The name of the first effect in the chain, which is what a bus is
     /// labelled by on the track strip.
     #[must_use]

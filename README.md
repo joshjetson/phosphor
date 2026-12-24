@@ -3033,6 +3033,31 @@ keeps it.
 If a deck drifts off the beat while it plays, `.` pushes it ahead and `,`
 holds it back, 10 ms at a time (`>` and `<` by a sixteenth of a beat).
 
+### Effects on a loop
+
+Each circle keeps its own effects — the same six a track has: EQ,
+compressor, vintage sampler, tape, delay and reverb. They belong to the
+loop, not the deck: whichever deck plays the circle plays it through them,
+and so does the cue, so your headphones hear what the room will.
+
+1. **Pick the circle.** The circle the cursor is on is the active one,
+   marked `▸ ◂`. Click a circle, walk to it, or launch it. The `fx` line
+   under the circles shows its effects and what it is doing (`deck A`,
+   `cue`, `idle`).
+2. **Press `Tab`** (or click the `fx` line). The line opens into the
+   circle's rack — the same rack as a track's. `a` adds an effect, `Enter`
+   opens it, and its knobs turn with `h`/`l`, a click, a drag or the wheel.
+   `b` bypasses one, `B` all of them, `[`/`]` move one, `d` removes one
+   (it asks first), `y`/`p` copy an effect to another circle.
+3. **`Tab` again** goes back to the circles.
+
+Change a knob while the loop plays and you hear it at once. A circle with
+effects shows `fx` on its ring. A delay or a reverb rings on after the loop
+stops, or after you switch the deck to another circle. A song clip's circle
+plays through its track's own effects first, then the circle's. `B` on a
+circle is an on/off button for all its effects. Every change undoes with
+`u`, and the effects are saved with the song and copied with the circle.
+
 ### Record the set
 
 Press `b` to record everything the room hears into a wav file, in the same
@@ -3078,6 +3103,8 @@ Until it is set, `e` tells you the cue is off.
 | `g` | Set beat one by ear: `h`/`l` 5 ms, `H`/`L` a beat, `G` guesses again |
 | `,` / `.` | Nudge a playing deck behind / ahead 10 ms (`<` / `>` a sixteenth of a beat) |
 | `b` | Record the set to a wav; again stops and keeps it |
+| `Tab` | The active circle's effects (its rack, as a track's); again back to the circles |
+| `B` | All of the circle's effects off, or back on |
 | `h` / `l` on the mixer | Move the crossfader; `H` / `L` all the way |
 | `u` / `Ctrl+R` | Undo / redo any change to the circles, a move or a link included |
 | `Esc` | Back out; from the circles, back to the song (the decks play on) |
@@ -3416,6 +3443,13 @@ to hold it, `D`: a linked copy lands straight after it. Or `Y`, then `p` or
 `P` somewhere else. Edit one and every copy changes. `c` on a held copy
 prints it as a clip of its own. Full section:
 [Linked clips](#linked-clips--one-clip-in-several-places-d-y).
+
+**Loop effects (effects on a playground circle)** — In the playground
+(`Space+X`), put the cursor on a circle and press `Tab` (or click the `fx`
+line under the circles): its rack opens, the same as a track's — `a` adds,
+`Enter` opens an effect's knobs, `b`/`B` bypass one/all, `d` removes. `Tab`
+goes back. The effects play wherever the loop plays, the cue included. See
+[Effects on a loop](#effects-on-a-loop).
 
 **Loop** — `Space+L` from anywhere focuses the loop brace; `Enter` toggles
 looping on/off. `h`/`l` move the start marker, `H`/`L` the end, and `g`

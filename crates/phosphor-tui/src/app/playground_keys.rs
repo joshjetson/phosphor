@@ -12,7 +12,9 @@
 //! clip's tempo takes too. The set's: `L` links a circle into the next one
 //! picked, `t` holds its link's transition (`-- TRANSITION --`), `E`
 //! rehearses it in the headphones, `g` holds its downbeat (`-- GRID --`),
-//! `,` `.` and `<` `>` nudge a deck, `b` records the set.
+//! `,` `.` and `<` `>` nudge a deck, `b` records the set. A loop's own
+//! effects: Tab hands the keys to the active circle's rack (`-- LOOP FX --`,
+//! see `loop_fx`) and back, `B` throws its whole chain's bypass.
 //!
 //! Space still opens the menu (Space Space plays the song), and `+`/`-`
 //! still ride the tempo: those fall through. Every other key is the
@@ -38,6 +40,10 @@ impl App {
         if self.nav.playground_screen.adding.is_some() {
             self.add_list_key(key.code);
             return true;
+        }
+        // The fx panel, while it has the keys: see `loop_fx`.
+        if self.nav.loop_fx().is_some() {
+            return self.loop_fx_keys(key);
         }
         // A deck's cue switch, by the key its strip and the hints name.
         let deck = Deck::BOTH.into_iter().find(|&d| key.code == KeyCode::Char(crate::ui::playground::deck_key(d)));
@@ -70,6 +76,7 @@ impl App {
                 None => self.open_add_list(),
             },
             KeyCode::Esc => self.close_playground(),
+            KeyCode::Tab => self.take_loop_fx(),
             KeyCode::Char('a') => self.open_add_list(),
             KeyCode::Char('p') => self.paste_circle(),
             KeyCode::Char('X') => self.stop_decks(),
@@ -97,7 +104,8 @@ impl App {
                 ('o', Some(i)) => self.toggle_circle_once(i),
                 ('}', Some(i)) => self.scale_circle_bpm(i, 2.0),
                 ('{', Some(i)) => self.scale_circle_bpm(i, 0.5),
-                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '{' | '}' | 'L' | 'M' | 't' | 'E' | 'g', None) => {
+                ('B', Some(i)) => self.toggle_circle_fx(i),
+                ('e' | 'x' | 'd' | 'n' | 'y' | 'o' | '{' | '}' | 'L' | 'M' | 't' | 'E' | 'g' | 'B', None) => {
                     self.flash("no circle here \u{b7} a adds one");
                 }
                 _ => {}

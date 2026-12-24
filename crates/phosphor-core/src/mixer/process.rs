@@ -636,6 +636,9 @@ impl Mixer {
                 cue_l.resize(num_frames, 0.0);
                 cue_r.resize(num_frames, 0.0);
             }
+            // Each loop through its circle's own effects first, so the
+            // crossfader carries their tails as it carries the loop.
+            playground.run_fx(num_frames, &context);
             let cued = playground.finish(
                 (&mut master_l[..num_frames], &mut master_r[..num_frames]),
                 (&mut cue_l[..num_frames], &mut cue_r[..num_frames]),

@@ -89,6 +89,7 @@ mod playground_canvas;
 mod playground_keys;
 mod playground_ops;
 mod playground_set;
+mod loop_fx;
 mod sampler_chop;
 mod sampler_clipboard;
 mod sampler_keys;

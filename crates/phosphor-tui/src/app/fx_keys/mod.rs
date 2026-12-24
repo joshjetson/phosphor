@@ -78,8 +78,10 @@ impl App {
         // in the signal — then the audio inserts. `rack_slot_at` says which
         // half a position names.
         use crate::state::RackSlot;
-        let midi_len = self.nav.current_track().map_or(0, |t| t.midi_fx.len());
-        let audio_len = self.nav.current_track().map_or(0, |t| t.fx_chain.len());
+        // A circle's rack is its chain alone: no MIDI slots lead it.
+        let on_loop = self.nav.loop_fx().is_some();
+        let midi_len = if on_loop { 0 } else { self.nav.current_track().map_or(0, |t| t.midi_fx.len()) };
+        let audio_len = self.nav.fx_chain_here().len();
         let len = self.nav.rack_len();
         let cursor = self.nav.clip_view.fx_cursor.min(len.saturating_sub(1));
         let here = self.nav.rack_slot_at(cursor);
@@ -148,10 +150,11 @@ impl App {
             },
             KeyCode::Char('a') => self.nav.fx_menu.open_at_top(),
             KeyCode::Char('c')
-                if midi_len > 0
-                    || self.nav.current_track().is_some_and(|t| {
-                        self.print_follow(t) != phosphor_core::midi_fx::Follow::Off
-                    }) =>
+                if !on_loop
+                    && (midi_len > 0
+                        || self.nav.current_track().is_some_and(|t| {
+                            self.print_follow(t) != phosphor_core::midi_fx::Follow::Off
+                        })) =>
             {
                 self.commit_midi_fx()
             }
@@ -198,8 +201,7 @@ impl App {
     /// Open a slot's panel — or its face — in the wide pane, where there is
     /// room for it, and say how its keys go.
     pub(crate) fn open_fx_panel(&mut self, slot: usize) {
-        let Some(fx_type) = self.nav.current_track().and_then(|track| track.fx_chain.get(slot)).map(|instance| instance.fx_type)
-        else {
+        let Some(fx_type) = self.nav.fx_chain_here().get(slot).map(|instance| instance.fx_type) else {
             return;
         };
         self.nav.clip_view.fx.open(slot);
@@ -217,7 +219,7 @@ impl App {
                 // Short enough to survive the mode tag at 60 columns.
                 FxType::VintageSampler => "j/k picks, h/l adjusts \u{00b7} bw down for grit".into(),
                 FxType::Plugin(id) => {
-                    let live = self.nav.current_track().and_then(|t| t.fx_chain.get(slot)?.plugin.as_ref()?.live);
+                    let live = self.nav.fx_chain_here().get(slot).and_then(|i| i.plugin.as_ref()?.live);
                     crate::ui::plugin_fx_hint(id, live)
                 }
             }
@@ -228,20 +230,23 @@ impl App {
     /// Close the effect's panel and go back to the chain it was opened from.
     pub(crate) fn close_fx_panel(&mut self) {
         self.nav.clip_view.fx.close();
-        self.nav.clip_view.clip_tab = ClipTab::InstConfig;
+        // A circle's panel has no instrument behind its effects: back to
+        // its rack, on the tab its effects open on.
+        if self.nav.loop_fx().is_none() {
+            self.nav.clip_view.clip_tab = ClipTab::InstConfig;
+        }
         self.nav.clip_view.focus = ClipViewFocus::FxPanel;
     }
 
     pub(crate) fn toggle_fx_bypass(&mut self, slot: usize) {
-        let index = self.nav.track_cursor;
-        let Some(track) = self.nav.tracks.get(index) else { return };
-        let Some(instance) = track.fx_chain.get(slot) else { return };
+        let Some(instance) = self.nav.fx_chain_here().get(slot) else { return };
         let (bypass, label) = (!instance.bypass, instance.fx_type.label());
-        self.set_fx_bypass(index, slot, bypass);
-        self.status_message = Some((
-            format!("{label}: {}", if bypass { "bypassed" } else { "in the chain" }),
-            std::time::Instant::now(),
-        ));
+        if self.nav.loop_fx().is_some() {
+            self.loop_fx_bypass(slot, bypass);
+        } else {
+            self.set_fx_bypass(self.nav.track_cursor, slot, bypass);
+        }
+        self.flash(format!("{label}: {}", if bypass { "bypassed" } else { "in the chain" }));
     }
 
     /// Move a slot along the chain, on both sides.
@@ -250,38 +255,54 @@ impl App {
     /// different sound from one after it — so this is an explicit move and
     /// never anything that could be mistaken for a sort.
     fn move_fx(&mut self, from: usize, to: usize) {
-        let index = self.nav.track_cursor;
-        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: index });
-        let Some(track) = self.nav.tracks.get_mut(index) else { return };
-        if from >= track.fx_chain.len() || to >= track.fx_chain.len() {
+        let chain = self.nav.fx_chain_here();
+        if from >= chain.len() || to >= chain.len() {
             return;
         }
-        let Some(target) = track.fx_target() else { return };
-        let slot = track.fx_chain.remove(from);
-        let label = slot.fx_type.label();
-        track.fx_chain.insert(to, slot);
-        track.lfos.follow(phosphor_app::lfo::ChainEdit::Move { from, to });
-        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::MoveFx { target, from, to });
-
+        let label = chain[from].fx_type.label();
+        let moved = if self.nav.loop_fx().is_some() { self.loop_fx_move(from, to) } else { self.move_track_fx(from, to) };
+        if !moved {
+            return;
+        }
         self.nav.clip_view.fx_cursor = to;
         // The open panel follows its slot rather than staying on a position
         // that now holds something else.
         if self.nav.clip_view.fx.slot == Some(from) {
             self.nav.clip_view.fx.slot = Some(to);
         }
+        self.flash(format!("{label} \u{2192} slot {}", to + 1));
+    }
+
+    /// [`Self::move_fx`] on the cursor track's chain, as one undo step.
+    fn move_track_fx(&mut self, from: usize, to: usize) -> bool {
+        let index = self.nav.track_cursor;
+        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: index });
+        let Some(track) = self.nav.tracks.get_mut(index) else { return false };
+        let Some(target) = track.fx_target() else { return false };
+        let slot = track.fx_chain.remove(from);
+        track.fx_chain.insert(to, slot);
+        track.lfos.follow(phosphor_app::lfo::ChainEdit::Move { from, to });
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::MoveFx { target, from, to });
         self.nav.commit_undo(undo_before, "move effect");
-        self.status_message = Some((format!("{label} \u{2192} slot {}", to + 1), std::time::Instant::now()));
+        true
+    }
+
+    /// How many MIDI slots lead the rack the panels are on: none on a
+    /// circle's.
+    fn midi_rack_len(&self) -> usize {
+        if self.nav.loop_fx().is_some() {
+            return 0;
+        }
+        self.nav.current_track().map_or(0, |t| t.midi_fx.len())
     }
 
     /// Ask before taking an effect out. `u` brings it back, settings and
     /// all, but the modal stays: a chain is work, and a `d` that lands one
     /// row off should have to say what it is about to take.
     fn request_fx_delete(&mut self, slot: usize) {
-        let Some(track) = self.nav.current_track() else { return };
-        let Some(instance) = track.fx_chain.get(slot) else { return };
+        let Some(instance) = self.nav.fx_chain_here().get(slot) else { return };
         let label = instance.fx_type.label();
-        let midi_len = track.midi_fx.len();
-        self.nav.clip_view.fx_cursor = midi_len + slot;
+        self.nav.clip_view.fx_cursor = self.midi_rack_len() + slot;
         self.nav.confirm_modal.show(ConfirmKind::DeleteFx, &format!("remove {label} from slot {}?", slot + 1));
     }
 
@@ -311,18 +332,10 @@ impl App {
     }
 
     fn remove_audio_fx_at(&mut self, index: usize, slot: usize) {
-        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: index });
-        let Some(track) = self.nav.tracks.get_mut(index) else { return };
-        if slot >= track.fx_chain.len() {
-            return;
-        }
-        let Some(target) = track.fx_target() else { return };
-        let label = track.fx_chain.remove(slot).fx_type.label();
-        track.lfos.follow(phosphor_app::lfo::ChainEdit::Remove(slot));
-        let len = track.fx_chain.len();
-        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveFx { target, slot });
-
-        let midi_len = self.nav.tracks.get(index).map_or(0, |t| t.midi_fx.len());
+        let removed = if self.nav.loop_fx().is_some() { self.loop_fx_remove(slot) } else { self.remove_track_fx(index, slot) };
+        let Some(label) = removed else { return };
+        let len = self.nav.fx_chain_here().len();
+        let midi_len = self.midi_rack_len();
         self.nav.clip_view.fx_cursor = (midi_len + slot.min(len.saturating_sub(1))).min(self.nav.rack_len().saturating_sub(1));
         // A panel open on the slot that just went is a panel showing an
         // effect that no longer exists.
@@ -331,8 +344,23 @@ impl App {
             Some(open) if open > slot => self.nav.clip_view.fx.slot = Some(open - 1),
             _ => {}
         }
+        self.flash(format!("{label} removed (u to undo)"));
+    }
+
+    /// Take effect `slot` off track `index`'s chain as one undo step.
+    /// Answers what it was called.
+    fn remove_track_fx(&mut self, index: usize, slot: usize) -> Option<std::borrow::Cow<'static, str>> {
+        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackFx { track_idx: index });
+        let track = self.nav.tracks.get_mut(index)?;
+        if slot >= track.fx_chain.len() {
+            return None;
+        }
+        let target = track.fx_target()?;
+        let label = track.fx_chain.remove(slot).fx_type.label();
+        track.lfos.follow(phosphor_app::lfo::ChainEdit::Remove(slot));
+        let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveFx { target, slot });
         self.nav.commit_undo(undo_before, "remove effect");
-        self.status_message = Some((format!("{label} removed (u to undo)"), std::time::Instant::now()));
+        Some(label)
     }
 
     // ── The panel ──
@@ -396,8 +424,7 @@ impl App {
     /// The slot's parameters, if a panel is open on one.
     pub(crate) fn fx_params(&self) -> Option<&[f32]> {
         let slot = self.nav.clip_view.fx.slot?;
-        let track = self.nav.current_track()?;
-        Some(track.fx_chain.get(slot)?.params.as_slice())
+        Some(self.nav.fx_chain_here().get(slot)?.params.as_slice())
     }
 
     /// How many knobs the open effect's panel lists, the compressor's key

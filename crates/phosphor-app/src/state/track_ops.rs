@@ -375,6 +375,10 @@ impl NavState {
     /// How long the combined rack is — MIDI slots plus audio inserts.
     #[must_use]
     pub fn rack_len(&self) -> usize {
+        // A circle's rack is its chain alone.
+        if self.loop_fx().is_some() {
+            return self.fx_chain_here().len();
+        }
         self.current_track()
             .map(|t| t.midi_fx.len() + t.fx_chain.len() + t.lfos.len())
             .unwrap_or(0)
@@ -385,6 +389,9 @@ impl NavState {
     /// the LFOs on the track's controls are listed last.
     #[must_use]
     pub fn rack_slot_at(&self, cursor: usize) -> Option<RackSlot> {
+        if self.loop_fx().is_some() {
+            return (cursor < self.fx_chain_here().len()).then_some(RackSlot::Audio(cursor));
+        }
         let track = self.current_track()?;
         let midi = track.midi_fx.len();
         let audio = midi + track.fx_chain.len();

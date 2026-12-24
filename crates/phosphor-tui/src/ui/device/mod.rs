@@ -15,3 +15,13 @@ pub(crate) mod inst_pictures;
 pub(crate) fn ink(track: &TrackState) -> Color {
     theme::lighten(theme::track_color(track.color_index), 40)
 }
+
+/// The colour the devices of the chain the panels are on draw in: the
+/// cursor track's, or — on a playground circle's chain — the theme's
+/// accent, a loop having no colour of its own.
+pub(crate) fn ink_here(nav: &NavState) -> Option<Color> {
+    if nav.loop_fx().is_some() {
+        return Some(theme::lighten(theme::glow().accent, 20));
+    }
+    nav.current_track().map(ink)
+}

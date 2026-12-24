@@ -95,6 +95,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         let screen = &nav.playground_screen;
         match screen.held.as_ref().map(|h| &h.what) {
             _ if screen.linking.is_some() || screen.wiring.is_some() => ("-- LINK --", theme::amber_bright()),
+            _ if nav.loop_fx().is_some() && nav.clip_view.fx.locked => ("-- HOLD --", theme::amber_bright()),
+            _ if nav.loop_fx().is_some() => ("-- LOOP FX --", theme::amber_bright()),
             Some(Holding::Link) => ("-- TRANSITION --", theme::amber_bright()),
             Some(Holding::Downbeat { .. }) => ("-- GRID --", theme::amber_bright()),
             Some(Holding::Move) => ("-- MOVE --", theme::amber_bright()),

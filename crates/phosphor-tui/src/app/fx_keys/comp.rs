@@ -12,6 +12,9 @@ use phosphor_dsp::fx::compressor::{
 
 use crate::ui::fx::{COMP_ROWS, COMP_ROW_KEY, COMP_ROW_KEY_LISTEN};
 
+/// What a loop's compressor's key rows say.
+const LOOP_KEY: &str = "a loop's compressor hears the loop \u{b7} keys are a track's";
+
 impl App {
     /// One key, in the compressor's panel.
     ///
@@ -81,8 +84,14 @@ impl App {
     /// simply dead.
     pub(super) fn adjust_comp_control(&mut self, delta: i32, coarse: bool) {
         let control = self.nav.clip_view.fx.band.min(COMP_ROWS - 1);
-        let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
+        let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
 
+        // A loop's compressor hears the loop: there is no other track's
+        // key to point it at, nor one to listen to.
+        if matches!(control, COMP_ROW_KEY | COMP_ROW_KEY_LISTEN) && self.nav.loop_fx().is_some() {
+            self.flash(LOOP_KEY);
+            return;
+        }
         if control == COMP_ROW_KEY {
             self.step_comp_key(delta);
             return;
@@ -98,14 +107,14 @@ impl App {
         // The two automatics hand their control back rather than refusing it.
         if control == PARAM_MAKEUP_DB && at(PARAM_AUTO_MAKEUP) >= 0.5 {
             let seeded = auto_makeup_for(f64::from(at(PARAM_THRESHOLD_DB)), f64::from(at(PARAM_RATIO)) / 100.0) as f32;
-            self.set_fx_param(track, slot, PARAM_AUTO_MAKEUP, 0.0);
-            self.set_fx_param(track, slot, PARAM_MAKEUP_DB, seeded);
+            self.set_fx_param_here(slot, PARAM_AUTO_MAKEUP, 0.0);
+            self.set_fx_param_here(slot, PARAM_MAKEUP_DB, seeded);
             self.status_message =
                 Some((format!("makeup is yours: {seeded:+.1} dB, where the automatic had it"), std::time::Instant::now()));
             return;
         }
         if control == PARAM_RELEASE_MS && auto_release_of(&params) != AutoRelease::Off {
-            self.set_fx_param(track, slot, PARAM_AUTO_RELEASE, 0.0);
+            self.set_fx_param_here(slot, PARAM_AUTO_RELEASE, 0.0);
             self.status_message =
                 Some((format!("release is yours: {:.0} ms", at(PARAM_RELEASE_MS)), std::time::Instant::now()));
             return;
@@ -143,7 +152,7 @@ impl App {
             Some(info) => next.clamp(info.min, info.max),
             None => next,
         };
-        self.set_fx_param(track, slot, control, next);
+        self.set_fx_param_here(slot, control, next);
 
         // Recalling a character writes all twelve, because a macro that only
         // moved its own selector would be a selector that lies about what is
@@ -151,16 +160,16 @@ impl App {
         // `set_parameter` is always one control — which is what keeps a
         // session load from depending on the order its controls are written.
         if control == PARAM_CHARACTER && next != current {
-            self.recall_comp_character(track, slot, next);
+            self.recall_comp_character(slot, next);
         }
     }
 
     /// Write a character's whole parameter set, on both sides.
-    fn recall_comp_character(&mut self, track: usize, slot: usize, index: f32) {
+    fn recall_comp_character(&mut self, slot: usize, index: f32) {
         let wanted = character_params(index.round().max(0.0) as usize);
         for (control, &value) in wanted.iter().enumerate() {
             if control != PARAM_CHARACTER {
-                self.set_fx_param(track, slot, control, value);
+                self.set_fx_param_here(slot, control, value);
             }
         }
         let name = phosphor_app::fx::CHARACTERS[(index.round().max(0.0) as usize).min(CHARACTER_COUNT - 1)];
@@ -261,6 +270,9 @@ impl App {
     }
 
     fn toggle_key_listen(&mut self) {
+        if self.nav.loop_fx().is_some() {
+            return self.flash(LOOP_KEY);
+        }
         let armed = self.nav.current_track().and_then(|t| t.mixer_id).is_some_and(|id| self.nav.key_listen == Some(id));
         self.set_key_listen_here(!armed);
     }

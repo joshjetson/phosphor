@@ -216,6 +216,7 @@ mod tests {
             // Never part of a song's build: the playground is told by its
             // own moves.
             MixerCommand::Playground(_) => "Playground".into(),
+            MixerCommand::LoopFx(_) => "LoopFx".into(),
             MixerCommand::SetSetTap(_) => "SetSetTap".into(),
             MixerCommand::RecordSet(on) => format!("RecordSet {on}"),
             MixerCommand::SetTempoMap(map) => format!("SetTempoMap {map:?}"),

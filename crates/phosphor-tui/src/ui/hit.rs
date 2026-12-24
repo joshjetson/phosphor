@@ -164,6 +164,10 @@ pub(crate) enum Spot {
     Port(usize),
     /// The canvas under the circles: the wheel scrolls it.
     Canvas,
+    /// The fx strip under the circles: the fx panel takes the keys, as Tab.
+    Fx,
+    /// One effect on the fx strip: the panel takes the keys and opens it.
+    FxSlot(usize),
 }
 
 /// The keyboards a click can play.

@@ -49,10 +49,10 @@ impl App {
             None => next,
         };
 
-        let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
-        self.set_fx_param(track, slot, control, next);
+        let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
+        self.set_fx_param_here(slot, control, next);
         if control == PARAM_ALGORITHM {
-            self.follow_algorithm_with_early(track, slot, algorithm, next);
+            self.follow_algorithm_with_early(slot, algorithm, next);
         }
     }
 
@@ -67,7 +67,7 @@ impl App {
     /// visibly, on screen, in the same keystroke, and only from the outgoing
     /// algorithm's own suggestion — the moment a player touches `early`, the
     /// algorithm knob stops touching it back.
-    fn follow_algorithm_with_early(&mut self, track: usize, slot: usize, was: Algorithm, now: f32) {
+    fn follow_algorithm_with_early(&mut self, slot: usize, was: Algorithm, now: f32) {
         let wanted = Algorithm::from_index(now.round().max(0.0) as usize);
         if wanted == was {
             return;
@@ -77,6 +77,6 @@ impl App {
         if (early - was.suggested_early()).abs() > 0.5 {
             return;
         }
-        self.set_fx_param(track, slot, PARAM_EARLY, wanted.suggested_early());
+        self.set_fx_param_here(slot, PARAM_EARLY, wanted.suggested_early());
     }
 }

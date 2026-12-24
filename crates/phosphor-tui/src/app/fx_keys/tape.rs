@@ -26,7 +26,7 @@ impl App {
     /// move in whole points.
     pub(super) fn adjust_tape_control(&mut self, delta: i32, coarse: bool) {
         let Some(control) = self.fx_param_here() else { return };
-        let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
+        let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
         let Some(params) = self.fx_params().map(<[f32]>::to_vec) else { return };
         let current = params.get(control).copied().unwrap_or(0.0);
 
@@ -36,8 +36,8 @@ impl App {
         // is exactly this control.
         if control == TAPE_TRIM && !tape_uses(&params, control) {
             let seeded = tape_auto_makeup_db(&params) as f32;
-            self.set_fx_param(track, slot, TAPE_AUTO_MAKEUP, 0.0);
-            self.set_fx_param(track, slot, TAPE_TRIM, seeded);
+            self.set_fx_param_here(slot, TAPE_AUTO_MAKEUP, 0.0);
+            self.set_fx_param_here(slot, TAPE_TRIM, seeded);
             self.status_message =
                 Some((format!("output is yours: {seeded:+.1} dB, where the automatic had it"), std::time::Instant::now()));
             return;
@@ -57,7 +57,7 @@ impl App {
             Some(info) => next.clamp(info.min, info.max),
             None => next,
         };
-        self.set_fx_param(track, slot, control, next);
+        self.set_fx_param_here(slot, control, next);
 
         // Switching the makeup back to automatic says what it decided, for
         // the same reason the manual seeding does: a gain that changes

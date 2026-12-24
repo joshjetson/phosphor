@@ -45,7 +45,7 @@ impl App {
     pub(crate) fn close_playground(&mut self) {
         // An edit held open is kept, as Enter keeps it.
         self.settle_held(true);
-        self.nav.playground_screen.close();
+        self.nav.leave_playground();
         if self.nav.playground.decks_playing() {
             self.flash("the decks play on \u{b7} spc x comes back");
         }
@@ -77,8 +77,7 @@ impl App {
     /// The circle under the cursor, when the cursor is on one rather than
     /// on the add circle.
     pub(crate) fn playground_cursor(&self) -> Option<usize> {
-        let at = self.nav.playground_screen.cursor;
-        (at < self.nav.playground.slots.len()).then_some(at)
+        self.nav.playground_screen.active(self.nav.playground.slots.len())
     }
 
     /// Whether the cue goes nowhere — said, as everything that would play
@@ -101,6 +100,8 @@ impl App {
         screen.cursor = index;
         screen.focus = phosphor_app::playground::screen::Focus::Grid;
         screen.keep_in_view(&self.nav.playground);
+        // The fx panel, with the keys, follows the circle picked.
+        self.nav.follow_loop_fx();
     }
 
     /// Enter, or a click: launch circle `index`.
@@ -345,6 +346,9 @@ impl App {
     /// Once a frame: the automatic mix carried on, deck B made A when A
     /// runs out.
     pub(crate) fn tick_playground(&mut self) {
+        // The fx panel stays on the active circle, and lets go with the
+        // screen.
+        self.nav.follow_loop_fx();
         if let Some(words) = self.play_playground(|pg, song, out| pg.tick(song, out)) {
             self.flash(words);
         }
@@ -379,5 +383,9 @@ impl App {
             Some(index) => self.point_at_circle(index),
             None => self.nav.playground_screen.keep_in_view(&self.nav.playground),
         }
+        // The fx panel on the circle the step left active, its rack held to
+        // the chain put back.
+        self.nav.follow_loop_fx();
+        self.nav.hold_loop_fx();
     }
 }

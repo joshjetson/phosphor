@@ -31,6 +31,9 @@
 //!
 //! A song track a player holds sums its strip, post-fader, into that
 //! player's buffer instead of the master; its sends still reach the buses.
+//! Each player's buffer then runs through the chain of the circle it plays
+//! — the circle's own effects, after a track's — before the crossfader and
+//! the cue (see [`fx`]).
 //!
 //! # Real time
 //!
@@ -51,7 +54,12 @@ use crate::tempo_map::{Signature, TempoMap};
 use super::audio_clips::Clock;
 
 mod clock;
+mod fx;
 mod player;
+#[cfg(test)]
+mod fx_tests;
+
+pub use fx::{holder, Holders, LoopFx, HOLDERS};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -419,7 +427,10 @@ pub struct Playground {
 impl Playground {
     pub(crate) fn new(sample_rate: u32, max_frames: usize) -> Self {
         Self {
-            players: std::array::from_fn(|_| Player::new(max_frames, (FADE_MS * 1e-3 * f64::from(sample_rate)).max(1.0))),
+            players: std::array::from_fn(|_| {
+                let fade = (FADE_MS * 1e-3 * f64::from(sample_rate)).max(1.0);
+                Player::new(max_frames, fade, fx::PlayerFx::new(max_frames, sample_rate))
+            }),
             pins: [None; PlayerId::COUNT],
             landed: [0; PlayerId::COUNT],
             rehearsal: None,
@@ -525,6 +536,7 @@ impl Playground {
                 self.pins = [None; PlayerId::COUNT];
                 for player in &mut self.players {
                     player.stop_now();
+                    player.fx.let_go();
                 }
             }
         }
@@ -636,7 +648,8 @@ impl Playground {
             self.end_rehearsal();
             self.players[PlayerId::Preview.index()].stop_now();
         }
-        if !self.active() && !self.players.iter().any(Player::waiting) {
+        // A tail ringing on a player with nothing playing still sounds.
+        if !self.players.iter().any(Player::busy) && !self.players.iter().any(Player::waiting) {
             return;
         }
         // Into an idle playground a deck sets the clock: with the song

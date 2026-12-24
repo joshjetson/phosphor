@@ -27,10 +27,7 @@ const TILE_ROWS: u16 = 4;
 fn name(nav: &NavState, device: DeviceRef) -> String {
     match device {
         DeviceRef::Instrument => nav.panel().map_or_else(String::new, |v| v.instrument.label().into_owned()),
-        DeviceRef::Effect(slot) => nav
-            .current_track()
-            .and_then(|t| t.fx_chain.get(slot))
-            .map_or_else(String::new, |fx| fx.fx_type.label().into_owned()),
+        DeviceRef::Effect(slot) => nav.fx_chain_here().get(slot).map_or_else(String::new, |fx| fx.fx_type.label().into_owned()),
     }
 }
 
@@ -38,7 +35,7 @@ fn name(nav: &NavState, device: DeviceRef) -> String {
 fn active(nav: &NavState, device: DeviceRef) -> bool {
     match device {
         DeviceRef::Instrument => true,
-        DeviceRef::Effect(slot) => nav.current_track().and_then(|t| t.fx_chain.get(slot)).is_some_and(|fx| fx.is_active()),
+        DeviceRef::Effect(slot) => nav.fx_chain_here().get(slot).is_some_and(|fx| fx.is_active()),
     }
 }
 
@@ -60,7 +57,11 @@ pub(crate) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, hits: &mut Hi
 
 /// `Pad ▸ Juno-60 eq comp`, the open device lit.
 fn line(buf: &mut Buffer, area: Rect, nav: &NavState, devices: &[DeviceRef], hits: &mut HitMap) {
-    let track = nav.current_track().map_or("", |t| t.name.as_str());
+    // Whose chain: the circle's, on the playground's fx panel.
+    let track = match nav.loop_fx() {
+        Some(circle) => circle.name.as_str(),
+        None => nav.current_track().map_or("", |t| t.name.as_str()),
+    };
     let mut x = put_str(buf, area.x, area.y, &format!("{track} \u{25B8}"), theme::muted());
     for (i, &device) in devices.iter().enumerate() {
         let open = nav.device_open() == Some(device);
@@ -141,8 +142,7 @@ fn tile(buf: &mut Buffer, r: Rect, nav: &NavState, device: DeviceRef, number: us
 
 /// A device's picture at the size of a postage stamp.
 pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, device: DeviceRef) {
-    let Some(track) = nav.current_track() else { return };
-    let ink = super::ink(track);
+    let Some(ink) = super::ink_here(nav) else { return };
     match device {
         DeviceRef::Instrument => {
             let Some(view) = nav.panel() else { return };

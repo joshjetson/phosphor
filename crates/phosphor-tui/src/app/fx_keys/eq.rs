@@ -149,8 +149,8 @@ impl App {
             }
         };
 
-        let (track, slot) = (self.nav.track_cursor, self.nav.clip_view.fx.slot.unwrap_or(0));
-        self.set_fx_param(track, slot, index, next);
+        let slot = self.nav.clip_view.fx.slot.unwrap_or(0);
+        self.set_fx_param_here(slot, index, next);
     }
 
     /// Turn knob `knob` of the EQ's face — band, type, freq, gain, q, slope,

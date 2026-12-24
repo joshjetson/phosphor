@@ -369,6 +369,10 @@ pub enum MixerCommand {
     /// The playground's decks, crossfader and cue — see [`playground`].
     /// A sound travels by value, an `Arc` onto a buffer the screen keeps.
     Playground(playground::PlaygroundCommand),
+    /// A circle's own effects, on the players that play it — see
+    /// [`playground::LoopFx`]. A chain arrives built and is sent back to be
+    /// dropped: nothing is made or freed here.
+    LoopFx(playground::LoopFx),
 }
 
 pub fn mixer_command_channel() -> (Sender<MixerCommand>, Receiver<MixerCommand>) {

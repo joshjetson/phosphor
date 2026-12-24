@@ -51,6 +51,7 @@ fn same_slot(a: &Slot, b: &Slot) -> bool {
         && a.downbeat == b.downbeat
         && a.link == b.link
         && a.at == b.at
+        && a.fx == b.fx
 }
 
 /// The longest name a circle keeps — what the grid's largest circle and
@@ -92,8 +93,11 @@ impl PlaygroundState {
                 landed.fill(slot);
             }
         }
+        let chains: Vec<_> = self.slots.iter().map(|s| (s.id, s.fx.clone())).collect();
         self.slots = slots;
         self.cut_the_gone(out);
+        // A chain put back reaches the players holding its circle.
+        self.reshape_changed(&chains, out);
         let views = self.meter.views();
         for id in moved {
             if let Some(index) = self.index_of(id) {

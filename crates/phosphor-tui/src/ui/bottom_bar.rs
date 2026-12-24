@@ -221,7 +221,11 @@ pub(super) fn render_bottom_bar(
         // Undo and the way out before Enter, so 60 columns keep them to
         // click: a double click on a row is its Enter.
         vec![("jk","move"),("u/^R","step"),("esc","close"),("enter","go there")]
-    } else if nav.playground_screen.open {
+    } else if nav.playground_screen.open && nav.loop_fx().is_some() && nav.clip_view.focus == ClipViewFocus::FxPanel {
+        // A circle's rack: a track's keys, and the way back to the circles.
+        vec![("jk","slot"),("enter","open"),("tab","circles"),("a","add"),("d","remove"),("b","byp"),
+             ("[]","order"),("y/p","copy"),("B","all byp")]
+    } else if nav.playground_screen.open && nav.loop_fx().is_none() {
         use phosphor_app::playground::screen::Focus;
         // Launch and the way out first, so 60 columns keep them to click.
         use phosphor_app::playground::screen::Holding;
@@ -242,7 +246,8 @@ pub(super) fn render_bottom_bar(
             vec![("hl","fader"),("H/L","ends"),("enter","mix"),("k","circles"),("esc","back"),
                  ("1/2","cue A/B"),("X","stop all")]
         } else {
-            vec![("enter","launch"),("esc","back"),("a","add"),("e","cue"),("x","stop"),("m","mix"),
+            vec![("enter","launch"),("esc","back"),("tab","fx"),("a","add"),("e","cue"),("x","stop"),("m","mix"),
+                 ("B","fx byp"),
                  ("L","link"),("M","move"),("t","transition"),("E","hear link"),("b","rec set"),("g","downbeat"),
                  ("1/2","cue A/B"),("q","launch on"),("[]","mix len"),("d","delete"),("n","name"),
                  ("y/p","copy"),("o","once"),(",.","nudge")]
