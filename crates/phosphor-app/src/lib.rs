@@ -29,6 +29,7 @@ pub mod midi_file;
 pub mod midi_learn;
 pub mod param_names;
 pub mod paths;
+pub mod player_file;
 pub mod playground;
 pub mod plugins;
 pub mod preset;
@@ -48,3 +49,8 @@ pub mod version;
 pub mod versions;
 pub mod wall_clock;
 pub mod whats_new;
+#[cfg(test)]
+mod write_policy;
+
+/// The one way a file of the player's is written: whole or not at all.
+pub use phosphor_core::safe_file;

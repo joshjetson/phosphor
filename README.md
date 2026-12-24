@@ -4673,6 +4673,20 @@ pad shows the samples. See
 [File Picker](#file-picker--spaceo-spacei-and-a-on-a-sampler-pad) and
 [Save Picker](#save-picker--spaces-and-the-first-ctrls).
 
+### If a settings file gets damaged
+
+Phosphor writes each of these files whole or not at all, so a crash, a
+power cut or a full disk never leaves half of one. It also keeps a copy
+of your last good settings, practice records and progressions beside them
+(`config.json.bak` and so on).
+
+If one of them is damaged anyway — say a hand edit went wrong — Phosphor
+never writes over it. It renames it to `config.json.unreadable-<date>`
+in the same folder, brings back the `.bak` copy, and the bottom bar says
+`settings file was damaged · restored from backup`. With no copy to bring
+back it says `… reset, old copy kept`: your old file is still there to
+fix by hand.
+
 ### How to save and open — the short version
 
 **To save:** press `Space+S` (or `Ctrl+S` on a song you have never saved). A

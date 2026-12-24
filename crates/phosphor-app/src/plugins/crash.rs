@@ -14,7 +14,6 @@
 //! export's, a freeze's — so one finishing never takes away another's.
 
 use std::collections::HashMap;
-use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{PoisonError, RwLock};
 
@@ -82,6 +81,12 @@ fn read_counts(path: &std::path::Path) -> HashMap<String, u32> {
     std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
 }
 
+fn write_counts(path: &std::path::Path, counts: &HashMap<String, u32>) {
+    if let Ok(json) = serde_json::to_vec_pretty(counts) {
+        let _ = crate::safe_file::write(path, &json);
+    }
+}
+
 fn crash_counts() -> Option<PathBuf> {
     crate::paths::app_dir().map(|dir| dir.join("plugin_crashes.json"))
 }
@@ -100,13 +105,7 @@ pub fn begin(plugin: &PluginRef) {
         autosave: SAVED_ASIDE.read().unwrap_or_else(PoisonError::into_inner).clone(),
     };
     let Ok(json) = serde_json::to_vec(&note) else { return };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Ok(mut file) = std::fs::File::create(&path) {
-        let _ = file.write_all(&json);
-        let _ = file.sync_all();
-    }
+    let _ = crate::safe_file::write(&path, &json);
 }
 
 /// Take the note away: `plugin` is done loading. One that loaded cleanly
@@ -117,9 +116,7 @@ pub fn end(plugin: &PluginRef, loaded: bool) {
     let Some(counts_path) = crash_counts().filter(|_| loaded) else { return };
     let mut counts = read_counts(&counts_path);
     if counts.remove(&key_of(plugin.format, &plugin.id)).is_some() {
-        if let Ok(json) = serde_json::to_vec_pretty(&counts) {
-            let _ = std::fs::write(&counts_path, json);
-        }
+        write_counts(&counts_path, &counts);
     }
 }
 
@@ -143,9 +140,7 @@ pub fn last_run() -> Option<(Loading, u32)> {
     let count = counts.entry(key_of(note.format, &note.id)).or_insert(0);
     *count += 1;
     let times = *count;
-    if let Ok(json) = serde_json::to_vec_pretty(&counts) {
-        let _ = std::fs::write(&counts_path, json);
-    }
+    write_counts(&counts_path, &counts);
     if times >= 2 {
         skip(&note);
     }

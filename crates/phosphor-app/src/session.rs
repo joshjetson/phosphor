@@ -638,21 +638,10 @@ pub fn write(path: &Path, session: &SessionFile) -> Result<()> {
     write_bytes(path, to_json(session)?.as_bytes())
 }
 
-/// Write `bytes` to `path` through a `.part` beside it, on the disk before
-/// it takes the name: a crash or a full disk leaves the old file exactly as
-/// it was. The folder is made if it is missing.
+/// Write `bytes` to `path` whole or not at all ([`crate::safe_file`]): a
+/// crash or a full disk leaves the old file exactly as it was.
 pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
-    use std::io::Write;
-    let (part, mut file) = crate::audio_file::PartFile::create(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    let path = part.commit()?;
-    // The new name on the disk too, not only the bytes.
-    if let Some(folder) = path.parent() {
-        crate::audio_file::sync_folder(folder);
-    }
-    Ok(())
+    Ok(crate::safe_file::write(path, bytes)?)
 }
 
 fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {

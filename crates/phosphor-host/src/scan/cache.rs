@@ -81,21 +81,16 @@ impl Cache {
             .unwrap_or_else(|| Self { version: VERSION, files: Vec::new() })
     }
 
-    /// Write the cache to `path`, whole or not at all: to a `.part` beside
-    /// it, renamed over the old one once it is complete.
+    /// Write the cache to `path`, whole or not at all
+    /// ([`phosphor_core::safe_file`]).
     ///
     /// # Errors
     ///
     /// The file system's, if the folder cannot be made or written.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let part = path.with_extension("json.part");
         let json = serde_json::to_string_pretty(&Self { version: VERSION, files: self.files.clone() })
             .map_err(io::Error::other)?;
-        std::fs::write(&part, json)?;
-        std::fs::rename(&part, path)
+        phosphor_core::safe_file::write(path, json.as_bytes())
     }
 
     /// What this cache says about `candidate`, if it is unchanged since.

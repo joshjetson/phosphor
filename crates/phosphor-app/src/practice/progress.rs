@@ -26,23 +26,22 @@ fn path() -> Option<PathBuf> {
     crate::paths::app_dir().map(|d| d.join("practice.json"))
 }
 
-/// Load. Missing file = fresh start; corrupt file = left on disk, fresh
-/// start reported, nothing destroyed.
+/// What the bottom bar calls this file.
+const LABEL: &str = "practice";
+
+/// Load. Missing file = fresh start; a damaged one is moved aside and its
+/// backup brought back (see [`crate::player_file`]) — it used to be read as
+/// a fresh start and then written over by the next save.
 #[must_use]
 pub fn load() -> Progress {
-    let Some(path) = path() else { return Progress::new() };
-    let Ok(text) = std::fs::read_to_string(&path) else { return Progress::new() };
-    serde_json::from_str(&text).unwrap_or_default()
+    path().and_then(|path| crate::player_file::load(&path, LABEL)).unwrap_or_default()
 }
 
 pub fn save(progress: &Progress) -> std::io::Result<()> {
     let Some(path) = path() else {
         return Err(std::io::Error::other("no home directory"));
     };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(path, serde_json::to_string_pretty(progress)?)
+    crate::player_file::save(&path, LABEL, progress)
 }
 
 #[cfg(test)]
@@ -59,5 +58,29 @@ mod tests {
         let json = serde_json::to_string(&p).unwrap();
         let back: Progress = serde_json::from_str(&json).unwrap();
         assert_eq!(back, p);
+    }
+
+    /// A damaged practice file comes back from its backup, and a save after
+    /// it never writes over the damaged one.
+    #[test]
+    fn damaged_progress_is_restored_and_never_written_over() {
+        let dir = std::env::temp_dir().join(format!("phosphor-practice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("practice.json");
+        let mut p = Progress::new();
+        p.insert("maj_scale:C:rh".into(), ExerciseRecord { clean_bpm: 84, clean_reps: 12, attempts: 30 });
+        crate::player_file::save(&path, LABEL, &p).unwrap();
+        std::fs::write(&path, b"{\"maj_scale:C:rh\": {\"clean_bpm\": 8").unwrap();
+
+        let back: Progress = crate::player_file::load(&path, LABEL).unwrap_or_default();
+        assert_eq!(back, p);
+        crate::player_file::save(&path, LABEL, &back).unwrap();
+        let kept = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("practice.json.unreadable-"))
+            .count();
+        assert_eq!(kept, 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -73,14 +73,15 @@ fn library_path() -> Option<PathBuf> {
     crate::paths::app_dir().map(|d| d.join("progressions.json"))
 }
 
-/// Load the library. A missing file is an empty library; a corrupt one is
-/// kept on disk untouched and reported as empty, so a bad edit never
-/// destroys what was there.
+/// What the bottom bar calls this file.
+const LABEL: &str = "progressions";
+
+/// Load the library. A missing file is an empty library; a damaged one is
+/// moved aside and its backup brought back (see [`crate::player_file`]), so
+/// a bad edit never destroys what was there — the next save used to.
 #[must_use]
 pub fn load_library() -> Vec<UserProgression> {
-    let Some(path) = library_path() else { return Vec::new() };
-    let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
-    serde_json::from_str(&text).unwrap_or_default()
+    library_path().and_then(|path| crate::player_file::load(&path, LABEL)).unwrap_or_default()
 }
 
 /// Save the library, creating the app directory if needed.
@@ -88,11 +89,7 @@ pub fn save_library(library: &[UserProgression]) -> std::io::Result<()> {
     let Some(path) = library_path() else {
         return Err(std::io::Error::other("no home directory"));
     };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let text = serde_json::to_string_pretty(library)?;
-    std::fs::write(path, text)
+    crate::player_file::save(&path, LABEL, library)
 }
 
 /// Insert or replace by name, returning whether an entry was replaced.

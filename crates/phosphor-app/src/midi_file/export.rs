@@ -169,16 +169,8 @@ pub fn song_to_midi(
 
 /// Write `bytes` to `path` whole or not at all.
 pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
-    use std::io::Write;
-    let (part, mut file) = crate::audio_file::PartFile::create(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    let written = part.commit()?;
-    if let Some(folder) = written.parent() {
-        crate::audio_file::sync_folder(folder);
-    }
-    Ok(written)
+    crate::safe_file::write(path, bytes)?;
+    Ok(path.to_path_buf())
 }
 
 /// A drum part on `kit` as General MIDI drums, so another program plays the

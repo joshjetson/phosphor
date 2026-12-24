@@ -17,11 +17,11 @@
 //!
 //! # The file
 //!
-//! `<app dir>/midi-map.json`, written whole and atomically (a temporary file
-//! renamed over the old one) like the preset banks. A file that does not
-//! parse is reported and set aside rather than trusted or overwritten: the
-//! next save moves it to `midi-map.json.bad` first, so hand edits are never
-//! lost to a typo.
+//! `<app dir>/midi-map.json`, written whole and atomically
+//! ([`crate::safe_file`]) like the preset banks. A file that does not parse
+//! is reported and set aside rather than trusted or overwritten: the next
+//! save moves it to `midi-map.json.unreadable-<date>` first, so hand edits
+//! are never lost to a typo.
 
 use std::path::Path;
 
@@ -242,22 +242,14 @@ impl MidiMap {
                 .collect(),
         };
         let json = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        }
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, json).map_err(|e| format!("{}: {e}", tmp.display()))?;
-        std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(())
+        crate::safe_file::write(path, json.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
     }
 }
 
 /// Move a file that would not parse out of the way of the next save, so the
 /// player's hand edits survive it. Answers where it went.
 pub fn set_aside(path: &Path) -> Result<std::path::PathBuf, String> {
-    let aside = path.with_extension("json.bad");
-    std::fs::rename(path, &aside).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(aside)
+    crate::player_file::set_aside(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]

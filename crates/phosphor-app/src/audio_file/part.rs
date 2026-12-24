@@ -78,17 +78,6 @@ impl Drop for PartFile {
     }
 }
 
-/// Put a folder's new names on the disk after renames into it. Where the
-/// platform has no such thing, nothing to do.
-pub fn sync_folder(dir: &Path) {
-    #[cfg(unix)]
-    if let Ok(folder) = File::open(dir) {
-        let _ = folder.sync_all();
-    }
-    #[cfg(not(unix))]
-    let _ = dir;
-}
-
 /// `song.wav` → `song.wav.part`.
 #[must_use]
 pub fn part_path(target: &Path) -> PathBuf {

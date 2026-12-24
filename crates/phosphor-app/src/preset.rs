@@ -288,16 +288,12 @@ pub fn load_bank(dir: &Path, instrument: InstrumentType) -> Result<PresetFile> {
     Ok(bank)
 }
 
-/// Write an instrument's bank. Atomic: tmp file then rename, so an interrupted
-/// write cannot leave a half-written bank where the whole bank used to be.
+/// Write an instrument's bank, whole or not at all, so an interrupted write
+/// cannot leave a half-written bank where the whole bank used to be.
 pub fn save_bank(dir: &Path, instrument: InstrumentType, bank: &PresetFile) -> Result<()> {
-    std::fs::create_dir_all(dir)?;
     let path = bank_path(dir, instrument);
     let json = serde_json::to_string_pretty(bank)?;
-
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, &json)?;
-    std::fs::rename(&tmp, &path)?;
+    crate::safe_file::write(&path, json.as_bytes())?;
 
     tracing::debug!("preset bank saved: {} ({} presets)", path.display(), bank.presets.len());
     Ok(())

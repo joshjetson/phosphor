@@ -187,8 +187,7 @@ pub fn read_last_seen() -> Option<String> {
 /// that cannot be written is not worth interrupting a session over.
 pub fn write_last_seen(version: &str) {
     if let Some(dir) = crate::paths::app_dir() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join(LAST_SEEN_FILE), version.trim());
+        let _ = crate::safe_file::write(&dir.join(LAST_SEEN_FILE), version.trim().as_bytes());
     }
 }
 

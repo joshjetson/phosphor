@@ -1040,6 +1040,15 @@ impl App {
             self.poll_audio_overruns();
             self.poll_sound();
             self.poll_update_notice();
+            // A settings or practice file found damaged, and what was done
+            // about it: one atomic load a frame when there is nothing. Held
+            // while the launch card or a question has the screen, so the
+            // bar says it where it can be read.
+            if !self.nav.whats_new.open && !self.nav.question_is_up() {
+                if let Some(words) = phosphor_app::player_file::take_notice() {
+                    self.flash(words);
+                }
+            }
             self.poll_export();
             self.poll_plugins();
             self.follow_tempo();

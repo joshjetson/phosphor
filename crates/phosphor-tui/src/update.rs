@@ -198,9 +198,8 @@ fn read_cache() -> Option<Cache> {
 /// next launch checks again — no worse than not caching at all.
 fn write_cache(cache: &Cache) {
     if let Some(dir) = phosphor_app::paths::app_dir() {
-        let _ = std::fs::create_dir_all(&dir);
         if let Ok(text) = serde_json::to_string_pretty(cache) {
-            let _ = std::fs::write(dir.join(CACHE_FILE), text);
+            let _ = phosphor_app::safe_file::write(&dir.join(CACHE_FILE), text.as_bytes());
         }
     }
 }

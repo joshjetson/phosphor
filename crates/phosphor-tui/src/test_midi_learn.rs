@@ -384,7 +384,15 @@ mod tests {
         let knobs = Controller::plug(&app, "Test Knobs");
         app.arm_learn(Target::Button(Button::Stop));
         knobs.cc(&mut app, 50, 127);
-        assert_eq!(std::fs::read_to_string(path.with_extension("json.bad")).unwrap(), "{ not json");
+        // Kept under a stamped name, so a second broken file never lands
+        // on the first.
+        let kept: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("midi-map.json.unreadable-"))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read_to_string(kept[0].path()).unwrap(), "{ not json");
         assert!(phosphor_app::midi_learn::MidiMap::load(&path).is_ok(), "the new map is not readable");
         let _ = std::fs::remove_dir_all(&dir);
     }

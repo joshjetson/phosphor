@@ -314,9 +314,7 @@ pub fn save(dir: &Path, name: &str, state: &SamplerState) -> Result<UserKit, Str
         sampler: SessionSampler::from_state(&kit),
     };
     let json = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, json).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::safe_file::write(&path, json.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
 
     // The kit as a load would give it back, without decoding a thing: the
     // audio is the audio that was just written.
