@@ -22,11 +22,11 @@ use ratatui::Frame;
 
 use phosphor_core::chord_vocab::{by_suffix, identify_mask};
 use phosphor_core::midi_fx::tonnetz::lattice::Triad;
-use phosphor_core::midi_fx::tonnetz::layers::{key_to, Colour, Layer};
+use phosphor_core::midi_fx::tonnetz::layers::{key_to, key_words, Colour, Layer};
 use phosphor_core::midi_fx::tonnetz::pads::Grid;
 use phosphor_core::midi_fx::tonnetz::walk::{key_between, Move, Walk};
 use phosphor_core::midi_fx::tonnetz::{
-    Mode, Played, MIN_RANGE, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_KEYS_PARAM,
+    Mode, Played, MIN_RANGE, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM,
     TONNETZ_LOW_PARAM, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM, TONNETZ_PARAMS, TONNETZ_SEVENTHS_PARAM,
     TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
 };
@@ -59,7 +59,6 @@ struct Live {
     bass: bool,
     split: u8,
     trail: usize,
-    size: u8,
     grid: Grid,
     first: u8,
 }
@@ -78,7 +77,7 @@ impl Live {
         // walk would start.
         let told = Walk::from_bits(word).filter(|_| !instance.bypass);
         let keys = if told.is_some() { keys } else { HandKeys::default() };
-        let mut played = Played::from_word(if told.is_some() { word } else { 0 }, mode == Mode::Pads);
+        let mut played = Played::from_word(if told.is_some() { word } else { 0 });
         if told.is_none() {
             // Resting: the colour the knob gives and the start's corner.
             played.corner = home.root;
@@ -97,7 +96,6 @@ impl Live {
             bass: param(TONNETZ_BASS_PARAM) > 0,
             split: param(TONNETZ_SPLIT_PARAM),
             trail: usize::from(param(TONNETZ_TRAIL_PARAM)),
-            size: param(TONNETZ_KEYS_PARAM),
             grid: Grid::from_index(param(TONNETZ_PADS_PARAM)),
             first: param(TONNETZ_FIRST_PARAM),
         }
@@ -326,7 +324,7 @@ fn status(live: &Live) -> Line<'static> {
     let to = chord_name(live.walk.chord, Colour::Plain, None);
     let words = match live.layer() {
         Some(layer) if live.mode == Mode::Layers => {
-            key_to(layer, before, live.walk.chord, live.home).map(|k| layer.key_at(k).words)
+            key_to(layer, before, live.walk.chord, live.home).map(|k| key_words(layer, k, before).1)
         }
         Some(_) => key_between(before, live.walk.chord).map(|k| Move::of_key(k).words()),
         None => None,
@@ -456,7 +454,7 @@ pub(crate) fn tip(nav: &NavState, index: u8) -> Option<String> {
     let reach = if live.mode == Mode::Simple {
         key_between(live.walk.chord, to).map(|k| (k, Move::of_key(k).words()))
     } else {
-        key_to(layer, live.walk.chord, to, live.home).map(|k| (k, layer.key_at(k).words))
+        key_to(layer, live.walk.chord, to, live.home).map(|k| (k, key_words(layer, k, live.walk.chord).1))
     };
     Some(match reach {
         Some((0, _)) if to == live.walk.chord => format!("{name} {d} here {d} click strikes it again {d} key C"),

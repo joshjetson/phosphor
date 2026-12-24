@@ -2098,7 +2098,7 @@ octave you know the pattern of them all:
 
 | keys | layer | what a key does |
 |---|---|---|
-| A0 – B1 | bass | puts that note under the chord while you hold it (C/E, F/A …). On its own it plays the bass note |
+| A0 – B1 | bass | puts that note under the chord while you hold it (C/E, F/A …). On its own it plays the bass note. Hold two and the newest sounds; let it go and the other comes back |
 | C2 – B2 | start | picks a chord to jump to |
 | C3 – B3 | moves | the single moves (the table below) |
 | C4 – B4 | two-step | the 12 chords the single moves can't reach, so the two octaves cover all 24 |
@@ -2110,10 +2110,8 @@ The voicing keys change how the chord sounds, not your knobs. They reset
 when you press play or go home.
 
 On a keyboard with fewer than 88 keys, use its octave buttons to reach
-the other layers. The **keys** knob says how big your keyboard is, and
-the ribbon under the map shows the layers with the one you're on lit and
-your keyboard's reach bracketed under it, so you always know where you
-are.
+the other layers. The ribbon under the map lights the layer of moves you
+last played, so you always know which one the map is showing.
 
 The single moves are the same in every layer that uses them. From C
 major, most keys land on the chord with their own name:
@@ -2199,8 +2197,6 @@ the mode doesn't use is drawn dim:
 - **latch** — **on** keeps the chord ringing after you let go, until the
   next key moves it.
 - **trail** — how many past chords the map draws.
-- **keys** — layers only: your keyboard's size (25, 37, 49, 61 or 88),
-  for the ribbon.
 - **pads** / **first** — pads only: the grid's layout and its bottom-left
   note.
 
@@ -3420,7 +3416,7 @@ voicing. Every move is voice-led, so few notes move at a time. Simple mode
 is one octave of moves repeated; pads mode makes a grid controller the map
 itself. Its panel draws the map with your chord lit and every key's
 destination labelled. Knobs: `mode`, `split`, `start`, `low`, `high`,
-`voicing`, `bass`, `7ths`, `latch`, `trail`, `keys`, `pads`, `first`. On
+`voicing`, `bass`, `7ths`, `latch`, `trail`, `pads`, `first`. On
 the panel `g` goes home, `G` makes this chord home, `x` stops a latched
 chord, `r` learns a pad grid; click a triangle to play it. Full section:
 [Tonnetz](#tonnetz--walk-from-chord-to-chord-one-key-a-move).

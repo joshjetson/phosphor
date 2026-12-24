@@ -34,11 +34,13 @@ pub fn layer_zone_keys(triad: Triad) -> [u8; 3] {
 }
 
 impl Tonnetz {
-    /// The keyboard's octave and layer, from a key struck: for the panel.
+    /// The layer of moves a key struck is on, for the panel. The bass,
+    /// start and voicing keys leave it be: the moves they sit beside are
+    /// still the ones the lattice should label.
     pub(super) fn note_seen(&mut self, key: u8) {
-        if self.mode == Mode::Layers {
-            self.layer = Layer::of_key(key);
-            self.page = super::layers::page_for(self.size, self.page, key);
+        let layer = Layer::of_key(key);
+        if self.mode == Mode::Layers && layer.moves() {
+            self.layer = layer;
         }
     }
 
@@ -134,10 +136,14 @@ impl Tonnetz {
     /// A bass key: its note under the chord while it is down — alone, if
     /// no chord is sounding, the way a left hand plays.
     fn press_bass(&mut self, ev: MidiEvent, out: &mut Vec<MidiEvent>) {
-        let bit = 1u128 << (ev.data1 & 0x7F);
-        self.held |= bit;
-        // The newest bass key is the one heard.
-        self.bass_keys = bit;
+        let key = ev.data1 & 0x7F;
+        self.held |= 1 << key;
+        // Every bass key down is kept, the newest heard.
+        self.bass_keys |= 1 << key;
+        self.bass_count = self.bass_count.wrapping_add(1);
+        if let Some(at) = self.bass_at.get_mut(usize::from(key)) {
+            *at = self.bass_count;
+        }
         let v = self.voicing;
         self.bass_note = self.bass_for(&v);
         self.velocity = ev.data2;
@@ -181,9 +187,15 @@ impl Tonnetz {
                 self.release_if_lifted(ev.sample_offset, out);
             }
             Voice::InversionUp | Voice::InversionDown => {
+                // Never past the range: an inversion that would climb over
+                // the high knob or under the low one is not taken.
                 let next = self.voicing.inverted(v == Voice::InversionUp);
-                self.settle(next);
-                self.resound(ev.sample_offset, out);
+                let (low, high) = self.range();
+                let inside = next.notes().iter().all(|&n| (low..=high).contains(&n));
+                if inside {
+                    self.settle(next);
+                    self.resound(ev.sample_offset, out);
+                }
                 return;
             }
             Voice::Back | Voice::Again | Voice::Release => {}
@@ -286,12 +298,14 @@ impl Tonnetz {
         }
     }
 
-    /// Anything not a note: the pads' arrows scroll the grid, aftertouch on
-    /// a key the device took is dropped — it would land on the wrong
-    /// pitch — and everything else passes through.
+    /// Anything not a note: a Launchpad's arrows scroll the grid — on any
+    /// other controller those numbers are the reverb and chorus sends, and
+    /// pass — aftertouch on a key the device took is dropped, since it
+    /// would land on the wrong pitch, and everything else passes through.
     pub(super) fn other(&mut self, ev: MidiEvent, out: &mut Vec<MidiEvent>) {
         let kind = ev.status & 0xF0;
-        if self.mode == Mode::Pads && kind == 0xB0 && ARROW_CCS.contains(&ev.data1) {
+        let arrows = self.mode == Mode::Pads && self.grid == pads::Grid::Launchpad;
+        if arrows && kind == 0xB0 && ARROW_CCS.contains(&ev.data1) {
             if ev.data2 > 0 {
                 if let Some(corner) = pads::scrolled(self.corner(), ev.data1) {
                     self.scroll = (corner + 12 - self.start.root) % 12;

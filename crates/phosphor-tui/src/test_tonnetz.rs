@@ -57,23 +57,23 @@ mod tests {
 
     /// The engine's word for a walk at `chord` after `trail`, sounding,
     /// with what else it says; and the keys it reports.
-    fn tell_all(app: &App, ti: usize, trail: &[Triad], chord: Triad, played: Played, pads: bool, keys: HandKeys) {
+    fn tell_all(app: &App, ti: usize, trail: &[Triad], chord: Triad, played: Played, keys: HandKeys) {
         let mut walk = Walk::at(trail.first().copied().unwrap_or(chord));
         for &t in trail.iter().skip(1).chain(std::iter::once(&chord)) {
             walk.go(t);
         }
         let handle = app.nav.tracks[ti].handle.clone().unwrap();
-        handle.walk.store(walk.to_bits(true) | played.bits(pads), std::sync::atomic::Ordering::Relaxed);
+        handle.walk.store(walk.to_bits(true) | played.bits(), std::sync::atomic::Ordering::Relaxed);
         handle.hand_keys.store(keys, 0);
     }
 
     fn played(layer: Layer) -> Played {
-        Played { colour: Colour::Plain, layer, page: 0, corner: 0, octaves: 0 }
+        Played { colour: Colour::Plain, layer, corner: 0, octaves: 0 }
     }
 
     fn tell(app: &App, ti: usize, trail: &[Triad], chord: Triad) {
         let keys = HandKeys { chord: 1 << 57 | 1 << 60 | 1 << 64, pressed: 1 << 69, fitted: 1 << 57 };
-        tell_all(app, ti, trail, chord, played(Layer::Single), false, keys);
+        tell_all(app, ti, trail, chord, played(Layer::Single), keys);
     }
 
     /// It goes on pitched instruments only, says why it will not on drums,
@@ -180,29 +180,31 @@ mod tests {
         assert!(small.contains("tonnetz simple \u{00b7} F"), "{small}");
     }
 
-    /// The layers' panel: the ribbon names every layer, lights the one the
-    /// last key was on, brackets the keyboard's reach, and the keys under
-    /// it are that layer's — the named moves after a key in C5, with the
-    /// move written in words.
+    /// The layers' panel: the ribbon names every layer and lights the one
+    /// the last move key was on, and the keys under it are that layer's —
+    /// the named moves after a key in C5, with the move written in words
+    /// and the mediants numbered in the chord's case.
     #[test]
     fn the_layers_panel_shows_the_layer_in_play() {
         let (app, ti) = with_panel(LAYERS);
         let shown = screen(&app, 140, 40);
-        for name in ["bass", "start", "moves", "two-step", "named", "colour", "voicing", "61 keys"] {
+        for name in ["bass", "start", "moves", "two-step", "named", "colour", "voicing"] {
             assert!(shown.contains(name), "{name} missing: {shown}");
         }
         let c = Triad::C;
         let g = Triad::new(7, false);
         let mut seven = played(Layer::Named);
         seven.colour = Colour::Dom7;
-        seven.page = 1;
         let keys = HandKeys { chord: 1 << 55 | 1 << 59 | 1 << 62 | 1 << 65, pressed: 1 << 79, fitted: 1 << 55 };
-        tell_all(&app, ti, &[c], g, seven, false, keys);
+        tell_all(&app, ti, &[c], g, seven, keys);
         let shown = screen(&app, 140, 40);
-        assert!(shown.contains("V/V") && shown.contains("bk7"), "the named keys: {shown}");
+        assert!(shown.contains("V/V") && shown.contains("bk7") && shown.contains("bIII"), "the named keys: {shown}");
         assert!(shown.contains("the V7 \u{00b7} C\u{2192}G"), "the move in words: {shown}");
-        assert!(shown.contains("61 keys +1 oct"), "the octave shift: {shown}");
         assert!(shown.contains("G7"), "the chord in its colour: {shown}");
+        let a_minor = Triad::new(9, true);
+        tell_all(&app, ti, &[c], a_minor, played(Layer::Named), keys);
+        let shown = screen(&app, 140, 40);
+        assert!(shown.contains("biii") && !shown.contains("bIII"), "from Am the mediants are minor: {shown}");
         let small = screen(&app, 60, 16);
         assert!(small.contains("tonnetz layers \u{00b7} G7"), "{small}");
     }
@@ -221,7 +223,7 @@ mod tests {
         let keys = HandKeys { chord: 1 << 55 | 1 << 60 | 1 << 64, pressed: 1 << 11 | 1 << 12 | 1 << 21, fitted: 0 };
         let mut at = played(Layer::Single);
         at.corner = 0;
-        tell_all(&app, ti, &[], Triad::C, at, true, keys);
+        tell_all(&app, ti, &[], Triad::C, at, keys);
         let small = screen(&app, 60, 16);
         assert!(small.contains("tonnetz pads \u{00b7} C "), "the pads' chord named, its inversion not: {small}");
     }
@@ -292,6 +294,7 @@ mod tests {
         hit(&mut app, 11);
         hit(&mut app, 21);
         assert_eq!(app.nav.tracks[ti].midi_fx[0].params[TONNETZ_PADS_PARAM], 3.0, "rows ten apart: the Launchpad");
+        assert_eq!(status(&app), "pads learnt \u{00b7} Programmer mode \u{00b7} u undoes");
         press(&mut app, KeyCode::Char('r'));
         hit(&mut app, 40);
         hit(&mut app, 47);

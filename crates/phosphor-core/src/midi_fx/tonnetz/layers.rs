@@ -173,6 +173,26 @@ impl Key {
     }
 }
 
+/// The tag and the words of pitch class `pc` of `layer`, played from the
+/// chord `from`: the named moves that keep the chord's quality are
+/// numbered in its case — bIII from a major chord, biii from a minor one —
+/// and the iv is only borrowed into a major key.
+#[must_use]
+pub const fn key_words(layer: Layer, pc: u8, from: Triad) -> (&'static str, &'static str) {
+    if matches!(layer, Layer::Named) && from.minor {
+        match pc % 12 {
+            3 => return ("biii", "the mediant biii"),
+            4 => return ("iii", "the mediant iii"),
+            5 => return ("iv", "the iv"),
+            8 => return ("bvi", "the mediant bvi"),
+            9 => return ("vi", "the mediant vi"),
+            _ => {}
+        }
+    }
+    let key = layer.key_at(pc);
+    (key.tag, key.words)
+}
+
 /// The first key of `layer`'s octave that takes `from` to `to`, by pitch
 /// class.
 #[must_use]
@@ -325,11 +345,13 @@ pub const TWO_STEP: [Key; 12] = [
     go(Move::Flip(6), Colour::Plain, "RPR", "the far flip"),
     go(Move::Up(1), Colour::Plain, "+1", "up a semitone"),
     go(Move::Up(2), Colour::Plain, "+2", "up a whole step"),
-    go(Move::Flip(3), Colour::Plain, "PRP", "up a minor 3rd, flipped"),
+    // A flip goes up from a major chord and down from a minor one, so its
+    // words name the distance and not the way.
+    go(Move::Flip(3), Colour::Plain, "PRP", "a minor 3rd, flipped"),
     go(Move::Flip(11), Colour::Plain, "LRL", "L and a third on"),
-    go(Move::Flip(10), Colour::Plain, "-2\u{2195}", "down a step, flipped"),
+    go(Move::Flip(10), Colour::Plain, "2\u{2195}", "a whole step, flipped"),
     go(Move::Up(6), Colour::Plain, "TT", "the tritone"),
-    go(Move::Flip(7), Colour::Plain, "LRP", "up a 5th, flipped"),
+    go(Move::Flip(7), Colour::Plain, "LRP", "a 5th, flipped"),
     go(Move::Flip(8), Colour::Plain, "H", "the hexatonic pole"),
     go(Move::Flip(2), Colour::Plain, "RLR", "R and a third on"),
     go(Move::Up(10), Colour::Plain, "-2", "down a whole step"),
@@ -398,38 +420,3 @@ pub const VOICING: [Key; 12] = [
     voice(Voice::Again, "\u{00b7}", "again"),
     Key { action: Action::Home, tag: "home", words: "home" },
 ];
-
-/// Panel words for the keys knob: the keyboard's size, for the ribbon to
-/// show the keys it covers.
-pub const SIZE_LABELS: [&str; 5] = ["25", "37", "49", "61", "88"];
-
-/// The keys a keyboard of each size sends with its octave buttons at
-/// rest: the lowest and the highest.
-#[must_use]
-pub const fn size_span(size: u8) -> (u8, u8) {
-    match size {
-        0 => (48, 72),
-        1 => (48, 84),
-        2 => (36, 84),
-        3 => (36, 96),
-        _ => (21, 108),
-    }
-}
-
-/// The octave shift a keyboard of `size` is at after playing `key`, from
-/// the shift it was at: the same while the key is within reach, the
-/// nearest that reaches it otherwise.
-#[must_use]
-pub const fn page_for(size: u8, page: i8, key: u8) -> i8 {
-    let (lo, hi) = size_span(size);
-    let (lo, hi, key) = (lo as i16 + 12 * page as i16, hi as i16 + 12 * page as i16, key as i16);
-    let moved = if key < lo {
-        -((lo - key + 11) / 12)
-    } else if key > hi {
-        (key - hi + 11) / 12
-    } else {
-        0
-    };
-    let page = page as i16 + moved;
-    (if page < -6 { -6 } else if page > 6 { 6 } else { page }) as i8
-}

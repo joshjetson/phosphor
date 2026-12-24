@@ -2,7 +2,7 @@
 //! no key in either mode ever leaves a note hanging.
 
 use super::lattice::Triad;
-use super::layers::{key_to, page_for, Layer, SINGLE, TWO_STEP};
+use super::layers::{key_to, Layer, SINGLE, TWO_STEP};
 use super::pads::Grid;
 use super::tests::{off, on, pcs, Rig, BLOCK, SR};
 use super::*;
@@ -153,19 +153,48 @@ fn the_voicing_keys_reshape_what_sounds() {
     assert_eq!(rig.ears.sounding(), c, "the octave reset where play began");
 }
 
-/// The keyboard's octave buttons, heard from the keys: a 25 shifted up
-/// an octave, a 61 shifted down, and keys in reach move nothing.
+/// The panel is told the layer of moves the last move key was on; a bass,
+/// start or voicing key leaves it where it was.
 #[test]
-fn the_page_follows_the_keys() {
-    assert_eq!(page_for(0, 0, 60), 0);
-    assert_eq!(page_for(0, 0, 80), 1, "a 25 reaching G5");
-    assert_eq!(page_for(0, 1, 62), 1, "still in reach");
-    assert_eq!(page_for(3, 0, 30), -1, "a 61 reaching F#1");
-    assert_eq!(page_for(4, 0, 21), 0, "an 88 reaches everything");
-    let mut rig = Rig::with(&[(TONNETZ_MODE_PARAM, 1.0), (TONNETZ_KEYS_PARAM, 0.0)]);
+fn only_move_keys_change_the_layer_shown() {
+    let mut rig = layers();
     rig.tap(NAMED_C + 7);
-    let played = Played::from_word(rig.d.walk_word(), false);
-    assert_eq!((played.layer, played.page), (Layer::Named, 1), "{played:?}");
+    assert_eq!(Played::from_word(rig.d.walk_word()).layer, Layer::Named);
+    for key in [28, START + 2, VOICE_C + 2] {
+        rig.tap(key);
+        assert_eq!(Played::from_word(rig.d.walk_word()).layer, Layer::Named, "key {key}");
+    }
+    rig.tap(TWO_C + 1);
+    assert_eq!(Played::from_word(rig.d.walk_word()).layer, Layer::TwoStep);
+}
+
+/// Two bass keys held: the newest sounds, and letting it go brings back
+/// the one still held, a mono synth's last-note rule.
+#[test]
+fn the_newest_bass_key_is_heard() {
+    let mut rig = layers();
+    rig.press(SINGLE_C);
+    rig.press(28);
+    rig.press(31);
+    assert_eq!(rig.ears.sounding()[0] % 12, 7, "G, the newest: {:?}", rig.ears.sounding());
+    rig.release(31);
+    assert_eq!(rig.ears.sounding()[0] % 12, 4, "back to E: {:?}", rig.ears.sounding());
+    rig.release(28);
+    assert_eq!(pcs(&rig.ears.sounding()), Triad::C.mask(), "the chord alone");
+}
+
+/// Words that hold from either quality: the two-step flips name a
+/// distance, not a way; the named mediants and iv are numbered in the
+/// chord's case.
+#[test]
+fn the_words_fit_the_chord() {
+    use super::layers::key_words;
+    assert_eq!(key_words(Layer::TwoStep, 3, t(0, true)).1, "a minor 3rd, flipped");
+    assert_eq!(key_words(Layer::Named, 3, t(0, false)).0, "bIII");
+    assert_eq!(key_words(Layer::Named, 3, t(0, true)).0, "biii");
+    assert_eq!(key_words(Layer::Named, 9, t(0, true)).0, "vi");
+    assert_eq!(key_words(Layer::Named, 5, t(0, true)).1, "the iv");
+    assert_eq!(key_words(Layer::Named, 5, t(0, false)).1, "the borrowed iv");
 }
 
 /// Which note is which pad: the Launchpad's rows of ten from 11, rows of
@@ -232,6 +261,11 @@ fn the_arrows_scroll_the_grid() {
     ctx.playing = true;
     rig.block_in(&[on(0, 11)], &ctx);
     assert_eq!(pcs(&rig.ears.sounding()), 1, "back to C where play began");
+    // On any other grid those numbers are the reverb and chorus sends.
+    let mut rig = pads(Grid::Eight);
+    let out = rig.block(&[cc(94)]);
+    assert_eq!(out.len(), 1, "the send passes");
+    assert_eq!(pcs(&rig.tap(36)), 1, "and the grid did not move");
 }
 
 /// No path leaves a note hanging, in the layers and on the pads: the
@@ -282,6 +316,30 @@ fn no_path_leaves_a_note_on_in_either_mode() {
                 assert!(rig.ears.sounding().is_empty());
             }
         }
+    }
+    // A chord kept by the voicing keys' latch, with no key down, at a play
+    // start, a loop's wrap and a clip's start: home puts that latch back,
+    // so the chord goes rather than hanging.
+    for at in ["play", "wrap", "clip"] {
+        let mut rig = layers();
+        let mut ctx = MidiFxContext::bare(SR, BLOCK);
+        if at != "play" {
+            ctx.playing = true;
+            ctx.first_tick = 960;
+            rig.block_in(&[], &ctx);
+        }
+        rig.block_in(&[on(0, VOICE_C + 8), off(1, VOICE_C + 8), on(2, SINGLE_C), off(3, SINGLE_C)], &ctx);
+        assert!(!rig.ears.sounding().is_empty(), "{at}: the latch kept nothing");
+        match at {
+            "play" => ctx.playing = true,
+            "wrap" => ctx.first_tick = 0,
+            _ => {
+                ctx.first_tick = 1200;
+                ctx.clip_start = Some(10);
+            }
+        }
+        rig.block_in(&[], &ctx);
+        assert!(rig.ears.sounding().is_empty(), "{at}: {:?} hangs", rig.ears.sounding());
     }
     // C8 in the middle of everything.
     let mut rig = layers();

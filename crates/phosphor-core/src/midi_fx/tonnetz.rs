@@ -84,14 +84,13 @@ pub const TONNETZ_BASS_PARAM: usize = 6;
 pub const TONNETZ_SEVENTHS_PARAM: usize = 7;
 pub const TONNETZ_LATCH_PARAM: usize = 8;
 pub const TONNETZ_TRAIL_PARAM: usize = 9;
-pub const TONNETZ_KEYS_PARAM: usize = 10;
-pub const TONNETZ_PADS_PARAM: usize = 11;
-pub const TONNETZ_FIRST_PARAM: usize = 12;
+pub const TONNETZ_PADS_PARAM: usize = 10;
+pub const TONNETZ_FIRST_PARAM: usize = 11;
 
 /// The Tonnetz's parameter table, exported for the panel. New knobs go on
 /// the end, so a session saved with fewer opens with the rest at their
 /// defaults.
-pub const TONNETZ_PARAMS: [FxParamInfo; 13] = [
+pub const TONNETZ_PARAMS: [FxParamInfo; 12] = [
     // New devices play the layers; 0 is the simple layout older sessions
     // saved.
     FxParamInfo { name: "mode", unit: "", min: 0.0, max: 2.0, default: 1.0 },
@@ -109,8 +108,6 @@ pub const TONNETZ_PARAMS: [FxParamInfo; 13] = [
     FxParamInfo { name: "7ths", unit: "", min: 0.0, max: 1.0, default: 0.0 },
     FxParamInfo { name: "latch", unit: "", min: 0.0, max: 1.0, default: 0.0 },
     FxParamInfo { name: "trail", unit: "", min: 0.0, max: walk::MAX_TRAIL as f32, default: 4.0 },
-    // The keyboard's size, for the panel's ribbon: 61 keys.
-    FxParamInfo { name: "keys", unit: "", min: 0.0, max: 4.0, default: 3.0 },
     // The pad layout, the Launchpad's by default.
     FxParamInfo { name: "pads", unit: "", min: 0.0, max: 3.0, default: 3.0 },
     // The bottom-left pad's note: C2, where pad controllers start.
@@ -123,6 +120,9 @@ pub const MIN_RANGE: u8 = 19;
 
 /// How far the voicing keys can move the range: three octaves each way.
 const MAX_OCTAVES: i8 = 3;
+
+/// The keys under C2, where the bass layer lives.
+const BASS_KEYS: usize = 36;
 
 /// How the keys are read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,9 +199,7 @@ pub struct Tonnetz {
     /// How much of the trail the panel draws. Kept here only so the knob
     /// reads back like every other; the walk always remembers its eight.
     trail: u8,
-    /// The keyboard's size and the pad layout: knobs read back, and what
-    /// tells the panel where the keyboard is and which note is which pad.
-    size: u8,
+    /// The pad layout: which note is which pad.
     grid: Grid,
     first: u8,
     walk: Walk,
@@ -224,6 +222,11 @@ pub struct Tonnetz {
     held: u128,
     zone: u128,
     bass_keys: u128,
+    /// When each bass key went down, by a count of bass presses: the
+    /// newest held one is heard, a mono synth's last-note rule, so letting
+    /// it go hands the bass back to the one still held.
+    bass_at: [u32; BASS_KEYS],
+    bass_count: u32,
     /// The voicing keys down: taken and done, their offs eaten.
     swallow: u128,
     /// The pitch class each pad down plays, and the classes the pads in
@@ -233,10 +236,8 @@ pub struct Tonnetz {
     /// Where the arrows have scrolled the pads: semitones added to the
     /// start chord's root at the bottom-left pad.
     scroll: u8,
-    /// The layer the last key played was on, and how far the keyboard's
-    /// octave buttons have it — for the panel.
+    /// The layer of moves the last move key played was on, for the panel.
     layer: Layer,
-    page: i8,
     /// The last velocity struck, for a re-voice under a held chord.
     velocity: u8,
     /// A knob that shapes the voicing moved: the next block re-voices what
@@ -292,7 +293,6 @@ impl Tonnetz {
             sevenths: false,
             latch: false,
             trail: 4,
-            size: 3,
             grid: Grid::Launchpad,
             first: 36,
             walk: Walk::at(Triad::C),
@@ -306,12 +306,13 @@ impl Tonnetz {
             held: 0,
             zone: 0,
             bass_keys: 0,
+            bass_at: [0; BASS_KEYS],
+            bass_count: 0,
             swallow: 0,
             pad_pc: [0; 128],
             set: 0,
             scroll: 0,
             layer: Layer::Single,
-            page: 0,
             velocity: 100,
             revoice: false,
             release: false,
@@ -429,14 +430,30 @@ impl Tonnetz {
     /// The bass note under `voicing`: a bass key's while one is down,
     /// otherwise the knob's (or the voicing keys').
     fn bass_for(&self, voicing: &Voicing) -> Option<u8> {
-        if self.bass_keys != 0 {
-            return self.bass_under((self.bass_keys.trailing_zeros() % 12) as u8);
+        if let Some(key) = self.bass_key() {
+            return self.bass_under(key % 12);
         }
         match self.bass_now() {
             Bass::Off => None,
             Bass::Lowest => voicing.lowest().and_then(|n| n.checked_sub(12)),
             Bass::Root => self.bass_under(self.root()),
         }
+    }
+
+    /// The bass key heard: the newest of those down. A walk over the bass
+    /// keys held — a hand's worth at most.
+    fn bass_key(&self) -> Option<u8> {
+        let mut keys = self.bass_keys;
+        let mut newest: Option<u8> = None;
+        while keys != 0 {
+            let key = keys.trailing_zeros() as u8;
+            keys &= keys - 1;
+            let at = |k: u8| self.bass_at[usize::from(k)];
+            if newest.is_none_or(|n| at(key) > at(n)) {
+                newest = Some(key);
+            }
+        }
+        newest
     }
 
     /// Pitch class `pc` under the range: of its pitches from a fifth under
@@ -475,7 +492,10 @@ impl Tonnetz {
     fn restart(&mut self, offset: u32, out: &mut Vec<MidiEvent>) {
         let ringing = self.sounding != 0;
         self.go_home();
-        if ringing {
+        // Home puts back the voicing keys' latch too: a chord only they
+        // kept, with no key down, is let go here rather than left hanging.
+        self.release_if_lifted(offset, out);
+        if ringing && self.sounding != 0 {
             self.sound(offset, false, out);
         }
     }
@@ -541,7 +561,6 @@ impl Tonnetz {
         Played {
             colour: self.colour_now(),
             layer: self.layer,
-            page: self.page,
             corner: self.corner(),
             octaves: self.overlay.octaves,
         }
@@ -704,7 +723,6 @@ impl MidiEffect for Tonnetz {
             TONNETZ_SEVENTHS_PARAM => flag(self.sevenths),
             TONNETZ_LATCH_PARAM => flag(self.latch),
             TONNETZ_TRAIL_PARAM => f32::from(self.trail),
-            TONNETZ_KEYS_PARAM => f32::from(self.size),
             TONNETZ_PADS_PARAM => f32::from(self.grid.index()),
             TONNETZ_FIRST_PARAM => f32::from(self.first),
             _ => 0.0,
@@ -737,7 +755,6 @@ impl MidiEffect for Tonnetz {
                 self.release = !self.latch;
             }
             TONNETZ_TRAIL_PARAM => self.trail = note(0, walk::MAX_TRAIL as i32),
-            TONNETZ_KEYS_PARAM => self.size = note(0, 4),
             TONNETZ_PADS_PARAM => self.grid = Grid::from_index(note(0, 3)),
             TONNETZ_FIRST_PARAM => self.first = note(0, 127),
             _ => {}
@@ -760,7 +777,7 @@ impl MidiEffect for Tonnetz {
     }
 
     fn walk_word(&self) -> u64 {
-        self.walk.to_bits(self.chord_live && self.sounding != 0) | self.played().bits(self.mode == Mode::Pads)
+        self.walk.to_bits(self.chord_live && self.sounding != 0) | self.played().bits()
     }
 }
 

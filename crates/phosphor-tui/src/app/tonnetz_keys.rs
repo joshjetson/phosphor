@@ -103,9 +103,11 @@ impl App {
             self.write_midi_fx_param(track_index, slot, TONNETZ_FIRST_PARAM, f32::from(first));
         }
         self.nav.commit_undo(before, "learn pads");
+        if learnt == Grid::Launchpad {
+            return self.flash("pads learnt \u{00b7} Programmer mode \u{00b7} u undoes");
+        }
         let words = phosphor_core::midi_fx::tonnetz::pads::GRID_LABELS[usize::from(learnt.index())];
-        let (_, base) = learnt.stride_and_base(first);
-        self.flash(format!("pads learnt \u{00b7} {words} from {} \u{00b7} u undoes", phosphor_app::format::note_name(base)));
+        self.flash(format!("pads learnt \u{00b7} {words} from {} \u{00b7} u undoes", phosphor_app::format::note_name(first)));
     }
 
     /// Put a learn the player walked away from back: the panel closed, the

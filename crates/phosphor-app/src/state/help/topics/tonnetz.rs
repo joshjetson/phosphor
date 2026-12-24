@@ -22,7 +22,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("C6-B6", "single moves with colour: 7, add9, sus"),
         Key("C7-C8", "voicing: octave, inversion, wide, back"),
         Note("A short keyboard pages with its octave buttons;"),
-        Note("the ribbon under the map shows which layer."),
+        Note("the ribbon lights the layer of moves you played."),
         Gap,
         Heading("the single moves (C3, or simple)"),
         Key("C", "play the chord again"),
