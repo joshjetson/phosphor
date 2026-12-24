@@ -117,8 +117,10 @@ pub(super) struct PlayerFx {
     next: Option<Tagged>,
     staged: Option<Tagged>,
     tail: Option<Tail>,
-    /// Tails pushed aside this block, fading out over it.
-    fading: [Option<FxChain>; 2],
+    /// Tails pushed aside this block, fading out over it: room for every
+    /// chain one block can let go of — a stop-all's two, and a tail a
+    /// switch pushed aside before it.
+    fading: [Option<FxChain>; 3],
     /// A tail's sound, worked out beside the player's own.
     tail_l: Vec<f32>,
     tail_r: Vec<f32>,
@@ -139,7 +141,7 @@ impl PlayerFx {
             next: None,
             staged: None,
             tail: None,
-            fading: [None, None],
+            fading: [None, None, None],
             tail_l: vec![0.0; max_frames],
             tail_r: vec![0.0; max_frames],
             scratch: FxScratch::new(max_frames),
@@ -271,6 +273,12 @@ impl PlayerFx {
     /// into the chain at all. Constant work a frame for each chain run.
     pub(super) fn run(&mut self, (l, r): Stereo, switch: Option<(usize, Option<u16>)>, sounding: bool, ctx: &FxContext) {
         let frames = l.len().min(r.len());
+        // A driver past its own stated maximum, as for every buffer in the
+        // mixer: one allocation is a glitch, the alternative a panic.
+        if self.tail_l.len() < frames {
+            self.tail_l.resize(frames, 0.0);
+            self.tail_r.resize(frames, 0.0);
+        }
         let (mut from, mut tail_from) = (0, 0);
         if let Some((k, Some(slot))) = switch {
             let k = k.min(frames);

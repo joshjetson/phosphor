@@ -337,7 +337,7 @@ impl App {
     fn eq_band_has_gain(&self, band: usize) -> bool {
         use phosphor_app::state::FxView;
         let slot = self.nav.clip_view.fx.slot;
-        let shape = self.nav.current_track().and_then(|t| t.fx_chain.get(slot?)?.params.get(band * FxView::CONTROLS).copied());
+        let shape = slot.and_then(|s| self.nav.fx_chain_here().get(s)?.params.get(band * FxView::CONTROLS).copied());
         band >= FxView::TRIM || shape.is_none_or(|s| phosphor_dsp::fx::eq::BandType::from_index(s as usize).uses_gain())
     }
 

@@ -42,7 +42,7 @@
 //! and dropping the one it replaces are refcounts. Idle, the playground
 //! costs an addition and its meter's nine stores a block.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use phosphor_plugin::sample::SamplePcm;
@@ -55,11 +55,13 @@ use super::audio_clips::Clock;
 
 mod clock;
 mod fx;
+mod meter;
 mod player;
 #[cfg(test)]
 mod fx_tests;
 
 pub use fx::{holder, Holders, LoopFx, HOLDERS};
+pub use meter::{PlayerView, PlaygroundMeter};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -239,108 +241,6 @@ pub enum PlaygroundCommand {
     /// end the other deck, silent now, is let go. A hand on the
     /// crossfader stops it where it is.
     MixInto { into: PlayerId, to: f32, ticks: i64 },
-}
-
-/// A player as the screen sees it.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct PlayerView {
-    pub slot: Option<u16>,
-    /// Waiting for its quantum: a slot, or a stop (`Some(None)`).
-    pub queued: Option<Option<u16>>,
-    /// Where the playing loop is, 0..1: the ring that drains.
-    pub phase: f32,
-    /// Ticks since the playing loop started — its times round and where
-    /// in this one, from its true start, nudges and all.
-    pub ticks: f32,
-}
-
-/// What the audio thread says about the players, read by the screen: four
-/// atomics a player, and the crossfader and the automatic mix's progress,
-/// written once a block.
-#[derive(Debug)]
-pub struct PlaygroundMeter {
-    players: [MeterSlot; PlayerId::COUNT],
-    crossfader: AtomicU32,
-    /// The automatic mix's progress, 0..1; below zero while none runs.
-    mix: AtomicU32,
-}
-
-impl Default for PlaygroundMeter {
-    fn default() -> Self {
-        Self { players: Default::default(), crossfader: AtomicU32::new(0), mix: AtomicU32::new((-1.0f32).to_bits()) }
-    }
-}
-
-#[derive(Debug, Default)]
-struct MeterSlot {
-    /// The slot playing, plus one; zero for none.
-    slot: AtomicU32,
-    /// The slot waiting, plus two; one for a stop waiting; zero for none.
-    queued: AtomicU32,
-    phase: AtomicU32,
-    ticks: AtomicU32,
-    /// The last placed launch it began, by its placement; zero for none.
-    landed: AtomicU32,
-}
-
-impl PlaygroundMeter {
-    /// Every player's view at once: what a frame of the screen reads.
-    #[must_use]
-    pub fn views(&self) -> Views {
-        PlayerId::ALL.map(|p| self.view(p))
-    }
-
-    #[must_use]
-    pub fn view(&self, player: PlayerId) -> PlayerView {
-        let m = &self.players[player.index()];
-        let slot = m.slot.load(Ordering::Relaxed);
-        let queued = m.queued.load(Ordering::Relaxed);
-        PlayerView {
-            slot: slot.checked_sub(1).map(|s| s as u16),
-            queued: match queued {
-                0 => None,
-                1 => Some(None),
-                q => Some(Some((q - 2) as u16)),
-            },
-            phase: f32::from_bits(m.phase.load(Ordering::Relaxed)),
-            ticks: f32::from_bits(m.ticks.load(Ordering::Relaxed)),
-        }
-    }
-
-    /// The placement of the last placed launch `player` began (see
-    /// [`PlaygroundCommand::LaunchAt`]); zero for none.
-    #[must_use]
-    pub fn landed(&self, player: PlayerId) -> u32 {
-        self.players[player.index()].landed.load(Ordering::Relaxed)
-    }
-
-    /// The crossfader as the audio thread has it — an automatic mix's
-    /// moving included.
-    #[must_use]
-    pub fn crossfader(&self) -> f32 {
-        f32::from_bits(self.crossfader.load(Ordering::Relaxed))
-    }
-
-    /// How far the automatic mix running has come, 0..1.
-    #[must_use]
-    pub fn mix(&self) -> Option<f32> {
-        Some(f32::from_bits(self.mix.load(Ordering::Relaxed))).filter(|m| *m >= 0.0)
-    }
-
-    fn publish(&self, player: usize, view: PlayerView) {
-        let m = &self.players[player];
-        m.slot.store(view.slot.map_or(0, |s| u32::from(s) + 1), Ordering::Relaxed);
-        m.queued.store(
-            match view.queued {
-                None => 0,
-                Some(None) => 1,
-                Some(Some(s)) => u32::from(s) + 2,
-            },
-            Ordering::Relaxed,
-        );
-        m.phase.store(view.phase.to_bits(), Ordering::Relaxed);
-        m.ticks.store(view.ticks.to_bits(), Ordering::Relaxed);
-    }
 }
 
 /// Where the song is, for a launch that waits for its grid: present only

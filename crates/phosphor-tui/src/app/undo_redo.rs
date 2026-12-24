@@ -201,6 +201,12 @@ impl App {
     /// audio thread. Direction-blind: undo hands it a `before`, redo an
     /// `after`, and nothing here knows the difference.
     fn apply_slice(&mut self, slice: &StateSlice) {
+        // A step of the song's, not the circles': the fx panel hands the
+        // clip view back first, so the step's own tidying of it lands on
+        // the track's place and never on the one it lent a circle.
+        if !matches!(slice, StateSlice::Playground { .. }) {
+            self.nav.drop_loop_fx();
+        }
         match slice {
             StateSlice::TrackClips { track_idx, clips } => {
                 self.apply_clips_slice(*track_idx, clips);

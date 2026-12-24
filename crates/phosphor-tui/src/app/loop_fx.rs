@@ -22,7 +22,7 @@ use phosphor_app::playground::PlaygroundState;
 use phosphor_app::state::FxType;
 
 /// What the add menu's MIDI rows say on a circle.
-const MIDI_REFUSED: &str = "midi effects play a track's notes \u{b7} a loop's effects play its sound";
+const MIDI_REFUSED: &str = "midi effects play a track's notes \u{b7} not a loop";
 /// What a loop's knob says to an LFO.
 const TRACK_ONLY: &str = "LFOs are a track's \u{b7} a loop's knobs turn by hand";
 
@@ -35,9 +35,9 @@ impl App {
         };
         let slot = &self.nav.playground.slots[index];
         let words = if slot.fx.is_empty() {
-            format!("{} has no effects \u{b7} a adds one \u{b7} tab back", slot.name)
+            format!("{}: no effects \u{b7} a adds one", slot.name)
         } else {
-            format!("{}'s effects \u{b7} enter opens one \u{b7} tab back", slot.name)
+            format!("{}'s effects \u{b7} enter opens one", slot.name)
         };
         let id = slot.id;
         self.nav.take_loop_fx(id);
@@ -168,7 +168,7 @@ impl App {
         match self.edit_playground("bypass loop effects", |pg, _, out| pg.toggle_fx_bypass(index, out)) {
             Some(true) => self.flash(format!("{name}'s effects are out \u{b7} B puts them back")),
             Some(false) => self.flash(format!("{name}'s effects are in")),
-            None => self.flash(format!("{name} has no effects \u{b7} tab, then a, adds one")),
+            None => self.flash(format!("{name}: no effects \u{b7} tab then a adds")),
         }
     }
 }

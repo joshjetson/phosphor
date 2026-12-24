@@ -154,6 +154,16 @@ impl NavState {
         }
     }
 
+    /// A song closing or opening: the fx panel lets go, and forgets the
+    /// circle it last had and its place there — the next song's circles
+    /// are strangers that may carry the same ids. What `y` copied stays,
+    /// as every clipboard does.
+    pub fn forget_loop_fx(&mut self) {
+        self.drop_loop_fx();
+        let clipboard = self.playground_screen.fx.clipboard.take();
+        self.playground_screen.fx = FxPanel { clipboard, ..FxPanel::default() };
+    }
+
     /// Off the playground, whichever way: the fx panel lets go first, so
     /// the pane the player goes to is the one that is focused.
     pub fn leave_playground(&mut self) {

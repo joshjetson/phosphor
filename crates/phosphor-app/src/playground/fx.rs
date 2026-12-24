@@ -108,7 +108,7 @@ impl PlaygroundState {
             return Err(PLUGINS_REFUSED.into());
         }
         if slot.fx.len() >= MAX_FX_SLOTS {
-            return Err(format!("{}'s chain is full ({MAX_FX_SLOTS} slots) \u{b7} remove one first", slot.name));
+            return Err(format!("{}: chain full \u{b7} remove one first", slot.name));
         }
         let at = crate::fx::insert_position(&slot.fx, instance.fx_type);
         slot.fx.insert(at, FxInstance { gr: None, ..instance });
@@ -182,12 +182,29 @@ impl PlaygroundState {
         Some(bypass)
     }
 
-    /// The players holding circles whose chains an undo step changed get
-    /// fresh ones: `before` is each circle's chain as it was, by id.
+    /// The players holding circles whose chains an undo step changed are
+    /// told, as a track's chain is: a chain of the same effects in the same
+    /// order has only the knobs and switches that moved sent, so its delay
+    /// lines play on; one of another shape is sent fresh. `before` is each
+    /// circle's chain as it was, by id.
     pub(super) fn reshape_changed(&mut self, before: &[(u16, Vec<FxInstance>)], out: &mut Commands) {
-        for (id, fx) in before {
-            if let Some(index) = self.index_of(*id).filter(|&i| self.slots[i].fx != *fx) {
+        for (id, was) in before {
+            let Some(index) = self.index_of(*id).filter(|&i| self.slots[i].fx != *was) else { continue };
+            let now = &self.slots[index].fx;
+            let same_shape = now.len() == was.len() && now.iter().zip(was).all(|(a, b)| a.fx_type == b.fx_type);
+            if !same_shape {
                 self.reshape(index, out);
+                continue;
+            }
+            for (fx, (a, b)) in now.iter().zip(was).enumerate() {
+                for (param, (&value, old)) in a.params.iter().zip(b.params.iter().map(Some).chain(std::iter::repeat(None))).enumerate() {
+                    if old != Some(&value) {
+                        out.push(MixerCommand::LoopFx(LoopFx::Param { slot: *id, fx, param, value }));
+                    }
+                }
+                if a.bypass != b.bypass {
+                    out.push(MixerCommand::LoopFx(LoopFx::Bypass { slot: *id, fx, bypass: a.bypass }));
+                }
             }
         }
     }

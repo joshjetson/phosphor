@@ -500,7 +500,11 @@ impl App {
     }
 
     /// Build with [`engine_build`] and hand the audio thread the result, in
-    /// order — answering whatever the build had to say back.
+    /// order — answering whatever the build had to say back. The order is
+    /// load-bearing: a loop's chain is staged by the command just before its
+    /// launch and the mixer drops it at any other command between them (see
+    /// `phosphor_core::mixer::playground::LoopFx::Stage`), so nothing may
+    /// be slipped in between the commands of one build.
     pub(crate) fn send_built<R>(&self, build: impl FnOnce(&mut engine_build::Commands) -> R) -> R {
         let mut commands = engine_build::Commands::new();
         let answer = build(&mut commands);

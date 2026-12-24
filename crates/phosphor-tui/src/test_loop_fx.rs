@@ -10,7 +10,7 @@ use phosphor_core::mixer::playground::LoopFx;
 use phosphor_core::mixer::MixerCommand;
 
 use crate::app::App;
-use crate::test_mouse::{click, frame, mouse, spot};
+use crate::test_mouse::{click, frame, mouse, space, spot};
 use crate::test_playground::{song, with_circles};
 use crate::test_support::{press, press_ctrl, press_shift, screen};
 use crate::ui::hit::{Spot, Target};
@@ -194,6 +194,52 @@ fn the_fx_line_and_a_circle_click_reach_the_panel() {
     let second = app.nav.playground.slots[1].id;
     assert_eq!(app.nav.playground_screen.fx.circle(), Some(second));
     assert_eq!(app.nav.clip_view.fx.slot, None, "another circle's chain opened on the first's slot");
+}
+
+/// A song closing with the panel open gives the clip view back as it was,
+/// and the next song's circles — strangers with the same ids — open at
+/// their racks, not at the place left on the last song's.
+#[test]
+fn a_song_closing_lets_the_panel_go_and_forgets_its_place() {
+    let mut app = on_a_circle();
+    let cv = &app.nav.clip_view;
+    let before = (app.nav.focused_pane, cv.focus, cv.clip_tab, cv.fx.clone(), cv.fx_cursor);
+    add(&mut app, FxType::Eq);
+    add(&mut app, FxType::Reverb);
+    press(&mut app, KeyCode::Enter);
+    assert!(app.nav.clip_view.fx.slot.is_some());
+    app.clear_song(phosphor_core::tempo_map::TempoMap::constant(phosphor_core::tempo_map::centibpm(120.0)));
+    assert!(app.nav.loop_fx().is_none(), "the panel kept the keys over a new song");
+    let cv = &app.nav.clip_view;
+    assert_eq!((app.nav.focused_pane, cv.focus, cv.clip_tab, cv.fx.clone(), cv.fx_cursor), before);
+    // The next song's first circle takes the first id again.
+    if !app.nav.playground_screen.open {
+        space(&mut app, 'x');
+    }
+    let index = app.nav.playground.add_track_slot(0, 0, "stranger".into());
+    assert_eq!(app.nav.playground.slots[index].id, 0);
+    app.nav.playground_screen.cursor = index;
+    press(&mut app, KeyCode::Tab);
+    assert!(app.nav.loop_fx().is_some());
+    assert_eq!((app.nav.clip_view.fx.slot, app.nav.clip_view.fx_cursor), (None, 0), "the last song's place came back");
+}
+
+/// Undoing a loop's knob turns it back on the chain playing — a value
+/// sent, never a fresh chain, so a delay's repeats play on.
+#[test]
+fn undoing_a_loops_knob_keeps_its_chain_playing() {
+    let mut app = on_a_circle();
+    add(&mut app, FxType::Delay);
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('l'));
+    let _ = app.drain_mixer_commands();
+    press(&mut app, KeyCode::Char('u'));
+    let sent = app.drain_mixer_commands();
+    assert!(sent.iter().any(|c| matches!(c, MixerCommand::LoopFx(LoopFx::Param { .. }))), "the undo sent no knob");
+    assert!(!sent.iter().any(|c| matches!(c, MixerCommand::LoopFx(LoopFx::Replace { .. }))), "the undo rebuilt the chain");
 }
 
 /// The panel at the smallest screen, shut and open, and on screens of

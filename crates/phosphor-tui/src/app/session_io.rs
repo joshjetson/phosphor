@@ -296,6 +296,7 @@ impl App {
         // The playground's decks stop with the song they belong to, and
         // its circles go with it.
         let mut playground = engine_build::Commands::new();
+        self.nav.forget_loop_fx();
         self.nav.playground.clear(&mut playground);
         self.send_built(|out| out.extend(playground));
         // A linked yank names a clip of the song being closed: in the next
@@ -634,6 +635,7 @@ impl App {
         // are read off this thread and land a frame or more later.
         let mut playground = engine_build::Commands::new();
         let song_bpm = self.nav.tempo.base_bpm();
+        self.nav.forget_loop_fx();
         self.nav.playground.restore(session.playground.as_ref(), (&session_dir, &created_ids), song_bpm, &mut playground);
         self.send_built(|out| out.extend(playground));
 

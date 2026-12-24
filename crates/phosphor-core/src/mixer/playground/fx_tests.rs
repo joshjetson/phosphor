@@ -253,6 +253,38 @@ fn a_stopped_decks_tail_rings_out_and_then_rests() {
     assert!(retired.try_iter().any(|r| matches!(r, Retired::Chain(_))), "a rested chain was kept");
 }
 
+/// A driver handing a block past the maximum it promised: a chain's tail
+/// still rings through it rather than taking the audio thread down.
+#[test]
+fn a_block_past_the_drivers_maximum_still_rings() {
+    let pcm = steady(BAR_FRAMES, 0.5);
+    let mut rig = Rig::new(120.0);
+    rig.send(PlaygroundCommand::Quantum(Quantum::None));
+    stage(&rig, PlayerId::A, 0, echo());
+    launch(&rig, PlayerId::A, audio(0, &pcm, BAR));
+    rig.run(4_096, 256);
+    rig.send(PlaygroundCommand::Stop { player: PlayerId::A });
+    // The rig's mixer was promised 1024 frames a block at most.
+    rig.run(4_096, 4_096);
+    assert!(rig.main[4_096 + 1_000] > 1e-3, "the tail did not ring through the oversized block");
+}
+
+/// The cue's tail after a stop rings in the headphones alone: the main
+/// stays silent all the while.
+#[test]
+fn a_stopped_previews_tail_rings_on_the_cue_alone() {
+    let pcm = steady(BAR_FRAMES, 0.5);
+    let mut rig = Rig::new(120.0);
+    rig.send(PlaygroundCommand::Quantum(Quantum::None));
+    stage(&rig, PlayerId::Preview, 0, echo());
+    launch(&rig, PlayerId::Preview, audio(0, &pcm, BAR));
+    rig.run(4_096, 256);
+    rig.send(PlaygroundCommand::Stop { player: PlayerId::Preview });
+    rig.run(4_096, 256);
+    assert!(rig.cue[4_096 + 1_000] > 1e-3, "the cue's tail was cut");
+    assert!(rig.main.iter().all(|&s| s == 0.0), "the preview's tail reached the main");
+}
+
 /// A switch to another circle lets the one left ring out beside it.
 #[test]
 fn a_switch_lets_the_circle_left_ring_out() {
