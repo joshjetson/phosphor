@@ -77,7 +77,7 @@ impl Move {
     #[must_use]
     pub const fn tag(self) -> &'static str {
         match self {
-            Self::Stay => "\u{21BB}",
+            Self::Stay => "\u{00b7}",
             Self::Slide => "S",
             Self::P => "P",
             Self::L => "L",
@@ -146,26 +146,31 @@ impl Walk {
         &self.trail[..usize::from(self.len)]
     }
 
-    /// Step to `to`. Striking the same chord again leaves the trail alone.
-    pub fn go(&mut self, to: Triad) {
+    /// Step to `to`, answering whether that was a step: striking the same
+    /// chord again leaves the trail alone.
+    pub fn go(&mut self, to: Triad) -> bool {
         if to == self.chord {
-            return;
+            return false;
         }
         self.trail.copy_within(0..MAX_TRAIL - 1, 1);
         self.trail[0] = self.chord;
         self.len = (self.len + 1).min(MAX_TRAIL as u8);
         self.chord = to;
+        true
     }
 
-    /// Make the chord in force `to` without a step: a chord still landing
-    /// key by key names itself once, not once a key. Landing back on the
-    /// chord before takes that step back.
-    pub fn amend(&mut self, to: Triad) {
+    /// Make the last step land on `to` instead: a chord still landing key
+    /// by key names itself once, not once a key. Landing back on the chord
+    /// before takes the step back; answers whether a step is still there.
+    /// Only for a walk whose last change was a step.
+    pub fn amend(&mut self, to: Triad) -> bool {
+        self.chord = to;
         if self.len > 0 && self.trail[0] == to {
             self.trail.copy_within(1..MAX_TRAIL, 0);
             self.len -= 1;
+            return false;
         }
-        self.chord = to;
+        true
     }
 
     /// The walk packed in a word for the panel: the chord, whether it is

@@ -305,6 +305,9 @@ fn through_midi_rack(plan: &TakePlan, rack: Rack<'_>) -> Vec<RenderEvent> {
             ticks_per_sample,
             chords: rack.chords,
             first_tick: plan.start_tick.map_or(rack.at, |t| t + (start as f64 * ticks_per_sample) as i64),
+            // A phrase is one performance from a fresh rack: it starts
+            // where the rack does, and nothing in it is a clip's start.
+            clip_start: None,
         };
         buf_a.clear();
         if following {

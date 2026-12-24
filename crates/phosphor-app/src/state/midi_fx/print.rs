@@ -153,6 +153,8 @@ pub fn render_clip_through_rack(
             ticks_per_sample,
             chords,
             first_tick: clip_start_tick + start_rel,
+            // The clip begins with the first block, as it does in playback.
+            clip_start: (b == 0).then_some(0),
         };
         buf_a.clear();
         buf_a.extend_from_slice(&feed);

@@ -91,6 +91,11 @@ pub struct MidiFxContext<'a> {
     /// The song tick the block's first sample stands for — the playback
     /// window's start, which after a loop wrap is the loop's start.
     pub first_tick: i64,
+    /// Where in this block one of the track's clips begins, if one does: a
+    /// device whose state carries from note to note — the Tonnetz's walk —
+    /// starts again there, so a clip sounds the same wherever it is heard
+    /// from and however it is printed.
+    pub clip_start: Option<u32>,
 }
 
 impl MidiFxContext<'_> {
@@ -118,6 +123,7 @@ impl MidiFxContext<'static> {
             ticks_per_sample: 0.0,
             chords: &crate::chord_map::NO_CHORDS,
             first_tick: 0,
+            clip_start: None,
         }
     }
 }
@@ -195,10 +201,12 @@ pub trait MidiEffect: Send {
         0
     }
 
-    /// Act on a cue from the panel, pushing any offs it owes into `out`.
-    /// A default no-op: most effects have nothing to stop or go back to.
-    /// Real-time.
-    fn cue(&mut self, _cue: MidiFxCue, _out: &mut Vec<MidiEvent>) {}
+    /// Take a cue from the panel, to act on at the start of the next
+    /// block: the offs it owes then go out through the chain, so a device
+    /// after this one — an arp holding these notes in its pool — hears
+    /// them. A default no-op: most effects have nothing to stop or go back
+    /// to. Real-time.
+    fn cue(&mut self, _cue: MidiFxCue) {}
 }
 
 /// One slot: an effect and its bypass.

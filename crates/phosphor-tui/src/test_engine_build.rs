@@ -469,8 +469,10 @@ mod tests {
     /// The same, for a song whose pitched tracks walk a Tonnetz: a start
     /// chord struck under the split, then a bar of moves — flips, slides,
     /// a key held across another, the stay key — with sevenths and a bass
-    /// on one track and latch on another. The walk starts again at the
-    /// start chord when play begins, so the export hears the same chords.
+    /// on one track and latch on another — and a second clip after the
+    /// first, of moves only. The walk starts again at the start chord when
+    /// play begins and where each clip begins, so the export hears the same
+    /// chords.
     #[test]
     fn an_export_with_a_tonnetz_is_what_playback_plays() {
         use crate::state::{MidiFxInstance, MidiFxType};
@@ -486,6 +488,11 @@ mod tests {
             for (k, track) in source.nav.tracks.iter_mut().filter(|t| t.midi_fx_refusal(MidiFxType::Tonnetz).is_none()).enumerate() {
                 if let Some(clip) = track.clips.first_mut() {
                     clip.notes = notes.clone();
+                    let mut second = clip.clone();
+                    second.start_tick = clip.start_tick + clip.length_ticks;
+                    second.notes = notes.iter().skip(2).map(|n| NoteSnapshot { start_tick: n.start_tick - beat, ..*n }).collect();
+                    track.clips.truncate(1);
+                    track.clips.push(second);
                 }
                 let mut device = MidiFxInstance::new(MidiFxType::Tonnetz);
                 device.params[TONNETZ_SEVENTHS_PARAM] = (k % 2) as f32;

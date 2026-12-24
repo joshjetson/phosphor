@@ -613,11 +613,42 @@ fn derived() -> &'static Derived {
 pub fn chord_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 22) }
 pub fn scale_tone_bg() -> Color { blend(palette().bg, Color::Rgb(90, 160, 200), 9) }
 
-/// A step of the Tonnetz's trail: the track's colour, fading into the
-/// background with its age out of `len` steps — a mark to be seen, never
-/// lost (see the contrast test).
+/// The Tonnetz's grounds, each a whole triangle's colour. At rest the
+/// lattice is a quiet two-tone tiling, the triangles pointing up a shade
+/// off the ones pointing down; a triangle a key reaches is tinted — warm,
+/// in the accent, for the three flips, and cool, in the left hand's colour,
+/// for the slides, so the two kinds of move read apart — the chord's
+/// own is the accent (dimmed while it rests), its seventh's partner half
+/// way, and a step of the trail the track's colour, fading with its age out
+/// of `len` steps.
+pub(crate) fn lattice_rest(up: bool) -> Color { blend(palette().bg, palette().normal, if up { 9 } else { 4 }) }
+pub(crate) fn lattice_reach(flip: bool) -> Color {
+    if flip { blend(palette().bg, glow().accent, 17) } else { blend(palette().bg, glow().left_hand, 16) }
+}
+pub(crate) fn lattice_chord(sounding: bool) -> Color {
+    if sounding { glow().accent } else { blend(palette().bg, glow().accent, 22) }
+}
+pub(crate) fn lattice_partner() -> Color { blend(palette().bg, glow().accent, 14) }
+pub(crate) fn lattice_step(tc: Color, age: usize, len: usize) -> Color {
+    blend(palette().bg, tc, 18u16.saturating_sub((age * 10 / len.max(1)) as u16))
+}
+
+/// The path the Tonnetz's walk took, over those grounds: the track's
+/// colour, fading with its age — a mark to be seen, never lost (see the
+/// contrast test).
 pub(crate) fn lattice_trail(tc: Color, age: usize, len: usize) -> Color {
     dim_color(tc, 100u16.saturating_sub((age * 60 / len.max(1)) as u16).max(35))
+}
+
+/// The ink that reads best on `ground`: the dark or light ink of a lit
+/// key, the brightest words, or the background itself — whichever stands
+/// furthest from it. For words written on a tinted field.
+pub(crate) fn ink_on(ground: Color) -> Color {
+    let p = palette();
+    [key_ink(), p.bright, p.bg]
+        .into_iter()
+        .max_by(|a, b| legible::contrast(*a, ground).total_cmp(&legible::contrast(*b, ground)))
+        .unwrap_or(p.bright)
 }
 
 /// Gridline colors (major / minor), and the dots between the beats; see

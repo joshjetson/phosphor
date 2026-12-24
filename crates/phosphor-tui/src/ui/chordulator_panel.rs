@@ -59,9 +59,9 @@ struct Live {
 }
 
 impl Live {
-    fn read(track: &TrackState, split: u8) -> Self {
+    fn read(track: &TrackState, slot: usize, split: u8) -> Self {
         let (bits, keys) = track.handle.as_ref().map_or((0, HandKeys::default()), |h| {
-            (h.left_hand.load(std::sync::atomic::Ordering::Relaxed), h.hand_keys.load())
+            (h.left_hand.load(std::sync::atomic::Ordering::Relaxed), h.hand_keys.load(slot))
         });
         let chord = Heard::from_bits(bits);
         let extended = chord.map_or(0, |(heard, _)| extensions(heard.tones, keys.chord));
@@ -147,9 +147,10 @@ pub(super) fn render(
     area: Rect,
     nav: &NavState,
     track: &TrackState,
-    instance: &MidiFxInstance,
+    slot: usize,
     hits: &mut HitMap,
 ) {
+    let Some(instance) = track.midi_fx.get(slot) else { return };
     if area.width == 0 || area.height == 0 {
         return;
     }
@@ -157,7 +158,7 @@ pub(super) fn render(
         .params
         .get(CHORDULATOR_SPLIT_PARAM)
         .map_or(60, |v| v.round().clamp(0.0, 127.0) as u8);
-    let live = Live::read(track, split);
+    let live = Live::read(track, slot, split);
     let tc = theme::track_color(track.color_index);
     let inks = Inks::new(tc);
     let knobs = MidiFxType::Chordulator.params().len() as u16;

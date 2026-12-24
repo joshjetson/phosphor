@@ -28,7 +28,7 @@ use phosphor_core::midi_fx::HandKeys;
 use super::hit::{HitMap, Target};
 use super::keyboard::{KeyPaint, Shape};
 use super::midi_fx_panel::{knob_column, put};
-use crate::state::{MidiFxInstance, NavState, TrackState};
+use crate::state::{MidiFxInstance, MidiFxType, NavState, TrackState};
 use crate::theme;
 
 mod lattice;
@@ -56,11 +56,11 @@ struct Live {
 }
 
 impl Live {
-    fn read(track: &TrackState, instance: &MidiFxInstance) -> Self {
+    fn read(track: &TrackState, slot: usize, instance: &MidiFxInstance) -> Self {
         let param = |i: usize| instance.params.get(i).copied().unwrap_or(0.0).round().max(0.0) as u8;
         let home = Triad::from_index(param(TONNETZ_START_PARAM).min(23));
         let (word, keys) = track.handle.as_ref().map_or((0, HandKeys::default()), |h| {
-            (h.walk.load(std::sync::atomic::Ordering::Relaxed), h.hand_keys.load())
+            (h.walk.load(std::sync::atomic::Ordering::Relaxed), h.hand_keys.load(slot))
         });
         // No engine — or a bypassed device — and the panel shows where the
         // walk would start.
@@ -115,21 +115,30 @@ pub(super) fn render(
     area: Rect,
     nav: &NavState,
     track: &TrackState,
-    instance: &MidiFxInstance,
+    slot: usize,
     hits: &mut HitMap,
 ) {
+    let Some(instance) = track.midi_fx.get(slot) else { return };
     if area.width == 0 || area.height == 0 {
         return;
     }
-    let live = Live::read(track, instance);
+    let live = Live::read(track, slot, instance);
     let tc = theme::track_color(track.color_index);
     let wide = area.width >= WIDE_W && area.height >= 14;
-    put(frame, area, 0, title(instance, &live, wide));
+    // A device in front that makes chords turns each of its notes into a
+    // move: allowed — a chord device's keys can walk — but said, so the
+    // walk running off is never a mystery.
+    let fed = track.midi_fx[..slot]
+        .iter()
+        .find(|s| !s.bypass && matches!(s.fx_type, MidiFxType::Chord | MidiFxType::Chordulator))
+        .map(|s| s.fx_type.label());
+    put(frame, area, 0, title(instance, &live, wide, fed));
     let body = Rect { y: area.y + 1, height: area.height - 1, ..area };
     let hover = hits.hovered().and_then(|(_, t)| match t {
         Target::Triangle(i) => Some(Triad::from_index(i)),
         _ => None,
     });
+    let name = live.name();
     let scene = lattice::Scene {
         chord: live.walk.chord,
         trail: live.trail(),
@@ -138,6 +147,7 @@ pub(super) fn render(
         hover,
         sounding: live.sounding,
         tc,
+        name: &name,
     };
     if wide {
         let side = Rect { width: SIDE_W, ..body };
@@ -167,13 +177,15 @@ pub(super) fn render(
 
 /// The top line: the device and its state, and — narrow, where the chord
 /// has no letters of its own — the chord.
-fn title(instance: &MidiFxInstance, live: &Live, wide: bool) -> Line<'static> {
+fn title(instance: &MidiFxInstance, live: &Live, wide: bool, fed: Option<&str>) -> Line<'static> {
     let mut spans = vec![Span::styled(" tonnetz ", theme::amber_bright().add_modifier(Modifier::BOLD))];
     spans.push(Span::styled("walk ", theme::bright()));
     if instance.bypass {
         spans.push(Span::styled("\u{00b7} bypassed ", theme::dim()));
     }
-    if wide {
+    if let Some(before) = fed {
+        spans.push(Span::styled(format!("\u{00b7} {before} before me \u{00b7} its notes walk me"), theme::amber()));
+    } else if wide {
         spans.push(Span::styled("\u{00b7} midi \u{00b7} plays live and on playback", theme::dim()));
     } else {
         spans.push(Span::styled("\u{00b7} ", theme::dim()));
@@ -247,7 +259,7 @@ fn draw_side(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxIns
     let accent = theme::glow().accent;
     let name = live.name();
     if y + 2 <= area.height {
-        let ink = if live.sounding { accent } else { theme::blend(theme::bg_val(), accent, 65) };
+        let ink = if live.sounding { accent } else { theme::dim_color(accent, 60) };
         super::kit::led::led(frame.buffer_mut(), area.x + 2, area.y + y, &name, ink);
         let led_w = super::kit::led::led_width(&name);
         let held = if live.sounding { "sounding" } else { "resting" };
@@ -275,23 +287,23 @@ fn draw_side(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxIns
 
 /// The voicing on a small keyboard over the range.
 fn voicing_keys(frame: &mut Frame, area: Rect, live: &Live, (low, high): (u8, u8), tc: Color) {
-    let shape = Shape { ivory: true, ..Shape::band(usize::from(area.height)) };
+    // The band's dark rest, not ivory: a lit key must stand out from the
+    // white keys around it in every theme (see the contrast test).
+    let shape = Shape::band(usize::from(area.height));
     let chord = live.keys.chord;
     let lowest = (0..128u8).find(|&n| chord & 1 << n != 0);
     let bass = if live.bass { lowest } else { None };
     let top = (0..128u8).rev().find(|&n| chord & 1 << n != 0).unwrap_or(high);
     let width = usize::from(area.width);
     let lo = shape.window_lo(21, 108, width, lowest.unwrap_or(low).min(low), top.max(high));
-    let accent = theme::glow().accent;
-    let kept = theme::blend(theme::bg_val(), accent, 50);
     let paint = |n: u8| {
         let bit = 1u128 << n;
         if Some(n) == bass {
             KeyPaint::lit(theme::glow().left_hand)
         } else if chord & bit != 0 && live.keys.fitted & bit != 0 {
-            KeyPaint::lit(accent)
+            KeyPaint::lit(theme::glow().accent)
         } else if chord & bit != 0 {
-            KeyPaint::lit(if live.sounding { kept } else { theme::blend(theme::bg_val(), tc, 35) })
+            KeyPaint::lit(tc)
         } else {
             KeyPaint::plain(n)
         }
@@ -303,32 +315,39 @@ fn voicing_keys(frame: &mut Frame, area: Rect, live: &Live, (low, high): (u8, u8
 
 /// Under the lattice: each key of the octave, its move, and the chord it
 /// plays from here — the keys down now lit.
+///
+/// Each key is a chip in the tint its triangle has on the lattice — warm
+/// for the flips, cool for the slides — so the strip is the lattice's
+/// legend; a key down is lit in the accent.
 fn key_map(frame: &mut Frame, area: Rect, live: &Live) {
-    let col_w = (usize::from(area.width).saturating_sub(2) / 12).clamp(4, 7);
+    let col_w = (usize::from(area.width).saturating_sub(1) / 12).clamp(4, 9);
     let down = live.moves_down();
-    let mut keys = vec![Span::raw(" ")];
-    let mut tags = vec![Span::raw(" ")];
-    let mut lands = vec![Span::raw(" ")];
+    let mut rows: [Vec<Span>; 3] = [vec![Span::raw(" ")], vec![Span::raw(" ")], vec![Span::raw(" ")]];
     for key in 0..12u8 {
         let mv = Move::of_key(key);
         let to = mv.apply(live.walk.chord);
         let name = phosphor_midi::note::pitch_class_spelled(key, phosphor_app::chords::flat_by_default(key, None));
-        let lit = down & 1 << key != 0;
-        let key_style = if lit {
-            Style::default().fg(theme::key_ink()).bg(theme::glow().accent).add_modifier(Modifier::BOLD)
-        } else if matches!(mv, Move::P | Move::L | Move::R) {
-            theme::key_hint()
+        let field = if down & 1 << key != 0 {
+            theme::glow().accent
         } else {
-            theme::amber()
+            match mv {
+                Move::Stay => theme::lattice_rest(true),
+                Move::P | Move::L | Move::R => theme::lattice_reach(true),
+                _ => theme::lattice_reach(false),
+            }
         };
-        keys.push(Span::styled(format!("{name:<col_w$}"), key_style));
-        tags.push(Span::styled(format!("{:<col_w$}", mv.tag()), theme::muted()));
-        let chord = chord_name(to, false, None);
-        lands.push(Span::styled(format!("{chord:<col_w$}"), if lit { theme::bright() } else { theme::normal() }));
+        let ink = Style::default().fg(theme::ink_on(field)).bg(field);
+        let chip = |text: &str| format!(" {text:<w$}", w = col_w - 2);
+        rows[0].push(Span::styled(chip(name), ink.add_modifier(Modifier::BOLD)));
+        rows[1].push(Span::styled(chip(mv.tag()), ink));
+        rows[2].push(Span::styled(chip(&chord_name(to, false, None)), ink));
+        for row in &mut rows {
+            row.push(Span::raw(" "));
+        }
     }
-    put(frame, area, 0, Line::from(keys));
-    put(frame, area, 1, Line::from(tags));
-    put(frame, area, 2, Line::from(lands));
+    for (dy, row) in rows.into_iter().enumerate() {
+        put(frame, area, dy as u16, Line::from(row));
+    }
 }
 
 /// The hint bar's line about a triangle under the pointer: its chord, the
@@ -337,7 +356,7 @@ pub(crate) fn tip(nav: &NavState, index: u8) -> Option<String> {
     let d = "\u{00b7}";
     let slot = nav.clip_view.fx.midi_slot?;
     let track = nav.current_track()?;
-    let live = Live::read(track, track.midi_fx.get(slot)?);
+    let live = Live::read(track, slot, track.midi_fx.get(slot)?);
     let to = Triad::from_index(index);
     let name = chord_name(to, false, None);
     Some(match key_between(live.walk.chord, to) {

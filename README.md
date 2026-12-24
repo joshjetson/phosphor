@@ -2112,7 +2112,7 @@ third.
 middle and its three notes marked. Every triangle a key can reach is
 labelled with that key and its move, so you can see where each key will
 take you. A line runs back through the last few chords you walked, and
-`⌂` marks the start chord. Beside the map: the chord in big letters, what
+`◆` marks the start chord. Beside the map: the chord in big letters, what
 it is counted from the start chord (`bVI of C`), the move you just made,
 the path so far, and the notes on a small keyboard, the ones that moved
 brightest. Under the map, each key with its move and the chord it plays
@@ -2139,10 +2139,16 @@ The knobs (`Enter` on the tonnetz row, then `j`/`k` and `h`/`l`):
 Panel keys: **`g`** goes back to the start chord, **`G`** makes the chord
 you're on the start chord, **`x`** stops a latched chord.
 
-Every time you press play, and every time a loop comes round, the walk
-begins again at the start chord, so a clip of moves plays the same chords
-every time and exports sound exactly like playback. With the song stopped
-you can wander as far as you like. The sustain pedal works as usual, and
+Every time you press play, every time a loop comes round and every time a
+clip begins, the walk starts again at the start chord. So a clip of moves
+plays the same chords wherever you play it from, printing it with `c` gives
+what you heard, and exports sound exactly like playback. If a chord is
+ringing at that moment (a key held, or latch on), it carries on as the
+start chord instead of stopping. With the song stopped you can wander as
+far as you like.
+
+If a chord device or a chordulator sits before the Tonnetz, every note it
+plays becomes a move, and the panel's title says so. The sustain pedal works as usual, and
 how hard you play each key sets how loud the new notes are.
 
 Like the other MIDI effects, recordings keep the keys you played, `c` on

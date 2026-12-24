@@ -33,7 +33,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("x", "stop a latched chord"),
         Key("click", "a triangle plays its chord; drag to walk"),
         Note("Each reachable triangle shows its key and move;"),
-        Note("\u{2302} marks the start chord, a line the trail."),
+        Note("\u{25C6} marks the start chord, a line the trail."),
         Note("Every play and every loop starts at the start"),
         Note("chord, so a clip of moves plays the same chords."),
     ],

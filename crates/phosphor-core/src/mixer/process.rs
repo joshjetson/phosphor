@@ -434,6 +434,14 @@ impl Mixer {
             }
 
             // ── Chord follow, then the MIDI effects ──
+            //
+            // Where a clip of the arrangement begins in this window, if one
+            // does: a walk through the Tonnetz starts again there. A walk
+            // over the clips, which are a handful, once a block.
+            let clip_start = (playing && !held)
+                .then(|| track.clips.iter().map(|c| c.start_tick).filter(|&t| window.contains(t)).min())
+                .flatten()
+                .map(|t| window.sample_offset(t));
             let ctx = crate::midi_fx::MidiFxContext {
                 sample_rate: self.sample_rate as f32,
                 tempo_bpm: bpm,
@@ -443,6 +451,7 @@ impl Mixer {
                 ticks_per_sample,
                 chords: &self.chord_map,
                 first_tick: window.from(),
+                clip_start,
             };
             track.run_midi_stage(&ctx, &mut self.midi_fx_scratch);
 

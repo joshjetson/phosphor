@@ -54,7 +54,7 @@ mod tests {
         }
         let handle = app.nav.tracks[ti].handle.clone().unwrap();
         handle.walk.store(walk.to_bits(true), std::sync::atomic::Ordering::Relaxed);
-        handle.hand_keys.store(HandKeys { chord: 1 << 57 | 1 << 60 | 1 << 64, pressed: 1 << 69, fitted: 1 << 57 });
+        handle.hand_keys.store(HandKeys { chord: 1 << 57 | 1 << 60 | 1 << 64, pressed: 1 << 69, fitted: 1 << 57 }, 0);
     }
 
     /// It goes on pitched instruments only, says why it will not on drums,

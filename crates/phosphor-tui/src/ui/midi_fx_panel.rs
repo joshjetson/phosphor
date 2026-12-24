@@ -78,9 +78,9 @@ pub(super) fn render(
     let fx_type = instance.fx_type;
     match fx_type {
         crate::state::MidiFxType::Chordulator => {
-            return super::chordulator_panel::render(frame, area, nav, track, instance, hits);
+            return super::chordulator_panel::render(frame, area, nav, track, slot, hits);
         }
-        crate::state::MidiFxType::Tonnetz => return super::tonnetz_panel::render(frame, area, nav, track, instance, hits),
+        crate::state::MidiFxType::Tonnetz => return super::tonnetz_panel::render(frame, area, nav, track, slot, hits),
         _ => {}
     }
     let cursor = nav.clip_view.fx.band;

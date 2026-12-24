@@ -81,10 +81,10 @@ impl Rig {
         self.ears.hear(&self.out);
     }
 
+    /// A cue, acted on in the next block, its offs out through `process`.
     fn cue(&mut self, cue: MidiFxCue) {
-        self.out.clear();
-        self.d.cue(cue, &mut self.out);
-        self.ears.hear(&self.out);
+        self.d.cue(cue);
+        self.block(&[]);
     }
 
     /// Press and keep `note`, returning the chord now sounding.
@@ -577,6 +577,53 @@ fn every_play_and_every_lap_starts_from_the_start_chord() {
     assert_eq!(rig.d.walk().chord, Triad::new(11, true));
 }
 
+/// A clip beginning mid-block starts the walk again at its first sample:
+/// the key before it walks from where the walk was, the key on it from the
+/// start chord — what a print of that clip, from a fresh rack, would play.
+#[test]
+fn a_clip_start_restarts_the_walk_where_it_begins() {
+    let mut rig = Rig::new();
+    let mut ctx = MidiFxContext::bare(SR, BLOCK);
+    ctx.playing = true;
+    rig.block_in(&[], &ctx);
+    rig.block_in(&[on(10, 67), off(20, 67)], &ctx);
+    assert_eq!(rig.d.walk().chord, Triad::new(7, false), "C up a fifth");
+    ctx.clip_start = Some(100);
+    rig.block_in(&[on(50, 67), off(60, 67), on(100, 67), off(120, 67)], &ctx);
+    assert_eq!(rig.d.walk().chord, Triad::new(7, false), "the clip's G walks from C, not from D");
+    assert_eq!(rig.d.walk().trail(), &[Triad::C], "the walk began again at the clip");
+}
+
+/// A chord held or latched as a loop goes round rings on as the start
+/// chord instead of falling silent.
+#[test]
+fn a_chord_ringing_at_a_wrap_rings_on_as_the_start_chord() {
+    let mut rig = Rig::with(&[(TONNETZ_LATCH_PARAM, 1.0)]);
+    let mut ctx = MidiFxContext::bare(SR, BLOCK);
+    ctx.playing = true;
+    ctx.first_tick = 960;
+    rig.block_in(&[on(0, 69), off(10, 69)], &ctx);
+    assert_eq!(pcs(&rig.ears.sounding()), Triad::new(9, true).mask(), "Am latched");
+    ctx.first_tick = 0;
+    rig.block_in(&[], &ctx);
+    assert_eq!(pcs(&rig.ears.sounding()), Triad::C.mask(), "the wrap brought the start chord, still ringing");
+}
+
+/// A zone key naming the chord already in force is no step; the key that
+/// lands with it and changes the chord is one, and the chord before stays
+/// on the trail.
+#[test]
+fn a_zone_chord_landing_on_the_chord_in_force_keeps_the_trail() {
+    let mut rig = Rig::new();
+    rig.tap(67);
+    assert_eq!(rig.d.walk().trail(), &[Triad::C]);
+    rig.block(&[on(BLOCK - 5, 43)]);
+    assert_eq!(rig.d.walk().trail(), &[Triad::C], "G again is no step");
+    rig.block(&[on(10, 46)]);
+    assert_eq!(rig.d.walk().chord, Triad::new(7, true), "G and Bb name Gm");
+    assert_eq!(rig.d.walk().trail(), &[Triad::new(7, false), Triad::C], "G was lost from the trail");
+}
+
 /// The bass: the root under the range, or the voicing's lowest note an
 /// octave down.
 #[test]
@@ -627,7 +674,8 @@ fn the_device_never_allocates() {
             }
         }
         out.clear();
-        d.cue(MidiFxCue::Home, &mut out);
+        d.cue(MidiFxCue::Home);
+        d.process(&[], &mut out, &ctx);
         d.flush(&mut out);
     });
     assert_eq!(n, 0, "the Tonnetz reached the allocator");

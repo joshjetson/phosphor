@@ -369,8 +369,9 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.fx.midi_slot.and_then(|s| nav.current_track()?.midi_fx.get(s).map(|i| i.fx_type))
                     == Some(crate::state::MidiFxType::Tonnetz) =>
-                vec![("jk","knob"),("hl","adjust"),("g","home"),("G","start here"),
-                     ("x","stop"),("b","byp"),("esc","back")],
+                // Six, so the bar is whole at 60 columns: h/l turns a
+                // knob as on every panel.
+                vec![("jk","knob"),("g","home"),("G","set"),("x","stop"),("b","byp"),("esc","back")],
             // A MIDI effect's panel (chord, chordulator, arp) is a knob
             // list: j/k picks, h/l turns. Without this it fell through to
             // the EQ's band hints, which name keys that do nothing here.

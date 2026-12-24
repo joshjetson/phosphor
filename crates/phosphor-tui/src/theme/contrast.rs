@@ -81,12 +81,46 @@ fn pairings(p: &Palette) -> Vec<(String, Color, Color, f64)> {
     for (i, &tc) in p.track_colors.iter().enumerate() {
         add(format!("ink on a track {i} key"), ink, tc, TEXT);
     }
-    // The Tonnetz's trail: every step, oldest too, a mark that reads.
+    // The Tonnetz. Words on every field the lattice paints — the key and
+    // move on a reached triangle, the chord's name, a note at a corner —
+    // and the trail's path, every step, oldest too, a mark on the quiet
+    // tiling it crosses. The rest of the panel: the chord's big letters
+    // resting, and the voicing's lit keys among the ivory.
+    use super::{ink_on, lattice_chord, lattice_partner, lattice_reach, lattice_rest, lattice_step, lattice_trail, lighten};
+    let mut fields = vec![
+        ("rest up", lattice_rest(true)),
+        ("rest down", lattice_rest(false)),
+        ("a flip, down", lattice_reach(true)),
+        ("a flip, up", lighten(lattice_reach(true), 6)),
+        ("a slide, down", lattice_reach(false)),
+        ("a slide, up", lighten(lattice_reach(false), 6)),
+        ("the chord sounding", lattice_chord(true)),
+        ("the chord resting", lattice_chord(false)),
+        ("the seventh's partner", lattice_partner()),
+        ("a triangle pointed at", lighten(lattice_rest(true), 14)),
+    ];
+    let len = phosphor_core::midi_fx::tonnetz::walk::MAX_TRAIL;
     for (i, &tc) in p.track_colors.iter().enumerate() {
-        let len = phosphor_core::midi_fx::tonnetz::walk::MAX_TRAIL;
         for age in 0..len {
-            add(format!("tonnetz trail step {age} in track {i}"), super::lattice_trail(tc, age, len), p.bg, MARK);
+            fields.push(("a trail step", lighten(lattice_step(tc, age, len), 6)));
+            fields.push(("a trail step", lattice_step(tc, age, len)));
+            for (field, ground) in [("rest up", lattice_rest(true)), ("rest down", lattice_rest(false))] {
+                add(format!("tonnetz path step {age} of track {i} on {field}"), lattice_trail(tc, age, len), ground, MARK);
+            }
         }
+    }
+    for (field, ground) in fields {
+        add(format!("tonnetz words on {field}"), ink_on(ground), ground, TEXT);
+    }
+    for (field, ground) in [("rest up", lattice_rest(true)), ("rest down", lattice_rest(false))] {
+        add(format!("a tonnetz note on {field}"), p.normal, ground, TEXT);
+        add(format!("a tonnetz near note on {field}"), p.bright, ground, TEXT);
+    }
+    add("the tonnetz chord's big letters resting".into(), super::dim_color(g.accent, 60), p.bg, MARK);
+    add("a tonnetz voicing key moved among the white keys".into(), g.accent, super::piano_white_bg(), MARK);
+    add("the tonnetz bass key among the white keys".into(), g.left_hand, super::piano_white_bg(), MARK);
+    for (i, &tc) in p.track_colors.iter().enumerate() {
+        add(format!("a tonnetz voicing key held in track {i}'s colour"), tc, super::piano_white_bg(), MARK);
     }
     // Marks on their own grounds.
     // (The note under the edit cursor is a solid block in `cursor_note`, so

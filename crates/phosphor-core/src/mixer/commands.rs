@@ -381,6 +381,9 @@ impl Mixer {
                         let mut gone = track.midi_fx.remove(slot);
                         gone.fx.flush(&mut track.midi_fx_owed);
                         drop(gone);
+                        // What the devices after it made of its notes goes
+                        // too — an arp would cycle them forever.
+                        track.flush_midi_fx_from(slot);
                     }
                 }
             }
@@ -470,17 +473,20 @@ impl Mixer {
             MixerCommand::SetMidiFxBypass { track_id, slot, bypassed } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     if let Some(s) = track.midi_fx.get_mut(slot) {
-                        if bypassed && !s.bypassed {
-                            s.fx.flush(&mut track.midi_fx_owed);
-                        }
+                        let flush = bypassed && !s.bypassed;
                         s.bypassed = bypassed;
+                        // The slot's own notes, and what the devices after
+                        // it made of them.
+                        if flush {
+                            track.flush_midi_fx_from(slot);
+                        }
                     }
                 }
             }
             MixerCommand::CueMidiFx { track_id, slot, cue } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     if let Some(s) = track.midi_fx.get_mut(slot).filter(|s| !s.bypassed) {
-                        s.fx.cue(cue, &mut track.midi_fx_owed);
+                        s.fx.cue(cue);
                     }
                 }
             }

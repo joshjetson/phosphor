@@ -16,10 +16,12 @@
 //! until the next key moves it, or until it is stopped. Everything else —
 //! the sustain pedal, the wheels, aftertouch — passes through.
 //!
-//! Every play, and every lap of a loop, starts again from the start chord,
-//! so a clip of moves plays the same chords each time it plays and an
-//! export is what playback was. While the transport is stopped, the walk
-//! goes wherever the hands take it.
+//! Every play, every lap of a loop and every clip starts again from the
+//! start chord, so a clip of moves plays the same chords wherever it is
+//! heard from, a print is what playback plays, and an export is what
+//! playback was. A chord ringing at that moment, held or latched, rings on
+//! as the start chord. While the transport is stopped, the walk goes
+//! wherever the hands take it.
 //!
 //! Everything runs on the audio thread: fixed arrays, bitsets of the 128
 //! keys, and a few dozen candidate voicings on a chord change.
@@ -145,6 +147,12 @@ pub struct Tonnetz {
     /// stepping again, voiced from where the hand was.
     zone_at: Option<u64>,
     before: (Voicing, Option<u8>),
+    /// Whether the zone's last chord was a step on the trail, rather than
+    /// the chord already in force named again — only a step is amended.
+    zone_stepped: bool,
+    /// A cue from the panel, acted on at the start of the next block so its
+    /// offs go out through the chain.
+    cue: Option<MidiFxCue>,
 }
 
 impl Default for Tonnetz {
@@ -186,6 +194,8 @@ impl Tonnetz {
             catch: catch_samples(48_000.0),
             zone_at: None,
             before: (Voicing::default(), None),
+            zone_stepped: false,
+            cue: None,
         };
         device.go_home();
         device
@@ -255,12 +265,25 @@ impl Tonnetz {
     }
 
     /// Move to `to` and sound it at `offset`: voice-led, shared notes tied,
-    /// or everything struck again when `again`.
-    fn step(&mut self, to: Triad, velocity: u8, offset: u32, again: bool, out: &mut Vec<MidiEvent>) {
-        self.walk.go(to);
+    /// or everything struck again when `again`. Answers whether the walk
+    /// took a step.
+    fn step(&mut self, to: Triad, velocity: u8, offset: u32, again: bool, out: &mut Vec<MidiEvent>) -> bool {
+        let stepped = self.walk.go(to);
         self.revoice_silently();
         self.velocity = velocity;
         self.sound(offset, again, out);
+        stepped
+    }
+
+    /// Back to the start chord at `offset` — a play beginning, a loop going
+    /// round, a clip starting. A chord still ringing there, held or latched,
+    /// rings on as the start chord rather than falling silent.
+    fn restart(&mut self, offset: u32, out: &mut Vec<MidiEvent>) {
+        let ringing = self.sounding != 0;
+        self.go_home();
+        if ringing {
+            self.sound(offset, false, out);
+        }
     }
 
     /// Make the instrument hear [`Self::target`]: offs for what leaves,
@@ -320,7 +343,9 @@ impl Tonnetz {
         self.zone |= keys;
         let to = self.zone_chord();
         if amend {
-            self.walk.amend(to);
+            // The first key named a new chord: that step lands here instead.
+            // It named the chord already in force: this is the step.
+            self.zone_stepped = if self.zone_stepped { self.walk.amend(to) } else { self.walk.go(to) };
             (self.voicing, self.bass_note) = self.before;
             self.revoice_silently();
             self.velocity = ev.data2;
@@ -328,7 +353,7 @@ impl Tonnetz {
         } else {
             self.before = (self.voicing, self.bass_note);
             self.zone_at = Some(now);
-            self.step(to, ev.data2, ev.sample_offset, false, out);
+            self.zone_stepped = self.step(to, ev.data2, ev.sample_offset, false, out);
         }
     }
 
@@ -381,12 +406,23 @@ impl MidiEffect for Tonnetz {
     }
 
     fn process(&mut self, input: &[MidiEvent], out: &mut Vec<MidiEvent>, ctx: &MidiFxContext) {
-        // A play starting, or the playhead going back — a loop's wrap, which
-        // always begins a block: the walk starts again from the start chord.
-        if ctx.playing && (!self.playing || ctx.first_tick < self.last_tick) {
-            self.silence(0, out);
-            self.go_home();
+        // The panel's cue first, its offs out through the chain.
+        match self.cue.take() {
+            Some(MidiFxCue::Silence) => self.silence(0, out),
+            Some(MidiFxCue::Home) => {
+                self.silence(0, out);
+                self.go_home();
+            }
+            None => {}
         }
+        // The walk starts again from the start chord where a play begins,
+        // where the playhead goes back — a loop's wrap, which always begins
+        // a block — and where a clip begins: at the block's start for the
+        // first two, at the clip's first sample for the last.
+        // Both can fall in one block — a clip beginning later in the block a
+        // loop went round in — and each starts the walk again, in order.
+        let begun = ctx.playing && (!self.playing || ctx.first_tick < self.last_tick);
+        let mut restarts = [begun.then_some(0u32), ctx.clip_start.filter(|&at| !begun || at > 0)];
         self.playing = ctx.playing;
         self.last_tick = ctx.first_tick;
         if self.release {
@@ -408,6 +444,14 @@ impl MidiEffect for Tonnetz {
         for (i, ev) in input.iter().enumerate() {
             if taken(&early, i) {
                 continue;
+            }
+            // A restart lands before the first key struck at or after it,
+            // after the offs that close the clip before.
+            for pending in &mut restarts {
+                if let Some(at) = pending.filter(|&at| is_on(ev) && ev.sample_offset >= at) {
+                    *pending = None;
+                    self.restart(at, out);
+                }
             }
             if is_on(ev) && ev.data1 & 0x7F < self.split {
                 // The zone's keys struck together arrive one by one: those
@@ -437,6 +481,9 @@ impl MidiEffect for Tonnetz {
                 push(out, *ev);
             }
         }
+        for at in restarts.into_iter().flatten() {
+            self.restart(at, out);
+        }
         self.clock += u64::from(ctx.num_frames);
     }
 
@@ -455,20 +502,15 @@ impl MidiEffect for Tonnetz {
         self.zone = 0;
         self.revoice = false;
         self.release = false;
+        self.cue = None;
         self.playing = false;
         self.last_tick = 0;
         self.clock = 0;
         self.go_home();
     }
 
-    fn cue(&mut self, cue: MidiFxCue, out: &mut Vec<MidiEvent>) {
-        match cue {
-            MidiFxCue::Silence => self.silence(0, out),
-            MidiFxCue::Home => {
-                self.silence(0, out);
-                self.go_home();
-            }
-        }
+    fn cue(&mut self, cue: MidiFxCue) {
+        self.cue = Some(cue);
     }
 
     fn parameter_count(&self) -> usize {

@@ -199,7 +199,7 @@ mod tests {
             chord: 1 << 40 | 1 << 48 | 1 << 55 | 1 << 58,
             pressed: 1 << 71,
             fitted: 1 << 72,
-        });
+        }, 0);
         let shown = screen(&app, 120, 32);
         assert!(shown.contains("C7/E  held"), "{shown}");
         assert!(shown.contains("E2 \u{00b7} C3 \u{00b7} G3 \u{00b7} Bb3"), "{shown}");
