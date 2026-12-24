@@ -2169,9 +2169,11 @@ reach. Notes from keys that aren't pads play as themselves.
 ### Grid: every key is a chord
 
 With **mode** on **grid**, every key plays one chord, always the same
-one. Each octave of the keyboard is one row of the map: twelve chords,
+one. The key's name isn't the chord's: C4 plays Gm, and F4 plays the start
+chord. Each octave of the keyboard is one row of the map: twelve chords,
 major and minor in turn, and any two keys side by side share two notes,
-so sliding along the keys sounds smooth. The octave above is the row
+so sliding along the keys sounds smooth — except from B to the next C,
+where you step onto the next row. The octave above is the row
 above on the map, a major third up, so the same key one octave up plays a
 different chord, and three octaves up you're back where you started. All
 24 major and minor chords are on the keyboard, most of them more than
@@ -2200,12 +2202,17 @@ knob says what happens when you hold more than one key:
   the notes they share keep ringing. Let go of it and the chord of the key
   you're still holding comes back, like a mono synth. A chord struck on its
   own plays with its root at the bottom. **latch** keeps the last chord
-  ringing.
+  ringing, and the chords you play after it move smoothly from it.
 - **stack**: every key you hold plays its own chord at once, so you can
-  layer two or three chords. A note two chords share plays once, and
-  letting go of one key never stops a note another key still needs.
+  layer two or three chords. A note two chords share plays once, at the
+  loudness of the key that started it, and letting go of one key never
+  stops a note another key still needs. The computer keyboard plays one
+  key at a time, so try stack from a MIDI keyboard, or hold a triangle
+  with the mouse and play a key.
 
-**7ths**, **bass** and **voicing** work as in the other modes. Pressing
+**7ths**, **bass** and **voicing** work as in the other modes, except that
+nothing is voiced below C1 from the C1 octave up, and a bass note that
+would fall under C1 is left out rather than rumbling. Pressing
 play, a loop coming round or a clip starting stops a latched chord if no
 key is down, so a clip of grid chords plays the same from anywhere.
 
@@ -2226,7 +2233,8 @@ showing its chord and its key, the keys you play lit with their notes.
 Under it, a strip of the octaves (each with the chord its F plays) and the
 twelve keys of the octave you last played, each with its chord and what
 that chord is in the key. A small panel shows the rows around the one you
-last played. Click a triangle to play its chord; drag across triangles to
+last played, and one too narrow for the triangles lists that octave's
+twelve keys and their chords instead. Click a triangle to play its chord; drag across triangles to
 walk with the mouse.
 
 The knobs (`Enter` on the tonnetz row, then `j`/`k` and `h`/`l`). A knob

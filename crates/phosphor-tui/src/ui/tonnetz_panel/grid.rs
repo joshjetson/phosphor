@@ -9,8 +9,9 @@
 //! there is room; the keys down light theirs in the accent, with their
 //! three notes at the corners where the rows are tall. In one, a key held behind the one sounding
 //! is lit in the track's colour; the chord sounding shows its copies in
-//! the other rows half lit, and `◆` marks the start chord's. A small pane
-//! shows a window of the rows, round the row last played.
+//! the other rows half lit, and `◆` marks the start chord's. A short pane
+//! shows a window of the rows, round the row last played; a pane too
+//! narrow for the triangles' names lists that row's twelve keys instead.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -36,8 +37,15 @@ const ALL: (i32, i32) = (-1, 9);
 /// Cells for the octaves' names at the left.
 const NAMES_W: u16 = 4;
 
-/// The narrowest square: four cells, two for each of its triangles.
-const MIN_W: f64 = 4.0;
+/// The narrowest square that still names its two chords.
+const MIN_W: f64 = 8.0;
+
+/// Cells a key takes in the strip: " F#4 F#m7 ".
+const ENTRY_W: u16 = 11;
+
+/// The tight entry, where the roomy ones would not show all twelve:
+/// "◆F#4 F#m".
+const TIGHT_W: u16 = 8;
 
 /// What the grid shows.
 pub(super) struct GridScene {
@@ -48,6 +56,8 @@ pub(super) struct GridScene {
     /// The keys down, and those of them sounding.
     pub pressed: u128,
     pub lit: u128,
+    /// The colour the chords sounding have — maj7 and m7 with the 7ths on.
+    pub colour: Colour,
     /// The key under the pointer.
     pub hover: Option<u8>,
     /// The octave last played, which a window of the rows is kept round.
@@ -56,6 +66,11 @@ pub(super) struct GridScene {
 }
 
 impl GridScene {
+    /// A chord sounding, named in its colour.
+    fn name(&self, triad: Triad) -> String {
+        chord_name(triad, self.colour, None)
+    }
+
     /// How a key's triangle is lit.
     fn lit(&self, key: u8, triad: Triad) -> Lit {
         let down = self.pressed & 1 << key != 0;
@@ -113,18 +128,14 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut H
     let first = cell_of(60, scene.start);
     let last = cell_of(71, scene.start);
     let (x_lo, x_hi) = (f64::from(first.x), f64::from(last.x + 1));
-    let fit = (f64::from(field.width) / (x_hi - x_lo)).floor();
-    let w = fit.max(MIN_W);
-    // A pane too narrow for a whole row is kept on the key sounding — the
-    // highest, as the window of rows is — or on F, where the start is.
-    let across = if fit >= MIN_W {
-        (x_lo + x_hi) / 2.0
-    } else {
-        let key = if scene.lit != 0 { 127 - scene.lit.leading_zeros() as u8 } else { 65 };
-        cell_of(key, scene.start).centre().0
-    };
+    let w = (f64::from(field.width) / (x_hi - x_lo)).floor();
+    // Triangles too narrow to carry their names would be a dark pattern:
+    // the octave played last is listed key by key instead.
+    if w < MIN_W {
+        return strip(buf, area, scene, hits);
+    }
     let rows_mid = f64::from(lo - HOME_OCTAVE) + f64::from(hi - lo + 1) / 2.0;
-    let view = View { area: field, w, h, shear: 0.0, centre: (across, rows_mid) };
+    let view = View { area: field, w, h, shear: 0.0, centre: ((x_lo + x_hi) / 2.0, rows_mid) };
     let shown = |cell: Cell| (lo..=hi).contains(&(cell.y + HOME_OCTAVE));
     let key = |cell: Cell| key_of(cell, scene.start).filter(|_| shown(cell));
     let ground = |cell: Cell| {
@@ -132,7 +143,6 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut H
     };
     fill(buf, &view, &ground, &|cell| key(cell).map(Target::GridKey), hits);
 
-    let roomy = w >= 8.0;
     for oct in lo..=hi {
         let Some(c) = c_of(oct) else { continue };
         for k in c..c.saturating_add(12).min(128) {
@@ -141,9 +151,9 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut H
             let lit = scene.lit(k, triad);
             let field = ground_of(cell, lit, scene.sounding, scene.tc, 1);
             let ink = theme::ink_on(field);
-            let name = chord_name(triad, Colour::Plain, None);
             let bold = Style::default().fg(ink).add_modifier(Modifier::BOLD);
             if lit == Lit::Chord {
+                let name = scene.name(triad);
                 // Rows too short for the big letters still name it.
                 if h >= 3.0 {
                     name_in(buf, &view, cell, &name, ink, w * 0.5);
@@ -156,10 +166,7 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut H
                 }
                 continue;
             }
-            if !roomy {
-                continue;
-            }
-            label(buf, &view, cell, 0, &name, bold);
+            label(buf, &view, cell, 0, &chord_name(triad, Colour::Plain, None), bold);
             // The wide side of the triangle takes the second line: below
             // its middle for a lower half, above for an upper.
             let kdy = if cell.up { 1 } else { -1 };
@@ -186,6 +193,48 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut H
             };
             put_str(buf, area.x, row as u16, &format!("{:>3}", format!("C{oct}")), style);
         }
+    }
+}
+
+/// The grid too narrow for its triangles: the octave played last, each
+/// key with its chord on the field its triangle has — down the columns,
+/// as many across as fit — every key a place the mouse can press.
+fn strip(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut HitMap) {
+    let Some(c) = c_of(scene.focus.clamp(ALL.0, ALL.1)) else { return };
+    let rows_at = |w: u16| 12u16.div_ceil((area.width / w).max(1));
+    // Roomy entries where twelve fit, tight ones where they do not.
+    let entry = if rows_at(ENTRY_W) <= area.height { ENTRY_W } else { TIGHT_W };
+    let rows = rows_at(entry);
+    // Rows that still do not fit scroll to keep the key sounding in view.
+    let sounding = (c..c.saturating_add(12).min(128)).rposition(|k| scene.lit & 1 << k != 0);
+    let skip = sounding.map_or(0, |i| (i as u16 % rows + 1).saturating_sub(area.height));
+    for (i, k) in (c..c.saturating_add(12).min(128)).enumerate() {
+        let (col, row) = (i as u16 / rows, i as u16 % rows);
+        let left = col * entry;
+        if row < skip || row - skip >= area.height || left >= area.width {
+            continue;
+        }
+        let row = row - skip;
+        let width = entry.min(area.width - left);
+        let cell = cell_of(k, scene.start);
+        let triad = cell.triad();
+        let lit = scene.lit(k, triad);
+        let field = ground_of(cell, lit, scene.sounding, scene.tc, 1);
+        let name = if lit == Lit::Chord { scene.name(triad) } else { chord_name(triad, Colour::Plain, None) };
+        let mark = if triad == scene.start { "\u{25C6}" } else { " " };
+        let text = if entry == ENTRY_W {
+            format!("{mark}{:<4}{name:<6}", note_name(k))
+        } else {
+            format!("{mark}{:<3} {name}", note_name(k))
+        };
+        let text: String = text.chars().take(usize::from(width)).collect();
+        let at = Rect { x: area.x + left, y: area.y + row, width, height: 1 };
+        let mut style = Style::default().fg(theme::ink_on(field)).bg(field);
+        if lit == Lit::Chord {
+            style = style.add_modifier(Modifier::BOLD);
+        }
+        put_str(buf, at.x, at.y, &format!("{text:<w$}", w = usize::from(at.width)), style);
+        hits.add(at, Target::GridKey(k));
     }
 }
 

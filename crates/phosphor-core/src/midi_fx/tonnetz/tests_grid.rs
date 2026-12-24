@@ -187,6 +187,29 @@ fn sevenths_and_bass_apply() {
     }
 }
 
+/// Nothing is led under C1 from the C1 octave, and a bass that would fall
+/// under C1 is left out rather than sounding mud — one and stacked.
+#[test]
+fn nothing_sounds_under_c1_from_c1_up() {
+    for keys in [0.0, 1.0] {
+        let mut rig = Rig::with(&[(TONNETZ_MODE_PARAM, 3.0), (TONNETZ_KEYS_PARAM, keys), (TONNETZ_BASS_PARAM, 1.0)]);
+        assert_eq!(rig.press(29), vec![24, 28, 31], "keys {keys}: F1's C with no bass under C1");
+        rig.release(29);
+        // Overlapping keys across the C1 octave: every voice stays up.
+        for k in 24..36u8 {
+            rig.press(k);
+            assert!(rig.ears.sounding().iter().all(|&n| n >= 24), "keys {keys}, key {k}: {:?}", rig.ears.sounding());
+            if k > 24 {
+                rig.release(k - 1);
+            }
+        }
+        rig.release(35);
+        assert!(rig.ears.sounding().is_empty());
+    }
+    assert_eq!(band(29).0, 24, "the C1 band stops at C1");
+    assert_eq!(band(41).0, 31, "C2's reaches a fourth under");
+}
+
 /// No path leaves a note hanging, one or stacked, latched or not: the keys
 /// up in any order, a flush, the panel's stop and home, the mode or the
 /// keys knob turned under held keys, latch off; and a play, a wrap or a

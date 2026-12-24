@@ -37,7 +37,7 @@ use phosphor_plugin::MidiEvent;
 use super::lattice::{Cell, Triad};
 use super::layers::Colour;
 use super::voice::stacked;
-use super::{newest, Bass, Tonnetz, MIN_RANGE};
+use super::{newest, Bass, Mode, Tonnetz, MIN_RANGE};
 
 /// The key of every octave the start chord's column is: F.
 pub const ANCHOR: u8 = 5;
@@ -103,11 +103,18 @@ pub fn key_of(cell: Cell, start: Triad) -> Option<u8> {
 #[must_use]
 pub fn band(key: u8) -> (u8, u8) {
     let c = key - key % 12;
-    (c.saturating_sub(BELOW), c.saturating_add(MIN_RANGE).min(127))
+    // Not under C1 from a key at or over it: lower is mud.
+    let low = if c >= FLOOR { c.saturating_sub(BELOW).max(FLOOR) } else { c.saturating_sub(BELOW) };
+    (low, c.saturating_add(MIN_RANGE).min(127))
 }
 
 /// How far under its octave's C a led chord may reach.
 const BELOW: u8 = 5;
+
+/// C1: no voice is led under it from a key in its octave or higher, and
+/// no bass sounds under it at all — it would be mud, so it is left out.
+/// A key under C1 still plays its chord where it is asked.
+pub const FLOOR: u8 = 24;
 
 /// The root of `t` in `key`'s octave.
 const fn root_pitch(key: u8, t: Triad) -> u8 {
@@ -265,7 +272,7 @@ impl Tonnetz {
         let v = stacked(&tones[..n], root_pitch(key, chord), self.spread_now());
         let bass = match self.bass_now() {
             Bass::Off => None,
-            Bass::Root | Bass::Lowest => v.lowest().and_then(|n| n.checked_sub(12)),
+            Bass::Root | Bass::Lowest => v.lowest().and_then(|n| n.checked_sub(12)).filter(|&b| b >= self.bass_floor()),
         };
         v.keys() | bass.map_or(0, |b| 1 << b)
     }
@@ -312,6 +319,12 @@ impl Tonnetz {
                 self.fingers.book.add(key, notes);
             }
         }
+    }
+
+    /// The lowest note a bass may sound: C1 on the grid, any elsewhere —
+    /// the other modes' range knobs keep their bass where it always was.
+    pub(super) fn bass_floor(&self) -> u8 {
+        if self.mode == Mode::Grid { FLOOR } else { 0 }
     }
 
     /// A play, a lap or a clip beginning, on the grid: with no key down,

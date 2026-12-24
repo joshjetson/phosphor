@@ -124,6 +124,14 @@ impl Live {
         lit
     }
 
+    /// What a grid key sounding is playing, named: in one, the chord the
+    /// engine says it struck; in a stack, the key's own chord — both in the
+    /// colour the engine reports, sevenths and all.
+    fn grid_chord(&self, key: u8) -> String {
+        let triad = if self.stack { chord_of(key, self.home) } else { self.walk.chord };
+        chord_name(triad, self.played.colour, None)
+    }
+
     /// The octave the grid keeps in view: the highest key sounding, or
     /// held, or the row the engine says was played last.
     fn grid_focus(&self) -> i32 {
@@ -257,6 +265,7 @@ pub(super) fn render(
         sounding: live.sounding,
         pressed: live.keys.pressed,
         lit: live.grid_lit(),
+        colour: live.played.colour,
         hover: hovered.and_then(|t| if let Target::GridKey(k) = t { Some(k) } else { None }),
         focus: live.grid_focus(),
         tc,
@@ -405,7 +414,7 @@ fn grid_status(live: &Live, accent: Style) -> Line<'static> {
     }
     let names: Vec<String> = (0..128u8)
         .filter(|&k| lit & 1 << k != 0)
-        .map(|k| format!("{} {}", phosphor_app::format::note_name(k), chord_name(chord_of(k, live.home), Colour::Plain, None)))
+        .map(|k| format!("{} {}", phosphor_app::format::note_name(k), live.grid_chord(k)))
         .collect();
     let behind = (live.keys.pressed & !lit).count_ones();
     let rest = match behind {

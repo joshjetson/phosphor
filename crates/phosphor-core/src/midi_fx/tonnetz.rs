@@ -404,7 +404,7 @@ impl Tonnetz {
         }
         match self.bass_now() {
             Bass::Off => None,
-            Bass::Lowest => voicing.lowest().and_then(|n| n.checked_sub(12)),
+            Bass::Lowest => voicing.lowest().and_then(|n| n.checked_sub(12)).filter(|&b| b >= self.bass_floor()),
             Bass::Root => self.bass_under(self.root()),
         }
     }
@@ -416,12 +416,13 @@ impl Tonnetz {
 
     /// Pitch class `pc` under the range: of its pitches from a fifth under
     /// the octave below the range up to the range, the one nearest the
-    /// last bass, or the octave just under the range when there is none.
+    /// last bass, or the octave just under the range when there is none —
+    /// none at all under the floor (see `bass_floor`).
     fn bass_under(&self, pc: u8) -> Option<u8> {
         let low = i32::from(self.range().0);
         let aim = self.bass_note.map_or(low - 6, i32::from);
         (low - 17..low)
-            .filter(|p| *p >= 0 && p.rem_euclid(12) == i32::from(pc))
+            .filter(|p| *p >= i32::from(self.bass_floor()) && p.rem_euclid(12) == i32::from(pc))
             .min_by_key(|p| ((p - aim).abs(), *p))
             .map(|p| p as u8)
     }
@@ -539,7 +540,6 @@ impl Tonnetz {
         }
     }
 }
-
 
 /// The newest of `keys` by `at`, when each went down: a mono synth's
 /// last-note rule. A walk over the keys held — a hand's worth.

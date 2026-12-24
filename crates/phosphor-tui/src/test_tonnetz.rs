@@ -409,13 +409,13 @@ mod tests {
         }
     }
 
-    /// A small panel shows a window of the rows, round the row played last
+    /// A short panel shows a window of the rows, round the row played last
     /// — C7's when a key there is down, or after it comes up.
     #[test]
     fn a_small_grid_follows_the_row_played() {
         let (app, ti) = with_panel(GRID);
         let rows = |app: &App| {
-            let shown = screen(app, 90, 20);
+            let shown = screen(app, 200, 22);
             (1..=7).filter(|o| shown.contains(&format!(" C{o} "))).collect::<Vec<_>>()
         };
         let rest = rows(&app);
@@ -424,6 +424,24 @@ mod tests {
         at.octaves = 3;
         tell_all(&app, ti, &[], Triad::C, at, HandKeys::default());
         assert!(rows(&app).contains(&7), "round C7 after a key there came up: {:?}", rows(&app));
+    }
+
+    /// A panel too narrow for the triangles' names lists the octave played
+    /// last, key by key with its chord, and names what sounds in its
+    /// colour — Cmaj7 with the 7ths on, not C.
+    #[test]
+    fn a_narrow_grid_lists_its_keys_and_names_what_sounds() {
+        let (app, ti) = with_panel(GRID);
+        let small = screen(&app, 60, 16);
+        assert!(small.contains("C4  Gm") && small.contains("F4  C"), "the C4 octave listed: {small}");
+        let mut seventh = played(Layer::Single);
+        seventh.colour = Colour::Seventh;
+        let keys = HandKeys { chord: 1 << 60 | 1 << 64 | 1 << 67 | 1 << 71, pressed: 1 << 65, fitted: 0 };
+        tell_all(&app, ti, &[], Triad::C, seventh, keys);
+        let small = screen(&app, 60, 16);
+        assert!(small.contains("tonnetz grid \u{00b7} Cmaj7") && small.contains("F4  Cma"), "in its colour: {small}");
+        let shown = screen(&app, 140, 40);
+        assert!(shown.contains("F4 Cmaj7"), "so does the status line: {shown}");
     }
 
     /// Every triangle of the grid is a place: pressed, it plays the one
