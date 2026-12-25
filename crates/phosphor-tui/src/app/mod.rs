@@ -23,6 +23,7 @@ use phosphor_core::{AudioRequest, EngineConfig};
 use phosphor_midi::ring::midi_ring_buffer;
 use phosphor_app::engine_build;
 
+use standard_keys::Cut;
 use crate::state::{self, ClipTab, ClipViewFocus, ConfirmKind, FxPanelTab, InputModalKind, InstrumentType, NavState, Pane, PianoRollFocus, SpaceAction, TransportElement};
 mod add_browser_keys;
 mod add_track;
@@ -75,6 +76,7 @@ mod presets;
 mod session_io;
 mod song_key;
 mod space_search_keys;
+pub(crate) mod standard_keys;
 mod stretch_ops;
 mod clips;
 mod deck;
@@ -333,6 +335,9 @@ pub struct App {
     pub(crate) held_edit: Option<(crate::state::undo::StateSlice, &'static str)>,
     /// `'` was pressed: the next digit jumps to that section.
     pub(crate) jump_armed: bool,
+    /// What Ctrl+C, Ctrl+X and Ctrl+V need to remember between keys — see
+    /// [`standard_keys`].
+    pub(crate) standard_keys: standard_keys::Shortcuts,
     /// The mouse: whether it is on, the frame's clickable places, the
     /// pointer — see [`mouse`].
     pub(crate) mouse: mouse::Mouse,
@@ -767,6 +772,7 @@ impl App {
             live_take_notes: 0,
             held_edit: None,
             jump_armed: false,
+            standard_keys: Default::default(),
             mouse: Default::default(),
             pressing: false,
             value_flash: Default::default(),
@@ -964,6 +970,7 @@ impl App {
         let backend = CrosstermBackend::new(screen);
         let mut terminal = Terminal::new(backend)?;
         crate::console::capture_mouse(self.mouse.on);
+        crate::console::tell_keys_apart(true);
 
         // Install panic hook that restores terminal before printing the panic
         let original_hook = std::panic::take_hook();
@@ -1002,6 +1009,7 @@ impl App {
 
         // Restore terminal — always runs even if main_loop errored
         crate::console::report_key_releases(false);
+        crate::console::tell_keys_apart(false);
         crate::console::capture_mouse(false);
         let _ = terminal::disable_raw_mode();
         let _ = execute!(

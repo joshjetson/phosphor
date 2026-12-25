@@ -150,6 +150,7 @@ Tell us what you think, and what you're making, on
 [The main screen](#the-main-screen) ·
 [Quick Start](#quick-start) ·
 [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) ·
+[Copy and paste the usual way](#copy-and-paste-the-usual-way--ctrlc-ctrlv) ·
 [Using the mouse](#using-the-mouse--click-what-youd-press) ·
 [Make a beat with the mouse](#make-a-beat-with-the-mouse) ·
 [Plugging in MIDI gear](#plugging-in-midi-gear) ·
@@ -420,6 +421,57 @@ a tap back, `Esc` calls it off. Phosphor remembers them on this computer;
 
 Over SSH, notes can land a little early or late; record quantize (in the
 piano roll's `[settings]` tab) tidies a take.
+
+### Copy and paste the usual way — `Ctrl+C`, `Ctrl+V`
+
+Not a vim person? The keys every other program uses work too, alongside
+Phosphor's own:
+
+| Key | Does what | Same as |
+|-----|-----------|---------|
+| `Ctrl+C` | Copy | `y` |
+| `Ctrl+X` | Cut — copy, then delete | `y`, then that spot's delete |
+| `Ctrl+V` | Paste | `p` |
+| `Ctrl+Z` | Undo | `u` |
+| `Ctrl+Y` or `Ctrl+Shift+Z` | Redo | `Ctrl+R` |
+
+They work wherever the letter does — a clip in the lanes, highlighted notes
+in the piano roll, a step, an effect in the rack, a sampler pad, a circle in
+the playground, the loop brace, points on the ruler — and do exactly what
+the letter does there. A cut asks where a delete asks (a clip, an effect),
+and `Ctrl+Z` puts it back.
+
+`Ctrl+C` with nothing to copy asks `Quit Phosphor?  y/n`, and pressing
+`Ctrl+C` again at the question quits — so `Ctrl+C` twice still gets you
+out. After a copy, the next `Ctrl+C` asks to quit too. In a name or a
+search, `Ctrl+C` closes the field, as `Esc` does; the other shortcuts leave
+your typing alone.
+
+`Ctrl+Y` redoes in every terminal. `Ctrl+Shift+Z` needs one that tells it
+from `Ctrl+Z` — kitty, Ghostty, WezTerm, or iTerm2 with **Settings →
+Profiles → Keys → General → "Apps can change how keys are reported"** on.
+
+**Cmd on a Mac.** `Cmd+C` and the rest belong to the terminal app — they
+copy the text on the screen, not your song. Phosphor takes `Cmd` the same
+as `Ctrl` when it gets through, but most terminals keep it, so the simple
+way is to tell your terminal to send the `Ctrl` key for `Cmd` (best in a
+profile of its own, since it changes `Cmd+C` for every program in it):
+
+- **iTerm2:** Settings → Profiles → Keys → Key Mappings → `+`. Press `⌘C`,
+  choose **Send Hex Code**, type `0x03`. Then `⌘X` `0x18`, `⌘V` `0x16`,
+  `⌘Z` `0x1a`, and `⌘⇧Z` `0x19`.
+- **kitty** (`kitty.conf`): `map cmd+c send_text all \x03`, and the same
+  with `cmd+x` `\x18`, `cmd+v` `\x16`, `cmd+z` `\x1a`, `cmd+shift+z` `\x19`.
+- **Ghostty** (config): `keybind = cmd+c=text:\x03`, and the same with
+  `cmd+x=text:\x18`, `cmd+v=text:\x16`, `cmd+z=text:\x1a`,
+  `cmd+shift+z=text:\x19`.
+- **WezTerm** (`config.keys`): `{ key = 'c', mods = 'CMD', action =
+  wezterm.action.SendKey { key = 'c', mods = 'CTRL' } }`, and the same for
+  `x`, `v` and `z`; `CMD|SHIFT` with `z` sends `y` with `CTRL`.
+- **Terminal.app** can't pass `Cmd` to a program at all — use `Ctrl` there.
+
+On Windows Terminal, `Ctrl+V` pastes the clipboard's text by default; to
+paste in Phosphor, remove that binding in its Settings → Actions.
 
 ### Using the mouse — click what you'd press
 
@@ -1026,7 +1078,7 @@ program with `program` — stepping the program stays in its bank (see
 - 128 presets per instrument, 32 characters per name
 
 **Undo/Redo**
-- `u` undoes the last action, `Ctrl+R` redoes
+- `u` undoes the last action, `Ctrl+R` redoes (`Ctrl+Z` and `Ctrl+Y` too)
 - Works for everything that changes the session: notes and highlights, yanks
   and pastes, clips and whole tracks, knobs on any panel, the effect chain,
   recorded takes, loop-section cuts and stamps, sequencer patterns, and the
@@ -3610,6 +3662,11 @@ the layering move.
 
 **Copy the loop section** — See Loop: the brace lifts and stamps sections.
 
+**Copy, cut and paste the usual way** — `Ctrl+C`, `Ctrl+X` and `Ctrl+V`
+work wherever `y` and `p` do, and do the same; `Ctrl+Z` undoes, `Ctrl+Y`
+redoes. `Cmd` too on a Mac, once the terminal passes it on. See
+[Copy and paste the usual way](#copy-and-paste-the-usual-way--ctrlc-ctrlv).
+
 **Count-in** — `Space+1` to the transport, `h`/`l` to the `cnt` element,
 `Enter` cycles off → 1 bar → 2 bars. With it set, arm recording
 (`Space+R`) and press play (`Space+P`): the bars click down before the
@@ -3915,9 +3972,10 @@ between grid, strength (25–100%) and apply, `h`/`l` adjusts, `Enter` on
 apply commits. To quantize *as you record*, set record quantize in the
 `[settings]` tab.
 
-**Quit** — `Ctrl+C` anywhere, or `q` in the tracks or transport pane. With
-changes since the song was saved or opened it asks `Unsaved changes — quit
-anyway?  y/n` first; a second `Ctrl+C` there is yes.
+**Quit** — `q` in the tracks or transport pane, or `Ctrl+C` where there is
+nothing to copy: it asks `Quit Phosphor?  y/n`. With changes since the song
+was saved or opened both ask `Unsaved changes — quit anyway?  y/n` instead;
+a second `Ctrl+C` at either question is yes.
 
 **Razor (cut clips with the mouse or the keys)** — On the tracks pane press
 `t`, or click the `✂` left of the bar numbers: `-- RAZOR --`. Click a clip
@@ -3937,7 +3995,7 @@ rolling.
 **Record the set (the playground)** — `b` in the playground records what
 the room hears to a wav in the export folder; `b` again stops and keeps it.
 
-**Redo** — `Ctrl+R`, everywhere.
+**Redo** — `Ctrl+R`, everywhere (`Ctrl+Y` and `Ctrl+Shift+Z` too).
 
 **Rename a track** — Select the track, `h`/`l` to its label cell, press
 `n`, type the name (8 characters max), `Enter`.
@@ -4043,7 +4101,7 @@ one press of `u` — as is a hug, which `u` takes back whole. You do not need
 the strip to see what a pad is holding: the pad panel draws the same waveform
 three rows tall under the controls.
 
-**Undo** — `u`, for everything: notes, knobs, effects, takes, cuts,
+**Undo** — `u` (or `Ctrl+Z`), for everything: notes, knobs, effects, takes, cuts,
 stamps, pads and zones. A sweep of one knob folds into a single step. While recording,
 `u` scraps the in-flight pass first, then peels committed takes
 newest-first. `Space+Z` lists every step to go back to any of them.
@@ -4103,10 +4161,11 @@ session keeps both. Full section:
 | Key | Action |
 |-----|--------|
 | `Space` | Open command menu |
-| `Ctrl+C` | Quit — with unsaved changes it asks first (`y`/`n`; a second `Ctrl+C` is yes). `q` quits too, in the tracks or transport pane |
+| `Ctrl+C` | Copy, as `y` does there — with nothing to copy it asks to quit (`y`/`n`; a second `Ctrl+C` is yes). `q` quits too, in the tracks or transport pane |
+| `Ctrl+X` / `Ctrl+V` | Cut (copy, then that spot's delete) / paste, as `p` does |
 | `Ctrl+S` | Save — straight back to the open file; on a new session it opens the save picker |
-| `u` | Undo last action (not while typing a name or a search, where it is a letter) |
-| `Ctrl+R` | Redo |
+| `u` / `Ctrl+Z` | Undo last action (not while typing a name or a search, where it is a letter) |
+| `Ctrl+R` / `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
 | `Ctrl+K` | Play the computer keyboard; `Ctrl+K` or `Esc` again leaves |
 | `Tab` | Cycle between panes / tabs |
 | `Esc` | Back / close menu / clear highlights |

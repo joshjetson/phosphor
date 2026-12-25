@@ -241,6 +241,7 @@ impl App {
         let Some(lfo) = self.nav.tracks.get(track_idx).and_then(|t| t.lfos.get(slot)).copied() else { return };
         self.nav.lfo.copied = Some(lfo);
         self.flash("lfo copied \u{00b7} p on another LFO pastes it");
+        self.copied(Cut::Key('d'));
     }
 
     /// `p`: the copied settings onto this LFO. Its control and its mute

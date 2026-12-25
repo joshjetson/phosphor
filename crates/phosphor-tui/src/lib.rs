@@ -88,6 +88,8 @@ mod test_section;
 #[cfg(test)]
 mod test_song_key;
 #[cfg(test)]
+mod test_standard_keys;
+#[cfg(test)]
 mod test_main_screen;
 #[cfg(test)]
 mod test_sections;

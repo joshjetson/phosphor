@@ -75,6 +75,7 @@ impl App {
         let label = instance.fx_type.label();
         self.nav.midi_fx_copied = Some(instance);
         self.flash(format!("{label} copied \u{00b7} p in another track's rack pastes it"));
+        self.copied(Cut::Key('d'));
     }
 
     /// `p` in the rack: the copied device onto this track. A track that

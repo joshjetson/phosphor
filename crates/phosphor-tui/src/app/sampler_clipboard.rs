@@ -20,6 +20,8 @@ impl App {
                 let words = format!("{} copied \u{00b7} p pastes it on any key", clip.label());
                 self.sampler_clip = Some(clip);
                 self.flash(words);
+                // `d` there takes one sound, and `y` took the whole pad.
+                self.copied(Cut::Never("a whole pad"));
             }
             Err(message) => self.flash(message),
         }

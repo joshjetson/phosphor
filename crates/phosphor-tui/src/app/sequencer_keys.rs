@@ -669,6 +669,7 @@ impl App {
             }
             self.seq_step_clip = Some(step);
             self.flash("step yanked \u{00b7} p drops it on the cursor");
+            self.copied(Cut::Key('x'));
         } else {
             let slot = state.selected_slot();
             self.seq_pattern_clip = Some(Box::new(state.block(slot as usize)));
@@ -676,6 +677,7 @@ impl App {
                 "pattern {} yanked \u{00b7} p pastes it, any track",
                 (b'A' + slot) as char
             ));
+            self.copied(Cut::Key('X'));
         }
     }
 

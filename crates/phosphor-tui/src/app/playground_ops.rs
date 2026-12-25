@@ -302,6 +302,7 @@ impl App {
             Ok(slot) => {
                 self.flash(format!("{} copied \u{b7} p pastes it", slot.name));
                 self.nav.playground_screen.clipboard = Some(slot);
+                self.copied(Cut::Key('d'));
             }
             Err(why) => self.flash(why),
         }

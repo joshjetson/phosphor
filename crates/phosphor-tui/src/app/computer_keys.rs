@@ -17,7 +17,7 @@ use phosphor_midi::note::note_name;
 use phosphor_midi::{clock, MidiMessage};
 
 impl App {
-    /// The hook at the top of `dispatch_event`: answers whether the event
+    /// The hook at the top of `take_event`: answers whether the event
     /// was the computer keyboard's, and nothing else should see it.
     pub(crate) fn computer_keys_event(&mut self, event: &Event) -> bool {
         let Event::Key(key) = *event else {
@@ -67,8 +67,9 @@ impl App {
         // Ctrl's keys still save, quit and redo; Space opens the menu over
         // the mode; Tab and ←/→ move about; + and - set the tempo. Each
         // lets go of the notes first. Alt is not let through: Alt+q is a
-        // `q` to a pane, and that quits.
-        let passes = key.modifiers.contains(KeyModifiers::CONTROL)
+        // `q` to a pane, and that quits. Cmd is Ctrl's twin for copy, paste
+        // and undo, so it passes too.
+        let passes = key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::SUPER)
             || matches!(
                 key.code,
                 KeyCode::Char(' ' | '+' | '-' | '=') | KeyCode::Tab | KeyCode::BackTab | KeyCode::Left | KeyCode::Right
@@ -213,8 +214,8 @@ impl App {
     fn learn_computer_key(&mut self, key: KeyEvent) -> bool {
         let keys = &mut self.nav.computer_keys;
         match key.code {
-            // Ctrl+C still quits, Ctrl+S still saves.
-            _ if key.modifiers.contains(KeyModifiers::CONTROL) => return false,
+            // Ctrl's keys still copy, quit and save.
+            _ if key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::SUPER) => return false,
             KeyCode::Esc => {
                 keys.learning = None;
                 self.flash("learn cancelled \u{00b7} old keys kept");

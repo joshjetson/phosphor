@@ -14,7 +14,6 @@ dispatch_event	Char('~')	an LFO on the control under the cursor: needs a keyboar
 dispatch_event	Char('G')	scroll shortcut: the arrows reach the same place
 dispatch_event	Char('N')	alias of n: a question's NO action button sends n
 dispatch_event	Char('q')	alias of Esc: BACK does the same
-dispatch_event	Ctrl+Char('c')	quit: deliberately not on the deck
 dispatch_event	Char('\')	section jump (' and a number): needs a keyboard; on the deck the ruler's sections row braces any section (Enter) for the transport to play
 dispatch_event	Delete	typing: needs the on-screen keyboard
 dispatch_event	End	scroll shortcut: the arrows reach the same place

@@ -455,6 +455,16 @@ impl App {
         self.quit_past_changes();
     }
 
+    /// Ctrl+C with nothing to copy. It is asked even of a saved song: the
+    /// key copies now, and a quit nobody meant is the one thing it must
+    /// not do. A second Ctrl+C at the question is the yes.
+    pub(crate) fn ask_quit(&mut self) {
+        if self.nav.undo_stack.is_changed() {
+            return self.request_quit();
+        }
+        self.nav.confirm_modal.show(ConfirmKind::Quit, "Quit Phosphor?  y/n");
+    }
+
     /// Quit, the changes let go — but kept as a version first, so a yes
     /// that meant no is one Space+U away from undone.
     pub(crate) fn quit_past_changes(&mut self) {

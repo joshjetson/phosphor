@@ -371,6 +371,21 @@ impl App {
         self.commit_viewed_track(undo_before, "delete notes");
     }
 
+    /// `d` on a highlight: its notes gone, the highlight with them, and
+    /// whatever they were sounding stopped. Ctrl+X's second half too.
+    pub(crate) fn delete_highlighted_notes(
+        &mut self,
+        col_range: Option<(usize, usize)>,
+        row_range: Option<(u8, u8)>,
+    ) {
+        self.delete_selected_notes(col_range, row_range);
+        self.nav.clip_view.piano_roll.clear_all_highlights();
+        self.send_clip_update();
+        // Kill any currently sounding notes from the deleted events
+        self.engine.panic();
+        crate::debug_log::user("piano roll: deleted highlighted notes");
+    }
+
     /// Yank notes matching the selected columns and/or rows.
     pub(crate) fn yank_selected_notes(
         &mut self,
@@ -401,6 +416,7 @@ impl App {
                 format!("{} note{} yanked", yanked.len(), if yanked.len() == 1 { "" } else { "s" }),
                 std::time::Instant::now(),
             ));
+            self.copied(Cut::Notes(col_range, row_range));
         }
     }
 

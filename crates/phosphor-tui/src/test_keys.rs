@@ -112,14 +112,16 @@ mod tests {
 
     /// Quitting a song with changes since it was saved asks first: `n`
     /// stays, `y` goes, and a second Ctrl+C at the question is a yes. A
-    /// song with nothing to lose quits at once.
+    /// song with nothing to lose is asked too, now that Ctrl+C copies.
     #[test]
     fn quitting_over_unsaved_changes_asks_first() {
         use crate::state::ConfirmKind;
         use crate::test_support::{press, press_ctrl};
         let mut app = app();
         press_ctrl(&mut app, 'c');
-        assert!(!app.running, "nothing to lose, and it still asked");
+        assert!(app.running && app.nav.confirm_modal.kind == ConfirmKind::Quit, "Ctrl+C quit without asking");
+        press_ctrl(&mut app, 'c');
+        assert!(!app.running, "a second Ctrl+C at the question did not quit");
 
         let mut app = self::app();
         app.create_instrument_track(crate::state::InstrumentType::Synth);

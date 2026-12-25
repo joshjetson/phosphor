@@ -556,6 +556,9 @@ pub enum ConfirmKind {
     CancelFreeze,
     /// Quitting with changes made since the song was saved or opened.
     QuitOverChanges,
+    /// Ctrl+C with nothing to copy: the key that used to quit at once now
+    /// copies, so with nothing to copy it asks rather than surprises.
+    Quit,
     /// Taking a circle out of the playground. Undoable, and asked about
     /// for an effect's reason: `d` is one key from the ones that walk the
     /// circles, and a circle playing stops with it.

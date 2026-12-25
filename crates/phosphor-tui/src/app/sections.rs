@@ -154,6 +154,7 @@ impl App {
                 );
                 self.nav.ruler.section_clip = Some(copy);
                 self.flash(words);
+                self.copied(Cut::Never("a section"));
             }
             Err(why) => self.flash(why),
         }

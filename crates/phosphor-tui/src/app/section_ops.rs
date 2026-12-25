@@ -147,6 +147,7 @@ impl App {
             self.nav.loop_editor.length_words(&self.nav.tempo),
             if tracks == 1 { "" } else { "s" },
         ));
+        self.copied(Cut::Key('x'));
     }
 
     /// `x` in the loop editor: lift and remove — one undo step across

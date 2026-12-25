@@ -17,7 +17,7 @@ impl App {
         // over the export panel — unless that key said something new.
         let mode = crate::ui::mode_tag(&self.nav).0;
         let said = self.status_message.as_ref().map(|(_, at)| *at);
-        self.dispatch_event(event);
+        self.take_event(event);
         if crate::ui::mode_tag(&self.nav).0 != mode && self.status_message.as_ref().map(|(_, at)| *at) == said {
             self.status_message = None;
         }
@@ -34,9 +34,8 @@ impl App {
         self.after_input();
     }
 
-    fn dispatch_event(&mut self, event: Event) {
-        use crate::debug_log as dbg;
-
+    /// An event as the terminal sent it, down to one pressed key.
+    fn take_event(&mut self, event: Event) {
         // The terminal losing the focus may never send the button coming
         // up: a drag is put down, and a key it is sounding ends.
         if matches!(event, Event::FocusLost) {
@@ -93,13 +92,21 @@ impl App {
             return;
         }
 
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            dbg::user("Ctrl+C → quit");
-            self.request_quit();
+        // Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z and their kin turn into the vim
+        // key they stand for here, and go down the same road below — see
+        // `standard_keys`.
+        if self.standard_key(key) {
             return;
         }
+        self.dispatch_event(key);
+    }
 
-        // The what's-new card, shown once after an update. Ctrl+C above still
+    /// One pressed key, down the road every key takes: the questions and
+    /// cards that are up first, then the pane with the focus.
+    pub(crate) fn dispatch_event(&mut self, key: crossterm::event::KeyEvent) {
+        use crate::debug_log as dbg;
+
+        // The what's-new card, shown once after an update. Ctrl+C still
         // quits, but with the card up nothing else reaches the app: Esc or
         // Enter dismisses it (and records the version as seen), j/k scroll it,
         // and every other key is swallowed so a startup card cannot be typed
@@ -152,20 +159,7 @@ impl App {
                 key.modifiers, self.nav.space_menu.open, self.nav.typing(),
                 self.nav.confirm_modal.open, self.nav.instrument_modal.open, self.nav.fx_menu.open));
         }
-        if !self.nav.typing()
-            && !self.nav.space_menu.open && !self.nav.confirm_modal.open
-            && !self.nav.instrument_modal.open && !self.nav.fx_menu.open
-            && !self.nav.quantize_modal.open
-            && !self.nav.preset_modal.open
-            && !self.nav.midi_learn.list_open
-            && !self.nav.versions.open
-            && !self.nav.history.open
-            && !self.nav.prog_editor.open
-            && !self.nav.practice.open
-            && !self.nav.export.open
-            && !self.nav.audio_setup.open
-            && !self.nav.clip_view.piano_roll.edit_mode
-        {
+        if self.song_keys_reach() && !self.nav.clip_view.piano_roll.edit_mode {
             if key.code == KeyCode::Char('u') && !key.modifiers.contains(KeyModifiers::SHIFT) {
                 dbg::user("u → performing undo");
                 self.perform_undo();
@@ -1258,11 +1252,7 @@ impl App {
                         KeyCode::Char('d') => {
                             let col_range = self.nav.clip_view.piano_roll.highlight_range();
                             let row_range = self.nav.clip_view.piano_roll.row_highlight_range();
-                            self.delete_selected_notes(col_range, row_range);
-                            self.nav.clip_view.piano_roll.clear_all_highlights();
-                            self.send_clip_update();
-                            self.engine.panic();
-                            dbg::user("piano roll: deleted highlighted notes");
+                            self.delete_highlighted_notes(col_range, row_range);
                         }
                         _ => {}
                     }
@@ -1343,12 +1333,7 @@ impl App {
                         let col_range = self.nav.clip_view.piano_roll.highlight_range();
                         let row_range = self.nav.clip_view.piano_roll.row_highlight_range();
                         if col_range.is_some() || row_range.is_some() {
-                            self.delete_selected_notes(col_range, row_range);
-                            self.nav.clip_view.piano_roll.clear_all_highlights();
-                            self.send_clip_update();
-                            // Kill any currently sounding notes from the deleted events
-                            self.engine.panic();
-                            dbg::user("piano roll: deleted highlighted notes");
+                            self.delete_highlighted_notes(col_range, row_range);
                         }
                     }
                     KeyCode::Char('y') => {

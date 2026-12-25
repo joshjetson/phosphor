@@ -144,6 +144,7 @@ impl App {
             Some(fx) => {
                 self.flash(format!("{} copied \u{b7} p puts it on any circle", fx.fx_type.label()));
                 self.nav.playground_screen.fx.clipboard = Some(fx);
+                self.copied(Cut::Key('d'));
             }
             None => self.flash("no effect here \u{b7} a adds one"),
         }

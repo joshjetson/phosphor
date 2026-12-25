@@ -402,6 +402,8 @@ impl App {
                     if n == 1 { "" } else { "s" },
                     if n == 1 { "it" } else { "them" },
                 ));
+                // `d` takes the one point under the cursor, not a stretch.
+                self.copied(if brace.is_some() { Cut::Never("a stretch of points") } else { Cut::Key('d') });
             }
             None => self.flash(format!("no {} here \u{00b7} or turn the loop brace on to copy a stretch", row.noun())),
         }

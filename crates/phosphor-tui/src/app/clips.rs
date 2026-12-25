@@ -207,6 +207,7 @@ impl App {
                     format!("clip {} yanked", clip_idx + 1),
                     std::time::Instant::now(),
                 ));
+                self.copied(Cut::Clip);
             }
         }
     }
@@ -231,6 +232,7 @@ impl App {
             "{count} clip{} yanked \u{b7} P lays them on another track",
             if count == 1 { "" } else { "s" }
         ));
+        self.copied(Cut::Never("a track's clips"));
     }
 
     /// Whether a track can take these clips at all, saying so if not.
