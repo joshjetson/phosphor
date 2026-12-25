@@ -174,17 +174,48 @@ fn other_controls_are_left_alone() {
     assert!(!step(InstrumentType::DrumRack, &mut kit, phosphor_dsp::drum_rack::P_KIT, true, false));
 }
 
-/// The number the program control leads with: its place in its bank.
+/// The program control's name says its place in its bank, in eight columns
+/// at most — the TEO-5's with the program's category.
 #[test]
-fn the_program_reads_with_its_number_in_the_bank() {
+fn the_program_control_is_named_by_its_place_in_the_bank() {
+    use phosphor_dsp::{dx7, jupiter, prophet6, teo5};
     let teo = panel_on(InstrumentType::Teo5, 2 * 16 + 6);
-    assert_eq!(number(InstrumentType::Teo5, &teo, phosphor_dsp::teo5::P_PROGRAM).as_deref(), Some("07"));
-    assert_eq!(number(InstrumentType::Teo5, &teo, phosphor_dsp::teo5::P_BANK), None);
+    let want = format!("07 {}", teo5::program_tag(2 * 16 + 6));
+    assert_eq!(name(InstrumentType::Teo5, &teo, teo5::P_PROGRAM), Some(want));
+    assert_eq!(name(InstrumentType::Teo5, &teo, teo5::P_BANK), None);
     let p6 = panel_on(InstrumentType::Prophet6, 247);
-    assert_eq!(number(InstrumentType::Prophet6, &p6, phosphor_dsp::prophet6::P_PROGRAM).as_deref(), Some("47"));
+    assert_eq!(name(InstrumentType::Prophet6, &p6, prophet6::P_PROGRAM).as_deref(), Some("prog 47"));
     let dx7 = panel_on(InstrumentType::DX7, 32 + 31);
-    assert_eq!(number(InstrumentType::DX7, &dx7, phosphor_dsp::dx7::P_PATCH).as_deref(), Some("32"));
+    assert_eq!(name(InstrumentType::DX7, &dx7, dx7::P_PATCH).as_deref(), Some("prog 32"));
     // The Jupiter's labels carry their own number.
     let jupiter = panel_on(InstrumentType::Jupiter8, 9);
-    assert_eq!(number(InstrumentType::Jupiter8, &jupiter, phosphor_dsp::jupiter::P_PATCH), None);
+    assert_eq!(name(InstrumentType::Jupiter8, &jupiter, jupiter::P_PATCH), None);
+    for instrument in BANKED {
+        for sound in factory::sounds(instrument) {
+            if let Some(name) = name(instrument, &sound.params, program_control(instrument)) {
+                assert!(name.chars().count() <= 8, "{instrument:?}: {name:?} is wider than a name");
+            }
+        }
+    }
+}
+
+/// A number typed into a program control is its place in the bank the
+/// panel is on, as the instrument counts — never an amount.
+#[test]
+fn a_typed_number_is_a_place_in_the_bank() {
+    use phosphor_dsp::{jupiter, prophet6, teo5};
+    let p6 = panel_on(InstrumentType::Prophet6, 247);
+    let knob = knob_for_number(InstrumentType::Prophet6, &p6, prophet6::P_PROGRAM, 57).unwrap();
+    let mut moved = p6.clone();
+    moved[prophet6::P_PROGRAM] = knob;
+    assert_eq!(selected(InstrumentType::Prophet6, &moved), Some(257), "bank 3, program 57");
+    assert!(knob_for_number(InstrumentType::Prophet6, &p6, prophet6::P_PROGRAM, 100).is_none());
+    let teo = panel_on(InstrumentType::Teo5, 16);
+    let knob = knob_for_number(InstrumentType::Teo5, &teo, teo5::P_PROGRAM, 16).unwrap();
+    let mut moved = teo.clone();
+    moved[teo5::P_PROGRAM] = knob;
+    assert_eq!(selected(InstrumentType::Teo5, &moved), Some(31));
+    assert!(knob_for_number(InstrumentType::Teo5, &teo, teo5::P_PROGRAM, 0).is_none(), "the TEO counts from 1");
+    let jupiter = panel_on(InstrumentType::Jupiter8, 0);
+    assert!(knob_for_number(InstrumentType::Jupiter8, &jupiter, jupiter::P_PATCH, 3).is_none(), "its own numbers");
 }

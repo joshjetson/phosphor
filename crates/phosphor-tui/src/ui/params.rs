@@ -47,12 +47,11 @@ pub(super) fn discrete_label(
     }
 }
 
-/// [`discrete_label`], with the selectors whose word is not the
-/// instrument's alone to give: a Drum Rack's kit knob stepped past the
-/// machines into one of the player's own kits reads as that kit's name, and
-/// a program control leads with the program's number in its bank —
-/// `07 Sync Growl` — where the instrument's own label has none, so a player
-/// stepping through a bank can see where in it they are.
+/// [`discrete_label`], with the one selector whose word is not the
+/// instrument's to give: a Drum Rack's kit knob stepped past the machines
+/// into one of the player's own kits reads as that kit's name. (A program's
+/// number in its bank is in the control's name, not here, so the label
+/// keeps every column for the program's name.)
 pub(crate) fn selector_label(
     nav: &NavState,
     instrument: Option<InstrumentType>,
@@ -64,11 +63,7 @@ pub(crate) fn selector_label(
             return Some(kit.name.clone());
         }
     }
-    let label = discrete_label(instrument, params, index)?;
-    match instrument.and_then(|i| phosphor_app::program_bank::number(i, params, index)) {
-        Some(number) => Some(format!("{number} {label}")),
-        None => Some(label.to_string()),
-    }
+    discrete_label(instrument, params, index).map(str::to_string)
 }
 
 /// The line a Drum Rack's panel carries while it plays one of the player's

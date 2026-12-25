@@ -104,6 +104,10 @@ pub fn control_name(instrument: InstrumentType, values: &[f32], index: usize) ->
     use phosphor_dsp::drum_rack::{DrumKit, P_KIT};
     let names = param_names(instrument);
     let name = names.get(index)?;
+    // A program control says where in its bank the program is.
+    if let Some(program) = crate::program_bank::name(instrument, values, index) {
+        return Some(program);
+    }
     if instrument != InstrumentType::DrumRack {
         return Some(name.to_string());
     }

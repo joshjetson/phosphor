@@ -128,6 +128,9 @@ pub fn locate(sizes: &[usize], at: usize) -> (usize, usize) {
 }
 
 /// The program `turn` lands on from program `at`.
+///
+/// The sums over the banks here and in [`locate`] are bounded: sixteen
+/// banks at most (the TEO-5's), once a press.
 #[must_use]
 pub fn turned(sizes: &[usize], at: usize, turn: Turn) -> usize {
     let (bank, slot) = locate(sizes, at);
@@ -217,21 +220,57 @@ pub fn step(instrument: InstrumentType, params: &mut [f32], param: usize, up: bo
     true
 }
 
-/// The program's number in its bank, as the program control reads it —
-/// `07` — for the instruments whose own program labels carry no number.
-/// The Prophet-6 counts from 0, as its own display does; the rest from 1.
-/// `None` on any other control, and on the Jupiter, the Juno and the
-/// phosphor synth, whose labels lead with their own numbers already.
+/// Whether the program control's own labels say nothing of where in the
+/// bank the program is. The Jupiter, the Juno and the phosphor synth lead
+/// with their own numbers, `34 BRASS`, `A.72`; the rest are names alone,
+/// and a number typed into their program control is a place in the bank.
 #[must_use]
-pub fn number(instrument: InstrumentType, params: &[f32], param: usize) -> Option<String> {
-    if !is_program(instrument, param)
-        || matches!(instrument, InstrumentType::Jupiter8 | InstrumentType::Juno60 | InstrumentType::Synth)
-    {
+pub fn unnumbered(instrument: InstrumentType) -> bool {
+    !matches!(instrument, InstrumentType::Jupiter8 | InstrumentType::Juno60 | InstrumentType::Synth)
+}
+
+/// The number the instrument gives the first program of a bank: the
+/// Prophet-6 counts from 0, as its own display does; the rest from 1.
+fn first_number(instrument: InstrumentType) -> usize {
+    usize::from(instrument != InstrumentType::Prophet6)
+}
+
+/// What the program control is called on the panel, in its eight-column
+/// name: the program's number in its bank — `prog 07` — on the
+/// instruments whose labels carry no number, so the label keeps every
+/// column for the name. The TEO-5 says the program's category in place of
+/// `prog` (`07 lead`), which its banks, not being sorted by it, say
+/// nowhere else. `None` for every other control and instrument.
+#[must_use]
+pub fn name(instrument: InstrumentType, params: &[f32], param: usize) -> Option<String> {
+    if !is_program(instrument, param) || !unnumbered(instrument) {
         return None;
     }
-    let (_, slot) = locate(banks(instrument)?, selected(instrument, params)?);
-    let first = usize::from(instrument != InstrumentType::Prophet6);
-    Some(format!("{:02}", slot + first))
+    let at = selected(instrument, params)?;
+    let (_, slot) = locate(banks(instrument)?, at);
+    let number = slot + first_number(instrument);
+    Some(match instrument {
+        InstrumentType::Teo5 => format!("{number:02} {}", teo5::program_tag(at)),
+        _ => format!("prog {number:02}"),
+    })
+}
+
+/// The program control's knob position for program `number` of the bank
+/// the panel is on, as the instrument numbers them — what a number typed
+/// into the control means: the place in the bank, never an amount. `None`
+/// where the instrument's labels carry their own numbers (a number typed
+/// there is matched against them), and past the end of the bank.
+#[must_use]
+pub fn knob_for_number(instrument: InstrumentType, params: &[f32], param: usize, number: usize) -> Option<f32> {
+    if !is_program(instrument, param) || !unnumbered(instrument) {
+        return None;
+    }
+    let sizes = banks(instrument)?;
+    let (bank, _) = locate(sizes, selected(instrument, params)?);
+    let slot = number.checked_sub(first_number(instrument)).filter(|&slot| slot < sizes[bank])?;
+    let mut moved = params.to_vec();
+    select(instrument, &mut moved, sizes[..bank].iter().sum::<usize>() + slot);
+    moved.get(param).copied()
 }
 
 #[cfg(test)]

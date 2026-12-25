@@ -63,6 +63,18 @@ impl App {
         let Some(view) = self.nav.panel() else { return false };
         let (instrument, plugin) = (view.instrument, view.plugin);
         let index = self.nav.clip_view.synth_param_cursor;
+        // A whole number on a program control is its place in the bank —
+        // 57 is program 57 — not an amount read off the names.
+        // Past the end of the bank it is no program at all.
+        if let Ok(number) = text.trim().parse::<usize>() {
+            use phosphor_app::program_bank::{is_program, knob_for_number, unnumbered};
+            if is_program(instrument, index) && unnumbered(instrument) {
+                let Some(value) = knob_for_number(instrument, view.params, index, number) else { return false };
+                self.nav.set_synth_param(index, value);
+                self.send_panel_param(index);
+                return true;
+            }
+        }
         let mut params = view.params.to_vec();
         let positions: Vec<f32> = phosphor_app::discrete::played_positions(instrument, index)
             .unwrap_or_else(|| (0..=POSITIONS).map(|i| i as f32 / POSITIONS as f32).collect());

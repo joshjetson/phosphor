@@ -202,6 +202,45 @@ fn a_saved_song_opens_on_its_program_and_steps_in_its_bank() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// In the smallest terminal the narrow `[synth]` column still shows every
+/// one of a program name's twelve columns, the number being in the
+/// control's name — so no two programs read alike for a cut-off ending.
+#[test]
+fn the_synth_column_shows_the_whole_program_name_at_60_by_16() {
+    for (instrument, control, label) in [
+        (InstrumentType::Prophet6, prophet6::P_PROGRAM, prophet6::program_label as fn(usize) -> &'static str),
+        (InstrumentType::Teo5, teo5::P_PROGRAM, teo5::program_label),
+    ] {
+        let wide = (0..100).find(|&i| label(i).chars().count() == 12).unwrap();
+        let mut app = on(instrument, control);
+        app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
+        app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+        app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+        for _ in 0..wide {
+            press(&mut app, KeyCode::Char('l'));
+        }
+        assert_eq!(program(&app), wide);
+        crate::test_mouse::frame_at(&mut app, 60, 16);
+        let text = crate::test_fx_tape::tests::screen(&app, 60, 16);
+        assert!(text.contains(label(wide)), "{instrument:?}: {:?} cut short:\n{text}", label(wide));
+        let first = usize::from(instrument != InstrumentType::Prophet6);
+        assert!(text.contains(&format!("{:02}", wide + first)), "{instrument:?}: no number:\n{text}");
+    }
+}
+
+/// Enter on a program, then a number: that program of this bank.
+#[test]
+fn typing_a_number_picks_that_program_of_the_bank() {
+    let mut app = on(InstrumentType::Prophet6, prophet6::P_PROGRAM);
+    press_shift(&mut app, 'L');
+    press_shift(&mut app, 'L');
+    // What Enter's field hands over when the player types 57.
+    app.control_value_typed("57");
+    assert_eq!(place(&app), (2, 57), "57 of bank 3");
+    app.control_value_typed("100");
+    assert_eq!(place(&app), (2, 57), "past the bank nothing moves");
+}
+
 /// The screen: the bank reads as the bank alone, the program leads with
 /// its number in the bank, and the hint bar says what steps what.
 #[test]
@@ -214,8 +253,8 @@ fn the_panel_says_bank_and_program_and_what_steps_them() {
     app.status_message = None;
     let text = crate::test_fx_tape::tests::screen(&app, 120, 40);
     assert!(text.contains("bank 1"), "the bank reads as the bank:\n{text}");
-    let name = teo5::program_label(6);
-    assert!(text.contains(&format!("07 {}", &name[..name.len().min(6)])), "the program's number:\n{text}");
+    assert!(text.contains(teo5::program_label(6)), "the program's whole name:\n{text}");
+    assert!(text.contains(&format!("07 {}", teo5::program_tag(6))), "its number and category:\n{text}");
     let last = text.lines().last().unwrap();
     assert!(last.contains("program") && last.contains("H/L") && last.contains("bank"), "hint bar:\n{last}");
     // Off the program, the hints are the panel's own again.

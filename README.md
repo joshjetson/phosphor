@@ -4620,8 +4620,12 @@ by stepping through it.
 - The Odyssey, Little Phatty and Rhodes have no banks: `h`/`l` come round
   the whole list and `H`/`L` move ten.
 
-The program reads with its number in the bank — `07 Sync Growl` — and the
-hint bar says `hl·program  H/L·bank` while you are on it. The mouse wheel,
+The program control is named by its number in the bank — `prog 07`, and on
+the TEO-5 its number and kind of sound, `07 lead` — so the whole program
+name still fits beside it. Enter and a number jumps to that program of the
+bank you are in: `57` on a Prophet-6 is program 57. The hint bar says
+`hl·program  H/L·bank` while you are on it (`H/L·by 10` where there are no
+banks). The mouse wheel,
 a drag and the Deck's knobs step it just as the keys do. Songs open on the
 program they were saved on.
 
