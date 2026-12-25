@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.146 — The same key, the same sound
+
+The Tonnetz no longer surprises you. Pressing the same key twice in a row now plays the same chord again: a new repeat knob is set to stay (walk is the old way, where every press moves on), and songs made before keep walking. Your sound card's buffer size no longer changes what a quick roll plays, and a rolled minor chord never flashes major first: one start key sounds its root and fifth at once and the third follows within 30 ms unless a second key names the chord. A lone pad always plays the same note. Pads mode has a new look with a full-width keyboard under the grid lighting the exact notes you hear, with their names, so you can learn every chord you find.
+
+Synth programs now stay in their bank. On every instrument h and l step through the programs of the bank you are in and come round inside it, and H and L change bank, keeping the program number. The program control shows its number (prog 07, or 07 lead on the TEO-5 with its category), the whole program name fits again, and typing a number goes straight to that program.
+
 ## 0.3.145 — Tonnetz chord colours
 
 The Tonnetz's 7ths switch is now a chord knob that colours every chord it plays: triad, 7th, in key, 9th, 11th, 13th, 6th, add9, dom7, sus2, sus4, dim, dim7, half-diminished and augmented. "In key" gives each chord the seventh it has in your start key, with the dominants a player expects (G7, and D7, E7, A7 and B7 leading into the key). Big chords are voiced to move as little as possible and fit your range, up to six notes, and the panel names every chord in full: Cmaj9, Am11, G13, B°7, C+. Songs that had sevenths on or off play exactly as before. Nothing the Tonnetz plays goes above C8 or below C1 any more, so the top keys of the grid stay musical.
