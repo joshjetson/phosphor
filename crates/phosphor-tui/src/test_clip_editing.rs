@@ -322,6 +322,81 @@ fn a_clip_at_the_song_start_says_so() {
     assert_eq!(lanes.status(), "clip 1 is at the song's start");
 }
 
+/// A run of keys belongs to the clip it was pressed on, held once: let
+/// go and hold another, and l moves that one — or hold the same one
+/// again, and the next l is a step of its own.
+#[test]
+fn a_run_of_keys_ends_when_the_clip_is_let_go() {
+    let mut lanes = Lanes::new(BIG);
+    let a = lanes.a;
+    lanes.lay(a, beats(0, 1, 60));
+    lanes.lay(a, beats(4 * BAR, 1, 64));
+    lanes.hold(a, 0);
+    press(&mut lanes.app, KeyCode::Char('l'));
+    press(&mut lanes.app, KeyCode::Esc);
+    lanes.hold(a, 1);
+    press(&mut lanes.app, KeyCode::Char('l'));
+    assert_eq!(lanes.spans(a), vec![(PPQ, BAR), (4 * BAR + PPQ, BAR)], "the run carried over to the other clip");
+    press_shift(&mut lanes.app, 'L');
+    assert_eq!(lanes.spans(a), vec![(PPQ, BAR), (4 * BAR + PPQ, BAR + PPQ)], "the end key stretched the wrong clip");
+    assert_eq!(lanes.steps(), 3);
+
+    // The same clip let go and held again: two steps, two u.
+    let mut lanes = Lanes::new(BIG);
+    lanes.lay(a, beats(0, 1, 60));
+    lanes.hold(a, 0);
+    press(&mut lanes.app, KeyCode::Char('l'));
+    press(&mut lanes.app, KeyCode::Esc);
+    press(&mut lanes.app, KeyCode::Enter);
+    press(&mut lanes.app, KeyCode::Char('l'));
+    assert_eq!(lanes.spans(a), vec![(2 * PPQ, BAR)]);
+    assert_eq!(lanes.steps(), 2, "two holds made one undo step");
+    press(&mut lanes.app, KeyCode::Char('u'));
+    assert_eq!(lanes.spans(a), vec![(PPQ, BAR)]);
+}
+
+/// A take landing on the track while a clip is carried renumbers its
+/// clips; the drop still moves the clip that was pressed.
+#[test]
+fn a_take_landing_mid_drag_never_moves_another_clip() {
+    use crossterm::event::{MouseButton, MouseEventKind};
+    let mut lanes = Lanes::new(BIG);
+    let a = lanes.a;
+    lanes.lay(a, beats(4 * BAR, 1, 60));
+    let rect = lanes.app.mouse.hits.find(Target::Track(a, TrackElement::Clip(0))).unwrap();
+    let from = (rect.x + 1, rect.y);
+    let to = (from.0 + lanes.column(8 * BAR) - lanes.column(4 * BAR), from.1);
+    crate::test_clip_drag::event(&mut lanes.app, MouseEventKind::Down(MouseButton::Left), from, KeyModifiers::NONE);
+    crate::test_clip_drag::event(&mut lanes.app, MouseEventKind::Drag(MouseButton::Left), to, KeyModifiers::NONE);
+    // A take before it: the pressed clip is clip 2 now.
+    let before = lanes.app.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackClips { track_idx: a });
+    lanes.app.nav.tracks[a].clips.push(beats(0, 1, 48));
+    lanes.app.nav.order_track_clips(a);
+    lanes.app.nav.commit_undo_take(before);
+    crate::test_clip_drag::event(&mut lanes.app, MouseEventKind::Up(MouseButton::Left), to, KeyModifiers::NONE);
+    let pitches: Vec<(i64, u8)> = lanes.app.nav.tracks[a].clips.iter().map(|c| (c.start_tick, c.notes[0].note)).collect();
+    assert_eq!(pitches, vec![(0, 48), (8 * BAR, 60)], "the drop moved the take, not the clip pressed");
+}
+
+/// Recordings and clips of notes held together go along, not across,
+/// and the bar says why.
+#[test]
+fn mixed_clips_held_together_say_why_they_cannot_go_across() {
+    let mut lanes = Lanes::new(BIG);
+    let a = lanes.a;
+    lanes.app.create_audio_track();
+    let audio = lanes.app.nav.tracks.iter().position(|t| t.is_audio()).unwrap();
+    let take = phosphor_app::state::AudioTake { path: "a.wav".into(), pcm: None, skip: 0 };
+    lanes.lay(a, beats(0, 1, 60));
+    lanes.lay(audio, Clip::of_audio(0, BAR, phosphor_app::state::AudioClip::of_take(take)));
+    lanes.select(a, 0);
+    lanes.app.nav.toggle_mark(audio, 0);
+    press(&mut lanes.app, KeyCode::Enter);
+    press_shift(&mut lanes.app, 'J');
+    assert_eq!(lanes.status(), "audio and note clips can't share a track");
+    assert_eq!(lanes.spans(a), vec![(0, BAR)]);
+}
+
 /// J and K take a held clip to the track below or above, past the rows
 /// that cannot hold it, as one undo step for the run; a frozen track asks.
 #[test]

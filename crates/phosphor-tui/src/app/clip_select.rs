@@ -71,7 +71,7 @@ impl App {
     /// first under the cursor.
     pub(crate) fn select_in_box(&mut self, rows: (usize, usize), (from, to): (i64, i64)) {
         let lanes = self.shown_lanes();
-        let row = |t: usize| lanes.iter().position(|&l| l == t);
+        let row = |t: usize| super::clip_clipboard::lane_row(&lanes, t);
         let (Some(a), Some(b)) = (row(rows.0), row(rows.1)) else { return };
         let (from, to) = (from.min(to), from.max(to).max(from.min(to) + 1));
         let mut found = Vec::new();

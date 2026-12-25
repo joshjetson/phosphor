@@ -13,7 +13,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::App;
-use crate::state::{ClipTab, ConfirmKind, Pane, TrackElement};
+use crate::state::{ClipTab, ConfirmKind, Pane};
 
 /// A standard shortcut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,8 +232,8 @@ impl App {
         }
     }
 
-    /// Ctrl+V: `p` where the player is — or `P` on a track's name, where
-    /// `y` took every clip and `P` is what lays them down.
+    /// Ctrl+V: `p` where the player is — on a track's name too, where `p`
+    /// lays the clipboard at the playhead.
     fn paste_here(&mut self) {
         // Two places where `p` is not a paste: source mode's take kind and
         // the chop screen's audition.
@@ -243,10 +243,6 @@ impl App {
         if !self.song_keys_reach() || p_is_other {
             return self.flash("nothing pastes here \u{b7} Ctrl+V works where p does");
         }
-        let on_name = self.nav.focused_pane == Pane::Tracks
-            && self.nav.track_selected
-            && !self.nav.element_locked
-            && self.nav.track_element == TrackElement::Label;
-        self.dispatch_event(plain(KeyCode::Char(if on_name { 'P' } else { 'p' })));
+        self.dispatch_event(plain(KeyCode::Char('p')));
     }
 }

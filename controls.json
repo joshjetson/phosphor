@@ -4,7 +4,7 @@
     "value_flash": "whatever a change moves on screen (a knob, a fader, a step, an undo) glows in the theme's flash colour and fades over 150 ms; a held key keeps it lit; the status row and anything playback moves never light",
     "Ctrl+C": "copy — the same as y wherever y copies; with nothing to copy it asks Quit Phosphor?  y/n (Unsaved changes — quit anyway?  y/n with changes since the song was saved or opened), and a second Ctrl+C at either question is yes; the Ctrl+C after a copy asks too; in a name or a search it closes the field, as Esc does; at any other question it is no",
     "Ctrl+X": "cut — y, then the delete of that spot (asking where that delete asks: a clip, an effect, a circle); where a thing copies but cannot be deleted from there (a section, a whole pad, a track's clips) it copies and says so",
-    "Ctrl+V": "paste — the same as p wherever p pastes (P on a track's label cell, where y took every clip)",
+    "Ctrl+V": "paste — the same as p wherever p pastes (on a track's label cell: at the playhead, as p there)",
     "Ctrl+Z": "undo — the same as u",
     "Ctrl+Y": "redo — the same as Ctrl+R (Ctrl+Shift+Z too, from a terminal that sends it apart from Ctrl+Z; most send it as Ctrl+Z, which undoes)",
     "Cmd": "on a Mac, Cmd+C / X / V / Z / Shift+Z are the Ctrl versions when the terminal sends the kitty protocol's code for them (an iTerm2 profile of Send Escape Sequence mappings, [99;9u for Cmd+C — see the README); Cmd with any other key does nothing, never the bare letter",

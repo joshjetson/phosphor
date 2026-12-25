@@ -88,7 +88,9 @@ fn a_moved_clip_passes_its_neighbour_and_only_its_landing_is_checked() {
 fn a_sliver_is_never_left_behind() {
     let mut nav = nav(1);
     lay(&mut nav, 0, vec![clip(0, 1)]);
-    nav.land(&[], vec![Landing { track: 0, clip: Clip::of_notes(SLIVER / 2, BAR - SLIVER, Vec::new()) }]);
+    let landing = Landing { track: 0, clip: Clip::of_notes(SLIVER / 2, BAR - SLIVER, Vec::new()) };
+    assert_eq!(nav.landing_cover(&[], std::slice::from_ref(&landing)).words(), " \u{b7} replaces clip 1", "a clip cut to slivers is not said to go");
+    nav.land(&[], vec![landing]);
     assert_eq!(spans(&nav, 0), vec![(SLIVER / 2, BAR - SLIVER)], "a piece shorter than a 16th was kept");
 }
 

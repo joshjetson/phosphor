@@ -808,6 +808,7 @@ impl App {
                 match key.code {
                     KeyCode::Esc => {
                         dbg::user("clip locked: Esc → unlock");
+                        self.end_clip_ride();
                         self.nav.escape();
                     }
                     // Ctrl+h/l: trim left edge

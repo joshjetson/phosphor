@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use ratatui::layout::Rect;
 
+use super::clip_clipboard::lane_row;
 use super::mouse_drag::Grab;
 use super::*;
 use crate::state::clip_place::Landing;
@@ -36,26 +37,26 @@ impl App {
     /// The pointer moved with a clip held by its body: its outline placed
     /// where it would land.
     pub(super) fn carry_clip(&mut self, grab: &mut Grab) {
-        let Some(&(home, clip)) = grab.set.first() else { return };
-        let Some(source) = self.nav.tracks.get(home).and_then(|t| t.clips.get(clip)) else { return };
+        let Some(&(id, from)) = grab.set.first() else { return };
+        let Some((home, _)) = self.nav.named_clip((id, from)) else { return };
         let over = self.track_under(grab.at).unwrap_or(home);
         // Off the lanes — over the track headers — the clip keeps the beat
         // it has, and only the row under the pointer counts.
         let start = match self.lane_tick_within(grab.at.0) {
             Some(tick) => {
-                let to = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, source.start_tick + tick - grab.origin.0);
+                let to = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, from + tick - grab.origin.0);
                 // Never before the song's start, for any clip carried.
-                let earliest = grab.set.iter().filter_map(|&(t, c)| self.nav.tracks.get(t)?.clips.get(c)).map(|c| c.start_tick).min();
-                to.max(source.start_tick - earliest.unwrap_or(source.start_tick))
+                let earliest = grab.set.iter().map(|&(_, start)| start).min().unwrap_or(from);
+                to.max(from - earliest)
             }
-            None => grab.landing.map_or(source.start_tick, |(_, start)| start),
+            None => grab.landing.map_or(from, |(_, start)| start),
         };
         let landing = (over, start);
         if grab.landing != Some(landing) {
             grab.landing = Some(landing);
-            let words = match self.carried_landings(grab) {
-                Ok(landings) => {
-                    let lifted = if grab.copy { Vec::new() } else { grab.set.clone() };
+            let words = match self.carried_clips(grab).and_then(|set| Ok((self.carried_landings(grab, &set)?, set))) {
+                Ok((landings, set)) => {
+                    let lifted = if grab.copy { Vec::new() } else { set };
                     match self.nav.landing_refusal(&lifted, &landings) {
                         Some(why) => Err(why),
                         None => Ok(self.landing_words(grab.copy, landing, &self.nav.landing_cover(&lifted, &landings).words())),
@@ -72,16 +73,26 @@ impl App {
     /// Where the carried clips would land, the pressed one first: moved
     /// as far along as the outline is from it, and as many rows down. A
     /// copy is a clip of its own, as `y` and `p` make of a linked one.
-    fn carried_landings(&self, grab: &Grab) -> Result<Vec<Landing>, String> {
-        let (Some(&(home, clip)), Some((over, start))) = (grab.set.first(), grab.landing) else { return Ok(Vec::new()) };
+    fn carried_landings(&self, grab: &Grab, set: &[(usize, usize)]) -> Result<Vec<Landing>, String> {
+        let (Some(&(home, clip)), Some((over, start))) = (set.first(), grab.landing) else { return Ok(Vec::new()) };
         let from = self.nav.tracks.get(home).and_then(|t| t.clips.get(clip)).map_or(start, |c| c.start_tick);
         let lanes = self.shown_lanes();
-        let row = |t: usize| lanes.iter().position(|&l| l == t).unwrap_or(0) as i64;
-        let mut landings = self.shifted_landings(&grab.set, start - from, row(over) - row(home), &lanes)?;
+        let rows = lane_row(&lanes, over).zip(lane_row(&lanes, home)).map_or(0, |(o, h)| o as i64 - h as i64);
+        let mut landings = self.shifted_landings(set, start - from, rows, &lanes)?;
         if grab.copy {
             landings.iter_mut().for_each(|l| l.clip.link = None);
         }
         Ok(landings)
+    }
+
+    /// Where the carried clips are now, found by name: a take landing
+    /// mid-drag may have renumbered them, or swallowed one, which ends
+    /// the carry in words rather than lifting another clip.
+    fn carried_clips(&self, grab: &Grab) -> Result<Vec<(usize, usize)>, String> {
+        grab.set
+            .iter()
+            .map(|&name| self.nav.named_clip(name).ok_or_else(|| "a take changed the clip \u{b7} drag it again".to_string()))
+            .collect()
     }
 
     /// The track whose row is under the pointer, or the nearest above or
@@ -121,7 +132,7 @@ impl App {
     /// their place when the lanes turn the page under a running playhead.
     /// One off the screen is only hidden: the drop still lands.
     fn place_ghosts(&self, grab: &mut Grab) {
-        let landings = self.carried_landings(grab).unwrap_or_default();
+        let landings = self.carried_clips(grab).and_then(|set| self.carried_landings(grab, &set)).unwrap_or_default();
         let ghost = |l: &Landing| self.clip_ghost(l.track, l.clip.start_tick, l.clip.length_ticks).map(|r| (l.track, r));
         let mut ghosts = landings.iter().map(ghost);
         grab.ghost = ghosts.next().flatten().map(|(_, r)| r);
@@ -156,7 +167,7 @@ impl App {
         }
         if !grab.travelled {
             if grab.copy {
-                let at = grab.set.first().copied();
+                let at = grab.set.first().and_then(|&name| self.nav.named_clip(name));
                 at.into_iter().for_each(|at| self.toggle_clip_in_selection(grab.before, at));
             } else if grab.set.len() > 1 {
                 // A plain click on one of several selected: it alone now.
@@ -165,16 +176,20 @@ impl App {
             return;
         }
         let Some((to, start)) = grab.landing else { return };
-        let Some(&(home, clip)) = grab.set.first() else { return };
+        let set = match self.carried_clips(grab) {
+            Ok(set) => set,
+            Err(why) => return self.flash(why),
+        };
+        let Some(&(home, clip)) = set.first() else { return };
         let unmoved = self.nav.tracks.get(home).and_then(|t| t.clips.get(clip)).is_some_and(|c| (home, c.start_tick) == (to, start));
         if !grab.copy && unmoved {
             return;
         }
-        let landings = match self.carried_landings(grab) {
+        let landings = match self.carried_landings(grab, &set) {
             Ok(landings) => landings,
             Err(why) => return self.flash(why),
         };
-        let lifted = if grab.copy { Vec::new() } else { grab.set.clone() };
+        let lifted = if grab.copy { Vec::new() } else { set };
         let label = if grab.copy { "copy clip" } else { "move clip" };
         match self.land_clips(&lifted, landings, None, label) {
             Ok(landed) => {
@@ -267,10 +282,23 @@ impl super::mouse::Mouse {
     /// And the box being drawn on the lanes, in the brace's band colour.
     pub(crate) fn paint_ghost(&self, buf: &mut ratatui::buffer::Buffer) {
         let Some(grab) = self.grab.as_ref() else { return };
+        // The box: filled in the theme's selection colour — the piano
+        // roll's highlight, made to read in every theme — and framed in
+        // reversed cells, so it shows on clips and on empty lane alike.
         if let Some(band) = grab.band {
-            paint(buf, band.intersection(buf.area), |cell| {
-                cell.set_bg(crate::theme::loop_band());
-            });
+            let area = band.intersection(buf.area);
+            let fill = crate::theme::selection_bg();
+            for y in area.top()..area.bottom() {
+                for x in area.left()..area.right() {
+                    let Some(cell) = buf.cell_mut((x, y)) else { continue };
+                    let edge = y == area.top() || y + 1 == area.bottom() || x == area.left() || x + 1 == area.right();
+                    if edge {
+                        cell.modifier.insert(ratatui::style::Modifier::REVERSED);
+                    } else {
+                        cell.set_bg(fill);
+                    }
+                }
+            }
         }
         let Some((track, _)) = grab.landing else { return };
         let red = crate::theme::rec_active_val();

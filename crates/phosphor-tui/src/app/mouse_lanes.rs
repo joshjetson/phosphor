@@ -72,10 +72,11 @@ impl App {
             let c = &self.nav.tracks[track].clips[clip];
             if e == Edge::Left { c.start_tick } else { c.end_tick() }
         });
+        let names = set.into_iter().filter_map(|(t, c)| self.nav.clip_name(t, c)).collect();
         let grab = self.take_hold(target, event, (tick, at));
         grab.copy = ctrl && edge.is_none();
         grab.double = double;
-        grab.set = set;
+        grab.set = names;
         grab.before = before;
         // A clip already held stays held when the drag is over.
         grab.opened = !held && !grab.copy;
@@ -91,8 +92,9 @@ impl App {
         // Worked out from the clip as it was pressed, so a neighbour the
         // edge passes over is given back as it leaves; if something else
         // landed meanwhile, from where the clip is now.
-        let at = if self.take_back(grab) { grab.set.first().copied() } else { self.nav.cursor_clip() };
-        let Some(at) = at else { return };
+        let _ = self.take_back(grab);
+        let pressed = grab.set.first().and_then(|&name| self.nav.named_clip(name));
+        let Some(at) = pressed.or_else(|| self.nav.cursor_clip()) else { return };
         self.move_clip_edge(at, edge, to);
         self.fold_grab(grab);
     }

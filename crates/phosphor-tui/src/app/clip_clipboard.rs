@@ -35,7 +35,7 @@ impl App {
     /// row below the top one's. Answers how many.
     fn yank_set(&mut self, set: &[(usize, usize)]) -> usize {
         let lanes = self.shown_lanes();
-        let row = |t: usize| lanes.iter().position(|&l| l == t).unwrap_or(0);
+        let row = |t: usize| lane_row(&lanes, t).unwrap_or(0);
         let top = set.iter().map(|&(t, _)| row(t)).min().unwrap_or(0);
         let clips = set.iter().filter_map(|&(t, c)| Some((row(t) - top, self.nav.tracks.get(t)?.clips.get(c)?)));
         // Plain copies: a linked copy is `Y` on one clip.
@@ -73,6 +73,15 @@ impl App {
     pub(crate) fn shown_lanes(&self) -> Vec<usize> {
         (0..self.nav.tracks.len()).filter(|&i| !self.nav.is_folded_away(i)).collect()
     }
+}
+
+/// Which of `lanes` — rows as `App::shown_lanes` counts them — track
+/// `track` is.
+pub(crate) fn lane_row(lanes: &[usize], track: usize) -> Option<usize> {
+    lanes.iter().position(|&l| l == track)
+}
+
+impl App {
 
     /// Lay the clipboard down from track `top`: its earliest clip at `at`
     /// and the rest at their places from it — or, `at` being `None`, each
@@ -180,7 +189,7 @@ impl App {
         if set.len() > 1 {
             let count = self.yank_set(&set);
             let lanes = self.shown_lanes();
-            let top = set.iter().map(|&(t, _)| t).min_by_key(|t| lanes.iter().position(|l| l == t)).unwrap_or(0);
+            let top = set.iter().map(|&(t, _)| t).min_by_key(|&t| lane_row(&lanes, t)).unwrap_or(0);
             let end = set.iter().filter_map(|&(t, c)| self.nav.tracks.get(t)?.clips.get(c)).map(|c| c.end_tick()).max();
             let Some(end) = end else { return };
             if let Some(landed) = self.lay_yank(top, Some(end)) {
@@ -204,13 +213,36 @@ impl App {
     /// on its track, else the track's name.
     pub(crate) fn delete_selected_clips(&mut self) {
         let set = self.nav.selected_clips();
+        if set.is_empty() {
+            return;
+        }
         let mut tracks: Vec<usize> = set.iter().map(|&(t, _)| t).collect();
         tracks.dedup();
         let track = self.nav.track_cursor;
         let after = set.iter().filter(|&&(t, _)| t == track).filter_map(|&(t, c)| self.nav.tracks[t].clips.get(c)).map(|c| c.end_tick()).max();
-        self.edit_clips(&tracks, "delete clips", |nav| nav.land(&set, Vec::new()));
+        let label = if set.len() == 1 { "delete clip" } else { "delete clips" };
+        self.edit_clips(&tracks, label, |nav| nav.land(&set, Vec::new()));
         self.nav.clip_marks.clear();
-        let next = after.and_then(|end| self.nav.tracks[track].clips.iter().position(|c| c.start_tick >= end));
+        // A pass recorded on these tracks and not yet landed would bring
+        // a deleted clip back with it: such snapshots are let go here, the
+        // others landed as they would have been.
+        let gone: Vec<usize> = tracks.iter().filter_map(|&t| self.nav.tracks.get(t)?.mixer_id).collect();
+        let mut keep = Vec::new();
+        while let Ok(snap) = self.clip_rx.try_recv() {
+            if gone.contains(&snap.track_id) {
+                crate::debug_log::system(&format!("discarded snapshot for track {} after clip delete", snap.track_id));
+            } else {
+                keep.push(snap);
+            }
+        }
+        let is_recording = self.engine.transport.is_recording();
+        for snap in keep {
+            self.receive_take(snap, is_recording);
+        }
+        // The cursor goes on to the clip after the last one gone on its
+        // track, else the one before, else the track's name.
+        let clips = &self.nav.tracks[track].clips;
+        let next = after.and_then(|end| clips.iter().position(|c| c.start_tick >= end)).or_else(|| clips.len().checked_sub(1));
         match next {
             Some(c) => {
                 self.nav.track_element = TrackElement::Clip(c);
@@ -222,7 +254,11 @@ impl App {
                 self.nav.clip_view_target = None;
             }
         }
-        self.flash(format!("{} clips deleted (u to undo)", set.len()));
+        self.flash(if set.len() == 1 {
+            "clip deleted (u to undo)".to_string()
+        } else {
+            format!("{} clips deleted (u to undo)", set.len())
+        });
     }
 
     /// The question Space+D asks with several clips selected.

@@ -351,7 +351,7 @@ impl App {
         self.nav.tracks.retain(crate::state::TrackState::is_bus);
         self.nav.track_anchor = None;
         self.nav.clip_marks.clear();
-        self.clip_ride = None;
+        self.end_clip_ride();
         self.nav.track_cursor = 0;
         self.nav.track_scroll = 0;
         self.nav.track_selected = false;

@@ -64,9 +64,11 @@ pub(crate) struct Grab {
     /// track each lands on.
     pub(crate) ghost: Option<Rect>,
     pub(crate) others: Vec<(usize, Rect)>,
-    /// The clips a press on a clip carries: the pressed one first, then
-    /// the others selected with it.
-    pub(crate) set: Vec<(usize, usize)>,
+    /// The clips a press on a clip carries, by name (track id and start,
+    /// see `NavState::clip_name`): the pressed one first, then the others
+    /// selected with it. A take landing mid-drag can renumber a track's
+    /// clips; a name still finds the clip that was pressed.
+    pub(crate) set: Vec<(usize, i64)>,
     /// The clip the cursor was on before the press, for a Ctrl+click that
     /// adds the pressed one to the selection beside it.
     pub(crate) before: Option<(usize, usize)>,

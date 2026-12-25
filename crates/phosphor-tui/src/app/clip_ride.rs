@@ -42,9 +42,14 @@ pub(crate) struct Ride {
     /// the tracks J and K can take it to.
     origin: Vec<(usize, usize)>,
     audio: bool,
+    /// Recordings and clips of notes held together.
+    mixed: bool,
     /// The clips were held (Enter) when the ride began, and stay so; a
     /// ride is only ever more than one press on held clips.
     held: bool,
+    /// The clip the cursor was on after the last press: the ride goes on
+    /// only from there, so holding another clip starts a ride of its own.
+    at: Option<(usize, usize)>,
     /// How far the ride has taken them: ticks along, and lanes down.
     ticks: i64,
     rows: i64,
@@ -54,12 +59,22 @@ impl App {
     /// h/l (`dir` -1 or 1) or J/K (`rows` 1 or -1) on a held clip.
     pub(crate) fn ride_clips(&mut self, dir: i64, rows: i64) {
         let Some(mut ride) = self.ride(RideKind::Move) else { return };
+        // Recordings and clips of notes never share a track, so held
+        // together they move along their lanes, not across.
+        if rows != 0 && ride.mixed {
+            self.flash("audio and note clips can't share a track");
+            self.clip_ride = Some(ride);
+            return;
+        }
         let lanes = self.lanes_for(ride.audio);
         // A track it would be taken to that is frozen asks first, before
         // anything is put back: the question is about that track.
         let onto = ride.origin.iter().filter_map(|&(t, _)| self.ride_track(&lanes, t, ride.rows + rows));
         if let Some(frozen) = onto.filter(|&t| ride.origin.iter().all(|&(o, _)| o != t)).find(|&t| self.nav.tracks[t].frozen.is_some()) {
+            // The question ends the run: whatever it is answered, the
+            // next press starts afresh from the song as it is then.
             self.ask_unfreeze_to_edit(frozen);
+            self.end_clip_ride();
             return;
         }
         self.rewind(&ride);
@@ -130,19 +145,22 @@ impl App {
         // Only while the song is as the last press left it: a change made
         // with no step of its own would be lost to the rewind.
         let stands = self.nav.newest_step_stands();
-        let going = self.clip_ride.take().filter(|r| r.kind == kind && r.last == newest && held && stands);
+        let cursor = self.nav.cursor_clip();
+        let going = self.clip_ride.take().filter(|r| r.kind == kind && r.last == newest && held && stands && r.at == cursor);
         if going.is_some() {
             return going;
         }
-        let cursor = self.nav.cursor_clip()?;
+        let cursor = cursor?;
         let mut origin = match kind {
             RideKind::Move => self.nav.selected_clips(),
             RideKind::Edge(_) => Vec::new(),
         };
         origin.retain(|&at| at != cursor);
         origin.insert(0, cursor);
-        let audio = self.nav.tracks[cursor.0].clips[cursor.1].audio.is_some();
-        Some(Ride { kind, mark: newest, last: newest, origin, audio, held, ticks: 0, rows: 0 })
+        let is_audio = |&(t, c): &(usize, usize)| self.nav.tracks[t].clips[c].audio.is_some();
+        let audio = is_audio(&cursor);
+        let mixed = origin.iter().any(|at| is_audio(at) != audio);
+        Some(Ride { kind, mark: newest, last: newest, origin, audio, mixed, held, at: None, ticks: 0, rows: 0 })
     }
 
     /// The song put back as the ride found it, ready for the press.
@@ -155,8 +173,15 @@ impl App {
     /// The ride's press is done: it goes on from the step it left.
     fn end_ride(&mut self, mut ride: Ride) {
         ride.last = self.nav.undo_stack.newest_id();
+        ride.at = self.nav.cursor_clip();
         self.nav.element_locked = ride.held;
         self.clip_ride = Some(ride);
+    }
+
+    /// The held clips let go: the next press on a held clip is a gesture
+    /// of its own, even on the same clip held again.
+    pub(crate) fn end_clip_ride(&mut self) {
+        self.clip_ride = None;
     }
 
     /// Where the cursor's clip, or its edge, goes from where the ride has
@@ -247,7 +272,7 @@ impl App {
         if rows == 0 {
             return Some(track);
         }
-        let at = lanes.iter().position(|&t| t == track)? as i64 + rows;
+        let at = super::clip_clipboard::lane_row(lanes, track)? as i64 + rows;
         usize::try_from(at).ok().and_then(|at| lanes.get(at).copied())
     }
 

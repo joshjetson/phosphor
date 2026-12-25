@@ -184,7 +184,9 @@ mod tests {
                 ch(a, 'y');
                 ch(a, 'j');
                 press(a, KeyCode::Enter);
-                ch(a, 'P');
+                // On a track's name Ctrl+V is p, as everywhere: the
+                // arrangement laid from the playhead.
+                ch(a, 'p');
             },
             &|a| {
                 press_ctrl(a, 'c');

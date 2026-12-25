@@ -130,60 +130,8 @@ impl App {
                     self.status_message = Some(("track deleted (u to undo)".into(), std::time::Instant::now()));
                 }
             }
-            ConfirmKind::DeleteClip if self.nav.several_selected() => self.delete_selected_clips(),
-            ConfirmKind::DeleteClip => {
-                if let crate::state::TrackElement::Clip(clip_idx) = self.nav.track_element {
-                    let track_idx = self.nav.track_cursor;
-                    let mut deleted_mixer_id = None;
-                    let mut remaining = 0usize;
-
-                    let undo_before = self.nav.undo_checkpoint(
-                        crate::state::undo::UndoScope::TrackClips { track_idx },
-                    );
-                    if self.take_clip_off(track_idx, clip_idx).is_some() {
-                        let track = &self.nav.tracks[track_idx];
-                        deleted_mixer_id = track.mixer_id;
-                        dbg::system(&format!("deleted clip {} on track {}", clip_idx, track_idx));
-                        remaining = track.clips.len();
-                    }
-                    self.nav.commit_undo(undo_before, "delete clip");
-
-                    // Only proceed if we actually deleted something
-                    if deleted_mixer_id.is_some() || remaining > 0 || self.nav.tracks.get(track_idx).map(|t| t.clips.is_empty()).unwrap_or(false) {
-                        // Drain pending clip snapshots for the deleted track's mixer
-                        // so a recording commit doesn't re-add the clip
-                        if let Some(mid) = deleted_mixer_id {
-                            let mut keep = Vec::new();
-                            while let Ok(snap) = self.clip_rx.try_recv() {
-                                if snap.track_id == mid {
-                                    dbg::system(&format!("discarded snapshot for track {} after clip delete", snap.track_id));
-                                } else {
-                                    keep.push(snap);
-                                }
-                            }
-                            let is_recording = self.engine.transport.is_recording();
-                            for snap in keep {
-                                self.receive_take(snap, is_recording);
-                            }
-                        }
-
-                        // Select adjacent clip instead of falling back to Label
-                        if remaining > 0 && clip_idx < remaining {
-                            self.nav.track_element = crate::state::TrackElement::Clip(clip_idx);
-                            self.nav.open_clip_view(track_idx, clip_idx);
-                        } else if remaining > 0 {
-                            let prev = remaining - 1;
-                            self.nav.track_element = crate::state::TrackElement::Clip(prev);
-                            self.nav.open_clip_view(track_idx, prev);
-                        } else {
-                            self.nav.track_element = crate::state::TrackElement::Label;
-                            self.nav.clip_view_visible = false;
-                            self.nav.clip_view_target = None;
-                        }
-                        self.status_message = Some(("clip deleted (u to undo)".into(), std::time::Instant::now()));
-                    }
-                }
-            }
+            // One clip or several: the one road a delete of clips takes.
+            ConfirmKind::DeleteClip => self.delete_selected_clips(),
             // Presets are not part of the project, so they are not deleted
             // here — `execute_confirm` routes them. Named rather than
             // wildcarded so a new confirmation kind has to be placed on

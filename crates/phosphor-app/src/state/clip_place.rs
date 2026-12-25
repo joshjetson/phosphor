@@ -227,7 +227,9 @@ impl NavState {
                 }
                 covered.push(at);
                 cover.first.get_or_insert(clip.number);
-                if start <= clip.start_tick && clip.end_tick() <= end {
+                // Gone when no piece of it is left — none a sliver or more,
+                // as `Clip::without` keeps them.
+                if start - clip.start_tick < SLIVER && clip.end_tick() - end < SLIVER {
                     cover.gone += 1;
                 } else {
                     cover.cut += 1;

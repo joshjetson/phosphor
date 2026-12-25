@@ -130,17 +130,6 @@ impl App {
         self.nav.open_clip_view(track_idx, clip);
     }
 
-    /// Take a clip off its track, on both sides of the fence — the audio
-    /// thread ends any note it was sounding. No undo step: the caller makes
-    /// one. Answers the clip, if there was one.
-    pub(crate) fn take_clip_off(&mut self, track_idx: usize, clip_idx: usize) -> Option<crate::state::Clip> {
-        let track = self.nav.tracks.get_mut(track_idx).filter(|t| clip_idx < t.clips.len())?;
-        if let Some(mixer_id) = track.mixer_id {
-            let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveClip { track_id: mixer_id, clip_index: clip_idx });
-        }
-        Some(track.clips.remove(clip_idx))
-    }
-
     /// A recorded pass from the audio thread, landed on its track, and the
     /// engine's copy of the track rebuilt when the landing absorbed clips
     /// (the engine still holds them) or put the list in song order.
