@@ -2140,6 +2140,31 @@ third.
 the split (**C4**) pick the chord and every octave above it plays the
 single moves.
 
+### Why does the same key give a different chord?
+
+Most Tonnetz keys don't name a chord. They name a move, like "up a
+fifth" or "flip to the relative minor", taken from wherever you are now.
+The **repeat** knob says what pressing the same key again does:
+
+- **stay** (new Tonnetz devices): the same key plays the chord it took
+  you to again, the same notes. Only a different key moves on. In simple,
+  every octave above the split is the same key, so G4 after G3 replays.
+- **walk**: the same key moves again, so G G G walks round the circle of
+  fifths. Songs made before the knob open on walk and sound as they did.
+
+Back (A7) and the cycle keys (F#5, B5) go further each time in both,
+because that's their job. Each chord is led smoothly from the one before,
+so a chord you reach by another road may sit a few notes higher or lower;
+it's still the same chord. Play, a loop coming round and **`g`** start
+again from the start chord. On the pads with **stay**, a pad you strike
+after letting go of every pad is always the same note. If you want every
+key to always play one fixed chord, use **grid**.
+
+Keys struck in the start octave (C2, or under the split in simple) within
+30 ms of the first, while it's still down, count as one chord. A key
+struck again always counts as a new press, however fast you play it, and
+your sound card's buffer size never changes what you hear.
+
 ### Pads: the map under your fingers
 
 With **mode** on **pads**, each pad of a grid controller is a note of the
@@ -2151,7 +2176,9 @@ all touch make a chord, and every chord has the same shape in every key:
 
 Hold one pad for a note, two for an interval, three for a chord, a fourth
 for a seventh. The notes are voiced in the low/high range and led from
-the last chord, so moving one finger moves one voice.
+the last chord, so moving one finger moves one voice. With **repeat** on
+**stay**, the first pad you strike with every pad up sounds in the octave
+from middle C, so a pad on its own is always the same note.
 
 Tell the Tonnetz which pad is which with the **pads** knob: **lpad** for
 a Launchpad in Programmer mode (switch it to Programmer mode first, from
@@ -2228,7 +2255,9 @@ big letters, what it is counted from the start chord (`bVI of C`), the
 move you just made, the path so far, and the notes on a small keyboard,
 the ones that moved brightest. Under the map, the layer ribbon, then the
 twelve keys of the layer you're on, each with its move and the chord it
-plays from here. On the pads, the map is your grid, note for note, with
+plays from here; on **stay** the key you just played reads `↻` (or
+`again` where there's room). The title says the repeat setting and which
+keys name a chord and which move from where you are. On the pads, the map is your grid, note for note, with
 the pads you hold lit and the chord they make named. On the grid, the map
 is your keyboard: one row an octave, named at the left, every triangle
 showing its chord and its key, the keys you play lit with their notes.
@@ -2261,6 +2290,10 @@ the mode doesn't use is drawn dim:
   note.
 - **keys** — grid only: **one** chord at a time, or **stack** every key you
   hold.
+- **repeat** — what pressing the same key again does: **stay** plays the
+  same chord again, **walk** moves on again (see below). New Tonnetz
+  devices stay; songs made before the knob open on walk. Not used on the
+  grid.
 
 Panel keys: **`g`** goes back to the start chord, **`G`** makes the chord
 you're on the start chord, **`x`** stops a latched chord, **`r`** learns a

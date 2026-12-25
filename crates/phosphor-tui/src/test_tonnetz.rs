@@ -75,7 +75,7 @@ mod tests {
     }
 
     fn tell(app: &App, ti: usize, trail: &[Triad], chord: Triad) {
-        let keys = HandKeys { chord: 1 << 57 | 1 << 60 | 1 << 64, pressed: 1 << 69, fitted: 1 << 57 };
+        let keys = HandKeys { chord: 1 << 57 | 1 << 60 | 1 << 64, pressed: 1 << 69, fitted: 1 << 57, again: 0 };
         tell_all(app, ti, trail, chord, played(Layer::Single), keys);
     }
 
@@ -198,7 +198,7 @@ mod tests {
         let g = Triad::new(7, false);
         let mut seven = played(Layer::Named);
         seven.colour = Colour::Dom7;
-        let keys = HandKeys { chord: 1 << 55 | 1 << 59 | 1 << 62 | 1 << 65, pressed: 1 << 79, fitted: 1 << 55 };
+        let keys = HandKeys { chord: 1 << 55 | 1 << 59 | 1 << 62 | 1 << 65, pressed: 1 << 79, fitted: 1 << 55, again: 0 };
         tell_all(&app, ti, &[c], g, seven, keys);
         let shown = screen(&app, 140, 40);
         assert!(shown.contains("V/V") && shown.contains("bk7") && shown.contains("bIII"), "the named keys: {shown}");
@@ -223,7 +223,7 @@ mod tests {
         assert!(shown.contains("\u{231E} major"), "{shown}");
         assert!(shown.contains("bottom-left pad C"), "{shown}");
         // The Launchpad's pads 11, 12 and 21: C, G and E.
-        let keys = HandKeys { chord: 1 << 55 | 1 << 60 | 1 << 64, pressed: 1 << 11 | 1 << 12 | 1 << 21, fitted: 0 };
+        let keys = HandKeys { chord: 1 << 55 | 1 << 60 | 1 << 64, pressed: 1 << 11 | 1 << 12 | 1 << 21, fitted: 0, again: 0 };
         let mut at = played(Layer::Single);
         at.corner = 0;
         tell_all(&app, ti, &[], Triad::C, at, keys);
@@ -394,7 +394,7 @@ mod tests {
         assert!(shown.contains("Gm") && shown.contains("F#m") && shown.contains("\u{25C6}"), "{shown}");
         assert!(shown.contains("C4\u{00b7}C") && shown.contains("C5\u{00b7}E"), "the ribbon names each row: {shown}");
         let em = Triad::new(4, true);
-        let keys = HandKeys { chord: 1 << 59 | 1 << 64 | 1 << 67, pressed: 1 << 65 | 1 << 66, fitted: 1 << 59 };
+        let keys = HandKeys { chord: 1 << 59 | 1 << 64 | 1 << 67, pressed: 1 << 65 | 1 << 66, fitted: 1 << 59, again: 0 };
         tell_all(&app, ti, &[Triad::C], em, played(Layer::Single), keys);
         let shown = screen(&app, 140, 40);
         assert!(shown.contains("key F#4: Em") && shown.contains("1 held behind"), "{shown}");
@@ -439,7 +439,7 @@ mod tests {
         assert!(small.contains("octave 4") && small.contains(" C  Gm") && small.contains("\u{25C6}F  C"), "{small}");
         assert!(!small.contains("C4  Gm"), "no octave on the keys: {small}");
         app.write_midi_fx_param(ti, 0, TONNETZ_CHORD_PARAM, 1.0);
-        let keys = HandKeys { chord: 1 << 60 | 1 << 64 | 1 << 67 | 1 << 71, pressed: 1 << 65, fitted: 0 };
+        let keys = HandKeys { chord: 1 << 60 | 1 << 64 | 1 << 67 | 1 << 71, pressed: 1 << 65, fitted: 0, again: 0 };
         tell_all(&app, ti, &[], Triad::C, played(Layer::Single), keys);
         let small = screen(&app, 60, 16);
         assert!(small.contains("tonnetz grid \u{00b7} Cmaj7") && small.contains("\u{25C6}F  Cmaj"), "in its colour: {small}");
@@ -550,5 +550,50 @@ mod tests {
         mouse(&mut app, MouseEventKind::Up(MouseButton::Left), at, KeyModifiers::NONE);
         app.settle_grab();
         assert!(app.mouse.grab.is_none());
+    }
+
+    /// The repeat knob: stay on a new device, walk on a session saved
+    /// before it, dim on the grid. On stay the key that made the last move
+    /// reads "again" under the lattice, its triangle unlabelled and the
+    /// hint naming another key; the title says which keys name a chord and
+    /// which move.
+    #[test]
+    fn the_panel_shows_what_the_same_key_again_does() {
+        use phosphor_core::midi_fx::tonnetz::TONNETZ_REPEAT_PARAM;
+        let t = MidiFxType::Tonnetz;
+        let (mut app, ti) = with_panel(LAYERS);
+        assert_eq!(t.value_text(TONNETZ_REPEAT_PARAM, app.nav.tracks[ti].midi_fx[0].params[TONNETZ_REPEAT_PARAM]), "stay");
+        let mut old = crate::session::midi_fx_to_session(&app.nav.tracks[ti].midi_fx);
+        old[0].params.truncate(TONNETZ_REPEAT_PARAM);
+        let (rack, _) = crate::session::midi_fx_from_session(&old);
+        assert_eq!(t.value_text(TONNETZ_REPEAT_PARAM, rack[0].params[TONNETZ_REPEAT_PARAM]), "walk", "an old song walks");
+        let mut grid = rack[0].params.clone();
+        grid[TONNETZ_MODE_PARAM] = GRID;
+        assert!(!t.param_active(&grid, TONNETZ_REPEAT_PARAM), "the grid's keys never move");
+        // G3 took the walk from C to G: on stay G3 plays G again.
+        let g = Triad::new(7, false);
+        let keys = HandKeys { chord: 1 << 59 | 1 << 62 | 1 << 67, pressed: 0, fitted: 1 << 59, again: 1 << 55 };
+        tell_all(&app, ti, &[Triad::C], g, played(Layer::Single), keys);
+        let shown = screen(&app, 140, 40);
+        assert!(shown.contains("C2 names a chord, C3\u{2013}C6 move from it"), "{shown}");
+        assert!(shown.contains("repeat stay"), "{shown}");
+        assert!(shown.contains("\u{21bb}"), "G's chip says it strikes G again: {shown}");
+        frame_at(&mut app, 140, 40);
+        let d = Target::Triangle(Triad::new(2, false).index());
+        let tip = crate::ui::hit::tip(d, &app.nav).unwrap_or_default();
+        assert!(!tip.contains("key G"), "G plays G again on stay: {tip}");
+        // On walk the same key moves on, and says so.
+        app.set_midi_fx_param(ti, 0, TONNETZ_REPEAT_PARAM, 0.0);
+        tell_all(&app, ti, &[Triad::C], g, played(Layer::Single), HandKeys { again: 0, ..keys });
+        let tip = crate::ui::hit::tip(d, &app.nav).unwrap_or_default();
+        assert!(tip.contains("key G"), "{tip}");
+        let (app, _) = with_panel(SIMPLE);
+        let shown = screen(&app, 140, 40);
+        assert!(shown.contains("low keys name a chord, high keys move from it"), "{shown}");
+        assert!(shown.contains("simple \u{00b7} repeat stay"), "{shown}");
+        let (app, _) = with_panel(GRID);
+        assert!(!screen(&app, 140, 40).contains("repeat"), "the grid has no repeat to say");
+        let (app, _) = with_panel(LAYERS);
+        assert!(screen(&app, 100, 30).contains("home \u{00b7} start C \u{00b7} repeat stay"), "narrow: after the chord");
     }
 }

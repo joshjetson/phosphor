@@ -471,7 +471,12 @@ impl MidiEffect for Chordulator {
                 fitted |= 1 << pitch;
             }
         }
-        HandKeys { chord: if self.chord.is_some() { self.voicing } else { 0 }, pressed: self.left | self.right, fitted }
+        HandKeys {
+            chord: if self.chord.is_some() { self.voicing } else { 0 },
+            pressed: self.left | self.right,
+            fitted,
+            again: 0,
+        }
     }
 }
 

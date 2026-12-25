@@ -32,7 +32,7 @@ use phosphor_core::midi_fx::tonnetz::{
     grid::{chord_of, octave, HOME_OCTAVE},
     Mode, Played, MIN_RANGE, TONNETZ_BASS_PARAM, TONNETZ_CHORD_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM,
     TONNETZ_KEYS_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM, TONNETZ_PARAMS,
-    TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
+    TONNETZ_REPEAT_PARAM, TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
 };
 use phosphor_core::midi_fx::HandKeys;
 
@@ -70,6 +70,8 @@ struct Live {
     first: u8,
     /// The grid's keys knob on stack.
     stack: bool,
+    /// The repeat knob on stay: a key struck again plays what it played.
+    stay: bool,
 }
 
 impl Live {
@@ -106,6 +108,7 @@ impl Live {
             grid: Grid::from_index(param(TONNETZ_PADS_PARAM)),
             first: param(TONNETZ_FIRST_PARAM),
             stack: param(TONNETZ_KEYS_PARAM) > 0,
+            stay: param(TONNETZ_REPEAT_PARAM) > 0,
         }
     }
 
@@ -368,8 +371,9 @@ fn pad_triad(live: &Live, notes: [u8; 3]) -> Option<Triad> {
     (0..24u8).map(Triad::from_index).find(|t| t.mask() == mask)
 }
 
-/// The top line: the device and its mode, and — narrow, where the chord
-/// has no letters of its own — the chord.
+/// The top line: the device and its mode, what a key struck again does,
+/// and what the mode's keys do — narrow, where the chord has no letters
+/// of its own, the chord first and the repeat after it.
 fn title(instance: &MidiFxInstance, live: &Live, wide: bool, fed: Option<&str>) -> Line<'static> {
     let mut spans = vec![Span::styled(" tonnetz ", theme::amber_bright().add_modifier(Modifier::BOLD))];
     let mode = instance.fx_type.value_text(TONNETZ_MODE_PARAM, live.mode as u8 as f32);
@@ -377,16 +381,34 @@ fn title(instance: &MidiFxInstance, live: &Live, wide: bool, fed: Option<&str>) 
     if instance.bypass {
         spans.push(Span::styled("\u{00b7} bypassed ", theme::dim()));
     }
+    // The repeat knob sits low in a long column: said here as well — but
+    // not on the grid, whose keys never move.
+    let repeat = (live.mode != Mode::Grid)
+        .then(|| Span::styled(format!("\u{00b7} repeat {} ", if live.stay { "stay" } else { "walk" }), theme::muted()));
     if let Some(before) = fed {
+        spans.extend(repeat);
         spans.push(Span::styled(format!("\u{00b7} {before} before me \u{00b7} its notes walk me"), theme::amber()));
     } else if wide {
-        spans.push(Span::styled("\u{00b7} midi \u{00b7} plays live and on playback", theme::dim()));
+        spans.extend(repeat);
+        spans.push(Span::styled(format!("\u{00b7} {}", mode_words(live.mode)), theme::dim()));
     } else {
         spans.push(Span::styled("\u{00b7} ", theme::dim()));
         spans.push(Span::styled(live.name(), Style::default().fg(theme::glow().accent).add_modifier(Modifier::BOLD)));
-        spans.push(Span::styled(format!("  {}", numeral_words(live)), theme::muted()));
+        spans.push(Span::styled(format!("  {} ", numeral_words(live)), theme::muted()));
+        spans.extend(repeat);
     }
     Line::from(spans)
+}
+
+/// What the keys do in a mode, for the title: which keys name a chord
+/// wherever you are and which move from where you are.
+fn mode_words(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Simple => "low keys name a chord, high keys move from it",
+        Mode::Layers => "C2 names a chord, C3\u{2013}C6 move from it",
+        Mode::Pads => "touch pads on the lattice to build chords",
+        Mode::Grid => "every key plays one fixed chord",
+    }
 }
 
 /// The chord's numeral from the start chord, or that it is home.
@@ -583,11 +605,12 @@ pub(crate) fn tip(nav: &NavState, index: u8) -> Option<String> {
     let live = open_live(nav)?;
     let to = Triad::from_index(index);
     let layer = live.layer().unwrap_or(Layer::Single);
-    let reach = if live.mode == Mode::Simple {
-        key_between(live.walk.chord, to).map(|k| (k, Move::of_key(k).words()))
-    } else {
-        key_to(layer, live.walk.chord, to, live.home).map(|k| (k, key_words(layer, k, live.walk.chord).1))
-    };
+    // Not the key that strikes the chord again on stay: it goes nowhere.
+    let again = strips::layer_pcs(&live, live.keys.again, layer);
+    let reach = (0..12u8)
+        .filter(|k| again & 1 << k == 0)
+        .find(|&k| layer.key_at(k).lands(live.walk.chord, live.home).is_some_and(|(t, _)| t == to))
+        .map(|k| (k, key_words(layer, k, live.walk.chord).1));
     // Named as the key that reaches it would play it, in its own colour.
     let landing = reach
         .and_then(|(k, _)| layer.key_at(k).lands(live.walk.chord, live.home))

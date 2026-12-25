@@ -6,83 +6,22 @@ use super::colour::Colour;
 use super::grid::chord_of;
 use super::lattice::Triad;
 use super::tests::{all_voicings, off, on, pcs, Rig, BLOCK, SR};
+use super::tests_repeat::{fingerprint, performance, play, PERFORMANCE_TRANSPORT};
 use super::voice::{lead, lead_fitted, movement, Spread, Voicing};
 use super::*;
 
 /// Knobs set, each a parameter and its value.
 type Knobs = &'static [(usize, f32)];
 
-/// A fixed performance in `mode`, every note and knob turn from a seeded
-/// sequence, played through a fresh device: every event it sends, hashed.
-/// Each knob the old 7ths knob touched — the knob itself, its voicing key,
-/// a turn while keys are down — is in it, and plays and laps go by.
-fn performance(mode: f32, keys: (u8, u8), params: &[(usize, f32)]) -> (u64, usize) {
-    let mut d = Tonnetz::new();
-    d.init(f64::from(SR), BLOCK as usize);
-    d.set_parameter(TONNETZ_MODE_PARAM, mode);
-    for &(p, v) in params {
-        d.set_parameter(p, v);
-    }
-    let mut seed = 0x2545_f491_4f6c_dd1du64;
-    let mut next = |n: u64| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        seed % n
-    };
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    let mut count = 0;
-    let mut mix = |out: &[MidiEvent]| {
-        count += out.len();
-        for ev in out {
-            for byte in ev.sample_offset.to_le_bytes().into_iter().chain([ev.status, ev.data1, ev.data2]) {
-                hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
-            }
-        }
-    };
-    let mut held: Vec<u8> = Vec::new();
-    let mut out = Vec::with_capacity(512);
-    let mut ctx = MidiFxContext::bare(SR, BLOCK);
-    let span = u64::from(keys.1 - keys.0 + 1);
-    for block in 0..600 {
-        let mut input = Vec::new();
-        for _ in 0..next(3) {
-            let at = next(u64::from(BLOCK)) as u32;
-            match next(10) {
-                0..=4 if held.len() < 6 => {
-                    let key = keys.0 + next(span) as u8;
-                    if !held.contains(&key) {
-                        held.push(key);
-                        input.push(MidiEvent { data2: 40 + next(80) as u8, ..on(at, key) });
-                    }
-                }
-                0..=7 if !held.is_empty() => {
-                    let key = held.remove(next(held.len() as u64) as usize);
-                    input.push(off(at, key));
-                }
-                _ => {}
-            }
-        }
-        input.sort_by_key(|e| e.sample_offset);
-        match next(40) {
-            0 => d.set_parameter(TONNETZ_CHORD_PARAM, next(2) as f32),
-            1 => d.set_parameter(TONNETZ_BASS_PARAM, next(3) as f32),
-            2 => d.set_parameter(TONNETZ_VOICING_PARAM, next(2) as f32),
-            _ => {}
-        }
-        // Stopped for a while, then playing in laps of 64 blocks.
-        ctx.playing = block >= 200;
-        ctx.first_tick = i64::from((block % 64) * 100);
-        out.clear();
-        d.process(&input, &mut out, &ctx);
-        mix(&out);
-    }
-    out.clear();
-    let input: Vec<MidiEvent> = held.iter().map(|&k| off(0, k)).collect();
-    d.process(&input, &mut out, &ctx);
-    d.flush(&mut out);
-    mix(&out);
-    (hash, count)
+/// A fixed performance in `mode` (see [`performance`]) through a fresh
+/// device with repeat on walk, as a session saved before the repeat knob
+/// opens: every event it sends, hashed. Each knob the old 7ths knob
+/// touched — the knob itself, its voicing key, a turn while keys are
+/// down — is in it, and plays and laps go by.
+fn performed(mode: f32, keys: (u8, u8), params: &[(usize, f32)]) -> (u64, usize) {
+    let mut knobs = vec![(TONNETZ_REPEAT_PARAM, REPEAT_BEFORE_THE_KNOB)];
+    knobs.extend_from_slice(params);
+    fingerprint(&play(mode, &knobs, &performance(keys), BLOCK, SR, PERFORMANCE_TRANSPORT))
 }
 
 /// Every mode, 7ths off and on, played with the knobs around it: the
@@ -110,16 +49,22 @@ fn the_old_sevenths_play_as_they_always_did() {
     ];
     let heard: Vec<String> =
         cases.iter().map(|(name, mode, keys, params)| {
-            let (hash, count) = performance(*mode, *keys, params);
+            let (hash, count) = performed(*mode, *keys, params);
             format!("{name}: {count} {hash:016x}")
         }).collect();
     let want = [
-        "simple: 1239 4da3b4f6202c111d",
-        "simple 7ths: 1305 14f5f5c07e49cb40",
+        // The simple layout and the pads were taken again when the block
+        // edges stopped deciding what is heard (see `tests_repeat`): these
+        // are what the code before played in blocks of one sample, where no
+        // edge could fall between two keys, a lap and a key. In blocks of
+        // 512 it played 1239 4da3b4f6202c111d, 1305 14f5f5c07e49cb40,
+        // 688 be1573a51bed2a63 and 696 4aa97d2f91fbb6b4.
+        "simple: 1251 785a4cb1536e2569",
+        "simple 7ths: 1317 975f5488094795a4",
         "layers: 1190 131b334f3c6a45e3",
         "layers 7ths: 1196 e8708568bd23803a",
-        "pads: 688 be1573a51bed2a63",
-        "pads 7ths: 696 4aa97d2f91fbb6b4",
+        "pads: 674 5d0585d2643e6b0a",
+        "pads 7ths: 682 8919ccb4c3d84fe5",
         // The grid's top keys reach C7, whose chords went over C8 before
         // the ceiling: those notes drop an octave now, so these four were
         // taken again with it.

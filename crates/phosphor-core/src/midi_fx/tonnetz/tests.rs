@@ -554,7 +554,8 @@ fn no_release_path_leaves_a_note_on() {
 /// chord: the same clip plays the same chords each time.
 #[test]
 fn every_play_and_every_lap_starts_from_the_start_chord() {
-    let mut rig = Rig::with(&[(TONNETZ_START_PARAM, 19.0)]);
+    // Repeat on walk, so the same key twice goes two fifths.
+    let mut rig = Rig::with(&[(TONNETZ_START_PARAM, 19.0), (TONNETZ_REPEAT_PARAM, 0.0)]);
     assert_eq!(rig.d.walk().chord, Triad::new(9, true), "an untouched walk moves with the knob");
     rig.tap(67);
     rig.tap(67);

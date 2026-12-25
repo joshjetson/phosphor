@@ -335,8 +335,9 @@ fn the_grid_never_allocates() {
 #[test]
 fn the_knobs_read_back() {
     let mut d = Tonnetz::new();
-    assert_eq!(d.parameter_count(), 13);
+    assert_eq!(d.parameter_count(), 14);
     assert_eq!(d.get_parameter(TONNETZ_KEYS_PARAM), 0.0, "one by default");
+    assert_eq!(d.get_parameter(TONNETZ_REPEAT_PARAM), 1.0, "a new device stays");
     d.set_parameter(TONNETZ_MODE_PARAM, 3.0);
     d.set_parameter(TONNETZ_KEYS_PARAM, 1.0);
     assert_eq!((d.get_parameter(TONNETZ_MODE_PARAM), d.get_parameter(TONNETZ_KEYS_PARAM)), (3.0, 1.0));

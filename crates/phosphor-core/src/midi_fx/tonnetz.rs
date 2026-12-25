@@ -20,6 +20,18 @@
 //! that moves the hand least, inside the range, so a move along the
 //! lattice sounds as one or two voices sliding while the rest hold.
 //!
+//! A key struck again, by the repeat knob: on walk a move moves again
+//! from where it took you; on stay the key that made the last move plays
+//! that chord again, struck afresh, and only another key moves on — so a
+//! key pressed twice sounds the same. Back and the cycles' keys go on
+//! either way, which is what they are for.
+//!
+//! Keys of the start zone struck at one sample name one chord together; a
+//! new zone key within [`super::CATCH_MS`] of the first, while a key of it
+//! is down, amends that chord. Every key is taken at its own moment, so
+//! the block size and the sample rate never change what is heard, and a
+//! key struck again is always a press of its own.
+//!
 //! The chord sounds while any key the device took is down. Notes two
 //! chords share are tied — only the voices that change strike again, at
 //! the new key's velocity — and the stay key strikes the whole chord
@@ -80,6 +92,10 @@ const MAX_OCTAVES: i8 = 3;
 /// [`grid::FLOOR`].
 pub const CEILING: u8 = 108;
 
+/// Middle C: on stay, a pad struck with every pad up sounds in the octave
+/// from here.
+const FRESH_C: u8 = 60;
+
 /// The keys under C2, where the bass layer lives.
 const BASS_KEYS: usize = 36;
 
@@ -102,6 +118,18 @@ impl Mode {
             _ => Self::Grid,
         }
     }
+}
+
+/// What a key struck again does, on the keyboard's modes and the pads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Repeat {
+    /// A move again moves again from where it took you, and a pad is
+    /// voiced from where the hand was: the way the keys always went.
+    Walk,
+    /// A move again plays the chord it took you to, struck again — only
+    /// another key moves on — and a pad struck with every pad up sounds
+    /// in the octave from middle C, the same every time.
+    Stay,
 }
 
 /// How the bass is placed.
@@ -168,6 +196,12 @@ pub struct Tonnetz {
     first: u8,
     /// The grid's keys knob, and what each of its keys down is sounding.
     keys: Keys,
+    repeat: Repeat,
+    /// The move key that took the walk to the chord in force, by its
+    /// layer and pitch class — in the simple layout every octave is the
+    /// one layer of moves: on stay, that key again strikes the chord
+    /// again. Cleared by every other way the chord changes.
+    last_move: Option<(Layer, u8)>,
     fingers: GridHands,
     walk: Walk,
     /// The colour the chord in force landed with: a key's own, or plain
@@ -232,6 +266,9 @@ pub struct Tonnetz {
     /// Whether the zone's last chord was a step on the trail, rather than
     /// the chord already in force named again — only a step is amended.
     zone_stepped: bool,
+    /// The keys that named the zone's last chord: one struck again is a
+    /// press of its own, never an amendment.
+    caught: u128,
     /// A cue from the panel, acted on at the start of the next block so its
     /// offs go out through the chain.
     cue: Option<MidiFxCue>,
@@ -264,6 +301,8 @@ impl Tonnetz {
             grid: Grid::Launchpad,
             first: 36,
             keys: Keys::One,
+            repeat: Repeat::Stay,
+            last_move: None,
             fingers: GridHands::default(),
             walk: Walk::at(Triad::C),
             colour: Colour::Plain,
@@ -294,6 +333,7 @@ impl Tonnetz {
             zone_at: None,
             before: (Voicing::default(), None),
             zone_stepped: false,
+            caught: 0,
             cue: None,
         };
         device.go_home();
@@ -357,6 +397,7 @@ impl Tonnetz {
         self.revoice_silently();
         self.moved = 0;
         self.zone_at = None;
+        self.last_move = None;
     }
 
     /// Back to the start chord at `offset` — a play beginning, a loop going
@@ -495,26 +536,28 @@ impl MidiEffect for Tonnetz {
             if taken(&early, i) {
                 continue;
             }
-            // A restart lands before the first key struck at or after it,
-            // after the offs that close the clip before.
+            // A restart lands at its moment: after the offs that close the
+            // clip before, there, and before anything later — so where the
+            // block edges fall never moves it past a key.
             for pending in &mut restarts {
-                if let Some(at) = pending.filter(|&at| is_on(ev) && ev.sample_offset >= at) {
+                let due = |at: u32| ev.sample_offset > at || (is_on(ev) && ev.sample_offset >= at);
+                if let Some(at) = pending.filter(|&at| due(at)) {
                     *pending = None;
                     self.restart(at, out);
                 }
             }
             if is_on(ev) && self.in_zone(ev.data1 & 0x7F) {
-                // The zone's keys struck together arrive one by one: those
-                // landing within the catch of this one, in this block, name
-                // the chord with it. The look ahead stops at any off, so a
-                // key let go is never taken before its release, and runs
-                // only on a zone key and only to the horizon — n² steps at
-                // most over the layer's bounded buffer, a handful in any
-                // block a hand can make.
-                let horizon = u64::from(ev.sample_offset) + self.catch;
+                // The zone's keys struck at the same sample — a chord in a
+                // clip — arrive one by one: they name the chord together.
+                // Keys a few milliseconds apart are taken each at its own
+                // moment, the late one amending the chord (see
+                // `press_zone`), so the block edges never decide what is
+                // heard. The look ahead stops at any off, so a key let go
+                // is never taken before its release — n² steps at most over
+                // the layer's bounded buffer, a handful in any block.
                 let mut keys = 1u128 << (ev.data1 & 0x7F);
                 for (j, ahead) in input.iter().enumerate().skip(i + 1) {
-                    if u64::from(ahead.sample_offset) > horizon || is_off(ahead) {
+                    if ahead.sample_offset != ev.sample_offset || is_off(ahead) {
                         break;
                     }
                     if j < SEEN_WORDS * 64 && is_on(ahead) && self.in_zone(ahead.data1 & 0x7F) {
@@ -591,6 +634,7 @@ impl MidiEffect for Tonnetz {
             TONNETZ_PADS_PARAM => f32::from(self.grid.index()),
             TONNETZ_FIRST_PARAM => f32::from(self.first),
             TONNETZ_KEYS_PARAM => self.keys as u8 as f32,
+            TONNETZ_REPEAT_PARAM => flag(self.repeat == Repeat::Stay),
             _ => 0.0,
         }
     }
@@ -625,6 +669,7 @@ impl MidiEffect for Tonnetz {
             TONNETZ_PADS_PARAM => self.grid = Grid::from_index(note(0, 3)),
             TONNETZ_FIRST_PARAM => self.first = note(0, 127),
             TONNETZ_KEYS_PARAM => self.keys = if value >= 0.5 { Keys::Stack } else { Keys::One },
+            TONNETZ_REPEAT_PARAM => self.repeat = if value >= 0.5 { Repeat::Stay } else { Repeat::Walk },
             _ => {}
         }
         let changed = (self.get_parameter(index) - before).abs() > f32::EPSILON;
@@ -646,7 +691,7 @@ impl MidiEffect for Tonnetz {
     }
 
     fn hand_keys(&self) -> HandKeys {
-        HandKeys { chord: self.voiced(), pressed: self.held, fitted: self.moved }
+        HandKeys { chord: self.voiced(), pressed: self.held, fitted: self.moved, again: self.again_keys() }
     }
 
     fn walk_word(&self) -> u64 {
@@ -662,3 +707,5 @@ mod tests_chords;
 mod tests_grid;
 #[cfg(test)]
 mod tests_layers;
+#[cfg(test)]
+mod tests_repeat;

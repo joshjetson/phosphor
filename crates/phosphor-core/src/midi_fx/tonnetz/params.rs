@@ -16,6 +16,10 @@ pub const BASS_LABELS: [&str; 3] = ["off", "root", "lowest"];
 /// every key held sounding its own.
 pub const KEYS_LABELS: [&str; 2] = ["one", "stack"];
 
+/// Panel words for the repeat knob: a key struck again moves again, or
+/// plays what it played.
+pub const REPEAT_LABELS: [&str; 2] = ["walk", "stay"];
+
 /// The 24 chords the start knob steps through, each spelled the way its
 /// key signature writes it.
 pub const TRIAD_LABELS: [&str; 24] = [
@@ -38,11 +42,16 @@ pub const TONNETZ_TRAIL_PARAM: usize = 9;
 pub const TONNETZ_PADS_PARAM: usize = 10;
 pub const TONNETZ_FIRST_PARAM: usize = 11;
 pub const TONNETZ_KEYS_PARAM: usize = 12;
+pub const TONNETZ_REPEAT_PARAM: usize = 13;
+
+/// What a session saved before the repeat knob plays: walk, the only way
+/// the keys went then (see [`complete_saved`]).
+pub const REPEAT_BEFORE_THE_KNOB: f32 = 0.0;
 
 /// The Tonnetz's parameter table, exported for the panel. New knobs go on
 /// the end, so a session saved with fewer opens with the rest at their
-/// defaults.
-pub const TONNETZ_PARAMS: [FxParamInfo; 13] = [
+/// defaults — all but repeat, which opens as it played then.
+pub const TONNETZ_PARAMS: [FxParamInfo; 14] = [
     // New devices play the layers; 0 is the simple layout older sessions
     // saved.
     FxParamInfo { name: "mode", unit: "", min: 0.0, max: 3.0, default: 1.0 },
@@ -70,7 +79,22 @@ pub const TONNETZ_PARAMS: [FxParamInfo; 13] = [
     // The grid's keys: one chord at a time, as most chord-trigger players
     // play, or stack.
     FxParamInfo { name: "keys", unit: "", min: 0.0, max: 1.0, default: 0.0 },
+    // A key struck again: walk moves again from where it took you, stay
+    // plays that chord again. New devices stay — a key pressed twice
+    // sounds the same — and older sessions walk, as they always did.
+    FxParamInfo { name: "repeat", unit: "", min: 0.0, max: 1.0, default: 1.0 },
 ];
+
+/// A Tonnetz's knobs as a session saved them, made whole: the knobs it
+/// never had at their defaults — but one saved before the repeat knob
+/// walks, as it did then.
+pub fn complete_saved(params: &mut Vec<f32>) {
+    let have = params.len();
+    if have <= TONNETZ_REPEAT_PARAM {
+        params.extend(TONNETZ_PARAMS[have..TONNETZ_REPEAT_PARAM].iter().map(|p| p.default));
+        params.push(REPEAT_BEFORE_THE_KNOB);
+    }
+}
 
 /// The narrowest range every voicing fits in: a drop2 seventh spans
 /// nineteen semitones.

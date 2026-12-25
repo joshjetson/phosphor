@@ -13,6 +13,18 @@ use super::walk::Move;
 use super::{push, Mode, Tonnetz, MAX_OCTAVES};
 use crate::midi_fx::tonnetz::lattice::Triad;
 
+/// Every key of each pitch class, C's first: a table, so the keys of one
+/// are a read.
+const PC_KEYS: [u128; 12] = {
+    let mut keys = [0u128; 12];
+    let mut k = 0;
+    while k < 128 {
+        keys[k % 12] |= 1 << k;
+        k += 1;
+    }
+    keys
+};
+
 /// The keys under `split` that name `triad` in the zone: its root in the
 /// octave just below the split, and for a minor chord the minor third
 /// above it — the root taken an octave lower when the third would reach
@@ -83,6 +95,7 @@ impl Tonnetz {
     /// voice-led, shared notes tied, or all struck again when `again`.
     /// Answers whether the walk took a step.
     fn land(&mut self, ev: MidiEvent, to: Triad, colour: Colour, again: bool, out: &mut Vec<MidiEvent>) -> bool {
+        self.last_move = None;
         let stepped = self.walk.go(to);
         self.strike(ev, colour, again, out);
         stepped
@@ -99,10 +112,31 @@ impl Tonnetz {
         self.sound(ev.sample_offset, again, out);
     }
 
-    /// A move key's on: one step, in the move's colour.
+    /// A move key's on: one step, in the move's colour — or, on stay, the
+    /// key that made the last move struck again where it took you. The
+    /// cycles' keys always go on round: going round is what they are for.
     fn press_move(&mut self, ev: MidiEvent, mv: Move, colour: Colour, out: &mut Vec<MidiEvent>) {
+        let key = ev.data1 & 0x7F;
+        let layer = if self.mode == Mode::Simple { Layer::Single } else { Layer::of_key(key) };
+        let this = (!matches!(mv, Move::Octatonic | Move::Hexatonic)).then_some((layer, key % 12));
+        if self.repeat == super::Repeat::Stay && this.is_some() && self.last_move == this {
+            return self.strike(ev, colour, true, out);
+        }
         let to = super::layers::landing(mv, colour, self.walk.chord);
         self.land(ev, to, colour, mv == Move::Stay, out);
+        self.last_move = this;
+    }
+
+    /// The keys that would strike the chord in force again rather than
+    /// move it, for the panel: on stay, the last move's key — in the
+    /// simple layout, in every octave above the split.
+    pub(super) fn again_keys(&self) -> u128 {
+        let Some((layer, pc)) = self.last_move.filter(|_| self.repeat == super::Repeat::Stay) else { return 0 };
+        match self.mode {
+            Mode::Simple => PC_KEYS[usize::from(pc)] & !((1u128 << self.split) - 1),
+            Mode::Layers => 1 << (layer.octave() + pc),
+            Mode::Pads | Mode::Grid => 0,
+        }
     }
 
     /// Home: the start chord, the voicing keys' changes cleared, voice-led
@@ -113,13 +147,16 @@ impl Tonnetz {
     }
 
     /// Zone keys struck together — `keys`, landing at `ev`'s moment — name
-    /// one chord. A key landing within the catch of the zone's last chord
-    /// amends that chord rather than stepping again, so a triad struck
-    /// across two blocks is one step on the trail, voiced from where the
-    /// hand was before it.
+    /// one chord. A new key landing within the catch of the zone's last
+    /// chord, while a key of it is still down, amends that chord rather
+    /// than stepping again, so a triad rolled over a few milliseconds is
+    /// one step on the trail, voiced from where the hand was before it. A
+    /// key of that chord struck again is a press of its own, however soon.
     pub(super) fn press_zone(&mut self, ev: MidiEvent, keys: u128, out: &mut Vec<MidiEvent>) {
         let now = self.clock + u64::from(ev.sample_offset);
-        let amend = self.zone_at.is_some_and(|at| now.saturating_sub(at) <= self.catch) && self.zone != 0;
+        let soon = self.zone_at.is_some_and(|at| now.saturating_sub(at) <= self.catch);
+        let amend = soon && self.zone != 0 && keys & self.caught == 0;
+        self.caught = if amend { self.caught | keys } else { keys };
         self.held |= keys;
         self.zone |= keys;
         let to = self.zone_chord();
@@ -162,8 +199,10 @@ impl Tonnetz {
         match v {
             Voice::Back => {
                 // The chord before, taken off the trail rather than added
-                // to it, so pressing back again goes further back.
+                // to it, so pressing back again goes further back — on
+                // stay too, since going back is its job.
                 self.walk.back();
+                self.last_move = None;
                 self.strike(ev, Colour::Plain, false, out);
                 return;
             }
@@ -224,13 +263,17 @@ impl Tonnetz {
 
     /// A pad's on: its note joins the pads held — or, with every pad up,
     /// starts a new set, so a latched chord is replaced rather than added
-    /// to — and the set is voiced from where the hand was. A triad the
-    /// pads complete is the chord: a step on the trail.
+    /// to — and the set is voiced from where the hand was. On stay, the
+    /// first pad of a new set sounds in the octave from middle C whatever
+    /// played before, so a pad struck alone is always the same note, and
+    /// the pads added to it are led from there. A triad the pads complete
+    /// is the chord: a step on the trail.
     fn press_pad(&mut self, ev: MidiEvent, pad: (u8, u8), out: &mut Vec<MidiEvent>) {
         let key = ev.data1 & 0x7F;
         let pc = pad_pitch(self.corner(), pad);
         self.pad_pc[usize::from(key)] = pc;
-        if self.held & !self.bass_keys == 0 {
+        let fresh = self.held & !self.bass_keys == 0;
+        if fresh {
             self.set = 0;
         }
         self.held |= 1 << key;
@@ -243,7 +286,16 @@ impl Tonnetz {
         }
         self.colour = Colour::Plain;
         self.chord_live = true;
-        self.revoice_silently();
+        if fresh && self.repeat == super::Repeat::Stay {
+            // Led from the octave from middle C, not from the hand: every
+            // note of it is new.
+            self.voicing = super::voice::Voicing::of(&[super::FRESH_C + pc]);
+            self.bass_note = None;
+            self.revoice_silently();
+            self.moved = self.voicing.keys();
+        } else {
+            self.revoice_silently();
+        }
         self.velocity = ev.data2;
         self.sound(ev.sample_offset, false, out);
     }

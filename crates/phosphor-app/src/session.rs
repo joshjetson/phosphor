@@ -475,10 +475,14 @@ pub fn midi_fx_from_session(stored: &[SessionFx]) -> (Vec<crate::state::MidiFxIn
             dropped += 1;
             continue;
         };
+        let mut params = slot.params.clone();
+        if fx_type == crate::state::MidiFxType::Tonnetz {
+            phosphor_core::midi_fx::tonnetz::complete_saved(&mut params);
+        }
         rack.push(crate::state::MidiFxInstance {
             fx_type,
             bypass: slot.bypass,
-            params: slot.params.clone(),
+            params,
             custom_chords: slot
                 .chords
                 .iter()

@@ -49,8 +49,10 @@ fn tag_of(layer: Layer, pc: u8, colour: Colour, from: Triad) -> String {
 /// the first key that reaches it.
 pub(super) fn marks(live: &Live) -> Vec<Mark> {
     let Some(layer) = live.layer().filter(|l| l.moves()) else { return Vec::new() };
+    // A key that strikes the chord again on stay reaches nowhere new.
+    let again = layer_pcs(live, live.keys.again, layer);
     let mut out: Vec<Mark> = Vec::with_capacity(12);
-    for k in 0..12u8 {
+    for k in (0..12u8).filter(|k| again & 1 << k == 0) {
         let key = layer.key_at(k);
         let Some((to, colour)) = key.lands(live.walk.chord, live.home) else { continue };
         if to == live.walk.chord || out.iter().any(|m| m.to == to) {
@@ -247,9 +249,10 @@ fn grid_map(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
 /// A layer's twelve keys: each key's name, its move, and the chord it
 /// plays from here — the keys down now lit.
 fn key_map(frame: &mut Frame, area: Rect, live: &Live, layer: Layer) {
-    // The keys down on this layer — above the split, in the simple layout.
-    let span = if live.mode == Mode::Simple { (live.split, 127) } else { layer.span() };
-    let down = (span.0..=span.1).filter(|&n| n < 128 && live.keys.pressed & 1 << n != 0).fold(0u16, |m, n| m | 1 << (n % 12));
+    let down = layer_pcs(live, live.keys.pressed, layer);
+    let again = layer_pcs(live, live.keys.again, layer);
+    // The word where a chip has room for it, the mark where it has not.
+    let again_tag = if chip_room(usize::from(area.width)) >= 5 { "again" } else { "\u{21bb}" };
     let chord = live.walk.chord;
     let row = |coloured: bool| -> Vec<Chip> {
         let mut row = Vec::with_capacity(12);
@@ -263,6 +266,10 @@ fn key_map(frame: &mut Frame, area: Rect, live: &Live, layer: Layer) {
                     ("bass".to_string(), live.named_if(coloured, chord, live.played.colour, Some(k)), theme::lattice_reach(false))
                 }
                 Action::Voice(_) => (key.tag.to_string(), String::new(), theme::lattice_rest(false)),
+                // On stay, the last move's key strikes the chord again.
+                Action::Go(..) if again & 1 << k != 0 => {
+                    (again_tag.to_string(), live.named_if(coloured, chord, live.played.colour, None), theme::lattice_rest(true))
+                }
                 Action::Go(..) | Action::Home => {
                     let (to, colour) = key.lands(chord, live.home).unwrap_or((chord, Colour::Plain));
                     let field = if matches!(key.action, Action::Go(Move::Stay, _)) {
@@ -279,6 +286,13 @@ fn key_map(frame: &mut Frame, area: Rect, live: &Live, layer: Layer) {
         row
     };
     fitted_chips(frame, area, live, row);
+}
+
+/// The pitch classes of `set`'s keys on `layer` — above the split, in the
+/// simple layout, where every octave is the one layer of moves.
+pub(super) fn layer_pcs(live: &Live, set: u128, layer: Layer) -> u16 {
+    let span = if live.mode == Mode::Simple { (live.split, 127) } else { layer.span() };
+    (span.0..=span.1).filter(|&n| n < 128 && set & 1 << n != 0).fold(0u16, |m, n| m | 1 << (n % 12))
 }
 
 /// The two shapes a chord takes on the pads, and where the grid is.
