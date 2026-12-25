@@ -214,21 +214,32 @@ mod tests {
 
     /// The pads' panel draws the grid: every pad a note, the corner the
     /// start chord's root, the two shapes spelled out under it, and the
-    /// chord three held pads make named.
+    /// chord three held pads make named — and under everything a keyboard
+    /// the panel's width with the notes sounding lit and named, so a chord
+    /// found on the pads can be learnt on the keys. The smallest screen
+    /// names the notes instead.
     #[test]
     fn the_pads_panel_draws_the_grid() {
         let (app, ti) = with_panel(PADS);
         let shown = screen(&app, 140, 40);
         assert!(shown.contains("tonnetz pads"), "{shown}");
         assert!(shown.contains("\u{231E} major"), "{shown}");
-        assert!(shown.contains("bottom-left pad C"), "{shown}");
+        assert!(shown.contains("bottom-left C"), "{shown}");
+        assert!(shown.contains("no chord \u{00b7} hold pads"), "the keyboard says what it is for: {shown}");
         // The Launchpad's pads 11, 12 and 21: C, G and E.
         let keys = HandKeys { chord: 1 << 55 | 1 << 60 | 1 << 64, pressed: 1 << 11 | 1 << 12 | 1 << 21, fitted: 0, again: 0 };
         let mut at = played(Layer::Single);
         at.corner = 0;
         tell_all(&app, ti, &[], Triad::C, at, keys);
+        for (w, h) in [(140, 40), (200, 60)] {
+            let shown = screen(&app, w, h);
+            assert!(shown.contains("C \u{00b7} G3  C4  E4"), "the chord and its notes: {shown}");
+            let under = shown.lines().find(|l| l.contains("G3") && l.contains("E4") && !l.contains('\u{00b7}'));
+            assert!(under.is_some(), "each note named under its key: {shown}");
+        }
         let small = screen(&app, 60, 16);
         assert!(small.contains("tonnetz pads \u{00b7} C "), "the pads' chord named, its inversion not: {small}");
+        assert!(small.contains("C \u{00b7} G3  C4  E4"), "the notes named where no keyboard fits: {small}");
     }
 
     /// Every mode at every size: nothing panics, and the smallest still

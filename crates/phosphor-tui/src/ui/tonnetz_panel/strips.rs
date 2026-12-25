@@ -6,8 +6,9 @@
 //! Then that layer's twelve keys, each a chip in the tint its triangle has
 //! on the lattice — warm for the flips, cool for the rest — with its move
 //! and the chord it plays from here, a key down lit in the accent. The
-//! simple layout has the chips alone, its one layer's; the pads, the two
-//! shapes a chord takes on the grid. The grid mode has a ribbon of the
+//! simple layout has the chips alone, its one layer's; the pads have their
+//! keyboard under the whole panel instead (see [`super::pads`]). The grid
+//! mode has a ribbon of the
 //! octaves, each named with the chord its F plays, and the chips of the
 //! octave last played: each key's chord and its numeral.
 
@@ -20,7 +21,6 @@ use phosphor_core::midi_fx::tonnetz::colour::Colour;
 use phosphor_core::midi_fx::tonnetz::grid::{chord_of, octave, ANCHOR};
 use phosphor_core::midi_fx::tonnetz::lattice::Triad;
 use phosphor_core::midi_fx::tonnetz::layers::{key_words, Action, Layer};
-use phosphor_core::midi_fx::tonnetz::pads::Grid;
 use phosphor_core::midi_fx::tonnetz::walk::Move;
 use phosphor_core::midi_fx::tonnetz::Mode;
 
@@ -69,6 +69,8 @@ pub(super) fn height(live: &Live, room: u16) -> u16 {
     match live.mode {
         Mode::Layers | Mode::Grid if room >= 15 => RIBBON_H + MAP_H,
         Mode::Layers | Mode::Grid if room >= 10 => RIBBON_H,
+        // The pads' keyboard runs under the whole panel (see `pads`).
+        Mode::Pads => 0,
         _ if room >= 12 => MAP_H,
         _ => 0,
     }
@@ -80,7 +82,7 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
     }
     let under = Rect { y: area.y + RIBBON_H, height: area.height.saturating_sub(RIBBON_H), ..area };
     match live.mode {
-        Mode::Pads => pad_shapes(frame, area, live),
+        Mode::Pads => {}
         Mode::Simple => key_map(frame, area, live, Layer::Single),
         Mode::Layers | Mode::Grid => {
             ribbon(frame, Rect { height: RIBBON_H, ..area }, live);
@@ -293,26 +295,4 @@ fn key_map(frame: &mut Frame, area: Rect, live: &Live, layer: Layer) {
 pub(super) fn layer_pcs(live: &Live, set: u128, layer: Layer) -> u16 {
     let span = if live.mode == Mode::Simple { (live.split, 127) } else { layer.span() };
     (span.0..=span.1).filter(|&n| n < 128 && set & 1 << n != 0).fold(0u16, |m, n| m | 1 << (n % 12))
-}
-
-/// The two shapes a chord takes on the pads, and where the grid is.
-fn pad_shapes(frame: &mut Frame, area: Rect, live: &Live) {
-    let accent = Style::default().fg(theme::glow().accent).add_modifier(Modifier::BOLD);
-    let corner = lattice_name(live.played.corner);
-    // Only the Launchpad's arrows scroll: elsewhere those are mixer sends.
-    let scroll = if live.grid == Grid::Launchpad { " \u{00b7} arrows scroll" } else { "" };
-    let lines = [
-        Line::from(vec![
-            Span::styled(" \u{231E} major ", accent),
-            Span::styled("a pad, the one right of it, the one above", theme::muted()),
-        ]),
-        Line::from(vec![
-            Span::styled(" \u{231D} minor ", accent),
-            Span::styled("a pad, the one right of it, the one below that", theme::muted()),
-        ]),
-        Line::from(Span::styled(format!(" bottom-left pad {corner}{scroll} \u{00b7} r learns your pads"), theme::dim())),
-    ];
-    for (dy, line) in lines.into_iter().enumerate() {
-        put(frame, area, dy as u16, line);
-    }
 }

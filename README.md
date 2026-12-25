@@ -2258,7 +2258,11 @@ twelve keys of the layer you're on, each with its move and the chord it
 plays from here; on **stay** the key you just played reads `↻` (or
 `again` where there's room). The title says the repeat setting and which
 keys name a chord and which move from where you are. On the pads, the map is your grid, note for note, with
-the pads you hold lit and the chord they make named. On the grid, the map
+the pads you hold lit and the chord they make named; the triangles one
+finger away are tinted, named where there's room. Under everything, a
+keyboard the width of the panel lights the exact notes sounding and names
+each under its key, with the chord's name above, so a chord you find on
+the pads you can learn on a keyboard. On the grid, the map
 is your keyboard: one row an octave, named at the left, every triangle
 showing its chord and its key, the keys you play lit with their notes.
 Under it, a strip of the octaves (each with the chord its F plays) and the

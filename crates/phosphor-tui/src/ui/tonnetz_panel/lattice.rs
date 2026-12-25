@@ -5,9 +5,9 @@
 //! the keys reach fill the view — the lattice repeats every three thirds
 //! up and four fifths across, so wherever the walk goes it is drawn from
 //! the copy at the centre. The pads' is the grid itself: square, a note at
-//! each pad, the triangles between them the chords three pads make. The
-//! grid mode's patch of the keyboard is drawn with the same pieces (see
-//! [`super::grid`]).
+//! each pad, the triangles between them the chords three pads make (see
+//! [`super::pads`]). The grid mode's patch of the keyboard is drawn with
+//! the same pieces (see [`super::grid`]).
 //!
 //! Every triangle is a field of colour: a quiet two-tone tiling at rest,
 //! the up triangles a shade off the down; the triangles a key reaches
@@ -74,21 +74,6 @@ pub(super) struct Mark {
     pub key: &'static str,
     pub tag: String,
     pub warm: bool,
-}
-
-/// The pad grid, for the pads' view: its size, the note the bottom-left
-/// pad plays, the note each pad sends, and the pads down now.
-pub(super) struct PadScene {
-    pub cols: u8,
-    pub rows: u8,
-    pub corner: u8,
-    pub notes: [[Option<u8>; 8]; 8],
-    /// One bit a pad, column + 8 × row.
-    pub pressed: u64,
-    /// The pitch classes the pads down play.
-    pub held: u16,
-    /// The pitch classes sounding.
-    pub sounding: u16,
 }
 
 /// What the lattice shows.
@@ -409,105 +394,6 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, scene: &Scene, hits: &mut HitMa
     }
     let ink = theme::ink_on(theme::lattice_chord(scene.sounding));
     name_in(buf, &view, here, scene.name, ink, f64::from(scale.w) * 0.6);
-}
-
-/// Draw the pad grid into `area` — every pad a note at its place, the
-/// triangles between them lit where the pads down make a chord — and
-/// register every triangle for the mouse by its three pads.
-pub(super) fn draw_pads(buf: &mut Buffer, area: Rect, scene: &Scene, pads: &PadScene, hits: &mut HitMap) {
-    if area.width < 8 || area.height < 3 || pads.cols < 2 || pads.rows < 2 {
-        return;
-    }
-    let (cols, rows) = (f64::from(pads.cols - 1), f64::from(pads.rows - 1));
-    // A pad is square, and a cell twice as tall as it is wide: a step
-    // across is about twice a step up, the grid as big as the area lets.
-    // Whole cells, so every row and column of pads sits evenly.
-    let h = ((f64::from(area.height) - 1.0) / rows).min((f64::from(area.width) - 5.0) / cols / 2.2).floor().max(1.0);
-    let w = ((f64::from(area.width) - 5.0) / cols).min(h * 3.4).floor().max(3.0);
-    let x0 = phosphor_core::midi_fx::tonnetz::pads::corner_point(pads.corner);
-    // Centred where it fits; where it does not, held by its bottom-left
-    // pad — the start chord's corner, where a hand begins — so what is cut
-    // is the far side.
-    let mid = (f64::from(area.x) + f64::from(area.width) / 2.0, f64::from(area.y) + f64::from(area.height) / 2.0);
-    let cx = if cols * w + 4.0 <= f64::from(area.width) {
-        f64::from(x0) + cols / 2.0
-    } else {
-        f64::from(x0) + (mid.0 - f64::from(area.x) - 2.0) / w
-    };
-    let cy = if rows * h + 1.0 <= f64::from(area.height) { rows / 2.0 } else { (f64::from(area.bottom()) - 1.0 - mid.1) / h };
-    let view = View { area, w, h, shear: 0.0, centre: (cx, cy) };
-    let pad = |cell_point: (i32, i32)| -> Option<(u8, u8)> {
-        let (c, r) = (cell_point.0 - x0, cell_point.1);
-        (c >= 0 && r >= 0 && c < i32::from(pads.cols) && r < i32::from(pads.rows)).then_some((c as u8, r as u8))
-    };
-    let pressed = |p: (u8, u8)| pads.pressed & 1 << (p.0 + 8 * p.1) != 0;
-    let inside = |cell: Cell| cell.x >= x0 && cell.x < x0 + i32::from(pads.cols) - 1 && cell.y >= 0 && cell.y < i32::from(pads.rows) - 1;
-    let corners = |cell: Cell| cell.corners().map(pad);
-    let lit = |cell: Cell| -> Lit {
-        let pads_of = corners(cell);
-        if pads_of.iter().all(|p| p.is_some_and(pressed)) {
-            Lit::Chord
-        } else if Some(cell.triad()) == scene.hover {
-            Lit::Hover
-        } else if cell.triad().mask() & !pads.sounding == 0 {
-            // The same chord elsewhere on the grid: the lattice repeats.
-            Lit::Partner
-        } else {
-            Lit::Rest
-        }
-    };
-    let ground = |cell: Cell| inside(cell).then(|| ground_of(cell, lit(cell), scene.sounding, scene.tc, 0));
-    let target = |cell: Cell| {
-        if !inside(cell) {
-            return None;
-        }
-        let notes = corners(cell).map(|p| p.and_then(|(c, r)| pads.notes[usize::from(r)][usize::from(c)]));
-        Some(Target::PadTriangle([notes[0]?, notes[1]?, notes[2]?]))
-    };
-    fill(buf, &view, &ground, &target, hits);
-
-    // The chords the pads down make, named in their triangles.
-    for y in 0..i32::from(pads.rows) - 1 {
-        for x in x0..x0 + i32::from(pads.cols) - 1 {
-            for up in [true, false] {
-                let cell = Cell { x, y, up };
-                if lit(cell) == Lit::Chord {
-                    // The chord knob colours a triad the pads hold exactly;
-                    // pads holding more sound as they are.
-                    let triad = cell.triad();
-                    let colour = if pads.held == triad.mask() { scene.base } else { Colour::Plain };
-                    let name = super::chord_name(triad, colour, scene.home, None);
-                    let ink = theme::ink_on(ground_of(cell, Lit::Chord, scene.sounding, scene.tc, 0));
-                    name_in(buf, &view, cell, &name, ink, w * 0.5);
-                }
-            }
-        }
-    }
-
-    // A note on every pad: the pads down cut out in the accent, a note
-    // sounding elsewhere on the grid in the partner's tint.
-    let accent = theme::glow().accent;
-    let bg = theme::bg_val();
-    for r in 0..pads.rows {
-        for c in 0..pads.cols {
-            let p = (x0 + i32::from(c), i32::from(r));
-            let pc = phosphor_core::midi_fx::tonnetz::pads::pad_pitch(pads.corner, (c, r));
-            // Pads closer than a padded name sit bare.
-            let text = if w >= 5.0 { format!(" {} ", spelled(pc)) } else { spelled(pc).to_string() };
-            let style = if pressed((c, r)) {
-                Style::default().fg(theme::ink_on(accent)).bg(accent).add_modifier(Modifier::BOLD)
-            } else if pads.sounding & 1 << pc != 0 {
-                let field = theme::lattice_partner();
-                Style::default().fg(theme::ink_on(field)).bg(field).add_modifier(Modifier::BOLD)
-            } else {
-                // A pad at rest: a key cap a shade off the field, the
-                // corner — where the start chord's root sits — in bold.
-                let style = Style::default().fg(theme::bright_val()).bg(theme::lighten(bg, 10));
-                if (c, r) == (0, 0) { style.add_modifier(Modifier::BOLD) } else { style }
-            };
-            note_at(buf, &view, p, &text, style);
-        }
-    }
 }
 
 /// A word centred on a triangle's middle, `dy` rows below the row its

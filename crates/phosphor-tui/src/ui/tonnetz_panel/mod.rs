@@ -9,13 +9,14 @@
 //! bass in the left hand's colour. Under the lattice (see [`strips`]): in
 //! the layers, a ribbon of the keyboard's layers with the one in play lit
 //! and the keys the keyboard covers bracketed; then that layer's twelve
-//! keys, each with its move and the chord it plays from here. On the pads,
-//! the two shapes a chord takes. On the grid (see [`grid`]) the lattice is
-//! the keyboard's own patch, a row an octave, and under it the octaves'
-//! ribbon and the twelve chords of the octave last played.
+//! keys, each with its move and the chord it plays from here. On the pads
+//! (see [`pads`]) a keyboard as wide as the panel runs under everything,
+//! the notes sounding lit and named. On the grid (see [`grid`]) the
+//! lattice is the keyboard's own patch, a row an octave, and under it the
+//! octaves' ribbon and the twelve chords of the octave last played.
 //!
 //! Everything live comes from the engine through the track's handle — the
-//! walk in one word, the keys in six — read once a frame, nothing locked.
+//! walk in one word, the keys in eight — read once a frame, nothing locked.
 
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -44,6 +45,7 @@ use crate::theme;
 
 mod grid;
 mod lattice;
+mod pads;
 mod strips;
 
 /// How wide the side column is in the wide layout.
@@ -72,6 +74,9 @@ struct Live {
     stack: bool,
     /// The repeat knob on stay: a key struck again plays what it played.
     stay: bool,
+    /// The range the chords are voiced in.
+    low: u8,
+    high: u8,
 }
 
 impl Live {
@@ -109,6 +114,8 @@ impl Live {
             first: param(TONNETZ_FIRST_PARAM),
             stack: param(TONNETZ_KEYS_PARAM) > 0,
             stay: param(TONNETZ_REPEAT_PARAM) > 0,
+            low: param(TONNETZ_LOW_PARAM),
+            high: param(TONNETZ_HIGH_PARAM),
         }
     }
 
@@ -275,7 +282,7 @@ pub(super) fn render(
     let hovered = hits.hovered().map(|(_, t)| t);
     let hover = hovered.and_then(|t| match t {
         Target::Triangle(i) => Some(Triad::from_index(i)),
-        Target::PadTriangle(notes) => pad_triad(&live, notes),
+        Target::PadTriangle(notes) => pads::pad_triad(&live, notes),
         _ => None,
     });
     let name = live.name();
@@ -297,7 +304,7 @@ pub(super) fn render(
         marks: &marks,
         steps,
     };
-    let pads = (live.mode == Mode::Pads).then(|| pad_scene(&live));
+    let pads = (live.mode == Mode::Pads).then(|| pads::PadScene::of(&live));
     let keys = grid::GridScene {
         start: live.home,
         chord: live.walk.chord,
@@ -310,14 +317,22 @@ pub(super) fn render(
         tc,
     };
     let draw = |frame: &mut Frame, grid: Rect, hits: &mut HitMap| match (&pads, live.mode) {
-        (Some(p), _) => lattice::draw_pads(frame.buffer_mut(), grid, &scene, p, hits),
+        (Some(p), _) => pads::draw_grid(frame.buffer_mut(), grid, &scene, p, hits),
         (None, Mode::Grid) => grid::draw(frame.buffer_mut(), grid, &keys, hits),
         (None, _) => lattice::draw(frame.buffer_mut(), grid, &scene, hits),
     };
+    // On the pads, the notes sounding on a keyboard the panel's width
+    // under everything, so a chord found on the pads can be learnt.
+    let pad_keys = pads.as_ref().map_or(0, |p| pads::keys_height(body.height, p.rows));
+    let keys_area = Rect { y: body.bottom() - pad_keys, height: pad_keys, ..body };
+    let body = Rect { height: body.height - pad_keys, ..body };
+    if pad_keys > 0 {
+        pads::draw_keys(frame, keys_area, &live, tc);
+    }
     if wide {
         let side = Rect { width: SIDE_W, ..body };
         let right = Rect { x: body.x + SIDE_W + 1, width: body.width - SIDE_W - 1, ..body };
-        let under = strips::height(&live, right.height);
+        let under = if pad_keys > 0 { 0 } else { strips::height(&live, right.height) };
         let grid = Rect { height: right.height - under, ..right };
         draw(frame, grid, hits);
         strips::draw(frame, Rect { y: grid.bottom(), height: under, ..right }, &live, tc);
@@ -327,7 +342,7 @@ pub(super) fn render(
         // edited, and the lattice takes the rest; the layer ribbon, where
         // there are layers, and the move just made run along the bottom.
         let knobs_w = 22.min(body.width / 2);
-        let status_h = u16::from(body.height >= 6);
+        let status_h = u16::from(body.height >= 6 && pad_keys == 0);
         let ribbon_h = u16::from(body.height >= 10 && matches!(live.mode, Mode::Layers | Mode::Grid));
         let grid = Rect { width: body.width - knobs_w - 1, height: body.height - status_h - ribbon_h, ..body };
         draw(frame, grid, hits);
@@ -337,38 +352,11 @@ pub(super) fn render(
             strips::ribbon(frame, Rect { y: grid.bottom(), height: 1, ..body }, &live);
         }
         if status_h > 0 {
-            put(frame, Rect { y: body.bottom() - 1, height: 1, ..body }, 0, status(&live));
+            // The pads, with no room for their keyboard, name the notes.
+            let line = if live.mode == Mode::Pads { pads::notes_line(&live, "", "three pads that touch") } else { status(&live) };
+            put(frame, Rect { y: body.bottom() - 1, height: 1, ..body }, 0, line);
         }
     }
-}
-
-/// The pad grid as the knobs and the engine have it.
-fn pad_scene(live: &Live) -> lattice::PadScene {
-    let (cols, rows) = live.grid.size();
-    let mut notes = [[None; 8]; 8];
-    let mut pressed = 0u64;
-    let mut held = 0u16;
-    for r in 0..rows {
-        for c in 0..cols {
-            let note = live.grid.note_of((c, r), live.first);
-            notes[usize::from(r)][usize::from(c)] = note;
-            if note.is_some_and(|n| live.keys.pressed & 1 << n != 0) {
-                pressed |= 1 << (c + 8 * r);
-                held |= 1 << phosphor_core::midi_fx::tonnetz::pads::pad_pitch(live.played.corner, (c, r));
-            }
-        }
-    }
-    lattice::PadScene { cols, rows, corner: live.played.corner, notes, pressed, held, sounding: live.sounding_pcs() }
-}
-
-/// The triad three pads make, by the notes they send.
-fn pad_triad(live: &Live, notes: [u8; 3]) -> Option<Triad> {
-    let mut mask = 0u16;
-    for n in notes {
-        let pad = live.grid.pad_of(n, live.first)?;
-        mask |= 1 << phosphor_core::midi_fx::tonnetz::pads::pad_pitch(live.played.corner, pad);
-    }
-    (0..24u8).map(Triad::from_index).find(|t| t.mask() == mask)
 }
 
 /// The top line: the device and its mode, what a key struck again does,
@@ -540,8 +528,7 @@ fn draw_side(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxIns
     put(frame, area, y + 1, status(live));
     put(frame, area, y + 2, path_words(live, usize::from(area.width)));
     y += 4;
-    let mut low = instance.params.get(TONNETZ_LOW_PARAM).copied().unwrap_or(53.0) as u8;
-    let mut high = instance.params.get(TONNETZ_HIGH_PARAM).copied().unwrap_or(77.0) as u8;
+    let (mut low, mut high) = (live.low, live.high);
     let chord = live.keys.chord;
     if live.mode == Mode::Grid {
         // The keys set the grid's register, not the range: the keyboard
@@ -552,7 +539,8 @@ fn draw_side(frame: &mut Frame, area: Rect, nav: &NavState, instance: &MidiFxIns
         put(frame, area, y, Line::from(Span::styled("  range needs 1\u{00bd} octaves \u{00b7} raise high", theme::amber())));
         y += 1;
     }
-    let keys_h = area.height.saturating_sub(y + 2).min(4);
+    // The pads show the notes on the wide keyboard under the panel.
+    let keys_h = if live.mode == Mode::Pads { 0 } else { area.height.saturating_sub(y + 2).min(4) };
     if keys_h >= 2 {
         voicing_keys(frame, Rect { y: area.y + y, height: keys_h, ..area }, live, (low, high), tc);
         y += keys_h + 1;
@@ -567,14 +555,26 @@ fn voicing_keys(frame: &mut Frame, area: Rect, live: &Live, (low, high): (u8, u8
     let shape = Shape::band(usize::from(area.height));
     let chord = live.keys.chord;
     let lowest = (0..128u8).find(|&n| chord & 1 << n != 0);
-    let bass = if live.bass { lowest } else { None };
     let top = (0..128u8).rev().find(|&n| chord & 1 << n != 0).unwrap_or(high);
     let width = usize::from(area.width);
     // An 88's keys, stretched for a grid chord struck above C8 or under A0
     // so every note sounding has a key to light.
     let (floor, ceiling) = (lowest.map_or(21, |n| n.min(21)), top.max(108));
     let lo = shape.window_lo(floor, ceiling, width, lowest.unwrap_or(low).min(low), top.max(high));
-    let paint = |n: u8| {
+    for (dy, line) in shape.draw(lo, ceiling, width, voice_paint(live, tc)).into_iter().enumerate() {
+        put(frame, area, dy as u16, line);
+    }
+}
+
+/// How a key of a keyboard showing the voicing is painted: the bass, when
+/// the bass knob puts one under the chord, in the left hand's colour; the
+/// notes that moved in the accent; the ones held still in the track's
+/// colour.
+fn voice_paint(live: &Live, tc: Color) -> impl Fn(u8) -> KeyPaint + '_ {
+    let chord = live.keys.chord;
+    let lowest = (0..128u8).find(|&n| chord & 1 << n != 0);
+    let bass = if live.bass { lowest } else { None };
+    move |n: u8| {
         let bit = 1u128 << n;
         if Some(n) == bass {
             KeyPaint::lit(theme::glow().left_hand)
@@ -585,9 +585,6 @@ fn voicing_keys(frame: &mut Frame, area: Rect, live: &Live, (low, high): (u8, u8
         } else {
             KeyPaint::plain(n)
         }
-    };
-    for (dy, line) in shape.draw(lo, ceiling, width, paint).into_iter().enumerate() {
-        put(frame, area, dy as u16, line);
     }
 }
 
@@ -640,7 +637,7 @@ pub(crate) fn grid_tip(nav: &NavState, key: u8) -> Option<String> {
 /// that a click plays its three pads.
 pub(crate) fn pad_tip(nav: &NavState, notes: [u8; 3]) -> Option<String> {
     let live = open_live(nav)?;
-    let triad = pad_triad(&live, notes)?;
+    let triad = pads::pad_triad(&live, notes)?;
     let d = "\u{00b7}";
     Some(format!("{} {d} click plays its three pads", live.named(triad, Colour::Plain)))
 }
