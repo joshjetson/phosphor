@@ -297,7 +297,10 @@ pub const PARAM_NAMES: [&str; PARAM_COUNT] = [
 // ── Panel selectors ──
 
 /// The sixteen banks, as the front panel numbers them: 1 to 9, then A to G.
-const BANK_DIGITS: [u8; BANK_COUNT] = *b"123456789ABCDEFG";
+pub const BANK_NAMES: [&str; BANK_COUNT] = [
+    "bank 1", "bank 2", "bank 3", "bank 4", "bank 5", "bank 6", "bank 7", "bank 8", "bank 9",
+    "bank A", "bank B", "bank C", "bank D", "bank E", "bank F", "bank G",
+];
 
 /// LFO shapes, manual page 31. The first is a **triangle**, not a sine, and
 /// it is the only bipolar one: "The triangle wave is bipolar... The square,
@@ -535,15 +538,11 @@ pub fn discrete_label(params: &[f32], index: usize) -> Option<&'static str> {
             params.get(P_BANK).copied().unwrap_or(0.0),
             value,
         )),
-        // The bank knob reads as the bank *and* the category the instrument
-        // files the selected program under — "4 lead", "G tuned perc". The
-        // twelve columns the editor leaves fit both, the parameter's own name
-        // already says "bank", and a player stepping through sixteen banks of
-        // sixteen wants to know what kind of sound is under the cursor.
-        P_BANK => {
-            let _ = step;
-            program_bank_label(program_index(value, params.get(P_PROGRAM).copied().unwrap_or(0.0)))
-        }
+        // The bank alone, as the Prophet-6's reads. It once carried the
+        // selected program's category too — "4 lead" — and so changed as
+        // the program knob stepped, which read as the bank changing under a
+        // player stepping through one bank.
+        P_BANK => BANK_NAMES[step],
         P_NOISE_TYPE => NOISE_TYPES[step],
         P_GLIDE_MODE => GLIDE_MODES[step],
         P_KEY_MODE => KEY_MODES[step],
@@ -973,9 +972,6 @@ struct Program {
     /// The category byte, 1–15. Not in any NRPN or CC table; the categorized
     /// bank is this file sorted on it.
     category: u8,
-    /// The bank digit and the category, as the bank knob reads them.
-    bank_label: [u8; 12],
-    bank_label_len: u8,
     /// The 20 characters the instrument stores, trimmed of trailing spaces.
     name: [u8; 20],
     name_len: u8,
@@ -1036,32 +1032,10 @@ impl Program {
             chord,
             chord_len: chord_len as u8,
             category: block[179].min(15),
-            bank_label: [b' '; 12],
-            bank_label_len: 0,
             name,
             name_len: name_len as u8,
             label_len: name_len.min(LABEL_WIDTH) as u8,
         }
-    }
-
-    /// Fill in the bank knob's reading, which needs to know where in the
-    /// bank the program sits and is therefore not decodable from its own
-    /// bytes.
-    fn label_bank(&mut self, index: usize) {
-        let tag = CATEGORIES[self.category as usize];
-        self.bank_label[0] = BANK_DIGITS[index / PROGRAMS_PER_BANK];
-        let mut end = 2;
-        for c in tag.bytes() {
-            if end < self.bank_label.len() {
-                self.bank_label[end] = c;
-                end += 1;
-            }
-        }
-        self.bank_label_len = end as u8;
-    }
-
-    fn bank_label(&'static self) -> &'static str {
-        std::str::from_utf8(&self.bank_label[..self.bank_label_len as usize]).unwrap_or("?")
     }
 
     fn name(&'static self) -> &'static str {
@@ -1097,18 +1071,13 @@ fn programs() -> &'static [Program; PROGRAM_COUNT] {
                 chord: [0; MAX_CHORD],
                 chord_len: 0,
                 category: 0,
-                bank_label: [b' '; 12],
-                bank_label_len: 0,
                 name: [b' '; 20],
                 name_len: 0,
                 label_len: 0,
             }; PROGRAM_COUNT],
         );
-        for (index, (slot, block)) in
-            bank.iter_mut().zip(ROM.chunks_exact(PACKED_PROGRAM)).enumerate()
-        {
+        for (slot, block) in bank.iter_mut().zip(ROM.chunks_exact(PACKED_PROGRAM)) {
             *slot = Program::decode(block);
-            slot.label_bank(index);
         }
         bank
     })
@@ -1159,13 +1128,6 @@ pub fn program_label(index: usize) -> &'static str {
 #[must_use]
 pub fn program_category(index: usize) -> &'static str {
     CATEGORIES[programs()[index.min(PROGRAM_COUNT - 1)].category as usize]
-}
-
-/// What the bank knob reads when it is pointing at this program: the bank's
-/// own digit and the program's category.
-#[must_use]
-pub fn program_bank_label(index: usize) -> &'static str {
-    programs()[index.min(PROGRAM_COUNT - 1)].bank_label()
 }
 
 /// The whole panel for a factory program, for a caller that wants to load one
@@ -7249,13 +7211,6 @@ pub(crate) mod tests {
             let category = program_category(index);
             assert!(category != "-", "program {index} {name:?} has no category");
             counts[CATEGORIES.iter().position(|c| *c == category).unwrap()] += 1;
-            // The bank knob reads as the bank and the category together.
-            let label = program_bank_label(index);
-            assert_eq!(
-                label,
-                format!("{} {category}", BANK_DIGITS[index / PROGRAMS_PER_BANK] as char),
-                "program {index} {name:?} does not read as its bank and category"
-            );
         }
         // The counts the categorized bank has, which is this bank sorted on
         // the same byte.

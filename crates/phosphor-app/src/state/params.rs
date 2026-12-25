@@ -18,7 +18,8 @@ use super::*;
 pub const PANEL_STEP: f32 = 0.05;
 /// A stride, `H`/`L`: a quarter of the travel, five presses.
 pub const PANEL_STRIDE: f32 = 0.25;
-/// A stride along a selector: ten patches at a time through a bank of 500.
+/// A stride along a selector: ten waves, ten destinations. A program
+/// control strides by bank instead — see `crate::program_bank`.
 const SELECTOR_STRIDE: usize = 10;
 
 /// What the instrument panel is pointed at: an instrument, and the block of
@@ -60,6 +61,20 @@ impl NavState {
         Some(PanelView { instrument: track.instrument_type?, params: &track.synth_params, plugin })
     }
 
+    /// Whether the instrument's panel has the keys — either view of it, the
+    /// strip on the left or the `[inst]` tab.
+    #[must_use]
+    pub fn panel_has_keys(&self) -> bool {
+        let view = &self.clip_view;
+        self.focused_pane == Pane::ClipView
+            && match view.focus {
+                // Beside the [inst] tab the column is the sections' index,
+                // whose rows are places to go rather than controls.
+                ClipViewFocus::FxPanel => view.fx_panel_tab == FxPanelTab::Synth && !self.synth_column_is_index(),
+                ClipViewFocus::PianoRoll => view.clip_tab == ClipTab::InstConfig && !view.piano_roll.edit_mode,
+            }
+    }
+
     /// How many controls the panel has. Zero when there is no panel.
     #[must_use]
     pub fn panel_len(&self) -> usize {
@@ -99,6 +114,12 @@ impl NavState {
     /// is one step, and a patch flick through six programs undoes back to
     /// the one the player started from in one press.
     pub fn adjust_synth_param(&mut self, delta: f32) -> Option<(usize, usize, f32)> {
+        self.turn_synth_param(delta, false)
+    }
+
+    /// [`Self::adjust_synth_param`], or with `coarse` the stride key's
+    /// turn, which on a program control is the bank's.
+    fn turn_synth_param(&mut self, delta: f32, coarse: bool) -> Option<(usize, usize, f32)> {
         // Source mode's panel is not the track's. It is the mode's working
         // copy of the instrument in the borrowed slot, and it reaches the
         // undo stack in one step when it is written back to the pad it
@@ -106,13 +127,13 @@ impl NavState {
         // would photograph the sampler's two globals, which this key does not
         // touch, and commit nothing.
         if self.panel_source().is_some() {
-            return self.adjust_synth_param_inner(delta);
+            return self.adjust_synth_param_inner(delta, coarse);
         }
         let track_idx = self.track_cursor;
         let param = self.clip_view.synth_param_cursor;
         let before = self.undo_checkpoint(self.panel_undo_scope(track_idx, Some(param)));
         let kit = self.rows_kit(track_idx);
-        let result = self.adjust_synth_param_inner(delta);
+        let result = self.adjust_synth_param_inner(delta, coarse);
         self.follow_kit_rows(track_idx, kit);
         self.commit_undo_coalesced(
             before,
@@ -123,12 +144,16 @@ impl NavState {
     }
 
     /// A stride of the control under the cursor: a quarter of a knob's
-    /// travel, or ten places along a selector — ten patches, ten waves. The
-    /// capital of the turning key, `H`/`L` on the panel and `J`/`K` on the
-    /// face. One undo step like any sweep, since it is the same gesture.
+    /// travel, ten places along a selector — ten waves — or, on a program
+    /// control, the next bank on the same program number (see
+    /// [`crate::program_bank`]). The capital of the turning key, `H`/`L`.
+    /// One undo step like any sweep, since it is the same gesture.
     pub fn stride_synth_param(&mut self, up: bool) -> Option<(usize, usize, f32)> {
         let (instrument, index) = (self.panel()?.instrument, self.clip_view.synth_param_cursor);
         let sign = if up { 1.0 } else { -1.0 };
+        if crate::program_bank::turn(instrument, index, up, true).is_some() {
+            return self.turn_synth_param(sign * PANEL_STEP, true);
+        }
         if crate::discrete::is_discrete(instrument, index) {
             let mut last = None;
             for _ in 0..SELECTOR_STRIDE {
@@ -246,7 +271,7 @@ impl NavState {
         Some(track.mixer_id.map(|id| (id, P_KIT, value)))
     }
 
-    fn adjust_synth_param_inner(&mut self, delta: f32) -> Option<(usize, usize, f32)> {
+    fn adjust_synth_param_inner(&mut self, delta: f32, coarse: bool) -> Option<(usize, usize, f32)> {
         if let Some(stepped) = self.step_user_kit(delta > 0.0) {
             return stepped;
         }
@@ -254,6 +279,13 @@ impl NavState {
         let (instrument, params) = self.panel_mut()?;
         if idx >= params.len() {
             return None;
+        }
+        // A program or bank control steps inside its bank, and loads the
+        // program it lands on.
+        if crate::program_bank::step(instrument, params, idx, delta > 0.0, coarse) {
+            let new_val = params[idx];
+            let mixer_id = self.tracks.get(self.track_cursor)?.mixer_id?;
+            return Some((mixer_id, idx, new_val));
         }
         // A selector steps by *index* rather than by adding a fraction of the
         // knob's travel: 256 voices, or 56 patches and a three-position range
@@ -412,11 +444,12 @@ mod tests {
             nav.adjust_synth_param(0.05);
             assert_eq!(selected(&nav), (step, patch), "bank knob step {step}");
         }
-        // ...and neither runs off its end.
+        // ...and the bank comes round from the last cartridge to the first,
+        // on the same voice — `crate::program_bank`.
         for _ in 0..4 {
             nav.adjust_synth_param(0.05);
         }
-        assert_eq!(selected(&nav), (dx7::BANK_COUNT - 1, patch));
+        assert_eq!(selected(&nav), (3, patch));
     }
 
     /// A nav state whose selected track is a Juno-60 at its default panel.
@@ -441,24 +474,24 @@ mod tests {
         // end. The three-position PWM switch is here too, because a switch
         // that gained a position is the one most likely to be stepped by a
         // stale fraction.
+        // Stepping stays in the bank of eight it starts in, 11 to 18, and
+        // comes round inside it; the stride is the bank, so every patch is
+        // reachable — `crate::program_bank`.
         let mut nav = juno_track();
         nav.clip_view.synth_param_cursor = juno::P_PATCH;
-        for step in 1..juno::PATCH_COUNT {
+        for step in 1..=8 {
             nav.adjust_synth_param(0.05);
-            assert_eq!(juno_patch(&nav), step, "patch knob step {step}");
+            assert_eq!(juno_patch(&nav), step % 8, "patch knob step {step}");
         }
-        nav.adjust_synth_param(0.05);
-        assert_eq!(juno_patch(&nav), juno::PATCH_COUNT - 1, "patch knob ran off the top");
-        for step in (0..juno::PATCH_COUNT - 1).rev() {
-            nav.adjust_synth_param(-0.05);
-            assert_eq!(juno_patch(&nav), step, "patch knob back to {step}");
+        nav.adjust_synth_param(-0.05);
+        assert_eq!(juno_patch(&nav), 7, "patch knob back round to 18");
+        for bank in 1..=6 {
+            nav.stride_synth_param(true);
+            assert_eq!(juno_patch(&nav), bank * 8 + 7, "bank {bank}, patch 8");
         }
 
         // Selecting a patch loads its panel: 78 SYNTHESIZER DRUM is the one
         // with the filter at self-oscillation and no oscillator at all.
-        for _ in 0..juno::PATCH_COUNT {
-            nav.adjust_synth_param(0.05);
-        }
         let panel = &nav.tracks[0].synth_params;
         assert_eq!(juno_patch(&nav), juno::PATCH_COUNT - 1);
         assert!((panel[juno::P_RESO] - 1.0).abs() < 1e-6, "res {}", panel[juno::P_RESO]);
@@ -505,8 +538,11 @@ mod tests {
             nav.adjust_synth_param(0.05);
             assert_eq!(patch(&nav), step, "patch knob step {step}");
         }
+        // One bank, so past the last it comes round to the first and back.
         nav.adjust_synth_param(0.05);
-        assert_eq!(patch(&nav), rhodes::PATCH_COUNT - 1, "patch knob ran off the top");
+        assert_eq!(patch(&nav), 0, "patch knob did not come round");
+        nav.adjust_synth_param(-0.05);
+        assert_eq!(patch(&nav), rhodes::PATCH_COUNT - 1);
         // ...and the panel that arrived with the last patch is that patch's.
         let panel = &nav.tracks[0].synth_params;
         let want = rhodes::RhodesPiano::params_for_patch(panel[rhodes::P_PATCH]);
@@ -558,15 +594,19 @@ mod tests {
         let patch = |nav: &NavState| {
             jupiter::patch_index(nav.tracks[0].synth_params[jupiter::P_PATCH])
         };
-        for step in 1..jupiter::PATCH_COUNT {
-            nav.adjust_synth_param(0.05);
-            assert_eq!(patch(&nav), step, "patch knob step {step}");
+        // Every patch of every bank of eight, 11 to 88: through a bank with
+        // the key, on to the next with the stride, each landing exactly.
+        for bank in 0..8 {
+            for slot in 1..=8 {
+                nav.adjust_synth_param(0.05);
+                assert_eq!(patch(&nav), bank * 8 + slot % 8, "bank {bank} patch knob step {slot}");
+            }
+            nav.stride_synth_param(true);
         }
-        nav.adjust_synth_param(0.05);
-        assert_eq!(patch(&nav), jupiter::PATCH_COUNT - 1, "patch knob ran off the top");
-        for step in (0..jupiter::PATCH_COUNT - 1).rev() {
+        assert_eq!(patch(&nav), 0, "the stride came round from bank 8 to bank 1");
+        for slot in (0..8).rev() {
             nav.adjust_synth_param(-0.05);
-            assert_eq!(patch(&nav), step, "patch knob back to {step}");
+            assert_eq!(patch(&nav), slot, "patch knob back to {slot}");
         }
 
         // A fresh panel, because the waveform switch has to start where patch

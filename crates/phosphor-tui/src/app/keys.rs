@@ -1105,6 +1105,13 @@ impl App {
                     self.nav.move_right();
                     self.send_synth_param_update();
                 }
+                // The stride, as on the [inst] tab: the next bank on a
+                // program control. The index's rows are places, not knobs.
+                KeyCode::Char(c @ ('H' | 'L'))
+                    if self.nav.clip_view.fx_panel_tab == FxPanelTab::Synth && !self.nav.synth_column_is_index() =>
+                {
+                    self.stride_synth(c == 'L');
+                }
                 // A sampler's panel is also where sounds go on — and this
                 // strip is where a fresh, clipless track lands, so the
                 // gesture works from the first moment the track exists.

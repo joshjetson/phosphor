@@ -150,8 +150,8 @@ impl App {
         self.send_synth_param_update();
     }
 
-    /// A stride of it.
-    fn stride_synth(&mut self, up: bool) {
+    /// A stride of it — on a program control, the next bank.
+    pub(crate) fn stride_synth(&mut self, up: bool) {
         self.nav.stride_synth_param(up);
         self.send_synth_param_update();
     }

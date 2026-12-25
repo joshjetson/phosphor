@@ -10,21 +10,14 @@ use phosphor_app::plugins::{self, PluginId};
 use phosphor_app::state::control_search::ControlSearch;
 
 use super::App;
-use crate::state::{ClipTab, ClipViewFocus, FxPanelTab, FxType, Pane};
+use crate::state::{ClipTab, ClipViewFocus, FxType, Pane};
 
 impl App {
     /// Whether the instrument's panel has the keys — either view of it, the
     /// strip on the left or the `[inst]` tab, as `send_synth_param_update`
     /// reads them.
     pub(crate) fn instrument_panel_has_keys(&self) -> bool {
-        let view = &self.nav.clip_view;
-        self.nav.focused_pane == Pane::ClipView
-            && match view.focus {
-                // Beside the [inst] tab the column is the sections' index,
-                // whose rows are places to go rather than controls.
-                ClipViewFocus::FxPanel => view.fx_panel_tab == FxPanelTab::Synth && !self.nav.synth_column_is_index(),
-                ClipViewFocus::PianoRoll => view.clip_tab == ClipTab::InstConfig && !view.piano_roll.edit_mode,
-            }
+        self.nav.panel_has_keys()
     }
 
     /// The plugin whose panel has the keys, and the control the cursor is
