@@ -970,7 +970,6 @@ impl App {
         let backend = CrosstermBackend::new(screen);
         let mut terminal = Terminal::new(backend)?;
         crate::console::capture_mouse(self.mouse.on);
-        crate::console::tell_keys_apart(true);
 
         // Install panic hook that restores terminal before printing the panic
         let original_hook = std::panic::take_hook();
@@ -1009,7 +1008,6 @@ impl App {
 
         // Restore terminal — always runs even if main_loop errored
         crate::console::report_key_releases(false);
-        crate::console::tell_keys_apart(false);
         crate::console::capture_mouse(false);
         let _ = terminal::disable_raw_mode();
         let _ = execute!(

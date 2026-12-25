@@ -95,6 +95,7 @@ impl App {
         // Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z and their kin turn into the vim
         // key they stand for here, and go down the same road below — see
         // `standard_keys`.
+        let key = super::standard_keys::plain_meaning(key);
         if self.standard_key(key) {
             return;
         }

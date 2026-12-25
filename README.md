@@ -425,7 +425,8 @@ piano roll's `[settings]` tab) tidies a take.
 ### Copy and paste the usual way — `Ctrl+C`, `Ctrl+V`
 
 Not a vim person? The keys every other program uses work too, alongside
-Phosphor's own:
+Phosphor's own. **Ctrl works in every terminal — on a Mac too — so use
+Ctrl:**
 
 | Key | Does what | Same as |
 |-----|-----------|---------|
@@ -433,42 +434,44 @@ Phosphor's own:
 | `Ctrl+X` | Cut — copy, then delete | `y`, then that spot's delete |
 | `Ctrl+V` | Paste | `p` |
 | `Ctrl+Z` | Undo | `u` |
-| `Ctrl+Y` or `Ctrl+Shift+Z` | Redo | `Ctrl+R` |
+| `Ctrl+Y` | Redo | `Ctrl+R` |
 
 They work wherever the letter does — a clip in the lanes, highlighted notes
-in the piano roll, a step, an effect in the rack, a sampler pad, a circle in
-the playground, the loop brace, points on the ruler — and do exactly what
-the letter does there. A cut asks where a delete asks (a clip, an effect),
-and `Ctrl+Z` puts it back.
+in the piano roll, a step, a MIDI effect or an LFO in the rack, a sampler
+pad, a circle in the playground, the loop brace, points on the ruler — and
+do exactly what the letter does there. A cut asks where a delete asks (a
+clip, an effect), and `Ctrl+Z` puts it back.
 
-`Ctrl+C` with nothing to copy asks `Quit Phosphor?  y/n`, and pressing
-`Ctrl+C` again at the question quits — so `Ctrl+C` twice still gets you
-out. After a copy, the next `Ctrl+C` asks to quit too. In a name or a
-search, `Ctrl+C` closes the field, as `Esc` does; the other shortcuts leave
-your typing alone.
+`Ctrl+C` with nothing to copy asks `Quit Phosphor?  y/n`, and `Ctrl+C` at
+that question quits. After a copy, the next `Ctrl+C` asks to quit, so
+pressing it a few times always gets you out. In a name or a search,
+`Ctrl+C` closes the field, as `Esc` does; the other shortcuts leave your
+typing alone.
 
-`Ctrl+Y` redoes in every terminal. `Ctrl+Shift+Z` needs one that tells it
-from `Ctrl+Z` — kitty, Ghostty, WezTerm, or iTerm2 with **Settings →
-Profiles → Keys → General → "Apps can change how keys are reported"** on.
+For redo, use `Ctrl+Y`: most terminals send `Ctrl+Shift+Z` as the same key
+as `Ctrl+Z`, so there it undoes.
 
-**Cmd on a Mac.** `Cmd+C` and the rest belong to the terminal app — they
-copy the text on the screen, not your song. Phosphor takes `Cmd` the same
-as `Ctrl` when it gets through, but most terminals keep it, so the simple
-way is to tell your terminal to send the `Ctrl` key for `Cmd` (best in a
-profile of its own, since it changes `Cmd+C` for every program in it):
+**Cmd on a Mac — optional.** `Cmd+C` and the rest belong to the terminal
+app: they copy the text on the screen, not your song, and Terminal.app
+can't pass `Cmd` to a program at all. If your hands want `Cmd` anyway,
+iTerm2 can send Phosphor the code for each one. Make a profile just for
+Phosphor (Settings → Profiles → `+`, name it `Phosphor`), then in its Keys
+→ Key Mappings press `+` for each key, choose **Send Escape Sequence**, and
+type:
 
-- **iTerm2:** Settings → Profiles → Keys → Key Mappings → `+`. Press `⌘C`,
-  choose **Send Hex Code**, type `0x03`. Then `⌘X` `0x18`, `⌘V` `0x16`,
-  `⌘Z` `0x1a`, and `⌘⇧Z` `0x19`.
-- **kitty** (`kitty.conf`): `map cmd+c send_text all \x03`, and the same
-  with `cmd+x` `\x18`, `cmd+v` `\x16`, `cmd+z` `\x1a`, `cmd+shift+z` `\x19`.
-- **Ghostty** (config): `keybind = cmd+c=text:\x03`, and the same with
-  `cmd+x=text:\x18`, `cmd+v=text:\x16`, `cmd+z=text:\x1a`,
-  `cmd+shift+z=text:\x19`.
-- **WezTerm** (`config.keys`): `{ key = 'c', mods = 'CMD', action =
-  wezterm.action.SendKey { key = 'c', mods = 'CTRL' } }`, and the same for
-  `x`, `v` and `z`; `CMD|SHIFT` with `z` sends `y` with `CTRL`.
-- **Terminal.app** can't pass `Cmd` to a program at all — use `Ctrl` there.
+| Shortcut | Esc + |
+|----------|-------|
+| `⌘C` | `[99;9u` |
+| `⌘X` | `[120;9u` |
+| `⌘V` | `[118;9u` |
+| `⌘Z` | `[122;9u` |
+| `⌘⇧Z` | `[122;10u` |
+
+Open Phosphor in that profile. The trade-offs, and why it is a profile of
+its own: in it, `⌘C` no longer copies screen text and `⌘V` no longer pastes
+text (use the Edit menu for those), and other programs run there get codes
+they may not understand. kitty, Ghostty and WezTerm can send the same codes
+from their own key settings (`\x1b[99;9u` and so on).
 
 On Windows Terminal, `Ctrl+V` pastes the clipboard's text by default; to
 paste in Phosphor, remove that binding in its Settings → Actions.
@@ -3664,7 +3667,7 @@ the layering move.
 
 **Copy, cut and paste the usual way** — `Ctrl+C`, `Ctrl+X` and `Ctrl+V`
 work wherever `y` and `p` do, and do the same; `Ctrl+Z` undoes, `Ctrl+Y`
-redoes. `Cmd` too on a Mac, once the terminal passes it on. See
+redoes. `Ctrl` works on a Mac too; `Cmd` needs a terminal profile. See
 [Copy and paste the usual way](#copy-and-paste-the-usual-way--ctrlc-ctrlv).
 
 **Count-in** — `Space+1` to the transport, `h`/`l` to the `cnt` element,
@@ -3995,7 +3998,7 @@ rolling.
 **Record the set (the playground)** — `b` in the playground records what
 the room hears to a wav in the export folder; `b` again stops and keeps it.
 
-**Redo** — `Ctrl+R`, everywhere (`Ctrl+Y` and `Ctrl+Shift+Z` too).
+**Redo** — `Ctrl+R`, everywhere (`Ctrl+Y` too).
 
 **Rename a track** — Select the track, `h`/`l` to its label cell, press
 `n`, type the name (8 characters max), `Enter`.
@@ -4165,7 +4168,7 @@ session keeps both. Full section:
 | `Ctrl+X` / `Ctrl+V` | Cut (copy, then that spot's delete) / paste, as `p` does |
 | `Ctrl+S` | Save — straight back to the open file; on a new session it opens the save picker |
 | `u` / `Ctrl+Z` | Undo last action (not while typing a name or a search, where it is a letter) |
-| `Ctrl+R` / `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
+| `Ctrl+R` / `Ctrl+Y` | Redo |
 | `Ctrl+K` | Play the computer keyboard; `Ctrl+K` or `Esc` again leaves |
 | `Tab` | Cycle between panes / tabs |
 | `Esc` | Back / close menu / clear highlights |

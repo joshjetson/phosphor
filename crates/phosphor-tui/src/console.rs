@@ -92,7 +92,6 @@ pub(crate) fn restore() {
 /// that gives up waiting.
 pub(crate) fn leave() {
     report_key_releases(false);
-    tell_keys_apart(false);
     capture_mouse(false);
     restore();
     let _ = crossterm::terminal::disable_raw_mode();
@@ -118,7 +117,7 @@ static RELEASES_ON: AtomicBool = AtomicBool::new(false);
 
 /// Ask the terminal to report keys coming back up (and Esc on its own, and
 /// the window losing focus), or stop: only while the computer keyboard
-/// plays, since everything else reads presses alone. Answers whether
+/// plays, since everything else reads keys the plain way. Answers whether
 /// the terminal reports them at all. Windows reports them unasked, and a
 /// test has no terminal.
 pub(crate) fn report_key_releases(on: bool) -> bool {
@@ -137,29 +136,6 @@ pub(crate) fn report_key_releases(on: bool) -> bool {
         crossterm::execute!(Out, PopKeyboardEnhancementFlags, DisableFocusChange)
     };
     supported
-}
-
-/// Whether the terminal has been asked to tell keys apart, so the way out
-/// knows to take the request back.
-static APART_ON: AtomicBool = AtomicBool::new(false);
-
-/// Ask the terminal to tell apart keys its plain encoding runs together —
-/// Ctrl+Shift+Z from Ctrl+Z, and Cmd from no modifier at all — or stop.
-/// Asked for the whole run, where the terminal speaks the kitty keyboard
-/// protocol, so the standard shortcuts reach the app as pressed; keys
-/// still arrive as presses alone. The computer keyboard's key-ups are
-/// asked for on top of this and taken off again, back to it.
-pub(crate) fn tell_keys_apart(on: bool) {
-    use crossterm::event::{KeyboardEnhancementFlags as Flags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags};
-    let supported = RELEASES_SUPPORTED.load(Ordering::SeqCst);
-    if cfg!(windows) || cfg!(test) || !supported || APART_ON.swap(on, Ordering::SeqCst) == on {
-        return;
-    }
-    let _ = if on {
-        crossterm::execute!(Out, PushKeyboardEnhancementFlags(Flags::DISAMBIGUATE_ESCAPE_CODES))
-    } else {
-        crossterm::execute!(Out, PopKeyboardEnhancementFlags)
-    };
 }
 
 /// Whether the terminal has been asked to report the mouse, so the way out

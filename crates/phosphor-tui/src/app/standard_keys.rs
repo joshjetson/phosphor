@@ -26,13 +26,15 @@ pub(crate) enum Chord {
 }
 
 impl Chord {
-    /// The shortcut a key is, if it is one: Ctrl and the letter, or Cmd and
-    /// the letter where the terminal reports Cmd (as Super, through the
-    /// kitty keyboard protocol). Not with Alt: Alt+c is another key.
+    /// The shortcut a key is, if it is one: Ctrl and the letter — the plain
+    /// control bytes every terminal sends — or Cmd and the letter, which
+    /// arrives as Super when the terminal is set to send the kitty
+    /// protocol's sequence for it (`ESC [99;9u` for Cmd+C; see the
+    /// README). Not with Alt: Alt+c is another key.
     ///
-    /// Ctrl+Shift+Z reaches here as redo only from a terminal that tells it
-    /// from Ctrl+Z; everywhere else the two are one byte, and that byte is
-    /// undo. Ctrl+Y is the redo that works in every terminal.
+    /// Ctrl+Shift+Z is redo only from a terminal that sends it apart from
+    /// Ctrl+Z; most send the one byte, and that byte is undo. Ctrl+Y is the
+    /// redo that works in every terminal.
     pub(crate) fn of(key: &KeyEvent) -> Option<Chord> {
         let held = key.modifiers & (KeyModifiers::CONTROL | KeyModifiers::SUPER | KeyModifiers::ALT);
         if held != KeyModifiers::CONTROL && held != KeyModifiers::SUPER {
@@ -79,6 +81,23 @@ pub(crate) struct Shortcuts {
     again_quits: bool,
 }
 
+/// A key as a plain terminal would have sent it. With the kitty keyboard
+/// protocol on — the computer keyboard asks for it — Ctrl+[, Ctrl+I and
+/// Ctrl+M arrive as themselves, not as the Esc, Tab and Enter they are
+/// everywhere else, and a vim hand's Ctrl+[ would reach a pane's `[`.
+pub(crate) fn plain_meaning(key: KeyEvent) -> KeyEvent {
+    if key.modifiers != KeyModifiers::CONTROL {
+        return key;
+    }
+    let code = match key.code {
+        KeyCode::Char('[') => KeyCode::Esc,
+        KeyCode::Char('i') => KeyCode::Tab,
+        KeyCode::Char('m') => KeyCode::Enter,
+        _ => return key,
+    };
+    KeyEvent { code, modifiers: KeyModifiers::NONE, ..key }
+}
+
 /// A press of `code` with nothing held, as the vim key would arrive.
 fn plain(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
@@ -112,10 +131,16 @@ impl App {
     }
 
     /// A standard shortcut, done as its vim key. Answers whether the key
-    /// was one; any other key is left to the road it was on.
+    /// was one — or a Cmd key that is not, which is swallowed; any other
+    /// key is left to the road it was on.
     pub(crate) fn standard_key(&mut self, key: KeyEvent) -> bool {
         let again = std::mem::take(&mut self.standard_keys.again_quits);
-        let Some(chord) = Chord::of(&key) else { return false };
+        let Some(chord) = Chord::of(&key) else {
+            // Cmd and any other letter is not that letter: Cmd+D must never
+            // delete, nor Cmd+Q quit. The handlers below read the key code
+            // and would not know the difference.
+            return key.modifiers.intersects(KeyModifiers::SUPER | KeyModifiers::HYPER | KeyModifiers::META);
+        };
         crate::debug_log::user(&format!("{chord:?} shortcut"));
         // The startup card swallows every key, and Ctrl+C still quits
         // through it, as it always has.
@@ -125,8 +150,9 @@ impl App {
             }
             return true;
         }
-        // At a question, Ctrl+C is the yes to quitting — so Ctrl+C twice
-        // always gets a player out — and the no to anything else.
+        // At a question, Ctrl+C is the yes to quitting — so pressing it
+        // again and again always gets a player out — and the no to anything
+        // else.
         if self.nav.confirm_modal.open {
             if chord == Chord::Copy {
                 if matches!(self.nav.confirm_modal.kind, ConfirmKind::Quit | ConfirmKind::QuitOverChanges) {

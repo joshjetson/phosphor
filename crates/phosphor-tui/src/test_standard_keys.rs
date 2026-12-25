@@ -609,6 +609,34 @@ mod tests {
         assert_eq!(key('c', ctrl | sup), None);
     }
 
+    /// Cmd with a key that is not a shortcut is nothing at all — never the
+    /// bare letter: Cmd+D does not duplicate, Cmd+Q does not quit.
+    #[test]
+    fn cmd_with_any_other_key_is_swallowed() {
+        for held in [KeyModifiers::SUPER, KeyModifiers::HYPER, KeyModifiers::META] {
+            same(
+                &on_a_clip,
+                &|_| {},
+                &|a| {
+                    for c in ['d', 'q', 'm', 'p', 'D', 'u'] {
+                        press_with(a, KeyCode::Char(c), held);
+                    }
+                    press_with(a, KeyCode::Enter, held);
+                },
+            );
+        }
+    }
+
+    /// With the kitty protocol on (the computer keyboard asks for it),
+    /// Ctrl+[, Ctrl+I and Ctrl+M arrive as themselves: they are read as
+    /// the Esc, Tab and Enter a plain terminal sends for them.
+    #[test]
+    fn ctrl_bracket_i_and_m_mean_esc_tab_and_enter() {
+        for (c, code) in [('[', KeyCode::Esc), ('i', KeyCode::Tab), ('m', KeyCode::Enter)] {
+            same(&on_a_clip, &|a| press(a, code), &|a| press_ctrl(a, c));
+        }
+    }
+
     /// The startup card swallows every key; Ctrl+C quits through it as it
     /// always did.
     #[test]
