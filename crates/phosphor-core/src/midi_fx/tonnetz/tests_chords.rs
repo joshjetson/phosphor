@@ -3,6 +3,7 @@
 //! it did.
 
 use super::colour::Colour;
+use super::grid::chord_of;
 use super::lattice::Triad;
 use super::tests::{all_voicings, off, on, pcs, Rig, BLOCK, SR};
 use super::voice::{lead, lead_fitted, movement, Spread, Voicing};
@@ -89,7 +90,7 @@ fn performance(mode: f32, keys: (u8, u8), params: &[(usize, f32)]) -> (u64, usiz
 /// session saved with 7ths off or on plays note for note as it did.
 #[test]
 fn the_old_sevenths_play_as_they_always_did() {
-    let cases: [(&str, f32, (u8, u8), Knobs); 10] = [
+    let cases: [(&str, f32, (u8, u8), Knobs); 14] = [
         ("simple", 0.0, (36, 96), &[]),
         ("simple 7ths", 0.0, (36, 96), &[(TONNETZ_CHORD_PARAM, 1.0), (TONNETZ_BASS_PARAM, 1.0)]),
         ("layers", 1.0, (21, 108), &[]),
@@ -100,6 +101,12 @@ fn the_old_sevenths_play_as_they_always_did() {
         ("grid 7ths", 3.0, (36, 96), &[(TONNETZ_CHORD_PARAM, 1.0), (TONNETZ_BASS_PARAM, 2.0)]),
         ("stack", 3.0, (36, 96), &[(TONNETZ_KEYS_PARAM, 1.0)]),
         ("stack 7ths", 3.0, (36, 96), &[(TONNETZ_KEYS_PARAM, 1.0), (TONNETZ_CHORD_PARAM, 1.0)]),
+        // The grid's keys up to F5, whose chords never reached C8, drop2
+        // and all: these four play as they did before the ceiling came.
+        ("low grid", 3.0, (36, 77), &[]),
+        ("low grid 7ths", 3.0, (36, 77), &[(TONNETZ_CHORD_PARAM, 1.0), (TONNETZ_BASS_PARAM, 2.0)]),
+        ("low stack", 3.0, (36, 77), &[(TONNETZ_KEYS_PARAM, 1.0)]),
+        ("low stack 7ths", 3.0, (36, 77), &[(TONNETZ_KEYS_PARAM, 1.0), (TONNETZ_CHORD_PARAM, 1.0)]),
     ];
     let heard: Vec<String> =
         cases.iter().map(|(name, mode, keys, params)| {
@@ -113,10 +120,18 @@ fn the_old_sevenths_play_as_they_always_did() {
         "layers 7ths: 1196 e8708568bd23803a",
         "pads: 688 be1573a51bed2a63",
         "pads 7ths: 696 4aa97d2f91fbb6b4",
-        "grid: 2067 398926dc2851e1ed",
-        "grid 7ths: 2145 9233b7ebf069081e",
-        "stack: 1613 66814df99fce4857",
-        "stack 7ths: 1619 f110e6dec63dfff9",
+        // The grid's top keys reach C7, whose chords went over C8 before
+        // the ceiling: those notes drop an octave now, so these four were
+        // taken again with it.
+        "grid: 2073 f55dec61e18887f4",
+        "grid 7ths: 2151 e0d08cb58efd2037",
+        "stack: 1605 07160d0c15e61413",
+        "stack 7ths: 1611 991fe1580607131d",
+        // Taken on the code before the ceiling.
+        "low grid: 1924 ad73a05ab88ce688",
+        "low grid 7ths: 1988 cb188abf2131cfbc",
+        "low stack: 1448 46ef4505d5b3891c",
+        "low stack 7ths: 1452 35832bc41324a503",
     ];
     assert_eq!(heard, want, "\n{}", heard.join("\n"));
 }
@@ -332,8 +347,8 @@ fn a_chord_never_sounds_more_than_six_notes() {
 }
 
 /// An eleventh with no bass sounds all six of its tones: in the range,
-/// F3 to F5, close; and on the grid's top row, where its notes climb past
-/// C8 — the panel's keyboard stretches to show them.
+/// F3 to F5, close; and on the grid's top row, where the tones that would
+/// pass C8 drop an octave under it.
 #[test]
 fn an_eleventh_sounds_all_six_tones() {
     let eleventh = f32::from(Colour::Eleventh.knob());
@@ -341,7 +356,48 @@ fn an_eleventh_sounds_all_six_tones() {
     rig.block(&[on(0, 45), on(0, 48)]);
     assert_eq!(rig.ears.sounding(), vec![55, 59, 62, 69, 72, 76], "Am11 at F3-F5: G B D under A C E");
     let mut grid = Rig::with(&[(TONNETZ_MODE_PARAM, 3.0), (TONNETZ_CHORD_PARAM, eleventh)]);
-    assert_eq!(grid.press(100), vec![105, 108, 112, 115, 119, 122], "the C7 row's Am11");
+    assert_eq!(grid.press(100), vec![98, 100, 103, 105, 107, 108], "the C7 row's Am11, under C8");
+}
+
+/// Nothing sounds over C8: the grid's top two octaves in every colour,
+/// one key at a time, stacked and led from key to key; and the layers'
+/// voicing keys taking the range up all three octaves.
+#[test]
+fn nothing_sounds_over_c8() {
+    for colour in Colour::KNOB {
+        let knob = f32::from(colour.knob());
+        for keys in [0.0, 1.0] {
+            for bass in [0.0, 1.0] {
+                let mut rig = Rig::with(&[(TONNETZ_MODE_PARAM, 3.0), (TONNETZ_KEYS_PARAM, keys), (TONNETZ_CHORD_PARAM, knob), (TONNETZ_BASS_PARAM, bass)]);
+                for key in 96..128u8 {
+                    let heard = rig.press(key);
+                    assert!(heard.iter().all(|&n| n <= CEILING), "{colour:?} keys {keys} key {key}: {heard:?}");
+                    if keys == 0.0 && bass == 0.0 {
+                        let want = tones_mask(colour, chord_of(key, C), C);
+                        assert_eq!(pcs(&heard), want, "{colour:?} key {key}: every tone kept");
+                    }
+                    // Held a while, so the next key leads from this one.
+                    if key % 3 == 2 {
+                        rig.release(key - 2);
+                        rig.release(key - 1);
+                        rig.release(key);
+                    }
+                }
+                for key in 96..128u8 {
+                    rig.release(key);
+                }
+                assert!(rig.ears.sounding().is_empty(), "{colour:?}: {:?} hangs", rig.ears.sounding());
+            }
+        }
+    }
+    let mut rig = Rig::with(&[(TONNETZ_MODE_PARAM, 1.0), (TONNETZ_HIGH_PARAM, 108.0), (TONNETZ_LOW_PARAM, 84.0), (TONNETZ_CHORD_PARAM, 5.0)]);
+    rig.press(36);
+    for _ in 0..3 {
+        rig.tap(98);
+        assert!(rig.ears.sounding().iter().all(|&n| n <= CEILING), "{:?}", rig.ears.sounding());
+        rig.tap(99);
+        assert!(rig.ears.sounding().iter().all(|&n| n <= CEILING), "{:?}", rig.ears.sounding());
+    }
 }
 
 /// The knob turned through every setting while keys are held: each turn

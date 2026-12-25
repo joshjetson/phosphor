@@ -7,7 +7,7 @@ use phosphor_plugin::MidiEvent;
 use super::colour::Colour;
 use super::lattice::Triad;
 use super::voice::{self, lead_fitted, Voicing, MAX_TONES};
-use super::{newest, push, Bass, Mode, Tonnetz};
+use super::{newest, push, Bass, Mode, Tonnetz, CEILING};
 
 /// The most pads held whose pitch classes the chord takes — the four
 /// lowest, as it always was.
@@ -75,7 +75,9 @@ impl Tonnetz {
         let (tones, n) = self.tones();
         let (low, high) = self.range();
         let next = lead_fitted(&self.voicing, &tones[..n], self.spread_now(), low, high, self.root_in_bass());
-        self.settle(next);
+        // The range never passes C8, but a chord too wide for a narrow one
+        // can spill over its top: what spills goes under C8.
+        self.settle(next.under(CEILING));
     }
 
     /// `next` is the voicing now: the bass worked out under it, and what

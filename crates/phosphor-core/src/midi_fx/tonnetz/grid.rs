@@ -37,7 +37,7 @@ use phosphor_plugin::MidiEvent;
 use super::lattice::{Cell, Triad};
 use super::colour::Colour;
 use super::voice::stacked;
-use super::{newest, Bass, Mode, Tonnetz, MIN_RANGE};
+use super::{newest, Bass, Mode, Tonnetz, CEILING, MIN_RANGE};
 
 /// The key of every octave the start chord's column is: F.
 pub const ANCHOR: u8 = 5;
@@ -99,13 +99,15 @@ pub fn key_of(cell: Cell, start: Triad) -> Option<u8> {
 /// Where a key's chord may be led to: from a fourth under its octave's C
 /// to an octave and a half over it — room for every voicing (see
 /// [`MIN_RANGE`]), and for a voice to step down under the C, so C to Em
-/// moves the C down to B rather than the whole chord up.
+/// moves the C down to B rather than the whole chord up. Never over C8:
+/// the top octaves' band stops there and reaches down to keep its room.
 #[must_use]
 pub fn band(key: u8) -> (u8, u8) {
     let c = key - key % 12;
     // Not under C1 from a key at or over it: lower is mud.
     let low = if c >= FLOOR { c.saturating_sub(BELOW).max(FLOOR) } else { c.saturating_sub(BELOW) };
-    (low, c.saturating_add(MIN_RANGE).min(127))
+    let high = c.saturating_add(MIN_RANGE).min(CEILING);
+    (low.min(high - MIN_RANGE), high)
 }
 
 /// How far under its octave's C a led chord may reach.
@@ -257,7 +259,7 @@ impl Tonnetz {
             self.revoice_silently();
         } else {
             let (tones, n) = self.tones();
-            let next = stacked(&tones[..n], root_pitch(key, self.walk.chord), self.spread_now());
+            let next = stacked(&tones[..n], root_pitch(key, self.walk.chord), self.spread_now(), CEILING);
             self.settle(next);
         }
         self.chord_live = true;
@@ -269,7 +271,7 @@ impl Tonnetz {
     /// root when the bass knob asks for one.
     fn stack_notes(&self, key: u8, chord: Triad) -> u128 {
         let (tones, n) = self.tones_of(chord);
-        let v = stacked(&tones[..n], root_pitch(key, chord), self.spread_now());
+        let v = stacked(&tones[..n], root_pitch(key, chord), self.spread_now(), CEILING);
         let bass = match self.bass_now() {
             Bass::Off => None,
             Bass::Root | Bass::Lowest => v.lowest().and_then(|n| n.checked_sub(12)).filter(|&b| b >= self.bass_floor()),

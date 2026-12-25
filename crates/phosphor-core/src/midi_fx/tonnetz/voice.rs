@@ -114,6 +114,19 @@ impl Voicing {
         Self::of(&notes[..usize::from(self.len)])
     }
 
+    /// Each note over `ceiling` dropped an octave at a time under it, the
+    /// rest left where they are: every tone kept, none above the top.
+    #[must_use]
+    pub fn under(&self, ceiling: u8) -> Self {
+        let mut notes = self.notes;
+        for note in &mut notes[..usize::from(self.len)] {
+            while *note > ceiling && *note >= 12 {
+                *note -= 12;
+            }
+        }
+        Self::of(&notes[..usize::from(self.len)])
+    }
+
     /// The notes as a 128-key set.
     #[must_use]
     pub fn keys(&self) -> u128 {
@@ -193,14 +206,16 @@ fn nearest(from: &Voicing, tones: &[u8], low: i32, high: i32) -> Option<Voicing>
 /// `tones` (root first) in root position from `root`, a pitch of the
 /// first, spread as asked: the voicing a chord has with nothing to lead
 /// from. Where its top would leave MIDI the whole chord folds down an
-/// octave at a time, rather than notes piling up at the edge.
+/// octave at a time, rather than notes piling up at the edge; then each
+/// tone still over `ceiling` drops an octave at a time under it, so the
+/// chord keeps every tone and its root keeps its register.
 #[must_use]
-pub fn stacked(tones: &[u8], root: u8, spread: Spread) -> Voicing {
+pub fn stacked(tones: &[u8], root: u8, spread: Spread, ceiling: u8) -> Voicing {
     let n = tones.len().min(MAX_TONES);
     let mut start = i32::from(root);
     while start >= 0 {
         if let Some(v) = build(tones, n, 0, start, spread) {
-            return v;
+            return v.under(ceiling);
         }
         start -= 12;
     }

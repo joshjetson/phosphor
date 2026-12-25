@@ -69,11 +69,12 @@ fn the_register_is_the_key_s() {
             assert_eq!(pcs(&chord), triad.mask(), "{keys:?} key {key}");
             let base = key - key % 12;
             let root = base + triad.root;
-            if root + 7 <= 127 {
+            if root + 7 <= CEILING {
                 assert_eq!(chord[0], root, "{keys:?} key {key}: the root at the bottom, in its octave");
                 assert!(chord.iter().all(|&n| n < base + 24), "{keys:?} key {key}: {chord:?}");
             } else {
-                assert!(chord.iter().all(|&n| n + 12 >= root), "folded down whole: {chord:?}");
+                // Up against C8: what would pass it drops an octave.
+                assert!(chord.iter().all(|&n| n <= CEILING), "under C8: {chord:?}");
             }
             assert!(out.iter().filter(|e| is_on(e)).all(|e| e.data2 == 77), "the key's velocity");
         }

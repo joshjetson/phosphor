@@ -75,6 +75,11 @@ use walk::Walk;
 /// How far the voicing keys can move the range: three octaves each way.
 const MAX_OCTAVES: i8 = 3;
 
+/// C8, the top of an 88: no chord is voiced over it — higher is shrill,
+/// and most instruments stop there. A low key's floor is
+/// [`grid::FLOOR`].
+pub const CEILING: u8 = 108;
+
 /// The keys under C2, where the bass layer lives.
 const BASS_KEYS: usize = 36;
 
@@ -321,12 +326,14 @@ impl Tonnetz {
     }
 
     /// The range, moved by the voicing keys' octaves and kept on the keys —
-    /// on the grid, the octave of the key whose chord is sounding.
+    /// on the grid, the octave of the key whose chord is sounding. Octaves
+    /// up stop where the top would pass C8 (see [`CEILING`]).
     fn range(&self) -> (u8, u8) {
         if let Some(key) = self.fingers.key.filter(|_| self.mode == Mode::Grid) {
             return grid::band(key);
         }
-        let shift = i16::from(self.overlay.octaves) * 12;
+        let room = (i16::from(CEILING) - i16::from(self.low.max(self.high))).max(0);
+        let shift = (i16::from(self.overlay.octaves) * 12).min(room - room % 12);
         let at = |n: u8| (i16::from(n) + shift).clamp(0, 127) as u8;
         (at(self.low), at(self.high))
     }

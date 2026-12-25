@@ -2212,7 +2212,9 @@ knob says what happens when you hold more than one key:
 
 **chord**, **bass** and **voicing** work as in the other modes, except that
 nothing is voiced below C1 from the C1 octave up, and a bass note that
-would fall under C1 is left out rather than rumbling. Pressing
+would fall under C1 is left out rather than rumbling. At the top, nothing
+sounds above C8: a chord on the highest keys drops the notes that would
+pass it an octave, keeping every note of the chord. Pressing
 play, a loop coming round or a clip starting stops a latched chord if no
 key is down, so a clip of grid chords plays the same from anywhere.
 
