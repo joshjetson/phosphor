@@ -153,13 +153,18 @@ struct Cells {
     dim: bool,
 }
 
+/// The letter a track's row wears at its left, and the bottom bar names it
+/// by. A to Z, then round again: past the alphabet a letter names a row on
+/// the screen, not one in the song, and never overflows.
+pub(crate) fn row_letter(index: usize) -> char {
+    char::from(b'A' + (index % 26) as u8)
+}
+
 impl Cells {
     fn of(ctx: &TrackCtx) -> Self {
         let TrackCtx { track, index, is_cursor: cur, is_selected: sel, is_dimmed: dim, vu_level, nav, .. } = *ctx;
         let tc = theme::track_color(track.color_index);
-        // A to Z, then round again: past the alphabet a letter names a row
-        // on the screen, not one in the song, and never overflows.
-        let id = char::from(b'A' + (index % 26) as u8);
+        let id = row_letter(index);
         let is_special = track.is_bus();
 
         // Accent bar style. A track in a group wears its group's colour in a

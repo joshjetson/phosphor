@@ -378,6 +378,7 @@ fn a_double_click_on_an_empty_lane_makes_a_clip_there() {
     assert_eq!(walk.app.nav.tracks[track].clips.len(), 1, "one u did not take the clip back");
 
     // The row under a clip is the clip's: a double click there opens it.
+    // It is the clip's own target now, the underline a press takes hold of.
     walk.frame();
     let row = walk.find(|t| t == Target::Track(track, TrackElement::Label)).map(|(_, y)| y).expect("the row");
     let ruler = walk.app.mouse.hits.find(Target::Ruler).expect("the bar numbers");
@@ -386,7 +387,7 @@ fn a_double_click_on_an_empty_lane_makes_a_clip_there() {
         .expect("a column over the clip");
     let bottom = (row..row + 3)
         .rev()
-        .find(|&y| walk.app.mouse.hits.at(under, y).is_some_and(|(_, t)| t == Target::Track(track, TrackElement::Label)))
+        .find(|&y| walk.app.mouse.hits.at(under, y).is_some_and(|(_, t)| t == Target::Track(track, TrackElement::Clip(0))))
         .expect("the row under the clip");
     walk.double_at((under, bottom));
     assert_eq!(walk.app.nav.tracks[track].clips.len(), 1, "a double click under a clip made another");

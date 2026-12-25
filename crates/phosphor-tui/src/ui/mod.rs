@@ -47,6 +47,7 @@ pub(crate) mod kit;
 mod knobs;
 mod lanes;
 use lanes::*;
+pub(crate) use lanes::span_columns;
 mod lfo;
 mod midi_fx_panel;
 mod chordulator_panel;
@@ -76,6 +77,7 @@ use transport::{render_top_bar, transport_rows};
 mod tracks;
 use tracks::*;
 mod track_header;
+pub(crate) use track_header::row_letter;
 use track_header::{header_width, render_header};
 
 const TRACK_H: u16 = 3;

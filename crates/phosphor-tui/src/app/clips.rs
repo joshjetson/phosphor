@@ -243,17 +243,9 @@ impl App {
         if self.refuse_clipless(track_idx) {
             return false;
         }
-        let Some(track) = self.nav.tracks.get(track_idx) else { return false };
-        let audio_track = track.is_audio();
-        if clips.iter().any(|c| c.audio.is_some() != audio_track) {
-            self.flash(if audio_track {
-                "notes go on instrument tracks \u{b7} this one plays recordings"
-            } else {
-                "recordings go on audio tracks \u{b7} Space A makes one"
-            });
-            return false;
-        }
-        true
+        let Some(words) = self.nav.tracks.get(track_idx).and_then(|track| wrong_kind(track, clips)) else { return true };
+        self.flash(words);
+        false
     }
 
     /// A track that holds no clips — a group, a bus — refused in words.
@@ -262,15 +254,23 @@ impl App {
     /// and save and never play.
     pub(crate) fn refuse_clipless(&mut self, track_idx: usize) -> bool {
         let Some(track) = self.nav.tracks.get(track_idx) else { return true };
-        if track.is_live() {
-            return false;
-        }
-        self.flash(if track.is_group() {
-            "a group holds no clips \u{00b7} its tracks play the music"
-        } else {
-            "clips live on instrument and audio tracks"
-        });
+        let Some(words) = clipless(track) else { return false };
+        self.flash(words);
         true
+    }
+
+    /// Why `clip` cannot be laid on track `track_idx` from `start_tick`, in
+    /// the words a paste is refused in, or `None` when it can: the gate
+    /// every copy and every move onto a track goes through, asked ahead
+    /// too, while a dragged clip's outline shows where it would land.
+    pub(crate) fn lay_refusal(&self, track_idx: usize, clip: &crate::state::Clip, start_tick: i64) -> Option<String> {
+        let Some(track) = self.nav.tracks.get(track_idx) else { return Some("no track there".into()) };
+        if let Some(words) = clipless(track).or_else(|| wrong_kind(track, std::slice::from_ref(clip))) {
+            return Some(words.into());
+        }
+        let beat = start_tick / phosphor_core::transport::Transport::PPQ + 1;
+        (!self.clip_room(track_idx, start_tick, clip.length_ticks))
+            .then(|| format!("no room at beat {beat} \u{b7} clips cannot overlap"))
     }
 
     /// Whether `start_tick..start_tick + length_ticks` on this track is
@@ -381,15 +381,8 @@ impl App {
         use crate::debug_log as dbg;
 
         let track_idx = self.nav.track_cursor;
-        if !self.track_takes_clips(track_idx, std::slice::from_ref(&clip)) {
-            return false;
-        }
-        if !self.clip_room(track_idx, start_tick, clip.length_ticks) {
-            let ppq = phosphor_core::transport::Transport::PPQ;
-            self.flash(format!(
-                "no room at beat {} \u{b7} clips cannot overlap",
-                start_tick / ppq + 1
-            ));
+        if let Some(words) = self.lay_refusal(track_idx, &clip, start_tick) {
+            self.flash(words);
             return false;
         }
 
@@ -410,6 +403,48 @@ impl App {
         self.nav.track_element = crate::state::TrackElement::Clip(new_idx);
         self.nav.open_clip_view(track_idx, new_idx);
         true
+    }
+
+    /// A clip carried to another track — the mouse's drag from one lane to
+    /// another: laid on track `to` from `start_tick`, refused where a paste
+    /// would be and in a paste's words, and taken off its own track. One
+    /// undo step puts both tracks back. A linked clip keeps its link: its
+    /// copies are the same music wherever they sit. The engine hears both
+    /// halves at once, so the clip plays on its new track straight away and
+    /// a note it was sounding on the old one ends there. The clip is
+    /// selected where it landed. Returns whether it moved.
+    pub(crate) fn move_clip_to_track(&mut self, (track_idx, clip_idx): (usize, usize), to: usize, start_tick: i64) -> bool {
+        use crate::state::undo::{StateSlice, UndoScope};
+        let Some(mut clip) = self.nav.tracks.get(track_idx).and_then(|t| t.clips.get(clip_idx)).cloned() else {
+            return false;
+        };
+        if let Some(words) = self.lay_refusal(to, &clip, start_tick) {
+            self.flash(words);
+            return false;
+        }
+        let scopes = [track_idx, to].map(|track_idx| UndoScope::TrackClips { track_idx });
+        let before = scopes.map(|scope| self.nav.undo_checkpoint(scope));
+        self.take_clip_off(track_idx, clip_idx);
+        clip.start_tick = start_tick;
+        let landed = self.place_clip(to, clip);
+        let after = scopes.map(|scope| self.nav.undo_checkpoint(scope));
+        self.nav.push_undo_step(StateSlice::Group(before.into()), StateSlice::Group(after.into()), "move clip to track");
+        self.select_track(to);
+        self.nav.track_element = crate::state::TrackElement::Clip(landed);
+        self.nav.open_clip_view(to, landed);
+        self.nav.keep_cursor_in_view();
+        true
+    }
+
+    /// Take a clip off its track, on both sides of the fence — the audio
+    /// thread ends any note it was sounding. No undo step: the caller makes
+    /// one. Answers the clip, if there was one.
+    pub(crate) fn take_clip_off(&mut self, track_idx: usize, clip_idx: usize) -> Option<crate::state::Clip> {
+        let track = self.nav.tracks.get_mut(track_idx).filter(|t| clip_idx < t.clips.len())?;
+        if let Some(mixer_id) = track.mixer_id {
+            let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveClip { track_id: mixer_id, clip_index: clip_idx });
+        }
+        Some(track.clips.remove(clip_idx))
     }
 
     /// Paste yanked clip right after the given clip on the same track.
@@ -596,6 +631,28 @@ impl App {
             }
         }
     }
+}
+
+/// Why a track holds no clips — a group, a bus — or `None` when it does.
+fn clipless(track: &crate::state::TrackState) -> Option<&'static str> {
+    if track.is_live() {
+        None
+    } else if track.is_group() {
+        Some("a group holds no clips \u{00b7} its tracks play the music")
+    } else {
+        Some("clips live on instrument and audio tracks")
+    }
+}
+
+/// Why these clips are the wrong kind for the track — a recording on an
+/// instrument track, notes on an audio one — or `None` when they are not.
+fn wrong_kind(track: &crate::state::TrackState, clips: &[crate::state::Clip]) -> Option<&'static str> {
+    let audio_track = track.is_audio();
+    clips.iter().any(|c| c.audio.is_some() != audio_track).then_some(if audio_track {
+        "notes go on instrument tracks \u{b7} this one plays recordings"
+    } else {
+        "recordings go on audio tracks \u{b7} Space A makes one"
+    })
 }
 
 /// A MIDI clip with nothing in it yet, `length_ticks` long from

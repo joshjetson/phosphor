@@ -235,6 +235,18 @@ impl NavState {
         (0..index).rev().find(|&i| !self.is_folded_away(i))
     }
 
+    /// The pane's rows moved on by one shown row, down or up, the cursor
+    /// left where it is: a clip held at the pane's edge while it is dragged
+    /// to a track out of sight. Answers whether they moved.
+    pub fn scroll_rows(&mut self, down: bool) -> bool {
+        let next = if down {
+            self.more_rows_below().then(|| self.next_shown(self.track_scroll)).flatten()
+        } else {
+            self.prev_shown(self.track_scroll)
+        };
+        next.inspect(|&row| self.track_scroll = row).is_some()
+    }
+
     /// Scroll so the cursor's row is among the shown rows.
     pub fn keep_cursor_in_view(&mut self) {
         if self.track_cursor < self.track_scroll {

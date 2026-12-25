@@ -396,6 +396,12 @@ impl HitMap {
         self.spots.iter().rev().find(|(_, t)| *t == target).map(|(r, _)| *r)
     }
 
+    /// The tallest place `target` took: a track's whole row, rather than
+    /// the letter and name in its header that answer the same.
+    pub(crate) fn tallest(&self, target: Target) -> Option<Rect> {
+        self.spots.iter().filter(|(_, t)| *t == target).map(|(r, _)| *r).max_by_key(|r| r.height)
+    }
+
     /// What the pointer rests on, when it is a thing a click acts on — the
     /// thing the ring and the hint bar's line are about.
     pub(crate) fn hovered(&self) -> Option<(Rect, Target)> {
@@ -407,11 +413,14 @@ impl HitMap {
     /// row — dim enough never to be taken for the cursor.
     pub(crate) fn settle(&mut self, buf: &mut Buffer, at: Option<(u16, u16)>) {
         self.hover = at.and_then(|(x, y)| self.at(x, y));
-        if let Some((rect, _)) = self.hovered() {
+        if let Some((rect, target)) = self.hovered() {
+            // A clip's handle is one cell inside the clip's tint, where an
+            // underline is hard to see: it is lit whole instead.
+            let ring = if matches!(target, Target::ClipEdge(..)) { Modifier::REVERSED } else { Modifier::UNDERLINED };
             let area = rect.intersection(buf.area);
             for x in area.left()..area.right() {
                 if let Some(cell) = buf.cell_mut((x, area.y)) {
-                    cell.modifier.insert(Modifier::UNDERLINED);
+                    cell.modifier.insert(ring);
                 }
             }
         }
@@ -578,7 +587,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             let name = nav.tracks.get(track).map_or("", |t| t.name.as_str());
             match el {
                 TrackElement::Label => format!("{name} {d} click selects {d} key enter"),
-                TrackElement::Clip(i) => format!("clip {} {d} drag moves {d} ctrl+drag copies {d} dbl-click opens", i + 1),
+                TrackElement::Clip(i) => format!("clip {} {d} drag moves, any track {d} ctrl+drag copies", i + 1),
                 TrackElement::Mute => toggle("mute", "m"),
                 TrackElement::Solo => toggle("solo", "s"),
                 TrackElement::RecordArm => toggle("arm", "r"),
