@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.145 — Tonnetz chord colours
+
+The Tonnetz's 7ths switch is now a chord knob that colours every chord it plays: triad, 7th, in key, 9th, 11th, 13th, 6th, add9, dom7, sus2, sus4, dim, dim7, half-diminished and augmented. "In key" gives each chord the seventh it has in your start key, with the dominants a player expects (G7, and D7, E7, A7 and B7 leading into the key). Big chords are voiced to move as little as possible and fit your range, up to six notes, and the panel names every chord in full: Cmaj9, Am11, G13, B°7, C+. Songs that had sevenths on or off play exactly as before. Nothing the Tonnetz plays goes above C8 or below C1 any more, so the top keys of the grid stay musical.
+
 ## 0.3.144 — Tonnetz grid mode
 
 A new grid mode for the Tonnetz turns the keyboard into a map of chords: every key plays one fixed chord, so you can learn where chords live the way you learn a guitar neck. Each octave is a row of twelve neighbouring chords, major and minor in turn, so keys side by side share two notes and sliding along sounds smooth; the octave above is the next row up the map. Low keys play their chords low and high keys play them high, and an 88-key keyboard reaches every major and minor chord in several registers. F4 plays the start chord, with its family around it. A keys knob chooses one (the newest key sounds, gliding smoothly from the last) or stack (every key you hold sounds its chord together, without cutting the notes they share). The map lights every chord you hold and names it. Simple, layers and pads work as before.
