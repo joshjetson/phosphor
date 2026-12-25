@@ -382,10 +382,12 @@ pub struct App {
     pub(crate) mixer_rx: Option<crossbeam_channel::Receiver<MixerCommand>>,
 }
 
-/// How many retired instruments and effects can be in flight back from the
-/// audio thread at once — a burst of deletions between two frames. One more
-/// is dropped on the audio thread, as everything was before.
-const RETIRE_CAPACITY: usize = 256;
+/// How many retired instruments, effects and clips can be in flight back
+/// from the audio thread at once — a burst of deletions between two frames.
+/// An undo rebuilds a track's clips by taking every one away first, so it is
+/// room for a few whole tracks of them. One more is dropped on the audio
+/// thread, as everything was before.
+const RETIRE_CAPACITY: usize = 4 * phosphor_core::mixer::CLIP_ROOM;
 
 /// What the bottom bar says when the cue's outputs 3/4 would not open and
 /// the device was opened as it is instead.

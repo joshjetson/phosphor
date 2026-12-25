@@ -113,9 +113,22 @@ pub fn same_tick_order(status: u8) -> u8 {
     }
 }
 
+/// Put a clip's events in the order they play: by tick, and on one tick by
+/// [`same_tick_order`]. Done where the events are built, before they go to
+/// the audio thread — a sort there would be work in the callback that
+/// grows with the clip, and a stable sort's scratch buffer an allocation.
+pub fn sort_clip_events(events: &mut [ClipEvent]) {
+    events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
+}
+
+/// Whether events are in the order [`sort_clip_events`] puts them in.
+pub fn clip_events_sorted(events: &[ClipEvent]) -> bool {
+    events.is_sorted_by_key(|e| (e.tick, same_tick_order(e.status)))
+}
+
 impl MidiClip {
     pub fn new(start_tick: i64, length_ticks: i64, mut events: Vec<ClipEvent>) -> Self {
-        events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
+        sort_clip_events(&mut events);
         Self { start_tick, length_ticks, events, audio: None, edge_fades: true }
     }
 

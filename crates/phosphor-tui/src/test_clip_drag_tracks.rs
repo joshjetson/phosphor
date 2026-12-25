@@ -326,6 +326,29 @@ fn along_then_across_and_back_again() {
     assert_eq!(song.clips(a), vec![(2 * BAR, BAR)], "u did not put it back where it was pressed");
 }
 
+/// Over the track headers the outline keeps the beat it had and follows
+/// the row: let go there, the clip lands on that row's track at that beat.
+#[test]
+fn over_the_headers_the_clip_keeps_its_beat_and_takes_the_row() {
+    let mut song = Song::new(BIG);
+    let (a, b) = (song.a, song.b);
+    let from = song.on_clip(a);
+    let right = (along(&song.app, from.0, 4), from.1);
+    song.hold(from, right, KeyModifiers::NONE);
+    // Down onto B's lane, then a flick left along its row onto the header
+    // in one report, as a fast hand sends it.
+    let below = (right.0, song.row(b).y + 1);
+    song.drag_to(right, below, KeyModifiers::NONE);
+    let start = song.app.mouse.grab.as_ref().and_then(|g| g.landing).map(|(_, start)| start).unwrap();
+    let header = (song.row(b).x + 3, below.1);
+    event(&mut song.app, MouseEventKind::Drag(MouseButton::Left), header, KeyModifiers::NONE);
+    song.frame();
+    assert!(song.app.mouse.grab.as_ref().is_some_and(|g| g.landing == Some((b, start))), "the outline lost its beat over the headers");
+    song.release(header, KeyModifiers::NONE);
+    assert!(song.clips(a).is_empty());
+    assert_eq!(song.clips(b), vec![(start, BAR)]);
+}
+
 /// The smallest screen shows one track: held under it, the rows scroll a
 /// track at a time to bring the next in, and the clip lands there.
 #[test]

@@ -222,7 +222,7 @@ impl Mixer {
         spent
     }
 
-    fn apply_command(&mut self, cmd: MixerCommand) {
+    pub(super) fn apply_command(&mut self, cmd: MixerCommand) {
         // A chain staged for a launch goes with the very next command, or
         // not at all — see `playground::LoopFx::Stage`.
         let stages = matches!(cmd, MixerCommand::LoopFx(playground::LoopFx::Stage { .. }));
@@ -295,14 +295,23 @@ impl Mixer {
                 }
             }
             MixerCommand::UpdateClip { track_id, clip_index, events } => {
+                // Sorted where they were built — offs first, controllers
+                // between, ons last (see `clip::sort_clip_events`) — so the
+                // callback does no work that grows with the clip. The list
+                // they replace, or these when there is no such clip, go
+                // back to be freed off this thread.
+                debug_assert!(crate::clip::clip_events_sorted(&events), "a clip's events arrived out of order");
+                let mut gone = events;
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     track.sounding.edited = true;
                     if let Some(clip) = track.clips.get_mut(clip_index) {
-                        clip.events = events;
-                        // Offs first, controllers between, ons last — see
-                        // `clip::same_tick_order`.
-                        clip.events.sort_by_key(|e| (e.tick, crate::clip::same_tick_order(e.status)));
+                        std::mem::swap(&mut clip.events, &mut gone);
                     }
+                }
+                // A new clip's empty list holds nothing to free, and is not
+                // worth a place on the channel.
+                if gone.capacity() > 0 {
+                    self.retire(Retired::Events(gone));
                 }
             }
             MixerCommand::UpdateClipPosition { track_id, clip_index, start_tick, length_ticks } => {
@@ -318,7 +327,9 @@ impl Mixer {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     track.sounding.edited = true;
                     if clip_index < track.clips.len() {
-                        track.clips.remove(clip_index);
+                        // Freed off this thread, the recording too.
+                        let gone = track.clips.remove(clip_index);
+                        retire_to(self.retire.as_ref(), Retired::Clip(gone));
                     }
                 }
             }

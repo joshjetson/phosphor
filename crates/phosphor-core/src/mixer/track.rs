@@ -159,7 +159,10 @@ impl AudioTrack {
             pan: 0.0,
             send: [0.0; 2],
             key_source: None,
-            clips: Vec::new(),
+            // Room made with the track, among its buffers, so a clip made
+            // later never grows the list in the callback — past this many
+            // on one track it would, once.
+            clips: Vec::with_capacity(CLIP_ROOM),
             pattern: None,
             playhead: audio_clips::AudioPlayhead::default(),
             tap: None,

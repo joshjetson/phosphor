@@ -47,6 +47,7 @@ pub(crate) mod alloc_count {
 
     thread_local! {
         static ALLOCATIONS: Cell<u64> = const { Cell::new(0) };
+        static FREES: Cell<u64> = const { Cell::new(0) };
         /// A counter this thread's allocations are also added to: a worker
         /// pool's, so a test can see what its threads did.
         static ALSO_INTO: Cell<*const AtomicU64> = const { Cell::new(std::ptr::null()) };
@@ -83,6 +84,7 @@ pub(crate) mod alloc_count {
             System.alloc(layout)
         }
         unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            let _ = FREES.try_with(|c| c.set(c.get() + 1));
             System.dealloc(ptr, layout);
         }
         unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
@@ -104,6 +106,13 @@ pub(crate) mod alloc_count {
         let before = ALLOCATIONS.with(Cell::get);
         body();
         ALLOCATIONS.with(Cell::get) - before
+    }
+
+    /// How many times memory was freed on this thread while `body` ran.
+    pub(crate) fn frees_during(body: impl FnOnce()) -> u64 {
+        let before = FREES.with(Cell::get);
+        body();
+        FREES.with(Cell::get) - before
     }
 }
 

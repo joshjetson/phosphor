@@ -60,10 +60,14 @@ impl App {
     /// its lane — or, for a copy or a clip taken to another track, its
     /// outline moved there to drop (see `mouse_clip_carry`).
     pub(super) fn drag_clip(&mut self, grab: &mut Grab) {
-        let Some(tick) = self.lane_tick(grab.at.0) else { return };
         let TrackElement::Clip(clip) = self.nav.track_element else { return };
         let ppq = Transport::PPQ;
-        let wanted = ((tick - grab.origin.0) as f64 / ppq as f64).round() as i64;
+        // Off the lanes — over the track headers — the clip keeps the beat
+        // it has, and only the row under the pointer counts.
+        let wanted = match self.lane_tick_within(grab.at.0) {
+            Some(tick) => ((tick - grab.origin.0) as f64 / ppq as f64).round() as i64,
+            None => grab.moved.0,
+        };
         if self.carry_clip(grab, clip, wanted) {
             return;
         }

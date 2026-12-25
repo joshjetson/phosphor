@@ -587,7 +587,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             let name = nav.tracks.get(track).map_or("", |t| t.name.as_str());
             match el {
                 TrackElement::Label => format!("{name} {d} click selects {d} key enter"),
-                TrackElement::Clip(i) => format!("clip {} {d} drag moves, any track {d} ctrl+drag copies", i + 1),
+                TrackElement::Clip(i) => format!("clip {} {d} drag moves, any track {d} ctrl copies {d} dbl opens", i + 1),
                 TrackElement::Mute => toggle("mute", "m"),
                 TrackElement::Solo => toggle("solo", "s"),
                 TrackElement::RecordArm => toggle("arm", "r"),

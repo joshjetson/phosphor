@@ -127,14 +127,16 @@ fn finish(
         return None;
     }
     let start_tick = next_free_bar(clips, playhead, length_ticks, map);
+    // Each note keeps its step's chance: the clip plays the dice the
+    // pattern did. In play order, as the audio thread takes them.
+    let mut events: Vec<_> = events.into_iter().map(phosphor_core::pattern::PatternEvent::to_clip_event).collect();
+    phosphor_core::clip::sort_clip_events(&mut events);
     Some(Bounce {
         start_tick,
         bar: map.bar_at(start_tick) + 1,
         bars: bars_spanned(map, start_tick, length_ticks),
         length_ticks,
-        // Each note keeps its step's chance: the clip plays the dice the
-        // pattern did.
-        events: events.into_iter().map(phosphor_core::pattern::PatternEvent::to_clip_event).collect(),
+        events,
         stops_playback: state.is_playing(),
     })
 }

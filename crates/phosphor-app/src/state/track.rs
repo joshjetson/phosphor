@@ -211,14 +211,14 @@ impl Clip {
     /// a recorded sweep.
     #[must_use]
     pub fn events_for_audio(&self) -> Vec<phosphor_core::clip::ClipEvent> {
-        use phosphor_core::clip::{same_tick_order, NoteSnapshot};
+        use phosphor_core::clip::{sort_clip_events, NoteSnapshot};
         // Tiled when the clip loops: every repeat is in the events, so the
         // audio thread, a render and a file all play them without knowing
         // a loop exists.
         let notes: Vec<NoteSnapshot> = self.tiled_notes().collect();
         let mut events = NoteSnapshot::to_clip_events(&notes, self.length_ticks);
         events.extend(self.tiled_controls());
-        events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
+        sort_clip_events(&mut events);
         events
     }
 }

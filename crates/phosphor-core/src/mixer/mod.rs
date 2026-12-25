@@ -163,6 +163,11 @@ pub struct Mixer {
     cue_frames: usize,
 }
 
+/// The clips a track holds room for from the start. A busy song's track
+/// has a few dozen; the front end's retire channel is sized to take a whole
+/// track of this many at once, as an undo's resync sends them.
+pub const CLIP_ROOM: usize = 256;
+
 /// An instrument or effect the mix is done with, on its way back to the
 /// thread that built it.
 ///
@@ -183,6 +188,11 @@ pub enum Retired {
     Compensation(Box<Compensation>),
     /// A removed track's delay line.
     DelayLine(compensation::DelayLine),
+    /// A clip taken off a track, its events and recording with it: a
+    /// dense recorded clip's note list is a large free.
+    Clip(crate::clip::MidiClip),
+    /// A clip's events an edit replaced.
+    Events(Vec<crate::clip::ClipEvent>),
 }
 
 impl Mixer {
@@ -334,7 +344,7 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
         Retired::Instrument(instrument) => instrument.release(),
         Retired::Effect(effect) => effect.release(),
         Retired::Chain(chain) => chain.release(),
-        Retired::Compensation(_) | Retired::DelayLine(_) => {}
+        Retired::Compensation(_) | Retired::DelayLine(_) | Retired::Clip(_) | Retired::Events(_) => {}
     }
     if let Some(to) = to {
         // A full channel hands the item back, and it drops here — the
@@ -495,3 +505,5 @@ mod tests_chance;
 mod tests_sounding;
 #[cfg(test)]
 mod tests_lfo;
+#[cfg(test)]
+mod tests_retire_clips;

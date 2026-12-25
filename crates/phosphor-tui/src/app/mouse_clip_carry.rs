@@ -152,11 +152,14 @@ impl App {
         if !copy && self.ask_unfreeze_to_edit(home) {
             return;
         }
-        // The question about the track it would land on is asked there.
-        if to != home && self.nav.tracks.get(to).is_some_and(|t| t.frozen.is_some()) {
-            self.select_track(to);
-        }
+        // The question about the track it would land on is asked there, as
+        // every unfreeze question is, with nothing else selected anew: the
+        // cursor goes onto the track's name, not onto a clip of its that
+        // happens to share the held clip's number.
         if self.ask_unfreeze_to_edit(to) {
+            if to != home {
+                self.nav.track_element = TrackElement::Label;
+            }
             return;
         }
         let beat = start / Transport::PPQ + 1;
