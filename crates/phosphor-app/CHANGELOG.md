@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.148 — Clips pass each other
+
+A clip you drag now passes over the others on its track and lands where you let go, the way every DAW does it. If it lands on another clip, the clip you moved wins and the covered part is cut away; the bar says what will be cut before you let go, and one u brings it all back. Linked copies are never cut: the outline turns red and says how to unlink. Moving with h and l stops once at a neighbour's edge, then the next press goes past it, and a run of presses undoes as one step. Paste, duplicate and Ctrl-drag follow the same rule instead of refusing for lack of room.
+
+Select several clips by drawing a box on an empty part of a track, or with Ctrl+click, then copy, delete, cut or drag them together. J and K move a held clip to the track below or above, and p on a track's name pastes at the playhead. Zoomed out, h and l move by the grid you can see, very short clips stay their length, and the view follows a clip moved off screen.
+
 ## 0.3.147 — Drag clips anywhere, and copy the usual way
 
 Clips drag the way you would expect. Press anywhere on a clip and drag: before, its first and last cells quietly trimmed or stretched it instead, and the row under it missed it altogether. The trim and stretch handles are now just the bottom corners of a wider clip, and they light up when you point at them. Drag a clip up or down to move it onto another track, at the beat under the pointer, with an outline showing where it lands; hold Ctrl to drop a copy. A track that cannot take the clip turns the outline red and says why, and dragging near the top or bottom scrolls to more tracks.
