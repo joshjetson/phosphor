@@ -2161,9 +2161,13 @@ after letting go of every pad is always the same note. If you want every
 key to always play one fixed chord, use **grid**.
 
 Keys struck in the start octave (C2, or under the split in simple) within
-30 ms of the first, while it's still down, count as one chord. A key
-struck again always counts as a new press, however fast you play it, and
-your sound card's buffer size never changes what you hear.
+30 ms of the first, while it's still down, count as one chord. When you
+press one start key, its root and fifth sound at once, and the third
+follows within 30 ms unless a second key names the chord (add the minor
+third for minor). So a minor chord you roll in never flashes a major
+third first; a major chord from a single key just rolls very slightly. A
+key struck again always counts as a new press, however fast you play it,
+and your sound card's buffer size never changes what you hear.
 
 ### Pads: the map under your fingers
 

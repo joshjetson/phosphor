@@ -417,13 +417,14 @@ fn status(live: &Live) -> Line<'static> {
         return grid_status(live, accent);
     }
     let Some(&before) = live.walk.trail().first() else {
+        // The line above, or the title, already says the walk is home.
         let hint = match live.mode {
-            Mode::Simple => "\u{00b7} keys above the split walk",
-            Mode::Layers => "\u{00b7} C2 picks, C3 up walks",
-            Mode::Pads => "\u{00b7} hold three pads that touch",
-            Mode::Grid => "\u{00b7} each key a chord",
+            Mode::Simple => " keys above the split walk",
+            Mode::Layers => " C2 picks, C3 up walks",
+            Mode::Pads => " hold three pads that touch",
+            Mode::Grid => " each key a chord",
         };
-        return Line::from(vec![Span::styled(" home ", accent), Span::styled(hint, theme::muted())]);
+        return Line::from(Span::styled(hint, theme::muted()));
     };
     let from = live.named(before, Colour::Plain);
     let to = live.named(live.walk.chord, live.played.colour);

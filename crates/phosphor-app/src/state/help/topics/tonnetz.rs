@@ -43,6 +43,8 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Note("Pads on stay: a pad alone is always one note."),
         Note("Start keys within 30 ms of the first are one"),
         Note("chord; a key struck again is a press of its own."),
+        Note("One start key: root and fifth at once, the third"),
+        Note("30 ms later unless a second key makes it minor."),
         Gap,
         Heading("pads"),
         Note("Each pad is a note: fifths across, thirds up."),

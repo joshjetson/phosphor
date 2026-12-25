@@ -132,7 +132,9 @@ impl Tonnetz {
     /// key's note alone while one is down.
     fn target(&self) -> u128 {
         if self.chord_live {
-            self.voiced()
+            // Less what a lone zone key holds back while a second may yet
+            // name the chord (see `press_zone`).
+            self.voiced() & !super::keys_of(self.held_back)
         } else if self.bass_keys != 0 {
             self.bass_note.map_or(0, |b| 1u128 << b)
         } else {
@@ -158,6 +160,23 @@ impl Tonnetz {
         self.chord_live = false;
         self.set = 0;
         self.fingers.book.clear();
+        self.hold_nothing_back();
+    }
+
+    /// Nothing held back any more: every tone of the chord sounds.
+    pub(super) fn hold_nothing_back(&mut self) {
+        self.held_back = 0;
+        self.deadline = None;
+    }
+
+    /// The catch a lone zone key opened ran out before sample `before`:
+    /// what it held back sounds, at the sample it ran out — wherever the
+    /// block edges fall.
+    pub(super) fn third_due(&mut self, before: u64, out: &mut Vec<MidiEvent>) {
+        if let Some(at) = self.deadline.filter(|&at| at < before) {
+            self.hold_nothing_back();
+            self.sound(u32::try_from(at.saturating_sub(self.clock)).unwrap_or(0), false, out);
+        }
     }
 
     /// Everything stopped and every key forgotten: the offs the keys send

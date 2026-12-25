@@ -94,11 +94,10 @@ pub(super) fn draw_grid(buf: &mut Buffer, area: Rect, scene: &Scene, pads: &PadS
     } else {
         f64::from(x0) + (mid.0 - f64::from(area.x) - 2.0) / w
     };
-    // The bottom row of pads on a whole row of cells, the room left over
-    // shared above and below — a half row would cut the top or bottom
-    // row of pads off.
-    let slack = (f64::from(area.height) - (rows * h + 1.0)).max(0.0);
-    let cy = (f64::from(area.bottom()) - 1.0 - (slack / 2.0).floor() - mid.1) / h;
+    // The bottom row of pads on the area's last row of cells, any room
+    // left over above the grid: it sits on the keyboard under it, and a
+    // half row would cut the top or bottom row of pads off.
+    let cy = (f64::from(area.bottom()) - 1.0 - mid.1) / h;
     let view = View { area, w, h, shear: 0.0, centre: (cx, cy) };
     let pad = |cell_point: (i32, i32)| -> Option<(u8, u8)> {
         let (c, r) = (cell_point.0 - x0, cell_point.1);
@@ -223,7 +222,10 @@ pub(super) fn draw_keys(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
     let name_rows = if area.height >= 8 { 2 } else { 1 };
     let shapes = u16::from(area.height >= 6);
     let rows = (area.height - 1 - name_rows - shapes).clamp(2, 4);
-    let shape = Shape::grand(usize::from(rows));
+    // The grand keyboard's keys on the band's dark rest, not ivory: a lit
+    // key must stand out from the white keys around it in every theme
+    // (see the contrast test), as on the voicing's small keyboard.
+    let shape = Shape { ivory: false, ..Shape::grand(usize::from(rows)) };
     let width = usize::from(area.width);
     let (from, to) = match (notes.first(), notes.last()) {
         (Some(&lo), Some(&hi)) => (lo, hi),
@@ -232,14 +234,15 @@ pub(super) fn draw_keys(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
     };
     let lo = shape.window_lo(KEYS.0, KEYS.1, width, from, to);
     let paint = voice_paint(live, tc);
-    for (dy, line) in shape.draw(lo, KEYS.1, width, paint).into_iter().enumerate() {
+    for (dy, line) in shape.draw(lo, KEYS.1, width, &paint).into_iter().enumerate() {
         put(frame, area, 1 + dy as u16, line);
     }
-    // Each note's name under its key, on the first row with room for it.
+    // Each note's name under its key, in its key's colour, on the first
+    // row with room for it.
     let mut lines = [Marks::new(width), Marks::new(width)];
     let mut ends = [0usize; 2];
-    let ink = Style::default().fg(tc).add_modifier(Modifier::BOLD);
     for &n in notes.iter().filter(|&&n| n >= lo) {
+        let ink = Style::default().fg(paint(n).bg).add_modifier(Modifier::BOLD);
         let name = phosphor_app::format::note_name(n);
         let at = shape.column_of(lo, n).saturating_sub(name.chars().count() / 2).max(MARGIN);
         if let Some(row) = (0..usize::from(name_rows)).find(|&r| ends[r] == 0 || at > ends[r]) {

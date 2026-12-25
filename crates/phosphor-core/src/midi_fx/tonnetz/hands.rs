@@ -13,18 +13,6 @@ use super::walk::Move;
 use super::{push, Mode, Tonnetz, MAX_OCTAVES};
 use crate::midi_fx::tonnetz::lattice::Triad;
 
-/// Every key of each pitch class, C's first: a table, so the keys of one
-/// are a read.
-const PC_KEYS: [u128; 12] = {
-    let mut keys = [0u128; 12];
-    let mut k = 0;
-    while k < 128 {
-        keys[k % 12] |= 1 << k;
-        k += 1;
-    }
-    keys
-};
-
 /// The keys under `split` that name `triad` in the zone: its root in the
 /// octave just below the split, and for a minor chord the minor third
 /// above it — the root taken an octave lower when the third would reach
@@ -103,6 +91,12 @@ impl Tonnetz {
 
     /// The chord in force sounded at the key's moment, the key held for it.
     fn strike(&mut self, ev: MidiEvent, colour: Colour, again: bool, out: &mut Vec<MidiEvent>) {
+        self.hold_nothing_back();
+        self.sound_struck(ev, colour, again, out);
+    }
+
+    /// [`Self::strike`], keeping whatever a lone zone key holds back.
+    fn sound_struck(&mut self, ev: MidiEvent, colour: Colour, again: bool, out: &mut Vec<MidiEvent>) {
         self.held |= 1 << (ev.data1 & 0x7F);
         self.zone_at = None;
         self.colour = colour;
@@ -133,7 +127,7 @@ impl Tonnetz {
     pub(super) fn again_keys(&self) -> u128 {
         let Some((layer, pc)) = self.last_move.filter(|_| self.repeat == super::Repeat::Stay) else { return 0 };
         match self.mode {
-            Mode::Simple => PC_KEYS[usize::from(pc)] & !((1u128 << self.split) - 1),
+            Mode::Simple => super::PC_KEYS[usize::from(pc)] & !((1u128 << self.split) - 1),
             Mode::Layers => 1 << (layer.octave() + pc),
             Mode::Pads | Mode::Grid => 0,
         }
@@ -150,8 +144,15 @@ impl Tonnetz {
     /// one chord. A new key landing within the catch of the zone's last
     /// chord, while a key of it is still down, amends that chord rather
     /// than stepping again, so a triad rolled over a few milliseconds is
-    /// one step on the trail, voiced from where the hand was before it. A
-    /// key of that chord struck again is a press of its own, however soon.
+    /// one step on the trail, led from the notes already sounding. A key
+    /// of that chord struck again is a press of its own, however soon.
+    ///
+    /// A lone key names a major chord that a second key, a minor third up,
+    /// would make minor: so it sounds the root and fifth at once and holds
+    /// the third back until the catch runs out (see `third_due`). A second
+    /// key in time supplies its own third; none, and the major third comes
+    /// at the catch's last sample. No note outside the chord ever sounds,
+    /// and only a lone key's third is ever late.
     pub(super) fn press_zone(&mut self, ev: MidiEvent, keys: u128, out: &mut Vec<MidiEvent>) {
         let now = self.clock + u64::from(ev.sample_offset);
         let soon = self.zone_at.is_some_and(|at| now.saturating_sub(at) <= self.catch);
@@ -160,19 +161,45 @@ impl Tonnetz {
         self.held |= keys;
         self.zone |= keys;
         let to = self.zone_chord();
+        self.colour = Colour::Plain;
         if amend {
             // The first key named a new chord: that step lands here instead.
             // It named the chord already in force: this is the step.
             self.zone_stepped = if self.zone_stepped { self.walk.amend(to) } else { self.walk.go(to) };
-            (self.voicing, self.bass_note) = self.before;
+            // Led from what is sounding — the root and fifth alone, while
+            // the third is held back — so the notes already struck stay
+            // put and only the new ones arrive.
+            self.voicing = self.voicing.keep(!self.held_back);
+            let deadline = self.deadline.unwrap_or(now);
+            self.hold_back_if_lone(deadline);
             self.revoice_silently();
             self.velocity = ev.data2;
             self.sound(ev.sample_offset, false, out);
         } else {
-            self.before = (self.voicing, self.bass_note);
-            self.zone_stepped = self.land(ev, to, Colour::Plain, false, out);
+            self.last_move = None;
+            self.zone_stepped = self.walk.go(to);
+            self.hold_back_if_lone(now + self.catch);
+            self.sound_struck(ev, Colour::Plain, false, out);
             self.zone_at = Some(now);
         }
+    }
+
+    /// With the zone's keys all one pitch class — a lone key, the chord's
+    /// quality still open — hold back the tones the major and minor chords
+    /// on that root do not share, in the chord knob's colour, until
+    /// `deadline`; otherwise hold nothing back.
+    fn hold_back_if_lone(&mut self, deadline: u64) {
+        let pcs = self.zone_pcs();
+        if pcs.count_ones() != 1 {
+            return self.hold_nothing_back();
+        }
+        let root = pcs.trailing_zeros() as u8;
+        let set = |t: Triad| {
+            let (tones, n) = self.tones_of(t);
+            tones[..n].iter().fold(0u16, |m, &pc| m | 1 << pc)
+        };
+        self.held_back = set(Triad::new(root, false)) & !set(Triad::new(root, true));
+        self.deadline = (self.held_back != 0).then_some(deadline);
     }
 
     /// A bass key: its note under the chord while it is down — alone, if

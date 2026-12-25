@@ -28,7 +28,10 @@
 //!
 //! Keys of the start zone struck at one sample name one chord together; a
 //! new zone key within [`super::CATCH_MS`] of the first, while a key of it
-//! is down, amends that chord. Every key is taken at its own moment, so
+//! is down, amends that chord. A lone key sounds its root and fifth at
+//! once and holds its third back until the catch runs out, so a minor
+//! chord rolled in never sounds a major third on the way. Every key is
+//! taken at its own moment, so
 //! the block size and the sample rate never change what is heard, and a
 //! key struck again is always a press of its own.
 //!
@@ -91,6 +94,23 @@ const MAX_OCTAVES: i8 = 3;
 /// and most instruments stop there. A low key's floor is
 /// [`grid::FLOOR`].
 pub const CEILING: u8 = 108;
+
+/// Every key of each pitch class, C's first: a table, so the keys of one
+/// are a read.
+const PC_KEYS: [u128; 12] = {
+    let mut keys = [0u128; 12];
+    let mut k = 0;
+    while k < 128 {
+        keys[k % 12] |= 1 << k;
+        k += 1;
+    }
+    keys
+};
+
+/// The keys of every pitch class in `pcs` (bit 0 = C): twelve reads.
+fn keys_of(pcs: u16) -> u128 {
+    (0..12).filter(|pc| pcs & 1 << pc != 0).fold(0, |keys, pc| keys | PC_KEYS[pc])
+}
 
 /// Middle C: on stay, a pad struck with every pad up sounds in the octave
 /// from here.
@@ -258,17 +278,22 @@ pub struct Tonnetz {
     /// [`super::CATCH_MS`] in samples: how far apart the keys of one chord
     /// struck in the zone may land and still name it once.
     catch: u64,
-    /// When the zone last named a chord, and the voicing and bass from
-    /// before it: a key landing with that one amends the chord instead of
-    /// stepping again, voiced from where the hand was.
+    /// When the zone last named a chord: a key landing with that one
+    /// amends the chord instead of stepping again.
     zone_at: Option<u64>,
-    before: (Voicing, Option<u8>),
     /// Whether the zone's last chord was a step on the trail, rather than
     /// the chord already in force named again — only a step is amended.
     zone_stepped: bool,
     /// The keys that named the zone's last chord: one struck again is a
     /// press of its own, never an amendment.
     caught: u128,
+    /// A lone zone key names a major chord a second key may yet make
+    /// minor: until the catch runs out, the tones the two would not share
+    /// — the third, and what the chord knob builds on it — are held back,
+    /// and only the root and fifth sound. The pitch classes held back, and
+    /// the sample the catch runs out at.
+    held_back: u16,
+    deadline: Option<u64>,
     /// A cue from the panel, acted on at the start of the next block so its
     /// offs go out through the chain.
     cue: Option<MidiFxCue>,
@@ -331,9 +356,10 @@ impl Tonnetz {
             clock: 0,
             catch: catch_samples(48_000.0),
             zone_at: None,
-            before: (Voicing::default(), None),
             zone_stepped: false,
             caught: 0,
+            held_back: 0,
+            deadline: None,
             cue: None,
         };
         device.go_home();
@@ -398,6 +424,7 @@ impl Tonnetz {
         self.moved = 0;
         self.zone_at = None;
         self.last_move = None;
+        self.hold_nothing_back();
     }
 
     /// Back to the start chord at `offset` — a play beginning, a loop going
@@ -422,19 +449,24 @@ impl Tonnetz {
     /// third and no major makes it minor, anything else major.
     fn zone_chord(&self) -> Triad {
         let bass = self.zone.trailing_zeros() as u8;
-        let mut held = 0u16;
-        // A walk over the zone's keys only — ten fingers at most.
-        let mut keys = self.zone;
-        while keys != 0 {
-            held |= 1 << (keys.trailing_zeros() % 12);
-            keys &= keys - 1;
-        }
-        let heard = Heard::recognise(held, bass);
+        let heard = Heard::recognise(self.zone_pcs(), bass);
         let minor = heard.quality.is_some_and(|q| {
             let iv = QUALITIES[q].intervals;
             iv.contains(&3) && !iv.contains(&4)
         });
         Triad::new(heard.root, minor)
+    }
+
+    /// The pitch classes of the zone's keys down. A walk over them only —
+    /// ten fingers at most.
+    fn zone_pcs(&self) -> u16 {
+        let mut held = 0u16;
+        let mut keys = self.zone;
+        while keys != 0 {
+            held |= 1 << (keys.trailing_zeros() % 12);
+            keys &= keys - 1;
+        }
+        held
     }
 
     /// Whether `key` is one of the start zone's.
@@ -543,9 +575,13 @@ impl MidiEffect for Tonnetz {
                 let due = |at: u32| ev.sample_offset > at || (is_on(ev) && ev.sample_offset >= at);
                 if let Some(at) = pending.filter(|&at| due(at)) {
                     *pending = None;
+                    self.third_due(self.clock + u64::from(at), out);
                     self.restart(at, out);
                 }
             }
+            // A third held back whose catch ran out before this key sounds
+            // first, at its own sample.
+            self.third_due(self.clock + u64::from(ev.sample_offset), out);
             if is_on(ev) && self.in_zone(ev.data1 & 0x7F) {
                 // The zone's keys struck at the same sample — a chord in a
                 // clip — arrive one by one: they name the chord together.
@@ -576,8 +612,10 @@ impl MidiEffect for Tonnetz {
             }
         }
         for at in restarts.into_iter().flatten() {
+            self.third_due(self.clock + u64::from(at), out);
             self.restart(at, out);
         }
+        self.third_due(self.clock + u64::from(ctx.num_frames), out);
         self.clock += u64::from(ctx.num_frames);
     }
 
