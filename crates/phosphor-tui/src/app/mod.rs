@@ -32,8 +32,12 @@ mod audio_clip_ops;
 mod audio_setup;
 mod capture;
 mod chords;
+mod clip_clipboard;
 mod clip_link;
 mod clip_loop;
+mod clip_place;
+pub(crate) mod clip_ride;
+mod clip_select;
 mod computer_keys;
 mod control_value;
 mod delete;
@@ -53,6 +57,7 @@ mod midi_files;
 mod midi_learn;
 mod midi_learn_apply;
 mod mouse;
+mod mouse_band;
 mod mouse_clip_carry;
 mod mouse_controls;
 pub(crate) mod mouse_drag;
@@ -271,6 +276,14 @@ pub struct App {
     /// label. Each clip keeps its own `start_tick`, which is what lets `P`
     /// lay the set onto another track on exactly the bars it came from.
     pub(crate) yanked_clips: Vec<crate::state::Clip>,
+    /// The row each yanked clip came from, counted down the shown tracks
+    /// from the top one's: several clips yanked off several tracks land on
+    /// as many, in the same order. A clip with no row here lands on the
+    /// track pasted to.
+    pub(crate) yanked_rows: Vec<usize>,
+    /// The held clip's run of h/l, J/K or edge keys, one gesture — see
+    /// `clip_ride`.
+    pub(crate) clip_ride: Option<clip_ride::Ride>,
     /// Set by `Y`: the yanked clip is to be laid down linked to the clip
     /// it came from. `y` clears it — a plain copy is the safe default.
     pub(crate) yanked_link: Option<crate::state::LinkedYank>,
@@ -759,6 +772,8 @@ impl App {
             // over by the UI — and silence is how the mismatch went unnoticed.
             status_message: format_notice.or(cue_notice).map(|m| (m, std::time::Instant::now())),
             yanked_clips: Vec::new(),
+            yanked_rows: Vec::new(),
+            clip_ride: None,
             yanked_link: None,
             sampler_clip: None,
             deck: deck::DeckState::default(),

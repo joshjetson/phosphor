@@ -26,6 +26,11 @@ impl App {
             return;
         }
 
+        // Several clips selected: all of them, after one question.
+        if self.nav.focused_pane == Pane::Tracks && on_clip && self.ask_delete_selected() {
+            return;
+        }
+
         // What are we deleting? Depends on context.
         if self.nav.focused_pane == Pane::Tracks && self.nav.track_selected {
             // Check if we're on a clip element
@@ -125,6 +130,7 @@ impl App {
                     self.status_message = Some(("track deleted (u to undo)".into(), std::time::Instant::now()));
                 }
             }
+            ConfirmKind::DeleteClip if self.nav.several_selected() => self.delete_selected_clips(),
             ConfirmKind::DeleteClip => {
                 if let crate::state::TrackElement::Clip(clip_idx) = self.nav.track_element {
                     let track_idx = self.nav.track_cursor;

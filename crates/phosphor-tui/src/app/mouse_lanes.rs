@@ -1,14 +1,16 @@
 //! Clips on the lanes, the bar numbers over them and the loop brace, under
 //! the mouse.
 //!
-//! A clip dragged by its body moves, by its right edge stretches, by its
-//! left edge trims its front — held as Enter holds it and moved by the
-//! same keys, a beat a press: h and l, Shift with H and L, Ctrl with h and
-//! l. So a frozen track asks to be unfrozen, a looped clip will not be
-//! trimmed, a linked clip's copies come along or the move is refused, and
-//! a clip stops at its neighbour, each in the keys' own words. Carried off
-//! its lane to another track, or copied, it goes as an outline instead —
-//! see `mouse_clip_carry`.
+//! A clip dragged by its body goes as an outline to wherever the pointer
+//! takes it, past any other clip, and lands once on the drop — see
+//! `mouse_clip_carry`. By its right edge it stretches, by its left edge it
+//! trims its front, live, to the grid line under the pointer, through the
+//! same road Shift+H/L and Ctrl+H/L take (`App::move_clip_edge`): so a
+//! frozen track asks to be unfrozen, a looped clip will not be trimmed, a
+//! linked clip's copies come along or the edit is refused, and what the
+//! edge grows over is cut away, each in the keys' own words. Each step of
+//! the drag is worked out from the clip as it was pressed, so a neighbour
+//! the edge passes over is given back whole as it leaves.
 //!
 //! A click on one of the first ten sections' names is its jump, `'` and its
 //! digit. The loop brace's ends drag along its grid, as h, l, H and L move
@@ -39,74 +41,60 @@ impl App {
         if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
             return;
         }
+        // Alt or Ctrl: a copy, dropped where the button comes up — or, let
+        // go where it was pressed, the clip added to the selection. Ctrl as
+        // well as Alt because the Mac's terminals keep Option for selecting
+        // text, and Ctrl is spare on the lanes.
+        let ctrl = event.modifiers.intersects(KeyModifiers::ALT | KeyModifiers::CONTROL);
+        let before = self.nav.cursor_clip();
+        let selection = self.nav.selected_clips();
+        let in_selection = selection.len() > 1 && selection.contains(&(track, clip));
         self.click_track(track, TrackElement::Clip(clip), false);
         let selected = self.nav.track_selected && self.nav.track_cursor == track && self.nav.track_element == TrackElement::Clip(clip);
         let Some(tick) = self.lane_tick(event.column).filter(|_| selected) else { return };
+        // A press on a selected clip carries the whole selection; a plain
+        // press anywhere else makes the pressed clip the selection.
+        let mut set = vec![(track, clip)];
+        if in_selection {
+            self.nav.mark_clips(&selection);
+            set.extend(selection.into_iter().filter(|&at| at != (track, clip)));
+        } else if !ctrl {
+            self.nav.clip_marks.clear();
+        }
         let held = self.nav.element_locked;
-        // Alt or Ctrl on its body: a copy, dropped where the button comes
-        // up. Ctrl as well as Alt because the Mac's terminals keep Option
-        // for selecting text, and Ctrl is spare on the lanes.
-        let copy = matches!(target, Target::Track(..))
-            && event.modifiers.intersects(KeyModifiers::ALT | KeyModifiers::CONTROL);
-        let grab = self.take_hold(target, event, (tick, 0));
-        grab.copy = copy;
+        let edge = match target {
+            Target::ClipEdge(_, _, edge) => Some(edge),
+            _ => None,
+        };
+        // An edge drags from where it is; the body by the beat it was
+        // pressed on.
+        let at = edge.map_or(0, |e| {
+            let c = &self.nav.tracks[track].clips[clip];
+            if e == Edge::Left { c.start_tick } else { c.end_tick() }
+        });
+        let grab = self.take_hold(target, event, (tick, at));
+        grab.copy = ctrl && edge.is_none();
         grab.double = double;
+        grab.set = set;
+        grab.before = before;
         // A clip already held stays held when the drag is over.
-        grab.opened = !held && !copy;
+        grab.opened = !held && !grab.copy;
     }
 
-    /// The pointer moved with a clip held: the keys pressed for each beat
-    /// between where the clip is and where the pointer has taken it along
-    /// its lane — or, for a copy or a clip taken to another track, its
-    /// outline moved there to drop (see `mouse_clip_carry`).
+    /// The pointer moved with a clip held: its edge to the grid line
+    /// nearest the pointer, the music keeping its place — or, by its body,
+    /// its outline carried there to drop (see `mouse_clip_carry`).
     pub(super) fn drag_clip(&mut self, grab: &mut Grab) {
-        let TrackElement::Clip(clip) = self.nav.track_element else { return };
-        let ppq = Transport::PPQ;
-        // Off the lanes — over the track headers — the clip keeps the beat
-        // it has, and only the row under the pointer counts.
-        let wanted = match self.lane_tick_within(grab.at.0) {
-            Some(tick) => ((tick - grab.origin.0) as f64 / ppq as f64).round() as i64,
-            None => grab.moved.0,
-        };
-        if self.carry_clip(grab, clip, wanted) {
-            return;
-        }
-        let (key, modifiers) = match grab.target {
-            Target::ClipEdge(_, _, Edge::Left) => ('h', KeyModifiers::CONTROL),
-            Target::ClipEdge(_, _, Edge::Right) => ('H', KeyModifiers::SHIFT),
-            _ => ('h', KeyModifiers::NONE),
-        };
-        let presses = wanted - grab.moved.0;
-        if presses == 0 {
-            return;
-        }
-        // Held as Enter holds it — which on a frozen track asks first.
-        if !self.nav.element_locked {
-            self.press_code(KeyCode::Enter, KeyModifiers::NONE);
-            if !self.nav.element_locked {
-                return;
-            }
-        }
-        let edge = |app: &Self| {
-            let track = app.nav.current_track();
-            let c = track.and_then(|t| t.clips.get(clip));
-            c.map_or(0, |c| if key == 'H' { c.length_ticks } else { c.start_tick })
-        };
-        let before = edge(self);
-        let code = match (key, presses > 0) {
-            ('H', true) => 'L',
-            ('H', false) => 'H',
-            (_, true) => 'l',
-            (_, false) => 'h',
-        };
-        for _ in 0..presses.abs() {
-            self.press_code(KeyCode::Char(code), modifiers);
-            self.fold_grab(grab);
-        }
-        // What the clip did, in beats, read back from it: a clip that met
-        // its neighbour has gone no further, and the pointer coming back
-        // brings it back from where it stopped.
-        grab.moved.0 += ((edge(self) - before) as f64 / ppq as f64).round() as i64;
+        let Target::ClipEdge(_, _, edge) = grab.target else { return self.carry_clip(grab) };
+        let Some(tick) = self.lane_tick_within(grab.at.0) else { return };
+        let to = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, grab.origin.1 + tick - grab.origin.0);
+        // Worked out from the clip as it was pressed, so a neighbour the
+        // edge passes over is given back as it leaves; if something else
+        // landed meanwhile, from where the clip is now.
+        let at = if self.take_back(grab) { grab.set.first().copied() } else { self.nav.cursor_clip() };
+        let Some(at) = at else { return };
+        self.move_clip_edge(at, edge, to);
+        self.fold_grab(grab);
     }
 
     /// A press on the brace or a section's name. The bar numbers around

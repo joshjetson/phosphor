@@ -560,7 +560,8 @@ fn a_clip_drag_is_refused_where_the_keys_are() {
     let said = dragged.live_status().unwrap_or_default().to_string();
     assert_eq!(said, "clip 1 loops \u{b7} o turns it off, then trim");
 
-    // A neighbour: the clip stops against it, as l stops.
+    // A neighbour is no wall: the clip passes it and lands beyond, the
+    // neighbour untouched, as in any arranger.
     let mut dragged = lanes_app();
     let mut next = dragged.nav.tracks[track].clips[0].clone();
     next.start_tick = 4 * BAR;
@@ -570,7 +571,8 @@ fn a_clip_drag_is_refused_where_the_keys_are() {
     let from = find(&dragged, |t| t == Target::Track(track, TrackElement::Clip(0)));
     let to = beats_along(&dragged, from.0, 16);
     drag(&mut dragged, MouseButton::Left, from, &[(to, from.1)], KeyModifiers::NONE);
-    assert_eq!(clip(&dragged), (3 * BAR, BAR), "the clip did not stop at its neighbour");
+    let spans: Vec<(i64, i64)> = dragged.nav.tracks[track].clips.iter().map(|c| (c.start_tick, c.length_ticks)).collect();
+    assert_eq!(spans, vec![(4 * BAR, BAR), (6 * BAR, BAR)], "the clip did not pass its neighbour");
 }
 
 // ── The loop brace and the sections ──

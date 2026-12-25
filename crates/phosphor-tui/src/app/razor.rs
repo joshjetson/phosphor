@@ -222,10 +222,15 @@ impl App {
     /// The grid the razor walks and snaps to: the finest still a cell wide
     /// on the lanes as last drawn — a sixteenth before they ever were.
     fn razor_grid(&self) -> LoopStep {
-        match self.lane_view() {
-            Some((ruler, view)) => razor_step(&view, usize::from(ruler.width), &self.nav.tempo),
-            None => LoopStep::Sixteenth,
-        }
+        self.lane_grid().unwrap_or(LoopStep::Sixteenth)
+    }
+
+    /// The finest grid still a column wide on the lanes as last drawn —
+    /// the one the razor's line and a moved clip both step on. `None`
+    /// before the lanes are drawn.
+    pub(crate) fn lane_grid(&self) -> Option<LoopStep> {
+        let (ruler, view) = self.lane_view()?;
+        Some(razor_step(&view, usize::from(ruler.width), &self.nav.tempo))
     }
 
     /// After every input: razor mode belongs to the lanes, and ends when

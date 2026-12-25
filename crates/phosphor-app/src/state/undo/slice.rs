@@ -375,7 +375,8 @@ impl StateSlice {
     /// slice says "changed" unconditionally — every operation that captures
     /// one really does create or delete a track, and a false "changed" costs
     /// one harmless step where a false "unchanged" would eat one.
-    pub(super) fn same_as(&self, other: &Self) -> bool {
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
         match (self, other) {
             (
                 Self::TrackClips { track_idx: a, clips: ca },

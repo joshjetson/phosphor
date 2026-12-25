@@ -230,6 +230,24 @@ impl NavState {
         self.undo_stack.fold_since(mark)
     }
 
+    /// Whether the newest step's `after` is still what the song holds:
+    /// nothing has changed what it covers since, by any road — the test a
+    /// gesture worked out afresh from its start (a held clip's run of
+    /// keys) passes before taking that step back to redo it. True with no
+    /// step.
+    #[must_use]
+    pub fn newest_step_stands(&self) -> bool {
+        self.undo_stack.done().last().is_none_or(|step| self.still_as(&step.after))
+    }
+
+    /// Whether the song still holds what `slice` captured.
+    fn still_as(&self, slice: &StateSlice) -> bool {
+        match slice {
+            StateSlice::Group(parts) => parts.iter().all(|s| self.still_as(s)),
+            s => s.same_as(&StateSlice::capture(self, s.scope())),
+        }
+    }
+
     /// Push a step whose two sides the caller built by hand.
     ///
     /// For changes to a track's *existence*. The checkpoint/commit pair

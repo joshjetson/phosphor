@@ -23,6 +23,8 @@ impl App {
         // A carry on the ruler, or a held key, becomes its undo step first,
         // so this `u` takes it back whole.
         self.drop_held_edit();
+        // The clips put back are not the ones that were selected.
+        self.nav.clip_marks.clear();
         if self.undo_while_recording() {
             return;
         }
@@ -37,6 +39,7 @@ impl App {
 
     pub(crate) fn perform_redo(&mut self) {
         self.drop_held_edit();
+        self.nav.clip_marks.clear();
         match self.step_forward() {
             Some(label) => self.flash(format!("redo: {label}")),
             None => self.flash("nothing to redo"),

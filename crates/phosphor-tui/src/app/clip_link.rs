@@ -21,6 +21,7 @@ impl App {
         let link = LinkCensus::of(&self.nav.tracks).live(clip);
         self.yanked_link = Some(LinkedYank { link, track_id, start_tick: clip.start_tick });
         self.yanked_clips = vec![clip.clone()];
+        self.yanked_rows.clear();
         let number = clip.number;
         self.flash(format!("linked copy of clip {number} \u{b7} p or P lays it down"));
         true
@@ -68,25 +69,12 @@ impl App {
         (clip, link)
     }
 
-    /// Lay `clip` down on `track_idx` as [`Self::link_landing`] resolved
-    /// it, in one undo step — the song's, when the clip it was yanked from
-    /// joins its group from another track. Says where it is linked to.
-    pub(crate) fn place_linked(&mut self, track_idx: usize, clip: crate::state::Clip, link: crate::state::LinkPaste) -> usize {
+    /// Say where a linked copy just laid at `(track_idx, new_idx)` is
+    /// linked to: the clip it came from, which started at `source_start`
+    /// on its track — it keeps its start, not always its place, the new
+    /// clip perhaps landing before it.
+    pub(crate) fn say_linked(&mut self, (track_idx, new_idx): (usize, usize), link: crate::state::LinkPaste, source_start: i64) {
         let (t, c) = link.source;
-        let scope = if link.fresh && t != track_idx {
-            crate::state::undo::UndoScope::Song
-        } else {
-            crate::state::undo::UndoScope::TrackClips { track_idx }
-        };
-        let before = self.nav.undo_checkpoint(scope);
-        if link.fresh {
-            self.nav.tracks[t].clips[c].link = Some(link.id);
-        }
-        // The source keeps its start, not always its place: the new clip
-        // may land before it on the same track.
-        let source_start = self.nav.tracks[t].clips[c].start_tick;
-        let new_idx = self.place_clip(track_idx, clip);
-        self.nav.commit_undo(before, "paste linked clip");
         let c = self.nav.tracks[t].clips.iter().position(|x| x.start_tick == source_start).unwrap_or(c);
         let size = self.nav.link_copies(track_idx, new_idx).len() + 1;
         let number = self.nav.tracks[track_idx].clips[new_idx].number;
@@ -100,7 +88,6 @@ impl App {
             phosphor_app::state::clip_link::fit_name(&self.nav.tracks[t].name, words)
         };
         self.flash(words);
-        new_idx
     }
 
     /// Whether an edit moving this clip's start by `shift` and making it

@@ -161,13 +161,14 @@ mod tests {
         press_shift(&mut app, 'L');
         assert_eq!(said(&app), format!("clip 2 on {name} in the way \u{b7} can't stretch"));
         assert_eq!(app.nav.tracks[a].clips[0].length_ticks, 2 * BAR + BEAT);
-        // Shrinking always has room; one undo puts both back.
+        // Shrinking always has room; one undo puts both back — the run of
+        // H on the held clip is one step.
         press_shift(&mut app, 'H');
         press_shift(&mut app, 'H');
         assert_eq!(app.nav.tracks[b].clips[0].length_ticks, 2 * BAR - BEAT);
         app.perform_undo();
-        assert_eq!(app.nav.tracks[a].clips[0].length_ticks, 2 * BAR);
-        assert_eq!(app.nav.tracks[b].clips[0].length_ticks, 2 * BAR);
+        assert_eq!(app.nav.tracks[a].clips[0].length_ticks, 2 * BAR + BEAT);
+        assert_eq!(app.nav.tracks[b].clips[0].length_ticks, 2 * BAR + BEAT);
     }
 
     #[test]

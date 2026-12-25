@@ -353,14 +353,22 @@ pub(super) fn render_bottom_bar(
             Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_))
                 && nav.clip_view_target.is_some_and(|(t, c)| !nav.link_copies(t, c).is_empty()) =>
                 vec![("hl","move"),("H/L","end"),("c","own"),("esc","release"),("ctrl hl","start"),("o","loop"),("y/p","copy"),("D","link")],
+            // Several held: they move together, and that is all.
+            Pane::Tracks if nav.element_locked && nav.several_selected() =>
+                vec![("hl","move"),("JK","track"),("y","copy"),("d","dup"),("esc","release")],
             Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_)) =>
-                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("o","loop"),("y/p","copy"),("d","dup"),("D","link"),("S","split")],
+                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("JK","track"),("o","loop"),("y/p","copy"),("d","dup"),("D","link"),("S","split")],
+            Pane::Tracks if nav.several_selected() =>
+                vec![("hl","clip"),("H/L","widen"),("enter","hold"),("y","copy"),("d","dup"),("spc D","delete"),("esc","clear")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>
                 vec![("enter","follow"),("spc t","chords"),("hl","cell"),("esc","back")],
+            Pane::Tracks if nav.track_selected && matches!(nav.track_element, TrackElement::Clip(_)) =>
+                vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back"),
+                     ("H/L","widen"),("S","split"),("t","razor")],
             Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back"),
-                                                        ("S","split"),("t","razor")],
+                                                        ("p","paste"),("S","split"),("t","razor")],
             Pane::Tracks if nav.track_anchor.is_some() => vec![("J/K","widen"),("g","group"),("esc","clear")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
                                  ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll"),("t","razor")],

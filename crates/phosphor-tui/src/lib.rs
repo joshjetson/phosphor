@@ -144,6 +144,10 @@ mod test_clip_drag;
 #[cfg(test)]
 mod test_clip_drag_tracks;
 #[cfg(test)]
+mod test_clip_editing;
+#[cfg(test)]
+mod test_clip_select;
+#[cfg(test)]
 mod test_mouse_modes;
 #[cfg(test)]
 mod test_mouse_gestures;

@@ -1,21 +1,19 @@
-//! A clip carried by the mouse as an outline: copied with Ctrl or Alt held,
-//! or dragged by its body off its own lane onto another track.
+//! A clip carried by the mouse as an outline: dragged by its body along
+//! its lane or onto another track, or copied with Ctrl or Alt held.
 //!
-//! Along its own lane a dragged clip moves itself, as the keys move it (see
-//! `mouse_lanes`). Taken up or down onto another track it cannot: the keys
-//! have no such move. So what the drag did along the lane is taken back —
-//! the clip waits where it was pressed — and an outline goes with the
-//! pointer instead: on the track under it, at the beat under it, a beat at
-//! a time, the clip keeping the place in it where it was pressed. Over a
-//! track that would refuse it, the outline is red and the bottom bar says
-//! why, in the words a paste is refused in. Brought back onto its own lane,
-//! the clip moves itself again.
+//! The clip waits where it was pressed and an outline goes with the
+//! pointer: on the track under it, at the grid line under it, the clip
+//! keeping the place in it where it was pressed. It passes over other
+//! clips freely — only where it would land counts. Clips selected with it
+//! go with it, their places and rows kept, each with its outline. The
+//! bottom bar says where it would land and what it would cut there; over a
+//! track that would refuse it, the outline is red and the bar says why.
 //!
-//! Letting go drops it there, through the roads the keys take: a copy is
-//! laid as `p` lays one, a move is that same landing with the clip taken
-//! off its own track, one undo step for both. A frozen track asks first.
-//! Held past the top or bottom of the tracks pane, the rows scroll under
-//! the clip to bring other tracks in. Esc calls it all off.
+//! Letting go lands it there once, by the road every clip lands by
+//! (`clip_place`): what it covers is cut away, a frozen track asks first,
+//! one undo step. A copy leaves the y/p clipboard as it was. Held past the
+//! top or bottom of the tracks pane the rows scroll under the clip, and
+//! past either end of the lanes the song does. Esc calls it all off.
 
 use std::time::{Duration, Instant};
 
@@ -23,6 +21,7 @@ use ratatui::layout::Rect;
 
 use super::mouse_drag::Grab;
 use super::*;
+use crate::state::clip_place::Landing;
 use crate::state::TrackElement;
 use crate::ui::hit::Target;
 
@@ -33,55 +32,62 @@ const EDGE_WAIT: Duration = Duration::from_millis(150);
 /// How often the rows then scroll by one while it stays there.
 const EDGE_STEP: Duration = Duration::from_millis(100);
 
-/// The most of a track's name the bottom bar spends saying where a clip
-/// would land, so the line keeps to sixty columns.
-const NAME_ROOM: usize = 20;
-
 impl App {
-    /// The pointer moved with a clip held: answers whether it is being
-    /// carried as an outline — a copy anywhere, or the clip's body over a
-    /// track that is not its own — and places the outline where it would
-    /// land, `beats` from where it was pressed. `false` leaves the clip to
-    /// move itself along its lane.
-    pub(super) fn carry_clip(&mut self, grab: &mut Grab, clip: usize, beats: i64) -> bool {
-        let home = self.nav.track_cursor;
-        // Only the body carries a clip across: an edge stretches or trims.
-        let body = matches!(grab.target, Target::Track(..));
-        let over = if body { self.track_under(grab.at).unwrap_or(home) } else { home };
-        if !grab.copy && over == home {
-            // Back on its own lane, where it waits as it was pressed: the
-            // keys move it again from there.
-            if grab.landing.take().is_some() {
-                (grab.ghost, grab.refused, grab.moved.0) = (None, false, 0);
+    /// The pointer moved with a clip held by its body: its outline placed
+    /// where it would land.
+    pub(super) fn carry_clip(&mut self, grab: &mut Grab) {
+        let Some(&(home, clip)) = grab.set.first() else { return };
+        let Some(source) = self.nav.tracks.get(home).and_then(|t| t.clips.get(clip)) else { return };
+        let over = self.track_under(grab.at).unwrap_or(home);
+        // Off the lanes — over the track headers — the clip keeps the beat
+        // it has, and only the row under the pointer counts.
+        let start = match self.lane_tick_within(grab.at.0) {
+            Some(tick) => {
+                let to = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, source.start_tick + tick - grab.origin.0);
+                // Never before the song's start, for any clip carried.
+                let earliest = grab.set.iter().filter_map(|&(t, c)| self.nav.tracks.get(t)?.clips.get(c)).map(|c| c.start_tick).min();
+                to.max(source.start_tick - earliest.unwrap_or(source.start_tick))
             }
-            return false;
-        }
-        // Off its lane: what the keys did along it is taken back first. If
-        // something else has landed meanwhile — a take recorded on a loop
-        // pass — that would go with it, so the clip stays on its lane.
-        if !grab.copy && grab.landing.is_none() && !self.take_back(grab) {
-            return false;
-        }
-        let Some(source) = self.nav.tracks.get(home).and_then(|t| t.clips.get(clip)) else { return false };
-        let ppq = Transport::PPQ;
-        // Never before the song's start, and still on the beat.
-        grab.moved.0 = beats.max(-(source.start_tick / ppq));
-        let landing = (over, source.start_tick + grab.moved.0 * ppq);
+            None => grab.landing.map_or(source.start_tick, |(_, start)| start),
+        };
+        let landing = (over, start);
         if grab.landing != Some(landing) {
-            let refusal = self.lay_refusal(over, source, landing.1);
-            grab.refused = refusal.is_some();
-            let words = refusal.unwrap_or_else(|| self.landing_words(grab.copy, landing));
             grab.landing = Some(landing);
-            self.flash(words);
+            let words = match self.carried_landings(grab) {
+                Ok(landings) => {
+                    let lifted = if grab.copy { Vec::new() } else { grab.set.clone() };
+                    match self.nav.landing_refusal(&lifted, &landings) {
+                        Some(why) => Err(why),
+                        None => Ok(self.landing_words(grab.copy, landing, &self.nav.landing_cover(&lifted, &landings).words())),
+                    }
+                }
+                Err(why) => Err(why),
+            };
+            grab.refused = words.is_err();
+            self.flash(words.unwrap_or_else(|why| why));
         }
-        grab.ghost = self.clip_ghost(grab);
-        true
+        self.place_ghosts(grab);
+    }
+
+    /// Where the carried clips would land, the pressed one first: moved
+    /// as far along as the outline is from it, and as many rows down. A
+    /// copy is a clip of its own, as `y` and `p` make of a linked one.
+    fn carried_landings(&self, grab: &Grab) -> Result<Vec<Landing>, String> {
+        let (Some(&(home, clip)), Some((over, start))) = (grab.set.first(), grab.landing) else { return Ok(Vec::new()) };
+        let from = self.nav.tracks.get(home).and_then(|t| t.clips.get(clip)).map_or(start, |c| c.start_tick);
+        let lanes = self.shown_lanes();
+        let row = |t: usize| lanes.iter().position(|&l| l == t).unwrap_or(0) as i64;
+        let mut landings = self.shifted_landings(&grab.set, start - from, row(over) - row(home), &lanes)?;
+        if grab.copy {
+            landings.iter_mut().for_each(|l| l.clip.link = None);
+        }
+        Ok(landings)
     }
 
     /// The track whose row is under the pointer, or the nearest above or
     /// below it: off the top of the rows is the first shown, off the bottom
     /// the last, and the headers beside the lanes are their tracks' too.
-    fn track_under(&self, (x, y): (u16, u16)) -> Option<usize> {
+    pub(super) fn track_under(&self, (x, y): (u16, u16)) -> Option<usize> {
         let row = |t: Target| matches!(t, Target::Track(_, TrackElement::Label));
         match self.mouse.hits.nearest(x, y, row)? {
             (_, Target::Track(track, _)) => Some(track),
@@ -90,120 +96,135 @@ impl App {
     }
 
     /// What the bottom bar says while a clip is carried somewhere it can
-    /// land.
-    fn landing_words(&self, copy: bool, (track, start): (usize, i64)) -> String {
+    /// land, with what it would cut there.
+    fn landing_words(&self, copy: bool, (track, start): (usize, i64), cover: &str) -> String {
+        // Esc's reminder gives way to what is cut.
+        let esc = if cover.is_empty() { " \u{00b7} esc cancels" } else { "" };
         format!(
-            "{} to {} at beat {} \u{00b7} esc cancels",
+            "{} to {} at beat {}{cover}{esc}",
             if copy { "copy" } else { "move" },
-            self.track_words(track),
+            self.track_words_in(track, super::clip_place::name_room(cover)),
             start / Transport::PPQ + 1,
         )
     }
 
     /// A track as the bottom bar names it: its row's letter and its name,
-    /// so two tracks both called "synth" are told apart.
-    fn track_words(&self, track: usize) -> String {
+    /// so two tracks both called "synth" are told apart — the name kept to
+    /// `room` characters.
+    pub(crate) fn track_words_in(&self, track: usize, room: usize) -> String {
         let name = self.nav.tracks.get(track).map_or("", |t| t.name.as_str());
-        format!("{} {}", crate::ui::row_letter(track), phosphor_app::state::elide_right(name, NAME_ROOM))
+        format!("{} {}", crate::ui::row_letter(track), phosphor_app::state::elide_right(name, room))
     }
 
-    /// Where a carried clip would land, on its track's rows: through the
-    /// lanes' window as it is now, so it keeps its place when the lanes
-    /// turn the page under a running playhead. `None` while that place is
-    /// off the screen, which only hides the outline: the drop still lands.
-    fn clip_ghost(&self, grab: &Grab) -> Option<Rect> {
-        let (track, start) = grab.landing?;
-        let TrackElement::Clip(clip) = self.nav.track_element else { return None };
-        let length = self.nav.current_track()?.clips.get(clip)?.length_ticks;
+    /// The outlines of where the carried clips would land, on their
+    /// tracks' rows: through the lanes' window as it is now, so they keep
+    /// their place when the lanes turn the page under a running playhead.
+    /// One off the screen is only hidden: the drop still lands.
+    fn place_ghosts(&self, grab: &mut Grab) {
+        let landings = self.carried_landings(grab).unwrap_or_default();
+        let ghost = |l: &Landing| self.clip_ghost(l.track, l.clip.start_tick, l.clip.length_ticks).map(|r| (l.track, r));
+        let mut ghosts = landings.iter().map(ghost);
+        grab.ghost = ghosts.next().flatten().map(|(_, r)| r);
+        grab.others = ghosts.flatten().collect();
+    }
+
+    /// Where a clip `length` long from `start` would sit on `track`'s row.
+    fn clip_ghost(&self, track: usize, start: i64, length: i64) -> Option<Rect> {
         let row = self.mouse.hits.tallest(Target::Track(track, TrackElement::Label))?;
         let (ruler, view) = self.lane_view()?;
         let (a, b) = crate::ui::span_columns(&view, start, start + length, usize::from(ruler.width))?;
         Some(Rect { x: ruler.x + a as u16, width: (b - a) as u16, ..row })
     }
 
-    /// Before each frame: a carried clip's outline placed afresh, the lanes
-    /// having perhaps moved since the pointer last did.
+    /// Before each frame: a carried clip's outlines placed afresh, the
+    /// lanes having perhaps moved since the pointer last did.
     pub(crate) fn refresh_copy_ghost(&mut self) {
         let Some(mut grab) = self.mouse.grab.take() else { return };
         if grab.travelled && grab.landing.is_some() {
-            grab.ghost = self.clip_ghost(&grab);
+            self.place_ghosts(&mut grab);
         }
         self.mouse.grab = Some(grab);
     }
 
-    /// The button come up on a clip carried as an outline: dropped where
-    /// the outline is. A copy is laid by the paste's own road and leaves
-    /// the y/p clipboard as it was; a move to another track is that landing
-    /// with the clip taken off its own. Refused as `p` is, a frozen track
-    /// asking first, and one undo step. A Ctrl+click that never moved lays
-    /// nothing.
+    /// The button come up on a clip carried by its body: landed where the
+    /// outline is, in one undo step. A Ctrl+click that never moved adds
+    /// the clip to the selection instead, and a press let go where it was
+    /// pressed lays nothing.
     pub(super) fn drop_carried_clip(&mut self, grab: &Grab) {
-        let Some(landing) = grab.landing.filter(|_| grab.travelled) else { return };
-        self.drop_at(grab.copy, landing);
+        if !matches!(grab.target, Target::Track(_, TrackElement::Clip(_))) {
+            return;
+        }
+        if !grab.travelled {
+            if grab.copy {
+                let at = grab.set.first().copied();
+                at.into_iter().for_each(|at| self.toggle_clip_in_selection(grab.before, at));
+            } else if grab.set.len() > 1 {
+                // A plain click on one of several selected: it alone now.
+                self.nav.clip_marks.clear();
+            }
+            return;
+        }
+        let Some((to, start)) = grab.landing else { return };
+        let Some(&(home, clip)) = grab.set.first() else { return };
+        let unmoved = self.nav.tracks.get(home).and_then(|t| t.clips.get(clip)).is_some_and(|c| (home, c.start_tick) == (to, start));
+        if !grab.copy && unmoved {
+            return;
+        }
+        let landings = match self.carried_landings(grab) {
+            Ok(landings) => landings,
+            Err(why) => return self.flash(why),
+        };
+        let lifted = if grab.copy { Vec::new() } else { grab.set.clone() };
+        let label = if grab.copy { "copy clip" } else { "move clip" };
+        match self.land_clips(&lifted, landings, None, label) {
+            Ok(landed) => {
+                self.select_landed(&landed.at);
+                let verb = if grab.copy { "copied to" } else { "moved to" };
+                let words = self.landed_words(verb, landed.at.len(), landed.at[0], &landed.cover.done_words(), to != home);
+                self.flash(words);
+            }
+            Err(Some(why)) => self.flash(why),
+            // The question about the track it would land on is asked there,
+            // as every unfreeze question is, with nothing else selected
+            // anew: the cursor goes onto the track's name, not onto a clip
+            // of its that happens to share the held clip's number.
+            Err(None) => {
+                if self.nav.track_cursor != home {
+                    self.nav.track_element = TrackElement::Label;
+                }
+            }
+        }
         // The rows may have scrolled under the clip away from the track it
         // left; they come back to wherever the cursor is now.
         self.nav.keep_cursor_in_view();
     }
 
-    fn drop_at(&mut self, copy: bool, (to, start): (usize, i64)) {
-        let (home, TrackElement::Clip(clip)) = (self.nav.track_cursor, self.nav.track_element) else { return };
-        let Some(source) = self.nav.tracks.get(home).and_then(|t| t.clips.get(clip)).cloned() else { return };
-        // A clip moved off a frozen track changes it too.
-        if !copy && self.ask_unfreeze_to_edit(home) {
-            return;
-        }
-        // The question about the track it would land on is asked there, as
-        // every unfreeze question is, with nothing else selected anew: the
-        // cursor goes onto the track's name, not onto a clip of its that
-        // happens to share the held clip's number.
-        if self.ask_unfreeze_to_edit(to) {
-            if to != home {
-                self.nav.track_element = TrackElement::Label;
-            }
-            return;
-        }
-        let beat = start / Transport::PPQ + 1;
-        let name = self.track_words(to);
-        if !copy {
-            if self.move_clip_to_track((home, clip), to, start) {
-                self.flash(format!("clip moved to {name} at beat {beat}"));
-            }
-            return;
-        }
-        // A plain copy, as `y` and `p` make of a linked clip, laid on the
-        // track the cursor is on — so the cursor goes where it lands, once
-        // it is sure to.
-        let copy = crate::state::Clip { link: None, ..source };
-        if to != home {
-            if let Some(words) = self.lay_refusal(to, &copy, start) {
-                return self.flash(words);
-            }
-            self.select_track(to);
-        }
-        if self.lay_clip_at(copy, None, start) {
-            self.flash(if to == home {
-                format!("clip copied to beat {beat}")
-            } else {
-                format!("clip copied to {name} at beat {beat}")
-            });
-        }
-    }
-
-    /// A clip held past the top or bottom of the tracks pane: the rows
-    /// scrolled by one, after a moment and then on a steady beat, to bring
-    /// the tracks out of sight under it. Answers whether they scrolled.
+    /// A clip or a box held past the top or bottom of the tracks pane, or
+    /// at either end of the lanes: the rows scrolled by one, or the song a
+    /// bar, after a moment and then on a steady beat, to bring in what is
+    /// out of sight. Answers whether anything scrolled.
     pub(super) fn edge_scroll(&mut self, grab: &mut Grab) -> bool {
-        let carried = matches!(grab.target, Target::Track(_, TrackElement::Clip(_)));
-        let Some(down) = carried.then(|| self.past_the_rows(grab.at.1)).flatten() else {
+        let carried = matches!(grab.target, Target::Track(..) | Target::ClipEdge(..));
+        let rows = carried.then(|| self.past_the_rows(grab.at.1)).flatten();
+        // Only once the pointer has moved: a press held still on a clip at
+        // the lanes' end is a press, not a scroll.
+        let bars = (carried && grab.travelled).then(|| self.past_the_lanes(grab.at.0)).flatten();
+        if rows.is_none() && bars.is_none() {
             grab.edge_due = None;
             return false;
-        };
+        }
         let now = Instant::now();
         if now < *grab.edge_due.get_or_insert(now + EDGE_WAIT) {
             return false;
         }
         grab.edge_due = Some(now + EDGE_STEP);
-        self.nav.scroll_rows(down)
+        let scrolled = rows.is_some_and(|down| self.nav.scroll_rows(down));
+        if let Some(bars) = bars {
+            let was = self.nav.timeline.first_bar;
+            self.nav.timeline.scroll_bars(bars);
+            return scrolled || self.nav.timeline.first_bar != was;
+        }
+        scrolled
     }
 
     /// Which way the tracks pane scrolls for a pointer on screen row `y`:
@@ -222,28 +243,58 @@ impl App {
             None
         }
     }
+
+    /// Which way the song scrolls for a pointer in column `x`: a bar on
+    /// from the lanes' last column, a bar back from their first — once the
+    /// song has bars that way to bring in.
+    fn past_the_lanes(&self, x: u16) -> Option<i64> {
+        let (ruler, _) = self.lane_view()?;
+        if x + 1 >= ruler.right() {
+            Some(1)
+        } else if x == ruler.x && self.nav.timeline.first_bar > 0 {
+            Some(-1)
+        } else {
+            None
+        }
+    }
 }
 
 impl super::mouse::Mouse {
-    /// The outline where a carried clip would land, over the frame just
-    /// drawn: its cells reversed, as a selection is — or red, where it would
-    /// be refused. Its rows are read from this frame's map, the tracks
-    /// having perhaps scrolled under it since it was placed.
+    /// The outlines where carried clips would land, over the frame just
+    /// drawn: their cells reversed, as a selection is — or red, where they
+    /// would be refused. Their rows are read from this frame's map, the
+    /// tracks having perhaps scrolled under them since they were placed.
+    /// And the box being drawn on the lanes, in the brace's band colour.
     pub(crate) fn paint_ghost(&self, buf: &mut ratatui::buffer::Buffer) {
         let Some(grab) = self.grab.as_ref() else { return };
-        let (Some(ghost), Some((track, _))) = (grab.ghost, grab.landing) else { return };
-        let Some(row) = self.hits.tallest(Target::Track(track, TrackElement::Label)) else { return };
-        let area = Rect { y: row.y, height: row.height, ..ghost }.intersection(buf.area);
+        if let Some(band) = grab.band {
+            paint(buf, band.intersection(buf.area), |cell| {
+                cell.set_bg(crate::theme::loop_band());
+            });
+        }
+        let Some((track, _)) = grab.landing else { return };
         let red = crate::theme::rec_active_val();
-        for y in area.top()..area.bottom() {
-            for x in area.left()..area.right() {
-                if let Some(cell) = buf.cell_mut((x, y)) {
-                    if grab.refused {
-                        cell.set_bg(red);
-                    } else {
-                        cell.modifier.insert(ratatui::style::Modifier::REVERSED);
-                    }
+        let ghosts = grab.ghost.map(|g| (track, g)).into_iter().chain(grab.others.iter().copied());
+        for (track, ghost) in ghosts {
+            let Some(row) = self.hits.tallest(Target::Track(track, TrackElement::Label)) else { continue };
+            let area = Rect { y: row.y, height: row.height, ..ghost }.intersection(buf.area);
+            paint(buf, area, |cell| {
+                if grab.refused {
+                    cell.set_bg(red);
+                } else {
+                    cell.modifier.insert(ratatui::style::Modifier::REVERSED);
                 }
+            });
+        }
+    }
+}
+
+/// Every cell of `area` changed by `change`.
+fn paint(buf: &mut ratatui::buffer::Buffer, area: Rect, mut change: impl FnMut(&mut ratatui::buffer::Cell)) {
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            if let Some(cell) = buf.cell_mut((x, y)) {
+                change(cell);
             }
         }
     }

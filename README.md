@@ -175,6 +175,7 @@ Tell us what you think, and what you're making, on
 [Keep what you just played](#keep-what-you-just-played-spacek) ·
 [Clip loop](#clip-loop--a-clip-that-repeats-its-start-o) ·
 [Linked clips](#linked-clips--one-clip-in-several-places-d-y) ·
+[Moving clips](#moving-clips-over-other-clips) ·
 [Cutting clips](#cutting-clips--the-razor-s-t) ·
 [MIDI files](#midi-files--bring-a-song-in-send-one-out)
 
@@ -574,23 +575,25 @@ ends the drag and keeps it.
 - **Step grid.** Click a step to write or clear it (as `n`); drag along the
   row to paint the rest the same way. Right-click clears (as `x`). Click a
   lane's name to pick it.
-- **Clips.** Press anywhere on a clip and drag to move it, a beat at a
-  time, as `h`/`l` do with the clip held. The first and last cell of its
-  bottom row are handles: drag the last to stretch it, the first to trim
-  its front, as `H`/`L` and `Ctrl`+`h`/`l` do (they light up when the
+- **Clips.** Press anywhere on a clip and drag to move it: an outline
+  follows the pointer, past any other clip, and it lands where you let go,
+  covering what is there (see
+  [Moving clips](#moving-clips-over-other-clips)). The first and last cell
+  of its bottom row are handles: drag the last to stretch it, the first to
+  trim its front, as `H`/`L` and `Ctrl`+`h`/`l` do (they light up when the
   pointer rests on them; a clip narrower than four cells just moves). A
-  frozen track asks first, and a clip stops when it meets the next one.
-  Hold `Ctrl` (or `Alt`) while you drag a clip to copy it: an outline
-  follows the pointer and the copy lands where you let go, refused just as
-  `p` would be if another clip is in the way. On a Mac use `Ctrl`, since
-  Option is kept for selecting text.
+  frozen track asks first. Hold `Ctrl` (or `Alt`) while you drag a clip to
+  copy it: the copy lands where you let go, as a paste does. `Ctrl`+click
+  without moving adds a clip to the selection; a drag on an empty stretch
+  of lane draws a box that selects every clip it meets. On a Mac use
+  `Ctrl`, since Option is kept for selecting text.
 - **Clips onto another track.** Drag a clip up or down onto another
   track: an outline shows the track and the beat it will land on, and the
   bottom bar says where. Let go and it moves there, and plays from there
   at once; one `u` puts it back. With `Ctrl` held it is a copy instead. A
   track that cannot take it turns the outline red and the bar says why (a
-  recording on an instrument track, notes on an audio track, a bus, or no
-  room); let go there and nothing changes. Hold the clip above or below
+  recording on an instrument track, notes on an audio track, a bus, or a
+  linked copy in the way); let go there and nothing changes. Hold the clip above or below
   the tracks to scroll more into view. `Esc` before you let go calls it
   off. A linked clip stays linked wherever it goes.
 - **Sampler.** In the trim strip (`t`), drag the `[` or `]` marker to move
@@ -1459,6 +1462,39 @@ Good to know:
 - `u` undoes each step, even when the copies are on different tracks.
 
 ---
+
+## Moving clips over other clips
+
+Drag a clip anywhere: it passes over the clips in its way and lands where
+you let go, on this track or another. While you drag, an outline shows
+where it will land and the bottom bar says what it will cover.
+
+**The clip you move wins.** Where it lands on another clip, the part it
+covers is cut away; a clip wholly under it goes. The same is true of a
+paste (`p`, `P`), a duplicate (`d`), a copy dragged with `Ctrl`, and an
+edge stretched over a neighbour. One `u` gives everything back. A linked
+copy is never cut: the outline turns red, and `c` on that copy makes it a
+clip of its own.
+
+**With the keys**, hold a clip with `Enter`:
+
+- `h` / `l` move it a step of the grid. The grid follows the zoom: a beat
+  at the default zoom, a bar when you zoom out with `Z`, finer with `z`.
+- It stops once when it meets a neighbour, so clips butt up in one press.
+  Press again to go in.
+- `J` / `K` take it to the track below or above.
+- A run of presses is one undo step. A neighbour it passes over comes back
+  whole once it has passed.
+
+**Several clips at once.** On a clip, `H` / `L` widens the selection to
+the next clip. `Ctrl`+click adds or removes a clip. A drag on an empty
+stretch of lane draws a box and selects every clip it touches. Then `y`
+copies them all, `d` duplicates them after the last one, `Space D` deletes
+them (it asks first), and a drag moves them together. `Enter` holds them
+all for `h`/`l` and `J`/`K`. `Esc` goes back to one.
+
+Held at either end of the lanes, a dragged clip scrolls the song a bar at a
+time. `Esc` while dragging calls it off.
 
 ## Cutting clips — the razor (`S`, `t`)
 
@@ -3658,14 +3694,20 @@ it with the start repeating. `o` again stops the loop. Full section:
 [Clip loop](#clip-loop--a-clip-that-repeats-its-start-o).
 
 **Clips (move, stretch, trim)** — Select the track, `h`/`l` along to its
-clips, and on a clip press `Enter` to lock it. Now `h`/`l` moves it,
-`Shift+H/L` stretches its right edge, `Ctrl+H/L` trims its left, `d`
-duplicates it, `Esc` releases. Shrinking hides notes rather than deleting —
-stretch back out and they return.
+clips, and on a clip press `Enter` to lock it. Now `h`/`l` moves it (past
+other clips too — see [Moving clips](#moving-clips-over-other-clips)),
+`J`/`K` takes it to another track, `Shift+H/L` stretches its right edge,
+`Ctrl+H/L` trims its left, `d` duplicates it, `Esc` releases. Shrinking
+hides notes rather than deleting — stretch back out and they return.
 
 **Copy a clip** — Lock the clip as above (or just stand on it), `y` yanks
 it, `p` pastes it after the current clip, `P` pastes onto *another* track
-at the same bars. Pastes refuse to overlap existing clips.
+at the same bars, and `p` on a track's name pastes at the playhead. A paste
+covers what is there, as a move does.
+
+**Several clips** — On a clip, `H`/`L` widens the selection to the next
+clip; `Ctrl`+click adds one; a drag on an empty stretch of lane draws a box.
+`y`, `d`, `Space D` and a drag then act on all of them. `Esc` clears.
 
 **Copy a sampler pad** — On a sampler's pad map, `y` copies the pad under the
 caret with every sound and setting, `h`/`l` (or play a key) to another pad,
@@ -4510,6 +4552,8 @@ step), `_` ties the previous step. `r` again to disarm.
 | `r` | Toggle record arm |
 | `R` | Toggle loop record |
 | `1-9` | Jump to clip by number |
+| `H` / `L` on a clip | Widen the clip selection to the clip before / after |
+| `p` on the label | Paste the yanked clip(s) at the playhead |
 | `Shift+J` / `Shift+K` | Select a run of tracks |
 | `g` | Group the selected tracks (or the one under the cursor) |
 | `G` | Ungroup — the tracks stay |
@@ -4549,7 +4593,8 @@ in a mix.
 | Key | Action |
 |-----|--------|
 | `Enter` | Lock to clip (enables move/stretch controls) |
-| `h` / `l` | Move clip left/right by one beat |
+| `h` / `l` | Move clip left/right a grid step (a beat at the default zoom) |
+| `J` / `K` | Move clip to the track below / above |
 | `H` / `Shift+Left` | Shrink clip (right edge moves left) |
 | `L` / `Shift+Right` | Extend clip (right edge moves right) |
 | `Ctrl+H` / `Ctrl+Left` | Trim left edge (start moves right) |
@@ -4572,7 +4617,10 @@ in a mix.
 | `0`–`9` | Audio clips: type that tempo |
 | `Esc` | Unlock clip (back to element navigation) |
 
-Clip operations include collision detection — clips cannot overlap. Moving, stretching, and trimming all respect adjacent clip boundaries. Note positions are automatically rescaled when stretching or trimming to preserve their absolute timeline positions. All changes sync to the audio thread in real time.
+Clips never overlap: the clip you move wins. See
+[Moving clips over other clips](#moving-clips-over-other-clips). Note
+positions keep their place in time when a clip is stretched or trimmed, and
+every change reaches the audio thread at once.
 
 ### Effects (`[trk fx]` tab and the panel behind a slot)
 

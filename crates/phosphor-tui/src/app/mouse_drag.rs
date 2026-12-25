@@ -53,14 +53,26 @@ pub(crate) struct Grab {
     /// The press held Alt or Ctrl on a clip: the drop lays a copy, and the
     /// clip stays where it is.
     pub(crate) copy: bool,
-    /// Where a copy, or a clip carried off its own lane, would land — the
-    /// track and the tick it would start on — while it follows the pointer
-    /// as an outline. `None` while the clip itself moves along its lane.
+    /// Where a clip carried by its body would land — the track and the
+    /// tick it would start on — while its outline follows the pointer.
+    /// `None` until it has been carried.
     pub(crate) landing: Option<(usize, i64)>,
     /// That landing would be refused: the outline is drawn in red.
     pub(crate) refused: bool,
-    /// The landing outlined over the lanes, as the last frame placed them.
+    /// The landing outlined over the lanes, as the last frame placed them:
+    /// the pressed clip's, and those of the clips selected with it, by the
+    /// track each lands on.
     pub(crate) ghost: Option<Rect>,
+    pub(crate) others: Vec<(usize, Rect)>,
+    /// The clips a press on a clip carries: the pressed one first, then
+    /// the others selected with it.
+    pub(crate) set: Vec<(usize, usize)>,
+    /// The clip the cursor was on before the press, for a Ctrl+click that
+    /// adds the pressed one to the selection beside it.
+    pub(crate) before: Option<(usize, usize)>,
+    /// A press on an empty stretch of lane: the box drawn from it, on the
+    /// screen, that the clips it meets are selected by.
+    pub(crate) band: Option<Rect>,
     /// A clip held past the top or bottom of the tracks pane: when the rows
     /// next scroll under it.
     pub(crate) edge_due: Option<Instant>,
@@ -125,6 +137,10 @@ impl App {
             landing: None,
             refused: false,
             ghost: None,
+            others: Vec::new(),
+            set: Vec::new(),
+            before: None,
+            band: None,
             edge_due: None,
             stale: false,
             travelled: false,
@@ -175,6 +191,14 @@ impl App {
     pub(crate) fn cancel_grab(&mut self) -> bool {
         let Some(grab) = self.mouse.grab.take() else { return false };
         let (mark, cuts) = (grab.press_mark, grab.cuts_before.clone());
+        // A clip carried by its body, or a box drawn, has changed nothing
+        // yet — the drop is what lands — so there is nothing to take back,
+        // and whatever else landed meanwhile stays.
+        if matches!(grab.target, Target::Track(..)) {
+            self.put_down(grab, false);
+            self.flash("drag cancelled \u{00b7} nothing changed");
+            return true;
+        }
         if self.nav.undo_stack.mixed_since(mark) {
             self.put_down(grab, true);
             self.flash("other changes landed mid-drag \u{00b7} drag kept");
@@ -195,7 +219,7 @@ impl App {
 
     /// Every step since `mark` taken back as `u` takes it, and left off the
     /// redo list: what a drag did, unmade as if it never happened.
-    fn undo_back_to(&mut self, mark: u64) {
+    pub(super) fn undo_back_to(&mut self, mark: u64) {
         let mut undone = 0;
         while self.nav.undo_stack.newest_id() > mark && self.step_back().is_some() {
             undone += 1;
@@ -206,8 +230,8 @@ impl App {
     }
 
     /// What the drag has done so far taken back, mid-gesture, as Esc takes
-    /// it back — a clip moved along its lane put back where it was pressed,
-    /// before it is carried to another track. Not when something else
+    /// it back — a clip's edge put back as it was pressed, so each step of
+    /// the drag is worked out from there. Not when something else
     /// landed on the stack meanwhile, which that would take with it, as
     /// `cancel_grab` will not: answers whether it was taken back.
     pub(super) fn take_back(&mut self, grab: &mut Grab) -> bool {
@@ -239,6 +263,7 @@ impl App {
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.drag_triangles(grab),
             Target::Step(..) => self.drag_steps(grab),
             Target::Track(_, crate::state::TrackElement::Clip(_)) | Target::ClipEdge(..) => self.drag_clip(grab),
+            Target::Track(_, crate::state::TrackElement::Label) => self.drag_band(grab),
             Target::Brace(_) => self.drag_brace(grab),
             Target::Wave => self.drag_wave(grab),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
@@ -266,6 +291,7 @@ impl App {
         }
         if keep {
             self.drop_carried_clip(&grab);
+            self.drop_band(&grab);
         }
         // A circle carried, a wire drawn, or the click a press on either
         // was — inside the gesture's one step.
@@ -311,6 +337,13 @@ impl App {
             // where it was pressed opens the clip — see `put_down`.
             Target::Track(track, crate::state::TrackElement::Clip(clip)) | Target::ClipEdge(track, clip, _) => {
                 self.press_clip(target, event, track, clip, double);
+            }
+            // An empty stretch of lane: a box drawn from it selects the
+            // clips it meets. A double click there still makes a clip.
+            Target::Track(track, crate::state::TrackElement::Label)
+                if !double && self.lane_tick_within(event.column).is_some() =>
+            {
+                self.press_band(target, event, track);
             }
             Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event),
             Target::Wave => self.press_wave(event),

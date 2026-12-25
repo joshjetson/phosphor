@@ -236,7 +236,9 @@ fn esc_puts_a_dragged_clip_back_and_lets_it_go() {
     let from = find(&app, |t| t == Target::Track(track, TrackElement::Clip(0)));
     let to = beats_along(&app, from.0, 8);
     hold(&mut app, from, (to, from.1), KeyModifiers::NONE);
-    assert_eq!(clip(&app), (4 * BAR, BAR));
+    // The clip waits as an outline goes: nothing lands before the drop.
+    assert_eq!(clip(&app), (2 * BAR, BAR));
+    assert_eq!(app.mouse.grab.as_ref().and_then(|g| g.landing), Some((track, 4 * BAR)));
     press(&mut app, KeyCode::Esc);
     assert_eq!(clip(&app), (2 * BAR, BAR));
     assert!(!app.nav.element_locked, "the clip is still held");
@@ -245,7 +247,8 @@ fn esc_puts_a_dragged_clip_back_and_lets_it_go() {
 }
 
 /// A take recorded while the button is down — a loop pass landing — is
-/// never thrown away by Esc: the drag is kept, and so is the take.
+/// never thrown away by Esc. A clip carried has changed nothing before
+/// its drop, so Esc calls the drag off and the take stays.
 #[test]
 fn esc_keeps_a_drag_a_take_landed_in() {
     let mut app = lanes_app();
@@ -260,8 +263,8 @@ fn esc_keeps_a_drag_a_take_landed_in() {
     app.nav.commit_undo_take(before);
     press(&mut app, KeyCode::Esc);
     assert!(app.mouse.grab.is_none(), "the drag is still held");
-    assert_eq!(clips(&app), vec![(3 * BAR, BAR), (8 * BAR, BAR)], "the drag or the take was lost");
-    assert_eq!(app.live_status(), Some("other changes landed mid-drag \u{00b7} drag kept"));
+    assert_eq!(clips(&app), vec![(2 * BAR, BAR), (8 * BAR, BAR)], "the take was lost, or the drag landed");
+    assert_eq!(app.live_status(), Some("drag cancelled \u{00b7} nothing changed"));
     assert!(app.nav.undo_stack.top_is_take(), "the take is not on the stack");
 }
 
@@ -323,13 +326,16 @@ fn a_ctrl_drag_drops_a_copy_as_d_lays_one() {
 }
 
 #[test]
-fn a_copy_drag_is_refused_where_a_paste_is() {
-    // Another clip in the way: the words d says.
+fn a_copy_drag_lands_and_is_refused_where_a_paste_does() {
+    // Another clip in the way is no refusal for either: the copy wins
+    // there, the clip it covers going, the same for the drag and for d.
     let with_neighbour = || {
         let mut app = lanes_app();
         let track = app.nav.track_cursor;
         let mut next = app.nav.tracks[track].clips[0].clone();
         (next.start_tick, next.number) = (3 * BAR, 2);
+        // Music of its own, so the copy laid over it is a change.
+        next.notes.clear();
         app.nav.tracks[track].clips.push(next);
         frame(&mut app);
         app
@@ -339,8 +345,10 @@ fn a_copy_drag_is_refused_where_a_paste_is() {
     let mut keyed = with_neighbour();
     keyed_copy(&mut keyed, 'd');
     assert_eq!(clips(&dragged), vec![(2 * BAR, BAR), (3 * BAR, BAR)]);
-    assert_eq!(dragged.live_status(), keyed.live_status());
-    assert_eq!(steps(&dragged), 0);
+    assert_eq!(clips(&dragged), clips(&keyed));
+    assert_eq!(dragged.live_status(), Some("clip copied to beat 13 \u{b7} replaced a clip"));
+    assert_eq!(keyed.live_status(), Some("clip duplicated \u{b7} replaced a clip"));
+    assert_eq!((steps(&dragged), steps(&keyed)), (1, 1));
 
     // Frozen: the question p asks.
     let mut dragged = lanes_app();
@@ -387,8 +395,10 @@ fn a_copy_shows_where_it_will_land_and_esc_drops_nothing() {
     assert_eq!(clips(&app), vec![(2 * BAR, BAR), (4 * BAR, BAR)]);
 
     // A Ctrl+click that never moves lays nothing and says nothing of it.
+    // (Let go on the very cell pressed: a column off is a drag, and lands.)
     let mut app = lanes_app();
-    copy_drag(&mut app, 0, KeyModifiers::CONTROL);
+    let from = find(&app, |t| t == Target::Track(track, TrackElement::Clip(0)));
+    drag(&mut app, MouseButton::Left, from, &[from], KeyModifiers::CONTROL);
     assert_eq!(clips(&app), vec![(2 * BAR, BAR)]);
     assert_eq!(steps(&app), 0);
 }

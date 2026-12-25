@@ -137,6 +137,12 @@ impl TimelineView {
         self.first_bar = (self.first_bar + halves * step).max(0);
     }
 
+    /// Scroll by whole bars, never before bar 1: a clip held at the lanes'
+    /// edge brings the song past it a bar at a time.
+    pub fn scroll_bars(&mut self, bars: i64) {
+        self.first_bar = (self.first_bar + bars).max(0);
+    }
+
     /// Scroll as little as possible to put `start..end` on screen. A span
     /// wider than the window shows its start. Zoom is left alone: following
     /// something must not change how big everything else looks.

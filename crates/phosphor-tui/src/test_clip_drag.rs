@@ -34,8 +34,11 @@ pub(crate) fn clip_app(cells: usize, size: (u16, u16)) -> App {
     frame_at(&mut app, size.0, size.1);
     let width = usize::from(app.mouse.hits.find(Target::Ruler).expect("no lanes on the screen").width);
     let view = app.nav.timeline.window(&app.nav.tempo);
-    let start = view.tick_at(FROM_COLUMN, width);
-    let length = view.tick_at(FROM_COLUMN + cells, width) - start;
+    // On a line of the grid a drag lands clips on, so a drag of whole
+    // steps moves it whole steps.
+    let at = view.tick_at(FROM_COLUMN, width);
+    let start = phosphor_app::state::razor::snap(app.clip_grid(), &app.nav.tempo, at);
+    let length = view.tick_at(FROM_COLUMN + cells, width) - at;
     let notes = vec![NoteSnapshot::new(60, 100, 0, length.min(PPQ))];
     app.place_clip(track, crate::state::Clip::of_notes(start, length, notes));
     app.nav.track_selected = false;
@@ -63,14 +66,16 @@ pub(crate) fn along(app: &App, x: u16, beats: i64) -> u16 {
     ruler.x + view.column(at + beats * PPQ, usize::from(ruler.width)) as u16
 }
 
-/// The ticks a drag from column `a` to column `b` takes a clip: whole
-/// beats, the nearest to what lies between the two columns — on a narrow
-/// screen a column is more than a beat.
+/// The ticks a drag from column `a` to column `b` takes a clip that
+/// starts on the grid: whole steps of the grid the lanes are drawn at —
+/// a beat, or on a narrow screen, where a column is more than a beat, a
+/// bar — the nearest to what lies between the two columns.
 pub(crate) fn moved(app: &App, a: u16, b: u16) -> i64 {
     let ruler = app.mouse.hits.find(Target::Ruler).unwrap();
     let view = app.nav.timeline.window(&app.nav.tempo);
     let tick = |x: u16| view.tick_at(usize::from(x - ruler.x), usize::from(ruler.width));
-    ((tick(b) - tick(a)) as f64 / PPQ as f64).round() as i64 * PPQ
+    let step = app.clip_grid().step_at(&app.nav.tempo, 0).unwrap_or(4 * PPQ);
+    ((tick(b) - tick(a)) as f64 / step as f64).round() as i64 * step
 }
 
 pub(crate) fn event(app: &mut App, kind: MouseEventKind, (column, row): (u16, u16), modifiers: KeyModifiers) {

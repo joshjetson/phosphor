@@ -207,7 +207,8 @@ fn a_track_that_will_not_take_the_clip_refuses_it_in_a_pastes_words() {
         refused(&mut song, master, modifiers, "clips live on instrument and audio tracks");
     }
 
-    // Another clip where it would land.
+    // Another clip where it would land is no refusal: the clip moved in
+    // wins, the part of the other it covers cut away, as on its own lane.
     let mut song = Song::new(BIG);
     let b = song.b;
     song.app.place_clip(b, Clip::of_notes(2 * BAR, 4 * BAR, Vec::new()));
@@ -215,12 +216,16 @@ fn a_track_that_will_not_take_the_clip_refuses_it_in_a_pastes_words() {
     let a = song.a;
     let from = song.on_clip(a);
     let to = (along(&song.app, from.0, 4), song.row(b).y);
-    let beat = (2 * BAR + moved(&song.app, from.0, to.0)) / PPQ + 1;
+    let start = 2 * BAR + moved(&song.app, from.0, to.0);
     song.hold(from, to, KeyModifiers::NONE);
-    assert_eq!(song.status(), format!("no room at beat {beat} \u{b7} clips cannot overlap"));
+    assert!(!song.app.mouse.grab.as_ref().unwrap().refused, "a clip in the way turned the outline red");
+    assert_eq!(song.status(), format!("move to {} synth at beat {} \u{b7} cuts clip 1", crate::ui::row_letter(b), start / PPQ + 1));
     song.release(to, KeyModifiers::NONE);
-    assert_eq!((song.clips(a), song.clips(b)), (vec![(2 * BAR, BAR)], vec![(2 * BAR, 4 * BAR)]));
-    assert_eq!(song.status(), format!("no room at beat {beat} \u{b7} clips cannot overlap"));
+    assert!(song.clips(a).is_empty());
+    assert_eq!(song.clips(b), vec![(2 * BAR, start - 2 * BAR), (start, BAR), (start + BAR, 5 * BAR - start)]);
+    assert_eq!(song.steps(), 1);
+    press(&mut song.app, KeyCode::Char('u'));
+    assert_eq!((song.clips(a), song.clips(b)), (vec![(2 * BAR, BAR)], vec![(2 * BAR, 4 * BAR)]), "u did not give the cut clip back");
 
     // A recording onto an instrument track.
     let mut song = Song::new(BIG);
@@ -274,10 +279,13 @@ fn esc_while_carrying_calls_it_off() {
     let mut song = Song::new(BIG);
     let (a, b) = (song.a, song.b);
     let from = song.on_clip(a);
-    // Along its lane first, so the keys have moved it, then onto B.
+    // Along its lane first — the clip waits where it was pressed, its
+    // outline on its own lane at the beat under the pointer — then onto B.
     let along_lane = (along(&song.app, from.0, 4), from.1);
     song.hold(from, along_lane, KeyModifiers::NONE);
-    assert_eq!(song.clips(a), vec![(2 * BAR + moved(&song.app, from.0, along_lane.0), BAR)], "it did not move along its lane");
+    assert_eq!(song.clips(a), vec![(2 * BAR, BAR)], "the clip moved before it was let go");
+    let landing = song.app.mouse.grab.as_ref().and_then(|g| g.landing);
+    assert_eq!(landing, Some((a, 2 * BAR + moved(&song.app, from.0, along_lane.0))), "no outline along its lane");
     let onto = (along_lane.0, song.row(b).y);
     song.drag_to(along_lane, onto, KeyModifiers::NONE);
     assert_eq!(song.clips(a), vec![(2 * BAR, BAR)], "the clip does not wait where it was pressed while carried");
@@ -452,8 +460,10 @@ fn a_moved_clip_plays_on_its_new_track_and_nothing_sticks_on_the_old() {
     transport.play();
     let (la, lb) = run(&app, 1.0);
     assert!(la > 0.01 && lb < 1e-4, "before the move: a {la}, b {lb}");
-    let landed = app.move_clip_to_track((a, 0), b, 0);
-    assert!(landed);
+    // The one road every clip lands by, as the drop takes it.
+    let clip = app.nav.tracks[a].clips[0].clone();
+    let landing = phosphor_app::state::clip_place::Landing { track: b, clip };
+    assert!(app.land_clips(&[(a, 0)], vec![landing], None, "move clip").is_ok());
     let (_, lb) = run(&app, 1.0);
     assert!(lb > 0.01, "the moved clip is not heard on its new track: {lb}");
     // The old track's last note rings out its release, then nothing.

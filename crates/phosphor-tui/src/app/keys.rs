@@ -831,6 +831,12 @@ impl App {
                     KeyCode::Char('l') | KeyCode::Right => {
                         self.move_clip(idx, 1);
                     }
+                    // J/K, and Shift with the arrows: to the track below
+                    // or above, as a drag takes it.
+                    KeyCode::Char('J') => self.ride_clips(0, 1),
+                    KeyCode::Char('K') => self.ride_clips(0, -1),
+                    KeyCode::Down if shift => self.ride_clips(0, 1),
+                    KeyCode::Up if shift => self.ride_clips(0, -1),
                     // Clip operations
                     KeyCode::Char('y') => { self.yank_clip(idx); }
                     KeyCode::Char('p') => { self.paste_clip_after(idx); }
@@ -880,6 +886,8 @@ impl App {
                 dbg::user("q → quit");
                 self.request_quit();
             }
+            // Several clips selected: Esc lets them go first.
+            KeyCode::Esc if self.clear_clip_selection() => {}
             KeyCode::Esc => {
                 dbg::user("Esc → back");
                 self.nav.track_anchor = None;
@@ -887,11 +895,23 @@ impl App {
             }
             KeyCode::Char('j') | KeyCode::Down => {
                 dbg::user(&format!("j/Down → move down (cursor was {})", self.nav.track_cursor));
+                self.nav.clip_marks.clear();
                 self.nav.move_down();
             }
             KeyCode::Char('k') | KeyCode::Up => {
                 dbg::user(&format!("k/Up → move up (cursor was {})", self.nav.track_cursor));
+                self.nav.clip_marks.clear();
                 self.nav.move_up();
+            }
+            // H/L, and Shift with ←/→, on a selected clip: the selection
+            // widened to the next clip, as Shift and an arrow widen one in
+            // any list.
+            KeyCode::Char('H') | KeyCode::Char('L') | KeyCode::Left | KeyCode::Right
+                if self.nav.cursor_clip().is_some()
+                && !self.nav.fx_menu.open
+                && (matches!(key.code, KeyCode::Char(_)) || key.modifiers.contains(KeyModifiers::SHIFT)) =>
+            {
+                self.widen_clip_selection(matches!(key.code, KeyCode::Char('L') | KeyCode::Right));
             }
             KeyCode::Char('y')
                 if self.nav.track_selected
@@ -928,6 +948,14 @@ impl App {
                 if let crate::state::TrackElement::Clip(idx) = self.nav.track_element {
                     self.paste_clip_after(idx);
                 }
+            }
+            // On the label, p lays the clipboard at the playhead.
+            KeyCode::Char('p')
+                if self.nav.track_selected
+                && self.nav.track_element == crate::state::TrackElement::Label
+                && !self.nav.fx_menu.open =>
+            {
+                self.paste_at_playhead();
             }
             KeyCode::Char('P')
                 if self.nav.track_selected
@@ -970,8 +998,14 @@ impl App {
             KeyCode::Char('Z') if !self.nav.fx_menu.open => self.zoom_lanes(false),
             KeyCode::Char('[') if !self.nav.fx_menu.open => self.nav.timeline.scroll_halves(-1),
             KeyCode::Char(']') if !self.nav.fx_menu.open => self.nav.timeline.scroll_halves(1),
-            KeyCode::Char('h') | KeyCode::Left => self.nav.move_left(),
-            KeyCode::Char('l') | KeyCode::Right => self.nav.move_right(),
+            KeyCode::Char('h') | KeyCode::Left => {
+                self.nav.clip_marks.clear();
+                self.nav.move_left();
+            }
+            KeyCode::Char('l') | KeyCode::Right => {
+                self.nav.clip_marks.clear();
+                self.nav.move_right();
+            }
             KeyCode::Enter if self.nav.fx_menu.open => {
                 dbg::user("Enter → choose fx");
                 self.fx_menu_choose();

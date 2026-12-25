@@ -77,7 +77,10 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
 
     let body_rows = h.saturating_sub(1).max(1);
     for (ci, clip) in track.clips.iter().enumerate() {
-        let focused = sel && matches!(nav.track_element, TrackElement::Clip(i) if i == ci);
+        // Clips selected beside the cursor's look as it does: what y, d
+        // and a drag will take is in sight. A handful of marks, checked
+        // once a clip a frame.
+        let focused = (sel && matches!(nav.track_element, TrackElement::Clip(i) if i == ci)) || nav.is_marked(index, ci);
         // A recording that is not there is the red of a missing sound.
         let missing = clip.audio.as_ref().is_some_and(phosphor_app::state::AudioClip::is_missing);
         let colour = if missing { theme::rec_active_val() } else { tc };

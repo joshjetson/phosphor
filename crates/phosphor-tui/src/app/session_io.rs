@@ -350,6 +350,8 @@ impl App {
         // Now clear the tracks from TUI state, keeping the buses
         self.nav.tracks.retain(crate::state::TrackState::is_bus);
         self.nav.track_anchor = None;
+        self.nav.clip_marks.clear();
+        self.clip_ride = None;
         self.nav.track_cursor = 0;
         self.nav.track_scroll = 0;
         self.nav.track_selected = false;

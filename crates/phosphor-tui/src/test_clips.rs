@@ -324,30 +324,38 @@ mod tests {
     // Clip collision detection
     // ══════════════════════════════════════════════
 
+    /// A held clip moved into its neighbour stops once against it, then
+    /// goes in on the next press, the part it covers cut away — and given
+    /// back whole as it leaves, the whole run one undo step.
     #[test]
-    fn clip_move_respects_collision() {
+    fn clip_move_stops_at_its_neighbour_then_covers_it() {
         let mut app = app();
         add_synth_track(&mut app);
         let ti = app.nav.track_cursor;
         let ppq = phosphor_core::transport::Transport::PPQ;
 
+        // Half a beat of room between them.
         create_clip_with_notes(&mut app, ti, 0, ppq * 4, vec![note(60, 0, 960)]);
-        create_clip_with_notes(&mut app, ti, ppq * 4, ppq * 4, vec![note(72, 0, 960)]);
+        create_clip_with_notes(&mut app, ti, ppq * 9 / 2, ppq * 4, vec![note(72, 0, 960)]);
 
         app.nav.track_selected = true;
         app.nav.track_element = TrackElement::Clip(0);
         app.nav.element_locked = true;
+        let spans = |app: &App| app.nav.tracks[ti].clips.iter().map(|c| (c.start_tick, c.length_ticks)).collect::<Vec<_>>();
 
-        // Try to move clip 0 right — should be blocked by clip 1
-        let start_before = app.nav.tracks[ti].clips[0].start_tick;
         app.move_clip(0, 1);
-        let start_after = app.nav.tracks[ti].clips[0].start_tick;
-        // It can move right up to the start of clip 1 minus its own length
-        // Clip 0 is at 0 with len 1920. Clip 1 starts at 1920. Moving right 1 beat (480 ticks):
-        // new_start = 480. end = 480 + 1920 = 2400 > 1920 (clip 1 start). So it's blocked.
-        // Actually with 4-beat clips: clip 0 len = 4*480 = 1920, clip 1 starts at 1920.
-        // move right by 1 beat: new_start = 480. end = 480+1920=2400 > 1920. Blocked.
-        assert_eq!(start_after, start_before, "clip should not overlap adjacent clip");
+        assert_eq!(spans(&app), vec![(ppq / 2, ppq * 4), (ppq * 9 / 2, ppq * 4)], "it did not stop against its neighbour");
+        assert_eq!(app.live_status(), Some("clip 1 meets clip 2 \u{b7} l again covers it"));
+        app.move_clip(0, 1);
+        assert_eq!(spans(&app), vec![(ppq, ppq * 4), (ppq * 5, ppq * 7 / 2)], "the next press did not go in");
+        // Back: the neighbour is whole again where the clip has left it.
+        app.move_clip(0, -1);
+        app.move_clip(0, -1);
+        assert_eq!(spans(&app), vec![(0, ppq * 4), (ppq * 9 / 2, ppq * 4)], "the neighbour was chewed");
+        app.move_clip(0, 1);
+        app.move_clip(0, 1);
+        app.perform_undo();
+        assert_eq!(spans(&app), vec![(0, ppq * 4), (ppq * 9 / 2, ppq * 4)], "the ride is more than one undo step");
     }
 
     // ══════════════════════════════════════════════

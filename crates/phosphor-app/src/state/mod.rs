@@ -14,6 +14,8 @@ mod audio_clip;
 mod audio_landing;
 mod clip_loop;
 pub mod clip_link;
+pub mod clip_marks;
+pub mod clip_place;
 mod automation;
 mod velocity;
 pub mod groups;
@@ -155,6 +157,9 @@ pub struct NavState {
     /// Where a Shift+J/K selection of tracks began; the cursor is its other
     /// end. `None` when nothing beyond the cursor's row is selected.
     pub track_anchor: Option<usize>,
+    /// The clips selected beside the cursor's, by their track's mixer id
+    /// and their start — see [`clip_marks`].
+    pub clip_marks: Vec<(usize, i64)>,
     /// The first row the tracks pane shows.
     pub track_scroll: usize,
     /// How many rows the tracks pane has room for — the terminal's height
@@ -393,6 +398,7 @@ impl NavState {
             focused_pane: Pane::Tracks,
             track_cursor: 0,
             track_anchor: None,
+            clip_marks: Vec::new(),
             track_scroll: 0,
             track_rows: MAX_VISIBLE_TRACKS,
             track_selected: false,
