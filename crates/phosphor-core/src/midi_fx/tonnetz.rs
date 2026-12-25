@@ -781,6 +781,8 @@ impl MidiEffect for Tonnetz {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_chords;
+#[cfg(test)]
 mod tests_grid;
 #[cfg(test)]
 mod tests_layers;

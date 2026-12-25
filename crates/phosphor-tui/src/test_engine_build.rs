@@ -478,7 +478,7 @@ mod tests {
         use crate::state::{MidiFxInstance, MidiFxType};
         use phosphor_core::clip::NoteSnapshot;
         use phosphor_core::midi_fx::tonnetz::{TONNETZ_BASS_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_SEVENTHS_PARAM};
-        export_matches_playback("playback-tonnetz", |source| {
+        let heard = export_matches_playback("playback-tonnetz", |source| {
             let beat = phosphor_core::transport::Transport::PPQ;
             let mut notes = vec![NoteSnapshot::new(45, 90, 0, beat - 10), NoteSnapshot::new(48, 90, 0, beat - 10)];
             for (k, key) in [64u8, 67, 62, 69, 70, 60, 65, 71, 66].into_iter().enumerate() {
@@ -502,6 +502,11 @@ mod tests {
                 track.midi_fx.insert(at, device);
             }
         });
+        // Its tracks have the old 7ths knob off and on (0 and 1, now the
+        // chord knob's triad and 7th): the song sounds as it did before
+        // the chord knob came, sample for sample.
+        let dir = scratch("tonnetz-heard");
+        hold_to(include_str!("fixtures/tonnetz_heard.txt"), &heard_line("simple", &heard), "tonnetz_heard.txt", &dir);
     }
 
     /// The same, for the Tonnetz's other two modes: in the layers, a bar
@@ -553,8 +558,9 @@ mod tests {
             TONNETZ_BASS_PARAM, TONNETZ_KEYS_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_MODE_PARAM, TONNETZ_SEVENTHS_PARAM,
         };
         let keys = [(65u8, 0i64, 4i64), (66, 1, 1), (64, 1, 2), (77, 3, 1), (41, 4, 2), (90, 5, 1), (65, 6, 1)];
+        let mut heard = String::new();
         for (name, stack) in [("playback-tonnetz-grid", 0.0), ("playback-tonnetz-grid-stack", 1.0)] {
-            export_matches_playback(name, |source| {
+            let played = export_matches_playback(name, |source| {
                 let beat = phosphor_core::transport::Transport::PPQ;
                 let notes: Vec<NoteSnapshot> =
                     keys.iter().map(|&(k, at, len)| NoteSnapshot::new(k, 80 + k % 30, at * beat, len * beat - 10)).collect();
@@ -576,7 +582,11 @@ mod tests {
                     track.midi_fx.insert(at, device);
                 }
             });
+            heard += &heard_line(name, &played);
         }
+        // The old 7ths knob, off and on across the tracks, sounds as it did.
+        let dir = scratch("tonnetz-grid-heard");
+        hold_to(include_str!("fixtures/tonnetz_grid_heard.txt"), &heard, "tonnetz_grid_heard.txt", &dir);
     }
 
     /// The same, for a song with a key and one chord that starts late and
@@ -846,7 +856,7 @@ mod tests {
 
     /// Open `shape`d rich session in a live engine and in the renderer and
     /// hold the two to the same samples.
-    fn export_matches_playback(name: &str, shape: impl FnOnce(&mut App)) {
+    fn export_matches_playback(name: &str, shape: impl FnOnce(&mut App)) -> Vec<f32> {
         use phosphor_app::render::{self, Progress, Song, Span};
         use phosphor_core::mixer::Mixer;
         use phosphor_core::project::TrackKind;
@@ -954,6 +964,16 @@ mod tests {
             assert_eq!(first_difference, None, "{threads} thread(s): the export left playback here");
             assert_eq!(exported.len(), played.len());
         }
+        // The export and playback are the same, so either is what was heard.
+        played
+    }
+
+    /// Audio as a line of a fixture: how long it is and a hash of every
+    /// sample's bits, so a song that must sound as it always did is held
+    /// to the sound it made.
+    fn heard_line(name: &str, samples: &[f32]) -> String {
+        let hash = samples.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, s| (h ^ u64::from(s.to_bits())).wrapping_mul(0x100_0000_01b3));
+        format!("{name}: {} {hash:016x}\n", samples.len())
     }
 
     /// Undo bringing a track back and a duplicate are the same build as a
