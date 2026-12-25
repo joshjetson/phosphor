@@ -477,7 +477,7 @@ mod tests {
     fn an_export_with_a_tonnetz_is_what_playback_plays() {
         use crate::state::{MidiFxInstance, MidiFxType};
         use phosphor_core::clip::NoteSnapshot;
-        use phosphor_core::midi_fx::tonnetz::{TONNETZ_BASS_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_SEVENTHS_PARAM};
+        use phosphor_core::midi_fx::tonnetz::{TONNETZ_BASS_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_CHORD_PARAM};
         let heard = export_matches_playback("playback-tonnetz", |source| {
             let beat = phosphor_core::transport::Transport::PPQ;
             let mut notes = vec![NoteSnapshot::new(45, 90, 0, beat - 10), NoteSnapshot::new(48, 90, 0, beat - 10)];
@@ -495,7 +495,7 @@ mod tests {
                     track.clips.push(second);
                 }
                 let mut device = MidiFxInstance::new(MidiFxType::Tonnetz);
-                device.params[TONNETZ_SEVENTHS_PARAM] = (k % 2) as f32;
+                device.params[TONNETZ_CHORD_PARAM] = (k % 2) as f32;
                 device.params[TONNETZ_BASS_PARAM] = (k % 3) as f32;
                 device.params[TONNETZ_LATCH_PARAM] = f32::from(u8::from(k == 1));
                 let at = MidiFxType::Tonnetz.slot_in(&track.midi_fx);
@@ -555,7 +555,7 @@ mod tests {
         use crate::state::{MidiFxInstance, MidiFxType};
         use phosphor_core::clip::NoteSnapshot;
         use phosphor_core::midi_fx::tonnetz::{
-            TONNETZ_BASS_PARAM, TONNETZ_KEYS_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_MODE_PARAM, TONNETZ_SEVENTHS_PARAM,
+            TONNETZ_BASS_PARAM, TONNETZ_KEYS_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_MODE_PARAM, TONNETZ_CHORD_PARAM,
         };
         let keys = [(65u8, 0i64, 4i64), (66, 1, 1), (64, 1, 2), (77, 3, 1), (41, 4, 2), (90, 5, 1), (65, 6, 1)];
         let mut heard = String::new();
@@ -576,7 +576,7 @@ mod tests {
                     device.params[TONNETZ_MODE_PARAM] = 3.0;
                     device.params[TONNETZ_KEYS_PARAM] = stack;
                     device.params[TONNETZ_LATCH_PARAM] = f32::from(u8::from(n == 1));
-                    device.params[TONNETZ_SEVENTHS_PARAM] = (n % 2) as f32;
+                    device.params[TONNETZ_CHORD_PARAM] = (n % 2) as f32;
                     device.params[TONNETZ_BASS_PARAM] = (n % 3) as f32;
                     let at = MidiFxType::Tonnetz.slot_in(&track.midi_fx);
                     track.midi_fx.insert(at, device);

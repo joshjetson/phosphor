@@ -148,7 +148,24 @@ pub const QUALITIES: &[Quality] = &[
     q("maj13", &["ma13", "j13", "major13"], &[0, 4, 7, 11, 14, 21], IONIAN),
     q("m13", &["min13", "-13", "mi13"], &[0, 3, 7, 10, 14, 21], DORIAN),
     q("13sus4", &["13sus"], &[0, 5, 7, 10, 14, 21], MIXOLYDIAN),
+    // The Lydian chord a pianist plays for a major eleventh: the eleventh
+    // raised off the third, and the ninth under it.
+    q("maj9#11", &["ma9#11", "j9#11", "maj9+11"], &[0, 4, 7, 11, 14, 18], LYDIAN),
 ];
+
+/// How a suffix is drawn where the eye reads lead-sheet marks: the
+/// diminished and augmented chords as °, ø and +, the rest as written.
+/// Each mark is also an alias, so a name drawn this way types back.
+#[must_use]
+pub fn symbol(suffix: &str) -> &str {
+    match suffix {
+        "dim" => "\u{00b0}",
+        "dim7" => "\u{00b0}7",
+        "m7b5" => "\u{00f8}7",
+        "aug" => "+",
+        other => other,
+    }
+}
 
 /// The quality with this suffix, by its index in [`QUALITIES`].
 #[must_use]

@@ -9,19 +9,32 @@
 //! semitone outside before anything else is counted, so a long walk in one
 //! direction folds back inside instead of drifting off the keyboard.
 //!
-//! A few dozen candidates of three or four notes, on a chord change only:
-//! fixed arrays, no allocation, fit for the audio thread.
+//! A chord of five or six tones — a ninth, an eleventh — has more ways to
+//! sit: stacked as spelled, packed within an octave, and each tone at its
+//! pitch nearest the hand, all scored alike. It is thinned to fit the way
+//! a pianist thins it (see [`lead_fitted`]): the fifth goes first, then the
+//! root when the bass is playing it, and a spread chord closes up before
+//! anything more is lost. The third, the seventh and the colour's own tone
+//! always stay.
+//!
+//! Two stackings of at most six inversions at each octave the range
+//! reaches — about a hundred candidates for the biggest chord in the
+//! widest range, a few dozen for a triad — tried at most four times over
+//! while a big chord thins, on a chord change only: fixed arrays, no
+//! allocation, fit for the audio thread.
 
-/// The most chord tones a voicing holds: a triad and its seventh.
-pub const MAX_TONES: usize = 4;
+/// The most chord tones a voicing holds — an eleventh's six — and the most
+/// voices a chord sounds, its bass among them.
+pub const MAX_TONES: usize = 6;
 
 /// How the tones are spaced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spread {
-    /// Every tone within one octave.
+    /// Each tone stacked on the one below: a triad or a seventh within
+    /// one octave, a bigger chord as spelled or packed into one.
     Close,
     /// Opened out: a triad's middle voice up an octave (root, fifth,
-    /// tenth); a seventh chord's second voice from the top down one, the
+    /// tenth); a bigger chord's second voice from the top down one, the
     /// drop-2 a pianist plays.
     Open,
 }
@@ -120,23 +133,61 @@ pub fn lead(from: &Voicing, tones: &[u8], spread: Spread, low: u8, high: u8) -> 
     if n == 0 {
         return best;
     }
-    for inversion in 0..n {
-        let bass_pc = i32::from(tones[inversion] % 12);
-        // Every octave of the bass tone from an octave under the range to
-        // its top: enough for a spread voicing to reach up into it.
-        let mut start = (low - 12) - (low - 12 - bass_pc).rem_euclid(12);
-        while start <= high {
-            if let Some(candidate) = build(tones, n, inversion, start, spread) {
-                let cost = score(&candidate, from, low, high);
-                if cost < best_cost {
-                    best_cost = cost;
-                    best = candidate;
+    // A chord of five or six stacked as spelled reaches past an octave and
+    // its inversions further still: it is also tried in close position,
+    // every tone within the octave above its bass, whichever moves less.
+    // A smaller chord is spelled in close position already.
+    let mut close = [0u8; MAX_TONES];
+    close[..n].copy_from_slice(&tones[..n]);
+    close[..n].sort_unstable_by_key(|&pc| (pc + 12 - tones[0] % 12) % 12);
+    let orders: &[&[u8]] = if n >= 5 { &[tones, &close[..n]] } else { &[tones] };
+    for order in orders {
+        for inversion in 0..n {
+            let bass_pc = i32::from(order[inversion] % 12);
+            // Every octave of the bass tone from an octave under the range
+            // to its top: enough for a spread voicing to reach up into it.
+            let mut start = (low - 12) - (low - 12 - bass_pc).rem_euclid(12);
+            while start <= high {
+                if let Some(candidate) = build(order, n, inversion, start, spread) {
+                    let cost = score(&candidate, from, low, high);
+                    if cost < best_cost {
+                        best_cost = cost;
+                        best = candidate;
+                    }
                 }
+                start += 12;
             }
-            start += 12;
+        }
+    }
+    // And the voicing nearest the hand: each tone where it is closest to
+    // a note held now. A big chord whose stacks all leap — at the edge of
+    // the range — still finds the one or two voices that need to move.
+    if n >= 5 {
+        if let Some(candidate) = nearest(from, &tones[..n], low, high) {
+            if score(&candidate, from, low, high) < best_cost {
+                best = candidate;
+            }
         }
     }
     best
+}
+
+/// `tones` each at its pitch inside `low..=high` nearest any note of
+/// `from` — the lower on a tie — or `None` with nothing to move from or a
+/// tone the range has no room for. A few octaves of each tone against a
+/// hand's worth of notes.
+fn nearest(from: &Voicing, tones: &[u8], low: i32, high: i32) -> Option<Voicing> {
+    if from.is_empty() {
+        return None;
+    }
+    let mut notes = [0u8; MAX_TONES];
+    for (slot, &pc) in notes.iter_mut().zip(tones) {
+        let first = low + (i32::from(pc % 12) - low).rem_euclid(12);
+        let distance = |p: i32| from.notes().iter().map(|&f| (p - i32::from(f)).abs()).min().unwrap_or(0);
+        let pitch = (0..).map(|k| first + 12 * k).take_while(|&p| p <= high).min_by_key(|&p| (distance(p), p))?;
+        *slot = u8::try_from(pitch).ok()?;
+    }
+    Some(Voicing::of(&notes[..tones.len()]))
 }
 
 /// `tones` (root first) in root position from `root`, a pitch of the
@@ -156,6 +207,65 @@ pub fn stacked(tones: &[u8], root: u8, spread: Spread) -> Voicing {
     Voicing::default()
 }
 
+/// [`lead`] for a chord that may be too big for the range: a chord of five
+/// or six tones whose best voicing still leaves the range sheds a tone at a
+/// time (see [`shed`]) and is led again, and a spread one that sheds all
+/// it can closes up. A chord of four tones or fewer is voiced whole, as it
+/// always was — the range always has room for it.
+#[must_use]
+pub fn lead_fitted(from: &Voicing, tones: &[u8], spread: Spread, low: u8, high: u8, root_in_bass: bool) -> Voicing {
+    let mut best = lead(from, tones, spread, low, high);
+    if tones.len() <= 4 {
+        return best;
+    }
+    let (lo, hi) = (low.min(high), high.max(low));
+    let inside = |v: &Voicing| v.notes().iter().all(|p| (lo..=hi).contains(p));
+    let mut kept = [0; MAX_TONES];
+    let mut n = tones.len().min(MAX_TONES);
+    kept[..n].copy_from_slice(&tones[..n]);
+    // Two tones can go at most, then one closing up: four leads in all.
+    while !inside(&best) {
+        if shed(&mut kept, &mut n, tones[0], root_in_bass) {
+            best = lead(from, &kept[..n], spread, low, high);
+        } else {
+            if spread == Spread::Open {
+                best = lead(from, &kept[..n], Spread::Close, low, high);
+            }
+            break;
+        }
+    }
+    best
+}
+
+/// `tones` (root first) thinned to `voices` at most: the fifth goes, as
+/// [`shed`] has it — never the root, which a chord stacked in root
+/// position is built up from. Only an eleventh with a bass under it is
+/// ever too many.
+#[must_use]
+pub fn thinned(tones: &[u8], voices: usize) -> ([u8; MAX_TONES], usize) {
+    let mut kept = [0; MAX_TONES];
+    let mut n = tones.len().min(MAX_TONES);
+    kept[..n].copy_from_slice(&tones[..n]);
+    while n > voices && shed(&mut kept, &mut n, tones[0], false) {}
+    (kept, n)
+}
+
+/// The first `n` of `kept`, a chord on `root`, less the tone it can best
+/// spare, answering whether one went. Only a chord of more than three
+/// sheds, and only its perfect fifth, then its root when the bass is
+/// playing it — the third, the seventh and the colour's own tone are what
+/// make the chord what it is.
+fn shed(kept: &mut [u8; MAX_TONES], n: &mut usize, root: u8, root_in_bass: bool) -> bool {
+    if *n <= 3 {
+        return false;
+    }
+    let at = |pc: u8| kept[..*n].iter().position(|&t| t == pc % 12);
+    let Some(i) = at(root + 7).or_else(|| at(root).filter(|_| root_in_bass)) else { return false };
+    kept.copy_within(i + 1..*n, i);
+    *n -= 1;
+    true
+}
+
 /// One candidate: the tones stacked up from `start` in close position from
 /// `inversion`, then spread. `None` where a note would leave MIDI.
 fn build(tones: &[u8], n: usize, inversion: usize, start: i32, spread: Spread) -> Option<Voicing> {
@@ -169,7 +279,7 @@ fn build(tones: &[u8], n: usize, inversion: usize, start: i32, spread: Spread) -
     if spread == Spread::Open {
         match n {
             3 => notes[1] += 12,
-            4 => notes[2] -= 12,
+            4.. => notes[n - 2] -= 12,
             _ => {}
         }
     }

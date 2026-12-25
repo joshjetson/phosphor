@@ -23,88 +23,9 @@
 //! Every table here is data: a layer is twelve [`Key`]s, a key an
 //! [`Action`] and the words the panel shows for it.
 
+use super::colour::Colour;
 use super::lattice::Triad;
 use super::walk::Move;
-
-/// What a chord sounds with besides its triad. The voicing holds four
-/// notes, so each is at most one more.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Colour {
-    Plain,
-    /// maj7 on a major chord, m7 on a minor one: the lattice's own
-    /// seventh, the triangle next door.
-    Seventh,
-    /// A dominant seventh, the third made major whatever the move left.
-    Dom7,
-    Add9,
-    Sus2,
-    Sus4,
-}
-
-impl Colour {
-    pub const ALL: [Colour; 6] = [Self::Plain, Self::Seventh, Self::Dom7, Self::Add9, Self::Sus2, Self::Sus4];
-
-    #[must_use]
-    pub const fn index(self) -> u8 {
-        self as u8
-    }
-
-    #[must_use]
-    pub const fn from_index(index: u8) -> Self {
-        match index {
-            1 => Self::Seventh,
-            2 => Self::Dom7,
-            3 => Self::Add9,
-            4 => Self::Sus2,
-            5 => Self::Sus4,
-            _ => Self::Plain,
-        }
-    }
-
-    /// The chord's tones as pitch classes, root first, and how many.
-    #[must_use]
-    pub fn tones(self, t: Triad) -> ([u8; 4], usize) {
-        let pc = |i: u8| (t.root + i) % 12;
-        let [r, third, fifth] = t.tones();
-        match self {
-            Self::Plain => ([r, third, fifth, 0], 3),
-            Self::Seventh => ([r, third, fifth, t.seventh()], 4),
-            Self::Dom7 => ([r, pc(4), fifth, pc(10)], 4),
-            Self::Add9 => ([r, third, fifth, pc(2)], 4),
-            Self::Sus2 => ([r, pc(2), fifth, 0], 3),
-            Self::Sus4 => ([r, pc(5), fifth, 0], 3),
-        }
-    }
-
-    /// How the chord vocabulary writes it after the root.
-    #[must_use]
-    pub const fn suffix(self, minor: bool) -> &'static str {
-        match (self, minor) {
-            (Self::Plain, false) => "",
-            (Self::Plain, true) => "m",
-            (Self::Seventh, false) => "maj7",
-            (Self::Seventh, true) => "m7",
-            (Self::Dom7, _) => "7",
-            (Self::Add9, false) => "add9",
-            (Self::Add9, true) => "madd9",
-            (Self::Sus2, _) => "sus2",
-            (Self::Sus4, _) => "sus4",
-        }
-    }
-
-    /// Its mark on the key map, after the move's tag.
-    #[must_use]
-    pub const fn mark(self) -> &'static str {
-        match self {
-            Self::Plain => "",
-            Self::Seventh => "7",
-            Self::Dom7 => "dom",
-            Self::Add9 => "9",
-            Self::Sus2 => "s2",
-            Self::Sus4 => "s4",
-        }
-    }
-}
 
 /// A voicing key's job. Every one is play state over the knobs: never
 /// saved, never an undo step, cleared when play starts and by home.
@@ -118,7 +39,9 @@ pub enum Voice {
     Wider,
     /// The bass knob's next setting: off, root, lowest.
     BassStep,
-    Sevenths,
+    /// The chord knob's colour off, or on again — on a triad knob, the
+    /// sevenths on or off.
+    Colour,
     Latch,
     /// The chord before, off the trail.
     Back,
@@ -414,7 +337,7 @@ pub const VOICING: [Key; 12] = [
     voice(Voice::Closer, "close", "closer"),
     voice(Voice::Wider, "wide", "wider"),
     voice(Voice::BassStep, "bass", "the next bass"),
-    voice(Voice::Sevenths, "7th", "sevenths on or off"),
+    voice(Voice::Colour, "col", "the chord colour off or on"),
     voice(Voice::Latch, "latch", "latch on or off"),
     voice(Voice::Back, "back", "the chord before"),
     voice(Voice::Again, "\u{00b7}", "again"),

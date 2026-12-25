@@ -167,7 +167,7 @@ fn a_stack_counts_every_shared_note() {
     assert_eq!(out, vec![64, 67, 71], "nothing Em needs was cut");
     // The knobs that shape a chord voice every key held again.
     rig.press(F4);
-    rig.d.set_parameter(TONNETZ_SEVENTHS_PARAM, 1.0);
+    rig.d.set_parameter(TONNETZ_CHORD_PARAM, 1.0);
     rig.block(&[]);
     assert_eq!(pcs(&rig.ears.sounding()), Triad::C.mask() | t(4, true).mask() | 1 << 11 | 1 << 2, "Cmaj7 and Em7");
     rig.release(F4);
@@ -180,7 +180,7 @@ fn a_stack_counts_every_shared_note() {
 #[test]
 fn sevenths_and_bass_apply() {
     for keys in [0.0, 1.0] {
-        let mut rig = Rig::with(&[(TONNETZ_MODE_PARAM, 3.0), (TONNETZ_KEYS_PARAM, keys), (TONNETZ_BASS_PARAM, 1.0), (TONNETZ_SEVENTHS_PARAM, 1.0)]);
+        let mut rig = Rig::with(&[(TONNETZ_MODE_PARAM, 3.0), (TONNETZ_KEYS_PARAM, keys), (TONNETZ_BASS_PARAM, 1.0), (TONNETZ_CHORD_PARAM, 1.0)]);
         let chord = rig.press(F4);
         assert_eq!(chord[0], 48, "keys {keys}: the bass C3 under C4's chord: {chord:?}");
         assert_eq!(pcs(&chord[1..]), Triad::C.mask() | 1 << 11, "Cmaj7");
@@ -251,7 +251,7 @@ fn no_path_leaves_a_grid_note_on() {
             for &k in &held {
                 rig.press(k);
             }
-            for (p, v) in [(TONNETZ_SEVENTHS_PARAM, 1.0), (TONNETZ_VOICING_PARAM, 1.0), (TONNETZ_START_PARAM, 19.0)] {
+            for (p, v) in [(TONNETZ_CHORD_PARAM, 1.0), (TONNETZ_VOICING_PARAM, 1.0), (TONNETZ_START_PARAM, 19.0)] {
                 rig.d.set_parameter(p, v);
                 rig.block(&[]);
             }
@@ -320,7 +320,7 @@ fn the_grid_never_allocates() {
             for block in blocks {
                 out.clear();
                 d.process(block, &mut out, &ctx);
-                d.set_parameter(TONNETZ_SEVENTHS_PARAM, 1.0);
+                d.set_parameter(TONNETZ_CHORD_PARAM, 1.0);
                 let _ = (d.walk_word(), d.hand_keys());
             }
             d.flush(&mut out);

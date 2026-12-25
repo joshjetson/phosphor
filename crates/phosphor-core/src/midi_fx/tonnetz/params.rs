@@ -1,6 +1,7 @@
 //! The Tonnetz's knobs: their table, their numbers, and the words the
 //! panel reads them in.
 
+use super::colour::Colour;
 use super::walk;
 use crate::fx::FxParamInfo;
 
@@ -29,7 +30,9 @@ pub const TONNETZ_LOW_PARAM: usize = 3;
 pub const TONNETZ_HIGH_PARAM: usize = 4;
 pub const TONNETZ_VOICING_PARAM: usize = 5;
 pub const TONNETZ_BASS_PARAM: usize = 6;
-pub const TONNETZ_SEVENTHS_PARAM: usize = 7;
+/// The chord knob, once the 7ths knob: its positions are
+/// [`super::colour::Colour::KNOB`]'s.
+pub const TONNETZ_CHORD_PARAM: usize = 7;
 pub const TONNETZ_LATCH_PARAM: usize = 8;
 pub const TONNETZ_TRAIL_PARAM: usize = 9;
 pub const TONNETZ_PADS_PARAM: usize = 10;
@@ -54,7 +57,10 @@ pub const TONNETZ_PARAMS: [FxParamInfo; 13] = [
     // The chord device's words: 0 = close, 1 = drop2.
     FxParamInfo { name: "voicing", unit: "", min: 0.0, max: 1.0, default: 0.0 },
     FxParamInfo { name: "bass", unit: "", min: 0.0, max: 2.0, default: 0.0 },
-    FxParamInfo { name: "7ths", unit: "", min: 0.0, max: 1.0, default: 0.0 },
+    // The colour every chord sounds in. Its first two positions are the
+    // old 7ths knob's off and on, so a session that saved one plays as it
+    // did.
+    FxParamInfo { name: "chord", unit: "", min: 0.0, max: (Colour::KNOB.len() - 1) as f32, default: 0.0 },
     FxParamInfo { name: "latch", unit: "", min: 0.0, max: 1.0, default: 0.0 },
     FxParamInfo { name: "trail", unit: "", min: 0.0, max: walk::MAX_TRAIL as f32, default: 4.0 },
     // The pad layout, the Launchpad's by default.

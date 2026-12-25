@@ -16,16 +16,17 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
+use phosphor_core::midi_fx::tonnetz::colour::Colour;
 use phosphor_core::midi_fx::tonnetz::grid::{chord_of, octave, ANCHOR};
 use phosphor_core::midi_fx::tonnetz::lattice::Triad;
-use phosphor_core::midi_fx::tonnetz::layers::{key_words, Action, Colour, Layer};
+use phosphor_core::midi_fx::tonnetz::layers::{key_words, Action, Layer};
 use phosphor_core::midi_fx::tonnetz::pads::Grid;
 use phosphor_core::midi_fx::tonnetz::walk::Move;
 use phosphor_core::midi_fx::tonnetz::Mode;
 
 use super::grid::octave_keys;
 use super::lattice::Mark;
-use super::{chord_name, lattice_name, put, Live};
+use super::{lattice_name, put, Live};
 use crate::theme;
 
 /// The rows the twelve keys take, and the ribbon.
@@ -99,9 +100,10 @@ pub(super) fn ribbon(frame: &mut Frame, area: Rect, live: &Live) {
     if live.mode == Mode::Grid {
         let name = |oct: i32, room: usize| {
             let centre = (oct + 1) * 12 + i32::from(ANCHOR);
-            let chord = u8::try_from(centre).map(|k| chord_name(chord_of(k, live.home), Colour::Plain, None));
-            match chord {
-                Ok(chord) if room >= 7 => format!("C{oct}\u{00b7}{chord}"),
+            let named = u8::try_from(centre).map(|k| format!("C{oct}\u{00b7}{}", live.named(chord_of(k, live.home), Colour::Plain)));
+            // The chord only where it fits whole, a cell to spare.
+            match named {
+                Ok(named) if room > named.chars().count() => named,
                 _ => format!("C{oct}"),
             }
         };
@@ -161,13 +163,13 @@ struct Chip {
 
 /// Twelve keys' chips, three rows deep.
 fn chips(frame: &mut Frame, area: Rect, chips: &[Chip]) {
-    let col_w = (usize::from(area.width).saturating_sub(1) / 12).clamp(4, 9);
+    let room = chip_room(area);
     let mut rows: [Vec<Span>; 3] = [vec![Span::raw(" ")], vec![Span::raw(" ")], vec![Span::raw(" ")]];
     for chip in chips {
         let ink = Style::default().fg(theme::ink_on(chip.field)).bg(chip.field);
         let cut = |text: &str| {
-            let text: String = text.chars().take(col_w - 2).collect();
-            format!(" {text:<w$}", w = col_w - 2)
+            let text: String = text.chars().take(room).collect();
+            format!(" {text:<room$}")
         };
         rows[0].push(Span::styled(cut(&chip.key), ink.add_modifier(Modifier::BOLD)));
         rows[1].push(Span::styled(cut(&chip.tag), ink));
@@ -181,13 +183,30 @@ fn chips(frame: &mut Frame, area: Rect, chips: &[Chip]) {
     }
 }
 
+/// The cells a chip has for its words.
+fn chip_room(area: Rect) -> usize {
+    (usize::from(area.width).saturating_sub(1) / 12).clamp(4, 9) - 2
+}
+
+/// A row of chips whose chords are named as they sound where every name
+/// fits its chip, and as their bare triads where any would be cut — a cut
+/// name, "Cmaj" for Cmaj7, would name the wrong chord. The chord in big
+/// letters and the status line always carry the whole name.
+fn fitted_chips(area: Rect, row: impl Fn(bool) -> Vec<Chip>) -> Vec<Chip> {
+    let room = chip_room(area);
+    let (full, plain) = (row(true), row(false));
+    let cut = |a: &str, b: &str| a != b && a.chars().count() > room;
+    if full.iter().zip(&plain).any(|(f, p)| cut(&f.tag, &p.tag) || cut(&f.lands, &p.lands)) { plain } else { full }
+}
+
 /// The grid's octave last played, key by key: each key, its chord, and
 /// what that is in the start chord's key — the keys sounding lit, the
 /// start chord's warm.
 fn grid_map(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
     let Ok(c) = u8::try_from((live.grid_focus() + 1) * 12) else { return };
     let lit = live.grid_lit();
-    let row: Vec<Chip> = (c..c.saturating_add(12).min(128))
+    let row = |coloured: bool| -> Vec<Chip> {
+        (c..c.saturating_add(12).min(128))
         .map(|k| {
             let triad = chord_of(k, live.home);
             let field = if lit & 1 << k != 0 {
@@ -201,13 +220,14 @@ fn grid_map(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
             // "C7" over "Gm" would read as a seventh chord.
             Chip {
                 key: phosphor_midi::note::pitch_class_spelled(k % 12, false).to_string(),
-                tag: chord_name(triad, Colour::Plain, None),
+                tag: live.named_if(coloured, triad, Colour::Plain, None),
                 lands: triad.numeral(live.home).to_string(),
                 field,
             }
         })
-        .collect();
-    chips(frame, area, &row);
+        .collect()
+    };
+    chips(frame, area, &fitted_chips(area, row));
 }
 
 /// A layer's twelve keys: each key's name, its move, and the chord it
@@ -217,27 +237,34 @@ fn key_map(frame: &mut Frame, area: Rect, live: &Live, layer: Layer) {
     let span = if live.mode == Mode::Simple { (live.split, 127) } else { layer.span() };
     let down = (span.0..=span.1).filter(|&n| n < 128 && live.keys.pressed & 1 << n != 0).fold(0u16, |m, n| m | 1 << (n % 12));
     let chord = live.walk.chord;
-    let mut row = Vec::with_capacity(12);
-    for k in 0..12u8 {
-        let key = layer.key_at(k);
-        let (tag, lands, field) = match key.action {
-            Action::Start => ("pick".to_string(), chord_name(Triad::new(k, false), Colour::Plain, None), theme::lattice_reach(false)),
-            Action::Bass => ("bass".to_string(), chord_name(chord, live.played.colour, Some(k)), theme::lattice_reach(false)),
-            Action::Voice(_) => (key.tag.to_string(), String::new(), theme::lattice_rest(false)),
-            Action::Go(..) | Action::Home => {
-                let (to, colour) = key.lands(chord, live.home).unwrap_or((chord, Colour::Plain));
-                let field = if matches!(key.action, Action::Go(Move::Stay, _)) {
-                    theme::lattice_rest(true)
-                } else {
-                    theme::lattice_reach(warm(key.action))
-                };
-                (tag_of(layer, k, colour, chord), chord_name(to, colour, None), field)
-            }
-        };
-        let field = if down & 1 << k != 0 { theme::glow().accent } else { field };
-        row.push(Chip { key: lattice_name(k).to_string(), tag, lands, field });
-    }
-    chips(frame, area, &row);
+    let row = |coloured: bool| -> Vec<Chip> {
+        let mut row = Vec::with_capacity(12);
+        for k in 0..12u8 {
+            let key = layer.key_at(k);
+            let (tag, lands, field) = match key.action {
+                Action::Start => {
+                    ("pick".to_string(), live.named_if(coloured, Triad::new(k, false), Colour::Plain, None), theme::lattice_reach(false))
+                }
+                Action::Bass => {
+                    ("bass".to_string(), live.named_if(coloured, chord, live.played.colour, Some(k)), theme::lattice_reach(false))
+                }
+                Action::Voice(_) => (key.tag.to_string(), String::new(), theme::lattice_rest(false)),
+                Action::Go(..) | Action::Home => {
+                    let (to, colour) = key.lands(chord, live.home).unwrap_or((chord, Colour::Plain));
+                    let field = if matches!(key.action, Action::Go(Move::Stay, _)) {
+                        theme::lattice_rest(true)
+                    } else {
+                        theme::lattice_reach(warm(key.action))
+                    };
+                    (tag_of(layer, k, colour, chord), live.named_if(coloured, to, colour, None), field)
+                }
+            };
+            let field = if down & 1 << k != 0 { theme::glow().accent } else { field };
+            row.push(Chip { key: lattice_name(k).to_string(), tag, lands, field });
+        }
+        row
+    };
+    chips(frame, area, &fitted_chips(area, row));
 }
 
 /// The two shapes a chord takes on the pads, and where the grid is.

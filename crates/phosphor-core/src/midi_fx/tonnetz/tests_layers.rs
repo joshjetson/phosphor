@@ -304,7 +304,7 @@ fn no_path_leaves_a_note_on_in_either_mode() {
                 for &k in keys {
                     rig.press(k);
                 }
-                for (p, v) in [(TONNETZ_LOW_PARAM, 45.0), (TONNETZ_SEVENTHS_PARAM, 1.0), (TONNETZ_VOICING_PARAM, 1.0)] {
+                for (p, v) in [(TONNETZ_LOW_PARAM, 45.0), (TONNETZ_CHORD_PARAM, 1.0), (TONNETZ_VOICING_PARAM, 1.0)] {
                     rig.d.set_parameter(p, v);
                     rig.block(&[]);
                 }

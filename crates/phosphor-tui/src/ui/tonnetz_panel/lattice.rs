@@ -25,6 +25,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 
+use phosphor_core::midi_fx::tonnetz::colour::Colour;
 use phosphor_core::midi_fx::tonnetz::lattice::{pitch_at, screen_distance, Cell, Triad};
 
 use super::super::hit::{HitMap, Target};
@@ -84,6 +85,8 @@ pub(super) struct PadScene {
     pub notes: [[Option<u8>; 8]; 8],
     /// One bit a pad, column + 8 × row.
     pub pressed: u64,
+    /// The pitch classes the pads down play.
+    pub held: u16,
     /// The pitch classes sounding.
     pub sounding: u16,
 }
@@ -96,6 +99,8 @@ pub(super) struct Scene<'a> {
     /// The seventh's partner, when the chord has one.
     pub partner: Option<Triad>,
     pub home: Triad,
+    /// The colour a chord landing plainly sounds in: the chord knob's.
+    pub base: Colour,
     pub hover: Option<Triad>,
     pub sounding: bool,
     pub tc: Color,
@@ -467,7 +472,11 @@ pub(super) fn draw_pads(buf: &mut Buffer, area: Rect, scene: &Scene, pads: &PadS
             for up in [true, false] {
                 let cell = Cell { x, y, up };
                 if lit(cell) == Lit::Chord {
-                    let name = super::chord_name(cell.triad(), phosphor_core::midi_fx::tonnetz::layers::Colour::Plain, None);
+                    // The chord knob colours a triad the pads hold exactly;
+                    // pads holding more sound as they are.
+                    let triad = cell.triad();
+                    let colour = if pads.held == triad.mask() { scene.base } else { Colour::Plain };
+                    let name = super::chord_name(triad, colour, scene.home, None);
                     let ink = theme::ink_on(ground_of(cell, Lit::Chord, scene.sounding, scene.tc, 0));
                     name_in(buf, &view, cell, &name, ink, w * 0.5);
                 }

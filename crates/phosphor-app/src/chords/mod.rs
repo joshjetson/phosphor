@@ -101,8 +101,20 @@ impl Chord {
     /// `C/E`.
     #[must_use]
     pub fn name(&self) -> String {
+        self.written(QUALITIES[self.quality].suffix)
+    }
+
+    /// The name in lead-sheet marks, for a display read at a glance:
+    /// `B°`, `C°7`, `Bø7`, `C+` (see [`vocab::symbol`]).
+    #[must_use]
+    pub fn symbol(&self) -> String {
+        self.written(vocab::symbol(QUALITIES[self.quality].suffix))
+    }
+
+    /// The root, `suffix`, and the bass after a slash.
+    fn written(&self, suffix: &str) -> String {
         use phosphor_midi::note::pitch_class_spelled;
-        let mut name = format!("{}{}", pitch_class_spelled(self.root, self.flats), QUALITIES[self.quality].suffix);
+        let mut name = format!("{}{suffix}", pitch_class_spelled(self.root, self.flats));
         if let Some(bass) = self.bass {
             name.push('/');
             name.push_str(pitch_class_spelled(bass, self.bass_flats));

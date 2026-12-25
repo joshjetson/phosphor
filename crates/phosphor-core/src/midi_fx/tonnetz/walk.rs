@@ -212,11 +212,11 @@ impl Walk {
         true
     }
 
-    /// The walk packed in a word for the panel: the chord, whether it is
-    /// sounding, and the trail. Zero is "no walk".
+    /// The walk packed in a word for the panel: the chord, counted from one
+    /// so that zero is "no walk", whether it is sounding, and the trail.
     #[must_use]
     pub fn to_bits(&self, sounding: bool) -> u64 {
-        let mut bits = PRESENT | u64::from(self.chord.index()) | u64::from(sounding) << 5 | u64::from(self.len) << 6;
+        let mut bits = u64::from(self.chord.index() + 1) | u64::from(sounding) << 5 | u64::from(self.len) << 6;
         for (i, t) in self.trail().iter().enumerate() {
             bits |= u64::from(t.index()) << (10 + 5 * i);
         }
@@ -226,11 +226,12 @@ impl Walk {
     /// The walk a word holds and whether it is sounding, or `None` for zero.
     #[must_use]
     pub fn from_bits(bits: u64) -> Option<(Self, bool)> {
-        if bits & PRESENT == 0 {
+        let chord = (bits & 0x1F) as u8;
+        if chord == 0 {
             return None;
         }
         let index = |shift: u32| Triad::from_index(((bits >> shift) & 0x1F) as u8 % 24);
-        let mut walk = Self::at(index(0));
+        let mut walk = Self::at(Triad::from_index((chord - 1) % 24));
         walk.len = (((bits >> 6) & 0xF) as u8).min(MAX_TRAIL as u8);
         for i in 0..usize::from(walk.len) {
             walk.trail[i] = index(10 + 5 * i as u32);
@@ -239,5 +240,4 @@ impl Walk {
     }
 }
 
-const PRESENT: u64 = 1 << 63;
-const _: () = assert!(10 + 5 * MAX_TRAIL < 63, "the trail outgrew the panel word");
+const _: () = assert!(10 + 5 * MAX_TRAIL <= 64, "the trail outgrew the panel word");

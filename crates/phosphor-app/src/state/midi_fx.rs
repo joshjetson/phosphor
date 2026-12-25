@@ -5,11 +5,12 @@
 //! the one path that also tells the mixer.
 
 use phosphor_core::fx::FxParamInfo;
+use phosphor_core::midi_fx::tonnetz::colour::Colour;
 use phosphor_core::midi_fx::tonnetz::pads::{Grid, GRID_LABELS};
 use phosphor_core::midi_fx::tonnetz::{
-    Mode, BASS_LABELS, KEYS_LABELS, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM,
+    Mode, BASS_LABELS, KEYS_LABELS, TONNETZ_BASS_PARAM, TONNETZ_CHORD_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM,
     TONNETZ_KEYS_PARAM, TONNETZ_LATCH_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_LABELS, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM,
-    TONNETZ_PARAMS, TONNETZ_SEVENTHS_PARAM, TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
+    TONNETZ_PARAMS, TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
     TONNETZ_VOICING_PARAM, TRIAD_LABELS,
 };
 use phosphor_core::midi_fx::{
@@ -130,7 +131,8 @@ impl MidiFxType {
             (Self::Tonnetz, TONNETZ_START_PARAM) => TRIAD_LABELS.get(idx).copied(),
             (Self::Tonnetz, TONNETZ_VOICING_PARAM) => VOICING_LABELS.get(idx.min(1)).copied(),
             (Self::Tonnetz, TONNETZ_BASS_PARAM) => BASS_LABELS.get(idx).copied(),
-            (Self::Tonnetz, TONNETZ_SEVENTHS_PARAM | TONNETZ_LATCH_PARAM) => HOLD_LABELS.get(idx).copied(),
+            (Self::Tonnetz, TONNETZ_CHORD_PARAM) => Some(Colour::from_knob(idx.min(255) as u8).label()),
+            (Self::Tonnetz, TONNETZ_LATCH_PARAM) => HOLD_LABELS.get(idx).copied(),
             (Self::Tonnetz, TONNETZ_TRAIL_PARAM) if idx == 0 => Some("off"),
             (Self::Tonnetz, TONNETZ_PADS_PARAM) => GRID_LABELS.get(idx).copied(),
             (Self::Tonnetz, TONNETZ_KEYS_PARAM) => KEYS_LABELS.get(idx.min(1)).copied(),

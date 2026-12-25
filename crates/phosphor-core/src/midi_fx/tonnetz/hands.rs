@@ -5,7 +5,8 @@
 
 use phosphor_plugin::MidiEvent;
 
-use super::layers::{Action, Colour, Layer, Voice};
+use super::colour::Colour;
+use super::layers::{Action, Layer, Voice};
 use super::pads::{self, pad_pitch, ARROW_CCS};
 use super::voice::Spread;
 use super::walk::Move;
@@ -185,7 +186,7 @@ impl Tonnetz {
             Voice::Closer => self.overlay.spread = Some(Spread::Close),
             Voice::Wider => self.overlay.spread = Some(Spread::Open),
             Voice::BassStep => self.overlay.bass = Some(self.bass_now().next()),
-            Voice::Sevenths => self.overlay.sevenths = Some(!self.sevenths_now()),
+            Voice::Colour => self.overlay.flip = !self.overlay.flip,
             Voice::Latch => {
                 self.overlay.latch = Some(!self.latched());
                 self.release_if_lifted(ev.sample_offset, out);

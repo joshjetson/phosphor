@@ -20,7 +20,7 @@ use ratatui::style::{Color, Modifier, Style};
 use phosphor_app::format::note_name;
 use phosphor_core::midi_fx::tonnetz::grid::{cell_of, key_of, HOME_OCTAVE};
 use phosphor_core::midi_fx::tonnetz::lattice::{pitch_at, Cell, Triad};
-use phosphor_core::midi_fx::tonnetz::layers::Colour;
+use phosphor_core::midi_fx::tonnetz::colour::Colour;
 
 use super::super::hit::{HitMap, Target};
 use super::super::kit::put_str;
@@ -56,8 +56,8 @@ pub(super) struct GridScene {
     /// The keys down, and those of them sounding.
     pub pressed: u128,
     pub lit: u128,
-    /// The colour the chords sounding have — maj7 and m7 with the 7ths on.
-    pub colour: Colour,
+    /// The colour every key's chord sounds in: the chord knob's.
+    pub base: Colour,
     /// The key under the pointer.
     pub hover: Option<u8>,
     /// The octave last played, which a window of the rows is kept round.
@@ -66,9 +66,20 @@ pub(super) struct GridScene {
 }
 
 impl GridScene {
-    /// A chord sounding, named in its colour.
+    /// A key's chord, named as it sounds: in the chord knob's colour,
+    /// "in key" in the start chord's.
     fn name(&self, triad: Triad) -> String {
-        chord_name(triad, self.colour, None)
+        chord_name(triad, self.base, self.start, None)
+    }
+
+    /// The names of `keys`' chords in `room` cells each: as they sound
+    /// where every one fits, the bare triads where any would run into its
+    /// neighbour — the key sounding is named whole regardless.
+    fn names(&self, keys: std::ops::Range<u8>, room: usize) -> impl Fn(u8, Triad) -> String + '_ {
+        let fits = keys.clone().all(|k| self.name(cell_of(k, self.start).triad()).chars().count() <= room);
+        move |k, triad| {
+            if fits || self.lit & 1 << k != 0 { self.name(triad) } else { chord_name(triad, Colour::Plain, self.start, None) }
+        }
     }
 
     /// How a key's triangle is lit.
@@ -143,6 +154,9 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut H
     };
     fill(buf, &view, &ground, &|cell| key(cell).map(Target::GridKey), hits);
 
+    // Two names side by side on a screen row are a square apart.
+    let span = |oct: i32| c_of(oct).map_or(if oct < 0 { 0 } else { 128 }, u8::from);
+    let named = scene.names(span(lo)..span(hi + 1), (w as usize).saturating_sub(1));
     for oct in lo..=hi {
         let Some(c) = c_of(oct) else { continue };
         for k in c..c.saturating_add(12).min(128) {
@@ -166,7 +180,7 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut H
                 }
                 continue;
             }
-            label(buf, &view, cell, 0, &chord_name(triad, Colour::Plain, None), bold);
+            label(buf, &view, cell, 0, &named(k, triad), bold);
             // The wide side of the triangle takes the second line: below
             // its middle for a lower half, above for an upper.
             let kdy = if cell.up { 1 } else { -1 };
@@ -213,6 +227,7 @@ fn strip(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut HitMap) {
     // Rows that still do not fit scroll to keep the key sounding in view.
     let sounding = (c..c.saturating_add(12).min(128)).rposition(|k| scene.lit & 1 << k != 0);
     let skip = sounding.map_or(0, |i| (i as u16 % rows + 1).saturating_sub(list.height));
+    let named = scene.names(c..c.saturating_add(12).min(128), usize::from(entry - 4));
     for (i, k) in (c..c.saturating_add(12).min(128)).enumerate() {
         let (col, row) = (i as u16 / rows, i as u16 % rows);
         let left = col * entry;
@@ -225,7 +240,7 @@ fn strip(buf: &mut Buffer, area: Rect, scene: &GridScene, hits: &mut HitMap) {
         let lit = scene.lit(k, triad);
         let field = ground_of(cell, lit, scene.sounding, scene.tc, 1);
         let ink = theme::ink_on(field);
-        let name = if lit == Lit::Chord { scene.name(triad) } else { chord_name(triad, Colour::Plain, None) };
+        let name = named(k, triad);
         let mark = if triad == scene.start { "\u{25C6}" } else { " " };
         let key = format!("{mark}{:<3}", phosphor_midi::note::pitch_class_spelled(k % 12, false));
         // The key a shade under its chord, except on the lit field, where

@@ -23,14 +23,15 @@ use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
 use phosphor_core::chord_vocab::{by_suffix, identify_mask};
+use phosphor_core::midi_fx::tonnetz::colour::Colour;
 use phosphor_core::midi_fx::tonnetz::lattice::Triad;
-use phosphor_core::midi_fx::tonnetz::layers::{key_to, key_words, Colour, Layer};
+use phosphor_core::midi_fx::tonnetz::layers::{key_to, key_words, Layer};
 use phosphor_core::midi_fx::tonnetz::pads::Grid;
 use phosphor_core::midi_fx::tonnetz::walk::{key_between, Move, Walk};
 use phosphor_core::midi_fx::tonnetz::{
     grid::{chord_of, octave, HOME_OCTAVE},
-    Mode, Played, MIN_RANGE, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_KEYS_PARAM,
-    TONNETZ_LOW_PARAM, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM, TONNETZ_PARAMS, TONNETZ_SEVENTHS_PARAM,
+    Mode, Played, MIN_RANGE, TONNETZ_BASS_PARAM, TONNETZ_CHORD_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM,
+    TONNETZ_KEYS_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_PARAM, TONNETZ_PADS_PARAM, TONNETZ_PARAMS,
     TONNETZ_SPLIT_PARAM, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
 };
 use phosphor_core::midi_fx::HandKeys;
@@ -60,6 +61,8 @@ struct Live {
     keys: HandKeys,
     played: Played,
     home: Triad,
+    /// The chord knob.
+    knob: Colour,
     bass: bool,
     split: u8,
     trail: usize,
@@ -85,11 +88,8 @@ impl Live {
         let keys = if told.is_some() { keys } else { HandKeys::default() };
         let mut played = Played::from_word(if told.is_some() { word } else { 0 });
         if told.is_none() {
-            // Resting: the colour the knob gives and the start's corner.
+            // Resting: the start's corner.
             played.corner = home.root;
-            if param(TONNETZ_SEVENTHS_PARAM) > 0 {
-                played.colour = Colour::Seventh;
-            }
         }
         let (walk, sounding) = told.unwrap_or((Walk::at(home), false));
         Self {
@@ -99,6 +99,7 @@ impl Live {
             keys,
             played,
             home,
+            knob: Colour::from_knob(param(TONNETZ_CHORD_PARAM)),
             bass: param(TONNETZ_BASS_PARAM) > 0,
             split: param(TONNETZ_SPLIT_PARAM),
             trail: usize::from(param(TONNETZ_TRAIL_PARAM)),
@@ -126,10 +127,38 @@ impl Live {
 
     /// What a grid key sounding is playing, named: in one, the chord the
     /// engine says it struck; in a stack, the key's own chord — both in the
-    /// colour the engine reports, sevenths and all.
+    /// chord knob's colour.
     fn grid_chord(&self, key: u8) -> String {
         let triad = if self.stack { chord_of(key, self.home) } else { self.walk.chord };
-        chord_name(triad, self.played.colour, None)
+        self.named(triad, Colour::Plain)
+    }
+
+    /// The colour a chord landing with `landing` sounds in: a key's own,
+    /// or the chord knob's under the voicing key's toggle.
+    fn colour(&self, landing: Colour) -> Colour {
+        landing.over(self.knob, self.played.flip)
+    }
+
+    /// `triad` named as it sounds landing with `landing`.
+    fn named(&self, triad: Triad, landing: Colour) -> String {
+        self.named_if(true, triad, landing, None)
+    }
+
+    /// `triad` over `bass`, named as it sounds landing with `landing` —
+    /// or, not `coloured`, as the bare triad.
+    fn named_if(&self, coloured: bool, triad: Triad, landing: Colour, bass: Option<u8>) -> String {
+        let colour = if coloured { self.colour(landing) } else { Colour::Plain };
+        chord_name(triad, colour, self.home, bass)
+    }
+
+    /// The triangle the chord's seventh comes from, lit beside it while
+    /// the chord holds all three of its notes — a maj7, a m7, a ninth.
+    fn partner(&self) -> Option<Triad> {
+        let chord = self.walk.chord;
+        let (tones, n) = self.colour(self.played.colour).tones(chord, self.home);
+        let held = tones[..n].iter().fold(0u16, |m, &pc| m | 1 << pc);
+        let partner = chord.seventh_partner();
+        (held & partner.mask() == partner.mask()).then_some(partner)
     }
 
     /// The octave the grid keeps in view: the highest key sounding, or
@@ -177,13 +206,13 @@ impl Live {
             return match identify_mask(pcs, bass) {
                 Some((root, quality)) => {
                     let over = (self.bass && bass != root).then_some(bass);
-                    phosphor_app::chords::Chord::spelled(root, quality, over).name()
+                    phosphor_app::chords::Chord::spelled(root, quality, over).symbol()
                 }
                 None => (0..12u8).filter(|pc| pcs & 1 << pc != 0).map(lattice_name).collect::<Vec<_>>().join(" "),
             };
         }
         let bass = if self.bass || self.bass_key_down() { lowest } else { None };
-        chord_name(self.walk.chord, self.played.colour, bass.map(|b| b % 12))
+        chord_name(self.walk.chord, self.colour(self.played.colour), self.home, bass.map(|b| b % 12))
     }
 
     /// Whether a key of the layers' bass octaves is down.
@@ -203,11 +232,17 @@ fn pcs_of(keys: u128) -> u16 {
     (0..128u8).filter(|&n| keys & 1 << n != 0).fold(0, |m, n| m | 1 << (n % 12))
 }
 
-/// A triad's name in a colour, over a bass.
-pub(super) fn chord_name(triad: Triad, colour: Colour, bass: Option<u8>) -> String {
-    let quality = by_suffix(colour.suffix(triad.minor)).unwrap_or(0);
+/// A triad's name in a colour — "in key" in `home`'s key — over a bass,
+/// in lead-sheet marks.
+pub(super) fn chord_name(triad: Triad, colour: Colour, home: Triad, bass: Option<u8>) -> String {
+    let quality = by_suffix(colour.suffix(triad, home)).unwrap_or(0);
     let bass = bass.filter(|&b| b != triad.root);
-    phosphor_app::chords::Chord::spelled(triad.root, quality, bass).name()
+    phosphor_app::chords::Chord::spelled(triad.root, quality, bass).symbol()
+}
+
+/// The start chord's name: the triad the start knob names.
+fn start_name(live: &Live) -> String {
+    chord_name(live.home, Colour::Plain, live.home, None)
 }
 
 pub(super) fn render(
@@ -249,8 +284,9 @@ pub(super) fn render(
     let scene = lattice::Scene {
         chord: live.walk.chord,
         trail: live.trail(),
-        partner: (live.played.colour == Colour::Seventh).then(|| live.walk.chord.seventh_partner()),
+        partner: live.partner(),
         home: live.home,
+        base: live.colour(Colour::Plain),
         hover,
         sounding: live.sounding,
         tc,
@@ -265,7 +301,7 @@ pub(super) fn render(
         sounding: live.sounding,
         pressed: live.keys.pressed,
         lit: live.grid_lit(),
-        colour: live.played.colour,
+        base: live.colour(Colour::Plain),
         hover: hovered.and_then(|t| if let Target::GridKey(k) = t { Some(k) } else { None }),
         focus: live.grid_focus(),
         tc,
@@ -308,16 +344,18 @@ fn pad_scene(live: &Live) -> lattice::PadScene {
     let (cols, rows) = live.grid.size();
     let mut notes = [[None; 8]; 8];
     let mut pressed = 0u64;
+    let mut held = 0u16;
     for r in 0..rows {
         for c in 0..cols {
             let note = live.grid.note_of((c, r), live.first);
             notes[usize::from(r)][usize::from(c)] = note;
             if note.is_some_and(|n| live.keys.pressed & 1 << n != 0) {
                 pressed |= 1 << (c + 8 * r);
+                held |= 1 << phosphor_core::midi_fx::tonnetz::pads::pad_pitch(live.played.corner, (c, r));
             }
         }
     }
-    lattice::PadScene { cols, rows, corner: live.played.corner, notes, pressed, sounding: live.sounding_pcs() }
+    lattice::PadScene { cols, rows, corner: live.played.corner, notes, pressed, held, sounding: live.sounding_pcs() }
 }
 
 /// The triad three pads make, by the notes they send.
@@ -353,7 +391,7 @@ fn title(instance: &MidiFxInstance, live: &Live, wide: bool, fed: Option<&str>) 
 
 /// The chord's numeral from the start chord, or that it is home.
 fn numeral_words(live: &Live) -> String {
-    let start = chord_name(live.home, Colour::Plain, None);
+    let start = start_name(live);
     if live.walk.chord == live.home {
         format!("home \u{00b7} start {start}")
     } else {
@@ -377,8 +415,8 @@ fn status(live: &Live) -> Line<'static> {
         };
         return Line::from(vec![Span::styled(" home ", accent), Span::styled(hint, theme::muted())]);
     };
-    let from = chord_name(before, Colour::Plain, None);
-    let to = chord_name(live.walk.chord, Colour::Plain, None);
+    let from = live.named(before, Colour::Plain);
+    let to = live.named(live.walk.chord, live.played.colour);
     let words = match live.layer() {
         Some(layer) if live.mode == Mode::Layers => {
             key_to(layer, before, live.walk.chord, live.home).map(|k| key_words(layer, k, before).1)
@@ -403,7 +441,7 @@ fn status(live: &Live) -> Line<'static> {
 /// behind it, in one — or, at rest, where the start chord is.
 fn grid_status(live: &Live, accent: Style) -> Line<'static> {
     let lit = live.grid_lit();
-    let start = chord_name(live.home, Colour::Plain, None);
+    let start = start_name(live);
     if lit == 0 {
         let (head, rest) = if live.sounding {
             (format!(" {} ", live.name()), "\u{00b7} latched \u{00b7} x stops it".to_string())
@@ -432,8 +470,8 @@ fn path_words(live: &Live, width: usize) -> Line<'static> {
     if trail.is_empty() {
         return Line::default();
     }
-    let mut names: Vec<String> = trail.iter().rev().map(|&t| chord_name(t, Colour::Plain, None)).collect();
-    names.push(chord_name(live.walk.chord, Colour::Plain, None));
+    let mut names: Vec<String> = trail.iter().rev().map(|&t| live.named(t, Colour::Plain)).collect();
+    names.push(live.named(live.walk.chord, live.played.colour));
     let mut text = names.join(" \u{203A} ");
     // Cut from the front, where the oldest steps are.
     while text.chars().count() + 3 > width && names.len() > 1 {
@@ -541,13 +579,17 @@ pub(crate) fn tip(nav: &NavState, index: u8) -> Option<String> {
     let d = "\u{00b7}";
     let live = open_live(nav)?;
     let to = Triad::from_index(index);
-    let name = chord_name(to, Colour::Plain, None);
     let layer = live.layer().unwrap_or(Layer::Single);
     let reach = if live.mode == Mode::Simple {
         key_between(live.walk.chord, to).map(|k| (k, Move::of_key(k).words()))
     } else {
         key_to(layer, live.walk.chord, to, live.home).map(|k| (k, key_words(layer, k, live.walk.chord).1))
     };
+    // Named as the key that reaches it would play it, in its own colour.
+    let landing = reach
+        .and_then(|(k, _)| layer.key_at(k).lands(live.walk.chord, live.home))
+        .map_or(Colour::Plain, |(_, colour)| colour);
+    let name = live.named(to, landing);
     Some(match reach {
         Some((0, _)) if to == live.walk.chord => format!("{name} {d} here {d} click strikes it again {d} key C"),
         Some((k, words)) => format!("{name} {d} click plays it {d} key {} ({words})", lattice_name(k)),
@@ -562,8 +604,8 @@ pub(crate) fn grid_tip(nav: &NavState, key: u8) -> Option<String> {
     let live = open_live(nav)?;
     let d = "\u{00b7}";
     let triad = chord_of(key, live.home);
-    let start = chord_name(live.home, Colour::Plain, None);
-    let name = chord_name(triad, Colour::Plain, None);
+    let start = start_name(&live);
+    let name = live.named(triad, Colour::Plain);
     let at = phosphor_app::format::note_name(key);
     Some(format!("{name} {d} {} of {start} {d} key {at} {d} click plays it", triad.numeral(live.home)))
 }
@@ -574,5 +616,5 @@ pub(crate) fn pad_tip(nav: &NavState, notes: [u8; 3]) -> Option<String> {
     let live = open_live(nav)?;
     let triad = pad_triad(&live, notes)?;
     let d = "\u{00b7}";
-    Some(format!("{} {d} click plays its three pads", chord_name(triad, Colour::Plain, None)))
+    Some(format!("{} {d} click plays its three pads", live.named(triad, Colour::Plain)))
 }

@@ -8,10 +8,11 @@
 mod tests {
     use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEventKind};
     use phosphor_core::midi_fx::tonnetz::lattice::Triad;
-    use phosphor_core::midi_fx::tonnetz::layers::{Colour, Layer};
+    use phosphor_core::midi_fx::tonnetz::colour::Colour;
+    use phosphor_core::midi_fx::tonnetz::layers::Layer;
     use phosphor_core::midi_fx::tonnetz::walk::Walk;
     use phosphor_core::midi_fx::tonnetz::{
-        Played, TONNETZ_BASS_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_PARAM,
+        Played, TONNETZ_BASS_PARAM, TONNETZ_CHORD_PARAM, TONNETZ_FIRST_PARAM, TONNETZ_HIGH_PARAM, TONNETZ_LOW_PARAM, TONNETZ_MODE_PARAM,
         TONNETZ_PADS_PARAM, TONNETZ_PARAMS, TONNETZ_START_PARAM, TONNETZ_TRAIL_PARAM,
     };
     use phosphor_core::midi_fx::HandKeys;
@@ -70,7 +71,7 @@ mod tests {
     }
 
     fn played(layer: Layer) -> Played {
-        Played { colour: Colour::Plain, layer, corner: 0, octaves: 0 }
+        Played { colour: Colour::Plain, flip: false, layer, corner: 0, octaves: 0 }
     }
 
     fn tell(app: &App, ti: usize, trail: &[Triad], chord: Triad) {
@@ -428,23 +429,77 @@ mod tests {
 
     /// A panel too narrow for the triangles' names lists the octave played
     /// last, key by key with its chord, and names what sounds in its
-    /// colour — Cmaj7 with the 7ths on, not C.
+    /// colour — Cmaj7 with the chord knob on 7th, not C.
     #[test]
     fn a_narrow_grid_lists_its_keys_and_names_what_sounds() {
-        let (app, ti) = with_panel(GRID);
+        let (mut app, ti) = with_panel(GRID);
         let small = screen(&app, 60, 16);
         // The octave once at the top, each key by its letter: "C7 Gm" would
         // read as a seventh chord.
         assert!(small.contains("octave 4") && small.contains(" C  Gm") && small.contains("\u{25C6}F  C"), "{small}");
         assert!(!small.contains("C4  Gm"), "no octave on the keys: {small}");
-        let mut seventh = played(Layer::Single);
-        seventh.colour = Colour::Seventh;
+        app.write_midi_fx_param(ti, 0, TONNETZ_CHORD_PARAM, 1.0);
         let keys = HandKeys { chord: 1 << 60 | 1 << 64 | 1 << 67 | 1 << 71, pressed: 1 << 65, fitted: 0 };
-        tell_all(&app, ti, &[], Triad::C, seventh, keys);
+        tell_all(&app, ti, &[], Triad::C, played(Layer::Single), keys);
         let small = screen(&app, 60, 16);
         assert!(small.contains("tonnetz grid \u{00b7} Cmaj7") && small.contains("\u{25C6}F  Cmaj"), "in its colour: {small}");
         let shown = screen(&app, 140, 40);
         assert!(shown.contains("key F4: Cmaj7"), "so does the status line: {shown}");
+    }
+
+    /// The chord knob names every chord as it sounds, in lead-sheet marks:
+    /// the title, the big letters' words, the status line, the path, the
+    /// keys' chips and the grid's triangles — and its knob reads in words.
+    #[test]
+    fn the_chord_knob_names_chords_as_they_sound() {
+        let (mut app, ti) = with_panel(LAYERS);
+        let t = Triad::new;
+        for (knob, chord, want) in [
+            (Colour::Ninth, Triad::C, "Cmaj9"),
+            (Colour::Eleventh, t(9, true), "Am11"),
+            (Colour::Eleventh, Triad::C, "Cmaj9#11"),
+            (Colour::Thirteenth, Triad::C, "Cmaj13"),
+            (Colour::Dim7, Triad::C, "C\u{00b0}7"),
+            (Colour::Dim, t(11, true), "B\u{00b0}"),
+            (Colour::HalfDim, t(11, true), "B\u{00f8}7"),
+            (Colour::Aug, Triad::C, "C+"),
+            (Colour::Sus4, Triad::C, "Csus4"),
+            (Colour::Sixth, Triad::C, "C6"),
+            (Colour::Add9, Triad::C, "Cadd9"),
+            (Colour::Dom7, t(9, true), "A7"),
+        ] {
+            app.write_midi_fx_param(ti, 0, TONNETZ_CHORD_PARAM, f32::from(knob.knob()));
+            tell(&app, ti, &[], chord);
+            let small = screen(&app, 60, 16);
+            assert!(small.contains(&format!("tonnetz layers \u{00b7} {want} ")), "{knob:?}: {small}");
+            let wide = screen(&app, 140, 40);
+            let row = wide.lines().find(|l| l.contains(" chord ")).unwrap_or_default();
+            assert!(row.contains(knob.label()), "the knob reads {}: {wide}", knob.label());
+        }
+        // In key, from C up a fifth: the path and the status name what
+        // sounded — the I's maj7, the V's dominant — and the chips each
+        // key's chord as it will sound.
+        app.write_midi_fx_param(ti, 0, TONNETZ_CHORD_PARAM, f32::from(Colour::InKey.knob()));
+        tell(&app, ti, &[Triad::C], t(7, false));
+        let wide = screen(&app, 140, 40);
+        assert!(wide.contains("Cmaj7\u{2192}G7"), "the status line: {wide}");
+        assert!(wide.contains("Cmaj7 \u{203A} G7"), "the path: {wide}");
+        // From G: up a fifth is D7, L is Bm7, R is Em7 — where every name
+        // fits its chip; where one would be cut, the bare triads, so no
+        // chip says "Cmaj" for Cmaj7.
+        let wider = screen(&app, 180, 45);
+        assert!(wider.contains(" D7 ") && wider.contains(" Bm7 ") && wider.contains(" Em7 "), "the chips, from G: {wider}");
+        assert!(wide.contains(" Bm ") && !wide.contains("Cmaj "), "the chips cut: {wide}");
+        // The voicing key's toggle, told by the engine: the colour off.
+        let mut off = played(Layer::Single);
+        off.flip = true;
+        tell_all(&app, ti, &[], t(7, false), off, HandKeys::default());
+        assert!(screen(&app, 60, 16).contains("tonnetz layers \u{00b7} G "), "the triad");
+        // The grid names every key's chord in the knob's colour.
+        let (mut grid, gi) = with_panel(GRID);
+        grid.write_midi_fx_param(gi, 0, TONNETZ_CHORD_PARAM, f32::from(Colour::InKey.knob()));
+        let shown = screen(&grid, 140, 40);
+        assert!(shown.contains("Cmaj7") && shown.contains("G7") && shown.contains("Am7"), "{shown}");
     }
 
     /// Every triangle of the grid is a place: pressed, it plays the one

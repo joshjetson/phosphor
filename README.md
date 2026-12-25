@@ -2104,7 +2104,7 @@ octave you know the pattern of them all:
 | C4 – B4 | two-step | the 12 chords the single moves can't reach, so the two octaves cover all 24 |
 | C5 – B5 | named | moves with names, counted from the chord: C# the tritone sub, D the V of V, Eb E Ab A the chromatic mediants, F the borrowed iv, G the V7, Bb the backdoor bVII7, C home, F# and B a step round the octatonic and hexatonic cycles |
 | C6 – B6 | colour | the single moves again, landing with colour: maj7/m7, add9, sus2, sus4, and G lands on the dominant 7 |
-| C7 – C8 | voicing | C/D an octave down/up, C#/D# the inversion below/above, E closer, F wider, F# the next bass, G sevenths on/off, G# latch on/off, A back to the chord before, Bb again, B home, C8 everything off |
+| C7 – C8 | voicing | C/D an octave down/up, C#/D# the inversion below/above, E closer, F wider, F# the next bass, G the chord knob's colour off/on (sevenths on/off when the knob is on triad), G# latch on/off, A back to the chord before, Bb again, B home, C8 everything off |
 
 The voicing keys change how the chord sounds, not your knobs. They reset
 when you press play or go home.
@@ -2210,7 +2210,7 @@ knob says what happens when you hold more than one key:
   key at a time, so try stack from a MIDI keyboard, or hold a triangle
   with the mouse and play a key.
 
-**7ths**, **bass** and **voicing** work as in the other modes, except that
+**chord**, **bass** and **voicing** work as in the other modes, except that
 nothing is voiced below C1 from the C1 octave up, and a bass note that
 would fall under C1 is left out rather than rumbling. Pressing
 play, a loop coming round or a clip starting stops a latched chord if no
@@ -2250,8 +2250,8 @@ the mode doesn't use is drawn dim:
 - **voicing** — **close** or **drop2** (wider).
 - **bass** — **off**, **root** (the chord's root under the range) or
   **lowest** (the lowest voice an octave down, so you hear inversions).
-- **7ths** — **on** adds a seventh: maj7 on a major chord, m7 on a minor
-  one. On the map it's the triangle next door, lit with it.
+- **chord** — the colour every chord plays in (see below). Default
+  **triad**.
 - **latch** — **on** keeps the chord ringing after you let go, until the
   next key moves it. Not used with keys on stack.
 - **trail** — how many past chords the map draws.
@@ -2263,6 +2263,53 @@ the mode doesn't use is drawn dim:
 Panel keys: **`g`** goes back to the start chord, **`G`** makes the chord
 you're on the start chord, **`x`** stops a latched chord, **`r`** learns a
 pad grid.
+
+### The chord knob: sevenths, ninths and more
+
+The walk moves between major and minor chords. The **chord** knob turns
+every one of them into a bigger chord on the same root, so the same moves
+play lusher harmony. Turn it while you hold a chord and it changes at
+once; the notes the two share keep ringing.
+
+| chord | on C | on Am |
+|---|---|---|
+| **triad** | C | Am |
+| **7th** | Cmaj7 | Am7 |
+| **in key** | the 7th each chord has in the start key (below) | |
+| **9th** | Cmaj9 | Am9 |
+| **11th** | Cmaj9#11 | Am11 |
+| **13th** | Cmaj13 | Am13 |
+| **6th** | C6 | Am6 |
+| **add9** | Cadd9 | Amadd9 |
+| **dom7** | C7 | A7 |
+| **sus2** / **sus4** | Csus2 / Csus4 | Asus2 / Asus4 |
+| **dim** / **dim7** | C° / C°7 | A° / A°7 |
+| **ø7** | Cø7 | Aø7 |
+| **aug** | C+ | A+ |
+
+**in key** gives every minor chord its m7, and a major chord a dominant 7
+when the start key holds its flat seventh, a maj7 when it doesn't. With
+start on C: Cmaj7 Dm7 Em7 Fmaj7 G7 Am7. Chords from outside the key follow
+the same rule, so D, E, A and B play as D7, E7, A7 and B7, which lead back
+into the key, Ab and Eb as Abmaj7 and Ebmaj7, and Db as Db7. With start on
+Am it's Am7 Dm7 Em7 Cmaj7 Fmaj7 G7, and E plays E7.
+
+The 11th on a major chord raises the eleventh (Cmaj9#11), because a
+plain eleventh clashes with the third. dom7, sus, dim, ø7 and aug set the
+chord's quality themselves, whatever the move left. Keys with a colour of
+their own (the colour layer, the named V7 moves) keep it. On the pads, the
+knob colours three pads that make a chord; more pads play as you hold
+them. Voicing key **G7** turns the colour off and back on.
+
+Big chords are voiced like a pianist would. If one doesn't fit the range
+it drops its fifth first, then its root when the bass is playing it, and a
+drop2 chord closes up. The third, the seventh and the colour note always
+stay. A chord never sounds more than six notes, bass included. Stacking
+big chords on the grid uses a lot of voices, so give your synth enough
+polyphony.
+
+Songs saved with the old **7ths** knob open with **chord** on **triad**
+(7ths off) or **7th** (7ths on) and sound exactly the same.
 
 Every time you press play, every time a loop comes round and every time a
 clip begins, the walk starts again at the start chord. So a clip of moves
@@ -3477,7 +3524,8 @@ is one octave of moves repeated; pads mode makes a grid controller the map
 itself; grid mode makes every key a chord, one row of the map an octave.
 Its panel draws the map with your chord lit and every key's
 destination labelled. Knobs: `mode`, `split`, `start`, `low`, `high`,
-`voicing`, `bass`, `7ths`, `latch`, `trail`, `pads`, `first`, `keys`. On
+`voicing`, `bass`, `chord` (triad, 7th, in key, 9th, 11th, 13th, 6th,
+add9, dom7, sus, dim, ø7, aug), `latch`, `trail`, `pads`, `first`, `keys`. On
 the panel `g` goes home, `G` makes this chord home, `x` stops a latched
 chord, `r` learns a pad grid; click a triangle to play it. Full section:
 [Tonnetz](#tonnetz--walk-from-chord-to-chord-one-key-a-move).

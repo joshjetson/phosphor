@@ -35,7 +35,7 @@
 use phosphor_plugin::MidiEvent;
 
 use super::lattice::{Cell, Triad};
-use super::layers::Colour;
+use super::colour::Colour;
 use super::voice::stacked;
 use super::{newest, Bass, Mode, Tonnetz, MIN_RANGE};
 
@@ -265,10 +265,10 @@ impl Tonnetz {
     }
 
     /// The notes `key` holds in a stack: `chord` in root position in its
-    /// octave, in the 7ths knob's colour, the bass an octave under its root
-    /// when the bass knob asks for one.
+    /// octave, in the chord knob's colour, the bass an octave under its
+    /// root when the bass knob asks for one.
     fn stack_notes(&self, key: u8, chord: Triad) -> u128 {
-        let (tones, n) = self.colour_now().tones(chord);
+        let (tones, n) = self.tones_of(chord);
         let v = stacked(&tones[..n], root_pitch(key, chord), self.spread_now());
         let bass = match self.bass_now() {
             Bass::Off => None,

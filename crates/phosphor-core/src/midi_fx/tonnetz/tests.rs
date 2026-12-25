@@ -283,7 +283,7 @@ fn the_trail_remembers_and_travels() {
 
 /// Every voicing of `tones` inside the range: the brute force the search
 /// is checked against.
-fn all_voicings(tones: &[u8], low: u8, high: u8) -> Vec<Voicing> {
+pub(super) fn all_voicings(tones: &[u8], low: u8, high: u8) -> Vec<Voicing> {
     let want: u16 = tones.iter().fold(0, |m, t| m | 1 << t);
     let mut found = Vec::new();
     let notes: Vec<u8> = (low..=high).filter(|n| want & 1 << (n % 12) != 0).collect();
@@ -506,7 +506,7 @@ fn no_release_path_leaves_a_note_on() {
         (TONNETZ_VOICING_PARAM, 1.0),
         (TONNETZ_BASS_PARAM, 1.0),
         (TONNETZ_BASS_PARAM, 2.0),
-        (TONNETZ_SEVENTHS_PARAM, 1.0),
+        (TONNETZ_CHORD_PARAM, 1.0),
         (TONNETZ_SPLIT_PARAM, 72.0),
         (TONNETZ_START_PARAM, 9.0),
         (TONNETZ_TRAIL_PARAM, 0.0),
@@ -668,7 +668,7 @@ fn the_device_never_allocates() {
         &[off(0, 67), off(0, 70), off(0, 72), off(0, 71)],
     ];
     let n = crate::alloc_count::allocations_during(|| {
-        for (p, v) in [(TONNETZ_SEVENTHS_PARAM, 1.0), (TONNETZ_BASS_PARAM, 1.0), (TONNETZ_VOICING_PARAM, 1.0)] {
+        for (p, v) in [(TONNETZ_CHORD_PARAM, 1.0), (TONNETZ_BASS_PARAM, 1.0), (TONNETZ_VOICING_PARAM, 1.0)] {
             d.set_parameter(p, v);
             for block in blocks {
                 out.clear();
