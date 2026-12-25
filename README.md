@@ -877,7 +877,9 @@ ROM1A/1B, ROM2A/2B, ROM3A/3B, ROM4A/4B — decoded from the ROM sysex dumps rath
 than recreated. That includes the ones that defined the instrument: `E.PIANO 1`,
 `BASS    1`, `TUB BELLS`, `BRASS   1`, `STRINGS 1`, `HARPSICH 1`, and the novelty
 voices Yamaha shipped alongside them (`TAKE OFF`, `WASP STING`, `..GOTCHA..`).
-Pick a cartridge with the `bank` parameter, then a voice with `patch`.
+Pick a cartridge with the `bank` parameter, then a voice with `patch`;
+stepping `patch` stays in the cartridge (see
+[Programs and banks](#programs-and-banks)).
 
 
 **Jupiter-8** (64 patches): the factory bank in Roland's own 8x8 numbering — `11 NEG SYNC`,
@@ -934,7 +936,8 @@ release rather than recreated, in the instrument's five banks of one hundred):
 `Wub Acid`, `Circus Triangles`, `Prophet Six String`, `Mass Effect`,
 `T8 Piano` and the rest — including the forty `P5` programs, Sequential's own
 ports of the original Prophet-5 factory bank. Pick a bank with `bank`, a
-program with `program`.
+program with `program` — stepping the program stays in its bank (see
+[Programs and banks](#programs-and-banks)).
 
 **TEO-5** (all 256 factory programs, decoded from Oberheim's own SysEx release
 rather than recreated, in the instrument's sixteen banks of sixteen):
@@ -944,7 +947,8 @@ rather than recreated, in the instrument's sixteen banks of sixteen):
 `Lofi Pad`, `Fields Pad` and the rest, each filed under the category the
 instrument files it under — pad, lead, bass, poly, keys, string, pluck, bell,
 arp, brass, voice, organ, perc, tuned perc, sfx. Pick a bank with `bank`, a
-program with `program`.
+program with `program` — stepping the program stays in its bank (see
+[Programs and banks](#programs-and-banks)).
 
 ---
 
@@ -3889,6 +3893,11 @@ same keys as any instrument's or effect's. See
 opens. `j`/`k` rows, `Enter` on a preset loads it, `Enter` on the save row
 names and saves the current panel, `d` deletes (confirmed), `Esc` closes.
 
+**Programs and banks (factory sounds)** — Select an instrument track,
+`Space+3`, `Tab` to `[inst]`, `k` up to the program. `h`/`l` step the
+programs of this bank and come round inside it; `H`/`L` step the bank and
+keep the program number. See [Programs and banks](#programs-and-banks).
+
 **Progressions** — Open the chord device's panel (see Chord device), press
 `e`: the progression editor opens. `j`/`k` picks a chord row, `Tab` the
 column (root / quality / bass), `h`/`l` turns it. `a` adds a chord, `d`
@@ -4579,7 +4588,7 @@ The first control is always the patch selector.
 |-----|--------|
 | `j` / `k` | Move between controls, on through the sections |
 | `h` / `l` | Turn the control under the cursor — a knob by a step, a selector to the next position |
-| `H` / `L` | A stride — a quarter of a knob's travel, or ten places along a selector |
+| `H` / `L` | A stride — a quarter of a knob's travel, or ten places along a selector · on a program, the next bank |
 | `[` / `]` | The section before / after |
 | `Enter` | Hold the control · `Enter` again types a value |
 | `v` | The face |
@@ -4591,6 +4600,30 @@ The narrow `[synth]` column beside it lists the sections while this tab is
 open — `j`/`k` jumps between them, `l` goes into the panel — and the whole
 list of controls again when the piano roll is beside it. A patch selector
 reloads the whole panel, and every value of it reaches the audio thread.
+
+### Programs and banks
+
+Stepping through programs stays in the bank you are in, the way the
+program buttons on a Prophet or a DX7 do, so you can hear one whole bank
+by stepping through it.
+
+- On the program (or patch) control, `h`/`l` step the program. Past the
+  last one in the bank you come round to its first; before the first, to
+  its last. The bank never changes.
+- `H`/`L` on the program change the bank and keep the program number —
+  program 7 of bank 2 goes to program 7 of bank 3. A shorter bank stops on
+  its last program. After the last bank comes the first.
+- The Prophet-6, TEO-5 and DX7 also have their own bank control; `h`/`l`
+  on it changes the bank the same way.
+- The Jupiter-8 (11–88), Juno-60 (11–78) and the Phosphor Synth (P, A, B,
+  M, W) have one patch control numbered in banks; `H`/`L` is their bank.
+- The Odyssey, Little Phatty and Rhodes have no banks: `h`/`l` come round
+  the whole list and `H`/`L` move ten.
+
+The program reads with its number in the bank — `07 Sync Growl` — and the
+hint bar says `hl·program  H/L·bank` while you are on it. The mouse wheel,
+a drag and the Deck's knobs step it just as the keys do. Songs open on the
+program they were saved on.
 
 ### Piano Roll — Navigation Mode
 

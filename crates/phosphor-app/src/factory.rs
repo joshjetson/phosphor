@@ -48,7 +48,7 @@ impl FactorySound {
 ///
 /// A table rather than a list built per call: a track header asks it every
 /// frame for the patch name it shows.
-fn selectors(instrument: InstrumentType) -> &'static [usize] {
+pub(crate) fn selectors(instrument: InstrumentType) -> &'static [usize] {
     use phosphor_dsp::{drum_rack, dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5};
     match instrument {
         InstrumentType::Synth => &[synth::P_PATCH],

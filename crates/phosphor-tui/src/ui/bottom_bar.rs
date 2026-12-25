@@ -10,6 +10,36 @@ fn tonnetz_on_pads(nav: &NavState) -> bool {
     })
 }
 
+/// The instrument panel's hints, said for a program or bank control under
+/// the cursor: `h`/`l` step the program inside its bank and `H`/`L` the
+/// bank (see `phosphor_app::program_bank`), so the hint names them rather
+/// than "adjust" and "stride". Every other list passes through unchanged.
+fn program_hints<'a>(nav: &NavState, mut keys: Vec<(&'a str, &'a str)>) -> Vec<(&'a str, &'a str)> {
+    let Some(view) = nav.panel().filter(|_| nav.panel_has_keys()) else { return keys };
+    let at = nav.clip_view.synth_param_cursor;
+    if phosphor_app::program_bank::turn(view.instrument, at, true, true).is_none() {
+        return keys;
+    }
+    let program = phosphor_app::program_bank::is_program(view.instrument, at);
+    let one_bank = phosphor_app::program_bank::banks(view.instrument).is_some_and(|b| b.len() == 1);
+    let stride = if one_bank { "by 10" } else { "bank" };
+    for hint in &mut keys {
+        match hint.0 {
+            "hl" => hint.1 = if program { "program" } else { "bank" },
+            "H/L" => hint.1 = if program { stride } else { "bank" },
+            _ => {}
+        }
+    }
+    // The narrow column lists no stride; on a program control it is the
+    // way to the next bank, so it is said there too.
+    if program && !keys.iter().any(|hint| hint.0 == "H/L") {
+        if let Some(at) = keys.iter().position(|hint| hint.0 == "hl") {
+            keys.insert(at + 1, ("H/L", stride));
+        }
+    }
+    keys
+}
+
 pub(super) fn render_bottom_bar(
     frame: &mut Frame,
     area: Rect,
@@ -563,6 +593,7 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView => vec![("jk","nav"),("hl","panel"),("tab","tabs"),("esc","back")],
         }
     };
+    let keys = program_hints(nav, keys);
     // One hint's width: its key, the dot, its word, and the gap after it.
     let hint_width = |(k, v): &(&str, &str)| k.chars().count() + d.chars().count() + v.chars().count() + 2;
     // The keys of the mode at hand matter more than the pane jumps, which

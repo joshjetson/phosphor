@@ -197,12 +197,14 @@
     },
     "fx_panel_synth_tab": {
       "j/k": "navigate synth parameters — while the [inst] tab shows the controls, the column is their index instead: j/k jumps from section to section (OSC, FILTER, ENV…), l goes into the panel",
-      "h/l": "decrease/increase parameter value"
+      "h/l": "decrease/increase parameter value — on a program control, the program before/after inside its bank",
+      "H/L": "on a program control, the bank before/after on the same program number (ten programs where there are no banks)"
     },
     "inst_panel": {
       "description": "the [inst] tab as a panel (v from a face): every control, boxed in the sections its front panel draws (OSC, FILTER, ENV, LFO…), with the envelope, the filter and the LFO drawn above from the instrument's own maths — the picture the cursor's section changes is lit",
       "j/k": "the control before/after, on through the sections",
-      "h/l": "turn it · H/L a stride (a quarter of the travel, or ten places along a selector — ten patches)",
+      "h/l": "turn it · H/L a stride (a quarter of the travel, or ten places along a selector)",
+      "program": "on a program or patch control h/l step the program inside its bank and come round inside it (last to first, first to last); H/L step the bank, keeping the program number (its last where the bank is shorter), round from the last bank to the first; a bank control steps banks the same way; with no banks (Odyssey, Little Phatty, Rhodes) H/L steps ten programs; the program reads with its number in the bank (07 Sync Growl); the mouse and the Deck turn it as the keys do",
       "[ ]": "the section before/after",
       "Enter": "hold the control (-- HOLD --): h/l turn, j/k stay put; Enter again types a value; Esc lets go",
       "v": "the face (on an instrument that has one)"
@@ -210,7 +212,7 @@
     "device_face": {
       "description": "-- FACE --: one big picture of the device and eight knobs — the face the Phosphor Synth, Juno-60, Jupiter-8, Odyssey, Little Phatty, Prophet-6, TEO-5, DX7, EQ, compressor, reverb and delay open on; the chain runs along the top (tiles with a small picture each on a tall pane, one line on a short one); at 60×16 the knobs fold into words and the picture steps aside",
       "j/k": "the knob after/before (on into the next page) — the same keys as the panel and every list",
-      "h/l": "turn it down/up · H/L a stride",
+      "h/l": "turn it down/up · H/L a stride — on a program knob, h/l the program inside its bank, H/L the bank (see inst_panel's program)",
       "~": "an LFO on the knob, or open the one it has",
       "M": "learn a controller's knob for it (an instrument's face)",
       "[ ]": "the page before/after — an instrument's pages are its sections, an effect's its knobs eight at a time; the Deck's eight column knobs turn the same page",

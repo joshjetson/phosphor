@@ -35,6 +35,7 @@ pub mod plugins;
 pub mod preset;
 pub mod process;
 pub mod practice;
+pub mod program_bank;
 pub mod progressions;
 pub mod render;
 pub mod sampler;

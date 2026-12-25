@@ -1,0 +1,226 @@
+//! Programs in banks, through every road a player turns them: the keys on
+//! the panel and the face, the narrow `[synth]` column, the mouse wheel and
+//! a drag, and the Deck's column knobs. Stepping the program stays in its
+//! bank; the stride and the bank control change bank on the same program
+//! number. See `phosphor_app::program_bank`.
+
+use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEventKind};
+
+use phosphor_app::program_bank::{banks, selected};
+use phosphor_app::state::{ClipTab, ClipViewFocus, FxPanelTab, InstrumentType};
+use phosphor_dsp::{dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5};
+
+use crate::app::App;
+use crate::test_mouse::{click, frame, mouse, spot};
+use crate::test_mouse_controls::panel_app;
+use crate::test_support::{press, press_shift};
+use crate::ui::hit::{Control, Target};
+
+/// Every instrument with a factory set in banks, and its program control.
+const PROGRAMS: [(InstrumentType, usize); 9] = [
+    (InstrumentType::Teo5, teo5::P_PROGRAM),
+    (InstrumentType::Prophet6, prophet6::P_PROGRAM),
+    (InstrumentType::DX7, dx7::P_PATCH),
+    (InstrumentType::Jupiter8, jupiter::P_PATCH),
+    (InstrumentType::Juno60, juno::P_PATCH),
+    (InstrumentType::Synth, synth::P_PATCH),
+    (InstrumentType::Odyssey, odyssey::P_PATCH),
+    (InstrumentType::LittlePhatty, phatty::P_PATCH),
+    (InstrumentType::Rhodes, rhodes::P_PATCH),
+];
+
+fn instrument(app: &App) -> InstrumentType {
+    app.nav.current_track().unwrap().instrument_type.unwrap()
+}
+
+fn params(app: &App) -> Vec<f32> {
+    app.nav.current_track().unwrap().synth_params.clone()
+}
+
+/// The program the track is on, counted through every bank.
+fn program(app: &App) -> usize {
+    selected(instrument(app), &params(app)).unwrap()
+}
+
+/// Its bank and its place in it.
+fn place(app: &App) -> (usize, usize) {
+    phosphor_app::program_bank::locate(banks(instrument(app)).unwrap(), program(app))
+}
+
+/// A panel with the cursor on `control`.
+fn on(instrument: InstrumentType, control: usize) -> App {
+    let mut app = panel_app(instrument);
+    app.nav.clip_view.synth_param_cursor = control;
+    frame(&mut app);
+    app
+}
+
+/// The owner's report, on every instrument: `l` through a whole bank comes
+/// round to its first program without the bank moving, `h` goes back
+/// round, and `L` is the next bank on the same program number.
+#[test]
+fn the_keys_step_a_program_round_its_bank_on_every_instrument() {
+    for (instrument, control) in PROGRAMS {
+        let mut app = on(instrument, control);
+        let (bank, slot) = place(&app);
+        let size = banks(instrument).unwrap()[bank];
+        for _ in 0..size {
+            press(&mut app, KeyCode::Char('l'));
+            assert_eq!(place(&app).0, bank, "{instrument:?}: the bank moved under l");
+        }
+        assert_eq!(place(&app), (bank, slot), "{instrument:?}: a whole bank of l did not come round");
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(place(&app), (bank, (slot + size - 1) % size), "{instrument:?}: h did not go back round");
+        press(&mut app, KeyCode::Char('l'));
+        let sizes = banks(instrument).unwrap();
+        press_shift(&mut app, 'L');
+        if sizes.len() > 1 {
+            assert_eq!(place(&app), ((bank + 1) % sizes.len(), slot), "{instrument:?}: L is the next bank");
+        } else {
+            assert_eq!(place(&app), (0, (slot + 10) % size), "{instrument:?}: L strides ten in one bank");
+        }
+        // What the keys moved is what the instrument hears and the undo
+        // takes back: the whole sweep is one step.
+        press(&mut app, KeyCode::Char('u'));
+        assert_eq!(place(&app), (bank, slot), "{instrument:?}: u did not take the sweep back");
+    }
+}
+
+/// The bank control on the two-knob instruments: the next bank, the same
+/// program number, round from the last bank to the first.
+#[test]
+fn the_bank_control_keeps_the_program_number() {
+    for (instrument, bank_control, program_control) in [
+        (InstrumentType::Teo5, teo5::P_BANK, teo5::P_PROGRAM),
+        (InstrumentType::Prophet6, prophet6::P_BANK, prophet6::P_PROGRAM),
+        (InstrumentType::DX7, dx7::P_BANK, dx7::P_PATCH),
+    ] {
+        let mut app = on(instrument, program_control);
+        for _ in 0..6 {
+            press(&mut app, KeyCode::Char('l'));
+        }
+        let (bank, slot) = place(&app);
+        app.nav.clip_view.synth_param_cursor = bank_control;
+        let count = banks(instrument).unwrap().len();
+        for step in 1..=count {
+            press(&mut app, KeyCode::Char('l'));
+            assert_eq!(place(&app), ((bank + step) % count, slot), "{instrument:?} bank step {step}");
+        }
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(place(&app), ((bank + count - 1) % count, slot), "{instrument:?}: h on the bank");
+    }
+}
+
+/// The wheel and a drag turn a program exactly as the keys do: the same
+/// program, the same bank, the same panel.
+#[test]
+fn the_mouse_steps_a_program_as_the_keys_do() {
+    let target = Target::Control(Control::Inst(teo5::P_PROGRAM));
+    let mut wheeled = on(InstrumentType::Teo5, teo5::P_PROGRAM);
+    let mut keyed = on(InstrumentType::Teo5, teo5::P_PROGRAM);
+    click(&mut wheeled, target);
+    for _ in 0..20 {
+        let at = spot(&wheeled, target);
+        mouse(&mut wheeled, MouseEventKind::ScrollUp, at, KeyModifiers::NONE);
+        frame(&mut wheeled);
+        press(&mut keyed, KeyCode::Char('l'));
+    }
+    assert_eq!(place(&wheeled), (0, 4), "twenty notches round a bank of sixteen");
+    assert_eq!(params(&wheeled), params(&keyed));
+
+    let mut dragged = on(InstrumentType::Teo5, teo5::P_PROGRAM);
+    let (x, y) = spot(&dragged, target);
+    mouse(&mut dragged, MouseEventKind::Down(MouseButton::Left), (x, y), KeyModifiers::NONE);
+    for up in 1..=20u16 {
+        mouse(&mut dragged, MouseEventKind::Drag(MouseButton::Left), (x, y - up.min(y)), KeyModifiers::NONE);
+    }
+    mouse(&mut dragged, MouseEventKind::Up(MouseButton::Left), (x, y - 20u16.min(y)), KeyModifiers::NONE);
+    frame(&mut dragged);
+    let rows = 20u16.min(y) as usize;
+    assert_eq!(place(&dragged), (0, rows % 16), "a drag of {rows} rows");
+}
+
+/// The Deck's column knob over the program turns it as `l` does.
+#[test]
+fn a_deck_knob_steps_a_program_round_its_bank() {
+    let mut app = on(InstrumentType::Prophet6, prophet6::P_PROGRAM);
+    app.deck.page = 0;
+    app.turn_knob(0, -1);
+    assert_eq!(place(&app), (0, 99), "down from program 0 is 99 of the same bank");
+    app.turn_knob(0, 1);
+    assert_eq!(place(&app), (0, 0));
+    app.turn_knob(1, 1);
+    assert_eq!(place(&app), (1, 0), "knob 2 is the bank");
+}
+
+/// The narrow `[synth]` column beside the piano roll takes the stride too.
+#[test]
+fn the_synth_column_strides_by_bank() {
+    let mut app = on(InstrumentType::Jupiter8, jupiter::P_PATCH);
+    app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
+    app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+    app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+    assert!(!app.nav.synth_column_is_index());
+    press(&mut app, KeyCode::Char('l'));
+    press_shift(&mut app, 'L');
+    assert_eq!(place(&app), (1, 1), "11 NEG SYNC, l, then L: 22");
+    press_shift(&mut app, 'H');
+    press_shift(&mut app, 'H');
+    assert_eq!(place(&app), (7, 1), "down from bank 1 comes round to bank 8");
+}
+
+/// A song saved on a program opens on that program — nothing new is
+/// saved, and nothing saved before reads differently — and stepping from
+/// there stays in the bank it opened in.
+#[test]
+fn a_saved_song_opens_on_its_program_and_steps_in_its_bank() {
+    let dir = std::env::temp_dir().join(format!("phosphor-program-banks-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (instrument, control) in PROGRAMS {
+        let mut saving = on(instrument, control);
+        press_shift(&mut saving, 'L');
+        for _ in 0..3 {
+            press(&mut saving, KeyCode::Char('l'));
+        }
+        let path = dir.join(format!("{instrument:?}.phos"));
+        saving.do_save(&path.to_string_lossy());
+
+        let mut reopened = crate::test_mouse::app();
+        reopened.do_load(&path.to_string_lossy());
+        // The song holds the two synth tracks the test app starts with too;
+        // the one the keys moved is where it was.
+        reopened.nav.track_cursor = saving.nav.track_cursor;
+        assert_eq!(params(&reopened), params(&saving), "{instrument:?} reopened on another program");
+        let (bank, _) = place(&reopened);
+        let mut app = on(instrument, control);
+        app.nav.tracks[app.nav.track_cursor].synth_params = params(&reopened);
+        for _ in 0..banks(instrument).unwrap()[bank] {
+            press(&mut app, KeyCode::Char('l'));
+            assert_eq!(place(&app).0, bank, "{instrument:?}: the reopened song's bank moved");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The screen: the bank reads as the bank alone, the program leads with
+/// its number in the bank, and the hint bar says what steps what.
+#[test]
+fn the_panel_says_bank_and_program_and_what_steps_them() {
+    let mut app = on(InstrumentType::Teo5, teo5::P_PROGRAM);
+    for _ in 0..6 {
+        press(&mut app, KeyCode::Char('l'));
+    }
+    // The flash `v` left would stand over the hints.
+    app.status_message = None;
+    let text = crate::test_fx_tape::tests::screen(&app, 120, 40);
+    assert!(text.contains("bank 1"), "the bank reads as the bank:\n{text}");
+    let name = teo5::program_label(6);
+    assert!(text.contains(&format!("07 {}", &name[..name.len().min(6)])), "the program's number:\n{text}");
+    let last = text.lines().last().unwrap();
+    assert!(last.contains("program") && last.contains("H/L") && last.contains("bank"), "hint bar:\n{last}");
+    // Off the program, the hints are the panel's own again.
+    app.nav.clip_view.synth_param_cursor = teo5::P_CUTOFF;
+    let text = crate::test_fx_tape::tests::screen(&app, 120, 40);
+    let last = text.lines().last().unwrap();
+    assert!(!last.contains("program") && last.contains("stride"), "hint bar:\n{last}");
+}
