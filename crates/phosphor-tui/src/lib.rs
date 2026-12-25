@@ -138,6 +138,10 @@ mod test_program_banks;
 #[cfg(test)]
 mod test_mouse_edit;
 #[cfg(test)]
+mod test_clip_drag;
+#[cfg(test)]
+mod test_clip_drag_tracks;
+#[cfg(test)]
 mod test_mouse_modes;
 #[cfg(test)]
 mod test_mouse_gestures;

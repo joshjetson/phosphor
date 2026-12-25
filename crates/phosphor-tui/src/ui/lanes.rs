@@ -15,6 +15,10 @@
 use super::*;
 use super::kit::plot::{braille_bit, braille_char};
 
+/// The narrowest a clip is drawn, in cells, with drag handles at its ends:
+/// two ends and at least two cells of body between them to move it by.
+const MIN_HANDLED_CELLS: usize = 4;
+
 /// The window the lanes and the ruler draw: the player's view, turned to the
 /// playhead's page while playing past its edge, laid onto the song's bars.
 pub(super) fn lane_view(nav: &NavState, snap: &TransportSnapshot) -> LaneWindow {
@@ -24,7 +28,7 @@ pub(super) fn lane_view(nav: &NavState, snap: &TransportSnapshot) -> LaneWindow 
 /// The columns `start..end` covers across `width`, at least one wide so the
 /// smallest thing still shows, clipped to the screen. `None` when it is off
 /// screen entirely.
-pub(super) fn span_columns(view: &LaneWindow, start: i64, end: i64, width: usize) -> Option<(usize, usize)> {
+pub(crate) fn span_columns(view: &LaneWindow, start: i64, end: i64, width: usize) -> Option<(usize, usize)> {
     if width == 0 || !view.shows(start, end) {
         return None;
     }
@@ -80,14 +84,20 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         let mut look = ClipLook::new(colour, focused, dim, clip.has_content);
         look.link = links.live(clip);
         look.held_copy = !focused && look.link.is_some() && look.link == held_link;
-        // Where it was drawn is where a click finds it.
+        // Where it was drawn is where a click finds it: its body and the
+        // underline on the floor under it, every cell of them.
         if let Some((a, b)) = draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo) {
-            let rect = Rect::new(area.x + a as u16, area.y, (b - a) as u16, body_rows.min(h) as u16);
+            let rect = Rect::new(area.x + a as u16, area.y, (b - a) as u16, h as u16);
             hits.add(rect, Target::Track(index, TrackElement::Clip(ci)));
-            // Its ends, where they are on screen and the clip has a body
-            // between them to drag by.
-            if b - a >= 3 {
-                let edge = |x: usize| Rect { x: area.x + x as u16, width: 1, ..rect };
+            // Its ends, where they are on screen, as the first and last
+            // cell of the body's bottom row — the handles sit low, as a
+            // region's do in Logic, so the start edge and the number on
+            // the top row, where the eye takes hold of a clip, move it. A
+            // clip too narrow to spare its ends moves wherever it is
+            // pressed; the keys still stretch and trim it.
+            if b - a >= MIN_HANDLED_CELLS {
+                let low = area.y + body_rows as u16 - 1;
+                let edge = |x: usize| Rect::new(area.x + x as u16, low, 1, 1);
                 if view.column(clip.start_tick, w) >= 0 {
                     hits.add(edge(a), Target::ClipEdge(index, ci, Edge::Left));
                 }

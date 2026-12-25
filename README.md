@@ -519,13 +519,25 @@ ends the drag and keeps it.
 - **Step grid.** Click a step to write or clear it (as `n`); drag along the
   row to paint the rest the same way. Right-click clears (as `x`). Click a
   lane's name to pick it.
-- **Clips.** Drag a clip to move it, its right edge to stretch it, its left
-  edge to trim its front — a beat at a time, as `h`/`l`, `H`/`L` and
-  `Ctrl`+`h`/`l` do with the clip held. A frozen track asks first, and a
-  clip stops when it meets the next one. Hold `Ctrl` (or `Alt`) while you
-  drag a clip to copy it: an outline follows the pointer and the copy lands
-  where you let go, refused just as `p` would be if another clip is in the
-  way. On a Mac use `Ctrl`, since Option is kept for selecting text.
+- **Clips.** Press anywhere on a clip and drag to move it, a beat at a
+  time, as `h`/`l` do with the clip held. The first and last cell of its
+  bottom row are handles: drag the last to stretch it, the first to trim
+  its front, as `H`/`L` and `Ctrl`+`h`/`l` do (they light up when the
+  pointer rests on them; a clip narrower than four cells just moves). A
+  frozen track asks first, and a clip stops when it meets the next one.
+  Hold `Ctrl` (or `Alt`) while you drag a clip to copy it: an outline
+  follows the pointer and the copy lands where you let go, refused just as
+  `p` would be if another clip is in the way. On a Mac use `Ctrl`, since
+  Option is kept for selecting text.
+- **Clips onto another track.** Drag a clip up or down onto another
+  track: an outline shows the track and the beat it will land on, and the
+  bottom bar says where. Let go and it moves there, and plays from there
+  at once; one `u` puts it back. With `Ctrl` held it is a copy instead. A
+  track that cannot take it turns the outline red and the bar says why (a
+  recording on an instrument track, notes on an audio track, a bus, or no
+  room); let go there and nothing changes. Hold the clip above or below
+  the tracks to scroll more into view. `Esc` before you let go calls it
+  off. A linked clip stays linked wherever it goes.
 - **Sampler.** In the trim strip (`t`), drag the `[` or `]` marker to move
   the start or end; press anywhere else on the waveform and the nearer
   marker jumps there. You hear the region when you let go. On the chop
@@ -539,7 +551,9 @@ ends the drag and keeps it.
 **Selecting text.** While Phosphor reads the mouse, your terminal wants a
 key held to select text: `Shift` in most (kitty, WezTerm, Alacritty, GNOME
 Terminal, Konsole, Windows Terminal), `Option` in iTerm2, `fn` in macOS
-Terminal. In tmux, clicks reach Phosphor with `set -g mouse on`.
+Terminal. In tmux, clicks reach Phosphor with `set -g mouse on`. In
+iTerm2, dragging needs *Settings › Profiles › Terminal › Enable mouse
+reporting* ticked (it is by default).
 
 **Turning it off.** `Space` then capital `M` turns the mouse off, and on
 again; Phosphor remembers. `phosphor --no-mouse` leaves it off for one run.

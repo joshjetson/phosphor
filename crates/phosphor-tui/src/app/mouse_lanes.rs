@@ -6,7 +6,9 @@
 //! same keys, a beat a press: h and l, Shift with H and L, Ctrl with h and
 //! l. So a frozen track asks to be unfrozen, a looped clip will not be
 //! trimmed, a linked clip's copies come along or the move is refused, and
-//! a clip stops at its neighbour, each in the keys' own words.
+//! a clip stops at its neighbour, each in the keys' own words. Carried off
+//! its lane to another track, or copied, it goes as an outline instead —
+//! see `mouse_clip_carry`.
 //!
 //! A click on one of the first ten sections' names is its jump, `'` and its
 //! digit. The loop brace's ends drag along its grid, as h, l, H and L move
@@ -30,8 +32,10 @@ const BRACE_WALK: usize = 4096;
 
 impl App {
     /// A press on a clip or one of its edges: the clip selected as a click
-    /// selects it, and held for a drag.
-    pub(super) fn press_clip(&mut self, target: Target, event: &MouseEvent, track: usize, clip: usize) {
+    /// selects it, and held for a drag. `double` when the press is the
+    /// second of a double click, which opens the clip if it is let go
+    /// without a drag.
+    pub(super) fn press_clip(&mut self, target: Target, event: &MouseEvent, track: usize, clip: usize, double: bool) {
         if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
             return;
         }
@@ -46,20 +50,22 @@ impl App {
             && event.modifiers.intersects(KeyModifiers::ALT | KeyModifiers::CONTROL);
         let grab = self.take_hold(target, event, (tick, 0));
         grab.copy = copy;
+        grab.double = double;
         // A clip already held stays held when the drag is over.
         grab.opened = !held && !copy;
     }
 
     /// The pointer moved with a clip held: the keys pressed for each beat
-    /// between where the clip is and where the pointer has taken it — or,
-    /// for a copy, its outline moved there to drop.
+    /// between where the clip is and where the pointer has taken it along
+    /// its lane — or, for a copy or a clip taken to another track, its
+    /// outline moved there to drop (see `mouse_clip_carry`).
     pub(super) fn drag_clip(&mut self, grab: &mut Grab) {
         let Some(tick) = self.lane_tick(grab.at.0) else { return };
         let TrackElement::Clip(clip) = self.nav.track_element else { return };
         let ppq = Transport::PPQ;
         let wanted = ((tick - grab.origin.0) as f64 / ppq as f64).round() as i64;
-        if grab.copy {
-            return self.follow_copy(grab, clip, wanted);
+        if self.carry_clip(grab, clip, wanted) {
+            return;
         }
         let (key, modifiers) = match grab.target {
             Target::ClipEdge(_, _, Edge::Left) => ('h', KeyModifiers::CONTROL),
@@ -152,69 +158,6 @@ impl App {
         }
     }
 
-    /// A copy being dragged: how many beats from the clip the pointer has
-    /// taken it, never before the song's start, and its outline there.
-    fn follow_copy(&mut self, grab: &mut Grab, clip: usize, beats: i64) {
-        let track = self.nav.track_cursor;
-        let Some(start) = self.nav.tracks.get(track).and_then(|t| t.clips.get(clip)).map(|c| c.start_tick) else {
-            return;
-        };
-        grab.moved.0 = beats.max(-(start / Transport::PPQ));
-        if !grab.travelled {
-            self.flash("copying clip \u{00b7} drop to place \u{00b7} esc cancels");
-        }
-        grab.ghost = self.copy_ghost(grab);
-    }
-
-    /// Where a copy being dragged would land, on the clip's own rows: from
-    /// the clip's start and the beats the drag has taken it, through the
-    /// lanes' window as it is now — so it keeps its place when the lanes
-    /// turn the page under a running playhead. `None` while the clip is
-    /// off the screen, which only hides the outline: the drop still lands.
-    fn copy_ghost(&self, grab: &Grab) -> Option<Rect> {
-        let (track, TrackElement::Clip(clip)) = (self.nav.track_cursor, self.nav.track_element) else { return None };
-        let c = self.nav.tracks.get(track)?.clips.get(clip)?;
-        let rows = self.mouse.hits.find(Target::Track(track, TrackElement::Clip(clip)))?;
-        let (ruler, view) = self.lane_view()?;
-        let width = usize::from(ruler.width);
-        let at = c.start_tick + grab.moved.0 * Transport::PPQ;
-        let a = view.column(at, width).clamp(0, width as i64 - 1);
-        let b = view.column(at + c.length_ticks, width).clamp(a + 1, width as i64);
-        Some(Rect { x: ruler.x + a as u16, width: (b - a) as u16, ..rows })
-    }
-
-    /// Before each frame: a copy's outline placed afresh, the lanes having
-    /// perhaps moved since the pointer last did.
-    pub(crate) fn refresh_copy_ghost(&mut self) {
-        let Some(mut grab) = self.mouse.grab.take() else { return };
-        if grab.copy && grab.travelled {
-            grab.ghost = self.copy_ghost(&grab);
-        }
-        self.mouse.grab = Some(grab);
-    }
-
-    /// The button come up on a copy that was dragged: it is laid down where
-    /// its outline is, by the paste's own road — refused as `p` is, on a
-    /// frozen track with the question `p` asks, and one undo step. The y/p
-    /// clipboard is left as it was. A Ctrl+click that never moved lays
-    /// nothing.
-    pub(super) fn drop_clip_copy(&mut self, grab: &Grab) {
-        if !grab.travelled {
-            return;
-        }
-        let (track, TrackElement::Clip(clip)) = (self.nav.track_cursor, self.nav.track_element) else { return };
-        let Some(source) = self.nav.tracks.get(track).and_then(|t| t.clips.get(clip)).cloned() else { return };
-        if self.ask_unfreeze_to_edit(track) {
-            return;
-        }
-        let start = source.start_tick + grab.moved.0 * Transport::PPQ;
-        // A plain copy, as `y` and `p` make of a linked clip.
-        let copy = crate::state::Clip { link: None, ..source };
-        if self.lay_clip_at(copy, None, start) {
-            self.flash(format!("clip copied to beat {}", start / Transport::PPQ + 1));
-        }
-    }
-
     /// The lanes' columns as the bar numbers span them, and the window of
     /// the song they show.
     pub(super) fn lane_view(&self) -> Option<(Rect, phosphor_app::state::LaneWindow)> {
@@ -236,20 +179,5 @@ impl App {
         let (ruler, view) = self.lane_view()?;
         let column = x.saturating_sub(ruler.x).min(ruler.width.saturating_sub(1));
         Some(view.tick_at(usize::from(column), usize::from(ruler.width)))
-    }
-}
-
-impl super::mouse::Mouse {
-    /// Outline where a copy being dragged would land, over the frame just
-    /// drawn: the cells shown reversed, as a selection is.
-    pub(crate) fn paint_ghost(&self, buf: &mut ratatui::buffer::Buffer) {
-        let Some(ghost) = self.grab.as_ref().and_then(|g| g.ghost) else { return };
-        for y in ghost.top()..ghost.bottom() {
-            for x in ghost.left()..ghost.right() {
-                if let Some(cell) = buf.cell_mut((x, y)) {
-                    cell.modifier.insert(ratatui::style::Modifier::REVERSED);
-                }
-            }
-        }
     }
 }

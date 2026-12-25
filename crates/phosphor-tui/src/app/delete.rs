@@ -134,21 +134,11 @@ impl App {
                     let undo_before = self.nav.undo_checkpoint(
                         crate::state::undo::UndoScope::TrackClips { track_idx },
                     );
-                    if let Some(track) = self.nav.tracks.get_mut(track_idx) {
-                        if clip_idx < track.clips.len() {
-                            // Remove from audio thread
-                            if let Some(mixer_id) = track.mixer_id {
-                                let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::RemoveClip {
-                                    track_id: mixer_id,
-                                    clip_index: clip_idx,
-                                });
-                                deleted_mixer_id = Some(mixer_id);
-                            }
-
-                            track.clips.remove(clip_idx);
-                            dbg::system(&format!("deleted clip {} on track {}", clip_idx, track_idx));
-                            remaining = track.clips.len();
-                        }
+                    if self.take_clip_off(track_idx, clip_idx).is_some() {
+                        let track = &self.nav.tracks[track_idx];
+                        deleted_mixer_id = track.mixer_id;
+                        dbg::system(&format!("deleted clip {} on track {}", clip_idx, track_idx));
+                        remaining = track.clips.len();
                     }
                     self.nav.commit_undo(undo_before, "delete clip");
 

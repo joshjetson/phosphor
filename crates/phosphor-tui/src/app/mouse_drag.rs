@@ -16,6 +16,8 @@
 //! the press's own work included, is taken back as `u` would take it and
 //! left off the redo list, as Esc mid-drag does in every DAW.
 
+use std::time::Instant;
+
 use crossterm::event::{MouseButton, MouseEvent};
 use phosphor_app::state::ChopMark;
 use ratatui::layout::Rect;
@@ -51,9 +53,20 @@ pub(crate) struct Grab {
     /// The press held Alt or Ctrl on a clip: the drop lays a copy, and the
     /// clip stays where it is.
     pub(crate) copy: bool,
-    /// Where the copy would land, outlined over the lanes as it follows
-    /// the pointer.
+    /// Where a copy, or a clip carried off its own lane, would land — the
+    /// track and the tick it would start on — while it follows the pointer
+    /// as an outline. `None` while the clip itself moves along its lane.
+    pub(crate) landing: Option<(usize, i64)>,
+    /// That landing would be refused: the outline is drawn in red.
+    pub(crate) refused: bool,
+    /// The landing outlined over the lanes, as the last frame placed them.
     pub(crate) ghost: Option<Rect>,
+    /// A clip held past the top or bottom of the tracks pane: when the rows
+    /// next scroll under it.
+    pub(crate) edge_due: Option<Instant>,
+    /// The rows scrolled under a pointer that has not moved: the next
+    /// settle reads what it is over afresh, from the frame that shows it.
+    pub(crate) stale: bool,
     /// The pointer has left the cell the press landed in: a drag, not a
     /// click, whatever it went on to do.
     pub(crate) travelled: bool,
@@ -109,7 +122,11 @@ impl App {
             press_mark: undo_mark,
             cuts_before: None,
             copy: false,
+            landing: None,
+            refused: false,
             ghost: None,
+            edge_due: None,
+            stale: false,
             travelled: false,
             origin,
             moved: (0, 0),
@@ -127,12 +144,15 @@ impl App {
     /// anything else happens.
     pub(crate) fn settle_grab(&mut self) {
         let Some(mut grab) = self.mouse.grab.take() else { return };
-        if grab.at != grab.settled {
+        if grab.at != grab.settled || std::mem::take(&mut grab.stale) {
             grab.settled = grab.at;
             self.drag(&mut grab);
             grab.travelled = true;
             self.fold_grab(&mut grab);
         }
+        // Held at the tracks pane's edge, the rows scroll on a timer — once
+        // a pass is often enough to keep time, and costs a comparison.
+        grab.stale = !grab.released && self.edge_scroll(&mut grab);
         // A question the drag raised — unfreeze this track? — ends it.
         if grab.released || self.nav.question_is_up() {
             self.put_down(grab, true);
@@ -162,13 +182,7 @@ impl App {
         }
         let wave = grab.target == Target::Wave;
         self.put_down(grab, false);
-        let mut undone = 0;
-        while self.nav.undo_stack.newest_id() > mark && self.step_back().is_some() {
-            undone += 1;
-        }
-        for _ in 0..undone {
-            let _ = self.nav.undo_stack.pop_redo();
-        }
+        self.undo_back_to(mark);
         if let Some(cuts) = cuts {
             self.restore_chop(cuts);
         }
@@ -176,6 +190,33 @@ impl App {
             self.stop_sampler_preview();
         }
         self.flash("drag cancelled \u{00b7} nothing changed");
+        true
+    }
+
+    /// Every step since `mark` taken back as `u` takes it, and left off the
+    /// redo list: what a drag did, unmade as if it never happened.
+    fn undo_back_to(&mut self, mark: u64) {
+        let mut undone = 0;
+        while self.nav.undo_stack.newest_id() > mark && self.step_back().is_some() {
+            undone += 1;
+        }
+        for _ in 0..undone {
+            let _ = self.nav.undo_stack.pop_redo();
+        }
+    }
+
+    /// What the drag has done so far taken back, mid-gesture, as Esc takes
+    /// it back — a clip moved along its lane put back where it was pressed,
+    /// before it is carried to another track. Not when something else
+    /// landed on the stack meanwhile, which that would take with it, as
+    /// `cancel_grab` will not: answers whether it was taken back.
+    pub(super) fn take_back(&mut self, grab: &mut Grab) -> bool {
+        if self.nav.undo_stack.mixed_since(grab.press_mark) {
+            return false;
+        }
+        self.undo_back_to(grab.press_mark);
+        grab.undo_mark = grab.press_mark;
+        grab.moved = (0, 0);
         true
     }
 
@@ -223,8 +264,8 @@ impl App {
         if grab.opened && self.holds(grab.target) && !self.nav.question_is_up() {
             self.press_code(KeyCode::Esc, KeyModifiers::NONE);
         }
-        if keep && grab.copy {
-            self.drop_clip_copy(&grab);
+        if keep {
+            self.drop_carried_clip(&grab);
         }
         // A circle carried, a wire drawn, or the click a press on either
         // was — inside the gesture's one step.
@@ -237,8 +278,11 @@ impl App {
         if grab.target == Target::Wave {
             self.hear_wave(&grab);
         }
-        // A value's double click, when the press did not become a drag.
-        if grab.double && grab.moved == (0, 0) {
+        // A value's double click, when the press did not become a drag; a
+        // clip's, when the pointer never left the cell it was pressed in —
+        // a clip dragged away and back has still been dragged.
+        let clip = matches!(grab.target, Target::Track(..) | Target::ClipEdge(..));
+        if grab.double && grab.moved == (0, 0) && !(clip && grab.travelled) {
             self.click(grab.target, true);
         }
     }
@@ -262,10 +306,12 @@ impl App {
             Target::PianoKey(_, note) => self.press_key(target, event, note),
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.press_triangle(target, event),
             Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),
-            Target::Track(track, crate::state::TrackElement::Clip(clip)) if !double => {
-                self.press_clip(target, event, track, clip)
+            // The second press of a double click on a clip takes hold of it
+            // too: a press that then travels is a drag, and only one let go
+            // where it was pressed opens the clip — see `put_down`.
+            Target::Track(track, crate::state::TrackElement::Clip(clip)) | Target::ClipEdge(track, clip, _) => {
+                self.press_clip(target, event, track, clip, double);
             }
-            Target::ClipEdge(track, clip, _) => self.press_clip(target, event, track, clip),
             Target::Brace(_) | Target::Section(_) => self.press_ruler(target, event),
             Target::Wave => self.press_wave(event),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.press_crossfader(target, event),

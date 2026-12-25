@@ -52,6 +52,7 @@ mod midi_files;
 mod midi_learn;
 mod midi_learn_apply;
 mod mouse;
+mod mouse_clip_carry;
 mod mouse_controls;
 pub(crate) mod mouse_drag;
 mod mouse_keys;
