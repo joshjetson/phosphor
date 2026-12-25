@@ -985,6 +985,13 @@ pub const CATEGORIES: [&str; 16] = [
     "voice", "organ", "perc", "tuned perc", "sfx",
 ];
 
+/// The categories in five columns at most, for a control's eight-column
+/// name with a program number in front of it: `07 tuned`.
+pub const CATEGORY_TAGS: [&str; 16] = [
+    "-", "pad", "lead", "bass", "poly", "keys", "str", "pluck", "bell", "arp", "brass",
+    "voice", "organ", "perc", "tuned", "sfx",
+];
+
 impl Program {
     fn decode(block: &[u8]) -> Self {
         let mut panel = [0.0f32; PARAM_COUNT];
@@ -1128,6 +1135,12 @@ pub fn program_label(index: usize) -> &'static str {
 #[must_use]
 pub fn program_category(index: usize) -> &'static str {
     CATEGORIES[programs()[index.min(PROGRAM_COUNT - 1)].category as usize]
+}
+
+/// [`program_category`] in [`CATEGORY_TAGS`]' five columns.
+#[must_use]
+pub fn program_tag(index: usize) -> &'static str {
+    CATEGORY_TAGS[programs()[index.min(PROGRAM_COUNT - 1)].category as usize]
 }
 
 /// The whole panel for a factory program, for a caller that wants to load one

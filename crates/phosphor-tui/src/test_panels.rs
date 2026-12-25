@@ -134,6 +134,10 @@ mod tests {
             for (index, name) in names.iter().enumerate().take(count) {
                 app.nav.clip_view.synth_param_cursor = index;
                 let text = screen(&app, 120, 40);
+                // A program control is named by its place in the bank,
+                // `prog 01`, where the instrument's labels carry no number.
+                let shown = phosphor_app::program_bank::name(instrument, &params(&app), index);
+                let name = shown.as_deref().unwrap_or(name);
                 assert!(
                     text.contains(name),
                     "{instrument:?} control {index} ({name}) is not on the screen when the \
