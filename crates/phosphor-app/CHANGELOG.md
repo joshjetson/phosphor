@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.147 — Drag clips anywhere, and copy the usual way
+
+Clips drag the way you would expect. Press anywhere on a clip and drag: before, its first and last cells quietly trimmed or stretched it instead, and the row under it missed it altogether. The trim and stretch handles are now just the bottom corners of a wider clip, and they light up when you point at them. Drag a clip up or down to move it onto another track, at the beat under the pointer, with an outline showing where it lands; hold Ctrl to drop a copy. A track that cannot take the clip turns the outline red and says why, and dragging near the top or bottom scrolls to more tracks.
+
+Ctrl+C, Ctrl+X and Ctrl+V now copy, cut and paste, and Ctrl+Z and Ctrl+Y undo and redo, alongside y, p, u and Ctrl+R. With nothing to copy, Ctrl+C asks whether to quit, and Ctrl+C again leaves. Cmd works too in an iTerm2 profile set up as the README shows.
+
+Removing, moving or editing a clip no longer frees memory inside the audio engine, so long recordings can't make the sound stutter when you change them.
+
 ## 0.3.146 — The same key, the same sound
 
 The Tonnetz no longer surprises you. Pressing the same key twice in a row now plays the same chord again: a new repeat knob is set to stay (walk is the old way, where every press moves on), and songs made before keep walking. Your sound card's buffer size no longer changes what a quick roll plays, and a rolled minor chord never flashes major first: one start key sounds its root and fifth at once and the third follows within 30 ms unless a second key names the chord. A lone pad always plays the same note. Pads mode has a new look with a full-width keyboard under the grid lighting the exact notes you hear, with their names, so you can learn every chord you find.
