@@ -331,6 +331,19 @@ fn a_chord_never_sounds_more_than_six_notes() {
     assert_eq!(pcs(&heard[1..]), mask(&[9, 0, 7, 11, 2]), "Am11 less its fifth over A: {heard:?}");
 }
 
+/// An eleventh with no bass sounds all six of its tones: in the range,
+/// F3 to F5, close; and on the grid's top row, where its notes climb past
+/// C8 — the panel's keyboard stretches to show them.
+#[test]
+fn an_eleventh_sounds_all_six_tones() {
+    let eleventh = f32::from(Colour::Eleventh.knob());
+    let mut rig = Rig::with(&[(TONNETZ_START_PARAM, 19.0), (TONNETZ_CHORD_PARAM, eleventh)]);
+    rig.block(&[on(0, 45), on(0, 48)]);
+    assert_eq!(rig.ears.sounding(), vec![55, 59, 62, 69, 72, 76], "Am11 at F3-F5: G B D under A C E");
+    let mut grid = Rig::with(&[(TONNETZ_MODE_PARAM, 3.0), (TONNETZ_CHORD_PARAM, eleventh)]);
+    assert_eq!(grid.press(100), vec![105, 108, 112, 115, 119, 122], "the C7 row's Am11");
+}
+
 /// The knob turned through every setting while keys are held: each turn
 /// re-voices what sounds, the notes two chords share held, nothing struck
 /// twice and nothing left behind — in every mode — and letting go stops it.

@@ -490,6 +490,10 @@ mod tests {
         let wider = screen(&app, 180, 45);
         assert!(wider.contains(" D7 ") && wider.contains(" Bm7 ") && wider.contains(" Em7 "), "the chips, from G: {wider}");
         assert!(wide.contains(" Bm ") && !wide.contains("Cmaj "), "the chips cut: {wide}");
+        assert!(wide.contains("+in key"), "the colour said once: {wide}");
+        // The 11th never fits a chip: the row says so.
+        app.write_midi_fx_param(ti, 0, TONNETZ_CHORD_PARAM, f32::from(Colour::Eleventh.knob()));
+        assert!(screen(&app, 180, 45).contains("+11th"), "an 11th row is marked");
         // The voicing key's toggle, told by the engine: the colour off.
         let mut off = played(Layer::Single);
         off.flip = true;

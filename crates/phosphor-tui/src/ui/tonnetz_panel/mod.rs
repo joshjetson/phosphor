@@ -548,7 +548,10 @@ fn voicing_keys(frame: &mut Frame, area: Rect, live: &Live, (low, high): (u8, u8
     let bass = if live.bass { lowest } else { None };
     let top = (0..128u8).rev().find(|&n| chord & 1 << n != 0).unwrap_or(high);
     let width = usize::from(area.width);
-    let lo = shape.window_lo(21, 108, width, lowest.unwrap_or(low).min(low), top.max(high));
+    // An 88's keys, stretched for a grid chord struck above C8 or under A0
+    // so every note sounding has a key to light.
+    let (floor, ceiling) = (lowest.map_or(21, |n| n.min(21)), top.max(108));
+    let lo = shape.window_lo(floor, ceiling, width, lowest.unwrap_or(low).min(low), top.max(high));
     let paint = |n: u8| {
         let bit = 1u128 << n;
         if Some(n) == bass {
@@ -561,7 +564,7 @@ fn voicing_keys(frame: &mut Frame, area: Rect, live: &Live, (low, high): (u8, u8
             KeyPaint::plain(n)
         }
     };
-    for (dy, line) in shape.draw(lo, 108, width, paint).into_iter().enumerate() {
+    for (dy, line) in shape.draw(lo, ceiling, width, paint).into_iter().enumerate() {
         put(frame, area, dy as u16, line);
     }
 }

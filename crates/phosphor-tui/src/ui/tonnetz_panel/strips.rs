@@ -161,9 +161,14 @@ struct Chip {
     field: Color,
 }
 
-/// Twelve keys' chips, three rows deep.
-fn chips(frame: &mut Frame, area: Rect, chips: &[Chip]) {
-    let room = chip_room(area);
+/// Twelve keys' chips, three rows deep, and `note` dim after the first
+/// row — the chips narrowed a cell each to make room for it where they
+/// can be, the note left out where they cannot.
+fn chips(frame: &mut Frame, area: Rect, chips: &[Chip], note: Option<&str>) {
+    let width = usize::from(area.width);
+    let note_w = note.map_or(0, |n| n.chars().count() + 1);
+    let room = chip_room(width.saturating_sub(note_w));
+    let note = note.filter(|_| 1 + 12 * (room + 2) + note_w <= width);
     let mut rows: [Vec<Span>; 3] = [vec![Span::raw(" ")], vec![Span::raw(" ")], vec![Span::raw(" ")]];
     for chip in chips {
         let ink = Style::default().fg(theme::ink_on(chip.field)).bg(chip.field);
@@ -178,25 +183,34 @@ fn chips(frame: &mut Frame, area: Rect, chips: &[Chip]) {
             row.push(Span::raw(" "));
         }
     }
+    if let Some(note) = note {
+        rows[0].push(Span::styled(note.to_string(), theme::dim()));
+    }
     for (dy, row) in rows.into_iter().enumerate() {
         put(frame, area, dy as u16, Line::from(row));
     }
 }
 
-/// The cells a chip has for its words.
-fn chip_room(area: Rect) -> usize {
-    (usize::from(area.width).saturating_sub(1) / 12).clamp(4, 9) - 2
+/// The cells a chip has for its words, the chips sharing `width`.
+fn chip_room(width: usize) -> usize {
+    (width.saturating_sub(1) / 12).clamp(4, 9) - 2
 }
 
-/// A row of chips whose chords are named as they sound where every name
-/// fits its chip, and as their bare triads where any would be cut — a cut
-/// name, "Cmaj" for Cmaj7, would name the wrong chord. The chord in big
-/// letters and the status line always carry the whole name.
-fn fitted_chips(area: Rect, row: impl Fn(bool) -> Vec<Chip>) -> Vec<Chip> {
-    let room = chip_room(area);
+/// A row of chips drawn with its chords named as they sound where every
+/// name fits its chip, and as their bare triads where any would be cut — a
+/// cut name, "Cmaj" for Cmaj7, would name the wrong chord — the knob's
+/// colour then said once at the row's end ("+11th"), so a colour on is
+/// never hidden. The big letters and the status line carry the whole name.
+fn fitted_chips(frame: &mut Frame, area: Rect, live: &Live, row: impl Fn(bool) -> Vec<Chip>) {
+    let room = chip_room(usize::from(area.width));
     let (full, plain) = (row(true), row(false));
     let cut = |a: &str, b: &str| a != b && a.chars().count() > room;
-    if full.iter().zip(&plain).any(|(f, p)| cut(&f.tag, &p.tag) || cut(&f.lands, &p.lands)) { plain } else { full }
+    if !full.iter().zip(&plain).any(|(f, p)| cut(&f.tag, &p.tag) || cut(&f.lands, &p.lands)) {
+        return chips(frame, area, &full, None);
+    }
+    let base = live.colour(Colour::Plain);
+    let note = (base != Colour::Plain).then(|| format!("+{}", base.label()));
+    chips(frame, area, &plain, note.as_deref());
 }
 
 /// The grid's octave last played, key by key: each key, its chord, and
@@ -227,7 +241,7 @@ fn grid_map(frame: &mut Frame, area: Rect, live: &Live, tc: Color) {
         })
         .collect()
     };
-    chips(frame, area, &fitted_chips(area, row));
+    fitted_chips(frame, area, live, row);
 }
 
 /// A layer's twelve keys: each key's name, its move, and the chord it
@@ -264,7 +278,7 @@ fn key_map(frame: &mut Frame, area: Rect, live: &Live, layer: Layer) {
         }
         row
     };
-    chips(frame, area, &fitted_chips(area, row));
+    fitted_chips(frame, area, live, row);
 }
 
 /// The two shapes a chord takes on the pads, and where the grid is.
