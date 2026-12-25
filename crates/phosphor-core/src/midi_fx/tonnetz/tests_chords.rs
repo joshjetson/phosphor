@@ -53,16 +53,18 @@ fn the_old_sevenths_play_as_they_always_did() {
             format!("{name}: {count} {hash:016x}")
         }).collect();
     let want = [
-        // The simple layout and the pads were taken again when the block
-        // edges stopped deciding what is heard (see `tests_repeat`): these
-        // are what the code before played in blocks of one sample, where no
-        // edge could fall between two keys, a lap and a key. In blocks of
-        // 512 it played 1239 4da3b4f6202c111d, 1305 14f5f5c07e49cb40,
-        // 688 be1573a51bed2a63 and 696 4aa97d2f91fbb6b4.
-        "simple: 1251 785a4cb1536e2569",
-        "simple 7ths: 1317 975f5488094795a4",
-        "layers: 1190 131b334f3c6a45e3",
-        "layers 7ths: 1196 e8708568bd23803a",
+        // The pads were taken again when the block edges stopped deciding
+        // what is heard (see `tests_repeat`): what the code before played
+        // in blocks of one sample, where no edge could fall between a lap
+        // and a key. In blocks of 512 it played 688 be1573a51bed2a63 and
+        // 696 4aa97d2f91fbb6b4. The simple layout and the layers were
+        // taken again when a lone start key came to hold its third back
+        // until the catch runs out, so a rolled minor chord never sounds
+        // its major third first.
+        "simple: 1239 31c8cb2b2ad7a7a8",
+        "simple 7ths: 1301 8717166aa6a66b30",
+        "layers: 1190 1feb66f8862b6a4c",
+        "layers 7ths: 1194 dedec80dcccb69f9",
         "pads: 674 5d0585d2643e6b0a",
         "pads 7ths: 682 8919ccb4c3d84fe5",
         // The grid's top keys reach C7, whose chords went over C8 before
@@ -414,6 +416,7 @@ fn the_colour_key_turns_the_knob_off_and_on() {
 fn a_new_start_rekeys_a_chord_held_in_key() {
     let mut rig = Rig::with(&[(TONNETZ_CHORD_PARAM, f32::from(Colour::InKey.knob()))]);
     rig.block(&[on(0, 43)]);
+    rig.settle();
     assert_eq!(pcs(&rig.ears.sounding()), mask(&[7, 11, 2, 5]), "G in C: G7");
     rig.d.set_parameter(TONNETZ_START_PARAM, 14.0);
     rig.block(&[]);

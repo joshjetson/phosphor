@@ -215,7 +215,7 @@ impl Shape {
             if self.names && white.is_multiple_of(12) && k.glyph.is_none() {
                 let name = phosphor_midi::note::note_name(white);
                 if let Some(ch) = name.chars().nth(off) {
-                    return (ch, style.fg(theme::blend(k.bg, theme::bg_val(), 55)));
+                    return (ch, style.fg(theme::key_label_on(k.bg)));
                 }
             }
         }

@@ -122,6 +122,14 @@ fn pairings(p: &Palette) -> Vec<(String, Color, Color, f64)> {
     for (i, &tc) in p.track_colors.iter().enumerate() {
         add(format!("a tonnetz voicing key held in track {i}'s colour"), tc, super::piano_white_bg(), MARK);
     }
+    // The grand keyboard's octave names — on its ivory (the chordulator's,
+    // the practice room's), on the dark rest the Tonnetz pads' keyboard
+    // keeps so its lit keys stand out, and on a lit key.
+    let ivory = super::key_ivory();
+    add("an octave's name on an ivory key".into(), super::key_label_on(ivory), ivory, MARK);
+    let rest = super::piano_white_bg();
+    add("an octave's name on a resting key".into(), super::key_label_on(rest), rest, MARK);
+    add("an octave's name on a lit key".into(), super::key_label_on(g.accent), g.accent, MARK);
     // Marks on their own grounds.
     // (The note under the edit cursor is a solid block in `cursor_note`, so
     // it is measured on the rows below, not on the amber it covers.)

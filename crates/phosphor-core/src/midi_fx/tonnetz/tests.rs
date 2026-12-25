@@ -90,10 +90,20 @@ impl Rig {
         self.block(&[]);
     }
 
-    /// Press and keep `note`, returning the chord now sounding.
+    /// Press and keep `note`, returning the chord sounding once the catch
+    /// has run out — a lone zone key's third comes at its end.
     pub(super) fn press(&mut self, note: u8) -> Vec<u8> {
         self.block(&[on(0, note)]);
+        self.settle();
         self.ears.sounding()
+    }
+
+    /// Silent blocks past the catch, so whatever a lone zone key held back
+    /// has sounded.
+    pub(super) fn settle(&mut self) {
+        for _ in 0..catch_samples(f64::from(SR)).div_ceil(u64::from(BLOCK)) {
+            self.block(&[]);
+        }
     }
 
     pub(super) fn release(&mut self, note: u8) -> Vec<u8> {
@@ -444,7 +454,8 @@ fn a_chord_struck_in_the_zone_is_one_step() {
     let mut rig = Rig::new();
     rig.tap(48);
     let first = rig.block(&[on(BLOCK - 5, 45)]);
-    assert!(first.iter().any(|e| is_on(e) && e.data1 % 12 == 1), "A alone names A");
+    let struck = pcs(&first.iter().filter(|e| is_on(e)).map(|e| e.data1).collect::<Vec<_>>());
+    assert_eq!(struck, 1 << 9 | 1 << 4, "A alone: its root and fifth at once, the third held back");
     rig.block(&[on(20, 48)]);
     assert_eq!(rig.d.walk().chord, Triad::new(9, true));
     assert_eq!(rig.d.walk().trail(), &[Triad::C], "the late C amends A to Am");

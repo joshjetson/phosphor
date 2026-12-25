@@ -651,6 +651,15 @@ pub(crate) fn ink_on(ground: Color) -> Color {
         .unwrap_or(p.bright)
 }
 
+/// The octave's name written on a key of the grand keyboard (C3, C4):
+/// part way from the key's own colour to the ink that reads best on it,
+/// so it is quiet beside a lit key's glyph but never lost — on a light
+/// theme's ivory too, which is the ground a shade off and would swallow
+/// a name faded toward the ground.
+pub(crate) fn key_label_on(key: Color) -> Color {
+    blend(key, ink_on(key), 66)
+}
+
 /// Gridline colors (major / minor), and the dots between the beats; see
 /// [`Derived::of`].
 pub fn grid_major() -> Color { derived().grid_major }

@@ -282,8 +282,10 @@ fn taps(key: u8, n: usize, gap: f64, under: Option<u8>) -> Vec<(f64, f64, u8)> {
 /// The sweep: every kind of key in every mode tapped four times at gaps
 /// from 1 ms to half a second, alone and over another key held, in blocks
 /// of 64 to 1024 — the chords the taps play are the same at every gap and
-/// every block, so no tap is ever merged into the one before by timing.
-/// On stay every tap of a key plays the same notes.
+/// every block, so no tap is ever merged into the one before by timing;
+/// only a lone start key let go inside its catch is shorter, its root and
+/// fifth without the third still to come. On stay every tap of a key
+/// plays the same notes.
 #[test]
 fn a_key_tapped_again_is_its_own_press_at_any_gap() {
     // (mode, key, a key held under it, what the key is)
@@ -313,7 +315,16 @@ fn a_key_tapped_again_is_its_own_press_at_any_gap() {
             for gap in [1.0, 10.0, 29.0, 31.0, 100.0] {
                 for block in [64u32, 128, 512, 1024] {
                     let got = chords(mode, &[repeat], &taps(key, 4, gap, under), block, SR);
-                    assert_eq!(got, want, "{what}, repeat {}, {gap} ms apart, blocks of {block}", repeat.1);
+                    let say = format!("{what}, repeat {}, {gap} ms apart, blocks of {block}: {got:?} {want:?}", repeat.1);
+                    if gap / 2.0 > crate::midi_fx::CATCH_MS {
+                        assert_eq!(got, want, "{say}");
+                    } else {
+                        // A lone zone key let go before its catch ran out
+                        // never heard its third: what it sounded is still
+                        // the chord's, and nothing else.
+                        assert_eq!(got.len(), want.len(), "{say}");
+                        assert!(got.iter().zip(&want).all(|(g, w)| g.iter().all(|n| w.contains(n))), "{say}");
+                    }
                 }
             }
         }
@@ -424,4 +435,84 @@ fn a_session_from_before_the_knob_walks() {
     let mut now: Vec<f32> = TONNETZ_PARAMS.iter().map(|p| p.default).collect();
     complete_saved(&mut now);
     assert_eq!(now[TONNETZ_REPEAT_PARAM], 1.0, "a new device stays");
+}
+
+/// The pitches struck in `heard`, and what sounds once it is over.
+fn struck_and_left(heard: &Heard) -> (Vec<u8>, Vec<u8>) {
+    let struck = heard.iter().filter(|e| e.1 == 0x90).map(|e| e.2).collect();
+    let end = heard.iter().map(|e| e.0).max().unwrap_or(0) + 1;
+    (struck, sounding_at(heard, &[end]).remove(0))
+}
+
+/// A minor chord rolled into the start zone — its keys 1 to 29 ms apart,
+/// at any block size, the chord knob on triad or 7th — never sounds a note
+/// that is not in the chord it ends on: the first key's root and fifth
+/// sound at once, the third waits for the second key. Nothing hangs.
+#[test]
+fn a_rolled_chord_never_sounds_a_wrong_note() {
+    // (mode, the keys rolled, lowest first in time)
+    let rolls: [(f32, &[u8]); 4] =
+        [(0.0, &[45, 48]), (0.0, &[45, 48, 52]), (1.0, &[45, 36]), (1.0, &[45, 36, 40])];
+    for (mode, keys) in rolls {
+        for chord in [0.0, 1.0] {
+            for gap in [1.0, 5.0, 10.0, 19.0, 29.0] {
+                for block in [64u32, 128, 256, 512, 1024] {
+                    let notes: Vec<(f64, f64, u8)> =
+                        keys.iter().enumerate().map(|(i, &k)| (10.1 + gap * i as f64, 300.0, k)).collect();
+                    let score = gesture(SR, &notes);
+                    let knobs = [(TONNETZ_CHORD_PARAM, chord)];
+                    let heard = play(mode, &knobs, &score, block, SR, STOPPED);
+                    let at_rest = sounding_at(&heard, &[ms(SR, 200.0)]).remove(0);
+                    let (struck, left) = struck_and_left(&heard);
+                    let say = format!("mode {mode} {keys:?} {gap} ms, chord {chord}, blocks of {block}");
+                    assert!(struck.iter().all(|n| at_rest.contains(n)), "{say}: struck {struck:?}, chord {at_rest:?}");
+                    assert_eq!(pcs(&at_rest) & 1 << 1, 0, "{say}: no C# of A major: {at_rest:?}");
+                    assert!(left.is_empty(), "{say}: left hanging {left:?}");
+                }
+            }
+        }
+    }
+}
+
+/// A lone start key's major third lands exactly the catch after the key,
+/// whatever the block size: at its own sample, inside the block that
+/// holds it. With latch on and the key let go first, it still comes, and
+/// the chord rings on.
+#[test]
+fn a_lone_key_s_third_lands_at_the_end_of_the_catch() {
+    let catch = catch_samples(f64::from(SR));
+    for block in [64u32, 100, 128, 512, 1024] {
+        for at in [480u64, 1000, 4093] {
+            let score: Score = vec![
+                (at, Cue::Key { on: true, key: 36, velocity: 90 }),
+                (at + 9000, Cue::Key { on: false, key: 36, velocity: 0 }),
+            ];
+            let heard = play(1.0, &[], &score, block, SR, STOPPED);
+            let thirds: Vec<u64> = heard.iter().filter(|e| e.1 == 0x90 && e.2 % 12 == 4).map(|e| e.0).collect();
+            assert_eq!(thirds, [at + catch], "blocks of {block}, key at {at}");
+            let first: Vec<u8> = heard.iter().filter(|e| e.1 == 0x90 && e.0 == at).map(|e| e.2 % 12).collect();
+            assert_eq!(pcs_of(&first), 1 << 0 | 1 << 7, "the root and fifth at once");
+        }
+        let score: Score =
+            vec![(500, Cue::Key { on: true, key: 36, velocity: 90 }), (700, Cue::Key { on: false, key: 36, velocity: 0 })];
+        let heard = play(1.0, &[(TONNETZ_LATCH_PARAM, 1.0)], &score, block, SR, STOPPED);
+        let rings = sounding_at(&heard, &[3000]).remove(0);
+        assert_eq!(pcs(&rings), Triad::C.mask(), "latched, the third still comes: {rings:?}");
+    }
+    // A lap going round inside the catch: nothing hangs, the walk starts
+    // again from the start chord.
+    let score: Score = vec![
+        (500, Cue::Key { on: true, key: 40, velocity: 90 }),
+        (5000, Cue::Key { on: false, key: 40, velocity: 0 }),
+    ];
+    for block in [64u32, 512] {
+        let heard = play(1.0, &[], &score, block, SR, Transport { from: 0, lap: 1024 });
+        let (struck, left) = struck_and_left(&heard);
+        assert!(left.is_empty(), "blocks of {block}: {left:?}");
+        assert!(struck.iter().all(|n| [4, 7, 11, 0].contains(&(n % 12))), "only E's and C's notes: {struck:?}");
+    }
+}
+
+fn pcs_of(classes: &[u8]) -> u16 {
+    classes.iter().fold(0, |m, &pc| m | 1 << pc)
 }
