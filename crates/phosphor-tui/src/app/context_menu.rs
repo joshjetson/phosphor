@@ -118,6 +118,15 @@ impl App {
             self.open_program_menu(control, at);
             return true;
         }
+        // The count-in's cell has no menu: a right-click steps it back, as
+        // a click steps it on, through four choices a menu would only list.
+        if target == Target::Transport(TransportElement::CountIn) {
+            if self.reach(Pane::Transport) {
+                self.nav.transport_ui.element = TransportElement::CountIn;
+                self.step_count_in(false);
+            }
+            return true;
+        }
         let (track, clip) = match target {
             Target::Track(t, TrackElement::Clip(c)) | Target::ClipEdge(t, c, _) => (t, Some(c)),
             Target::Track(t, _) => (t, None),

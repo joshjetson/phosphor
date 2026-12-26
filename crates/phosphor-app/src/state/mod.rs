@@ -156,6 +156,10 @@ pub struct NavState {
     /// keeping time, so everything moves and nothing is heard. The top bar
     /// says so — moving with no sound otherwise reads as a muted track.
     pub audio_silent: bool,
+    /// A count-in is clicking down: where the take will start, in ticks.
+    /// Mirrored from the transport each frame and as a count begins or is
+    /// called off, for the mode tag and the bottom bar.
+    pub counting_in: Option<i64>,
     pub focused_pane: Pane,
     pub track_cursor: usize,
     /// Where a Shift+J/K selection of tracks began; the cursor is its other
@@ -408,6 +412,7 @@ impl NavState {
         Self {
             audio_struggling: false,
             audio_silent: false,
+            counting_in: None,
             focused_pane: Pane::Tracks,
             track_cursor: 0,
             track_anchor: None,

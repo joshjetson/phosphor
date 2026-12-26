@@ -575,14 +575,22 @@ impl App {
         // machine's start button never needs the machine explained to it.
         // While the transport rolls, `t` is the pattern's mute — stopping the
         // pattern leaves the transport alone, other tracks may be playing.
+        //
+        // A start like any other — with the record switch armed it counts
+        // in — and, like any transport key, a press during the countdown
+        // calls it off.
+        if self.cancel_count_in() {
+            return;
+        }
         if !self.engine.transport.is_playing() {
             self.sequencer_op(SeqOp::SetPlaying(true));
             self.sync_loop_to_transport();
-            self.engine.transport.play();
-            self.status_message = Some((
-                "pattern running · transport started".to_string(),
-                std::time::Instant::now(),
-            ));
+            if !self.roll_from_stopped(super::transport::Roll::Play, Some("")) {
+                self.status_message = Some((
+                    "pattern running · transport started".to_string(),
+                    std::time::Instant::now(),
+                ));
+            }
             return;
         }
         self.sequencer_op(SeqOp::TogglePlaying);

@@ -2,6 +2,20 @@
 
 use super::*;
 
+/// How every word said while a count-in runs begins, so the words go when
+/// the count does.
+const COUNTING: &str = "counting in";
+
+/// How the stopped transport is being started: see
+/// [`App::roll_from_stopped`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Roll {
+    /// Play from the playhead; records only if the record switch is armed.
+    Play,
+    /// R: rewind to the loop start and record and play at once.
+    LoopRecord,
+}
+
 impl App {
     /// Stop playback and silence all instruments. Called on pause, stop,
     /// and stop-recording. Prevents notes from ringing after playback ends.
@@ -23,25 +37,18 @@ impl App {
         }
         self.live_take_notes = 0;
         // A stop is a stop: a countdown still running dies with it.
-        self.engine.transport.cancel_count_in();
+        self.cancel_count_in();
         self.engine.panic();
     }
 
 
-    /// Space+p — one door for play and pause, and the count-in's trigger.
-    ///
-    /// The count-in fires on exactly three conditions together: the setting
-    /// is on (transport pane), the record switch is armed (space+r), and
-    /// this press. Play without record armed just plays; record armed
-    /// without a count-in set rolls immediately, as it always did. A press
+    /// Space+p — one door for play and pause: Space+P, a click on the play
+    /// state, a controller's play. From stopped it starts through
+    /// [`App::roll_from_stopped`], which decides the count-in. A press
     /// during the countdown cancels it and nothing starts.
     pub(crate) fn toggle_play_pause(&mut self) {
         use crate::debug_log as dbg;
-        if self.engine.transport.is_counting_in() {
-            self.engine.transport.cancel_count_in();
-            dbg::system("play/pause → count-in cancelled");
-            self.flash("count-in cancelled");
-            self.log_transport_state();
+        if self.cancel_count_in() {
             return;
         }
         if self.engine.transport.is_playing() {
@@ -56,20 +63,104 @@ impl App {
                 dbg::system("play/pause → play from current position");
             }
             self.sync_loop_to_transport();
-            let bars = self.engine.transport.count_in_bars();
-            if self.engine.transport.is_recording() && bars > 0 {
-                let bar = self.nav.tempo.signature_at(self.engine.transport.position_ticks()).bar_ticks();
-                self.engine.transport.begin_count_in(false, bar);
-                dbg::system(&format!("play/pause → count-in, {bars} bars"));
-                self.flash(format!(
-                    "count-in \u{b7} {bars} bar{}",
-                    if bars == 1 { "" } else { "s" }
-                ));
-            } else {
-                self.engine.transport.play();
-            }
+            self.roll_from_stopped(Roll::Play, Some(""));
         }
         self.log_transport_state();
+    }
+
+    /// Every start of the stopped transport goes through here — play
+    /// (Space+P, the play state clicked, a controller, a pattern's `t`) and
+    /// R's loop record — and this is the one place that decides the
+    /// count-in, the way every DAW does: it runs when one is set and
+    /// recording starts with the transport, which R always does and play
+    /// does with the record switch armed. Play alone never counts; record
+    /// thrown while already playing punches in and never comes here.
+    ///
+    /// The take starts where the playhead is — R's at the loop start — and
+    /// the count clicks the bars before it on the song's own beats. `say`
+    /// is what to add to the countdown's message, or `None` when a warning
+    /// the caller gave should stay on the bar. Answers whether it counts.
+    pub(crate) fn roll_from_stopped(&mut self, roll: Roll, say: Option<&str>) -> bool {
+        let transport = &self.engine.transport;
+        let bars = transport.count_in_bars();
+        let records = roll == Roll::LoopRecord || transport.is_recording();
+        if bars == 0 || !records {
+            match roll {
+                Roll::Play => transport.play(),
+                Roll::LoopRecord => transport.start_loop_record(),
+            }
+            return false;
+        }
+        // The playhead goes where the take begins first: the countdown
+        // clicks at the tempo and in the signature there, and the audio
+        // thread reads both where the playhead is.
+        let start = match roll {
+            Roll::Play => transport.position_ticks(),
+            Roll::LoopRecord => self.nav.loop_editor.start_ticks(),
+        };
+        transport.set_position(start);
+        let map = &self.nav.tempo;
+        let into_bar = start - map.bar_start(map.bar_at(start));
+        transport.begin_count_in(roll == Roll::LoopRecord, map.signature_at(start).bar_ticks(), into_bar);
+        self.nav.counting_in = Some(start);
+        crate::debug_log::system(&format!("count-in: {bars} bars into tick {start}"));
+        if let Some(more) = say {
+            let plural = if bars == 1 { "" } else { "s" };
+            let bar = self.nav.tempo.bar_at(start) + 1;
+            self.flash(format!("{COUNTING} {bars} bar{plural} \u{b7} records from bar {bar} \u{b7} esc cancels{more}"));
+        }
+        true
+    }
+
+    /// Call a running count-in off: Esc, play again, R, stop, or the record
+    /// switch thrown. Nothing was playing or recording yet, so nothing is
+    /// left behind — no take, no undo step, the playhead where it was put.
+    /// Answers whether there was one.
+    pub(crate) fn cancel_count_in(&mut self) -> bool {
+        if !self.engine.transport.is_counting_in() {
+            return false;
+        }
+        self.engine.transport.cancel_count_in();
+        self.nav.counting_in = None;
+        crate::debug_log::system("count-in cancelled");
+        self.flash("count-in cancelled \u{b7} nothing recorded");
+        self.log_transport_state();
+        true
+    }
+
+    /// The record switch — Space+r, Enter or a click on the transport's
+    /// `● rec`, a controller's record button. Arming does not start the
+    /// transport: play then counts in, or thrown while the song plays it
+    /// punches in where the playhead is. During a countdown it calls the
+    /// count off and does nothing else, as every transport key does.
+    pub(crate) fn toggle_record_switch(&mut self) {
+        if self.cancel_count_in() {
+            return;
+        }
+        let was_recording = self.engine.transport.is_recording();
+        if !was_recording && self.refuse_frozen_recording(None) {
+            return;
+        }
+        self.engine.transport.toggle_record();
+        let now_recording = self.engine.transport.is_recording();
+        if was_recording && !now_recording {
+            self.nav.recording_grace = self.armed_recorder_count();
+        }
+        crate::debug_log::system(&format!("toggle record → recording={now_recording}"));
+        self.log_transport_state();
+    }
+
+    /// Once a frame: the countdown as the screen shows it — the audio
+    /// thread ends it on its own, on the downbeat, and what was said about
+    /// it ("esc cancels") goes with it.
+    pub(crate) fn follow_count_in(&mut self) {
+        let t = &self.engine.transport;
+        let now = t.is_counting_in().then(|| t.position_ticks());
+        let said = self.status_message.as_ref().is_some_and(|(m, _)| m.starts_with(COUNTING));
+        if self.nav.counting_in.is_some() && now.is_none() && said {
+            self.status_message = None;
+        }
+        self.nav.counting_in = now;
     }
 
     /// Clear the current track's clips where they overlap the loop range —
@@ -134,10 +225,16 @@ impl App {
         crate::debug_log::system(&format!("metronome={}", self.engine.transport.is_metronome_on()));
     }
 
-    /// Count-in: off, one bar, two bars, round again — the transport row's
-    /// CountIn element and the deck's COUNT IN button, in the same words.
-    pub(crate) fn cycle_count_in(&mut self) {
-        let bars = self.engine.transport.cycle_count_in();
+    /// Count-in: off, one bar, two, four, round again — the transport
+    /// row's cell (Enter, a click; a right-click steps back), the Space
+    /// menu and the deck's COUNT IN button, in the same words. Held still
+    /// while a countdown runs, which is counting the bars it was set to.
+    pub(crate) fn step_count_in(&mut self, forward: bool) {
+        if self.engine.transport.is_counting_in() {
+            self.flash(format!("{COUNTING} \u{b7} esc cancels it first"));
+            return;
+        }
+        let bars = self.engine.transport.step_count_in(forward);
         self.song_setting_changed();
         crate::debug_log::system(&format!("count-in bars={bars}"));
         self.flash(match bars {
@@ -203,10 +300,7 @@ impl App {
     /// Second press: stops recording, commits clip.
     pub(crate) fn toggle_loop_record(&mut self) {
         // R during the countdown backs out of it, the same as play/pause.
-        if self.engine.transport.is_counting_in() {
-            self.engine.transport.cancel_count_in();
-            self.flash("count-in cancelled");
-            self.log_transport_state();
+        if self.cancel_count_in() {
             return;
         }
         let is_recording = self.engine.transport.is_recording()
@@ -264,28 +358,11 @@ impl App {
                 return;
             }
 
-            let bars = self.engine.transport.count_in_bars();
-            if bars > 0 {
-                // R is record intent and play in one press, so the count-in's
-                // three conditions are all in hand; the countdown ends in the
-                // full loop-record start, on the audio thread, on the bar.
-                //
-                // The playhead goes to the loop start first, where the take
-                // will begin: the countdown clicks at the tempo and in the
-                // signature the take starts in, and the audio thread reads
-                // both where the playhead is.
-                let start = self.nav.loop_editor.start_ticks();
-                self.engine.transport.set_position(start);
-                let bar = self.nav.tempo.signature_at(start).bar_ticks();
-                self.engine.transport.begin_count_in(true, bar);
-                if !warned {
-                    self.flash(format!("count-in \u{b7} {bars} bar{}{audio}", if bars == 1 { "" } else { "s" }));
-                }
-            } else {
-                self.engine.transport.start_loop_record();
-                if !audio.is_empty() {
-                    self.flash(format!("recording{audio}"));
-                }
+            // R is record and play in one press: the countdown, when one is
+            // set, ends in the full loop-record start on the audio thread.
+            let counted = self.roll_from_stopped(Roll::LoopRecord, (!warned).then_some(audio.as_str()));
+            if !counted && !audio.is_empty() {
+                self.flash(format!("recording{audio}"));
             }
             tracing::info!(
                 "Loop recording started: bars {}..{} (ticks {}..{})",

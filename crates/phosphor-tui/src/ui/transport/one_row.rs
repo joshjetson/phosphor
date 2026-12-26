@@ -1,7 +1,7 @@
 //! The transport in one row, for a screen under 24 rows: the branding, the
 //! fields, the song strip in whatever room they leave, and the position.
 
-use super::fields::{drop_from, fields, line_of, register, width_of, Field, Keep};
+use super::fields::{fields, fit, line_of, register, width_of, Field, Give, Keep};
 use super::super::*;
 
 /// The width the branding takes, when there is room for it.
@@ -23,40 +23,37 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     let positions = [format!("bar {} \u{00B7} {clock} \u{00B7} {pos}", at.bar + 1), format!("{clock} \u{00B7} {pos}"), pos];
 
     // What to give up, in order, until the bar fits: the settings at rest,
-    // the branding, the long position, the meter and the song's place, the
-    // clock, and last whatever is merely live.
-    let mut brand = true;
-    let mut position = 0;
-    let fits = |fields: &[Field], brand: bool, position: usize| {
-        let used = if brand { BRAND_WIDTH as usize } else { 0 } + width_of(fields) + positions[position].chars().count() + 2;
-        used <= usize::from(area.width)
-    };
+    // the branding, the long position, the short labels, what the song is
+    // doing here, the clock, where the song is, the limiter's readout, the
+    // switches, and last whatever is merely live.
     #[derive(Clone, Copy)]
-    enum Give {
-        Fields(Keep),
+    enum Mine {
         Brand,
         Position(usize),
     }
-    for give in [
+    let mut room = (true, 0); // the branding drawn, which position
+    let fits = |fields: &[Field], &(brand, position): &(bool, usize)| {
+        let used = if brand { BRAND_WIDTH as usize } else { 0 } + width_of(fields) + positions[position].chars().count() + 2;
+        used <= usize::from(area.width)
+    };
+    let gives = [
         Give::Fields(Keep::Spare),
         Give::Fields(Keep::Rest),
-        Give::Brand,
-        Give::Position(1),
-        Give::Fields(Keep::Meter),
+        Give::Layout(Mine::Brand),
+        Give::Layout(Mine::Position(1)),
+        Give::Short,
         Give::Fields(Keep::Here),
-        Give::Position(2),
+        Give::Layout(Mine::Position(2)),
         Give::Fields(Keep::Song),
+        Give::Fields(Keep::Meter),
+        Give::Fields(Keep::Switch),
         Give::Fields(Keep::Live),
-    ] {
-        if fits(&fields, brand, position) {
-            break;
-        }
-        match give {
-            Give::Fields(keep) => drop_from(&mut fields, keep),
-            Give::Brand => brand = false,
-            Give::Position(p) => position = p,
-        }
-    }
+    ];
+    fit(&mut fields, &mut room, &gives, fits, |room, give| match give {
+        Mine::Brand => room.0 = false,
+        Mine::Position(p) => room.1 = p,
+    });
+    let (brand, position) = room;
 
     let brand_width = if brand { BRAND_WIDTH.min(area.width) } else { 0 };
     let right_width = (positions[position].chars().count() as u16).min(area.width.saturating_sub(brand_width));

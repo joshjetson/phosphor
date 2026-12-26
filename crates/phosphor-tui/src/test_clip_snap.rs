@@ -277,7 +277,7 @@ fn song_settings_leave_the_song_unsaved() {
         ("snap", |app| press(app, KeyCode::Char('#'))),
         ("grid", |app| press(app, KeyCode::Char('`'))),
         ("click", |app| crate::test_mouse::space(app, 'm')),
-        ("count-in", |app| app.cycle_count_in()),
+        ("count-in", |app| app.step_count_in(true)),
         ("take mode", |app| {
             app.nav.focused_pane = phosphor_app::state::Pane::Transport;
             app.nav.transport_ui.element = phosphor_app::state::TransportElement::RecordMode;

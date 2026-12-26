@@ -28,6 +28,8 @@ impl NavState {
             'K' => Some(SpaceAction::KeepPlayed),
             'l' => Some(SpaceAction::ToggleLoop),
             'm' => Some(SpaceAction::ToggleMetronome),
+            // Count-in, a capital as K and M are: c is the MIDI map.
+            'C' => Some(SpaceAction::CountIn),
             '!' => Some(SpaceAction::Panic),
             'a' => Some(SpaceAction::AddInstrument),
             's' => Some(SpaceAction::Save),

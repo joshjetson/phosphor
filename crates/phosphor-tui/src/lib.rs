@@ -111,6 +111,8 @@ mod test_automation;
 #[cfg(test)]
 mod test_recording;
 #[cfg(test)]
+mod test_count_in;
+#[cfg(test)]
 mod test_capture;
 #[cfg(test)]
 mod test_computer_keys;
