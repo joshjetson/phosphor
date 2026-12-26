@@ -8,20 +8,9 @@
 //! estimate, with where it came from. Every lever arrives as a knob, 0..1,
 //! turned so that up is more (see `panel.rs`).
 
-// ── General shapes ──
-
-/// `low` at 0, `high` at 1, evenly in ratio between: a lever on an
-/// exponential converter.
-#[must_use]
-pub(crate) fn exp_between(low: f64, high: f64, k: f64) -> f64 {
-    low * (high / low).powf(k.clamp(0.0, 1.0))
-}
-
-/// A centre-zero lever as −1..1.
-#[must_use]
-pub(crate) fn bipolar(k: f64) -> f64 {
-    (k.clamp(0.0, 1.0) - 0.5) * 2.0
-}
+// A lever on an exponential converter is the crate's `knob::geometric`; a
+// centre-zero lever its `knob::bipolar`.
+use crate::knob::geometric;
 
 // ── Speeds ──
 
@@ -51,14 +40,14 @@ pub(crate) fn speed_hz(k: f64, top_hz: f64) -> f64 {
 /// slow").
 #[must_use]
 pub(crate) fn chorus_hz(k: f64) -> f64 {
-    exp_between(0.1, 1.0, k)
+    geometric(0.1, 1.0, k)
 }
 
 /// The tremolo's rate: 1 Hz to a 56 ms period at full (the top is V [ADJ
 /// p.21]; the bottom E, the manual's "moderate").
 #[must_use]
 pub(crate) fn tremolo_hz(k: f64) -> f64 {
-    exp_between(1.0, 1.0 / 0.056, k)
+    geometric(1.0, 1.0 / 0.056, k)
 }
 
 // ── Times ──
@@ -78,7 +67,7 @@ pub(crate) fn filter_attack_seconds(k: f64) -> f64 {
 /// exponential between (E).
 #[must_use]
 pub(crate) fn attack_seconds(k: f64) -> f64 {
-    exp_between(0.001, 1.0, k)
+    geometric(0.001, 1.0, k)
 }
 
 /// A decay or release, amplifier or filter: 10 ms to 10 s (V [SM 52] for
@@ -86,14 +75,14 @@ pub(crate) fn attack_seconds(k: f64) -> f64 {
 /// release take the same range, E).
 #[must_use]
 pub(crate) fn fall_seconds(k: f64) -> f64 {
-    exp_between(0.010, 10.0, k)
+    geometric(0.010, 10.0, k)
 }
 
 /// The ring modulator's speed envelope's rise: 1 ms to 1 s, which puts its
 /// middle at the 31 ms [ADJ p.19] gives for +5 V (V anchor, E range).
 #[must_use]
 pub(crate) fn ring_attack_seconds(k: f64) -> f64 {
-    exp_between(0.001, 1.0, k)
+    geometric(0.001, 1.0, k)
 }
 
 /// The SUSTAIN lever: how long a released note rings, up to about 10 s at
@@ -104,7 +93,7 @@ pub(crate) fn sustain_seconds(k: f64) -> f64 {
     if k <= 0.0 {
         0.0
     } else {
-        exp_between(0.1, 10.0, k)
+        geometric(0.1, 10.0, k)
     }
 }
 
@@ -117,7 +106,7 @@ pub(crate) fn porta_seconds_per_semitone(k: f64) -> f64 {
     if k <= 0.0 {
         0.0
     } else {
-        exp_between(0.017, 0.160, k)
+        geometric(0.017, 0.160, k)
     }
 }
 
@@ -191,7 +180,7 @@ pub(crate) fn cutoff_hz(k: f64) -> f64 {
 /// oscillating (topology V [JH]; the numbers E).
 #[must_use]
 pub(crate) fn resonance_q(k: f64) -> f64 {
-    exp_between(0.5, 6.0, k)
+    geometric(0.5, 6.0, k)
 }
 
 /// The master RESONANCE lever's reach on each resonance lever, either way,

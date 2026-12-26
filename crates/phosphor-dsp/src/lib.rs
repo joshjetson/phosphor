@@ -15,6 +15,7 @@ pub mod fx;
 mod glide;
 pub mod juno;
 pub mod jupiter;
+mod knob;
 pub mod level;
 pub mod memo;
 pub mod meter;

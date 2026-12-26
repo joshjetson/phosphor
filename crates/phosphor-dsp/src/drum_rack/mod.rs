@@ -123,6 +123,7 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 
 use crate::level::soft_saturate;
 use crate::filter::Svf;
+use crate::knob::geometric;
 use crate::sampler::Sampler;
 use crate::switch::{self, knob_at, selector};
 
@@ -834,12 +835,6 @@ fn interpolate3(table: &[f64; 3], knob: f64) -> f64 {
     let i = (x as usize).min(1);
     let f = x - i as f64;
     table[i] + f * (table[i + 1] - table[i])
-}
-
-/// A knob across a range where equal turns are equal ratios, which is what a
-/// decay control has to be to feel even.
-fn geometric(lo: f64, hi: f64, knob: f64) -> f64 {
-    lo * (hi / lo).powf(knob.clamp(0.0, 1.0))
 }
 
 /// Bass drum decay knob to time constant. Measured range 50 ms to 800 ms with
