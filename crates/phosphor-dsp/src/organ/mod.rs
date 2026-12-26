@@ -164,7 +164,6 @@ impl B3Organ {
         let click = &mut self.click;
         match key.manual {
             Manual::Upper => {
-                keys::move_key(&mut self.upper, click, key, row, down, velocity);
                 if down {
                     self.percussion_source.press(row);
                     self.percussion.key_down(console.percussion.is_some());
@@ -174,9 +173,10 @@ impl B3Organ {
                         self.percussion.all_up();
                     }
                 }
+                keys::move_key(&mut self.upper, Some(&self.percussion_source), click, key, row, down, velocity);
             }
-            Manual::Lower => keys::move_key(&mut self.lower, click, key, row, down, velocity),
-            Manual::Pedal => keys::move_key(&mut self.pedal, click, key, &PEDAL[usize::from(key.number)], down, velocity),
+            Manual::Lower => keys::move_key(&mut self.lower, None, click, key, row, down, velocity),
+            Manual::Pedal => keys::move_key(&mut self.pedal, None, click, key, &PEDAL[usize::from(key.number)], down, velocity),
         }
     }
 
@@ -248,10 +248,11 @@ impl B3Organ {
         self.lower.glide();
         self.pedal.glide();
         self.percussion_source.glide();
-        let [upper, lower, pedal] = self.click.play(wheels);
+        let moving = self.click.play(wheels);
+        let [upper, lower, pedal] = moving.manuals;
         let upper = self.upper.play(wheels) + upper;
         let lower = (self.lower.play(wheels) + lower) + (self.pedal.play(wheels) + pedal);
-        let percussion = self.percussion.play(self.percussion_source.play(wheels));
+        let percussion = self.percussion.play(self.percussion_source.play(wheels) + moving.percussion);
         // Each manual through the scanner or round it, by its tablet; the
         // percussion joins after, so it never wobbles.
         let (wet, dry) = match (console.vibrato_upper, console.vibrato_lower) {

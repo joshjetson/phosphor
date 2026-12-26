@@ -68,3 +68,24 @@ pub(super) fn render(organ: &mut B3Organ, events: &[Event], frames: usize) -> Ve
 pub(super) fn held(note: u8) -> Event {
     (0, 0x90, note, 100)
 }
+
+pub(super) fn ms(milliseconds: f64) -> usize {
+    (milliseconds * RATE / 1000.0) as usize
+}
+
+/// The energy above about 4 kHz: four one-pole high-passes in a row, so a
+/// tone a decade below is 80 dB down and what is summed is a click or a
+/// step, not the organ.
+pub(super) fn treble_energy(x: &[f32]) -> f64 {
+    energy_above(x, 4_000.0)
+}
+
+/// The energy above `hz`, by the same four high-passes.
+pub(super) fn energy_above(x: &[f32], hz: f64) -> f64 {
+    let a = crate::filter::OnePole::coefficient(hz, RATE);
+    let mut stages = [crate::filter::OnePole::default(); 4];
+    x.iter()
+        .map(|&v| stages.iter_mut().fold(f64::from(v), |signal, stage| stage.high(signal, a)))
+        .map(|high| high * high)
+        .sum()
+}

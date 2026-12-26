@@ -42,8 +42,24 @@ fn the_pulse_width_is_the_duty_cycle() {
     for pw in [0.1, 0.25, 0.5, 0.75, 0.9] {
         let mut d = JunoDco::new();
         d.set_freq(441.0, 44100.0);
-        let high = (0..1000).filter(|_| d.tick(pw).1 > 0.0).count();
+        // The coupled pulse swings round its own centre, 1 − 2·pw below
+        // the comparator's, so "high" is above that.
+        let high = (0..1000).filter(|_| d.tick(pw).1 > 1.0 - 2.0 * pw).count();
         assert!((high as f64 / 1000.0 - pw).abs() < 0.01, "pw {pw} measured {high}/1000");
+    }
+}
+
+/// A pulse narrowed from half its period carries no offset into the
+/// filter: every factory PWM narrows it, and uncoupled its offset left the
+/// instruments as a DC level larger than the note on 72 of the 106's
+/// patches.
+#[test]
+fn the_pulse_is_coupled_with_no_offset() {
+    for pw in [0.05, 0.25, 0.5, 0.75, 0.95] {
+        let mut d = JunoDco::new();
+        d.set_freq(441.0, 44100.0);
+        let mean = (0..100_000).map(|_| d.tick(pw).1).sum::<f64>() / 100_000.0;
+        assert!(mean.abs() < 1e-3, "pw {pw}: the pulse sits {mean} off centre");
     }
 }
 

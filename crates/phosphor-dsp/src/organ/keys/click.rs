@@ -23,8 +23,13 @@
 //! The cut is on the click part alone, so no wheel is heard before its own
 //! contact touches. Timings are estimates (E): contacts spread over 0.3 ms
 //! (struck hard) to 3 ms (pressed slowly); each bounces for 0.6 to 2.9 ms
-//! (setBfree's published burst lengths); a release does the same at half
-//! the bounce.
+//! (setBfree's published burst lengths); a release does the same, bouncing
+//! a quarter as hard ([`BREAK_DEPTH`]).
+//!
+//! An upper key's contacts feed the percussion's source busbar as well as
+//! the manual's, so the percussion arrives and leaves with them: struck in
+//! one sample onto a wheel caught mid-cycle, and cut off in one when its
+//! key came up, it was a tick at both ends of every short note.
 
 use super::super::tonewheel::Wheels;
 use super::contacts::MANUAL_KEYS;
@@ -49,15 +54,32 @@ const BOUNCE_LONGEST: f64 = 0.002_9;
 /// How long a bouncing contact stays open or closed before it moves again.
 const CHATTER: f64 = 0.000_1;
 
-/// A release bounces half as hard as a press (E: setBfree's break
-/// attenuation is half its make's).
-const BREAK_DEPTH: f32 = 0.5;
+/// A release bounces a quarter as hard as a press. setBfree's break
+/// attenuation is half its make's (E), and at half the release measured
+/// only 4 to 5 dB under the press; but a press's click is covered by the
+/// note arriving and a release's is heard into the silence after it, and
+/// at half it was heard as a squeak on every key let go. A quarter puts it
+/// about 10 dB under the press: there, as on the instrument, and not a
+/// sound of its own.
+const BREAK_DEPTH: f32 = 0.25;
+
+/// The lane of [`Click::play`]'s sums that is the percussion's source.
+const PERCUSSION_LANE: usize = 3;
 
 /// The treble cut on the click, from the bottom of the CLICK knob's travel
 /// to the top (E: the key-click filter's capacitors; brighter as the knob
 /// rises, a darker thud at the bottom).
+///
+/// Two poles, not one. The click leaves through the key-click capacitors
+/// and then through a Leslie's compression driver, which has little left
+/// above 6 kHz (E: setBfree's horn low-pass sits at 4.5 kHz); one pole
+/// left a fizz to 20 kHz on every key, heard as a high whistle at the start
+/// of each note. The second pole keeps the tick in the low kilohertz, where
+/// the click is described, and takes the fizz down 5 dB at 10 kHz and 8 at
+/// 15 kHz.
 const CUT_LOW_HZ: f64 = 3_000.0;
 const CUT_HIGH_HZ: f64 = 10_000.0;
+const CUT_POLES: usize = 2;
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Contact {
@@ -67,8 +89,11 @@ struct Contact {
     wheel: usize,
     /// Closing (a key going down) or opening.
     closing: bool,
-    /// The contact's gain on its busbar.
+    /// The contact's gain on its busbar, and on the percussion's source:
+    /// the percussion takes its signal off a busbar ahead of the drawbar,
+    /// through the same contacts, so it arrives and leaves with them.
     weight: f32,
+    percussion: f32,
     /// Samples since the key moved.
     age: u32,
     /// Samples until the contact first touches (or first parts).
@@ -105,11 +130,20 @@ impl Contact {
     }
 }
 
+/// What the moving contacts add this sample: to each manual's busbars, and
+/// to the percussion's source.
+pub(crate) struct Moving {
+    pub manuals: [f32; 3],
+    pub percussion: f32,
+}
+
 pub(crate) struct Click {
     pool: [Contact; POOL],
     active: usize,
-    /// Each manual's treble cut, and its coefficient.
-    cuts: [OnePole; 3],
+    /// The treble cut on each manual's click and on the percussion's (the
+    /// percussion output has a key-click capacitor of its own, V), and the
+    /// cut's coefficient.
+    cuts: [[OnePole; CUT_POLES]; 4],
     cut: f64,
     /// The CLICK knob the cut was worked from.
     depth: f32,
@@ -126,7 +160,7 @@ impl Click {
         let mut click = Self {
             pool: [Contact::default(); POOL],
             active: 0,
-            cuts: [OnePole::default(); 3],
+            cuts: [[OnePole::default(); CUT_POLES]; 4],
             cut: 0.0,
             depth: f32::NAN,
             sample_rate: 44_100.0,
@@ -157,12 +191,21 @@ impl Click {
     }
 
     /// A key moved: its contacts onto `wheels`, each at the gain `weight`
-    /// gives it, closing (`down`) or opening, struck at `velocity`.
+    /// gives it on its manual and `percussion` on the percussion's source,
+    /// closing (`down`) or opening, struck at `velocity`.
     ///
     /// Whatever its contacts were still doing from the key's last move
     /// settles first: each entry adds its distance from the busbars' state,
     /// and the busbars have just moved on.
-    pub(crate) fn key(&mut self, key: Key, wheels: &[u8], weight: impl Fn(usize) -> f32, down: bool, velocity: u8) {
+    pub(crate) fn key(
+        &mut self,
+        key: Key,
+        wheels: &[u8],
+        weight: impl Fn(usize) -> f32,
+        percussion: impl Fn(usize) -> f32,
+        down: bool,
+        velocity: u8,
+    ) {
         self.settle(key);
         let moves = &mut self.moves[key.manual as usize][usize::from(key.number)];
         *moves = moves.wrapping_add(1);
@@ -181,6 +224,7 @@ impl Click {
                 wheel: usize::from(wheel),
                 closing: down,
                 weight: weight(bus),
+                percussion: percussion(bus),
                 age: 0,
                 touch,
                 settled,
@@ -221,7 +265,7 @@ impl Click {
     /// Every contact settles at once: every key let go together.
     pub(crate) fn clear(&mut self) {
         self.active = 0;
-        self.cuts = [OnePole::default(); 3];
+        self.cuts = [[OnePole::default(); CUT_POLES]; 4];
     }
 
     /// Back to the first key ever pressed, for a render that repeats.
@@ -230,21 +274,26 @@ impl Click {
         self.moves = [[0; MANUAL_KEYS + 1]; 3];
     }
 
-    /// This sample's contacts, by manual: what each adds to its manual's
-    /// busbars. One pass over the contacts moving, none when none are.
+    /// This sample's contacts: what they add to each manual's busbars and
+    /// to the percussion's source. One pass over the contacts moving, none
+    /// when none are.
     #[inline]
-    pub(crate) fn play(&mut self, wheels: &Wheels) -> [f32; 3] {
-        let mut clean = [0.0f32; 3];
-        let mut click = [0.0f32; 3];
+    pub(crate) fn play(&mut self, wheels: &Wheels) -> Moving {
+        // Lanes 0-2 the manuals, 3 the percussion's source.
+        let mut clean = [0.0f32; 4];
+        let mut click = [0.0f32; 4];
         let mut i = 0;
         while i < self.active {
             let contact = &mut self.pool[i];
             let (ramp, real) = contact.shape(self.chatter);
-            let signal = contact.weight * wheels[contact.wheel];
+            let wheel = wheels[contact.wheel];
             let at_rest = if contact.closing { 1.0 } else { 0.0 };
             let depth = if contact.closing { self.depth } else { self.depth * BREAK_DEPTH };
-            clean[contact.manual] += (ramp - at_rest) * signal;
-            click[contact.manual] += depth * (real - ramp) * signal;
+            for (lane, gain) in [(contact.manual, contact.weight), (PERCUSSION_LANE, contact.percussion)] {
+                let signal = gain * wheel;
+                clean[lane] += (ramp - at_rest) * signal;
+                click[lane] += depth * (real - ramp) * signal;
+            }
             contact.age += 1;
             if contact.age >= contact.settled {
                 self.active -= 1;
@@ -256,10 +305,15 @@ impl Click {
         if self.active == 0 {
             // The treble cut's tail, once nothing is moving, is let die out
             // and then stopped, rather than left to fall into subnormals.
-            for cut in &mut self.cuts {
+            for cut in self.cuts.iter_mut().flatten() {
                 cut.flush_below(1.0e-12);
             }
         }
-        std::array::from_fn(|m| clean[m] + self.cuts[m].low(f64::from(click[m]), self.cut) as f32)
+        let a = self.cut;
+        let lanes: [f32; 4] = std::array::from_fn(|m| {
+            let cut = self.cuts[m].iter_mut().fold(f64::from(click[m]), |signal, pole| pole.low(signal, a));
+            clean[m] + cut as f32
+        });
+        Moving { manuals: [lanes[0], lanes[1], lanes[2]], percussion: lanes[PERCUSSION_LANE] }
     }
 }

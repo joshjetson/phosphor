@@ -76,6 +76,13 @@ fn every_patch_fingerprint() -> u64 {
 /// - the vibrato's ratio is an `exp2` rather than a `powf`, the same value
 ///   to the last bit or two.
 ///
+/// It moved again, on purpose, when the pulse was coupled into the filter
+/// with no offset and the voice sum left through a 12 Hz coupling
+/// capacitor: before, a narrowed pulse put a DC level on 31 of the 56
+/// patches, thumping with the envelope and pushing the speakers. The
+/// output trim rose with it (0.277 to 0.305), the DC having been counted as
+/// loudness.
+///
 /// macOS only: `sin`, `exp` and `powf` are not correctly rounded and their
 /// last bits differ between platforms' maths libraries, so the same code
 /// hashes differently elsewhere. The fingerprint example's `check` is the
@@ -84,5 +91,5 @@ fn every_patch_fingerprint() -> u64 {
 #[cfg(target_os = "macos")]
 #[test]
 fn juno60_renders_are_unchanged() {
-    assert_eq!(every_patch_fingerprint(), 0x2b13_11cc_16a9_8b5a, "a Juno-60 patch sounds different");
+    assert_eq!(every_patch_fingerprint(), 0xae3f_41bf_79ab_5797, "a Juno-60 patch sounds different");
 }

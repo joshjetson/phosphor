@@ -125,6 +125,26 @@ fn the_tablets_set_the_levels() {
     assert!(db(manual(true, true) / manual(false, false)).abs() < 0.01);
 }
 
+/// The percussion arrives and leaves with its key's contacts, not in one
+/// sample. Its source is a busbar the key's contacts feed; when it was
+/// switched in and out whole, the strike was a step onto a wheel caught at
+/// a random point of its cycle, and a key let go while the percussion still
+/// rang cut it off in a sample — a tick at the press and another at the
+/// release of every short note on the percussion programs, click knob at
+/// nothing. Above 4 kHz the second harmonic of middle C is 70 dB down, so
+/// what the treble measures there is the step.
+#[test]
+fn the_percussion_strikes_and_stops_without_a_step() {
+    let mut organ = organ_with(percussion(false, true, false));
+    let out = render(&mut organ, &[(0, 0x90, C, 100), (s(0.15), 0x80, C, 0)], s(0.2));
+    let ringing: f64 = out[s(0.01)..s(0.02)].iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+    for (moment, at) in [("strike", 0), ("release", s(0.15))] {
+        let step = super::treble_energy(&out[at..at + super::ms(5.0)]);
+        let db = 10.0 * (step / ringing).log10();
+        assert!(db < -50.0, "the {moment} carries a step {db:.1} dB against 10 ms of the percussion");
+    }
+}
+
 /// On the A# set there is no percussion: the B set's adjust key is the
 /// only one wired to it.
 #[test]

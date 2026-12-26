@@ -119,7 +119,7 @@ const LOUDEST: [(&str, usize); 12] = [
     ("jupiter", 40), // 61 STARTING UP, whose peak needs `BLOCKS` past 5.5 s
     ("odyssey", 1),
     ("juno", 27), // 44 TUBA
-    ("juno106", 82), // B33 LUTE
+    ("juno106", 58), // A83 DRM BOOM
     ("rhodes", 22), // Hard Bark
     ("phatty", 85), // Blip
     ("phosphor", 8), // SYNTH KIT
@@ -290,7 +290,7 @@ const ORDINARY: &[u8] = &[60, 64, 67];
 const MEDIAN: [(&str, usize); 12] = [
     ("b3", 12),
     ("cs80", 13), // B03 RAIN STRINGS
-    ("dx7", 8), ("jupiter", 1), ("odyssey", 0), ("juno", 3), ("juno106", 108), ("rhodes", 13),
+    ("dx7", 8), ("jupiter", 1), ("odyssey", 0), ("juno", 3), ("juno106", 56), ("rhodes", 13),
     ("phatty", 78), ("phosphor", 0), ("prophet6", 19), ("teo5", 107),
 ];
 
@@ -307,7 +307,7 @@ const WORST: [(&str, usize, &str, &[u8]); 12] = [
     ("jupiter", 40, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]),
     ("odyssey", 1, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]),
     ("juno", 27, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]),
-    ("juno106", 82, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // B33 LUTE
+    ("juno106", 58, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // A83 DRM BOOM
     ("rhodes", 22, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // Hard Bark
     // Monophonic, so a chord is one note: this bank's worst case is a single
     // note in the top of the keyboard rather than a stack.

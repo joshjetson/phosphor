@@ -219,12 +219,13 @@ fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
     odyssey_funk.set_parameter(odyssey::P_PATCH, odyssey::patch_knob(1));
     let mut juno_tuba = juno::Juno60Synth::new();
     juno_tuba.set_parameter(juno::P_PATCH, juno::patch_knob(27));
-    // The Juno-106's is B33 Lute, the loudest of its 128 on an eight-note
-    // chord: its level slider at the top and the bass boost on. A48 Synth
-    // Bass I is the patch the factory voiced for unison, played in unison,
-    // which stacks all six voices on each note.
-    let mut j106_lute = j106::Juno106Synth::new();
-    j106_lute.set_parameter(j106::P_PATCH, j106::patch_knob(82));
+    // The Juno-106's is A83 Drum Booms, the loudest of its 128 on an
+    // eight-note chord since the pulse stopped carrying a DC level (B33
+    // Lute was the loudest only for the offset its narrowed pulse put on
+    // the sum). A48 Synth Bass I is the patch the factory voiced for
+    // unison, played in unison, which stacks all six voices on each note.
+    let mut j106_loudest = j106::Juno106Synth::new();
+    j106_loudest.set_parameter(j106::P_PATCH, j106::patch_knob(58));
     let mut j106_unison = j106::Juno106Synth::new();
     j106_unison.set_parameter(j106::P_PATCH, j106::patch_knob(31));
     j106_unison.set_parameter(j106::P_ASSIGN, 1.0);
@@ -262,7 +263,7 @@ fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
         ("jupiter 45 PIPE ORGN", Box::new(jupiter_organ)),
         ("odyssey 1 Funk", Box::new(odyssey_funk)),
         ("juno 44 TUBA", Box::new(juno_tuba)),
-        ("juno106 B33 LUTE", Box::new(j106_lute)),
+        ("juno106 A83 DRM BOOM", Box::new(j106_loudest)),
         ("juno106 A48 SYNBS I in unison", Box::new(j106_unison)),
         ("rhodes Hard Bark", Box::new(rhodes_bark)),
         ("phatty Blip", Box::new(phatty_blip)),
@@ -1237,10 +1238,11 @@ fn instruments_are_level_matched() {
     odyssey_mid.set_parameter(odyssey::P_PATCH, odyssey::patch_knob(0));
     let mut juno_mid = juno::Juno60Synth::new();
     juno_mid.set_parameter(juno::P_PATCH, juno::patch_knob(3));
-    // The Juno-106's is B65 Flute / Horn, the median of its 128 by triad
-    // RMS (`examples/levels.rs -- median`).
+    // The Juno-106's is A81 Gong, the median of its 128 by triad RMS
+    // (`examples/levels.rs -- median`) since the pulse stopped carrying a
+    // DC level into the sum.
     let mut j106_mid = j106::Juno106Synth::new();
-    j106_mid.set_parameter(j106::P_PATCH, j106::patch_knob(108));
+    j106_mid.set_parameter(j106::P_PATCH, j106::patch_knob(56));
     let mut rhodes_mid = rhodes::RhodesPiano::new();
     rhodes_mid.set_parameter(rhodes::P_PATCH, rhodes::patch_knob(13));
     // The Little Phatty's is 78 Half Ladder, the median of its hundred. It is
