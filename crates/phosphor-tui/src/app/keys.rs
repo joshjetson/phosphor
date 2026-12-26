@@ -1135,12 +1135,16 @@ impl App {
                 KeyCode::Char('j') | KeyCode::Down => self.nav.move_down(),
                 KeyCode::Char('k') | KeyCode::Up => self.nav.move_up(),
                 KeyCode::Char('h') | KeyCode::Left => {
+                    let before = self.nav.program_before_turn();
                     self.nav.move_left();
                     self.send_synth_param_update();
+                    self.say_program_turn(before, false, false);
                 }
                 KeyCode::Char('l') | KeyCode::Right => {
+                    let before = self.nav.program_before_turn();
                     self.nav.move_right();
                     self.send_synth_param_update();
+                    self.say_program_turn(before, true, false);
                 }
                 // The stride, as on the [inst] tab: the next bank on a
                 // program control. The index's rows are places, not knobs.

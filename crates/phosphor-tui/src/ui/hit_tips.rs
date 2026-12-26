@@ -67,6 +67,7 @@ fn control_name(control: Control, nav: &NavState) -> String {
     };
     let name = match control {
         Control::Inst(i) | Control::Strip(i) => synth(i),
+        Control::Bank(_) | Control::StripBank(_) => params::BANK_ROW_NAME.into(),
         Control::Fx(row) => fx::open_row_name(nav, row).unwrap_or_else(|| "knob".into()),
         Control::EqKnob(knob) => fx::EQ_FACE_KNOBS.get(knob).copied().unwrap_or("knob").into(),
         Control::EqHeld(control) => fx::CONTROL_NAMES.get(control).copied().unwrap_or("knob").into(),

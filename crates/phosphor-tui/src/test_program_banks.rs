@@ -8,7 +8,7 @@ use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEventKind};
 
 use phosphor_app::program_bank::{banks, selected};
 use phosphor_app::state::{ClipTab, ClipViewFocus, FxPanelTab, InstrumentType};
-use phosphor_dsp::{dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5};
+use phosphor_dsp::{cs80, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5};
 
 use crate::app::App;
 use crate::test_mouse::{click, frame, mouse, spot};
@@ -17,7 +17,9 @@ use crate::test_support::{press, press_shift};
 use crate::ui::hit::{Control, Target};
 
 /// Every instrument with a factory set in banks, and its program control.
-const PROGRAMS: [(InstrumentType, usize); 10] = [
+const PROGRAMS: [(InstrumentType, usize); 12] = [
+    (InstrumentType::Cs80, cs80::P_PATCH),
+    (InstrumentType::B3, organ::P_PATCH),
     (InstrumentType::Teo5, teo5::P_PROGRAM),
     (InstrumentType::Prophet6, prophet6::P_PROGRAM),
     (InstrumentType::DX7, dx7::P_PATCH),
@@ -263,4 +265,134 @@ fn the_panel_says_bank_and_program_and_what_steps_them() {
     let text = crate::test_fx_tape::tests::screen(&app, 120, 40);
     let last = text.lines().last().unwrap();
     assert!(!last.contains("program") && last.contains("stride"), "hint bar:\n{last}");
+}
+
+/// The one-knob instruments numbered in banks.
+const BANK_ROWS: [(InstrumentType, usize); 5] = [
+    (InstrumentType::Juno106, juno::j106::P_PATCH),
+    (InstrumentType::Juno60, juno::P_PATCH),
+    (InstrumentType::Jupiter8, jupiter::P_PATCH),
+    (InstrumentType::Synth, synth::P_PATCH),
+    (InstrumentType::Cs80, cs80::P_PATCH),
+];
+
+/// The owner's second report — "there is no place to cycle banks visible"
+/// — on every one-knob bank: the panel shows a bank row over the patch,
+/// `k` goes up onto it, `h`/`l` there change the bank on the same place,
+/// and `j` comes back down to the patch, whose name says where in its bank
+/// it is.
+#[test]
+fn the_bank_row_is_on_the_panel_and_turns_the_bank() {
+    for (instrument, control) in BANK_ROWS {
+        let mut app = on(instrument, control);
+        let count = banks(instrument).unwrap().len();
+        let text = crate::test_fx_tape::tests::screen(&app, 140, 40);
+        let label = phosphor_app::program_bank::bank_label(instrument, &params(&app)).unwrap();
+        assert!(text.contains(&format!("{label} of {count}")), "{instrument:?}: no bank row:\n{text}");
+        let (bank, slot) = place(&app);
+        let here = format!("{}/{}", slot + 1, banks(instrument).unwrap()[bank]);
+        assert!(text.contains(&here), "{instrument:?}: no place in the bank, {here}:\n{text}");
+        press(&mut app, KeyCode::Char('l'));
+        let (bank, slot) = place(&app);
+        press(&mut app, KeyCode::Char('k'));
+        assert!(app.nav.on_bank_row(), "{instrument:?}: k from the patch is the bank row");
+        press(&mut app, KeyCode::Char('l'));
+        let sizes = banks(instrument).unwrap();
+        let next = (bank + 1) % count;
+        assert_eq!(place(&app), (next, slot.min(sizes[next] - 1)), "{instrument:?}: l on the bank row");
+        press(&mut app, KeyCode::Char('h'));
+        assert_eq!(place(&app), (bank, slot), "{instrument:?}: h on the bank row");
+        press(&mut app, KeyCode::Char('j'));
+        assert!(!app.nav.on_bank_row() && app.nav.clip_view.synth_param_cursor == control, "{instrument:?}: j back to the patch");
+    }
+}
+
+/// Stepping round a bank says so when it comes round, naming the bank H/L
+/// reaches next.
+#[test]
+fn coming_round_a_bank_says_how_to_reach_the_next() {
+    let mut app = on(InstrumentType::Juno106, juno::j106::P_PATCH);
+    for _ in 0..8 {
+        press(&mut app, KeyCode::Char('l'));
+    }
+    let said = app.status_message.clone().map(|(text, _)| text).unwrap_or_default();
+    assert!(said.contains("bank A1 starts over") && said.contains("H/L for bank A2"), "{said}");
+}
+
+/// The mouse: a click on the bank row puts the cursor there, the wheel
+/// over it turns banks, and a click on the patch row puts it back — on the
+/// panel and in the narrow column alike.
+#[test]
+fn the_mouse_turns_the_bank_row() {
+    let control = juno::j106::P_PATCH;
+    let mut app = on(InstrumentType::Juno106, control);
+    let bank_row = Target::Control(Control::Bank(control));
+    click(&mut app, bank_row);
+    assert!(app.nav.on_bank_row(), "a click on the bank row is the bank row");
+    let at = spot(&app, bank_row);
+    mouse(&mut app, MouseEventKind::ScrollUp, at, KeyModifiers::NONE);
+    frame(&mut app);
+    mouse(&mut app, MouseEventKind::ScrollUp, at, KeyModifiers::NONE);
+    frame(&mut app);
+    assert_eq!(place(&app), (2, 0), "two notches: bank A3");
+    click(&mut app, Target::Control(Control::Inst(control)));
+    assert!(!app.nav.on_bank_row(), "a click on the patch row is the patch");
+
+    app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
+    app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+    app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+    frame(&mut app);
+    click(&mut app, Target::Control(Control::StripBank(control)));
+    assert!(app.nav.on_bank_row(), "the narrow column's bank row");
+    press(&mut app, KeyCode::Char('h'));
+    assert_eq!(place(&app), (1, 0), "h on it: bank A2");
+}
+
+/// A right-click on the patch opens the program menu: the next bank, and a
+/// bank picked by name.
+#[test]
+fn the_program_menu_steps_and_picks_banks() {
+    use phosphor_app::state::context_menu::{MenuAction, Scope};
+    let control = juno::j106::P_PATCH;
+    let mut app = on(InstrumentType::Juno106, control);
+    let patch = spot(&app, Target::Control(Control::Inst(control)));
+    let choose = |app: &mut App, action: MenuAction| {
+        mouse(app, MouseEventKind::Down(MouseButton::Right), patch, KeyModifiers::NONE);
+        frame(app);
+        let menu = app.nav.context_menu.as_ref().expect("a right-click on the patch opens a menu");
+        assert_eq!(menu.scope, Scope::Program);
+        let line = (0..menu.lines().len()).find(|&i| menu.item(i) == Some(action)).unwrap();
+        app.run_context_line(line);
+        frame(app);
+    };
+    choose(&mut app, MenuAction::NextBank);
+    assert_eq!(place(&app), (1, 0), "next bank: A2");
+    choose(&mut app, MenuAction::NextPatch);
+    assert_eq!(place(&app), (1, 1), "next patch in bank: A22");
+    choose(&mut app, MenuAction::PickBank);
+    assert!(app.nav.on_bank_row(), "pick bank asks on the bank row");
+    app.control_value_typed("B5");
+    assert_eq!(place(&app), (12, 1), "B5, on the same place: B52");
+    // The bank on the PATCH box's rule has the same menu.
+    let mut app = on(InstrumentType::Juno106, control);
+    click(&mut app, Target::Control(Control::Bank(control)));
+    let bank = spot(&app, Target::Control(Control::Bank(control)));
+    mouse(&mut app, MouseEventKind::ScrollUp, bank, KeyModifiers::NONE);
+    frame(&mut app);
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Right), bank, KeyModifiers::NONE);
+    frame(&mut app);
+    assert!(app.nav.context_menu.as_ref().is_some_and(|m| m.scope == Scope::Program), "no menu on the bank");
+}
+
+/// In the smallest terminal the narrow column still shows the bank row and
+/// the patch under it.
+#[test]
+fn the_bank_row_fits_60_by_16() {
+    let mut app = on(InstrumentType::Juno106, juno::j106::P_PATCH);
+    app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
+    app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+    app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+    crate::test_mouse::frame_at(&mut app, 60, 16);
+    let text = crate::test_fx_tape::tests::screen(&app, 60, 16);
+    assert!(text.contains("A1 of 16") && text.contains("A11 BRASS") && text.contains("1/8"), "{text}");
 }

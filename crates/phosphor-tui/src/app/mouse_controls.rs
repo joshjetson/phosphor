@@ -36,16 +36,13 @@ impl App {
         if Self::tab_of(control).is_some_and(|tab| !self.reach_tab(tab)) {
             return;
         }
-        let last = self.nav.panel_len().saturating_sub(1);
+        if let Control::Inst(i) | Control::Strip(i) | Control::Bank(i) | Control::StripBank(i) = control {
+            let bank = matches!(control, Control::Bank(_) | Control::StripBank(_));
+            self.nav.point_at_control(i, bank);
+        }
         let view = &mut self.nav.clip_view;
         match control {
-            Control::Inst(i) | Control::Strip(i) => {
-                // Moving off a held control lets go of it, as Esc does.
-                if view.synth_param_cursor != i {
-                    view.synth_locked = false;
-                }
-                view.synth_param_cursor = i.min(last);
-            }
+            Control::Inst(_) | Control::Strip(_) | Control::Bank(_) | Control::StripBank(_) => {}
             Control::Fx(i) => {
                 if view.fx.band != i {
                     view.fx.locked = false;
@@ -105,8 +102,8 @@ impl App {
     /// The clip view's tab whose keys turn `control`.
     fn tab_of(control: Control) -> Option<ViewTab> {
         match control {
-            Control::Inst(_) => Some(ViewTab::Main(ClipTab::InstConfig)),
-            Control::Strip(_) => Some(ViewTab::Side(FxPanelTab::Synth)),
+            Control::Inst(_) | Control::Bank(_) => Some(ViewTab::Main(ClipTab::InstConfig)),
+            Control::Strip(_) | Control::StripBank(_) => Some(ViewTab::Side(FxPanelTab::Synth)),
             Control::Fx(_) | Control::EqKnob(_) | Control::EqBand(_) | Control::EqHeld(_) => Some(ViewTab::Main(ClipTab::Fx)),
             Control::Pad(_) => Some(ViewTab::Main(ClipTab::Pads)),
             Control::Seq(..) => Some(ViewTab::Main(ClipTab::Sequencer)),
@@ -158,7 +155,8 @@ impl App {
         match target {
             Target::Control(control) => {
                 let cursor_on = match control {
-                    Control::Inst(i) | Control::Strip(i) => cv.synth_param_cursor == i,
+                    Control::Inst(i) | Control::Strip(i) => cv.synth_param_cursor == i && !nav.on_bank_row(),
+                    Control::Bank(i) | Control::StripBank(i) => cv.synth_param_cursor == i && nav.on_bank_row(),
                     Control::Fx(i) | Control::EqBand(i) => cv.fx.band == i,
                     Control::EqHeld(control) => cv.fx.locked && cv.fx.control == control,
                     Control::EqKnob(knob) => cv.fx.face_knob == knob,

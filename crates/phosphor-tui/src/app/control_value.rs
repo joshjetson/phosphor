@@ -34,9 +34,12 @@ impl App {
         if let Some(registration) = self.organ_reading_here() {
             return Some(registration);
         }
-        if self.nav.clip_view.clip_tab == ClipTab::InstConfig {
+        if self.on_instrument_panel() {
             let view = self.nav.panel()?;
             let index = self.nav.clip_view.synth_param_cursor;
+            if self.nav.on_bank_row() {
+                return phosphor_app::program_bank::bank_label(view.instrument, view.params);
+            }
             return Some(
                 crate::ui::selector_label(&self.nav, Some(view.instrument), view.params, index)
                     .unwrap_or_else(|| crate::ui::value_text(Some(view.instrument), view.params, index, view.plugin)),
@@ -48,9 +51,16 @@ impl App {
         crate::ui::fx::row_reading(&self.nav, fx, index, value).or_else(|| Some(crate::ui::fx::trim_number(value)))
     }
 
+    /// Whether the value asked for is an instrument control's: on the
+    /// `[inst]` tab, or in the narrow `[synth]` column, where the program
+    /// menu's "pick bank" asks for a bank.
+    fn on_instrument_panel(&self) -> bool {
+        self.nav.clip_view.clip_tab == ClipTab::InstConfig || self.nav.panel_has_keys()
+    }
+
     /// The value typed for the control under the cursor.
     pub(crate) fn control_value_typed(&mut self, text: &str) {
-        let landed = if self.nav.clip_view.clip_tab == ClipTab::InstConfig {
+        let landed = if self.on_instrument_panel() {
             self.type_synth_value(text)
         } else {
             self.type_fx_value(text)
@@ -69,6 +79,17 @@ impl App {
         let Some(view) = self.nav.panel() else { return false };
         let (instrument, plugin) = (view.instrument, view.plugin);
         let index = self.nav.clip_view.synth_param_cursor;
+        // On the bank row, a bank's name: `A2`, `3`, `M`.
+        if self.nav.on_bank_row() {
+            use phosphor_app::program_bank::{bank_name, banks, knob_for_bank};
+            let count = banks(instrument).map_or(0, <[usize]>::len);
+            let names = (0..count).map(|bank| (bank as f32, bank_name(instrument, bank)));
+            let Some(bank) = pick(text, names.collect::<Vec<_>>().into_iter()) else { return false };
+            let Some(value) = knob_for_bank(instrument, view.params, index, bank as usize) else { return false };
+            self.nav.set_synth_param(index, value);
+            self.send_panel_param(index);
+            return true;
+        }
         // A whole number on a program control is its place in the bank —
         // 57 is program 57 — not an amount read off the names.
         // Past the end of the bank it is no program at all.

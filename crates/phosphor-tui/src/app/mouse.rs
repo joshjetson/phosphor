@@ -142,7 +142,7 @@ impl App {
                 let now = Instant::now();
                 // On a Mac a Ctrl+click is the right-click: on what has a
                 // menu it opens the menu, never half a double click.
-                let menus = Self::has_menu(target) || (target == Target::Dismiss && self.nav.context_menu.is_some());
+                let menus = self.has_menu(target) || (target == Target::Dismiss && self.nav.context_menu.is_some());
                 let ctrl_menu = button == MouseButton::Left && ctrl_click_is_right_click(event.modifiers) && menus;
                 let left = button == MouseButton::Left && !ctrl_menu;
                 let double = left && self.mouse.last.is_some_and(|(at, was)| was == target && now - at < DOUBLE_CLICK);

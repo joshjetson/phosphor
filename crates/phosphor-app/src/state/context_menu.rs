@@ -13,6 +13,10 @@
 //! Its grid item opens a second list over it — the lanes' grids, the one
 //! in use marked — which `` ` `` steps through from the keys.
 //!
+//! On an instrument panel, a right-click on the patch control (or the bank
+//! row over it, or a bank knob) opens the program menu: the banks and the
+//! patches, as `H`/`L` and `h`/`l` step them.
+//!
 //! The tables below are the one list of what each menu holds. The help
 //! card, `controls.json` and the README are kept in step with them by a
 //! test (see the front end's `test_context_menu`).
@@ -58,6 +62,14 @@ pub enum MenuAction {
     AddSection,
     /// The song's end mark at the bar right-clicked, as `e` there sets it.
     SongEnd,
+    /// A program control's: the bank after or before, as `L`/`H` on it.
+    NextBank,
+    PrevBank,
+    /// The program after or before in its bank, as `l`/`h` on it.
+    NextPatch,
+    PrevPatch,
+    /// A bank by its name, typed into the bank row as a double click asks.
+    PickBank,
 }
 
 /// One line of a menu: an item, or the rule between two groups of them.
@@ -158,8 +170,21 @@ pub const RULER: &[Line] = &[
     item(A::Grid, "grid", "`"),
 ];
 
+/// A program control's menu — the patch knob, the bank row over it, a
+/// bank knob — on an instrument panel: its banks and its patches, the
+/// steps its keys take.
+pub const PROGRAM: &[Line] = &[
+    item(A::NextBank, "next bank", "L"),
+    item(A::PrevBank, "previous bank", "H"),
+    Line::Rule,
+    item(A::NextPatch, "next patch in bank", "l"),
+    item(A::PrevPatch, "previous patch in bank", "h"),
+    Line::Rule,
+    item(A::PickBank, "pick bank\u{2026}", "dbl-click"),
+];
+
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 5] = [CLIP, CLIPS, LANE, TRACK, RULER];
+pub const ALL: [&[Line]; 6] = [CLIP, CLIPS, LANE, TRACK, RULER, PROGRAM];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,6 +197,8 @@ pub enum Scope {
     Ruler,
     /// The grid list, opened from the grid item or Space `` ` ``.
     Grid,
+    /// A program control on an instrument panel.
+    Program,
 }
 
 impl Scope {
@@ -185,6 +212,7 @@ impl Scope {
             Self::Track => TRACK,
             Self::Ruler => RULER,
             Self::Grid => GRID,
+            Self::Program => PROGRAM,
         }
     }
 }

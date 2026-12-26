@@ -78,15 +78,21 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         | MenuAction::NewClip
         | MenuAction::LoopBar
         | MenuAction::AddSection
-        | MenuAction::SongEnd => return None,
+        | MenuAction::SongEnd
+        | MenuAction::NextBank
+        | MenuAction::PrevBank
+        | MenuAction::NextPatch
+        | MenuAction::PrevPatch
+        | MenuAction::PickBank => return None,
     })
 }
 
 impl App {
     /// Whether a right-click on `target` opens a menu: a clip, a lane, a
-    /// track's header, the bar numbers.
-    pub(super) fn has_menu(target: Target) -> bool {
+    /// track's header, the bar numbers, an instrument's program control.
+    pub(super) fn has_menu(&self, target: Target) -> bool {
         matches!(target, Target::Track(..) | Target::ClipEdge(..) | Target::Ruler | Target::Brace(_) | Target::Section(_))
+            || self.program_menu_control(target).is_some()
     }
 
     /// A right-click: the menu for what is under it. With the menu up, one
@@ -103,9 +109,13 @@ impl App {
             // The menu's cover lies over the whole frame; what it hides
             // there is what was right-clicked.
             let under = self.mouse.hits.at_where(at.0, at.1, |t| t != Target::Dismiss).map(|(_, t)| t);
-            if let Some(under) = under.filter(|&t| Self::has_menu(t)) {
+            if let Some(under) = under.filter(|&t| self.has_menu(t)) {
                 self.right_click_menu(under, at);
             }
+            return true;
+        }
+        if let Some(control) = self.program_menu_control(target) {
+            self.open_program_menu(control, at);
             return true;
         }
         let (track, clip) = match target {
@@ -436,6 +446,9 @@ impl App {
                 self.ruler_on_bar(menu.tick.unwrap_or(0));
                 let key = if action == MenuAction::AddSection { 'a' } else { 'e' };
                 self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+            }
+            MenuAction::NextBank | MenuAction::PrevBank | MenuAction::NextPatch | MenuAction::PrevPatch | MenuAction::PickBank => {
+                self.run_program_item(action);
             }
             _ => self.run_as_keys(action, menu.scope, track, clip),
         }

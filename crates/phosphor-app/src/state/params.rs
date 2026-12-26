@@ -103,6 +103,7 @@ impl NavState {
         if self.clip_view.synth_param_cursor > last {
             self.clip_view.synth_param_cursor = last;
         }
+        self.clip_view.on_bank &= self.bank_row_here() == Some(self.clip_view.synth_param_cursor);
     }
 
     /// Adjust the currently selected synth parameter by delta.
@@ -276,6 +277,8 @@ impl NavState {
             return stepped;
         }
         let idx = self.clip_view.synth_param_cursor;
+        // On the bank row over a program control every turn is a bank's.
+        let coarse = coarse || self.on_bank_row();
         let (instrument, params) = self.panel_mut()?;
         if idx >= params.len() {
             return None;

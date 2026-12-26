@@ -150,14 +150,27 @@ impl App {
     /// One press of the control under the instrument panel's cursor, sent
     /// to the audio thread.
     pub(crate) fn turn_synth(&mut self, delta: i32) {
+        let before = self.nav.program_before_turn();
         self.nav.adjust_synth_param(delta as f32 * phosphor_app::state::PANEL_STEP);
         self.send_synth_param_update();
+        self.say_program_turn(before, delta > 0, false);
     }
 
     /// A stride of it — on a program control, the next bank.
     pub(crate) fn stride_synth(&mut self, up: bool) {
+        let before = self.nav.program_before_turn();
         self.nav.stride_synth_param(up);
         self.send_synth_param_update();
+        self.say_program_turn(before, up, true);
+    }
+
+    /// After a turn of a program or bank control: the word when it came
+    /// round to the start of its bank, or landed in another — the steps a
+    /// player cannot otherwise see (`phosphor_app::program_bank`).
+    pub(crate) fn say_program_turn(&mut self, before: Option<usize>, up: bool, coarse: bool) {
+        if let Some(message) = self.nav.program_turn_message(before, up, coarse) {
+            self.flash(message);
+        }
     }
 
     /// One key on a face: an instrument's or an effect's.
@@ -199,9 +212,7 @@ impl App {
     /// `j`/`k` on a face: the knob after or before, on into the next page.
     fn face_knob(&mut self, delta: i32) {
         if self.nav.clip_view.clip_tab == ClipTab::InstConfig {
-            let last = self.nav.panel_len().saturating_sub(1) as i32;
-            let at = self.nav.clip_view.synth_param_cursor as i32 + delta;
-            self.nav.clip_view.synth_param_cursor = at.clamp(0, last) as usize;
+            self.nav.step_panel_cursor(delta > 0);
             return;
         }
         if self.open_fx_type() == Some(FxType::Eq) {

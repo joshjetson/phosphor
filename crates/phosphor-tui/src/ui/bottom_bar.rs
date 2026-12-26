@@ -20,12 +20,15 @@ fn program_hints<'a>(nav: &NavState, mut keys: Vec<(&'a str, &'a str)>) -> Vec<(
     if phosphor_app::program_bank::turn(view.instrument, at, true, true).is_none() {
         return keys;
     }
-    let program = phosphor_app::program_bank::is_program(view.instrument, at);
+    // On the bank row over a one-knob program control every turn is a
+    // bank's; on the control under it a turn stays in the bank.
+    let program = phosphor_app::program_bank::is_program(view.instrument, at) && !nav.on_bank_row();
     let one_bank = phosphor_app::program_bank::banks(view.instrument).is_some_and(|b| b.len() == 1);
     let stride = if one_bank { "by 10" } else { "bank" };
+    let step = if nav.bank_row_here().is_some() { "patch in bank" } else { "program" };
     for hint in &mut keys {
         match hint.0 {
-            "hl" => hint.1 = if program { "program" } else { "bank" },
+            "hl" => hint.1 = if program { step } else { "bank" },
             "H/L" => hint.1 = if program { stride } else { "bank" },
             _ => {}
         }

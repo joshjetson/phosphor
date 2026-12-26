@@ -2339,7 +2339,9 @@ mod tests {
         let text = screen(&app, 120, 40);
         assert!(text.contains("Phosphor Synth"), "the panel does not name it:\n{text}");
         assert!(text.contains("source for pad C4"), "no word on whose panel it is:\n{text}");
-        assert!(text.contains("patch"), "the source's first control is missing:\n{text}");
+        // The patch control reads its place in its bank, the bank on the
+        // rule over it.
+        assert!(text.contains("bank P of 5"), "the source's first control is missing:\n{text}");
         assert!(
             !text.contains("\u{00b7} 2 controls"),
             "the sampler's two globals are still the panel:\n{text}",

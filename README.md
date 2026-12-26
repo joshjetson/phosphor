@@ -1715,6 +1715,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
 | The bar numbers | loop this bar `Space l`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
+| An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`) |
 
 Right-clicking a clip that isn't selected selects it. Right-clicking one of
 several selected clips keeps them all. **Split here** cuts at the pointer,
@@ -4284,7 +4285,10 @@ names and saves the current panel, `d` deletes (confirmed), `Esc` closes.
 **Programs and banks (factory sounds)** — Select an instrument track,
 `Space+3`, `Tab` to `[inst]`, `k` up to the program. `h`/`l` step the
 programs of this bank and come round inside it; `H`/`L` step the bank and
-keep the program number. See [Programs and banks](#programs-and-banks).
+keep the program number. On the Junos, Jupiter-8, Phosphor Synth and CS-80
+the bank shows over the patch: `k` once more is the bank, where `h`/`l`
+change it. Right-click either for a menu. See
+[Programs and banks](#programs-and-banks).
 
 **Progressions** — Open the chord device's panel (see Chord device), press
 `e`: the progression editor opens. `j`/`k` picks a chord row, `Tab` the
@@ -5003,8 +5007,8 @@ The first control is always the patch selector.
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` | Move between controls, on through the sections |
-| `h` / `l` | Turn the control under the cursor — a knob by a step, a selector to the next position |
+| `j` / `k` | Move between controls, on through the sections · `k` from a one-knob patch is its bank |
+| `h` / `l` | Turn the control under the cursor — a knob by a step, a selector to the next position · on the bank, the next bank |
 | `H` / `L` | A stride — a quarter of a knob's travel, or ten places along a selector · on a program, the next bank |
 | `[` / `]` | The section before / after |
 | `Enter` | Hold the control · `Enter` again types a value |
@@ -5040,20 +5044,32 @@ by stepping through it.
   its last program. After the last bank comes the first.
 - The Prophet-6, TEO-5 and DX7 also have their own bank control; `h`/`l`
   on it changes the bank the same way.
-- The Jupiter-8 (11–88), Juno-60 (11–78), Juno-106 (A11–B88) and the
-  Phosphor Synth (P, A, B, M, W) have one patch control numbered in banks;
-  `H`/`L` is their bank.
-- The Odyssey, Little Phatty and Rhodes have no banks: `h`/`l` come round
-  the whole list and `H`/`L` move ten.
+- The Jupiter-8 (11–88), Juno-60 (11–78), Juno-106 (A11–B88), the Phosphor
+  Synth (P, A, B, M, W) and the CS-80 (A, B) have one patch control
+  numbered in banks, so the bank is shown over it: **bank A1 of 16**. On
+  the panel it sits on the PATCH box's top line, in the `[synth]` column it
+  is the row above the patch, and on the face it is the knob beside it.
+  Press `k` from the patch to go up onto the bank, then `h`/`l` change the
+  bank (you stay on the same place in it); `j` goes back down to the
+  patch. `H`/`L` on the patch do the same without moving. Click the bank to
+  put the cursor on it, and scroll or drag over it to turn banks.
+- The Odyssey, Little Phatty, Rhodes and B3 have no banks: `h`/`l` come
+  round the whole list and `H`/`L` move ten.
 
-The program control is named by its number in the bank — `prog 07`, and on
-the TEO-5 its number and kind of sound, `07 lead` — so the whole program
-name still fits beside it. Enter and a number jumps to that program of the
-bank you are in: `57` on a Prophet-6 is program 57. The hint bar says
-`hl·program  H/L·bank` while you are on it (`H/L·by 10` where there are no
-banks). The mouse wheel,
-a drag and the Deck's knobs step it just as the keys do. Songs open on the
-program they were saved on.
+The patch control says where in its bank you are — **3/8** is the third of
+eight, **12/28** the twelfth registration of the B3's 28 — and when a step
+comes round to the start of the bank the bottom line says so: *bank A1
+starts over · 1/8 Brass · H/L for bank A2*. Beside a bank knob (Prophet-6,
+TEO-5, DX7) it is named by its number, `prog 07`, and on the TEO-5 its
+number and kind of sound, `07 lead`, so the whole program name still fits.
+Enter and a number jumps to that program of the bank you are in: `57` on a
+Prophet-6 is program 57; on the `[inst]` tab's bank row, Enter twice (or a
+double-click) and a bank's name (`B5`, `3`, `M`) jumps to that bank. Right-click the
+patch or the bank for a menu: next bank, previous bank, next and previous
+patch, pick bank. The hint bar says `hl·patch in bank  H/L·bank` while you
+are on the patch (`H/L·by 10` where there are no banks). The mouse wheel, a
+drag and the Deck's knobs step it just as the keys do. Nothing new is saved
+for the bank: songs open on the program they were saved on.
 
 ### Piano Roll — Navigation Mode
 
