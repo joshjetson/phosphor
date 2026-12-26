@@ -1,4 +1,4 @@
-//! Builds `src/juno/juno106_patches.bin` from the Juno-106 factory bank.
+//! Builds `src/juno/j106/patches.bin` from the Juno-106 factory bank.
 //!
 //! ```text
 //! cargo run -p phosphor-dsp --example j106_rom -- Factory_Patches.pat
@@ -121,7 +121,7 @@ fn main() {
     }
     println!("{PATCH_COUNT} patches, {} bytes, FNV {OUTPUT_FNV:#018x}", rom.len());
 
-    let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/juno/juno106_patches.bin");
+    let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/juno/j106/patches.bin");
     if check_only {
         match std::fs::read(&out) {
             Ok(existing) if existing == rom => println!("{} is up to date", out.display()),

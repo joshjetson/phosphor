@@ -35,11 +35,17 @@ pub(super) enum Polarity {
     Rising,
 }
 
+/// The phase step a sample for `freq`, held between 0.1 Hz and just short
+/// of Nyquist.
+#[inline]
+fn step_for(freq: f64, sr: f64) -> f64 {
+    freq.clamp(0.1, sr * 0.45) / sr
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct JunoDco {
     phase: f64,
     sub_phase: bool, // flip-flop for sub-oscillator
-    freq: f64,
     dt: f64,
     /// The step the counter takes up at its next reset. The 106's divider is
     /// only reloaded at the start of a cycle, so a new pitch lands there;
@@ -51,7 +57,7 @@ pub(super) struct JunoDco {
 
 impl JunoDco {
     pub(super) fn new() -> Self {
-        Self { phase: 0.0, sub_phase: false, freq: 440.0, dt: 0.01, next_dt: 0.01, polarity: Polarity::Falling }
+        Self { phase: 0.0, sub_phase: false, dt: 0.01, next_dt: 0.01, polarity: Polarity::Falling }
     }
 
     /// The same DCO with its ramp running the other way.
@@ -60,16 +66,14 @@ impl JunoDco {
     }
 
     pub(super) fn set_freq(&mut self, freq: f64, sr: f64) {
-        self.freq = freq.clamp(0.1, sr * 0.45);
-        self.dt = self.freq / sr;
+        self.dt = step_for(freq, sr);
         self.next_dt = self.dt;
     }
 
-    /// A new step per sample, `freq / sr`, taken up only at the next reset,
-    /// as the Juno-106's counters take a new divide ratio. The caller has
-    /// bounded it.
-    pub(super) fn reload_at_reset(&mut self, dt: f64) {
-        self.next_dt = dt;
+    /// A new pitch taken up only at the next reset, as the Juno-106's
+    /// counters take a new divide ratio.
+    pub(super) fn reload_at_reset(&mut self, freq: f64, sr: f64) {
+        self.next_dt = step_for(freq, sr);
     }
 
     /// Returns (saw, pulse, sub_osc).

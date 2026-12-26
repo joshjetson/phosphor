@@ -1,7 +1,7 @@
 //! The Juno-106's factory bank: 128 patches, A11 to B88, in the
 //! instrument's own bytes, and their names.
 //!
-//! The bytes are `../juno106_patches.bin`, written by
+//! The bytes are `patches.bin`, beside this file, written by
 //! `examples/j106_rom.rs`, whose doc carries where they came from and the
 //! checks they pass. Each patch is the eighteen-byte payload of the
 //! instrument's patch dump: sixteen sliders, 0-127, then two switch bytes.
@@ -21,7 +21,7 @@ pub const PATCHES_PER_BANK: usize = 8;
 /// Bytes per patch: sixteen sliders and two switch bytes.
 pub(super) const PATCH_BYTES: usize = 18;
 
-const ROM: &[u8; PATCH_COUNT * PATCH_BYTES] = include_bytes!("../juno106_patches.bin");
+const ROM: &[u8; PATCH_COUNT * PATCH_BYTES] = include_bytes!("patches.bin");
 
 // ── The byte map ──
 //

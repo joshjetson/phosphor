@@ -7,13 +7,11 @@
 //! could be all of them, and the program's own settings are what it shows.
 
 use super::*;
-use crate::synth::{EnvCurve, EnvShape, Fall, LfoPicture, Wave};
+use crate::synth::{Attack, EnvCurve, EnvShape, Fall, LfoPicture, Wave};
 
 /// The curve both envelopes run — see [`ATTACK_AIM`].
 const ENV_CURVE: EnvCurve = EnvCurve {
-    attack_aim: ATTACK_AIM,
-    attack_constants: ATTACK_CONSTANTS,
-    linear_attack: false,
+    attack: Attack::Charge { aim: ATTACK_AIM, constants: ATTACK_CONSTANTS },
     decay: Fall { constants: ENV_CONSTANTS, undershoot: ENV_UNDERSHOOT },
     release: Fall { constants: ENV_CONSTANTS, undershoot: ENV_UNDERSHOOT },
 };
@@ -116,9 +114,7 @@ fn gate_shape() -> EnvShape {
         sustain: 1.0,
         release: seconds,
         curve: EnvCurve {
-            attack_aim: 1.0,
-            attack_constants: GATE_CONSTANTS,
-            linear_attack: false,
+            attack: Attack::Charge { aim: 1.0, constants: GATE_CONSTANTS },
             decay: Fall { constants: GATE_CONSTANTS, undershoot: 0.0 },
             release: Fall { constants: GATE_CONSTANTS, undershoot: 0.0 },
         },

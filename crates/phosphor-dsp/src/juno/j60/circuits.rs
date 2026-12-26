@@ -3,7 +3,7 @@
 
 use crate::memo::Memo;
 
-use super::super::chorus::{BbdChorus, ChorusTable, Sweep};
+use super::super::chorus::{ChorusTable, Sweep};
 use super::super::hpf::{one_pole_gain, OnePole};
 use super::super::ladder::{gain_for, Ladder};
 use super::curves::cutoff_hz;
@@ -33,7 +33,7 @@ impl JunoHpf {
         let (g, one_plus_g) = self.coefficients.get((position, sr.to_bits()), || {
             one_pole_gain(HPF_CORNERS[(position as usize - 1).min(2)], sr)
         });
-        input - self.pole.lowpass(input, g, one_plus_g)
+        self.pole.highpass(input, g, one_plus_g)
     }
 
     pub(super) fn reset(&mut self) { self.pole.reset(); }
@@ -97,15 +97,4 @@ const fn chorus_table(mode: u8) -> ChorusTable {
 }
 
 /// I, II and I+II.
-const CHORUS: [ChorusTable; 3] = [chorus_table(1), chorus_table(2), chorus_table(3)];
-
-impl BbdChorus {
-    /// One sample through the Juno-60's chorus with its switch at `mode`:
-    /// 0 off, 1 I, 2 II, 3 I+II.
-    pub(super) fn process(&mut self, input: f32, mode: u8, sr: f64) -> (f32, f32) {
-        match mode {
-            0 => (input, input),
-            mode => self.run(input, &CHORUS[usize::from(mode.min(3)) - 1], sr),
-        }
-    }
-}
+pub(super) const CHORUS: [ChorusTable; 3] = [chorus_table(1), chorus_table(2), chorus_table(3)];

@@ -18,6 +18,12 @@ impl OnePole {
         lp
     }
 
+    /// One sample of the high-pass: the input less the low-pass.
+    #[inline]
+    pub(super) fn highpass(&mut self, input: f64, g: f64, one_plus_g: f64) -> f64 {
+        input - self.lowpass(input, g, one_plus_g)
+    }
+
     pub(super) fn reset(&mut self) { self.state = 0.0; }
 }
 

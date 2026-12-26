@@ -76,6 +76,16 @@ impl BbdChorus {
         self.hiss_left = 0;
     }
 
+    /// One mono sample through the chorus with its buttons at `mode`: 0 off
+    /// (the dry signal on both sides), then I, II and both, by the
+    /// instrument's own three tables. Anything past both is both.
+    pub(super) fn play(&mut self, input: f32, mode: usize, modes: &[ChorusTable; 3], sr: f64) -> (f32, f32) {
+        match mode {
+            0 => (input, input),
+            mode => self.run(input, &modes[mode.min(3) - 1], sr),
+        }
+    }
+
     /// One mono sample through the lines swept as `table` says: (left, right).
     pub(super) fn run(&mut self, input: f32, table: &ChorusTable, sr: f64) -> (f32, f32) {
         // LFO

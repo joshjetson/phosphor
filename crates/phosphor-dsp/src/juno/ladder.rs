@@ -48,7 +48,7 @@ impl Ladder {
     pub(super) fn process(&mut self, input: f64, g: f64, resonance: f64) -> f64 {
         let gg = g / (1.0 + g);
         let res = resonance.clamp(0.0, 1.0) * 4.0;
-        let compensation = 1.0 + resonance * 0.5;
+        let compensation = input_lift(resonance);
         let fb = tanh_approx(self.s[3]);
         let mut x = tanh_approx(input * compensation - res * fb);
 
@@ -76,6 +76,22 @@ impl Ladder {
         let past_knee = (resonance - SELF_OSC_KNEE) / (1.0 - SELF_OSC_KNEE);
         self.s = [past_knee.clamp(0.0, 1.0) * SELF_OSC_SEED; 4];
     }
+}
+
+/// How much the input is lifted as the resonance rises, making up some of
+/// the passband the loop takes away, as the chip's input compensation does.
+#[inline]
+fn input_lift(resonance: f64) -> f64 {
+    1.0 + resonance * 0.5
+}
+
+/// The ladder's small-signal response at `hz`, in decibels, for a corner at
+/// `corner_hz` and a resonance of 0..1: what a picture of either Junos'
+/// filter draws. The corner is clamped where the voice clamps it.
+#[must_use]
+pub(super) fn response_db(hz: f64, corner_hz: f64, resonance: f64, sr: f64) -> f64 {
+    let resonance = resonance.clamp(0.0, 1.0);
+    crate::synth::ladder_db(hz, corner_hz.min(sr * 0.45), resonance * 4.0, sr) + 20.0 * input_lift(resonance).log10()
 }
 
 /// The integrator gain for a corner at `hz`, clamped where both instruments

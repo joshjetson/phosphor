@@ -47,7 +47,7 @@ impl OutputHpf {
             1 => input,
             _ => {
                 let (g, one_plus_g) = self.corners[(position - 2).min(1)];
-                input - self.pole.lowpass(input, g, one_plus_g)
+                self.pole.highpass(input, g, one_plus_g)
             }
         }
     }

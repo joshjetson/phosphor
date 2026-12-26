@@ -30,8 +30,6 @@ mod pictures;
 mod voice;
 
 #[cfg(test)]
-mod picture_tests;
-#[cfg(test)]
 mod tests;
 
 pub use bank::{patch_index, patch_knob, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, PATCH_NUMBERS};
@@ -48,6 +46,7 @@ use super::chorus::BbdChorus;
 use super::noise::NoiseGen;
 use super::switches::{knob_for, selector};
 use bank::BANK;
+use circuits::CHORUS;
 use curves::*;
 use lfo::JunoLfo;
 use voice::*;
@@ -326,7 +325,7 @@ impl Plugin for Juno60Synth {
 
             // BBD Chorus
             let (left, right) = if let Some(ref mut chorus) = self.chorus {
-                chorus.process(mono, patch.chorus, sr)
+                chorus.play(mono, usize::from(patch.chorus), &CHORUS, sr)
             } else {
                 (mono, mono)
             };

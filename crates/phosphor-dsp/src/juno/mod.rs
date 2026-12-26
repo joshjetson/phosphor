@@ -1,6 +1,6 @@
 //! The Roland Junos: the parts their voices share, and each instrument.
 //!
-//! The Juno-60 is [`sixty`], re-exported here so `phosphor_dsp::juno::*` is
+//! The Juno-60 is [`j60`], re-exported here so `phosphor_dsp::juno::*` is
 //! the Juno-60 for every caller, as it always has been. The Juno-106 is
 //! [`j106`].
 //!
@@ -15,12 +15,12 @@ mod chorus;
 mod dco;
 mod hpf;
 pub mod j106;
+mod j60;
 mod ladder;
 mod noise;
-mod sixty;
 mod switches;
 
-pub use sixty::*;
+pub use j60::*;
 
 const TWO_PI: f64 = std::f64::consts::TAU;
 

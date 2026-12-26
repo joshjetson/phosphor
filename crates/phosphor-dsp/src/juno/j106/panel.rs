@@ -133,7 +133,7 @@ const fn with_perform(mut panel: [f32; PARAM_COUNT], perform: &[f32; 6]) -> [f32
 /// The knob position that selects patch `index`, A11 = 0 to B88 = 127.
 #[must_use]
 pub fn patch_knob(index: usize) -> f32 {
-    knob_for(index.min(PATCH_COUNT - 1), PATCH_COUNT)
+    switches::knob_at(index, PATCH_COUNT)
 }
 
 /// Which patch a knob position selects. Total: every float lands on a patch.
@@ -179,10 +179,7 @@ pub fn is_discrete(index: usize) -> bool {
 /// The knob position one step up or down from `value`. Sliders are unchanged.
 #[must_use]
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    match discrete_steps(index) {
-        Some(count) => switches::step(value, count, up),
-        None => value,
-    }
+    switches::step(value, discrete_steps(index), up)
 }
 
 /// The bender's DCO sensitivity reads as the semitones it bends.

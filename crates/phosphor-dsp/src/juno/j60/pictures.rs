@@ -1,5 +1,6 @@
 //! The Juno-60 panel's pictures.
 
+use super::super::ladder::response_db;
 use super::super::switches::selector;
 use super::circuits::HPF_CORNERS;
 use super::curves::{attack_seconds, cutoff_hz, decay_seconds, lfo_delay_times, lfo_hz};
@@ -41,10 +42,8 @@ pub fn filter_corner_hz(params: &[f32]) -> f64 {
 /// ladder, with the input lift the resonance brings.
 #[must_use]
 pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
-    let resonance = f64::from(params.get(P_RESO).copied().unwrap_or(0.0)).clamp(0.0, 1.0);
-    let corner = filter_corner_hz(params).min(sample_rate * 0.45);
-    let lift = 20.0 * (1.0 + resonance * 0.5).log10();
-    let ladder = crate::synth::ladder_db(hz, corner, resonance * 4.0, sample_rate) + lift;
+    let resonance = f64::from(params.get(P_RESO).copied().unwrap_or(0.0));
+    let ladder = response_db(hz, filter_corner_hz(params), resonance, sample_rate);
     match selector(params.get(P_HPF).copied().unwrap_or(0.0), 4) {
         0 => ladder,
         position => ladder + crate::synth::one_pole_db(hz, HPF_CORNERS[position - 1], true, sample_rate),

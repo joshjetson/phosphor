@@ -234,9 +234,9 @@ impl Plugin for Juno106Synth {
             }
             let mono = self.hpf.process(mono, tone.hpf) as f32;
 
-            let (left, right) = match (&mut self.chorus, tone.chorus) {
-                (Some(chorus), mode @ 1..) => chorus.run(mono, &CHORUS[mode - 1], sr),
-                _ => (mono, mono),
+            let (left, right) = match &mut self.chorus {
+                Some(chorus) => chorus.play(mono, tone.chorus, &CHORUS, sr),
+                None => (mono, mono),
             };
             let left = soft_saturate(left * tone.gain);
             let right = soft_saturate(right * tone.gain);
@@ -261,7 +261,7 @@ impl Plugin for Juno106Synth {
             default: PARAM_DEFAULTS[index],
             unit: match index {
                 P_ATTACK | P_DECAY | P_RELEASE => "s".into(),
-                P_LFO_RATE => "Hz".into(),
+                P_LFO_RATE | P_CUTOFF => "Hz".into(),
                 _ => "".into(),
             },
         })

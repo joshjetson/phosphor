@@ -16,19 +16,23 @@
 
 use super::{ATTACK_AIM, ENV_CONSTANTS, ENV_UNDERSHOOT, LADDER_RES_MAX};
 
-/// How an envelope's segments bend: the attack charges toward
-/// `attack_aim` and stops at 1.0 after `attack_constants` time constants,
-/// or with `linear_attack` climbs in a straight line; the decay and the
-/// release each fall as their [`Fall`] says.
+/// How an envelope's segments bend: the attack as its [`Attack`] says, the
+/// decay and the release each as its [`Fall`] says.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EnvCurve {
-    pub attack_aim: f64,
-    pub attack_constants: f64,
-    /// A digital envelope's attack, a fixed step at a time: the aim and the
-    /// constants are not read.
-    pub linear_attack: bool,
+    pub attack: Attack,
     pub decay: Fall,
     pub release: Fall,
+}
+
+/// How an attack climbs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Attack {
+    /// A capacitor charging toward `aim`, past 1.0, stopping at 1.0 after
+    /// `constants` time constants.
+    Charge { aim: f64, constants: f64 },
+    /// A digital envelope's: a fixed step at a time, a straight line.
+    Linear,
 }
 
 /// A falling segment: it aims `undershoot` of its distance past its target
@@ -45,9 +49,7 @@ pub struct Fall {
 /// The curve this synth's envelopes run, and the Juno-60's, Jupiter's,
 /// Odyssey's, Little Phatty's and Prophet-6's: the measured Juno-60 one.
 pub const RC_CURVE: EnvCurve = EnvCurve {
-    attack_aim: ATTACK_AIM,
-    attack_constants: 1.0,
-    linear_attack: false,
+    attack: Attack::Charge { aim: ATTACK_AIM, constants: 1.0 },
     decay: RC_FALL,
     release: RC_FALL,
 };
@@ -120,10 +122,10 @@ impl EnvShape {
             return 0.0;
         }
         if t < self.attack {
-            if c.linear_attack {
-                return t / self.attack;
-            }
-            return (c.attack_aim * (1.0 - (-c.attack_constants * t / self.attack).exp())).min(1.0);
+            return match c.attack {
+                Attack::Charge { aim, constants } => (aim * (1.0 - (-constants * t / self.attack).exp())).min(1.0),
+                Attack::Linear => t / self.attack,
+            };
         }
         let since = t - self.attack;
         let s = self.sustain;

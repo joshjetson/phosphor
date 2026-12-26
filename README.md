@@ -5381,9 +5381,8 @@ phosphor/
 │   │       ├── jupiter.rs     # Jupiter-8 analog poly (64 factory patches)
 │   │       ├── odyssey.rs     # ARP Odyssey duophonic (44 patches)
 │   │       ├── juno/          # The Junos' shared DCO, ladder, high-pass, chorus and bender
-│   │       │   ├── sixty/     # Juno-60 (56 factory patches)
-│   │       │   ├── j106/      # Juno-106, its firmware modelled (128 factory patches)
-│   │       │   └── juno106_patches.bin # The factory patches, from the patch dumps
+│   │       │   ├── j60/       # Juno-60 (56 factory patches)
+│   │       │   └── j106/      # Juno-106, its firmware modelled (128 factory patches in patches.bin)
 │   │       ├── rhodes.rs      # Rhodes tine piano, modal physical model (26 patches)
 │   │       ├── phatty.rs      # Little Phatty mono Moog, morphing oscillators (100 patches)
 │   │       ├── prophet6.rs    # Prophet-6 analog poly with poly mod (500 factory programs)

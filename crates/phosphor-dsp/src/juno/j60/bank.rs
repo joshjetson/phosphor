@@ -1,6 +1,6 @@
 //! The Juno-60's factory bank: all 56 patches, as Roland's charts print them.
 
-use super::super::switches::{knob_for, selector};
+use super::super::switches::{knob_at, selector};
 use super::voice::PwmSource;
 
 // ── Patches ──
@@ -33,7 +33,7 @@ pub const PATCH_LABELS: [&str; PATCH_COUNT] = derive_labels();
 /// exact for 56 and misses seven of its own indices at 42.
 #[must_use]
 pub fn patch_knob(index: usize) -> f32 {
-    knob_for(index.min(PATCH_COUNT - 1), PATCH_COUNT)
+    knob_at(index, PATCH_COUNT)
 }
 
 /// Which patch a knob position selects. Total: every float lands on a patch,

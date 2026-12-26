@@ -83,7 +83,7 @@ impl Voice {
             self.dco.set_freq(cv.pitch_hz, sr);
             self.ladder.start(resonance);
         } else {
-            self.dco.reload_at_reset(cv.pitch_hz.clamp(0.1, sr * 0.45) / sr);
+            self.dco.reload_at_reset(cv.pitch_hz, sr);
         }
         self.vca.retarget(cv.vca, per_sample);
         self.gain.retarget(gain_for(ringing_at(cv.cutoff_hz, resonance, sr), sr), per_sample);
