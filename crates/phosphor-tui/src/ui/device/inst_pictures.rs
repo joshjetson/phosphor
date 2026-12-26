@@ -4,7 +4,7 @@
 //! face and the chain's thumbnails, so the three can never draw the same
 //! sound three ways.
 
-use phosphor_app::device::pictures::{Pictures, Subtractive};
+use phosphor_app::device::pictures::{Pictures, Subtractive, WavetableLayer};
 use phosphor_app::device::sections::Picture;
 use phosphor_app::state::InstrumentType;
 use ratatui::buffer::Buffer;
@@ -96,7 +96,13 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
     match kind {
         Picture::FilterEnv | Picture::AmpEnv => {
             let shape = if kind == Picture::FilterEnv { (set.filter_env)(p) } else { (set.amp_env)(p) };
-            let name = if kind == Picture::FilterEnv { "FILTER ENV" } else { "AMP ENV" };
+            let name = match wavetable_layer(sound) {
+                // The wavetable synth's envelopes go where the matrix sends
+                // them, so each is named by its number.
+                Some(row) => format!("ENV {}", 1 + if kind == Picture::FilterEnv { row.filter_env } else { row.amp_env }),
+                None if kind == Picture::FilterEnv => "FILTER ENV".into(),
+                None => "AMP ENV".into(),
+            };
             format!(
                 "{name}  A {} D {} S {:.0}% R {}",
                 secs(shape.attack),
@@ -111,10 +117,11 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
             let lfo = (set.lfo)(p);
             let delay = lfo.hold + lfo.fade;
             let rate = crate::ui::fx::freq_label(lfo.hz);
+            let name = wavetable_layer(sound).map_or_else(|| "LFO".to_string(), |row| format!("LFO {}", row.lfo + 1));
             if delay > 0.0 {
-                format!("LFO  {rate} \u{00b7} delay {}", secs(delay))
+                format!("{name}  {rate} \u{00b7} delay {}", secs(delay))
             } else {
-                format!("LFO  {rate}")
+                format!("{name}  {rate}")
             }
         }
         Picture::Table => wavetable(sound).map_or_else(String::new, |(table, position)| {
@@ -124,12 +131,17 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
     }
 }
 
-/// The wavetable synth's filter picture's title: which filter (the
-/// section's layer) and its corner read as the knob reads it — hertz, a
-/// comb's pitch, or a formant filter's vowel.
+/// On a wavetable synth, which of its blocks the section's layer draws.
+fn wavetable_layer(sound: Sound) -> Option<WavetableLayer> {
+    (sound.instrument == InstrumentType::Wavetable).then(|| phosphor_app::device::pictures::wavetable_layer(sound.layer))
+}
+
+/// The wavetable synth's filter picture's title: which filter the layer
+/// draws and its corner read as the knob reads it — hertz, a comb's pitch,
+/// or a formant filter's vowel.
 fn wavetable_filter(sound: Sound) -> String {
     use phosphor_dsp::wavetable::panel::{filt, filter_param};
-    let n = sound.layer;
+    let n = wavetable_layer(sound).map_or(0, |row| row.filter);
     let corner = phosphor_dsp::wavetable::reading(sound.params, filter_param(n, filt::CUTOFF));
     format!("FILTER {}  {}", n + 1, corner.map_or_else(String::new, crate::ui::params::reading_text))
 }

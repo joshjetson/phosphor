@@ -29,6 +29,8 @@ pub(crate) struct FaceKnob {
     pub text: String,
     /// Whether it does anything at these settings; a dead knob is dim.
     pub live: bool,
+    /// What modulation moves it over, where anything does.
+    pub swing: Option<crate::ui::kit::knob::Swing>,
 }
 
 /// What a face shows.
@@ -229,7 +231,7 @@ fn rings(buf: &mut Buffer, area: Rect, face: &Face, size: KnobSize, focused: boo
             theme::dim_val()
         };
         let text = crate::ui::params::fit_reading(&k.text, usize::from(w));
-        knob(buf, sx + (slot - w) / 2, area.y, &Ring { value: k.value, bipolar: k.bipolar, lit, text: &text, size });
+        knob(buf, sx + (slot - w) / 2, area.y, &Ring { value: k.value, bipolar: k.bipolar, lit, text: &text, size, swing: k.swing });
         let name = phosphor_app::state::elide_right(&k.name, usize::from(slot.saturating_sub(1)));
         let nx = sx + (slot.saturating_sub(name.chars().count() as u16)) / 2;
         let bg = buf[(nx.min(area.right() - 1), area.y + h)].bg;
@@ -275,7 +277,14 @@ mod tests {
             pages: vec!["PATCH", "LFO", "DCO", "FILTER", "AMP", "ENV", "CHORUS"],
             page: 3,
             knobs: (0..7)
-                .map(|i| FaceKnob { name: format!("knob {i}"), value: i as f32 / 7.0, bipolar: false, text: format!("{}%", i * 10), live: true })
+                .map(|i| FaceKnob {
+                    name: format!("knob {i}"),
+                    value: i as f32 / 7.0,
+                    bipolar: false,
+                    text: format!("{}%", i * 10),
+                    live: true,
+                    swing: None,
+                })
                 .collect(),
             selected: Some(1),
             readout: Line::from("res 62%"),

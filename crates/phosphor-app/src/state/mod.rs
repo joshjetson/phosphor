@@ -401,6 +401,14 @@ pub struct NavState {
     /// The playground's screen while it is up: its cursor, the add list,
     /// the circle copied. See [`crate::playground::screen`].
     pub playground_screen: crate::playground::screen::Screen,
+    /// What each wavetable synth's engine was last handed — its tables and
+    /// the tap its modulation is published into, by mixer id. See
+    /// [`crate::wavetable::engines`].
+    pub wavetable_engines: crate::wavetable::engines::Engines,
+    /// The wavetable synth's modulation gestures: the source list, a chip
+    /// carried, a depth held, the routings list. See
+    /// [`crate::wavetable::gesture`].
+    pub wavetable_mod: crate::wavetable::gesture::ModUi,
 }
 
 impl NavState {
@@ -484,6 +492,8 @@ impl NavState {
             lfo: crate::lfo::panel::LfoUi::default(),
             playground: crate::playground::PlaygroundState::default(),
             playground_screen: crate::playground::screen::Screen::default(),
+            wavetable_engines: crate::wavetable::engines::Engines::default(),
+            wavetable_mod: crate::wavetable::gesture::ModUi::default(),
         }
     }
 

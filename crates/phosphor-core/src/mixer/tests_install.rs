@@ -219,6 +219,32 @@ fn a_wavetable_delivery_frees_nothing_there() {
     assert_eq!(home(&retired, |r| matches!(r, Retired::Wavetable(_))), 1, "a table for no track did not go home");
 }
 
+/// A modulation tap is a pointer moved in, and the one it replaces goes
+/// home — as does one for a track that is not there, and one an
+/// instrument without a matrix hands straight back.
+#[test]
+fn a_mod_tap_delivery_frees_nothing_there() {
+    use phosphor_dsp::wavetable::{panel::PARAM_COUNT, WavetableSynth};
+    use phosphor_plugin::modtap::ModTap;
+    let (mut mixer, retired) = rig(0);
+    let synth = ready(&mixer, MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(WavetableSynth::new()) });
+    mixer.apply_command(synth);
+    let tap = || Arc::new(ModTap::new(PARAM_COUNT));
+    for pass in 0..3 {
+        let delivery = vec![MixerCommand::SetModTap { track_id: 0, tap: tap() }];
+        assert_eq!(touched_applying(&mut mixer, delivery), (0, 0), "a tap reached the allocator, pass {pass}");
+        assert_eq!(home(&retired, |r| matches!(r, Retired::ModTap(_))), usize::from(pass > 0), "pass {pass}");
+    }
+    let stray = vec![MixerCommand::SetModTap { track_id: 9, tap: tap() }];
+    assert_eq!(touched_applying(&mut mixer, stray), (0, 0));
+    assert_eq!(home(&retired, |r| matches!(r, Retired::ModTap(_))), 1, "a tap for no track did not go home");
+    let plain = ready(&mixer, MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(phosphor_dsp::synth::PhosphorSynth::new()) });
+    mixer.apply_command(plain);
+    let refused = vec![MixerCommand::SetModTap { track_id: 0, tap: tap() }];
+    assert_eq!(touched_applying(&mut mixer, refused), (0, 0));
+    assert_eq!(home(&retired, |r| matches!(r, Retired::ModTap(_))), 1, "a tap no matrix took did not go home");
+}
+
 #[test]
 fn a_progression_and_the_maps_free_nothing_there() {
     let (mut mixer, retired) = rig(0);

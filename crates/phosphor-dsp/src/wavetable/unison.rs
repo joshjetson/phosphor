@@ -36,6 +36,9 @@ pub struct Stack {
     pub ratios: [f64; MAX_UNISON],
     pub left: [f32; MAX_UNISON],
     pub right: [f32; MAX_UNISON],
+    /// Each voice's place in the stack, −1 to 1: what unison spread moves
+    /// it across the table by.
+    pub places: [f32; MAX_UNISON],
     /// The sharpest voice's ratio: what the oscillator's band is chosen
     /// for, so no voice of the stack passes the partial limit.
     pub widest: f64,
@@ -95,8 +98,15 @@ impl Stack {
     #[must_use]
     pub fn new(s: Settings) -> Self {
         let count = s.count.clamp(1, MAX_UNISON);
-        let mut stack =
-            Self { count, ratios: [1.0; MAX_UNISON], left: [0.0; MAX_UNISON], right: [0.0; MAX_UNISON], widest: 1.0, settings: s };
+        let mut stack = Self {
+            count,
+            ratios: [1.0; MAX_UNISON],
+            left: [0.0; MAX_UNISON],
+            right: [0.0; MAX_UNISON],
+            places: [0.0; MAX_UNISON],
+            widest: 1.0,
+            settings: s,
+        };
         let (centre, side) = pan_gains(2.0 * s.blend.clamp(0.0, 1.0) - 1.0);
         let level = |i: usize| if count == 1 || is_centre(i, count) { centre } else { side };
         let power: f64 = (0..count).map(|i| level(i).powi(2)).sum();
@@ -104,6 +114,7 @@ impl Stack {
         // whole: there is nothing for the blend to cross to.
         let norm = if power > 0.0 && count > 2 { 1.0 / power.sqrt() } else { 1.0 / (count as f64).sqrt() };
         for i in 0..count {
+            stack.places[i] = place(i, count) as f32;
             let x = bent(place(i, count), s.spread);
             stack.ratios[i] = (x * s.cents / 1_200.0).exp2();
             // Alternate sides by voice, each as far out as it is in pitch.

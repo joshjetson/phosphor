@@ -83,6 +83,8 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         }
     } else if nav.lfo.open.is_some() {
         ("-- LFO --", theme::amber_bright())
+    } else if let Some(tag) = modulation_tag(nav) {
+        (tag, theme::amber_bright())
     } else if nav.control_search.is_some() {
         ("-- FIND --", theme::amber_bright())
     } else if nav.export.open {
@@ -228,4 +230,33 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     } else {
         ("-- NORMAL --", theme::normal())
     }
+}
+
+/// The wavetable synth's modulation gestures, each its own grammar: the
+/// source list, a source carried (named by its chip, in the tag's sixteen
+/// columns), a depth held, the routings list, the cursor on the chips.
+fn modulation_tag(nav: &NavState) -> Option<&'static str> {
+    use phosphor_app::wavetable::gesture::Mode;
+    use phosphor_app::wavetable::routing::Source;
+    nav.wavetable_panel()?;
+    Some(match nav.wavetable_mod.mode {
+        Mode::Choosing { .. } => "-- MOD --",
+        Mode::Holding(_) => "-- DEPTH --",
+        Mode::List(_) => "-- ROUTINGS --",
+        Mode::Carrying(source) => match source {
+            Source::Env2 => "-- MOD \u{b7} E2 --",
+            Source::Env3 => "-- MOD \u{b7} E3 --",
+            Source::Lfo1 => "-- MOD \u{b7} L1 --",
+            Source::Lfo2 => "-- MOD \u{b7} L2 --",
+            Source::Lfo3 => "-- MOD \u{b7} L3 --",
+            Source::Lfo4 => "-- MOD \u{b7} L4 --",
+            Source::Macro1 => "-- MOD \u{b7} M1 --",
+            Source::Macro2 => "-- MOD \u{b7} M2 --",
+            Source::Macro3 => "-- MOD \u{b7} M3 --",
+            Source::Macro4 => "-- MOD \u{b7} M4 --",
+            _ => "-- MOD --",
+        },
+        Mode::Off if nav.wavetable_mod.chip.is_some() => "-- SOURCES --",
+        Mode::Off => return None,
+    })
 }

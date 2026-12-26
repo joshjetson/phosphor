@@ -13,12 +13,12 @@ use super::control::Memos;
 use super::env::Envelope;
 use super::filter::{Coeffs, Filter};
 use super::lfo::Lfo;
-use super::osc::{Osc, Reading, Source};
+use super::matrix::Spread;
+use super::osc::{Osc, Place, Reading, Source};
 use super::panel::{filt, filter_param, kind_of, osc, osc_param, ENVS, FILTERS, LFOS, OSCS, PARAM_COUNT};
 use super::route::{balance, Buses, Mode, Pair};
 use super::sound::{FilterSound, OscSound, Side, Sound};
 use super::sub_noise::{NoiseSource, Sub};
-use super::table::read::Frames;
 use super::tick::{Fade, TICK};
 use super::warp::Shaping;
 use super::Context;
@@ -39,6 +39,8 @@ pub struct Voice {
     pub(super) lfos: [Lfo; LFOS],
     /// The key's own pressure, 0..1, if it has had any.
     pub(super) pressure: Option<f32>,
+    /// How hard its key was let go, 0..1: nothing while it is held.
+    pub(super) release_velocity: f32,
     /// The knobs the matrix moves for this voice, by how far.
     pub(super) offsets: [f32; PARAM_COUNT],
     pub(super) osc: [Osc; OSCS],
@@ -66,6 +68,7 @@ impl Voice {
             envs: [Envelope::default(); ENVS],
             lfos: [Lfo::default(); LFOS],
             pressure: None,
+            release_velocity: 0.0,
             offsets: [0.0; PARAM_COUNT],
             osc: [Osc::default(); OSCS],
             last: [0.0; OSCS],
@@ -140,6 +143,7 @@ impl Voice {
         self.velocity = strike.velocity;
         self.serial = serial;
         self.pressure = None;
+        self.release_velocity = 0.0;
         self.envs.iter_mut().for_each(Envelope::gate_on);
         for l in 0..LFOS {
             let settings = super::control::lfo_settings(ctx.panel, &|i| ctx.panel[i], l);
@@ -219,12 +223,14 @@ impl Voice {
 /// `listening`. `heard` is the other oscillator's last mono sample.
 #[inline]
 fn sample(osc: &mut Osc, s: &mut OscSound, ctx: &Context<'_>, o: usize, heard: f32, listening: bool) -> ((f32, f32), f32) {
-    let at = s.position.next();
+    let place = Place {
+        position: s.position.next(),
+        spread: Spread { scale: s.spread_scale.next(), shift: s.spread_shift.next() },
+    };
     let now = Source { table: ctx.tables[o], lanes: &s.lanes };
-    let before =
-        ctx.before[o].map(|(table, _)| (Source { table, lanes: &s.old_lanes }, Frames::at(table, at), s.old_share.next()));
+    let before = ctx.before[o].map(|(table, _)| (Source { table, lanes: &s.old_lanes }, s.old_share.next()));
     let shaping = Shaping::new(s.warp, f64::from(s.warp_amount.next()), s.reach);
-    let reading = Reading::new(now, Frames::at(now.table, at), before, shaping, f64::from(heard), ctx.dc_pole);
+    let reading = Reading::new(now, before, place, shaping, f64::from(heard), ctx.dc_pole);
     let gain = s.level.next();
     let out = osc.sample(&reading, &s.stack, s.oversampled, listening);
     ((out.left * gain, out.right * gain), out.mono)

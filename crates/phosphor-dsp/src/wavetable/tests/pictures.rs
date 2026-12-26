@@ -6,31 +6,37 @@ use super::SR;
 use crate::wavetable::bank::patch;
 use crate::wavetable::control::lfo_settings;
 use crate::wavetable::lfo::{Lfo, Mode, Song};
-use crate::wavetable::panel::{lfo, lfo_param};
+use crate::wavetable::panel::{lfo, lfo_param, LFOS};
 use crate::wavetable::pictures::{blended_points, frame_points, harmonics, lfo_picture};
 use crate::wavetable::table::factory::{self, BASIC_SAW_FRAME};
 use crate::wavetable::tick::TICK;
 
-/// LFO 1 retriggered, run a tick at a time from a key, is the picture's
-/// curve at every tick, through its rise.
+/// Each LFO retriggered, run a tick at a time from a key, is its picture's
+/// curve at every tick, through its rise — every LFO set apart from the
+/// rest, so a picture drawing the wrong one shows.
 #[test]
 fn the_lfo_picture_is_the_lfo() {
+    let pictures = [lfo_picture::<0>, lfo_picture::<1>, lfo_picture::<2>, lfo_picture::<3>];
     let mut panel = patch(0);
-    panel[lfo_param(0, lfo::MODE)] = crate::switch::knob_for(Mode::Retrig as usize, 3);
-    panel[lfo_param(0, lfo::SYNC)] = 0.0;
-    panel[lfo_param(0, lfo::RATE)] = 0.62;
-    panel[lfo_param(0, lfo::PHASE)] = 0.3;
-    panel[lfo_param(0, lfo::RISE)] = 0.4;
-    let settings = lfo_settings(&panel, &|i| panel[i], 0);
-    let picture = lfo_picture(&panel);
-    let mut running = Lfo::default();
-    running.start(&settings);
-    let song = Song { playing: false, bpm: 120.0, beats: 0.0, seconds: 0.0 };
-    let dt = TICK as f64 / SR;
-    for tick in 1..2_000 {
-        let level = running.advance(&settings, song, dt, 1);
-        let want = picture.level(tick as f64 * dt);
-        assert!((level - want).abs() < 1e-9, "tick {tick}: {level} against {want}");
+    for l in 0..LFOS {
+        panel[lfo_param(l, lfo::MODE)] = crate::switch::knob_for(Mode::Retrig as usize, 3);
+        panel[lfo_param(l, lfo::SYNC)] = 0.0;
+        panel[lfo_param(l, lfo::RATE)] = 0.5 + 0.04 * l as f32;
+        panel[lfo_param(l, lfo::PHASE)] = 0.3;
+        panel[lfo_param(l, lfo::RISE)] = 0.4;
+    }
+    for (l, picture) in pictures.iter().enumerate() {
+        let settings = lfo_settings(&panel, &|i| panel[i], l);
+        let picture = picture(&panel);
+        let mut running = Lfo::default();
+        running.start(&settings);
+        let song = Song { playing: false, bpm: 120.0, beats: 0.0, seconds: 0.0 };
+        let dt = TICK as f64 / SR;
+        for tick in 1..2_000 {
+            let level = running.advance(&settings, song, dt, 1);
+            let want = picture.level(tick as f64 * dt);
+            assert!((level - want).abs() < 1e-9, "LFO {} tick {tick}: {level} against {want}", l + 1);
+        }
     }
 }
 

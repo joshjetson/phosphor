@@ -11,6 +11,7 @@ mod presets;
 mod realtime;
 mod render;
 mod routing;
+mod sources;
 mod switching;
 mod unison;
 mod voices;

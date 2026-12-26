@@ -4,6 +4,11 @@
 //! A bipolar knob (pan, a filter's envelope amount) lights from the top
 //! centre outward, so zero reads as nothing lit. The large size draws its lit
 //! arc two dots thick, which is what makes it read from across a room.
+//!
+//! A modulated knob carries a second arc inside the first, in its source's
+//! colour, over the travel its routings can move it, and a bright dot on
+//! the ring where the newest note has it now — every device's knob, the
+//! one drawing.
 
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier, Style};
@@ -40,6 +45,18 @@ pub(crate) struct Ring<'a> {
     /// What is written in the gap.
     pub text: &'a str,
     pub size: KnobSize,
+    /// What modulation moves it over, where anything does.
+    pub swing: Option<Swing>,
+}
+
+/// A modulation's reach over a knob: the travel from `low` to `high`
+/// (0..1) in `colour`, and where the newest note has it now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Swing {
+    pub low: f32,
+    pub high: f32,
+    pub live: Option<f32>,
+    pub colour: Color,
 }
 
 /// The arc starts at the lower left and sweeps clockwise to the lower right.
@@ -67,6 +84,23 @@ pub(crate) fn knob(buf: &mut Buffer, x: u16, y: u16, ring: &Ring) {
         for r in radii {
             let (px, py) = (centre.0 + r * a.cos(), centre.1 - r * a.sin());
             dots.set(px.round() as i32, py.round() as i32, if on { lit } else { unlit }, u8::from(on) + 1);
+        }
+    }
+    // The modulation's reach, an arc inside the ring, and the live dot on it.
+    if let Some(swing) = ring.swing {
+        let inner = radius - if thick { 2.4 } else { 1.4 };
+        let reach = Style::default().fg(swing.colour);
+        for i in 0..=STEPS {
+            let f = i as f32 / STEPS as f32;
+            if f >= swing.low && f <= swing.high {
+                let a = start - f * sweep;
+                dots.set((centre.0 + inner * a.cos()).round() as i32, (centre.1 - inner * a.sin()).round() as i32, reach, 3);
+            }
+        }
+        if let Some(live) = swing.live {
+            let a = start - live.clamp(0.0, 1.0) * sweep;
+            let glow = Style::default().fg(theme::glow().accent);
+            dots.set((centre.0 + radius * a.cos()).round() as i32, (centre.1 - radius * a.sin()).round() as i32, glow, 4);
         }
     }
     // The pointer: a short spoke from the middle toward the value.
@@ -97,8 +131,25 @@ mod tests {
     fn lit_cells(value: f32, bipolar: bool) -> usize {
         let mut buf = Buffer::empty(Rect::new(0, 0, 6, 3));
         let lit = Color::Rgb(250, 1, 1);
-        knob(&mut buf, 0, 0, &Ring { value, bipolar, lit, text: "", size: KnobSize::Small });
+        knob(&mut buf, 0, 0, &Ring { value, bipolar, lit, text: "", size: KnobSize::Small, swing: None });
         buf.content.iter().filter(|c| c.fg == lit).count()
+    }
+
+    /// A modulation's reach is drawn in its colour, more of it for a wider
+    /// reach; with none, nothing is.
+    #[test]
+    fn the_reach_is_drawn_in_its_colour() {
+        let colour = Color::Rgb(1, 250, 1);
+        let drawn = |low: f32, high: f32| {
+            let mut buf = Buffer::empty(Rect::new(0, 0, 8, 4));
+            let swing = Swing { low, high, live: None, colour };
+            let ring = Ring { value: 0.5, bipolar: false, lit: Color::Rgb(9, 9, 9), text: "", size: KnobSize::Large, swing: Some(swing) };
+            knob(&mut buf, 0, 0, &ring);
+            buf.content.iter().filter(|c| c.fg == colour).count()
+        };
+        assert!(drawn(0.4, 0.6) > 0, "no reach drawn");
+        assert!(drawn(0.1, 0.9) > drawn(0.4, 0.6));
+        assert_eq!(drawn(2.0, 3.0), 0, "a reach past the travel was drawn");
     }
 
     /// More value, more ring; a bipolar knob at the middle lights only its
@@ -116,9 +167,10 @@ mod tests {
     #[test]
     fn the_text_stays_in_the_gap() {
         let mut buf = Buffer::empty(Rect::new(0, 0, 10, 4));
-        knob(&mut buf, 0, 0, &Ring { value: 0.3, bipolar: false, lit: Color::Rgb(9, 9, 9), text: "12.5k", size: KnobSize::Small });
+        let ring = Ring { value: 0.3, bipolar: false, lit: Color::Rgb(9, 9, 9), text: "12.5k", size: KnobSize::Small, swing: None };
+        knob(&mut buf, 0, 0, &ring);
         let bottom: String = (0..10).map(|x| buf[(x, 2)].symbol().to_string()).collect();
         assert!(bottom.contains("12.5k"), "{bottom}");
-        knob(&mut buf, 6, 2, &Ring { value: 1.0, bipolar: false, lit: Color::Rgb(9, 9, 9), text: "x", size: KnobSize::Large });
+        knob(&mut buf, 6, 2, &Ring { value: 1.0, text: "x", size: KnobSize::Large, ..ring });
     }
 }

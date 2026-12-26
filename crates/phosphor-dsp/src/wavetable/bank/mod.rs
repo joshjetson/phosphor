@@ -171,13 +171,23 @@ impl Patch {
             p.set(f(filt::RES), 0.0).set(f(filt::DRIVE), 0.0).set(f(filt::KEY), 0.0).set(f(filt::MIX), 1.0).set(f(filt::PAN), 0.5);
         }
         p.pick(P_FILTER_MODE, 0, FILTER_MODES).set(P_FILTER_BALANCE, 0.5);
+        // ENV 1 the amplifier's organ shape; ENV 2 and 3 a pluck each,
+        // waiting to be routed.
         p.env(0, [0.001, 1.0, 1.0, 0.015]).curves(0, 0.0, 0.5);
-        p.env(1, [0.001, 0.5, 0.0, 0.3]).curves(1, 0.0, 0.5);
+        for e in 1..ENVS {
+            p.env(e, [0.001, 0.5, 0.0, 0.3]).curves(e, 0.0, 0.5);
+        }
         for e in 0..ENVS {
             p.set(env_param(e, env::DELAY), 0.0).set(env_param(e, env::HOLD), 0.0);
         }
-        p.lfo(0, Shape::Sine, Some(DEFAULT_DIVISION), Mode::Free);
-        p.set(lfo_param(0, lfo::RATE), lfo_knob(1.0));
+        // Every LFO a quarter-note sine running free.
+        for l in 0..LFOS {
+            p.lfo(l, Shape::Sine, Some(DEFAULT_DIVISION), Mode::Free);
+            p.set(lfo_param(l, lfo::RATE), lfo_knob(1.0));
+        }
+        for m in 0..MACROS {
+            p.set(macro_param(m), 0.0);
+        }
         for s in 0..SLOTS {
             let k = |field| slot_param(s, field);
             p.pick(k(slot::SOURCE), 0, SOURCE_COUNT).pick(k(slot::DEST), 0, PARAM_COUNT + 1).set(k(slot::AMOUNT), 0.5);

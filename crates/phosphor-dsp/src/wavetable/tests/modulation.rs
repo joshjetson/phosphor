@@ -10,8 +10,8 @@ use crate::wavetable::curves::{curve_bend, lfo_hz, lfo_knob};
 use crate::wavetable::env::{Envelope, Times};
 use crate::wavetable::pictures::shape_of;
 use crate::wavetable::lfo::{Mode, Settings, Shape, Song, DIVISIONS};
-use crate::wavetable::matrix::{destination, destination_knob, Plan, Source, SOURCE_COUNT};
-use crate::wavetable::panel::{filt, filter_param, is_destination, osc, osc_param, slot, slot_param, PARAM_COUNT};
+use crate::wavetable::matrix::{destination, destination_knob, Plan, Source, Spread, SOURCE_COUNT};
+use crate::wavetable::panel::{filt, filter_param, is_destination, osc, osc_param, slot, slot_param, OSCS, PARAM_COUNT};
 use crate::wavetable::tick::TICK;
 use crate::wavetable::bank::patch;
 
@@ -157,6 +157,12 @@ fn routed(routes: &[(Source, usize, f32, bool)]) -> [f32; PARAM_COUNT] {
     panel
 }
 
+/// `plan`'s offsets for `sources` into `offsets`, the unison spread it
+/// works out set aside.
+fn apply(plan: &Plan, sources: &[f32; SOURCE_COUNT], offsets: &mut [f32; PARAM_COUNT]) {
+    plan.apply(sources, offsets, &mut [Spread::default(); OSCS]);
+}
+
 /// Each routing moves its knob by its amount times its source, the source
 /// turned to the slot's polarity: a unipolar source made bipolar swings
 /// either side, a bipolar one made unipolar only up.
@@ -170,7 +176,7 @@ fn a_routing_moves_its_knob_by_its_amount() {
     let mut offsets = [0.0f32; PARAM_COUNT];
     let check = |routes: &[(Source, usize, f32, bool)], dest: usize, want: f32| {
         let mut offsets = [0.0f32; PARAM_COUNT];
-        Plan::read(&routed(routes)).apply(&sources, &mut offsets);
+        apply(&Plan::read(&routed(routes)), &sources, &mut offsets);
         assert!((offsets[dest] - want).abs() < 1e-6, "{routes:?}: {} against {want}", offsets[dest]);
     };
     check(&[(Source::Velocity, cut, 0.5, false)], cut, 0.4);
@@ -180,7 +186,7 @@ fn a_routing_moves_its_knob_by_its_amount() {
     // Two routings on one knob add.
     check(&[(Source::Velocity, cut, 0.5, false), (Source::Lfo1, cut, 0.2, true)], cut, 0.4 - 0.1);
     // A routing touches its own knob and no other.
-    Plan::read(&routed(&[(Source::Velocity, cut, 0.5, false)])).apply(&sources, &mut offsets);
+    apply(&Plan::read(&routed(&[(Source::Velocity, cut, 0.5, false)])), &sources, &mut offsets);
     assert!(offsets.iter().enumerate().all(|(i, &v)| i == cut || v == 0.0));
 }
 
@@ -197,7 +203,7 @@ fn a_via_source_scales_its_routing() {
     for (amount, want) in [(0.0, 1.0), (1.0, 0.25), (0.5, 0.625)] {
         panel[slot_param(0, slot::VIA_AMOUNT)] = amount;
         let mut offsets = [0.0f32; PARAM_COUNT];
-        Plan::read(&panel).apply(&sources, &mut offsets);
+        apply(&Plan::read(&panel), &sources, &mut offsets);
         assert!((offsets[cut] - want).abs() < 1e-6, "via amount {amount}: {}", offsets[cut]);
     }
 }
@@ -222,13 +228,13 @@ fn the_plan_holds_only_live_routings() {
     panel[slot_param(0, slot::ON)] = 0.0;
     let mut offsets = [0.0f32; PARAM_COUNT];
     let mut sources = [1.0f32; SOURCE_COUNT];
-    Plan::read(&panel).apply(&sources, &mut offsets);
+    apply(&Plan::read(&panel), &sources, &mut offsets);
     assert_eq!(offsets[cut], 0.0, "a muted slot moved its knob");
     let knobs: Vec<usize> = (0..PARAM_COUNT).filter(|&i| is_destination(i)).take(32).collect();
     let routes: Vec<(Source, usize, f32, bool)> = knobs.iter().map(|&k| (Source::Random, k, 0.5, false)).collect();
     sources[Source::Random as usize] = 0.5;
     let plan = Plan::read(&routed(&routes));
-    plan.apply(&sources, &mut offsets);
+    apply(&plan, &sources, &mut offsets);
     for &k in &knobs {
         assert!(plan.moves(k));
         assert!((offsets[k] - 0.25).abs() < 1e-6, "control {k}: {}", offsets[k]);

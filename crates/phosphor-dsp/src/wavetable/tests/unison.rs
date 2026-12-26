@@ -5,10 +5,11 @@
 use super::{frames, on, render, synth, SR};
 use crate::testkit::{alias_db, crossing_hz, rms};
 use crate::wavetable::curves::{detune_cents, note_hz};
-use crate::wavetable::osc::{step_for, Osc, Reading, Source};
+use crate::wavetable::matrix::Spread;
+use crate::wavetable::osc::{step_for, Osc, Place, Reading, Source};
 use crate::wavetable::panel::{osc, osc_param, UNISON_MAX};
 use crate::wavetable::table::factory;
-use crate::wavetable::table::read::{partial_limit, Band, Frames, Lanes};
+use crate::wavetable::table::read::{partial_limit, Band, Lanes};
 use crate::wavetable::warp::{Shaping, Warp};
 use crate::wavetable::unison::{bent, place, Settings, Stack, MAX_UNISON};
 
@@ -28,7 +29,8 @@ fn measured(stack: &Stack, voice: usize, hz: f64) -> f64 {
     oscillator.start(0.0, 0.0, 1);
     oscillator.aim(&alone, step_for(hz, SR), 16, true);
     let now = Source { table: &table, lanes: &lanes };
-    let reading = Reading::new(now, Frames::at(&table, 0.0), None, Shaping::new(Warp::Off, 0.0, 1.0), 0.0, 0.0);
+    let place = Place { position: 0.0, spread: Spread::default() };
+    let reading = Reading::new(now, None, place, Shaping::new(Warp::Off, 0.0, 1.0), 0.0, 0.0);
     let left: Vec<f32> = (0..frames(2.0)).map(|_| oscillator.sample(&reading, &alone, false, false).left).collect();
     crossing_hz(&left, SR)
 }

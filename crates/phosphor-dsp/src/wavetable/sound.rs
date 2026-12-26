@@ -44,6 +44,10 @@ pub(super) struct OscSound {
     pub old_lanes: Lanes,
     pub old_share: Ramp,
     pub position: Ramp,
+    /// How far unison spread moves each voice off the position: the scale
+    /// and the shift of [`super::matrix::Spread`], slid.
+    pub spread_scale: Ramp,
+    pub spread_shift: Ramp,
     pub level: Ramp,
     pub warp: Warp,
     pub warp_amount: Ramp,
@@ -120,6 +124,8 @@ impl Sound {
             old_lanes: Lanes::new(ctx.tables[o], rest),
             old_share: Ramp::default(),
             position: Ramp::default(),
+            spread_scale: Ramp::default(),
+            spread_shift: Ramp::default(),
             level: Ramp::default(),
             warp: Warp::Off,
             warp_amount: Ramp::default(),

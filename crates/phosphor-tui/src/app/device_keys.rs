@@ -97,8 +97,10 @@ impl App {
     pub(crate) fn handle_inst_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
         // Shift and ←/→ are H and L, the stride.
         let key = capital(key, Arrows::Across);
-        // The CS-80's channel keys, on its panel and its face alike.
-        if self.cs80_keys(key) {
+        // The CS-80's channel keys, on its panel and its face alike; so are
+        // the wavetable synth's modulation keys, which a held control
+        // leaves alone.
+        if self.cs80_keys(key) || (!self.nav.clip_view.synth_locked && self.wavetable_mod_keys(key)) {
             return;
         }
         if !self.nav.clip_view.synth_locked && self.device_keys(key) {

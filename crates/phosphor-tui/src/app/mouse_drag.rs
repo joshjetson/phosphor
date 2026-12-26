@@ -317,6 +317,10 @@ impl App {
         if keep {
             self.drop_carried_clip(&grab);
             self.drop_band(&grab);
+            if let (Target::Control(crate::ui::hit::Control::Chip(chip)), true) = (grab.target, grab.travelled) {
+                let over = self.mouse.hits.at_where(grab.at.0, grab.at.1, |_| true).map(|(_, t)| t);
+                self.drop_chip(chip, over);
+            }
             // Never over a question the press raised: it has the keys.
             if grab.menu && !grab.travelled && !self.nav.question_is_up() {
                 self.right_click_menu(grab.target, grab.pressed);
@@ -386,6 +390,11 @@ impl App {
                 self.press_circle(target, event, i);
             }
             Target::Playground(crate::ui::hit::Spot::Port(_)) => {
+                self.take_hold(target, event, (0, 0));
+            }
+            // A source chip: the cursor onto it, and hold of it to carry.
+            target if Self::carries_chip(target) => {
+                self.click(target, false);
                 self.take_hold(target, event, (0, 0));
             }
             target if Self::drags_control(target) => self.press_control(target, event, double),

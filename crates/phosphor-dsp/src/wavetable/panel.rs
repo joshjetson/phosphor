@@ -95,8 +95,9 @@ pub mod slot {
 
 pub const OSCS: usize = 2;
 pub const FILTERS: usize = 2;
-pub const ENVS: usize = 2;
-pub const LFOS: usize = 1;
+pub const ENVS: usize = 3;
+pub const LFOS: usize = 4;
+pub const MACROS: usize = 4;
 pub const SLOTS: usize = 32;
 
 // ── Where each block starts ──
@@ -121,7 +122,10 @@ pub const P_FILTER_MODE: usize = FILTER_FIRST + FILTERS * filt::COUNT;
 pub const P_FILTER_BALANCE: usize = P_FILTER_MODE + 1;
 const ENV_FIRST: usize = P_FILTER_BALANCE + 1;
 const LFO_FIRST: usize = ENV_FIRST + ENVS * env::COUNT;
-const SLOT_FIRST: usize = LFO_FIRST + LFOS * lfo::COUNT;
+/// The four macros: plain knobs a player turns, and sources the matrix
+/// reads.
+const MACRO_FIRST: usize = LFO_FIRST + LFOS * lfo::COUNT;
+const SLOT_FIRST: usize = MACRO_FIRST + MACROS;
 pub const P_POLY: usize = SLOT_FIRST + SLOTS * slot::COUNT;
 pub const P_VOICE_MODE: usize = P_POLY + 1;
 pub const P_GLIDE: usize = P_POLY + 2;
@@ -153,6 +157,12 @@ pub const fn env_param(env: usize, field: usize) -> usize {
 #[must_use]
 pub const fn lfo_param(lfo: usize, field: usize) -> usize {
     LFO_FIRST + lfo * lfo::COUNT + field
+}
+
+/// Macro `m` (0 is macro 1).
+#[must_use]
+pub const fn macro_param(m: usize) -> usize {
+    MACRO_FIRST + m
 }
 
 /// Control `field` of matrix slot `slot` (0 is MOD 1).
@@ -314,12 +324,14 @@ pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
     }
 }
 
-/// Whether control `index` can be modulated: every knob, and no switch or
-/// selector — a selector has no travel between its positions to swing
-/// along. What a matrix slot's destination can name.
+/// Whether control `index` can be modulated: every knob but the matrix's
+/// own, and no switch or selector — a selector has no travel between its
+/// positions to swing along, and a slot's amount moved by another slot is
+/// a matrix the plan does not read. What a matrix slot's destination can
+/// name.
 #[must_use]
 pub const fn is_destination(index: usize) -> bool {
-    index < PARAM_COUNT && !is_discrete(index)
+    index < PARAM_COUNT && !is_discrete(index) && slot_of(index).is_none()
 }
 
 /// A selector's knob at position `index` of `count`, for the panel tables.

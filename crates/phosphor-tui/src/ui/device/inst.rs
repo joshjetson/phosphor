@@ -29,6 +29,7 @@ use ratatui::buffer::Buffer;
 
 use super::face::{Face, FaceKnob};
 use super::inst_pictures::{self as pictures, Sound};
+use super::modulation;
 use crate::ui::kit::meter::fader;
 use crate::ui::kit::{put_char, put_str};
 
@@ -80,6 +81,7 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits:
         on_bank: nav.on_bank_row(),
         focused,
         ink: super::ink(track),
+        onto: modulation::onto_each(nav),
     };
     if nav.face_here().is_some() {
         face(frame, area, &ctx, track, hits);
@@ -102,6 +104,9 @@ struct Ctx<'a> {
     on_bank: bool,
     focused: bool,
     ink: Color,
+    /// What the wavetable synth's matrix routes onto each control; empty
+    /// on any other instrument.
+    onto: Vec<phosphor_app::wavetable::routing::Onto>,
 }
 
 /// One row of a section's box: a control, or the bank row over one.
@@ -121,6 +126,19 @@ impl Ctx<'_> {
 
     fn name(&self, index: usize) -> String {
         params::control_name(self.names, Some(self.instrument), self.values, index)
+    }
+
+    /// A control's name in the panel's name column, with `∿` where an LFO
+    /// moves it and `◆` where the matrix routes onto it.
+    fn marked_name(&self, index: usize) -> String {
+        let lfo = crate::ui::lfo::Mark::on_panel(self.nav, index);
+        modulation::marked_name(self.onto.get(index), lfo, &self.name(index), usize::from(NAME_W))
+    }
+
+    /// Control `index` as the matrix moves it, where it does.
+    fn swing(&self, index: usize) -> Option<crate::ui::kit::knob::Swing> {
+        let value = self.values.get(index).copied()?;
+        modulation::swing(self.nav, self.onto.get(index), index, value)
     }
 
     /// A control's reading: a selector's word or a knob's value.
@@ -181,7 +199,9 @@ fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mu
     }
     let top = 1 + notes.len() as u16;
     let strip = strip_rows(ctx, area);
-    let boxes = Rect { y: area.y + top + strip, height: area.height.saturating_sub(top + strip), ..area };
+    // The wavetable synth's source chips, a row under the pictures.
+    let chips = u16::from(ctx.nav.wavetable_panel().is_some() && area.height >= 8);
+    let boxes = Rect { y: area.y + top + strip + chips, height: area.height.saturating_sub(top + strip + chips), ..area };
     let pages = pack(&ctx.sections, boxes.width, boxes.height);
     let page = ctx.here().and_then(|s| pages.iter().position(|p| p.iter().any(|b| b.section == s))).unwrap_or(0);
     let mut lines = vec![header(ctx, track, page, pages.len())];
@@ -191,6 +211,9 @@ fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mu
     let buf = frame.buffer_mut();
     if strip > 0 {
         picture_strip(buf, Rect { y: area.y + top, height: strip, ..area }, ctx);
+    }
+    if chips > 0 {
+        modulation::chip_strip(buf, Rect { y: area.y + top + strip, height: 1, ..area }, ctx.nav, ctx.focused, hits);
     }
     if let Some(list) = pages.get(page) {
         draw_page(buf, boxes, ctx, list, hits);
@@ -231,6 +254,10 @@ fn header(ctx: &Ctx, track: &TrackState, page: usize, pages: usize) -> Line<'sta
     spans.push(Span::styled(format!("\u{00B7} {} ", track.name.to_lowercase()), theme::dim()));
     if ctx.nav.clip_view.synth_locked && ctx.focused {
         spans.push(Span::styled("\u{00B7} held ", theme::amber_bright()));
+    }
+    // The routings onto the knob under the cursor, on a wavetable synth.
+    if let Some(words) = modulation::summary(ctx.nav).filter(|_| ctx.focused) {
+        spans.push(Span::styled(format!("\u{00B7} \u{25c6} {words} "), theme::muted()));
     }
     Line::from(spans)
 }
@@ -404,7 +431,7 @@ fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
     }
     let mark = crate::ui::lfo::Mark::on_panel(ctx.nav, index);
     let name_style = if selected { Style::default().fg(theme::glow().accent).bg(bg).add_modifier(Modifier::BOLD) } else { theme::normal().bg(bg) };
-    put_str(buf, area.x + 1, area.y, &mark.name(&ctx.name(index), usize::from(NAME_W)), name_style);
+    put_str(buf, area.x + 1, area.y, &ctx.marked_name(index), name_style);
     let reading = ctx.reading(index);
     let reading = if held { format!("\u{2190}{reading}\u{2192}") } else { reading };
     let value_style = reading_style(selected, held, bg);
@@ -420,10 +447,20 @@ fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
         let value = ctx.values.get(index).copied().unwrap_or(0.0);
         let ink = if selected { theme::glow().accent } else { theme::blend(theme::bg_val(), ctx.ink, 80) };
         fader(buf, left, area.y, fader_w, value, ink, bg);
-        // Where an LFO has the control now, over the rail.
-        if let Some(swing) = mark.swing.filter(|_| fader_w > 1) {
-            let at = left + (swing.clamp(0.0, 1.0) * f32::from(fader_w - 1)).round() as u16;
-            put_char(buf, at, area.y, '\u{2592}', Style::default().fg(theme::glow().accent).bg(bg));
+        let cell = |at: f32| left + (at.clamp(0.0, 1.0) * f32::from(fader_w.saturating_sub(1))).round() as u16;
+        // The travel the matrix's routings can move it over, under the
+        // rail in their source's colour.
+        let reach = ctx.swing(index).filter(|_| fader_w > 1);
+        if let Some(reach) = reach {
+            for x in cell(reach.low)..=cell(reach.high) {
+                if let Some(c) = buf.cell_mut((x, area.y)) {
+                    c.set_fg(reach.colour);
+                }
+            }
+        }
+        // Where an LFO, or the newest note's modulation, has it now.
+        if let Some(now) = mark.swing.or(reach.and_then(|r| r.live)).filter(|_| fader_w > 1) {
+            put_char(buf, cell(now), area.y, '\u{2592}', Style::default().fg(theme::glow().accent).bg(bg));
         }
     }
 }
@@ -471,15 +508,18 @@ fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut
                     bipolar: false,
                     text: phosphor_app::program_bank::bank_name(ctx.instrument, bank),
                     live: true,
+                    swing: None,
                 }
             }
-            // `∿` after the name of a knob an LFO is moving, as on the panel.
+            // `∿` after the name of a knob an LFO is moving, `◆` after one
+            // the matrix routes onto, as on the panel.
             Row::Control(i) => FaceKnob {
-                name: crate::ui::lfo::Mark::on_panel(ctx.nav, i).name(&ctx.name(i), usize::from(NAME_W)).trim_end().to_string(),
+                name: ctx.marked_name(i).trim_end().to_string(),
                 value: ctx.values.get(i).copied().unwrap_or(0.0),
                 bipolar: false,
                 text: ctx.reading(i),
                 live: true,
+                swing: ctx.swing(i),
             },
         })
         .collect();

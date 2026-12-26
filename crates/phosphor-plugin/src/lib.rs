@@ -7,6 +7,7 @@
 use std::fmt;
 
 pub mod fnv;
+pub mod modtap;
 pub mod sample;
 pub mod wavetable;
 
@@ -237,6 +238,17 @@ pub trait Plugin: Send {
         table: std::sync::Arc<wavetable::Wavetable>,
     ) -> Option<std::sync::Arc<wavetable::Wavetable>> {
         Some(table)
+    }
+
+    /// Give an instrument with a modulation matrix the tap it publishes its
+    /// live modulation into (see [`modtap`]).
+    ///
+    /// Real-time contract is [`Plugin::set_wavetable`]'s: a pointer moved
+    /// in, and the tap it replaces handed back to be freed by the caller,
+    /// off the audio thread. An instrument with no matrix hands back the
+    /// one it was given.
+    fn set_mod_tap(&mut self, tap: std::sync::Arc<modtap::ModTap>) -> Option<std::sync::Arc<modtap::ModTap>> {
+        Some(tap)
     }
 
     /// Hand a sampler one pad's phrase layers, whole.

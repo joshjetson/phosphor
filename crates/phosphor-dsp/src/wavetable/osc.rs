@@ -20,6 +20,7 @@
 
 use phosphor_plugin::wavetable::Wavetable;
 
+use super::matrix::Spread;
 use super::table::read::{read, Frames, Lanes};
 use super::unison::{Stack, MAX_UNISON};
 use super::warp::{Edge, Read, Shaping};
@@ -105,12 +106,13 @@ impl Source<'_> {
 }
 
 /// What one sample of an oscillator reads beside its own state: the table
-/// (and while a swap fades, the old one with its share), where the
-/// position falls in each, the warp and its jumps, and the other
-/// oscillator's last sample.
+/// (and while a swap fades, the old one with its share), the position and
+/// where it falls in each, how far unison spread moves each voice off it,
+/// the warp and its jumps, and the other oscillator's last sample.
 #[derive(Clone, Copy)]
 pub struct Reading<'a> {
     pub now: Source<'a>,
+    pub place: Place,
     pub frames: Frames,
     pub before: Option<(Source<'a>, Frames, f32)>,
     pub shaping: Shaping,
@@ -120,19 +122,42 @@ pub struct Reading<'a> {
     pub dc_pole: f64,
 }
 
+/// Where the table is read for one sample: the position, and how far
+/// unison spread moves each voice off it.
+#[derive(Clone, Copy)]
+pub struct Place {
+    pub position: f32,
+    pub spread: Spread,
+}
+
 impl<'a> Reading<'a> {
-    /// The reading for `shaping`, its jumps worked out once for every
-    /// unison voice.
+    /// The reading at `place` for `shaping`, the frames and the warp's
+    /// jumps worked out once for every unison voice.
     #[must_use]
     pub fn new(
         now: Source<'a>,
-        frames: Frames,
-        before: Option<(Source<'a>, Frames, f32)>,
+        before: Option<(Source<'a>, f32)>,
+        place: Place,
         shaping: Shaping,
         other: f64,
         dc_pole: f64,
     ) -> Self {
-        Self { now, frames, before, shaping, edges: shaping.edges(), other, dc_pole }
+        let at = place.position;
+        let before = before.map(|(old, share)| (old, Frames::at(old.table, at), share));
+        let frames = Frames::at(now.table, at);
+        Self { now, place, frames, before, shaping, edges: shaping.edges(), other, dc_pole }
+    }
+
+    /// Where a unison voice at `place` in its stack (−1..1) reads `table`:
+    /// the shared frames, or its own when the stack is spread.
+    #[inline]
+    fn frames_for(&self, table: &Wavetable, shared: Frames, place: f32) -> Frames {
+        let Place { position, spread } = self.place;
+        if spread.is_none() {
+            shared
+        } else {
+            Frames::at(table, position + spread.scale * place + spread.shift)
+        }
     }
 }
 
@@ -221,9 +246,10 @@ impl Osc {
     fn stack<const WARPED: bool>(&mut self, r: &Reading<'_>, stack: &Stack) -> Sample {
         let (mut l, mut rr, mut m) = (0.0f32, 0.0f32, 0.0f32);
         for u in 0..stack.count {
-            let mut y = self.voice::<WARPED>(u, r.now, r.frames, r);
+            let place = stack.places[u];
+            let mut y = self.voice::<WARPED>(u, r.now, r.frames_for(r.now.table, r.frames, place), r);
             if let Some((old, old_frames, share)) = r.before {
-                let o = self.voice::<WARPED>(u, old, old_frames, r);
+                let o = self.voice::<WARPED>(u, old, r.frames_for(old.table, old_frames, place), r);
                 y = y + (o - y) * share;
             }
             self.step(u);

@@ -15,7 +15,7 @@ use crate::testkit::{alias_db, dc_db, peak, rms};
 use crate::wavetable::bank::{patch, patch_knob, PATCH_COUNT, PATCH_NAMES};
 use crate::wavetable::control::oscs::{tuning, unison};
 use crate::wavetable::curves::note_hz;
-use crate::wavetable::matrix::{destination, Plan, Source, SOURCE_COUNT};
+use crate::wavetable::matrix::{destination, Plan, Source, Spread, SOURCE_COUNT};
 use crate::wavetable::panel::{
     env, env_param, on as switched_on, osc, osc_param, osc_of, slot, slot_param, switch, ENVS, OSCS, PARAM_COUNT,
     P_NOISE_ON, P_PATCH, P_SUB_OCT, P_SUB_ON, SLOTS, SUB_OCTAVES,
@@ -81,7 +81,9 @@ fn frozen(index: usize, envs: [f32; ENVS], lfo: f32, note: u8) -> [f32; PARAM_CO
     sources[Source::Note as usize] = (f32::from(note) - 60.0) / 120.0;
     sources[Source::Random as usize] = 0.5;
     let mut offsets = [0.0f32; PARAM_COUNT];
-    Plan::read(&panel).apply(&sources, &mut offsets);
+    // Unison spread is held still with everything else: the voices stay on
+    // the position.
+    Plan::read(&panel).apply(&sources, &mut offsets, &mut [Spread::default(); OSCS]);
     for (knob, offset) in panel.iter_mut().zip(offsets) {
         *knob = (*knob + offset).clamp(0.0, 1.0);
     }

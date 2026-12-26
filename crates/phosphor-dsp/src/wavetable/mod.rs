@@ -38,6 +38,7 @@ pub mod matrix;
 mod osc;
 pub mod panel;
 pub mod pictures;
+mod play;
 pub mod route;
 mod sound;
 mod sub_noise;
@@ -57,21 +58,19 @@ pub use swap::{factory_table, factory_tables};
 
 use std::sync::Arc;
 
+use phosphor_plugin::modtap::ModTap;
 use phosphor_plugin::wavetable::Wavetable;
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
 
 use crate::dc_block::DcBlock;
 use crate::level::soft_saturate;
-use crate::midi::{in_order, pitch_bend, MAX_EVENTS};
+use crate::midi::{in_order, MAX_EVENTS};
 use crate::switch::selector;
 
-use alloc::{Assigner, Playing, VoiceMode, MAX_VOICES};
+use alloc::{Assigner, MAX_VOICES};
 use lfo::Song;
 use matrix::Plan;
-use panel::{
-    on, slot_of, BEND_MAX, MAX_POLY, OSCS, PARAM_COUNT, P_BEND, P_GLIDE, P_GLIDE_MODE, P_PATCH, P_POLY,
-    P_VOICE_MODE, VOICE_MODES,
-};
+use panel::{slot_of, BEND_MAX, OSCS, PARAM_COUNT, P_BEND, P_PATCH};
 use swap::Tables;
 use table::factory;
 use table::read::partial_limit;
@@ -114,6 +113,9 @@ pub struct WavetableSynth {
     /// How many notes have been struck: what each note's random levels are
     /// drawn under.
     serial: u64,
+    /// Where the newest note's modulation is published for the screen, once
+    /// the front end has handed one over.
+    tap: Option<Arc<ModTap>>,
     last_patch_index: usize,
 }
 
@@ -140,7 +142,21 @@ impl WavetableSynth {
             wheel: 0.0,
             pressure: 0.0,
             serial: 0,
+            tap: None,
             last_patch_index: 0,
+        }
+    }
+
+    /// The newest sounding note's push on every knob the matrix moves, into
+    /// the tap: a store a routed knob, once a block.
+    fn publish_modulation(&self) {
+        let Some(tap) = &self.tap else { return };
+        let newest = self.voices.iter().filter(|v| !v.is_idle()).max_by_key(|v| v.serial);
+        tap.set_sounding(newest.is_some());
+        if let Some(voice) = newest {
+            for &dest in self.plan.dests() {
+                tap.publish(dest, voice.offsets[dest]);
+            }
         }
     }
 
@@ -151,16 +167,6 @@ impl WavetableSynth {
     pub fn deliver_factory_tables(&mut self) {
         for (o, table) in factory_tables(&self.params).into_iter().enumerate() {
             let _ = self.set_wavetable(o, table);
-        }
-    }
-
-    fn playing(&self) -> Playing {
-        let p = &self.params;
-        Playing {
-            poly: selector(p[P_POLY], MAX_POLY) + 1,
-            mode: VoiceMode::ALL[selector(p[P_VOICE_MODE], VOICE_MODES)],
-            glide: curves::glide_seconds(p[P_GLIDE]),
-            glide_legato: on(p[P_GLIDE_MODE]),
         }
     }
 
@@ -211,52 +217,6 @@ impl WavetableSynth {
         }
     }
 
-    fn handle(&mut self, event: &MidiEvent, offset: usize) {
-        let playing = self.playing();
-        let level = |value: u8| f32::from(value) / 127.0;
-        match (event.status & 0xF0, event.data1, event.data2) {
-            (0x90, note, velocity) if velocity > 0 => {
-                let (index, strike) = self.assigner.note_on(&self.voices, note, f64::from(velocity) / 127.0, &playing);
-                self.strike(index, strike, offset);
-            }
-            (0x80 | 0x90, note, _) => {
-                if let Some((index, strike)) = self.assigner.note_off(&mut self.voices, note, &playing) {
-                    self.strike(index, strike, offset);
-                }
-            }
-            (0xA0, note, value) => {
-                if let Some(index) = self.assigner.voice_of(note) {
-                    self.voices[index].pressure = Some(level(value));
-                }
-            }
-            (0xD0, value, _) => self.pressure = level(value),
-            (0xE0, _, _) => self.lever = pitch_bend(event) as f32,
-            (0xB0, 1, value) => self.wheel = level(value),
-            (0xB0, 64, value) => self.assigner.pedal(&mut self.voices, value >= 64),
-            (0xB0, 120, _) => self.kill_all(),
-            (0xB0, 123, _) => self.assigner.release_all(&mut self.voices),
-            _ => {}
-        }
-    }
-
-    /// A key reaches voice `index`: its note set up and its first tick run
-    /// at once, for the rest of this tick.
-    fn strike(&mut self, index: usize, strike: alloc::Strike, offset: usize) {
-        self.serial += 1;
-        let serial = self.serial;
-        let samples = self.until_tick;
-        let (ctx, voices, _) = self.split(offset);
-        let voice = &mut voices[index];
-        let fresh = voice.is_idle();
-        voice.begin(&ctx, strike, serial, fresh);
-        voice.control(&ctx, samples, fresh);
-    }
-
-    fn kill_all(&mut self) {
-        self.assigner.reset();
-        self.voices.iter_mut().for_each(Voice::kill);
-    }
-
     /// A patch knob that has moved to a new patch loads it.
     fn follow_patch(&mut self) {
         let index = bank::patch_index(self.params[P_PATCH]);
@@ -276,7 +236,6 @@ impl WavetableSynth {
         }
     }
 }
-
 
 impl Default for WavetableSynth {
     fn default() -> Self {
@@ -338,6 +297,7 @@ impl Plugin for WavetableSynth {
                 *sample = soft_saturate(*sample * OUTPUT_TRIM);
             }
         }
+        self.publish_modulation();
     }
 
     fn transport(&mut self, transport: &TransportInfo) {
@@ -392,5 +352,9 @@ impl Plugin for WavetableSynth {
             }
         }
         self.tables.swap(osc, table)
+    }
+
+    fn set_mod_tap(&mut self, tap: Arc<ModTap>) -> Option<Arc<ModTap>> {
+        self.tap.replace(tap)
     }
 }

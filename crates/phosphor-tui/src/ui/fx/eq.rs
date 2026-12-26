@@ -491,6 +491,7 @@ pub(super) fn render_face(frame: &mut Frame, area: Rect, nav: &NavState, slot: &
         bipolar,
         text,
         live,
+        swing: None,
     };
     let control = |c: usize| band * FxView::CONTROLS + c;
     let knobs = vec![

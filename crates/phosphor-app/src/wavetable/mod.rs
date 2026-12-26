@@ -10,7 +10,12 @@
 //! load, an undo's rebuild, a render, a freeze — and [`equip`] for a synth
 //! built on this thread and given away whole, as a sampler's child is. A
 //! live engine whose panel moves is kept in step by the front end's
-//! reconcile pass, which asks [`tables`].
+//! reconcile pass, through [`engines`].
+
+pub mod engines;
+pub mod gesture;
+pub mod routing;
+pub mod routings_list;
 
 use std::sync::Arc;
 

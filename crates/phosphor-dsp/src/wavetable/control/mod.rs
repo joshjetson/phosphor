@@ -16,11 +16,11 @@ pub(super) mod oscs;
 use super::curves::{bipolar, curve_bend, level_gain, lfo_hz, rise_seconds, segment_seconds, smooth_seconds, volume_db};
 use super::env::Times;
 use super::lfo::{Mode, Settings as LfoSettings, Shape, DIVISIONS};
-use super::matrix::{Source, SOURCE_COUNT};
+use super::matrix::{Source, Spread, SOURCE_COUNT};
 use super::panel::{
-    env, env_param, lfo, lfo_param, on, ENVS, LFOS, NOISE_TYPES, PARAM_COUNT, P_NOISE_COLOUR, P_NOISE_LEVEL, P_NOISE_ON,
-    P_NOISE_PAN, P_NOISE_ROUTE, P_NOISE_TYPE, P_SUB_LEVEL, P_SUB_OCT, P_SUB_ON, P_SUB_PAN, P_SUB_ROUTE, P_SUB_SHAPE,
-    P_VEL_AMP, P_VOLUME, ROUTES, SUB_OCTAVES, SUB_SHAPES,
+    env, env_param, lfo, lfo_param, macro_param, on, ENVS, LFOS, MACROS, NOISE_TYPES, OSCS, PARAM_COUNT, P_NOISE_COLOUR,
+    P_NOISE_LEVEL, P_NOISE_ON, P_NOISE_PAN, P_NOISE_ROUTE, P_NOISE_TYPE, P_SUB_LEVEL, P_SUB_OCT, P_SUB_ON, P_SUB_PAN,
+    P_SUB_ROUTE, P_SUB_SHAPE, P_VEL_AMP, P_VOLUME, ROUTES, SUB_OCTAVES, SUB_SHAPES,
 };
 use super::osc::step_for;
 use super::route::Route;
@@ -97,6 +97,15 @@ fn set_side(side: &mut Side, on: bool, level: f32, pan: f32, route: Route, Step 
     aim(&mut side.right, (gain * r) as f32, samples, snap);
 }
 
+/// What the note moves the oscillators by this tick: its pitch in
+/// semitones, the bend in it, and how far unison spread moves each one's
+/// voices off its position.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Moves {
+    pub pitch: f64,
+    pub spread: [Spread; OSCS],
+}
+
 /// How much of the tick is left, and whether every value lands at once
 /// rather than sliding — a voice's first tick after silence.
 #[derive(Debug, Clone, Copy)]
@@ -148,22 +157,30 @@ impl Voice {
         }
         for l in 0..LFOS {
             let settings = lfo_settings(panel, &|i| moved(&self.offsets, i), l);
-            sources[Source::Lfo1 as usize + l] = self.lfos[l].advance(&settings, ctx.song, seconds, self.serial) as f32;
+            // Each LFO draws its random shapes from a sequence of its own.
+            let seed = self.serial ^ (l as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            sources[Source::Lfo1 as usize + l] = self.lfos[l].advance(&settings, ctx.song, seconds, seed) as f32;
+        }
+        for m in 0..MACROS {
+            sources[Source::macro_(m) as usize] = moved(&self.offsets, macro_param(m));
         }
         sources[Source::Velocity as usize] = self.velocity as f32;
+        sources[Source::ReleaseVelocity as usize] = self.release_velocity;
         sources[Source::Note as usize] = ((self.pitch - KEY_CENTRE) / NOTE_SPAN) as f32;
         sources[Source::Wheel as usize] = ctx.wheel;
         sources[Source::Bend as usize] = ctx.lever;
         sources[Source::Pressure as usize] = self.pressure.unwrap_or(ctx.pressure);
         sources[Source::Random as usize] = (0.5 + 0.5 * white_noise(self.serial ^ 0x5EED)) as f32;
-        ctx.plan.apply(&sources, &mut self.offsets);
+        let mut spread = [Spread::default(); OSCS];
+        ctx.plan.apply(&sources, &mut self.offsets, &mut spread);
         let knob = |index: usize| moved(&self.offsets, index);
 
         let sound = self.sound.get_or_insert_with(|| Sound::new(ctx));
         let memos = &mut self.memos;
         let sr = ctx.sample_rate;
         let step = Step { samples, snap };
-        let a_hz = oscs::tick(&mut self.osc, sound, &mut memos.oscs, ctx, &knob, self.pitch + ctx.bend, step);
+        let moves = Moves { pitch: self.pitch + ctx.bend, spread };
+        let a_hz = oscs::tick(&mut self.osc, sound, &mut memos.oscs, ctx, &knob, moves, step);
 
         // The sub, under oscillator A: worked out only while it sounds.
         set_side(&mut sound.sub, on(panel[P_SUB_ON]), knob(P_SUB_LEVEL), knob(P_SUB_PAN), route(panel[P_SUB_ROUTE]), step);

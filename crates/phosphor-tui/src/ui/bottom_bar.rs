@@ -51,6 +51,25 @@ fn cs80_page(nav: &NavState) -> Option<bool> {
     cs80.then(|| phosphor_dsp::cs80::channel_of(nav.clip_view.synth_param_cursor).is_some())
 }
 
+/// The keys of the wavetable synth's modulation gesture under way, or of
+/// its chip strip with the cursor on it; `None` with neither.
+fn modulation_hints(nav: &NavState) -> Option<Vec<(&'static str, &'static str)>> {
+    use phosphor_app::wavetable::gesture::Mode;
+    nav.wavetable_panel()?;
+    Some(match &nav.wavetable_mod.mode {
+        Mode::Choosing { .. } => vec![("jk", "source"), ("enter", "pick"), ("esc", "back")],
+        Mode::Holding(_) => vec![("hl", "depth"), ("H/L", "\u{00b1}10"), ("enter", "keep"), ("esc", "cancel")],
+        Mode::Carrying(_) => vec![("jk", "knob"), ("[]", "section"), ("enter", "route"), ("esc", "drop")],
+        Mode::List(_) if nav.asking_to_remove_routing() => vec![("y", "remove"), ("n", "keep")],
+        Mode::List(list) if list.field.is_some() => vec![("jk", "field"), ("hl", "turn"), ("H/L", "\u{00d7}10"), ("esc", "let go")],
+        Mode::List(_) => vec![("jk", "routing"), ("enter", "hold"), ("m", "mute"), ("d", "remove"), ("y/p", "copy"), ("esc", "close")],
+        Mode::Off if nav.wavetable_mod.chip.is_some() => {
+            vec![("hl", "source"), ("enter", "pick up"), ("A", "routings"), ("j", "back")]
+        }
+        Mode::Off => return None,
+    })
+}
+
 /// A CS-80 page's hints: the other channel after the page keys, and on a
 /// channel page, the channel's copy and paste.
 fn cs80_keys<'a>(mut keys: Vec<(&'a str, &'a str)>, channel_page: bool) -> Vec<(&'a str, &'a str)> {
@@ -421,6 +440,12 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.on_drawbars() =>
                 vec![("hl","bar"),("jk","out/in"),("0-8","dial"),("t","leslie"),("[]","page"),("enter","type"),
                      ("y/p","copy"),("J/K","full"),("v","panel"),("esc","back")],
+            // The wavetable synth's modulation gestures, each its own keys,
+            // on its panel and its face alike.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
+                && nav.clip_view.clip_tab == ClipTab::InstConfig
+                && modulation_hints(nav).is_some() =>
+                modulation_hints(nav).unwrap_or_default(),
             // A face: the panel's own keys, the everyday ones first. A
             // built-in effect's knobs are not learned, so only an
             // instrument's face offers `M`; the organ's adds its Leslie.
@@ -435,6 +460,9 @@ pub(super) fn render_bottom_bar(
                 } else if let Some(channel_page) = cs80_page(nav) {
                     cs80_keys(vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
                          ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")], channel_page)
+                } else if nav.wavetable_panel().is_some() {
+                    vec![("jk","knob"),("hl","turn"),("a","mod"),("A","routings"),("[]","page"),("enter","type"),
+                         ("H/L","stride"),("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")]
                 } else {
                     vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
                          ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")]
@@ -600,6 +628,9 @@ pub(super) fn render_bottom_bar(
                 if let Some(channel_page) = cs80_page(nav) {
                     cs80_keys(vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
                          ("v","face"),("~","lfo"),("M","learn"),("esc","back")], channel_page)
+                } else if nav.wavetable_panel().is_some() {
+                    vec![("jk","select"),("hl","adjust"),("a","mod"),("A","routings"),("[]","section"),
+                         ("enter","hold"),("v","face"),("~","lfo"),("H/L","stride"),("M","learn"),("esc","back")]
                 } else if nav.face_device_here().is_some() {
                     vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
                          ("v","face"),("~","lfo"),("M","learn"),("esc","back")]

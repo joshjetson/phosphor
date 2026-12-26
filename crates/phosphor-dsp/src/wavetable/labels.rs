@@ -47,12 +47,27 @@ const SIDE_CONTROLS: usize = 6;
 const SUB_NAMES: [&str; SIDE_CONTROLS] = ["s on", "s wave", "s oct", "s level", "s pan", "s route"];
 const NOISE_NAMES: [&str; SIDE_CONTROLS] = ["n on", "n type", "n colour", "n level", "n pan", "n route"];
 const FILTER_NAMES: [[&str; filt::COUNT]; FILTERS] = filter_names!(1 2);
-const ENV_NAMES: [[&str; env::COUNT]; ENVS] = [
-    ["e1 dly", "e1 atk", "e1 hold", "e1 dec", "e1 sus", "e1 rel", "e1 a crv", "e1 drcrv"],
-    ["e2 dly", "e2 atk", "e2 hold", "e2 dec", "e2 sus", "e2 rel", "e2 a crv", "e2 drcrv"],
-];
-const LFO_NAMES: [[&str; lfo::COUNT]; LFOS] =
-    [["l1 shape", "l1 rate", "l1 sync", "l1 div", "l1 mode", "l1 phase", "l1 rise", "l1 smth"]];
+macro_rules! env_names {
+    ($($e:literal)*) => {
+        [$([
+            concat!("e", $e, " dly"), concat!("e", $e, " atk"), concat!("e", $e, " hold"), concat!("e", $e, " dec"),
+            concat!("e", $e, " sus"), concat!("e", $e, " rel"), concat!("e", $e, " a crv"), concat!("e", $e, " drcrv"),
+        ]),*]
+    };
+}
+
+macro_rules! lfo_names {
+    ($($l:literal)*) => {
+        [$([
+            concat!("l", $l, " shape"), concat!("l", $l, " rate"), concat!("l", $l, " sync"), concat!("l", $l, " div"),
+            concat!("l", $l, " mode"), concat!("l", $l, " phase"), concat!("l", $l, " rise"), concat!("l", $l, " smth"),
+        ]),*]
+    };
+}
+
+const ENV_NAMES: [[&str; env::COUNT]; ENVS] = env_names!(1 2 3);
+const LFO_NAMES: [[&str; lfo::COUNT]; LFOS] = lfo_names!(1 2 3 4);
+const MACRO_NAMES: [&str; MACROS] = ["macro 1", "macro 2", "macro 3", "macro 4"];
 const VOICE_NAMES: [&str; 7] = ["poly", "mode", "glide", "glide md", "bend", "vel amp", "volume"];
 
 macro_rules! slot_names {
@@ -104,6 +119,11 @@ const fn names() -> [&'static str; PARAM_COUNT] {
     i = 0;
     while i < LFOS * lfo::COUNT {
         names[lfo_param(i / lfo::COUNT, i % lfo::COUNT)] = LFO_NAMES[i / lfo::COUNT][i % lfo::COUNT];
+        i += 1;
+    }
+    i = 0;
+    while i < MACROS {
+        names[macro_param(i)] = MACRO_NAMES[i];
         i += 1;
     }
     i = 0;

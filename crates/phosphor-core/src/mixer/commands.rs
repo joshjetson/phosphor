@@ -129,6 +129,8 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // A table arrives built: a pointer moved in, and the one handed
         // back goes home down the retire channel.
         | MixerCommand::SetWavetable { .. }
+        // So does a modulation tap.
+        | MixerCommand::SetModTap { .. }
         | MixerCommand::SetPracticeClick { .. }
         // An LFO is a copy into a slot the track already has, and a store
         // into the control it lets go of.
@@ -564,6 +566,17 @@ impl Mixer {
                 };
                 if let Some(back) = back {
                     self.retire(Retired::Wavetable(back));
+                }
+            }
+            MixerCommand::SetModTap { track_id, tap } => {
+                // Handed back as a table is: the one it replaces, or this
+                // one by anything without a matrix or no instrument at all.
+                let back = match self.instrument_mut(track_id) {
+                    Some(instrument) => instrument.set_mod_tap(tap),
+                    None => Some(tap),
+                };
+                if let Some(back) = back {
+                    self.retire(Retired::ModTap(back));
                 }
             }
             MixerCommand::SetSamplerChildParam { track_id, param_index, value } => {

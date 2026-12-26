@@ -558,7 +558,7 @@ pub(in crate::ui) fn render_list_face(frame: &mut Frame, area: Rect, nav: &NavSt
     let knobs = (start..end)
         .map(|row| {
             let (value, bipolar) = (f.position)(row);
-            FaceKnob { name: (f.name)(row).to_string(), value, bipolar, text: (f.value)(row), live: (f.live)(row) }
+            FaceKnob { name: (f.name)(row).to_string(), value, bipolar, text: (f.value)(row), live: (f.live)(row), swing: None }
         })
         .collect();
     let readout = Line::from(vec![

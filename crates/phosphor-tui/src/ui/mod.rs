@@ -340,7 +340,11 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     // Each covers what it hides in the hit map. A panel or a question
     // ignores a click outside its keys, so a stray click never answers it;
     // the Space menu lays its own cover, which backs out as Esc does.
-    let panel = !nav.whats_new.open && (nav.export.open || nav.audio_setup.open || nav.lfo.open.is_some());
+    let mod_box = matches!(
+        nav.wavetable_mod.mode,
+        phosphor_app::wavetable::gesture::Mode::Choosing { .. } | phosphor_app::wavetable::gesture::Mode::List(_)
+    );
+    let panel = !nav.whats_new.open && (nav.export.open || nav.audio_setup.open || nav.lfo.open.is_some() || mod_box);
     if panel {
         hits.cover(area, Target::Cover);
     }
@@ -353,6 +357,11 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     // The LFO panel, under the questions it raises.
     if let Some(open) = nav.lfo.open.filter(|_| !nav.whats_new.open) {
         lfo::render_lfo_panel(frame, nav, open, transport, hits);
+    }
+    // The wavetable synth's source list and routings list, over its panel.
+    if !nav.whats_new.open {
+        device::modulation::render_sources(frame, nav);
+        device::modulation::render_routings(frame, nav);
     }
     // Each modal lays its cover first, so anything it registers itself
     // lies above it.

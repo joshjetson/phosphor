@@ -248,6 +248,8 @@ pub(crate) enum Control {
     /// Knob `n` of one of the step grid's two panels: the step's or the
     /// pattern's.
     Seq(SeqBand, usize),
+    /// Chip `n` of the wavetable synth's source strip, over its panel.
+    Chip(usize),
 }
 
 impl Control {
@@ -260,7 +262,7 @@ impl Control {
             Self::Inst(_) | Self::Bank(_) | Self::EqKnob(_) | Self::EqHeld(_) => true,
             Self::Fx(_) => nav.clip_view.fx.midi_slot.is_none(),
             Self::Pad(knob) => knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT,
-            Self::Strip(_) | Self::StripBank(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) => false,
+            Self::Strip(_) | Self::StripBank(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) | Self::Chip(_) => false,
         }
     }
 }

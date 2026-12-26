@@ -40,6 +40,7 @@ impl App {
         if Self::reaches_through(target) {
             return false;
         }
+        self.keep_depth_for(target);
         if self.nav.midi_learn.armed.is_some() {
             self.cancel_learn();
             self.flash("learn cancelled");

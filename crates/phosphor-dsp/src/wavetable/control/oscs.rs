@@ -1,7 +1,7 @@
 //! The oscillators' share of a tick: each one's pitch, unison stack, warp,
 //! rate and band, and the values its samples slide between.
 
-use super::{aim, route, Step};
+use super::{aim, route, Moves, Step};
 use crate::memo::Memo;
 use crate::switch::selector;
 use crate::wavetable::curves::{bipolar, detune_cents, fine_cents, level_gain, note_hz};
@@ -41,7 +41,7 @@ pub(in crate::wavetable) fn tuning(panel: &[f32; PARAM_COUNT], knob: &dyn Fn(usi
     12.0 * octave + semi + fine_cents(knob(osc_param(o, osc::FINE))) / 100.0
 }
 
-/// The oscillators' tick at `pitch` (semitones, the bend in it). Returns
+/// The oscillators' tick, the note moving them by `moves`. Returns
 /// oscillator A's pitch in hertz, which the sub and the noise follow.
 pub(super) fn tick(
     oscs: &mut [Osc; OSCS],
@@ -49,7 +49,7 @@ pub(super) fn tick(
     memos: &mut OscMemos,
     ctx: &Context<'_>,
     knob: &dyn Fn(usize) -> f32,
-    pitch: f64,
+    Moves { pitch, spread }: Moves,
     Step { samples, snap }: Step,
 ) -> f64 {
     let panel = ctx.panel;
@@ -113,6 +113,8 @@ pub(super) fn tick(
             aim(&mut s.old_share, if snap { 0.0 } else { share }, samples, snap);
         }
         aim(&mut s.position, knob(osc_param(o, osc::POS)), samples, snap);
+        aim(&mut s.spread_scale, spread[o].scale, samples, snap);
+        aim(&mut s.spread_shift, spread[o].shift, samples, snap);
         aim(&mut s.level, level_gain(knob(osc_param(o, osc::LEVEL))) as f32, samples, snap);
     }
     hz[0]

@@ -299,6 +299,14 @@ pub enum MixerCommand {
         osc: usize,
         table: Arc<phosphor_plugin::wavetable::Wavetable>,
     },
+    /// Give a track's instrument the tap it publishes its live modulation
+    /// into, for the screen's knobs. Made on the interface thread: taking
+    /// it is a pointer move, and the one handed back goes home down the
+    /// retire channel.
+    SetModTap {
+        track_id: usize,
+        tap: Arc<phosphor_plugin::modtap::ModTap>,
+    },
     /// Hand the sampler one pad's phrase layers, whole.
     ///
     /// The `Arc` inside each phrase is a refcount handle on the road

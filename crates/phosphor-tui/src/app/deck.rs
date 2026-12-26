@@ -156,6 +156,11 @@ impl App {
         self.reconcile_user_kits();
         // So do a wavetable track's tables: its table knob, a patch, an undo.
         self.reconcile_wavetables();
+        // A modulation gesture the keys have left is put away.
+        let on_panel = self.nav.focused_pane == Pane::ClipView
+            && self.nav.clip_view.focus == ClipViewFocus::PianoRoll
+            && self.nav.clip_view.clip_tab == ClipTab::InstConfig;
+        self.nav.settle_mod(on_panel);
         self.reconcile_ruler();
         self.reconcile_razor();
         // Whatever moved the cursor — a key, an undo, a track added or

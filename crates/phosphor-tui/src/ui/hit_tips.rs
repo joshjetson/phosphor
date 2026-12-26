@@ -74,6 +74,10 @@ fn control_name(control: Control, nav: &NavState) -> String {
         Control::EqBand(band) if band >= phosphor_app::state::FxView::TRIM => "trim".into(),
         Control::EqBand(band) => format!("band {}", band + 1),
         Control::Lfo(row) => phosphor_app::lfo::panel::Row::ALL.get(row).map_or("", |r| r.label()).into(),
+        Control::Chip(chip) => {
+            use phosphor_app::wavetable::routing::{source_name, CHIPS};
+            CHIPS.get(chip).map_or("", |&s| source_name(s)).into()
+        }
         Control::Pad(knob) => {
             let state = nav.current_track().and_then(|t| t.sampler.as_deref());
             let knobs = state.map_or(&[][..], |s| PadKnob::offered(s, nav.clip_view.sampler.layer));

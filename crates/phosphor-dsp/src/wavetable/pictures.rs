@@ -59,16 +59,11 @@ pub(super) fn shape_of(t: &super::env::Times) -> EnvShape {
     }
 }
 
-/// ENV 1, the amplifier's.
+/// Envelope `E` as a picture (0 is ENV 1, the amplifier's): the form a
+/// panel's table of pictures takes.
 #[must_use]
-pub fn amp_env(params: &[f32]) -> EnvShape {
-    env_shape(params, 0)
-}
-
-/// ENV 2: the one a patch most often sends to the filter.
-#[must_use]
-pub fn filter_env(params: &[f32]) -> EnvShape {
-    env_shape(params, 1)
+pub fn env_picture<const E: usize>(params: &[f32]) -> EnvShape {
+    env_shape(params, E)
 }
 
 fn knob(params: &[f32], index: usize) -> f32 {
@@ -131,12 +126,13 @@ pub fn filter_db<const N: usize>(params: &[f32], hz: f64, sample_rate: f64) -> f
 /// The tempo a synced LFO's picture is drawn at.
 const PICTURE_BPM: f64 = 120.0;
 
-/// LFO 1 from a key-down, at 120 BPM where it is synced: its shape (the
-/// random pair drawn as sample and hold), rate, phase and rise.
+/// LFO `L` (0 is LFO 1) from a key-down, at 120 BPM where it is synced:
+/// its shape (the random pair drawn as sample and hold), rate, phase and
+/// rise.
 #[must_use]
-pub fn lfo_picture(params: &[f32]) -> LfoPicture {
+pub fn lfo_picture<const L: usize>(params: &[f32]) -> LfoPicture {
     let panel = full_panel(params);
-    let s = lfo_settings(&panel, &|i| panel[i], 0);
+    let s = lfo_settings(&panel, &|i| panel[i], L);
     let wave = s.shape.wave().unwrap_or(Wave::SampleHold);
     LfoPicture::delayed(wave, s.cycles_per_second(PICTURE_BPM), 0.0, s.rise).starting_at(s.phase)
 }

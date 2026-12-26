@@ -208,6 +208,8 @@ pub enum Retired {
     /// A wavetable an instrument let go of: the last reference is the free
     /// of every level of every frame.
     Wavetable(Arc<phosphor_plugin::wavetable::Wavetable>),
+    /// A modulation tap an instrument let go of, or never took.
+    ModTap(Arc<phosphor_plugin::modtap::ModTap>),
     /// The tempo map or chord track a newer one replaced.
     TempoMap(Arc<TempoMap>),
     ChordMap(Arc<crate::chord_map::ChordMap>),
@@ -402,6 +404,7 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
         | Retired::Preview(_)
         | Retired::Chords(_)
         | Retired::Wavetable(_)
+        | Retired::ModTap(_)
         | Retired::TempoMap(_)
         | Retired::ChordMap(_)
         | Retired::Tap(_)

@@ -56,26 +56,63 @@ subtractive!(ODYSSEY, phosphor_dsp::odyssey);
 subtractive!(PHATTY, phosphor_dsp::phatty);
 subtractive!(PROPHET6, phosphor_dsp::prophet6);
 subtractive!(TEO5, phosphor_dsp::teo5);
-/// The wavetable synth's two filters, a set each: filter 1's pages draw the
-/// first, filter 2's (layer 1, with oscillator B's) the second. Its
-/// oscillator pages draw the table itself (see `sections::Picture::Table`).
-macro_rules! wavetable_filter {
-    ($name:ident, $filter:literal) => {
+/// Which of the wavetable synth's blocks a page of each layer draws (its
+/// pages find their layers here: `sections/wavetable.rs`), counted from 0:
+/// the envelope it draws
+/// as the amplifier's, the one it draws as the filter's, its filter and its
+/// LFO. Layer 0 is oscillator A, filter 1, ENV 1 and 2 and LFO 1; layer 1
+/// oscillator B, filter 2 and LFO 2; layer 2 ENV 3 and LFO 3; layer 3
+/// LFO 4. Its oscillator pages draw the table itself (see
+/// `sections::Picture::Table`).
+pub const WAVETABLE_LAYERS: [WavetableLayer; 4] = [
+    WavetableLayer { amp_env: 0, filter_env: 1, filter: 0, lfo: 0 },
+    WavetableLayer { amp_env: 0, filter_env: 1, filter: 1, lfo: 1 },
+    WavetableLayer { amp_env: 2, filter_env: 1, filter: 1, lfo: 2 },
+    WavetableLayer { amp_env: 0, filter_env: 1, filter: 1, lfo: 3 },
+];
+
+/// Which row of [`WAVETABLE_LAYERS`] a page of layer `layer` draws: its
+/// own, or the last for a layer past them.
+const fn wavetable_row(layer: usize) -> usize {
+    if layer < WAVETABLE_LAYERS.len() { layer } else { WAVETABLE_LAYERS.len() - 1 }
+}
+
+/// The blocks a wavetable page of layer `layer` draws.
+#[must_use]
+pub const fn wavetable_layer(layer: usize) -> WavetableLayer {
+    WAVETABLE_LAYERS[wavetable_row(layer)]
+}
+
+/// One row of [`WAVETABLE_LAYERS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WavetableLayer {
+    pub amp_env: usize,
+    pub filter_env: usize,
+    pub filter: usize,
+    pub lfo: usize,
+}
+
+macro_rules! wavetable_set {
+    ($name:ident, $layer:literal) => {
         static $name: Subtractive = {
             use phosphor_dsp::wavetable::pictures as m;
+            const L: WavetableLayer = WAVETABLE_LAYERS[$layer];
             Subtractive {
-                filter_env: m::filter_env,
-                amp_env: m::amp_env,
-                corner_hz: m::filter_corner_hz::<$filter>,
-                filter_db: m::filter_db::<$filter>,
-                lfo: m::lfo_picture,
+                filter_env: m::env_picture::<{ L.filter_env }>,
+                amp_env: m::env_picture::<{ L.amp_env }>,
+                corner_hz: m::filter_corner_hz::<{ L.filter }>,
+                filter_db: m::filter_db::<{ L.filter }>,
+                lfo: m::lfo_picture::<{ L.lfo }>,
             }
         };
     };
 }
 
-wavetable_filter!(WAVETABLE_1, 0);
-wavetable_filter!(WAVETABLE_2, 1);
+wavetable_set!(WAVETABLE_0, 0);
+wavetable_set!(WAVETABLE_1, 1);
+wavetable_set!(WAVETABLE_2, 2);
+wavetable_set!(WAVETABLE_3, 3);
+static WAVETABLE: [&Subtractive; WAVETABLE_LAYERS.len()] = [&WAVETABLE_0, &WAVETABLE_1, &WAVETABLE_2, &WAVETABLE_3];
 
 /// The CS-80's two channels, each a full set: Channel I's pages draw the
 /// first, Channel II's the second; the sub oscillator is the same on both.
@@ -99,8 +136,8 @@ cs80_channel!(CS80_II, 1);
 
 /// `instrument`'s pictures, or `None` where it has none to draw. `layer` is
 /// the section's (`Section::layer`): which of the CS-80's channels the page
-/// under the cursor is, or which of the wavetable synth's oscillators and
-/// filters; every other instrument has one layer.
+/// under the cursor is, or which row of [`WAVETABLE_LAYERS`]; every other
+/// instrument has one layer.
 #[must_use]
 pub fn pictures(instrument: InstrumentType, layer: usize) -> Option<Pictures> {
     Some(match instrument {
@@ -114,8 +151,7 @@ pub fn pictures(instrument: InstrumentType, layer: usize) -> Option<Pictures> {
         InstrumentType::LittlePhatty => Pictures::Subtractive(&PHATTY),
         InstrumentType::Prophet6 => Pictures::Subtractive(&PROPHET6),
         InstrumentType::Teo5 => Pictures::Subtractive(&TEO5),
-        InstrumentType::Wavetable if layer == 1 => Pictures::Subtractive(&WAVETABLE_2),
-        InstrumentType::Wavetable => Pictures::Subtractive(&WAVETABLE_1),
+        InstrumentType::Wavetable => Pictures::Subtractive(WAVETABLE[wavetable_row(layer)]),
         InstrumentType::DX7 => Pictures::Fm,
         InstrumentType::B3 => Pictures::Organ,
         _ => return None,

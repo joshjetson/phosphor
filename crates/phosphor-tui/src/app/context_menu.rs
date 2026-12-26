@@ -93,6 +93,7 @@ impl App {
     pub(super) fn has_menu(&self, target: Target) -> bool {
         matches!(target, Target::Track(..) | Target::ClipEdge(..) | Target::Ruler | Target::Brace(_) | Target::Section(_))
             || self.program_menu_control(target).is_some()
+            || self.routed_knob(target).is_some()
     }
 
     /// A right-click: the menu for what is under it. With the menu up, one
@@ -116,6 +117,10 @@ impl App {
         }
         if let Some(control) = self.program_menu_control(target) {
             self.open_program_menu(control, at);
+            return true;
+        }
+        if let Some(knob) = self.routed_knob(target) {
+            self.open_knob_routings(knob);
             return true;
         }
         let (track, clip) = match target {

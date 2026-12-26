@@ -39,6 +39,8 @@ impl App {
         if let Control::Inst(i) | Control::Strip(i) | Control::Bank(i) | Control::StripBank(i) = control {
             let bank = matches!(control, Control::Bank(_) | Control::StripBank(_));
             self.nav.point_at_control(i, bank);
+            // Off the source chips, onto the control.
+            self.nav.leave_chips();
         }
         let view = &mut self.nav.clip_view;
         match control {
@@ -79,6 +81,8 @@ impl App {
                 }
                 (seq.band, seq.knob) = (band, knob);
             }
+            // The cursor onto the strip, on the chip, as k and h/l walk it.
+            Control::Chip(chip) => self.nav.wavetable_mod.chip = Some(chip),
         }
         if let Control::EqHeld(control) = control {
             if self.nav.clip_view.fx.locked {
@@ -102,7 +106,7 @@ impl App {
     /// The clip view's tab whose keys turn `control`.
     fn tab_of(control: Control) -> Option<ViewTab> {
         match control {
-            Control::Inst(_) | Control::Bank(_) => Some(ViewTab::Main(ClipTab::InstConfig)),
+            Control::Inst(_) | Control::Bank(_) | Control::Chip(_) => Some(ViewTab::Main(ClipTab::InstConfig)),
             Control::Strip(_) | Control::StripBank(_) => Some(ViewTab::Side(FxPanelTab::Synth)),
             Control::Fx(_) | Control::EqKnob(_) | Control::EqBand(_) | Control::EqHeld(_) => Some(ViewTab::Main(ClipTab::Fx)),
             Control::Pad(_) => Some(ViewTab::Main(ClipTab::Pads)),
@@ -166,6 +170,7 @@ impl App {
                     }
                     Control::Pad(knob) => cv.sampler.knob == knob,
                     Control::Seq(band, knob) => (cv.sequencer.band, cv.sequencer.knob) == (band, knob),
+                    Control::Chip(chip) => nav.wavetable_mod.chip == Some(chip),
                 };
                 cursor_on && Self::tab_of(control).is_none_or(|tab| self.on_tab(tab))
             }
@@ -185,14 +190,34 @@ impl App {
         }
     }
 
-    /// Whether `target` is a value the wheel or a drag turns.
+    /// Whether `target` is a value the wheel or a drag turns. A source
+    /// chip is not a value: a drag carries it to a knob (`drop_chip`).
     pub(super) fn turns(target: Target) -> bool {
-        matches!(
-            target,
-            Target::Control(_)
-                | Target::Transport(TransportElement::Bpm)
-                | Target::Track(_, TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB)
-        )
+        matches!(target, Target::Control(control) if !matches!(control, Control::Chip(_)))
+            || matches!(
+                target,
+                Target::Transport(TransportElement::Bpm)
+                    | Target::Track(_, TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB)
+            )
+    }
+
+    /// Whether a press on `target` takes hold of it for a drag that is not
+    /// a turn: a source chip, carried to a knob.
+    pub(super) fn carries_chip(target: Target) -> bool {
+        matches!(target, Target::Control(Control::Chip(_)))
+    }
+
+    /// A chip carried by the mouse and let go: routed onto the knob it was
+    /// let go over, as the keys pick it up with Enter, walk to the knob and
+    /// press Enter there — the depth then held for the keys or the wheel.
+    pub(super) fn drop_chip(&mut self, chip: usize, over: Option<Target>) {
+        let Some(Target::Control(Control::Inst(knob))) = over else { return };
+        self.nav.wavetable_mod.chip = Some(chip);
+        let step = self.nav.pick_up_chip();
+        self.send_mod_step(step);
+        self.nav.point_at_control(knob, false);
+        let step = self.nav.drop_carried();
+        self.send_mod_step(step);
     }
 
     /// Whether the keys hold `target` now, so h and l turn it — what Enter

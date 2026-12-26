@@ -257,6 +257,13 @@
       "y/p": "on a channel page: copy the whole channel / paste it onto this channel (one undo step; across CS-80 tracks too)",
       "mouse": "ribbon: press anywhere is the reference, drag left/right bends from it (a pitch bend, heard and recorded like a wheel), letting go springs back at once; keys: click plays, drag across glides, drag a key up presses it harder (key pressure, a sixth a row) — the computer keyboard sends no pressure"
     },
+    "wavetable_modulation": {
+      "description": "the wavetable synth's matrix, made from its panel or face: 32 slots, each a source (env 1-3, lfo 1-4, macro 1-4, velocity, release vel, note, mod whl, bend, pressure, random, unison) moving one knob by an amount, at the source's own polarity; ~ is still the track's LFO, LFO 1-4 live inside the synth and run per note. A routed knob's name ends in ◆ (◆2 for two, ◇ while all are muted), its reach is drawn in the source's colour with a live ▒ (on a face, an inner arc and a dot), and the header lists its routings",
+      "a": "on a knob: the source list (-- MOD --), opened on the source picked last; j/k a source, Enter picks it and holds the depth (-- DEPTH --) at +25%: h/l ±1%, H/L ±10%, through zero; Enter keeps (kept at 0% nothing is routed), Esc puts the slot back; a source the knob already has is held rather than doubled; one undo step",
+      "k": "from the top of the panel: onto the source chips (-- SOURCES --) E2 E3 L1-L4 M1-M4; h/l a chip, Enter picks it up (-- MOD · L1 --), walk to a knob with j/k [ ], Enter routes it and holds the depth; j or Esc back down",
+      "A": "the routings list (-- ROUTINGS --): onto this knob, from the chip under the cursor, or every routing from a MOD page; j/k a row, Enter holds it, then j/k a field (amount, source, uni/bi, via, via amt) and h/l turn it, H/L ×10, Esc lets go; m mutes, d removes (asks y/n), y copies, p adds the copy under the cursor",
+      "mouse": "click a chip to put the cursor on it; drag a chip onto a knob to route it there (the depth is then held: drag or the wheel on the knob turns it, Enter keeps); right-click a routed knob for its routings list"
+    },
     "eq_panel": {
       "description": "the EQ's panel: the curve as tall as the pane allows, a chip per band (1 HP 90 · 2 LS 120 …) and the trim — the same keys at every width",
       "j/k": "the band before/after, then the trim",
