@@ -33,9 +33,9 @@ pub(super) struct Tick {
 }
 
 impl Tick {
-    /// Nothing moving yet, for ticks `TICK` samples apart at `sr`.
-    pub(super) fn at_rest(sr: f64) -> Self {
-        let seconds = super::TICK as f64 / sr;
+    /// Nothing moving yet, for ticks `samples` apart at `sr`.
+    pub(super) fn at_rest(sr: f64, samples: usize) -> Self {
+        let seconds = samples as f64 / sr;
         Self {
             sub: 0.0,
             ribbon: 1.0,

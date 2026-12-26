@@ -243,17 +243,20 @@ const CS80_I: [Section; 5] = cs80_channel(0, ["I VCO", "I VCF", "I F.ENV", "I VC
 const CS80_II: [Section; 5] = cs80_channel(1, ["II VCO", "II VCF", "II F.ENV", "II VCA", "II TOUCH"]);
 
 /// The CS-80's global levers, then Channel I's five pages and Channel II's.
-const CS80: &[Section] = &[
-    s("PATCH", 0, 7, None),
-    s("PLAY", 7, 13, None),
-    s("SUB OSC", 13, 18, Some(Lfo)),
-    s("TOUCH", 18, 22, None),
-    s("KEY SCALE", 22, 26, None),
-    s("RING", 26, 31, None),
-    s("CHORUS", 31, 34, None),
-    CS80_I[0], CS80_I[1], CS80_I[2], CS80_I[3], CS80_I[4],
-    CS80_II[0], CS80_II[1], CS80_II[2], CS80_II[3], CS80_II[4],
-];
+const CS80: &[Section] = {
+    use phosphor_dsp::cs80::{GLOBAL_COUNT, P_CHORUS, P_INITIAL_BEND, P_PORTA, P_RING_MOD, P_SCALE_BR_LOW, P_SUB_FUNCTION};
+    &[
+        s("PATCH", 0, P_PORTA, None),
+        s("PLAY", P_PORTA, P_SUB_FUNCTION, None),
+        s("SUB OSC", P_SUB_FUNCTION, P_INITIAL_BEND, Some(Lfo)),
+        s("TOUCH", P_INITIAL_BEND, P_SCALE_BR_LOW, None),
+        s("KEY SCALE", P_SCALE_BR_LOW, P_RING_MOD, None),
+        s("RING", P_RING_MOD, P_CHORUS, None),
+        s("CHORUS", P_CHORUS, GLOBAL_COUNT, None),
+        CS80_I[0], CS80_I[1], CS80_I[2], CS80_I[3], CS80_I[4],
+        CS80_II[0], CS80_II[1], CS80_II[2], CS80_II[3], CS80_II[4],
+    ]
+};
 
 /// The sections of `instrument`'s panel, in panel order. Empty for the
 /// instruments whose panel is not a front panel — a drum kit's strips, a

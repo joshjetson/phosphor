@@ -430,8 +430,8 @@ pub(super) fn render_bottom_bar(
                     vec![("jk","control"),("hl","turn"),("t","leslie"),("[]","page"),("enter","type"),
                          ("{}","device"),("v","panel"),("M","learn"),("esc","back")]
                 } else if let Some(channel_page) = cs80_page(nav) {
-                    cs80_keys(vec![("jk","knob"),("hl","turn"),("[]","page"),("enter","type"),
-                         ("v","panel"),("M","learn"),("esc","back")], channel_page)
+                    cs80_keys(vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
+                         ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")], channel_page)
                 } else {
                     vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
                          ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")]
@@ -595,7 +595,7 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig =>
                 if let Some(channel_page) = cs80_page(nav) {
-                    cs80_keys(vec![("jk","select"),("hl","adjust"),("[]","section"),("enter","hold"),
+                    cs80_keys(vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
                          ("v","face"),("~","lfo"),("M","learn"),("esc","back")], channel_page)
                 } else if nav.face_device_here().is_some() {
                     vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),

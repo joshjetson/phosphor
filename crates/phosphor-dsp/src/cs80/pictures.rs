@@ -10,7 +10,7 @@ use crate::synth::{svf_db, EnvShape, LfoPicture, Wave};
 
 use super::channel::ChannelPanel;
 use super::curves;
-use super::filters::prewarped;
+use super::filters::{prewarped, resonance_gain};
 use super::globals::Globals;
 use super::panel::*;
 use super::sub_osc::WAVES;
@@ -66,13 +66,16 @@ fn corners_at_c<const CHANNEL: usize>(params: &[f32]) -> (f64, f64) {
 }
 
 /// The channel's filtering at `hz`: the high-pass and then the low-pass,
-/// each the exact response of the state-variable filter the voice runs.
+/// each the exact response of the state-variable filter the voice runs, at
+/// the level each takes its input at (see `filters::resonance_gain`).
 #[must_use]
 pub fn filter_db<const CHANNEL: usize>(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
     let panel = channel::<CHANNEL>(params);
     let (high, low) = corners_at_c::<CHANNEL>(params);
+    let level_db = 20.0 * (resonance_gain(panel.high_q) * resonance_gain(panel.low_q)).log10();
     svf_db(hz, prewarped(high, sample_rate), 1.0 / panel.high_q, (0.0, 0.0, 1.0), sample_rate)
         + svf_db(hz, prewarped(low, sample_rate), 1.0 / panel.low_q, (1.0, 0.0, 0.0), sample_rate)
+        + level_db
 }
 
 /// How fast the NOISE function's steps are drawn. NOISE has no speed (a

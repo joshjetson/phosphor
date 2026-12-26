@@ -64,9 +64,14 @@ const HOUSE: [Voicing; COUNT] = [
         (ch(0, C_FEET), FEET_16), (P_DETUNE, 0.55), (P_PORTA, 0.25),
         (ch(1, C_LPF), lever(3.0)),
     ], "Glide Bass", "B06 GlideBas"),
+    // The harpsichord side is given a longer decay and a little sustain, so
+    // the bell rings on under the strike rather than dying with it, and its
+    // high-pass opened down so the bell has a body; the ring is mixed in at
+    // about a third, so the struck tone stays in the sound.
     v(E_PIANO, HARPSI_2, &[
-        (P_RING_MOD, lever(6.0)), (P_RING_SPEED, 0.72), (P_RING_DEPTH, lever(3.0)),
+        (P_RING_MOD, lever(3.5)), (P_RING_SPEED, 0.72), (P_RING_DEPTH, lever(3.0)),
         (P_RING_ATTACK, lever(2.0)), (P_RING_DECAY, lever(6.0)), (P_CHORUS, CHORUS),
+        (ch(1, C_DECAY), lever(7.5)), (ch(1, C_SUSTAIN), lever(3.0)), (ch(1, C_HPF), lever(3.0)),
     ], "Ring Bells", "B07 RingBell"),
     v(E_PIANO, E_PIANO, &[
         (P_DETUNE, 0.56), (P_CHORUS, TREMOLO), (P_CHORUS_SPEED, lever(5.0)), (P_CHORUS_DEPTH, lever(6.0)),
@@ -87,7 +92,7 @@ const HOUSE: [Voicing; COUNT] = [
     ], "Wah Clav", "B12 WahClav"),
     v(ORGAN_1, BASS, &[
         (ch(0, C_FEET), FEET_16), (ch(1, C_FEET), FEET_16), (P_SUB_VCF, lever(3.0)), (P_SUB_SPEED, 0.2),
-        (P_SUSTAIN, lever(6.0)), (P_CHORUS, CHORUS), (both(C_LEVEL), lever(7.0)),
+        (P_SUSTAIN, lever(6.0)), (P_CHORUS, CHORUS),
     ], "Sub Drone", "B13 SubDrone"),
     v(STRING_2, FLUTE, &[
         (P_DETUNE, 0.6), (P_CHORUS, CHORUS), (P_CHORUS_DEPTH, lever(8.0)), (P_CHORUS_SPEED, lever(3.0)),

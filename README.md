@@ -4324,10 +4324,13 @@ the room hears to a wav in the export folder; `b` again stops and keeps it.
 
 **Redo** — `Ctrl+R`, everywhere (`Ctrl+Y` too).
 
-**Ribbon (CS-80)** — On the CS-80's face (`[inst]`, a pane at least 20 rows
-tall), drag along the ribbon above the keys: it bends from where you press
-and springs back when you let go. Hold a key there and drag up to press it
-harder. A pitch wheel does the ribbon's bend when `bend` is `RIBBON`.
+**Ribbon (CS-80)** — On the CS-80's face (`[inst]`, a face at least 16 rows
+tall, as on a 40-row screen), drag along the ribbon above the keys: it bends
+from where you press and springs back when you let go. Hold a key there and
+drag up to press it harder. A pitch wheel does the ribbon's bend when `bend`
+is `RIBBON`; in a small terminal, where the face has no room for the strip,
+the pitch wheel is the ribbon, and key pressure comes from a MIDI keyboard
+that sends it.
 
 **Rename a track** — Select the track, `h`/`l` to its label cell, press
 `n`, type the name (8 characters max), `Enter`.

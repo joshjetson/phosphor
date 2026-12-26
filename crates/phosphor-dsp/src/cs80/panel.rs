@@ -6,9 +6,12 @@
 //! `ch(channel, offset)`, so every per-channel read in the engine is written
 //! once for both.
 //!
-//! **Every lever turns so that 0 is none and up is more.** Many of the
-//! hardware's levers read "up = none" (the sub oscillator's depths) or "up =
-//! shortest" (the envelope times); here they are all turned the one way, so
+//! **Every lever turns so that 0 is none and up is more.** The front panel's
+//! own levers mostly already do: the envelope times are printed SHORT at the
+//! bottom and LONG at the top (the preset chart's own legends; the control
+//! voltage behind them runs the other way, higher volts a shorter time, which
+//! `curves.rs` turns round). The sub oscillator's depth levers read "up =
+//! none" on the hardware [OM pp.13-14]; here they are turned the one way, so
 //! a knob means the same on every page.
 
 use crate::switch::{self, selector};

@@ -15,9 +15,16 @@ fn chord(params: [f32; PARAM_COUNT]) -> (Vec<f32>, Vec<f32>) {
     render(&mut synth, &events, 2.0)
 }
 
-/// Every patch sounds, stays finite and under full scale, and none is so
-/// much quieter than the bank's middle that switching to it sounds like a
-/// fault: within 20 dB of the median.
+/// The quietest a patch may be on the chord over its first second, RMS:
+/// below it a patch sounds broken however the rest of the bank sits.
+const LEVEL_FLOOR: f64 = 0.003;
+
+/// How far under the bank's median a patch may sit: further, and switching
+/// to it sounds like a fault rather than a voicing.
+const MEDIAN_SPREAD_DB: f64 = 12.0;
+
+/// Every patch sounds, stays finite and under full scale, clears the floor,
+/// and sits within [`MEDIAN_SPREAD_DB`] of the bank's median.
 #[test]
 fn every_patch_sounds_and_stays_in_bounds() {
     let mut levels: Vec<(f64, &str)> = Vec::new();
@@ -32,7 +39,9 @@ fn every_patch_sounds_and_stays_in_bounds() {
     sorted.sort_by(f64::total_cmp);
     let median = sorted[sorted.len() / 2];
     for (level, name) in levels {
-        assert!(level > median / 10.0, "{name} is {:.1} dB under the bank's median", 20.0 * (median / level).log10());
+        assert!(level > LEVEL_FLOOR, "{name} is too quiet: {level:.4}");
+        let under = 20.0 * (median / level).log10();
+        assert!(under < MEDIAN_SPREAD_DB, "{name} is {under:.1} dB under the bank's median");
     }
 }
 

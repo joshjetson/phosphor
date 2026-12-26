@@ -53,9 +53,10 @@ pub(crate) fn tremolo_hz(k: f64) -> f64 {
 // ── Times ──
 
 /// The VCF envelope's attack: 4 ms at +8 V and 125 ms at +3 V (V [ADJ
-/// p.7]), so time doubles about every volt down. The lever spans 10 V,
-/// top = shortest on the hardware; turned here so up is longer, it runs
-/// from 1.0 ms to 0.99 s through the two anchors at 0.2 and 0.7.
+/// p.7]), so time doubles about every volt down. The lever is printed SHORT
+/// at the bottom and LONG at the top, as up is longer here; its control
+/// voltage runs the other way (taken as 10 V at SHORT, 0 V at LONG, E), so
+/// it runs from 1.0 ms to 0.99 s through the two anchors at 0.2 and 0.7.
 #[must_use]
 pub(crate) fn filter_attack_seconds(k: f64) -> f64 {
     let volts = 10.0 * (1.0 - k.clamp(0.0, 1.0));
@@ -134,16 +135,17 @@ pub(crate) const DETUNE_CENTS: f64 = 50.0;
 pub(crate) const TUNE_CENTS: f64 = 50.0;
 
 /// The pitch-bend modes' reach on a wheel, in semitones: none for the
-/// ribbon (its law is its own, `ribbon.rs`), a whole tone, an octave.
+/// ribbon (its law is its own, [`ribbon_factor`]), a whole tone, an octave.
 pub(crate) const BEND_SEMITONES: [f64; 3] = [0.0, 2.0, 12.0];
 
 /// The ribbon's frequency factor for a travel `r` (−1..1, whole ribbon
 /// lengths from where it was first touched): `1 + r`, an offset in linear
-/// frequency. The VCO is linear in volts and the ribbon "tunes the entire
-/// keyboard" from its held reference (V [SM 42; ADJ p.27]), which is
-/// exactly the manual's asymmetry: about an octave up across the ribbon,
-/// "much greater" down, the top key into the sub-audio (V [OM p.18]). Held
-/// above 1/64 so a pitch never reaches zero.
+/// frequency. Inferred from two documented facts rather than read off a
+/// page (V-derived): the VCO is linear in volts and the ribbon "tunes the
+/// entire keyboard" from its held reference [SM 42; ADJ p.27], and an
+/// offset in linear frequency gives exactly the manual's asymmetry, about
+/// an octave up across the ribbon and "much greater" down, the top key into
+/// the sub-audio [OM p.18]. Held above 1/64 so a pitch never reaches zero.
 #[must_use]
 pub(crate) fn ribbon_factor(r: f64) -> f64 {
     (1.0 + r).max(1.0 / 64.0)
@@ -175,12 +177,16 @@ pub(crate) fn cutoff_hz(k: f64) -> f64 {
     CUTOFF_LOW_HZ * (CUTOFF_OCTAVES * k.clamp(0.0, 1.0)).exp2()
 }
 
-/// A resonance lever's Q: 0.5 to 6, evenly in ratio. The top is capped: a
-/// 1.2 MΩ resistor across the damping cells keeps the filter from ever
-/// oscillating (topology V [JH]; the numbers E).
+/// A resonance lever's Q at the bottom and the top of its travel. The top is
+/// capped: a 1.2 MΩ resistor across the damping cells keeps the filter from
+/// ever oscillating (topology V [JH]; the numbers E).
+pub(crate) const RESONANCE_Q_LOW: f64 = 0.5;
+pub(crate) const RESONANCE_Q_HIGH: f64 = 6.0;
+
+/// A resonance lever's Q, evenly in ratio between its ends.
 #[must_use]
 pub(crate) fn resonance_q(k: f64) -> f64 {
-    geometric(0.5, 6.0, k)
+    geometric(RESONANCE_Q_LOW, RESONANCE_Q_HIGH, k)
 }
 
 /// The master RESONANCE lever's reach on each resonance lever, either way,

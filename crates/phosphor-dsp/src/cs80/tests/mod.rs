@@ -2,9 +2,11 @@
 
 mod assign;
 mod bank;
+mod control_rate;
 mod curves;
 mod filters;
 mod envelopes;
+mod levels_print;
 mod panel;
 mod pictures;
 mod render;

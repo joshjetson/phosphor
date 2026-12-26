@@ -158,8 +158,20 @@ pub(crate) fn spread_degrees(knob: f32) -> f64 {
 
 // ── Output ──
 
-/// The level knob, ±10 dB about the middle.
+/// How far the level knob lifts at the top of its travel, in decibels: as
+/// far as the loudest registration (Big Chords, an eight-note chord at
+/// velocity 127) can go and still stay under the master limiter's ceiling,
+/// so one organ alone never engages it.
+const LEVEL_TOP_DB: f64 = 8.0;
+
+/// The level knob: 0 dB at the middle, down 10 dB at the bottom, up
+/// [`LEVEL_TOP_DB`] at the top.
 #[must_use]
 pub(crate) fn level_db(knob: f32) -> f64 {
-    (f64::from(knob.clamp(0.0, 1.0)) - 0.5) * 20.0
+    let from_middle = f64::from(knob.clamp(0.0, 1.0)) - 0.5;
+    if from_middle <= 0.0 {
+        from_middle * 20.0
+    } else {
+        from_middle * 2.0 * LEVEL_TOP_DB
+    }
 }

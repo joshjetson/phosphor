@@ -114,7 +114,7 @@ const INSTRUMENTS: [(&str, usize); 12] = [
 /// velocity 127. Re-derive with the `scan` mode after editing a bank.
 const LOUDEST: [(&str, usize); 12] = [
     ("b3", 16), // Big Chords
-    ("cs80", 23), // B13 SUB DRONE
+    ("cs80", 10), // A11 FUNKY 3/4
     ("dx7", 147),
     ("jupiter", 40), // 61 STARTING UP, whose peak needs `BLOCKS` past 5.5 s
     ("odyssey", 1),
@@ -289,7 +289,7 @@ const ORDINARY: &[u8] = &[60, 64, 67];
 /// the RMS column here and that assertion move together.
 const MEDIAN: [(&str, usize); 12] = [
     ("b3", 12),
-    ("cs80", 9), // A10 FUNKY 1/2
+    ("cs80", 13), // B03 RAIN STRINGS
     ("dx7", 8), ("jupiter", 1), ("odyssey", 0), ("juno", 3), ("juno106", 108), ("rhodes", 13),
     ("phatty", 78), ("phosphor", 0), ("prophet6", 19), ("teo5", 107),
 ];
@@ -300,7 +300,7 @@ const MEDIAN: [(&str, usize); 12] = [
 /// and `tests/headroom.rs` sweeps it on both.
 const WORST: [(&str, usize, &str, &[u8]); 12] = [
     ("b3", 16, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // Big Chords
-    ("cs80", 23, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // B13 SUB DRONE
+    ("cs80", 10, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // A11 FUNKY 3/4
     ("dx7", 147, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]),
     // 61 STARTING UP. Its peak lands 5.5 s into a held chord, so it is the
     // one entry here that `BLOCKS` has to be long enough to see.
