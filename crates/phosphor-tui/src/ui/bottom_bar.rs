@@ -394,14 +394,22 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>
                 vec![("jk","slot"),("enter","open"),("b","byp"),("[]","order"),
                      ("d","remove"),("a","add")],
+            // The organ's drawbar pages: the bars, the dial and the Leslie
+            // first, so a narrow bar keeps them.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.on_drawbars() =>
+                vec![("hl","bar"),("jk","out/in"),("0-8","dial"),("t","leslie"),("[]","page"),("enter","type"),
+                     ("y/p","copy"),("J/K","full"),("v","panel"),("esc","back")],
             // A face: the panel's own keys, the everyday ones first. A
             // built-in effect's knobs are not learned, so only an
-            // instrument's face offers `M`.
+            // instrument's face offers `M`; the organ's adds its Leslie.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.face_here().is_some() =>
                 if nav.clip_view.clip_tab == ClipTab::Fx {
                     vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
                          ("b","byp"),("{}","device"),("v","panel"),("~","lfo"),("esc","back")]
+                } else if nav.organ_face_here() {
+                    vec![("jk","control"),("hl","turn"),("t","leslie"),("[]","page"),("enter","type"),
+                         ("{}","device"),("v","panel"),("M","learn"),("esc","back")]
                 } else {
                     vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
                          ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")]

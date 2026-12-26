@@ -723,6 +723,19 @@ fn key_ivory_in(p: &Palette) -> Color {
     if is_light(p) { blend(p.bg, p.glow.peak, 6) } else { blend(p.bg, p.glow.peak, 70) }
 }
 
+/// The organ's drawbars, coloured as the console's are: brown for the two
+/// sub-harmonics (16', 5⅓'), white for the octaves, black for the rest.
+/// White is the keyboard's ivory, so it reads in every palette; brown and
+/// black are set a step darker on a light ground, where the ground is pale.
+pub(crate) fn drawbar_brown() -> Color {
+    if light_ground() { Color::Rgb(118, 70, 32) } else { Color::Rgb(158, 98, 50) }
+}
+pub(crate) fn drawbar_white() -> Color { key_ivory() }
+pub(crate) fn drawbar_black() -> Color {
+    let p = palette();
+    if is_light(p) { Color::Rgb(58, 58, 58) } else { blend(p.bg, p.glow.peak, 34) }
+}
+
 /// What a glyph is written in on a lit key — a finger number, a layer
 /// count, a verdict on a lit banner.
 ///

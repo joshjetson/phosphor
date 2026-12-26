@@ -330,7 +330,8 @@ fn envelope_of(instrument: InstrumentType, patch: usize) -> Option<Envelope> {
 fn amp_envelope(instrument: InstrumentType, params: &[f32]) -> Option<Envelope> {
     match phosphor_app::device::pictures::pictures(instrument)? {
         phosphor_app::device::pictures::Pictures::Subtractive(set) => Some(("AMP ENV", (set.amp_env)(params))),
-        phosphor_app::device::pictures::Pictures::Fm => None,
+        // An operator's or a drawbar's sound has no one amplifier envelope.
+        phosphor_app::device::pictures::Pictures::Fm | phosphor_app::device::pictures::Pictures::Organ => None,
     }
 }
 

@@ -119,6 +119,11 @@ pub(crate) enum Target {
     /// A control: a click picks it as j/k would, a drag turns it as h/l
     /// do, a double click types a value into it as Enter does.
     Control(Control),
+    /// A cell of one of the organ's drawbars: its control, and the position
+    /// a click there pulls it to — the bar's footage pushes it in, the
+    /// cells under it are 1 to 8. A drag along the bar pulls it to the cell
+    /// under the pointer, as j and k step it.
+    Drawbar { param: usize, level: u8 },
     /// Row `n` of a list: a click walks the cursor there as the arrows do,
     /// a double click chooses it as Enter does.
     Row(List, usize),
@@ -530,7 +535,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         | Target::ContextRow(_) => {
             return None;
         }
-        Target::Control(_) | Target::Row(..) | Target::RowKey(..) | Target::Page(_) | Target::Answer(_) => {
+        Target::Control(_) | Target::Row(..) | Target::RowKey(..) | Target::Page(_) | Target::Answer(_) | Target::Drawbar { .. } => {
             return super::hit_tips::tip(target, nav);
         }
         // The waveform is a whole panel, not a thing to ring: its own row

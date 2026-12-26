@@ -17,7 +17,7 @@ use crate::state::InstrumentType;
 
 use super::DRUM_CHANNEL;
 
-use InstrumentType::{Jupiter8 as Jup, Juno60 as Juno, LittlePhatty as Phatty, Odyssey as Ody, Rhodes, Synth, DX7};
+use InstrumentType::{Jupiter8 as Jup, Juno60 as Juno, LittlePhatty as Phatty, Odyssey as Ody, Rhodes, Synth, B3, DX7};
 
 /// Program 0 to 127, in order: the instrument and the factory sound.
 const PROGRAMS: [(InstrumentType, &str); 128] = [
@@ -28,7 +28,7 @@ const PROGRAMS: [(InstrumentType, &str); 128] = [
     (Juno, "CELESTA"), (DX7, "GLOKENSPL"), (Synth, "MUSIC BOX"), (DX7, "VIBE    1"),
     (DX7, "MARIMBA"), (DX7, "XYLOPHONE"), (DX7, "TUB BELLS"), (DX7, "KOTO"),
     // Organ
-    (Jup, "DRAWBAR ORGAN"), (Synth, "Perc. Organ"), (Synth, "Rock Organ"), (DX7, "PIPES   1"),
+    (B3, "Blues"), (B3, "Jazz Trio"), (B3, "Hard Rock"), (DX7, "PIPES   1"),
     (Synth, "Pump Organ"), (DX7, "ACCORDION"), (DX7, "HARMONICA1"), (DX7, "ACCORDION"),
     // Guitar
     (DX7, "CLAS.GUIT"), (DX7, "FOLK GUIT"), (DX7, "JAZZ GUIT1"), (DX7, "GUITAR  1"),

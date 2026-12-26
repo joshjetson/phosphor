@@ -1,5 +1,6 @@
 //! The organ's tests, one file per part, and what they share.
 
+mod bank;
 mod click;
 mod keys;
 mod leslie;

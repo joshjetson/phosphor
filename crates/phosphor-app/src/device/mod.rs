@@ -11,11 +11,13 @@
 //! playing a sound, the panel for reading the whole of it.
 //!
 //! Only the devices whose picture explains the sound have a face — the
-//! subtractive synths, the DX7, the EQ, the compressor, the reverb and the
-//! delay ([`FaceDevice`]). They open on it; `v` swaps to the panel and back,
+//! subtractive synths, the DX7, the organ (its drawbars), the EQ, the
+//! compressor, the reverb and the delay ([`FaceDevice`]). They open on it;
+//! `v` swaps to the panel and back,
 //! and which one a kind of device opens on is remembered on this machine,
 //! not in the song: it is how a player likes to look, not part of the music.
 
+pub mod organ;
 pub mod pictures;
 pub mod sections;
 pub mod typed;
@@ -38,10 +40,11 @@ pub enum FaceDevice {
     Compressor,
     Reverb,
     Delay,
+    B3,
 }
 
 impl FaceDevice {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Synth,
         Self::Juno60,
         Self::Juno106,
@@ -55,6 +58,7 @@ impl FaceDevice {
         Self::Compressor,
         Self::Reverb,
         Self::Delay,
+        Self::B3,
     ];
 
     /// The instrument's face, if it has one.
@@ -70,6 +74,7 @@ impl FaceDevice {
             InstrumentType::Prophet6 => Self::Prophet6,
             InstrumentType::Teo5 => Self::Teo5,
             InstrumentType::DX7 => Self::Dx7,
+            InstrumentType::B3 => Self::B3,
             _ => return None,
         })
     }
@@ -104,6 +109,7 @@ impl FaceDevice {
             Self::Compressor => "comp",
             Self::Reverb => "reverb",
             Self::Delay => "delay",
+            Self::B3 => "b3",
         }
     }
 

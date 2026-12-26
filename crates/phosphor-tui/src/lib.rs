@@ -97,6 +97,7 @@ mod test_main_screen;
 mod test_sections;
 #[cfg(test)]
 mod test_faces;
+mod test_organ_face;
 #[cfg(test)]
 mod test_panels;
 #[cfg(test)]

@@ -35,7 +35,9 @@ mod leslie;
 mod panel;
 mod percussion;
 mod perform;
+mod pictures;
 mod preamp;
+pub mod registration;
 mod scanner;
 mod tonewheel;
 
@@ -44,6 +46,7 @@ mod tests;
 
 pub use bank::{PATCH_COUNT, PATCH_NAMES};
 pub use panel::*;
+pub use pictures::{Set, FOOTAGES};
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 

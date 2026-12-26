@@ -144,7 +144,7 @@ pub(crate) fn draw(buf: &mut Buffer, area: Rect, face: &Face, focused: bool, hit
 
 /// `[ OSC  FILTER  ENV ]`, the page under the cursor lit; where they do not
 /// all fit, a window of them round it with `…` either side.
-fn page_row(buf: &mut Buffer, area: Rect, pages: &[&str], page: usize, hits: &mut HitMap) {
+pub(crate) fn page_row(buf: &mut Buffer, area: Rect, pages: &[&str], page: usize, hits: &mut HitMap) {
     let bracket = Style::default().fg(theme::glow().accent).bg(theme::bg_val()).add_modifier(Modifier::BOLD);
     // Each page is ` NAME ` and the gap before it; the brackets and the two
     // `…` marks round them.

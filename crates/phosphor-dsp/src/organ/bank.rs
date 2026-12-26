@@ -9,6 +9,7 @@
 use crate::switch::knob_for;
 
 use super::panel::*;
+use super::registration;
 
 /// The percussion tablets, when percussion is on.
 #[derive(Debug, Clone, Copy)]
@@ -21,8 +22,13 @@ pub(crate) struct Perc {
 /// "Four up": percussion on, soft, fast, third — the jazz organist's
 /// setting, with all four tablets up (HammondWiki, FourUp).
 const FOUR_UP: Option<Perc> = Some(Perc { soft: true, fast: true, third: true });
+/// Second-harmonic percussion: soft and fast, and at normal volume.
+const SECOND_SOFT: Option<Perc> = Some(Perc { soft: true, fast: true, third: false });
+const SECOND_LOUD: Option<Perc> = Some(Perc { soft: false, fast: true, third: false });
 
-/// The vibrato knob's positions, V1 to C3.
+/// The vibrato knob's positions, by name.
+const C1: usize = 3;
+const V3: usize = 2;
 const C3: usize = 5;
 
 pub(crate) struct Registration {
@@ -44,43 +50,73 @@ pub(crate) struct Registration {
     pub drive: f32,
 }
 
-/// A drawbar set as organists write it, `"88 8000 000"`: nine digits 0-8,
-/// spaces anywhere. Checked when the bank is built, so a typo is a build
-/// error, not a wrong sound.
+/// A drawbar set as organists write it, `"88 8000 000"`. Read when the bank
+/// is built, so a typo is a build error, not a wrong sound.
 const fn bars(text: &str) -> [u8; DRAWBARS] {
-    let bytes = text.as_bytes();
-    let mut out = [0; DRAWBARS];
-    let (mut i, mut n) = (0, 0);
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b != b' ' {
-            assert!(b >= b'0' && b <= b'8', "a drawbar goes 0 to 8");
-            assert!(n < DRAWBARS, "nine drawbars to a set");
-            out[n] = b - b'0';
-            n += 1;
-        }
-        i += 1;
+    match registration::parse::<DRAWBARS>(text) {
+        Ok(bars) => bars,
+        Err(_) => panic!("a drawbar set is nine digits, 0 to 8"),
     }
-    assert!(n == DRAWBARS, "nine drawbars to a set");
-    out
 }
 
-/// The factory programs, in order.
-pub(crate) const BANK: &[Registration] = &[Registration {
-    name: "Jazz Trio",
-    upper_b: bars("88 8000 000"),
+/// What a row does not say: the B sets in use, full organ on the upper A#
+/// key for a contrast, flutes on the lower, the 16' pedal at 5 and the 8'
+/// out (organists' "x0"), no percussion, the vibrato knob on C3 with both
+/// tablets off, clean.
+const PLAIN: Registration = Registration {
+    name: "",
+    upper_b: bars("00 8000 000"),
     upper_a: bars("88 8888 888"),
-    lower_b: bars("83 8000 000"),
-    lower_a: bars("00 8080 000"),
+    lower_b: bars("00 8800 000"),
+    lower_a: bars("00 8000 000"),
     pedal: [5, 0],
     upper_on_b: true,
     lower_on_b: true,
-    perc: FOUR_UP,
+    perc: None,
     vibrato: C3,
-    vib_upper: true,
+    vib_upper: false,
     vib_lower: false,
     drive: 0.0,
-}];
+};
+
+/// The factory programs, in order.
+///
+/// First the registrations players are known for, named for the sound and
+/// not the player (E: the drawbar settings are the ones organists pass
+/// round, HammondWiki's PopularDrawbarRegistrations and
+/// StandardJazzRegistrations — folklore-grade). Then the B-3's own nine
+/// preset keys, each upper preset with the lower preset of the same key
+/// (V: the service manual's Table IV).
+pub(crate) const BANK: &[Registration] = &[
+    Registration { name: "Jazz Trio", upper_b: bars("88 8000 000"), lower_b: bars("83 8000 000"), perc: FOUR_UP, vib_upper: true, ..PLAIN },
+    Registration { name: "Gospel Shout", upper_b: bars("88 8000 008"), vib_upper: true, ..PLAIN },
+    Registration { name: "Blues", upper_b: bars("88 8800 000"), vib_upper: true, ..PLAIN },
+    Registration { name: "Memphis Soul", upper_b: bars("88 8630 000"), perc: SECOND_SOFT, ..PLAIN },
+    Registration { name: "Onions", upper_b: bars("88 8800 000"), upper_a: bars("80 8800 008"), ..PLAIN },
+    Registration { name: "Hard Rock", upper_b: bars("88 8000 000"), perc: SECOND_LOUD, vibrato: C1, vib_upper: true, drive: 0.6, ..PLAIN },
+    Registration { name: "Whiter Shade", upper_b: bars("80 0808 000"), vib_upper: true, vib_lower: true, ..PLAIN },
+    Registration { name: "Soul Jazz", upper_b: bars("88 8110 000"), perc: SECOND_SOFT, vib_upper: true, ..PLAIN },
+    Registration { name: "Modern Jazz", upper_b: bars("88 8400 080"), perc: FOUR_UP, vib_upper: true, ..PLAIN },
+    Registration { name: "Gospel Comp", upper_b: bars("86 8600 006"), vib_upper: true, ..PLAIN },
+    Registration { name: "Full Organ", upper_b: bars("88 8888 888"), lower_b: bars("88 8800 000"), vib_upper: true, vib_lower: true, drive: 0.3, ..PLAIN },
+    Registration { name: "Ballad", upper_b: bars("00 8000 000"), lower_b: bars("00 6600 000"), vib_upper: true, ..PLAIN },
+    Registration { name: "Theatre Tibia", upper_b: bars("80 0800 000"), vibrato: V3, vib_upper: true, ..PLAIN },
+    Registration { name: "Bossa", upper_b: bars("80 0000 000"), perc: SECOND_LOUD, ..PLAIN },
+    Registration { name: "Prog Pad", upper_b: bars("33 6866 330"), perc: SECOND_SOFT, vib_upper: true, ..PLAIN },
+    Registration { name: "Bright Flutes", upper_b: bars("80 0008 888"), vib_upper: true, ..PLAIN },
+    Registration { name: "Big Chords", upper_b: bars("84 8848 448"), vib_upper: true, ..PLAIN },
+    Registration { name: "Groove", upper_b: bars("88 8804 664"), vib_upper: true, ..PLAIN },
+    Registration { name: "Dark Rock", upper_b: bars("88 0000 000"), drive: 0.4, ..PLAIN },
+    Registration { name: "Stopped Flute", upper_b: bars("00 5320 000"), lower_b: bars("00 4545 440"), ..PLAIN },
+    Registration { name: "Dulciana", upper_b: bars("00 4432 000"), lower_b: bars("00 4423 220"), ..PLAIN },
+    Registration { name: "French Horn", upper_b: bars("00 8740 000"), lower_b: bars("00 7373 430"), ..PLAIN },
+    Registration { name: "Salicional", upper_b: bars("00 4544 222"), lower_b: bars("00 4544 220"), ..PLAIN },
+    Registration { name: "Flutes 8' & 4'", upper_b: bars("00 5403 000"), lower_b: bars("00 6644 322"), ..PLAIN },
+    Registration { name: "Oboe Horn", upper_b: bars("00 4675 300"), lower_b: bars("00 5642 200"), ..PLAIN },
+    Registration { name: "Swell Diapason", upper_b: bars("00 5644 320"), lower_b: bars("00 6845 433"), ..PLAIN },
+    Registration { name: "Trumpet", upper_b: bars("00 6876 540"), lower_b: bars("00 8030 000"), ..PLAIN },
+    Registration { name: "Full Swell", upper_b: bars("32 7645 222"), lower_b: bars("42 7866 244"), ..PLAIN },
+];
 
 pub const PATCH_COUNT: usize = BANK.len();
 

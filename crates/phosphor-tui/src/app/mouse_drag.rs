@@ -278,6 +278,7 @@ impl App {
         match grab.target {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.drag_roll(grab),
             Target::LaneCell { .. } => self.drag_lane(grab),
+            Target::Drawbar { .. } => self.drag_drawbar(grab),
             Target::PianoKey(..) => self.drag_keys(grab),
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.drag_triangles(grab),
             Target::Step(..) => self.drag_steps(grab),
@@ -352,6 +353,7 @@ impl App {
         match target {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.press_roll(target, event),
             Target::LaneCell { col, value } => self.press_lane(target, event, col, value),
+            Target::Drawbar { param, level } => self.press_drawbar(target, event, param, level, double),
             Target::PianoKey(_, note) => self.press_key(target, event, note),
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.press_triangle(target, event),
             Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),

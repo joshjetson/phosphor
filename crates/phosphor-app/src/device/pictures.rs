@@ -28,6 +28,9 @@ pub enum Pictures {
     Subtractive(&'static Subtractive),
     /// The DX7: the algorithm's operators, and their envelopes.
     Fm,
+    /// The organ: its drawbars, which are its sound (see
+    /// `phosphor_dsp::organ::Set`).
+    Organ,
 }
 
 macro_rules! subtractive {
@@ -67,6 +70,7 @@ pub fn pictures(instrument: InstrumentType) -> Option<Pictures> {
         InstrumentType::Prophet6 => Pictures::Subtractive(&PROPHET6),
         InstrumentType::Teo5 => Pictures::Subtractive(&TEO5),
         InstrumentType::DX7 => Pictures::Fm,
+        InstrumentType::B3 => Pictures::Organ,
         _ => return None,
     })
 }

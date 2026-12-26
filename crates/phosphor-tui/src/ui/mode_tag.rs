@@ -160,6 +160,10 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         } else {
             ("-- SOURCE --", theme::amber_bright())
         }
+    } else if nav.focused_pane == Pane::ClipView && nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.on_drawbars() {
+        // The organ's drawbar pages: h/l pick a bar and j/k pull it, the
+        // one face whose j and k are not the next knob.
+        ("-- DRAWBARS --", theme::amber_bright())
     } else if nav.focused_pane == Pane::ClipView
         && nav.clip_view.focus == ClipViewFocus::PianoRoll
         && nav.face_here().is_some()

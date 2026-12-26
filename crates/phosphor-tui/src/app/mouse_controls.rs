@@ -441,6 +441,9 @@ impl App {
     /// The page of the face shown: the instrument's section under the
     /// cursor, or the effect's eight knobs it is among.
     fn page_shown(&self) -> usize {
+        if self.nav.organ_face_here() {
+            return phosphor_app::device::organ::OrganPage::of(self.nav.clip_view.synth_param_cursor).index();
+        }
         if self.nav.clip_view.clip_tab == ClipTab::InstConfig {
             section_of(&self.nav.panel_sections(), self.nav.clip_view.synth_param_cursor).unwrap_or(0)
         } else {
