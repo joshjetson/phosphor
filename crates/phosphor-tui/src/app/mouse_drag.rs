@@ -54,10 +54,12 @@ pub(crate) struct Grab {
     /// clip stays where it is.
     pub(crate) copy: bool,
     /// Let go where it was pressed, the press adds the clip to the
-    /// selection or takes it away: Ctrl or Alt, or on a Mac Shift.
+    /// selection or takes it away: Ctrl or Alt — on a Mac, Shift or
+    /// Option, whichever the terminal passes through.
     pub(crate) toggle: bool,
-    /// A Mac's Ctrl+press, the right-click: let go where it was pressed it
-    /// opens the menu, as a right-click there would.
+    /// A Mac's Ctrl+press, the right-click: let go where it was pressed —
+    /// or a cell beside it on its row — it opens the menu, as a
+    /// right-click there would.
     pub(crate) menu: bool,
     /// Where a clip carried by its body would land — the track and the
     /// tick it would start on — while its outline follows the pointer.
@@ -173,7 +175,11 @@ impl App {
     /// anything else happens.
     pub(crate) fn settle_grab(&mut self) {
         let Some(mut grab) = self.mouse.grab.take() else { return };
-        if grab.at != grab.settled || std::mem::take(&mut grab.stale) {
+        // A Mac's Ctrl+click that wobbles a cell along its row is still the
+        // click — the menu — not a copy laid a column over or a box of one
+        // column; past that, it is the drag it always was.
+        let wobble = grab.menu && !grab.travelled && grab.at.1 == grab.pressed.1 && grab.at.0.abs_diff(grab.pressed.0) <= 1;
+        if !wobble && (grab.at != grab.settled || std::mem::take(&mut grab.stale)) {
             grab.settled = grab.at;
             self.drag(&mut grab);
             grab.travelled = true;

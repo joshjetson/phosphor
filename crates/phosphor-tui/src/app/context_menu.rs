@@ -277,15 +277,15 @@ impl App {
         true
     }
 
-    /// The ruler up on its sections row, its cursor on the bar at `tick`,
-    /// for a key of that row — as Space T and `k` up to the row put it.
-    fn ruler_on_bar(&mut self, tick: i64) {
+    /// The ruler up on its sections row, its cursor on `bar` (a bar's
+    /// first tick), for a key of that row — as Space T and `k` up to the
+    /// row put it.
+    fn ruler_on_bar(&mut self, bar: i64) {
         if !self.nav.ruler.open {
             self.toggle_ruler();
         }
-        let map = &self.nav.tempo;
         self.nav.ruler.row = RulerRow::Section;
-        self.nav.ruler.cursor = map.bar_start(map.bar_at(tick.max(0)));
+        self.nav.ruler.cursor = bar;
     }
 
     /// Each line of `scope`'s menu as `of` stands it — dim, and a switch
@@ -420,17 +420,14 @@ impl App {
                 }
             }
             // The brace on the bar, switched on as Enter on a section
-            // braces it, and its editor focused — Space L — so h/l and H/L
-            // reshape it from there.
+            // braces it, and its editor focused as Space L focuses it, so
+            // h/l and H/L reshape it from there.
             MenuAction::LoopBar => {
                 let map = &self.nav.tempo;
                 let start = menu.tick.unwrap_or(0);
                 let end = map.bar_start(map.bar_at(start) + 1);
-                self.edit_loop_range(|l, _| l.set_region(start, end));
-                self.nav.loop_editor.enabled = true;
-                self.sync_loop_to_transport();
-                self.press_code(KeyCode::Char(' '), KeyModifiers::NONE);
-                self.press_code(KeyCode::Char('l'), KeyModifiers::NONE);
+                self.brace_span(start, end);
+                self.nav.loop_editor.focus();
                 let words = ruler::at_words(&self.nav.tempo, start);
                 self.flash(format!("loop on {words} \u{b7} h/l H/L reshape it \u{b7} esc"));
             }

@@ -82,9 +82,7 @@ impl App {
         let Some((start, end)) = self.nav.section_span(index) else {
             return self.flash(self.nav.why_no_span(index));
         };
-        self.edit_loop_range(|l, _| l.set_region(start, end));
-        self.nav.loop_editor.enabled = true;
-        self.sync_loop_to_transport();
+        self.brace_span(start, end);
         let words = span_words(&self.nav.tempo, &name, (start, end));
         self.flash(format!("brace on {words} \u{00b7} spc+l then y/x/p lifts it"));
     }

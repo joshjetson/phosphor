@@ -165,6 +165,14 @@ impl App {
         self.sync_loop_to_transport();
     }
 
+    /// The brace on `start..end` and switched on: the song plays round it,
+    /// and the brace editor's y, x and p work on it.
+    pub(crate) fn brace_span(&mut self, start: i64, end: i64) {
+        self.edit_loop_range(|l, _| l.set_region(start, end));
+        self.nav.loop_editor.enabled = true;
+        self.sync_loop_to_transport();
+    }
+
     pub(crate) fn sync_loop_to_transport(&self) {
         use crate::debug_log as dbg;
         let le = &self.nav.loop_editor;

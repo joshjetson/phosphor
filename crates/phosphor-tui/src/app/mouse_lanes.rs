@@ -46,10 +46,11 @@ impl App {
         // go where it was pressed, the clip added to the selection. Ctrl as
         // well as Alt because the Mac's terminals keep Option for selecting
         // text. On a Mac a Ctrl+click is the right-click (see `mouse`), so
-        // there Shift, which its terminals leave alone, adds and takes
-        // away, as Shift+click does in Logic.
+        // there Shift or Option adds and takes away — whichever the
+        // terminal passes through, since many keep one of them for
+        // selecting text — as Shift+click does in Logic.
         let ctrl = event.modifiers.intersects(KeyModifiers::ALT | KeyModifiers::CONTROL);
-        let toggle = if cfg!(target_os = "macos") { event.modifiers.contains(KeyModifiers::SHIFT) } else { ctrl };
+        let toggle = if cfg!(target_os = "macos") { event.modifiers.intersects(KeyModifiers::SHIFT | KeyModifiers::ALT) } else { ctrl };
         let before = self.nav.cursor_clip();
         let selection = self.nav.selected_clips();
         let in_selection = selection.len() > 1 && selection.contains(&(track, clip));
@@ -62,7 +63,9 @@ impl App {
         if in_selection {
             self.nav.mark_clips(&selection);
             set.extend(selection.into_iter().filter(|&at| at != (track, clip)));
-        } else if !ctrl && !toggle {
+        } else if !toggle {
+            // Cleared unless the click adds to them: a Mac's Ctrl+press is
+            // the menu's, which is about the pressed clip alone.
             self.nav.clip_marks.clear();
         }
         let held = self.nav.element_locked;

@@ -588,13 +588,15 @@ ends the drag and keeps it.
   copy it: the copy lands where you let go, as a paste does (on a Mac use
   `Ctrl`, since Option is kept for selecting text). `Ctrl`+click without
   moving adds a clip to the selection — on a Mac that is the right-click,
-  so there `Shift`+click adds it, as in Logic. A drag on an empty stretch
+  so there `Shift`+click or `Option`+click adds it, whichever your
+  terminal passes through (many keep one of them for selecting text); the
+  box drag and `H`/`L`/`J`/`K` always work. A drag on an empty stretch
   of lane draws a box that selects every clip it meets. A dragged edge near
   another clip, the playhead or the loop brace snaps onto it (see
   [Snap](#snap--clips-on-the-grid-or-free-)).
 - **Right-click** a clip, a lane, a track's name or the bar numbers for a
   menu of what you can do there, each item with its key (on a Mac,
-  `Ctrl`+click works too; see
+  `Ctrl`+click too, if your terminal passes it through; see
   [Right-click menu](#right-click-menu--what-you-can-do-here-)).
 - **Clips onto another track.** Drag a clip up or down onto another
   track: an outline shows the track and the beat it will land on, and the
@@ -1496,8 +1498,9 @@ clip of its own.
   whole once it has passed.
 
 **Several clips at once.** On a clip, `H` / `L` widens the selection to
-the next clip. `Ctrl`+click (`Shift`+click on a Mac) adds or removes a
-clip. A drag on an empty
+the next clip. `Ctrl`+click adds or removes a clip (on a Mac,
+`Shift`+click or `Option`+click, whichever your terminal passes through).
+A drag on an empty
 stretch of lane draws a box and selects every clip it touches. Then `y`
 copies them all, `d` duplicates them after the last one, `Space d` deletes
 them (it asks first), and a drag moves them together. `Enter` holds them
@@ -1560,7 +1563,13 @@ Right-click a clip, several selected clips, an empty stretch of lane, a
 track's name, or the bar numbers over the lanes. A small menu opens at the
 pointer with what you can do there. Each item shows its key, and does
 exactly what that key does — same rules, same questions, one `u` to undo.
-On a Mac, `Ctrl`+click opens it too (a `Ctrl`+drag still copies a clip).
+On a Mac, `Ctrl`+click opens it too (a `Ctrl`+drag still copies a clip),
+if your terminal passes `Ctrl`+click through instead of showing its own
+menu: in iTerm2 that is **Settings → Pointer → General → "^-Click
+reported to apps, does not open menu"**; Terminal.app may show its own
+menu, so use a real right-click (a two-finger click) there. Over SSH, the
+rule follows the computer Phosphor runs on, not the one you type at: a
+Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 
 | Right-click on | The menu |
 |---|---|
@@ -3803,7 +3812,7 @@ covers what is there, as a move does.
 
 **Several clips** — On a clip, `H`/`L` widens the selection to the next
 clip and `J`/`K` to the clip on the track below or above; `Ctrl`+click
-(`Shift`+click on a Mac) adds one; a drag on an empty stretch of lane draws a box. `y`, `d`, `Space d`
+(on a Mac `Shift`+ or `Option`+click) adds one; a drag on an empty stretch of lane draws a box. `y`, `d`, `Space d`
 and a drag then act on all of them. `Esc` clears.
 
 **Clip snap and the magnet** — In the tracks pane, `#` (or `Space` `#`)

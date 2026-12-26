@@ -172,10 +172,10 @@ impl App {
                 let ctrl_waits = ctrl_menu && !self.nav.razor.on && self.carries(target, event.column);
                 if (right && !deletes) || (ctrl_menu && !ctrl_waits) {
                     if !self.right_click_menu(target, (event.column, event.row)) && !Self::reaches_through(target) {
-                        // Said, so a right-click never seems lost — in
-                        // words the bar holds whole beside the mode tag
-                        // at 60 columns.
-                        self.flash("no menu here \u{b7} try the lanes or the bars");
+                        // Said, so a right-click never seems lost. No
+                        // pointer to the lanes: an editor or the mixer may
+                        // fill the screen.
+                        self.flash("no menu here");
                     }
                     return;
                 }

@@ -325,6 +325,32 @@ fn a_ctrl_click_is_the_macs_right_click() {
             let mut picked = lanes.app.nav.selected_clips();
             picked.sort_unstable();
             assert_eq!(picked, vec![(a, 0), (a, 1)], "Shift+click did not add the clip");
+            // Option+click, for a terminal that keeps Shift: takes it away.
+            click(&mut lanes, (second.x + 1, second.y), KeyModifiers::ALT, together);
+            assert_eq!(lanes.app.nav.selected_clips(), vec![(a, 0)], "Option+click did not take the clip away");
+            // A Ctrl+click whose hand wobbles a cell along the row is
+            // still the menu: no copy a column over, no song changed.
+            let (clips, steps) = (lanes.app.nav.tracks[a].clips.len(), lanes.steps());
+            let at = (second.x + 2, second.y);
+            arrive(&mut lanes, vec![
+                mouse(MouseEventKind::Down(MouseButton::Left), at, ctrl),
+                mouse(MouseEventKind::Drag(MouseButton::Left), (at.0 + 1, at.1), ctrl),
+                mouse(MouseEventKind::Up(MouseButton::Left), (at.0 + 1, at.1), ctrl),
+            ]);
+            assert_eq!(menu_up(&mut lanes), Some((Scope::Clip, "clip 2".into())), "a wobbled Ctrl+click opened no menu");
+            assert_eq!((lanes.app.nav.tracks[a].clips.len(), lanes.steps()), (clips, steps), "a wobble laid a copy");
+            close(&mut lanes);
+            // On an empty lane too: no box of one column, the lane's menu.
+            let lane = (lanes.column(10 * BAR), lanes.row(a));
+            arrive(&mut lanes, vec![
+                mouse(MouseEventKind::Down(MouseButton::Left), lane, ctrl),
+                mouse(MouseEventKind::Drag(MouseButton::Left), (lane.0 - 1, lane.1), ctrl),
+                mouse(MouseEventKind::Up(MouseButton::Left), (lane.0 - 1, lane.1), ctrl),
+            ]);
+            assert_eq!(menu_up(&mut lanes).map(|m| m.0), Some(Scope::Lane), "a wobbled Ctrl+click on a lane opened no menu");
+            close(&mut lanes);
+            click(&mut lanes, (first.x + 1, first.y), KeyModifiers::NONE, together);
+            click(&mut lanes, (second.x + 1, second.y), KeyModifiers::SHIFT, together);
         } else {
             assert_eq!(menu_up(&mut lanes), None, "a Ctrl+click opened a menu off a Mac");
             let mut picked = lanes.app.nav.selected_clips();
@@ -405,5 +431,14 @@ fn the_bar_numbers_menu_loops_names_and_ends_a_bar() {
         arrive(&mut lanes, vec![key(KeyCode::Esc)]);
         // Three undo steps: the loop, the section, the end — one u each.
         assert_eq!(lanes.steps(), 3, "{size:?}");
+        let end = lanes.app.nav.tempo.clone();
+        arrive(&mut lanes, vec![key(KeyCode::Char('u'))]);
+        assert_ne!(lanes.app.nav.tempo, end, "{size:?}: u did not take the end mark back");
+        assert_eq!(lanes.app.nav.tempo.sections().len(), 1, "{size:?}: u took the section too");
+        arrive(&mut lanes, vec![key(KeyCode::Char('u'))]);
+        assert!(lanes.app.nav.tempo.sections().is_empty(), "{size:?}: u did not take the section back");
+        arrive(&mut lanes, vec![key(KeyCode::Char('u'))]);
+        let le = &lanes.app.nav.loop_editor;
+        assert_ne!((le.start, le.end), (2 * BAR, 3 * BAR), "{size:?}: u did not put the brace back");
     }
 }
