@@ -9,15 +9,24 @@ use crate::wavetable::panel::{filt, filter_param, FILTER_TYPES};
 use crate::wavetable::pictures::filter_db;
 use crate::wavetable::bank::patch;
 
-/// A filter of `kind` at a corner of `hz`, as a tick sets it.
+/// The rate a filter of these settings runs at.
+fn rate(settings: &Settings) -> f64 {
+    if settings.oversampled { 2.0 * SR } else { SR }
+}
+
+/// A filter of `kind` at a corner of `hz`, undriven, as a tick sets it —
+/// at twice the rate when its type bends what passes.
 fn settings(kind: Kind, hz: f64, resonance: f64) -> Settings {
     let gains = Settings::formant_gains(kind, hz);
-    Settings { kind, hz, g: prewarped(hz, SR), resonance, drive: None, mix: 1.0, pan: 0.0, gains }
+    let oversampled = Settings::folds(kind, None);
+    let g = prewarped(hz, if oversampled { 2.0 * SR } else { SR });
+    let dc_pole = crate::dc_block::DcBlock::coefficient(crate::wavetable::osc::DC_CORNER_HZ, SR);
+    Settings { kind, hz, g, resonance, drive: None, mix: 1.0, pan: 0.0, gains, oversampled, dc_pole }
 }
 
 /// The coefficients `settings` runs on, held still.
 fn coeffs(settings: &Settings) -> Coeffs {
-    Coeffs::new(settings.kind, &settings.targets(SR, settings.damping()))
+    Coeffs::new(settings.kind, &settings.targets(rate(settings), settings.damping()))
 }
 
 /// The steady response of `settings` to a sine at `hz`, in decibels.

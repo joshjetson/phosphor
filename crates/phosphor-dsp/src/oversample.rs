@@ -79,6 +79,7 @@ const fn up_branch(phase: usize) -> [f64; BRANCH] {
 /// Both histories are written twice — once at the head and once a window
 /// later — so the dot product is over a contiguous slice and the compiler can
 /// vectorise it, rather than a wrapping index it cannot.
+#[derive(Debug, Clone)]
 pub(crate) struct Oversampler {
     up: [f64; BRANCH * 2],
     up_pos: usize,

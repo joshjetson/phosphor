@@ -127,8 +127,18 @@ impl Sound {
             oversampled: false,
             road: Road::new(Route::First),
         };
-        let settings =
-            FilterSettings { kind: Kind::Lp12, hz: 20_000.0, g: 1.0, resonance: 0.0, drive: None, mix: 1.0, pan: 0.0, gains: [0.0; 3] };
+        let settings = FilterSettings {
+            kind: Kind::Lp12,
+            hz: 20_000.0,
+            g: 1.0,
+            resonance: 0.0,
+            drive: None,
+            mix: 1.0,
+            pan: 0.0,
+            gains: [0.0; 3],
+            oversampled: false,
+            dc_pole: ctx.dc_pole,
+        };
         Self {
             oscs: std::array::from_fn(osc),
             sub: Side::default(),

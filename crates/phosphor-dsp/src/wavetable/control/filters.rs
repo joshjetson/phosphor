@@ -11,13 +11,13 @@ use crate::wavetable::route::Mode;
 use crate::wavetable::sound::Sound;
 use crate::wavetable::Context;
 
-/// A corner, from its knob, the keys' tracking and the note: in hertz and
-/// prewarped.
-type Corner = Memo<(u32, u32, u64), (f64, f64)>;
+/// A corner, from its knob, the keys' tracking, the note and the rate the
+/// filter runs at: in hertz and prewarped.
+type Corner = Memo<(u32, u32, u64, bool), (f64, f64)>;
 
 /// What a filter slides toward, and the formant's band levels, from its
-/// type, corner and resonance.
-type Aims = Memo<(usize, u64, u64), (Targets, [f64; 3])>;
+/// type, corner, resonance and rate.
+type Aims = Memo<(usize, u64, u64, bool), (Targets, [f64; 3])>;
 
 /// The filters' remembered answers: each one's corner, its drive's gain,
 /// its dampings, and what it slides toward.
@@ -63,25 +63,33 @@ pub(super) fn tick(
             filter.start(kind, resonance);
         }
         let snap = snap || !was_present;
+        let drive_knob = knob(f(filt::DRIVE));
+        let drive = memos.drive[n].get(drive_knob.to_bits(), || (drive_knob > 0.0).then(|| db_to_gain(drive_db(drive_knob))));
+        // The rate follows the panel's drive, not the matrix's push on it,
+        // so a modulated drive never changes the rate under a note.
+        let panel_drive = (panel[f(filt::DRIVE)] > 0.0).then_some(1.0);
+        let oversampled = Settings::folds(kind, panel_drive);
+        let rate = if oversampled { 2.0 * sr } else { sr };
         let (cut, key) = (knob(f(filt::CUTOFF)), knob(f(filt::KEY)));
-        let (hz, g) = memos.corner[n].get((cut.to_bits(), key.to_bits(), from_centre.to_bits()), || {
+        let (hz, g) = memos.corner[n].get((cut.to_bits(), key.to_bits(), from_centre.to_bits(), oversampled), || {
             let tracked = cutoff_hz(cut) * (from_centre / 12.0 * f64::from(key)).exp2();
-            (tracked, filter::prewarped(tracked, sr))
+            (tracked, filter::prewarped(tracked, rate))
         });
-        let drive = knob(f(filt::DRIVE));
         let mut settings = Settings {
             kind,
             hz,
             g,
             resonance,
-            drive: memos.drive[n].get(drive.to_bits(), || (drive > 0.0).then(|| db_to_gain(drive_db(drive)))),
+            drive,
             mix: f64::from(knob(f(filt::MIX))),
             pan: bipolar(knob(f(filt::PAN))),
             gains: [0.0; 3],
+            oversampled,
+            dc_pole: ctx.dc_pole,
         };
         let damping = memos.damping[n].get((resonance.to_bits(), kind as usize), || settings.damping());
-        let key = (kind as usize, hz.to_bits(), resonance.to_bits());
-        let (targets, gains) = memos.targets[n].get(key, || (settings.targets(sr, damping), Settings::formant_gains(kind, hz)));
+        let key = (kind as usize, hz.to_bits(), resonance.to_bits(), oversampled);
+        let (targets, gains) = memos.targets[n].get(key, || (settings.targets(rate, damping), Settings::formant_gains(kind, hz)));
         settings.gains = gains;
         let s = &mut sound.filters[n];
         s.settings = settings;

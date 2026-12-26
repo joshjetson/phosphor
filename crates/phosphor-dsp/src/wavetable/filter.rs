@@ -15,8 +15,10 @@ use std::f64::consts::FRAC_1_SQRT_2;
 use super::comb::{Comb, FEEDBACK_MAX};
 use super::formant;
 use crate::filter::{Svf, SvfCoeffs};
+use crate::dc_block::DcBlock;
 use crate::juno::ladder::Ladder;
 use crate::level::tanh_bounded;
+use crate::oversample::Oversampler;
 
 /// The filter types, in the order of the panel's selector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +118,11 @@ pub struct Settings {
     /// The formant filter's three band levels at its vowel (see
     /// [`Settings::formant_gains`]); nothing for the other types.
     pub gains: [f64; 3],
+    /// Run at twice the rate ([`Settings::folds`]), its corners and the
+    /// comb's delay worked for that rate — and coupled out through a DC
+    /// blocker of pole `dc_pole`, as a bent wave can carry an offset.
+    pub oversampled: bool,
+    pub dc_pole: f64,
 }
 
 /// What the voice slides from sample to sample: up to three corners and
@@ -139,6 +146,19 @@ impl Settings {
             _ => 1.0 / BUTTERWORTH_4.0,
         };
         (first, second)
+    }
+
+    /// Whether a filter of `kind`, with a `drive` in front of it, bends what
+    /// passes — the ladder's curves in its loop, the drive's before it — and
+    /// so makes harmonics without end, which at the session's rate would
+    /// fold back as tones the note does not have (measured on a held C6:
+    /// a driven filter at -51 dB, the ladder at -76, against -101 and -120
+    /// at twice the rate). Such a filter runs at twice the rate, through
+    /// the crate's halfband; and since a bent wave that is not symmetric
+    /// carries an offset, it is coupled out through the DC blocker.
+    #[must_use]
+    pub fn folds(kind: Kind, drive: Option<f64>) -> bool {
+        kind == Kind::Ladder || drive.is_some()
     }
 
     /// The formant filter's band levels at the vowel `hz` puts it on — a
@@ -181,7 +201,8 @@ pub fn formant_morph(hz: f64) -> f64 {
     f64::from(super::curves::cutoff_knob(hz)) * formant::MORPH_SPAN
 }
 
-/// One channel's memory.
+/// One channel's memory, and its halfband for when the filter runs at twice
+/// the rate.
 #[derive(Debug, Clone)]
 struct Channel {
     first: Svf,
@@ -189,11 +210,21 @@ struct Channel {
     third: Svf,
     ladder: Ladder,
     comb: Comb,
+    twice: Oversampler,
+    coupling: DcBlock,
 }
 
 impl Channel {
     fn new() -> Self {
-        Self { first: Svf::new(), second: Svf::new(), third: Svf::new(), ladder: Ladder::new(), comb: Comb::default() }
+        Self {
+            first: Svf::new(),
+            second: Svf::new(),
+            third: Svf::new(),
+            ladder: Ladder::new(),
+            comb: Comb::default(),
+            twice: Oversampler::new(),
+            coupling: DcBlock::new(),
+        }
     }
 
     /// Silent again, the comb's line kept at its size.
@@ -241,9 +272,10 @@ impl Coeffs {
 }
 
 impl Filter {
-    /// Room for the comb at `sample_rate`: where the instrument is started.
+    /// Room for the comb at `sample_rate`, run at twice it when driven:
+    /// where the instrument is started.
     pub fn prepare(&mut self, sample_rate: f64) {
-        self.channels.iter_mut().for_each(|c| c.comb.prepare(sample_rate));
+        self.channels.iter_mut().for_each(|c| c.comb.prepare(2.0 * sample_rate));
     }
 
     /// A new note on a silent voice: nothing left ringing from the last
@@ -269,9 +301,24 @@ impl Filter {
 }
 
 impl Channel {
-    /// One sample of this channel: the drive, the type, the mix.
+    /// One sample of this channel — at twice the rate when the filter bends
+    /// what passes, the dry sample taken up and the mix brought down
+    /// together, so dry and wet keep the halfband's delay alike.
     #[inline]
     fn wet(&mut self, dry: f64, s: &Settings, c: &Coeffs) -> f64 {
+        if !s.oversampled {
+            return self.at_rate(dry, s, c);
+        }
+        let (first, second) = self.twice.upsample(dry);
+        let (a, b) = (self.at_rate(first, s, c), self.at_rate(second, s, c));
+        let out = self.twice.downsample(a, b);
+        self.coupling.tick(out, s.dc_pole)
+    }
+
+    /// One sample at the rate the filter runs at: the drive, the type, the
+    /// mix.
+    #[inline]
+    fn at_rate(&mut self, dry: f64, s: &Settings, c: &Coeffs) -> f64 {
         let x = match s.drive {
             Some(gain) => tanh_bounded(dry * gain) / gain.sqrt(),
             None => dry,

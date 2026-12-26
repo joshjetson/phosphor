@@ -83,9 +83,9 @@ pub fn filter_corner_hz<const N: usize>(params: &[f32]) -> f64 {
 }
 
 /// Filter `N`'s response at `hz`, in decibels, at middle C: the sections,
-/// the comb's loop or the formant's bands the voice runs, at the numbers it
-/// runs them at. With the filter off, flat. Drawn wet: the mix and the
-/// drive are left out.
+/// the comb's loop or the formant's bands the voice runs, at the numbers —
+/// and the rate — it runs them at. With the filter off, flat. Drawn wet:
+/// the mix and the drive are left out.
 #[must_use]
 pub fn filter_db<const N: usize>(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
     let f = |field: usize| knob(params, filter_param(N, field));
@@ -95,12 +95,15 @@ pub fn filter_db<const N: usize>(params: &[f32], hz: f64, sample_rate: f64) -> f
     let kind = kind_of(params, N);
     let corner = filter_corner_hz::<N>(params);
     let resonance = f64::from(f(filt::RES));
+    let oversampled = Settings::folds(kind, (f(filt::DRIVE) > 0.0).then_some(1.0));
+    let sample_rate = if oversampled { 2.0 * sample_rate } else { sample_rate };
     if kind == Kind::Ladder {
         return crate::juno::ladder::response_db(hz, corner, resonance, sample_rate);
     }
     let g = super::filter::prewarped(corner, sample_rate);
-    let settings =
-        Settings { kind, hz: corner, g, resonance, drive: None, mix: 1.0, pan: 0.0, gains: Settings::formant_gains(kind, corner) };
+    let gains = Settings::formant_gains(kind, corner);
+    // The coupling's corner is far under any the picture draws.
+    let settings = Settings { kind, hz: corner, g, resonance, drive: None, mix: 1.0, pan: 0.0, gains, oversampled, dc_pole: 1.0 };
     let targets = settings.targets(sample_rate, settings.damping());
     match kind {
         Kind::CombPlus | Kind::CombMinus => {

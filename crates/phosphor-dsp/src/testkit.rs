@@ -137,6 +137,16 @@ pub(crate) fn alias_db(x: &[f32], fundamentals: &[f64], fs: f64, band_hz: f64) -
 /// the Kaiser window's main lobe is six and a half bins wide each way.
 const HARMONIC_SKIRT: f64 = 8.0;
 
+/// How far under the signal its offset sits, in decibels: the mean under
+/// the same Kaiser window as [`alias_db`], whose side lobes keep a part
+/// cycle at either end from passing for an offset, against the RMS.
+pub(crate) fn dc_db(x: &[f32]) -> f64 {
+    let window = kaiser(x.len(), 20.0);
+    let weighed: f64 = x.iter().zip(&window).map(|(&v, &w)| f64::from(v) * w).sum();
+    let mean = weighed / window.iter().sum::<f64>();
+    20.0 * (mean.abs() / rms(x).max(1.0e-300)).log10()
+}
+
 /// A Kaiser window of `n` points.
 fn kaiser(n: usize, beta: f64) -> Vec<f64> {
     let norm = bessel_i0(beta);

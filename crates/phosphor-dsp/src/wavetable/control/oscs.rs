@@ -22,7 +22,7 @@ pub(in crate::wavetable) struct OscMemos {
 }
 
 /// An oscillator's unison controls in their units.
-fn unison(panel: &[f32; PARAM_COUNT], knob: &dyn Fn(usize) -> f32, o: usize) -> Unison {
+pub(in crate::wavetable) fn unison(panel: &[f32; PARAM_COUNT], knob: &dyn Fn(usize) -> f32, o: usize) -> Unison {
     let k = |field: usize| knob(osc_param(o, field));
     Unison {
         count: selector(panel[osc_param(o, osc::UNISON)], UNISON_MAX) + 1,
@@ -35,7 +35,7 @@ fn unison(panel: &[f32; PARAM_COUNT], knob: &dyn Fn(usize) -> f32, o: usize) -> 
 }
 
 /// An oscillator's pitch offset from its note, in semitones.
-fn tuning(panel: &[f32; PARAM_COUNT], knob: &dyn Fn(usize) -> f32, o: usize) -> f64 {
+pub(in crate::wavetable) fn tuning(panel: &[f32; PARAM_COUNT], knob: &dyn Fn(usize) -> f32, o: usize) -> f64 {
     let octave = selector(panel[osc_param(o, osc::OCT)], OCTAVES) as f64 - 3.0;
     let semi = selector(panel[osc_param(o, osc::SEMI)], SEMITONES) as f64 - 12.0;
     12.0 * octave + semi + fine_cents(knob(osc_param(o, osc::FINE))) / 100.0

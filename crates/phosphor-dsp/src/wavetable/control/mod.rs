@@ -11,7 +11,7 @@
 //! moved.
 
 mod filters;
-mod oscs;
+pub(super) mod oscs;
 
 use super::curves::{bipolar, curve_bend, level_gain, lfo_hz, rise_seconds, segment_seconds, smooth_seconds, volume_db};
 use super::env::Times;

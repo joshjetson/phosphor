@@ -7,6 +7,7 @@ mod filter;
 mod labels;
 mod modulation;
 mod pictures;
+mod presets;
 mod realtime;
 mod render;
 mod routing;
