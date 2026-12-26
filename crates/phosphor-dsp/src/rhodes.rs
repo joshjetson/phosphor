@@ -45,6 +45,7 @@
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::level::soft_saturate;
+use crate::switch::{self, knob_for, selector};
 
 /// A Rhodes is fully polyphonic — 73 or 88 tines, all of them able to ring at
 /// once. Sixteen is what the voice allocator can hold without the note-on
@@ -579,41 +580,17 @@ fn discrete_steps(index: usize) -> Option<usize> {
     }
 }
 
-/// One knob into one of `count` equal steps.
-///
-/// Total by construction: `params` is public, so the knob can arrive as
-/// anything at all. The float-to-int cast saturates in both directions and
-/// turns NaN into zero, so every input lands on a real position.
-fn selector(value: f32, count: usize) -> usize {
-    ((value * (count as f32 - 0.01)) as usize).min(count - 1)
-}
-
-/// The knob position in the middle of step `index` of `count` — the one
-/// position in the step that no amount of float rounding can push into a
-/// neighbour. The inverse of [`selector`].
-fn knob_for(index: usize, count: usize) -> f32 {
-    (index as f32 + 0.5) / count as f32
-}
-
 /// Which parameter indices are selectors (rendered as labels, not bars).
 #[must_use]
 pub fn is_discrete(index: usize) -> bool {
     discrete_steps(index).is_some()
 }
 
-/// The knob position one step up or down from `value`. Sliders are unchanged.
-///
-/// Steps by *index* rather than by adding a fraction of the travel: adding
-/// 1/26 of the range 26 times does not arrive at 1.0, and a step boundary
-/// missed by one ulp is a keypress that visibly does nothing.
+/// The knob position one step up or down from `value`, by index (see
+/// [`switch::step`]). Sliders are unchanged.
 #[must_use]
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    let Some(count) = discrete_steps(index) else { return value };
-    let current = selector(value, count);
-    knob_for(
-        if up { (current + 1).min(count - 1) } else { current.saturating_sub(1) },
-        count,
-    )
+    switch::step(value, discrete_steps(index), up)
 }
 
 /// Label for a selector position, or `None` for a continuous control.

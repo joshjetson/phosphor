@@ -206,8 +206,21 @@ fn header(ctx: &Ctx, track: &TrackState, page: usize, pages: usize) -> Line<'sta
 }
 
 /// The pictures over the boxes: the envelope, the filter and the LFO, side
-/// by side, the one the cursor's section changes lit.
+/// by side, the one the cursor's section changes lit — on the organ, the
+/// drawbars of the set the cursor is in (the upper manual's playing set
+/// elsewhere), which are its sound.
 fn picture_strip(buf: &mut Buffer, area: Rect, ctx: &Ctx) {
+    if ctx.instrument == InstrumentType::B3 {
+        use phosphor_dsp::organ::Set;
+        let playing = if Set::UpperB.in_use(ctx.values) { Set::UpperB } else { Set::UpperA };
+        let set = Set::of(ctx.cursor).unwrap_or(playing);
+        let lit = Set::of(ctx.cursor) == Some(set);
+        title_rule(buf, area, &format!("{}  {}", set.name(), set.registration(ctx.values)), lit && ctx.focused);
+        let inner = Rect { y: area.y + 1, height: area.height - 1, width: area.width.min(set.bars() as u16 * 4), ..area };
+        let selected = ctx.cursor.checked_sub(set.first()).filter(|&i| i < set.bars());
+        super::organ_face::bars(buf, inner, ctx.values, set, selected, ctx.focused, None);
+        return;
+    }
     let (hot, stage) = ctx.hot();
     let env = if hot == Some(Picture::AmpEnv) { Picture::AmpEnv } else { Picture::FilterEnv };
     let w = area.width;
@@ -360,6 +373,20 @@ fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
 fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut HitMap) {
     let chain = super::chain::render(frame.buffer_mut(), area, ctx.nav, hits);
     let rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
+    if ctx.instrument == InstrumentType::B3 {
+        let name = |i: usize| ctx.name(i);
+        let reading = |i: usize| ctx.reading(i);
+        let organ = super::organ_face::Organ {
+            title: format!("{} \u{00B7} {} \u{00B7} {}", ctx.instrument.label(), ctx.reading(0), track.name),
+            params: ctx.values,
+            cursor: ctx.cursor,
+            focused: ctx.focused,
+            name: &name,
+            reading: &reading,
+        };
+        super::organ_face::draw(frame.buffer_mut(), rest, &organ, hits);
+        return;
+    }
     let Some(page) = ctx.here() else { return };
     let section = ctx.sections[page];
     let patch = ctx.reading(0);

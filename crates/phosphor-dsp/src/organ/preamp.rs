@@ -1,0 +1,89 @@
+//! The preamp: the expression pedal, the VOLUME tablet and the drive.
+//!
+//! The expression pedal (V: service manual) turns the whole organ down as it
+//! closes, and the bass less than the rest — a capacitor in series with the
+//! control keeps the low end up, because the ear loses the bass first as a
+//! sound gets quieter. Here that is a gain with a first-order low shelf
+//! under it turning at 150 Hz (E), the gains above and below it from
+//! `curves::expression_gains` — the shelf's two asymptotes, so a tone near
+//! the turn falls by something between the two. They glide over a few
+//! milliseconds, so a pedal sent as steps does not zipper.
+//!
+//! The drive is the preamp's tubes pushed hard, as players push them on
+//! purpose: a tanh curve with a little bias, so it bends one side of the
+//! wave a little more than the other and adds even harmonics, run at twice
+//! the rate so its harmonics do not fold back (E: no measurement of the
+//! AO-28's transfer curve was found). Its knob is the gain into the curve,
+//! and the level out is put back by the same amount, so the knob changes
+//! the grit and not the loudness of a quiet passage. At the bottom of its
+//! travel it is out of the circuit.
+
+use crate::filter::OnePole;
+use crate::glide::{Smoother, SMOOTH_SECONDS};
+use crate::level::tanh_bounded;
+use crate::oversample::Oversampler;
+
+/// Where the bass compensation's shelf turns (E).
+const BASS_SHELF_HZ: f64 = 150.0;
+
+/// The tubes' bias, which makes the curve lopsided (E).
+const BIAS: f64 = 0.2;
+
+pub(crate) struct Preamp {
+    treble: Smoother,
+    bass: Smoother,
+    glide: f64,
+    shelf: OnePole,
+    shelf_a: f64,
+    oversampler: Oversampler,
+    /// The curve's slope where the bias sits, so a quiet signal comes out
+    /// of the drive at the level it went in.
+    slope: f64,
+}
+
+impl Preamp {
+    pub(crate) fn new(sample_rate: f64) -> Self {
+        let h = 1.0e-6;
+        let mut preamp = Self {
+            treble: Smoother::default(),
+            bass: Smoother::default(),
+            glide: 1.0 - (-1.0 / (SMOOTH_SECONDS * sample_rate)).exp(),
+            shelf: OnePole::default(),
+            shelf_a: OnePole::coefficient(BASS_SHELF_HZ, sample_rate),
+            oversampler: Oversampler::new(),
+            slope: (tanh_bounded(BIAS + h) - tanh_bounded(BIAS - h)) / (2.0 * h),
+        };
+        preamp.snap((1.0, 1.0));
+        preamp
+    }
+
+    /// Where the pedal and the tablet are this block: the gains glide there.
+    pub(crate) fn set_expression(&mut self, (treble, bass): (f64, f64)) {
+        self.treble.target = treble;
+        self.bass.target = bass;
+    }
+
+    /// The pedal where it is, at once, and nothing left in the filters: a
+    /// render from the top.
+    pub(crate) fn snap(&mut self, (treble, bass): (f64, f64)) {
+        self.treble.snap(treble);
+        self.bass.snap(bass);
+        self.shelf.reset();
+        self.oversampler.clear();
+    }
+
+    /// One sample through the expression, then the drive at `drive` times
+    /// into the curve (`None`: out of the circuit).
+    #[inline]
+    pub(crate) fn play(&mut self, x: f64, drive: Option<f64>) -> f64 {
+        let treble = self.treble.advance(self.glide);
+        let bass = self.bass.advance(self.glide);
+        let low = self.shelf.low(x, self.shelf_a);
+        let pedalled = treble * x + (bass - treble) * low;
+        let Some(into) = drive else { return pedalled };
+        let out = 1.0 / (into * self.slope);
+        let curve = |v: f64| (tanh_bounded(into * v + BIAS) - tanh_bounded(BIAS)) * out;
+        let (a, b) = self.oversampler.upsample(pedalled);
+        self.oversampler.downsample(curve(a), curve(b))
+    }
+}

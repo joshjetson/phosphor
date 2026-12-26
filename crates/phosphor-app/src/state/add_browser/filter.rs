@@ -39,16 +39,20 @@ pub fn matches(pick: Pick, wanted: &str) -> bool {
     find(card.line, wanted).is_some() || card.tags.iter().any(|t| find(t, wanted).is_some())
 }
 
-/// Everything built in that answers the text, in browser order: each
-/// synth, then its matching patches under it; the kits; the sampler; the
-/// track kinds. Recents, favourites and plugins are filtered where they are
-/// listed — they are short, and the player's.
+/// Everything built in that answers the text: first the instruments whose
+/// own name it is — `organ` puts the B3 Organ at the top, not after every
+/// other synth's organ patches — then, in browser order, each synth and its
+/// matching patches under it; the kits; the sampler; the track kinds.
+/// Recents, favourites and plugins are filtered where they are listed —
+/// they are short, and the player's.
 #[must_use]
 pub fn hits(wanted: &str) -> Vec<Pick> {
-    let mut found = Vec::new();
+    let named: Vec<Pick> =
+        synths().map(Pick::instrument).filter(|whole| find(&whole.label(), wanted).is_some()).collect();
+    let mut found = named.clone();
     for instrument in synths() {
         let whole = Pick::instrument(instrument);
-        if matches(whole, wanted) {
+        if matches(whole, wanted) && !named.contains(&whole) {
             found.push(whole);
         }
         found.extend(
@@ -85,5 +89,14 @@ mod tests {
         assert!(found.iter().any(|p| p.instrument_type() == Some(InstrumentType::DX7) && p.is_patch()));
         assert!(found.iter().all(|&p| matches(p, "bass")));
         assert!(hits("zzzz").is_empty());
+    }
+
+    /// An instrument whose name answers comes before every patch that
+    /// does: `organ` finds the organ first.
+    #[test]
+    fn an_instrument_by_name_comes_first() {
+        assert_eq!(hits("organ").first(), Some(&Pick::instrument(InstrumentType::B3)));
+        let juno = hits("juno");
+        assert_eq!(&juno[..2], &[Pick::instrument(InstrumentType::Juno60), Pick::instrument(InstrumentType::Juno106)]);
     }
 }

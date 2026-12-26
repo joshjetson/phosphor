@@ -134,8 +134,9 @@ use std::sync::OnceLock;
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
-use crate::level::soft_saturate;
+use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
+use crate::switch::{self, knob_for, selector};
 
 const TWO_PI: f64 = std::f64::consts::TAU;
 const PI: f64 = std::f64::consts::PI;
@@ -366,47 +367,17 @@ fn discrete_steps(index: usize) -> Option<usize> {
     }
 }
 
-/// One knob into one of `count` equal steps.
-///
-/// Total by construction: `params` is public, so the knob can arrive as
-/// anything at all. The float-to-int cast saturates in both directions and
-/// turns NaN into zero, so every input lands on a real position.
-const fn selector(value: f32, count: usize) -> usize {
-    let step = (value * (count as f32 - 0.01)) as usize;
-    if step >= count {
-        count - 1
-    } else {
-        step
-    }
-}
-
-/// The knob position in the middle of step `index` of `count` — the one
-/// position in the step that no amount of float rounding can push into a
-/// neighbour. The inverse of [`selector`].
-const fn knob_for(index: usize, count: usize) -> f32 {
-    (index as f32 + 0.5) / count as f32
-}
-
 /// Which parameter indices are selectors (rendered as labels, not bars).
 #[must_use]
 pub fn is_discrete(index: usize) -> bool {
     discrete_steps(index).is_some()
 }
 
-/// The knob position one step up or down from `value`. Sliders are unchanged.
-///
-/// Steps by *index* rather than by adding a fraction of the travel. Adding
-/// 1/49 of the range 49 times does not arrive at 1.0 — the error is a few ulps
-/// either way, and a step boundary missed by one ulp is a keypress that
-/// visibly does nothing. The DX7's bank knob stalled that way.
+/// The knob position one step up or down from `value`, by index (see
+/// [`switch::step`]). Sliders are unchanged.
 #[must_use]
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    let Some(count) = discrete_steps(index) else { return value };
-    let current = selector(value, count);
-    knob_for(
-        if up { (current + 1).min(count - 1) } else { current.saturating_sub(1) },
-        count,
-    )
+    switch::step(value, discrete_steps(index), up)
 }
 
 /// Label for a selector position, or `None` for a slider.
@@ -953,12 +924,6 @@ fn poly_blep(t: f64, dt: f64) -> f64 {
     } else {
         0.0
     }
-}
-
-#[inline]
-fn tanh_approx(x: f64) -> f64 {
-    let x2 = x * x;
-    x * (27.0 + x2) / (27.0 + 9.0 * x2)
 }
 
 /// One oscillator. Free-running: the phase is not reset by a note-on, so two

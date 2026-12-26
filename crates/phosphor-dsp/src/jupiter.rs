@@ -23,8 +23,9 @@
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
-use crate::level::soft_saturate;
+use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
+use crate::switch::{self, knob_for, selector};
 
 const MAX_VOICES: usize = 8;
 const TWO_PI: f64 = std::f64::consts::TAU;
@@ -230,42 +231,16 @@ fn discrete_steps(index: usize) -> Option<usize> {
     }
 }
 
-/// One knob into one of `count` equal steps.
-///
-/// Total by construction: `params` is public, so the knob can arrive as
-/// anything at all. The float-to-int cast saturates in both directions and
-/// turns NaN into zero, so every input lands on a real position.
-fn selector(value: f32, count: usize) -> usize {
-    ((value * (count as f32 - 0.01)) as usize).min(count - 1)
-}
-
-/// The knob position in the middle of step `index` of `count` — the one
-/// position in the step that no amount of float rounding can push into a
-/// neighbour. The inverse of [`selector`].
-fn knob_for(index: usize, count: usize) -> f32 {
-    (index as f32 + 0.5) / count as f32
-}
-
 /// Which parameter indices are switches (rendered as labels, not bars).
 pub fn is_discrete(index: usize) -> bool {
     discrete_steps(index).is_some()
 }
 
-/// The knob position one step up or down from `value`. Sliders are unchanged.
-///
-/// Steps by *index* rather than by adding a fraction of the travel. Adding
-/// 1/64 of the range 64 times does not arrive at 1.0 — the error is a few ulps
-/// either way, and a step boundary missed by one ulp is a keypress that
-/// visibly does nothing. The DX7's bank knob stalled that way, and this
-/// instrument's patch knob was stepping by `1/(n - 0.01)` for the same
-/// reason.
+/// The knob position one step up or down from `value`, by index (see
+/// [`switch::step`]; this instrument's patch knob once stepped by
+/// `1/(n - 0.01)` and stalled). Sliders are unchanged.
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    let Some(count) = discrete_steps(index) else { return value };
-    let current = selector(value, count);
-    knob_for(
-        if up { (current + 1).min(count - 1) } else { current.saturating_sub(1) },
-        count,
-    )
+    switch::step(value, discrete_steps(index), up)
 }
 
 /// Label for a switch position, or `None` for a slider.
@@ -1672,14 +1647,6 @@ impl JupiterVco {
         let elapsed = master_phase / master_dt.max(1e-12);
         self.phase = (elapsed * self.dt).rem_euclid(1.0);
     }
-}
-
-/// Fast tanh approximation — good enough for real-time, captures the
-/// saturation character.
-#[inline]
-fn tanh_approx(x: f64) -> f64 {
-    let x2 = x * x;
-    x * (27.0 + x2) / (27.0 + 9.0 * x2)
 }
 
 // ── IR3109 filter ──

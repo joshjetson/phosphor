@@ -78,11 +78,11 @@ mod tests;
 use std::sync::LazyLock;
 
 use crate::filter::{Svf, SvfCoeffs};
+use crate::glide::{Smoother, SMOOTH_SECONDS};
 use crate::noise::white_noise;
+use crate::oversample::Oversampler;
 
 use super::eq::HighShelf;
-use super::glide::{Smoother, SMOOTH_SECONDS};
-use super::oversample::Oversampler;
 use super::tape::NaturalParam;
 use converter::{Converter, Kernel, Line, KERNEL, REACH};
 

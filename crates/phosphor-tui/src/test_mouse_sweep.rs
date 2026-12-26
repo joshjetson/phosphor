@@ -338,6 +338,17 @@ fn inst_control(i: usize) -> Target {
     Target::Control(Control::Inst(i))
 }
 
+/// The organ's face: a drawbar is grabbed by its footage — the one cell of
+/// it drawn at every size — and dragged along the bar; the rest are
+/// controls as on any face.
+fn organ_control(i: usize) -> Target {
+    if phosphor_dsp::organ::Set::of(i).is_some() {
+        Target::Drawbar { param: i, level: 0 }
+    } else {
+        inst_control(i)
+    }
+}
+
 fn strip_control(i: usize) -> Target {
     Target::Control(Control::Strip(i))
 }
@@ -357,7 +368,9 @@ fn instrument_sweeps(size: (u16, u16)) -> Vec<Sweep> {
             if inst(instrument, face).is_some() {
                 let view = if face { "face" } else { "panel" };
                 let setup = || inst(instrument, face).unwrap();
-                out.push(sweep(&format!("{label} {view}"), size, &setup, &panel_len, &place_inst, &inst_control));
+                let control: &dyn Fn(usize) -> Target =
+                    if face && instrument == InstrumentType::B3 { &organ_control } else { &inst_control };
+                out.push(sweep(&format!("{label} {view}"), size, &setup, &panel_len, &place_inst, control));
             }
         }
         out.push(sweep(&format!("{label} [synth] strip"), size, &|| strip(instrument), &panel_len, &place_inst, &strip_control));

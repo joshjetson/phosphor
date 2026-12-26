@@ -790,6 +790,7 @@ tone plays, start Phosphor again.
 | **Jupiter-8** | Analog poly | 8 | **64** | All 64 factory patch names, full 32-control panel, two envelopes |
 | **ARP Odyssey** | Duophonic | 2 | 44 | Complete 59-control front panel, all three filter revisions (4023/4035/4075), ADSR *and* AR envelopes, sample and hold |
 | **Rhodes** | Physical model | 16 | 26 | Tine and tonebar as a coupled fork, inharmonic cantilever modes, nonlinear magnetic pickup |
+| **B3 Organ** | Tonewheel organ | all keys | 28 | 91 tonewheels on the instrument's own gear ratios, two manuals and pedals with nine drawbars a set, key click, single-trigger percussion, the scanner vibrato and chorus, expression and drive, and a Leslie with a spinning horn and drum |
 | **Juno-60** | DCO poly | 6 | **56** | All 56 factory patches, read off Roland's patch charts; complete 25-control front panel measured against the hardware |
 | **Juno-106** | DCO poly | 6 | **128** | All 128 factory patches in the instrument's own bytes; every envelope, LFO and filter move worked out the way its CPU does, 236 times a second; the bass-boosting high-pass; POLY 1, POLY 2, unison and portamento |
 | **Little Phatty** | Mono Moog | 1 | **100** | Continuously morphing oscillators (triangle→saw→square→pulse, band-limited at every position in between), hard sync, 1/2/3/4-pole ladder, pre- and post-filter overload, the one-bus mod matrix with its spare destination, glide, and the three keyboard priorities |
@@ -816,6 +817,37 @@ sweeps. Add one from `Space a`, under **analog poly**.
 - A few factory patches were made to be played a certain way — in unison,
   an octave up or down. The panel tells you; it never changes your
   settings for you.
+
+### The B3 organ
+
+A Hammond B-3 with its Leslie speaker. Add one from `Space a` (type
+`organ`, or find it under **fm · keys**). Every key you play sounds; the
+organ costs the same however many keys are down.
+
+- **Drawbars** make the sound. Open the `[inst]` tab and press `]`: each
+  page is a set of nine bars, 16' on the left to 1' on the right, hanging
+  down like the real ones. `h`/`l` picks a bar, `j` pulls it out (louder),
+  `k` pushes it in. Type nine digits to set a whole set the way organists
+  write it: `888000000` is the classic jazz sound. You can click or drag a
+  bar with the mouse too.
+- **Two sets per manual**: the B set and the A# set. Set up two sounds and
+  flip between them with `up set` on the SWITCHES page. `y` copies a set,
+  `p` pastes it onto another.
+- **The Leslie**: press `t` to switch between slow and fast, and listen to
+  it speed up. `T` stops it. Your mod wheel does the same: push it past
+  halfway for fast, pull it back for slow. Set `sus ped` to `leslie` if you
+  want your sustain pedal to switch it instead.
+- **Percussion** (`perc`) adds the plucked attack to the upper manual, on
+  its B set. While it is on, the 1' bar is silent, as on the real organ.
+- **Vibrato and chorus**: `vibrato` picks V1-V3 or C1-C3; `vib up` and
+  `vib lo` choose which manual has it.
+- **More than one keyboard?** `keys` set to `channels` plays the upper
+  manual on MIDI channel 1, the lower on 2 and the pedals on 3. `split`
+  splits one keyboard into pedals, lower and upper at the `split` and
+  `ped spl` notes.
+- **An expression pedal** on controller 11 swells the organ. Changing
+  program keeps the Leslie's speed, the expression and how the keys are
+  set up.
 
 The Juno-60 now answers your keyboard's wheels too: the pitch wheel bends a
 whole tone and the mod wheel adds vibrato. On both Junos the wheel's vibrato
@@ -1033,6 +1065,11 @@ Roland's published description of each patch.
 - **Bank 7** — 71 Percussive Sound 1, 72 Percussive Sound 2, 73 Whistle, 74 Effect Sound 3, 75 UFO, 76 Space Sound 3, 77 Surf, 78 Synthesizer Drum — the bank whose sound source is the VCF oscillating on its own
 
 Names and spellings are Roland's, Glockenspeil included.
+
+**B3 Organ** (28 programs, upper B set shown):
+
+- **Players' sounds** — Jazz Trio 88 8000 000, Gospel Shout 88 8000 008, Blues 88 8800 000, Memphis Soul 88 8630 000, Onions 88 8800 000, Hard Rock 88 8000 000, Whiter Shade 80 0808 000, Soul Jazz 88 8110 000, Modern Jazz 88 8400 080, Gospel Comp 86 8600 006, Full Organ 88 8888 888, Ballad 00 8000 000, Theatre Tibia 80 0800 000, Bossa 80 0000 000, Prog Pad 33 6866 330, Bright Flutes 80 0008 888, Big Chords 84 8848 448, Groove 88 8804 664, Dark Rock 88 0000 000
+- **The B-3's own preset keys**, each with the lower manual's preset of the same key — Stopped Flute, Dulciana, French Horn, Salicional, Flutes 8' & 4', Oboe Horn, Swell Diapason, Trumpet, Full Swell
 
 **Juno-106** (128 factory patches, two groups of eight banks of eight):
 
@@ -1887,7 +1924,8 @@ front panel groups them, with the pictures above — the one your cursor is
 changing lit. Phosphor remembers which you like for each kind of device.
 
 - **Faces:** Phosphor Synth, Juno-60, Juno-106, Jupiter-8, Odyssey, Little Phatty,
-  Prophet-6, TEO-5, DX7 (its algorithm and its operators' envelopes), EQ,
+  Prophet-6, TEO-5, DX7 (its algorithm and its operators' envelopes), the
+  B3 organ (its drawbars, a set a page — see [The B3 organ](#the-b3-organ)), EQ,
   compressor, reverb (a sketch of its decay, and it says so) and delay (its
   repeats). The Rhodes, the drums, the sampler, the tape and plugins have
   panels only.
@@ -3955,6 +3993,13 @@ knob, `h`/`l` turns it (`H`/`L` bigger), `[`/`]` pages, `Enter` types a
 value, `{`/`}` the device before or after, `v` swaps to the full panel and
 back.
 
+**Organ drawbars (B3)** — Select the organ's track, `Space+3`, `Tab` until
+`[inst]`, `]` to a drawbar page (`-- DRAWBARS --`). `h`/`l` picks a bar,
+`j` pulls it out and `k` pushes it in (`J`/`K` all the way), digits `0`-`8`
+set bars left to right (`888000000`), `Enter` types the whole set, `y`/`p`
+copy a set onto another, `t` switches the Leslie fast and slow, `T` stops
+it. See [The B3 organ](#the-b3-organ).
+
 **End of the song** — `Space+T`, `k` to the sections row, walk to the bar,
 `e`. Exports, freezes and the whole-song brace stop there; `e` again on the
 same bar takes the mark away.
@@ -4924,6 +4969,12 @@ The first control is always the patch selector.
 | `Tab` | Next tab (piano roll) |
 | `Esc` | Let go, then back to the tracks pane |
 
+On the B3 organ's face, a drawbar page has keys of its own: `h`/`l` the
+bar, `j`/`k` pull it out / push it in, `J`/`K` all the way, `0`-`8` dial,
+`y`/`p` copy and paste a set, and on every page `t`/`T` the Leslie (fast
+and slow / stop). On the panel a drawbar steps a whole position with
+`h`/`l`.
+
 The narrow `[synth]` column beside it lists the sections while this tab is
 open — `j`/`k` jumps between them, `l` goes into the panel — and the whole
 list of controls again when the piano roll is beside it. A patch selector
@@ -5407,6 +5458,8 @@ phosphor/
 │   │       │   ├── j60/       # Juno-60 (56 factory patches)
 │   │       │   └── j106/      # Juno-106, its firmware modelled (128 factory patches in patches.bin)
 │   │       ├── rhodes.rs      # Rhodes tine piano, modal physical model (26 patches)
+│   │       ├── organ/         # B3 organ: tonewheels, keys and click, percussion, scanner,
+│   │       │                  #   preamp, and the Leslie (leslie/) (28 programs)
 │   │       ├── phatty.rs      # Little Phatty mono Moog, morphing oscillators (100 patches)
 │   │       ├── prophet6.rs    # Prophet-6 analog poly with poly mod (500 factory programs)
 │   │       ├── p6_programs.bin # The factory programs, from Sequential's SysEx

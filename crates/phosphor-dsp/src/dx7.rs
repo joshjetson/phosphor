@@ -11,6 +11,7 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 
 use crate::level::soft_saturate;
 use crate::memo::Memo;
+use crate::switch::{self, knob_for, selector};
 
 const MAX_VOICES: usize = 16;
 const NUM_OPERATORS: usize = 6;
@@ -596,22 +597,6 @@ fn presets() -> &'static [PatchPreset; VOICE_COUNT] {
 
 // ── Voice selection ──
 
-/// One knob into one of `count` equal steps.
-///
-/// Total by construction: `params` is public, so the knob can arrive as
-/// anything at all. The float-to-int cast saturates in both directions and
-/// turns NaN into zero, so every input lands on a real voice.
-fn selector(value: f32, count: usize) -> usize {
-    ((value * (count as f32 - 0.01)) as usize).min(count - 1)
-}
-
-/// The knob position in the middle of step `index` of `count` — the one
-/// position in the step that no amount of float rounding can push into a
-/// neighbouring step. The inverse of [`selector`].
-fn knob_for(index: usize, count: usize) -> f32 {
-    (index as f32 + 0.5) / count as f32
-}
-
 /// Which of the eight cartridges the bank knob is pointing at.
 pub fn bank_index(value: f32) -> usize {
     selector(value, BANK_COUNT)
@@ -653,24 +638,16 @@ pub fn is_discrete(index: usize) -> bool {
     matches!(index, P_PATCH | P_BANK)
 }
 
-/// The knob position one step up or down from `value`, for one of the two
-/// selectors. Anything else is left alone.
-///
-/// Steps by *index* rather than by adding a fraction of the travel. Adding
-/// 1/32 of the range 32 times does not arrive at 1.0 — the error is a few ulps
-/// either way, and a step boundary missed by one ulp is a keypress that visibly
-/// does nothing.
+/// The knob position one step up or down from `value`, by index (see
+/// [`switch::step`]), for one of the two selectors. Anything else is left
+/// alone.
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
     let count = match index {
         P_BANK => BANK_COUNT,
         P_PATCH => PATCH_COUNT,
         _ => return value,
     };
-    let current = selector(value, count);
-    knob_for(
-        if up { (current + 1).min(count - 1) } else { current.saturating_sub(1) },
-        count,
-    )
+    switch::step(value, Some(count), up)
 }
 
 /// Label for a discrete selector.

@@ -1,7 +1,9 @@
 //! The Juno-60's front panel: which control is where, what it starts at, and
 //! how its switches step and read.
 
-use super::super::switches::{self, selector};
+use crate::switch::{self, selector};
+
+use super::super::switches;
 use super::bank::{PATCH_COUNT, PATCH_LABELS};
 use super::curves::{attack_seconds, decay_seconds};
 
@@ -112,9 +114,9 @@ pub fn is_discrete(index: usize) -> bool {
 }
 
 /// The knob position one step up or down from `value`, by index (see
-/// [`switches::step`]). Sliders are unchanged.
+/// [`switch::step`]). Sliders are unchanged.
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    switches::step(value, discrete_steps(index), up)
+    switch::step(value, discrete_steps(index), up)
 }
 
 /// Label for a switch position, or `None` for a slider.

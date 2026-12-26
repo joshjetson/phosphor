@@ -2,7 +2,7 @@ use super::*;
 use crate::factory;
 
 /// Every instrument with banks, and its program and bank controls.
-const BANKED: [InstrumentType; 10] = [
+const BANKED: [InstrumentType; 11] = [
     InstrumentType::Prophet6,
     InstrumentType::Teo5,
     InstrumentType::DX7,
@@ -13,6 +13,7 @@ const BANKED: [InstrumentType; 10] = [
     InstrumentType::Odyssey,
     InstrumentType::LittlePhatty,
     InstrumentType::Rhodes,
+    InstrumentType::B3,
 ];
 
 fn program_control(instrument: InstrumentType) -> usize {

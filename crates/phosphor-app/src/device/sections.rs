@@ -196,6 +196,26 @@ const RHODES: &[Section] = &[
     s("VIB OUT", 12, 15, None),
 ];
 
+/// The B3's console. Each drawbar set is two pages, split after the 4':
+/// the foundation, 16' to 4', then the upper harmonics, 2⅔' to 1'.
+const B3: &[Section] = &[
+    s("PATCH", 0, 1, None),
+    s("UB LOW", 1, 5, None),
+    s("UB HIGH", 5, 10, None),
+    s("UA LOW", 10, 14, None),
+    s("UA HIGH", 14, 19, None),
+    s("LB LOW", 19, 23, None),
+    s("LB HIGH", 23, 28, None),
+    s("LA LOW", 28, 32, None),
+    s("LA HIGH", 32, 37, None),
+    s("PEDAL", 37, 39, None),
+    s("SET+PERC", 39, 45, None),
+    s("VIBRATO", 45, 48, None),
+    s("LESLIE", 48, 53, None),
+    s("CONSOLE", 53, 59, None),
+    s("KEYS", 59, 64, None),
+];
+
 /// The sections of `instrument`'s panel, in panel order. Empty for the
 /// instruments whose panel is not a front panel — a drum kit's strips, a
 /// sampler's two globals, a plugin's list — which draw as one plain group.
@@ -212,6 +232,7 @@ pub fn sections(instrument: InstrumentType) -> &'static [Section] {
         InstrumentType::Teo5 => TEO5,
         InstrumentType::DX7 => DX7,
         InstrumentType::Rhodes => RHODES,
+        InstrumentType::B3 => B3,
         InstrumentType::DrumRack | InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => &[],
     }
 }

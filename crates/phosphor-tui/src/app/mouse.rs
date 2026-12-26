@@ -249,6 +249,10 @@ impl App {
                 }
             }
             Target::Playground(spot) => self.click_playground(spot, double),
+            // A drawbar is pulled on the press (`press_drawbar`); a double
+            // click let go there types the set, as Enter does.
+            Target::Drawbar { .. } if double => self.ask_control_value(),
+            Target::Drawbar { .. } => {}
             // The editors' places, answered on the press — see
             // `App::press_editor`.
             Target::RollRow { .. }
@@ -285,6 +289,7 @@ impl App {
             }
             Target::Playground(spot) => self.wheel_playground(spot, down, sideways),
             _ if self.mode_has_the_keys() => {}
+            Target::Drawbar { param, .. } if !sideways => self.wheel_drawbar(param, down),
             // A control the keys are on turns with it; see `wheel_turns`.
             _ if !sideways && self.wheel_turns(target, !down) => {}
             Target::Row(list, _) if !sideways => self.wheel_list(list, down),

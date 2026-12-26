@@ -12,6 +12,8 @@
 //! A tick is bounded work: six voices, a handful of multiplies and two
 //! `exp2`s each, no allocation.
 
+use crate::switch::selector;
+
 use super::curves::{
     self, CV_FULL, DCO_LFO_SEMITONES, ENV_FULL, LFO_FULL, PW_SWING, VCF_BEND_FULL_CV, VCF_LFO_FULL_CV,
 };
@@ -22,7 +24,6 @@ use super::panel::{
     P_ENV_POLARITY, P_KEY_FOLLOW, P_LFO_DELAY, P_LFO_MOD, P_LFO_RATE, P_PORTA, P_PORTA_TIME, P_PWM,
     P_PWM_MODE, P_RANGE, P_RELEASE, P_SUSTAIN, P_VCA_MODE, P_VCF_LFO,
 };
-use super::super::switches::selector;
 
 pub(super) const VOICES: usize = 6;
 

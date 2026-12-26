@@ -21,8 +21,6 @@
 pub mod compressor;
 pub mod delay;
 pub mod eq;
-mod glide;
-mod oversample;
 pub mod reverb;
 pub mod tape;
 pub mod vintage_sampler;

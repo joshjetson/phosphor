@@ -9,6 +9,7 @@ pub(crate) mod face;
 mod fm;
 pub(in crate::ui) mod inst;
 pub(crate) mod inst_pictures;
+pub(crate) mod organ_face;
 
 /// The colour a track's devices draw their pictures in: its own colour,
 /// lifted so a line of it reads on the background.

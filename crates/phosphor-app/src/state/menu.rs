@@ -254,6 +254,8 @@ pub enum InstrumentType {
     LittlePhatty,
     Prophet6,
     Teo5,
+    /// The Hammond B-3 organ, with its Leslie.
+    B3,
     /// The step sequencer. Not an instrument: it drives one.
     Sequencer,
     /// An installed plugin, or an instrument a newer Phosphor wrote into a
@@ -278,6 +280,7 @@ impl InstrumentType {
             Self::LittlePhatty => "Little Phatty",
             Self::Prophet6 => "Prophet-6",
             Self::Teo5 => "TEO-5",
+            Self::B3 => "B3 Organ",
             Self::Sequencer => "Step Sequencer",
         })
     }
@@ -296,7 +299,7 @@ impl InstrumentType {
     /// position in this list, and every use of `ALL` in the workspace is
     /// iteration. Instruments stay grouped together and the sequencer stays
     /// last, because it is not an instrument: it drives one.
-    pub const ALL: &[InstrumentType] = &[Self::Synth, Self::DrumRack, Self::DX7, Self::Jupiter8, Self::Odyssey, Self::Juno60, Self::Rhodes, Self::Sampler, Self::LittlePhatty, Self::Prophet6, Self::Teo5, Self::Juno106, Self::Sequencer];
+    pub const ALL: &[InstrumentType] = &[Self::Synth, Self::DrumRack, Self::DX7, Self::Jupiter8, Self::Odyssey, Self::Juno60, Self::Rhodes, Self::Sampler, Self::LittlePhatty, Self::Prophet6, Self::Teo5, Self::Juno106, Self::B3, Self::Sequencer];
 
     /// Whether a sampler pad can be recorded from this — everything that
     /// makes a sound on its own.

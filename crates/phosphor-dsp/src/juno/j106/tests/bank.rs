@@ -1,6 +1,7 @@
 //! The factory bank: the bytes, the decoder, the names.
 
-use super::super::super::switches::selector;
+use crate::switch::selector;
+
 use super::super::patch::*;
 use super::super::*;
 

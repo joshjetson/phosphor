@@ -89,8 +89,9 @@
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
-use crate::level::soft_saturate;
+use crate::level::{soft_saturate, tanh_bounded};
 use crate::memo::Memo;
+use crate::switch::{self, knob_for, selector};
 
 const PI: f64 = std::f64::consts::PI;
 const TAU: f64 = std::f64::consts::TAU;
@@ -480,43 +481,17 @@ fn discrete_steps(index: usize) -> Option<usize> {
     }
 }
 
-/// One knob into one of `count` equal steps.
-///
-/// Total by construction: `params` is public, so the knob can arrive as
-/// anything at all. The float-to-int cast saturates in both directions and
-/// turns NaN into zero, so every input lands on a real position.
-fn selector(value: f32, count: usize) -> usize {
-    ((value * (count as f32 - 0.01)) as usize).min(count - 1)
-}
-
-/// The knob position in the middle of step `index` of `count` — the one
-/// position in the step that no amount of float rounding can push into a
-/// neighbour. The inverse of [`selector`].
-fn knob_for(index: usize, count: usize) -> f32 {
-    (index as f32 + 0.5) / count as f32
-}
-
 /// Which parameter indices are selectors (rendered as labels, not bars).
 #[must_use]
 pub fn is_discrete(index: usize) -> bool {
     discrete_steps(index).is_some()
 }
 
-/// The knob position one step up or down from `value`. Knobs are unchanged.
-///
-/// Steps by *index* rather than by adding a fraction of the travel, for the
-/// reason the other banks give: adding 1/n of the range n times does not
-/// arrive at 1.0, and a step boundary missed by one ulp is a keypress that
-/// visibly does nothing. With sixty-five destinations on a selector that
-/// error would accumulate over a walk down the list.
+/// The knob position one step up or down from `value`, by index (see
+/// [`switch::step`]). Knobs are unchanged.
 #[must_use]
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    let Some(count) = discrete_steps(index) else { return value };
-    let current = selector(value, count);
-    knob_for(
-        if up { (current + 1).min(count - 1) } else { current.saturating_sub(1) },
-        count,
-    )
+    switch::step(value, discrete_steps(index), up)
 }
 
 /// Label for a selector position.
@@ -1371,22 +1346,6 @@ impl Osc {
 #[inline]
 fn wrap_phase(p: f64) -> f64 {
     p - p.floor()
-}
-
-/// Rational tanh: one divide instead of a libm call, within 0.5 % of the real
-/// thing over the range it is defined on.
-///
-/// The Padé form is only a tanh up to ±3, where it reaches exactly 1 **with
-/// exactly zero slope** — and past that it climbs again, which for a
-/// distortion driven forty times is not a saturator at all. Clamping the
-/// input at 3 is therefore free: the curve is C1 across the join because the
-/// derivative there is already zero, and the result is bounded by 1 for any
-/// input at all, which is what everything downstream of it assumes.
-#[inline]
-fn tanh_approx(x: f64) -> f64 {
-    let x = x.clamp(-3.0, 3.0);
-    let x2 = x * x;
-    x * (27.0 + x2) / (27.0 + 9.0 * x2)
 }
 
 // ── The SEM filter ──
@@ -2425,7 +2384,7 @@ impl FxUnit {
                 let wet = Self::tap_cubic(&self.delay, self.write, back, 0);
                 let a = self.one_pole(loss, sr);
                 self.loop_lp[0] += a * (wet - self.loop_lp[0]);
-                let fed = tanh_approx(self.loop_lp[0] * drive) / drive;
+                let fed = tanh_bounded(self.loop_lp[0] * drive) / drive;
                 self.delay[self.write * 2] = (mono + fed * set.misc) as f32;
                 self.delay[self.write * 2 + 1] = 0.0;
                 self.write = (self.write + 1) % frames;
@@ -2494,7 +2453,7 @@ impl FxUnit {
                     for stage in 0..PHASER_STAGES {
                         x = Self::allpass_stage(x, a, &mut self.allpass[channel][stage]);
                     }
-                    self.feedback[channel] = tanh_approx(x);
+                    self.feedback[channel] = tanh_bounded(x);
                     out[channel] = input * (1.0 - set.mix * 0.5) + x * set.mix;
                 }
                 (out[0], out[1])
@@ -2518,7 +2477,7 @@ impl FxUnit {
                 let tone = self.one_pole(set.misc, sr);
                 let mut out = [0.0f64; 2];
                 for (channel, input) in [left, right].into_iter().enumerate() {
-                    let driven = tanh_approx(input * set.time);
+                    let driven = tanh_bounded(input * set.time);
                     self.loop_lp[channel] += tone * (driven - self.loop_lp[channel]);
                     // The tone knob tilts rather than cuts: at the bottom it
                     // is the low-passed signal, at the top the whole of it.
@@ -2578,7 +2537,7 @@ impl FxUnit {
                 // The depth knob drives the cabinet: "Rotating Speaker:
                 // Speed, Drive, Mic Distance".
                 let drive = 1.0 + set.mix * 6.0;
-                (tanh_approx(wet_l * drive) / drive.sqrt(), tanh_approx(wet_r * drive) / drive.sqrt())
+                (tanh_bounded(wet_l * drive) / drive.sqrt(), tanh_bounded(wet_r * drive) / drive.sqrt())
             }
             // ── Lo-fi ──
             fx::LOFI => {
@@ -2602,8 +2561,8 @@ impl FxUnit {
                 }
                 let drive = 1.0 + set.misc * LOFI_DRIVE_MAX;
                 (
-                    tanh_approx(self.hold[0] * drive) / drive.sqrt(),
-                    tanh_approx(self.hold[1] * drive) / drive.sqrt(),
+                    tanh_bounded(self.hold[0] * drive) / drive.sqrt(),
+                    tanh_bounded(self.hold[1] * drive) / drive.sqrt(),
                 )
             }
             _ => (left, right),

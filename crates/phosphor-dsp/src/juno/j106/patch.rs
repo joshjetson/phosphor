@@ -6,7 +6,8 @@
 //! checks they pass. Each patch is the eighteen-byte payload of the
 //! instrument's patch dump: sixteen sliders, 0-127, then two switch bytes.
 
-use super::super::switches::knob_for;
+use crate::switch::knob_for;
+
 use super::panel::{
     PARAM_COUNT, P_ATTACK, P_CHORUS, P_CUTOFF, P_DCO_LFO, P_DECAY, P_ENV_MOD, P_ENV_POLARITY, P_HPF,
     P_KEY_FOLLOW, P_LEVEL, P_LFO_DELAY, P_LFO_RATE, P_NOISE, P_PATCH, P_PULSE, P_PWM, P_PWM_MODE,

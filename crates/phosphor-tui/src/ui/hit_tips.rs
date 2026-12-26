@@ -48,6 +48,7 @@ pub(super) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::RowKey(_, _, 'f') => format!("star {d} click stars it {d} key f"),
         Target::RowKey(..) => format!("bypass {d} click switches it {d} key b"),
         Target::Page(_) => format!("page {d} click turns to it {d} key [ ]"),
+        Target::Drawbar { .. } => format!("drawbar {d} click or drag pulls it there {d} wheel steps {d} key j/k"),
         _ => return None,
     })
 }

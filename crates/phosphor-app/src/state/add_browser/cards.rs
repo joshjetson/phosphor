@@ -123,6 +123,13 @@ fn instrument_card(instrument: InstrumentType) -> Card {
             "16 voices \u{b7} poly",
             "neo-soul chords, ballads, jazz voicings, a warm bed under a vocal",
         ),
+        I::B3 => card(
+            "tonewheels, drawbars, Leslie",
+            "91 tonewheels on their own gears, nine drawbars a manual, percussion, scanner vibrato and a spinning Leslie.",
+            &["organ", "drawbars", "Leslie", "gospel", "jazz"],
+            "full polyphony \u{b7} 2 manuals + pedals",
+            "jazz and gospel organ, soul comping, rock grind, church swells, the Leslie speeding up",
+        ),
         I::Synth => card(
             "16 waves, the all-rounder",
             "Four oscillators over sixteen wavetables, a ladder filter and a mod matrix: Phosphor's own.",

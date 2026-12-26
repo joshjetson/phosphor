@@ -145,7 +145,7 @@ impl App {
 
     /// One press of the control under the instrument panel's cursor, sent
     /// to the audio thread.
-    fn turn_synth(&mut self, delta: i32) {
+    pub(crate) fn turn_synth(&mut self, delta: i32) {
         self.nav.adjust_synth_param(delta as f32 * phosphor_app::state::PANEL_STEP);
         self.send_synth_param_update();
     }
@@ -160,6 +160,11 @@ impl App {
     pub(crate) fn handle_face_keys(&mut self, key: crossterm::event::KeyEvent) {
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         let on_instrument = self.nav.clip_view.clip_tab == ClipTab::InstConfig;
+        // The organ's drawbar pages and its Leslie switch have keys of
+        // their own (`organ_keys`); the rest are every face's.
+        if self.nav.organ_face_here() && self.organ_face_keys(key) {
+            return;
+        }
         match key.code {
             KeyCode::Char('j') | KeyCode::Down => self.face_knob(1),
             KeyCode::Char('k') | KeyCode::Up => self.face_knob(-1),

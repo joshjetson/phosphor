@@ -67,9 +67,11 @@ mod mouse_keys;
 mod mouse_lanes;
 mod mouse_lists;
 mod mouse_modes;
+mod mouse_organ;
 mod mouse_roll;
 mod mouse_steps;
 mod mouse_wave;
+mod organ_keys;
 mod razor;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
@@ -302,6 +304,13 @@ pub struct App {
     /// A sampler pad or one sound off it, waiting for `p` on any key of any
     /// sampler. See [`phosphor_app::sampler::clipboard`].
     pub(crate) sampler_clip: Option<phosphor_app::sampler::clipboard::SamplerClip>,
+    /// An organ drawbar set, yanked with `y` on its page, waiting for `p`
+    /// on another: its bars as stored, part-way ones included.
+    pub(crate) drawbar_clip: Option<Vec<f32>>,
+    /// A run of digits dialling an organ's drawbars: the mark the run's
+    /// steps are folded back to, so the whole registration is one press of
+    /// `u`, and the step the run left newest.
+    pub(crate) organ_dial: Option<(u64, u64)>,
     /// What the Phosphor Deck is holding — its SHIFT, its pad mode, its
     /// faders' grip. See `deck`.
     pub(crate) deck: deck::DeckState,
@@ -783,6 +792,8 @@ impl App {
             clip_ride: None,
             yanked_link: None,
             sampler_clip: None,
+            drawbar_clip: None,
+            organ_dial: None,
             deck: deck::DeckState::default(),
             deck_pads,
             learn_route,

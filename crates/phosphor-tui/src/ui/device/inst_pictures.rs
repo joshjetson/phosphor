@@ -36,7 +36,9 @@ pub(crate) fn draw(buf: &mut Buffer, area: Rect, sound: Sound, kind: Picture, in
     match phosphor_app::device::pictures::pictures(sound.instrument) {
         Some(Pictures::Subtractive(set)) => subtractive(buf, area, sound, set, kind, ink, hot, stage),
         Some(Pictures::Fm) => super::fm::draw(buf, area, sound, kind, ink, hot),
-        None => {}
+        // The organ's picture is its drawbars, drawn by its own face and
+        // strip (`organ_face`), not one of these four.
+        Some(Pictures::Organ) | None => {}
     }
 }
 
@@ -65,8 +67,10 @@ fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, ki
 /// A picture's title words: what it is and the numbers that shape it.
 #[must_use]
 pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
-    let Some(Pictures::Subtractive(set)) = phosphor_app::device::pictures::pictures(sound.instrument) else {
-        return super::fm::caption(sound, kind);
+    let set = match phosphor_app::device::pictures::pictures(sound.instrument) {
+        Some(Pictures::Subtractive(set)) => set,
+        Some(Pictures::Fm) => return super::fm::caption(sound, kind),
+        Some(Pictures::Organ) | None => return String::new(),
     };
     let p = sound.params;
     let secs = |s: f64| if s < 1.0 { format!("{:.0}ms", s * 1000.0) } else { format!("{s:.1}s") };

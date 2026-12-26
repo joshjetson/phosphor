@@ -63,7 +63,7 @@
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
-use crate::level::soft_saturate;
+use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 
 const PI: f64 = std::f64::consts::PI;
@@ -875,14 +875,6 @@ const SELF_OSC_KNEE: f64 = 0.9;
 /// however negative its damping is, and this bank has patches whose sound
 /// source is the filter.
 const SELF_OSC_SEED: f64 = 0.05;
-
-/// Rational tanh: one divide instead of a libm call, and within 0.5% of the
-/// real thing over the range the ladder puts through it.
-#[inline]
-fn tanh_approx(x: f64) -> f64 {
-    let x2 = x * x;
-    x * (27.0 + x2) / (27.0 + 9.0 * x2)
-}
 
 #[derive(Debug, Clone)]
 struct Ladder {

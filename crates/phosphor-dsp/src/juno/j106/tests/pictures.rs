@@ -1,8 +1,9 @@
 //! The pictures against the code they picture, tick by tick and sample by
 //! sample, as the Juno-60's are held against its voice.
 
+use crate::switch::knob_for;
+
 use super::super::super::ladder::{gain_for, ringing_at, Ladder};
-use super::super::super::switches::knob_for;
 use super::super::circuits::OutputHpf;
 use super::super::curves::*;
 use super::super::env_digital::{DigitalEnv, EnvSettings};

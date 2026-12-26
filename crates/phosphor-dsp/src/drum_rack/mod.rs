@@ -124,6 +124,7 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 use crate::level::soft_saturate;
 use crate::filter::Svf;
 use crate::sampler::Sampler;
+use crate::switch::{self, knob_at, selector};
 
 /// Fixed headroom trim on the voice sum, applied after the gain knob.
 ///
@@ -300,27 +301,11 @@ fn discrete_steps(index: usize) -> Option<usize> {
     }
 }
 
-/// One knob into one of `count` equal steps.
-///
-/// Total by construction: `params` is public, so the knob can arrive as
-/// anything at all. The float-to-int cast saturates in both directions and
-/// turns NaN into zero, so every input lands on a real position.
-fn selector(value: f32, count: usize) -> usize {
-    ((value * (count as f32 - 0.01)) as usize).min(count - 1)
-}
-
-/// The knob position in the middle of step `index` of `count` — the one
-/// position in the step that no amount of float rounding can push into a
-/// neighbour. The inverse of [`selector`].
-fn knob_for(index: usize, count: usize) -> f32 {
-    (index as f32 + 0.5) / count as f32
-}
-
 /// The knob position that selects kit `index`, for a caller sweeping the rack
 /// from outside — a level measurement, an export, a test.
 #[must_use]
 pub fn kit_knob(index: usize) -> f32 {
-    knob_for(index.min(KIT_COUNT - 1), KIT_COUNT)
+    knob_at(index, KIT_COUNT)
 }
 
 /// Which parameter indices are switches (rendered as labels, not bars).
@@ -329,24 +314,15 @@ pub fn is_discrete(index: usize) -> bool {
     discrete_steps(index).is_some()
 }
 
-/// The knob position one step up or down from `value`. Knobs are unchanged.
-///
-/// Steps by *index* rather than by adding a fraction of the travel. Adding
-/// 1/10 of the range ten times does not arrive at 1.0 — the error is a few ulps
-/// either way, and a step boundary missed by one ulp is a keypress that
-/// visibly does nothing. The DX7's bank knob stalled that way.
+/// The knob position one step up or down from `value`, by index (see
+/// [`switch::step`]). Knobs are unchanged.
 ///
 /// Every slot, the retired kits' included: this walk is what numbers the
 /// positions a session stores, so it has to keep counting them. A keypress
 /// goes through [`step_played`] instead.
 #[must_use]
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    let Some(count) = discrete_steps(index) else { return value };
-    let current = selector(value, count);
-    knob_for(
-        if up { (current + 1).min(count - 1) } else { current.saturating_sub(1) },
-        count,
-    )
+    switch::step(value, discrete_steps(index), up)
 }
 
 /// Where a keypress moves the control at `index` from `value`: one step, as

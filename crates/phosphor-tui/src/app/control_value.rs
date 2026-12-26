@@ -31,6 +31,9 @@ impl App {
 
     /// The control under the cursor as it reads now.
     fn reading_here(&self) -> Option<String> {
+        if let Some(registration) = self.organ_reading_here() {
+            return Some(registration);
+        }
         if self.nav.clip_view.clip_tab == ClipTab::InstConfig {
             let view = self.nav.panel()?;
             let index = self.nav.clip_view.synth_param_cursor;
@@ -60,6 +63,9 @@ impl App {
     }
 
     fn type_synth_value(&mut self, text: &str) -> bool {
+        if let Some(answered) = self.organ_typed(text) {
+            return answered;
+        }
         let Some(view) = self.nav.panel() else { return false };
         let (instrument, plugin) = (view.instrument, view.plugin);
         let index = self.nav.clip_view.synth_param_cursor;

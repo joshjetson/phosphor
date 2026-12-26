@@ -1,6 +1,7 @@
 //! The Juno-60's factory bank: all 56 patches, as Roland's charts print them.
 
-use super::super::switches::{knob_at, selector};
+use crate::switch::{knob_at, selector};
+
 use super::voice::PwmSource;
 
 // ── Patches ──
