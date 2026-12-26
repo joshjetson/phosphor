@@ -18,7 +18,9 @@ pub mod files;
 pub mod gesture;
 pub mod routing;
 pub mod routings_list;
+pub mod import_job;
 pub mod saved;
+pub mod table_cache;
 pub mod table_edit;
 pub mod user;
 #[cfg(test)]

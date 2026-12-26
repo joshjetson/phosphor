@@ -27,7 +27,10 @@ pub fn read(bytes: &[u8]) -> Result<(Vec<f32>, usize), String> {
         return Err("the .wt file holds no frames".into());
     }
     let wide = if flags & INT16 != 0 { 2 } else { 4 };
-    let body = bytes.get(12..12 + size * count * wide).ok_or("the .wt file is cut short")?;
+    // The header's sizes multiplied checked: a nonsense header would
+    // overflow on a 32-bit machine.
+    let end = size.checked_mul(count).and_then(|n| n.checked_mul(wide)).and_then(|n| n.checked_add(12)).ok_or("the .wt header names an impossible size")?;
+    let body = bytes.get(12..end).ok_or("the .wt file is cut short")?;
     let points = if wide == 2 {
         body.as_chunks::<2>().0.iter().map(|&b| f32::from(i16::from_le_bytes(b)) / 32768.0).collect()
     } else {

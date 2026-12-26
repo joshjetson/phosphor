@@ -41,7 +41,7 @@ pub(super) fn gesture_hints(nav: &NavState) -> Option<Vec<Hint>> {
             ("J/K", "move"),
             ("n", "normalise"),
             ("f", "fill"),
-            ("x", "keep"),
+            ("w", "write"),
             ("esc", "done"),
         ],
         Mode::Off if nav.wavetable_mod.chip.is_some() => {
@@ -53,13 +53,13 @@ pub(super) fn gesture_hints(nav: &NavState) -> Option<Vec<Hint>> {
 
 /// The panel's or face's own hints, with the page's own keys after the
 /// modulation ones: `e` on an LFO page, where it draws the LFO's shape; on
-/// an oscillator page `e`, `i` and `x`, which edit, import and keep its
+/// an oscillator page `e`, `i` and `w`, which edit, import and write its
 /// table.
 pub(super) fn with_page_keys(nav: &NavState, mut keys: Vec<Hint>) -> Vec<Hint> {
     let page: &[Hint] = if nav.lfo_page_here().is_some() {
         &[("e", "draw")]
     } else if nav.osc_page_here().is_some() {
-        &[("e", "edit"), ("i", "import"), ("x", "keep")]
+        &[("e", "edit"), ("i", "import"), ("w", "write")]
     } else {
         &[]
     };

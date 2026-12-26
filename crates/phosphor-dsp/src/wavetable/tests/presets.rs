@@ -2,13 +2,12 @@
 //! owner has heard go wrong on other instruments: no offset at the output,
 //! no step where a note starts or ends, no pitched tone the note does not
 //! have at any moment of it, no chord into the saturator, and no two
-//! presets the same. New presets join the bank and these tests at once.
-
-use std::collections::HashSet;
+//! presets that sound alike. New presets join the bank and these tests at
+//! once.
 
 use phosphor_plugin::{MidiEvent, Plugin};
 
-use super::{frames, off, on, render, synth, SR};
+use super::{frames, off, on, render, steepest, synth, SR};
 use crate::level::SATURATION_KNEE;
 use crate::switch::selector;
 use crate::testkit::{alias_db, dc_db, peak, rms};
@@ -99,11 +98,13 @@ fn frozen(index: usize, envs: [f32; ENVS], lfo: f32, note: u8) -> [f32; PARAM_CO
 }
 
 /// The moments of a note a preset's timbre passes through: its envelopes
-/// at their peak and at their sustain, the LFO at either end.
+/// at their peak, at their sustain, and run down to nothing — where a
+/// pluck's filter or table ends, which may be another sound again — the
+/// LFO at either end.
 fn moments(index: usize) -> Vec<([f32; ENVS], f32)> {
     let preset = patch(index);
     let sustain: [f32; ENVS] = std::array::from_fn(|e| preset[env_param(e, env::SUSTAIN)]);
-    [[1.0; ENVS], sustain].into_iter().flat_map(|envs| [(envs, 1.0), (envs, -1.0)]).collect()
+    [[1.0; ENVS], sustain, [0.0; ENVS]].into_iter().flat_map(|envs| [(envs, 1.0), (envs, -1.0)]).collect()
 }
 
 /// Every fundamental a held `note` on `panel` sounds: each unison voice of
@@ -193,10 +194,6 @@ fn no_preset_holds_an_offset() {
     }
 }
 
-/// The largest move from one sample to the next.
-fn steepest(x: &[f32]) -> f32 {
-    x.windows(2).map(|p| (p[1] - p[0]).abs()).fold(0.0, f32::max)
-}
 
 /// No preset steps where a note starts or ends: a chord's first samples are
 /// a small share of its peak (an attack starts from nothing), its last
@@ -237,16 +234,76 @@ fn no_chord_reaches_the_saturator() {
     }
 }
 
-/// No two presets sound the same: a chord on each renders to its own
-/// samples. (That no two panels are alike is the program banks' own test.)
+/// Bands a timbre is measured in: 24 a third of an octave apart, from
+/// 60 Hz up.
+const BANDS: usize = 24;
+
+/// How a preset sounds, as numbers two presets can be told apart by: a
+/// chord on it, cut into four quarters of half a second, each quarter's
+/// spectrum summed into third-octave bands, in decibels under the chord's
+/// loudest band — its timbre and how it moves, its level aside.
+fn timbre(index: usize) -> Vec<f64> {
+    use rustfft::num_complex::Complex;
+    const LEN: usize = 4096;
+    let chord: Vec<(usize, MidiEvent)> = [48u8, 55, 64].iter().map(|&n| (0, on(n, 100, 0))).collect();
+    let (left, _) = render(&mut on_preset(index, &patch(index)), &chord, frames(0.5));
+    let fft = rustfft::FftPlanner::new().plan_fft_forward(LEN);
+    let quarter = left.len() / 4;
+    let mut bands: Vec<f64> = (0..4)
+        .flat_map(|q| {
+            let mut buffer: Vec<Complex<f64>> = left[q * quarter..q * quarter + LEN].iter().map(|&x| Complex::new(f64::from(x), 0.0)).collect();
+            fft.process(&mut buffer);
+            let mut energy = [0.0f64; BANDS];
+            for (bin, value) in buffer.iter().enumerate().take(LEN / 2).skip(1) {
+                let hz = bin as f64 * SR / LEN as f64;
+                let band = (3.0 * (hz / 60.0).log2()).floor();
+                if (0.0..BANDS as f64).contains(&band) {
+                    energy[band as usize] += value.norm_sqr();
+                }
+            }
+            energy
+        })
+        .map(|e| 10.0 * e.max(1.0e-20).log10())
+        .collect();
+    let top = bands.iter().copied().fold(f64::MIN, f64::max);
+    // Each band within 60 dB of the loudest: what lies under that is
+    // nothing the ear tells apart.
+    bands.iter_mut().for_each(|b| *b = (*b - top).max(-60.0));
+    bands
+}
+
+/// How far apart two presets sound: the root mean square of their bands'
+/// differences, in decibels.
+fn apart(a: &[f64], b: &[f64]) -> f64 {
+    (a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f64>() / a.len() as f64).sqrt()
+}
+
+/// No two presets sound alike: every pair's timbres — spectrum and motion,
+/// level aside — stand at least 1.5 dB apart on average across their bands:
+/// the same sound to the ear, not merely different samples, is what this
+/// refuses. Measured, the closest pair is Minor Stab and Major Stab at
+/// 2.38 dB (one interval a semitone apart), then Digital Keys and Rate Seq
+/// at 2.68. (That no two panels are alike is the program banks' own test.)
 #[test]
 fn every_preset_is_its_own_sound() {
-    let mut heard = HashSet::new();
-    for (index, name) in PATCH_NAMES.iter().enumerate() {
-        let chord: Vec<(usize, MidiEvent)> = [48u8, 55, 64].iter().map(|&n| (0, on(n, 100, 0))).collect();
-        let (left, right) = render(&mut on_preset(index, &patch(index)), &chord, frames(0.5));
-        let bits: Vec<u32> = left.iter().chain(&right).map(|x| x.to_bits()).collect();
-        assert!(heard.insert(bits), "{name} sounds as another preset does");
+    let timbres: Vec<Vec<f64>> = (0..PATCH_COUNT).map(timbre).collect();
+    for a in 0..PATCH_COUNT {
+        for b in a + 1..PATCH_COUNT {
+            let gap = apart(&timbres[a], &timbres[b]);
+            assert!(gap >= 1.5, "{} and {} sound alike: {gap:.2} dB apart", PATCH_NAMES[a], PATCH_NAMES[b]);
+        }
     }
-    assert_eq!(heard.len(), PATCH_COUNT);
+}
+
+/// The closest pairs, printed: where the floor above comes from.
+#[test]
+#[ignore = "a measurement, run by hand"]
+fn measure_the_closest_presets() {
+    let timbres: Vec<Vec<f64>> = (0..PATCH_COUNT).map(timbre).collect();
+    let mut pairs: Vec<(f64, usize, usize)> =
+        (0..PATCH_COUNT).flat_map(|a| (a + 1..PATCH_COUNT).map(move |b| (a, b))).map(|(a, b)| (apart(&timbres[a], &timbres[b]), a, b)).collect();
+    pairs.sort_by(|x, y| x.0.total_cmp(&y.0));
+    for (gap, a, b) in pairs.iter().take(8) {
+        println!("{gap:6.2} dB  {} / {}", PATCH_NAMES[*a], PATCH_NAMES[*b]);
+    }
 }

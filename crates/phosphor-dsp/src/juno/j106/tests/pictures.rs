@@ -3,7 +3,7 @@
 
 use crate::switch::knob_for;
 
-use super::super::super::ladder::{gain_for, ringing_at, Ladder};
+use crate::ladder::{gain_for, ringing_at, Ladder};
 use super::super::circuits::OutputHpf;
 use super::super::curves::*;
 use super::super::env_digital::{DigitalEnv, EnvSettings};

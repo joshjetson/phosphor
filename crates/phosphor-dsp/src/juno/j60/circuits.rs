@@ -6,8 +6,8 @@ use crate::memo::Memo;
 
 use super::super::hpf::{one_pole_gain, OnePole};
 #[cfg(test)]
-use super::super::ladder::gain_for;
-use super::super::ladder::{ringing_at, Ladder};
+use crate::ladder::gain_for;
+use crate::ladder::{ringing_at, Ladder};
 use super::curves::cutoff_hz;
 
 // ── HPF ──

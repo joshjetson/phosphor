@@ -4,10 +4,10 @@
 
 use phosphor_plugin::MidiEvent;
 
-use super::{cc, frames, off, on, render, synth};
+use super::{cc, frames, off, on, render, steepest, synth};
 use crate::switch::knob_for;
 use crate::wavetable::curves::MAX_GLIDE_SECONDS;
-use crate::wavetable::panel::{env, env_param, MAX_POLY, P_GLIDE, P_GLIDE_MODE, P_POLY, P_VOICE_MODE, VOICE_MODES};
+use crate::wavetable::panel::{env, env_param, osc, osc_param, MAX_POLY, P_GLIDE, P_GLIDE_MODE, P_POLY, P_VOICE_MODE, VOICE_MODES};
 use crate::wavetable::WavetableSynth;
 
 fn sounding(s: &WavetableSynth) -> Vec<u8> {
@@ -16,6 +16,25 @@ fn sounding(s: &WavetableSynth) -> Vec<u8> {
 
 fn held(s: &WavetableSynth) -> Vec<u8> {
     s.voices.iter().filter(|v| v.is_held()).map(|v| v.note).collect()
+}
+
+/// A voice taken from a sounding note for a new one does not click: on
+/// sines, where a step would stand out tens of times over, a ninth key
+/// struck over eight held moves the output no more than twice as far in a
+/// sample as the chord held before it or after.
+#[test]
+fn a_stolen_voice_does_not_click() {
+    let sines = [(osc_param(0, osc::POS), 0.0)];
+    let held: Vec<(usize, MidiEvent)> = [48u8, 52, 55, 59, 60, 64, 67, 71].iter().map(|&n| (0, on(n, 100, 0))).collect();
+    let mut s = synth(&sines);
+    let (before, _) = render(&mut s, &held, frames(0.3));
+    assert_eq!(sounding(&s).len(), 8, "the chord did not fill the voices");
+    let (after, _) = render(&mut s, &[(0, on(74, 100, 0))], frames(0.3));
+    assert!(sounding(&s).contains(&74) && sounding(&s).len() == 8, "the ninth key took no voice");
+    let steady = steepest(&before[frames(0.2)..]).max(steepest(&after[frames(0.2)..]));
+    let joined: Vec<f32> = before[frames(0.25)..].iter().chain(&after[..frames(0.1)]).copied().collect();
+    let across = steepest(&joined);
+    assert!(across <= 2.0 * steady, "the steal moved {across} in a sample against {steady} held");
 }
 
 /// A note's voice is a note's voice: struck again it comes back to the

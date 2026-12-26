@@ -16,7 +16,7 @@ use super::comb::{Comb, FEEDBACK_MAX};
 use super::formant;
 use crate::filter::{Svf, SvfCoeffs};
 use crate::dc_block::DcBlock;
-use crate::juno::ladder::Ladder;
+use crate::ladder::Ladder;
 use crate::level::tanh_bounded;
 use crate::oversample::Oversampler;
 
@@ -356,5 +356,5 @@ fn section(svf: &mut Svf, x: f64, c: SvfCoeffs, (low, band, high): (f64, f64, f6
 /// prewarp runs away.
 #[must_use]
 pub fn prewarped(hz: f64, sample_rate: f64) -> f64 {
-    crate::juno::ladder::gain_for(hz, sample_rate)
+    crate::ladder::gain_for(hz, sample_rate)
 }

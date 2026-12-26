@@ -100,9 +100,66 @@ impl Fade {
         self.target > 0.0 || self.share.value > 0.0
     }
 
+    /// Gone all the way: what a [`Switch`] waits for.
+    #[must_use]
+    pub fn silent(&self) -> bool {
+        !self.present()
+    }
+
     /// The next sample's share.
     #[inline]
     pub fn next(&mut self) -> f32 {
         self.share.next()
+    }
+}
+
+/// A switch no crossfade can carry — a warp's type, a stack's size,
+/// oversampling, a filter's type, the sub's shape, the noise's colour —
+/// thrown under a sounding note. Its part fades out on its [`Fade`], the
+/// switch lands while it is silent, and the part fades back in: twice
+/// [`FADE_TICKS`], 5.3 ms at 48 kHz, never a step. Nothing runs twice and
+/// the per-sample loop is untouched: the fade it rides is the one the
+/// part already has.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Switch<K> {
+    held: K,
+}
+
+/// What a [`Switch`] gives a tick: the setting in force, whether the part
+/// may be heard (false while it fades out for a change), and whether the
+/// setting landed this tick under a note — when what the part remembers of
+/// the old setting is to be cleared.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Settled<K> {
+    pub key: K,
+    pub heard: bool,
+    pub landed: bool,
+}
+
+impl<K: Copy + PartialEq> Switch<K> {
+    #[must_use]
+    pub const fn new(key: K) -> Self {
+        Self { held: key }
+    }
+
+    /// The setting in force.
+    #[must_use]
+    pub fn key(&self) -> K {
+        self.held
+    }
+
+    /// `wanted` against the setting in force, the part's fade `presence`
+    /// as the last tick left it; on a note's first tick (`snap`) it is
+    /// there at once.
+    pub fn settle(&mut self, wanted: K, presence: &Fade, snap: bool) -> Settled<K> {
+        if snap || wanted == self.held {
+            self.held = wanted;
+            return Settled { key: wanted, heard: true, landed: false };
+        }
+        if presence.silent() {
+            self.held = wanted;
+            return Settled { key: wanted, heard: true, landed: true };
+        }
+        Settled { key: self.held, heard: false, landed: false }
     }
 }

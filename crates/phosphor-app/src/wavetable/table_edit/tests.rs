@@ -160,6 +160,28 @@ fn normalise_and_fill() {
     }
 }
 
+/// The editor builds only the frames it changes, yet its table is the very
+/// one its file builds from scratch: the same id and the same points, so a
+/// song saved and opened again plays what was heard.
+#[test]
+fn an_edited_table_is_the_one_its_file_builds() {
+    let mut nav = nav_on(osc_param(0, osc::POS));
+    nav.open_table_edit();
+    nav.add_table_frame();
+    nav.hold_table_frame();
+    nav.raise_table_column(5);
+    nav.walk_table_column(3);
+    nav.hold_table_frame();
+    nav.shift_table_frame(false);
+    nav.normalise_table_frame();
+    let mine = nav.tracks[nav.track_cursor].user_tables[0].clone().unwrap();
+    let rebuilt = UserTable::from_bytes(&mine.name, mine.bytes().unwrap().clone(), mine.place).unwrap();
+    assert_eq!(rebuilt.id, mine.id, "the file builds another table");
+    let (a, b) = (rebuilt.table().unwrap(), mine.table().unwrap());
+    assert_eq!(a.cycles(), b.cycles());
+    assert_eq!(a.frames(), b.frames());
+}
+
 /// How long an edit of a full table takes: the cost every key pays.
 #[test]
 #[ignore = "a measurement, run by hand"]
@@ -170,10 +192,17 @@ fn measure_an_edit_of_256_frames() {
         nav.add_table_frame();
     }
     let points: Vec<f32> = frames(&nav).frame(0).repeat(256);
-    let table = user::from_points("big", &points, FRAME, true, nav.table_place(0)).unwrap();
+    let table = crate::wavetable::user::tests::table_of("big", &points, nav.table_place(0));
     nav.put_user_table(0, table);
-    let started = std::time::Instant::now();
     nav.hold_table_frame();
+    // The first edit works the cache out; the ones after pay only their
+    // own frame.
+    let started = std::time::Instant::now();
     nav.raise_table_column(1);
-    println!("an edit of 256 frames took {:?}", started.elapsed());
+    println!("the first edit of 256 frames took {:?}", started.elapsed());
+    let started = std::time::Instant::now();
+    for _ in 0..10 {
+        nav.raise_table_column(1);
+    }
+    println!("each edit after took {:?}", started.elapsed() / 10);
 }

@@ -54,7 +54,9 @@ use lfo::JunoLfo;
 use voice::*;
 
 #[cfg(test)]
-use super::{dco::JunoDco, ladder::Ladder, TWO_PI};
+use super::{dco::JunoDco, TWO_PI};
+#[cfg(test)]
+use crate::ladder::Ladder;
 #[cfg(test)]
 use circuits::{chorus_mode, exact_gain, table_gain, JunoFilter, JunoHpf, HPF_CORNERS};
 #[cfg(test)]

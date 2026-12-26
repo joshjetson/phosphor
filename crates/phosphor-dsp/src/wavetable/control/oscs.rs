@@ -62,8 +62,20 @@ pub(super) fn tick(
     for o in 0..OSCS {
         let other = OSCS - 1 - o;
         let s = &mut sound.oscs[o];
+        // The warp's type, the stack's size and the oversampling cannot be
+        // crossfaded: changed under a note, the oscillator dips out, the
+        // change lands while it is silent, and it comes back.
+        let mut settings = unison(panel, knob, o);
+        let hq = Hq::ALL[selector(panel[osc_param(o, osc::HQ)], HQ_MODES)];
+        let wanted = (warps[o], settings.count, hq.oversampled(warps[o]));
+        let settled = s.switch.settle(wanted, &s.presence, snap);
+        let (warp, count, oversampled) = settled.key;
+        settings.count = count;
+        if settled.landed {
+            oscs[o].clear_halfband();
+        }
         // Switched in or out under a note, it fades.
-        s.presence.set(if heard[o] { 1.0 } else { 0.0 }, snap);
+        s.presence.set(if heard[o] && settled.heard { 1.0 } else { 0.0 }, snap);
         s.presence.tick(samples);
         // An oscillator the other one's warp reads runs, heard or not —
         // while the other one is heard to need it. One that does not run
@@ -75,7 +87,7 @@ pub(super) fn tick(
             continue;
         }
         let snap = snap || !ran;
-        s.warp = warps[o];
+        s.warp = warp;
         s.road.set(route(panel[osc_param(o, osc::ROUTE)]), samples, snap);
         let amount = knob(osc_param(o, osc::WARP_AMOUNT));
         // Every warp stretches the spectrum further the more of it there
@@ -84,11 +96,9 @@ pub(super) fn tick(
         let widest_amount = if snap { amount } else { amount.max(s.warp_amount.value) };
         aim(&mut s.warp_amount, amount, samples, snap);
 
-        let settings = unison(panel, knob, o);
         if settings != s.stack.settings {
             s.stack = Stack::new(settings);
         }
-        let oversampled = Hq::ALL[selector(panel[osc_param(o, osc::HQ)], HQ_MODES)].oversampled(warps[o]);
         let rate = if oversampled { 2.0 * ctx.sample_rate } else { ctx.sample_rate };
         let base = step_for(hz[o], rate);
         // A stack that has grown or shrunk, or changed its rate, lands its
@@ -103,7 +113,7 @@ pub(super) fn tick(
         // takes away what the warp makes past it.
         let fastest = (oscs[o].widest_step(&s.stack) * CYCLE).max(base * s.stack.widest) / CYCLE * rate;
         s.reach = ctx.limit / fastest.max(1.0e-9);
-        let sharpest = fastest * Shaping::new(warps[o], f64::from(widest_amount), s.reach).stretch(hz[o], hz[other]);
+        let sharpest = fastest * Shaping::new(warp, f64::from(widest_amount), s.reach).stretch(hz[o], hz[other]);
         let band = memos.band[o].get((sharpest.to_bits(), ctx.limit.to_bits()), || Band::for_pitch(sharpest, ctx.limit));
         s.lanes = Lanes::new(ctx.tables[o], band);
         // A table swapped under the note fades out across its ticks; a

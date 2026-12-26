@@ -178,6 +178,90 @@ mod tests {
         }
     }
 
+    /// Every chip dragged onto a knob of every page that has one routes
+    /// that source onto that knob (or, where the source cannot reach it,
+    /// routes nothing), each one step taken back after.
+    #[test]
+    fn every_chip_drags_onto_a_knob_of_every_page() {
+        let mut app = on_knob(cutoff());
+        let count = app.nav.wavetable_panel().unwrap().len();
+        let sections = phosphor_app::device::sections::panel_sections(InstrumentType::Wavetable, count);
+        let mut pages = 0;
+        for section in sections.iter() {
+            let Some(knob) = (section.start..section.end).find(|&i| phosphor_dsp::wavetable::panel::is_destination(i)) else { continue };
+            pages += 1;
+            for (chip, &source) in routing::CHIPS.iter().enumerate() {
+                app.nav.clip_view.synth_param_cursor = knob;
+                frame(&mut app);
+                let from = spot(&app, Target::Control(Control::Chip(chip)));
+                let to = spot(&app, Target::Control(Control::Inst(knob)));
+                mouse(&mut app, MouseEventKind::Down(MouseButton::Left), from, KeyModifiers::NONE);
+                mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (from.0, from.1 + 1), KeyModifiers::NONE);
+                mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), to, KeyModifiers::NONE);
+                mouse(&mut app, MouseEventKind::Up(MouseButton::Left), to, KeyModifiers::NONE);
+                frame(&mut app);
+                press(&mut app, KeyCode::Enter);
+                let made: Vec<_> = routings(&app).iter().map(|p| (p.routing.source, p.routing.dest)).collect();
+                if routing::refusal(source, knob).is_some() {
+                    assert!(made.is_empty(), "{source:?} reached {} which it cannot", section.name);
+                } else {
+                    assert_eq!(made, vec![(source, knob)], "chip {chip} dropped on {} ({knob})", section.name);
+                    app.perform_undo();
+                    app.after_input();
+                }
+                assert!(routings(&app).is_empty(), "the routing was not taken back");
+            }
+        }
+        assert!(pages >= 10, "only {pages} pages had a knob to drop on");
+    }
+
+    /// The source list at the smallest size: every source reached with `j`
+    /// is drawn, the list scrolling to it.
+    #[test]
+    fn the_source_list_fits_60_by_16() {
+        let mut app = on_knob(cutoff());
+        press(&mut app, KeyCode::Char('a'));
+        let sources = routing::sources();
+        let start = match app.nav.wavetable_mod.mode {
+            Mode::Choosing { cursor, .. } => cursor,
+            _ => panic!("a opened no source list"),
+        };
+        for step in 0..sources.len() {
+            crate::test_mouse::frame_at(&mut app, 60, 16);
+            let text = crate::test_support::screen(&app, 60, 16);
+            let at = (start + step).min(sources.len() - 1);
+            let name = routing::source_name(sources[at]);
+            assert!(text.contains(name), "{name} is not drawn at 60x16:\n{text}");
+            assert_eq!(tag(&app), "-- MOD --");
+            press(&mut app, KeyCode::Char('j'));
+        }
+    }
+
+    /// The routings list at the smallest size: every routing reached with
+    /// `j` is drawn.
+    #[test]
+    fn the_routings_list_fits_60_by_16() {
+        let mut app = on_knob(cutoff());
+        for _ in 0..4 {
+            press(&mut app, KeyCode::Char('a'));
+            press(&mut app, KeyCode::Enter);
+            press(&mut app, KeyCode::Enter);
+            press(&mut app, KeyCode::Char('j'));
+        }
+        app.nav.clip_view.synth_param_cursor = cutoff();
+        let made = routings(&app);
+        assert!(made.len() >= 2, "too few routings made: {}", made.len());
+        press_shift(&mut app, 'A');
+        assert_eq!(tag(&app), "-- ROUTINGS --");
+        for placed in &made {
+            crate::test_mouse::frame_at(&mut app, 60, 16);
+            let text = crate::test_support::screen(&app, 60, 16);
+            let name = routing::source_name(placed.routing.source);
+            assert!(text.contains(name), "the {name} routing is not drawn at 60x16:\n{text}");
+            press(&mut app, KeyCode::Char('j'));
+        }
+    }
+
     /// Leaving the panel mid-gesture puts the gesture away: a held depth
     /// kept, a carried chip put down.
     #[test]

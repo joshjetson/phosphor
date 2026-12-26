@@ -179,6 +179,13 @@ impl Osc {
             let draw = 0.5 + 0.5 * white_noise(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ u as u64);
             *slot = ((phase + randomness * draw).rem_euclid(1.0) * CYCLE) as u32;
         }
+        self.clear_halfband();
+    }
+
+    /// Nothing left in the halfband or the DC blockers: what oversampling
+    /// switched on, or a warp changed, under a note starts from — the
+    /// memory of the last time they ran would come out as a burst.
+    pub fn clear_halfband(&mut self) {
         self.decimators.iter_mut().for_each(Decimator::clear);
         self.blockers.iter_mut().for_each(DcBlock::reset);
     }

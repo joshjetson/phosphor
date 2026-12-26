@@ -39,6 +39,8 @@ pub enum InputModalKind {
     /// The points in a frame of a wavetable file that does not say
     /// ("2048").
     FrameSize,
+    /// The name an oscillator's table is written to the library under.
+    TableName,
 }
 
 #[derive(Debug)]

@@ -17,7 +17,10 @@
 //! found.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+
+use phosphor_dsp::wavetable::table::build::{assemble, Builder};
 
 use phosphor_dsp::wavetable::panel::OSCS;
 use phosphor_dsp::wavetable::{factory_table, factory_tables};
@@ -104,42 +107,84 @@ pub enum Imported {
     AskFrameSize { name: String, points: Vec<f32> },
 }
 
+/// How far a table's building has come, for whoever watches it from
+/// another thread, and the switch that stops it: an import on its own
+/// thread shows the one and Esc throws the other.
+#[derive(Debug, Default)]
+pub struct Building {
+    /// Frames worked out so far, of all there are to do.
+    pub done: AtomicUsize,
+    pub total: AtomicUsize,
+    pub cancel: AtomicBool,
+}
+
+/// What a cancelled build says.
+pub const CANCELLED: &str = "cancelled";
+
 /// The file at `path` as a user table for an oscillator whose table knob
 /// names factory place `place` — or, with `frame`, its points cut into
-/// frames of that size whatever the file says.
+/// frames of that size whatever the file says — its building told to
+/// `building`.
 ///
 /// # Errors
 ///
-/// Words for a player when the file cannot be read or holds no frame.
-pub fn import(path: &Path, frame: Option<usize>, place: usize) -> Result<Imported, String> {
+/// Words for a player when the file cannot be read or holds no frame, or
+/// [`CANCELLED`].
+pub fn import(path: &Path, frame: Option<usize>, place: usize, building: &Building) -> Result<Imported, String> {
     let name = files::table_name(path);
     let (points, frame, smooth) = match (files::read(path)?, frame) {
         (Contents::Frames { points, .. } | Contents::AskFrameSize { points }, Some(frame)) => (points, frame, true),
         (Contents::Frames { points, frame, smooth }, None) => (points, frame, smooth),
         (Contents::AskFrameSize { points }, None) => return Ok(Imported::AskFrameSize { name, points }),
     };
-    from_points(&name, &points, frame, smooth, place).map(Imported::Table)
+    from_points(&name, &points, frame, smooth, place, building).map(Imported::Table)
 }
 
-/// `points` in frames of `frame` as a user table, built from the file its
-/// frames are written as, so the table is the one that file will always
-/// build. Frames of 2048 points are written as they are — one build;
-/// frames of another size are made 2048-point frames by a first build.
+/// `points` in frames of `frame` as a user table: the table the file its
+/// frames are written as always builds. Frames of 2048 points are built as
+/// they are; frames of another size are made 2048-point frames by a first
+/// build, whose cycles are the frames built. A frame at a time, each one
+/// counted on `building` and the build stopped when it is cancelled.
 ///
 /// # Errors
 ///
-/// Words for a player when not one whole frame is there.
-pub fn from_points(name: &str, points: &[f32], frame: usize, smooth: bool, place: usize) -> Result<UserTable, String> {
-    let short = || format!("{name} is shorter than one frame of {frame} points");
-    if frame == FRAME {
-        let whole = (points.len() / FRAME).min(phosphor_plugin::wavetable::MAX_FRAMES) * FRAME;
-        if whole == 0 {
-            return Err(short());
-        }
-        return UserTable::from_bytes(name, Arc::from(files::riff::write(&points[..whole], FRAME, smooth)), place);
+/// Words for a player when not one whole frame is there, or [`CANCELLED`].
+pub fn from_points(name: &str, points: &[f32], frame: usize, smooth: bool, place: usize, building: &Building) -> Result<UserTable, String> {
+    let frames = (points.len() / frame.max(2)).min(phosphor_plugin::wavetable::MAX_FRAMES);
+    if frame < 2 || frames == 0 {
+        return Err(format!("{name} is shorter than one frame of {frame} points"));
     }
-    let first = files::build_table(name, points, frame, smooth).ok_or_else(short)?;
-    UserTable::from_bytes(name, Arc::from(files::table_bytes(&first)), place)
+    let points = &points[..frames * frame];
+    let passes = if frame == FRAME { 1 } else { 2 };
+    building.total.store(frames * passes, Ordering::Relaxed);
+    let points: Vec<f32> = if frame == FRAME { points.to_vec() } else { build(name, points, frame, smooth, building)?.cycles().to_vec() };
+    let table = build(name, &points, FRAME, smooth, building)?;
+    Ok(built(name, points, smooth, table, place))
+}
+
+/// Cycles of `frame` points built into a table a frame at a time, as a
+/// whole build of them makes it, each frame counted on `building`.
+fn build(name: &str, points: &[f32], frame: usize, smooth: bool, building: &Building) -> Result<Wavetable, String> {
+    let mut builder = Builder::new();
+    let mut frames = Vec::with_capacity(points.len() / frame);
+    for cycle in points.chunks_exact(frame) {
+        if building.cancel.load(Ordering::Relaxed) {
+            return Err(CANCELLED.to_string());
+        }
+        let cycle: Vec<f64> = cycle.iter().map(|&p| f64::from(p)).collect();
+        frames.push(builder.frame_of_cycle(&cycle));
+        building.done.fetch_add(1, Ordering::Relaxed);
+    }
+    Ok(assemble(name, &frames, smooth))
+}
+
+/// A table the editor has assembled from `points`, as a user table with the
+/// file those points are written as: the table their file would build, so
+/// there is no second build to make from the bytes.
+#[must_use]
+pub(super) fn built(name: &str, points: Vec<f32>, smooth: bool, table: Wavetable, place: usize) -> UserTable {
+    let bytes = Arc::from(files::riff::write(&points, FRAME, smooth));
+    UserTable { name: name.to_string(), id: table.id(), place, found: Some(Found { bytes, points: Arc::from(points), table: Arc::new(table) }) }
 }
 
 /// Whether two sets of user tables are the same: oscillator by oscillator,
@@ -216,4 +261,4 @@ impl crate::state::NavState {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

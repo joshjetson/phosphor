@@ -267,8 +267,8 @@
     },
     "wavetable_tables": {
       "description": "a wavetable synth's own tables: a file imported onto an oscillator plays in place of the factory table its knob names, and the knob reads USER:<name>; a turn of the knob goes back to the factory list (u brings the table back). The song keeps its tables in its own folder (<song>.samples) so it plays anywhere; one found neither there nor in the library keeps its place in red and the oscillator plays Basic Shapes",
-      "i": "on an oscillator page: import a table file — a .wav (its clm chunk, a -WT<n> in the name, whole 2048-point frames, or a single cycle say its frame size), a .wt, or an .mp3; a file that says nothing asks, offering 2048; at most 256 frames; one undo step; the table is kept in the library too",
-      "x": "on an oscillator page: keep its table (its own, or the factory one) in the library — <app dir>/wavetables, as 32-bit float WAV with a clm chunk that other wavetable synths read; a name already taken by another table gets the next free one",
+      "i": "on an oscillator page: import a table file — a .wav (its clm chunk, a -WT<n> in the name, whole 2048-point frames, or a single cycle say its frame size), a .wt, or an .mp3; a file that says nothing asks, offering 2048; at most 256 frames; it imports on its own thread with a progress line, Esc stopping it; one undo step; the table is kept in the library too; choosing another patch drops the table, and u brings it back with the old patch",
+      "w": "on an oscillator page: write its table (its own, or the factory one) to the library under a name, the table's own offered — <app dir>/wavetables, as 32-bit float WAV with a clm chunk that other wavetable synths read; a name already taken by another table gets the next free one, never written over",
       "e": "on an oscillator page: edit its table (-- TABLE --)"
     },
     "wavetable_table_edit": {
@@ -283,7 +283,7 @@
       "n": "normalise: the frame at full level with its DC taken out",
       "f": "fill: the copies after this frame crossfaded evenly to the next frame that differs — draw a frame, add copies with a, draw the last, then f on the first",
       "# `": "snap levels to eighths on/off · columns: 16, 32, 64, 128",
-      "x": "keep the table in the library as it stands",
+      "w": "write the table to the library as it stands, under a name",
       "Esc": "let go of a held frame, then leave",
       "mouse": "press on the frame to draw there; drag to draw on, every column crossed drawn in a line; each drag is one undo step"
     },

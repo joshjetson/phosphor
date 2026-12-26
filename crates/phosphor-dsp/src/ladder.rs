@@ -1,5 +1,6 @@
 //! The IR3109 four-pole low-pass, which both Junos' voices run, and the
-//! wavetable synth's ladder.
+//! wavetable synth's ladder: one filter shared, so it lives beside the
+//! instruments rather than inside either.
 
 use crate::level::tanh_approx;
 
@@ -114,6 +115,6 @@ pub(crate) fn gain_for(hz: f64, sr: f64) -> f64 {
 /// fraction, in proportion to the resonance, cancels it where the ring is
 /// the note and leaves the corner alone where there is no ring.
 #[inline]
-pub(super) fn ringing_at(hz: f64, resonance: f64, sr: f64) -> f64 {
+pub(crate) fn ringing_at(hz: f64, resonance: f64, sr: f64) -> f64 {
     hz * (1.0 + std::f64::consts::FRAC_PI_2 * hz / sr * resonance.clamp(0.0, 1.0))
 }

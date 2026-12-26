@@ -100,7 +100,7 @@ struct Ctx<'a> {
     cursor: usize,
     /// The bank row over a one-knob program control — the control, and the
     /// row's reading — and whether the cursor is on it.
-    bank: Option<(usize, String)>,
+    bank: Option<params::BankRow>,
     on_bank: bool,
     focused: bool,
     ink: Color,
@@ -162,7 +162,7 @@ impl Ctx<'_> {
     /// A section's rows, top down: its controls, the bank row over the
     /// program control where there is one.
     fn rows(&self, section: Section) -> Vec<Row> {
-        let bank = self.bank.as_ref().map(|(program, _)| *program);
+        let bank = self.bank.as_ref().map(|b| b.program);
         (section.start..section.end)
             .flat_map(|i| (bank == Some(i)).then_some(Row::Bank(i)).into_iter().chain([Row::Control(i)]))
             .collect()
@@ -385,10 +385,10 @@ fn draw_page(buf: &mut Buffer, area: Rect, ctx: &Ctx, page: &[Placed], hits: &mu
 fn draw_box(buf: &mut Buffer, area: Rect, ctx: &Ctx, section: Section, hits: &mut HitMap) {
     let here = section.contains(ctx.cursor);
     title_rule(buf, area, section.name, here && ctx.focused);
-    if let Some((program, _)) = ctx.bank.as_ref().filter(|(program, _)| section.contains(*program)) {
+    if let Some(program) = ctx.bank.as_ref().map(|b| b.program).filter(|&program| section.contains(program)) {
         let rule = Rect { height: 1, ..area };
-        bank_on_rule(buf, rule, ctx, *program);
-        hits.add(rule, Target::Control(Control::Bank(*program)));
+        bank_on_rule(buf, rule, ctx, program);
+        hits.add(rule, Target::Control(Control::Bank(program)));
     }
     let rows = usize::from(area.height.saturating_sub(1));
     let first = if here { (ctx.cursor - section.start + 1).saturating_sub(rows) } else { 0 };
@@ -404,7 +404,10 @@ fn draw_box(buf: &mut Buffer, area: Rect, ctx: &Ctx, section: Section, hits: &mu
 fn bank_on_rule(buf: &mut Buffer, rule: Rect, ctx: &Ctx, program: usize) {
     let selected = ctx.on_bank && program == ctx.cursor && ctx.focused;
     let held = selected && ctx.nav.clip_view.synth_locked;
-    let reading = ctx.bank.as_ref().map_or(String::new(), |(_, reading)| reading.clone());
+    // The room on the rule past its name, the word "bank", the spaces round
+    // it and the arrows a held control wears.
+    let room = usize::from(rule.width).saturating_sub(4 + params::BANK_ROW_NAME.len() + 3 + 2 * usize::from(held));
+    let reading = ctx.bank.as_ref().map_or(String::new(), |b| b.reading(room));
     let reading = if held { format!("\u{2190}{reading}\u{2192}") } else { reading };
     let text = format!(" {} {reading} ", params::BANK_ROW_NAME);
     let width = text.chars().count() as u16;
@@ -442,9 +445,7 @@ fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
     let reading = ctx.reading(index);
     let reading = if held { format!("\u{2190}{reading}\u{2192}") } else { reading };
     // A table the song names that could not be found reads in red.
-    let missing = matches!(phosphor_dsp::wavetable::panel::osc_of(index), Some((o, phosphor_dsp::wavetable::panel::osc::TABLE))
-        if ctx.nav.user_table_reading(o).is_some_and(|(_, missing)| missing));
-    let value_style = if missing { crate::ui::missing_style().bg(bg) } else { reading_style(selected, held, bg) };
+    let value_style = if params::missing_table(ctx.nav, index) { crate::ui::missing_style().bg(bg) } else { reading_style(selected, held, bg) };
     let left = area.x + 1 + NAME_W + 1;
     let room = area.right().saturating_sub(left + 1);
     let is_selector = params::selector_label(ctx.nav, Some(ctx.instrument), ctx.values, index).is_some();
@@ -535,7 +536,7 @@ fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut
         .collect();
     let at = rows.iter().position(|&row| row == ctx.cursor_row()).unwrap_or(0);
     let (name, reading) = match ctx.cursor_row() {
-        Row::Bank(_) => (params::BANK_ROW_NAME.to_string(), ctx.bank.as_ref().map_or(String::new(), |(_, r)| r.clone())),
+        Row::Bank(_) => (params::BANK_ROW_NAME.to_string(), ctx.bank.as_ref().map_or(String::new(), |b| b.reading(usize::MAX))),
         Row::Control(i) => (ctx.name(i), ctx.reading(i)),
     };
     let readout = Line::from(vec![

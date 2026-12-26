@@ -54,7 +54,8 @@ const RHODES: [usize; 1] = [rhodes::PATCH_COUNT];
 const B3: [usize; 1] = [organ::PATCH_COUNT];
 /// A01 to A11, the factory chart's rows; B01 to B16, the house voicings.
 const CS80: [usize; 2] = cs80::BANK_SIZES;
-/// A bank a category: init, bass, lead, pad, pluck, keys, fx.
+/// A bank a category: init, bass, lead, pad, pluck, keys, chord, seq, fx,
+/// texture.
 const WAVETABLE: [usize; wavetable::bank::CATEGORY_COUNT] = wavetable::bank::CATEGORY_SIZES;
 
 /// One turn of a program or bank control.

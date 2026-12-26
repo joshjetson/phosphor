@@ -191,11 +191,11 @@ impl Voice {
 
             let mut sides = Buses::default();
             if sound.sub.presence.present() {
-                let y = self.sub.tick(ctx.shapes, &sound.sub_lanes, sound.sub_frame, sound.sub_step);
+                let y = self.sub.tick(ctx.shapes, &sound.sub_lanes, sound.sub_frame.key(), sound.sub_step);
                 send_side(&mut sound.sub, &mut sides, sound.mode, y);
             }
             if sound.noise.presence.present() {
-                let y = self.noise.tick(sound.noise_kind, sound.colour, sound.tilt, sound.clock) as f32;
+                let y = self.noise.tick(sound.noise_kind.key(), sound.colour, sound.tilt, sound.clock) as f32;
                 send_side(&mut sound.noise, &mut sides, sound.mode, y);
             }
 

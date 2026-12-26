@@ -87,6 +87,9 @@ pub(super) fn route(value: f32) -> Route {
 /// Set a side source for the tick: switched `on` or not — under a note it
 /// fades in or out — its `level` and `pan` as two channel gains, and its
 /// road.
+/// A side source's tick: in or out (`on`), at its level and pan, along its
+/// road. `on` already counts a switch of its own (its shape, its type)
+/// that is dipping it out to land.
 fn set_side(side: &mut Side, on: bool, level: f32, pan: f32, route: Route, Step { samples, snap }: Step) {
     let gain = level_gain(level);
     let (l, r) = pan_gains(bipolar(pan));
@@ -182,21 +185,25 @@ impl Voice {
         let moves = Moves { pitch: self.pitch + ctx.bend, spread };
         let a_hz = oscs::tick(&mut self.osc, sound, &mut memos.oscs, ctx, &knob, moves, step);
 
-        // The sub, under oscillator A: worked out only while it sounds.
-        set_side(&mut sound.sub, on(panel[P_SUB_ON]), knob(P_SUB_LEVEL), knob(P_SUB_PAN), route(panel[P_SUB_ROUTE]), step);
+        // The sub, under oscillator A: worked out only while it sounds. A
+        // new shape dips it out and back.
+        let shape = sound.sub_frame.settle(selector(panel[P_SUB_SHAPE], SUB_SHAPES), &sound.sub.presence, snap);
+        let sub_on = on(panel[P_SUB_ON]) && shape.heard;
+        set_side(&mut sound.sub, sub_on, knob(P_SUB_LEVEL), knob(P_SUB_PAN), route(panel[P_SUB_ROUTE]), step);
         if sound.sub.presence.present() {
-            sound.sub_frame = selector(panel[P_SUB_SHAPE], SUB_SHAPES);
             let sub_hz = a_hz / f64::from(2u32 << selector(panel[P_SUB_OCT], SUB_OCTAVES));
             sound.sub_step = step_for(sub_hz, sr) as u32;
             let band = memos.sub_band.get((sub_hz.to_bits(), ctx.limit.to_bits()), || Band::for_pitch(sub_hz, ctx.limit));
             sound.sub_lanes = Lanes::new(ctx.shapes, band);
         }
 
-        // The noise, its tilt and clock following oscillator A's note.
+        // The noise, its tilt and clock following oscillator A's note. A
+        // new type dips it out and back.
         let noise_route = route(panel[P_NOISE_ROUTE]);
-        set_side(&mut sound.noise, on(panel[P_NOISE_ON]), knob(P_NOISE_LEVEL), knob(P_NOISE_PAN), noise_route, step);
+        let kind = NoiseKind::ALL[selector(panel[P_NOISE_TYPE], NOISE_TYPES)];
+        let noise_on = on(panel[P_NOISE_ON]) && sound.noise_kind.settle(kind, &sound.noise.presence, snap).heard;
+        set_side(&mut sound.noise, noise_on, knob(P_NOISE_LEVEL), knob(P_NOISE_PAN), noise_route, step);
         if sound.noise.presence.present() {
-            sound.noise_kind = NoiseKind::ALL[selector(panel[P_NOISE_TYPE], NOISE_TYPES)];
             sound.colour = bipolar(knob(P_NOISE_COLOUR));
             sound.tilt = memos.tilt.get(a_hz.to_bits(), || NoiseSource::tilt(a_hz, sr));
             sound.clock = NoiseSource::clock(a_hz, sr);

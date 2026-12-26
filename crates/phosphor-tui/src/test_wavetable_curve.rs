@@ -67,6 +67,25 @@ mod tests {
         assert!(!curves_sent(&app).is_empty(), "the engine was not told of the undo");
     }
 
+    /// The editor at the smallest size: its plot laid out for the mouse,
+    /// its words saying where the cursor is, every point reached with `l`;
+    /// too small for it, nothing drawn and nothing broken.
+    #[test]
+    fn the_curve_editor_fits_60_by_16() {
+        let mut app = on_lfo();
+        press(&mut app, KeyCode::Char('e'));
+        for point in 0..points(&app) {
+            crate::test_mouse::frame_at(&mut app, 60, 16);
+            assert!(app.mouse.hits.find(Target::CurvePlot).is_some(), "no plot at 60x16");
+            let text = crate::test_support::screen(&app, 60, 16);
+            assert!(text.contains(&format!("point {}", point + 1)), "point {} is not said at 60x16:\n{text}", point + 1);
+            press(&mut app, KeyCode::Char('l'));
+        }
+        for (w, h) in [(20, 6), (1, 1), (0, 0)] {
+            crate::test_mouse::frame_at(&mut app, w, h);
+        }
+    }
+
     /// The mouse: a click on empty space adds a point, a drag on a point
     /// moves it, a right-click deletes it.
     #[test]

@@ -46,10 +46,14 @@ pub fn read(bytes: &[u8]) -> Result<Wav, String> {
         return Err("not a WAV file".into());
     }
     let (mut format, mut clm, mut data) = (None, None, None);
-    let mut at = 12;
-    while let (Some(id), Some(len)) = (bytes.get(at..at + 4), word(bytes, at + 4, 4)) {
+    let mut at: usize = 12;
+    // Every length is the file's word, so every sum saturates: a length
+    // near the top of 32 bits would wrap a 32-bit machine's sum round and
+    // walk the chunks for ever.
+    while let (Some(id), Some(len)) = (bytes.get(at..at.saturating_add(4)), word(bytes, at.saturating_add(4), 4)) {
+        let len = usize::try_from(len).unwrap_or(usize::MAX);
         let start = at + 8;
-        let end = (start + len as usize).min(bytes.len());
+        let end = start.saturating_add(len).min(bytes.len());
         let body = &bytes[start..end];
         match id {
             b"fmt " => format = Some(body),
@@ -58,7 +62,7 @@ pub fn read(bytes: &[u8]) -> Result<Wav, String> {
             _ => {}
         }
         // Chunks are padded to an even length.
-        at = start + len as usize + (len as usize & 1);
+        at = start.saturating_add(len).saturating_add(len & 1);
     }
     let format = format.ok_or("the WAV has no format chunk")?;
     let data = data.ok_or("the WAV has no audio")?;
@@ -69,12 +73,17 @@ pub fn read(bytes: &[u8]) -> Result<Wav, String> {
     if tag == 0xFFFE {
         tag = word(format, 24, 2).ok_or("the WAV's extended format is short")?;
     }
+    // Only what is read below gets past here: a header naming no bits, or
+    // twelve, or sixty-four, is refused in words rather than read wrong.
+    if !matches!((tag, bits), (3, 32) | (1, 8 | 16 | 24 | 32)) {
+        return Err(format!("this WAV holds {bits}-bit samples of a kind this cannot read; save it as 16- or 24-bit PCM, or 32-bit float"));
+    }
     let bytes_per = bits.div_ceil(8);
     let sample = |raw: &[u8]| -> Option<f32> {
         match (tag, bits) {
             (3, 32) => Some(f32::from_le_bytes(raw.try_into().ok()?)),
             (1, 8) => Some((f32::from(raw[0]) - 128.0) / 128.0),
-            (1, 16 | 24 | 32) => {
+            (1, _) => {
                 let value = word(raw, 0, bytes_per)?;
                 let shift = 64 - bits;
                 // Sign-extended from its width.
