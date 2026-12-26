@@ -5,6 +5,16 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.151 — The Juno-106, and keys you can lean on
+
+The Roland Juno-106 joins the instruments with all 128 factory patches, stepped bank by bank. Its engine follows the 106's own chip: everything moves 236 times a second, the fastest attack has the 106's click, the envelopes match the measured times from 13 ms to over 25 seconds, the high-pass filter's bottom position boosts the bass, and the filter opens far brighter than the 60's. Poly 1, Poly 2, unison, portamento and the bender are all there.
+
+The Juno-60 now answers the pitch wheel (two semitones) and the mod wheel (vibrato), its resonance rings in tune, unison and chords start from free-running voices as the hardware does, and the lever's vibrato no longer waits for the LFO delay.
+
+Key pressure (polyphonic aftertouch) from a keyboard that sends it is now kept: played live, recorded onto each note, carried when notes are moved, copied or transposed, drawn in the piano roll's new poly at lane, saved in songs and MIDI files, and passed to CLAP and VST3 plugins.
+
+Recording is safer. Finishing a pass no longer works inside the audio engine, a loop's new take still plays from the first beat of the next pass, several tracks stopped at once never lose a take, and if recording ever runs short of room it says so. New tracks are built before they reach the audio engine.
+
 ## 0.3.150 — The right-click menu, every time
 
 Right-clicking while a menu is open now moves the menu to what you clicked, instead of only closing it, so every right-click opens one. On a Mac, Ctrl+click opens the menu too, where your terminal passes it through (in iTerm2: Settings, Pointer, "^-Click reported to apps"), and Shift+click or Option+click adds a clip to the selection. The bar numbers have a menu of their own: loop this bar, add a section, end the song here, snap and grid. A right-click where there is no menu says so.
