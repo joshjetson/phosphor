@@ -4,7 +4,9 @@
 //! DCO, HPF, VCF, VCA, ENV, CHORUS. One DCO per voice (falling saw, pulse
 //! phase-locked to it, divide-by-two sub, noise), the four-position
 //! non-resonant HPF, an IR3109 four-pole low-pass, one ADSR shared by the
-//! filter and the amplifier, and the BBD chorus in its three modes.
+//! filter and the amplifier, and the BBD chorus in its three modes. A
+//! keyboard's pitch wheel bends a whole tone either way and its mod wheel
+//! brings the LFO in on the pitch, as the 60's bender lever does.
 //!
 //! Where a number here came from a measurement of the real instrument it says
 //! so at the constant. The measurements are Andy Harman's Juno-60 analysis
@@ -41,6 +43,7 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
 
+use super::bender::Bender;
 use super::chorus::BbdChorus;
 use super::noise::NoiseGen;
 use super::switches::{knob_for, selector};
@@ -57,6 +60,15 @@ use circuits::{chorus_mode, JunoFilter, JunoHpf, HPF_CORNERS};
 use env_rc::{EnvStage, JunoEnvelope};
 
 const MAX_VOICES: usize = 6;
+
+/// The pitch wheel's reach, either way: a whole tone, what a keyboard's
+/// wheel is expected to do. The 60's own bender has a DCO sensitivity
+/// slider that this panel does not carry, so its reach is fixed here.
+const BEND_CENTS: f64 = 200.0;
+
+/// How much of the DCO's LFO slider the mod wheel adds at the top: half of
+/// it, ±50 cents of vibrato, as pushing the 60's lever brings the LFO in.
+const WHEEL_VIBRATO: f64 = 0.5;
 
 /// Fixed headroom trim on the chorus output, applied after the level slider.
 ///
@@ -92,6 +104,7 @@ pub struct Juno60Synth {
     pub params: [f32; PARAM_COUNT],
     voice_counter: u64,
     last_patch_index: usize,
+    bender: Bender,
 }
 
 impl Juno60Synth {
@@ -105,6 +118,7 @@ impl Juno60Synth {
             params: PARAM_DEFAULTS,
             voice_counter: 0,
             last_patch_index: usize::MAX,
+            bender: Bender::default(),
         };
         s.sync_params_from_patch();
         s
@@ -259,6 +273,10 @@ impl Plugin for Juno60Synth {
         for i in 0..buf_len {
             while ei < order.len() && midi_events[order[ei]].sample_offset as usize <= i {
                 let ev = &midi_events[order[ei]];
+                if self.bender.follow(ev) {
+                    ei += 1;
+                    continue;
+                }
                 match ev.status & 0xF0 {
                     0x90 => {
                         if ev.data2 > 0 {
@@ -287,11 +305,14 @@ impl Plugin for Juno60Synth {
             let lfo_out = self.lfo.tick(sr);
             let noise_val = self.noise.tick();
 
-            // The LFO's vibrato, the same ratio for every voice. Skipped
-            // rather than raised to the power of zero when the DCO's LFO
-            // slider is down, which is most patches.
-            let pitch_ratio = if patch.lfo_to_pitch > 0.0 {
-                let pitch_mod = lfo_out * patch.lfo_to_pitch * LFO_PITCH_CENTS;
+            // The LFO's vibrato and the pitch wheel, the same ratio for every
+            // voice. Skipped rather than raised to the power of zero when
+            // neither moves the pitch, which is most patches most of the
+            // time. With the wheels at rest this is the arithmetic the 60
+            // always did, to the bit: adding zero changes nothing.
+            let depth = (patch.lfo_to_pitch + self.bender.wheel * WHEEL_VIBRATO).min(1.0);
+            let pitch_ratio = if depth > 0.0 || self.bender.bend != 0.0 {
+                let pitch_mod = lfo_out * depth * LFO_PITCH_CENTS + self.bender.bend * BEND_CENTS;
                 2.0f64.powf(pitch_mod / 1200.0)
             } else {
                 1.0
@@ -356,5 +377,6 @@ impl Plugin for Juno60Synth {
         // `kill_all` empties the chorus lines too.
         self.kill_all();
         self.voice_counter = 0;
+        self.bender.centre();
     }
 }
