@@ -1,7 +1,8 @@
 //! The shared Juno circuits at the Juno-106's own values: its high-pass
 //! after the voice sum, and its chorus buttons.
 
-use super::super::chorus::{ChorusTable, Sweep};
+use crate::bbd_chorus::{ChorusTable, Sweep};
+
 use super::super::hpf::{one_pole_gain, BassShelf, OnePole};
 
 // ── HPF ──

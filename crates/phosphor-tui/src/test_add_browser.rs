@@ -73,8 +73,8 @@ mod tests {
     fn an_instrument_row_adds_on_its_first_patch() {
         let mut app = two_tracks();
         space(&mut app, 'a');
-        for _ in 0..8 {
-            press(&mut app, KeyCode::Char('j')); // DX7, past the two Junos
+        for _ in 0..9 {
+            press(&mut app, KeyCode::Char('j')); // DX7, past the analog polys
         }
         press(&mut app, KeyCode::Enter);
         let track = &app.nav.tracks[1];

@@ -154,6 +154,9 @@ impl BusySong {
         match block {
             0 | 220 | 430 => CHORD.iter().map(|&n| note(true, n, 100)).collect(),
             150 | 380 => CHORD.iter().map(|&n| note(false, n, 0)).collect(),
+            // One held key pressed harder: the CS-80 moves that voice alone.
+            100 => vec![MidiMessage::from_bytes(&[0xA0, 60, 100]).expect("key pressure")],
+            // On the CS-80, whose bend lever starts on RIBBON, the ribbon.
             300 => vec![MidiMessage::from_bytes(&[0xE0, 0x00, 0x60]).expect("pitch bend")],
             _ => Vec::new(),
         }

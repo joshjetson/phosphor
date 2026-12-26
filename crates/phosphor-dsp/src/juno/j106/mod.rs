@@ -42,12 +42,12 @@ pub use patch::{
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
+use crate::bbd_chorus::BbdChorus;
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
 use crate::switch::selector;
 
 use super::bender::Bender;
-use super::chorus::BbdChorus;
 use super::dco::MixLevels;
 use super::noise::NoiseGen;
 use assign::Assigner;

@@ -227,7 +227,7 @@
       "v": "the face (on an instrument that has one)"
     },
     "device_face": {
-      "description": "-- FACE --: one big picture of the device and eight knobs — the face the Phosphor Synth, Juno-60, Juno-106, Jupiter-8, Odyssey, Little Phatty, Prophet-6, TEO-5, DX7, EQ, compressor, reverb and delay open on (the B3 organ's face is its drawbars, see organ_face); the chain runs along the top (tiles with a small picture each on a tall pane, one line on a short one); at 60×16 the knobs fold into words and the picture steps aside",
+      "description": "-- FACE --: one big picture of the device and eight knobs — the face the Phosphor Synth, Juno-60, Juno-106, Jupiter-8, Odyssey, Little Phatty, Prophet-6, TEO-5, CS-80, DX7, EQ, compressor, reverb and delay open on (the B3 organ's face is its drawbars, see organ_face; the CS-80's adds its ribbon and keys, see cs80); the chain runs along the top (tiles with a small picture each on a tall pane, one line on a short one); at 60×16 the knobs fold into words and the picture steps aside",
       "j/k": "the knob after/before (on into the next page) — the same keys as the panel and every list",
       "h/l": "turn it down/up · H/L a stride — on a program knob, h/l the program inside its bank, H/L the bank (see inst_panel's program)",
       "~": "an LFO on the knob, or open the one it has",
@@ -249,6 +249,12 @@
       "t/T": "Leslie between slow and fast / stop, on every page — the speed switch itself, kept across programs; the mod wheel past 72 sends it fast and back to 56 slow, and the sustain pedal toggles it when sus ped is leslie",
       "[ ]": "the page before/after, opened on its first control",
       "mouse": "click a bar's cell pulls it to that position, its footage pushes it in; drag along a bar pulls it to the cell under the pointer; the wheel steps it (down pulls out); a double click types the set"
+    },
+    "cs80": {
+      "description": "the CS-80's panel and face: pages PATCH, PLAY, SUB OSC, TOUCH, KEY SCALE, RING, CHORUS (both channels'), then I VCO, I VCF, I F.ENV, I VCA, I TOUCH and the same five for II; on a face at least 20 rows tall, a ribbon and three rows of keys along the bottom",
+      "o": "on a channel page: the same control on the other channel (a held control stays held, so h/l compares the two); on a global page it says where it works",
+      "y/p": "on a channel page: copy the whole channel / paste it onto this channel (one undo step; across CS-80 tracks too)",
+      "mouse": "ribbon: press anywhere is the reference, drag left/right bends from it (a pitch bend, heard and recorded like a wheel), letting go springs back at once; keys: click plays, drag across glides, drag a key up presses it harder (key pressure, a sixth a row) — the computer keyboard sends no pressure"
     },
     "eq_panel": {
       "description": "the EQ's panel: the curve as tall as the pane allows, a chip per band (1 HP 90 · 2 LS 120 …) and the trim — the same keys at every width",

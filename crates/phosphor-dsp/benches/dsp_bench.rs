@@ -10,7 +10,7 @@ use phosphor_dsp::fx::tape::{
 use phosphor_dsp::fx::compressor::{
     Compressor, Sense, PARAM_RATIO, PARAM_SC_HPF_HZ, PARAM_SENSE, PARAM_THRESHOLD_DB,
 };
-use phosphor_dsp::{jupiter, organ, prophet6, teo5};
+use phosphor_dsp::{cs80, jupiter, organ, prophet6, teo5};
 use phosphor_plugin::{MidiEvent, Plugin};
 
 fn bench_sine_64(c: &mut Criterion) {
@@ -140,6 +140,30 @@ fn bench_b3_chord(c: &mut Criterion) {
         b.iter(|| {
             let mut outs: [&mut [f32]; 2] = [&mut left, &mut right];
             organ.process(&[], &mut outs, if first { &events } else { &[] });
+            first = false;
+        });
+    });
+}
+
+/// The CS-80, one 128-frame block at 48 kHz: all eight voices held on the
+/// default patch (BRASS 1 / 2), both channels sounding, so all sixteen
+/// channel voices run, with the chorus on and every key pressed.
+fn bench_cs80_chord(c: &mut Criterion) {
+    let mut synth = cs80::Cs80::new();
+    synth.init(48_000.0, 128);
+    synth.set_parameter(cs80::P_CHORUS, 0.5);
+    let mut left = vec![0.0f32; 128];
+    let mut right = vec![0.0f32; 128];
+    let mut events: Vec<MidiEvent> = [36u8, 43, 48, 52, 55, 59, 62, 67]
+        .iter()
+        .map(|&note| MidiEvent { sample_offset: 0, status: 0x90, data1: note, data2: 100 })
+        .collect();
+    events.push(MidiEvent { sample_offset: 0, status: 0xD0, data1: 90, data2: 0 });
+    let mut first = true;
+    c.bench_function("cs80_eight_voices_128_samples", |b| {
+        b.iter(|| {
+            let mut outs: [&mut [f32]; 2] = [&mut left, &mut right];
+            synth.process(&[], &mut outs, if first { &events } else { &[] });
             first = false;
         });
     });
@@ -476,6 +500,7 @@ criterion_group!(
     bench_jupiter_chord,
     bench_b3_chord,
     bench_b3_glissando,
+    bench_cs80_chord,
     bench_wavetable_read_plain,
     bench_wavetable_read_fading,
     bench_wavetable_build,

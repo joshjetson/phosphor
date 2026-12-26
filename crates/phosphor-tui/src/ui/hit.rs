@@ -124,6 +124,9 @@ pub(crate) enum Target {
     /// cells under it are 1 to 8. A drag along the bar pulls it to the cell
     /// under the pointer, as j and k step it.
     Drawbar { param: usize, level: u8 },
+    /// The CS-80's ribbon on its face: a press is the reference, a drag
+    /// left or right bends from it, letting go springs back.
+    Ribbon,
     /// Row `n` of a list: a click walks the cursor there as the arrows do,
     /// a double click chooses it as Enter does.
     Row(List, usize),
@@ -196,6 +199,9 @@ pub(crate) enum KeyRoom {
     Pads,
     /// The chordulator's keyboard.
     Chords,
+    /// The keys under the CS-80's face, where a key held and dragged up
+    /// presses it harder.
+    Face,
 }
 
 /// Which end of a clip.
@@ -552,7 +558,9 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         }
         Target::NoteEnd(_) => format!("note end {d} drag stretches it {d} key H/L held"),
         Target::PianoKey(KeyRoom::Pads, note) => format!("pad {} {d} click plays and selects it", note_name(note)),
+        Target::PianoKey(KeyRoom::Face, note) => format!("{} {d} click plays it {d} drag a key up for after touch", note_name(note)),
         Target::PianoKey(_, note) => format!("{} {d} click plays it", note_name(note)),
+        Target::Ribbon => format!("ribbon {d} drag the ribbon to bend {d} lets go: back at once"),
         Target::Triangle(index) => super::tonnetz_panel::tip(nav, index)?,
         Target::PadTriangle(notes) => super::tonnetz_panel::pad_tip(nav, notes)?,
         Target::GridKey(key) => super::tonnetz_panel::grid_tip(nav, key)?,

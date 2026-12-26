@@ -134,6 +134,7 @@ use std::sync::OnceLock;
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
+use crate::blep::poly_blep;
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 use crate::switch::{self, knob_for, selector};
@@ -913,18 +914,6 @@ impl DMode {
     }
 }
 
-#[inline]
-fn poly_blep(t: f64, dt: f64) -> f64 {
-    if t < dt {
-        let t = t / dt;
-        2.0 * t - t * t - 1.0
-    } else if t > 1.0 - dt {
-        let t = (t - 1.0) / dt;
-        t * t + 2.0 * t + 1.0
-    } else {
-        0.0
-    }
-}
 
 /// One oscillator. Free-running: the phase is not reset by a note-on, so two
 /// voices playing the same note never quite agree and a held chord does not
@@ -2407,7 +2396,7 @@ mod bank;
 // curves the voice runs. A module of its own for the bank's reason.
 pub use shapes::{
     amp_env, filter_corner_hz, filter_db, filter_env, ladder_db, ladder_response_db, lfo_picture, one_pole_db,
-    shelf_db, Attack, EnvCurve, EnvShape, Fall, LfoPicture, Wave, RC_CURVE,
+    shelf_db, svf_db, Attack, EnvCurve, EnvShape, Fall, LfoPicture, Wave, RC_CURVE,
 };
 
 pub(crate) mod shapes;

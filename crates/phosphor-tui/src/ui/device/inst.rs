@@ -99,8 +99,11 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// What the pictures draw: the layer is the cursor's section's, so a
+    /// CS-80's Channel II pages draw Channel II.
     fn sound(&self) -> Sound<'_> {
-        Sound { instrument: self.instrument, params: self.values, sample_rate: f64::from(self.nav.sample_rate.max(8_000)) }
+        let layer = self.here().map_or(0, |at| self.sections[at].layer);
+        Sound { instrument: self.instrument, params: self.values, sample_rate: f64::from(self.nav.sample_rate.max(8_000)), layer }
     }
 
     fn name(&self, index: usize) -> String {
@@ -170,7 +173,7 @@ fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mu
 /// Rows the picture strip takes: none on an instrument without pictures or
 /// a pane too short to spare them, a third of the pane otherwise.
 fn strip_rows(ctx: &Ctx, area: Rect) -> u16 {
-    if phosphor_app::device::pictures::pictures(ctx.instrument).is_none() || area.height < 18 || area.width < 48 {
+    if phosphor_app::device::pictures::pictures(ctx.instrument, 0).is_none() || area.height < 18 || area.width < 48 {
         return 0;
     }
     (area.height / 3).clamp(6, 14)
@@ -372,7 +375,13 @@ fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
 
 fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut HitMap) {
     let chain = super::chain::render(frame.buffer_mut(), area, ctx.nav, hits);
-    let rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
+    let mut rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
+    // The CS-80's ribbon and keys take the bottom rows where there is room.
+    if ctx.instrument == InstrumentType::Cs80 && super::cs80_strip::fits(rest.height) {
+        rest.height -= super::cs80_strip::ROWS;
+        let strip = Rect { y: rest.bottom(), height: super::cs80_strip::ROWS, ..rest };
+        super::cs80_strip::draw(frame.buffer_mut(), strip, hits);
+    }
     if ctx.instrument == InstrumentType::B3 {
         let name = |i: usize| ctx.name(i);
         let reading = |i: usize| ctx.reading(i);

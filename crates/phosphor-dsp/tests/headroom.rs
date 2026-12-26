@@ -36,7 +36,7 @@
 use phosphor_dsp::juno::j106;
 use phosphor_dsp::level::{saturation_input, SATURATION_KNEE};
 use phosphor_dsp::{
-    drum_rack, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5,
+    cs80, drum_rack, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5,
 };
 use phosphor_plugin::{MidiEvent, Plugin};
 
@@ -244,8 +244,16 @@ fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
     // programs on an eight-note chord: both oscillators on all three
     // waveshapes with the sub underneath and the filter wide open.
     let teo5_loudest = teo5_program(123);
+    // The CS-80's are A08 ORGAN 1 / 2, both resonances at the top on the
+    // fundamental, and B13 SUB DRONE, two 16' channels on it.
+    let mut cs80_organ = cs80::Cs80::new();
+    cs80_organ.set_parameter(cs80::P_PATCH, cs80::patch_knob(7));
+    let mut cs80_drone = cs80::Cs80::new();
+    cs80_drone.set_parameter(cs80::P_PATCH, cs80::patch_knob(23));
 
     vec![
+        ("cs80 A08 ORGAN 1/2", Box::new(cs80_organ)),
+        ("cs80 B13 SUB DRONE", Box::new(cs80_drone)),
         ("dx7 147 TIMPANI", Box::new(dx7_timpani)),
         ("dx7 60 HARP 1", Box::new(dx7_harp)),
         ("dx7 195 CLARINET", Box::new(dx7_clarinet)),
@@ -279,6 +287,7 @@ fn defaults() -> Vec<(&'static str, Box<dyn Plugin>)> {
         ("teo5 default", Box::new(teo5::Teo5::new())),
         ("phosphor default", Box::new(synth::PhosphorSynth::new())),
         ("b3 default", Box::new(organ::B3Organ::new())),
+        ("cs80 default", Box::new(cs80::Cs80::new())),
     ]
 }
 
@@ -413,6 +422,12 @@ fn no_patch_in_any_bank_exceeds_the_target() {
         s.set_parameter(organ::P_PATCH, organ::patch_knob(index));
         let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
         check_patch(&m, "b3", organ::PATCH_NAMES[index], &mut worst);
+    }
+    for index in 0..cs80::PATCH_COUNT {
+        let mut s = cs80::Cs80::new();
+        s.set_parameter(cs80::P_PATCH, cs80::patch_knob(index));
+        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
+        check_patch(&m, "cs80", cs80::PATCH_NAMES[index], &mut worst);
     }
     for index in 0..phatty::PATCH_COUNT {
         // Monophonic: a chord is one note here, and a low one is the worst
@@ -1229,9 +1244,13 @@ fn instruments_are_level_matched() {
     // The B3's is 12 Theatre Tibia, the median of its 28 by triad RMS.
     let mut b3_mid = organ::B3Organ::new();
     b3_mid.set_parameter(organ::P_PATCH, organ::patch_knob(12));
+    // The CS-80's is A10 FUNKY 1 / 2, the median of its 27 by triad RMS.
+    let mut cs80_mid = cs80::Cs80::new();
+    cs80_mid.set_parameter(cs80::P_PATCH, cs80::patch_knob(9));
 
     let levels = [
         ("b3", triad_rms(&mut b3_mid)),
+        ("cs80", triad_rms(&mut cs80_mid)),
         ("dx7", triad_rms(&mut dx7_mid)),
         ("jupiter", triad_rms(&mut jupiter_mid)),
         ("odyssey", triad_rms(&mut odyssey_mid)),

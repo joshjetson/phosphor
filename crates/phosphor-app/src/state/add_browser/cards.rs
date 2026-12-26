@@ -130,6 +130,13 @@ fn instrument_card(instrument: InstrumentType) -> Card {
             "full polyphony \u{b7} 2 manuals + pedals",
             "jazz and gospel organ, soul comping, rock grind, church swells, the Leslie speeding up",
         ),
+        I::Cs80 => card(
+            "two synths on every key",
+            "Eight voices, each two complete synthesizers, with a ribbon that bends from where you touch and touch on every key.",
+            &["analog", "poly", "brass", "aftertouch", "ribbon"],
+            "8 voices \u{b7} 2 channels",
+            "swelling brass, expressive pads, ribbon-bent leads, pressing harder after the strike",
+        ),
         I::Synth => card(
             "16 waves, the all-rounder",
             "Four oscillators over sixteen wavetables, a ladder filter and a mod matrix: Phosphor's own.",

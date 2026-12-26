@@ -99,6 +99,8 @@ mod test_sections;
 mod test_faces;
 mod test_organ_face;
 #[cfg(test)]
+mod test_cs80_face;
+#[cfg(test)]
 mod test_panels;
 #[cfg(test)]
 mod test_presets;

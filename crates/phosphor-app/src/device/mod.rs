@@ -41,10 +41,11 @@ pub enum FaceDevice {
     Reverb,
     Delay,
     B3,
+    Cs80,
 }
 
 impl FaceDevice {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Synth,
         Self::Juno60,
         Self::Juno106,
@@ -59,6 +60,7 @@ impl FaceDevice {
         Self::Reverb,
         Self::Delay,
         Self::B3,
+        Self::Cs80,
     ];
 
     /// The instrument's face, if it has one.
@@ -75,6 +77,7 @@ impl FaceDevice {
             InstrumentType::Teo5 => Self::Teo5,
             InstrumentType::DX7 => Self::Dx7,
             InstrumentType::B3 => Self::B3,
+            InstrumentType::Cs80 => Self::Cs80,
             _ => return None,
         })
     }
@@ -110,6 +113,7 @@ impl FaceDevice {
             Self::Reverb => "reverb",
             Self::Delay => "delay",
             Self::B3 => "b3",
+            Self::Cs80 => "cs80",
         }
     }
 
@@ -313,7 +317,7 @@ mod tests {
         for &instrument in InstrumentType::ALL {
             if FaceDevice::of_instrument(instrument).is_some() {
                 assert!(!sections::sections(instrument).is_empty(), "{} has a face and no pages", instrument.label());
-                assert!(pictures::pictures(instrument).is_some(), "{} has a face and no picture", instrument.label());
+                assert!(pictures::pictures(instrument, 0).is_some(), "{} has a face and no picture", instrument.label());
             }
         }
     }

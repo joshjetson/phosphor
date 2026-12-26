@@ -26,8 +26,15 @@ impl SvfCoeffs {
     /// `cutoff` and `sr` in Hz; `q` of 0.707 is the flat Butterworth corner.
     #[must_use]
     pub fn new(cutoff: f64, q: f64, sr: f64) -> Self {
-        let g = (PI * cutoff / sr).tan();
-        let k = 1.0 / q;
+        Self::from_g((PI * cutoff / sr).tan(), 1.0 / q)
+    }
+
+    /// From the prewarped corner `g` (`tan(π·cutoff/sr)`) and the damping
+    /// `k` (1/Q) — for a voice that works `g` out at a control rate and
+    /// slides it from sample to sample, which costs a division a sample
+    /// rather than a `tan`.
+    #[must_use]
+    pub fn from_g(g: f64, k: f64) -> Self {
         let a1 = 1.0 / (1.0 + g * (g + k));
         let a2 = g * a1;
         let a3 = g * a2;

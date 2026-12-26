@@ -795,6 +795,7 @@ tone plays, start Phosphor again.
 | **Juno-106** | DCO poly | 6 | **128** | All 128 factory patches in the instrument's own bytes; every envelope, LFO and filter move worked out the way its CPU does, 236 times a second; the bass-boosting high-pass; POLY 1, POLY 2, unison and portamento |
 | **Little Phatty** | Mono Moog | 1 | **100** | Continuously morphing oscillators (triangle→saw→square→pulse, band-limited at every position in between), hard sync, 1/2/3/4-pole ladder, pre- and post-filter overload, the one-bus mod matrix with its spare destination, glide, and the three keyboard priorities |
 | **Prophet-6** | Analog poly | 6 | **500** | All 500 factory programs, decoded from Sequential's own SysEx. Morphing oscillators with a triangle sub, resonant high-pass *and* SSM2040-lineage low-pass in series, poly mod (filter envelope and oscillator 2 into oscillator 1's frequency, shape and width and into both filters, at audio rate), per-oscillator slop, unison with chord memory, aftertouch, analog distortion |
+| **CS-80** | Analog poly | 8 × 2 | **27** | Two complete synthesizers on every key, each with a high-pass and a low-pass filter and the IL-AL filter envelope; key-by-key after touch, the ribbon, the sub oscillator, the ring modulator and the chorus/tremolo; the owner's manual's 22 factory voicings read from its chart, and 16 of Phosphor's own |
 | **TEO-5** | Analog poly | 5 | **256** | All 256 factory programs, decoded from Oberheim's own SysEx. The SEM state-variable filter, whose state control morphs continuously from low pass through notch to high pass with band pass on a switch; through-zero FM between the oscillators; three independently mixable waveshapes each, hard sync, a square sub and white or pink noise; two OB-8-curve DADSR envelopes; a global LFO and a per-voice one; a 16-slot modulation matrix of 20 sources against 65 destinations; twelve effect algorithms; unison with stored chord memory |
 
 ### The Juno-106
@@ -848,6 +849,35 @@ organ costs the same however many keys are down.
 - **An expression pedal** on controller 11 swells the organ. Changing
   program keeps the Leslie's speed, the expression and how the keys are
   set up.
+
+### The CS-80
+
+The Yamaha CS-80 plays two synthesizers on every key, channel I and
+channel II, and you play it with your hands as much as your fingers. Add
+one from `Space a`, under **analog poly**.
+
+- **Two synths per key.** `mix` balances channel I against channel II.
+  Each channel has its own pages, `I VCO` to `I TOUCH` and the same for
+  `II`. Press `o` to jump to the same control on the other channel, `y`
+  to copy a whole channel and `p` to paste it onto the other one.
+- **The ribbon bends from where you touch it.** On the face, drag along
+  the ribbon above the keys: left bends down, right bends up, and letting
+  go springs straight back. With `bend` on `RIBBON`, your pitch wheel bends
+  the same way: about an octave up, much further down.
+- **Press harder after the strike.** Each key has its own after touch:
+  `aft br` brightens and `aft lv` swells that one note. A keyboard that
+  sends key pressure plays it note by note; one that sends channel
+  pressure presses every held note. With the mouse, hold a key on the face
+  and drag up. The computer keyboard cannot send pressure.
+- **How hard you strike** sets `init br` (brightness) and `init lv`
+  (level), and `init bnd` starts a hard note flat and slides it up.
+- **The patches**: bank A is the 22 factory sounds as the owner's manual
+  pairs them (brass, strings, organ and more), read from its slider chart.
+  Bank B is sixteen of Phosphor's own. Changing patch keeps your tune,
+  volume, bend lever and drift.
+- **Sustain** rings released notes on: mode `I` lets each one fade on its
+  own; mode `II` rings the last ones until your next note cuts them.
+- Eight voices. A ninth note takes the oldest (the original ignores it).
 
 The Juno-60 now answers your keyboard's wheels too: the pitch wheel bends a
 whole tone and the mod wheel adds vibrato. On both Junos the wheel's vibrato
@@ -3939,6 +3969,12 @@ caret with every sound and setting, `h`/`l` (or play a key) to another pad,
 `p` pastes — replacing what was there. `Y` copies one sound instead, and `p`
 adds it to the pad. Works across sampler tracks; `u` undoes a paste.
 
+**Copy a CS-80 channel** — Select the CS-80's track, `Space+3`, `Tab` until
+`[inst]`, `]` to a channel page (`I VCO` … `II TOUCH`). `y` copies the whole
+channel, `]` or `o` to the other channel, `p` pastes it there; `u` undoes.
+`o` alone jumps to the same control on the other channel. See
+[The CS-80](#the-cs-80).
+
 **Copy an arrangement** — Select the track, `h`/`l` to its *label* cell,
 `y` yanks every clip on the track. Then select the destination track,
 `h`/`l` to its label, `P` lays the whole arrangement at the same bars —
@@ -4287,6 +4323,11 @@ rolling.
 the room hears to a wav in the export folder; `b` again stops and keeps it.
 
 **Redo** — `Ctrl+R`, everywhere (`Ctrl+Y` too).
+
+**Ribbon (CS-80)** — On the CS-80's face (`[inst]`, a pane at least 20 rows
+tall), drag along the ribbon above the keys: it bends from where you press
+and springs back when you let go. Hold a key there and drag up to press it
+harder. A pitch wheel does the ribbon's bend when `bend` is `RIBBON`.
 
 **Rename a track** — Select the track, `h`/`l` to its label cell, press
 `n`, type the name (8 characters max), `Enter`.
@@ -4966,6 +5007,8 @@ The first control is always the patch selector.
 | `Enter` | Hold the control · `Enter` again types a value |
 | `v` | The face |
 | `~` | An LFO on the knob under the cursor · `~` again shapes it |
+| `o` | CS-80, on a channel page: the same control on the other channel |
+| `y` / `p` | CS-80, on a channel page: copy the channel / paste it onto this one |
 | `Tab` | Next tab (piano roll) |
 | `Esc` | Let go, then back to the tracks pane |
 

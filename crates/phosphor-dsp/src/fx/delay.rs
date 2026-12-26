@@ -88,6 +88,7 @@ use std::f64::consts::{PI, TAU};
 
 use crate::delay_line::Line;
 use crate::level::tanh_bounded;
+use crate::noise::mix32;
 
 // ---------------------------------------------------------------------------
 // The shape of the thing
@@ -1131,15 +1132,6 @@ impl Wander {
         self.to = 0.0;
         self.phase = 0.0;
     }
-}
-
-#[inline]
-fn mix32(mut x: u32) -> u32 {
-    x ^= x >> 16;
-    x = x.wrapping_mul(0x7feb_352d);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x846c_a68b);
-    x ^ (x >> 16)
 }
 
 // ---------------------------------------------------------------------------

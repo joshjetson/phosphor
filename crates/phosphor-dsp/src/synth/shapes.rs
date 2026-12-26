@@ -206,6 +206,28 @@ pub fn shelf_db(hz: f64, pole_hz: f64, zero_hz: f64, hf_db: f64, sample_rate: f6
     power_db((1.0 - lp.0 + lift * lp.0, -lp.1 + lift * lp.1)) + hf_db
 }
 
+/// A two-pole state-variable filter's response at `hz`, in decibels, its
+/// three outputs mixed `(low, band, high)`, `g` the prewarped corner
+/// (`tan(π·corner/fs)`, after whatever clamp the voice puts on the corner)
+/// and `damping` its 1/Q.
+///
+/// Exact rather than a textbook curve: the filter's integrators are
+/// trapezoidal, which is the bilinear transform, so on the unit circle its
+/// `s` is `j·tan(πf/fs)/g` and the three outputs are the analog SVF's `1`,
+/// `s` and `s²` over `s² + s/Q + 1` at that frequency — the warp toward
+/// Nyquist included. Every instrument with a state-variable filter draws it
+/// through here.
+#[must_use]
+pub fn svf_db(hz: f64, g: f64, damping: f64, (low, band, high): (f64, f64, f64), sample_rate: f64) -> f64 {
+    let w = (std::f64::consts::PI * hz / sample_rate).tan() / g;
+    // |low − high·w² + j·band·w|² over |1 − w² + j·w/Q|².
+    let real = low - high * w * w;
+    let imag = band * w;
+    let below = 1.0 - w * w;
+    let power = (real * real + imag * imag) / (below * below + damping * damping * w * w);
+    10.0 * power.max(1e-30).log10()
+}
+
 /// `g / (1 + g)` for the prewarped corner.
 fn stage_gain(corner_hz: f64, sample_rate: f64) -> f64 {
     let g = (std::f64::consts::PI * corner_hz / sample_rate).tan();

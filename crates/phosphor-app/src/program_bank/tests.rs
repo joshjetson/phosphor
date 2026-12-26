@@ -2,7 +2,7 @@ use super::*;
 use crate::factory;
 
 /// Every instrument with banks, and its program and bank controls.
-const BANKED: [InstrumentType; 11] = [
+const BANKED: [InstrumentType; 12] = [
     InstrumentType::Prophet6,
     InstrumentType::Teo5,
     InstrumentType::DX7,
@@ -14,6 +14,7 @@ const BANKED: [InstrumentType; 11] = [
     InstrumentType::LittlePhatty,
     InstrumentType::Rhodes,
     InstrumentType::B3,
+    InstrumentType::Cs80,
 ];
 
 fn program_control(instrument: InstrumentType) -> usize {
@@ -46,11 +47,13 @@ fn the_banks_are_the_instruments_own() {
         let total: usize = banks(instrument).unwrap().iter().sum();
         assert_eq!(total, factory::sounds(instrument).len(), "{instrument:?}");
     }
-    let numbered: [(InstrumentType, &[&str], usize); 4] = [
+    let numbered: [(InstrumentType, &[&str], usize); 5] = [
         (InstrumentType::Jupiter8, &phosphor_dsp::jupiter::PATCH_NUMBERS, 1),
         (InstrumentType::Juno60, &phosphor_dsp::juno::PATCH_NUMBERS, 1),
         (InstrumentType::Juno106, &phosphor_dsp::juno::j106::PATCH_NUMBERS, 2),
         (InstrumentType::Synth, &phosphor_dsp::synth::PATCH_SLOTS, 1),
+        // The CS-80's labels lead with their bank, A (the chart) or B.
+        (InstrumentType::Cs80, &phosphor_dsp::cs80::PATCH_LABELS, 1),
     ];
     for (instrument, numbers, bank_chars) in numbered {
         let bank_of = |number: &str| number.chars().take(bank_chars).collect::<String>();

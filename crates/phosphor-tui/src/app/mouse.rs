@@ -262,6 +262,7 @@ impl App {
             | Target::Note(_)
             | Target::NoteEnd(_)
             | Target::PianoKey(..)
+            | Target::Ribbon
             | Target::Triangle(_)
             | Target::PadTriangle(_)
             | Target::GridKey(_)

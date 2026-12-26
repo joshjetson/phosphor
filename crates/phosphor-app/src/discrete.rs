@@ -59,6 +59,7 @@ pub fn is_discrete(instrument: InstrumentType, param: usize) -> bool {
         InstrumentType::Prophet6 => phosphor_dsp::prophet6::is_discrete(param),
         InstrumentType::Teo5 => phosphor_dsp::teo5::is_discrete(param),
         InstrumentType::B3 => phosphor_dsp::organ::is_discrete(param),
+        InstrumentType::Cs80 => phosphor_dsp::cs80::is_discrete(param),
         // The sequencer has no plugin panel at all: its controls are pattern
         // data, edited through `SeqOp`, and the panel the clip view shows on
         // one of its tracks belongs to the child instrument.
@@ -131,6 +132,7 @@ fn walk(instrument: InstrumentType, param: usize, value: f32, up: bool) -> f32 {
         InstrumentType::Prophet6 => phosphor_dsp::prophet6::step_discrete(param, value, up),
         InstrumentType::Teo5 => phosphor_dsp::teo5::step_discrete(param, value, up),
         InstrumentType::B3 => phosphor_dsp::organ::step_discrete(param, value, up),
+        InstrumentType::Cs80 => phosphor_dsp::cs80::step_discrete(param, value, up),
         InstrumentType::Sequencer => value,
         InstrumentType::Plugin(id) => crate::plugins::step(id, param, value, up),
     }
@@ -168,7 +170,8 @@ pub fn is_preset_selector(instrument: InstrumentType, param: usize) -> bool {
         | InstrumentType::Juno106
         | InstrumentType::Rhodes
         | InstrumentType::LittlePhatty
-        | InstrumentType::B3 => param == 0,
+        | InstrumentType::B3
+        | InstrumentType::Cs80 => param == 0,
         // A plugin's programs live inside it, behind its saved state.
         InstrumentType::Sampler
         | InstrumentType::DrumRack
@@ -223,6 +226,9 @@ pub fn reload_panel_for_selector(
         // The organ keeps the Leslie's speed, the expression pedal and how
         // the keys are routed through a change of registration.
         InstrumentType::B3 => phosphor_dsp::organ::params_for_patch_keeping(at(param), params).to_vec(),
+        // The CS-80 keeps the player's TUNE, VOLUME, bend lever and drift
+        // through a patch change.
+        InstrumentType::Cs80 => phosphor_dsp::cs80::params_for_patch_keeping(at(param), params).to_vec(),
         InstrumentType::LittlePhatty => {
             phosphor_dsp::phatty::LittlePhatty::params_for_patch(at(param)).to_vec()
         }

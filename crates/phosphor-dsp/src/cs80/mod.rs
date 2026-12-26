@@ -1,0 +1,294 @@
+//! Yamaha CS-80: eight voices, each a pair of complete synthesizers —
+//! Channel I and Channel II, the sixteen M-boards fired in pairs by the key
+//! assigner — with per-voice polyphonic aftertouch, the ribbon, the global
+//! sub oscillator, the ring modulator and the chorus/tremolo.
+//!
+//! Sources, tagged at every number in [`curves`]: the owner's manual [OM]
+//! and its preset chart, Yamaha's adjustment procedure and Service Bulletin
+//! E-46 [ADJ], the service manual's M-board IC sheets [SM], and Haible's
+//! SPICE analysis of the filter [JH]. Nothing is taken from any emulation's
+//! code.
+//!
+//! Each file holds one part, following the hardware's boards:
+//!
+//! - [`panel`]: the levers, their names and switches, the readouts.
+//! - [`curves`]: every law a lever turns into.
+//! - [`bank`]: the factory chart's eleven rows and the house bank.
+//! - The M-board, one per channel voice: [`vco`], [`filters`], [`env`],
+//!   brought together in [`layer`].
+//! - [`channel`]: what a channel's voices share (its levers, the PWM
+//!   oscillator and the noise); [`globals`]: the global levers.
+//! - [`voice`]: a key's two layers, its touch, portamento and bends;
+//!   [`assign`]: which voice a key plays, the pedal, key pressure.
+//! - [`sub_osc`], [`ring`], [`chorus`]: the SUB, PRA and OE2 boards.
+//! - [`pictures`]: the panel's pictures, per channel, read through the
+//!   same laws.
+//!
+//! The pitch, the corners and the gains are worked out every
+//! [`TICK`] samples and slid between; the oscillators, the filters and the
+//! VCA envelopes run every sample.
+
+mod assign;
+mod bank;
+mod channel;
+mod chorus;
+mod curves;
+mod env;
+mod filters;
+mod globals;
+mod layer;
+mod panel;
+mod pictures;
+mod ring;
+mod sub_osc;
+mod vco;
+mod voice;
+
+#[cfg(test)]
+mod tests;
+
+pub use bank::{BANK_SIZES, HOUSE_COUNT, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, YAMAHA_COUNT};
+pub use panel::*;
+pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
+
+use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
+
+use crate::level::soft_saturate;
+use crate::midi::{in_order, pitch_bend, MAX_EVENTS};
+use crate::switch::selector;
+
+use assign::{Assigner, VOICES};
+use channel::{ChannelPanel, ChannelSources};
+use chorus::{Chorus, ChorusPanel};
+use globals::Globals;
+use ring::{Ring, RingPanel};
+use sub_osc::SubOsc;
+use voice::{Tick, Voice};
+
+/// Samples between control ticks: 3 kHz at 48 kHz. The quickest envelope
+/// the filters follow is a millisecond, three ticks; between ticks the
+/// corners and the gains slide, so nothing steps.
+pub(crate) const TICK: usize = 16;
+
+/// Fixed headroom trim on the output, after VOLUME. Set by the loud end, as
+/// the DX7's is (see `OUTPUT_TRIM` in dx7.rs): ORGAN 1 / 2 has both
+/// resonances at the top on the fundamental and SUB DRONE stacks two 16'
+/// channels on it, and an eight-note chord of either at velocity 127 has to
+/// stay under the master limiter's ceiling. That puts the bank's median
+/// patch (A10 FUNKY 1/2) at about −36 dBFS on a triad, inside the spread
+/// `instruments_are_level_matched` allows.
+const OUTPUT_TRIM: f64 = 0.052;
+
+pub struct Cs80 {
+    pub params: [f32; PARAM_COUNT],
+    voices: [Voice; VOICES],
+    assigner: Assigner,
+    sources: [ChannelSources; 2],
+    sub: SubOsc,
+    ring: Ring,
+    chorus: Chorus,
+    /// The pitch-bend lever (or ribbon), −1..1.
+    bend: f64,
+    sample_rate: f64,
+    /// Samples left before the next control tick.
+    until_tick: usize,
+    /// The last tick's word to the voices, for a voice struck between ticks
+    /// to start from at once.
+    tick: Tick,
+    last_patch_index: usize,
+}
+
+impl Cs80 {
+    #[must_use]
+    pub fn new() -> Self {
+        let sample_rate = 44_100.0;
+        Self {
+            params: PARAM_DEFAULTS,
+            voices: std::array::from_fn(Voice::new),
+            assigner: Assigner::new(),
+            sources: [ChannelSources::new(0), ChannelSources::new(1)],
+            sub: SubOsc::new(),
+            ring: Ring::new(),
+            chorus: Chorus::default(),
+            bend: 0.0,
+            sample_rate,
+            until_tick: 0,
+            tick: Tick::at_rest(sample_rate),
+            last_patch_index: patch_index(PARAM_DEFAULTS[P_PATCH]),
+        }
+    }
+
+    /// A patch knob that has moved to a new patch loads it, keeping the
+    /// player's own levers ([`PERFORM`]).
+    fn follow_patch(&mut self) {
+        let index = patch_index(self.params[P_PATCH]);
+        if index != self.last_patch_index {
+            self.last_patch_index = index;
+            self.params = params_for_patch_keeping(self.params[P_PATCH], &self.params);
+        }
+    }
+
+    fn kill_all(&mut self) {
+        self.assigner.reset();
+        self.voices.iter_mut().for_each(Voice::kill);
+        self.sources.iter_mut().for_each(ChannelSources::reset);
+        self.sub.reset();
+        self.ring.reset();
+        self.chorus.clear();
+    }
+
+    fn handle(&mut self, event: &MidiEvent, panels: &[ChannelPanel; 2], globals: &Globals) {
+        let pressure = |value: u8| f64::from(value) / 127.0;
+        match (event.status & 0xF0, event.data1, event.data2) {
+            (0x90, note, velocity) if velocity > 0 => {
+                // The ring's envelope starts again only from every key up:
+                // a look over the eight voices, bounded.
+                if !self.voices.iter().any(|v| v.gate) {
+                    self.ring.trigger();
+                }
+                let voice = self.assigner.note_on(&mut self.voices, note, f64::from(velocity) / 127.0, globals);
+                // Struck between ticks: its pitch and corners now rather
+                // than up to a tick late. Its glide and filter envelope take
+                // that tick's step early, a third of a millisecond at most.
+                self.voices[voice].control(panels, globals, &self.tick, self.sample_rate, self.until_tick.max(1) as f64);
+            }
+            (0x80 | 0x90, note, _) => self.assigner.note_off(&mut self.voices, note),
+            (0xA0, note, value) => self.assigner.key_pressure(&mut self.voices, note, pressure(value)),
+            // Channel pressure presses every sounding key: eight voices, bounded.
+            (0xD0, value, _) => self.voices.iter_mut().filter(|v| v.gate).for_each(|v| v.pressure_target = pressure(value)),
+            (0xE0, _, _) => self.bend = pitch_bend(event),
+            (0xB0, 64, value) => self.assigner.pedal(&mut self.voices, value >= 64),
+            (0xB0, 120, _) => self.kill_all(),
+            (0xB0, 123, _) => self.assigner.release_all(&mut self.voices),
+            _ => {}
+        }
+    }
+
+    /// One control tick: the sub oscillator, then every sounding voice.
+    fn control(&mut self, panels: &[ChannelPanel; 2], globals: &Globals) {
+        let k = |index: usize| f64::from(self.params[index]);
+        // The highest pressure among the keys down speeds the sub
+        // oscillator: eight voices, bounded.
+        let pressed = self.voices.iter().filter(|v| v.gate).map(Voice::pressure).fold(0.0, f64::max);
+        let after = curves::AFTER_SPEED_OCTAVES * k(P_AFTER_SPEED) * pressed;
+        let hz = curves::speed_hz(k(P_SUB_SPEED), curves::SUB_TOP_HZ) * after.exp2();
+        self.tick.sub = self.sub.tick(selector(self.params[P_SUB_FUNCTION], SUB_FUNCTIONS.len()), hz, self.tick.seconds);
+        let mode = globals.bend_mode;
+        self.tick.ribbon = if mode == 0 { curves::ribbon_factor(self.bend) } else { 1.0 };
+        self.tick.wheel = self.bend * curves::BEND_SEMITONES[mode];
+        for (index, voice) in self.voices.iter_mut().enumerate() {
+            if voice.is_idle() {
+                self.assigner.free(index);
+                continue;
+            }
+            voice.control(panels, globals, &self.tick, self.sample_rate, TICK as f64);
+        }
+    }
+}
+
+impl Default for Cs80 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Plugin for Cs80 {
+    fn info(&self) -> PluginInfo {
+        PluginInfo { name: "CS-80".into(), version: "0.1.0".into(), author: "Phosphor".into(), category: PluginCategory::Instrument }
+    }
+
+    fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
+        self.sample_rate = sample_rate;
+        self.tick = Tick::at_rest(sample_rate);
+        self.chorus.init(sample_rate);
+    }
+
+    fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
+        if outputs.is_empty() {
+            return;
+        }
+        let sr = self.sample_rate;
+        let tick_rate = sr / TICK as f64;
+        let panels = [ChannelPanel::read(&self.params, 0, sr, tick_rate), ChannelPanel::read(&self.params, 1, sr, tick_rate)];
+        let globals = Globals::read(&self.params);
+        let ring = RingPanel::read(&self.params, sr);
+        let chorus = ChorusPanel::read(&self.params);
+        let gain = f64::from(self.params[P_VOLUME]) * OUTPUT_TRIM;
+        // A channel that cannot be heard runs only its envelopes.
+        let live = [0, 1].map(|c| !panels[c].is_silent() && globals.mix[c] > 0.0);
+
+        let mut scratch = [0; MAX_EVENTS];
+        let order = in_order(midi_events, &mut scratch);
+        let mut next = 0;
+        let stereo = outputs.len() >= 2;
+
+        for i in 0..outputs[0].len() {
+            while next < order.len() && midi_events[order[next]].sample_offset as usize <= i {
+                self.handle(&midi_events[order[next]], &panels, &globals);
+                next += 1;
+            }
+            if self.until_tick == 0 {
+                self.control(&panels, &globals);
+                self.until_tick = TICK;
+            }
+            self.until_tick -= 1;
+
+            let sources = [0, 1].map(|c| if live[c] { self.sources[c].tick(&panels[c], sr) } else { (0.0, 0.0) });
+            let mut mono = 0.0;
+            for voice in &mut self.voices {
+                mono += voice.tick(&panels, &sources, live);
+            }
+            let mono = self.ring.process(mono, &ring, sr);
+            let (left, right) = self.chorus.process(mono as f32, &chorus, sr);
+            let (left, right) = (soft_saturate(left * gain as f32), soft_saturate(right * gain as f32));
+            if stereo {
+                outputs[0][i] = left;
+                outputs[1][i] = right;
+            } else {
+                outputs[0][i] = 0.5 * (left + right);
+            }
+        }
+        for voice in self.voices.iter_mut().filter(|v| v.is_idle()) {
+            voice.settle();
+        }
+    }
+
+    fn parameter_count(&self) -> usize {
+        PARAM_COUNT
+    }
+
+    fn parameter_info(&self, index: usize) -> Option<ParameterInfo> {
+        (index < PARAM_COUNT).then(|| ParameterInfo {
+            name: PARAM_NAMES[index].into(),
+            min: 0.0,
+            max: 1.0,
+            default: PARAM_DEFAULTS[index],
+            unit: if param_seconds(index, 0.5).is_some() {
+                "s".into()
+            } else if param_hz(index, 0.5).is_some() {
+                "Hz".into()
+            } else {
+                "".into()
+            },
+        })
+    }
+
+    fn get_parameter(&self, index: usize) -> f32 {
+        self.params.get(index).copied().unwrap_or(0.0)
+    }
+
+    fn set_parameter(&mut self, index: usize, value: f32) {
+        if let Some(p) = self.params.get_mut(index) {
+            *p = phosphor_plugin::clamp_parameter(value);
+        }
+        if index == P_PATCH {
+            self.follow_patch();
+        }
+    }
+
+    fn reset(&mut self) {
+        self.kill_all();
+        self.bend = 0.0;
+        self.until_tick = 0;
+    }
+}

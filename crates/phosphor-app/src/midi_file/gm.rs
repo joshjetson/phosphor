@@ -150,6 +150,8 @@ pub fn program_for(instrument: InstrumentType, params: &[f32]) -> u8 {
         InstrumentType::Rhodes => 4,
         InstrumentType::B3 => 16,
         InstrumentType::Jupiter8 | InstrumentType::Prophet6 | InstrumentType::Teo5 => 90,
+        // Its best-known voice, the brass: GM's synth brass.
+        InstrumentType::Cs80 => 62,
         InstrumentType::Juno60 | InstrumentType::Juno106 => 89,
         InstrumentType::Odyssey => 80,
         InstrumentType::LittlePhatty => 38,
