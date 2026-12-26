@@ -9,8 +9,9 @@
 use crate::noise::Noise;
 use crate::synth::Wave;
 
-/// The four periodic functions in the switch's order, then noise.
-const WAVES: [Wave; 4] = [Wave::Sine, Wave::SawDown, Wave::SawUp, Wave::Square];
+/// The four periodic functions in the switch's order; the fifth is noise.
+/// The picture draws them from this same list.
+pub(super) const WAVES: [Wave; 4] = [Wave::Sine, Wave::SawDown, Wave::SawUp, Wave::Square];
 
 #[derive(Debug, Clone)]
 pub(super) struct SubOsc {

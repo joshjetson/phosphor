@@ -21,6 +21,13 @@ const CORNER_CEILING: f64 = 0.45;
 /// would ring down for seconds.
 const CORNER_FLOOR_HZ: f64 = 5.0;
 
+/// The prewarped corner (`tan(π·hz/sr)`) a filter runs for a corner asked
+/// at `hz`, held inside the floor and the ceiling — what the voice plays
+/// and what the picture draws.
+pub(super) fn prewarped(hz: f64, sr: f64) -> f64 {
+    (PI * hz.clamp(CORNER_FLOOR_HZ, CORNER_CEILING * sr) / sr).tan()
+}
+
 /// One filter's prewarped corner and damping, sliding toward a target.
 #[derive(Debug, Clone, Copy, Default)]
 struct Slide {
@@ -32,9 +39,7 @@ struct Slide {
 impl Slide {
     /// Head for `hz` with resonance `q` over the next `steps` samples.
     fn aim(&mut self, hz: f64, q: f64, sr: f64, steps: f64) {
-        let hz = hz.clamp(CORNER_FLOOR_HZ, CORNER_CEILING * sr);
-        let target = (PI * hz / sr).tan();
-        self.step = (target - self.g) / steps;
+        self.step = (prewarped(hz, sr) - self.g) / steps;
         self.damping = 1.0 / q;
     }
 

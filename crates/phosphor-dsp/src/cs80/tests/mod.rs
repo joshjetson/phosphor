@@ -6,6 +6,7 @@ mod curves;
 mod filters;
 mod envelopes;
 mod panel;
+mod pictures;
 mod render;
 mod ring_chorus;
 mod touch;

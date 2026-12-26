@@ -21,6 +21,8 @@
 //! - [`voice`]: a key's two layers, its touch, portamento and bends;
 //!   [`assign`]: which voice a key plays, the pedal, key pressure.
 //! - [`sub_osc`], [`ring`], [`chorus`]: the SUB, PRA and OE2 boards.
+//! - [`pictures`]: the panel's pictures, per channel, read through the
+//!   same laws.
 //!
 //! The pitch, the corners and the gains are worked out every
 //! [`TICK`] samples and slid between; the oscillators, the filters and the
@@ -36,6 +38,7 @@ mod filters;
 mod globals;
 mod layer;
 mod panel;
+mod pictures;
 mod ring;
 mod sub_osc;
 mod vco;
@@ -46,6 +49,7 @@ mod tests;
 
 pub use bank::{BANK_SIZES, HOUSE_COUNT, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, YAMAHA_COUNT};
 pub use panel::*;
+pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
