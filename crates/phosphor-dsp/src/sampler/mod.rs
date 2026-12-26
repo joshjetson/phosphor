@@ -510,22 +510,8 @@ impl Plugin for Sampler {
         // level 0.8 = unity; the knob's top is a 1.56× boost.
         let gain = self.params[P_LEVEL] * 1.25 * OUTPUT_TRIM;
 
-        // MIDI event sorting (allocation-free).
-        let mut event_indices: [usize; 256] = [0; 256];
-        let event_count = midi_events.len().min(256);
-        for (i, slot) in event_indices.iter_mut().enumerate().take(event_count) {
-            *slot = i;
-        }
-        for i in 1..event_count {
-            let mut j = i;
-            while j > 0
-                && midi_events[event_indices[j]].sample_offset
-                    < midi_events[event_indices[j - 1]].sample_offset
-            {
-                event_indices.swap(j, j - 1);
-                j -= 1;
-            }
-        }
+        let mut scratch = [0; crate::midi::MAX_EVENTS];
+        let order = crate::midi::in_order(midi_events, &mut scratch);
         let mut ei = 0;
 
         let stereo = outputs.len() >= 2;
@@ -549,8 +535,8 @@ impl Plugin for Sampler {
 
         for i in 0..buf_len {
             let offset = i as u32;
-            while ei < event_count && midi_events[event_indices[ei]].sample_offset as usize <= i {
-                let ev = &midi_events[event_indices[ei]];
+            while ei < order.len() && midi_events[order[ei]].sample_offset as usize <= i {
+                let ev = &midi_events[order[ei]];
                 match ev.status & 0xF0 {
                     0x90 => {
                         if ev.data2 > 0 {

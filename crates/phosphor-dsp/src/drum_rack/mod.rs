@@ -2570,22 +2570,13 @@ impl Plugin for DrumRack {
         let panel = Panel::new(&self.params, kit, sr);
         let metal_freqs = self.metal_freqs();
 
-        // Avoid heap allocation — use fixed-size index buffer for sorting
-        let mut event_indices: [usize; 256] = [0; 256];
-        let event_count = midi_events.len().min(256);
-        for idx in 0..event_count { event_indices[idx] = idx; }
-        for idx in 1..event_count {
-            let mut j = idx;
-            while j > 0 && midi_events[event_indices[j]].sample_offset < midi_events[event_indices[j-1]].sample_offset {
-                event_indices.swap(j, j - 1);
-                j -= 1;
-            }
-        }
+        let mut scratch = [0; crate::midi::MAX_EVENTS];
+        let order = crate::midi::in_order(midi_events, &mut scratch);
         let mut ei = 0;
 
         for i in 0..buf_len {
-            while ei < event_count && midi_events[event_indices[ei]].sample_offset as usize <= i {
-                let ev = &midi_events[event_indices[ei]];
+            while ei < order.len() && midi_events[order[ei]].sample_offset as usize <= i {
+                let ev = &midi_events[order[ei]];
                 // A note this kit leaves silent strikes nothing, so it cannot
                 // steal a voice that is still ringing.
                 let silent = match kit {
