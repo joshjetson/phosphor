@@ -116,7 +116,7 @@ pub(super) fn is_off(ev: &MidiEvent) -> bool {
 
 /// A key's own pressure (polyphonic aftertouch).
 pub(super) fn is_pressure(ev: &MidiEvent) -> bool {
-    ev.status & 0xF0 == 0xA0
+    crate::clip::is_key_pressure(ev.status)
 }
 
 /// Push within capacity, never past it: the real-time rule.

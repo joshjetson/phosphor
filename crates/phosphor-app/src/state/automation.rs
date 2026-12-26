@@ -156,12 +156,15 @@ impl Clip {
             .map(|(i, _)| i)
     }
 
-    /// Column `col`'s ticks as offsets into note `i`, from no earlier than
-    /// the note's start.
+    /// Column `col`'s ticks as offsets into note `i`, kept inside the note:
+    /// the points a shortened end hides past it are not the column's to
+    /// clear, and come back when the end does.
     fn note_span(&self, i: usize, col: usize, col_count: usize) -> (i64, i64) {
-        let at = self.notes[i].start_tick;
+        let note = &self.notes[i];
+        let at = note.start_tick;
         let start = self.column_tick(col, col_count).max(at);
-        (start - at, self.column_tick(col + 1, col_count) - at)
+        let end = self.column_tick(col + 1, col_count).min(note.end_tick());
+        (start - at, end - at)
     }
 
     /// The points of `stream` the clip plays, in ticks from its start; for

@@ -386,8 +386,3 @@ pub enum MixerCommand {
 pub fn mixer_command_channel() -> (Sender<MixerCommand>, Receiver<MixerCommand>) {
     crossbeam_channel::unbounded()
 }
-
-/// Create a channel for clip snapshots (audio → UI).
-pub fn clip_snapshot_channel() -> (Sender<ClipSnapshot>, Receiver<ClipSnapshot>) {
-    crossbeam_channel::unbounded()
-}

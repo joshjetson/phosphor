@@ -12,7 +12,7 @@ use phosphor_midi::message::MidiMessage;
 const BAR: i64 = Transport::PPQ * 4;
 
 /// What an [`EventLog`] heard: (status, data1, data2), in order.
-type Heard = Arc<Mutex<Vec<(u8, u8, u8)>>>;
+pub(super) type Heard = Arc<Mutex<Vec<(u8, u8, u8)>>>;
 
 /// An instrument that writes down every event it hears, into room made
 /// before the test starts, so hearing allocates nothing.
@@ -62,7 +62,7 @@ impl phosphor_plugin::Plugin for EventLog {
 }
 
 /// An armed track playing an [`EventLog`].
-fn armed_log(tx: &Sender<MixerCommand>) -> Heard {
+pub(super) fn armed_log(tx: &Sender<MixerCommand>) -> Heard {
     let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
     handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
     handle.config.armed.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -100,7 +100,8 @@ fn recorded_key_pressure_lands_on_its_note() {
     transport.toggle_record();
     let mut out = vec![0.0f32; 512];
     mixer.process(&mut out, &[make_note_on(64, 100), pressure(64, 40)], &transport);
-    transport.advance(256, 44_100);
+    // Further on than the recorder's pressure quantum, so a second point.
+    transport.advance(256 * 8, 44_100);
     mixer.process(&mut out, &[pressure(64, 90)], &transport);
     transport.advance(256, 44_100);
     mixer.process(&mut out, &[MidiMessage::from_bytes(&[0x80, 64, 0]).unwrap()], &transport);

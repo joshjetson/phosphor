@@ -11,7 +11,6 @@ use crossterm::terminal::{self, EnterAlternateScreen, LeaveAlternateScreen};
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
 
-use phosphor_core::clip::ClipSnapshot;
 use phosphor_core::cpal_backend::{CpalBackend, StreamFormat};
 use phosphor_core::engine::{Engine, EngineAudio};
 use phosphor_core::silent_clock::{EngineDrive, SilentClock};
@@ -173,7 +172,8 @@ pub struct App {
     /// The deck's lights, when there is MIDI at all. `None` when MIDI is off.
     pub(crate) deck_out: Option<crate::deck_out::DeckOut>,
     next_track_id: usize,
-    clip_rx: crossbeam_channel::Receiver<ClipSnapshot>,
+    /// Recorded passes from the engine, committed as they are received.
+    clip_rx: phosphor_core::mixer::Takes,
     /// Last saved/loaded file path for Ctrl+S quick save.
     pub(crate) session_path: Option<std::path::PathBuf>,
     /// The name a song with no file yet goes by — the MIDI file it was

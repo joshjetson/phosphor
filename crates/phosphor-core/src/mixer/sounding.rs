@@ -81,10 +81,13 @@ impl Sounding {
 fn ended_ahead(clips: &[MidiClip], from: i64, channel: u8, key: u8) -> bool {
     let mut first: Option<(i64, bool)> = None;
     for clip in clips {
-        for (tick, e) in clip.events_between(from, i64::MAX) {
-            if e.status & 0x0F != channel || e.data1 != key || !matches!(e.status & 0xF0, 0x80 | 0x90) {
-                continue;
-            }
+        // A clip's events are in play order, so its first strike or release
+        // of the key is the one that counts: a search to `from`, then a
+        // walk only as far as that event — not to the clip's end.
+        let found = clip.events_between(from, i64::MAX).find(|(_, e)| {
+            e.status & 0x0F == channel && e.data1 == key && matches!(e.status & 0xF0, 0x80 | 0x90)
+        });
+        if let Some((tick, e)) = found {
             let off = e.status & 0xF0 == 0x80 || e.data2 == 0;
             if first.is_none_or(|(t, was_off)| tick < t || (tick == t && off && !was_off)) {
                 first = Some((tick, off));

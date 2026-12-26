@@ -25,7 +25,6 @@ pub(crate) mod tests {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 
     use phosphor_app::state::{FxType, InstrumentType};
-    use phosphor_core::clip::ClipSnapshot;
     use phosphor_core::engine::VuLevels;
     use phosphor_core::fx::{FxTarget, SendSlot};
     use phosphor_core::mixer::{clip_snapshot_channel, Mixer, MixerCommand};
@@ -116,7 +115,7 @@ pub(crate) mod tests {
         pub(crate) app: App,
         pub(crate) mixer: Mixer,
         pub(crate) transport: Arc<Transport>,
-        _clip_rx: crossbeam_channel::Receiver<ClipSnapshot>,
+        _clip_rx: phosphor_core::mixer::Takes,
     }
 
     impl Rig {

@@ -59,10 +59,10 @@ pub fn delay_ticks(frames: usize, ticks_per_sample: f64) -> i64 {
 ///
 /// Polyphonic key pressure is here too: one key's pressure for the voice
 /// playing that key. Hosted plugins take it as their own per-note pressure
-/// (CLAP's note expression, VST3's poly pressure event), and an instrument
-/// with a per-key destination finds the voice through
-/// `phosphor_dsp::note_voices`. One that has none ignores the status, as
-/// every instrument ignores what it does not play — nothing is turned into
+/// (CLAP's note expression, VST3's poly pressure event). No built-in
+/// instrument has a per-key destination yet — none of the machines they
+/// model pressed each voice on its own — so each ignores the status, as
+/// every instrument ignores what it does not play. Nothing is turned into
 /// channel pressure behind the player's back.
 pub fn midi_to_plugin_event(msg: &MidiMessage) -> Option<MidiEvent> {
     use phosphor_midi::message::MidiMessageType;

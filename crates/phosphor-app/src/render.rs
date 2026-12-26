@@ -48,7 +48,7 @@ pub struct Engine {
     mixer: Mixer,
     pub transport: Transport,
     commands: Sender<MixerCommand>,
-    takes: Receiver<ClipSnapshot>,
+    takes: phosphor_core::mixer::Takes,
     master_vu: Arc<VuLevels>,
     out: Vec<f32>,
     rate: u32,
@@ -61,7 +61,7 @@ impl Engine {
         rate: u32,
         frames: usize,
         bpm: f64,
-        build: impl FnOnce(Receiver<MixerCommand>, Arc<VuLevels>, Sender<ClipSnapshot>) -> Mixer,
+        build: impl FnOnce(Receiver<MixerCommand>, Arc<VuLevels>, phosphor_core::mixer::TakeSender) -> Mixer,
     ) -> Self {
         let (commands, rx) = mixer_command_channel();
         let (clip_tx, takes) = clip_snapshot_channel();

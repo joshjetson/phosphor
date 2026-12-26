@@ -245,17 +245,3 @@ pub(super) fn sort_events_by_offset(events: &mut [MidiEvent]) {
         }
     }
 }
-
-/// Commit a recording buffer into a clip and send snapshot to UI.
-pub(super) fn commit_recording(track: &mut AudioTrack, end_tick: i64, clip_tx: &Sender<ClipSnapshot>, bars: &TempoMap) {
-    if let Some(clip) = track.record_buf.commit(end_tick, bars) {
-        let idx = track.clips.len();
-        tracing::debug!(
-            "rec commit track={}: {} events, ticks {}..{}",
-            track.id, clip.events.len(), clip.start_tick, clip.end_tick()
-        );
-        let snapshot = ClipSnapshot::from_clip(track.id, idx, &clip);
-        track.clips.push(clip);
-        let _ = clip_tx.send(snapshot);
-    }
-}
