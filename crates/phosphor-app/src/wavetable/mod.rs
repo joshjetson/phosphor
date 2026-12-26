@@ -19,6 +19,7 @@ pub mod gesture;
 pub mod routing;
 pub mod routings_list;
 pub mod saved;
+pub mod table_edit;
 pub mod user;
 #[cfg(test)]
 pub(crate) mod testing;

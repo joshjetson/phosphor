@@ -365,6 +365,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         device::modulation::render_sources(frame, nav);
         device::modulation::render_routings(frame, nav);
         device::curve::render_editor(frame, nav, hits);
+        device::table_editor::render_editor(frame, nav, hits);
     }
     // Each modal lays its cover first, so anything it registers itself
     // lies above it.

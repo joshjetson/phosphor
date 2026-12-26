@@ -289,6 +289,7 @@ impl App {
             Target::Brace(_) => self.drag_brace(grab),
             Target::Wave => self.drag_wave(grab),
             Target::CurvePlot => self.drag_curve(grab),
+            Target::TablePlot => self.drag_table(grab),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
             Target::Playground(crate::ui::hit::Spot::Name(i)) => self.drag_circle(grab, i),
             Target::Playground(crate::ui::hit::Spot::Port(i)) => self.drag_port(grab, i),
@@ -372,6 +373,7 @@ impl App {
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.press_triangle(target, event),
             Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),
             Target::CurvePlot => self.press_curve(event),
+            Target::TablePlot => self.press_table(event),
             // The second press of a double click on a clip takes hold of it
             // too: a press that then travels is a drag, and only one let go
             // where it was pressed opens the clip — see `put_down`.

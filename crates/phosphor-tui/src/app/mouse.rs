@@ -223,8 +223,9 @@ impl App {
     /// A click on `target`; `double` when it is the second of two.
     pub(super) fn click(&mut self, target: Target, double: bool) {
         match target {
-            // The curve's plot is all press and drag (`mouse_curve`).
-            Target::Cover | Target::Sheet | Target::CurvePlot => {}
+            // The curve's plot and the table's frame are all press and drag
+            // (`mouse_curve`, `mouse_table`).
+            Target::Cover | Target::Sheet | Target::CurvePlot | Target::TablePlot => {}
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
             Target::Key(code, modifiers) => self.press_typed(code, modifiers),
             Target::Press(code, modifiers) => self.press_code(code, modifiers),

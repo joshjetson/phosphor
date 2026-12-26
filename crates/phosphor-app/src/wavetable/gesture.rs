@@ -66,6 +66,8 @@ pub enum Mode {
     List(super::routings_list::List),
     /// An LFO's shape being drawn (see `super::curve_edit`).
     Curve(super::curve_edit::CurveEdit),
+    /// An oscillator's table being edited (see `super::table_edit`).
+    Table(super::table_edit::TableEdit),
 }
 
 /// The wavetable synth's gestures on its panel — the modulation ones, and
@@ -80,11 +82,13 @@ pub struct ModUi {
     pub last: Source,
     /// The routing `y` copied in the routings list.
     pub copied: Option<Routing>,
+    /// The frame `y` copied in the table editor.
+    pub copied_frame: Option<std::sync::Arc<[f32]>>,
 }
 
 impl Default for ModUi {
     fn default() -> Self {
-        Self { mode: Mode::Off, chip: None, last: Source::Lfo1, copied: None }
+        Self { mode: Mode::Off, chip: None, last: Source::Lfo1, copied: None, copied_frame: None }
     }
 }
 
@@ -230,12 +234,14 @@ impl NavState {
         let stays = match &self.wavetable_mod.mode {
             Mode::Off => true,
             Mode::Holding(hold) => here && hold.track == self.track_cursor,
+            Mode::Table(edit) => here && edit.track == self.track_cursor,
             _ => here,
         };
         if !here {
             self.wavetable_mod.chip = None;
         }
         if stays {
+            self.keep_table_cursor_inside();
             return;
         }
         if let Mode::Holding(hold) = std::mem::take(&mut self.wavetable_mod.mode) {

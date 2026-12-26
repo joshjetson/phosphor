@@ -33,8 +33,19 @@ pub struct UserTable {
     /// Where the oscillator's table knob stood when the table was put on
     /// it.
     pub knob: f32,
-    /// The file and the table it builds; `None` while it is missing.
-    pub found: Option<(Arc<[u8]>, Arc<Wavetable>)>,
+    /// The file and what it holds; `None` while it is missing.
+    pub found: Option<Found>,
+}
+
+/// A found user table: its file, the points the file holds — the frames as
+/// drawn or imported, before the build brings the table to one level and
+/// takes out its DC — and the table they build. The editor works on the
+/// points, so a run of edits never compounds the build's levelling.
+#[derive(Debug)]
+pub struct Found {
+    pub bytes: Arc<[u8]>,
+    pub points: Arc<[f32]>,
+    pub table: Arc<Wavetable>,
 }
 
 /// Each oscillator's user table, where it has one.
@@ -51,7 +62,8 @@ impl UserTable {
         let wav = files::riff::read(&bytes)?;
         let smooth = wav.clm.as_deref().and_then(files::riff::clm_frames).and_then(|(_, s)| s).unwrap_or(true);
         let table = files::build_table(name, &wav.samples, FRAME, smooth).ok_or("the table file holds no whole frame")?;
-        Ok(Self { name: name.to_string(), id: table.id(), knob, found: Some((bytes, Arc::new(table))) })
+        let points = Arc::from(&wav.samples[..table.frames() * FRAME]);
+        Ok(Self { name: name.to_string(), id: table.id(), knob, found: Some(Found { bytes, points, table: Arc::new(table) }) })
     }
 
     /// A table a song names that could not be found.
@@ -63,13 +75,19 @@ impl UserTable {
     /// The table, while it is found.
     #[must_use]
     pub fn table(&self) -> Option<&Arc<Wavetable>> {
-        self.found.as_ref().map(|(_, table)| table)
+        self.found.as_ref().map(|f| &f.table)
     }
 
     /// Its file's bytes, while it is found.
     #[must_use]
     pub fn bytes(&self) -> Option<&Arc<[u8]>> {
-        self.found.as_ref().map(|(bytes, _)| bytes)
+        self.found.as_ref().map(|f| &f.bytes)
+    }
+
+    /// The points its file holds, while it is found.
+    #[must_use]
+    pub fn points(&self) -> Option<&Arc<[f32]>> {
+        self.found.as_ref().map(|f| &f.points)
     }
 }
 
@@ -100,16 +118,24 @@ pub fn import(path: &Path, frame: Option<usize>, knob: f32) -> Result<Imported, 
     from_points(&name, &points, frame, smooth, knob).map(Imported::Table)
 }
 
-/// `points` in frames of `frame` as a user table: built, written as its
-/// file, and built again from those bytes, so the table is the one its file
-/// will always build.
+/// `points` in frames of `frame` as a user table, built from the file its
+/// frames are written as, so the table is the one that file will always
+/// build. Frames of 2048 points are written as they are — one build;
+/// frames of another size are made 2048-point frames by a first build.
 ///
 /// # Errors
 ///
 /// Words for a player when not one whole frame is there.
 pub fn from_points(name: &str, points: &[f32], frame: usize, smooth: bool, knob: f32) -> Result<UserTable, String> {
-    let first = files::build_table(name, points, frame, smooth)
-        .ok_or_else(|| format!("{name} is shorter than one frame of {frame} points"))?;
+    let short = || format!("{name} is shorter than one frame of {frame} points");
+    if frame == FRAME {
+        let whole = (points.len() / FRAME).min(phosphor_plugin::wavetable::MAX_FRAMES) * FRAME;
+        if whole == 0 {
+            return Err(short());
+        }
+        return UserTable::from_bytes(name, Arc::from(files::riff::write(&points[..whole], FRAME, smooth)), knob);
+    }
+    let first = files::build_table(name, points, frame, smooth).ok_or_else(short)?;
     UserTable::from_bytes(name, Arc::from(files::table_bytes(&first)), knob)
 }
 
@@ -160,13 +186,7 @@ impl crate::state::NavState {
     /// `table` put on oscillator `o` of the cursor's wavetable track, as one
     /// undo step.
     pub fn put_user_table(&mut self, o: usize, table: UserTable) {
-        if self.wavetable_panel().is_none() || o >= OSCS {
-            return;
-        }
-        let track_idx = self.track_cursor;
-        let before = self.undo_checkpoint(crate::state::undo::UndoScope::SynthParams { track_idx });
-        self.tracks[track_idx].user_tables[o] = Some(Arc::new(table));
-        self.commit_undo(before, "import table");
+        self.put_user_table_as(o, table, "import table");
     }
 
     /// Oscillator `o`'s table as it plays, made a user table to keep: its

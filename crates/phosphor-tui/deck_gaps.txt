@@ -146,3 +146,7 @@ wavetable_mod_keys	Char('q')	alias of Esc: BACK does the same
 curve_keys	Char('#')	snap on or off while drawing an LFO: needs a keyboard; drawing works either way, on the grid by default
 curve_keys	Char('`')	the drawing grid: needs a keyboard; the default 1/16 is what most shapes want
 curve_keys	Char('q')	alias of Esc: BACK does the same
+table_keys	Char('#')	snap on or off while drawing a table's frame: needs a keyboard; drawing works either way
+table_keys	Char('`')	the frame's column count: needs a keyboard; the default 64 is what most drawing wants
+table_keys	Char('f')	fill between frames: needs a keyboard; each frame can still be drawn on its own
+table_keys	Char('q')	alias of Esc: BACK does the same

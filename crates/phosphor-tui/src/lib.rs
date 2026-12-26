@@ -63,6 +63,7 @@ mod test_kits;
 mod test_wavetable;
 mod test_wavetable_curve;
 mod test_wavetable_mod;
+mod test_wavetable_table_edit;
 mod test_wavetable_tables;
 #[cfg(test)]
 mod test_kit_rows;

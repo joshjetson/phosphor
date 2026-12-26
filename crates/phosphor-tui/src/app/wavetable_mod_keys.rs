@@ -104,6 +104,10 @@ impl App {
                 let held = edit.held;
                 self.curve_keys(code, held)
             }
+            Mode::Table(edit) => {
+                let (held, asking) = (edit.held, edit.asking);
+                self.table_keys(code, held, asking)
+            }
             Mode::Carrying(_) => match code {
                 KeyCode::Enter => self.nav.drop_carried(),
                 KeyCode::Esc => self.nav.cancel_mod(),
@@ -145,6 +149,9 @@ impl App {
             (Some(_), _) => Step::default(),
             (None, KeyCode::Char('k') | KeyCode::Up) if at_top => self.nav.step_onto_chips(),
             (None, KeyCode::Char('a')) => self.nav.open_mod_sources(),
+            // `e` edits what the page draws: an oscillator's table, an
+            // LFO's shape.
+            (None, KeyCode::Char('e')) if self.nav.osc_page_here().is_some() => self.nav.open_table_edit(),
             (None, KeyCode::Char('e')) => self.nav.open_curve(),
             (None, KeyCode::Char('i')) => {
                 self.open_table_import();
@@ -202,6 +209,66 @@ impl App {
             }
             KeyCode::Esc | KeyCode::Char('q') => {
                 nav.back_out_of_curve();
+                none()
+            }
+            _ => none(),
+        }
+    }
+
+    /// A key in the table editor (`-- TABLE --`); `held` when a frame is
+    /// held to draw on, `asking` while `d` waits for its y/n.
+    fn table_keys(&mut self, code: KeyCode, held: bool, asking: bool) -> Step {
+        let none = Step::default;
+        if asking {
+            return self.nav.answer_delete_table_frame(matches!(code, KeyCode::Char('y') | KeyCode::Char('Y')));
+        }
+        // Kept in the library as it stands, as `x` on the page keeps it.
+        if code == KeyCode::Char('x') && !held {
+            self.keep_table_here();
+            return none();
+        }
+        let nav = &mut self.nav;
+        match code {
+            KeyCode::Char('h') | KeyCode::Left if held => nav.walk_table_column(-1),
+            KeyCode::Char('l') | KeyCode::Right if held => nav.walk_table_column(1),
+            KeyCode::Char('H') if held => nav.walk_table_column(-8),
+            KeyCode::Char('L') if held => nav.walk_table_column(8),
+            KeyCode::Char('k') | KeyCode::Up if held => nav.raise_table_column(1),
+            KeyCode::Char('j') | KeyCode::Down if held => nav.raise_table_column(-1),
+            KeyCode::Char('K') if held => nav.raise_table_column(4),
+            KeyCode::Char('J') if held => nav.raise_table_column(-4),
+            KeyCode::Char('h') | KeyCode::Left => {
+                nav.move_table_frame(-1);
+                none()
+            }
+            KeyCode::Char('l') | KeyCode::Right => {
+                nav.move_table_frame(1);
+                none()
+            }
+            KeyCode::Char('H') => {
+                nav.move_table_frame(-8);
+                none()
+            }
+            KeyCode::Char('L') => {
+                nav.move_table_frame(8);
+                none()
+            }
+            KeyCode::Char('J') => nav.shift_table_frame(true),
+            KeyCode::Char('K') => nav.shift_table_frame(false),
+            KeyCode::Char('a') => nav.add_table_frame(),
+            KeyCode::Char('d') => nav.ask_delete_table_frame(),
+            KeyCode::Char('y') => nav.copy_table_frame(),
+            KeyCode::Char('p') => nav.paste_table_frame(),
+            KeyCode::Char('n') => nav.normalise_table_frame(),
+            KeyCode::Char('f') => nav.fill_table_frames(),
+            KeyCode::Char('#') => nav.toggle_table_snap(),
+            KeyCode::Char('`') => nav.cycle_table_grid(),
+            KeyCode::Enter => {
+                nav.hold_table_frame();
+                none()
+            }
+            KeyCode::Esc | KeyCode::Char('q') => {
+                nav.back_out_of_table();
                 none()
             }
             _ => none(),

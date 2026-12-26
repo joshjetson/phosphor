@@ -59,14 +59,6 @@ pub(crate) fn picture(buf: &mut Buffer, area: Rect, curve: &Curve, cycles: f64, 
 /// The editor over the panel, while `e` has it open.
 pub(crate) fn render_editor(frame: &mut Frame, nav: &NavState, hits: &mut HitMap) {
     let (Some(edit), Some(curve)) = (nav.curve_edit(), nav.curve_edit().and_then(|e| nav.lfo_curve(e.lfo))) else { return };
-    let area = frame.area();
-    let w = area.width.saturating_sub(4).min(100);
-    let h = area.height.saturating_sub(4).min(16);
-    if w < 20 || h < 6 {
-        return;
-    }
-    let at = Rect::new(area.x + (area.width - w) / 2, area.y + 1, w, h);
-    frame.render_widget(Clear, at);
     let custom = phosphor_dsp::wavetable::lfo::Shape::of(nav.wavetable_panel().unwrap_or(&[]), edit.lfo)
         == phosphor_dsp::wavetable::lfo::Shape::Custom;
     let snap = if edit.snap { format!("snap 1/{}", GRIDS[edit.grid]) } else { "snap off".into() };
@@ -76,16 +68,8 @@ pub(crate) fn render_editor(frame: &mut Frame, nav: &NavState, hits: &mut HitMap
         if custom { "custom" } else { "from its shape" },
         curve.points().len()
     );
-    frame.render_widget(
-        Block::default()
-            .style(Style::default().bg(theme::overlay_bg()))
-            .borders(ratatui::widgets::Borders::ALL)
-            .border_style(theme::border_style())
-            .title(Span::styled(title, theme::amber_bright().add_modifier(Modifier::BOLD))),
-        at,
-    );
+    let Some(at) = super::editor_box(frame, title, 16, hits) else { return };
     let plot = Rect::new(at.x + 2, at.y + 1, at.width.saturating_sub(4), at.height.saturating_sub(3));
-    hits.cover(at, Target::Cover);
     hits.add(plot, Target::CurvePlot);
     let buf = frame.buffer_mut();
     let now = phase_now(nav, edit.lfo);

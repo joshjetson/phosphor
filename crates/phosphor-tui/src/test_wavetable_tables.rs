@@ -3,7 +3,8 @@
 //! one undo, `x` keeping it, the song carrying it, and a missing one in red.
 //!
 //! The library is the test build's own folder (the `test-home` feature),
-//! never the player's.
+//! never the player's; each test holds the home while it writes there and
+//! looks back, as the what's-new card's tests redirect it.
 
 #[cfg(test)]
 mod tests {
@@ -18,6 +19,7 @@ mod tests {
     use crate::test_mouse::frame;
     use crate::test_mouse_controls::panel_app;
     use crate::test_support::press;
+    use crate::test_whats_new::tests::hold_test_home;
 
     /// A scratch folder of the test's own, under the system's temporary
     /// folder.
@@ -71,6 +73,7 @@ mod tests {
     /// straight on, reads USER:, reaches the engine, and one undo takes it.
     #[test]
     fn a_table_file_comes_on_and_undoes() {
+        let _home = hold_test_home();
         let path = scratch("import").join("ramps.wav");
         table_file(&path, 4, 1024, true);
         let mut app = on_osc_a();
@@ -93,6 +96,7 @@ mod tests {
     /// a turn of the knob goes back to the factory list.
     #[test]
     fn a_file_that_does_not_say_asks() {
+        let _home = hold_test_home();
         let path = scratch("ask").join("loose.wav");
         table_file(&path, 5, 1200, false);
         let mut app = on_osc_a();
@@ -115,6 +119,7 @@ mod tests {
     /// naming a table found nowhere keeps it in its place, missing.
     #[test]
     fn the_song_carries_its_table() {
+        let _home = hold_test_home();
         let dir = scratch("song");
         let path = dir.join("ramps.wav");
         table_file(&path, 2, 2048, true);
@@ -146,6 +151,7 @@ mod tests {
     /// `x` keeps oscillator A's table in the library.
     #[test]
     fn x_keeps_the_table() {
+        let _home = hold_test_home();
         let mut app = on_osc_a();
         press(&mut app, KeyCode::Char('x'));
         let words = app.status_message.as_ref().unwrap().0.clone();

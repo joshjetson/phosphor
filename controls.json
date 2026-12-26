@@ -267,7 +267,24 @@
     "wavetable_tables": {
       "description": "a wavetable synth's own tables: a file imported onto an oscillator plays in place of the factory table its knob names, and the knob reads USER:<name>; a turn of the knob goes back to the factory list (u brings the table back). The song keeps its tables in its own folder (<song>.samples) so it plays anywhere; one found neither there nor in the library keeps its place in red and the oscillator plays the factory saw table",
       "i": "on an oscillator page: import a table file — a .wav (its clm chunk, a -WT<n> in the name, whole 2048-point frames, or a single cycle say its frame size), a .wt, or an .mp3; a file that says nothing asks, offering 2048; at most 256 frames; one undo step; the table is kept in the library too",
-      "x": "on an oscillator page: keep its table (its own, or the factory one) in the library — <app dir>/wavetables, as 32-bit float WAV with a clm chunk that other wavetable synths read; a name already taken by another table gets the next free one"
+      "x": "on an oscillator page: keep its table (its own, or the factory one) in the library — <app dir>/wavetables, as 32-bit float WAV with a clm chunk that other wavetable synths read; a name already taken by another table gets the next free one",
+      "e": "on an oscillator page: edit its table (-- TABLE --)"
+    },
+    "wavetable_table_edit": {
+      "description": "-- TABLE --: editing an oscillator's table, e on its page; a strip of frames around the cursor's (lit), the cursor's frame large below, a ruler lighting the column being drawn; it opens on the frame the position knob plays. The first edit makes a factory table the oscillator's own (USER:<name>); the song keeps it",
+      "h/l": "the frame before/after (H/L eight); with the frame held, walk its columns, carrying the level along and drawing it there (H/L eight)",
+      "j/k": "with the frame held: the column's level down/up a sixteenth (J/K four)",
+      "J/K": "with nothing held: move the frame later/earlier",
+      "Enter": "hold the frame to draw on it, or let it go — a hold is one undo step however long",
+      "a": "add a copy of the frame after it (at most 256)",
+      "d": "delete the frame (asks y/n; the last one stays)",
+      "y/p": "copy the frame / paste it over this one",
+      "n": "normalise: the frame at full level with its DC taken out",
+      "f": "fill: the copies after this frame crossfaded evenly to the next frame that differs — draw a frame, add copies with a, draw the last, then f on the first",
+      "# `": "snap levels to eighths on/off · columns: 16, 32, 64, 128",
+      "x": "keep the table in the library as it stands",
+      "Esc": "let go of a held frame, then leave",
+      "mouse": "press on the frame to draw there; drag to draw on, every column crossed drawn in a line; each drag is one undo step"
     },
     "wavetable_lfo_curve": {
       "description": "-- CURVE --: drawing one of the wavetable synth's LFOs, e on its page; one cycle across a box over the panel, the points on it (◉ the cursor's), where the newest note is in the cycle moving across; up to 32 points, each line bent; the first edit turns the LFO's shape to custom (a factory shape starts as its own points), and the song and user presets keep the drawing",

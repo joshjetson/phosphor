@@ -26,11 +26,19 @@ pub(crate) mod tests {
 
     use crate::app::App;
 
-    /// Serializes every test that reads or writes the last-seen file. The only
-    /// writer of that file anywhere in the suite is the card's own dismiss, so
-    /// holding this lock across the `PHOSPHOR_HOME` redirect is enough to keep
-    /// these tests from colliding — no other test writes there to race with.
+    /// Serializes every test that reads or writes the last-seen file, and —
+    /// through [`hold_test_home`] — the tests that write the test home and
+    /// read it back, which the redirect would otherwise send elsewhere
+    /// halfway through.
     static HOME_LOCK: Mutex<()> = Mutex::new(());
+
+    /// Held by a test elsewhere that writes to the test build's own home
+    /// folder and reads it back (the wavetable library): while it is held
+    /// no card test has the home redirected, so what the test wrote is
+    /// where it looks.
+    pub(crate) fn hold_test_home() -> std::sync::MutexGuard<'static, ()> {
+        HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     fn app() -> App {
         App::new(EngineConfig { buffer_size: 64, sample_rate: 44100 }, false, false)
