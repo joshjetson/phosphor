@@ -2599,6 +2599,80 @@ mod tests {
         }
     }
 
+    // ── The guard on the sound ──
+
+    /// Every factory patch played through one fixed phrase, hashed: FNV-1a
+    /// over the exact bits of every output sample, both channels.
+    ///
+    /// The phrase has no pitch bend and no mod wheel on purpose. It is the
+    /// proof that work done around this instrument — the code shared with the
+    /// Juno-106, and the speed-ups — leaves what an ordinary note sounds like
+    /// untouched to the bit, so it has to keep meaning that after the bender
+    /// arrives.
+    fn every_patch_fingerprint() -> u64 {
+        const RATE: f64 = 48_000.0;
+        const BLOCK: usize = 128;
+        // (seconds, status, key, velocity): a low note, a chord over it, a
+        // release mid-block, a short note after, and a tail.
+        const PHRASE: &[(f64, u8, u8, u8)] = &[
+            (0.000, 0x90, 48, 100),
+            (0.150, 0x90, 60, 40),
+            (0.150, 0x90, 64, 80),
+            (0.150, 0x90, 67, 127),
+            (0.403, 0x80, 48, 0),
+            (0.500, 0x80, 60, 0),
+            (0.501, 0x80, 64, 0),
+            (0.502, 0x80, 67, 0),
+            (0.600, 0x90, 72, 90),
+            (0.700, 0x80, 72, 0),
+        ];
+        let total = (0.9 * RATE) as usize;
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for pi in 0..PATCH_COUNT {
+            let mut s = Juno60Synth::new();
+            s.init(RATE, BLOCK);
+            s.set_parameter(P_PATCH, patch_knob(pi));
+            let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
+            let mut start = 0;
+            while start < total {
+                let n = BLOCK.min(total - start);
+                let events: Vec<MidiEvent> = PHRASE
+                    .iter()
+                    .map(|&(at, status, data1, data2)| ((at * RATE) as usize, status, data1, data2))
+                    .filter(|&(frame, ..)| (start..start + n).contains(&frame))
+                    .map(|(frame, status, data1, data2)| MidiEvent {
+                        sample_offset: (frame - start) as u32,
+                        status,
+                        data1,
+                        data2,
+                    })
+                    .collect();
+                s.process(&[], &mut [&mut left[..n], &mut right[..n]], &events);
+                for sample in left[..n].iter().chain(&right[..n]) {
+                    for byte in sample.to_bits().to_le_bytes() {
+                        hash ^= u64::from(byte);
+                        hash = hash.wrapping_mul(0x0100_0000_01b3);
+                    }
+                }
+                start += n;
+            }
+        }
+        hash
+    }
+
+    /// The constant is the hash this phrase gave on the owner's Mac before
+    /// the Juno-60's code was split up to share its parts with the Juno-106.
+    /// macOS only: `sin`, `exp` and `powf` are not correctly rounded and their
+    /// last bits differ between platforms' maths libraries, so the same code
+    /// hashes differently elsewhere. The fingerprint example's `check` is the
+    /// cross-platform before-and-after proof; this is the one that runs with
+    /// every test pass.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn juno60_renders_are_unchanged() {
+        assert_eq!(every_patch_fingerprint(), 0x8e7e_729b_fe08_bf3a, "a Juno-60 patch sounds different");
+    }
+
     // ── Level ──
 
     #[test]
