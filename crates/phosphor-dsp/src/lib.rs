@@ -18,6 +18,7 @@ mod midi;
 mod noise;
 pub mod note_voices;
 pub mod odyssey;
+pub mod organ;
 pub mod oscillator;
 mod oversample;
 pub mod phatty;

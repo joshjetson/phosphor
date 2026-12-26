@@ -18,6 +18,21 @@ pub(crate) fn rms(x: &[f32]) -> f64 {
     (x.iter().map(|v| f64::from(*v) * f64::from(*v)).sum::<f64>() / x.len() as f64).sqrt()
 }
 
+/// The frequency of a steady tone to a few parts in a million: the time
+/// between its first and last upward zero crossings, each placed within its
+/// sample by interpolation, over the whole cycles between them. (Counting
+/// crossings instead is only as exact as one crossing in the window.)
+pub(crate) fn crossing_hz(x: &[f32], fs: f64) -> f64 {
+    let crossings: Vec<f64> = x
+        .windows(2)
+        .enumerate()
+        .filter(|(_, pair)| pair[0] < 0.0 && pair[1] >= 0.0)
+        .map(|(i, pair)| i as f64 + f64::from(pair[0] / (pair[0] - pair[1])))
+        .collect();
+    let (first, last) = (crossings[0], crossings[crossings.len() - 1]);
+    (crossings.len() - 1) as f64 * fs / (last - first)
+}
+
 /// The amplitude of one frequency in a window, by a single DFT bin.
 ///
 /// No FFT crate: one bin is all any of these measurements ask for, and a
