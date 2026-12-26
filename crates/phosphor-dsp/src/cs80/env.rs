@@ -37,6 +37,9 @@ pub(super) struct Levels {
     pub(super) rest: f64,
 }
 
+/// How close to the end a segment's progress counts as there.
+const PROGRESS_SLACK: f64 = 1e-9;
+
 /// One segment's step: the aim (in the segment's own 0..1 progress) and
 /// the per-step factor that charges toward it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -143,7 +146,12 @@ impl Env {
             Stage::Release => (release.unwrap_or(rates).release, levels.start),
         };
         self.progress = step.aim + (self.progress - step.aim) * step.factor;
-        if self.progress >= 1.0 {
+        // A segment is timed to land on 1.0 on its last step, but `exp`
+        // rounds differently from one platform's maths library to the
+        // next, so the last step can fall a few ulps short. The margin is
+        // far below anything heard and keeps a segment's length the same
+        // on every machine.
+        if self.progress >= 1.0 - PROGRESS_SLACK {
             self.level = to;
             match self.stage {
                 Stage::Attack => self.begin(Stage::Decay),

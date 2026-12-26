@@ -30,9 +30,8 @@ fn the_filter_envelope_runs_il_al_rest_il() {
     let out = run(&IL_AL, &rates, 1_000, 1_400);
     // One step of a hundred into the attack: barely off IL.
     assert!((out[0] - IL_AL.start).abs() < 0.1, "{}", out[0]);
-    // Each segment lands within a step of its time (the last step's
-    // rounding may leave it a hair short).
-    assert!((out[99] - IL_AL.peak).abs() < 1e-9 && out[100] == IL_AL.peak, "the peak at the attack time");
+    // Each segment lands on its time, on every platform.
+    assert!(out[98] < IL_AL.peak && out[99] == IL_AL.peak, "the peak at the attack time");
     assert_eq!(out[301], IL_AL.rest, "the rest after the decay");
     assert_eq!(out[999], IL_AL.rest, "held at rest");
     assert_eq!(out[1_301], IL_AL.start, "back to IL after the release");
