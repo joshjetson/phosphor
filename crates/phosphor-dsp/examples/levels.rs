@@ -116,7 +116,7 @@ const INSTRUMENTS: [(&str, usize); 13] = [
 const LOUDEST: [(&str, usize); 13] = [
     ("b3", 16), // Big Chords
     ("wavetable", 9), // Hollow Pad
-    ("cs80", 23), // B13 SUB DRONE
+    ("cs80", 10), // A11 FUNKY 3/4
     ("dx7", 147),
     ("jupiter", 40), // 61 STARTING UP, whose peak needs `BLOCKS` past 5.5 s
     ("odyssey", 1),
@@ -299,7 +299,7 @@ const ORDINARY: &[u8] = &[60, 64, 67];
 const MEDIAN: [(&str, usize); 13] = [
     ("b3", 12),
     ("wavetable", 1), // Reese
-    ("cs80", 9), // A10 FUNKY 1/2
+    ("cs80", 13), // B03 RAIN STRINGS
     ("dx7", 8), ("jupiter", 1), ("odyssey", 0), ("juno", 3), ("juno106", 108), ("rhodes", 13),
     ("phatty", 78), ("phosphor", 0), ("prophet6", 19), ("teo5", 107),
 ];
@@ -311,7 +311,7 @@ const MEDIAN: [(&str, usize); 13] = [
 const WORST: [(&str, usize, &str, &[u8]); 13] = [
     ("b3", 16, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // Big Chords
     ("wavetable", 9, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // Hollow Pad
-    ("cs80", 23, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // B13 SUB DRONE
+    ("cs80", 10, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // A11 FUNKY 3/4
     ("dx7", 147, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]),
     // 61 STARTING UP. Its peak lands 5.5 s into a held chord, so it is the
     // one entry here that `BLOCKS` has to be long enough to see.

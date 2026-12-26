@@ -252,16 +252,17 @@ fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
     // programs on an eight-note chord: both oscillators on all three
     // waveshapes with the sub underneath and the filter wide open.
     let teo5_loudest = teo5_program(123);
-    // The CS-80's are A08 ORGAN 1 / 2, both resonances at the top on the
-    // fundamental, and B13 SUB DRONE, two 16' channels on it.
-    let mut cs80_organ = cs80::Cs80::new();
-    cs80_organ.set_parameter(cs80::P_PATCH, cs80::patch_knob(7));
-    let mut cs80_drone = cs80::Cs80::new();
-    cs80_drone.set_parameter(cs80::P_PATCH, cs80::patch_knob(23));
+    // The CS-80's are A11 FUNKY 3 / 4, the loudest of its 27 on an
+    // eight-note chord (`examples/levels.rs -- scan cs80`), and A02 STRING
+    // 3 / 4 after it.
+    let mut cs80_funky = cs80::Cs80::new();
+    cs80_funky.set_parameter(cs80::P_PATCH, cs80::patch_knob(10));
+    let mut cs80_strings = cs80::Cs80::new();
+    cs80_strings.set_parameter(cs80::P_PATCH, cs80::patch_knob(1));
 
     vec![
-        ("cs80 A08 ORGAN 1/2", Box::new(cs80_organ)),
-        ("cs80 B13 SUB DRONE", Box::new(cs80_drone)),
+        ("cs80 A11 FUNKY 3/4", Box::new(cs80_funky)),
+        ("cs80 A02 STRING 3/4", Box::new(cs80_strings)),
         ("dx7 147 TIMPANI", Box::new(dx7_timpani)),
         ("dx7 60 HARP 1", Box::new(dx7_harp)),
         ("dx7 195 CLARINET", Box::new(dx7_clarinet)),
@@ -848,6 +849,12 @@ fn output_knob_cases() -> Vec<KnobCase> {
     odyssey_funk.set_parameter(odyssey::P_PATCH, odyssey::patch_knob(1));
     let mut rhodes_bark = rhodes::RhodesPiano::new();
     rhodes_bark.set_parameter(rhodes::P_PATCH, rhodes::patch_knob(22));
+    let mut j106_lute = j106::Juno106Synth::new();
+    j106_lute.set_parameter(j106::P_PATCH, j106::patch_knob(82));
+    let mut b3_big = organ::B3Organ::new();
+    b3_big.set_parameter(organ::P_PATCH, organ::patch_knob(16));
+    let mut cs80_funky = cs80::Cs80::new();
+    cs80_funky.set_parameter(cs80::P_PATCH, cs80::patch_knob(10));
 
     let case = |name, param, notes, plugin| KnobCase { name, param, notes, blocks: BLOCKS, plugin };
     vec![
@@ -859,6 +866,9 @@ fn output_knob_cases() -> Vec<KnobCase> {
         case("jupiter 45 PIPE ORGN", jupiter::P_LEVEL, TWO_HAND_EIGHT, Box::new(jupiter_organ)),
         case("juno 44 TUBA", juno::P_LEVEL, TWO_HAND_EIGHT, Box::new(juno_tuba)),
         case("rhodes Hard Bark", rhodes::P_LEVEL, TWO_HAND_EIGHT, Box::new(rhodes_bark)),
+        case("juno106 B33 LUTE", j106::P_LEVEL, TWO_HAND_EIGHT, Box::new(j106_lute)),
+        case("b3 Big Chords", organ::P_LEVEL, TWO_HAND_EIGHT, Box::new(b3_big)),
+        case("cs80 A11 FUNKY 3/4", cs80::P_VOLUME, TWO_HAND_EIGHT, Box::new(cs80_funky)),
         // Duophonic: a single note is the Odyssey's worst case, not a chord.
         case("odyssey 1 Funk", odyssey::P_LEVEL, SINGLE, Box::new(odyssey_funk)),
     ]
@@ -1115,6 +1125,9 @@ fn ordinary_playing_is_at_a_usable_level() {
         ("prophet6", TRIAD, Box::new(prophet6::Prophet6::new())),
         ("teo5", TRIAD, Box::new(teo5::Teo5::new())),
         ("phosphor", TRIAD, Box::new(synth::PhosphorSynth::new())),
+        ("juno106", TRIAD, Box::new(j106::Juno106Synth::new())),
+        ("b3", TRIAD, Box::new(organ::B3Organ::new())),
+        ("cs80", TRIAD, Box::new(cs80::Cs80::new())),
         ("drum rack", DOWNBEAT, Box::new(drum_rack::DrumRack::new())),
     ];
 
@@ -1260,9 +1273,9 @@ fn instruments_are_level_matched() {
     // The B3's is 12 Theatre Tibia, the median of its 28 by triad RMS.
     let mut b3_mid = organ::B3Organ::new();
     b3_mid.set_parameter(organ::P_PATCH, organ::patch_knob(12));
-    // The CS-80's is A10 FUNKY 1 / 2, the median of its 27 by triad RMS.
+    // The CS-80's is B03 RAIN STRINGS, the median of its 27 by triad RMS.
     let mut cs80_mid = cs80::Cs80::new();
-    cs80_mid.set_parameter(cs80::P_PATCH, cs80::patch_knob(9));
+    cs80_mid.set_parameter(cs80::P_PATCH, cs80::patch_knob(13));
     // The wavetable's is Reese, the median of its bank by triad RMS.
     let mut wavetable_mid = wavetable_patch(1);
 

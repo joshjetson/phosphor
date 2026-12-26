@@ -11,8 +11,17 @@
 //! division. The two switches (square and saw) were read by eye: the half of
 //! the box drawn black is the lever, black below is ON.
 //!
+//! Which way the chart's sliders read is its own printing: every lever's
+//! legend has its bottom at nothing or SHORT and its top at 10, HIGH, LONG,
+//! +5 or FAST (IL's top is −5), so a cap at the bottom of A, D or R is the
+//! quickest time. That is the panel's orientation here, up is more, so a
+//! chart reading is the lever's knob directly: ORGAN 1's VCA attack and
+//! release at the bottom are its quickest, as an organ's are.
+//!
 //! The chart has no footage: its own first step tunes every patch "with the
-//! FEET selector at 8'", so every voicing here is at 8'. Nor does it give
+//! FEET selector at 8'" (manual p.28), and neither the chart nor the text
+//! says another footage for any voicing, BASS included, so every voicing
+//! here is at 8'. Played an octave down is the player's choice. Nor does it give
 //! the global levers (the sub oscillator, touch response, ring modulator,
 //! chorus): those are the panel's, and a factory patch leaves them neutral.
 

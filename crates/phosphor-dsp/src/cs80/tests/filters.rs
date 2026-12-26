@@ -47,7 +47,10 @@ fn resonance_peaks_but_never_oscillates() {
     let q = |k: f64| super::super::curves::resonance_q(k);
     let at_corner = |res: f64| gain_at(1_000.0, &Corners { high_hz: OPEN_HIGH, high_q: 0.5, low_hz: 1_000.0, low_q: q(res) });
     assert!(at_corner(1.0) > at_corner(0.5) && at_corner(0.5) > at_corner(0.0));
-    assert!(at_corner(1.0) < 10.0);
+    // The resonance takes its lift from the pass band: at the top the corner
+    // stands under +6 dB, where a plain state-variable filter's would be +16.
+    assert!(at_corner(1.0) < 2.0, "{}", at_corner(1.0));
+    assert!(gain_at(100.0, &Corners { high_hz: OPEN_HIGH, high_q: 0.5, low_hz: 1_000.0, low_q: q(1.0) }) < 0.35);
 
     let mut filters = Filters::default();
     filters.set(&Corners { high_hz: 500.0, high_q: q(1.0), low_hz: 500.0, low_q: q(1.0) }, RATE);

@@ -2,10 +2,11 @@
 //! levers, the PLAY levers, the sub oscillator's depths, touch response and
 //! keyboard control.
 
+use crate::knob::bipolar;
 use crate::level::db_to_gain;
 use crate::switch::selector;
 
-use super::curves::{self, bipolar};
+use super::curves;
 use super::panel::*;
 
 #[derive(Debug, Clone, Copy, PartialEq)]

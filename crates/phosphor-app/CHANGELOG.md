@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.153 — The CS-80
+
+The Yamaha CS-80 joins the instruments: eight voices, each two complete synths with their own oscillator, high-pass and low-pass filters, the CS-80's initial-and-attack-level filter envelope and the sine that skips the filters, plus the sub oscillator, ring modulator and chorus. All 22 factory voicings were read slider by slider from the owner's manual chart, and 16 more voicings come with it. Press a key harder on a keyboard with key pressure and only that note brightens; the ribbon bends from wherever you touch it and springs back. On a tall enough screen you can drag the ribbon strip with the mouse, or drag up on a held key to press it harder; o jumps to the same control on the other channel and y and p copy a whole channel.
+
+The B3 organ's level knob now tops out at +8 dB instead of +10, so its loudest registrations no longer reach the limiter; songs that set it above the middle play up to 2 dB quieter there.
+
 ## 0.3.152 — The B3 organ
 
 A Hammond B-3 with its Leslie joins the instruments. 91 tonewheels turn on their own gears, so every note carries the B-3's slightly-off tuning; nine drawbars a set on two manuals and pedals, key click, percussion that behaves exactly as the service manual describes, scanner vibrato and chorus, expression and drive, and a spinning horn and drum at the measured speeds. Its face is its drawbars: dial 888000000, pull bars with j and k or the mouse, and t switches the Leslie between slow and fast. 28 registrations come with it, including the B-3's own preset keys. Holding every key costs no more than holding one.

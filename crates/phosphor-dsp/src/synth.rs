@@ -556,7 +556,7 @@ fn pulse_width(slider: f64) -> f64 {
 
 /// A bipolar knob: the middle is zero and the ends are ±1.
 fn bipolar(value: f32) -> f64 {
-    (f64::from(value) - 0.5) * 2.0
+    crate::knob::bipolar(f64::from(value))
 }
 
 const fn bipolar_knob(amount: f32) -> f32 {
@@ -913,7 +913,6 @@ impl DMode {
         }
     }
 }
-
 
 /// One oscillator. Free-running: the phase is not reset by a note-on, so two
 /// voices playing the same note never quite agree and a held chord does not

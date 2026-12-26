@@ -251,7 +251,7 @@
       "mouse": "click a bar's cell pulls it to that position, its footage pushes it in; drag along a bar pulls it to the cell under the pointer; the wheel steps it (down pulls out); a double click types the set"
     },
     "cs80": {
-      "description": "the CS-80's panel and face: pages PATCH, PLAY, SUB OSC, TOUCH, KEY SCALE, RING, CHORUS (both channels'), then I VCO, I VCF, I F.ENV, I VCA, I TOUCH and the same five for II; on a face at least 20 rows tall, a ribbon and three rows of keys along the bottom",
+      "description": "the CS-80's panel and face: pages PATCH, PLAY, SUB OSC, TOUCH, KEY SCALE, RING, CHORUS (both channels'), then I VCO, I VCF, I F.ENV, I VCA, I TOUCH and the same five for II; on a face at least 16 rows tall (a 40-row screen), a ribbon and three rows of keys along the bottom; smaller, the MIDI pitch wheel is the ribbon and key pressure needs a MIDI keyboard that sends it",
       "o": "on a channel page: the same control on the other channel (a held control stays held, so h/l compares the two); on a global page it says where it works",
       "y/p": "on a channel page: copy the whole channel / paste it onto this channel (one undo step; across CS-80 tracks too)",
       "mouse": "ribbon: press anywhere is the reference, drag left/right bends from it (a pitch bend, heard and recorded like a wheel), letting go springs back at once; keys: click plays, drag across glides, drag a key up presses it harder (key pressure, a sixth a row) — the computer keyboard sends no pressure"

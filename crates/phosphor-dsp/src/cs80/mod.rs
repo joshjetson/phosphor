@@ -67,17 +67,21 @@ use voice::{Tick, Voice};
 
 /// Samples between control ticks: 3 kHz at 48 kHz. The quickest envelope
 /// the filters follow is a millisecond, three ticks; between ticks the
-/// corners and the gains slide, so nothing steps.
+/// corners and the gains slide, so nothing steps. A test renders the same
+/// notes at one sample a tick and holds this to it.
+///
+/// The sub oscillator's NOISE function draws a new level every tick, so its
+/// bandwidth is the tick rate's: a different tick would be a different
+/// noise, the one thing here that is not a finer drawing of the same sound.
 pub(crate) const TICK: usize = 16;
 
-/// Fixed headroom trim on the output, after VOLUME. Set by the loud end, as
-/// the DX7's is (see `OUTPUT_TRIM` in dx7.rs): ORGAN 1 / 2 has both
-/// resonances at the top on the fundamental and SUB DRONE stacks two 16'
-/// channels on it, and an eight-note chord of either at velocity 127 has to
-/// stay under the master limiter's ceiling. That puts the bank's median
-/// patch (A10 FUNKY 1/2) at about −36 dBFS on a triad, inside the spread
-/// `instruments_are_level_matched` allows.
-const OUTPUT_TRIM: f64 = 0.052;
+/// Fixed headroom trim on the output, after VOLUME: lands the bank's median
+/// patch (B03 RAIN STRINGS) at about −35 dBFS on a triad, the house level
+/// (see `OUTPUT_TRIM` in dx7.rs and `instruments_are_level_matched`), with
+/// the loudest, A11 FUNKY 3 / 4 on an eight-note chord at velocity 127,
+/// still under the master limiter's ceiling. The resonance's share-out
+/// (`filters::resonance_gain`) is what lets one trim serve both ends.
+const OUTPUT_TRIM: f64 = 0.14;
 
 pub struct Cs80 {
     pub params: [f32; PARAM_COUNT],
@@ -90,6 +94,9 @@ pub struct Cs80 {
     /// The pitch-bend lever (or ribbon), −1..1.
     bend: f64,
     sample_rate: f64,
+    /// Samples a control tick, [`TICK`] but in the test that holds it to a
+    /// finer one.
+    tick_samples: usize,
     /// Samples left before the next control tick.
     until_tick: usize,
     /// The last tick's word to the voices, for a voice struck between ticks
@@ -112,10 +119,19 @@ impl Cs80 {
             chorus: Chorus::default(),
             bend: 0.0,
             sample_rate,
+            tick_samples: TICK,
             until_tick: 0,
-            tick: Tick::at_rest(sample_rate),
+            tick: Tick::at_rest(sample_rate, TICK),
             last_patch_index: patch_index(PARAM_DEFAULTS[P_PATCH]),
         }
+    }
+
+    /// Control ticks `samples` apart, for the test that holds [`TICK`] to a
+    /// tick every sample.
+    #[cfg(test)]
+    pub(super) fn set_tick_samples(&mut self, samples: usize) {
+        self.tick_samples = samples;
+        self.tick = Tick::at_rest(self.sample_rate, samples);
     }
 
     /// A patch knob that has moved to a new patch loads it, keeping the
@@ -181,7 +197,7 @@ impl Cs80 {
                 self.assigner.free(index);
                 continue;
             }
-            voice.control(panels, globals, &self.tick, self.sample_rate, TICK as f64);
+            voice.control(panels, globals, &self.tick, self.sample_rate, self.tick_samples as f64);
         }
     }
 }
@@ -199,7 +215,7 @@ impl Plugin for Cs80 {
 
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
         self.sample_rate = sample_rate;
-        self.tick = Tick::at_rest(sample_rate);
+        self.tick = Tick::at_rest(sample_rate, self.tick_samples);
         self.chorus.init(sample_rate);
     }
 
@@ -208,7 +224,7 @@ impl Plugin for Cs80 {
             return;
         }
         let sr = self.sample_rate;
-        let tick_rate = sr / TICK as f64;
+        let tick_rate = sr / self.tick_samples as f64;
         let panels = [ChannelPanel::read(&self.params, 0, sr, tick_rate), ChannelPanel::read(&self.params, 1, sr, tick_rate)];
         let globals = Globals::read(&self.params);
         let ring = RingPanel::read(&self.params, sr);
@@ -229,7 +245,7 @@ impl Plugin for Cs80 {
             }
             if self.until_tick == 0 {
                 self.control(&panels, &globals);
-                self.until_tick = TICK;
+                self.until_tick = self.tick_samples;
             }
             self.until_tick -= 1;
 

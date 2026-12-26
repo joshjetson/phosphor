@@ -91,6 +91,7 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 
 use crate::blep::poly_blep;
 use crate::dc_block::DcBlock;
+use crate::knob::geometric;
 use crate::level::{soft_saturate, tanh_bounded};
 use crate::memo::Memo;
 use crate::noise::{mix32, Noise};
@@ -2807,13 +2808,6 @@ fn run_amounts(routes: &[(u8, f64, u8)], sources: &SourceSet, extra: &mut [f64; 
     for (source, amount, slot) in routes {
         extra[*slot as usize] += sources.value(*source as usize) * amount;
     }
-}
-
-/// A geometric interpolation between two ends, for the knobs that are rates
-/// or corners.
-#[inline]
-fn geometric(low: f64, high: f64, t: f64) -> f64 {
-    low * (high / low).powf(t.clamp(0.0, 1.0))
 }
 
 /// The most gain the distortion effect's own knob reaches, on top of the

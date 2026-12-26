@@ -2,6 +2,7 @@
 //! and the two sources the SUB board gives each channel once rather than
 //! per voice — the PWM oscillator and the noise generator (V [ADJ p.17]).
 
+use crate::knob::bipolar;
 use crate::noise::Noise;
 use crate::switch::selector;
 
@@ -50,7 +51,7 @@ impl ChannelPanel {
     pub(super) fn read(p: &[f32; PARAM_COUNT], channel: usize, amp_rate: f64, filter_rate: f64) -> Self {
         let k = |offset: usize| f64::from(p[ch(channel, offset)]);
         let on = |offset: usize| selector(p[ch(channel, offset)], 2) == 1;
-        let master_reso = curves::bipolar(f64::from(p[P_RESONANCE])) * curves::MASTER_RESONANCE_REACH;
+        let master_reso = bipolar(f64::from(p[P_RESONANCE])) * curves::MASTER_RESONANCE_REACH;
         let q = |offset: usize| curves::resonance_q((k(offset) + master_reso).clamp(0.0, 1.0));
         let filter_times = [k(C_F_ATTACK), k(C_F_DECAY), k(C_F_RELEASE)];
         let amp_times = [k(C_ATTACK), k(C_DECAY), k(C_RELEASE)];
