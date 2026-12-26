@@ -279,6 +279,8 @@ impl App {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.drag_roll(grab),
             Target::LaneCell { .. } => self.drag_lane(grab),
             Target::Drawbar { .. } => self.drag_drawbar(grab),
+            Target::Ribbon => self.drag_ribbon(grab),
+            Target::PianoKey(crate::ui::hit::KeyRoom::Face, _) => self.drag_face_key(grab),
             Target::PianoKey(..) => self.drag_keys(grab),
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.drag_triangles(grab),
             Target::Step(..) => self.drag_steps(grab),
@@ -299,6 +301,9 @@ impl App {
     /// off: then a copy is not dropped, nothing is heard, and no double
     /// click is answered.
     fn put_down(&mut self, grab: Grab, keep: bool) {
+        // The CS-80's ribbon springs back and a pressed key's pressure goes,
+        // whether the gesture was kept or called off.
+        self.let_go_cs80(&grab);
         let [a, b] = grab.sounding_also;
         for note in [grab.sounding, a, b].into_iter().flatten() {
             self.play_live_note(note, false);
@@ -355,6 +360,7 @@ impl App {
             Target::LaneCell { col, value } => self.press_lane(target, event, col, value),
             Target::Drawbar { param, level } => self.press_drawbar(target, event, param, level, double),
             Target::PianoKey(_, note) => self.press_key(target, event, note),
+            Target::Ribbon => self.press_ribbon(target, event),
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.press_triangle(target, event),
             Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),
             // The second press of a double click on a clip takes hold of it

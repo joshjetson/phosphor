@@ -40,6 +40,25 @@ fn program_hints<'a>(nav: &NavState, mut keys: Vec<(&'a str, &'a str)>) -> Vec<(
     keys
 }
 
+/// On a CS-80's panel or face: whether the cursor is on a channel page
+/// (`Some(true)`) or a global one (`Some(false)`); `None` on any other
+/// instrument.
+fn cs80_page(nav: &NavState) -> Option<bool> {
+    let cs80 = nav.panel().is_some_and(|view| view.instrument == InstrumentType::Cs80);
+    cs80.then(|| phosphor_dsp::cs80::channel_of(nav.clip_view.synth_param_cursor).is_some())
+}
+
+/// A CS-80 page's hints: the other channel after the page keys, and on a
+/// channel page, the channel's copy and paste.
+fn cs80_keys<'a>(mut keys: Vec<(&'a str, &'a str)>, channel_page: bool) -> Vec<(&'a str, &'a str)> {
+    let at = keys.iter().position(|hint| hint.0 == "[]").map_or(keys.len(), |at| at + 1);
+    keys.insert(at, ("o", "other channel"));
+    if channel_page {
+        keys.insert(at + 1, ("y/p", "channel"));
+    }
+    keys
+}
+
 pub(super) fn render_bottom_bar(
     frame: &mut Frame,
     area: Rect,
@@ -410,6 +429,9 @@ pub(super) fn render_bottom_bar(
                 } else if nav.organ_face_here() {
                     vec![("jk","control"),("hl","turn"),("t","leslie"),("[]","page"),("enter","type"),
                          ("{}","device"),("v","panel"),("M","learn"),("esc","back")]
+                } else if let Some(channel_page) = cs80_page(nav) {
+                    cs80_keys(vec![("jk","knob"),("hl","turn"),("[]","page"),("enter","type"),
+                         ("v","panel"),("M","learn"),("esc","back")], channel_page)
                 } else {
                     vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
                          ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")]
@@ -572,7 +594,10 @@ pub(super) fn render_bottom_bar(
                 vec![("hl","turn"),("H/L","stride"),("enter","type"),("esc","release")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll
                 && nav.clip_view.clip_tab == ClipTab::InstConfig =>
-                if nav.face_device_here().is_some() {
+                if let Some(channel_page) = cs80_page(nav) {
+                    cs80_keys(vec![("jk","select"),("hl","adjust"),("[]","section"),("enter","hold"),
+                         ("v","face"),("~","lfo"),("M","learn"),("esc","back")], channel_page)
+                } else if nav.face_device_here().is_some() {
                     vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
                          ("v","face"),("~","lfo"),("M","learn"),("esc","back")]
                 } else {

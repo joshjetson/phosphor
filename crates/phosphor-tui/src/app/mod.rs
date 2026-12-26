@@ -41,6 +41,7 @@ mod clip_snap;
 mod context_menu;
 mod computer_keys;
 mod control_value;
+mod cs80_keys;
 mod delete;
 mod device_keys;
 mod drain;
@@ -62,6 +63,7 @@ mod mouse;
 mod mouse_band;
 mod mouse_clip_carry;
 mod mouse_controls;
+mod mouse_cs80;
 pub(crate) mod mouse_drag;
 mod mouse_keys;
 mod mouse_lanes;
@@ -72,6 +74,7 @@ mod mouse_roll;
 mod mouse_steps;
 mod mouse_wave;
 mod organ_keys;
+mod panel_clip;
 mod razor;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;
@@ -171,6 +174,10 @@ pub struct App {
     /// this stands in for one, so learning from the keys can be driven.
     #[cfg(test)]
     pub(crate) midi_keyboard_stand_in: bool,
+    /// Every message the live door sent, for tests of what the mouse plays
+    /// (the ribbon's bends, a face key's pressure).
+    #[cfg(test)]
+    pub(crate) live_sent: Vec<[u8; 3]>,
     /// The deck's lights, when there is MIDI at all. `None` when MIDI is off.
     pub(crate) deck_out: Option<crate::deck_out::DeckOut>,
     next_track_id: usize,
@@ -304,9 +311,10 @@ pub struct App {
     /// A sampler pad or one sound off it, waiting for `p` on any key of any
     /// sampler. See [`phosphor_app::sampler::clipboard`].
     pub(crate) sampler_clip: Option<phosphor_app::sampler::clipboard::SamplerClip>,
-    /// An organ drawbar set, yanked with `y` on its page, waiting for `p`
-    /// on another: its bars as stored, part-way ones included.
-    pub(crate) drawbar_clip: Option<Vec<f32>>,
+    /// A run of panel controls — an organ's drawbar set, a CS-80's channel —
+    /// yanked with `y` on its page, waiting for `p` on another of the same
+    /// shape. See `panel_clip`.
+    pub(crate) panel_clip: Option<panel_clip::PanelClip>,
     /// A run of digits dialling an organ's drawbars: the mark the run's
     /// steps are folded back to, so the whole registration is one press of
     /// `u`, and the step the run left newest.
@@ -748,6 +756,8 @@ impl App {
             keys_ring: midi_tx,
             #[cfg(test)]
             midi_keyboard_stand_in: false,
+            #[cfg(test)]
+            live_sent: Vec::new(),
             deck_out: enable_midi.then(crate::deck_out::DeckOut::start),
             next_track_id: 0,
             clip_rx,
@@ -792,7 +802,7 @@ impl App {
             clip_ride: None,
             yanked_link: None,
             sampler_clip: None,
-            drawbar_clip: None,
+            panel_clip: None,
             organ_dial: None,
             deck: deck::DeckState::default(),
             deck_pads,

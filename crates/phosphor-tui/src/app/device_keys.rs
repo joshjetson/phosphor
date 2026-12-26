@@ -97,6 +97,10 @@ impl App {
     pub(crate) fn handle_inst_panel_keys(&mut self, key: crossterm::event::KeyEvent) {
         // Shift and ←/→ are H and L, the stride.
         let key = capital(key, Arrows::Across);
+        // The CS-80's channel keys, on its panel and its face alike.
+        if self.cs80_keys(key) {
+            return;
+        }
         if !self.nav.clip_view.synth_locked && self.device_keys(key) {
             return;
         }

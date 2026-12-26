@@ -200,7 +200,15 @@ impl App {
     /// recorded while recording, followed by the sampler's pad cursor. The
     /// mouse's keyboards play through here too.
     pub(crate) fn play_live_note(&mut self, note: u8, on: bool) {
-        let bytes = if on { [0x90, note, self.nav.computer_keys.velocity] } else { [0x80, note, 0] };
+        self.play_live_message(if on { [0x90, note, self.nav.computer_keys.velocity] } else { [0x80, note, 0] });
+    }
+
+    /// Any message on the selected track as a controller would send it —
+    /// a note, a key's pressure, a bend — through the door a controller's
+    /// messages take: heard, and recorded while recording. The CS-80's
+    /// ribbon and the pressure of its face's keys play through here.
+    pub(crate) fn play_live_message(&mut self, bytes: [u8; 3]) {
+        self.witness_live(bytes);
         let Some(mut message) = MidiMessage::from_bytes(&bytes) else { return };
         message.received_micros = Some(clock::now_micros());
         if let Ok(mut ring) = self.keys_ring.lock() {
@@ -241,5 +249,19 @@ impl App {
             _ => {}
         }
         true
+    }
+}
+
+// Last in the file: the key-coverage test reads this file's handlers only
+// up to its first test-only line.
+impl App {
+    /// What the live door sent, kept for the tests of what the mouse plays;
+    /// nothing outside a test.
+    #[inline]
+    fn witness_live(&mut self, bytes: [u8; 3]) {
+        #[cfg(test)]
+        self.live_sent.push(bytes);
+        #[cfg(not(test))]
+        let _ = bytes;
     }
 }

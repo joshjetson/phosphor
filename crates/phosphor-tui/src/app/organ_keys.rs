@@ -66,19 +66,13 @@ impl App {
             KeyCode::Char(digit @ '0'..='8') => self.dial(set, bar, digit as u8 - b'0'),
             KeyCode::Char('9') => self.flash(registration::RegistrationError::NotADrawbar.message()),
             KeyCode::Char('y') => {
-                let bars = set.first()..set.first() + set.bars();
-                self.drawbar_clip = self.panel_params().get(bars).map(<[f32]>::to_vec);
+                self.copy_panel_range(set.first()..set.first() + set.bars());
                 self.flash(format!("{} {} copied \u{00b7} p pastes it onto another set", set.name(), set.registration(self.panel_params())));
             }
             KeyCode::Char('p') => self.paste_drawbars(set),
             _ => return false,
         }
         true
-    }
-
-    /// The panel the face shows.
-    fn panel_params(&self) -> &[f32] {
-        self.nav.panel().map_or(&[], |view| view.params)
     }
 
     /// A digit on a drawbar page: the bar set to it, the cursor on to the
@@ -102,33 +96,22 @@ impl App {
     /// `p` on a drawbar page: the copied set laid onto this one, as one undo
     /// step.
     fn paste_drawbars(&mut self, set: Set) {
-        let Some(clip) = self.drawbar_clip.clone() else {
+        // A copied CS-80 channel is not a set: nothing of the organ's to lay
+        // down.
+        if !self.panel_clip.as_ref().is_some_and(|clip| clip.instrument == InstrumentType::B3) {
             self.flash("nothing copied \u{00b7} y on a set copies it");
             return;
-        };
-        if clip.len() != set.bars() {
+        }
+        let Some(clip) = self.panel_clip_fitting(InstrumentType::B3, set.bars()) else {
             self.flash(if set == Set::Pedal {
                 "the pedals have two bars \u{00b7} copy a set onto a manual's page"
             } else {
                 "that is the pedals' pair \u{00b7} a manual's set has nine bars"
             });
             return;
-        }
-        self.as_one_step(|app| {
-            for (bar, &value) in clip.iter().enumerate() {
-                app.nav.set_synth_param(set.first() + bar, value);
-                app.send_panel_param(set.first() + bar);
-            }
-        });
+        };
+        self.paste_panel_range(set.first(), &clip);
         self.flash(format!("{} \u{2192} {}", set.registration(self.panel_params()), set.name()));
-    }
-
-    /// `change`, however many controls it moves, as one press of `u`.
-    fn as_one_step(&mut self, change: impl FnOnce(&mut Self)) {
-        let mark = self.nav.begin_undo_gesture();
-        change(self);
-        let _ = self.nav.fold_undo_since(mark);
-        self.nav.end_undo_gesture();
     }
 
     /// `t`: the Leslie between slow and fast, the half-moon switch; with

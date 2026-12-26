@@ -375,7 +375,13 @@ fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
 
 fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut HitMap) {
     let chain = super::chain::render(frame.buffer_mut(), area, ctx.nav, hits);
-    let rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
+    let mut rest = Rect { y: area.y + chain, height: area.height.saturating_sub(chain), ..area };
+    // The CS-80's ribbon and keys take the bottom rows where there is room.
+    if ctx.instrument == InstrumentType::Cs80 && super::cs80_strip::fits(rest.height) {
+        rest.height -= super::cs80_strip::ROWS;
+        let strip = Rect { y: rest.bottom(), height: super::cs80_strip::ROWS, ..rest };
+        super::cs80_strip::draw(frame.buffer_mut(), strip, hits);
+    }
     if ctx.instrument == InstrumentType::B3 {
         let name = |i: usize| ctx.name(i);
         let reading = |i: usize| ctx.reading(i);
