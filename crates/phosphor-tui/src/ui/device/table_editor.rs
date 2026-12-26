@@ -9,7 +9,7 @@
 //! editor's `PlotMap` reads a click back from, so the mouse
 //! (`app::mouse_table`) lands on the place and level drawn there.
 
-use phosphor_app::wavetable::table_edit::{Editing, Frames, TableEdit};
+use phosphor_app::wavetable::table_edit::{level_in, Editing, TableEdit};
 use phosphor_plugin::wavetable::FRAME;
 use ratatui::buffer::Buffer;
 
@@ -61,7 +61,7 @@ pub(crate) fn render_editor(frame: &mut Frame, nav: &NavState, hits: &mut HitMap
     let ink = if edit.held { theme::amber_bright_val() } else { theme::glow().accent };
     pic::wave(buf, plot, &level_of(&table, edit.frame), ink, None);
     ruler(buf, Rect::new(plot.x, plot.bottom(), plot.width, 1), &edit);
-    let level = Frames::level_in(table.frame(edit.frame),edit.column, edit.columns());
+    let level = level_in(table.frame(edit.frame), edit.column, edit.columns());
     let words = if edit.asking {
         format!("delete frame {}? y deletes \u{00b7} n keeps", edit.frame + 1)
     } else {

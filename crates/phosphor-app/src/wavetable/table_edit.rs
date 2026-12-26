@@ -9,18 +9,19 @@
 //! level along, drawing as it goes (`#` snaps levels to eighths). `n`
 //! brings the frame to full level with no DC; `f` fills the copies after
 //! the frame with an even crossfade to the next frame that differs — draw
-//! a frame, add copies, draw the last copy, `f` on the first. `x` keeps
-//! the table in the library, as on the page.
+//! a frame, add copies, draw the last copy, `f` on the first.
 //!
 //! A factory table becomes the oscillator's own at the first edit, under
 //! its own name. Every edit is one undo step; a held ride of one frame, or
-//! a drag, is one step however long.
+//! a drag, is one step however long. Edits work on the editor's
+//! [`TableCache`], so each costs only the frames it changes.
 
 use std::sync::Arc;
 
 use phosphor_plugin::wavetable::{Wavetable, FRAME, MAX_FRAMES};
 
 use super::gesture::{Mode, Step};
+use super::table_cache::TableCache;
 use super::user::{self, UserTable};
 use crate::state::undo::UndoScope;
 use crate::state::NavState;
@@ -58,6 +59,11 @@ impl TableEdit {
     pub fn columns(&self) -> usize {
         COLUMNS[self.grid]
     }
+
+    /// A level, snapped to eighths with snap on, inside the frame's range.
+    fn level(&self, level: f32) -> f32 {
+        if self.snap { (level / SNAP).round() * SNAP } else { level }.clamp(-1.0, 1.0)
+    }
 }
 
 /// An oscillator's table as the editor shows it: the table that plays, and
@@ -88,8 +94,8 @@ impl Editing {
     }
 }
 
-/// A table's frames as points, for editing: its name, every frame's 2048
-/// points end to end, and its blend.
+/// A table's frames as points, copied out to look at: its name, every
+/// frame's 2048 points end to end, and its blend.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frames {
     pub name: String,
@@ -109,29 +115,25 @@ impl Frames {
         &self.points[i * FRAME..(i + 1) * FRAME]
     }
 
-    fn frame_mut(&mut self, i: usize) -> &mut [f32] {
-        &mut self.points[i * FRAME..(i + 1) * FRAME]
-    }
-
-    /// Column `c` of `columns` across a frame: its points' range.
-    fn column(c: usize, columns: usize) -> std::ops::Range<usize> {
-        let width = FRAME / columns;
-        c * width..(c + 1) * width
-    }
-
     /// The level of column `c` of `columns` in frame `i`.
     #[must_use]
     pub fn column_level(&self, i: usize, c: usize, columns: usize) -> f32 {
-        Self::level_in(self.frame(i), c, columns)
+        level_in(self.frame(i), c, columns)
     }
+}
 
-    /// The level of column `c` of `columns` across a frame's points: their
-    /// mean.
-    #[must_use]
-    pub fn level_in(frame: &[f32], c: usize, columns: usize) -> f32 {
-        let span = &frame[Self::column(c, columns)];
-        span.iter().sum::<f32>() / span.len() as f32
-    }
+/// Column `c` of `columns` across a frame: its points' range.
+fn column(c: usize, columns: usize) -> std::ops::Range<usize> {
+    let width = FRAME / columns;
+    c * width..(c + 1) * width
+}
+
+/// The level of column `c` of `columns` across a frame's points: their
+/// mean.
+#[must_use]
+pub fn level_in(frame: &[f32], c: usize, columns: usize) -> f32 {
+    let span = &frame[column(c, columns)];
+    span.iter().sum::<f32>() / span.len() as f32
 }
 
 impl NavState {
@@ -139,9 +141,9 @@ impl NavState {
     /// knob plays.
     pub fn open_table_edit(&mut self) -> Step {
         let Some(o) = self.osc_page_here() else { return Step::default() };
-        let Some(frames) = self.table_frames(o) else { return Step::default() };
+        let Some(here) = self.table_here(o) else { return Step::default() };
         let position = self.wavetable_panel().map_or(0.0, |p| p[phosphor_dsp::wavetable::panel::osc_param(o, phosphor_dsp::wavetable::panel::osc::POS)]);
-        let frame = (position * (frames.count() - 1) as f32).round() as usize;
+        let frame = (position * (here.frames() - 1) as f32).round() as usize;
         let track = self.track_cursor;
         self.wavetable_mod.mode =
             Mode::Table(TableEdit { track, osc: o, frame, held: false, mark: 0, column: 0, grid: 2, snap: false, asking: false });
@@ -185,24 +187,34 @@ impl NavState {
         Some(Editing { table, drawn })
     }
 
-    /// Oscillator `o`'s table as frames to edit.
+    /// Oscillator `o`'s table as frames, copied out: for looking at, not
+    /// for the editor's keys, which work on the cache.
     #[must_use]
     pub fn table_frames(&self, o: usize) -> Option<Frames> {
         let here = self.table_here(o)?;
         Some(Frames { name: here.table.name().to_string(), points: here.points().to_vec(), smooth: here.table.smooth() })
     }
 
-    /// The editor and the frames it is on.
-    fn editing_table(&self) -> Option<(TableEdit, Frames)> {
+    /// The editor, its cache made sure to hold the table the oscillator
+    /// plays now — worked out afresh only when it does not (the editor just
+    /// opened, an undo, another table put on). Cheap otherwise: a look at
+    /// the table's id, no copy.
+    fn editing_table(&mut self) -> Option<(TableEdit, &mut TableCache)> {
         let edit = self.table_edit()?;
-        Some((edit, self.table_frames(edit.osc)?))
+        let here = self.table_here(edit.osc)?;
+        let stale = !self.table_cache.as_ref().is_some_and(|c| c.holds(edit.track, edit.osc, here.table.id()));
+        if stale {
+            self.table_cache = Some(TableCache::new(edit.track, edit.osc, &here));
+        }
+        Some((edit, self.table_cache.as_mut()?))
     }
 
-    /// h/l (H/L with 8) with nothing held: another frame.
+    /// h/l (H/L with 8) with nothing held: another frame. Only the count is
+    /// needed, read off the table as it plays.
     pub fn move_table_frame(&mut self, delta: i32) {
-        let Some((_, frames)) = self.editing_table() else { return };
+        let Some(count) = self.table_edit().and_then(|e| self.table_here(e.osc)).map(|t| t.frames()) else { return };
         if let Some(edit) = self.table_edit_mut() {
-            edit.frame = (edit.frame as i32 + delta).clamp(0, frames.count() as i32 - 1) as usize;
+            edit.frame = (edit.frame as i32 + delta).clamp(0, count as i32 - 1) as usize;
             edit.asking = false;
         }
     }
@@ -256,64 +268,60 @@ impl NavState {
     /// h/l with a frame held: the next column, carrying the level along —
     /// drawing it there — as one ride of the frame.
     pub fn walk_table_column(&mut self, delta: i32) -> Step {
-        let Some((edit, frames)) = self.editing_table() else { return Step::default() };
-        let level = frames.column_level(edit.frame, edit.column, edit.columns());
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
+        let level = level_in(cache.frame(edit.frame), edit.column, edit.columns());
         let column = (edit.column as i32 + delta).clamp(0, edit.columns() as i32 - 1) as usize;
         if let Some(e) = self.table_edit_mut() {
             e.column = column;
         }
-        self.set_column(edit.frame, column, level, true)
+        self.set_column(column, level)
     }
 
     /// k/j with a frame held: the column raised or lowered `steps`.
     pub fn raise_table_column(&mut self, steps: i32) -> Step {
-        let Some((edit, frames)) = self.editing_table() else { return Step::default() };
-        let level = frames.column_level(edit.frame, edit.column, edit.columns()) + steps as f32 * LEVEL_STEP;
-        self.set_column(edit.frame, edit.column, level, true)
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
+        let level = level_in(cache.frame(edit.frame), edit.column, edit.columns()) + steps as f32 * LEVEL_STEP;
+        self.set_column(edit.column, level)
     }
 
-    /// Column `column` of frame `frame` set to `level` (snapped with snap
-    /// on), as a ride or a step.
-    fn set_column(&mut self, frame: usize, column: usize, level: f32, ride: bool) -> Step {
-        let Some((edit, mut frames)) = self.editing_table() else { return Step::default() };
-        let level = if edit.snap { (level / SNAP).round() * SNAP } else { level }.clamp(-1.0, 1.0);
-        let range = Frames::column(column, edit.columns());
-        frames.frame_mut(frame)[range].fill(level);
-        self.commit_frames(edit.osc, &frames, "draw on a frame", ride)
+    /// Column `column` of the cursor's frame set to `level`, as a ride.
+    fn set_column(&mut self, column_at: usize, level: f32) -> Step {
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
+        let (level, range) = (edit.level(level), column(column_at, edit.columns()));
+        cache.edit(edit.frame, |frame| frame[range].fill(level));
+        self.commit_cache(edit.osc, "draw on a frame", true)
     }
 
     /// The columns from place `x0` to `x1` (0..1 across the frame) drawn
     /// from level `y0` to `y1`, in a line: a drag between two pointer
     /// positions, every column between them drawn.
     pub fn draw_table_line(&mut self, (x0, y0): (f32, f32), (x1, y1): (f32, f32)) -> Step {
-        let Some((edit, mut frames)) = self.editing_table() else { return Step::default() };
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
         let columns = edit.columns();
         let col = |x: f32| ((x * columns as f32) as usize).min(columns - 1);
         let (c0, c1) = (col(x0), col(x1));
         let steps = c0.abs_diff(c1).max(1);
-        for k in 0..=c0.abs_diff(c1) {
-            let t = k as f32 / steps as f32;
-            let c = if c1 >= c0 { c0 + k } else { c0 - k };
-            let level = y0 + (y1 - y0) * t;
-            let level = if edit.snap { (level / SNAP).round() * SNAP } else { level }.clamp(-1.0, 1.0);
-            frames.frame_mut(edit.frame)[Frames::column(c, columns)].fill(level);
-        }
+        cache.edit(edit.frame, |frame| {
+            for k in 0..=c0.abs_diff(c1) {
+                let t = k as f32 / steps as f32;
+                let c = if c1 >= c0 { c0 + k } else { c0 - k };
+                frame[column(c, columns)].fill(edit.level(y0 + (y1 - y0) * t));
+            }
+        });
         if let Some(e) = self.table_edit_mut() {
             e.column = c1;
         }
-        self.commit_frames(edit.osc, &frames, "draw on a frame", true)
+        self.commit_cache(edit.osc, "draw on a frame", true)
     }
 
     /// `a`: a copy of the frame after it, the cursor onto the copy.
     pub fn add_table_frame(&mut self) -> Step {
-        let Some((edit, mut frames)) = self.editing_table() else { return Step::default() };
-        if frames.count() >= MAX_FRAMES {
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
+        if cache.count() >= MAX_FRAMES {
             return Step::say(format!("a table holds {MAX_FRAMES} frames \u{00b7} d takes one away"));
         }
-        let copy = frames.frame(edit.frame).to_vec();
-        let at = (edit.frame + 1) * FRAME;
-        frames.points.splice(at..at, copy);
-        let step = self.commit_frames(edit.osc, &frames, "add a frame", false);
+        cache.insert_copy(edit.frame);
+        let step = self.commit_cache(edit.osc, "add a frame", false);
         if let Some(e) = self.table_edit_mut() {
             e.frame += 1;
         }
@@ -322,8 +330,8 @@ impl NavState {
 
     /// `d`: ask to delete the frame.
     pub fn ask_delete_table_frame(&mut self) -> Step {
-        let Some((edit, frames)) = self.editing_table() else { return Step::default() };
-        if frames.count() <= 1 {
+        let Some(edit) = self.table_edit() else { return Step::default() };
+        if self.table_here(edit.osc).is_none_or(|t| t.frames() <= 1) {
             return Step::say("the last frame stays \u{00b7} draw on it instead");
         }
         if let Some(e) = self.table_edit_mut() {
@@ -340,25 +348,27 @@ impl NavState {
 
     /// The answer to `d`.
     pub fn answer_delete_table_frame(&mut self, yes: bool) -> Step {
-        let Some((edit, mut frames)) = self.editing_table() else { return Step::default() };
         if let Some(e) = self.table_edit_mut() {
             e.asking = false;
         }
-        if !yes || frames.count() <= 1 {
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
+        if !yes || cache.count() <= 1 {
             return Step::say("kept");
         }
-        frames.points.drain(edit.frame * FRAME..(edit.frame + 1) * FRAME);
-        let step = self.commit_frames(edit.osc, &frames, "delete a frame", false);
+        cache.remove(edit.frame);
+        let count = cache.count();
+        let step = self.commit_cache(edit.osc, "delete a frame", false);
         if let Some(e) = self.table_edit_mut() {
-            e.frame = e.frame.min(frames.count() - 1);
+            e.frame = e.frame.min(count - 1);
         }
         step
     }
 
     /// `y`: copy the frame.
     pub fn copy_table_frame(&mut self) -> Step {
-        let Some((edit, frames)) = self.editing_table() else { return Step::default() };
-        self.wavetable_mod.copied_frame = Some(Arc::from(frames.frame(edit.frame)));
+        let Some(edit) = self.table_edit() else { return Step::default() };
+        let Some(here) = self.table_here(edit.osc) else { return Step::default() };
+        self.wavetable_mod.copied_frame = Some(Arc::from(here.frame(edit.frame)));
         Step::say(format!("frame {} copied \u{00b7} p pastes it over another", edit.frame + 1))
     }
 
@@ -367,69 +377,70 @@ impl NavState {
         let Some(copied) = self.wavetable_mod.copied_frame.clone() else {
             return Step::say("nothing copied \u{00b7} y on a frame copies it");
         };
-        let Some((edit, mut frames)) = self.editing_table() else { return Step::default() };
-        frames.frame_mut(edit.frame).copy_from_slice(&copied);
-        self.commit_frames(edit.osc, &frames, "paste a frame", false)
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
+        cache.edit(edit.frame, |frame| frame.copy_from_slice(&copied));
+        self.commit_cache(edit.osc, "paste a frame", false)
     }
 
     /// J/K: the frame moved later or earlier, the cursor with it.
     pub fn shift_table_frame(&mut self, later: bool) -> Step {
-        let Some((edit, mut frames)) = self.editing_table() else { return Step::default() };
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
         let to = if later { edit.frame + 1 } else { edit.frame.wrapping_sub(1) };
-        if to >= frames.count() {
+        if to >= cache.count() {
             return Step::default();
         }
-        let (a, b) = (edit.frame.min(to), edit.frame.max(to));
-        let (head, tail) = frames.points.split_at_mut(b * FRAME);
-        head[a * FRAME..(a + 1) * FRAME].swap_with_slice(&mut tail[..FRAME]);
-        let step = self.commit_frames(edit.osc, &frames, "move a frame", false);
+        cache.swap(edit.frame.min(to), edit.frame.max(to));
+        let step = self.commit_cache(edit.osc, "move a frame", false);
         if let Some(e) = self.table_edit_mut() {
             e.frame = to;
         }
-        step
+        // Said, because J/K draw with a frame held and move one without: a
+        // move meant as a draw is seen at once, and undone.
+        Step { say: Some(format!("frame {} moved to {} \u{00b7} u takes it back", edit.frame + 1, to + 1)), ..step }
     }
 
     /// `n`: the frame at full level with its DC taken out.
     pub fn normalise_table_frame(&mut self) -> Step {
-        let Some((edit, mut frames)) = self.editing_table() else { return Step::default() };
-        let frame = frames.frame_mut(edit.frame);
-        let mean = frame.iter().sum::<f32>() / FRAME as f32;
-        frame.iter_mut().for_each(|p| *p -= mean);
-        let peak = frame.iter().fold(0.0f32, |m, p| m.max(p.abs()));
-        if peak > 0.0 {
-            frame.iter_mut().for_each(|p| *p /= peak);
-        }
-        self.commit_frames(edit.osc, &frames, "normalise a frame", false)
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
+        cache.edit(edit.frame, |frame| {
+            let mean = frame.iter().sum::<f32>() / FRAME as f32;
+            frame.iter_mut().for_each(|p| *p -= mean);
+            let peak = frame.iter().fold(0.0f32, |m, p| m.max(p.abs()));
+            if peak > 0.0 {
+                frame.iter_mut().for_each(|p| *p /= peak);
+            }
+        });
+        self.commit_cache(edit.osc, "normalise a frame", false)
     }
 
     /// `f`: the copies after the frame filled with an even crossfade to the
     /// next frame that differs.
     pub fn fill_table_frames(&mut self) -> Step {
-        let Some((edit, mut frames)) = self.editing_table() else { return Step::default() };
+        let Some((edit, cache)) = self.editing_table() else { return Step::default() };
         let from = edit.frame;
-        let to = (from + 1..frames.count()).find(|&j| frames.frame(j) != frames.frame(from));
+        let to = (from + 1..cache.count()).find(|&j| cache.frame(j) != cache.frame(from));
         let Some(to) = to.filter(|&to| to > from + 1) else {
             return Step::say("f fills copies: add some after this frame with a, draw the last, then f here");
         };
-        let (start, end) = (frames.frame(from).to_vec(), frames.frame(to).to_vec());
+        let (start, end) = (cache.frame(from).to_vec(), cache.frame(to).to_vec());
         for j in from + 1..to {
             let t = (j - from) as f32 / (to - from) as f32;
-            for (p, (a, b)) in frames.frame_mut(j).iter_mut().zip(start.iter().zip(&end)) {
-                *p = a + (b - a) * t;
-            }
+            cache.edit(j, |frame| {
+                for (p, (a, b)) in frame.iter_mut().zip(start.iter().zip(&end)) {
+                    *p = a + (b - a) * t;
+                }
+            });
         }
-        let step = self.commit_frames(edit.osc, &frames, "fill between frames", false);
+        let step = self.commit_cache(edit.osc, "fill between frames", false);
         Step { say: Some(format!("frames {} to {} filled", from + 2, to)), ..step }
     }
 
-    /// `frames` made oscillator `osc`'s own table, as one undo step — or,
-    /// with `ride` while the frame is held, folded into the hold's step.
-    fn commit_frames(&mut self, osc: usize, frames: &Frames, label: &'static str, ride: bool) -> Step {
+    /// The cache's table made oscillator `osc`'s own, as one undo step —
+    /// or, with `ride` while the frame is held, folded into the hold's
+    /// step.
+    fn commit_cache(&mut self, osc: usize, label: &'static str, ride: bool) -> Step {
         let place = self.table_place(osc);
-        let table = match user::from_points(&frames.name, &frames.points, FRAME, frames.smooth, place) {
-            Ok(table) => table,
-            Err(e) => return Step::say(e),
-        };
+        let Some(table) = self.table_cache.as_mut().map(|c| c.table(place)) else { return Step::default() };
         self.put_user_table_as(osc, table, label);
         if let Some(edit) = self.table_edit().filter(|e| ride && e.held) {
             let mark = self.fold_undo_since(edit.mark);
@@ -440,15 +451,25 @@ impl NavState {
         Step::default()
     }
 
-    /// `table` put on oscillator `o`, as an undo step labelled `label`.
+    /// `table` put on oscillator `o` of the cursor's track, as an undo step
+    /// labelled `label`.
     pub fn put_user_table_as(&mut self, o: usize, table: UserTable, label: &'static str) {
-        if self.wavetable_panel().is_none() || o >= phosphor_dsp::wavetable::panel::OSCS {
-            return;
+        self.put_user_table_on(self.track_cursor, o, table, label);
+    }
+
+    /// `table` put on oscillator `o` of track `track_idx` — where an import
+    /// begun there lands, wherever the cursor has gone since — as an undo
+    /// step labelled `label`. False, and nothing done, when that track is
+    /// not a wavetable synth.
+    pub fn put_user_table_on(&mut self, track_idx: usize, o: usize, table: UserTable, label: &'static str) -> bool {
+        let wavetable = self.tracks.get(track_idx).is_some_and(|t| t.instrument_type == Some(crate::state::InstrumentType::Wavetable));
+        if !wavetable || o >= phosphor_dsp::wavetable::panel::OSCS {
+            return false;
         }
-        let track_idx = self.track_cursor;
         let before = self.undo_checkpoint(UndoScope::SynthParams { track_idx });
         self.tracks[track_idx].user_tables[o] = Some(Arc::new(table));
         self.commit_undo(before, label);
+        true
     }
 }
 

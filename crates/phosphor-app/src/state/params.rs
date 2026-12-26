@@ -202,6 +202,22 @@ impl NavState {
         result
     }
 
+    /// A new patch on the track's own panel drops the wavetable synth's own
+    /// tables: they belonged to the patch being left, and a patch playing a
+    /// table its name does not describe is a sound nobody chose — Serum and
+    /// Vital replace the whole oscillator on a preset too. Done inside the
+    /// step the patch change makes (its slice holds the tables), so one `u`
+    /// brings back the old patch and its tables together. A sampler slot's
+    /// borrowed panel has no tables of its own and is left alone.
+    fn new_patch_drops_own_tables(&mut self, instrument: InstrumentType) {
+        if instrument != InstrumentType::Wavetable || self.panel_source().is_some() {
+            return;
+        }
+        if let Some(track) = self.tracks.get_mut(self.track_cursor) {
+            track.user_tables = Default::default();
+        }
+    }
+
     fn set_synth_param_inner(&mut self, param: usize, value: f32) -> Option<(usize, usize, f32)> {
         // A Drum Rack's kit knob set onto a machine puts down the player's
         // own kit, as stepping onto a machine does in `step_user_kit`.
@@ -213,11 +229,14 @@ impl NavState {
             return None;
         }
         params[param] = value.clamp(0.0, 1.0);
-        crate::discrete::reload_panel_for_selector(instrument, params, param);
+        let reloaded = crate::discrete::reload_panel_for_selector(instrument, params, param);
         // A kit knob set from outside — a learned controller swept across
         // it — lands on LinnDrum where a retired kit's slot is.
         crate::discrete::retire(instrument, params);
         let value = params[param];
+        if reloaded {
+            self.new_patch_drops_own_tables(instrument);
+        }
         let track = self.tracks.get_mut(self.track_cursor)?;
         if puts_kit_down {
             track.kit = None;
@@ -287,6 +306,7 @@ impl NavState {
         // program it lands on.
         if crate::program_bank::step(instrument, params, idx, delta > 0.0, coarse) {
             let new_val = params[idx];
+            self.new_patch_drops_own_tables(instrument);
             let mixer_id = self.tracks.get(self.track_cursor)?.mixer_id?;
             return Some((mixer_id, idx, new_val));
         }
@@ -314,7 +334,9 @@ impl NavState {
         // that is, and what it loads, is `crate::discrete`'s answer for the
         // same reason the stepping above is: the front end's own send has to
         // agree about it or half a patch reaches the audio thread.
-        crate::discrete::reload_panel_for_selector(instrument, params, idx);
+        if crate::discrete::reload_panel_for_selector(instrument, params, idx) {
+            self.new_patch_drops_own_tables(instrument);
+        }
 
         // The slot the panel is heard through is the cursor track's, source
         // mode or not — that is the whole trick of the mode: the instrument

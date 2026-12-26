@@ -7,7 +7,7 @@ use super::panel::{FILTERS, OSCS};
 use super::route::{Mode, Road, Route};
 use super::sub_noise::NoiseKind;
 use super::table::read::{Band, Lanes};
-use super::tick::{Fade, Ramp};
+use super::tick::{Fade, Ramp, Switch};
 use super::unison::{Settings as Unison, Stack};
 use super::warp::Warp;
 use super::Context;
@@ -55,6 +55,9 @@ pub(super) struct OscSound {
     /// read: what sync is held to.
     pub reach: f64,
     pub oversampled: bool,
+    /// The warp's type, the stack's size and the oversampling in force:
+    /// each changed under a note dips the oscillator out and back.
+    pub switch: Switch<(Warp, usize, bool)>,
     pub road: Road,
 }
 
@@ -87,6 +90,9 @@ pub(super) struct FilterSound {
     /// How present it is: switched in or out under a note, it crossfades
     /// between what goes in and what comes out.
     pub presence: Fade,
+    /// The type and the doubled rate in force: either changed under a
+    /// note crosses to what goes in and back.
+    pub switch: Switch<(Kind, bool)>,
     pub settings: FilterSettings,
     pub slide: Slide,
 }
@@ -96,11 +102,13 @@ pub(super) struct FilterSound {
 pub(super) struct Sound {
     pub oscs: [OscSound; OSCS],
     pub sub: Side,
-    pub sub_frame: usize,
+    /// The sub's shape in force, dipped across like any switch.
+    pub sub_frame: Switch<usize>,
     pub sub_lanes: Lanes,
     pub sub_step: u32,
     pub noise: Side,
-    pub noise_kind: NoiseKind,
+    /// The noise's type in force.
+    pub noise_kind: Switch<NoiseKind>,
     pub colour: f64,
     pub tilt: f64,
     pub clock: f64,
@@ -131,6 +139,7 @@ impl Sound {
             warp_amount: Ramp::default(),
             reach: 1.0,
             oversampled: false,
+            switch: Switch::new((Warp::Off, 1, false)),
             road: Road::new(Route::First),
         };
         let settings = FilterSettings {
@@ -148,15 +157,15 @@ impl Sound {
         Self {
             oscs: std::array::from_fn(osc),
             sub: Side::default(),
-            sub_frame: 0,
+            sub_frame: Switch::new(0),
             sub_lanes: Lanes::new(ctx.shapes, rest),
             sub_step: 0,
             noise: Side::default(),
-            noise_kind: NoiseKind::White,
+            noise_kind: Switch::new(NoiseKind::White),
             colour: 0.0,
             tilt: 1.0,
             clock: 0.0,
-            filters: [FilterSound { presence: Fade::default(), settings, slide: Slide::default() }; FILTERS],
+            filters: [FilterSound { presence: Fade::default(), switch: Switch::new((Kind::Lp12, false)), settings, slide: Slide::default() }; FILTERS],
             mode: Mode::Serial,
             balance: Ramp::default(),
             amp: Ramp::default(),

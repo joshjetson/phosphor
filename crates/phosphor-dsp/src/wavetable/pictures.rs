@@ -93,7 +93,7 @@ pub fn filter_db<const N: usize>(params: &[f32], hz: f64, sample_rate: f64) -> f
     let oversampled = Settings::folds(kind, (f(filt::DRIVE) > 0.0).then_some(1.0));
     let sample_rate = if oversampled { 2.0 * sample_rate } else { sample_rate };
     if kind == Kind::Ladder {
-        return crate::juno::ladder::response_db(hz, corner, resonance, sample_rate);
+        return crate::ladder::response_db(hz, corner, resonance, sample_rate);
     }
     let g = super::filter::prewarped(corner, sample_rate);
     let gains = Settings::formant_gains(kind, corner);

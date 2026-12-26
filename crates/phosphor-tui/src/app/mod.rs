@@ -1036,6 +1036,7 @@ impl App {
         // `.part` files go with it rather than being left in the folder.
         self.abandon_export();
         self.abandon_freeze();
+        self.abandon_table_import();
         // A set being recorded is kept, whole to the last frame heard: the
         // engine is told to stop first, so the writer ends at that mark
         // rather than waiting on a ring that keeps filling.
@@ -1115,6 +1116,7 @@ impl App {
             self.follow_tempo();
             self.tick_playground();
             self.poll_freeze();
+            self.poll_table_import();
             self.poll_recorder();
             self.tick_versions(std::time::Instant::now());
             self.poll_input_clips();

@@ -2,7 +2,7 @@
 
 use crate::switch::selector;
 
-use super::super::ladder::{response_db, ringing_at};
+use crate::ladder::{response_db, ringing_at};
 use super::circuits::HPF_CORNERS;
 use super::curves::{attack_seconds, cutoff_hz, decay_seconds, lfo_delay_times, lfo_hz};
 use super::panel::{

@@ -83,10 +83,10 @@ use voice::Voice;
 /// `OUTPUT_TRIM` in dx7.rs for the reasoning and
 /// `instruments_are_level_matched` for the check).
 ///
-/// Measured (`examples/levels.rs -- median`): the median by triad RMS is
-/// Reese, at −33.8 dBFS with this trim, among the other banks' medians
-/// (−38.7 to −30.4). The bank is small yet; it is measured again when it
-/// is whole.
+/// Measured (`examples/levels.rs -- median`) on the whole bank of a
+/// hundred: the median by triad RMS is Table Steps, at −33.6 dBFS with this
+/// trim, among the other banks' medians (−38.7 to −30.4) — and every patch
+/// stands within 3 dB of Init's loudest moment, the bank's own level match.
 const OUTPUT_TRIM: f32 = 0.1;
 
 /// The rate an instrument is made at, until it is started at the session's.

@@ -45,30 +45,34 @@ pub(super) fn tick(
     let sr = ctx.sample_rate;
     for (n, filter) in memory.iter_mut().enumerate() {
         let f = |field: usize| filter_param(n, field);
-        let kind = kind_of(panel, n);
         let resonance = f64::from(knob(f(filt::RES)));
+        // The rate follows the panel's drive, not the matrix's push on it,
+        // so a modulated drive never changes the rate under a note.
+        let panel_drive = (panel[f(filt::DRIVE)] > 0.0).then_some(1.0);
+        let wanted_kind = kind_of(panel, n);
+        let wanted = (wanted_kind, Settings::folds(wanted_kind, panel_drive));
         // Switched under a sounding note, a filter crossfades between what
         // goes in and what comes out — in from nothing, its memory cleared,
         // or out, still in the road while it fades. One out of the road
         // costs its tick nothing, and lands its numbers at once on the tick
-        // it comes back.
+        // it comes back. A new type, or the drive leaving nothing and
+        // doubling the rate, crosses out and back the same way, landing
+        // while the filter is out, its memory cleared.
         let s = &mut sound.filters[n];
         let was_present = s.presence.present();
-        s.presence.set(if on(panel[f(filt::ON)]) { 1.0 } else { 0.0 }, snap);
+        let settled = s.switch.settle(wanted, &s.presence, snap);
+        let (kind, oversampled) = settled.key;
+        s.presence.set(if on(panel[f(filt::ON)]) && settled.heard { 1.0 } else { 0.0 }, snap);
         s.presence.tick(samples);
         if !s.presence.present() {
             continue;
         }
-        if !was_present {
+        if !was_present || settled.landed {
             filter.start(kind, resonance);
         }
-        let snap = snap || !was_present;
+        let snap = snap || !was_present || settled.landed;
         let drive_knob = knob(f(filt::DRIVE));
         let drive = memos.drive[n].get(drive_knob.to_bits(), || (drive_knob > 0.0).then(|| db_to_gain(drive_db(drive_knob))));
-        // The rate follows the panel's drive, not the matrix's push on it,
-        // so a modulated drive never changes the rate under a note.
-        let panel_drive = (panel[f(filt::DRIVE)] > 0.0).then_some(1.0);
-        let oversampled = Settings::folds(kind, panel_drive);
         let rate = if oversampled { 2.0 * sr } else { sr };
         let (cut, key) = (knob(f(filt::CUTOFF)), knob(f(filt::KEY)));
         let (hz, g) = memos.corner[n].get((cut.to_bits(), key.to_bits(), from_centre.to_bits(), oversampled), || {

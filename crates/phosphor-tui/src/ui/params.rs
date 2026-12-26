@@ -76,6 +76,14 @@ pub(crate) fn selector_label(
     discrete_label(instrument, params, index).map(str::to_string)
 }
 
+/// Whether control `index` is a wavetable oscillator's table knob reading a
+/// table the song names that could not be found: drawn red wherever the
+/// reading is.
+pub(crate) fn missing_table(nav: &NavState, index: usize) -> bool {
+    matches!(phosphor_dsp::wavetable::panel::osc_of(index), Some((o, phosphor_dsp::wavetable::panel::osc::TABLE))
+        if nav.user_table_reading(o).is_some_and(|(_, missing)| missing))
+}
+
 /// The line a Juno-106 panel carries while it is on a factory patch voiced
 /// to be played a particular way — in unison, an octave up or down, as low
 /// chords. Advice only: the instrument never stored it, so nothing here
@@ -216,15 +224,37 @@ pub(crate) fn reading_text(reading: phosphor_dsp::reading::Reading) -> String {
 }
 
 /// The bank row drawn over a one-knob program control — the Junos', the
-/// Jupiter's, the phosphor synth's, the CS-80's: the control it turns a
-/// bank at a time, and what it reads, the bank and how many there are
-/// (`A1 of 16`). See `phosphor_app::program_bank::bank_row`.
-pub(super) fn bank_row(instrument: Option<InstrumentType>, params: &[f32]) -> Option<(usize, String)> {
+/// Jupiter's, the phosphor synth's, the CS-80's, the Wavetable's: the
+/// control it turns a bank at a time, the bank's name and how many banks
+/// there are. See `phosphor_app::program_bank::bank_row`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct BankRow {
+    pub program: usize,
+    pub name: String,
+    pub count: usize,
+}
+
+impl BankRow {
+    /// What it reads in `room` columns: `A1 of 16`, or where that is too
+    /// wide, `texture/10`, the name shortened before the count is — a count
+    /// cut short would read as another count.
+    pub fn reading(&self, room: usize) -> String {
+        let long = format!("{} of {}", self.name, self.count);
+        if long.chars().count() <= room {
+            return long;
+        }
+        let count = format!("/{}", self.count);
+        let name = phosphor_app::state::elide_right(&self.name, room.saturating_sub(count.chars().count()));
+        format!("{name}{count}")
+    }
+}
+
+pub(super) fn bank_row(instrument: Option<InstrumentType>, params: &[f32]) -> Option<BankRow> {
     use phosphor_app::program_bank;
     let instrument = instrument?;
     let program = program_bank::bank_row(instrument)?;
     let (bank, count) = program_bank::bank_of(instrument, params)?;
-    Some((program, format!("{} of {count}", program_bank::bank_name(instrument, bank))))
+    Some(BankRow { program, name: program_bank::bank_name(instrument, bank), count })
 }
 
 /// The bank row's name, in the name column.

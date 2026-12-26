@@ -65,6 +65,99 @@ impl Plans {
     }
 }
 
+/// One frame worked out and not yet levelled: its cycle, each level's
+/// guarded run, and its loudest point as heard. All the FFTs a table needs
+/// are a frame's own, so an editor that changes one frame works out only
+/// that one again and [`assemble`]s the table — the same table, to the
+/// bit, a whole build would make.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Frame {
+    cycle: Vec<f64>,
+    levels: Vec<Vec<f64>>,
+    peak: f64,
+}
+
+/// What working out frames needs, planned once: the inverse FFTs, and a
+/// planner for the forward one a cycle of any length is analysed with
+/// (it keeps each length's plan).
+pub struct Builder {
+    plans: Plans,
+    planner: FftPlanner<f64>,
+    buffer: Vec<Complex<f64>>,
+}
+
+impl Default for Builder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Builder {
+    #[must_use]
+    pub fn new() -> Self {
+        Self { plans: Plans::new(), planner: FftPlanner::new(), buffer: Vec::new() }
+    }
+
+    /// A frame from its harmonics.
+    pub fn frame(&mut self, harmonics: &Harmonics) -> Frame {
+        let plain = |_: usize, _: usize| 1.0;
+        let buffer = &mut self.buffer;
+        let mut peak = synthesise(harmonics, HARMONICS, &*self.plans.cycle, plain, buffer);
+        let cycle = buffer.iter().map(|v| v.re).collect();
+        let levels = (0..LEVELS)
+            .map(|k| {
+                let (top, plan) = (top_harmonic(k), &*self.plans.levels[k]);
+                // The level as it will be heard, for its peak; then as the
+                // reader needs it.
+                peak = peak.max(synthesise(harmonics, top, plan, plain, buffer));
+                synthesise(harmonics, top, plan, prepared, buffer);
+                let mut run = vec![0.0; LEVEL_STRIDE[k]];
+                write_guarded(buffer, &mut run);
+                run
+            })
+            .collect();
+        Frame { cycle, levels, peak }
+    }
+
+    /// A frame from one cycle of points, any length of two or more — as
+    /// [`from_cycles`] makes each.
+    pub fn frame_of_cycle(&mut self, cycle: &[f64]) -> Frame {
+        let forward = self.planner.plan_fft_forward(cycle.len());
+        let harmonics = analyse(cycle, &*forward, &mut self.buffer);
+        self.frame(&harmonics)
+    }
+}
+
+/// Worked-out frames as a table, under the one gain that brings the
+/// loudest point of any cycle or level as it is heard to exactly one. At
+/// most [`MAX_FRAMES`] are used. Its cost is a multiply and a copy a point
+/// — no FFT — so it can follow every stroke of an editor.
+///
+/// # Panics
+///
+/// On no frames at all — a recipe's bug, never a player's input.
+#[must_use]
+pub fn assemble(name: &str, frames: &[Frame], smooth: bool) -> Wavetable {
+    let frames = &frames[..frames.len().min(MAX_FRAMES)];
+    assert!(!frames.is_empty(), "a wavetable needs a frame");
+    let peak = frames.iter().fold(0.0f64, |m, f| m.max(f.peak));
+    let gain = if peak > 0.0 { 1.0 / peak } else { 0.0 };
+    let scaled = |v: &f64| (v * gain) as f32;
+    // Sized first and filled a run at a time: a chain of iterators knows
+    // no length and would grow the vectors many times over.
+    let mut cycles = Vec::with_capacity(frames.len() * FRAME);
+    for f in frames {
+        cycles.extend(f.cycle.iter().map(scaled));
+    }
+    let mut pyramid = Vec::with_capacity(frames.len() * LEVEL_STRIDE.iter().sum::<usize>());
+    for k in 0..LEVELS {
+        for f in frames {
+            pyramid.extend(f.levels[k].iter().map(scaled));
+        }
+    }
+    Wavetable::new(name, frames.len(), smooth, cycles, pyramid).expect("the builder lays out whole tables")
+}
+
 /// A table from its frames' harmonics. At most [`MAX_FRAMES`] are used.
 ///
 /// # Panics
@@ -72,36 +165,11 @@ impl Plans {
 /// On no frames at all — a recipe's bug, never a player's input.
 #[must_use]
 pub fn from_harmonics(name: &str, frames: &[Harmonics], smooth: bool) -> Wavetable {
-    let frames = &frames[..frames.len().min(MAX_FRAMES)];
-    assert!(!frames.is_empty(), "a wavetable needs a frame");
     #[cfg(test)]
     BUILDS.with(|count| count.set(count.get() + 1));
-
-    let plans = Plans::new();
-    let count = frames.len();
-    let mut cycles = vec![0.0f64; count * FRAME];
-    let mut levels: Vec<Vec<f64>> = LEVEL_STRIDE.iter().map(|&stride| vec![0.0; stride * count]).collect();
-    let mut buffer = Vec::new();
-    let mut peak = 0.0f64;
-    let plain = |_: usize, _: usize| 1.0;
-    for (index, harmonics) in frames.iter().enumerate() {
-        peak = peak.max(synthesise(harmonics, HARMONICS, &*plans.cycle, plain, &mut buffer));
-        for (point, value) in cycles[index * FRAME..(index + 1) * FRAME].iter_mut().zip(&buffer) {
-            *point = value.re;
-        }
-        for (k, out) in levels.iter_mut().enumerate() {
-            let (stride, top, plan) = (LEVEL_STRIDE[k], top_harmonic(k), &*plans.levels[k]);
-            // The level as it will be heard, for its peak; then as the
-            // reader needs it.
-            peak = peak.max(synthesise(harmonics, top, plan, plain, &mut buffer));
-            synthesise(harmonics, top, plan, prepared, &mut buffer);
-            write_guarded(&buffer, &mut out[index * stride..(index + 1) * stride]);
-        }
-    }
-    let gain = if peak > 0.0 { 1.0 / peak } else { 0.0 };
-    let scaled = |points: &[f64]| -> Vec<f32> { points.iter().map(|v| (v * gain) as f32).collect() };
-    let pyramid: Vec<f32> = levels.iter().flat_map(|level| scaled(level)).collect();
-    Wavetable::new(name, count, smooth, scaled(&cycles), pyramid).expect("the builder lays out whole tables")
+    let mut builder = Builder::new();
+    let frames: Vec<Frame> = frames.iter().take(MAX_FRAMES).map(|h| builder.frame(h)).collect();
+    assemble(name, &frames, smooth)
 }
 
 /// A table from cycles of points: each `cycle_len` points one frame, any
@@ -115,10 +183,11 @@ pub fn from_harmonics(name: &str, frames: &[Harmonics], smooth: bool) -> Wavetab
 #[must_use]
 pub fn from_cycles(name: &str, points: &[f64], cycle_len: usize, smooth: bool) -> Wavetable {
     assert!(cycle_len >= 2 && !points.is_empty() && points.len().is_multiple_of(cycle_len), "not whole cycles");
-    let forward = FftPlanner::new().plan_fft_forward(cycle_len);
-    let mut buffer = Vec::with_capacity(cycle_len);
-    let frames: Vec<Harmonics> = points.chunks_exact(cycle_len).map(|cycle| analyse(cycle, &*forward, &mut buffer)).collect();
-    from_harmonics(name, &frames, smooth)
+    #[cfg(test)]
+    BUILDS.with(|count| count.set(count.get() + 1));
+    let mut builder = Builder::new();
+    let frames: Vec<Frame> = points.chunks_exact(cycle_len).take(MAX_FRAMES).map(|cycle| builder.frame_of_cycle(cycle)).collect();
+    assemble(name, &frames, smooth)
 }
 
 /// The harmonics of one cycle, by one forward FFT of its length.

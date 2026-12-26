@@ -1,6 +1,8 @@
 //! Every switch thrown under a held note fades: an oscillator, the sub or
 //! the noise switched on or off, a filter switched in or out, a source
-//! moved to another filter. Judged on sines, whose steepest move is small
+//! moved to another filter — and the switches no crossfade can carry (a
+//! warp's type, a stack's size, oversampling, a filter's type or rate, the
+//! sub's shape, the noise's type) dip their part out and back. Judged on sines, whose steepest move is small
 //! enough that a switch made in one sample would stand out tens of times
 //! over: across the switch the output moves no more than twice as far in a
 //! sample as the note held in either state — a fade adds the difference
@@ -8,20 +10,18 @@
 
 use phosphor_plugin::Plugin;
 
-use super::{frames, on, render, synth};
+use super::{frames, on, render, steepest, synth};
 use crate::switch::knob_for;
 use crate::testkit::rms;
 use crate::wavetable::curves::cutoff_knob;
 use crate::wavetable::filter::Kind;
 use crate::wavetable::panel::{
-    filt, filter_param, osc, osc_param, switch, FILTER_TYPES, OSCS, P_NOISE_ON, P_SUB_ON, P_SUB_ROUTE, ROUTES,
+    filt, filter_param, osc, osc_param, switch, FILTER_TYPES, OSCS, P_NOISE_ON, P_NOISE_TYPE, P_SUB_ON, P_SUB_ROUTE, P_SUB_SHAPE, ROUTES,
+    SUB_SHAPES, UNISON_MAX,
 };
 use crate::wavetable::route::Route;
-
-/// The largest move from one sample to the next.
-fn steepest(x: &[f32]) -> f32 {
-    x.windows(2).map(|p| (p[1] - p[0]).abs()).fold(0.0, f32::max)
-}
+use crate::wavetable::sub_noise::NoiseKind;
+use crate::wavetable::warp::{Hq, Warp};
 
 /// `extra` on top of both oscillators playing the sine at the front of
 /// "Basic Shapes" (B a fifth up), so every source is smooth.
@@ -101,6 +101,80 @@ fn a_filter_crossfades_in_and_out() {
     assert_smooth("filter 1 on", &open, (filter_param(0, filt::ON), switch(true)));
     let second = lowpass(1, 300.0);
     assert_smooth("filter 2 on", &[second[1], second[2]], second[0]);
+}
+
+/// A selector's knob at the place of `item` in `all`.
+fn place<T: PartialEq>(all: &[T], item: T) -> f32 {
+    knob_for(all.iter().position(|x| *x == item).unwrap(), all.len())
+}
+
+fn warp(w: Warp) -> (usize, f32) {
+    (osc_param(0, osc::WARP), place(&Warp::ALL, w))
+}
+
+const AMOUNT: (usize, f32) = (osc_param(0, osc::WARP_AMOUNT), 0.5);
+
+fn hq(h: Hq) -> (usize, f32) {
+    (osc_param(0, osc::HQ), place(&Hq::ALL, h))
+}
+
+/// The switches no crossfade can carry dip their part out and back: the
+/// warp's type ...
+#[test]
+fn a_warps_type_dips_across() {
+    assert_smooth("warp to sync", &[AMOUNT], warp(Warp::Sync));
+    assert_smooth("warp sync to mirror", &[AMOUNT, warp(Warp::Sync)], warp(Warp::Mirror));
+}
+
+/// ... the stack's size ...
+#[test]
+fn the_stacks_size_dips_across() {
+    let voices = |n: usize| (osc_param(0, osc::UNISON), knob_for(n - 1, UNISON_MAX));
+    assert_smooth("unison 1 to 4", &[], voices(4));
+    assert_smooth("unison 4 to 2", &[voices(4)], voices(2));
+}
+
+/// ... and oversampling, the auto setting flipping it too as a warp that
+/// wants it arrives.
+#[test]
+fn oversampling_dips_across() {
+    assert_smooth("oversampling on", &[AMOUNT, warp(Warp::Fm), hq(Hq::Off)], hq(Hq::On));
+    assert_smooth("oversampling off", &[AMOUNT, warp(Warp::Fm), hq(Hq::On)], hq(Hq::Off));
+    assert_smooth("auto oversampling flips", &[AMOUNT, hq(Hq::Auto)], warp(Warp::Fm));
+}
+
+/// A filter's type changed under a note crosses to the dry sound and back.
+#[test]
+fn a_filters_type_crosses_over() {
+    let kind = |k: Kind| (filter_param(0, filt::TYPE), place(&Kind::ALL, k));
+    assert_smooth("low-pass to high-pass", &lowpass(0, 300.0), kind(Kind::Hp24));
+    assert_smooth("low-pass to ladder", &lowpass(0, 300.0), kind(Kind::Ladder));
+}
+
+/// So does its drive leaving nothing, which doubles the rate it runs at.
+#[test]
+fn a_filters_rate_crosses_over() {
+    assert_smooth("drive leaves nothing", &lowpass(0, 300.0), (filter_param(0, filt::DRIVE), 0.3));
+}
+
+#[test]
+fn the_subs_shape_dips_across() {
+    let shape = |s: usize| (P_SUB_SHAPE, knob_for(s, SUB_SHAPES));
+    assert_smooth("sub sine to triangle", &[(P_SUB_ON, switch(true)), shape(0)], shape(1));
+}
+
+/// Noise is all steps, so its type change is judged by the dip itself: a
+/// moment after the change the noise is a small share of either type,
+/// faded out before the new one lands, rather than one cut to the other.
+#[test]
+fn the_noises_type_dips_across() {
+    let mut s = synth(&[(osc_param(0, osc::ON), switch(false)), (P_NOISE_ON, switch(true))]);
+    let (before, _) = render(&mut s, &[(0, on(48, 100, 0))], frames(0.3));
+    s.set_parameter(P_NOISE_TYPE, place(&NoiseKind::ALL, NoiseKind::Pink));
+    let (after, _) = render(&mut s, &[], frames(0.2));
+    let quieter = rms(&before[frames(0.2)..]).min(rms(&after[frames(0.1)..]));
+    let at_the_bottom = rms(&after[116..140]);
+    assert!(at_the_bottom < quieter * 0.3, "the noise changed type at {at_the_bottom} against {quieter}");
 }
 
 #[test]

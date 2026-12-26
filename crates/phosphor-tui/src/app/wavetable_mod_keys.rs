@@ -157,8 +157,10 @@ impl App {
                 self.open_table_import();
                 Step::default()
             }
-            (None, KeyCode::Char('x')) => {
-                self.keep_table_here();
+            // `w` writes, as Space+W writes a patch: the table to the
+            // library, under a name.
+            (None, KeyCode::Char('w')) => {
+                self.ask_table_name();
                 Step::default()
             }
             (None, KeyCode::Char('A')) => {
@@ -222,9 +224,9 @@ impl App {
         if asking {
             return self.nav.answer_delete_table_frame(matches!(code, KeyCode::Char('y') | KeyCode::Char('Y')));
         }
-        // Kept in the library as it stands, as `x` on the page keeps it.
-        if code == KeyCode::Char('x') && !held {
-            self.keep_table_here();
+        // Written to the library as it stands, as `w` on the page writes it.
+        if code == KeyCode::Char('w') && !held {
+            self.ask_table_name();
             return none();
         }
         let nav = &mut self.nav;

@@ -78,3 +78,8 @@ pub(super) fn render(synth: &mut WavetableSynth, events: &[(usize, MidiEvent)], 
 pub(super) fn frames(seconds: f64) -> usize {
     (seconds * SR) as usize
 }
+
+/// The largest move from one sample to the next: what a step shows as.
+pub(super) fn steepest(x: &[f32]) -> f32 {
+    x.windows(2).map(|p| (p[1] - p[0]).abs()).fold(0.0, f32::max)
+}

@@ -919,11 +919,16 @@ the row with the wave you are hearing lit.
   it, `a` adds a point, `d` deletes one. Or click and drag with the mouse.
 - **Bring your own table**: on an oscillator's page press `i` and choose a
   `.wav`, a `.wt` or an `.mp3`. Wavetable files from other synths say how
-  long their waves are; a file that doesn't asks you (2048 is usual). The
-  table knob then reads `USER:` and the name; turning it goes back to the
-  factory tables, and `u` brings yours back. `x` keeps the table in your
-  library (the `wavetables` folder in Phosphor's folder), as a WAV other
-  wavetable synths can read.
+  long their waves are; a file that doesn't asks you (2048 is usual). An
+  MP3 can start a few points late (MP3 encoders pad the start), which
+  shifts every wave a little, so use a WAV for tables when you have one. A
+  long file shows its progress as it comes in; `Esc` stops it. The table
+  knob then reads `USER:` and the name; turning it goes back to the factory
+  tables, and `u` brings yours back. Choosing another patch drops your
+  table too (`u` brings it back with the old patch). `w` writes the table
+  to your library (the `wavetables` folder in Phosphor's folder) under a
+  name you type, as a WAV other wavetable synths can read; a name another
+  table already has is never written over — yours gets the next free one.
 - **Edit a table**: on an oscillator's page press `e`. It opens on the
   wave you are hearing. `h`/`l` pick a wave, `Enter` holds it to draw:
   `h`/`l` walk across it carrying the level, `j`/`k` raise and lower it.
@@ -4568,7 +4573,7 @@ section: [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound).
 
 **Wavetables of your own** — Select the Wavetable's track, `Space+3`, `Tab`
 until `[inst]`, `v` for the panel, `]` to an oscillator's page. `i` imports
-a table file (`.wav`, `.wt`, `.mp3`), `x` keeps the table in your library,
+a table file (`.wav`, `.wt`, `.mp3`), `w` writes the table to your library,
 `e` edits it wave by wave: `Enter` holds a wave to draw on, `a`/`d` add and
 delete waves, `f` fills between them. See [The Wavetable](#the-wavetable).
 
@@ -5114,7 +5119,7 @@ The first control is always the patch selector.
 | `A` | Wavetable: what moves this knob (from a MOD page, everything) |
 | `k` | Wavetable, from the top of the panel: onto the source chips, to pick one up and carry it to a knob |
 | `e` | Wavetable: on an LFO page, draw its shape · on an oscillator page, edit its table |
-| `i` / `x` | Wavetable, on an oscillator page: import a table file / keep the table in your library |
+| `i` / `w` | Wavetable, on an oscillator page: import a table file (a progress line, `Esc` stops it) / write the table to your library under a name |
 | `o` | CS-80, on a channel page: the same control on the other channel |
 | `y` / `p` | CS-80, on a channel page: copy the channel / paste it onto this one |
 | `Tab` | Next tab (piano roll) |
@@ -5619,7 +5624,8 @@ phosphor/
 │   │       ├── dx7.rs         # DX7 FM synthesizer (256 factory voices from the ROMs)
 │   │       ├── jupiter.rs     # Jupiter-8 analog poly (64 factory patches)
 │   │       ├── odyssey.rs     # ARP Odyssey duophonic (44 patches)
-│   │       ├── juno/          # The Junos' shared DCO, ladder, high-pass, chorus and bender
+│   │       ├── ladder.rs      # The IR3109 four-pole ladder, shared by the Junos and the Wavetable
+│   │       ├── juno/          # The Junos' shared DCO, high-pass, chorus and bender
 │   │       │   ├── j60/       # Juno-60 (56 factory patches)
 │   │       │   └── j106/      # Juno-106, its firmware modelled (128 factory patches in patches.bin)
 │   │       ├── rhodes.rs      # Rhodes tine piano, modal physical model (26 patches)

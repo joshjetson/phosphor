@@ -327,6 +327,7 @@ impl App {
                             InputModalKind::LoopPath => self.add_loop_file(&path),
                             InputModalKind::TablePath => self.import_table_file(std::path::Path::new(&path)),
                             InputModalKind::FrameSize => self.frame_size_typed(&path),
+                            InputModalKind::TableName => self.table_name_typed(&path),
                         }
                     }
                 }
@@ -449,6 +450,12 @@ impl App {
         // Esc on the freezing track's row, with nothing else open to back
         // out of, asks before stopping the freeze: a freeze half done is
         // work thrown away. Anywhere else Esc does what it always does.
+        // Esc while a table imports stops the import: nothing is lost, the
+        // oscillator keeps what it had, so there is nothing to ask.
+        if key.code == KeyCode::Esc && self.table_importing() {
+            self.cancel_table_import();
+            return;
+        }
         if key.code == KeyCode::Esc && self.esc_reaches_freeze() {
             self.nav.confirm_modal.show(ConfirmKind::CancelFreeze, "Cancel the freeze?  y/n");
             return;

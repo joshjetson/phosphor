@@ -413,6 +413,9 @@ pub struct NavState {
     /// carried, a depth held, the routings list. See
     /// [`crate::wavetable::gesture`].
     pub wavetable_mod: crate::wavetable::gesture::ModUi,
+    /// The table the editor is on, worked out a frame at a time so an edit
+    /// costs only its own frames. See [`crate::wavetable::table_cache`].
+    pub table_cache: Option<crate::wavetable::table_cache::TableCache>,
 }
 
 impl NavState {
@@ -499,6 +502,7 @@ impl NavState {
             playground_screen: crate::playground::screen::Screen::default(),
             wavetable_engines: crate::wavetable::engines::Engines::default(),
             wavetable_mod: crate::wavetable::gesture::ModUi::default(),
+            table_cache: None,
         }
     }
 

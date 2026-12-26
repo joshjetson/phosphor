@@ -8,7 +8,7 @@ use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEventKind};
 
 use phosphor_app::program_bank::{banks, selected};
 use phosphor_app::state::{ClipTab, ClipViewFocus, FxPanelTab, InstrumentType};
-use phosphor_dsp::{cs80, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5};
+use phosphor_dsp::{cs80, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5, wavetable};
 
 use crate::app::App;
 use crate::test_mouse::{click, frame, mouse, spot};
@@ -269,12 +269,13 @@ fn the_panel_says_bank_and_program_and_what_steps_them() {
 }
 
 /// The one-knob instruments numbered in banks.
-const BANK_ROWS: [(InstrumentType, usize); 5] = [
+const BANK_ROWS: [(InstrumentType, usize); 6] = [
     (InstrumentType::Juno106, juno::j106::P_PATCH),
     (InstrumentType::Juno60, juno::P_PATCH),
     (InstrumentType::Jupiter8, jupiter::P_PATCH),
     (InstrumentType::Synth, synth::P_PATCH),
     (InstrumentType::Cs80, cs80::P_PATCH),
+    (InstrumentType::Wavetable, wavetable::panel::P_PATCH),
 ];
 
 /// The owner's second report — "there is no place to cycle banks visible"
@@ -396,4 +397,31 @@ fn the_bank_row_fits_60_by_16() {
     crate::test_mouse::frame_at(&mut app, 60, 16);
     let text = crate::test_fx_tape::tests::screen(&app, 60, 16);
     assert!(text.contains("A1 of 16") && text.contains("A11 BRASS") && text.contains("1/8"), "{text}");
+}
+
+/// The Wavetable's ten banks at the smallest size: the bank row drawn with
+/// its name and count (`texture of 10` was cut to `texture of 1`, another
+/// count), and every bank reached from it with `l`, each drawn in turn,
+/// round to the first again.
+#[test]
+fn the_wavetables_ten_banks_fit_60_by_16() {
+    let control = wavetable::panel::P_PATCH;
+    let mut app = on(InstrumentType::Wavetable, control);
+    app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
+    app.nav.clip_view.focus = ClipViewFocus::FxPanel;
+    app.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+    let names: Vec<String> = (0..10).map(|b| phosphor_app::program_bank::bank_name(InstrumentType::Wavetable, b)).collect();
+    assert_eq!(names.len(), banks(InstrumentType::Wavetable).unwrap().len());
+    press(&mut app, KeyCode::Char('k'));
+    assert!(app.nav.on_bank_row(), "k from the patch is the bank row");
+    for (b, name) in names.iter().enumerate() {
+        crate::test_mouse::frame_at(&mut app, 60, 16);
+        let text = crate::test_fx_tape::tests::screen(&app, 60, 16);
+        // Whole where it fits, `texture/10` where it does not: never cut.
+        let drawn = text.contains(&format!("{name} of 10")) || text.contains(&format!("{name}/10"));
+        assert!(drawn, "bank {b} ({name}) is not drawn whole at 60x16:\n{text}");
+        assert_eq!(place(&app).0, b, "l did not reach bank {name}");
+        press(&mut app, KeyCode::Char('l'));
+    }
+    assert_eq!(place(&app).0, 0, "the banks do not come round");
 }

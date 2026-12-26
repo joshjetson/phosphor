@@ -10,7 +10,7 @@
 //! next reset, so pitch moves in steps and only ever at a cycle's start.
 
 use super::super::dco::{JunoDco, MixLevels, Polarity};
-use super::super::ladder::{gain_for, ringing_at, Ladder};
+use crate::ladder::{gain_for, ringing_at, Ladder};
 use super::super::ramp::Ramp;
 use super::firmware::Cv;
 

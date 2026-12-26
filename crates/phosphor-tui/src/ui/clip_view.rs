@@ -260,7 +260,7 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hit
             // The bank row over a one-knob program control is a row of its
             // own here too, the row the cursor is on counted with it.
             let bank = params::bank_row(instrument, &values[..count]);
-            let bank_at = bank.as_ref().map(|(program, _)| *program);
+            let bank_at = bank.as_ref().map(|b| b.program);
             let on_bank = nav.on_bank_row();
             let cursor_row = cursor + usize::from(bank_at.is_some_and(|b| b < cursor || (b == cursor && !on_bank)));
             let scroll_offset = (cursor_row + 1).saturating_sub(visible_rows);
@@ -274,7 +274,10 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hit
                     hits.line(area, lines.len(), Target::Control(Control::StripBank(program)));
                     let indicator = if is_cur { "\u{25B6}" } else { " " };
                     let name_s = if is_cur { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
-                    let reading = bank.as_ref().map_or("", |(_, reading)| reading.as_str());
+                    // The line's own room: past the marker (3), the name
+                    // (8) and the space before the reading.
+                    let room = w.saturating_sub(12);
+                    let reading = bank.as_ref().map_or(String::new(), |b| b.reading(room));
                     lines.push(Line::from(vec![
                         Span::styled(format!(" {indicator} "), name_s),
                         Span::styled(format!("{:<8}", params::BANK_ROW_NAME), name_s),
@@ -293,10 +296,13 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hit
                 let dim_s = if is_cur { theme::amber() } else { theme::dim() };
 
                 if let Some(label) = params::selector_label(nav, instrument, values, i) {
+                    // A table the song names that could not be found reads
+                    // red here as on the panel.
+                    let label_s = if params::missing_table(nav, i) { crate::ui::missing_style() } else { dim_s };
                     lines.push(Line::from(vec![
                         Span::styled(format!(" {indicator} "), name_s),
                         Span::styled(format!("{name:<8}"), name_s),
-                        Span::styled(format!(" {label}"), dim_s),
+                        Span::styled(format!(" {label}"), label_s),
                     ]));
                 } else {
                     // Marker, name, a space either side of the bar and

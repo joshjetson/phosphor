@@ -69,6 +69,21 @@ mod tests {
         app.nav.user_table_reading(0)
     }
 
+    /// The import of `path` begun and waited for, polled as the main loop
+    /// polls it once a frame.
+    fn import(app: &mut App, path: &Path) {
+        app.import_table_file(path);
+        finish(app);
+    }
+
+    fn finish(app: &mut App) {
+        while app.table_importing() {
+            std::thread::yield_now();
+            app.poll_table_import();
+        }
+        app.after_input();
+    }
+
     /// `i` opens the picker for oscillator A; a file with its chunk comes
     /// straight on, reads USER:, reaches the engine, and one undo takes it.
     #[test]
@@ -82,7 +97,8 @@ mod tests {
         assert_eq!(app.nav.file_picker.purpose, phosphor_app::state::PickerPurpose::ImportTable(0));
         app.nav.file_picker.close();
         app.import_table_file(&path);
-        app.after_input();
+        assert!(app.status_message.as_ref().unwrap().0.contains("importing ramps"), "no progress line");
+        finish(&mut app);
         assert_eq!(reading(&app), Some(("USER:ramps".into(), false)));
         assert_eq!(tables_sent(&app), vec![(0, "ramps".to_string())], "the engine never got the table");
         assert!(app.status_message.as_ref().unwrap().0.contains("4 frames"));
@@ -100,13 +116,14 @@ mod tests {
         let path = scratch("ask").join("loose.wav");
         table_file(&path, 5, 1200, false);
         let mut app = on_osc_a();
-        app.import_table_file(&path);
+        import(&mut app, &path);
         assert!(app.nav.input_modal.open, "the frame size was not asked");
         for c in "1200".chars() {
             press(&mut app, KeyCode::Char(c));
         }
         press(&mut app, KeyCode::Enter);
         assert!(!app.nav.input_modal.open, "the answer left the question open");
+        finish(&mut app);
         assert_eq!(reading(&app).map(|r| r.0), Some("USER:loose".into()));
         let table = app.nav.tracks[app.nav.track_cursor].user_tables[0].clone().unwrap();
         assert_eq!(table.table().unwrap().frames(), 5);
@@ -124,7 +141,7 @@ mod tests {
         let path = dir.join("ramps.wav");
         table_file(&path, 2, 2048, true);
         let mut app = on_osc_a();
-        app.import_table_file(&path);
+        import(&mut app, &path);
         let song = dir.join("song.phos");
         assert!(app.do_save(song.to_str().unwrap()));
         let beside: Vec<_> = std::fs::read_dir(dir.join("song.samples")).unwrap().flatten().map(|e| e.file_name()).collect();
@@ -146,17 +163,77 @@ mod tests {
         let missing = track.user_tables[0].as_ref().expect("a missing table lost its place");
         assert!(missing.found.is_none(), "a table no file builds was found");
         assert_eq!(missing.name, "ramps");
+        // Red in the narrow column at the smallest size, as on the panel.
+        lost.nav.track_cursor = lost.nav.tracks.iter().position(|t| t.instrument_type == Some(InstrumentType::Wavetable)).unwrap();
+        lost.nav.clip_view.synth_param_cursor = osc_param(0, osc::TABLE);
+        lost.nav.clip_view.clip_tab = ClipTab::PianoRoll;
+        lost.nav.clip_view.focus = ClipViewFocus::FxPanel;
+        lost.nav.clip_view.fx_panel_tab = FxPanelTab::Synth;
+        let backend = ratatui::backend::TestBackend::new(60, 16);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let snapshot = lost.engine.transport.snapshot();
+        terminal.draw(|frame| crate::ui::render(frame, &snapshot, &lost.nav, None)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let red = crate::ui::missing_style().fg;
+        let row = (0..16u16).find(|&y| (0..60u16).map(|x| buffer[(x, y)].symbol()).collect::<String>().contains("USER:ramps"));
+        let row = row.expect("the missing table's reading is not in the narrow column");
+        let line: String = (0..60u16).map(|x| buffer[(x, row)].symbol()).collect();
+        let at = line.find("USER").unwrap();
+        let x = line[..at].chars().count() as u16;
+        assert_eq!(buffer[(x, row)].fg, red.unwrap(), "the missing table does not read red in the narrow column");
     }
 
-    /// `x` keeps oscillator A's table in the library.
+    /// A new patch drops the oscillator's own table — it was the old
+    /// patch's — and one undo brings the old patch back with its table.
     #[test]
-    fn x_keeps_the_table() {
+    fn a_new_patch_drops_the_table_and_undo_brings_both() {
+        let _home = hold_test_home();
+        let path = scratch("patch").join("ramps.wav");
+        table_file(&path, 2, 2048, true);
+        let mut app = on_osc_a();
+        import(&mut app, &path);
+        assert!(reading(&app).is_some());
+        app.nav.clip_view.synth_param_cursor = phosphor_dsp::wavetable::panel::P_PATCH;
+        let patch_before = app.nav.tracks[app.nav.track_cursor].synth_params[phosphor_dsp::wavetable::panel::P_PATCH];
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(reading(&app), None, "the new patch kept the old one's table");
+        app.perform_undo();
+        app.after_input();
+        let track = &app.nav.tracks[app.nav.track_cursor];
+        assert_eq!(track.synth_params[phosphor_dsp::wavetable::panel::P_PATCH], patch_before, "the undo left the new patch");
+        assert_eq!(reading(&app).map(|r| r.0), Some("USER:ramps".into()), "the undo did not bring the table back");
+    }
+
+    /// `w` asks the name, the table's own offered, and writes oscillator
+    /// A's table to the library under the name typed.
+    #[test]
+    fn w_writes_the_table_under_a_name() {
         let _home = hold_test_home();
         let mut app = on_osc_a();
-        press(&mut app, KeyCode::Char('x'));
+        press(&mut app, KeyCode::Char('w'));
+        assert!(app.nav.input_modal.open, "w asked no name");
+        assert_eq!(app.nav.input_modal.placeholder(), "Basic Shapes", "the table's own name was not offered");
+        app.nav.input_modal.buffer = "my shapes".into();
+        press(&mut app, KeyCode::Enter);
         let words = app.status_message.as_ref().unwrap().0.clone();
-        assert!(words.contains("kept"), "{words}");
+        assert!(words.contains("my shapes written to your wavetables"), "{words}");
         let dir = phosphor_app::wavetable::files::library::dir().unwrap();
-        assert!(std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.path().extension().is_some_and(|x| x == "wav")));
+        assert!(dir.join("my shapes.wav").is_file(), "nothing written under the name");
+    }
+
+    /// Esc while a long table imports stops it: the oscillator keeps what
+    /// it had, and the words say so.
+    #[test]
+    fn esc_stops_an_import() {
+        let _home = hold_test_home();
+        let path = scratch("stop").join("long.wav");
+        table_file(&path, 256, 2048, true);
+        let mut app = on_osc_a();
+        app.import_table_file(&path);
+        press(&mut app, KeyCode::Esc);
+        finish(&mut app);
+        assert_eq!(reading(&app), None, "a stopped import put its table on");
+        let words = app.status_message.as_ref().unwrap().0.clone();
+        assert!(words.contains("long not imported"), "{words}");
     }
 }
