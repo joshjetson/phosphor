@@ -1,0 +1,331 @@
+//! The right-click menu: what can be done with the thing under the
+//! pointer, each item with the key that does the same.
+//!
+//! A right-click on a clip, on several selected clips, on an empty stretch
+//! of lane or on a track's header opens a small menu there, as every
+//! arranger has one — and `?` opens the same menu for whatever the keys'
+//! cursor is on, so a player at the keyboard has it too. Nothing in it is
+//! new: each item is a key the lanes already have, and choosing it runs
+//! that key's own function, so its rules, its questions and its undo step
+//! come along. The menu names the key beside each item; it is how the keys
+//! are learned.
+//!
+//! Its grid item opens a second list over it — the lanes' grids, the one
+//! in use marked — which `` ` `` steps through from the keys.
+//!
+//! The tables below are the one list of what each menu holds. The help
+//! card, `controls.json` and the README are kept in step with them by a
+//! test (see the front end's `test_context_menu`).
+//!
+//! Where the player is looking, not part of the song: never saved, never
+//! on the undo stack.
+
+use super::LoopStep;
+
+/// What an item does — each one a key's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuAction {
+    Cut,
+    Copy,
+    PasteAfter,
+    Duplicate,
+    LinkedCopy,
+    SplitHere,
+    SplitAtPlayhead,
+    Loop,
+    Unlink,
+    Open,
+    Snap,
+    /// The grid list, opened over the menu.
+    Grid,
+    /// One grid of that list: `None` is auto.
+    SetGrid(Option<LoopStep>),
+    Delete,
+    PasteHere,
+    NewClip,
+    Rename,
+    DuplicateTrack,
+    Mute,
+    Solo,
+    Arm,
+    Freeze,
+    Group,
+}
+
+/// One line of a menu: an item, or the rule between two groups of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Line {
+    Item { action: MenuAction, label: &'static str, key: &'static str },
+    Rule,
+}
+
+const fn item(action: MenuAction, label: &'static str, key: &'static str) -> Line {
+    Line::Item { action, label, key }
+}
+
+use MenuAction as A;
+
+/// A clip's menu.
+pub const CLIP: &[Line] = &[
+    item(A::Cut, "cut", "^X"),
+    item(A::Copy, "copy", "y"),
+    item(A::PasteAfter, "paste after", "p"),
+    item(A::Duplicate, "duplicate", "d"),
+    item(A::LinkedCopy, "linked copy", "D"),
+    Line::Rule,
+    item(A::SplitHere, "split here", "t"),
+    item(A::SplitAtPlayhead, "split at playhead", "S"),
+    Line::Rule,
+    item(A::Loop, "loop", "o"),
+    item(A::Unlink, "unlink", "c"),
+    Line::Rule,
+    item(A::Open, "open in clip view", "spc 3"),
+    Line::Rule,
+    item(A::Snap, "snap", "#"),
+    item(A::Grid, "grid", "`"),
+    Line::Rule,
+    item(A::Delete, "delete\u{2026}", "spc d"),
+];
+
+/// The menu of several selected clips.
+pub const CLIPS: &[Line] = &[
+    item(A::Cut, "cut", "^X"),
+    item(A::Copy, "copy", "y"),
+    item(A::Duplicate, "duplicate", "d"),
+    Line::Rule,
+    item(A::Snap, "snap", "#"),
+    item(A::Grid, "grid", "`"),
+    Line::Rule,
+    item(A::Delete, "delete clips\u{2026}", "spc d"),
+];
+
+/// An empty stretch of lane's menu.
+pub const LANE: &[Line] = &[
+    item(A::PasteHere, "paste here", "p"),
+    item(A::NewClip, "new clip here", "dbl-click"),
+    Line::Rule,
+    item(A::Snap, "snap", "#"),
+    item(A::Grid, "grid", "`"),
+];
+
+/// The grid list the grid item opens, in the order of
+/// [`super::lane_grid::LANE_GRIDS`] — a test keeps the two the same. Its
+/// lines are chosen by the cursor; `` ` `` steps through them on the lanes.
+pub const GRID: &[Line] = &[
+    item(A::SetGrid(None), "auto", ""),
+    item(A::SetGrid(Some(LoopStep::Bar)), "bar", ""),
+    item(A::SetGrid(Some(LoopStep::Half)), "1/2", ""),
+    item(A::SetGrid(Some(LoopStep::Beat)), "beat", ""),
+    item(A::SetGrid(Some(LoopStep::Eighth)), "1/8", ""),
+    item(A::SetGrid(Some(LoopStep::Sixteenth)), "1/16", ""),
+    item(A::SetGrid(Some(LoopStep::ThirtySecond)), "1/32", ""),
+    item(A::SetGrid(Some(LoopStep::QuarterT)), "1/4T", ""),
+    item(A::SetGrid(Some(LoopStep::EighthT)), "1/8T", ""),
+    item(A::SetGrid(Some(LoopStep::SixteenthT)), "1/16T", ""),
+];
+
+/// A track header's menu.
+pub const TRACK: &[Line] = &[
+    item(A::Rename, "rename", "n"),
+    item(A::DuplicateTrack, "duplicate track", "D"),
+    Line::Rule,
+    item(A::Mute, "mute", "m"),
+    item(A::Solo, "solo", "s"),
+    item(A::Arm, "arm", "r"),
+    Line::Rule,
+    item(A::Freeze, "freeze", "F"),
+    item(A::Group, "group", "g"),
+    Line::Rule,
+    item(A::Delete, "delete track\u{2026}", "spc d"),
+];
+
+/// Every menu, for the help card and the tests to read.
+pub const ALL: [&[Line]; 4] = [CLIP, CLIPS, LANE, TRACK];
+
+/// Which menu: what was right-clicked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Clip,
+    Clips,
+    Lane,
+    Track,
+    /// The grid list, opened from the grid item or Space `` ` ``.
+    Grid,
+}
+
+impl Scope {
+    /// The lines of this menu.
+    #[must_use]
+    pub fn lines(self) -> &'static [Line] {
+        match self {
+            Self::Clip => CLIP,
+            Self::Clips => CLIPS,
+            Self::Lane => LANE,
+            Self::Track => TRACK,
+            Self::Grid => GRID,
+        }
+    }
+}
+
+/// How an item stands as the menu opens: `dim` when its key would refuse
+/// there — nothing to paste, a clip that is not linked — so the cursor
+/// passes it by; chosen all the same, its key runs and says why in its own
+/// words. And how it stands now, said after its name: a switch's "on" or
+/// "off", the grid it is set to, the mark on the grid in use.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Standing {
+    pub dim: bool,
+    pub state: Option<&'static str>,
+}
+
+/// The menu while it is up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContextMenu {
+    pub scope: Scope,
+    /// What it is about, on its top edge: "clip 4", "3 clips", a track.
+    pub title: String,
+    /// The track it is about, the clip by name (its track's mixer id and
+    /// its start, which a take landing meanwhile cannot make name another)
+    /// and the song tick under the pointer, for the items that act there.
+    pub track: usize,
+    pub clip: Option<(usize, i64)>,
+    pub tick: Option<i64>,
+    /// The screen cell it opened from.
+    pub at: (u16, u16),
+    /// Each line's standing, in the order of `scope.lines()`.
+    pub standing: Vec<Standing>,
+    /// The line the cursor is on: always an item.
+    pub cursor: usize,
+}
+
+impl ContextMenu {
+    /// The menu `scope` from `at`, its cursor on the first item that can
+    /// run — or the first item, when none can.
+    #[must_use]
+    pub fn new(scope: Scope, title: String, track: usize, at: (u16, u16), standing: Vec<Standing>) -> Self {
+        let mut menu = Self { scope, title, track, clip: None, tick: None, at, standing, cursor: 0 };
+        menu.cursor = (0..menu.lines().len()).find(|&i| menu.runs(i)).or_else(|| menu.first_item()).unwrap_or(0);
+        menu
+    }
+
+    #[must_use]
+    pub fn lines(&self) -> &'static [Line] {
+        self.scope.lines()
+    }
+
+    fn first_item(&self) -> Option<usize> {
+        self.lines().iter().position(|l| matches!(l, Line::Item { .. }))
+    }
+
+    /// Whether line `i` is an item the cursor stops on: not a rule, not dim.
+    #[must_use]
+    pub fn runs(&self, i: usize) -> bool {
+        matches!(self.lines().get(i), Some(Line::Item { .. })) && self.standing.get(i).is_none_or(|s| !s.dim)
+    }
+
+    /// The cursor to the next item that can run, `down` or up, stopping
+    /// at the last one.
+    pub fn step(&mut self, down: bool) {
+        let n = self.lines().len();
+        let mut i = self.cursor;
+        loop {
+            i = match (down, i) {
+                (true, i) if i + 1 < n => i + 1,
+                (false, i) if i > 0 => i - 1,
+                _ => return,
+            };
+            if self.runs(i) {
+                self.cursor = i;
+                return;
+            }
+        }
+    }
+
+    /// The cursor onto line `i`, if it is an item that can run — as the
+    /// pointer resting on it puts it.
+    pub fn point(&mut self, i: usize) {
+        if self.runs(i) {
+            self.cursor = i;
+        }
+    }
+
+    /// What the item at line `i` does — `None` on a rule.
+    #[must_use]
+    pub fn item(&self, i: usize) -> Option<MenuAction> {
+        match self.lines().get(i)? {
+            Line::Item { action, .. } => Some(*action),
+            Line::Rule => None,
+        }
+    }
+
+    /// The line whose key is the one letter `c` — the menu runs it, as the
+    /// Space sheet runs a row by its letter.
+    #[must_use]
+    pub fn by_letter(&self, c: char) -> Option<usize> {
+        self.lines().iter().position(|l| match l {
+            Line::Item { key, .. } => {
+                let mut chars = key.chars();
+                chars.next() == Some(c) && chars.next().is_none()
+            }
+            Line::Rule => false,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn menu(scope: Scope, greyed: &[usize]) -> ContextMenu {
+        let standing = (0..scope.lines().len())
+            .map(|i| Standing { dim: greyed.contains(&i), state: None })
+            .collect();
+        ContextMenu::new(scope, String::new(), 0, (0, 0), standing)
+    }
+
+    #[test]
+    fn the_cursor_walks_the_items_that_run_and_passes_rules_and_dim_ones() {
+        let mut m = menu(Scope::Clip, &[0]);
+        assert_eq!(m.cursor, 1, "cut is dim, so the menu opens on copy");
+        m.step(false);
+        assert_eq!(m.cursor, 1, "nothing above copy runs");
+        for _ in 0..4 {
+            m.step(true);
+        }
+        assert_eq!(m.cursor, 6, "the rule after linked copy is passed over");
+        for _ in 0..20 {
+            m.step(true);
+        }
+        assert_eq!(m.item(m.cursor), Some(MenuAction::Delete), "the walk stops at the last item");
+    }
+
+    #[test]
+    fn a_letter_finds_its_item_and_a_word_key_is_never_a_letter() {
+        let m = menu(Scope::Clip, &[]);
+        assert_eq!(m.by_letter('y').and_then(|i| m.item(i)), Some(MenuAction::Copy));
+        assert_eq!(m.by_letter('D').and_then(|i| m.item(i)), Some(MenuAction::LinkedCopy));
+        assert_eq!(m.by_letter('#').and_then(|i| m.item(i)), Some(MenuAction::Snap));
+        assert_eq!(m.by_letter('j'), None);
+        let track = menu(Scope::Track, &[]);
+        assert_eq!(track.by_letter('D').and_then(|i| track.item(i)), Some(MenuAction::DuplicateTrack));
+    }
+
+    #[test]
+    fn the_grid_list_is_the_lanes_grids_in_their_order_and_words() {
+        let grids = super::super::lane_grid::LANE_GRIDS;
+        assert_eq!(GRID.len(), grids.len());
+        for (line, grid) in GRID.iter().zip(grids) {
+            assert_eq!(*line, item(A::SetGrid(grid), super::super::lane_grid::grid_words(grid), ""));
+        }
+    }
+
+    #[test]
+    fn every_menu_holds_each_letter_once() {
+        for lines in ALL {
+            let keys: Vec<&str> = lines.iter().filter_map(|l| match l { Line::Item { key, .. } => Some(*key), Line::Rule => None }).collect();
+            for (i, k) in keys.iter().enumerate() {
+                assert!(!keys[i + 1..].contains(k), "{k} twice in one menu");
+            }
+        }
+    }
+}

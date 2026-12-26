@@ -48,6 +48,10 @@ impl NavState {
             'v' => Some(SpaceAction::CycleTheme),
             // A capital, as K is: m is the metronome.
             'M' => Some(SpaceAction::ToggleMouse),
+            // The lanes' own keys, the same after Space.
+            '#' => Some(SpaceAction::ToggleSnap),
+            '`' => Some(SpaceAction::LaneGrid),
+            '?' => Some(SpaceAction::ContextMenu),
             'h' => {
                 self.space_menu.open = true;
                 self.space_menu.section = SpaceMenuSection::Help;

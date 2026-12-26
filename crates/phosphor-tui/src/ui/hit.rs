@@ -63,6 +63,9 @@ pub(crate) enum Target {
     /// Row `n` of the Space menu's open list — actions, search hits or help
     /// topics — as j/k to it and Enter.
     MenuRow(usize),
+    /// Line `n` of the right-click menu: the pointer on it puts the menu's
+    /// cursor there, a click runs it as Enter does.
+    ContextRow(usize),
     /// A row of the piano roll's grid as drawn: its pitch, the column at
     /// its left edge and the cells a column takes. The map hands out the
     /// cell under the pointer instead — see [`Target::RollCell`].
@@ -518,7 +521,13 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
     let toggle = |what: &str, key: &str| format!("{what} {d} click toggles {d} key {key}");
     let turn = |what: &str| format!("{what} {d} drag turns {d} dbl-click holds {d} key enter");
     Some(match target {
-        Target::Cover | Target::Dismiss | Target::Sheet | Target::Pane(_) | Target::Key(..) | Target::MenuRow(_) => {
+        Target::Cover
+        | Target::Dismiss
+        | Target::Sheet
+        | Target::Pane(_)
+        | Target::Key(..)
+        | Target::MenuRow(_)
+        | Target::ContextRow(_) => {
             return None;
         }
         Target::Control(_) | Target::Row(..) | Target::RowKey(..) | Target::Page(_) | Target::Answer(_) => {
@@ -572,6 +581,11 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         Target::Press(KeyCode::Char('r'), _) => format!("redo {d} puts back what undo took {d} key ^R"),
         Target::Press(..) => return None,
         Target::Action(SpaceAction::AddInstrument) => format!("add a track {d} instruments, kits, audio {d} key spc a"),
+        Target::Action(SpaceAction::ToggleSnap) => format!("snap off {d} clips move freely {d} click snaps {d} key #"),
+        Target::Action(SpaceAction::LaneGrid) => {
+            let grid = phosphor_app::state::lane_grid::grid_words(nav.lane_grid);
+            format!("grid {grid} {d} click for the list {d} key `")
+        }
         Target::Action(_) => return None,
         Target::Transport(el) => match el {
             TransportElement::Bpm => turn("tempo"),

@@ -56,6 +56,9 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     // performance, and that is the one thing the player has to know.
     if nav.midi_learn.armed.is_some() {
         ("-- LEARN --", blinking())
+    } else if nav.context_menu.is_some() {
+        // The right-click menu has the keys while it is up.
+        ("-- MENU --", theme::amber_bright())
     } else if nav.computer_keys_play() {
         // The letters are notes, whatever is on the screen behind them —
         // or, learning, the taps of a new map, in a name the tag's sixteen

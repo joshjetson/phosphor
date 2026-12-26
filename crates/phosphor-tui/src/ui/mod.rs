@@ -32,6 +32,7 @@ use hit::{BracePart, Control, Edge, HitMap, KeyRoom, List, Target, ViewTab};
 mod hit_tips;
 mod clip_view;
 use clip_view::*;
+mod context_menu;
 mod roll_lane;
 mod overlays;
 use overlays::*;
@@ -361,6 +362,8 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
         // is read with the wheel, as with the arrows, and its keys click.
         hits.cover(area, Target::Dismiss);
         render_whats_new(frame, nav, hits);
+    } else if let Some(menu) = nav.context_menu.as_ref() {
+        context_menu::render_context_menu(frame, menu, hits);
     } else if nav.confirm_modal.open {
         cover(hits);
         render_confirm_modal(frame, nav, hits);

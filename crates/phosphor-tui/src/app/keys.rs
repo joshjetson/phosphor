@@ -47,6 +47,11 @@ impl App {
             if key.code == KeyCode::Esc && key.kind != KeyEventKind::Release && self.cancel_grab() {
                 return;
             }
+            // The right-click menu has every key while it is up — Ctrl+X
+            // and the computer keyboard's letters too.
+            if key.kind != KeyEventKind::Release && self.context_menu_key(*key) {
+                return;
+            }
         }
         // Ctrl+K's computer keyboard, ahead of the filter below: a key
         // coming up is when its note ends. See `computer_keys`.
@@ -748,6 +753,10 @@ impl App {
         // on a frozen track asks for itself.
         if self.nav.razor.on {
             self.handle_razor_key(key);
+            return;
+        }
+        // `#`, the grid's key, `?` and unheld J/K — see `lane_keys`.
+        if self.arranger_key(key) {
             return;
         }
 

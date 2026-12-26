@@ -28,7 +28,9 @@ pub const MIN_LOOP_TICKS: i64 = Transport::PPQ / 8;
 /// copies; a run of digits past this is a slip, not an intention.
 pub const MAX_COUNT: u32 = 999;
 
-/// The grid the markers move on.
+/// The grid the markers move on — and the one clips on the lanes snap to
+/// (see [`super::lane_grid`]), which may also be a half note or a triplet:
+/// the brace's `g` walks the five straight ones of [`LoopStep::ALL`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoopStep {
     Bar,
@@ -36,6 +38,10 @@ pub enum LoopStep {
     Eighth,
     Sixteenth,
     ThirtySecond,
+    Half,
+    QuarterT,
+    EighthT,
+    SixteenthT,
 }
 
 impl LoopStep {
@@ -57,6 +63,11 @@ impl LoopStep {
             Self::Eighth => Some(Transport::PPQ / 2),
             Self::Sixteenth => Some(Transport::PPQ / 4),
             Self::ThirtySecond => Some(Transport::PPQ / 8),
+            Self::Half => Some(Transport::PPQ * 2),
+            // Three in the time of two, exact at 960 a quarter.
+            Self::QuarterT => Some(Transport::PPQ * 2 / 3),
+            Self::EighthT => Some(Transport::PPQ / 3),
+            Self::SixteenthT => Some(Transport::PPQ / 6),
         }
     }
 
@@ -80,9 +91,15 @@ impl LoopStep {
             Self::Eighth => "1/8",
             Self::Sixteenth => "1/16",
             Self::ThirtySecond => "1/32",
+            Self::Half => "1/2",
+            Self::QuarterT => "1/4T",
+            Self::EighthT => "1/8T",
+            Self::SixteenthT => "1/16T",
         }
     }
 
+    /// The brace's `g`: round the straight grids of [`Self::ALL`]. A lanes'
+    /// grid the brace never has goes back to the bar.
     #[must_use]
     pub fn next(self) -> Self {
         match self {
@@ -90,7 +107,7 @@ impl LoopStep {
             Self::Beat => Self::Eighth,
             Self::Eighth => Self::Sixteenth,
             Self::Sixteenth => Self::ThirtySecond,
-            Self::ThirtySecond => Self::Bar,
+            Self::ThirtySecond | Self::Half | Self::QuarterT | Self::EighthT | Self::SixteenthT => Self::Bar,
         }
     }
 }

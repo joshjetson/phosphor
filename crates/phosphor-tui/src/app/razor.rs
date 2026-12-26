@@ -216,7 +216,13 @@ impl App {
             _ => return None,
         };
         let tick = self.lane_tick(x)?;
-        Some((track, snap(self.razor_grid(), &self.nav.tempo, tick)))
+        Some((track, self.razor_line(tick)))
+    }
+
+    /// Where a razor line aimed at `tick` stands: on the razor's grid —
+    /// where a click there cuts, and the right-click menu's split here.
+    pub(crate) fn razor_line(&self, tick: i64) -> i64 {
+        snap(self.razor_grid(), &self.nav.tempo, tick)
     }
 
     /// The grid the razor walks and snaps to: the finest still a cell wide
@@ -225,10 +231,14 @@ impl App {
         self.lane_grid().unwrap_or(LoopStep::Sixteenth)
     }
 
-    /// The finest grid still a column wide on the lanes as last drawn —
-    /// the one the razor's line and a moved clip both step on. `None`
-    /// before the lanes are drawn.
+    /// The grid the razor's line and a moved clip both step on: the one
+    /// chosen for the lanes (`` ` ``, the menu's grid) or, on auto, the
+    /// finest still a column wide on the lanes as last drawn. `None` on
+    /// auto before the lanes are drawn.
     pub(crate) fn lane_grid(&self) -> Option<LoopStep> {
+        if let Some(chosen) = self.nav.lane_grid {
+            return Some(chosen);
+        }
         let (ruler, view) = self.lane_view()?;
         Some(razor_step(&view, usize::from(ruler.width), &self.nav.tempo))
     }

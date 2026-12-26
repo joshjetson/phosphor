@@ -97,6 +97,16 @@ pub struct SessionTransport {
     /// than layering onto it (overdub, the default and the absent value).
     #[serde(default)]
     pub record_replace: bool,
+    /// Clips on the lanes move freely, off the grid and the magnet (`#`).
+    /// Absent — on, the default — in every song that snaps, which is every
+    /// song written before the switch existed, so those load and save byte
+    /// for byte as they did.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub snap_off: bool,
+    /// The grid clips snap to on the lanes, by its words ("1/8T"). Absent
+    /// on auto, which is every song written before it could be chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane_grid: Option<String>,
     /// The tempo changes and signatures. Absent — not null — on a song of
     /// one tempo in 4/4, which is every session written before the map
     /// existed, so those load and save byte for byte as they did; the
@@ -139,6 +149,8 @@ impl Default for SessionTransport {
             count_in_bars: 0,
             record_quantize: 0,
             record_replace: false,
+            snap_off: false,
+            lane_grid: None,
             tempo_map: None,
             sample_rate: DEFAULT_RATE,
         }
@@ -777,6 +789,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             metronome: transport.is_metronome_on(),
             count_in_bars: transport.count_in_bars(),
             record_replace: nav.record_replace,
+            snap_off: !nav.clip_snap,
+            lane_grid: nav.lane_grid.map(|g| g.label().to_string()),
             record_quantize: match nav.clip_view.piano_roll.record_quantize {
                 None => 0,
                 Some(GridResolution::ThirtySecond) => 1,
@@ -1016,6 +1030,8 @@ mod tests {
                 count_in_bars: 0,
                 record_quantize: 0,
                 record_replace: false,
+                snap_off: false,
+                lane_grid: None,
                 tempo_map: None,
                 sample_rate: DEFAULT_RATE,
             },
@@ -1166,6 +1182,8 @@ mod tests {
                 count_in_bars: 0,
                 record_quantize: 0,
                 record_replace: false,
+                snap_off: false,
+                lane_grid: None,
                 tempo_map: None,
                 sample_rate: DEFAULT_RATE,
             },

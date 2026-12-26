@@ -144,14 +144,17 @@ impl App {
 
     /// `p` on a track's name: the clipboard laid at the playhead, on the
     /// grid — the one way to paste onto a stretch with no clip before it.
+    /// With snap off, exactly at the playhead.
     pub(crate) fn paste_at_playhead(&mut self) {
         let playhead = self.engine.transport.position_ticks();
-        let at = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, playhead);
+        let snapped = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, playhead);
+        let at = if self.nav.clip_snap { snapped } else { playhead };
         self.paste_at(self.nav.track_cursor, at);
     }
 
-    /// The clipboard laid from track `top` at `at`, said in words.
-    fn paste_at(&mut self, top: usize, at: i64) -> bool {
+    /// The clipboard laid from track `top` at `at`, said in words: `p` on
+    /// a name, at the playhead, and the right-click menu's paste here.
+    pub(crate) fn paste_at(&mut self, top: usize, at: i64) -> bool {
         let linked = self.yanked_link.is_some();
         let Some(landed) = self.lay_yank(top, Some(at)) else { return false };
         // A linked copy has said where it is linked to.

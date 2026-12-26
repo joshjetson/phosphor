@@ -176,6 +176,8 @@ Tell us what you think, and what you're making, on
 [Clip loop](#clip-loop--a-clip-that-repeats-its-start-o) ·
 [Linked clips](#linked-clips--one-clip-in-several-places-d-y) ·
 [Moving clips](#moving-clips-over-other-clips) ·
+[Snap](#snap--clips-on-the-grid-or-free-) ·
+[Right-click menu](#right-click-menu--what-you-can-do-here-) ·
 [Cutting clips](#cutting-clips--the-razor-s-t) ·
 [MIDI files](#midi-files--bring-a-song-in-send-one-out)
 
@@ -586,7 +588,12 @@ ends the drag and keeps it.
   copy it: the copy lands where you let go, as a paste does. `Ctrl`+click
   without moving adds a clip to the selection; a drag on an empty stretch
   of lane draws a box that selects every clip it meets. On a Mac use
-  `Ctrl`, since Option is kept for selecting text.
+  `Ctrl`, since Option is kept for selecting text. A dragged edge near
+  another clip, the playhead or the loop brace snaps onto it (see
+  [Snap](#snap--clips-on-the-grid-or-free-)).
+- **Right-click** a clip, a lane or a track's name for a menu of what you
+  can do there, each item with its key (see
+  [Right-click menu](#right-click-menu--what-you-can-do-here-)).
 - **Clips onto another track.** Drag a clip up or down onto another
   track: an outline shows the track and the beat it will land on, and the
   bottom bar says where. Let go and it moves there, and plays from there
@@ -1495,6 +1502,79 @@ all for `h`/`l` and `J`/`K`. `Esc` goes back to one.
 
 Held at either end of the lanes, a dragged clip scrolls the song a bar at a
 time. `Esc` while dragging calls it off.
+
+`J` / `K` on a selected clip that isn't held widens the selection to the
+clip on the track below or above — the one sharing the most bars. Held,
+`J` / `K` move the clips instead.
+
+## Snap — clips on the grid, or free (`#`)
+
+Clips snap to the grid when you move or stretch them, by the mouse or the
+keys. The grid follows the zoom: `z` makes it finer, `Z` coarser.
+
+**Choosing a grid.** Press `` ` `` in the tracks pane to step through the
+grids, or pick one from the list: right-click a clip or a lane and choose
+**grid ▸**, or press `Space` then `` ` ``.
+
+| Grid | What it snaps to |
+|---|---|
+| auto | the finest of bar, beat, 1/8, 1/16 and 1/32 that fits the zoom (the default) |
+| bar, 1/2, beat | bars, half notes, the song's beats |
+| 1/8, 1/16, 1/32 | straight eighths, sixteenths, thirty-seconds |
+| 1/4T, 1/8T, 1/16T | triplets: three in the time of two |
+
+A chosen grid stays the same at every zoom, and the ruler shows it at its
+right end (`grid 1/8T`) — click it for the list. Its lines are dotted in
+on the lanes when you zoom in far enough to see them. Drags, the keys,
+the razor and **paste here** all land on it. It counts from every bar
+line, so a bar of 7/8 gets its own triplets. The grid is kept with the
+song; older songs open on auto.
+
+**The magnet.** When a clip's start or end comes within one column of
+another clip's edge, the playhead, or either end of the loop brace, it is
+pulled onto it. Butting two clips together, or lining one up with a clip
+on another track, needs no aim. The outline shows where it will land and
+the bottom bar says what it meets: `move to A synth at beat 9 · meets clip
+2`. Any further away, and the grid has it. With the keys, `h` / `l` stop
+once at a neighbour, the playhead and the brace; press again to go on.
+
+**Snap off.** Press `#` in the tracks pane (or `Space` then `#`). The ruler
+says **snap off** while it is off. A dragged clip lands exactly where you
+let go, and the keys move it one column at a time — zoom in with `z` for
+smaller steps. Press `#` again, or click **snap off**, to snap again.
+
+Snap is kept with the song. Songs made before it existed open with snap
+on. It is a setting, like the metronome, so `u` doesn't undo it.
+
+There is no key to hold for a one-off free drag: your terminal keeps
+`Shift`+drag for selecting text, and `Ctrl` / `Alt`+drag copy a clip.
+
+## Right-click menu — what you can do here (`?`)
+
+Right-click a clip, several selected clips, an empty stretch of lane, or a
+track's name. A small menu opens at the pointer with what you can do
+there. Each item shows its key, and does exactly what that key does —
+same rules, same questions, one `u` to undo.
+
+| Right-click on | The menu |
+|---|---|
+| A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, loop `o`, unlink `c`, open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space D` |
+| Several clips | cut, copy, duplicate, snap, grid ▸, delete clips… |
+| An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
+| A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space D` |
+
+Right-clicking a clip that isn't selected selects it. Right-clicking one of
+several selected clips keeps them all. **Split here** cuts at the pointer,
+on the razor's grid. **Paste here** pastes at the pointer.
+
+Move with `j` / `k` (or the arrows, or the mouse), press `Enter` or click
+to run an item, or press the item's own key. `Esc`, a click outside, or
+another right-click closes it. Items that can't run there — paste with
+nothing copied, unlink on a clip that isn't linked — are dimmed.
+
+**From the keyboard:** press `?` in the tracks pane for the menu of the
+clip or track the cursor is on (`Shift+F10` and the Menu key work too, if
+your terminal sends them). `Space` then `?` opens it from anywhere.
 
 ## Cutting clips — the razor (`S`, `t`)
 
@@ -3706,8 +3786,18 @@ at the same bars, and `p` on a track's name pastes at the playhead. A paste
 covers what is there, as a move does.
 
 **Several clips** — On a clip, `H`/`L` widens the selection to the next
-clip; `Ctrl`+click adds one; a drag on an empty stretch of lane draws a box.
-`y`, `d`, `Space D` and a drag then act on all of them. `Esc` clears.
+clip and `J`/`K` to the clip on the track below or above; `Ctrl`+click adds
+one; a drag on an empty stretch of lane draws a box. `y`, `d`, `Space D`
+and a drag then act on all of them. `Esc` clears.
+
+**Clip snap and the magnet** — In the tracks pane, `#` (or `Space` `#`)
+turns snap on or off for clips. On, they step on the grid and an edge near
+another clip, the playhead or the loop brace is pulled onto it. Off, the
+ruler says **snap off** and clips go exactly where you put them. `` ` ``
+steps the grid — auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T,
+1/16T — and `Space` `` ` `` (or **grid ▸** on the right-click menu) lists
+them. See
+[Snap](#snap--clips-on-the-grid-or-free-).
 
 **Copy a sampler pad** — On a sampler's pad map, `y` copies the pad under the
 caret with every sound and setting, `h`/`l` (or play a key) to another pad,
@@ -4059,6 +4149,12 @@ the room hears to a wav in the export folder; `b` again stops and keeps it.
 **Rename a track** — Select the track, `h`/`l` to its label cell, press
 `n`, type the name (8 characters max), `Enter`.
 
+**Right-click menu** — Right-click a clip, a selection, an empty stretch of
+lane or a track's name: a menu of what you can do there, each item with its
+key. From the keys, `?` on the tracks pane opens it for whatever the cursor
+is on (`Space` `?` from anywhere). See
+[Right-click menu](#right-click-menu--what-you-can-do-here-).
+
 **Resample (record an instrument onto a pad)** — Open the pad map, stand on
 the pad you want, press `i`, `j`/`k` to an instrument, `Enter`. The track now
 plays that instrument instead of the sampler, through its own effects and
@@ -4263,6 +4359,9 @@ session keeps both. Full section:
 | `Space` `b` | Export — the song as a WAV, MP3 or MIDI file; see [Export](#export--the-song-as-a-file) |
 | `Space` `g` | Audio setup — input, output, latency and its nudge, test tone; see [Audio tracks](#audio-tracks--record-a-voice-a-guitar-a-mic) |
 | `Space` `t` | The ruler — song sections, tempo changes, time signatures and chords; see [the ruler](#tempo-changes-and-time-signatures--the-ruler) and [Arranging](#arranging--sections-groups-freeze) |
+| `Space` `#` | Snap on or off for clips on the lanes, as `#` on the tracks pane; see [Snap](#snap--clips-on-the-grid-or-free-) |
+| `Space` `` ` `` | Grid — the list of grids clips snap to on the lanes: auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T, 1/16T; see [Snap](#snap--clips-on-the-grid-or-free-) |
+| `Space` `?` | Actions — the right-click menu for the clip or track the cursor is on; see [Right-click menu](#right-click-menu--what-you-can-do-here-) |
 | `Space` `u` | Saved versions — the song as it was, kept on its own; `Enter` goes back to one; see [Saved versions](#saved-versions--spaceu) |
 | `Space` `z` | Undo history — every step, newest first; `Enter` moves the song to one; see [Undo history](#undo-history--spacez) |
 | `Space` `h` | Open help — twenty-seven topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
@@ -4553,6 +4652,10 @@ step), `_` ties the previous step. `r` again to disarm.
 | `R` | Toggle loop record |
 | `1-9` | Jump to clip by number |
 | `H` / `L` on a clip | Widen the clip selection to the clip before / after |
+| `J` / `K` on a clip | Widen the clip selection to the track below / above (held: move the clips) |
+| `#` | Snap on / off for clips — see [Snap](#snap--clips-on-the-grid-or-free-) |
+| `` ` `` | The next grid clips snap to: auto, bar, 1/2, beat, 1/8, 1/16, 1/32 and the triplets 1/4T, 1/8T, 1/16T |
+| `?` | The right-click menu for what the cursor is on — see [Right-click menu](#right-click-menu--what-you-can-do-here-) |
 | `p` on the label | Paste the yanked clip(s) at the playhead |
 | `Shift+J` / `Shift+K` | Select a run of tracks |
 | `g` | Group the selected tracks (or the one under the cursor) |

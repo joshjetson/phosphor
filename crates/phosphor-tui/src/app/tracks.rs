@@ -128,6 +128,9 @@ impl App {
                 self.enter_edit_mode();
             }
             SpaceAction::ToggleMouse => self.toggle_mouse(),
+            SpaceAction::ToggleSnap => self.toggle_clip_snap(),
+            SpaceAction::LaneGrid => self.open_grid_menu_here(),
+            SpaceAction::ContextMenu => self.open_menu_here(),
             SpaceAction::Presets => {
                 self.open_preset_browser();
             }

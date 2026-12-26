@@ -410,6 +410,8 @@ impl App {
     pub(crate) fn apply_transport(&mut self, transport: &crate::session::SessionTransport) {
         self.engine.transport.set_count_in_bars(transport.count_in_bars);
         self.nav.record_replace = transport.record_replace;
+        self.nav.clip_snap = !transport.snap_off;
+        self.nav.lane_grid = transport.lane_grid.as_deref().and_then(crate::state::lane_grid::grid_named);
         self.nav.clip_view.piano_roll.record_quantize = match transport.record_quantize {
             1 => Some(crate::state::GridResolution::ThirtySecond),
             2 => Some(crate::state::GridResolution::Sixteenth),

@@ -192,3 +192,36 @@ fn held_together_they_move_together() {
     press(&mut lanes.app, KeyCode::Char('u'));
     assert_eq!(lanes.spans(a), vec![(0, BAR), (2 * BAR, BAR), (4 * BAR, BAR)], "the held run is more than two steps");
 }
+
+/// J and K on a selected clip, not held, widen the selection to the clip
+/// on the track below or above that shares its bars — the nearest when
+/// none does — and coming back narrows it; held, they still move it.
+#[test]
+fn j_and_k_widen_the_selection_across_tracks() {
+    for size in [BIG, SMALL] {
+        let mut lanes = three_and_one(size);
+        let (a, b) = (lanes.a, lanes.b);
+        lanes.select(a, 1);
+        press_shift(&mut lanes.app, 'J');
+        let mut sel = lanes.app.nav.selected_clips();
+        sel.sort_unstable();
+        assert_eq!(sel, vec![(a, 1), (b, 0)], "{size:?}: J did not take in the clip below");
+        assert_eq!(lanes.app.nav.cursor_clip(), Some((b, 0)));
+        assert!(lanes.status().starts_with("2 clips selected"), "{}", lanes.status());
+        // Shift+↓ is J; there is nothing below B.
+        crate::test_support::press_with(&mut lanes.app, KeyCode::Down, KeyModifiers::SHIFT);
+        assert_eq!(lanes.status(), "no track below with clips");
+        press_shift(&mut lanes.app, 'K');
+        assert_eq!(lanes.app.nav.selected_clips(), vec![(a, 1)], "{size:?}: K did not narrow it again");
+        // From bar 1, where B has nothing, the nearest: B's clip on bar 3.
+        lanes.select(a, 0);
+        press_shift(&mut lanes.app, 'J');
+        assert_eq!(lanes.app.nav.cursor_clip(), Some((b, 0)));
+        assert_eq!(lanes.steps(), 0, "{size:?}: widening changed the song");
+        // Held, J still takes the clip to the track below.
+        lanes.app.nav.clip_marks.clear();
+        lanes.hold(a, 2);
+        press_shift(&mut lanes.app, 'J');
+        assert_eq!(lanes.spans(b), vec![(2 * BAR, BAR), (4 * BAR, BAR)], "{size:?}: held J no longer moves");
+    }
+}

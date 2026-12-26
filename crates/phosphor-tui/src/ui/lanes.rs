@@ -62,6 +62,9 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     let mut grid: Vec<Vec<(char, Style)>> = vec![vec![(' ', theme::bg()); w]; h];
 
     draw_gridlines(&mut grid, &view, &nav.tempo, w);
+    if let Some(step) = nav.lane_grid.filter(|_| nav.clip_snap) {
+        draw_chosen_grid(&mut grid, &view, &nav.tempo, step, w);
+    }
 
     // The brace, while it is being edited: a band down the lane, so what a
     // `y` will lift is visible on every track at once, however small.
@@ -179,6 +182,27 @@ fn draw_gridlines(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, map: &Temp
             }
         }
     });
+}
+
+/// A grid chosen for the lanes — a triplet, say, which no bar or beat line
+/// shows — dotted in where its lines fall between the others, once its
+/// lines are two columns apart or more. Counted from each bar line, as
+/// clips snap to it. One walk of the lines on screen.
+fn draw_chosen_grid(grid: &mut [Vec<(char, Style)>], view: &LaneWindow, map: &TempoMap, step: LoopStep, w: usize) {
+    let fits = step.step_at(map, view.first_tick()).is_some_and(|ticks| ticks * w as i64 >= 2 * view.ticks());
+    if !fits {
+        return;
+    }
+    let mut tick = step.after(map, view.first_tick() - 1);
+    while tick < view.end_tick() {
+        let x = view.column(tick, w);
+        if x > 0 && (x as usize) < w && grid.first().is_some_and(|row| row[x as usize].0 == ' ') {
+            for row in grid.iter_mut() {
+                row[x as usize] = ('\u{00b7}', Style::default().fg(theme::grid_dot()).bg(theme::bg_val()));
+            }
+        }
+        tick = step.after(map, tick);
+    }
 }
 
 /// Every bar line on screen, with its bar number from zero, and — with

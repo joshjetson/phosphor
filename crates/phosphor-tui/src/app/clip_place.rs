@@ -118,17 +118,16 @@ impl App {
     /// Move one edge of clip `clip_idx` on track `track_idx` to song tick
     /// `to`: the right edge stretches or shrinks it, the left trims or
     /// extends its front, the music keeping its place in time. Never
-    /// closer to the other edge than a step of the grid — a clip already
-    /// shorter keeps its length — nor before the song. What it grows over
+    /// closer to the other edge than a key's step (`clip_step_at`) — a
+    /// clip already shorter keeps its length — nor before the song. What it grows over
     /// is cut away, a linked copy refusing; a linked clip's copies take the
     /// edit too, or none does. Refused in words, a frozen track asking
     /// first. One undo step. Answers whether the edge moved.
     pub(crate) fn move_clip_edge(&mut self, (track_idx, clip_idx): (usize, usize), edge: Edge, to: i64) -> bool {
         let Some(clip) = self.nav.tracks.get(track_idx).and_then(|t| t.clips.get(clip_idx)).cloned() else { return false };
         let (start, end, number) = (clip.start_tick, clip.end_tick(), clip.number);
-        let (grid, map) = (self.clip_grid(), std::sync::Arc::clone(&self.nav.tempo));
-        let step = grid.after(&map, start) - grid.before(&map, grid.after(&map, start));
-        let shortest = step.min(clip.length_ticks);
+        let map = std::sync::Arc::clone(&self.nav.tempo);
+        let shortest = self.clip_step_at(start).min(clip.length_ticks);
         let (new_start, new_end) = match edge {
             Edge::Left => (to.clamp(0, end - shortest), end),
             Edge::Right => (start, to.max(start + shortest)),

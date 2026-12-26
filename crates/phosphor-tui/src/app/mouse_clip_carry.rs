@@ -3,7 +3,9 @@
 //!
 //! The clip waits where it was pressed and an outline goes with the
 //! pointer: on the track under it, at the grid line under it, the clip
-//! keeping the place in it where it was pressed. It passes over other
+//! keeping the place in it where it was pressed — or, an edge of it within
+//! a column of another clip's edge, the playhead or the brace, pulled onto
+//! that, and the bar says so (the magnet: `clip_snap`). It passes over other
 //! clips freely — only where it would land counts. Clips selected with it
 //! go with it, their places and rows kept, each with its outline. The
 //! bottom bar says where it would land and what it would cut there; over a
@@ -38,28 +40,37 @@ impl App {
     /// where it would land.
     pub(super) fn carry_clip(&mut self, grab: &mut Grab) {
         let Some(&(id, from)) = grab.set.first() else { return };
-        let Some((home, _)) = self.nav.named_clip((id, from)) else { return };
+        let Some((home, pressed)) = self.nav.named_clip((id, from)) else { return };
         let over = self.track_under(grab.at).unwrap_or(home);
         // Off the lanes — over the track headers — the clip keeps the beat
         // it has, and only the row under the pointer counts.
-        let start = match self.lane_tick_within(grab.at.0) {
+        let (start, pull) = match self.lane_tick_within(grab.at.0) {
             Some(tick) => {
-                let to = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, from + tick - grab.origin.0);
+                // On the grid, or pulled onto an edge near the pressed
+                // clip's start or end: the magnet, which a copy's own
+                // original pulls as well.
+                let length = self.nav.tracks[home].clips[pressed].length_ticks;
+                let moving = if grab.copy { Vec::new() } else { self.carried_clips(grab).unwrap_or_default() };
+                let (to, pull) = self.snap_place(from + tick - grab.origin.0, &[0, length], over, &moving);
                 // Never before the song's start, for any clip carried.
                 let earliest = grab.set.iter().map(|&(_, start)| start).min().unwrap_or(from);
-                to.max(from - earliest)
+                (to.max(from - earliest), pull.filter(|_| to >= from - earliest))
             }
-            None => grab.landing.map_or(from, |(_, start)| start),
+            None => (grab.landing.map_or(from, |(_, start)| start), grab.pull),
         };
         let landing = (over, start);
-        if grab.landing != Some(landing) {
+        if grab.landing != Some(landing) || grab.pull != pull {
             grab.landing = Some(landing);
+            grab.pull = pull;
             let words = match self.carried_clips(grab).and_then(|set| Ok((self.carried_landings(grab, &set)?, set))) {
                 Ok((landings, set)) => {
                     let lifted = if grab.copy { Vec::new() } else { set };
                     match self.nav.landing_refusal(&lifted, &landings) {
                         Some(why) => Err(why),
-                        None => Ok(self.landing_words(grab.copy, landing, &self.nav.landing_cover(&lifted, &landings).words())),
+                        None => {
+                            let said = format!("{}{}", super::clip_snap::pull_words(pull), self.nav.landing_cover(&lifted, &landings).words());
+                            Ok(self.landing_words(grab.copy, landing, &said))
+                        }
                     }
                 }
                 Err(why) => Err(why),
@@ -107,9 +118,9 @@ impl App {
     }
 
     /// What the bottom bar says while a clip is carried somewhere it can
-    /// land, with what it would cut there.
+    /// land, with `cover`: what it would meet and cut there.
     fn landing_words(&self, copy: bool, (track, start): (usize, i64), cover: &str) -> String {
-        // Esc's reminder gives way to what is cut.
+        // Esc's reminder gives way to what is met and cut.
         let esc = if cover.is_empty() { " \u{00b7} esc cancels" } else { "" };
         format!(
             "{} to {} at beat {}{cover}{esc}",
@@ -195,7 +206,8 @@ impl App {
             Ok(landed) => {
                 self.select_landed(&landed.at);
                 let verb = if grab.copy { "copied to" } else { "moved to" };
-                let words = self.landed_words(verb, landed.at.len(), landed.at[0], &landed.cover.done_words(), to != home);
+                let said = format!("{}{}", super::clip_snap::pull_words(grab.pull), landed.cover.done_words());
+                let words = self.landed_words(verb, landed.at.len(), landed.at[0], &said, to != home);
                 self.flash(words);
             }
             Err(Some(why)) => self.flash(why),

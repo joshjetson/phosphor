@@ -8,6 +8,11 @@ computer_keys_event	Backspace	the computer keyboard's undo: a stand-in for a MID
 computer_keys_event	Char('=')	the computer keyboard lets the tempo key through: the deck has its own tempo
 computer_keys_event	Ctrl+Char('k')	the computer keyboard: a stand-in for a MIDI keyboard, which the deck's pads already are
 learn_computer_key	Backspace	learning the computer keyboard's layout: needs that keyboard
+arranger_key	Char('#')	snap on or off: a setting of the song, kept with it; needs a keyboard or the mouse (the ruler's snap off)
+arranger_key	Char('`')	the lanes' grid: a setting of the song, kept with it; needs a keyboard or the mouse (the menu's grid list)
+arranger_key	Char('?')	the right-click menu from the keys: every item in it is a key the deck already sends
+context_menu_key	Char('?')	putting the right-click menu away: BACK (Esc) does the same
+context_menu_key	Ctrl+Char('x')	cut from the right-click menu: the menu's own items are run by its cursor and ENTER
 dispatch_event	Backspace	typing: needs the on-screen keyboard
 dispatch_event	Char('M')	MIDI learn: teaches another controller's knob, which needs that controller and a keyboard; the deck's own controls are never learned
 dispatch_event	Char('~')	an LFO on the control under the cursor: needs a keyboard; on the deck, ENTER on an LFO's row in [trk fx] opens its panel

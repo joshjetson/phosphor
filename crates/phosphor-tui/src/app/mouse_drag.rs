@@ -59,6 +59,8 @@ pub(crate) struct Grab {
     pub(crate) landing: Option<(usize, i64)>,
     /// That landing would be refused: the outline is drawn in red.
     pub(crate) refused: bool,
+    /// What the magnet pulled the carried clip, or the dragged edge, onto.
+    pub(crate) pull: Option<crate::state::magnet::Pull>,
     /// The landing outlined over the lanes, as the last frame placed them:
     /// the pressed clip's, and those of the clips selected with it, by the
     /// track each lands on.
@@ -138,6 +140,7 @@ impl App {
             copy: false,
             landing: None,
             refused: false,
+            pull: None,
             ghost: None,
             others: Vec::new(),
             set: Vec::new(),

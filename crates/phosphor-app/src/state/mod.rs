@@ -16,6 +16,9 @@ mod clip_loop;
 pub mod clip_link;
 pub mod clip_marks;
 pub mod clip_place;
+pub mod context_menu;
+pub mod lane_grid;
+pub mod magnet;
 mod automation;
 mod velocity;
 pub mod groups;
@@ -181,6 +184,15 @@ pub struct NavState {
     pub timeline: TimelineView,
     /// Razor mode on the lanes (`t`) and where its cut line stands.
     pub razor: razor::Razor,
+    /// Whether clips on the lanes snap — to the grid and, by the magnet,
+    /// to the edges near them (see [`magnet`]). `#` switches it; saved
+    /// with the song, on unless the song says otherwise.
+    pub clip_snap: bool,
+    /// The grid clips snap to on the lanes: `None` is auto, the finest
+    /// still a column wide (see [`lane_grid`]). Saved with the song.
+    pub lane_grid: Option<LoopStep>,
+    /// The right-click menu, while it is up (see [`context_menu`]).
+    pub context_menu: Option<context_menu::ContextMenu>,
     /// The song's tempo and signature map — where the bars are, what the
     /// tempo is where. The one copy the screen asks; the engine holds the
     /// same `Arc`, sent whole whenever it changes.
@@ -413,6 +425,9 @@ impl NavState {
             loop_editor: LoopEditor::new(),
             timeline: TimelineView::default(),
             razor: razor::Razor::default(),
+            clip_snap: true,
+            lane_grid: None,
+            context_menu: None,
             tempo: std::sync::Arc::new(phosphor_core::tempo_map::TempoMap::default()),
             chords: crate::chords::ChordTrack::default(),
             chord_map: std::sync::Arc::default(),

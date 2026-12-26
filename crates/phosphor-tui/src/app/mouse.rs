@@ -118,6 +118,10 @@ impl App {
             // The main loop settles a drag once a pass; an event handed in
             // on its own is settled on its own.
             self.settle_grab();
+            // The right-click menu's cursor follows the pointer.
+            if let Some((_, Target::ContextRow(line))) = self.mouse.hits.at(event.column, event.row) {
+                self.point_context_line(line);
+            }
             return;
         }
         // A press or the wheel: whatever was held is put down first.
@@ -142,12 +146,17 @@ impl App {
                 if self.answers(target) && hasty {
                     return;
                 }
-                // The right button is an editor's alone: it deletes a note
-                // or clears a step, and is kept elsewhere for a menu of
-                // what is under it. The middle button is kept for pasting
-                // on Linux. A press that does nothing leaves every mode be.
+                // The right button deletes a note or clears a step in the
+                // editors; on the lanes and the track headers it opens the
+                // menu of what is under it (see `context_menu`), and a
+                // second one anywhere puts that away. The middle button is
+                // kept for pasting on Linux. A press that does nothing
+                // leaves every mode be.
                 let right = button == MouseButton::Right;
                 let deletes = matches!(target, Target::Note(_) | Target::NoteEnd(_) | Target::RollCell { .. } | Target::Step(..));
+                if right && !deletes && self.right_click_menu(target, (event.column, event.row)) {
+                    return;
+                }
                 if !left && !(right && deletes) {
                     return;
                 }
@@ -192,6 +201,7 @@ impl App {
                 self.nav.space_menu.cursor = row;
                 self.press_code(KeyCode::Enter, KeyModifiers::NONE);
             }
+            Target::ContextRow(line) => self.run_context_line(line),
             Target::Control(control) => self.click_control(control, double),
             Target::Row(list, row) => self.click_row(list, row, double),
             Target::RowKey(list, row, key) => self.click_row_key(list, row, key),
@@ -235,7 +245,7 @@ impl App {
             // A menu, its search, a help card, the what's-new card: the
             // arrows, which every one of them walks — j and k would type
             // into a search.
-            Target::Sheet | Target::MenuRow(_) if !sideways => {
+            Target::Sheet | Target::MenuRow(_) | Target::ContextRow(_) if !sideways => {
                 self.press_code(if down { KeyCode::Down } else { KeyCode::Up }, KeyModifiers::NONE);
             }
             Target::Playground(spot) => self.wheel_playground(spot, down, sideways),

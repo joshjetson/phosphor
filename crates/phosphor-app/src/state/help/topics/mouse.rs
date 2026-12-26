@@ -33,6 +33,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("drag", "a note: moves it; its last cell: stretches it"),
         Key("ctrl+drag", "empty roll space: selects a box of notes"),
         Key("right-click", "a note: deletes it (d); a step: clears it"),
+        Key("right-click", "a clip, a lane, a track's name: its menu (?)"),
         Key("click", "a step: writes or clears it (n); drag paints"),
         Key("drag", "a clip: moves it, past others, to any track"),
         Key("drag", "a clip's low corners: stretch or trim it"),

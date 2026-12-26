@@ -171,6 +171,25 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
         *cell = (if cell.0 == ' ' { '\u{25BC}' } else { cell.0 }, theme::amber());
     }
 
+    // Snap off, or a grid chosen for the lanes, is said where the eye is
+    // while placing clips, for as long as it holds — a setting kept with
+    // the song is never a hidden mode. A click on "snap off" snaps again,
+    // as `#` does; one on the grid opens the list of grids. Auto, the
+    // grid every song starts with, follows the zoom and says nothing.
+    let tag = match (nav.clip_snap, nav.lane_grid) {
+        (false, _) => Some((" snap off ".to_string(), SpaceAction::ToggleSnap, theme::rec_active_val())),
+        (true, Some(grid)) => Some((format!(" grid {} ", grid.label()), SpaceAction::LaneGrid, theme::amber_val())),
+        (true, None) => None,
+    };
+    if let Some((words, action, ground)) = tag.filter(|(words, ..)| w > words.chars().count()) {
+        let n = words.chars().count();
+        let style = Style::default().fg(theme::bg_val()).bg(ground).add_modifier(Modifier::BOLD);
+        for (cell, ch) in cells[w - n..].iter_mut().zip(words.chars()) {
+            *cell = (ch, style);
+        }
+        hits.add(at(w - n, w), Target::Action(action));
+    }
+
     frame.render_widget(Paragraph::new(Line::from(spans_of(cells))), cols[2]);
 }
 

@@ -4,7 +4,8 @@
 //! A clip dragged by its body goes as an outline to wherever the pointer
 //! takes it, past any other clip, and lands once on the drop — see
 //! `mouse_clip_carry`. By its right edge it stretches, by its left edge it
-//! trims its front, live, to the grid line under the pointer, through the
+//! trims its front, live, to the grid line under the pointer — or the edge
+//! the magnet pulls it onto, `clip_snap` — through the
 //! same road Shift+H/L and Ctrl+H/L take (`App::move_clip_edge`): so a
 //! frozen track asks to be unfrozen, a looped clip will not be trimmed, a
 //! linked clip's copies come along or the edit is refused, and what the
@@ -83,19 +84,25 @@ impl App {
     }
 
     /// The pointer moved with a clip held: its edge to the grid line
-    /// nearest the pointer, the music keeping its place — or, by its body,
+    /// nearest the pointer, or the edge the magnet pulls it onto, the music
+    /// keeping its place — or, by its body,
     /// its outline carried there to drop (see `mouse_clip_carry`).
     pub(super) fn drag_clip(&mut self, grab: &mut Grab) {
         let Target::ClipEdge(_, _, edge) = grab.target else { return self.carry_clip(grab) };
         let Some(tick) = self.lane_tick_within(grab.at.0) else { return };
-        let to = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, grab.origin.1 + tick - grab.origin.0);
         // Worked out from the clip as it was pressed, so a neighbour the
         // edge passes over is given back as it leaves; if something else
         // landed meanwhile, from where the clip is now.
         let _ = self.take_back(grab);
         let pressed = grab.set.first().and_then(|&name| self.nav.named_clip(name));
         let Some(at) = pressed.or_else(|| self.nav.cursor_clip()) else { return };
-        self.move_clip_edge(at, edge, to);
+        // On the grid, or pulled onto an edge near it (`clip_snap`).
+        let (to, pull) = self.snap_place(grab.origin.1 + tick - grab.origin.0, &[0], at.0, &[at]);
+        if self.move_clip_edge(at, edge, to) && pull.is_some() {
+            if let Some((said, when)) = self.status_message.take() {
+                self.status_message = Some((format!("{said}{}", super::clip_snap::pull_words(pull)), when));
+            }
+        }
         self.fold_grab(grab);
     }
 

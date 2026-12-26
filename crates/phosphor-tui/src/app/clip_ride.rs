@@ -193,7 +193,6 @@ impl App {
         let (track, clip) = ride.origin[0];
         let clip_at = |&(t, i): &(usize, usize)| self.nav.tracks.get(t).and_then(|t| t.clips.get(i));
         let Some(c) = clip_at(&ride.origin[0]) else { return (ride.ticks, None) };
-        let (map, grid) = (&self.nav.tempo, self.clip_grid());
         let from = match ride.kind {
             RideKind::Move | RideKind::Edge(Edge::Left) => c.start_tick,
             RideKind::Edge(Edge::Right) => c.end_tick(),
@@ -201,13 +200,30 @@ impl App {
         let at = from + ride.ticks;
         let earliest = ride.origin.iter().filter_map(clip_at).map(|c| c.start_tick).min().unwrap_or(c.start_tick);
         let floor = if ride.kind == RideKind::Move { c.start_tick - earliest } else { 0 };
-        let mut to = if dir > 0 { grid.after(map, at) } else { grid.before(map, at).max(floor) };
+        let mut to = self.key_place(at, dir);
+        if dir < 0 {
+            to = to.max(floor);
+        }
+        let mut met = None;
+        let mut stop_at = |edge: i64, words: &dyn Fn() -> String| {
+            let between = if dir > 0 { at < edge && edge < to } else { to < edge && edge < at };
+            if between {
+                to = edge;
+                met = Some(words());
+            }
+        };
+        // The playhead and the brace's ends, as the magnet has them: the
+        // clip's start or its end on one, or the edge itself.
+        let offsets: &[i64] = if ride.kind == RideKind::Move { &[0, c.length_ticks] } else { &[0] };
+        for (edge, pull) in self.key_stops(offsets) {
+            stop_at(edge, &|| format!("clip {} {}", c.number, pull.words()));
+        }
         // Where a neighbour's edge meets the clip's: its start against the
         // clip's end, its end against the clip's start, or the edge itself.
-        let mut met = None;
+        // Snap off, nothing stops it.
         let lanes = self.lanes_for(ride.audio);
         let on = self.ride_track(&lanes, track, ride.rows).unwrap_or(track);
-        if ride.origin.len() == 1 {
+        if ride.origin.len() == 1 && self.nav.clip_snap {
             for (k, n) in self.nav.tracks[on].clips.iter().enumerate() {
                 if (on, k) == (track, clip) {
                     continue;
@@ -217,11 +233,7 @@ impl App {
                     RideKind::Edge(_) => [n.start_tick, n.end_tick()],
                 };
                 for edge in meets {
-                    let between = if dir > 0 { at < edge && edge < to } else { to < edge && edge < at };
-                    if between {
-                        to = edge;
-                        met = Some(format!("clip {} meets clip {} \u{b7} {} again covers it", c.number, n.number, ride_key(ride.kind, dir)));
-                    }
+                    stop_at(edge, &|| format!("clip {} meets clip {} \u{b7} {} again covers it", c.number, n.number, ride_key(ride.kind, dir)));
                 }
             }
         }

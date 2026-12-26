@@ -47,6 +47,12 @@ pub enum SpaceAction {
     ComputerKeys,
     /// The mouse on or off: a preference of this computer.
     ToggleMouse,
+    /// Clips on the lanes snap, or move freely (`#`): kept with the song.
+    ToggleSnap,
+    /// The list of grids clips snap to on the lanes (`` ` `` steps them).
+    LaneGrid,
+    /// The right-click menu for what the tracks pane's cursor is on (`?`).
+    ContextMenu,
 }
 
 impl SpaceAction {
@@ -284,6 +290,9 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+q", "quantize",  "snap notes to the grid"),
     ("spc+w", "presets",   "save and load sounds for this instrument"),
     ("spc+t", "ruler",     "sections, tempo, signatures and chords"),
+    ("spc+#", "snap",      "clips snap to the grid and edges, or move freely"),
+    ("spc+`", "grid",      "the grid clips snap to: auto, a note, a triplet"),
+    ("spc+?", "actions",   "the right-click menu for the clip or track you're on"),
     // GO TO
     ("spc+1", "transport", "the transport: tempo, key, record, loop, click"),
     ("spc+2", "tracks",    "the tracks and their clips"),
@@ -301,7 +310,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 7), ("SONG", 7), ("EDIT", 5), ("GO TO", 5), ("SETUP", 6)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 7), ("SONG", 7), ("EDIT", 8), ("GO TO", 5), ("SETUP", 6)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

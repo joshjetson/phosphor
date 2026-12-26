@@ -55,6 +55,9 @@
     "t": "the ruler — song sections, tempo changes, time signatures and the chord track above the tracks; Space T again closes it",
     "u": "saved versions — the song's kept copies, newest first (every 5 min of changes, each save's old file, before a plugin loads, what quit/open anyway let go); j/k move, Enter asks Go back to 14:32? Now is kept too  y/n, Esc closes, Space Z switches to the undo history. Kept beside the song in <song>.versions/",
     "z": "undo history — every undo step, newest first; Enter moves the song to that step; Space Z again closes it, Space U switches to the saved versions",
+    "#": "snap on / off for clips on the lanes, as # on the tracks pane — see snap",
+    "`": "grid: the list of grids clips snap to on the lanes (-- MENU --), the one in use marked; j/k and Enter pick one — see snap",
+    "?": "actions: the right-click menu for the clip or track the tracks pane's cursor is on, as ? there — see context_menu",
     "h": "help topics"
   },
   "add_browser": {
@@ -158,7 +161,11 @@
       "Enter_on_follow": "instrument tracks (the cell after arm, shown as fol): how the track follows the chord track — off → scale → chords → voicing → off; one undo step; the header shows scl / chd / vce while it follows; Drum Racks and sampler pad maps refuse and say why; a live chordulator on the track leads instead (follow off: the chordulator leads)",
       "i": "audio tracks: monitoring on/off — hear the input while armed; crossed out on the header when off",
       "S": "on a clip: split it at the playhead, to the nearest sixteenth, playing or stopped (a note ringing across a cut the playhead has passed is ended, never left hanging) — see razor",
-      "t": "razor mode on the lanes (-- RAZOR --) — see razor; also with no track selected"
+      "t": "razor mode on the lanes (-- RAZOR --) — see razor; also with no track selected",
+      "J/K": "on a clip, not held (Shift+↓/↑ too): widen the selection to the clip on the track below / above that shares the most of its bars (none sharing any: the one starting nearest); coming back narrows it; nothing there: no track below with clips · held, J/K move the clips instead",
+      "#": "snap on / off — see snap; held or not, and with no track selected",
+      "`": "the next grid clips snap to: auto → bar → 1/2 → beat → 1/8 → 1/16 → 1/32 → 1/4T → 1/8T → 1/16T → auto (grid 1/8T · at every zoom) — see snap",
+      "?": "the right-click menu for what the cursor is on (-- MENU --) — see context_menu; Shift+F10 and the Menu key too, from a terminal that sends them"
     },
     "clip_locked": {
       "description": "Enter on a clip enters this mode. h/l moves clip, Shift stretches, Ctrl trims. Each key steps on the lanes' grid — the finest of bar, beat, 1/8, 1/16, 1/32 still a column wide, so z/Z make it finer/coarser (a beat at the default zoom). A run of one kind of key is one undo step, worked out from where the run began: a clip passing over a neighbour cuts it as it covers it and gives it back whole as it leaves. The clip stops once on a neighbour's edge (clip 2 meets clip 3 · l again covers it), and the next press goes in, the part covered cut away; a linked copy is never cut. The lanes follow the clip off their page.",
@@ -182,7 +189,9 @@
       "< / >": "audio clips: the tempo the recording was made at, down / up by 1 (starts at the song's tempo at the clip)",
       "{ / }": "audio clips: that tempo halved / doubled",
       "0-9": "audio clips: type that tempo (92.5), Enter keeps it",
-      "Esc": "unlock clip (back to element navigation)"
+      "Esc": "unlock clip (back to element navigation)",
+      "#": "snap on / off: h/l and the edge keys step a column, nothing stopping them — see snap",
+      "?": "lets the clip go and opens its right-click menu — see context_menu"
     },
     "headers": {
       "description": "the header grows with the terminal: 12 columns under 100, 20 from 100, 28 from 140. Every width carries every cell h/l walks; the wider ones add the name, the device and patch (28), a thin fader beside its dB, and an eighth-block meter with a peak tick (holds 1.5 s), the peak number since play started (28) and a clip light. Peaks and clip lights clear when playback starts"
@@ -615,6 +624,26 @@
     "refusals": "a linked clip: clip 3 is linked · Enter, c makes it its own, then cut; on an edge: 5.1 is clip 3's edge · nothing to cut; S with the playhead outside the clip: the playhead isn't in clip 3 · park it inside, then S; a frozen track asks to unfreeze it first",
     "undo": "one u per cut puts the clip back whole; a split song renders exactly as before but for notes ringing across the cut"
   },
+  "snap": {
+    "description": "# on the tracks pane, or Space #: clips on the lanes snap, or move freely. Saved with the song (old songs open with snap on); a setting, not an undo step. While it is off the ruler says snap off at its right end, and a click there turns it back on",
+    "snap on": "a drag lands a clip on the grid line nearest the pointer, and the keys step on the grid",
+    "grid": "` on the tracks pane steps it, Space ` and the menu's grid ▸ list it: auto (the default — the finest of bar, beat, 1/8, 1/16, 1/32 still a column wide, so z/Z change it) or a grid chosen: bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T, 1/16T, the same at every zoom. Drags, h/l and the edge keys, the razor's line and cuts, paste here and the magnet's fallback all land on it, counted from each bar line of the song's own meter (a 7/8 bar holds its own triplets). Saved with the song; old songs open on auto; not an undo step. Chosen, the ruler says grid 1/8T at its right end (a click opens the list) and its lines are dotted in on the lanes where they are two columns apart or more",
+    "magnet": "snap on, a clip's start or end within one column of another clip's edge (any track shown), the playhead or either end of the loop brace (while it shows) is pulled onto it instead — nearest first; between two as near, a clip on the lane it lands on, then the brace, the playhead, other tracks' clips. The outline lands there and the bar says so: move to A synth at beat 9 · meets clip 2 (on the playhead, on the loop start, on the loop end). Copy drags and edge drags too; with several clips carried, the pressed one is pulled",
+    "keys": "snap on, h/l and the edge keys stop once at a neighbour's edge on the lane, the playhead and the brace's ends (clip 3 on the playhead), the next press going on",
+    "snap off": "grid and magnet both off: a drag puts the clip on the exact tick under the pointer; h/l and the edge keys move a column, nothing stopping them (z zooms in for finer); p on a track's name pastes exactly at the playhead",
+    "no modifier": "no key held while dragging turns snap off for one drag: Shift is the terminal's text selection, Ctrl and Alt copy — # is the switch"
+  },
+  "context_menu": {
+    "description": "right-click a clip, several selected clips, an empty stretch of lane or a track's header (-- MENU --): a small menu at the pointer, each item with its key, each running exactly that key — same rules, same questions, one undo step. ? opens it for what the tracks pane's cursor is on (Shift+F10 and the Menu key too); Space ? from anywhere. Right-click on an unselected clip selects it alone; on one of several selected, keeps them",
+    "clip": "cut ^X · copy y · paste after p · duplicate d · linked copy D · split here t (at the pointer's razor line; from the keys, razor mode) · split at playhead S · loop o (on/off shown) · unlink c · open in clip view spc 3 · snap # (on/off shown) · grid ` (the grid in use shown; opens the grid list) · delete… spc d",
+    "clips": "several selected: cut ^X · copy y · duplicate d · snap # · grid ` · delete clips… spc d",
+    "lane": "an empty stretch of lane: paste here p (at the pointer, on the grid, the magnet pulling it) · new clip here dbl-click · snap # · grid `",
+    "grid list": "grid ▸ (or Space `) opens the list over the menu: auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T, 1/16T, the one in use marked ●, the cursor on it; Enter or a click sets the one picked, as ` steps to it",
+    "track": "a track's header: rename n · duplicate track D · mute m · solo s · arm r (on/off shown) · freeze F · group g · delete track… spc d",
+    "keys": "j/k or ↑/↓ walk it, Enter runs the item, an item's own letter runs it (^X: Ctrl+X), Esc or ? puts it away; the mouse: hover moves the cursor, a click runs, a click off it or a second right-click puts it away",
+    "dim": "an item whose key would refuse there is dim — nothing copied yet, a clip that isn't linked, loop or link on an audio clip, a split on an edge — and the cursor passes it by; clicked all the same, its key runs and says why",
+    "fits": "opens right of and below the pointer, turned up or left at the screen's edges, whole at 60x16; a menu taller than the room scrolls with its cursor (▴▾ on its frame)"
+  },
   "loop_section": {
     "_about": "the loop brace is both a selection and a cursor: spc+l focuses it, and what's between the markers can be lifted and stamped anywhere",
     "grid": "g cycles the marker grid: bar / beat / 1/8 / 1/16 — the brace can shrink to a single 1/16 (below that a loop is a buzz); display reads bars ('1-4') or positions ('1.2-1.3' = bar.beat, '1.1.2' adds the 16th)",
@@ -713,7 +742,7 @@
     "click a tonnetz triangle": "plays its chord while held, as the start keys would name it (under the split in simple, in the C2 octave in layers) or, on the pad grid, as its three pads, or in grid mode as the one key that plays it — voice-led from where the walk is; dragging across triangles walks from one to the next; the hint bar names the chord and the key that reaches it",
     "a drag": "one step of undo, however far it went; a key pressed while dragging puts it down first",
     "esc while dragging": "calls the drag off: everything it did, the press's own work too (a note drawn, a copy), is put back and nothing is left to redo; any sound it was playing stops",
-    "right / middle click": "right: deletes a note or clears a step in the editors, nothing elsewhere yet; middle: kept for later",
+    "right / middle click": "right: deletes a note or clears a step in the editors; on a clip, a selection, an empty lane or a track's header, opens the right-click menu (see context_menu); middle: kept for later",
     "selecting text": "hold Shift while dragging (kitty, WezTerm, Alacritty, GNOME Terminal, Konsole, xterm, Windows Terminal), Option in iTerm2, fn in macOS Terminal; in tmux clicks reach phosphor with set -g mouse on"
   },
   "whats_new": {

@@ -199,7 +199,9 @@ pub(super) fn render_bottom_bar(
     // a button that answers the question, or types its letter, unasked.
     // A box's own footer of keys, as hints: the same pairs, unpadded.
     let footer = |pairs: &[(&'static str, &'static str)]| pairs.iter().map(|(key, words)| (*key, words.trim())).collect();
-    let keys: Vec<(&str, &str)> = if nav.confirm_modal.open {
+    let keys: Vec<(&str, &str)> = if nav.context_menu.is_some() {
+        vec![("jk","move"),("enter","run"),("esc","close"),("letter","its key runs it")]
+    } else if nav.confirm_modal.open {
         vec![("y","yes"),("n","no"),("esc","no")]
     } else if nav.input_modal.open {
         vec![("enter","ok"),("esc","cancel")]
@@ -359,19 +361,21 @@ pub(super) fn render_bottom_bar(
             Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_)) =>
                 vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("JK","track"),("o","loop"),("y/p","copy"),("d","dup"),("D","link"),("S","split")],
             Pane::Tracks if nav.several_selected() =>
-                vec![("hl","clip"),("H/L","widen"),("enter","hold"),("y","copy"),("d","dup"),("spc D","delete"),("esc","clear")],
+                vec![("hl","clip"),("?","menu"),("H/L","widen"),("enter","hold"),("y","copy"),("d","dup"),("spc D","delete"),
+                     ("esc","clear"),("J/K","tracks")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>
                 vec![("enter","follow"),("spc t","chords"),("hl","cell"),("esc","back")],
             Pane::Tracks if nav.track_selected && matches!(nav.track_element, TrackElement::Clip(_)) =>
-                vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back"),
-                     ("H/L","widen"),("S","split"),("t","razor")],
-            Pane::Tracks if nav.track_selected => vec![("hl","clip"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back"),
-                                                        ("p","paste"),("S","split"),("t","razor")],
+                vec![("hl","clip"),("?","menu"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back"),
+                     ("H/L","widen"),("J/K","tracks"),("S","split"),("t","razor"),("#","snap"),("`","grid")],
+            Pane::Tracks if nav.track_selected => vec![("hl","clip"),("?","menu"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
+                                                        ("esc","back"),("p","paste"),("S","split"),("t","razor"),("#","snap"),("`","grid")],
             Pane::Tracks if nav.track_anchor.is_some() => vec![("J/K","widen"),("g","group"),("esc","clear")],
             Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
-                                 ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll"),("t","razor")],
+                                 ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll"),("t","razor"),
+                                 ("?","menu"),("#","snap")],
             // An audio track's clip view: its takes and its gain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
                 vec![("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],

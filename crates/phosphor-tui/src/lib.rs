@@ -148,6 +148,12 @@ mod test_clip_editing;
 #[cfg(test)]
 mod test_clip_select;
 #[cfg(test)]
+mod test_clip_snap;
+#[cfg(test)]
+mod test_context_menu;
+#[cfg(test)]
+mod test_lane_grid;
+#[cfg(test)]
 mod test_mouse_modes;
 #[cfg(test)]
 mod test_mouse_gestures;
