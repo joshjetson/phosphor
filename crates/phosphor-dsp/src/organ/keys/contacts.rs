@@ -4,9 +4,11 @@
 //! `k` carries wheel `k + BUS_SEMITONES[b]`. Where that runs off the
 //! generator the wiring folds back an octave: the 16' of the bottom octave
 //! repeats wheels 13-24 (wheels 1-12 are the pedals'), and the top
-//! harmonics fall back into wheels 80-91, the 1' of the top C landing on
-//! wheel 80 by way of two octaves (V: the service manual's rule, which
-//! reproduces Electric Druid's table of each busbar's wheel ranges).
+//! harmonics fall back into wheels 80-91. The furthest any contact folds is
+//! two octaves: the 1' of the top six keys (the G's onto wheel 80, the top
+//! C's onto 85) and the top C's 1⅓' (onto 80) (V: the service
+//! manual's rule, which reproduces Electric Druid's table of each busbar's
+//! wheel ranges).
 //!
 //! Built at compile time: a key press reads its row and nothing else.
 

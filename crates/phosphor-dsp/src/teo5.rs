@@ -566,7 +566,7 @@ pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture
 /// knob is the raw value divided by its maximum, so every one of these takes
 /// the raw number back.
 pub mod raw {
-    use super::{PI, TAU};
+    use super::PI;
 
     /// Oscillator base frequency, raw 0–63, in semitones above concert pitch.
     ///
@@ -760,7 +760,7 @@ pub mod raw {
     /// A one-pole coefficient for a corner at `hz`.
     #[must_use]
     pub fn one_pole(hz: f64, sr: f64) -> f64 {
-        1.0 - (-TAU * hz / sr).exp()
+        crate::filter::OnePole::coefficient(hz, sr)
     }
 
     /// The TPT prewarped integrator gain for a corner at `hz`.

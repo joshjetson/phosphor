@@ -6,6 +6,7 @@
 //! it came from.
 
 use super::tonewheel::gears::WHEELS;
+use crate::level::db_to_gain;
 
 // ── Drawbars ──
 
@@ -161,9 +162,4 @@ pub(crate) fn spread_degrees(knob: f32) -> f64 {
 #[must_use]
 pub(crate) fn level_db(knob: f32) -> f64 {
     (f64::from(knob.clamp(0.0, 1.0)) - 0.5) * 20.0
-}
-
-#[must_use]
-pub(crate) fn db_to_gain(db: f64) -> f64 {
-    10f64.powf(db / 20.0)
 }

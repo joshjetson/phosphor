@@ -171,6 +171,14 @@ pub(crate) fn tanh_bounded(x: f64) -> f64 {
     tanh_approx(x.clamp(-3.0, 3.0))
 }
 
+/// Decibels to an amplitude ratio. One copy, so every stage that turns a dB
+/// knob into a gain turns it the same way, to the bit.
+#[inline]
+#[must_use]
+pub(crate) fn db_to_gain(db: f64) -> f64 {
+    10f64.powf(db / 20.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

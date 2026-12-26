@@ -20,7 +20,7 @@ pub(crate) use motor::Speed;
 
 use crate::delay_line::Line;
 use crate::filter::{Svf, SvfCoeffs};
-use crate::level::tanh_bounded;
+use crate::level::{db_to_gain, tanh_bounded};
 
 use cabinet::*;
 use motor::Motor;
@@ -147,7 +147,7 @@ impl Leslie {
         if settings.spread.to_bits() != self.spread.to_bits() {
             self.place_mics(settings.spread);
         }
-        self.horn_gain = 10f64.powf(settings.horn_db / 20.0);
+        self.horn_gain = db_to_gain(settings.horn_db);
         self.bypass = settings.bypass;
         let seconds = frames as f64 / self.sample_rate;
         let per_turn = |(start, end): (f64, f64)| {

@@ -2,6 +2,7 @@
 //! function of the 64 controls, so what a control does is in one place and
 //! can be tested without playing a note.
 
+use crate::level::db_to_gain;
 use crate::switch::selector;
 
 use super::curves::{self, drawbar_gain, pedal_gains, PEDAL_CONTACTS};
@@ -81,7 +82,7 @@ impl Console {
             vibrato_lower: is_on(p[P_VIB_LOWER]),
             expression: p[P_EXPRESSION],
             soft: is_on(p[P_VOLUME]),
-            drive: curves::drive_db(p[P_DRIVE]).map(curves::db_to_gain),
+            drive: curves::drive_db(p[P_DRIVE]).map(db_to_gain),
             leslie: leslie::Settings {
                 speed: Speed::from_position(selector(p[P_LESLIE], LESLIE.len())),
                 bypass: is_on(p[P_ROTOR]),
@@ -93,7 +94,7 @@ impl Console {
             click: p[P_CLICK],
             tune: p[P_TUNE],
             leakage: p[P_LEAKAGE],
-            level: curves::db_to_gain(curves::level_db(p[P_LEVEL])) as f32,
+            level: db_to_gain(curves::level_db(p[P_LEVEL])) as f32,
         }
     }
 }

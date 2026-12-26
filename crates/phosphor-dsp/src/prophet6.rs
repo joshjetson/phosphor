@@ -481,7 +481,7 @@ fn high_pass_db(hz: f64, corner: f64, resonance: f64, sr: f64) -> f64 {
 /// reasoning written out. The panel knob is the raw value divided by its
 /// maximum, so every one of these takes the raw number back.
 pub mod raw {
-    use super::{PI, TAU};
+    use super::PI;
 
     /// Oscillator frequency, raw 0–60.
     ///
@@ -696,7 +696,7 @@ pub mod raw {
     /// A one-pole coefficient for a corner at `hz`.
     #[must_use]
     pub fn one_pole(hz: f64, sr: f64) -> f64 {
-        1.0 - (-TAU * hz / sr).exp()
+        crate::filter::OnePole::coefficient(hz, sr)
     }
 
     /// The TPT prewarped integrator gain for a corner at `hz`.

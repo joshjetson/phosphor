@@ -1562,6 +1562,7 @@ impl Default for Tape {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::db_to_gain;
     use crate::testkit::{fm_deviation, peak, rms, tone_amplitude, track_component};
 
     const FS: f64 = 48_000.0;
@@ -1643,10 +1644,6 @@ mod tests {
         (0..frames).map(|n| (amplitude * (TAU * hz * n as f64 / fs).sin()) as f32).collect()
     }
 
-    fn db_to_amp(db: f64) -> f64 {
-        10f64.powf(db / 20.0)
-    }
-
     /// The largest step between neighbouring samples — what a click is.
     fn biggest_step(x: &[f32]) -> f64 {
         x.windows(2).map(|p| f64::from((p[1] - p[0]).abs())).fold(0.0, f64::max)
@@ -1656,7 +1653,7 @@ mod tests {
     /// part after every filter and the medium itself have settled.
     fn steady(tape: &mut Tape, hz: f64, db: f64, fs: f64) -> Vec<f32> {
         let frames = 1 << 15;
-        let input = sine(hz, db_to_amp(db), frames + frames / 4, fs);
+        let input = sine(hz, db_to_gain(db), frames + frames / 4, fs);
         let (out, _) = render(tape, &input);
         out[frames / 4..].to_vec()
     }
@@ -1711,7 +1708,7 @@ mod tests {
             }
         }
         let top = out.iter().fold(0.0f64, |a, v| a.max(v.abs())).max(1.0e-12);
-        let scale = db_to_amp(peak_db) / top;
+        let scale = db_to_gain(peak_db) / top;
         out.iter().map(|v| (v * scale) as f32).collect()
     }
 
@@ -1724,9 +1721,9 @@ mod tests {
     fn response_db(tape: &mut Tape, hz: f64, fs: f64) -> f64 {
         let frames = if hz < 200.0 { 1 << 16 } else { 1 << 14 };
         let db = -60.0;
-        let input = sine(hz, db_to_amp(db), frames + frames / 4, fs);
+        let input = sine(hz, db_to_gain(db), frames + frames / 4, fs);
         let (out, _) = render(tape, &input);
-        20.0 * (tone_amplitude(&out[frames / 4..], hz, fs) / db_to_amp(db)).log10()
+        20.0 * (tone_amplitude(&out[frames / 4..], hz, fs) / db_to_gain(db)).log10()
     }
 
     /// Where the response falls 3 dB below its 1 kHz value, by bisection.
@@ -1986,9 +1983,9 @@ mod tests {
             tape.snap();
             let db = -60.0;
             let frames = 1 << 14;
-            let input = sine(1000.0, db_to_amp(db), frames + frames / 4, FS);
+            let input = sine(1000.0, db_to_gain(db), frames + frames / 4, FS);
             let (out, _) = render(&mut tape, &input);
-            let measured = tone_amplitude(&out[frames / 4..], 1000.0, FS) / db_to_amp(db);
+            let measured = tone_amplitude(&out[frames / 4..], 1000.0, FS) / db_to_gain(db);
             let predicted = g0_for(drive, 50.0, bias);
             assert!(
                 (measured - predicted).abs() / predicted < 0.005,
@@ -2016,8 +2013,8 @@ mod tests {
             loud.snap();
             let large = steady(&mut loud, 1000.0, -20.0, FS);
             (
-                (tone_amplitude(&small, 1000.0, FS) / db_to_amp(-60.0))
-                    / (tone_amplitude(&large, 1000.0, FS) / db_to_amp(-20.0)),
+                (tone_amplitude(&small, 1000.0, FS) / db_to_gain(-60.0))
+                    / (tone_amplitude(&large, 1000.0, FS) / db_to_gain(-20.0)),
                 thd_percent(&small, 1000.0, FS),
             )
         };
@@ -2047,7 +2044,7 @@ mod tests {
             set(&mut tape, PARAM_FLUTTER, 0.0);
             set(&mut tape, PARAM_WOW, knob);
             tape.snap();
-            let input = sine(5000.0, db_to_amp(-12.0), (12.0 * FS) as usize, FS);
+            let input = sine(5000.0, db_to_gain(-12.0), (12.0 * FS) as usize, FS);
             let (out, _) = render(&mut tape, &input);
             let out = &out[FS as usize..];
             let asked = wow_percent(knob);
@@ -2076,7 +2073,7 @@ mod tests {
             set(&mut tape, PARAM_WOW, 0.0);
             set(&mut tape, PARAM_FLUTTER, knob);
             tape.snap();
-            let input = sine(5000.0, db_to_amp(-12.0), (12.0 * FS) as usize, FS);
+            let input = sine(5000.0, db_to_gain(-12.0), (12.0 * FS) as usize, FS);
             let (out, _) = render(&mut tape, &input);
             let out = &out[FS as usize..];
             let asked = flutter_percent(knob);
@@ -2105,7 +2102,7 @@ mod tests {
         set(&mut tape, PARAM_WOW, 0.0);
         set(&mut tape, PARAM_FLUTTER, 0.0);
         tape.snap();
-        let input = sine(5000.0, db_to_amp(-12.0), (4.0 * FS) as usize, FS);
+        let input = sine(5000.0, db_to_gain(-12.0), (4.0 * FS) as usize, FS);
         let (out, _) = render(&mut tape, &input);
         let out = &out[FS as usize..];
         for rate in [WOW_HZ, FLUTTER_HZ, SCRAPE_HZ] {
@@ -2123,7 +2120,7 @@ mod tests {
         set(&mut tape, PARAM_WOW, 0.0);
         set(&mut tape, PARAM_FLUTTER, 0.0);
         tape.snap();
-        let input = sine(1000.0, db_to_amp(-6.0), (0.5 * FS) as usize, FS);
+        let input = sine(1000.0, db_to_gain(-6.0), (0.5 * FS) as usize, FS);
         let (settled, _) = render(&mut tape, &input);
         let reference = biggest_step(&settled[BLOCK * 4..]);
 
@@ -2221,14 +2218,14 @@ mod tests {
             set(&mut tape, PARAM_AZIMUTH_DEG, degrees);
             tape.snap();
             let frames = 1 << 14;
-            let input = sine(hz, db_to_amp(-40.0), frames + frames / 4, FS);
+            let input = sine(hz, db_to_gain(-40.0), frames + frames / 4, FS);
             let (left, right) = render(&mut tape, &input);
             let (left, right) = (&left[frames / 4..], &right[frames / 4..]);
             20.0 * (tone_amplitude(left, hz, FS) / tone_amplitude(right, hz, FS)).log10()
         };
         // True: the two channels are the same signal, bit for bit.
         let mut tape = still(FS);
-        let input = sine(9_000.0, db_to_amp(-20.0), 4096, FS);
+        let input = sine(9_000.0, db_to_gain(-20.0), 4096, FS);
         let (left, right) = render(&mut tape, &input);
         assert_eq!(left, right, "the channels differ with the azimuth true");
 
@@ -2244,7 +2241,7 @@ mod tests {
         set(&mut tape, PARAM_AZIMUTH_DEG, 1.0);
         tape.snap();
         let frames = 1 << 14;
-        let input = sine(10_000.0, db_to_amp(-20.0), frames + frames / 4, FS);
+        let input = sine(10_000.0, db_to_gain(-20.0), frames + frames / 4, FS);
         let (left, right) = render(&mut tape, &input);
         let sum: Vec<f32> = left[frames / 4..]
             .iter()
@@ -2294,7 +2291,7 @@ mod tests {
             set(&mut tape, PARAM_DRIVE, drive);
             tape.snap();
             let frames = 1 << 15;
-            let amplitude = db_to_amp(-6.0);
+            let amplitude = db_to_gain(-6.0);
             let input: Vec<f32> = (0..frames + frames / 4)
                 .map(|i| {
                     let t = i as f64 / FS;
@@ -2489,10 +2486,10 @@ mod tests {
             let mut tape = still(fs);
             let out = steady(&mut tape, 1000.0, -12.0, fs);
             let thd = thd_percent(&out, 1000.0, fs);
-            let gain = 20.0 * (tone_amplitude(&out, 1000.0, fs) / db_to_amp(-12.0)).log10();
+            let gain = 20.0 * (tone_amplitude(&out, 1000.0, fs) / db_to_gain(-12.0)).log10();
 
             let mut wobbling = Tape::new(fs);
-            let input = sine(5000.0, db_to_amp(-12.0), (12.0 * fs) as usize, fs);
+            let input = sine(5000.0, db_to_gain(-12.0), (12.0 * fs) as usize, fs);
             let (rendered, _) = render(&mut wobbling, &input);
             let wow = deviation_at(&rendered[fs as usize..], 5000.0, WOW_HZ, fs);
 

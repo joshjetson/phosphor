@@ -79,6 +79,7 @@ use std::sync::LazyLock;
 
 use crate::filter::{Svf, SvfCoeffs};
 use crate::glide::{Smoother, SMOOTH_SECONDS};
+use crate::level::db_to_gain;
 use crate::noise::white_noise;
 use crate::oversample::Oversampler;
 
@@ -166,7 +167,7 @@ pub fn filter_is_open(knob: f64, bandwidth_hz: f64) -> bool {
 /// design follows, for a readout that has no shelf to ask.
 #[must_use]
 pub fn brilliance_db(knob: f64, hz: f64) -> f64 {
-    let g = 10f64.powf(brilliance_gain_db(knob) / 20.0);
+    let g = db_to_gain(brilliance_gain_db(knob));
     let root = g.sqrt();
     let w = hz / BRILLIANCE_HZ;
     let num = 1.0 + (w * root).powi(2);
@@ -258,10 +259,6 @@ const FLUSH_EVERY: u32 = 1024;
 
 fn brilliance_gain_db(knob: f64) -> f64 {
     BRILLIANCE_DB_AT_50 * knob.clamp(-50.0, 50.0) / 50.0
-}
-
-fn db_to_gain(db: f64) -> f64 {
-    10f64.powf(db / 20.0)
 }
 
 // ---------------------------------------------------------------------------
