@@ -45,7 +45,7 @@ impl Clip {
         (0..rounds).flat_map(move |round| {
             self.notes.iter().filter_map(move |n| {
                 if !looped {
-                    return Some(*n);
+                    return Some(n.clone());
                 }
                 if !(0..period).contains(&n.start_tick) {
                     return None;
@@ -53,7 +53,7 @@ impl Clip {
                 let start = n.start_tick + round * period;
                 (start < len).then(|| {
                     let duration = n.duration_ticks.min(period - n.start_tick).min(len - start).max(1);
-                    NoteSnapshot { start_tick: start, duration_ticks: duration, ..*n }
+                    NoteSnapshot { start_tick: start, duration_ticks: duration, ..n.clone() }
                 })
             })
         })

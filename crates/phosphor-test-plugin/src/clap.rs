@@ -8,9 +8,10 @@ use std::ptr::{null, null_mut};
 use clap_sys::audio_buffer::clap_audio_buffer;
 use clap_sys::entry::clap_plugin_entry;
 use clap_sys::events::{
-    clap_event_header, clap_event_midi, clap_event_note, clap_event_param_mod, clap_event_param_value,
-    clap_input_events, clap_output_events, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI, CLAP_EVENT_NOTE_OFF,
-    CLAP_EVENT_NOTE_ON, CLAP_EVENT_PARAM_MOD, CLAP_EVENT_PARAM_VALUE,
+    clap_event_header, clap_event_midi, clap_event_note, clap_event_note_expression, clap_event_param_mod,
+    clap_event_param_value, clap_input_events, clap_output_events, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI,
+    CLAP_EVENT_NOTE_EXPRESSION, CLAP_EVENT_NOTE_OFF, CLAP_EVENT_NOTE_ON, CLAP_EVENT_PARAM_MOD,
+    CLAP_EVENT_PARAM_VALUE, CLAP_NOTE_EXPRESSION_PRESSURE,
 };
 use clap_sys::ext::audio_ports::{
     clap_audio_port_info, clap_plugin_audio_ports, CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS, CLAP_PORT_STEREO,
@@ -131,7 +132,14 @@ unsafe fn event(dsp: &mut Dsp, header: *const clap_event_header) {
             match status & 0xF0 {
                 0x90 if velocity > 0 => dsp.note_on(i16::from(key), f64::from(velocity) / 127.0),
                 0x80 | 0x90 => dsp.note_off(i16::from(key)),
+                0xA0 => dsp.press(i16::from(key), f64::from(velocity) / 127.0),
                 _ => {}
+            }
+        }
+        CLAP_EVENT_NOTE_EXPRESSION => {
+            let expression = unsafe { &*(header as *const clap_event_note_expression) };
+            if expression.expression_id == CLAP_NOTE_EXPRESSION_PRESSURE {
+                dsp.press(expression.key, expression.value);
             }
         }
         CLAP_EVENT_PARAM_VALUE => {

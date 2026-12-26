@@ -148,7 +148,7 @@ fn unrolling_plays_exactly_the_same() {
     assert_eq!(clip.loop_ticks, None);
     assert_eq!(clip.events_for_audio(), before);
     assert_eq!(clip.notes.len(), 6);
-    assert_eq!(starts(clip.hidden_notes.iter().copied()), vec![(-BEAT, 71)], "only what lies outside the span stays hidden");
+    assert_eq!(starts(clip.hidden_notes.iter().cloned()), vec![(-BEAT, 71)], "only what lies outside the span stays hidden");
 }
 
 /// A take folds into the loop: a note from the third time round lands
@@ -198,7 +198,7 @@ fn nav_with(clip: Clip) -> NavState {
 fn the_brace_cuts_through_the_repeats() {
     let mut nav = nav_with(looped(4));
     let section = nav.yank_section(BAR, 3 * BAR);
-    assert_eq!(starts(section.tracks[0].notes.iter().copied()), vec![(0, 60), (3 * BEAT + BEAT / 2, 62), (BAR, 60), (BAR + 3 * BEAT + BEAT / 2, 62)]);
+    assert_eq!(starts(section.tracks[0].notes.iter().cloned()), vec![(0, 60), (3 * BEAT + BEAT / 2, 62), (BAR, 60), (BAR + 3 * BEAT + BEAT / 2, 62)]);
     assert_eq!(section.tracks[0].controls.len(), 2);
 
     let heard = nav.tracks[0].clips[0].events_for_audio();
@@ -206,10 +206,10 @@ fn the_brace_cuts_through_the_repeats() {
     assert_eq!(nav.remove_section(BAR, 3 * BAR), vec![0]);
     let clip = &nav.tracks[0].clips[0];
     assert_eq!(clip.loop_ticks, None, "the cut clip still loops");
-    assert_eq!(starts(clip.notes.iter().copied()), vec![(0, 60), (3 * BEAT + BEAT / 2, 62), (3 * BAR, 60), (3 * BAR + 3 * BEAT + BEAT / 2, 62)]);
+    assert_eq!(starts(clip.notes.iter().cloned()), vec![(0, 60), (3 * BEAT + BEAT / 2, 62), (3 * BAR, 60), (3 * BAR + 3 * BEAT + BEAT / 2, 62)]);
     // Outside the brace it plays what it played, note for note.
     let outside = |n: &NoteSnapshot| n.start_tick < BAR || n.start_tick >= 3 * BAR;
-    assert_eq!(clip.notes.iter().copied().filter(outside).collect::<Vec<_>>(), heard_notes.into_iter().filter(outside).collect::<Vec<_>>());
+    assert_eq!(clip.notes.iter().filter(|n| outside(n)).cloned().collect::<Vec<_>>(), heard_notes.into_iter().filter(outside).collect::<Vec<_>>());
 
     // Stamped back, it lands as notes in a clip that no longer loops.
     nav.paste_section(&section, BAR, true);

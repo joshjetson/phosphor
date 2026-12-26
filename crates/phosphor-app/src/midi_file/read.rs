@@ -82,6 +82,8 @@ struct Voice {
     held: Vec<(u8, i64, u8)>,
     notes: Vec<NoteSnapshot>,
     controls: Vec<ClipEvent>,
+    /// Each key's pressure, until the notes it pressed are all known.
+    pressure: Vec<ClipEvent>,
 }
 
 impl Voice {
@@ -108,23 +110,30 @@ impl Voice {
             MidiMessage::ChannelAftertouch { vel } => {
                 self.controls.push(ClipEvent::new(tick, 0xD0, vel.as_int(), 0));
             }
+            // A key's own pressure, given to its note when the track ends.
+            MidiMessage::Aftertouch { key, vel } => {
+                self.pressure.push(ClipEvent::new(tick, 0xA0, key.as_int(), vel.as_int()));
+            }
             MidiMessage::ProgramChange { program } => match self.program {
                 None => self.program = Some(program.as_int()),
                 Some(first) if first != program.as_int() => left_out.program_changes += 1,
                 Some(_) => {}
             },
-            // Poly pressure, and the controllers `plays` turns away: nothing
-            // in the rack answers them.
+            // The controllers `plays` turns away: nothing in the rack
+            // answers them.
             _ => {}
         }
     }
 
-    /// Let go of whatever is still held when the track ends.
+    /// Let go of whatever is still held when the track ends, and give each
+    /// key's pressure to the note it pressed.
     fn finish(&mut self, end: i64) {
         for (key, start, velocity) in std::mem::take(&mut self.held) {
             self.notes.push(note(key, velocity, start, end));
         }
         self.notes.sort_by_key(|n| (n.start_tick, n.note));
+        phosphor_core::note_pressure::attach(&mut self.notes, self.pressure.iter());
+        self.pressure.clear();
     }
 }
 
@@ -342,6 +351,8 @@ mod tests {
                 ClipEvent::new(30, 0xD0, 99, 0),
             ]
         );
+        // The key's own pressure is on the note it pressed.
+        assert_eq!(part.notes[0].pressure.points(), &[(40, 20)]);
         assert_eq!(song.left_out, LeftOut { program_changes: 1, silent_parts: 1, signatures: 0 });
     }
 

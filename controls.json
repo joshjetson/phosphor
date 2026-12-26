@@ -20,6 +20,7 @@
     "'": "then 1-9 (0 is the tenth): jump to that song section, from any pane — at the next bar line while playing, at once when stopped (even outside the loop brace; while playing with the loop on, a section outside it is refused); the top bar shows where it is going; Esc cancels a jump that waits; not while typing a name or a search, where ' is a letter",
     "~": "an LFO on the control under the cursor — an instrument panel's knob, an effect's (a plugin's too), a track's fader, pan or send: cutoff wobbles · sine 1/1 ±25% · ~ shapes it. ~ again opens its panel (-- LFO --). A switch or a selector says a switch can't wobble · pick a knob; a bus or the master, LFOs live on tracks for now; eight to a track",
     "recording_automation": "mod wheel, pitch bend and channel aftertouch are recorded with the notes, survive every edit and the session file, and play back; X in the piano roll erases them from a clip",
+    "recording_poly_pressure": "poly aftertouch (each key's own pressure) is played live to the armed track's instrument and recorded onto the note it pressed: moving, copying, transposing, quantizing or stretching the note carries it, deleting the note removes it; pressure with no note held is dropped; saved in the song and in MIDI files; CLAP and VST3 plugins get it as per-note pressure",
     "sustain_pedal": "CC64 held during recording becomes note length at commit: releases under the pedal slide to the pedal-up"
   },
   "space_menu": {
@@ -270,7 +271,7 @@
     "p": "paste yanked notes at cursor/highlight",
     "Enter_with_highlights": "lock highlights for STRETCHING (Right-Left-Trick on group)",
     "Esc": "clear highlights, or exit piano roll if no highlights",
-    "X": "clear the clip's recorded controller data (mod wheel, pitch bend, aftertouch; undoable)",
+    "X": "clear the clip's recorded controller data (mod wheel, pitch bend, aftertouch, and every note's poly aftertouch; undoable)",
     ", / .": "velocity of the note under the cursor — or of every highlighted note — down/up by 8 (< / > by 24); the status line reads it out; a held ride is one undo step",
     "A": "the lane under the notes: velocity first, [ / ] for the controllers — see automation_lane",
     "{ / }": "jump the cursor down / up a whole octave (12 semitones) at once",
@@ -468,7 +469,7 @@
     "A": "open the lane and give it the keys; A again hands them back to the note grid",
     "k/j": "velocity lane: the cursor column's notes — or every highlighted note, together — louder/softer by 4 (K/J by 16), clamped 1-127, the label reading 'vel 96' or 'vel 64–112 · 3 notes'; a controller: raise/lower its value at the cursor column and draw a point (K/J = bigger steps)",
     "h/l": "walk columns; on a controller the value carries along, so a ramp is walk-right-and-raise",
-    "[ / ]": "cycle what the lane shows: velocity, then the recorded controller streams, then mod/bend/aftertouch",
+    "[ / ]": "cycle what the lane shows: velocity, then the recorded controller streams, then mod/bend/aftertouch, then poly at — the key pressure of the note on the cursor's row (a column with no note there refuses: no note here · poly at lives on a note)",
     "d": "velocity lane: the column's notes (or the highlight) back to the default velocity from [settings], no question since nothing is deleted; a controller: clear the point in the cursor column",
     "velocity_stems": "a stem where each note starts, as tall as it is loud in eighth-row steps, never blank for a quiet note; the loudest of notes that start together; with notes highlighted, theirs bright and the rest dim",
     "Esc": "close the lane",

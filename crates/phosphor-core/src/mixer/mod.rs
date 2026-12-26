@@ -507,3 +507,5 @@ mod tests_sounding;
 mod tests_lfo;
 #[cfg(test)]
 mod tests_retire_clips;
+#[cfg(test)]
+mod tests_pressure;

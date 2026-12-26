@@ -575,6 +575,11 @@ pub struct SessionNote {
     /// 100, so a song that leaves nothing to chance saves as it always did.
     #[serde(default = "crate::chance::always", skip_serializing_if = "crate::chance::is_always")]
     pub chance: u8,
+    /// The key's own pressure as `(ticks from the note's start, value)`.
+    /// Absent on every note never pressed, which is every note written
+    /// before poly pressure was kept, so those save as they always did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pressure: Vec<(i64, u8)>,
 }
 
 // ── InstrumentType <-> String conversion ──
@@ -926,6 +931,7 @@ fn snapshots_to_session_notes(notes: &[phosphor_core::clip::NoteSnapshot]) -> Ve
             duration_frac: None,
             muted: n.muted,
             chance: n.chance,
+            pressure: n.pressure.points().to_vec(),
         })
         .collect()
 }
@@ -948,6 +954,7 @@ pub fn session_notes_to_snapshots(
             duration_ticks,
             muted: n.muted,
             chance: n.chance.clamp(phosphor_core::chance::MIN, phosphor_core::chance::ALWAYS),
+            pressure: phosphor_core::note_pressure::NotePressure::from_points(n.pressure.clone()),
         }
     }).collect()
 }
@@ -982,7 +989,7 @@ mod tests {
         let note = SessionNote {
             note: 60, velocity: 100,
             start_tick: Some(960), duration_ticks: Some(480),
-            start_frac: None, duration_frac: None, muted: false, chance: 100,
+            start_frac: None, duration_frac: None, muted: false, chance: 100, pressure: Vec::new(),
         };
         let json = serde_json::to_string(&note).expect("serializes");
         assert!(json.contains("start_tick"), "ticks missing from save: {json}");
@@ -1014,6 +1021,25 @@ mod tests {
         let back: SessionNote = serde_json::from_str(json).unwrap();
         assert_eq!(back.chance, 25);
         assert_eq!(serde_json::to_string(&back).unwrap(), json);
+    }
+
+    /// A note saved before poly pressure was kept has no `pressure` key: it
+    /// loads unpressed and saves back byte for byte. A pressed note writes
+    /// its points and comes back with them, on the note.
+    #[test]
+    fn a_notes_pressure_is_written_only_when_it_has_some() {
+        let old = r#"{"note":60,"velocity":100,"start_tick":960,"duration_ticks":480,"muted":false}"#;
+        let note: SessionNote = serde_json::from_str(old).expect("old note parses");
+        let snaps = session_notes_to_snapshots(&[note], 3840);
+        assert!(snaps[0].pressure.is_empty());
+        assert_eq!(serde_json::to_string(&snapshots_to_session_notes(&snaps)[0]).unwrap(), old, "an old note saved differently");
+
+        let mut pressed = snaps[0].clone();
+        pressed.pressure = phosphor_core::note_pressure::NotePressure::from_points(vec![(0, 12), (240, 99)]);
+        let json = serde_json::to_string(&snapshots_to_session_notes(std::slice::from_ref(&pressed))).unwrap();
+        assert!(json.contains(r#""pressure":[[0,12],[240,99]]"#), "{json}");
+        let back: Vec<SessionNote> = serde_json::from_str(&json).unwrap();
+        assert_eq!(session_notes_to_snapshots(&back, 3840), vec![pressed], "the pressure did not come back on its note");
     }
 
 
@@ -1111,8 +1137,8 @@ mod tests {
                             start_tick: 0,
                             length_ticks: 3840,
                             notes: vec![
-                                SessionNote { note: 60, velocity: 100, start_tick: Some(0), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100 },
-                                SessionNote { note: 64, velocity: 80, start_tick: Some(960), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100 },
+                                SessionNote { note: 60, velocity: 100, start_tick: Some(0), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100, pressure: Vec::new() },
+                                SessionNote { note: 64, velocity: 80, start_tick: Some(960), duration_ticks: Some(960), start_frac: None, duration_frac: None, muted: false, chance: 100, pressure: vec![(0, 40), (480, 110)] },
                             ],
                             controls: Vec::new(),
                             audio: None,

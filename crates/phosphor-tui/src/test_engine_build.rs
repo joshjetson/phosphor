@@ -455,7 +455,7 @@ mod tests {
             }
             for (k, track) in source.nav.tracks.iter_mut().filter(|t| t.midi_fx_refusal(MidiFxType::Chordulator).is_none()).enumerate() {
                 if let Some(clip) = track.clips.first_mut() {
-                    clip.notes.extend(notes.iter().copied());
+                    clip.notes.extend(notes.iter().cloned());
                 }
                 let mut device = MidiFxInstance::new(MidiFxType::Chordulator);
                 device.params[1] = (k % 2) as f32;
@@ -490,7 +490,7 @@ mod tests {
                     clip.notes = notes.clone();
                     let mut second = clip.clone();
                     second.start_tick = clip.start_tick + clip.length_ticks;
-                    second.notes = notes.iter().skip(2).map(|n| NoteSnapshot { start_tick: n.start_tick - beat, ..*n }).collect();
+                    second.notes = notes.iter().skip(2).map(|n| NoteSnapshot { start_tick: n.start_tick - beat, ..n.clone() }).collect();
                     track.clips.truncate(1);
                     track.clips.push(second);
                 }
@@ -631,6 +631,31 @@ mod tests {
                 vec![MeterPoint { tick: 0, sig: Signature::COMMON }, MeterPoint { tick: bar, sig: Signature::new(3, 4).unwrap() }],
             );
             source.change_tempo_map(map, "tempo", None);
+        });
+    }
+
+    /// Key pressure in the song, on every note, into a CLAP and a VST3
+    /// sine that each press the voice of its key: saved, reopened, played
+    /// and exported, the two are the same — and so is every built-in
+    /// instrument, which hears the pressure and plays on unmoved.
+    #[test]
+    fn an_export_with_key_pressure_is_what_playback_plays() {
+        use crate::test_plugins::tests::fixture_plugin_as;
+        use phosphor_app::plugins::Format;
+        use phosphor_core::note_pressure::NotePressure;
+        export_matches_playback("playback-pressure", |source| {
+            let synth = index_of(source, InstrumentType::Synth);
+            let mut clips = source.nav.tracks[synth].clips.clone();
+            for note in clips.iter_mut().flat_map(|c| c.notes.iter_mut()) {
+                note.pressure = NotePressure::from_points(vec![(0, 30), (note.duration_ticks / 2, 127)]);
+            }
+            for (format, id) in [(Format::Clap, phosphor_test_plugin::SINE_ID.to_string()), (Format::Vst3, phosphor_test_plugin::vst3::id("sine"))] {
+                let sine = fixture_plugin_as(format, &id, true);
+                source.create_instrument_track_undoable(InstrumentType::Plugin(sine));
+                let plugged = source.nav.track_cursor;
+                source.nav.tracks[plugged].clips = clips.clone();
+            }
+            source.nav.tracks[synth].clips = clips;
         });
     }
 

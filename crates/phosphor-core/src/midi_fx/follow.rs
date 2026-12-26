@@ -27,7 +27,7 @@
 
 use phosphor_plugin::MidiEvent;
 
-use super::book::{is_off, is_on, off_for, push, NoteBook};
+use super::book::{is_off, is_on, is_pressure, off_for, push, NoteBook};
 use crate::chord_map::{nearest_in, ChordMap, ChordTones};
 
 /// How a track follows the chord track.
@@ -159,6 +159,8 @@ impl Follower {
             }
             if is_off(&ev) {
                 self.book.close(ev, out);
+            } else if is_pressure(&ev) {
+                self.book.press(ev, out);
             } else {
                 push(out, ev);
             }

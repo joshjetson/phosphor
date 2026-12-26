@@ -168,7 +168,7 @@ fn notes_held_into_a_brace_are_chased() {
     assert!(phosphor_dsp::meter::peak(first_tenth) > 0.01, "the held chord was not chased");
 
     let fitted = render::prepare(&song.tracks, span);
-    let note = fitted[0].clips[0].notes[0];
+    let note = &fitted[0].clips[0].notes[0];
     assert_eq!((note.start_tick, note.duration_ticks), (TICKS_PER_BAR / 2, TICKS_PER_BAR / 2 - 1));
 }
 

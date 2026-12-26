@@ -7,7 +7,8 @@
 //! makes no system call of its own.
 
 use clack_host::events::event_types::{
-    MidiEvent as ClapMidi, NoteOffEvent, NoteOnEvent, ParamModEvent, ParamValueEvent, TransportEvent, TransportFlags,
+    MidiEvent as ClapMidi, NoteExpressionEvent, NoteExpressionType, NoteOffEvent, NoteOnEvent, ParamModEvent,
+    ParamValueEvent, TransportEvent, TransportFlags,
 };
 use clack_host::events::{EventFlags, EventHeader, Pckn};
 use clack_host::prelude::*;
@@ -212,6 +213,12 @@ impl Core {
                 }
                 0x80 | 0x90 if clap_notes => {
                     self.events.push(&NoteOffEvent::new(event.sample_offset, pckn, velocity));
+                }
+                // A key's own pressure, as CLAP's per-note expression to a
+                // port that takes CLAP's notes; a MIDI port has it raw.
+                0xA0 if clap_notes => {
+                    let pressure = f64::from(event.data2) / 127.0;
+                    self.events.push(&NoteExpressionEvent::new(event.sample_offset, pckn, NoteExpressionType::Pressure, pressure));
                 }
                 _ => self.events.push(&ClapMidi::new(event.sample_offset, port, [event.status, event.data1, event.data2])),
             }

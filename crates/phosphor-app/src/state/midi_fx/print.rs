@@ -83,9 +83,10 @@ pub fn follow_clip_events(events: &[ClipEvent], mode: Follow, chords: &ChordMap,
 /// Fresh effect instances are built from the mirror and run from reset
 /// state in fixed blocks, which is what makes the render deterministic:
 /// the same clip through the same settings always produces the same notes.
-/// Only note events come back, clip-relative and clamped to the clip;
-/// controllers pass through the chain unchanged and the clip already owns
-/// them.
+/// Only notes and each key's pressure come back, clip-relative and clamped
+/// to the clip — the pressure rides on the notes the chain made, so a
+/// fitted or chorded note keeps it; the other controllers pass through the
+/// chain unchanged and the clip already owns them.
 ///
 /// Notes left to chance are thrown first, as the engine throws them the
 /// first time through for the track at `seat` — before the rack, as on the
@@ -110,7 +111,7 @@ pub fn render_clip_through_rack(
     input.sort_by_key(|e| (e.tick, phosphor_core::clip::same_tick_order(e.status)));
     let input = follow_clip_events(&input, follow, chords, clip_start_tick);
     if chain.is_empty() {
-        return input.into_iter().filter(|e| matches!(e.status & 0xF0, 0x90 | 0x80)).collect();
+        return input.into_iter().filter(|e| matches!(e.status & 0xF0, 0x90 | 0x80 | 0xA0)).collect();
     }
 
     const BLOCK: u32 = 256;
@@ -164,7 +165,7 @@ pub fn render_clip_through_rack(
             std::mem::swap(&mut buf_a, &mut buf_b);
         }
         for e in &buf_a {
-            if !matches!(e.status & 0xF0, 0x90 | 0x80) {
+            if !matches!(e.status & 0xF0, 0x90 | 0x80 | 0xA0) {
                 continue;
             }
             let tick = start_rel + (f64::from(e.sample_offset) * ticks_per_sample) as i64;

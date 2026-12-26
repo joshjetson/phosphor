@@ -13,15 +13,32 @@ use super::Clip;
 /// bend, aftertouch), identified the same way [`phosphor_core::clip`]'s
 /// commit thins one: control change is one stream per controller number,
 /// while pitch bend and channel pressure are one stream each.
+///
+/// A key's own pressure (`0xA0`) is the one stream that is not the clip's:
+/// it lives on each note (see [`phosphor_core::note_pressure`]), so its
+/// lane shows and draws the pressure of the note under the cursor's key —
+/// [`Self::on_key`] — and a column with no note of that key holds none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AutomationStream {
-    /// `0xB0` control change, `0xE0` pitch bend, `0xD0` channel pressure.
+    /// `0xB0` control change, `0xE0` pitch bend, `0xD0` channel pressure,
+    /// `0xA0` a key's own pressure.
     pub kind: u8,
-    /// The controller number, for `0xB0`. Ignored for the others.
+    /// The controller number, for `0xB0`; the key, for `0xA0`. Ignored for
+    /// the others.
     pub cc: u8,
 }
 
 impl AutomationStream {
+    /// The key-pressure lane, offered on every clip after its controllers.
+    pub const POLY: AutomationStream = AutomationStream { kind: 0xA0, cc: 0 };
+
+    /// This stream for the note on `key`: the key-pressure lane follows
+    /// the key the cursor is on; every other stream is the clip's whole.
+    #[must_use]
+    pub fn on_key(self, key: u8) -> Self {
+        if self.kind == 0xA0 { Self { cc: key & 0x7F, ..self } } else { self }
+    }
+
     /// The three streams a lane always offers, so a player can draw a
     /// wheel or a bend onto a clip that has none recorded. Mod wheel first,
     /// because it is the one hands reach for.
@@ -36,6 +53,7 @@ impl AutomationStream {
         match self.kind {
             0xE0 => "bend".to_string(),
             0xD0 => "aftertouch".to_string(),
+            0xA0 => format!("poly at {}", phosphor_midi::note::note_name(self.cc)),
             0xB0 => match self.cc {
                 1 => "mod".to_string(),
                 7 => "volume".to_string(),
@@ -104,12 +122,59 @@ pub fn lane_value(row: usize, rows: usize) -> u8 {
 impl Clip {
     /// The lanes this clip offers, in the order `[` and `]` step through
     /// them: velocity first, as every DAW's note lane opens on it, then
-    /// the controller streams.
+    /// the controller streams, and last the notes' own key pressure.
     #[must_use]
     pub fn lanes(&self) -> Vec<LaneKind> {
         std::iter::once(LaneKind::Velocity)
             .chain(self.control_streams().into_iter().map(LaneKind::Control))
+            .chain(std::iter::once(LaneKind::Control(AutomationStream::POLY)))
             .collect()
+    }
+
+    /// Lane `index` of [`Self::lanes`], clamped to what the clip offers,
+    /// with the key-pressure lane on the note of `key` — the cursor's row.
+    /// The one way the lane's keys and its drawing pick what they show.
+    #[must_use]
+    pub fn lane_at(&self, index: usize, key: u8) -> LaneKind {
+        let lanes = self.lanes();
+        match lanes[index.min(lanes.len() - 1)] {
+            LaneKind::Control(stream) => LaneKind::Control(stream.on_key(key)),
+            velocity => velocity,
+        }
+    }
+
+    /// The note on `key` sounding in column `col` — the latest to start,
+    /// where two overlap — whose pressure the key-pressure lane shows
+    /// there.
+    fn pressed_note(&self, key: u8, col: usize, col_count: usize) -> Option<usize> {
+        let (start, end) = (self.column_tick(col, col_count), self.column_tick(col + 1, col_count));
+        self.notes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.note == key && n.start_tick < end && n.end_tick() > start)
+            .max_by_key(|(_, n)| n.start_tick)
+            .map(|(i, _)| i)
+    }
+
+    /// Column `col`'s ticks as offsets into note `i`, from no earlier than
+    /// the note's start.
+    fn note_span(&self, i: usize, col: usize, col_count: usize) -> (i64, i64) {
+        let at = self.notes[i].start_tick;
+        let start = self.column_tick(col, col_count).max(at);
+        (start - at, self.column_tick(col + 1, col_count) - at)
+    }
+
+    /// The points of `stream` the clip plays, in ticks from its start; for
+    /// key pressure, the note's under column `col`. What a ramp walks.
+    fn stream_points(&self, stream: AutomationStream, col: usize, col_count: usize) -> Vec<(i64, u8)> {
+        if stream.kind != 0xA0 {
+            return self.controls.iter().filter(|e| stream.matches(e)).map(|e| (e.tick, stream.value_of(e))).collect();
+        }
+        let Some(note) = self.pressed_note(stream.cc, col, col_count).map(|i| &self.notes[i]) else {
+            return Vec::new();
+        };
+        let inside = 0..note.duration_ticks;
+        note.pressure.points().iter().filter(|p| inside.contains(&p.0)).map(|&(t, v)| (note.start_tick + t, v)).collect()
     }
 
     /// The controller streams this clip offers a lane: every one it has
@@ -157,6 +222,12 @@ impl Clip {
         col_count: usize,
     ) -> Option<u8> {
         let until = self.column_tick(col + 1, col_count);
+        if stream.kind == 0xA0 {
+            // As the note plays it: the last point before the column's end
+            // or the note's, whichever is first.
+            let note = &self.notes[self.pressed_note(stream.cc, col, col_count)?];
+            return note.pressure.value_at(until.min(note.end_tick()) - 1 - note.start_tick);
+        }
         self.controls
             .iter()
             .filter(|e| stream.matches(e) && e.tick < until)
@@ -166,7 +237,8 @@ impl Clip {
 
     /// Set a control point for `stream` in column `col`: clear whatever of
     /// the stream sat in the column already, then place one event at the
-    /// column's start tick. Returns whether anything changed.
+    /// column's start tick. Returns whether anything changed — `false`
+    /// only for key pressure in a column with no note of its key to press.
     pub fn set_control_point(
         &mut self,
         stream: AutomationStream,
@@ -174,6 +246,12 @@ impl Clip {
         col_count: usize,
         value: u8,
     ) -> bool {
+        if stream.kind == 0xA0 {
+            let Some(i) = self.pressed_note(stream.cc, col, col_count) else { return false };
+            let (from, to) = self.note_span(i, col, col_count);
+            self.notes[i].pressure.set(from, to, from, value & 0x7F);
+            return true;
+        }
         let start = self.column_tick(col, col_count);
         let end = self.column_tick(col + 1, col_count);
         self.controls
@@ -194,6 +272,11 @@ impl Clip {
         col: usize,
         col_count: usize,
     ) -> bool {
+        if stream.kind == 0xA0 {
+            let Some(i) = self.pressed_note(stream.cc, col, col_count) else { return false };
+            let (from, to) = self.note_span(i, col, col_count);
+            return self.notes[i].pressure.clear(from, to);
+        }
         let start = self.column_tick(col, col_count);
         let end = self.column_tick(col + 1, col_count);
         let before = self.controls.len();
@@ -216,17 +299,10 @@ impl Clip {
     ) -> Option<usize> {
         let start = self.column_tick(col, col_count);
         let end = self.column_tick(col + 1, col_count);
-        let to_value = self
-            .controls
-            .iter()
-            .find(|e| stream.matches(e) && e.tick >= start && e.tick < end)
-            .map(|e| stream.value_of(e))?;
-        let prev = self
-            .controls
-            .iter()
-            .filter(|e| stream.matches(e) && e.tick < start)
-            .max_by_key(|e| e.tick)?;
-        let (prev_tick, from_value) = (prev.tick, stream.value_of(prev));
+        // Key pressure ramps within the one note, from a point of its own.
+        let points = self.stream_points(stream, col, col_count);
+        let to_value = points.iter().find(|p| p.0 >= start && p.0 < end)?.1;
+        let (prev_tick, from_value) = points.iter().filter(|p| p.0 < start).max_by_key(|p| p.0).copied()?;
         let prev_col = ((prev_tick * col_count as i64) / self.content_ticks().max(1)) as usize;
         if prev_col + 1 >= col {
             return Some(0);

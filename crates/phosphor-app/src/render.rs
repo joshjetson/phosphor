@@ -427,8 +427,9 @@ pub(crate) fn fit_to_span(clip: &mut crate::state::Clip, span: Span, seat: u32) 
                 note.muted |= !plays(note.chance, Dice::first_pass(seat), start, note.note);
                 note.chance = ALWAYS;
             }
-            note.start_tick = span.start - clip.start_tick;
-            note.duration_ticks = end - span.start;
+            // The key's pressure stays where it was in time, so the
+            // pressure the note had at the start is heard there.
+            note.trim_front(span.start - clip.start_tick);
         }
         let start = clip.start_tick + note.start_tick;
         if start < span.end && end >= span.end {

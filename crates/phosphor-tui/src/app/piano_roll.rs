@@ -136,15 +136,20 @@ impl App {
         }
     }
 
-    /// Wipe the viewed clip's recorded controllers — the one eraser for a
-    /// flubbed wheel sweep until automation lanes give them a face. Undoable
-    /// like any clip edit, and honest about what it found.
+    /// Wipe the viewed clip's recorded controllers, and every note's key
+    /// pressure with them — the one eraser for a flubbed wheel sweep or a
+    /// heavy hand. Undoable like any clip edit, and honest about what it
+    /// found.
     pub(crate) fn clear_clip_controls(&mut self) {
         let undo_before = self.checkpoint_viewed_track();
         let count = match self.nav.active_clip_mut() {
             Some(clip) => {
-                let count = clip.controls.len();
+                let mut count = clip.controls.len();
                 clip.controls.clear();
+                for note in clip.notes.iter_mut().chain(clip.hidden_notes.iter_mut()) {
+                    count += note.pressure.points().len();
+                    note.pressure = phosphor_core::note_pressure::NotePressure::NONE;
+                }
                 count
             }
             None => 0,
@@ -269,8 +274,7 @@ impl App {
             note.duration_ticks = (note.duration_ticks + delta_ticks).clamp(min, room);
         } else {
             let end = note.end_tick();
-            note.start_tick = (note.start_tick + delta_ticks).clamp(0, (end - min).max(0));
-            note.duration_ticks = end - note.start_tick;
+            note.trim_front((note.start_tick + delta_ticks).clamp(0, (end - min).max(0)));
         }
     }
 
@@ -403,7 +407,7 @@ impl App {
             let mut yanked = Vec::new();
             for n in &clip.notes {
                 if note_in_selection(n, len, col_range, row_range, col_count) {
-                    let mut copied = *n;
+                    let mut copied = n.clone();
                     copied.start_tick -= col_start_tick;
                     yanked.push(copied);
                 }
@@ -434,7 +438,7 @@ impl App {
         }
 
         let undo_before = self.checkpoint_viewed_track();
-        let mut pasted_notes = Vec::new();
+        let mut count = 0usize;
 
         if let Some(clip) = self.nav.active_clip_mut() {
             let paste_tick = (paste_col as i64 * clip.content_ticks()) / col_count as i64;
@@ -442,21 +446,21 @@ impl App {
                 let new_note = (n.note as i16 + note_shift).clamp(0, 127) as u8;
                 let new_start = n.start_tick + paste_tick;
                 if new_start + n.duration_ticks <= clip.content_ticks() {
-                    // Velocity, length and chance come with it.
+                    // Velocity, length, chance and the key's pressure come
+                    // with it.
                     let pasted = phosphor_core::clip::NoteSnapshot {
                         note: new_note,
                         start_tick: new_start,
                         muted: false,
-                        ..*n
+                        ..n.clone()
                     };
                     clip.notes.push(pasted);
-                    pasted_notes.push(pasted);
+                    count += 1;
                 }
             }
         }
 
-        if !pasted_notes.is_empty() {
-            let count = pasted_notes.len();
+        if count > 0 {
             self.commit_viewed_track(undo_before, "paste notes");
             // Invalidate stale note indices
             self.nav.clip_view.piano_roll.selected_note_indices.clear();

@@ -111,6 +111,18 @@ fn fit_chords_moves_every_note_to_the_nearest_chord_tone() {
     assert_eq!(ons(&mut d, &[on(10, 62), on(10, 65), on(10, 69)]), vec![60, 64, 67]);
 }
 
+/// A note moved onto the chord keeps its pressure: the key's pressure
+/// goes to the pitch the key is sounding.
+#[test]
+fn a_fitted_note_takes_its_keys_pressure_with_it() {
+    let mut d = device();
+    d.set_parameter(P_FIT, 1.0);
+    run(&mut d, &[on(0, 48), on(0, 52), on(0, 55)]);
+    assert_eq!(ons(&mut d, &[on(0, 65)]), vec![64], "F under C did not fit to E");
+    let press = MidiEvent { sample_offset: 5, status: 0xA0, data1: 65, data2: 90 };
+    assert_eq!(run(&mut d, &[press]), vec![(0xA0, 64, 5)], "the pressure stayed on the key, not the note");
+}
+
 #[test]
 fn a_held_note_keeps_its_pitch_and_closes_it_across_a_chord_change() {
     let mut d = device();

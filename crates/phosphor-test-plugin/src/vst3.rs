@@ -337,6 +337,10 @@ impl IAudioProcessorTrait for Component {
                         dsp.note_on(on.pitch, f64::from(on.velocity));
                     }
                     Event_::EventTypes_::kNoteOffEvent => dsp.note_off(unsafe { event.__field0.noteOff }.pitch),
+                    Event_::EventTypes_::kPolyPressureEvent => {
+                        let pressed = unsafe { event.__field0.polyPressure };
+                        dsp.press(pressed.pitch, f64::from(pressed.pressure));
+                    }
                     _ => {}
                 }
                 next += 1;

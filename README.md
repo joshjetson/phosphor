@@ -390,6 +390,25 @@ Phosphor is running: within a couple of seconds the bottom bar says
 `MIDI: <name> connected` (or `unplugged`), and it just works. Nothing to set
 up, no restart.
 
+### Pressing a key harder — poly aftertouch
+
+Some keyboards send how hard you press *each* key while it is held (poly
+aftertouch, or poly pressure). Phosphor keeps it:
+
+- **Live**, it goes to the armed track's instrument, for that key's note
+  alone. CLAP and VST3 plugins hear it as their own per-note pressure.
+- **Recorded**, it is part of the note it pressed. Move, copy, transpose,
+  quantize or stretch the note and its pressure goes with it; delete the
+  note and its pressure goes too. Pressure with no note held is dropped.
+- **To see or draw it**, press `A` in the piano roll and `]` to the last
+  lane, `poly at`. It shows the note on the cursor's row: `k`/`j` draw,
+  `d` clears a point, `r` ramps. `X` clears it with the other controllers.
+- It saves with the song and goes in and out of MIDI files.
+
+Phosphor's own instruments don't use it yet (their real hardware had
+channel aftertouch at most), so they play on unchanged. The computer
+keyboard can't send it.
+
 ### Play your computer keyboard — `Ctrl+K`
 
 No MIDI keyboard to hand? Press `Ctrl+K` from anywhere and the letters play
@@ -1972,7 +1991,8 @@ reads and writes them, and the internet is full of them.
 folder opens (`/` types a path instead). Pick one and press `Enter`:
 
 - Each part of the file becomes a track, with one clip holding its notes,
-  mod wheel, pitch bend and pressure.
+  mod wheel, pitch bend and pressure (the channel's, and each key's on
+  its note).
 - Each track gets the nearest sound Phosphor has: a piano on the DX7, strings
   on the Juno, an electric piano on the Rhodes, and so on. Drums (channel 10) go on a
   Drum Rack, on the kit the file asks for. A part with no sound named plays
@@ -3782,12 +3802,13 @@ knob keeps a chord running after your hands lift.
 
 **Automation** — Open the piano roll, press `A`: a lane opens under the
 notes and takes the keys. It opens on velocity; `[`/`]` switch to the
-controllers (mod, bend, aftertouch). `k`/`j` draw the value up/down
+controllers (mod, bend, aftertouch) and, last, `poly at` — the pressure of
+the note on the cursor's row. `k`/`j` draw the value up/down
 (`K`/`J` bigger), `h`/`l` walk columns, `r` fills a straight ramp back to
 your last point, `d` clears a point, `Esc` closes the lane. Click a column
 to set it, drag across to draw. Wheels you *play* while recording are
 captured automatically; `X` in the piano roll erases a clip's recorded
-controllers.
+controllers and its notes' key pressure.
 
 **Chance** — A note or a step that only sometimes plays. Edit mode
 (`Space+E`) on a note, or the step grid on a step: `%` steps it down
@@ -4956,7 +4977,7 @@ program they were saved on.
 | `h` / `l` | Walk the columns |
 | `k` / `j` | Velocity lane: the column's notes (or the highlight) louder / softer by 4 · a controller: draw its value up / down |
 | `K` / `J` | The same, by 16 |
-| `[` / `]` | Velocity, mod wheel, bend, aftertouch and any recorded controller |
+| `[` / `]` | Velocity, mod wheel, bend, aftertouch, any recorded controller, then `poly at` (the cursor row's note) |
 | `r` | Velocity: a straight line across the highlight · a controller: a ramp back to the last point |
 | `d` | Velocity: back to the default · a controller: clear the point |
 | `A` / `Esc` | Give the keys back to the notes / close the lane |

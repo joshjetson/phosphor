@@ -133,7 +133,7 @@ fn track_of(part: &Part, at: i64, map: &TempoMap, colour: usize) -> TrackState {
         + at;
     let start = map.bar_start(map.bar_at(first));
     let end = map.bar_at_or_after(last);
-    let notes = part.notes.iter().map(|n| NoteSnapshot { start_tick: n.start_tick + at - start, ..*n }).collect();
+    let notes = part.notes.iter().map(|n| NoteSnapshot { start_tick: n.start_tick + at - start, ..n.clone() }).collect();
     let mut clip = Clip::of_notes(start, end - start, notes);
     clip.number = 1;
     clip.controls = part.controls.iter().map(|e| ClipEvent { tick: (e.tick + at - start).max(0), ..*e }).collect();

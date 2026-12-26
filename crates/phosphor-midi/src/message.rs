@@ -48,6 +48,13 @@ pub enum MidiMessageType {
         channel: u8,
         pressure: u8,
     },
+    /// One key's own pressure (polyphonic aftertouch), for the voice
+    /// playing that key alone.
+    PolyPressure {
+        channel: u8,
+        note: u8,
+        pressure: u8,
+    },
     /// Anything we don't specifically parse.
     Other,
 }
@@ -121,6 +128,11 @@ impl MidiMessage {
             0xD0 if bytes.len() >= 2 => MidiMessageType::ChannelPressure {
                 channel,
                 pressure: bytes[1],
+            },
+            0xA0 if bytes.len() >= 3 => MidiMessageType::PolyPressure {
+                channel,
+                note: bytes[1],
+                pressure: bytes[2],
             },
             _ => MidiMessageType::Other,
         }
@@ -230,6 +242,20 @@ mod tests {
                 program: 42,
             }
         );
+    }
+
+    #[test]
+    fn parse_poly_pressure() {
+        let msg = MidiMessage::from_bytes(&[0xA2, 60, 99]).unwrap();
+        assert_eq!(
+            msg.message_type,
+            MidiMessageType::PolyPressure { channel: 2, note: 60, pressure: 99 }
+        );
+        assert_eq!(msg.raw, [0xA2, 60, 99]);
+        // Two bytes is not a whole message: the key is there, the pressure
+        // is not.
+        let short = MidiMessage::from_bytes(&[0xA0, 60]).unwrap();
+        assert_eq!(short.message_type, MidiMessageType::Other);
     }
 
     #[test]

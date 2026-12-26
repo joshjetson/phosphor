@@ -14,6 +14,7 @@ pub mod memo;
 pub mod meter;
 mod midi;
 mod noise;
+pub mod note_voices;
 pub mod odyssey;
 pub mod oscillator;
 pub mod phatty;

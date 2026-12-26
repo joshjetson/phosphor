@@ -32,7 +32,7 @@
 
 use phosphor_plugin::MidiEvent;
 
-use super::book::{is_off, is_on, push, NoteBook};
+use super::book::{is_off, is_on, is_pressure, push, NoteBook};
 use super::{catch_samples, HandKeys, MidiEffect, MidiFxContext, SEEN_WORDS};
 use crate::chord_map::nearest_in;
 use crate::chord_vocab::{name_held, rotate12, scale_mask, QUALITIES};
@@ -400,6 +400,8 @@ impl MidiEffect for Chordulator {
             } else if is_off(ev) {
                 self.right &= !(1 << (ev.data1 & 0x7F));
                 self.book.close(*ev, out);
+            } else if is_pressure(ev) {
+                self.book.press(*ev, out);
             } else {
                 push(out, *ev);
             }

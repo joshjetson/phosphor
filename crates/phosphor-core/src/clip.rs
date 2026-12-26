@@ -12,6 +12,8 @@ use std::sync::Arc;
 
 use phosphor_plugin::sample::SamplePcm;
 
+use crate::note_pressure::NotePressure;
+
 /// A single MIDI event within a clip, positioned by tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClipEvent {
@@ -91,24 +93,29 @@ pub struct MidiClip {
 
 /// Which controller stream an event belongs to, for thinning and for
 /// chasing a controller's value into a range: a control change is one
-/// stream per controller number, while pitch bend and channel pressure
-/// carry their value in the data bytes and are one stream each.
+/// stream per controller number, and a key's pressure one stream per key,
+/// while pitch bend and channel pressure carry their value in the data
+/// bytes and are one stream each.
 pub fn control_stream(e: &ClipEvent) -> (u8, u8) {
     match e.status & 0xF0 {
         0xB0 => (0xB0, e.data1),
+        0xA0 => (0xA0, e.data1 & 0x7F),
         other => (other, 0),
     }
 }
 
 /// Where an event sorts among its neighbours on the same tick: note-offs
 /// first, then controllers — a mod value or a bend is *state*, set before
-/// the strike that should hear it — then note-ons. Without the off-first
-/// rule, a repeated note whose off and re-strike share a tick reaches the
-/// instrument as on, on, off, off, and the second strike is eaten.
+/// the strike that should hear it — then note-ons, then a key's pressure,
+/// which presses the voice its strike just started and so needs the strike
+/// first. Without the off-first rule, a repeated note whose off and
+/// re-strike share a tick reaches the instrument as on, on, off, off, and
+/// the second strike is eaten.
 pub fn same_tick_order(status: u8) -> u8 {
     match status & 0xF0 {
         0x80 => 0,
         0x90 => 2,
+        0xA0 => 3,
         _ => 1,
     }
 }
@@ -192,6 +199,9 @@ impl RecordBuffer {
     /// means the event is dropped.
     const CAPACITY: usize = 16384;
 
+    /// The last of [`Self::CAPACITY`] that a key's pressure never fills.
+    const NOTE_ROOM: usize = 1024;
+
     pub fn new() -> Self {
         Self { start_tick: 0, events: Vec::with_capacity(Self::CAPACITY), active: false }
     }
@@ -205,11 +215,12 @@ impl RecordBuffer {
 
     /// Record a MIDI event at the given absolute tick.
     ///
-    /// Notes, and the three performance controllers an instrument in the
-    /// rack can hear — control change, pitch bend, channel pressure. The
-    /// controllers travel with the clip from here on: through the snapshot,
-    /// through every edit, into the session file. Anything else has no
-    /// destination and is refused at the door.
+    /// Notes, and the performance controllers an instrument can hear —
+    /// control change, pitch bend, channel pressure and a key's own
+    /// pressure. The controllers travel with the clip from here on: through
+    /// the snapshot, through every edit, into the session file; a key's
+    /// pressure travels on its note (see [`crate::note_pressure`]).
+    /// Anything else has no destination and is refused at the door.
     ///
     /// A note-on at velocity zero is a note-off — every controller that
     /// runs notes together sends them that way — and it is normalised to
@@ -219,7 +230,16 @@ impl RecordBuffer {
         if !self.active || !Self::keeps(status) { return; }
         let kind = status & 0xF0;
         let (status, data2) = if kind == 0x90 && data2 == 0 { (0x80, 0) } else { (status, data2) };
-        if self.events.len() >= self.events.capacity() {
+        // A key's pressure goes where its note does, and the take rebuilds
+        // every note on the first channel: a plugin that knows a note by
+        // its channel and key must find the pressure on the same one.
+        let status = if kind == 0xA0 { 0xA0 } else { status };
+        // A key's pressure is the densest stream there is — one per key
+        // held, every block — so it stops short of the end and leaves the
+        // last room to the notes: a take that runs out of room keeps its
+        // releases rather than its pressure.
+        let room = if kind == 0xA0 { Self::CAPACITY - Self::NOTE_ROOM } else { self.events.capacity() };
+        if self.events.len() >= room {
             // Growing here is a heap allocation on the audio thread. The cap
             // is far past human playing; hitting it means something is
             // spraying, and dropping is the honest failure.
@@ -230,10 +250,10 @@ impl RecordBuffer {
     }
 
     /// Whether a take keeps a message with this status: notes, control
-    /// change, pitch bend, channel pressure — see [`Self::record`].
+    /// change, pitch bend, channel and key pressure — see [`Self::record`].
     #[must_use]
     pub fn keeps(status: u8) -> bool {
-        matches!(status & 0xF0, 0x90 | 0x80 | 0xB0 | 0xE0 | 0xD0)
+        matches!(status & 0xF0, 0x90 | 0x80 | 0xA0 | 0xB0 | 0xE0 | 0xD0)
     }
 
     /// The sustain pedal: `Some(true)` when this message puts it down,
@@ -388,6 +408,13 @@ impl RecordBuffer {
         controls.sort_by_key(|e| (control_stream(e), e.tick));
         controls.dedup_by(|a, b| control_stream(a) == control_stream(b) && a.tick == b.tick);
 
+        // A key's pressure belongs to the note it pressed. With no note
+        // under it — before the strike, after the release — it presses
+        // nothing, and the clip read back onto its notes would drop it, so
+        // the take drops it now and plays what its notes will.
+        let spans = crate::note_pressure::KeySpans::new(notes.iter().map(|&(note, _, on, off)| (note, on, off)));
+        controls.retain(|e| e.status & 0xF0 != 0xA0 || spans.owner(e.data1 & 0x7F, e.tick).is_some());
+
         let mut events = Vec::with_capacity(notes.len() * 2 + controls.len());
         for (note, vel, on, off) in notes {
             events.push(ClipEvent::note_on(on, note, vel, crate::chance::ALWAYS));
@@ -417,7 +444,8 @@ pub struct ClipSnapshot {
     /// The performance controllers — control change, pitch bend, channel
     /// pressure — in ticks from the clip's start. They travel with the clip
     /// through every edit, which is what keeps a recorded wheel sweep alive
-    /// past the first note deleted after it.
+    /// past the first note deleted after it. A key's pressure is not here:
+    /// it is on its note.
     pub controls: Vec<ClipEvent>,
 }
 
@@ -427,7 +455,7 @@ pub struct ClipSnapshot {
 ///
 /// `PartialEq` is exact, which is right for the one place it is used:
 /// deciding whether an undo checkpoint saw any change at all.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct NoteSnapshot {
     pub note: u8,
     pub velocity: u8,
@@ -442,6 +470,10 @@ pub struct NoteSnapshot {
     /// [`crate::chance`]. [`crate::chance::ALWAYS`] for every note a
     /// player records, draws or imports.
     pub chance: u8,
+    /// The key's pressure while the note is held, in ticks from its start
+    /// — part of the note, so it goes wherever the note goes. See
+    /// [`crate::note_pressure`].
+    pub pressure: NotePressure,
 }
 
 impl NoteSnapshot {
@@ -449,7 +481,25 @@ impl NoteSnapshot {
     /// every import make.
     #[must_use]
     pub const fn new(note: u8, velocity: u8, start_tick: i64, duration_ticks: i64) -> Self {
-        Self { note, velocity, start_tick, duration_ticks, muted: false, chance: crate::chance::ALWAYS }
+        Self {
+            note,
+            velocity,
+            start_tick,
+            duration_ticks,
+            muted: false,
+            chance: crate::chance::ALWAYS,
+            pressure: NotePressure::NONE,
+        }
+    }
+
+    /// Move the note's front edge to `start`, its end where it was, and
+    /// its pressure where it was in time — the points a trim passes stay
+    /// on the note, to come back if the edge does.
+    pub fn trim_front(&mut self, start: i64) {
+        let end = self.end_tick();
+        self.pressure = self.pressure.shifted(self.start_tick - start);
+        self.start_tick = start;
+        self.duration_ticks = end - start;
     }
 
     /// Where the note starts as a fraction of the clip — the screen's ruler.
@@ -471,7 +521,8 @@ impl NoteSnapshot {
     }
 
     /// Convert edited NoteSnapshots back to ClipEvents for the audio thread.
-    /// Each note produces a note-on and note-off event.
+    /// Each note produces a note-on and note-off event, and the key's
+    /// pressure between them.
     pub fn to_clip_events(notes: &[NoteSnapshot], length_ticks: i64) -> Vec<ClipEvent> {
         let mut events = Vec::with_capacity(notes.len() * 2);
         for n in notes {
@@ -479,15 +530,16 @@ impl NoteSnapshot {
                 continue;
             }
             let on_tick = n.start_tick;
-            let off_tick = n.end_tick();
-            events.push(ClipEvent::note_on(on_tick, n.note, n.velocity, n.chance));
             // One tick shy of the end, never at it: playback windows are
             // [from, to), and the window that ends at the loop point
             // excludes its own last tick — an off placed exactly there is
             // never delivered, and everything downstream that tracks held
             // notes (an arpeggiator's pool, most of all) holds the note
             // forever.
-            events.push(ClipEvent::note_off(off_tick.min(length_ticks - 1).max(on_tick + 1), n.note));
+            let off_tick = n.end_tick().min(length_ticks - 1).max(on_tick + 1);
+            events.push(ClipEvent::note_on(on_tick, n.note, n.velocity, n.chance));
+            events.push(ClipEvent::note_off(off_tick, n.note));
+            events.extend(n.pressure.events(n.note, on_tick, off_tick));
         }
         // Offs before ons at the same tick — see [`same_tick_order`].
         events.sort_by_key(|e| (e.tick, same_tick_order(e.status)));
@@ -527,6 +579,10 @@ impl ClipSnapshot {
         for on in pending {
             notes.push(note_of(&on, clip.length_ticks));
         }
+        // A key's pressure goes onto its note; the rest are the clip's.
+        let (pressure, controls): (Vec<ClipEvent>, Vec<ClipEvent>) =
+            controls.into_iter().partition(|e| e.status & 0xF0 == 0xA0);
+        crate::note_pressure::attach(&mut notes, pressure.iter());
 
         Self {
             track_id,
@@ -639,7 +695,9 @@ mod tests {
     }
 
     /// The performance controllers are captured with the notes; anything
-    /// with no destination in the rack is refused at the door.
+    /// with no destination is refused at the door. A key's pressure is
+    /// kept now — instruments and plugins press a voice with it — but only
+    /// while its note sounds: with the key up it presses nothing.
     #[test]
     fn record_captures_controllers_and_refuses_the_rest() {
         let mut buf = RecordBuffer::new();
@@ -647,14 +705,24 @@ mod tests {
         buf.record(50, 0xB0, 1, 90);   // mod wheel
         buf.record(60, 0xE0, 0, 64);   // pitch bend
         buf.record(70, 0xD0, 80, 0);   // aftertouch
-        buf.record(80, 0xA0, 60, 90);  // poly pressure — nothing plays it
+        buf.record(75, 0xA0, 60, 10);  // poly pressure before C4 is down
+        buf.record(80, 0x90, 60, 100);
+        buf.record(80, 0xA0, 60, 90);  // poly pressure on C4, at its strike
         buf.record(90, 0xC0, 5, 0);    // program change — nothing plays it
+        buf.record(300, 0x80, 60, 0);
+        buf.record(400, 0xA0, 60, 20); // after the release
         let clip = commit(&mut buf, BAR).unwrap();
         let kinds: Vec<u8> = clip.events.iter().map(|e| e.status & 0xF0).collect();
         assert!(kinds.contains(&0xB0), "the mod wheel was lost");
         assert!(kinds.contains(&0xE0), "the pitch bend was lost");
         assert!(kinds.contains(&0xD0), "the aftertouch was lost");
-        assert!(!kinds.contains(&0xA0) && !kinds.contains(&0xC0), "an event with no destination was kept");
+        assert!(!kinds.contains(&0xC0), "an event with no destination was kept");
+        let pressure: Vec<_> = clip.events.iter().filter(|e| e.status & 0xF0 == 0xA0).map(|e| (e.tick, e.data2)).collect();
+        assert_eq!(pressure, vec![(80, 90)], "pressure with its key up was kept, or pressed C4 lost");
+        // Sorted after the strike it presses.
+        let on = clip.events.iter().position(|e| e.status == 0x90).unwrap();
+        let at = clip.events.iter().position(|e| e.status & 0xF0 == 0xA0).unwrap();
+        assert!(at > on, "the pressure reached the instrument before its strike");
 
         // A note-on at velocity zero is a note-off, normalised so offs can
         // sort before ons by status byte alone.
@@ -692,6 +760,34 @@ mod tests {
             clip.events.iter().any(|e| e.status & 0xF0 == 0xB0 && e.data1 == 7),
             "a different controller was thinned away"
         );
+    }
+
+    /// A take's key pressure lands on the notes it pressed — each key its
+    /// own stream, never thinned by another — and the notes lay it out
+    /// again exactly as the take played it, after each strike.
+    #[test]
+    fn a_takes_key_pressure_rides_its_notes_and_plays_back_the_same() {
+        let mut buf = RecordBuffer::new();
+        buf.start(0);
+        buf.record(100, 0x90, 60, 100);
+        buf.record(100, 0x90, 64, 100);
+        buf.record(100, 0xA0, 60, 30);
+        buf.record(100, 0xA0, 64, 50); // same tick, another key
+        buf.record(200, 0xA0, 64, 70);
+        buf.record(200, 0xA0, 64, 80); // same tick, same key: the last word
+        buf.record(400, 0x80, 60, 0);
+        buf.record(400, 0x80, 64, 0);
+        let clip = commit(&mut buf, BAR).unwrap();
+        let snap = ClipSnapshot::from_clip(0, 0, &clip);
+        assert!(snap.controls.is_empty(), "key pressure was left among the clip's controllers");
+        let c4 = snap.notes.iter().find(|n| n.note == 60).unwrap();
+        let e4 = snap.notes.iter().find(|n| n.note == 64).unwrap();
+        assert_eq!(c4.pressure.points(), &[(0, 30)]);
+        assert_eq!(e4.pressure.points(), &[(0, 50), (100, 80)]);
+        let mut rebuilt = NoteSnapshot::to_clip_events(&snap.notes, clip.length_ticks);
+        sort_clip_events(&mut rebuilt);
+        assert_eq!(rebuilt, clip.events, "the notes did not play back what the take played");
+        assert!(clip_events_sorted(&clip.events));
     }
 
     /// The snapshot hands the controllers to the UI alongside the notes.

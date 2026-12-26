@@ -5,7 +5,8 @@
 //! gives it the keys, `A` again hands them back to the note grid, Esc
 //! closes it, `[` and `]` step through what it can show — velocity first,
 //! as every DAW's note lane opens on it, then mod, bend, aftertouch and any
-//! controller the clip recorded. h and l walk the columns the note grid
+//! controller the clip recorded, and last `poly at`: the key pressure of
+//! the note on the cursor's row. h and l walk the columns the note grid
 //! walks; k and j raise and lower the value (K and J four times as far),
 //! `r` ramps and `d` clears a controller's point or puts the notes back
 //! to the default velocity.
@@ -55,11 +56,11 @@ impl App {
         self.nav.active_clip().map(|c| c.control_streams()).unwrap_or_default()
     }
 
-    /// What the lane shows, its index clamped to what the clip offers.
+    /// What the lane shows, its index clamped to what the clip offers; the
+    /// key-pressure lane on the cursor's key.
     pub(crate) fn current_lane(&self) -> Option<LaneKind> {
-        let lanes = self.nav.active_clip()?.lanes();
-        let index = self.nav.clip_view.piano_roll.automation_lane.min(lanes.len() - 1);
-        lanes.get(index).copied()
+        let pr = &self.nav.clip_view.piano_roll;
+        Some(self.nav.active_clip()?.lane_at(pr.automation_lane, pr.cursor_note))
     }
 
     /// The controller stream the lane shows; `None` while it shows
@@ -154,8 +155,11 @@ impl App {
         let Some((track_idx, _)) = self.nav.clip_view_target else { return };
         let col_count = self.nav.clip_view.piano_roll.column_count.max(1);
         let undo_before = self.checkpoint_viewed_track();
-        if let Some(clip) = self.nav.active_clip_mut() {
-            clip.set_control_point(stream, col, col_count, value);
+        let set = self.nav.active_clip_mut().is_some_and(|clip| clip.set_control_point(stream, col, col_count, value));
+        if !set {
+            // Only a key's pressure refuses: it has no note here to press.
+            self.flash("no note here \u{00b7} poly at lives on a note");
+            return;
         }
         self.commit_viewed_track_coalesced(
             undo_before,

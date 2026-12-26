@@ -70,7 +70,7 @@ pub(super) fn append_lane(
         return;
     }
     let index = pr.automation_lane.min(lanes.len() - 1);
-    let kind = lanes[index];
+    let kind = clip.lane_at(index, pr.cursor_note);
     let active = focused && pr.automation_focus;
     let bar_rows = lane_h - 1;
 
@@ -88,7 +88,11 @@ pub(super) fn append_lane(
         ),
         LaneKind::Control(stream) => {
             let value = clip.control_value_at_column(stream, pr.column, pr.column_count.max(1));
-            (stream.label(), value.map_or(" \u{2014}".to_string(), |v| format!(" {v}")), " \u{00b7} kj draw \u{00b7} d clear")
+            let value = value.map_or(" \u{2014}".to_string(), |v| format!(" {v}"));
+            // The key-pressure lane names its key beside the reading: the
+            // name column is too narrow to keep it.
+            let key = if stream.kind == 0xA0 { format!(" {}", phosphor_midi::note::note_name(stream.cc)) } else { String::new() };
+            (stream.label(), key + &value, " \u{00b7} kj draw \u{00b7} d clear")
         }
     };
     let name = phosphor_app::state::elide_right(&name, kw);

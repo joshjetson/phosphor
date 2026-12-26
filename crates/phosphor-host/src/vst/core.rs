@@ -16,8 +16,8 @@ use phosphor_plugin::{MidiEvent, TransportInfo};
 use vst3::Steinberg::Vst::{
     AudioBusBuffers, AudioBusBuffers__type0, Event, Event_, IAudioProcessor, IAudioProcessorTrait, IEventList,
     IEventListTrait, IParamValueQueue, IParamValueQueueTrait, IParameterChanges, IParameterChangesTrait,
-    NoteOffEvent, NoteOnEvent, ParamID, ParamValue, ProcessContext, ProcessContext_, ProcessData, ProcessModes_,
-    SymbolicSampleSizes_,
+    NoteOffEvent, NoteOnEvent, ParamID, ParamValue, PolyPressureEvent, ProcessContext, ProcessContext_, ProcessData,
+    ProcessModes_, SymbolicSampleSizes_,
 };
 use vst3::Steinberg::{kInvalidArgument, kResultFalse, kResultOk, tresult};
 use vst3::{Class, ComPtr, ComWrapper};
@@ -364,14 +364,14 @@ impl Core {
             // an effect's controllers keep theirs.
             let channel = if self.event_channels == 0 || channel < self.event_channels { channel } else { 0 };
             let mapped = |controller: usize| self.midi_map.get(channel * CONTROLLERS + controller).copied().filter(|&p| p != NO_PARAM);
+            // Each note its own id, the same at its end and in its pressure:
+            // a plugin that matches a note's end by id (Steinberg's own mda
+            // synths do, even when told there is none) otherwise ends every
+            // note at the first note off.
+            let id = (channel * 128 + usize::from(event.data1 & 0x7F)) as i32;
             match event.status & 0xF0 {
                 0x90 | 0x80 if self.instrument && list.len() < list.capacity() => {
                     let on = event.status & 0xF0 == 0x90 && event.data2 > 0;
-                    // Each note its own id, the same at its end: a plugin
-                    // that matches a note's end by id (Steinberg's own mda
-                    // synths do, even when told there is none) otherwise
-                    // ends every note at the first note off.
-                    let id = (channel * 128 + usize::from(event.data1)) as i32;
                     // SAFETY: zero is a valid value for every field of the
                     // event and of both its note shapes.
                     let mut e: Event = unsafe { std::mem::zeroed() };
@@ -396,6 +396,22 @@ impl Core {
                             tuning: 0.0,
                         };
                     }
+                    list.push(e);
+                }
+                // A key's own pressure, as VST3's own per-note event, for
+                // the note with that id.
+                0xA0 if self.instrument && list.len() < list.capacity() => {
+                    // SAFETY: zero is a valid value for every field of the
+                    // event and of its pressure shape.
+                    let mut e: Event = unsafe { std::mem::zeroed() };
+                    e.sampleOffset = event.sample_offset as i32;
+                    e.r#type = Event_::EventTypes_::kPolyPressureEvent as _;
+                    e.__field0.polyPressure = PolyPressureEvent {
+                        channel: channel as i16,
+                        pitch: i16::from(event.data1 & 0x7F),
+                        pressure: f32::from(event.data2) / 127.0,
+                        noteId: id,
+                    };
                     list.push(e);
                 }
                 0xB0 => {

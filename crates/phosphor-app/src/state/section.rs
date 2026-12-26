@@ -256,12 +256,12 @@ impl NavState {
                     return true;
                 }
                 for n in &c.notes {
-                    let mut n = *n;
+                    let mut n = n.clone();
                     n.start_tick += c.start_tick - union_start;
                     absorbed_notes.push(n);
                 }
                 for n in &c.hidden_notes {
-                    let mut n = *n;
+                    let mut n = n.clone();
                     n.start_tick += c.start_tick - union_start;
                     absorbed_hidden.push(n);
                 }
@@ -275,7 +275,7 @@ impl NavState {
 
             // The pasted material, in union coordinates.
             for n in &part.notes {
-                let mut n = *n;
+                let mut n = n.clone();
                 n.start_tick += at - union_start;
                 absorbed_notes.push(n);
             }

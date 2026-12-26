@@ -32,6 +32,8 @@ mod test_clip_loop;
 #[cfg(test)]
 mod test_clips;
 #[cfg(test)]
+mod test_poly_pressure;
+#[cfg(test)]
 mod test_fader;
 #[cfg(test)]
 mod test_engine_build;

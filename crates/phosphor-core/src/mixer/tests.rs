@@ -14,9 +14,10 @@ pub(super) fn make_note_on(note: u8, vel: u8) -> MidiMessage {
 }
 
 /// Aftertouch has to reach a plugin, or an instrument with an aftertouch
-/// section has one that never does anything.
+/// section has one that never does anything — a key's own pressure as
+/// much as the channel's.
 #[test]
-fn channel_pressure_reaches_the_plugin_and_key_pressure_does_not() {
+fn channel_and_key_pressure_reach_the_plugin() {
     let pressure = MidiMessage {
         received_micros: None,
         message_type: MidiMessageType::ChannelPressure { channel: 0, pressure: 96 },
@@ -27,13 +28,9 @@ fn channel_pressure_reaches_the_plugin_and_key_pressure_does_not() {
     assert_eq!(event.status, 0xD0);
     assert_eq!(event.data1, 96);
 
-    // Polyphonic key pressure parses as `Other` and stays there: nothing
-    // in the rack has a per-key pressure destination.
     let key = MidiMessage::from_bytes(&[0xA0, 60, 96]).expect("parsed");
-    assert!(
-        midi_to_plugin_event(&key).is_none(),
-        "polyphonic key pressure has no destination in the rack"
-    );
+    let event = midi_to_plugin_event(&key).expect("key pressure is dropped");
+    assert_eq!((event.status, event.data1, event.data2), (0xA0, 60, 96));
 }
 
 fn make_note_off(note: u8) -> MidiMessage {

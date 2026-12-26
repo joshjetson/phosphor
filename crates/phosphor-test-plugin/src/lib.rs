@@ -218,6 +218,9 @@ struct Voice {
     on: bool,
     velocity: f64,
     phase: f64,
+    /// The key's own pressure, `0..=1`: full pressure doubles the voice,
+    /// so a test hears exactly whether it arrived and on which note.
+    pressure: f64,
 }
 
 /// One plugin's sound and controls, whichever standard is hosting it.
@@ -256,7 +259,14 @@ impl Dsp {
 
     pub(crate) fn note_on(&mut self, key: i16, velocity: f64) {
         let slot = self.voices.iter().position(|v| !v.on).unwrap_or(0);
-        self.voices[slot] = Voice { key, on: true, velocity, phase: 0.0 };
+        self.voices[slot] = Voice { key, on: true, velocity, phase: 0.0, pressure: 0.0 };
+    }
+
+    /// The pressure on `key`, for the voice playing it alone.
+    pub(crate) fn press(&mut self, key: i16, pressure: f64) {
+        for voice in self.voices.iter_mut().filter(|v| v.on && v.key == key) {
+            voice.pressure = pressure;
+        }
     }
 
     pub(crate) fn note_off(&mut self, key: i16) {
@@ -274,7 +284,8 @@ impl Dsp {
                 let mut sum = 0.0;
                 for voice in self.voices.iter_mut().filter(|v| v.on) {
                     let hz = 440.0 * 2f64.powf((f64::from(voice.key) - 69.0 + 12.0 * octave) / 12.0);
-                    sum += (voice.phase * std::f64::consts::TAU).sin() * voice.velocity * level * 0.25;
+                    let touch = 1.0 + voice.pressure;
+                    sum += (voice.phase * std::f64::consts::TAU).sin() * voice.velocity * touch * level * 0.25;
                     voice.phase = (voice.phase + hz / self.rate).fract();
                 }
                 [sum as f32; 2]

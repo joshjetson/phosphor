@@ -57,10 +57,13 @@ pub fn delay_ticks(frames: usize, ticks_per_sample: f64) -> i64 {
 /// there and a plugin reads the pressure from `data1`, as the MIDI
 /// specification puts it.
 ///
-/// Polyphonic key pressure is *not* here, and that is the instruments rather
-/// than an oversight — the Prophet-6 provides "monophonic (or 'channel')
-/// aftertouch" and nothing in the rack has a per-key pressure destination.
-/// `phosphor-midi` does not parse it into a variant of its own either.
+/// Polyphonic key pressure is here too: one key's pressure for the voice
+/// playing that key. Hosted plugins take it as their own per-note pressure
+/// (CLAP's note expression, VST3's poly pressure event), and an instrument
+/// with a per-key destination finds the voice through
+/// `phosphor_dsp::note_voices`. One that has none ignores the status, as
+/// every instrument ignores what it does not play — nothing is turned into
+/// channel pressure behind the player's back.
 pub fn midi_to_plugin_event(msg: &MidiMessage) -> Option<MidiEvent> {
     use phosphor_midi::message::MidiMessageType;
     match msg.message_type {
@@ -68,7 +71,8 @@ pub fn midi_to_plugin_event(msg: &MidiMessage) -> Option<MidiEvent> {
         | MidiMessageType::NoteOff { .. }
         | MidiMessageType::ControlChange { .. }
         | MidiMessageType::PitchBend { .. }
-        | MidiMessageType::ChannelPressure { .. } => Some(MidiEvent {
+        | MidiMessageType::ChannelPressure { .. }
+        | MidiMessageType::PolyPressure { .. } => Some(MidiEvent {
             sample_offset: 0,
             status: msg.raw[0],
             data1: msg.raw[1],

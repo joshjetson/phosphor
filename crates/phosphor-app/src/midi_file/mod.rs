@@ -54,7 +54,7 @@ pub struct Part {
     /// Whether the MIDI track played on other channels too, so that the
     /// tracks it becomes need the channel in their names to be told apart.
     pub shares_track: bool,
-    /// Ticks from the top of the file.
+    /// Ticks from the top of the file, each with its key's pressure.
     pub notes: Vec<NoteSnapshot>,
     /// Control change, pitch bend and channel pressure, in ticks from the
     /// top of the file, on channel 0 — a clip's events carry no channel.

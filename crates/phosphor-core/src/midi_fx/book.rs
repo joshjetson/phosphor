@@ -82,6 +82,14 @@ impl NoteBook {
         }
     }
 
+    /// A key's pressure, onto the pitch the key is sounding: a note moved
+    /// keeps its pressure. A key the book never saw passes through
+    /// untouched, as its off does.
+    pub(super) fn press(&self, ev: MidiEvent, out: &mut Vec<MidiEvent>) {
+        let pitch = self.pitch_of(ev.data1).unwrap_or(ev.data1);
+        push(out, MidiEvent { data1: pitch, ..ev });
+    }
+
     /// Offs for every pitch the book is sounding, and the book emptied.
     pub(super) fn flush(&mut self, out: &mut Vec<MidiEvent>) {
         for pitch in 0..128u8 {
@@ -104,6 +112,11 @@ pub(super) fn is_on(ev: &MidiEvent) -> bool {
 
 pub(super) fn is_off(ev: &MidiEvent) -> bool {
     ev.status & 0xF0 == 0x80 || (ev.status & 0xF0 == 0x90 && ev.data2 == 0)
+}
+
+/// A key's own pressure (polyphonic aftertouch).
+pub(super) fn is_pressure(ev: &MidiEvent) -> bool {
+    ev.status & 0xF0 == 0xA0
 }
 
 /// Push within capacity, never past it: the real-time rule.

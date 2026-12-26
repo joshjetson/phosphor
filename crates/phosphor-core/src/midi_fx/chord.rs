@@ -844,6 +844,17 @@ impl MidiEffect for ChordDevice {
                         }
                     }
                 }
+                0xA0 if ev.data1 < self.split => {
+                    // One key made the chord, so its pressure presses every
+                    // note of it. A walk of the held chords, ten at most.
+                    if let Some(chord) = self.active[..self.active_len].iter().find(|a| a.key == ev.data1) {
+                        for &note in &chord.notes[..chord.count] {
+                            if out.len() < out.capacity() {
+                                out.push(MidiEvent { data1: note, ..*ev });
+                            }
+                        }
+                    }
+                }
                 _ => {
                     // Above the split, and everything that is not a note:
                     // straight through.
@@ -984,6 +995,25 @@ mod tests {
             let got = pitch_classes(&chord_for(&mut dev, key));
             assert_eq!(got, want.to_vec(), "wrong quality for key {key}");
         }
+    }
+
+    /// The key that made a chord presses every note of it; pressure on a
+    /// key that made nothing presses nothing.
+    #[test]
+    fn a_keys_pressure_presses_its_whole_chord() {
+        let mut dev = ChordDevice::new();
+        let ctx = MidiFxContext::bare(SR, BLOCK);
+        let mut out = Vec::with_capacity(64);
+        dev.process(&[on(48, 100)], &mut out, &ctx);
+        let mut chord: Vec<u8> = out.iter().filter(|e| e.status == 0x90).map(|e| e.data1).collect();
+        out.clear();
+        let press = |key| MidiEvent { sample_offset: 3, status: 0xA0, data1: key, data2: 70 };
+        dev.process(&[press(48), press(50)], &mut out, &ctx);
+        let mut pressed: Vec<u8> = out.iter().map(|e| e.data1).collect();
+        chord.sort_unstable();
+        pressed.sort_unstable();
+        assert_eq!(pressed, chord, "the pressure missed the chord, or a silent key pressed one");
+        assert!(out.iter().all(|e| e.status == 0xA0 && e.data2 == 70 && e.sample_offset == 3));
     }
 
     /// The color knob reaches up the stack: lush on the I touches all

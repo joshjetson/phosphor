@@ -92,6 +92,30 @@ fn the_sine_plays_the_note_it_is_given_at_the_level_it_is_set_to() {
     }
 }
 
+/// A key's own pressure reaches a hosted instrument as that standard's
+/// per-note pressure — CLAP's note expression, VST3's poly pressure
+/// event — and presses the note on that key alone.
+#[test]
+fn a_keys_pressure_presses_its_own_note_in_a_hosted_plugin() {
+    home();
+    for f in fixtures() {
+        let loaded = load_instrument(f.format, &f.path, &f.sine, Saved::default()).expect("the sine loads");
+        let mut synth = loaded.engine;
+        synth.init(RATE, BLOCK);
+        let plain = peak(&play(&mut synth, &[note_on(69)]));
+        // Pressure on another key presses nothing.
+        let elsewhere = MidiEvent { sample_offset: 0, status: 0xA0, data1: 60, data2: 127 };
+        let unmoved = peak(&play(&mut synth, &[elsewhere]));
+        assert!((unmoved - plain).abs() < 0.01, "pressure on C4 moved A4 ({:?})", f.format);
+        let pressed = MidiEvent { sample_offset: 0, status: 0xA0, data1: 69, data2: 127 };
+        let full = peak(&play(&mut synth, &[pressed]));
+        // Full pressure doubles the test sine's voice.
+        assert!((full - 2.0 * plain).abs() < 0.01, "pressed {full} against {plain} ({:?})", f.format);
+        drop(synth);
+        live::service();
+    }
+}
+
 #[test]
 fn a_plugin_saves_its_state_and_a_new_one_restores_it() {
     home();

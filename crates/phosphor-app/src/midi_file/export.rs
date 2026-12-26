@@ -255,8 +255,8 @@ struct Played {
 /// What the span begins in the middle of comes in at its start, as it is
 /// heard there: a note struck before it and still held is struck at the
 /// start (a clip's notes arrive already fitted; this does the same for a
-/// pattern's), and each controller, the bend and the pressure take the
-/// last value they were given before it. A note still sounding at the end
+/// pattern's), and each controller, the bend and the channel's pressure
+/// take the last value they were given before it. A note still sounding at the end
 /// is let go there.
 fn cut(events: &[ClipEvent], span: Span) -> Vec<ClipEvent> {
     let inside = |tick: i64| tick >= span.start && tick < span.end;
@@ -290,6 +290,11 @@ fn cut(events: &[ClipEvent], span: Span) -> Vec<ClipEvent> {
                 }
             }
             0x90 => {}
+            // A key's pressure is chased with its note, which a clip's
+            // fitting already moved onto the start (see
+            // `NotePressure::events`); one left before the span presses a
+            // note that has ended.
+            0xA0 if e.tick < span.start => {}
             _ if e.tick < span.start => {
                 let stream = control_stream(e);
                 chased.retain(|c| control_stream(c) != stream);
@@ -375,6 +380,7 @@ fn instrument_track(lane: &Lane, length: i64) -> Vec<TrackEvent<'_>> {
             0xB0 => MidiMessage::Controller { controller: e.data1.into(), value: e.data2.into() },
             0xE0 => MidiMessage::PitchBend { bend: midly::PitchBend((u16::from(e.data1 & 0x7F) | u16::from(e.data2 & 0x7F) << 7).into()) },
             0xD0 => MidiMessage::ChannelAftertouch { vel: e.data1.into() },
+            0xA0 => MidiMessage::Aftertouch { key: e.data1.into(), vel: e.data2.into() },
             _ => continue,
         };
         events.push((e.tick, TrackEventKind::Midi { channel, message }));
@@ -407,6 +413,7 @@ mod tests {
     use crate::midi_file::{import, read};
     use crate::state::Clip;
     use phosphor_core::clip::NoteSnapshot;
+    use phosphor_core::note_pressure::NotePressure;
     use phosphor_core::tempo_map::{MeterPoint, Signature, TempoPoint};
 
     const BAR: i64 = 4 * PPQ;
@@ -519,6 +526,30 @@ mod tests {
         assert_eq!(read::read(&twice).unwrap(), file);
     }
 
+    /// A key's pressure goes into the file as poly aftertouch on its note's
+    /// key, comes back onto the same note, and the file written from the
+    /// import is the same file.
+    #[test]
+    fn a_notes_key_pressure_comes_back_from_its_own_file() {
+        let mut c4 = note(60, 0, 480);
+        c4.pressure = NotePressure::from_points(vec![(0, 20), (120, 90), (360, 40)]);
+        let mut e4 = note(64, 240, 480);
+        e4.pressure = NotePressure::from_points(vec![(0, 64)]);
+        let keys = Clip::of_notes(0, BAR, vec![c4, e4]);
+        let mut tracks = vec![track("keys", InstrumentType::Rhodes, vec![keys])];
+        tracks.extend(crate::state::initial_tracks());
+        let (bytes, _) = song_to_midi(&tracks, &TempoMap::default(), &ChordMap::EMPTY, whole(BAR), "song");
+        let file = read::read(&bytes).unwrap();
+        let made = import::plan(&file, &crate::state::initial_tracks(), &TempoMap::default(), 0).unwrap();
+        let back = &made.tracks[0].clips[0];
+        assert_eq!(back.notes, tracks[0].clips[0].notes, "the pressure did not come back on its notes");
+        assert!(back.controls.is_empty(), "the pressure came back apart from its notes");
+        let mut again = made.tracks.clone();
+        again.extend(crate::state::initial_tracks());
+        let (twice, _) = song_to_midi(&again, &TempoMap::default(), &ChordMap::EMPTY, whole(BAR), "song");
+        assert_eq!(twice, bytes, "the file written from the import is not the file read");
+    }
+
     /// A drum part on a kit laid out its own way goes out as General MIDI
     /// drums: each sound the kit names a job for on that job's General MIDI
     /// note, and a sound with no job on its own note.
@@ -567,6 +598,7 @@ mod tests {
                     duration_ticks: 1 + next(PPQ as u64) as i64,
                     muted: false,
                     chance: 100,
+                    pressure: NotePressure::NONE,
                 })
                 .collect();
             // Inside the clip, so the engine's own trim at the clip's end
