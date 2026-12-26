@@ -99,11 +99,21 @@ impl JunoDco {
             Polarity::Rising => -falling,
         };
 
-        // Pulse: the comparator threshold on the same ramp
+        // Pulse: the comparator threshold on the same ramp, through the
+        // capacitor that couples the waveforms into the filter. A pulse
+        // narrowed from half its period sits off centre by 2·pw − 1, and
+        // the Junos' PWM only ever narrows it, so uncoupled that offset
+        // went through the filter and the VCA as a thump shaped like the
+        // envelope and on out of the instrument as a DC level larger than
+        // the note (E: per-voice coupling after the DCO, as the clones
+        // measure it). The capacitor is taken as settled, its offset
+        // subtracted outright: a voice that starts from rest then has no
+        // charging transient, and nothing below the audio band is left.
         let pw = pulse_width.clamp(0.05, 0.95);
         let mut pulse = if t < pw { 1.0 } else { -1.0 };
         pulse += poly_blep(t, dt);
         pulse -= poly_blep((t - pw).rem_euclid(1.0), dt);
+        pulse -= 2.0 * pw - 1.0;
 
         // Sub-oscillator: square wave, one octave down
         let sub = if self.sub_phase { 1.0 } else { -1.0 };

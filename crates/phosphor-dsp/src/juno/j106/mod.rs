@@ -43,6 +43,7 @@ pub use patch::{
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::bbd_chorus::BbdChorus;
+use crate::dc_block::DcBlock;
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
 use crate::switch::selector;
@@ -50,6 +51,7 @@ use crate::switch::selector;
 use super::bender::Bender;
 use super::dco::MixLevels;
 use super::noise::NoiseGen;
+use super::COUPLING_HZ;
 use assign::Assigner;
 use circuits::{OutputHpf, CHORUS};
 use curves::TICK_SECONDS;
@@ -60,7 +62,13 @@ use voice::Voice;
 /// bank's median patch at the loudness of the other instruments (see
 /// `OUTPUT_TRIM` in dx7.rs for the reasoning and
 /// `instruments_are_level_matched` for the check).
-const OUTPUT_TRIM: f32 = 0.021;
+///
+/// Raised from 0.021 when the pulse was coupled into the filter. The DC
+/// level a narrowed pulse used to leave on 72 of the patches had been
+/// counted as loudness, the median's included; with it gone the median, now
+/// A81 GONG, measured 4 dB down (`examples/levels.rs -- median`), and this
+/// puts it back where the bank's median stood, at a triad RMS of 0.020.
+const OUTPUT_TRIM: f32 = 0.0335;
 
 /// The audio side of the panel: the mixer, the resonance, the two output
 /// switches and the level. Read once a block, like the firmware's settings.
@@ -96,6 +104,9 @@ pub struct Juno106Synth {
     cpu: Firmware,
     assigner: Assigner,
     voices: [Voice; VOICES],
+    /// The voice sum's coupling capacitor, and its pole at the rate.
+    coupling: DcBlock,
+    coupling_pole: f64,
     hpf: OutputHpf,
     chorus: Option<BbdChorus>,
     noise: NoiseGen,
@@ -117,6 +128,8 @@ impl Juno106Synth {
             cpu: Firmware::new(),
             assigner: Assigner::new(),
             voices: std::array::from_fn(Voice::new),
+            coupling: DcBlock::new(),
+            coupling_pole: DcBlock::coefficient(COUPLING_HZ, sample_rate),
             hpf: OutputHpf::new(sample_rate),
             chorus: None,
             noise: NoiseGen::new(sample_rate),
@@ -144,6 +157,7 @@ impl Juno106Synth {
         for voice in &mut self.voices {
             voice.kill();
         }
+        self.coupling.reset();
         self.hpf.reset();
         if let Some(chorus) = &mut self.chorus {
             chorus.clear();
@@ -190,6 +204,7 @@ impl Plugin for Juno106Synth {
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
         self.sample_rate = sample_rate;
         self.tick_step = 1.0 / (TICK_SECONDS * sample_rate);
+        self.coupling_pole = DcBlock::coefficient(COUPLING_HZ, sample_rate);
         self.hpf = OutputHpf::new(sample_rate);
         self.chorus = Some(BbdChorus::new(sample_rate));
         self.noise = NoiseGen::new(sample_rate);
@@ -233,7 +248,7 @@ impl Plugin for Juno106Synth {
                     mono += voice.process(&tone.levels, noise, tone.resonance);
                 }
             }
-            let mono = self.hpf.process(mono, tone.hpf) as f32;
+            let mono = self.hpf.process(self.coupling.tick(mono, self.coupling_pole), tone.hpf) as f32;
 
             let (left, right) = match &mut self.chorus {
                 Some(chorus) => chorus.play(mono, tone.chorus, &CHORUS, sr),

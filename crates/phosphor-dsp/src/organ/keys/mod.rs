@@ -24,7 +24,7 @@ pub(crate) mod contacts;
 
 use busses::Busses;
 use click::Click;
-use contacts::{MANUAL_KEYS, PEDAL_KEYS};
+use contacts::{BUSSES, MANUAL_KEYS, PEDAL_KEYS};
 
 /// The three keyboards of the console.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,9 +101,13 @@ impl Routing {
 
 /// `key` goes down (`down`) or comes up at `velocity`: its contacts, onto
 /// `wheels`, close or open on its manual's busbars, and each one bounces
-/// through the click as it moves.
+/// through the click as it moves. For an upper key, `percussion` is the
+/// percussion's source busbar, which the caller has already moved: the
+/// same contacts feed it, so its signal arrives and leaves with them
+/// rather than in one sample.
 pub(crate) fn move_key<const B: usize>(
     busses: &mut Busses<B>,
+    percussion: Option<&Busses<BUSSES>>,
     click: &mut Click,
     key: Key,
     wheels: &[u8; B],
@@ -115,7 +119,15 @@ pub(crate) fn move_key<const B: usize>(
     } else {
         busses.release(wheels);
     }
-    click.key(key, wheels, |bus| busses.contact_gain(bus, usize::from(wheels[bus])), down, velocity);
+    let wheel = |bus: usize| usize::from(wheels[bus]);
+    click.key(
+        key,
+        wheels,
+        |bus| busses.contact_gain(bus, wheel(bus)),
+        |bus| percussion.map_or(0.0, |source| source.contact_gain(bus, wheel(bus))),
+        down,
+        velocity,
+    );
 }
 
 /// Which keys are down, and which note holds each.

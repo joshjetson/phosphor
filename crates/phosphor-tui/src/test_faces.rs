@@ -364,10 +364,12 @@ mod tests {
         press(&mut app, KeyCode::Char('j'));
         let sections = phosphor_app::device::sections::sections(InstrumentType::Juno60);
         assert_eq!(app.nav.clip_view.synth_param_cursor, sections[1].start, "j did not jump a section");
-        // Beside the piano roll it is the whole list again.
+        // Beside the piano roll it is the whole list again — the bank row
+        // over the patch first, so the list's last row on this screen is
+        // the envelope's release.
         app.nav.clip_view.clip_tab = ClipTab::PianoRoll;
         let text = screen(&app, 160, 45);
-        assert!(text.contains("lfo rate") && text.contains("chorus"), "the list did not come back beside the roll:\n{text}");
+        assert!(text.contains("lfo rate") && text.contains("release"), "the list did not come back beside the roll:\n{text}");
     }
 
     /// The LFO's panel draws its wave.

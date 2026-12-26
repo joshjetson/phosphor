@@ -137,9 +137,7 @@ impl NavState {
                     // two views of one panel, so moving in either is moving
                     // in both.
                     ClipViewFocus::PianoRoll if self.clip_view.clip_tab == ClipTab::InstConfig => {
-                        if self.clip_view.synth_param_cursor > 0 {
-                            self.clip_view.synth_param_cursor -= 1;
-                        }
+                        self.step_panel_cursor(false);
                     }
                     ClipViewFocus::PianoRoll if self.clip_view.clip_tab == ClipTab::Settings => {
                         if self.clip_view.piano_roll.settings_cursor > 0 {
@@ -151,9 +149,7 @@ impl NavState {
                         if self.synth_column_is_index() {
                             self.jump_section(-1);
                         } else if self.clip_view.fx_panel_tab == FxPanelTab::Synth {
-                            if self.clip_view.synth_param_cursor > 0 {
-                                self.clip_view.synth_param_cursor -= 1;
-                            }
+                            self.step_panel_cursor(false);
                         } else if self.clip_view.fx_cursor > 0 {
                             self.clip_view.fx_cursor -= 1;
                         }
@@ -182,14 +178,11 @@ impl NavState {
             }
             Pane::ClipView => {
                 match self.clip_view.focus {
+                    // The panel's own length, which in source mode is the
+                    // borrowed instrument's and not the sampler's two —
+                    // see `NavState::panel`.
                     ClipViewFocus::PianoRoll if self.clip_view.clip_tab == ClipTab::InstConfig => {
-                        // The panel's own length, which in source mode is the
-                        // borrowed instrument's and not the sampler's two —
-                        // see `NavState::panel`.
-                        let max = self.panel_len();
-                        if self.clip_view.synth_param_cursor + 1 < max {
-                            self.clip_view.synth_param_cursor += 1;
-                        }
+                        self.step_panel_cursor(true);
                     }
                     ClipViewFocus::PianoRoll if self.clip_view.clip_tab == ClipTab::Settings => {
                         const SETTINGS_COUNT: usize = 4; // grid, snap, velocity, rec quantize
@@ -202,10 +195,7 @@ impl NavState {
                         if self.synth_column_is_index() {
                             self.jump_section(1);
                         } else if self.clip_view.fx_panel_tab == FxPanelTab::Synth {
-                            let max = self.panel_len();
-                            if self.clip_view.synth_param_cursor + 1 < max {
-                                self.clip_view.synth_param_cursor += 1;
-                            }
+                            self.step_panel_cursor(true);
                         } else {
                             let max = self.active_fx_chain_len();
                             if self.clip_view.fx_cursor + 1 < max {

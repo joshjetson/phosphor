@@ -257,15 +257,33 @@ pub(super) fn render_fx_panel(frame: &mut Frame, area: Rect, nav: &NavState, hit
 
             let visible_rows = h.saturating_sub(2);
             let cursor = nav.clip_view.synth_param_cursor;
-            let scroll_offset = if cursor >= visible_rows {
-                cursor - visible_rows + 1
-            } else {
-                0
-            };
+            // The bank row over a one-knob program control is a row of its
+            // own here too, the row the cursor is on counted with it.
+            let bank = params::bank_row(instrument, &values[..count]);
+            let bank_at = bank.as_ref().map(|(program, _)| *program);
+            let on_bank = nav.on_bank_row();
+            let cursor_row = cursor + usize::from(bank_at.is_some_and(|b| b < cursor || (b == cursor && !on_bank)));
+            let scroll_offset = (cursor_row + 1).saturating_sub(visible_rows);
+            let rows = (0..count).flat_map(|i| (bank_at == Some(i)).then_some(None).into_iter().chain([Some(i)]));
 
             let reading_w = params::reading_width(w);
-            for (i, &val) in values[..count].iter().enumerate().skip(scroll_offset).take(visible_rows) {
-                let is_cur = focused && cursor == i;
+            for row in rows.skip(scroll_offset).take(visible_rows) {
+                let Some(i) = row else {
+                    let program = bank_at.unwrap_or(0);
+                    let is_cur = focused && cursor == program && on_bank;
+                    hits.line(area, lines.len(), Target::Control(Control::StripBank(program)));
+                    let indicator = if is_cur { "\u{25B6}" } else { " " };
+                    let name_s = if is_cur { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
+                    let reading = bank.as_ref().map_or("", |(_, reading)| reading.as_str());
+                    lines.push(Line::from(vec![
+                        Span::styled(format!(" {indicator} "), name_s),
+                        Span::styled(format!("{:<8}", params::BANK_ROW_NAME), name_s),
+                        Span::styled(format!(" {reading}"), if is_cur { theme::amber() } else { theme::dim() }),
+                    ]));
+                    continue;
+                };
+                let val = values[i];
+                let is_cur = focused && cursor == i && !on_bank;
                 hits.line(area, lines.len(), Target::Control(Control::Strip(i)));
                 let name = params::control_name(&names, instrument, values, i);
                 let name = name.as_str();

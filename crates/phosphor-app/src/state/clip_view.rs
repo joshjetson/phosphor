@@ -201,6 +201,10 @@ pub struct ClipViewState {
     /// Enter was pressed on an instrument panel's control: `h`/`l` turn it
     /// and `j`/`k` stay put — the hold every other panel has.
     pub synth_locked: bool,
+    /// The cursor is on the bank row drawn over a one-knob program control
+    /// rather than on the control itself (see `NavState::on_bank_row`):
+    /// the same control, turned a bank at a time.
+    pub on_bank: bool,
     /// Where the cursor is standing in the step grid, and whether a control
     /// is locked. Only ever cursors: what a sequencer *contains* lives in
     /// [`crate::sequencer::SequencerState`] and is edited through its ops.
@@ -226,6 +230,7 @@ impl ClipViewState {
             fx_cursor: 0,
             synth_param_cursor: 0,
             synth_locked: false,
+            on_bank: false,
             sequencer: SequencerView::new(),
             sampler: SamplerView::new(),
             fx: FxView::new(),

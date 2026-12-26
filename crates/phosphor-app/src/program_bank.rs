@@ -15,6 +15,12 @@
 //!   control without a new control on the panel. Where there is only one
 //!   bank it strides ten programs instead.
 //!
+//! Because a bank that comes round sounds like a short bank, the player is
+//! shown where they are: the program control names its place in its bank
+//! (`3/8`), a one-knob instrument's bank is drawn as a row over its program
+//! control ([`bank_row`]) that turns a bank at a time, and a step that comes
+//! round, or lands in another bank, says so ([`turn_message`]).
+//!
 //! Nothing new is saved: the bank is read off the same selector positions a
 //! session already stores, so every song opens on the program it was saved
 //! on. Stepping is the panel's business only — the walk that numbers those
@@ -48,8 +54,8 @@ const RHODES: [usize; 1] = [rhodes::PATCH_COUNT];
 const B3: [usize; 1] = [organ::PATCH_COUNT];
 /// A01 to A11, the factory chart's rows; B01 to B16, the house voicings.
 const CS80: [usize; 2] = cs80::BANK_SIZES;
-/// One list, stepped straight through: its categories are labels, not banks.
-const WAVETABLE: [usize; 1] = [wavetable::bank::PATCH_COUNT];
+/// A bank a category: init, bass, lead, pad, pluck, keys, fx.
+const WAVETABLE: [usize; wavetable::bank::CATEGORY_COUNT] = wavetable::bank::CATEGORY_SIZES;
 
 /// One turn of a program or bank control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +102,13 @@ fn controls(instrument: InstrumentType) -> Option<(usize, Option<usize>)> {
         [bank, program] => Some((*program, Some(*bank))),
         _ => None,
     }
+}
+
+/// The instrument's own bank control, where it has one (the Prophet-6,
+/// the TEO-5, the DX7).
+#[must_use]
+pub fn bank_control(instrument: InstrumentType) -> Option<usize> {
+    controls(instrument)?.1
 }
 
 /// Whether `param` is `instrument`'s program control.
@@ -260,25 +273,133 @@ fn first_number(instrument: InstrumentType) -> usize {
 }
 
 /// What the program control is called on the panel, in its eight-column
-/// name: the program's number in its bank — `prog 07` — on the
-/// instruments whose labels carry no number, so the label keeps every
-/// column for the name. The TEO-5 says the program's category in place of
-/// `prog` (`07 lead`), which its banks, not being sorted by it, say
-/// nowhere else, and the wavetable synth its own (`03 bass`), its list
-/// being one bank. `None` for every other control and instrument.
+/// name: where in its bank the program is.
+///
+/// On an instrument with one program control, its place against the size
+/// of the bank it is in — `3/8`, `12/28` — so a player stepping round a
+/// bank sees it come round rather than hearing the same eight patches
+/// again and wondering why (the bank itself is the row drawn over it, see
+/// [`bank_row`]). On the instruments with a bank control of their own the
+/// bank's size is beside it already, and the name is the number alone —
+/// `prog 07` — or, on the TEO-5, the number and the program's category
+/// (`07 lead`), which its banks, not being sorted by it, say nowhere else.
+/// `None` for every other control and instrument.
 #[must_use]
 pub fn name(instrument: InstrumentType, params: &[f32], param: usize) -> Option<String> {
-    if !is_program(instrument, param) || !unnumbered(instrument) {
+    if !is_program(instrument, param) {
         return None;
     }
+    let sizes = banks(instrument)?;
     let at = selected(instrument, params)?;
-    let (_, slot) = locate(banks(instrument)?, at);
+    let (bank, slot) = locate(sizes, at);
+    if controls(instrument)?.1.is_none() {
+        return Some(format!("{}/{}", slot + 1, sizes[bank]));
+    }
     let number = slot + first_number(instrument);
     Some(match instrument {
         InstrumentType::Teo5 => format!("{number:02} {}", teo5::program_tag(at)),
-        InstrumentType::Wavetable => format!("{number:02} {}", wavetable::bank::category(at)),
         _ => format!("prog {number:02}"),
     })
+}
+
+/// The program control a bank row is drawn over: an instrument whose one
+/// program control is numbered in more than one bank — the Junos, the
+/// Jupiter, the phosphor synth, the CS-80. The row is that control, shown
+/// and turned a bank at a time; nothing is saved for it. `None` where the
+/// instrument has a bank control of its own (the Prophet-6, the TEO-5, the
+/// DX7) or only the one bank.
+#[must_use]
+pub fn bank_row(instrument: InstrumentType) -> Option<usize> {
+    let (program, bank) = controls(instrument)?;
+    (bank.is_none() && banks(instrument)?.len() > 1).then_some(program)
+}
+
+/// What bank `bank` is called on `instrument`'s own panel: the Juno-106's
+/// `A1` to `B8`, the Juno-60's and the Jupiter's `1` to `8`, the phosphor
+/// synth's `P`, `A`, `B`, `M` and `W`, the CS-80's `A` and `B` — each read
+/// off the number of the bank's first program, so it cannot disagree with
+/// the labels — the wavetable synth's category, read off its first patch
+/// for the same reason, and the bank control's own word on the rest.
+#[must_use]
+pub fn bank_name(instrument: InstrumentType, bank: usize) -> String {
+    let Some(sizes) = banks(instrument) else { return String::new() };
+    let bank = bank.min(sizes.len().saturating_sub(1));
+    let first = sizes[..bank].iter().sum::<usize>();
+    let prefix = |number: &str, chars: usize| number.chars().take(chars).collect::<String>();
+    match instrument {
+        InstrumentType::Juno106 => prefix(j106::PATCH_NUMBERS[first], 2),
+        InstrumentType::Juno60 => prefix(juno::PATCH_NUMBERS[first], 1),
+        InstrumentType::Jupiter8 => prefix(jupiter::PATCH_NUMBERS[first], 1),
+        InstrumentType::Synth => synth::PATCH_SLOTS[first].split('.').next().unwrap_or_default().to_string(),
+        InstrumentType::Cs80 => prefix(cs80::PATCH_LABELS[first], 1),
+        InstrumentType::Prophet6 => prophet6::BANK_NAMES[bank].trim_start_matches("bank ").to_string(),
+        InstrumentType::Teo5 => teo5::BANK_NAMES[bank].trim_start_matches("bank ").to_string(),
+        InstrumentType::DX7 => dx7::BANK_NAMES[bank].to_string(),
+        InstrumentType::Wavetable => wavetable::bank::category(first).to_string(),
+        _ => (bank + 1).to_string(),
+    }
+}
+
+/// The bank the panel is on, and how many banks there are.
+#[must_use]
+pub fn bank_of(instrument: InstrumentType, params: &[f32]) -> Option<(usize, usize)> {
+    let sizes = banks(instrument)?;
+    Some((locate(sizes, selected(instrument, params)?).0, sizes.len()))
+}
+
+/// The bank the panel is on, by its name — what the bank row reads.
+#[must_use]
+pub fn bank_label(instrument: InstrumentType, params: &[f32]) -> Option<String> {
+    Some(bank_name(instrument, bank_of(instrument, params)?.0))
+}
+
+/// What the instrument calls a bank in a sentence.
+fn bank_word(instrument: InstrumentType) -> &'static str {
+    if instrument == InstrumentType::DX7 { "cartridge" } else { "bank" }
+}
+
+/// What to tell the player after `turn` took the panel from program `from`
+/// to program `to`, counted through every bank — said only where a step
+/// would otherwise surprise: a program step that came round to the start
+/// (or the end) of its bank, and every bank change, which names the bank
+/// and the program it landed on. `None` for a plain step inside a bank.
+#[must_use]
+pub fn turn_message(instrument: InstrumentType, from: usize, to: usize, turn: Turn) -> Option<String> {
+    let sizes = banks(instrument)?;
+    let (bank, slot) = locate(sizes, to);
+    let size = sizes[bank];
+    let word = bank_word(instrument);
+    let here = || format!("{}/{size} {}", slot + 1, crate::factory::name(instrument, to).unwrap_or_default());
+    let neighbour = |up: bool| bank_name(instrument, if up { (bank + 1) % sizes.len() } else { (bank + sizes.len() - 1) % sizes.len() });
+    match turn {
+        Turn::Program(steps) => {
+            let (_, was) = locate(sizes, from);
+            let came_round = (steps > 0 && slot < was) || (steps < 0 && slot > was);
+            if !came_round {
+                return None;
+            }
+            if sizes.len() == 1 {
+                return Some(format!("round again \u{00b7} {} \u{00b7} H/L jumps {STRIDE}", here()));
+            }
+            let name = bank_name(instrument, bank);
+            let (how, next) = if steps > 0 { ("starts over", neighbour(true)) } else { ("comes round", neighbour(false)) };
+            Some(format!("{word} {name} {how} \u{00b7} {} \u{00b7} H/L for {word} {next}", here()))
+        }
+        Turn::Bank(up) => {
+            let name = bank_name(instrument, bank);
+            let (from_bank, from_slot) = locate(sizes, from);
+            let first_again = up && bank < from_bank;
+            let clamped = slot < from_slot;
+            let note = if clamped {
+                format!(" has {size}, so on its last")
+            } else if first_again {
+                ", the first again".to_string()
+            } else {
+                String::new()
+            };
+            Some(format!("{word} {name}{note} \u{00b7} {}", here()))
+        }
+    }
 }
 
 /// The program control's knob position for program `number` of the bank
@@ -296,6 +417,20 @@ pub fn knob_for_number(instrument: InstrumentType, params: &[f32], param: usize,
     let slot = number.checked_sub(first_number(instrument)).filter(|&slot| slot < sizes[bank])?;
     let mut moved = params.to_vec();
     select(instrument, &mut moved, sizes[..bank].iter().sum::<usize>() + slot);
+    moved.get(param).copied()
+}
+
+/// The program control's knob position for bank `bank`, on the program the
+/// panel is on there (or the bank's last, where it is shorter) — what a
+/// bank's name typed into the bank row, or picked from the right-click
+/// menu, means. `None` past the last bank.
+#[must_use]
+pub fn knob_for_bank(instrument: InstrumentType, params: &[f32], param: usize, bank: usize) -> Option<f32> {
+    let sizes = banks(instrument)?;
+    let (_, slot) = locate(sizes, selected(instrument, params)?);
+    let size = *sizes.get(bank)?;
+    let mut moved = params.to_vec();
+    select(instrument, &mut moved, sizes[..bank].iter().sum::<usize>() + slot.min(size - 1));
     moved.get(param).copied()
 }
 

@@ -11,7 +11,8 @@
 //!
 //! Each wheel also picks up a faint copy of the wheel that shares its
 //! compartment, four octaves away ([`gears::bin_partner`]): the leakage that
-//! is part of the sound of every real generator.
+//! is part of the sound of every real generator, less what the tuned filter
+//! on each of the upper wheels takes off it ([`tuned_filter`]).
 //!
 //! Cost per sample is fixed: twelve additions, then for each of 91 wheels a
 //! multiply-add, a fractional part and an interpolated table read, then 91
@@ -29,6 +30,40 @@ use crate::noise::white_noise;
 /// wheel and stays silent, so wheel `n` is `wheels[n]` as the service manual
 /// numbers it.
 pub(crate) type Wheels = [f32; WHEELS + 1];
+
+/// The first wheel with a tuned filter on its output. From wheel 44 up each
+/// generator feeds the busbars through a filter resonant at the wheel's own
+/// frequency — a tuned transformer on 44-48, a transformer and capacitor on
+/// 49-91 — that "emphasizes the fundamental and suppresses harmonics"
+/// (V: service manual); below 44 a resistance wire shunts the generator
+/// and nothing is tuned.
+const TUNED_FIRST: usize = 44;
+
+/// How sharp those filters are (E: the manual gives the parts, not the
+/// response; two is a coil-and-capacitor's modest Q, taking a wheel's own
+/// second harmonic down 10 dB).
+const TUNED_Q: f64 = 2.0;
+
+/// What wheel `n`'s tuned filter leaves of its bin partner `partner`, as a
+/// gain: one where the wheel has no filter.
+///
+/// This is why the leakage that is heard is a faint tone four octaves *up*.
+/// A low wheel, untuned, passes the whistle of the high wheel in its bin;
+/// a high wheel's filter, tuned four octaves above its partner, all but
+/// stops the hum it picks up — and the top seven, which pair with wheels 42
+/// to 48 at twelve times their frequency, have filters on both sides of the
+/// pair. Without this, every C played with the 5⅓′ bar out carried wheel
+/// 87's D at 4.7 kHz, a tritone off the note, as loud as any leak.
+///
+/// The pair turn on one gear, so their frequencies stand as their teeth.
+fn tuned_filter(n: usize, partner: usize) -> f32 {
+    if n < TUNED_FIRST {
+        return 1.0;
+    }
+    let ratio = f64::from(gears::teeth_of(partner)) / f64::from(gears::teeth_of(n));
+    let detune = TUNED_Q * (ratio - 1.0 / ratio);
+    (1.0 / (1.0 + detune * detune).sqrt()) as f32
+}
 
 pub(crate) struct ToneGenerator {
     /// Each gear's shaft position, in turns, 0 ≤ phase < 1.
@@ -87,10 +122,13 @@ impl ToneGenerator {
         }
     }
 
-    /// How much of its bin partner each wheel picks up, as a gain.
+    /// How much of its bin partner each wheel picks up, as a gain: `gain`
+    /// as it leaks into the pickup, less what the wheel's tuned filter
+    /// takes off it on the way out.
     pub(crate) fn set_leakage(&mut self, gain: f32) {
         for n in 1..=WHEELS {
-            self.leak[n] = if self.partner[n] == n { 0.0 } else { gain };
+            let partner = self.partner[n];
+            self.leak[n] = if partner == n { 0.0 } else { gain * tuned_filter(n, partner) };
         }
     }
 

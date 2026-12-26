@@ -76,6 +76,8 @@ pub(in crate::ui) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits:
         names: &names,
         sections: nav.panel_sections(),
         cursor: nav.clip_view.synth_param_cursor.min(count - 1),
+        bank: params::bank_row(Some(instrument), &values[..count]),
+        on_bank: nav.on_bank_row(),
         focused,
         ink: super::ink(track),
     };
@@ -94,8 +96,19 @@ struct Ctx<'a> {
     names: &'a phosphor_app::param_names::Names,
     sections: std::borrow::Cow<'static, [Section]>,
     cursor: usize,
+    /// The bank row over a one-knob program control — the control, and the
+    /// row's reading — and whether the cursor is on it.
+    bank: Option<(usize, String)>,
+    on_bank: bool,
     focused: bool,
     ink: Color,
+}
+
+/// One row of a section's box: a control, or the bank row over one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Row {
+    Bank(usize),
+    Control(usize),
 }
 
 impl Ctx<'_> {
@@ -119,6 +132,20 @@ impl Ctx<'_> {
 
     fn here(&self) -> Option<usize> {
         section_of(&self.sections, self.cursor)
+    }
+
+    /// A section's rows, top down: its controls, the bank row over the
+    /// program control where there is one.
+    fn rows(&self, section: Section) -> Vec<Row> {
+        let bank = self.bank.as_ref().map(|(program, _)| *program);
+        (section.start..section.end)
+            .flat_map(|i| (bank == Some(i)).then_some(Row::Bank(i)).into_iter().chain([Row::Control(i)]))
+            .collect()
+    }
+
+    /// The row the cursor is on.
+    fn cursor_row(&self) -> Row {
+        if self.on_bank { Row::Bank(self.cursor) } else { Row::Control(self.cursor) }
     }
 
     /// The picture the cursor's section changes, and the envelope stage it
@@ -317,10 +344,18 @@ fn draw_page(buf: &mut Buffer, area: Rect, ctx: &Ctx, page: &[Placed], hits: &mu
 }
 
 /// One section: its name on a rule, then a row a control. A box cut short
-/// by the pane scrolls to keep the cursor in it.
+/// by the pane scrolls to keep the cursor in it. The box that holds a
+/// one-knob program control carries the bank on its rule — the row over
+/// the patch, at no cost of a row, so a panel that fitted a page still
+/// does.
 fn draw_box(buf: &mut Buffer, area: Rect, ctx: &Ctx, section: Section, hits: &mut HitMap) {
     let here = section.contains(ctx.cursor);
     title_rule(buf, area, section.name, here && ctx.focused);
+    if let Some((program, _)) = ctx.bank.as_ref().filter(|(program, _)| section.contains(*program)) {
+        let rule = Rect { height: 1, ..area };
+        bank_on_rule(buf, rule, ctx, *program);
+        hits.add(rule, Target::Control(Control::Bank(*program)));
+    }
     let rows = usize::from(area.height.saturating_sub(1));
     let first = if here { (ctx.cursor - section.start + 1).saturating_sub(rows) } else { 0 };
     for (row, index) in (section.start..section.end).skip(first).take(rows).enumerate() {
@@ -330,10 +365,38 @@ fn draw_box(buf: &mut Buffer, area: Rect, ctx: &Ctx, section: Section, hits: &mu
     }
 }
 
+/// The bank on a section's rule, at its right end — ` bank A1 of 16 ` —
+/// lit, and held, as a control's row is when the cursor is on it.
+fn bank_on_rule(buf: &mut Buffer, rule: Rect, ctx: &Ctx, program: usize) {
+    let selected = ctx.on_bank && program == ctx.cursor && ctx.focused;
+    let held = selected && ctx.nav.clip_view.synth_locked;
+    let reading = ctx.bank.as_ref().map_or(String::new(), |(_, reading)| reading.clone());
+    let reading = if held { format!("\u{2190}{reading}\u{2192}") } else { reading };
+    let text = format!(" {} {reading} ", params::BANK_ROW_NAME);
+    let width = text.chars().count() as u16;
+    if rule.width < width + 4 {
+        return;
+    }
+    let bg = if selected { theme::lighten(theme::bg_val(), 10) } else { theme::bg_val() };
+    put_str(buf, rule.right().saturating_sub(width + 1), rule.y, &text, reading_style(selected, held, bg));
+}
+
+/// A reading's style: held, on the cursor, or neither — a control's row
+/// and the bank on a rule alike.
+fn reading_style(selected: bool, held: bool, bg: Color) -> Style {
+    if held {
+        Style::default().fg(theme::playhead_fg()).bg(bg).add_modifier(Modifier::BOLD)
+    } else if selected {
+        Style::default().fg(theme::amber_bright_val()).bg(bg).add_modifier(Modifier::BOLD)
+    } else {
+        theme::bright().bg(bg)
+    }
+}
+
 /// One control: `cutoff  ━━━━━●──── 1.9k`, or a selector's word in place of
 /// the fader. The cursor's row is lit, and held it reads `←1.9k→`.
 fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
-    let selected = index == ctx.cursor && ctx.focused;
+    let selected = index == ctx.cursor && !ctx.on_bank && ctx.focused;
     let held = selected && ctx.nav.clip_view.synth_locked;
     let bg = if selected { theme::lighten(theme::bg_val(), 10) } else { theme::bg_val() };
     for x in area.x..area.right() {
@@ -344,13 +407,7 @@ fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
     put_str(buf, area.x + 1, area.y, &mark.name(&ctx.name(index), usize::from(NAME_W)), name_style);
     let reading = ctx.reading(index);
     let reading = if held { format!("\u{2190}{reading}\u{2192}") } else { reading };
-    let value_style = if held {
-        Style::default().fg(theme::playhead_fg()).bg(bg).add_modifier(Modifier::BOLD)
-    } else if selected {
-        Style::default().fg(theme::amber_bright_val()).bg(bg).add_modifier(Modifier::BOLD)
-    } else {
-        theme::bright().bg(bg)
-    };
+    let value_style = reading_style(selected, held, bg);
     let left = area.x + 1 + NAME_W + 1;
     let room = area.right().saturating_sub(left + 1);
     let is_selector = params::selector_label(ctx.nav, Some(ctx.instrument), ctx.values, index).is_some();
@@ -400,20 +457,41 @@ fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut
     let section = ctx.sections[page];
     let patch = ctx.reading(0);
     let title = format!("{} \u{00B7} {} \u{00B7} {}", ctx.instrument.label(), patch, track.name);
-    let knobs: Vec<FaceKnob> = (section.start..section.end)
-        .map(|i| FaceKnob {
+    // The page's knobs are its rows: the bank row's knob first where the
+    // page holds the program control it turns.
+    let rows = ctx.rows(section);
+    let knobs: Vec<FaceKnob> = rows
+        .iter()
+        .map(|&row| match row {
+            Row::Bank(_) => {
+                let (bank, count) = phosphor_app::program_bank::bank_of(ctx.instrument, ctx.values).unwrap_or((0, 1));
+                FaceKnob {
+                    name: params::BANK_ROW_NAME.to_string(),
+                    value: bank as f32 / (count.max(2) - 1) as f32,
+                    bipolar: false,
+                    text: phosphor_app::program_bank::bank_name(ctx.instrument, bank),
+                    live: true,
+                }
+            }
             // `∿` after the name of a knob an LFO is moving, as on the panel.
-            name: crate::ui::lfo::Mark::on_panel(ctx.nav, i).name(&ctx.name(i), usize::from(NAME_W)).trim_end().to_string(),
-            value: ctx.values.get(i).copied().unwrap_or(0.0),
-            bipolar: false,
-            text: ctx.reading(i),
-            live: true,
+            Row::Control(i) => FaceKnob {
+                name: crate::ui::lfo::Mark::on_panel(ctx.nav, i).name(&ctx.name(i), usize::from(NAME_W)).trim_end().to_string(),
+                value: ctx.values.get(i).copied().unwrap_or(0.0),
+                bipolar: false,
+                text: ctx.reading(i),
+                live: true,
+            },
         })
         .collect();
+    let at = rows.iter().position(|&row| row == ctx.cursor_row()).unwrap_or(0);
+    let (name, reading) = match ctx.cursor_row() {
+        Row::Bank(_) => (params::BANK_ROW_NAME.to_string(), ctx.bank.as_ref().map_or(String::new(), |(_, r)| r.clone())),
+        Row::Control(i) => (ctx.name(i), ctx.reading(i)),
+    };
     let readout = Line::from(vec![
-        Span::styled(format!(" {} ", ctx.name(ctx.cursor)), theme::amber_bright().add_modifier(Modifier::BOLD)),
-        Span::styled(ctx.reading(ctx.cursor), theme::bright()),
-        Span::styled(format!("  \u{00B7} {} {}/{}", section.name, ctx.cursor - section.start + 1, section.len()), theme::dim()),
+        Span::styled(format!(" {name} "), theme::amber_bright().add_modifier(Modifier::BOLD)),
+        Span::styled(reading, theme::bright()),
+        Span::styled(format!("  \u{00B7} {} {}/{}", section.name, at + 1, rows.len()), theme::dim()),
     ]);
     let (hot, stage) = ctx.hot();
     let picture = |buf: &mut Buffer, r: Rect| face_picture(buf, r, ctx, hot, stage);
@@ -426,14 +504,18 @@ fn face(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mut
             pages: names,
             page,
             knobs,
-            selected: Some(ctx.cursor - section.start),
+            selected: Some(at),
             readout,
             ink: ctx.ink,
             picture: &picture,
         },
         ctx.focused,
         hits,
-        &|knob| Control::Inst(section.start + knob),
+        &|knob| match rows.get(knob) {
+            Some(Row::Bank(program)) => Control::Bank(*program),
+            Some(Row::Control(i)) => Control::Inst(*i),
+            None => Control::Inst(section.start),
+        },
     );
 }
 

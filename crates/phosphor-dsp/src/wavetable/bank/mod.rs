@@ -1,6 +1,6 @@
-//! The factory patches: one list, grouped by category — Init, Bass, Lead,
-//! Pad, Pluck, Keys, FX — and stepped straight through, as a wavetable
-//! synth's preset arrows do; each patch's label names its category.
+//! The factory patches, a bank a category — init, bass, lead, pad, pluck,
+//! keys, fx — the bank's name the category's, shown on the panel's bank
+//! row.
 //!
 //! Every patch is written on top of Init in the units a player reads — a
 //! corner in hertz, a time in seconds, a detune in percent of the knob —
@@ -41,6 +41,18 @@ const CATEGORIES: [(&str, &[Recipe]); 7] = [
     ("keys", keys::PATCHES),
     ("fx", sweep::PATCHES),
 ];
+
+/// How many categories, and how many patches each holds, in patch order.
+pub const CATEGORY_COUNT: usize = CATEGORIES.len();
+pub const CATEGORY_SIZES: [usize; CATEGORY_COUNT] = {
+    let mut sizes = [0; CATEGORY_COUNT];
+    let mut c = 0;
+    while c < CATEGORY_COUNT {
+        sizes[c] = CATEGORIES[c].1.len();
+        c += 1;
+    }
+    sizes
+};
 
 /// Every patch.
 pub const PATCH_COUNT: usize = {

@@ -128,7 +128,9 @@ fn a_bank_step_keeps_the_program_number() {
         let roads: Vec<(usize, bool)> =
             bank_control(instrument).map(|bank| (bank, false)).into_iter().chain([(program, true)]).collect();
         for (control, coarse) in roads {
-            let slot = 5;
+            // The sixth program of the first bank, or its last where it is
+            // shorter: the wavetable synth's first bank is its Init alone.
+            let slot = 5.min(sizes[0] - 1);
             let mut params = panel_on(instrument, slot);
             for bank in 1..sizes.len() {
                 assert!(step(instrument, &mut params, control, true, coarse));
@@ -184,10 +186,14 @@ fn other_controls_are_left_alone() {
 }
 
 /// The program control's name says its place in its bank, in eight columns
-/// at most — the TEO-5's with the program's category.
+/// at most — the TEO-5's with the program's category, and on a one-knob
+/// instrument against the bank's size, so stepping round a bank is seen
+/// to come round. (Before, the Jupiter, the Junos and the phosphor synth
+/// said nothing of the place, and a Juno-106 stepped round its bank of
+/// eight looked like a bank of eight.)
 #[test]
 fn the_program_control_is_named_by_its_place_in_the_bank() {
-    use phosphor_dsp::{dx7, jupiter, prophet6, teo5};
+    use phosphor_dsp::{cs80, dx7, juno::j106, jupiter, organ, prophet6, teo5};
     let teo = panel_on(InstrumentType::Teo5, 2 * 16 + 6);
     let want = format!("07 {}", teo5::program_tag(2 * 16 + 6));
     assert_eq!(name(InstrumentType::Teo5, &teo, teo5::P_PROGRAM), Some(want));
@@ -196,9 +202,14 @@ fn the_program_control_is_named_by_its_place_in_the_bank() {
     assert_eq!(name(InstrumentType::Prophet6, &p6, prophet6::P_PROGRAM).as_deref(), Some("prog 47"));
     let dx7 = panel_on(InstrumentType::DX7, 32 + 31);
     assert_eq!(name(InstrumentType::DX7, &dx7, dx7::P_PATCH).as_deref(), Some("prog 32"));
-    // The Jupiter's labels carry their own number.
     let jupiter = panel_on(InstrumentType::Jupiter8, 9);
-    assert_eq!(name(InstrumentType::Jupiter8, &jupiter, jupiter::P_PATCH), None);
+    assert_eq!(name(InstrumentType::Jupiter8, &jupiter, jupiter::P_PATCH).as_deref(), Some("2/8"));
+    let juno106 = panel_on(InstrumentType::Juno106, 8 * 15 + 7);
+    assert_eq!(name(InstrumentType::Juno106, &juno106, j106::P_PATCH).as_deref(), Some("8/8"), "B88");
+    let cs80 = panel_on(InstrumentType::Cs80, 12);
+    assert_eq!(name(InstrumentType::Cs80, &cs80, cs80::P_PATCH).as_deref(), Some("2/16"), "B02");
+    let b3 = panel_on(InstrumentType::B3, 11);
+    assert_eq!(name(InstrumentType::B3, &b3, organ::P_PATCH).as_deref(), Some("12/28"));
     for instrument in BANKED {
         for sound in factory::sounds(instrument) {
             if let Some(name) = name(instrument, &sound.params, program_control(instrument)) {
@@ -227,4 +238,69 @@ fn a_typed_number_is_a_place_in_the_bank() {
     assert!(knob_for_number(InstrumentType::Teo5, &teo, teo5::P_PROGRAM, 0).is_none(), "the TEO counts from 1");
     let jupiter = panel_on(InstrumentType::Jupiter8, 0);
     assert!(knob_for_number(InstrumentType::Jupiter8, &jupiter, jupiter::P_PATCH, 3).is_none(), "its own numbers");
+}
+
+/// A bank row is drawn over exactly the one-knob controls numbered in more
+/// than one bank, and every bank of every banked instrument has a name the
+/// instrument's own numbers give it.
+#[test]
+fn the_one_knob_banks_get_a_named_row() {
+    use InstrumentType as I;
+    let rows: Vec<I> = BANKED.into_iter().filter(|&i| bank_row(i).is_some()).collect();
+    assert_eq!(rows, [I::Jupiter8, I::Juno60, I::Juno106, I::Synth, I::Cs80, I::Wavetable]);
+    for instrument in rows {
+        assert_eq!(bank_row(instrument), Some(program_control(instrument)));
+    }
+    let names = |i: I| (0..banks(i).unwrap().len()).map(|b| bank_name(i, b)).collect::<Vec<_>>();
+    assert_eq!(names(I::Juno106), ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"]);
+    assert_eq!(names(I::Juno60), ["1", "2", "3", "4", "5", "6", "7"]);
+    assert_eq!(names(I::Synth), ["P", "A", "B", "M", "W"]);
+    assert_eq!(names(I::Cs80), ["A", "B"]);
+    assert_eq!(names(I::Wavetable), ["init", "bass", "lead", "pad", "pluck", "keys", "fx"]);
+    assert_eq!(names(I::Prophet6), ["1", "2", "3", "4", "5"]);
+    assert_eq!(bank_label(I::Juno106, &panel_on(I::Juno106, 8 * 9 + 3)).as_deref(), Some("B2"));
+}
+
+/// Every program of every bank is its own sound: no two factory panels of
+/// an instrument are the same once the selectors are set aside — the
+/// proof that the 128 the add browser counts on the Juno-106 are 128, not
+/// a few decoded over and over. (The DX7 keeps its voices inside the
+/// plugin, so its panels are alike by design.)
+#[test]
+fn every_program_is_its_own_sound() {
+    for instrument in BANKED.into_iter().filter(|&i| i != InstrumentType::DX7) {
+        let selectors = crate::factory::selectors(instrument);
+        let panels: Vec<Vec<f32>> = factory::sounds(instrument)
+            .into_iter()
+            .map(|sound| sound.params.iter().enumerate().filter(|(i, _)| !selectors.contains(i)).map(|(_, v)| *v).collect())
+            .collect();
+        for (a, first) in panels.iter().enumerate() {
+            for (b, second) in panels.iter().enumerate().skip(a + 1) {
+                assert_ne!(first, second, "{instrument:?}: programs {a} and {b} are the same panel");
+            }
+        }
+    }
+}
+
+/// What a turn says: nothing inside a bank, the bank's start come round
+/// to with the bank H/L reaches next, and every bank landed in — the first
+/// again, or a shorter bank's last.
+#[test]
+fn a_turn_says_where_it_came_round_or_landed() {
+    use InstrumentType as I;
+    assert_eq!(turn_message(I::Juno106, 0, 1, Turn::Program(1)), None);
+    assert_eq!(
+        turn_message(I::Juno106, 7, 0, Turn::Program(1)).as_deref(),
+        Some("bank A1 starts over \u{00b7} 1/8 Brass \u{00b7} H/L for bank A2")
+    );
+    assert_eq!(
+        turn_message(I::Juno106, 0, 7, Turn::Program(-1)).as_deref(),
+        Some("bank A1 comes round \u{00b7} 8/8 Piano I \u{00b7} H/L for bank B8")
+    );
+    assert_eq!(turn_message(I::Juno106, 120, 0, Turn::Bank(true)).as_deref(), Some("bank A1, the first again \u{00b7} 1/8 Brass"));
+    let clamped = turn_message(I::Cs80, 11 + 15, 10, Turn::Bank(true)).unwrap();
+    assert!(clamped.starts_with("bank A has 11, so on its last \u{00b7} 11/11 "), "{clamped}");
+    let organ = turn_message(I::B3, 27, 0, Turn::Program(1)).unwrap();
+    assert!(organ.starts_with("round again \u{00b7} 1/28 Jazz Trio"), "{organ}");
+    assert_eq!(turn_message(I::DX7, 31, 0, Turn::Program(1)).map(|m| m.starts_with("cartridge ROM1A starts over")), Some(true));
 }

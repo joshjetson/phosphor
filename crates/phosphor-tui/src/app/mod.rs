@@ -39,6 +39,7 @@ pub(crate) mod clip_ride;
 mod clip_select;
 mod clip_snap;
 mod context_menu;
+mod program_menu;
 mod computer_keys;
 mod control_value;
 mod cs80_keys;

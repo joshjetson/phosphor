@@ -226,6 +226,11 @@ pub(crate) enum Control {
     Inst(usize),
     /// The instrument's control `n` in the narrow `[synth]` column.
     Strip(usize),
+    /// The bank row over the program control `n` on the `[inst]` tab —
+    /// panel or face — and in the narrow column: the same control, turned
+    /// a bank at a time (`NavState::on_bank_row`).
+    Bank(usize),
+    StripBank(usize),
     /// Row `n` of the open effect's panel or face: an audio effect's, a
     /// MIDI effect's.
     Fx(usize),
@@ -252,10 +257,10 @@ impl Control {
     /// LFO and the rest of the pads' and the step grid's knobs only turn.
     pub(crate) fn types(self, nav: &NavState) -> bool {
         match self {
-            Self::Inst(_) | Self::EqKnob(_) | Self::EqHeld(_) => true,
+            Self::Inst(_) | Self::Bank(_) | Self::EqKnob(_) | Self::EqHeld(_) => true,
             Self::Fx(_) => nav.clip_view.fx.midi_slot.is_none(),
             Self::Pad(knob) => knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT,
-            Self::Strip(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) => false,
+            Self::Strip(_) | Self::StripBank(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) => false,
         }
     }
 }

@@ -49,6 +49,25 @@ fn polyphony() {
     assert!(peak(&out) > 0.005 && peak(&out) < 1.0, "peak={}", peak(&out));
 }
 
+/// No factory patch leaves the instrument off centre: a held chord's mean
+/// over the second it sustains, against the loudest the patch gets, as
+/// the 106's test measures it. Before the pulse was coupled into the
+/// filter, 31 of the 56 carried an offset, the worst of them over half
+/// their own peak.
+#[test]
+fn no_factory_patch_carries_an_offset() {
+    let chord = [48, 55, 60, 64, 67].map(|note| note_on(note, 100, 0));
+    for (pi, label) in PATCH_LABELS.iter().enumerate() {
+        let mut s = Juno60Synth::new();
+        s.init(44100.0, 64);
+        s.set_parameter(P_PATCH, patch_knob(pi));
+        let out = process_buffers(&mut s, &chord, 1030);
+        let held = &out[22_050..];
+        let mean = held.iter().map(|&v| f64::from(v)).sum::<f64>() / held.len() as f64;
+        assert!(mean.abs() <= 0.05 * f64::from(peak(&out)), "{label}: held {mean:.4} off centre, peak {}", peak(&out));
+    }
+}
+
 #[test]
 fn all_patches_produce_sound() {
     for pi in 0..PATCH_COUNT {

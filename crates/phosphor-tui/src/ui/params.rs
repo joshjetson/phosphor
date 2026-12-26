@@ -209,6 +209,21 @@ pub(crate) fn reading_text(reading: phosphor_dsp::reading::Reading) -> String {
     }
 }
 
+/// The bank row drawn over a one-knob program control — the Junos', the
+/// Jupiter's, the phosphor synth's, the CS-80's: the control it turns a
+/// bank at a time, and what it reads, the bank and how many there are
+/// (`A1 of 16`). See `phosphor_app::program_bank::bank_row`.
+pub(super) fn bank_row(instrument: Option<InstrumentType>, params: &[f32]) -> Option<(usize, String)> {
+    use phosphor_app::program_bank;
+    let instrument = instrument?;
+    let program = program_bank::bank_row(instrument)?;
+    let (bank, count) = program_bank::bank_of(instrument, params)?;
+    Some((program, format!("{} of {count}", program_bank::bank_name(instrument, bank))))
+}
+
+/// The bank row's name, in the name column.
+pub(super) const BANK_ROW_NAME: &str = "bank";
+
 /// What a panel calls control `index`: [`phosphor_app::param_names::control_name`],
 /// or — for a panel with no instrument of its own behind it — the name the
 /// panel lists there.

@@ -129,6 +129,24 @@ fn a_wheel_picks_up_its_partner() {
     assert!((picked - 0.01).abs() < 2.0e-4, "{picked}");
 }
 
+/// A wheel with a tuned filter keeps little of its partner: wheel 44, the
+/// 5⅓′ of middle C, carried wheel 87's D at 4.7 kHz as loudly as wheel 13
+/// carries its partner, a whistle a tritone off every C played with that
+/// bar out. Its filter, tuned twelve times lower, takes it down by more
+/// than 25 dB; the untuned wheel 13 keeps all of its own.
+#[test]
+fn a_tuned_wheel_filters_out_its_partner() {
+    let mut generator = ToneGenerator::new();
+    generator.set_speed(RATE, 1.0);
+    generator.set_leakage(0.01);
+    let tuned = render(&mut generator, 44, 1.0);
+    let picked = tone_amplitude(&tuned, wheel_hz(87), RATE);
+    assert!(picked < 0.01 * 0.056, "wheel 44 keeps {picked} of wheel 87");
+    let high = render(&mut generator, 73, 1.0);
+    let hum = tone_amplitude(&high, wheel_hz(25), RATE);
+    assert!(hum < 0.01 * 0.056, "wheel 73 keeps {hum} of wheel 25");
+}
+
 /// After a reset the generator plays the same samples again.
 #[test]
 fn a_reset_replays_the_same_render() {

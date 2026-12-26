@@ -76,6 +76,7 @@ pub use sampler_view::*;
 pub use track::*;
 pub use transport_ui::*;
 pub use whats_new::*;
+mod bank_row;
 mod navigation;
 mod params;
 pub use params::{PanelView, PANEL_STEP, PANEL_STRIDE};

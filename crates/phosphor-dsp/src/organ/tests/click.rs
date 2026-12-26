@@ -1,7 +1,6 @@
 //! Key click: contacts that spread and bounce, and then settle.
 
-use super::{held, organ_with, render, Event, RATE};
-use crate::filter::OnePole;
+use super::{held, ms, organ_with, render, treble_energy, Event};
 use crate::organ::*;
 use phosphor_plugin::Plugin;
 
@@ -13,22 +12,6 @@ fn console(click: f32) -> [f32; PARAM_COUNT] {
     p[P_VIB_UPPER] = 0.0;
     p[P_CLICK] = click;
     p
-}
-
-fn ms(milliseconds: f64) -> usize {
-    (milliseconds * RATE / 1000.0) as usize
-}
-
-/// The energy above about 4 kHz: four one-pole high-passes in a row, so the
-/// tone itself, a decade below, is 80 dB down and what is summed is the
-/// click, not the organ.
-fn treble_energy(x: &[f32]) -> f64 {
-    let a = OnePole::coefficient(4_000.0, RATE);
-    let mut stages = [OnePole::default(); 4];
-    x.iter()
-        .map(|&v| stages.iter_mut().fold(f64::from(v), |signal, stage| stage.high(signal, a)))
-        .map(|high| high * high)
-        .sum()
 }
 
 /// With the click up, the first five milliseconds of a key carry at least
@@ -44,6 +27,47 @@ fn a_key_clicks_with_the_click_up_and_fades_in_with_it_down() {
     let (clean, clicking) = (onset(0.0), onset(1.0));
     let db = 10.0 * (clicking / clean.max(1.0e-30)).log10();
     assert!(db >= 20.0, "the click is only {db:.1} dB over the clean onset");
+}
+
+/// A key let go clicks well under the key struck: at least 8 dB less treble
+/// in the release's five milliseconds than in the press's, over a spread of
+/// keys. At half the press's depth the release measured only 4 to 5 dB
+/// under it, heard into the silence after the note as a squeak.
+#[test]
+fn a_release_clicks_well_under_a_press() {
+    let (mut pressed, mut released) = (0.0, 0.0);
+    for note in (48..=84).step_by(6) {
+        let mut organ = organ_with(console(0.5));
+        let out = render(&mut organ, &[held(note), (ms(100.0), 0x80, note, 0)], ms(110.0));
+        let mut clean = organ_with(console(0.0));
+        let plain = render(&mut clean, &[held(note), (ms(100.0), 0x80, note, 0)], ms(110.0));
+        let click: Vec<f32> = out.iter().zip(&plain).map(|(a, b)| a - b).collect();
+        pressed += treble_energy(&click[..ms(5.0)]);
+        released += treble_energy(&click[ms(100.0)..ms(105.0)]);
+    }
+    let db = 10.0 * (pressed / released.max(1.0e-30)).log10();
+    assert!(db >= 8.0, "the release clicks only {db:.1} dB under the press");
+}
+
+/// The click is a tick, not a fizz: over a spread of keys at the panel's
+/// click, what it carries above 10 kHz (four poles of high-pass, so a
+/// little of the kilohertz below leaks into the count) is at least 51 dB
+/// under all of it. Through one pole of treble cut it was 48.7 dB under, a
+/// hiss to 20 kHz at the start of every note; through two, 54.
+#[test]
+fn the_click_carries_little_above_ten_kilohertz() {
+    let (mut fizz, mut all) = (0.0, 0.0);
+    for note in (48..=84).step_by(6) {
+        let mut organ = organ_with(console(0.5));
+        let out = render(&mut organ, &[held(note)], ms(10.0));
+        let mut clean = organ_with(console(0.0));
+        let plain = render(&mut clean, &[held(note)], ms(10.0));
+        let click: Vec<f32> = out.iter().zip(&plain).map(|(a, b)| a - b).collect();
+        fizz += super::energy_above(&click, 10_000.0);
+        all += click.iter().map(|&v| f64::from(v) * f64::from(v)).sum::<f64>();
+    }
+    let db = 10.0 * (fizz / all).log10();
+    assert!(db <= -51.0, "the click carries {db:.1} dB of itself above 10 kHz");
 }
 
 /// Every contact has settled within six milliseconds — the longest spread

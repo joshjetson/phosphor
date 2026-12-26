@@ -39,12 +39,14 @@ pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::bbd_chorus::BbdChorus;
+use crate::dc_block::DcBlock;
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
 use crate::switch::{knob_for, selector};
 
 use super::bender::Bender;
 use super::noise::NoiseGen;
+use super::COUPLING_HZ;
 use bank::BANK;
 use circuits::CHORUS;
 use curves::*;
@@ -87,14 +89,21 @@ const WHEEL_VIBRATO: f64 = 0.5;
 /// assertion that noticed.
 ///
 /// Measured across all 56 on an eight-note chord at velocity 127: the loudest
-/// attack is 44 TUBA at 0.515 out of the instrument, and the loudest sample
-/// anywhere is 77 SURF at 0.687, which arrives 4.7 s into the chord because
+/// attack is 38 GLOCKEN at 0.386 out of the instrument, and the loudest sample
+/// anywhere is 77 SURF at 0.745, which arrives 4.7 s into the chord because
 /// the patch is a noise wash swept by an 0.31 Hz LFO. Held for thirty seconds
 /// it goes no further. Six voices, so an eight-note chord steals two of them —
 /// these are six-voice peaks. Nothing in the bank reaches the saturator's
 /// knee, so every patch on every voicing is the trimmed voice sum sample for
 /// sample.
-const OUTPUT_TRIM: f32 = 0.277;
+///
+/// Raised from 0.277 when the pulse was coupled into the filter: the DC
+/// level a narrowed pulse used to leave on 31 of the patches had been
+/// counted as loudness, and with it gone the bank's median by triad RMS
+/// measured 2 dB down. Raised by as much as keeps 77 SURF, the loudest
+/// sample in the bank, under the knee (0.742 on the scan's chord): the
+/// median comes back to within 1.2 dB of where it stood.
+const OUTPUT_TRIM: f32 = 0.305;
 
 // ── Juno-60 Synth ──
 
@@ -102,6 +111,9 @@ pub struct Juno60Synth {
     voices: Vec<JunoVoice>,
     lfo: JunoLfo,
     chorus: Option<BbdChorus>,
+    /// The voice sum's coupling capacitor, and its pole at the rate.
+    coupling: DcBlock,
+    coupling_pole: f64,
     noise: NoiseGen,
     sample_rate: f64,
     pub params: [f32; PARAM_COUNT],
@@ -116,6 +128,8 @@ impl Juno60Synth {
             voices: Vec::new(),
             lfo: JunoLfo::new(),
             chorus: None,
+            coupling: DcBlock::new(),
+            coupling_pole: DcBlock::coefficient(COUPLING_HZ, 44_100.0),
             noise: NoiseGen::new(44100.0),
             sample_rate: 44100.0,
             params: PARAM_DEFAULTS,
@@ -200,6 +214,7 @@ impl Juno60Synth {
 
     fn kill_all(&mut self) {
         for v in &mut self.voices { v.kill(); }
+        self.coupling.reset();
         if let Some(ref mut chorus) = self.chorus { chorus.clear(); }
     }
 
@@ -251,6 +266,7 @@ impl Plugin for Juno60Synth {
         self.sample_rate = sample_rate;
         self.voices = (0..MAX_VOICES).map(|index| JunoVoice::new(sample_rate, index)).collect();
         self.chorus = Some(BbdChorus::new(sample_rate));
+        self.coupling_pole = DcBlock::coefficient(COUPLING_HZ, sample_rate);
         self.noise = NoiseGen::new(sample_rate);
     }
 
@@ -324,6 +340,7 @@ impl Plugin for Juno60Synth {
             for v in &mut self.voices {
                 mono += v.tick(&patch, lfo_out, pitch_ratio, noise_val) as f32;
             }
+            let mono = self.coupling.tick(f64::from(mono), self.coupling_pole) as f32;
 
             // BBD Chorus
             let (left, right) = if let Some(ref mut chorus) = self.chorus {

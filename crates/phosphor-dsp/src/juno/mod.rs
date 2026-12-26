@@ -24,3 +24,15 @@ mod switches;
 pub use j60::*;
 
 const TWO_PI: f64 = std::f64::consts::TAU;
+
+/// The corner of the capacitor both Junos' summed voices leave through.
+///
+/// The ladder bends the mix through a curve that is the same both ways up,
+/// but a saw and a sub locked to its reset are not, so a hard-driven voice
+/// comes out of the filter a little off centre, and the VCA shapes that
+/// offset with the envelope. On the instruments the output stages are
+/// capacitor coupled (E: per voice after the filter and again before the
+/// HPF, as the clones measure the boards); one stage on the sum takes the
+/// same offset out. At the house's 12 Hz, as the Prophet-6's and the
+/// TEO-5's blockers sit: −0.2 dB at the 106's lowest shelf corner, 59 Hz.
+const COUPLING_HZ: f64 = 12.0;

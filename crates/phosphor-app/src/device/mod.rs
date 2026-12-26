@@ -271,6 +271,7 @@ impl crate::state::NavState {
         let Some(here) = sections::section_of(&list, self.clip_view.synth_param_cursor) else { return };
         let to = (here as i32 + delta).clamp(0, list.len() as i32 - 1) as usize;
         self.clip_view.synth_param_cursor = list[to].start;
+        self.clip_view.on_bank = false;
     }
 }
 

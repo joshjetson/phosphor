@@ -67,6 +67,25 @@ fn every_factory_patch_speaks_and_stays_finite() {
     }
 }
 
+/// No factory patch leaves the instrument off centre: a held chord's mean,
+/// over the second it sustains, against the loudest the patch gets. Before
+/// the pulse was coupled into the filter, B33 LUTE sat 0.72 off centre
+/// against a peak of 0.79 — its note was a DC level with a little sound on
+/// it — and 72 of the 128 carried an offset.
+#[test]
+fn no_factory_patch_carries_an_offset() {
+    let chord = [48, 55, 60, 64, 67].map(|note| note_on(note, 0));
+    for (patch, label) in PATCH_LABELS.iter().enumerate() {
+        let mut s = synth(&[(P_PATCH, patch_knob(patch))]);
+        let out = render(&mut s, &chord, 1.5);
+        let held = &out[(0.5 * RATE) as usize..];
+        let mean = held.iter().map(|&v| f64::from(v)).sum::<f64>() / held.len() as f64;
+        // A twentieth: a second of a chord whose lowest note is 65 Hz
+        // leaves a part cycle in any mean.
+        assert!(mean.abs() <= 0.05 * f64::from(peak(&out)), "{label}: held {mean:.4} off centre, peak {}", peak(&out));
+    }
+}
+
 #[test]
 fn the_self_oscillating_patches_speak_at_once() {
     // A31 Clock Chimes and B41 Resonant Rise sit at full resonance; the
