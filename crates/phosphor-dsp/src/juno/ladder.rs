@@ -85,3 +85,18 @@ pub(super) fn gain_for(hz: f64, sr: f64) -> f64 {
     let freq = hz.min(sr * 0.45);
     (std::f64::consts::PI * freq / sr).tan()
 }
+
+/// The corner to ask the ladder for so that it rings at `hz` when it
+/// self-oscillates.
+///
+/// The loop is closed through the last stage's trapezoidal state, which
+/// stands half a sample ahead of its output, so the loop carries half a
+/// sample of delay the analog one does not. Four poles turn that into a
+/// pitch error of about −(π/2)·hz/sr: a ladder ringing at 992 Hz at 48 kHz
+/// came out 3% flat, half a semitone. Raising the corner by the same
+/// fraction, in proportion to the resonance, cancels it where the ring is
+/// the note and leaves the corner alone where there is no ring.
+#[inline]
+pub(super) fn ringing_at(hz: f64, resonance: f64, sr: f64) -> f64 {
+    hz * (1.0 + std::f64::consts::FRAC_PI_2 * hz / sr * resonance.clamp(0.0, 1.0))
+}

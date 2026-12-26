@@ -38,15 +38,15 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[test]
 fn the_rom_is_the_shape_the_decoder_expects() {
     assert_eq!(rom().len(), 2304);
-    for patch in 0..PATCH_COUNT {
+    for (patch, number) in PATCH_NUMBERS.iter().enumerate() {
         let bytes = rom_bytes(patch);
-        assert!(bytes[..16].iter().all(|&b| b <= 127), "{} has a slider past 127", PATCH_NUMBERS[patch]);
+        assert!(bytes[..16].iter().all(|&b| b <= 127), "{number} has a slider past 127");
         let (sw1, sw2) = (bytes[16], bytes[17]);
-        assert_eq!((sw1 & 0b111).count_ones(), 1, "{} range bits {sw1:#04x}", PATCH_NUMBERS[patch]);
-        assert_eq!(sw1 & 0x80, 0, "{} switch byte 1 bit 7", PATCH_NUMBERS[patch]);
-        assert_eq!(sw2 & 0xE0, 0, "{} switch byte 2 bits 5-7", PATCH_NUMBERS[patch]);
+        assert_eq!((sw1 & 0b111).count_ones(), 1, "{number} range bits {sw1:#04x}");
+        assert_eq!(sw1 & 0x80, 0, "{number} switch byte 1 bit 7");
+        assert_eq!(sw2 & 0xE0, 0, "{number} switch byte 2 bits 5-7");
         // The PWM slider's converter tops out at 105 on the instrument.
-        assert!(bytes[3] <= 105, "{} PWM {}", PATCH_NUMBERS[patch], bytes[3]);
+        assert!(bytes[3] <= 105, "{number} PWM {}", bytes[3]);
     }
 }
 
@@ -65,8 +65,8 @@ fn the_rom_is_the_factory_bank() {
 
 #[test]
 fn every_patch_round_trips() {
-    for patch in 0..PATCH_COUNT {
-        assert_eq!(encode(&panel(patch)), rom_bytes(patch), "{}", PATCH_NUMBERS[patch]);
+    for (patch, number) in PATCH_NUMBERS.iter().enumerate() {
+        assert_eq!(encode(&panel(patch)), rom_bytes(patch), "{number}");
     }
 }
 
@@ -153,17 +153,17 @@ fn the_defaults_are_a11_with_the_bender_a_whole_tone() {
 
 #[test]
 fn switches_step_one_position_per_press() {
-    for index in 0..PARAM_COUNT {
+    for (index, name) in PARAM_NAMES.iter().enumerate() {
         let Some(count) = discrete_steps(index) else {
-            assert_eq!(step_discrete(index, 0.42, true), 0.42, "slider {index} moved");
+            assert_eq!(step_discrete(index, 0.42, true), 0.42, "slider {name} moved");
             continue;
         };
         let mut knob = 0.0;
         for step in 1..count {
             knob = step_discrete(index, knob, true);
-            assert_eq!(selector(knob, count), step, "{} up to {step}", PARAM_NAMES[index]);
+            assert_eq!(selector(knob, count), step, "{name} up to {step}");
         }
-        assert_eq!(selector(step_discrete(index, knob, true), count), count - 1, "{} ran off the top", PARAM_NAMES[index]);
+        assert_eq!(selector(step_discrete(index, knob, true), count), count - 1, "{name} ran off the top");
         assert!(discrete_label(index, knob).is_some());
     }
 }

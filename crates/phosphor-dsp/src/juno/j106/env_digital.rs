@@ -56,15 +56,6 @@ impl DigitalEnv {
         *self = Self::new();
     }
 
-    pub(super) fn is_active(&self) -> bool {
-        self.stage != Stage::Idle
-    }
-
-    /// Whether the key is still down: attack, decay or sustain.
-    pub(super) fn is_held(&self) -> bool {
-        matches!(self.stage, Stage::Attack | Stage::Decay)
-    }
-
     /// One firmware tick.
     pub(super) fn tick(&mut self, s: &EnvSettings) -> u16 {
         match self.stage {

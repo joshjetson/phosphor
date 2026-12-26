@@ -20,10 +20,20 @@ fn poly_blep(t: f64, dt: f64) -> f64 {
 //
 // One ramp per voice, reset by the divider. On a Juno-6/60 the reset is a PNP
 // transistor fired on the falling edge of the clock and the integrator charges
-// positive, so the ramp is a *falling* sawtooth; the pulse is a comparator on
-// that same ramp, so it is phase-locked to it and its edge lands wherever the
-// threshold crosses; the sub is a D-type flip-flop on the clock, so it is
-// exactly half the frequency and in phase with the reset.
+// positive, so the ramp is a *falling* sawtooth; on a Juno-106 the integrator
+// runs the other way and the sawtooth *rises*. Either way the pulse is a
+// comparator on that same ramp, so it is phase-locked to it and its edge lands
+// wherever the threshold crosses; the sub is a D-type flip-flop on the clock,
+// so it is exactly half the frequency and in phase with the reset.
+
+/// Which way the ramp runs between resets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Polarity {
+    /// The Juno-6 and Juno-60: 1 down to −1 across the period.
+    Falling,
+    /// The Juno-106: −1 up to 1.
+    Rising,
+}
 
 #[derive(Debug, Clone)]
 pub(super) struct JunoDco {
@@ -31,16 +41,35 @@ pub(super) struct JunoDco {
     sub_phase: bool, // flip-flop for sub-oscillator
     freq: f64,
     dt: f64,
+    /// The step the counter takes up at its next reset. The 106's divider is
+    /// only reloaded at the start of a cycle, so a new pitch lands there;
+    /// [`Self::set_freq`] takes it at once and keeps the two the same,
+    /// [`Self::reload_at_reset`] leaves it waiting for the reset.
+    next_dt: f64,
+    polarity: Polarity,
 }
 
 impl JunoDco {
     pub(super) fn new() -> Self {
-        Self { phase: 0.0, sub_phase: false, freq: 440.0, dt: 0.01 }
+        Self { phase: 0.0, sub_phase: false, freq: 440.0, dt: 0.01, next_dt: 0.01, polarity: Polarity::Falling }
+    }
+
+    /// The same DCO with its ramp running the other way.
+    pub(super) fn with_polarity(self, polarity: Polarity) -> Self {
+        Self { polarity, ..self }
     }
 
     pub(super) fn set_freq(&mut self, freq: f64, sr: f64) {
         self.freq = freq.clamp(0.1, sr * 0.45);
         self.dt = self.freq / sr;
+        self.next_dt = self.dt;
+    }
+
+    /// A new step per sample, `freq / sr`, taken up only at the next reset,
+    /// as the Juno-106's counters take a new divide ratio. The caller has
+    /// bounded it.
+    pub(super) fn reload_at_reset(&mut self, dt: f64) {
+        self.next_dt = dt;
     }
 
     /// Returns (saw, pulse, sub_osc).
@@ -50,11 +79,18 @@ impl JunoDco {
         if self.phase >= 1.0 {
             self.phase -= 1.0;
             self.sub_phase = !self.sub_phase; // divide by 2
+            self.dt = self.next_dt;
         }
         let t = self.phase;
 
-        // Sawtooth: falling, 1 down to -1 across the period
-        let saw = 1.0 - 2.0 * t + poly_blep(t, dt);
+        // Sawtooth: falling, 1 down to -1 across the period, or the same
+        // turned over. A branch on the switch rather than a multiply by ±1,
+        // so the falling ramp is the expression it always was.
+        let falling = 1.0 - 2.0 * t + poly_blep(t, dt);
+        let saw = match self.polarity {
+            Polarity::Falling => falling,
+            Polarity::Rising => -falling,
+        };
 
         // Pulse: the comparator threshold on the same ramp
         let pw = pulse_width.clamp(0.05, 0.95);

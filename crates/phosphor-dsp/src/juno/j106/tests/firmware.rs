@@ -1,6 +1,7 @@
 //! The firmware's laws, against the formulas they come from and the
 //! measured anchors the research gives (memory `reference_juno106_synthesis`).
 
+use super::super::super::bender::Bender;
 use super::super::super::switches::knob_for;
 use super::super::curves::*;
 use super::super::env_digital::{DigitalEnv, EnvSettings, Stage};
@@ -23,7 +24,7 @@ fn panel(edits: &[(usize, f32)]) -> [f32; PARAM_COUNT] {
 }
 
 /// One voice playing `note` through `ticks` ticks: every tick's voltages.
-fn play(p: &[f32; PARAM_COUNT], note: u8, perf: Performance, ticks: usize) -> Vec<Cv> {
+fn play(p: &[f32; PARAM_COUNT], note: u8, perf: Bender, ticks: usize) -> Vec<Cv> {
     let s = Settings::from_panel(p);
     let mut cpu = Firmware::new();
     cpu.key_on(0, note, true);
@@ -116,9 +117,12 @@ fn the_decay_falls_toward_sustain_in_a_time_of_its_own() {
 
 #[test]
 fn the_envelope_multiply_is_the_cpus() {
-    // Three partial products, each one's low byte dropped.
-    assert_eq!(scale(0x3FFF, 0x1000), 0x3F * 0x10 + ((0x3F * 0x00) >> 8) + ((0xFF * 0x10) >> 8));
-    assert_eq!(scale(0x0100, 0xFFF4), 0xFF + ((0x01 * 0xF4) >> 8));
+    // Three partial products, each one's low byte dropped: 0x01FF × 0xFFFF
+    // is 1·255 + (1·255 >> 8) + (255·255 >> 8) = 255 + 0 + 254, one short
+    // of the 510 a whole multiply gives.
+    assert_eq!(scale(0x01FF, 0xFFFF), 509);
+    assert_eq!((0x01FF * 0xFFFF) >> 16, 510);
+    assert_eq!(scale(0x3FFF, 0x1000), 1023);
     // The smallest step there is still ends the release.
     let mut env = DigitalEnv { level: ENV_FULL, stage: Stage::Release };
     let settings = EnvSettings { attack_step: 1, decay_multiplier: 0x1000, sustain: 0, release_multiplier: decay_multiplier(0) };
@@ -205,31 +209,31 @@ fn keyboard_follow_is_one_to_one_round_middle_c() {
     // The service manual's VCF test: freq 49, kybd at the top, 248 Hz at C4
     // and 992 Hz at C6.
     let p = panel(&[(P_CUTOFF, slider(49)), (P_KEY_FOLLOW, 1.0), (P_ENV_MOD, 0.0), (P_VCF_LFO, 0.0)]);
-    let at = |note: u8| play(&p, note, Performance::default(), 3)[2].cutoff_hz;
+    let at = |note: u8| play(&p, note, Bender::default(), 3)[2].cutoff_hz;
     assert!(within(at(60), 248.0, 0.01), "C4: {:.1} Hz", at(60));
     assert!(within(at(84), 992.0, 0.03), "C6: {:.1} Hz", at(84));
     let still = panel(&[(P_CUTOFF, slider(49)), (P_KEY_FOLLOW, 0.0), (P_ENV_MOD, 0.0), (P_VCF_LFO, 0.0)]);
-    let flat = |note: u8| play(&still, note, Performance::default(), 3)[2].cutoff_hz;
+    let flat = |note: u8| play(&still, note, Bender::default(), 3)[2].cutoff_hz;
     assert_eq!(flat(36), flat(96), "keyboard follow at zero still moved the cutoff");
 }
 
 #[test]
 fn the_envelope_sweeps_the_whole_range_and_the_switch_turns_it_over() {
     let up = panel(&[(P_CUTOFF, 0.0), (P_ENV_MOD, 1.0), (P_KEY_FOLLOW, 0.0), (P_ATTACK, 0.0), (P_SUSTAIN, 1.0)]);
-    let top = play(&up, 60, Performance::default(), 3)[2].cutoff_hz;
+    let top = play(&up, 60, Bender::default(), 3)[2].cutoff_hz;
     assert!(top > 20_000.0, "a full envelope from the bottom reached only {top:.0} Hz");
     let mut down = up;
     down[P_CUTOFF] = 1.0;
     down[P_ENV_POLARITY] = knob_for(1, 2);
-    let bottom = play(&down, 60, Performance::default(), 3)[2].cutoff_hz;
+    let bottom = play(&down, 60, Bender::default(), 3)[2].cutoff_hz;
     assert!(bottom < cutoff_hz(16_256 - 16_000), "inverted from the top reached only {bottom:.0} Hz");
 }
 
 #[test]
 fn the_lever_bends_the_filter_three_point_six_octaves() {
     let p = panel(&[(P_CUTOFF, slider(49)), (P_KEY_FOLLOW, 0.0), (P_ENV_MOD, 0.0), (P_VCF_LFO, 0.0), (P_BEND_VCF, 1.0)]);
-    let rest = play(&p, 60, Performance::default(), 2)[1].cutoff_hz;
-    let bent = play(&p, 60, Performance { bend: 1.0, wheel: 0.0 }, 2)[1].cutoff_hz;
+    let rest = play(&p, 60, Bender::default(), 2)[1].cutoff_hz;
+    let bent = play(&p, 60, Bender { bend: 1.0, wheel: 0.0 }, 2)[1].cutoff_hz;
     assert!(within((bent / rest).log2(), 3.6, 0.01), "{:.2} octaves", (bent / rest).log2());
 }
 
@@ -239,11 +243,11 @@ fn the_lever_bends_the_filter_three_point_six_octaves() {
 fn the_pitch_is_the_key_through_the_range_switch_and_the_bender() {
     for (range, want) in [(0usize, 220.0), (1, 440.0), (2, 880.0)] {
         let p = panel(&[(P_RANGE, knob_for(range, 3)), (P_DCO_LFO, 0.0)]);
-        let got = play(&p, 69, Performance::default(), 2)[1].pitch_hz;
+        let got = play(&p, 69, Bender::default(), 2)[1].pitch_hz;
         assert!(within(got, want, 1e-9), "range {range}: {got} Hz");
     }
     let p = panel(&[(P_RANGE, knob_for(1, 3)), (P_DCO_LFO, 0.0), (P_BEND_DCO, knob_for(2, 13))]);
-    let bent = play(&p, 69, Performance { bend: 1.0, wheel: 0.0 }, 2)[1].pitch_hz;
+    let bent = play(&p, 69, Bender { bend: 1.0, wheel: 0.0 }, 2)[1].pitch_hz;
     assert!(within(bent, 440.0 * 2f64.powf(2.0 / 12.0), 1e-9), "a whole-tone bend gave {bent} Hz");
 }
 
@@ -251,7 +255,7 @@ fn the_pitch_is_the_key_through_the_range_switch_and_the_bender() {
 fn the_lever_brings_in_vibrato_at_the_lfo_mod_depth() {
     let p = panel(&[(P_DCO_LFO, 0.0), (P_LFO_MOD, 1.0), (P_LFO_RATE, slider(100)), (P_LFO_DELAY, 0.0)]);
     let swing = |wheel: f64| {
-        let hz: Vec<f64> = play(&p, 69, Performance { bend: 0.0, wheel }, 200).iter().map(|cv| cv.pitch_hz).collect();
+        let hz: Vec<f64> = play(&p, 69, Bender { bend: 0.0, wheel }, 200).iter().map(|cv| cv.pitch_hz).collect();
         let (lo, hi) = hz.iter().fold((f64::MAX, f64::MIN), |(lo, hi), &f| (lo.min(f), hi.max(f)));
         12.0 * (hi / lo).log2()
     };
@@ -269,11 +273,11 @@ fn portamento_glides_at_a_constant_rate() {
     let mut cpu = Firmware::new();
     let mut out = [Cv::SILENT; VOICES];
     cpu.key_on(0, 48, true);
-    cpu.tick(&s, Performance::default(), &mut out);
+    cpu.tick(&s, Bender::default(), &mut out);
     cpu.key_on(0, 60, true);
     let semitones: Vec<f64> = (0..400)
         .map(|_| {
-            cpu.tick(&s, Performance::default(), &mut out);
+            cpu.tick(&s, Bender::default(), &mut out);
             12.0 * (out[0].pitch_hz / 440.0).log2() + 69.0
         })
         .collect();
@@ -284,7 +288,7 @@ fn portamento_glides_at_a_constant_rate() {
     assert_eq!(arrived + 1, (12.0 * 256.0 / f64::from(portamento_step(byte))).ceil() as usize);
     // Off is a jump, whatever the time slider says.
     let off = panel(&[(P_PORTA, knob_for(0, 2)), (P_PORTA_TIME, slider(byte)), (P_DCO_LFO, 0.0), eight_foot]);
-    assert!(within(play(&off, 60, Performance::default(), 1)[0].pitch_hz, 261.6256, 1e-4));
+    assert!(within(play(&off, 60, Bender::default(), 1)[0].pitch_hz, 261.6256, 1e-4));
 }
 
 // ── PWM and VCA ──
@@ -293,7 +297,7 @@ fn portamento_glides_at_a_constant_rate() {
 fn the_pulse_width_runs_from_square_to_ninety_five_percent() {
     let at = |pwm: u8, mode: usize| {
         let p = panel(&[(P_PWM, slider(pwm)), (P_PWM_MODE, knob_for(mode, 2))]);
-        play(&p, 60, Performance::default(), 2)[1].pulse_width
+        play(&p, 60, Bender::default(), 2)[1].pulse_width
     };
     assert_eq!(at(0, 1), 0.5);
     assert!(within(at(105, 1), 0.95, 1e-9));
@@ -303,8 +307,8 @@ fn the_pulse_width_runs_from_square_to_ninety_five_percent() {
 #[test]
 fn the_gate_switch_plays_the_key_not_the_envelope() {
     let p = panel(&[(P_VCA_MODE, knob_for(1, 2)), (P_ATTACK, 1.0)]);
-    let cvs = play(&p, 60, Performance::default(), 3);
+    let cvs = play(&p, 60, Bender::default(), 3);
     assert!(cvs.iter().all(|cv| cv.vca == 1.0), "GATE did not open at once");
     let env = panel(&[(P_VCA_MODE, knob_for(0, 2)), (P_ATTACK, 1.0)]);
-    assert!(play(&env, 60, Performance::default(), 3)[2].vca < 0.01, "ENV followed the key, not the slow attack");
+    assert!(play(&env, 60, Bender::default(), 3)[2].vca < 0.01, "ENV followed the key, not the slow attack");
 }

@@ -27,3 +27,37 @@ pub(super) fn one_pole_gain(hz: f64, sr: f64) -> (f64, f64) {
     let g = (std::f64::consts::PI * hz / sr).tan();
     (g, 1.0 + g)
 }
+
+/// A first-order shelf, `hf · (s + zero) / (s + pole)`: `hf` at the top,
+/// `hf · zero / pole` at the bottom. Built from the same one-pole as the
+/// high-pass, split at the pole and its low half lifted, so its two corners
+/// land where they are asked to.
+#[derive(Debug, Clone)]
+pub(super) struct BassShelf {
+    pole: OnePole,
+    g: (f64, f64),
+    /// The gain above the corners, and how much more below them.
+    hf: f64,
+    lift: f64,
+}
+
+impl BassShelf {
+    pub(super) fn new(pole_hz: f64, zero_hz: f64, hf_db: f64, sr: f64) -> Self {
+        Self {
+            pole: OnePole::default(),
+            g: one_pole_gain(pole_hz, sr),
+            hf: 10f64.powf(hf_db / 20.0),
+            lift: zero_hz / pole_hz,
+        }
+    }
+
+    #[inline]
+    pub(super) fn process(&mut self, input: f64) -> f64 {
+        let low = self.pole.lowpass(input, self.g.0, self.g.1);
+        self.hf * (input - low + self.lift * low)
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.pole.reset();
+    }
+}

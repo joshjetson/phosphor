@@ -15,6 +15,7 @@
 use super::curves::{
     self, CV_FULL, DCO_LFO_SEMITONES, ENV_FULL, LFO_FULL, PW_SWING, VCF_BEND_FULL_CV, VCF_LFO_FULL_CV,
 };
+use super::super::bender::Bender;
 use super::env_digital::{DigitalEnv, EnvSettings};
 use super::panel::{
     byte, BEND_DCO_MAX_SEMITONES, PARAM_COUNT, P_ATTACK, P_BEND_DCO, P_BEND_VCF, P_CUTOFF, P_DCO_LFO, P_DECAY, P_ENV_MOD,
@@ -106,15 +107,6 @@ impl Settings {
     }
 }
 
-/// The lever and the wheel as the tick reads them.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub(super) struct Performance {
-    /// −1 to 1.
-    pub(super) bend: f64,
-    /// 0 to 1: how far the lever is pushed for vibrato.
-    pub(super) wheel: f64,
-}
-
 // ── LFO ──
 
 /// The triangle: a counter climbing and falling between 0 and full scale by
@@ -204,15 +196,9 @@ impl VoiceCpu {
         Self { env: DigitalEnv::new(), note: 0, gate: false, glide: None }
     }
 
-    /// Whether anything is still coming out: the envelope, or on GATE the
-    /// key itself.
-    pub(super) fn is_sounding(&self) -> bool {
-        self.env.is_active() || self.gate
-    }
-
     /// One tick for this voice, with the LFO's value already through its
     /// delay.
-    fn tick(&mut self, s: &Settings, lfo: i32, perf: Performance) -> Cv {
+    fn tick(&mut self, s: &Settings, lfo: i32, lever: Bender) -> Cv {
         let level = self.env.tick(&s.env);
         let vca = if s.vca_gate { f64::from(u8::from(self.gate)) } else { f64::from(level) / f64::from(ENV_FULL) };
 
@@ -228,18 +214,18 @@ impl VoiceCpu {
 
         let lfo_norm = f64::from(lfo) / f64::from(LFO_FULL);
         // The lever's push adds the LFO MOD slider's depth to the panel's.
-        let depth = (f64::from(s.dco_lfo_depth) + perf.wheel * f64::from(s.lfo_mod_depth)).min(255.0);
+        let depth = (f64::from(s.dco_lfo_depth) + lever.wheel * f64::from(s.lfo_mod_depth)).min(255.0);
         let semitones = f64::from(glide) / 256.0
             + f64::from(s.range)
             + lfo_norm * depth / 255.0 * DCO_LFO_SEMITONES
-            + perf.bend * s.bend_dco_semitones;
+            + lever.bend * s.bend_dco_semitones;
         let pitch_hz = 440.0 * ((semitones - 69.0) / 12.0).exp2();
 
         // The cutoff CV: the slider, the envelope, the LFO, the keyboard and
         // the lever, summed and held to the converter's range.
-        let key = ((glide * 3 / 8) - KEY_CENTRE) * s.key_follow >> 8;
-        let env = i32::from(level) * s.env_mod >> 8;
-        let swing = (lfo_norm * s.vcf_lfo + perf.bend * s.bend_vcf).round() as i32;
+        let key = (((glide * 3 / 8) - KEY_CENTRE) * s.key_follow) >> 8;
+        let env = (i32::from(level) * s.env_mod) >> 8;
+        let swing = (lfo_norm * s.vcf_lfo + lever.bend * s.bend_vcf).round() as i32;
         let cv = (s.cutoff_cv + env + key + swing).clamp(0, CV_FULL);
 
         let sweep = if s.pwm_lfo { 0.5 * (lfo_norm + 1.0) } else { 1.0 };
@@ -293,12 +279,12 @@ impl Firmware {
     }
 
     /// One pass of the main loop: every voice's voltages into `out`.
-    pub(super) fn tick(&mut self, s: &Settings, perf: Performance, out: &mut [Cv; VOICES]) {
+    pub(super) fn tick(&mut self, s: &Settings, lever: Bender, out: &mut [Cv; VOICES]) {
         let triangle = self.lfo.tick(s.lfo_step);
         let amount = self.delay.tick(s.lfo_hold_ticks, s.lfo_fade_ticks);
         let lfo = triangle * i32::from(amount) / i32::from(LFO_FULL);
         for (voice, cv) in self.voices.iter_mut().zip(out.iter_mut()) {
-            *cv = voice.tick(s, lfo, perf);
+            *cv = voice.tick(s, lfo, lever);
         }
     }
 }

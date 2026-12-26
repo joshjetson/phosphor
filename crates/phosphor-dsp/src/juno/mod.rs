@@ -6,9 +6,11 @@
 //!
 //! The analog parts of a Juno voice live beside the instruments, one file
 //! each, because both Junos are built from them: the DCO, the IR3109 ladder,
-//! the high-pass, the BBD chorus and the noise source, plus the switch
-//! arithmetic both panels step their switches with.
+//! the high-pass, the BBD chorus and the noise source, the bender both read
+//! a keyboard's wheels through, and the switch arithmetic both panels step
+//! their switches with.
 
+mod bender;
 mod chorus;
 mod dco;
 mod hpf;

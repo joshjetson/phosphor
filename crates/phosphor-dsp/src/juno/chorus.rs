@@ -33,7 +33,9 @@ pub(super) struct ChorusTable {
     pub(super) dry: f32,
     pub(super) wet: f32,
     /// The lines' own hiss, as a peak level on the delayed signal. Zero for
-    /// none, which skips it.
+    /// none, which skips it. The lines hiss while they carry sound and fall
+    /// silent a line's length after it, so an idle track is silent: a DAW
+    /// renders, freezes and meters on that.
     pub(super) hiss: f32,
 }
 
@@ -45,6 +47,8 @@ pub(super) struct BbdChorus {
     pub(super) lfo_phase: f64,
     /// Counts samples for the hiss, so the same render hisses the same.
     hiss_seed: u64,
+    /// Samples until the lines have emptied of the last sound in them.
+    hiss_left: usize,
 }
 
 impl BbdChorus {
@@ -56,6 +60,7 @@ impl BbdChorus {
             write_pos: 0,
             lfo_phase: 0.0,
             hiss_seed: 0,
+            hiss_left: 0,
         }
     }
 
@@ -68,6 +73,7 @@ impl BbdChorus {
     pub(super) fn clear(&mut self) {
         self.delay_l.fill(0.0);
         self.delay_r.fill(0.0);
+        self.hiss_left = 0;
     }
 
     /// One mono sample through the lines swept as `table` says: (left, right).
@@ -100,10 +106,13 @@ impl BbdChorus {
         let mut read_r = self.read_delay(&self.delay_r, delay_r_time, sr);
 
         if table.hiss > 0.0 {
-            // Each line hisses on its own, so the two sides are uncorrelated.
-            self.hiss_seed = self.hiss_seed.wrapping_add(2);
-            read_l += table.hiss * crate::noise::white_noise(self.hiss_seed) as f32;
-            read_r += table.hiss * crate::noise::white_noise(self.hiss_seed + 1) as f32;
+            self.hiss_left = if input != 0.0 { len } else { self.hiss_left.saturating_sub(1) };
+            if self.hiss_left > 0 {
+                // Each line hisses on its own, so the two sides are uncorrelated.
+                self.hiss_seed = self.hiss_seed.wrapping_add(2);
+                read_l += table.hiss * crate::noise::white_noise(self.hiss_seed) as f32;
+                read_r += table.hiss * crate::noise::white_noise(self.hiss_seed + 1) as f32;
+            }
         }
 
         let out_l = input * table.dry + read_l * table.wet;

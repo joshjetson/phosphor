@@ -3,6 +3,7 @@
 //! patch.
 
 use super::super::switches::{self, knob_for, selector};
+use super::curves;
 use super::patch::{PATCH_COUNT, PATCH_LABELS, PATCH_PANELS};
 
 // ── Parameter indices ──
@@ -207,6 +208,34 @@ pub fn discrete_label(index: usize, value: f32) -> Option<&'static str> {
         P_BEND_DCO => BEND_DCO_LABELS[step],
         _ => return None,
     })
+}
+
+// ── Readouts ──
+//
+// Through the same laws the engine runs, so the number on the panel is the
+// one the voice plays.
+
+/// A slider's value in seconds, for the three envelope times: an attack's
+/// whole climb, and a decay's or release's fall of 60 dB. `None` for every
+/// other control.
+#[must_use]
+pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
+    match index {
+        P_ATTACK => Some(curves::attack_seconds(byte(value))),
+        P_DECAY | P_RELEASE => Some(curves::fall_seconds(byte(value))),
+        _ => None,
+    }
+}
+
+/// A slider's value in hertz: the LFO's rate, and where the cutoff slider
+/// alone puts the corner (at middle C, with nothing else moving it).
+#[must_use]
+pub fn param_hz(index: usize, value: f32) -> Option<f64> {
+    match index {
+        P_LFO_RATE => Some(curves::lfo_hz(byte(value))),
+        P_CUTOFF => Some(curves::cutoff_hz(i32::from(byte(value)) * 128)),
+        _ => None,
+    }
 }
 
 /// A slider's position as the instrument's 7-bit converter reads it, 0-127.

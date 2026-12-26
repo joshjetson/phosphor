@@ -33,6 +33,7 @@
 //! ceiling by up to 0.5 dB, and a peak past the ceiling on one track ducks
 //! every other track with it.
 
+use phosphor_dsp::juno::j106;
 use phosphor_dsp::level::{saturation_input, SATURATION_KNEE};
 use phosphor_dsp::{
     drum_rack, dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5,
@@ -208,6 +209,15 @@ fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
     odyssey_funk.set_parameter(odyssey::P_PATCH, odyssey::patch_knob(1));
     let mut juno_tuba = juno::Juno60Synth::new();
     juno_tuba.set_parameter(juno::P_PATCH, juno::patch_knob(27));
+    // The Juno-106's is B33 Lute, the loudest of its 128 on an eight-note
+    // chord: its level slider at the top and the bass boost on. A48 Synth
+    // Bass I is the patch the factory voiced for unison, played in unison,
+    // which stacks all six voices on each note.
+    let mut j106_lute = j106::Juno106Synth::new();
+    j106_lute.set_parameter(j106::P_PATCH, j106::patch_knob(82));
+    let mut j106_unison = j106::Juno106Synth::new();
+    j106_unison.set_parameter(j106::P_PATCH, j106::patch_knob(31));
+    j106_unison.set_parameter(j106::P_ASSIGN, 1.0);
     let mut rhodes_bark = rhodes::RhodesPiano::new();
     rhodes_bark.set_parameter(rhodes::P_PATCH, rhodes::patch_knob(22));
     let mut phatty_blip = phatty::LittlePhatty::new();
@@ -233,6 +243,8 @@ fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
         ("jupiter 45 PIPE ORGN", Box::new(jupiter_organ)),
         ("odyssey 1 Funk", Box::new(odyssey_funk)),
         ("juno 44 TUBA", Box::new(juno_tuba)),
+        ("juno106 B33 LUTE", Box::new(j106_lute)),
+        ("juno106 A48 SYNBS I in unison", Box::new(j106_unison)),
         ("rhodes Hard Bark", Box::new(rhodes_bark)),
         ("phatty Blip", Box::new(phatty_blip)),
         ("prophet6 285 Genesis 2", Box::new(p6_genesis)),
@@ -248,6 +260,7 @@ fn defaults() -> Vec<(&'static str, Box<dyn Plugin>)> {
         ("jupiter default", Box::new(jupiter::Jupiter8Synth::new())),
         ("odyssey default", Box::new(odyssey::OdysseySynth::new())),
         ("juno default", Box::new(juno::Juno60Synth::new())),
+        ("juno106 default", Box::new(j106::Juno106Synth::new())),
         ("rhodes default", Box::new(rhodes::RhodesPiano::new())),
         ("phatty default", Box::new(phatty::LittlePhatty::new())),
         ("prophet6 default", Box::new(prophet6::Prophet6::new())),
@@ -369,6 +382,12 @@ fn no_patch_in_any_bank_exceeds_the_target() {
         s.set_parameter(juno::P_PATCH, juno::patch_knob(index));
         let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
         check_patch(&m, "juno", juno::PATCH_LABELS[index], &mut worst);
+    }
+    for index in 0..j106::PATCH_COUNT {
+        let mut s = j106::Juno106Synth::new();
+        s.set_parameter(j106::P_PATCH, j106::patch_knob(index));
+        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
+        check_patch(&m, "juno106", j106::PATCH_LABELS[index], &mut worst);
     }
     for index in 0..rhodes::PATCH_COUNT {
         let mut s = rhodes::RhodesPiano::new();
@@ -1171,6 +1190,10 @@ fn instruments_are_level_matched() {
     odyssey_mid.set_parameter(odyssey::P_PATCH, odyssey::patch_knob(0));
     let mut juno_mid = juno::Juno60Synth::new();
     juno_mid.set_parameter(juno::P_PATCH, juno::patch_knob(3));
+    // The Juno-106's is B65 Flute / Horn, the median of its 128 by triad
+    // RMS (`examples/levels.rs -- median`).
+    let mut j106_mid = j106::Juno106Synth::new();
+    j106_mid.set_parameter(j106::P_PATCH, j106::patch_knob(108));
     let mut rhodes_mid = rhodes::RhodesPiano::new();
     rhodes_mid.set_parameter(rhodes::P_PATCH, rhodes::patch_knob(13));
     // The Little Phatty's is 78 Half Ladder, the median of its hundred. It is
@@ -1190,6 +1213,7 @@ fn instruments_are_level_matched() {
         ("jupiter", triad_rms(&mut jupiter_mid)),
         ("odyssey", triad_rms(&mut odyssey_mid)),
         ("juno", triad_rms(&mut juno_mid)),
+        ("juno106", triad_rms(&mut j106_mid)),
         ("rhodes", triad_rms(&mut rhodes_mid)),
         ("phatty", triad_rms(&mut phatty_mid)),
         ("prophet6", triad_rms(&mut p6_mid)),
