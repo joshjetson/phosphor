@@ -28,9 +28,11 @@
 //!   setBfree's is in this one.
 
 mod bank;
+mod console;
 mod curves;
 mod keys;
 mod panel;
+mod percussion;
 mod tonewheel;
 
 #[cfg(test)]
@@ -44,11 +46,13 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
 
-use curves::{drawbar_gain, pedal_gains, PEDAL_CONTACTS};
+use console::Console;
+use curves::PEDAL_CONTACTS;
 use keys::busses::Busses;
 use keys::click::Click;
 use keys::contacts::{BUSSES, MANUAL, PEDAL};
-use keys::{Key, Keyboard, Manual, Routing};
+use keys::{Key, Keyboard, Manual};
+use percussion::Percussion;
 use tonewheel::ToneGenerator;
 
 /// Fixed headroom trim on the output, after the level knob: lands the bank's
@@ -56,12 +60,6 @@ use tonewheel::ToneGenerator;
 /// `OUTPUT_TRIM` in dx7.rs for the reasoning and
 /// `instruments_are_level_matched` for the check).
 const OUTPUT_TRIM: f32 = 0.04;
-
-/// One manual's drawbar gains, from the set its adjust key has chosen.
-fn manual_gains(params: &[f32; PARAM_COUNT], set_switch: usize, b_set: usize, a_set: usize) -> [f32; BUSSES] {
-    let first = if is_on(params[set_switch]) { b_set } else { a_set };
-    std::array::from_fn(|bar| drawbar_gain(drawbar_position(params[first + bar])) as f32)
-}
 
 pub struct B3Organ {
     pub params: [f32; PARAM_COUNT],
@@ -71,6 +69,10 @@ pub struct B3Organ {
     lower: Busses<BUSSES>,
     pedal: Busses<PEDAL_CONTACTS>,
     click: Click,
+    /// The upper manual's percussion source busbar — every held key on it,
+    /// at a fixed tap — and the circuit that strikes it.
+    percussion_source: Busses<BUSSES>,
+    percussion: Percussion,
     sample_rate: f64,
     /// The tuning and leakage knobs the generator was last set from, as
     /// bits; `None` until it has been.
@@ -90,6 +92,8 @@ impl B3Organ {
             lower: Busses::new(curves::wheel_level),
             pedal: Busses::new(curves::wheel_level),
             click: Click::new(),
+            percussion_source: Busses::new(curves::wheel_level),
+            percussion: Percussion::new(),
             sample_rate: 44_100.0,
             tuned_at: None,
             leaked_at: None,
@@ -114,32 +118,46 @@ impl B3Organ {
         self.lower.clear();
         self.pedal.clear();
         self.click.clear();
+        self.percussion_source.clear();
+        self.percussion.all_up();
     }
 
-    /// `key` goes down or comes up, at `velocity`.
-    fn move_key(&mut self, key: Key, down: bool, velocity: u8) {
-        let number = usize::from(key.number);
+    /// `key` goes down or comes up, at `velocity`. An upper key also moves
+    /// the percussion: its source busbar, and its trigger.
+    fn move_key(&mut self, console: &Console, key: Key, down: bool, velocity: u8) {
+        let row = &MANUAL[usize::from(key.number)];
         let click = &mut self.click;
         match key.manual {
-            Manual::Upper => keys::move_key(&mut self.upper, click, key, &MANUAL[number], down, velocity),
-            Manual::Lower => keys::move_key(&mut self.lower, click, key, &MANUAL[number], down, velocity),
-            Manual::Pedal => keys::move_key(&mut self.pedal, click, key, &PEDAL[number], down, velocity),
+            Manual::Upper => {
+                keys::move_key(&mut self.upper, click, key, row, down, velocity);
+                if down {
+                    self.percussion_source.press(row);
+                    self.percussion.key_down(console.percussion.is_some());
+                } else {
+                    self.percussion_source.release(row);
+                    if self.keyboard.held(Manual::Upper) == 0 {
+                        self.percussion.all_up();
+                    }
+                }
+            }
+            Manual::Lower => keys::move_key(&mut self.lower, click, key, row, down, velocity),
+            Manual::Pedal => keys::move_key(&mut self.pedal, click, key, &PEDAL[usize::from(key.number)], down, velocity),
         }
     }
 
-    fn handle(&mut self, event: &MidiEvent, routing: Routing) {
+    fn handle(&mut self, event: &MidiEvent, console: &Console) {
         let channel = event.status & 0x0F;
         match (event.status & 0xF0, event.data1, event.data2) {
             (0x90, note, velocity) if velocity > 0 => {
-                if let Some(key) = self.keyboard.note_on(routing, channel, note) {
-                    self.move_key(key, true, velocity);
+                if let Some(key) = self.keyboard.note_on(console.routing, channel, note) {
+                    self.move_key(console, key, true, velocity);
                 }
             }
             (0x80 | 0x90, note, velocity) => {
                 if let Some(key) = self.keyboard.note_off(channel, note) {
                     // A note-off without a release velocity is let go at
                     // the middle speed.
-                    self.move_key(key, false, if velocity == 0 { 64 } else { velocity });
+                    self.move_key(console, key, false, if velocity == 0 { 64 } else { velocity });
                 }
             }
             (0xB0, 120 | 123, _) => self.release_all(),
@@ -147,26 +165,45 @@ impl B3Organ {
         }
     }
 
-    /// Read the panel for a block of `frames`: the drawbars, and the
-    /// generator's tuning and leakage when they moved.
-    fn follow_panel(&mut self, frames: usize) -> Routing {
-        let p = &self.params;
-        self.upper.set_gains(manual_gains(p, P_UPPER_SET, P_UPPER_B, P_UPPER_A), frames);
-        self.lower.set_gains(manual_gains(p, P_LOWER_SET, P_LOWER_B, P_LOWER_A), frames);
-        self.pedal.set_gains(pedal_gains(drawbar_position(p[P_PEDAL_16]), drawbar_position(p[P_PEDAL_8])), frames);
-        self.click.set_depth(p[P_CLICK]);
-        let routing =
-            Routing { mode: keys_mode(p[P_KEYS]), split: split_note(p[P_SPLIT]), pedal_split: split_note(p[P_PEDAL_SPLIT]) };
-        let (tune, leakage) = (p[P_TUNE], p[P_LEAKAGE]);
-        if self.tuned_at != Some(tune.to_bits()) {
-            self.tuned_at = Some(tune.to_bits());
-            self.generator.set_speed(self.sample_rate, curves::tune_ratio(tune));
+    /// Read the panel for a block of `frames` and set every part by it: the
+    /// drawbars glide, and the generator is retuned only when its knobs
+    /// moved.
+    fn follow_panel(&mut self, frames: usize) -> Console {
+        let console = Console::read(&self.params);
+        self.upper.set_gains(console.upper, frames);
+        self.lower.set_gains(console.lower, frames);
+        self.pedal.set_gains(console.pedal, frames);
+        self.percussion_source.set_gains(console.percussion_source, frames);
+        if let Some(tablets) = console.percussion {
+            self.percussion.set_tablets(tablets);
         }
-        if self.leaked_at != Some(leakage.to_bits()) {
-            self.leaked_at = Some(leakage.to_bits());
-            self.generator.set_leakage(curves::leakage_db(leakage).map_or(0.0, curves::db_to_gain) as f32);
+        self.click.set_depth(console.click);
+        if self.tuned_at != Some(console.tune.to_bits()) {
+            self.tuned_at = Some(console.tune.to_bits());
+            self.generator.set_speed(self.sample_rate, curves::tune_ratio(console.tune));
         }
-        routing
+        if self.leaked_at != Some(console.leakage.to_bits()) {
+            self.leaked_at = Some(console.leakage.to_bits());
+            self.generator.set_leakage(curves::leakage_db(console.leakage).map_or(0.0, curves::db_to_gain) as f32);
+        }
+        console
+    }
+
+    /// One sample of the whole organ: the wheels turn, each manual sums
+    /// them through its busbars and its moving contacts, the percussion
+    /// strikes its own busbar, and the console's output stages follow.
+    #[inline]
+    fn next_sample(&mut self, console: &Console) -> (f32, f32) {
+        let wheels = self.generator.tick();
+        self.upper.glide();
+        self.lower.glide();
+        self.pedal.glide();
+        self.percussion_source.glide();
+        let [upper, lower, pedal] = self.click.play(wheels);
+        let manuals = (self.upper.play(wheels) + upper) + (self.lower.play(wheels) + lower) + (self.pedal.play(wheels) + pedal);
+        let percussion = self.percussion.play(self.percussion_source.play(wheels));
+        let out = soft_saturate((manuals + percussion) * console.level * OUTPUT_TRIM);
+        (out, out)
     }
 }
 
@@ -190,6 +227,7 @@ impl Plugin for B3Organ {
         self.sample_rate = sample_rate;
         self.tuned_at = None;
         self.click.set_rate(sample_rate);
+        self.percussion.set_rate(sample_rate);
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -197,8 +235,7 @@ impl Plugin for B3Organ {
             return;
         }
         let frames = outputs[0].len();
-        let routing = self.follow_panel(frames);
-        let gain = (curves::db_to_gain(curves::level_db(self.params[P_LEVEL])) as f32) * OUTPUT_TRIM;
+        let console = self.follow_panel(frames);
 
         let mut scratch = [0; MAX_EVENTS];
         let order = in_order(midi_events, &mut scratch);
@@ -208,24 +245,19 @@ impl Plugin for B3Organ {
 
         for (i, left) in left[0].iter_mut().enumerate() {
             while next_event < order.len() && midi_events[order[next_event]].sample_offset as usize <= i {
-                self.handle(&midi_events[order[next_event]], routing);
+                self.handle(&midi_events[order[next_event]], &console);
                 next_event += 1;
             }
-            let wheels = self.generator.tick();
-            self.upper.glide();
-            self.lower.glide();
-            self.pedal.glide();
-            let [upper, lower, pedal] = self.click.play(wheels);
-            let manuals = (self.upper.play(wheels) + upper) + (self.lower.play(wheels) + lower) + (self.pedal.play(wheels) + pedal);
-            let out = soft_saturate(manuals * gain);
-            *left = out;
+            let (l, r) = self.next_sample(&console);
+            *left = l;
             if let Some(right) = right.as_deref_mut() {
-                right[i] = out;
+                right[i] = r;
             }
         }
         self.upper.end_block();
         self.lower.end_block();
         self.pedal.end_block();
+        self.percussion_source.end_block();
     }
 
     fn parameter_count(&self) -> usize {
@@ -258,6 +290,7 @@ impl Plugin for B3Organ {
     fn reset(&mut self) {
         self.release_all();
         self.click.reset();
+        self.percussion.reset();
         self.generator.reset();
     }
 }

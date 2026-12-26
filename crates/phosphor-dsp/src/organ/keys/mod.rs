@@ -43,7 +43,7 @@ pub(crate) enum KeysMode {
 }
 
 /// How this block's notes are routed.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Routing {
     pub mode: KeysMode,
     /// The lowest note the upper manual takes in split mode.
@@ -125,11 +125,20 @@ pub(crate) struct Keyboard {
     /// How many sounding notes hold each key down, by manual and key: two
     /// notes an octave past the end can land on one key.
     down: [[u8; MANUAL_KEYS + 1]; 3],
+    /// How many keys of each manual are down: the percussion strikes only
+    /// from every upper key up.
+    held: [usize; 3],
 }
 
 impl Keyboard {
     pub(crate) fn new() -> Self {
-        Self { by_note: [[None; 128]; 16], down: [[0; MANUAL_KEYS + 1]; 3] }
+        Self { by_note: [[None; 128]; 16], down: [[0; MANUAL_KEYS + 1]; 3], held: [0; 3] }
+    }
+
+    /// How many keys of `manual` are down.
+    #[must_use]
+    pub(crate) fn held(&self, manual: Manual) -> usize {
+        self.held[manual as usize]
     }
 
     /// A note-on. The key it presses, when that key was up until now; a
@@ -144,7 +153,11 @@ impl Keyboard {
         *slot = Some(key);
         let count = &mut self.down[key.manual as usize][usize::from(key.number)];
         *count += 1;
-        (*count == 1).then_some(key)
+        let pressed = *count == 1;
+        if pressed {
+            self.held[key.manual as usize] += 1;
+        }
+        pressed.then_some(key)
     }
 
     /// A note-off. The key it lets go, when no other note still holds it.
@@ -152,7 +165,11 @@ impl Keyboard {
         let key = self.by_note[usize::from(channel & 0x0F)][usize::from(note & 0x7F)].take()?;
         let count = &mut self.down[key.manual as usize][usize::from(key.number)];
         *count -= 1;
-        (*count == 0).then_some(key)
+        let released = *count == 0;
+        if released {
+            self.held[key.manual as usize] -= 1;
+        }
+        released.then_some(key)
     }
 
     /// Every key up.

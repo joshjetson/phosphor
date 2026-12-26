@@ -3,6 +3,7 @@
 mod click;
 mod keys;
 mod manuals;
+mod percussion;
 mod tonewheel;
 
 use phosphor_plugin::{MidiEvent, Plugin};
