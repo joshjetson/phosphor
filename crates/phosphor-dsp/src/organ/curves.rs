@@ -134,6 +134,27 @@ pub(crate) fn drive_db(knob: f32) -> Option<f64> {
     (knob > 0.0).then(|| DRIVE_DB * f64::from(knob.min(1.0)))
 }
 
+// ── The Leslie's cabinet controls (E: this model's ranges) ──
+
+/// The horn against the drum, ±12 dB about the middle.
+#[must_use]
+pub(crate) fn horn_db(knob: f32) -> f64 {
+    (f64::from(knob.clamp(0.0, 1.0)) - 0.5) * 24.0
+}
+
+/// The motors' time constants as a multiple, ×0.5 to ×2, ×1 in the middle.
+#[must_use]
+pub(crate) fn ramp_scale(knob: f32) -> f64 {
+    2f64.powf((f64::from(knob.clamp(0.0, 1.0)) - 0.5) * 2.0)
+}
+
+/// The angle between the two horn microphones, 0° (one microphone) to
+/// 180° (either side of the horn).
+#[must_use]
+pub(crate) fn spread_degrees(knob: f32) -> f64 {
+    f64::from(knob.clamp(0.0, 1.0)) * 180.0
+}
+
 // ── Output ──
 
 /// The level knob, ±10 dB about the middle.

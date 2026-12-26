@@ -171,6 +171,8 @@ fn organ_reading(reading: phosphor_dsp::organ::Reading) -> String {
         Reading::Drawbar(at) => format!("{at:.1}"),
         Reading::Decibels(db) => format!("{db:+.1}dB"),
         Reading::Cents(cents) => format!("{cents:+.0}c"),
+        Reading::Degrees(degrees) => format!("{degrees:.0}\u{b0}"),
+        Reading::Times(times) => format!("\u{d7}{times:.2}"),
         Reading::Note(note) => phosphor_app::format::note_name(note),
         Reading::Off => "off".to_string(),
     }

@@ -2,6 +2,7 @@
 
 mod click;
 mod keys;
+mod leslie;
 mod manuals;
 mod percussion;
 mod preamp;
@@ -10,7 +11,7 @@ mod tonewheel;
 
 use phosphor_plugin::{MidiEvent, Plugin};
 
-use super::{B3Organ, PARAM_COUNT, P_LEAKAGE, P_LEVEL};
+use super::{B3Organ, PARAM_COUNT, P_LEAKAGE, P_LEVEL, P_ROTOR};
 
 /// The rate every test renders at.
 pub(super) const RATE: f64 = 48_000.0;
@@ -21,7 +22,9 @@ const BLOCK: usize = 128;
 /// A note-on or note-off, `(frame, status, note, velocity)`.
 pub(super) type Event = (usize, u8, u8, u8);
 
-/// An organ at `RATE` on `params`, its leakage off so a wheel is only itself.
+/// An organ at `RATE` on `params`, its leakage off so a wheel is only itself
+/// and its Leslie bypassed — a plain wire — so what is measured is the
+/// organ; the Leslie's own tests turn it back on.
 pub(super) fn organ_with(params: [f32; PARAM_COUNT]) -> B3Organ {
     let mut organ = B3Organ::new();
     organ.init(RATE, BLOCK);
@@ -29,6 +32,7 @@ pub(super) fn organ_with(params: [f32; PARAM_COUNT]) -> B3Organ {
         organ.set_parameter(index, *value);
     }
     organ.set_parameter(P_LEAKAGE, 0.0);
+    organ.set_parameter(P_ROTOR, 1.0);
     // Ten decibels down, so a chord stays under the output's saturator and
     // what is measured is the organ, not the bounding stage.
     organ.set_parameter(P_LEVEL, 0.0);

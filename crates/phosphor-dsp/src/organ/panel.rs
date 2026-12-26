@@ -212,6 +212,9 @@ pub enum Reading {
     Drawbar(f64),
     Decibels(f64),
     Cents(f64),
+    Degrees(f64),
+    /// A multiple: the Leslie's ramp times.
+    Times(f64),
     /// A MIDI note: a split point.
     Note(u8),
     /// At the bottom of its travel, switched out.
@@ -226,6 +229,9 @@ pub fn reading(index: usize, value: f32) -> Option<Reading> {
         _ if is_drawbar(index) => Reading::Drawbar(drawbar_position(value)),
         P_LEAKAGE => curves::leakage_db(value).map_or(Reading::Off, Reading::Decibels),
         P_DRIVE => curves::drive_db(value).map_or(Reading::Off, Reading::Decibels),
+        P_HORN_LEVEL => Reading::Decibels(curves::horn_db(value)),
+        P_RAMP => Reading::Times(curves::ramp_scale(value)),
+        P_SPREAD => Reading::Degrees(curves::spread_degrees(value)),
         P_TUNE => Reading::Cents(curves::tune_cents(value)),
         P_LEVEL => Reading::Decibels(curves::level_db(value)),
         P_SPLIT | P_PEDAL_SPLIT => Reading::Note(split_note(value)),

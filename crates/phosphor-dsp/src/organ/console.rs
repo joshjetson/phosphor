@@ -7,6 +7,7 @@ use crate::switch::selector;
 use super::curves::{self, drawbar_gain, pedal_gains, PEDAL_CONTACTS};
 use super::keys::contacts::BUSSES;
 use super::keys::Routing;
+use super::leslie::{self, Speed};
 use super::panel::*;
 use super::percussion::{self, Tablets};
 use super::scanner::Setting;
@@ -34,6 +35,10 @@ pub(crate) struct Console {
     pub expression: f32,
     pub soft: bool,
     pub drive: Option<f64>,
+    /// The Leslie's controls, its speed as the switch has it; and whether
+    /// the sustain pedal is its speed switch.
+    pub leslie: leslie::Settings,
+    pub sustain_leslie: bool,
     pub click: f32,
     pub tune: f32,
     pub leakage: f32,
@@ -77,6 +82,14 @@ impl Console {
             expression: p[P_EXPRESSION],
             soft: is_on(p[P_VOLUME]),
             drive: curves::drive_db(p[P_DRIVE]).map(curves::db_to_gain),
+            leslie: leslie::Settings {
+                speed: Speed::from_position(selector(p[P_LESLIE], LESLIE.len())),
+                bypass: is_on(p[P_ROTOR]),
+                horn_db: curves::horn_db(p[P_HORN_LEVEL]),
+                ramp: curves::ramp_scale(p[P_RAMP]),
+                spread: curves::spread_degrees(p[P_SPREAD]).to_radians(),
+            },
+            sustain_leslie: is_on(p[P_SUSTAIN]),
             click: p[P_CLICK],
             tune: p[P_TUNE],
             leakage: p[P_LEAKAGE],
