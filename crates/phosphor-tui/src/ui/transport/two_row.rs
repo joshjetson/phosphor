@@ -14,7 +14,7 @@
 //! lights, before a field.
 
 use super::beat::{display_width, draw_display, draw_lights, lights_width, position_text, pulse, state_word};
-use super::fields::{drop_from, fields, line_of, register, width_of, Keep};
+use super::fields::{fields, fit, line_of, register, width_of, Give, Keep};
 use super::super::kit::meter::{dbfs, meter_h, peak_words, Level};
 use super::super::*;
 
@@ -92,14 +92,22 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
         return;
     }
 
-    // Row one: the fields, least first to go until they fit.
+    // Row one: the fields, least first to go until they fit — the short
+    // labels before any switch goes, and the section, chord and signature,
+    // which the ruler and the strip also show, before the limiter's
+    // readout, which nothing else on this row does.
     let mut row = fields(nav, snap, true);
-    for keep in [Keep::Spare, Keep::Rest, Keep::Meter, Keep::Here, Keep::Song, Keep::Live] {
-        if width_of(&row) <= usize::from(middle_w) {
-            break;
-        }
-        drop_from(&mut row, keep);
-    }
+    let gives: [Give<()>; 8] = [
+        Give::Fields(Keep::Spare),
+        Give::Fields(Keep::Rest),
+        Give::Short,
+        Give::Fields(Keep::Here),
+        Give::Fields(Keep::Song),
+        Give::Fields(Keep::Meter),
+        Give::Fields(Keep::Switch),
+        Give::Fields(Keep::Live),
+    ];
+    fit(&mut row, &mut (), &gives, |row, _| width_of(row) <= usize::from(middle_w), |_, _| {});
     register(&row, x, y0, middle_w, hits);
     frame.render_widget(Paragraph::new(line_of(row)), Rect::new(x, y0, middle_w, 1));
 

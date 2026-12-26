@@ -174,6 +174,7 @@ Tell us what you think, and what you're making, on
 [Chordulator](#chordulator--play-chords-with-your-left-hand-and-your-right-hand-cant-miss) ·
 [Tonnetz](#tonnetz--walk-from-chord-to-chord-one-key-a-move) ·
 [Song key](#song-key--keep-every-note-in-the-scale) ·
+[Count-in](#count-in--a-bar-of-click-before-you-record-spacec) ·
 [Keep what you just played](#keep-what-you-just-played-spacek) ·
 [Clip loop](#clip-loop--a-clip-that-repeats-its-start-o) ·
 [Linked clips](#linked-clips--one-clip-in-several-places-d-y) ·
@@ -233,8 +234,10 @@ takes two rows:
   because that's how it's counted.
 - **The position** in big dotted digits: bar, beat, sixteenth. During a
   count-in it counts down in red.
-- **The tempo, the signature, the key** and the switches. `Space+1` and
-  `h`/`l` walk them.
+- **The tempo, the signature, the key** and the switches: `● rec`, the
+  loop, `click` and the count-in beside it (`cnt:1`). `Space+1` and `h`/`l`
+  walk them. On a narrow screen they shorten (`lp:`, `clk`, `c1`) rather
+  than disappear.
 - **The clock**, and the **song strip** beside it: your whole song on one
   line. It shows how busy each part is, on its section's colour, with the
   loop in its band and the playhead.
@@ -1836,6 +1839,31 @@ Good to know:
   goes for shrinking, trimming or moving a clip while it plays.
 - Apart from a note ringing across the cut, a split song plays, exports
   and freezes exactly as it did before.
+
+---
+
+## Count-in — a bar of click before you record (Space+C)
+
+Set a count-in and you get a bar or two of click before the recording
+starts, so you can come in on time.
+
+- **Set it** on the transport, right beside `click`: the `cnt` cell says
+  `cnt:off`, `cnt:1`, `cnt:2` or `cnt:4`. Press `Space` then `C` (a capital
+  C), or click the cell, to step it off → 1 → 2 → 4 bars. A right-click
+  steps it back. On a small screen it shortens to `c-`, `c1`, `c2`, `c4`,
+  but it is always there. The song remembers it.
+- **Record from stopped.** Press `R` on a track, or arm recording
+  (`Space+R`) and press play. The click counts the bars in, even with the
+  metronome off, with beat 1 higher. Then play and record start together,
+  right on the bar.
+- **While it counts** the top bar says `● COUNT`, the big digits count the
+  beats down in red, and the bottom bar says `-- COUNT-IN --`. `Esc` cancels
+  it, and so do play, `R`, stop or the record switch. Nothing plays and
+  nothing is recorded.
+- **Come in a hair early?** A note you start just before the downbeat, and
+  are still holding, is put on the downbeat.
+- Play on its own never counts in. Pressing record while the song is
+  already playing punches in right away.
 
 ---
 
@@ -4037,10 +4065,11 @@ work wherever `y` and `p` do, and do the same; `Ctrl+Z` undoes, `Ctrl+Y`
 redoes. `Ctrl` works on a Mac too; `Cmd` needs a terminal profile. See
 [Copy and paste the usual way](#copy-and-paste-the-usual-way--ctrlc-ctrlv).
 
-**Count-in** — `Space+1` to the transport, `h`/`l` to the `cnt` element,
-`Enter` cycles off → 1 bar → 2 bars. With it set, arm recording
-(`Space+R`) and press play (`Space+P`): the bars click down before the
-take rolls. Any transport key cancels mid-count.
+**Count-in** — `Space+C`, or click the `cnt` cell beside `click` on the
+transport: off → 1 → 2 → 4 bars (a right-click steps back). Then `R`, or
+arm recording (`Space+R`) and press play (`Space+P`): the bars click down
+before the take rolls. `Esc` or any transport key cancels mid-count. See
+[Count-in](#count-in--a-bar-of-click-before-you-record-spacec).
 
 **Delete** — `Space+D` deletes whatever is selected — track or clip — with
 a y/n confirmation. Inside modes, `d` deletes the thing under the cursor:
@@ -4597,6 +4626,7 @@ session keeps both. Full section:
 | `Space` `K` | Keep what you just played — a clip of it on the track you played; see [Keep what you just played](#keep-what-you-just-played-spacek) |
 | `Space` `l` | Edit loop region |
 | `Space` `m` | Toggle metronome |
+| `Space` `C` | Count-in — off, 1, 2 or 4 bars of click before recording; see [Count-in](#count-in--a-bar-of-click-before-you-record-spacec) |
 | `Space` `!` | Panic — kill all sound |
 | `Space` `a` | Add a track — the add browser: families (recent, favourites, synths, drum kits, samplers, plugins, audio track · sequencer · group), `l` for an instrument's patches, `/` searches every patch name, `Enter` adds after the track you are on; see [Adding a track](#adding-a-track--spacea) |
 | `Space` `s` | Save project — the save picker: the folder listed, a name line to type into |
@@ -5339,6 +5369,7 @@ On the sections row (`k` from the tempo row):
 | `h` / `l` | Navigate transport elements |
 | `Enter` | Select element (BPM editing, etc.) — on `keep`, the same as `Space+K` |
 | `Enter` on `key` | Lock the song key (`-- KEY --`): `h`/`l` tonic, `j`/`k` scale or `off`, `Enter`/`Esc` done — one undo step |
+| `Enter` on `cnt` | Count-in: off → 1 → 2 → 4 bars, the same as `Space+C` |
 | `+` / `-` | Adjust BPM |
 
 ---

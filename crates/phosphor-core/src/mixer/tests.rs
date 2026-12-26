@@ -1264,7 +1264,7 @@ fn the_count_in_clicks_and_then_the_take_rolls() {
 
     transport.set_loop_bars(1, 1);
     transport.set_count_in_bars(1);
-    transport.begin_count_in(true, Transport::PPQ * 4);
+    transport.begin_count_in(true, Transport::PPQ * 4, 0);
 
     // First blocks of the countdown: the click sounds, nothing rolls.
     let mut click_peak = 0.0f32;

@@ -47,6 +47,11 @@ impl App {
             if key.code == KeyCode::Esc && key.kind != KeyEventKind::Release && self.cancel_grab() {
                 return;
             }
+            // ...and a count-in, from anywhere: the bar line is coming,
+            // and the way out must not depend on what has the keys.
+            if key.code == KeyCode::Esc && key.kind != KeyEventKind::Release && self.cancel_count_in() {
+                return;
+            }
             // The right-click menu has every key while it is up — Ctrl+X
             // and the computer keyboard's letters too.
             if key.kind != KeyEventKind::Release && self.context_menu_key(*key) {
@@ -718,10 +723,7 @@ impl App {
                 match tu.element {
                     TransportElement::Bpm => { tu.editing = true; }
                     TransportElement::Key => self.lock_song_key(),
-                    TransportElement::Record => {
-                        self.engine.transport.toggle_record();
-                        dbg::system(&format!("recording={}", self.engine.transport.is_recording()));
-                    }
+                    TransportElement::Record => self.toggle_record_switch(),
                     TransportElement::Keep => self.capture_midi(),
                     TransportElement::Loop => {
                         self.nav.loop_editor.focus();
@@ -736,7 +738,7 @@ impl App {
                             "take mode: overdub · passes layer up"
                         });
                     }
-                    TransportElement::CountIn => self.cycle_count_in(),
+                    TransportElement::CountIn => self.step_count_in(true),
                 }
             }
             KeyCode::Char('q') => self.request_quit(),

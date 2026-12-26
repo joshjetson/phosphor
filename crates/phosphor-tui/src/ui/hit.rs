@@ -621,7 +621,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
             TransportElement::Keep => format!("keep {d} click keeps what you played {d} key spc K"),
             TransportElement::Record => toggle("record", "enter"),
             TransportElement::Metronome => toggle("metronome", "enter"),
-            TransportElement::CountIn => format!("count-in {d} click steps it {d} key enter"),
+            TransportElement::CountIn => format!("count-in {d} click steps it, right-click back {d} key spc C"),
             TransportElement::RecordMode => toggle("take mode", "enter"),
         },
         Target::Track(track, el) => {

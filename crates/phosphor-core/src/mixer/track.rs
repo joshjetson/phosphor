@@ -64,6 +64,8 @@ pub struct AudioTrack {
     pub(super) was_recording: bool,
     /// Last tick position seen during recording (to detect loop wraps).
     pub(super) last_record_tick: i64,
+    /// A count-in's early downbeat, waiting for the take to start.
+    pub(super) early: super::midi_record::EarlyNotes,
     /// Pass one's output: the instrument's sound, and the sidechain tap
     /// every keyed chain reads. Left as the instrument made it.
     pub(super) buf_l: Vec<f32>,
@@ -187,6 +189,7 @@ impl AudioTrack {
             take_spares: if handle_kind == TrackKind::Instrument { takes::spares_for_a_track() } else { Vec::new() },
             was_recording: false,
             last_record_tick: -1,
+            early: Default::default(),
             buf_l: vec![0.0; max_buffer_size],
             buf_r: vec![0.0; max_buffer_size],
             work_l: vec![0.0; max_buffer_size],

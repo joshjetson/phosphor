@@ -9,8 +9,8 @@ use phosphor_app::state::arrange::section_label;
 use phosphor_core::tempo_map::bpm_words;
 
 /// How much a field matters when the bar is too narrow for all of them:
-/// the bar drops whole fields, least first, and never cuts one in half — a
-/// tempo cut to `bpm:1` is a wrong number, not a short one.
+/// the bar drops fields one at a time, least first, and never cuts one in
+/// half — a tempo cut to `bpm:1` is a wrong number, not a short one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Keep {
     /// The tempo, a count-in counting down, the transport cell the cursor
@@ -18,23 +18,100 @@ pub(super) enum Keep {
     Always,
     /// Something happening now that the player has to know about.
     Live,
+    /// The switches a take is set up with: record, the loop, the click and
+    /// the count-in beside it. They take their short labels once the spare
+    /// cell and the settings at rest have gone, and go only after the
+    /// song's own place: a count-in that is on and cannot be seen is a
+    /// surprise on the next take.
+    Switch,
+    /// The limiter, working: no other readout on the bar says it.
+    Meter,
     /// Where the song is: playing or not, the signature.
     Song,
     /// What the song is doing here: its section and chord.
     Here,
-    /// The limiter, working.
-    Meter,
-    /// Settings at rest: the record switch, the click, the count-in, the
-    /// take mode, a loop that is off.
+    /// Settings at rest that the switches outrank: the key when there is
+    /// none, the take mode.
     Rest,
     /// The keep cell: Space+K says it all from anywhere, so it is the
     /// first to go.
     Spare,
 }
 
-/// One field: how much it matters, what it says, and what a click on it
-/// does — a cell the transport cursor walks, or none.
-pub(super) type Field = (Keep, Vec<Span<'static>>, Option<Target>);
+/// One field: how much it matters, what it says — at length, and in fewer
+/// cells for a narrow bar — and what a click on it does: a cell the
+/// transport cursor walks, or none.
+pub(super) struct Field {
+    keep: Keep,
+    spans: Vec<Span<'static>>,
+    /// The same reading in fewer cells, never a different one.
+    short: Option<Vec<Span<'static>>>,
+    target: Option<Target>,
+}
+
+fn field(keep: Keep, spans: Vec<Span<'static>>, target: Option<Target>) -> Field {
+    Field { keep, spans, short: None, target }
+}
+
+impl Field {
+    /// The field with `short` as its narrow form, if it has one.
+    fn or_short(self, short: Option<Span<'static>>) -> Self {
+        Field { short: short.map(|s| vec![s]), ..self }
+    }
+}
+
+/// One way a layout makes room, in the order it gives them up: a field
+/// of a kind, the short labels, or something of the layout's own.
+#[derive(Clone, Copy)]
+pub(super) enum Give<G> {
+    Fields(Keep),
+    Short,
+    Layout(G),
+}
+
+/// Give up room in `gives`' order until `fits` says the bar fits — one
+/// field at a time, so a bar four cells short loses one field and not a
+/// whole kind of them. `apply` makes the layout's own gives on `state`.
+pub(super) fn fit<S, G: Copy>(
+    fields: &mut Vec<Field>,
+    state: &mut S,
+    gives: &[Give<G>],
+    fits: impl Fn(&[Field], &S) -> bool,
+    apply: impl Fn(&mut S, G),
+) {
+    for &give in gives {
+        while !fits(fields, state) {
+            let gave = match give {
+                // The rightmost of the kind, or of any kind below it a
+                // caller skipped.
+                Give::Fields(keep) => match fields.iter().rposition(|f| f.keep >= keep) {
+                    Some(i) => {
+                        fields.remove(i);
+                        true
+                    }
+                    None => false,
+                },
+                Give::Short => {
+                    let mut any = false;
+                    for f in fields.iter_mut() {
+                        if let Some(short) = f.short.take() {
+                            f.spans = short;
+                            any = true;
+                        }
+                    }
+                    any
+                }
+                Give::Layout(g) => {
+                    apply(state, g);
+                    false
+                }
+            };
+            if !gave {
+                break;
+            }
+        }
+    }
+}
 
 /// The gap between fields.
 pub(super) const GAP: usize = 2;
@@ -46,13 +123,8 @@ fn field_width(spans: &[Span]) -> usize {
 
 /// How wide `fields` are laid out with their gaps.
 pub(super) fn width_of(fields: &[Field]) -> usize {
-    let text: usize = fields.iter().map(|(_, spans, _)| field_width(spans)).sum();
+    let text: usize = fields.iter().map(|f| field_width(&f.spans)).sum();
     text + GAP * fields.len().saturating_sub(1)
-}
-
-/// Drop every field that matters no more than `keep`.
-pub(super) fn drop_from(fields: &mut Vec<Field>, keep: Keep) {
-    fields.retain(|(k, _, _)| *k < keep);
 }
 
 /// Say where the clickable fields land when the line starts at `x`, `y`
@@ -60,9 +132,9 @@ pub(super) fn drop_from(fields: &mut Vec<Field>, keep: Keep) {
 pub(super) fn register(fields: &[Field], x: u16, y: u16, room: u16, hits: &mut HitMap) {
     let end = x.saturating_add(room);
     let mut at = x;
-    for (_, spans, target) in fields {
-        let w = field_width(spans) as u16;
-        if let Some(target) = *target {
+    for f in fields {
+        let w = field_width(&f.spans) as u16;
+        if let Some(target) = f.target {
             hits.add(Rect::new(at, y, w.min(end.saturating_sub(at)), 1), target);
         }
         at = at.saturating_add(w + GAP as u16);
@@ -72,11 +144,11 @@ pub(super) fn register(fields: &[Field], x: u16, y: u16, room: u16, hits: &mut H
 /// The fields as one line, gaps between them.
 pub(super) fn line_of(fields: Vec<Field>) -> Line<'static> {
     let mut spans = Vec::new();
-    for (i, (_, field, _)) in fields.into_iter().enumerate() {
+    for (i, f) in fields.into_iter().enumerate() {
         if i > 0 {
             spans.push(Span::styled(" ".repeat(GAP), theme::bg()));
         }
-        spans.extend(field);
+        spans.extend(f.spans);
     }
     Line::from(spans)
 }
@@ -155,22 +227,22 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     let loop_sel = tp && te == TransportElement::Loop;
     let loop_focused = nav.loop_editor.active;
     let loop_enabled = nav.loop_editor.enabled;
-    let lp = if loop_focused {
+    // At rest it has a short form, `lp:` for `loop:`, the same reading.
+    let (lp, lp_short) = if loop_focused {
         let label = if loop_enabled { "loop" } else { "loop?" };
-        Span::styled(
+        let span = Span::styled(
             format!("{label}[{}]", nav.loop_editor.display(&nav.tempo)),
             theme::amber_bright().add_modifier(Modifier::BOLD),
-        )
-    } else if loop_enabled {
-        Span::styled(
-            format!("loop:{}", nav.loop_editor.display(&nav.tempo)),
-            Style::default().fg(theme::amber_val()).bg(bg(loop_sel)),
-        )
+        );
+        (span, None)
     } else {
-        Span::styled(
-            "loop:off",
-            Style::default().fg(if loop_sel { theme::normal_val() } else { theme::quiet_val() }).bg(bg(loop_sel)),
-        )
+        let (value, style) = if loop_enabled {
+            (nav.loop_editor.display(&nav.tempo), Style::default().fg(theme::amber_val()).bg(bg(loop_sel)))
+        } else {
+            let fg = if loop_sel { theme::normal_val() } else { theme::quiet_val() };
+            ("off".to_string(), Style::default().fg(fg).bg(bg(loop_sel)))
+        };
+        (Span::styled(format!("loop:{value}"), style), Some(Span::styled(format!("lp:{value}"), style)))
     };
 
     // The click — or the drill click, when the practice room has the
@@ -180,37 +252,42 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     // that from ever being a mystery again. A word rather than a note
     // glyph: the glyph's width is the terminal font's guess.
     let met_sel = tp && te == TransportElement::Metronome;
-    let met = if let Some((bpm, pattern)) = nav.practice.engine_click {
+    let (met, met_short) = if let Some((bpm, pattern)) = nav.practice.engine_click {
         let word = if pattern == 1 { format!("drill@{bpm}\u{00b7}2&4") } else { format!("drill@{bpm}") };
-        Span::styled(word, Style::default().fg(theme::rec_active_val()).bg(bg(met_sel)))
+        (Span::styled(word, Style::default().fg(theme::rec_active_val()).bg(bg(met_sel))), None)
     } else {
-        Span::styled(
-            "click",
-            Style::default()
-                .fg(match (snap.metronome, met_sel) {
-                    (true, _) => theme::amber_val(),
-                    (false, true) => theme::normal_val(),
-                    (false, false) => theme::quiet_val(),
-                })
-                .bg(bg(met_sel)),
-        )
+        let style = Style::default()
+            .fg(match (snap.metronome, met_sel) {
+                (true, _) => theme::amber_val(),
+                (false, true) => theme::normal_val(),
+                (false, false) => theme::quiet_val(),
+            })
+            .bg(bg(met_sel));
+        (Span::styled("click", style), Some(Span::styled("clk", style)))
     };
 
-    // Count-in: the setting when idle, the countdown itself — beats left,
-    // loud and bold — while the bars click down.
+    // Count-in, beside the click it counts with: the setting when idle,
+    // the countdown itself — beats left, loud and bold — while the bars
+    // click down. Short, `cnt:2` is `c2` and off is `c-`.
     let cnt_sel = tp && te == TransportElement::CountIn;
     let map = &nav.tempo;
     let here = snap.position_ticks;
-    let cnt = if snap.count_in_remaining > 0 {
-        Span::styled(format!("count \u{00B7} {}", count_in_beats(nav, snap)), theme::amber_bright().add_modifier(Modifier::BOLD))
+    let (cnt, cnt_short, cnt_style) = if snap.count_in_remaining > 0 {
+        let style = theme::amber_bright().add_modifier(Modifier::BOLD);
+        let beats = count_in_beats(nav, snap);
+        (format!("count \u{00B7} {beats}"), format!("c\u{00B7}{beats}"), style)
     } else if snap.count_in_bars > 0 {
-        Span::styled(format!("cnt:{}", snap.count_in_bars), Style::default().fg(theme::amber_val()).bg(bg(cnt_sel)))
+        let bars = snap.count_in_bars;
+        (format!("cnt:{bars}"), format!("c{bars}"), Style::default().fg(theme::amber_val()).bg(bg(cnt_sel)))
     } else {
-        Span::styled(
-            "cnt:off",
-            Style::default().fg(if cnt_sel { theme::normal_val() } else { theme::quiet_val() }).bg(bg(cnt_sel)),
-        )
+        let fg = if cnt_sel { theme::normal_val() } else { theme::quiet_val() };
+        ("cnt:off".to_string(), "c-".to_string(), Style::default().fg(fg).bg(bg(cnt_sel)))
     };
+    // As wide as `cnt:off` whatever it says, so stepping it never moves
+    // the bar under the pointer: a field let into the room `cnt:1` frees
+    // would put the next click on the click.
+    let pad = " ".repeat(7usize.saturating_sub(cnt.chars().count()));
+    let (cnt, cnt_short) = (vec![Span::styled(cnt, cnt_style), Span::styled(pad, theme::bg())], Span::styled(cnt_short, cnt_style));
 
     // Take mode: dub layers passes up, new clears the range first. While
     // recording it shows the running pass count instead — the stack's
@@ -245,48 +322,47 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
         // rack a top-bar "seq:on" that means "the transport is rolling"
         // reads as a lie.
         let play = if snap.playing { Span::styled("play:on", theme::bright()) } else { Span::styled("play:off", theme::quiet()) };
-        fields.push((Keep::Song, vec![play], Some(Target::PlayStop)));
+        fields.push(field(Keep::Song, vec![play], Some(Target::PlayStop)));
     }
     let cell = |el| Some(Target::Transport(el));
-    fields.push((Keep::Always, vec![
+    fields.push(field(Keep::Always, vec![
         Span::styled(bpm_label, theme::normal()),
         Span::styled(bpm, Style::default().fg(bpm_fg).bg(bg(bpm_sel))),
     ], cell(TransportElement::Bpm)));
-    fields.push((Keep::Song, vec![Span::styled(map.signature_at(here).to_string(), theme::normal())], None));
-    fields.push((sel(key_sel, if song_key.is_some() { Keep::Here } else { Keep::Rest }), key_cell, cell(TransportElement::Key)));
+    fields.push(field(Keep::Song, vec![Span::styled(map.signature_at(here).to_string(), theme::normal())], None));
+    fields.push(field(sel(key_sel, if song_key.is_some() { Keep::Here } else { Keep::Rest }), key_cell, cell(TransportElement::Key)));
     // The section the playhead is in — or, while a jump waits for its bar
     // line, where the song is about to go.
     match snap.jump {
         Some((at, to)) => {
             if let Some(i) = map.section_at(to) {
                 let words = format!("\u{2192} {} at bar {}", section_label(map, i), map.bar_at(at) + 1);
-                fields.push((Keep::Live, vec![Span::styled(words, theme::amber_bright().add_modifier(Modifier::BOLD))], None));
+                fields.push(field(Keep::Live, vec![Span::styled(words, theme::amber_bright().add_modifier(Modifier::BOLD))], None));
             }
         }
         None => {
             if let Some(i) = map.section_at(here) {
                 let colour = theme::section_color(&map.sections()[i].name);
                 let label = Span::styled(section_label(map, i), Style::default().fg(colour).add_modifier(Modifier::BOLD));
-                fields.push((Keep::Here, vec![label], None));
+                fields.push(field(Keep::Here, vec![label], None));
             }
         }
     }
     // The chord at the playhead, beside the tempo and signature it shares
     // the ruler with — only once the song has a chord track.
     if let Some(point) = nav.chords.in_force(here) {
-        fields.push((Keep::Here, vec![Span::styled(point.name(), theme::amber())], None));
+        fields.push(field(Keep::Here, vec![Span::styled(point.name(), theme::amber())], None));
     }
-    fields.push((sel(rec_sel, if snap.recording { Keep::Live } else { Keep::Rest }), vec![rec], cell(TransportElement::Record)));
-    fields.push((sel(keep_sel, Keep::Spare), vec![keep], cell(TransportElement::Keep)));
-    let loop_keep = if loop_focused { Keep::Live } else if loop_enabled { Keep::Here } else { Keep::Rest };
-    fields.push((sel(loop_sel, loop_keep), vec![lp], cell(TransportElement::Loop)));
-    let met_keep = if nav.practice.engine_click.is_some() { Keep::Here } else { Keep::Rest };
-    fields.push((sel(met_sel, met_keep), vec![met], cell(TransportElement::Metronome)));
-    let cnt_keep = if snap.count_in_remaining > 0 { Keep::Always } else { Keep::Rest };
-    fields.push((sel(cnt_sel, cnt_keep), vec![cnt], cell(TransportElement::CountIn)));
+    fields.push(field(sel(rec_sel, if snap.recording { Keep::Live } else { Keep::Switch }), vec![rec], cell(TransportElement::Record)));
+    fields.push(field(sel(keep_sel, Keep::Spare), vec![keep], cell(TransportElement::Keep)));
+    let loop_keep = if loop_focused { Keep::Live } else { Keep::Switch };
+    fields.push(field(sel(loop_sel, loop_keep), vec![lp], cell(TransportElement::Loop)).or_short(lp_short));
+    fields.push(field(sel(met_sel, Keep::Switch), vec![met], cell(TransportElement::Metronome)).or_short(met_short));
+    let cnt_keep = if snap.count_in_remaining > 0 { Keep::Always } else { Keep::Switch };
+    fields.push(field(sel(cnt_sel, cnt_keep), cnt, cell(TransportElement::CountIn)).or_short(Some(cnt_short)));
     if let Some(take) = take {
         let keep = if snap.recording { Keep::Live } else { Keep::Rest };
-        fields.push((sel(mode_sel, keep), vec![take], cell(TransportElement::RecordMode)));
+        fields.push(field(sel(mode_sel, keep), vec![take], cell(TransportElement::RecordMode)));
     }
     // The audio thread missing its deadlines. Never decoration: when this
     // is on the screen, playback is genuinely running slower than the
@@ -296,9 +372,9 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     // still has to say play or stop.
     let warning = Style::default().fg(theme::rec_active_val()).bg(theme::bg_val());
     if nav.audio_silent {
-        fields.push((Keep::Live, vec![Span::styled("\u{26A0}SILENT", warning.add_modifier(Modifier::BOLD))], None));
+        fields.push(field(Keep::Live, vec![Span::styled("\u{26A0}SILENT", warning.add_modifier(Modifier::BOLD))], None));
     } else if nav.audio_struggling && !glow {
-        fields.push((Keep::Live, vec![Span::styled("\u{26A0}audio", warning)], None));
+        fields.push(field(Keep::Live, vec![Span::styled("\u{26A0}audio", warning)], None));
     }
     // The safety limiter, when it is working. Silent otherwise: a readout
     // that is always on screen showing 0.0 teaches the eye to ignore it.
@@ -307,7 +383,7 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     // picture of one quantity.
     let (reduction, lim_peak) = nav.limiter_gr.get();
     if nav.limiter_gr.is_active() {
-        fields.push((Keep::Meter, super::super::meters::gr_meter_spans("lim", reduction, lim_peak, super::super::meters::GR_COMPACT_WIDTH), None));
+        fields.push(field(Keep::Meter, super::super::meters::gr_meter_spans("lim", reduction, lim_peak, super::super::meters::GR_COMPACT_WIDTH), None));
     }
     fields
 }

@@ -65,20 +65,7 @@ impl App {
             SpaceAction::PlayPause => {
                 self.toggle_play_pause();
             }
-            SpaceAction::ToggleRecord => {
-                use crate::debug_log as dbg;
-                let was_recording = self.engine.transport.is_recording();
-                if !was_recording && self.refuse_frozen_recording(None) {
-                    return;
-                }
-                self.engine.transport.toggle_record();
-                let now_recording = self.engine.transport.is_recording();
-                if was_recording && !now_recording {
-                    self.nav.recording_grace = self.armed_recorder_count();
-                }
-                dbg::system(&format!("toggle record → recording={}", now_recording));
-                self.log_transport_state();
-            }
+            SpaceAction::ToggleRecord => self.toggle_record_switch(),
             SpaceAction::KeepPlayed => self.capture_midi(),
             SpaceAction::ToggleLoop => {
                 use crate::debug_log as dbg;
@@ -86,6 +73,7 @@ impl App {
                 self.nav.loop_editor.focus();
             }
             SpaceAction::ToggleMetronome => self.toggle_metronome(),
+            SpaceAction::CountIn => self.step_count_in(true),
             SpaceAction::Panic => {
                 self.panic_everything();
                 self.nav.live_keys.clear();

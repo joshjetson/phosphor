@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use crate::tempo_map::TempoMap;
 
 mod anchor;
+mod count_in;
 mod jump;
 
 pub use anchor::Anchor;
@@ -56,6 +57,14 @@ pub struct Transport {
     /// not playing, not recording, only the click sounding. Consumed on the
     /// audio thread by [`Transport::consume_count_in`]; zeroed by a cancel.
     count_in_remaining: AtomicI64,
+    /// The countdown's sub-tick carry, over `6000 × rate` as
+    /// `tick_residual` is, so the count runs at the song's tempo exactly
+    /// rather than a little slow from a fraction dropped every block.
+    count_in_residual: AtomicU64,
+    /// Frames of the current block the countdown used before it fired:
+    /// the next [`Transport::advance`] moves the playhead only by the
+    /// rest, so the take's first frame is the one after the last click.
+    count_in_lead: AtomicU32,
     /// What the countdown fires at zero — one of the `THEN_*` constants.
     /// Decided by the gesture that began the count: `R` wants the full
     /// loop-record start, an armed `play` wants plain playback.
@@ -108,7 +117,9 @@ impl Transport {
             count_in_bars: AtomicU32::new(0),
             count_in_total: AtomicI64::new(0),
             count_in_remaining: AtomicI64::new(0),
-            count_in_then: AtomicU32::new(Self::THEN_NOTHING),
+            count_in_residual: AtomicU64::new(0),
+            count_in_lead: AtomicU32::new(0),
+            count_in_then: AtomicU32::new(count_in::THEN_NOTHING),
             jump_at: AtomicI64::new(jump::NONE),
             jump_to: AtomicI64::new(0),
             jump_landed: AtomicI64::new(jump::NONE),
@@ -216,102 +227,7 @@ impl Transport {
     pub fn loop_start(&self) -> i64 { self.loop_start_ticks.load(ORD) }
     pub fn loop_end(&self) -> i64 { self.loop_end_ticks.load(ORD) }
 
-    // -- Count-in --
-
-    const THEN_NOTHING: u32 = 0;
-    const THEN_PLAY: u32 = 1;
-    const THEN_LOOP_RECORD: u32 = 2;
-
-    /// How many bars of click before recording rolls. 0 = off.
-    pub fn count_in_bars(&self) -> u32 {
-        self.count_in_bars.load(ORD)
-    }
-
-    pub fn set_count_in_bars(&self, bars: u32) {
-        self.count_in_bars.store(bars.min(2), ORD);
-    }
-
-    /// Step the setting through off → 1 → 2 → off, and say where it landed.
-    pub fn cycle_count_in(&self) -> u32 {
-        let next = (self.count_in_bars() + 1) % 3;
-        self.count_in_bars.store(next, ORD);
-        next
-    }
-
-    /// Begin the countdown. The transport stays stopped — no clips play, no
-    /// notes record — while the mixer clicks the bars down and then fires
-    /// [`Transport::start_loop_record`] or [`Transport::play`] on the audio
-    /// thread, which is what puts the first recorded downbeat exactly on
-    /// the bar. A no-op when the setting is off.
-    ///
-    /// `bar_ticks` is one bar in the signature the take starts in, so a
-    /// count into a 7/8 counts bars of 7/8.
-    pub fn begin_count_in(&self, then_loop_record: bool, bar_ticks: i64) {
-        let bars = self.count_in_bars() as i64;
-        if bars == 0 {
-            return;
-        }
-        let total = bars * bar_ticks.max(1);
-        self.count_in_total.store(total, ORD);
-        self.count_in_remaining.store(total, ORD);
-        self.count_in_then.store(
-            if then_loop_record { Self::THEN_LOOP_RECORD } else { Self::THEN_PLAY },
-            ORD,
-        );
-    }
-
-    pub fn is_counting_in(&self) -> bool {
-        self.count_in_remaining.load(ORD) > 0
-    }
-
-    pub fn count_in_remaining(&self) -> i64 {
-        self.count_in_remaining.load(ORD)
-    }
-
-    /// The whole countdown, in ticks, as it was begun.
-    pub fn count_in_total_ticks(&self) -> i64 {
-        self.count_in_total.load(ORD)
-    }
-
-    /// Abandon a running countdown. Nothing was playing or recording, so
-    /// there is nothing else to unwind.
-    pub fn cancel_count_in(&self) {
-        self.count_in_remaining.store(0, ORD);
-        self.count_in_then.store(Self::THEN_NOTHING, ORD);
-    }
-
-    /// Burn one audio block's worth of countdown. Audio thread only.
-    /// Returns true on the block the countdown ends — the transport has
-    /// already been fired by then, so the caller's next read of `playing`
-    /// and `recording` sees the take rolling.
-    ///
-    /// Sub-tick exactness deliberately does not matter here the way it does
-    /// in [`Transport::advance`]: a countdown a fraction of a tick short
-    /// moves the first click of the take by microseconds, and nothing
-    /// downstream measures against it.
-    pub fn consume_count_in(&self, num_samples: u32, sample_rate: u32) -> bool {
-        let remaining = self.count_in_remaining.load(ORD);
-        if remaining <= 0 || sample_rate == 0 {
-            return false;
-        }
-        let delta = (u128::from(num_samples)
-            * u128::from(self.tempo_centibpm.load(ORD))
-            * Self::PPQ as u128
-            / (6000u128 * u128::from(sample_rate)))
-        .min(i64::MAX as u128) as i64;
-        let left = remaining - delta.max(1);
-        if left > 0 {
-            self.count_in_remaining.store(left, ORD);
-            return false;
-        }
-        self.count_in_remaining.store(0, ORD);
-        match self.count_in_then.swap(Self::THEN_NOTHING, ORD) {
-            Self::THEN_LOOP_RECORD => self.start_loop_record(),
-            Self::THEN_PLAY => self.play(),
-            _ => {}
-        }
-        true
-    }
+    // The count-in's own methods are in `count_in`.
 
     /// Start recording within the loop range.
     /// Sets up loop, rewinds to loop start, enables record + play.
@@ -383,6 +299,7 @@ impl Transport {
     /// exact, not merely closer. Cost is one 128-bit divmod per *buffer*, and
     /// no allocation or locking.
     pub fn advance(&self, num_samples: u32, sample_rate: u32) {
+        let num_samples = self.rolled_frames(num_samples);
         if !self.is_playing() || sample_rate == 0 {
             return;
         }
@@ -423,6 +340,7 @@ impl Transport {
             self.advance(num_samples, sample_rate);
             return;
         }
+        let num_samples = self.rolled_frames(num_samples);
         if !self.is_playing() || sample_rate == 0 {
             return;
         }
@@ -598,66 +516,6 @@ mod tests {
                 "Round trip failed: {tick} → {samples} → {back}"
             );
         }
-    }
-
-    /// The countdown holds the transport still, then fires the full
-    /// loop-record start the moment it runs out — on the audio thread, so
-    /// the first recorded downbeat is on the bar, not a UI frame late.
-    #[test]
-    fn count_in_counts_down_and_then_fires_loop_record() {
-        let t = Transport::new(120.0);
-        t.set_loop_bars(1, 1);
-        t.set_count_in_bars(1);
-        t.begin_count_in(true, Transport::PPQ * 4);
-
-        assert!(t.is_counting_in());
-        assert!(!t.is_playing(), "the countdown started playback early");
-        assert!(!t.is_recording(), "the countdown started recording early");
-
-        let mut fired = false;
-        for _ in 0..2000 {
-            if t.consume_count_in(256, 44100) {
-                fired = true;
-                break;
-            }
-        }
-        assert!(fired, "the countdown never ran out");
-        assert!(!t.is_counting_in());
-        assert!(t.is_playing() && t.is_recording(), "the take did not roll at zero");
-        assert_eq!(t.position_ticks(), t.loop_start(), "the take did not start at the top");
-    }
-
-    /// An armed play (space+r then space+p) counts down into plain
-    /// playback: the record switch was already thrown by the player.
-    #[test]
-    fn count_in_can_end_in_plain_play() {
-        let t = Transport::new(120.0);
-        t.set_count_in_bars(1);
-        t.toggle_record(); // the player armed the switch themselves
-        t.begin_count_in(false, Transport::PPQ * 4);
-        while !t.consume_count_in(1024, 44100) {}
-        assert!(t.is_playing());
-        assert!(t.is_recording(), "the armed switch was lost in the countdown");
-    }
-
-    /// A cancelled countdown fires nothing, and a setting of zero never
-    /// starts one.
-    #[test]
-    fn count_in_cancel_and_off() {
-        let t = Transport::new(120.0);
-        t.set_count_in_bars(2);
-        t.begin_count_in(true, Transport::PPQ * 4);
-        assert!(t.is_counting_in());
-        t.cancel_count_in();
-        assert!(!t.is_counting_in());
-        for _ in 0..100 {
-            assert!(!t.consume_count_in(1024, 44100));
-        }
-        assert!(!t.is_playing(), "a cancelled countdown still fired");
-
-        t.set_count_in_bars(0);
-        t.begin_count_in(true, Transport::PPQ * 4);
-        assert!(!t.is_counting_in(), "a zero-bar countdown began");
     }
 
     #[test]

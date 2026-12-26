@@ -113,7 +113,7 @@ impl App {
             Intent::Shift | Intent::Navigate | Intent::Function | Intent::Volume(_) => {}
             Intent::FunctionTarget(target) => self.point_function(target),
             Intent::LoopRecord => self.toggle_loop_record(),
-            Intent::CountIn => self.cycle_count_in(),
+            Intent::CountIn => self.step_count_in(true),
             Intent::Tap => self.tap_tempo(std::time::Instant::now()),
             Intent::Browse => self.deck_browse(),
             Intent::NextPart => self.next_part(),

@@ -222,7 +222,9 @@ pub(super) fn render_bottom_bar(
     // a button that answers the question, or types its letter, unasked.
     // A box's own footer of keys, as hints: the same pairs, unpadded.
     let footer = |pairs: &[(&'static str, &'static str)]| pairs.iter().map(|(key, words)| (*key, words.trim())).collect();
-    let keys: Vec<(&str, &str)> = if nav.context_menu.is_some() {
+    let keys: Vec<(&str, &str)> = if nav.counting_in.is_some() {
+        vec![("esc","cancel the count-in \u{b7} nothing is recorded yet")]
+    } else if nav.context_menu.is_some() {
         vec![("jk","move"),("enter","run"),("esc","close"),("letter","its key runs it")]
     } else if nav.confirm_modal.open {
         vec![("y","yes"),("n","no"),("esc","no")]
@@ -359,6 +361,8 @@ pub(super) fn render_bottom_bar(
             Pane::Transport if matches!(nav.transport_ui.element,
                 TransportElement::Record | TransportElement::Keep | TransportElement::Loop | TransportElement::Metronome) =>
                 vec![("hl","nav"),("enter","sel"),("M","learn"),("+/-","bpm"),("tab","pane")],
+            Pane::Transport if nav.transport_ui.element == TransportElement::CountIn =>
+                vec![("hl","nav"),("enter","count-in off\u{b7}1\u{b7}2\u{b7}4 bars"),("+/-","bpm"),("tab","pane")],
             Pane::Transport => vec![("hl","nav"),("enter","sel"),("+/-","bpm"),("tab","pane")],
             // A held fader, pan or send: a press and a stride.
             Pane::Tracks if nav.element_locked && matches!(nav.track_element,

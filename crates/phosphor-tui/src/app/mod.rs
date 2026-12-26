@@ -920,10 +920,7 @@ impl App {
             Action::PlayPause => {
                 self.toggle_play_pause();
             }
-            Action::ToggleRecord => {
-                self.engine.transport.toggle_record();
-                self.log_transport_state();
-            }
+            Action::ToggleRecord => self.toggle_record_switch(),
             Action::ToggleMetronome => self.toggle_metronome(),
             Action::Panic => {
                 self.panic_everything();
@@ -1101,6 +1098,7 @@ impl App {
             // a comparison and a store a frame.
             self.follow_transport_for_capture(phosphor_midi::clock::now_micros());
             self.poll_audio_overruns();
+            self.follow_count_in();
             self.poll_sound();
             self.poll_update_notice();
             // A settings or practice file found damaged, and what was done

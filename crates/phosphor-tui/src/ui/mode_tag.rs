@@ -56,6 +56,9 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
     // performance, and that is the one thing the player has to know.
     if nav.midi_learn.armed.is_some() {
         ("-- LEARN --", blinking())
+    } else if nav.counting_in.is_some() {
+        // The bars before a take: Esc calls them off from anywhere.
+        ("-- COUNT-IN --", blinking())
     } else if nav.context_menu.is_some() {
         // The right-click menu has the keys while it is up.
         ("-- MENU --", theme::amber_bright())

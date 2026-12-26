@@ -14,6 +14,8 @@ pub enum SpaceAction {
     KeepPlayed,
     ToggleLoop,
     ToggleMetronome,
+    /// The count-in a step on: off, 1, 2, 4 bars.
+    CountIn,
     Panic,
     Save,
     Open,
@@ -65,7 +67,7 @@ impl SpaceAction {
         matches!(
             self,
             Self::PlayPause | Self::Stop | Self::ToggleRecord | Self::KeepPlayed
-                | Self::ToggleMetronome | Self::Panic | Self::CycleTheme | Self::ToggleMouse
+                | Self::ToggleMetronome | Self::CountIn | Self::Panic | Self::CycleTheme | Self::ToggleMouse
         )
     }
 
@@ -275,6 +277,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+K", "keep",      "keep what you just played, as a clip"),
     ("spc+l", "loop",      "edit the loop brace: h/l and H/L move its edges, Enter turns it on, Esc leaves"),
     ("spc+m", "metronome", "the click on or off"),
+    ("spc+C", "count-in",  "bars of click before recording: off, 1, 2, 4"),
     ("spc+!", "panic",     "silence everything at once"),
     // SONG
     ("spc+a", "add track", "instrument, drums, audio or plugin, after this track"),
@@ -310,7 +313,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 7), ("SONG", 7), ("EDIT", 8), ("GO TO", 5), ("SETUP", 6)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 8), ("GO TO", 5), ("SETUP", 6)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).
