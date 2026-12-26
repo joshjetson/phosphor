@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.149 — Right-click menu, snap and grids
+
+Right-click a clip, a few selected clips, an empty stretch of a track or a track's name for a menu of everything you can do there, each with its key beside it: cut, copy, paste here, duplicate, split, loop, unlink, rename, mute, freeze, delete and more. Pick with the mouse, or with j/k and Enter. The ? key opens the same menu from the keyboard, and Space ? from anywhere.
+
+Clips now snap to the edges of other clips, the playhead and the loop brace when you bring them within a column, and the bar names what they met. Pick the grid clips snap to with the ` key or the menu: auto (follows the zoom, as before), bar, 1/2, beat, 1/8, 1/16, 1/32, or the triplets 1/4T, 1/8T and 1/16T. # turns snap off for free moves and cuts, and the ruler says so. Both are saved with the song.
+
+J and K widen a clip selection to the tracks below and above. Changing snap, the grid, the metronome, count-in or take mode now counts as an unsaved change, so quitting asks first.
+
 ## 0.3.148 — Clips pass each other
 
 A clip you drag now passes over the others on its track and lands where you let go, the way every DAW does it. If it lands on another clip, the clip you moved wins and the covered part is cut away; the bar says what will be cut before you let go, and one u brings it all back. Linked copies are never cut: the outline turns red and says how to unlink. Moving with h and l stops once at a neighbour's edge, then the next press goes past it, and a run of presses undoes as one step. Paste, duplicate and Ctrl-drag follow the same rule instead of refusing for lack of room.
