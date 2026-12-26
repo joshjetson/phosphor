@@ -1,0 +1,369 @@
+//! Roland Juno-60 style single-DCO poly synthesizer with BBD chorus.
+//!
+//! The whole front panel, in the order it appears on the instrument: LFO,
+//! DCO, HPF, VCF, VCA, ENV, CHORUS. One DCO per voice (falling saw, pulse
+//! phase-locked to it, divide-by-two sub, noise), the four-position
+//! non-resonant HPF, an IR3109 four-pole low-pass, one ADSR shared by the
+//! filter and the amplifier, and the BBD chorus in its three modes.
+//!
+//! Where a number here came from a measurement of the real instrument it says
+//! so at the constant. The measurements are Andy Harman's Juno-60 analysis
+//! (github.com/pendragon-andyh/Juno60), which is a slider-by-slider capture of
+//! a working unit rather than a reading of the service notes.
+//!
+//! The preset bank is the instrument's own: all 56 factory patches, 11 to 78,
+//! read off Roland's published patch charts. Every slider position and switch
+//! state in `BANK` was measured from the printed panel of its chart rather
+//! than dialled in by ear, which is why the presets are held in panel units
+//! here and converted to seconds and hertz on the way into the engine — the
+//! chart records where the cap sat, and the seconds are what that means.
+
+mod bank;
+mod curves;
+mod env_rc;
+mod lfo;
+mod panel;
+mod pictures;
+mod voice;
+
+#[cfg(test)]
+mod picture_tests;
+#[cfg(test)]
+mod tests;
+
+pub use bank::{patch_index, patch_knob, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, PATCH_NUMBERS};
+pub use panel::*;
+pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
+
+pub(in crate::juno) use curves::cutoff_hz;
+
+use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
+
+use crate::level::soft_saturate;
+
+use super::chorus::BbdChorus;
+use super::noise::NoiseGen;
+use super::selector::{knob_for, selector};
+use bank::BANK;
+use curves::*;
+use lfo::JunoLfo;
+use voice::*;
+
+#[cfg(test)]
+use super::{
+    chorus::chorus_mode,
+    dco::JunoDco,
+    hpf::{JunoHpf, HPF_CORNERS},
+    ladder::JunoFilter,
+    TWO_PI,
+};
+#[cfg(test)]
+use env_rc::{EnvStage, JunoEnvelope};
+
+const MAX_VOICES: usize = 6;
+
+/// Fixed headroom trim on the chorus output, applied after the level slider.
+///
+/// Sized on ordinary playing, in step with the other four — see `OUTPUT_TRIM`
+/// in dx7.rs, which carries the full reasoning. The trim lands this synth's
+/// median patch at the same loudness as theirs.
+///
+/// It moved when the factory bank replaced the hand-voiced one, because that
+/// is what it is for: the factory patches use their LEVEL slider as a mix
+/// control and sit at 0.51 in the middle of the bank where every hand-voiced
+/// patch had been left at 0.75, so the same trim put the whole instrument
+/// 3.9 dB below the other four. `instruments_are_level_matched` is the
+/// assertion that noticed.
+///
+/// Measured across all 56 on an eight-note chord at velocity 127: the loudest
+/// attack is 44 TUBA at 0.515 out of the instrument, and the loudest sample
+/// anywhere is 77 SURF at 0.687, which arrives 4.7 s into the chord because
+/// the patch is a noise wash swept by an 0.31 Hz LFO. Held for thirty seconds
+/// it goes no further. Six voices, so an eight-note chord steals two of them —
+/// these are six-voice peaks. Nothing in the bank reaches the saturator's
+/// knee, so every patch on every voicing is the trimmed voice sum sample for
+/// sample.
+const OUTPUT_TRIM: f32 = 0.277;
+
+// ── Juno-60 Synth ──
+
+pub struct Juno60Synth {
+    voices: Vec<JunoVoice>,
+    lfo: JunoLfo,
+    chorus: Option<BbdChorus>,
+    noise: NoiseGen,
+    sample_rate: f64,
+    pub params: [f32; PARAM_COUNT],
+    voice_counter: u64,
+    last_patch_index: usize,
+}
+
+impl Juno60Synth {
+    pub fn new() -> Self {
+        let mut s = Self {
+            voices: Vec::new(),
+            lfo: JunoLfo::new(),
+            chorus: None,
+            noise: NoiseGen::new(44100.0),
+            sample_rate: 44100.0,
+            params: PARAM_DEFAULTS,
+            voice_counter: 0,
+            last_patch_index: usize::MAX,
+        };
+        s.sync_params_from_patch();
+        s
+    }
+
+    fn current_patch_index(&self) -> usize {
+        selector(self.params[P_PATCH], PATCH_COUNT)
+    }
+
+    /// The whole panel as the factory chart for this patch sets it.
+    ///
+    /// A straight copy for the sliders — the chart's readings are panel
+    /// positions already — and a midpoint for each switch, so that a switch
+    /// loaded from a preset sits where [`step_discrete`] would leave it.
+    pub fn params_for_patch(patch_value: f32) -> [f32; PARAM_COUNT] {
+        let c = &BANK[selector(patch_value, PATCH_COUNT)];
+        let mut params = [0.0f32; PARAM_COUNT];
+        params[P_PATCH] = patch_value;
+        params[P_LFO_RATE] = c.lfo[0];
+        params[P_LFO_DELAY] = c.lfo[1];
+        params[P_DCO_LFO] = c.dco[0];
+        params[P_PWM] = c.dco[1];
+        params[P_PWM_MODE] = knob_for(c.pwm_mode as usize, 3);
+        params[P_PULSE] = knob_for(usize::from(c.waves[0]), 2);
+        params[P_SAW] = knob_for(usize::from(c.waves[1]), 2);
+        // The sub is a button and a fader on the instrument and a fader alone
+        // here, so a sub switched out is a fader at zero. Three patches leave
+        // the fader up with the button out; taking the chart at face value
+        // would give them an octave of bottom end they do not have.
+        params[P_SUB] = if c.waves[2] { c.dco[2] } else { 0.0 };
+        params[P_NOISE] = c.dco[3];
+        params[P_RANGE] = knob_for(c.range as usize, 3);
+        params[P_HPF] = knob_for(c.hpf as usize, 4);
+        params[P_CUTOFF] = c.vcf[0];
+        params[P_RESO] = c.vcf[1];
+        params[P_ENV_POLARITY] = knob_for(usize::from(c.invert), 2);
+        params[P_ENV_MOD] = c.vcf[2];
+        params[P_VCF_LFO] = c.vcf[3];
+        params[P_KEY_FOLLOW] = c.vcf[4];
+        params[P_VCA_MODE] = knob_for(usize::from(c.gate), 2);
+        params[P_LEVEL] = c.level;
+        params[P_ATTACK] = c.env[0];
+        params[P_DECAY] = c.env[1];
+        params[P_SUSTAIN] = c.env[2];
+        params[P_RELEASE] = c.env[3];
+        params[P_CHORUS] = knob_for(c.chorus as usize, 4);
+        params
+    }
+
+    fn sync_params_from_patch(&mut self) {
+        let idx = self.current_patch_index();
+        if idx == self.last_patch_index { return; }
+        self.last_patch_index = idx;
+        let new_params = Self::params_for_patch(self.params[P_PATCH]);
+        for (i, &v) in new_params.iter().enumerate() {
+            if i != P_PATCH { self.params[i] = v; }
+        }
+    }
+
+    fn next_age(&mut self) -> u64 { self.voice_counter += 1; self.voice_counter }
+
+    fn allocate_voice(&mut self) -> usize {
+        if let Some(i) = self.voices.iter().position(|v| !v.is_sounding()) { return i; }
+        if let Some((i, _)) = self.voices.iter().enumerate()
+            .filter(|(_, v)| !v.is_held()).min_by_key(|(_, v)| v.age) { return i; }
+        self.voices.iter().enumerate().min_by_key(|(_, v)| v.age).map(|(i, _)| i).unwrap_or(0)
+    }
+
+    fn release_note(&mut self, note: u8) {
+        for v in &mut self.voices { if v.note == note && v.is_held() { v.note_off(); } }
+    }
+
+    fn any_key_held(&self) -> bool {
+        self.voices.iter().any(JunoVoice::is_held)
+    }
+
+    fn kill_all(&mut self) {
+        for v in &mut self.voices { v.kill(); }
+        if let Some(ref mut chorus) = self.chorus {
+            for s in &mut chorus.delay_l { *s = 0.0; }
+            for s in &mut chorus.delay_r { *s = 0.0; }
+        }
+    }
+
+    /// The panel as it stands, in the units the engine works in. Every control
+    /// is live — the preset is only where the knobs started.
+    fn active_patch(&self) -> JunoPatch {
+        let p = &self.params;
+        let pwm = f64::from(p[P_PWM]);
+        let env_sign = if selector(p[P_ENV_POLARITY], 2) == 1 { -1.0 } else { 1.0 };
+        JunoPatch {
+            lfo_rate: lfo_hz(f64::from(p[P_LFO_RATE])),
+            lfo_delay: f64::from(p[P_LFO_DELAY]),
+            lfo_to_pitch: f64::from(p[P_DCO_LFO]),
+            pwm_depth: pwm * PW_SWING,
+            pwm_mode: PwmSource::from_index(selector(p[P_PWM_MODE], 3)),
+            pulse: selector(p[P_PULSE], 2) == 1,
+            saw: selector(p[P_SAW], 2) == 1,
+            sub_level: f64::from(p[P_SUB]),
+            noise_level: f64::from(p[P_NOISE]),
+            range: selector(p[P_RANGE], 3) as u8,
+            hpf: selector(p[P_HPF], 4) as u8,
+            cutoff: f64::from(p[P_CUTOFF]),
+            resonance: f64::from(p[P_RESO]),
+            env_mod: env_sign * f64::from(p[P_ENV_MOD]),
+            lfo_to_filter: f64::from(p[P_VCF_LFO]),
+            key_follow: f64::from(p[P_KEY_FOLLOW]),
+            vca_gate: selector(p[P_VCA_MODE], 2) == 1,
+            level: f64::from(p[P_LEVEL]),
+            attack: attack_seconds(f64::from(p[P_ATTACK])),
+            decay: decay_seconds(f64::from(p[P_DECAY])),
+            sustain: f64::from(p[P_SUSTAIN]),
+            release: decay_seconds(f64::from(p[P_RELEASE])),
+            chorus: selector(p[P_CHORUS], 4) as u8,
+        }
+    }
+}
+
+impl Default for Juno60Synth {
+    fn default() -> Self { Self::new() }
+}
+
+impl Plugin for Juno60Synth {
+    fn info(&self) -> PluginInfo {
+        PluginInfo { name: "Juno-60".into(), version: "0.1.0".into(),
+                     author: "Phosphor".into(), category: PluginCategory::Instrument }
+    }
+
+    fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
+        self.sample_rate = sample_rate;
+        self.voices = (0..MAX_VOICES).map(|_| JunoVoice::new(sample_rate)).collect();
+        self.chorus = Some(BbdChorus::new(sample_rate));
+        self.noise = NoiseGen::new(sample_rate);
+    }
+
+    fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
+        if outputs.is_empty() { return; }
+
+        let buf_len = outputs[0].len();
+        let patch = self.active_patch();
+        let gain = (patch.level as f32) * OUTPUT_TRIM;
+        let sr = self.sample_rate;
+
+        self.lfo.rate = patch.lfo_rate;
+        let (hold, fade) = lfo_delay_times(patch.lfo_delay);
+        self.lfo.hold = hold;
+        self.lfo.fade = fade;
+
+        // MIDI event sorting (allocation-free)
+        let mut event_indices: [usize; 256] = [0; 256];
+        let event_count = midi_events.len().min(256);
+        for i in 0..event_count { event_indices[i] = i; }
+        for i in 1..event_count {
+            let mut j = i;
+            while j > 0 && midi_events[event_indices[j]].sample_offset < midi_events[event_indices[j-1]].sample_offset {
+                event_indices.swap(j, j - 1);
+                j -= 1;
+            }
+        }
+        let mut ei = 0;
+
+        let stereo = outputs.len() >= 2;
+
+        for i in 0..buf_len {
+            while ei < event_count && midi_events[event_indices[ei]].sample_offset as usize <= i {
+                let ev = &midi_events[event_indices[ei]];
+                match ev.status & 0xF0 {
+                    0x90 => {
+                        if ev.data2 > 0 {
+                            let first_key = !self.any_key_held();
+                            self.release_note(ev.data1);
+                            let age = self.next_age();
+                            let idx = self.allocate_voice();
+                            self.voices[idx].note_on(ev.data1, &patch, age);
+                            if first_key { self.lfo.trigger_delay(); }
+                        } else {
+                            self.release_note(ev.data1);
+                        }
+                    }
+                    0x80 => self.release_note(ev.data1),
+                    0xB0 => match ev.data1 {
+                        120 => self.kill_all(),
+                        123 => { for v in &mut self.voices { if v.is_held() { v.note_off(); } } }
+                        _ => {}
+                    }
+                    _ => {}
+                }
+                ei += 1;
+            }
+
+            // Global LFO and the shared noise source
+            let lfo_out = self.lfo.tick(sr);
+            let noise_val = self.noise.tick();
+
+            // Sum all voices (mono)
+            let mut mono = 0.0f32;
+            for v in &mut self.voices {
+                mono += v.tick(&patch, lfo_out, noise_val) as f32;
+            }
+
+            // BBD Chorus
+            let (left, right) = if let Some(ref mut chorus) = self.chorus {
+                chorus.process(mono, patch.chorus, sr)
+            } else {
+                (mono, mono)
+            };
+
+            // Bound both channels without hard clipping them. The trim above
+            // keeps ordinary playing under the knee, so this is the identity
+            // for everything except a patch pushed past it by the level knob.
+            let left = soft_saturate(left * gain);
+            let right = soft_saturate(right * gain);
+
+            if stereo {
+                outputs[0][i] = left;
+                outputs[1][i] = right;
+            } else {
+                outputs[0][i] = (left + right) * 0.5;
+            }
+        }
+    }
+
+    fn parameter_count(&self) -> usize { PARAM_COUNT }
+
+    fn parameter_info(&self, index: usize) -> Option<ParameterInfo> {
+        if index >= PARAM_COUNT { return None; }
+        Some(ParameterInfo {
+            name: PARAM_NAMES[index].into(),
+            min: 0.0, max: 1.0,
+            default: PARAM_DEFAULTS[index],
+            unit: match index {
+                P_ATTACK | P_DECAY | P_RELEASE => "s".into(),
+                P_LFO_RATE => "Hz".into(),
+                _ => "".into(),
+            },
+        })
+    }
+
+    fn get_parameter(&self, index: usize) -> f32 {
+        self.params.get(index).copied().unwrap_or(0.0)
+    }
+
+    fn set_parameter(&mut self, index: usize, value: f32) {
+        if let Some(p) = self.params.get_mut(index) {
+            *p = phosphor_plugin::clamp_parameter(value);
+        }
+        if index == P_PATCH { self.sync_params_from_patch(); }
+    }
+
+    fn reset(&mut self) {
+        self.kill_all();
+        self.voice_counter = 0;
+        if let Some(ref mut chorus) = self.chorus {
+            for s in &mut chorus.delay_l { *s = 0.0; }
+            for s in &mut chorus.delay_r { *s = 0.0; }
+        }
+    }
+}

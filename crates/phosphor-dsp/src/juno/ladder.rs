@@ -1,0 +1,82 @@
+//! The IR3109 four-pole low-pass.
+
+use crate::memo::Memo;
+
+use super::sixty::cutoff_hz;
+use super::tanh_approx;
+
+/// How much of the filter's own oscillation a note starts with, and the
+/// resonance above which it gets any.
+///
+/// The VCF on the instrument is an oscillator that does not stop: with the
+/// resonance at the top of its travel it is ringing whether or not a key is
+/// down, which is why a note on one of bank 7's patches — "the patches whose
+/// sound sources are VCF self-oscillation", in Roland's words — is loud from
+/// its first sample. A filter whose state is zeroed at the note-on has
+/// nothing to ring, because the loop multiplies zero by four and gets zero,
+/// so those patches came out silent.
+///
+/// The knee is where the four-pole loop measurably starts to sustain rather
+/// than ring down: at 0.95 a kick is gone in 200 ms and at 0.9 in 50, so a
+/// patch below the knee gets nothing and hears no click for it.
+const SELF_OSC_KNEE: f64 = 0.9;
+const SELF_OSC_SEED: f64 = 0.05;
+
+// ── IR3109 filter ──
+//
+// Four one-pole sections round a feedback loop, which is the chip's own
+// topology. The integrators are topology-preserving (the `g/(1+g)` form), so
+// a section's pole lands on the frequency it was asked for; the naive
+// `s += g*(x-s)` form it replaced sat an octave below its own coefficient and
+// took the whole cascade with it. The nonlinearity is kept where the
+// hardware's is — the input summer and the feedback path — rather than inside
+// every integrator.
+
+#[derive(Debug, Clone)]
+pub(super) struct JunoFilter {
+    s: [f64; 4],
+    /// The integrator gain for the cutoff last asked for. It holds still
+    /// whenever the cutoff does — through every sustained note — and so does
+    /// the `tan` behind it.
+    g: Memo<(u64, u64), f64>,
+}
+
+impl JunoFilter {
+    pub(super) fn new() -> Self { Self { s: [0.0; 4], g: Memo::new() } }
+
+    pub(super) fn process(&mut self, input: f64, cutoff_norm: f64, resonance: f64, sr: f64) -> f64 {
+        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || {
+            let freq = cutoff_hz(cutoff_norm).min(sr * 0.45);
+            (std::f64::consts::PI * freq / sr).tan()
+        });
+        let gg = g / (1.0 + g);
+        let res = resonance.clamp(0.0, 1.0) * 4.0;
+        let compensation = 1.0 + resonance * 0.5;
+        let fb = tanh_approx(self.s[3]);
+        let mut x = tanh_approx(input * compensation - res * fb);
+
+        for s in &mut self.s {
+            let v = (x - *s) * gg;
+            let y = v + *s;
+            *s = y + v;
+            if s.abs() < 1e-18 { *s = 0.0; }
+            x = y;
+        }
+        // The loop is already contracting — `tanh_approx` tends to x/9 rather
+        // than to 1, so four units of feedback becomes less than one unit of
+        // state — but the one number that closes the loop is worth bounding
+        // outright, since a self-oscillating filter has no input to bound it.
+        self.s[3] = self.s[3].clamp(-4.0, 4.0);
+        x
+    }
+
+    pub(super) fn reset(&mut self) { self.s = [0.0; 4]; }
+
+    /// Start a note with the filter already ringing, if the resonance is far
+    /// enough up its travel for the loop to keep it going. See
+    /// [`SELF_OSC_SEED`].
+    pub(super) fn start(&mut self, resonance: f64) {
+        let past_knee = (resonance - SELF_OSC_KNEE) / (1.0 - SELF_OSC_KNEE);
+        self.s = [past_knee.clamp(0.0, 1.0) * SELF_OSC_SEED; 4];
+    }
+}
