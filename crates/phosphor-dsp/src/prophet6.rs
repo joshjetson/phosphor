@@ -3355,10 +3355,7 @@ impl Plugin for Prophet6 {
                     // pressure to any key within a chord will apply modulation
                     // to all notes currently held."
                     0xD0 => self.pressure = f64::from(event.data1) / 127.0,
-                    0xE0 => {
-                        let raw = i32::from(event.data2) * 128 + i32::from(event.data1);
-                        self.bend = f64::from(raw - 8_192) / 8_192.0;
-                    }
+                    0xE0 => self.bend = crate::midi::pitch_bend(event),
                     0xB0 => match event.data1 {
                         1 => self.mod_wheel = f64::from(event.data2) / 127.0,
                         120 => self.kill_all(),

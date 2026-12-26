@@ -28,9 +28,25 @@ pub(crate) fn in_order<'a>(events: &[MidiEvent], scratch: &'a mut [usize; MAX_EV
     &scratch[..count]
 }
 
+/// Where a pitch-bend message puts the lever: −1 at the bottom, 0 at the
+/// centre (8192 of the fourteen bits), just under 1 at the top.
+#[must_use]
+pub(crate) fn pitch_bend(event: &MidiEvent) -> f64 {
+    let raw = i32::from(event.data2) * 128 + i32::from(event.data1);
+    f64::from(raw - 8_192) / 8_192.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bend_lever_reads_from_its_centre() {
+        let bend = |data1, data2| pitch_bend(&MidiEvent { sample_offset: 0, status: 0xE0, data1, data2 });
+        assert_eq!(bend(0x00, 0x40), 0.0);
+        assert_eq!(bend(0x00, 0x00), -1.0);
+        assert_eq!(bend(0x7F, 0x7F), 8191.0 / 8192.0);
+    }
 
     fn at(offset: u32, data1: u8) -> MidiEvent {
         MidiEvent { sample_offset: offset, status: 0x90, data1, data2: 100 }
