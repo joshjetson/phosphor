@@ -50,6 +50,10 @@ pub struct AudioTrack {
     pub(super) recorder: track_record::AudioRecorder,
     /// Active recording buffer (when armed + transport recording).
     pub(super) record_buf: RecordBuffer,
+    /// The spare lists a track that records notes brings with it, made
+    /// with the track and handed to the takes' pool when it is installed —
+    /// see [`super::takes`]. Empty from then on.
+    pub(super) take_spares: Vec<Vec<crate::clip::ClipEvent>>,
     /// Whether we were recording last buffer (to detect stop).
     pub(super) was_recording: bool,
     /// Last tick position seen during recording (to detect loop wraps).
@@ -149,7 +153,11 @@ impl AudioTrack {
         );
     }
 
+    /// A track ready to install, everything it will ever need allocated
+    /// here. Built off the audio thread — see [`TrackShape`] — so that
+    /// installing it is a move.
     pub fn new(handle: Arc<TrackHandle>, sample_rate: u32, max_buffer_size: usize) -> Self {
+        let handle_kind = handle.kind;
         Self {
             id: handle.id,
             kind: handle.kind,
@@ -168,6 +176,7 @@ impl AudioTrack {
             tap: None,
             recorder: track_record::AudioRecorder::default(),
             record_buf: RecordBuffer::new(),
+            take_spares: if handle_kind == TrackKind::Instrument { takes::spares_for_a_track() } else { Vec::new() },
             was_recording: false,
             last_record_tick: -1,
             buf_l: vec![0.0; max_buffer_size],
@@ -191,6 +200,38 @@ impl AudioTrack {
             follower: crate::midi_fx::Follower::new(),
             pdc: None,
             lfos: lfo::TrackLfos::default(),
+        }
+    }
+}
+
+/// What a mixer's tracks are built to — its rate and largest block — so
+/// the front end can build a whole track (buffers, record list, spare
+/// lists: the better part of a megabyte) on its own thread and send it
+/// ready: an allocation that size is a system call, which has no place in
+/// the audio callback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackShape {
+    sample_rate: u32,
+    max_block: usize,
+}
+
+impl TrackShape {
+    #[must_use]
+    pub const fn new(sample_rate: u32, max_block: usize) -> Self {
+        Self { sample_rate, max_block }
+    }
+
+    /// `command`, with a track's strip made here: an `AddTrack` for an
+    /// instrument, audio or group track becomes the built track's
+    /// [`MixerCommand::InstallTrack`]. Every other command — the buses'
+    /// and the master's `AddTrack` among them — is as it was.
+    #[must_use]
+    pub fn built(self, command: MixerCommand) -> MixerCommand {
+        match command {
+            MixerCommand::AddTrack { kind: TrackKind::Instrument | TrackKind::Audio | TrackKind::Group, handle } => {
+                MixerCommand::InstallTrack(AudioTrack::new(handle, self.sample_rate, self.max_block))
+            }
+            other => other,
         }
     }
 }

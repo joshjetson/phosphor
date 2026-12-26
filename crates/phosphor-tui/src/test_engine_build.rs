@@ -151,15 +151,21 @@ mod tests {
     /// of its payload that can be compared.
     fn describe(cmd: &MixerCommand) -> String {
         use std::sync::atomic::Ordering::Relaxed;
-        match cmd {
-            MixerCommand::AddTrack { kind, handle } => format!(
+        // A track built before it is sent is the same strip for the same
+        // handle: one line for both, so the listing says what is built.
+        let strip = |kind: &phosphor_core::project::TrackKind, handle: &phosphor_core::project::TrackHandle| {
+            format!(
                 "AddTrack {kind:?} id={} muted={} soloed={} armed={} volume={}",
                 handle.id,
                 handle.config.muted.load(Relaxed),
                 handle.config.soloed.load(Relaxed),
                 handle.config.armed.load(Relaxed),
                 handle.config.get_volume(),
-            ),
+            )
+        };
+        match cmd {
+            MixerCommand::AddTrack { kind, handle } => strip(kind, handle),
+            MixerCommand::InstallTrack(track) => strip(&track.kind, &track.handle),
             MixerCommand::SetInstrument { track_id, instrument } => {
                 format!("SetInstrument t{track_id} {}", instrument.info().name)
             }

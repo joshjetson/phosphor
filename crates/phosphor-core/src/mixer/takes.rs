@@ -111,7 +111,10 @@ pub fn clip_snapshot_channel() -> (TakeSender, Takes) {
 pub(crate) fn take_channel(room: usize) -> (TakeSender, Takes) {
     let (take_tx, take_rx) = crossbeam_channel::bounded(room);
     let (spare_tx, spare_rx) = crossbeam_channel::bounded(HOMECOMING_ROOM);
-    let mut pool = Vec::with_capacity(FIRST_SPARES);
+    // Room in the pool for every track's spares, so installing a track
+    // never grows it on the audio thread — past this many tracks it would,
+    // once, as the track list would.
+    let mut pool = Vec::with_capacity(FIRST_SPARES + SPARES_PER_TRACK * super::TRACK_CAPACITY);
     pool.extend((0..FIRST_SPARES).map(|_| spare()));
     let starved = Arc::new(AtomicUsize::new(0));
     let sender = TakeSender {
@@ -130,14 +133,18 @@ fn spare() -> Vec<ClipEvent> {
     Vec::with_capacity(RecordBuffer::CAPACITY)
 }
 
+/// The spare lists a track that records notes brings: made with the track,
+/// off the audio thread (see [`super::TrackShape`]).
+pub(super) fn spares_for_a_track() -> Vec<Vec<ClipEvent>> {
+    (0..SPARES_PER_TRACK).map(|_| spare()).collect()
+}
+
 impl TakeSender {
-    /// A track that can record was added: its spare lists, made here, where
-    /// `AddTrack` already builds the track's own record list and is charged
-    /// for the allocation as a heavy command.
-    pub(super) fn add_track(&mut self) {
+    /// A track that can record was installed: the spare lists it brought
+    /// move into the pool. Moves only, into room made with the pool.
+    pub(super) fn add_track(&mut self, track: &mut AudioTrack) {
         self.tracks += 1;
-        self.pool.reserve(SPARES_PER_TRACK);
-        self.pool.extend((0..SPARES_PER_TRACK).map(|_| spare()));
+        self.pool.append(&mut track.take_spares);
     }
 
     /// A track that could record was removed. Its spares stay in the pool,

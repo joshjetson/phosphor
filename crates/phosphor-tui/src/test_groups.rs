@@ -54,7 +54,7 @@ mod tests {
         assert!(status(&app).starts_with("group 1 \u{00b7} 3 tracks play through it"), "{}", status(&app));
         let id = app.nav.tracks[0].mixer_id.unwrap();
         let sent = app.drain_mixer_commands();
-        assert!(sent.iter().any(|c| matches!(c, MixerCommand::AddTrack { kind: phosphor_core::project::TrackKind::Group, .. })));
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::InstallTrack(track) if track.kind == phosphor_core::project::TrackKind::Group)));
         let joined = sent.iter().filter(|c| matches!(c, MixerCommand::SetGroup { group: Some(g), .. } if *g == id)).count();
         assert_eq!(joined, 3, "the engine was not told the three tracks are in it");
         assert!(screen(&app, 120, 30).contains("group 1 \u{00b7} 3 tracks"));

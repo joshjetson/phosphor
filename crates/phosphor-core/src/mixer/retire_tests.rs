@@ -65,8 +65,14 @@ fn replaced_and_removed_things_come_back_rather_than_being_dropped_in_the_mix() 
 
     assert_eq!(drops.load(Ordering::SeqCst), 200, "each was released in the mix, and none dropped there");
     let back: Vec<Retired> = retired.try_iter().collect();
-    let instruments = back.iter().filter(|r| matches!(r, Retired::Instrument(_))).count();
-    let effects = back.iter().filter(|r| matches!(r, Retired::Effect(_))).count();
+    // The removed track comes back whole, its instrument and its effect in
+    // it; the replaced instrument and the removed effect on their own.
+    let held = |r: &Retired| match r {
+        Retired::Track(track) => (usize::from(track.instrument.is_some()), track.chain.len()),
+        _ => (0, 0),
+    };
+    let instruments = back.iter().filter(|r| matches!(r, Retired::Instrument(_))).count() + back.iter().map(|r| held(r).0).sum::<usize>();
+    let effects = back.iter().filter(|r| matches!(r, Retired::Effect(_))).count() + back.iter().map(|r| held(r).1).sum::<usize>();
     assert_eq!((instruments, effects), (2, 2), "the replaced one, the removed track's, and both effects");
     drop(back);
     assert_eq!(drops.load(Ordering::SeqCst), 202, "dropped where they were received");

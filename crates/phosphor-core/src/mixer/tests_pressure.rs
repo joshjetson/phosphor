@@ -16,7 +16,12 @@ pub(super) type Heard = Arc<Mutex<Vec<(u8, u8, u8)>>>;
 
 /// An instrument that writes down every event it hears, into room made
 /// before the test starts, so hearing allocates nothing.
-struct EventLog(Heard);
+pub(super) struct EventLog(Heard);
+
+/// An instrument that plays nothing and allocates nothing as it does.
+pub(super) fn silent() -> EventLog {
+    EventLog::new().0
+}
 
 impl EventLog {
     fn new() -> (Self, Heard) {

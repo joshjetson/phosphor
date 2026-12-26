@@ -89,6 +89,9 @@ impl Engine {
     /// Queue a command. Applied at the top of the next block, under the
     /// mixer's budget — or all at once by [`Engine::apply_pending`].
     pub fn send(&self, command: MixerCommand) {
+        // A track's strip built here, as the live engine's are, so its mixer
+        // is given tracks the same way.
+        let command = self.mixer.track_shape().built(command);
         // The engine holds the receiver for as long as it holds the sender.
         let _ = self.commands.send(command);
     }

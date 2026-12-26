@@ -79,7 +79,8 @@ mod tests {
         assert_eq!(index, app.nav.track_cursor, "the new track is not the one selected");
         assert!(app.nav.tracks[index + 1..].iter().all(TrackState::is_bus), "the track is not above the buses");
         let sent = app.drain_mixer_commands();
-        assert!(matches!(sent.as_slice(), [MixerCommand::AddTrack { kind: TrackKind::Audio, .. }]));
+        // Built here and sent ready, so the engine only moves it in.
+        assert!(matches!(sent.as_slice(), [MixerCommand::InstallTrack(track)] if track.kind == TrackKind::Audio));
     }
 
     /// Saved and opened: the track, its clips, their takes, gain, trim and
@@ -169,7 +170,7 @@ mod tests {
         let clip = app.nav.tracks[index].clips[0].audio.as_ref().unwrap();
         assert!(Arc::ptr_eq(clip.takes[0].pcm.as_ref().unwrap(), &pcm), "the recording did not come back");
         let sent = app.drain_mixer_commands();
-        assert!(sent.iter().any(|c| matches!(c, MixerCommand::AddTrack { kind: TrackKind::Audio, .. })));
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::InstallTrack(track) if track.kind == TrackKind::Audio)));
         assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetClipAudio { audio: Some(_), .. })));
     }
 

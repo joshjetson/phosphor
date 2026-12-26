@@ -180,6 +180,10 @@ pub const CLIP_ROOM: usize = 256;
 /// refused effect are posted on a channel the front end drains — allocation
 /// free, lock free — and dropped there. With no channel, or a full one, they
 /// are dropped where they are, as they always were.
+///
+/// A removed track travels by value, not boxed, for the reason
+/// `MixerCommand` carries a built one by value: a box would be freed here.
+#[allow(clippy::large_enum_variant)]
 pub enum Retired {
     Instrument(Box<dyn Plugin + Send>),
     Effect(Box<dyn crate::fx::Effect>),
@@ -195,6 +199,9 @@ pub enum Retired {
     Clip(crate::clip::MidiClip),
     /// A clip's events an edit replaced.
     Events(Vec<crate::clip::ClipEvent>),
+    /// A removed track, whole: its instrument, inserts, buffers, record
+    /// list and clips, the better part of a megabyte to free.
+    Track(AudioTrack),
 }
 
 impl Mixer {
@@ -346,6 +353,14 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
         Retired::Instrument(instrument) => instrument.release(),
         Retired::Effect(effect) => effect.release(),
         Retired::Chain(chain) => chain.release(),
+        // A removed track's instrument and inserts are told they are done
+        // with here, as a replaced one is.
+        Retired::Track(track) => {
+            if let Some(instrument) = track.instrument.as_mut() {
+                instrument.release();
+            }
+            track.chain.release();
+        }
         Retired::Compensation(_) | Retired::DelayLine(_) | Retired::Clip(_) | Retired::Events(_) => {}
     }
     if let Some(to) = to {
@@ -472,7 +487,7 @@ pub use compensation::{Compensation, Latencies, TrackLatency};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
 pub use protocol::{mixer_command_channel, MixerCommand};
 pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
-pub use track::AudioTrack;
+pub use track::{AudioTrack, TrackShape};
 
 use bus::{is_audible, is_bus, return_bus, strip_gain, BusStrip};
 use limiter::MasterLimiter;

@@ -12,10 +12,18 @@ use super::*;
 // short and the memory is nothing; the deadline is not.
 #[allow(clippy::large_enum_variant)]
 pub enum MixerCommand {
+    /// A strip for `handle`. For the buses and the master this files the
+    /// handle — nothing to build. For a track, the mixer has to build it
+    /// where the command is applied; the live engine and every render send
+    /// [`MixerCommand::InstallTrack`] instead, made by
+    /// [`TrackShape::built`], so this path is the tools' and the tests'.
     AddTrack {
         kind: TrackKind,
         handle: Arc<TrackHandle>,
     },
+    /// A track built off the audio thread, everything it needs allocated:
+    /// installing it is a move into a list with room for it.
+    InstallTrack(AudioTrack),
     SetInstrument {
         track_id: usize,
         instrument: Box<dyn Plugin + Send>,

@@ -54,8 +54,15 @@ pub(super) const MAX_RANGE_PADS: usize = phosphor_plugin::sample::NUM_PADS;
 ///   clamp and a store; moving a clip writes two integers.
 /// * **[`HEAVY_COMMAND`]** — allocates, frees, or both. `SetInstrument` calls
 ///   `Plugin::init`, which builds a voice array and, on the Juno, a chorus
-///   delay line; `AddTrack` allocates two audio buffers; `RemoveTrack` and
-///   `UpdateClip` free what they replace.
+///   delay line; `AddTrack`, the tools' and tests' road, builds a whole
+///   track where it is applied; `RemoveTrack` and `UpdateClip` walk and
+///   hand back what they replace.
+///
+/// A track for the live engine or a render arrives built, as
+/// `InstallTrack`, and installing it is a move into room made in advance:
+/// it costs **1**. Building a track — buffers, record list, the spare
+/// lists its takes travel in — is the better part of a megabyte, and an
+/// allocation that size is a system call the callback must never make.
 ///
 /// Measured in release on a 64-frame callback: four instrument loads take
 /// 30 µs against 1.4 µs for four `AddTrack` and 6.8 µs for sixty-four
@@ -124,7 +131,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // A circle's chain moves in built, and what it replaces goes back
         // down the retire channel: pointers moved, nothing allocated or
         // freed; a knob is a store, as a track's is.
-        | MixerCommand::LoopFx(_) => 1,
+        | MixerCommand::LoopFx(_)
+        // Built off this thread; a move into room made in advance.
+        | MixerCommand::InstallTrack(_) => 1,
         MixerCommand::AddTrack { .. }
         | MixerCommand::SetInstrument { .. }
         | MixerCommand::RemoveTrack { .. }
@@ -189,6 +198,26 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
 pub(super) const COMMAND_BUDGET: u32 = 64;
 
 impl Mixer {
+    /// Put a built track in the mix. Moves only: the track list has room
+    /// for [`TRACK_CAPACITY`] tracks, the takes' pool for their spares, and
+    /// the groups' walk allocates nothing.
+    fn install_track(&mut self, mut track: AudioTrack) {
+        // A track that records notes brings the spare lists its takes are
+        // handed on with — see `takes`.
+        if track.kind == TrackKind::Instrument {
+            self.clip_tx.add_track(&mut track);
+        }
+        self.tracks.push(track);
+        self.resolve_groups();
+    }
+
+    /// What a track for this mixer is built to, for the front end to build
+    /// one with — see [`TrackShape`].
+    #[must_use]
+    pub fn track_shape(&self) -> TrackShape {
+        TrackShape::new(self.sample_rate, self.max_buffer_size)
+    }
+
     /// Apply every queued command now, however many there are.
     ///
     /// For an offline mixer only: a render builds its whole song before the
@@ -248,17 +277,14 @@ impl Mixer {
                 TrackKind::Master => self.master_handle = Some(handle),
                 // A group is a strip like any track's, with no instrument
                 // in its slot: what is in its buffers is its children's.
+                // Built here, allocating — the tools' and tests' road; the
+                // live engine and renders build it first (`InstallTrack`).
                 TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => {
                     let track = AudioTrack::new(handle, self.sample_rate, self.max_buffer_size);
-                    // A track that records notes brings the spare lists its
-                    // takes are handed on with — see `takes`.
-                    if track.kind == TrackKind::Instrument {
-                        self.clip_tx.add_track();
-                    }
-                    self.tracks.push(track);
-                    self.resolve_groups();
+                    self.install_track(track);
                 }
             },
+            MixerCommand::InstallTrack(track) => self.install_track(track),
             MixerCommand::SetInstrument { track_id, mut instrument } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     instrument.init(self.sample_rate as f64, self.max_buffer_size);
@@ -270,19 +296,14 @@ impl Mixer {
             }
             MixerCommand::RemoveTrack { track_id } => {
                 if let Some(at) = self.tracks.iter().position(|t| t.id == track_id) {
-                    let mut track = self.tracks.remove(at);
+                    let track = self.tracks.remove(at);
                     if track.kind == TrackKind::Instrument {
                         self.clip_tx.remove_track();
                     }
-                    if let Some(instrument) = track.instrument.take() {
-                        self.retire(Retired::Instrument(instrument));
-                    }
-                    while let Some(effect) = track.chain.remove(0) {
-                        self.retire(Retired::Effect(effect));
-                    }
-                    if let Some(line) = track.pdc.take() {
-                        self.retire(Retired::DelayLine(line));
-                    }
+                    // The whole track goes home to be freed — instrument,
+                    // inserts, buffers, record list, clips — not one piece
+                    // of it here.
+                    self.retire(Retired::Track(track));
                 }
                 self.resolve_groups();
             }

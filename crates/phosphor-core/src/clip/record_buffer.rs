@@ -30,7 +30,9 @@ pub struct RecordBuffer {
     active: bool,
     /// Per key, where its newest pressure point sits in `events`, plus one
     /// (zero: none since its strike). See [`RecordBuffer::record`].
-    last_pressure: [u32; 128],
+    /// Sixteen bits: a take's whole room fits, and a track — which carries
+    /// this — travels to the audio thread by value.
+    last_pressure: [u16; 128],
     /// How many of `events` are a key's pressure.
     pressure_count: usize,
 }
@@ -138,7 +140,7 @@ impl RecordBuffer {
                 return;
             }
             if self.has_room() {
-                self.last_pressure[key] = self.events.len() as u32 + 1;
+                self.last_pressure[key] = u16::try_from(self.events.len() + 1).unwrap_or(0);
                 self.pressure_count += 1;
                 self.events.push(ClipEvent::new(tick, 0xA0, data1, data2));
             }

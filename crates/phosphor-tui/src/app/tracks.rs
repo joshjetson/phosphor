@@ -509,6 +509,9 @@ impl App {
         let answer = build(&mut commands);
         let tx = &self.engine.shared.mixer_command_tx;
         for command in commands {
+            // A track's strip is built here and sent ready: installing it
+            // is then a move on the audio thread, never an allocation.
+            let command = self.track_shape.built(command);
             self.audio_pins.hold(&command);
             let _ = tx.send(command);
         }

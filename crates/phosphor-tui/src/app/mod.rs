@@ -174,6 +174,9 @@ pub struct App {
     next_track_id: usize,
     /// Recorded passes from the engine, committed as they are received.
     clip_rx: phosphor_core::mixer::Takes,
+    /// What the engine's tracks are built to: every track is built here,
+    /// on this thread, and sent ready (see `send_built`).
+    track_shape: phosphor_core::mixer::TrackShape,
     /// Last saved/loaded file path for Ctrl+S quick save.
     pub(crate) session_path: Option<std::path::PathBuf>,
     /// The name a song with no file yet goes by — the MIDI file it was
@@ -739,6 +742,7 @@ impl App {
             deck_out: enable_midi.then(crate::deck_out::DeckOut::start),
             next_track_id: 0,
             clip_rx,
+            track_shape: phosphor_core::mixer::TrackShape::new(config.sample_rate, max_buffer_frames),
             session_path: None,
             untitled_stem: None,
             pending_open: None,

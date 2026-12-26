@@ -64,6 +64,38 @@ fn an_edit_frees_the_events_it_replaces_off_the_audio_thread() {
     assert!(matches!(retired.try_recv(), Ok(Retired::Events(_))));
 }
 
+/// A track arrives built — buffers, record list, spare lists — and goes
+/// home whole: adding one and removing one allocate and free nothing on
+/// the thread that applies them.
+#[test]
+fn a_track_added_and_removed_allocates_and_frees_nothing_there() {
+    let (mut mixer, retired) = rig(0);
+    let shape = mixer.track_shape();
+    let handle = Arc::new(TrackHandle::new(7, TrackKind::Instrument));
+    let install = shape.built(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle });
+    assert!(matches!(install, MixerCommand::InstallTrack(_)), "the track was not built before it was sent");
+    let spares = mixer.clip_tx.spares();
+    let mut frees = 0;
+    let commands = vec![install];
+    let allocations = crate::alloc_count::allocations_during(|| frees = frees_applying(&mut mixer, commands));
+    assert_eq!((allocations, frees), (0, 0), "installing a track reached the allocator");
+    assert_eq!(mixer.clip_tx.spares(), spares + 2, "the track's spare lists did not reach the pool");
+
+    // Given an instrument and a clip, so there is all of a track to free.
+    mixer.apply_command(MixerCommand::SetInstrument { track_id: 7, instrument: Box::new(crate::mixer::tests_pressure::silent()) });
+    mixer.apply_command(MixerCommand::CreateClip { track_id: 7, start_tick: 0, length_ticks: 20_000 });
+    mixer.apply_command(MixerCommand::UpdateClip { track_id: 7, clip_index: 0, events: dense() });
+    let _ = retired.try_iter().count();
+    let mut frees = 0;
+    let commands = vec![MixerCommand::RemoveTrack { track_id: 7 }];
+    let allocations = crate::alloc_count::allocations_during(|| frees = frees_applying(&mut mixer, commands));
+    assert_eq!((allocations, frees), (0, 0), "removing a track reached the allocator");
+    assert!(
+        matches!(retired.try_recv(), Ok(Retired::Track(track)) if track.id == 7 && track.instrument.is_some() && track.clips.len() == 1),
+        "the track did not go home whole"
+    );
+}
+
 /// An undo rebuilds a track's clips by taking every one away, top down,
 /// and making them again — a busy track's worth in one block.
 #[test]
