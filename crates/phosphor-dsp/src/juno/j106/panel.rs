@@ -208,3 +208,11 @@ pub fn discrete_label(index: usize, value: f32) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+/// A slider's position as the instrument's 7-bit converter reads it, 0-127.
+/// Every law starts from this byte, so a slider steps as it does on the
+/// hardware.
+#[must_use]
+pub(super) fn byte(value: f32) -> u8 {
+    (value.clamp(0.0, 1.0) * 127.0).round() as u8
+}

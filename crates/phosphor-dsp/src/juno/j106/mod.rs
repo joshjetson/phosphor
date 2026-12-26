@@ -4,6 +4,9 @@
 //! The factory bank is the instrument's own 128 patches in their own bytes
 //! ([`patch`]), and the panel is laid out as the hardware's ([`panel`]).
 
+mod curves;
+mod env_digital;
+mod firmware;
 mod panel;
 mod patch;
 
