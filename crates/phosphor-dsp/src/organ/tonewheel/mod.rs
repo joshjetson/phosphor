@@ -110,7 +110,7 @@ impl ToneGenerator {
             }
         }
         for n in 1..=WHEELS {
-            let turns = self.teeth[n].mul_add(self.gear_phase[self.gear[n]], self.mounted[n]);
+            let turns = self.teeth[n] * self.gear_phase[self.gear[n]] + self.mounted[n];
             self.phase[n] = turns - turns.floor();
         }
         for n in 1..MANUAL_FIRST {
@@ -120,7 +120,7 @@ impl ToneGenerator {
             self.raw[n] = shapes::read(&self.sine, self.phase[n]);
         }
         for n in 1..=WHEELS {
-            self.out[n] = self.leak[n].mul_add(self.raw[self.partner[n]], self.raw[n]);
+            self.out[n] = self.raw[n] + self.leak[n] * self.raw[self.partner[n]];
         }
         &self.out
     }

@@ -58,6 +58,7 @@ pub fn is_discrete(instrument: InstrumentType, param: usize) -> bool {
         InstrumentType::LittlePhatty => phosphor_dsp::phatty::is_discrete(param),
         InstrumentType::Prophet6 => phosphor_dsp::prophet6::is_discrete(param),
         InstrumentType::Teo5 => phosphor_dsp::teo5::is_discrete(param),
+        InstrumentType::B3 => phosphor_dsp::organ::is_discrete(param),
         // The sequencer has no plugin panel at all: its controls are pattern
         // data, edited through `SeqOp`, and the panel the clip view shows on
         // one of its tracks belongs to the child instrument.
@@ -76,6 +77,38 @@ pub fn step(instrument: InstrumentType, param: usize, value: f32, up: bool) -> f
         InstrumentType::DrumRack => phosphor_dsp::drum_rack::step_played(param, value, up),
         _ => walk(instrument, param, value, up),
     }
+}
+
+/// How many notches a continuous control's travel is stepped in by the
+/// keys — an organ drawbar's eight positions, a split point's semitones —
+/// or `None` for a control the keys move by a fraction of its travel.
+///
+/// Not a selector: the value is stored as it is, so a drawbar a learned
+/// fader left part way is saved part way, where a selector would be saved
+/// as its nearest position.
+#[must_use]
+pub fn notches(instrument: InstrumentType, param: usize) -> Option<u16> {
+    match instrument {
+        InstrumentType::B3 => phosphor_dsp::organ::notches(param),
+        _ => None,
+    }
+}
+
+/// `value` moved `by` notches of `count` up (positive) or down. A value
+/// between two notches goes to the next one in the direction of travel, and
+/// every answer is exactly `n / count`, so a stepped control lands on the
+/// same bits its defaults were written with.
+#[must_use]
+pub fn step_notches(value: f32, count: u16, by: i32) -> f32 {
+    // A value within a thousandth of a notch counts as on it, so rounding in
+    // whatever wrote it cannot make a press skip one.
+    const ON: f32 = 1.0e-3;
+    if by == 0 || count == 0 {
+        return value;
+    }
+    let at = value.clamp(0.0, 1.0) * f32::from(count);
+    let from = if by > 0 { (at + ON).floor() } else { (at - ON).ceil() };
+    (from + by as f32).clamp(0.0, f32::from(count)) / f32::from(count)
 }
 
 /// One position up or down, through every position the selector has —
@@ -97,6 +130,7 @@ fn walk(instrument: InstrumentType, param: usize, value: f32, up: bool) -> f32 {
         }
         InstrumentType::Prophet6 => phosphor_dsp::prophet6::step_discrete(param, value, up),
         InstrumentType::Teo5 => phosphor_dsp::teo5::step_discrete(param, value, up),
+        InstrumentType::B3 => phosphor_dsp::organ::step_discrete(param, value, up),
         InstrumentType::Sequencer => value,
         InstrumentType::Plugin(id) => crate::plugins::step(id, param, value, up),
     }
@@ -133,7 +167,8 @@ pub fn is_preset_selector(instrument: InstrumentType, param: usize) -> bool {
         | InstrumentType::Juno60
         | InstrumentType::Juno106
         | InstrumentType::Rhodes
-        | InstrumentType::LittlePhatty => param == 0,
+        | InstrumentType::LittlePhatty
+        | InstrumentType::B3 => param == 0,
         // A plugin's programs live inside it, behind its saved state.
         InstrumentType::Sampler
         | InstrumentType::DrumRack
@@ -185,6 +220,9 @@ pub fn reload_panel_for_selector(
         InstrumentType::Rhodes => {
             phosphor_dsp::rhodes::RhodesPiano::params_for_patch(at(param)).to_vec()
         }
+        // The organ keeps the Leslie's speed, the expression pedal and how
+        // the keys are routed through a change of registration.
+        InstrumentType::B3 => phosphor_dsp::organ::params_for_patch_keeping(at(param), params).to_vec(),
         InstrumentType::LittlePhatty => {
             phosphor_dsp::phatty::LittlePhatty::params_for_patch(at(param)).to_vec()
         }
@@ -686,5 +724,31 @@ mod tests {
             let index = index_of(InstrumentType::DrumRack, drum_rack::P_KIT, value).unwrap();
             assert!(index < drum_rack::KIT_COUNT, "{value} landed on position {index}");
         }
+    }
+
+    /// A notched control steps notch to notch, landing on exactly `n /
+    /// count`; part way it goes to the next notch in the direction it is
+    /// pushed; it stops at both ends; and it is not a selector, so nothing
+    /// saves it by position.
+    #[test]
+    fn a_drawbar_steps_notch_to_notch_and_saves_as_it_is() {
+        use phosphor_dsp::organ;
+        let bar = organ::P_UPPER_B;
+        let count = notches(InstrumentType::B3, bar).unwrap();
+        assert_eq!(count, 8);
+        let mut value = 0.0;
+        for n in 1..=8 {
+            value = step_notches(value, count, 1);
+            assert_eq!(value.to_bits(), (n as f32 / 8.0).to_bits());
+        }
+        assert_eq!(step_notches(value, count, 1), 1.0);
+        assert_eq!(step_notches(3.4 / 8.0, count, 1), 4.0 / 8.0);
+        assert_eq!(step_notches(3.4 / 8.0, count, -1), 3.0 / 8.0);
+        assert_eq!(step_notches(0.0, count, -1), 0.0);
+        assert_eq!(step_notches(0.25, count, 5), 7.0 / 8.0);
+        let split = notches(InstrumentType::B3, organ::P_SPLIT).unwrap();
+        assert_eq!(step_notches(60.0 / 127.0, split, 1).to_bits(), (61.0f32 / 127.0).to_bits());
+        assert!(!is_discrete(InstrumentType::B3, bar));
+        assert_eq!(notches(InstrumentType::Rhodes, 1), None);
     }
 }

@@ -83,7 +83,9 @@ pub(crate) const fn gear_hz(g: usize) -> f64 {
     SHAFT_HZ * driving as f64 / driven as f64
 }
 
-/// Wheel `n`'s frequency (1-91), in hertz, on a 60 Hz organ in tune.
+/// Wheel `n`'s frequency (1-91), in hertz, on a 60 Hz organ in tune: the
+/// law the tests hold the generator's rendered wheels to.
+#[cfg(test)]
 #[must_use]
 pub(crate) const fn wheel_hz(n: usize) -> f64 {
     gear_hz(gear_of(n)) * teeth_of(n) as f64

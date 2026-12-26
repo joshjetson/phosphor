@@ -224,6 +224,7 @@ impl NavState {
             InstrumentType::LittlePhatty => "phaty".into(),
             InstrumentType::Prophet6 => "p6".into(),
             InstrumentType::Teo5 => "teo5".into(),
+            InstrumentType::B3 => "organ".into(),
             InstrumentType::Sequencer => "seq".into(),
         };
 

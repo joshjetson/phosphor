@@ -298,6 +298,11 @@ impl NavState {
         // them through, so the two cannot drift apart.
         let new_val = if crate::discrete::is_discrete(instrument, idx) {
             crate::discrete::step(instrument, idx, params[idx], delta > 0.0)
+        } else if let Some(count) = crate::discrete::notches(instrument, idx) {
+            // A notched control moves a notch a press, a stride as many as
+            // the stride is presses.
+            let presses = (delta.abs() / PANEL_STEP).round().max(1.0) as i32;
+            crate::discrete::step_notches(params[idx], count, presses * delta.signum() as i32)
         } else {
             (params[idx] + delta).clamp(0.0, 1.0)
         };

@@ -23,7 +23,7 @@
 
 use crate::state::InstrumentType;
 use phosphor_dsp::juno::j106;
-use phosphor_dsp::{dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5};
+use phosphor_dsp::{dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5};
 
 /// How many programs the stride key moves on an instrument with one bank.
 const STRIDE: i32 = 10;
@@ -45,6 +45,7 @@ const SYNTH: [usize; 5] = [11, 64, 64, 40, 50];
 const ODYSSEY: [usize; 1] = [odyssey::PATCH_COUNT];
 const PHATTY: [usize; 1] = [phatty::PATCH_COUNT];
 const RHODES: [usize; 1] = [rhodes::PATCH_COUNT];
+const B3: [usize; 1] = [organ::PATCH_COUNT];
 
 /// One turn of a program or bank control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +73,7 @@ pub fn banks(instrument: InstrumentType) -> Option<&'static [usize]> {
         InstrumentType::Odyssey => &ODYSSEY,
         InstrumentType::LittlePhatty => &PHATTY,
         InstrumentType::Rhodes => &RHODES,
+        InstrumentType::B3 => &B3,
         InstrumentType::DrumRack
         | InstrumentType::Sampler
         | InstrumentType::Sequencer
@@ -169,6 +171,7 @@ pub fn selected(instrument: InstrumentType, params: &[f32]) -> Option<usize> {
         InstrumentType::Odyssey => odyssey::patch_index(knob(odyssey::P_PATCH)),
         InstrumentType::LittlePhatty => phatty::patch_index(knob(phatty::P_PATCH)),
         InstrumentType::Rhodes => rhodes::patch_index(knob(rhodes::P_PATCH)),
+        InstrumentType::B3 => organ::patch_index(knob(organ::P_PATCH)),
         _ => return None,
     })
 }
@@ -204,6 +207,7 @@ fn select(instrument: InstrumentType, params: &mut [f32], at: usize) {
         InstrumentType::Odyssey => put(odyssey::P_PATCH, odyssey::patch_knob(at)),
         InstrumentType::LittlePhatty => put(phatty::P_PATCH, phatty::patch_knob(at)),
         InstrumentType::Rhodes => put(rhodes::P_PATCH, rhodes::patch_knob(at)),
+        InstrumentType::B3 => put(organ::P_PATCH, organ::patch_knob(at)),
         _ => {}
     }
 }

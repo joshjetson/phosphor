@@ -40,6 +40,7 @@ pub(super) fn discrete_label(
         Some(InstrumentType::LittlePhatty) => phosphor_dsp::phatty::discrete_label(index, value),
         Some(InstrumentType::Prophet6) => phosphor_dsp::prophet6::discrete_label(params, index),
         Some(InstrumentType::Teo5) => phosphor_dsp::teo5::discrete_label(params, index),
+        Some(InstrumentType::B3) => phosphor_dsp::organ::discrete_label(index, value),
         // No selectors on the sampler's panel — falling through to the
         // synth here made the level knob wear a patch name. A plugin's
         // stepped controls read as numbers until it says otherwise.
@@ -111,6 +112,12 @@ pub(crate) fn value_text(
             return super::plugin_value_text(plugin, index, param, param.plain(value));
         }
     }
+    // The organ's controls read in their own units: a drawbar's position,
+    // decibels, cents, a note.
+    if instrument == Some(InstrumentType::B3) {
+        return phosphor_dsp::organ::reading(index, value)
+            .map_or_else(|| format!("{:.0}%", value * 100.0), organ_reading);
+    }
     let seconds = match instrument {
         Some(InstrumentType::DX7) => None,
         // Level and velocity depth are both percentages; the synth's
@@ -152,6 +159,20 @@ pub(crate) fn value_text(
         Some(seconds) if seconds < 1.0 => format!("{:.0}ms", seconds * 1000.0),
         Some(seconds) => format!("{seconds:.1}s"),
         None => format!("{:.0}%", value * 100.0),
+    }
+}
+
+/// An organ control's reading in words: a drawbar as its position — `8`, or
+/// `3.4` part way — and the rest with their units.
+fn organ_reading(reading: phosphor_dsp::organ::Reading) -> String {
+    use phosphor_dsp::organ::Reading;
+    match reading {
+        Reading::Drawbar(at) if (at - at.round()).abs() < 0.05 => format!("{at:.0}"),
+        Reading::Drawbar(at) => format!("{at:.1}"),
+        Reading::Decibels(db) => format!("{db:+.1}dB"),
+        Reading::Cents(cents) => format!("{cents:+.0}c"),
+        Reading::Note(note) => phosphor_app::format::note_name(note),
+        Reading::Off => "off".to_string(),
     }
 }
 

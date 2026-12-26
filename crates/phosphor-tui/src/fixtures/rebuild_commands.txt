@@ -1,139 +1,139 @@
-AddTrack Instrument id=13 muted=true soloed=false armed=false volume=0.5
-SetInstrument t13 Phosphor Synth
-SetParameter t13 0=0.0021834061
-SetParameter t13 1=0.083333336
-SetParameter t13 2=0
-SetParameter t13 3=0.5
-SetParameter t13 4=0.5
-SetParameter t13 5=0.85
-SetParameter t13 6=0.055555556
-SetParameter t13 7=0.083333336
-SetParameter t13 8=0
-SetParameter t13 9=0.5
-SetParameter t13 10=0.57
-SetParameter t13 11=0.85
-SetParameter t13 12=0.055555556
-SetParameter t13 13=0.083333336
-SetParameter t13 14=0
-SetParameter t13 15=0.5
-SetParameter t13 16=0.43
-SetParameter t13 17=0.85
-SetParameter t13 18=0.055555556
-SetParameter t13 19=0.083333336
-SetParameter t13 20=0
-SetParameter t13 21=0.25510204
-SetParameter t13 22=0.5
-SetParameter t13 23=0.85
-SetParameter t13 24=0.055555556
-SetParameter t13 25=0.16666667
-SetParameter t13 26=0.5714286
-SetParameter t13 27=0.5
-SetParameter t13 28=0.5
-SetParameter t13 29=0
-SetParameter t13 30=0
-SetParameter t13 31=0.66
-SetParameter t13 32=0.12
-SetParameter t13 33=0.58
-SetParameter t13 34=0.35
-SetParameter t13 35=0.6
-SetParameter t13 36=1
-SetParameter t13 37=0.1
-SetParameter t13 38=0.35
-SetParameter t13 39=0.1
-SetParameter t13 40=0.15
-SetParameter t13 41=0.02
-SetParameter t13 42=0.35
-SetParameter t13 43=0.75
-SetParameter t13 44=0.22
-SetParameter t13 45=0
-SetParameter t13 46=0.4
-SetParameter t13 47=0.3
-SetParameter t13 48=0.3
-SetParameter t13 49=0.045454547
-SetParameter t13 50=0.05
-SetParameter t13 51=0.5
-SetParameter t13 52=0.045454547
-SetParameter t13 53=0.05
-SetParameter t13 54=0.5
-SetParameter t13 55=0.045454547
-SetParameter t13 56=0.05
-SetParameter t13 57=0.5
-SetParameter t13 58=0.045454547
-SetParameter t13 59=0.05
-SetParameter t13 60=0.5
-SetParameter t13 61=0.045454547
-SetParameter t13 62=0.05
-SetParameter t13 63=0.5
-SetParameter t13 64=0.045454547
-SetParameter t13 65=0.05
-SetParameter t13 66=0.5
-CreateClip t13 0+3840
-UpdateClip t13 #0 [ClipEvent { tick: 0, status: 144, data1: 60, data2: 100, chance: 100 }, ClipEvent { tick: 480, status: 176, data1: 1, data2: 64, chance: 100 }, ClipEvent { tick: 960, status: 128, data1: 60, data2: 0, chance: 100 }, ClipEvent { tick: 960, status: 144, data1: 64, data2: 90, chance: 100 }, ClipEvent { tick: 2880, status: 128, data1: 64, data2: 0, chance: 100 }]
-CreateClip t13 7680+3840
-UpdateClip t13 #1 [ClipEvent { tick: 0, status: 144, data1: 60, data2: 100, chance: 100 }, ClipEvent { tick: 960, status: 128, data1: 60, data2: 0, chance: 100 }, ClipEvent { tick: 960, status: 144, data1: 64, data2: 90, chance: 100 }, ClipEvent { tick: 2880, status: 128, data1: 64, data2: 0, chance: 100 }]
-AddFx Track(13) slot0 eq [3.0, 30.0, 0.0, 0.70710677, 12.0, 0.0, 1.0, 120.0, 0.0, 0.70710677, 12.0, 1.0, 0.0, 300.0, 0.0, 1.0, 12.0, 1.0, 0.0, 800.0, 0.0, 1.0, 12.0, 1.0, 0.0, 2500.0, 0.0, 1.0, 12.0, 1.0, 0.0, 6000.0, 0.0, 1.0, 12.0, 1.0, 2.0, 10000.0, 0.0, 0.70710677, 12.0, 1.0, 4.0, 18000.0, 0.0, 0.70710677, 12.0, 0.0, 0.0]
-AddFx Track(13) slot1 comp [0.0, -18.0, 66.666664, 6.0, 10.0, 120.0, 0.0, 0.0, 1.0, 100.0, 0.0, 0.0]
-SetFxBypass Track(13) slot1 true
-AddFx Track(13) slot2 delay [0.0, 0.0, 1.0, 7.0, 375.0, 0.0, 0.0, 30.0, 0.0, 200.0, 6000.0, 0.0, 100.0, 0.0, 100.0, 22.0]
-AddMidiFx t13 slot0 chord [0.0, 0.0, 1.0, 0.0, 60.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-SetMidiFxProgression t13 slot0 [UserChord { root: 2, quality: 1, bass: 0, custom: [0, 0, 0, 0, 0, 0, 0, 0], custom_len: 0 }]
-AddMidiFx t13 slot1 arp [0.0, 5.0, 60.0, 1.0, 0.0, 0.0, 50.0, 0.0]
-SetMidiFxBypass t13 slot1 true
-SetPan t13 -0.25
-SetSendLevel t13 A=0.5
-SetSendLevel t13 B=0.25
-SetKeySource t13 None
-SetKeySource t13 Some(1)
-AddTrack Instrument id=14 muted=false soloed=false armed=false volume=0.75
-SetInstrument t14 Sampler
-SetParameter t14 0=0.8
-SetParameter t14 1=0.7
-SetPan t14 0
-SetSendLevel t14 A=0
-SetSendLevel t14 B=0
+AddTrack Instrument id=14 muted=true soloed=false armed=false volume=0.5
+SetInstrument t14 Phosphor Synth
+SetParameter t14 0=0.0021834061
+SetParameter t14 1=0.083333336
+SetParameter t14 2=0
+SetParameter t14 3=0.5
+SetParameter t14 4=0.5
+SetParameter t14 5=0.85
+SetParameter t14 6=0.055555556
+SetParameter t14 7=0.083333336
+SetParameter t14 8=0
+SetParameter t14 9=0.5
+SetParameter t14 10=0.57
+SetParameter t14 11=0.85
+SetParameter t14 12=0.055555556
+SetParameter t14 13=0.083333336
+SetParameter t14 14=0
+SetParameter t14 15=0.5
+SetParameter t14 16=0.43
+SetParameter t14 17=0.85
+SetParameter t14 18=0.055555556
+SetParameter t14 19=0.083333336
+SetParameter t14 20=0
+SetParameter t14 21=0.25510204
+SetParameter t14 22=0.5
+SetParameter t14 23=0.85
+SetParameter t14 24=0.055555556
+SetParameter t14 25=0.16666667
+SetParameter t14 26=0.5714286
+SetParameter t14 27=0.5
+SetParameter t14 28=0.5
+SetParameter t14 29=0
+SetParameter t14 30=0
+SetParameter t14 31=0.66
+SetParameter t14 32=0.12
+SetParameter t14 33=0.58
+SetParameter t14 34=0.35
+SetParameter t14 35=0.6
+SetParameter t14 36=1
+SetParameter t14 37=0.1
+SetParameter t14 38=0.35
+SetParameter t14 39=0.1
+SetParameter t14 40=0.15
+SetParameter t14 41=0.02
+SetParameter t14 42=0.35
+SetParameter t14 43=0.75
+SetParameter t14 44=0.22
+SetParameter t14 45=0
+SetParameter t14 46=0.4
+SetParameter t14 47=0.3
+SetParameter t14 48=0.3
+SetParameter t14 49=0.045454547
+SetParameter t14 50=0.05
+SetParameter t14 51=0.5
+SetParameter t14 52=0.045454547
+SetParameter t14 53=0.05
+SetParameter t14 54=0.5
+SetParameter t14 55=0.045454547
+SetParameter t14 56=0.05
+SetParameter t14 57=0.5
+SetParameter t14 58=0.045454547
+SetParameter t14 59=0.05
+SetParameter t14 60=0.5
+SetParameter t14 61=0.045454547
+SetParameter t14 62=0.05
+SetParameter t14 63=0.5
+SetParameter t14 64=0.045454547
+SetParameter t14 65=0.05
+SetParameter t14 66=0.5
+CreateClip t14 0+3840
+UpdateClip t14 #0 [ClipEvent { tick: 0, status: 144, data1: 60, data2: 100, chance: 100 }, ClipEvent { tick: 480, status: 176, data1: 1, data2: 64, chance: 100 }, ClipEvent { tick: 960, status: 128, data1: 60, data2: 0, chance: 100 }, ClipEvent { tick: 960, status: 144, data1: 64, data2: 90, chance: 100 }, ClipEvent { tick: 2880, status: 128, data1: 64, data2: 0, chance: 100 }]
+CreateClip t14 7680+3840
+UpdateClip t14 #1 [ClipEvent { tick: 0, status: 144, data1: 60, data2: 100, chance: 100 }, ClipEvent { tick: 960, status: 128, data1: 60, data2: 0, chance: 100 }, ClipEvent { tick: 960, status: 144, data1: 64, data2: 90, chance: 100 }, ClipEvent { tick: 2880, status: 128, data1: 64, data2: 0, chance: 100 }]
+AddFx Track(14) slot0 eq [3.0, 30.0, 0.0, 0.70710677, 12.0, 0.0, 1.0, 120.0, 0.0, 0.70710677, 12.0, 1.0, 0.0, 300.0, 0.0, 1.0, 12.0, 1.0, 0.0, 800.0, 0.0, 1.0, 12.0, 1.0, 0.0, 2500.0, 0.0, 1.0, 12.0, 1.0, 0.0, 6000.0, 0.0, 1.0, 12.0, 1.0, 2.0, 10000.0, 0.0, 0.70710677, 12.0, 1.0, 4.0, 18000.0, 0.0, 0.70710677, 12.0, 0.0, 0.0]
+AddFx Track(14) slot1 comp [0.0, -18.0, 66.666664, 6.0, 10.0, 120.0, 0.0, 0.0, 1.0, 100.0, 0.0, 0.0]
+SetFxBypass Track(14) slot1 true
+AddFx Track(14) slot2 delay [0.0, 0.0, 1.0, 7.0, 375.0, 0.0, 0.0, 30.0, 0.0, 200.0, 6000.0, 0.0, 100.0, 0.0, 100.0, 22.0]
+AddMidiFx t14 slot0 chord [0.0, 0.0, 1.0, 0.0, 60.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+SetMidiFxProgression t14 slot0 [UserChord { root: 2, quality: 1, bass: 0, custom: [0, 0, 0, 0, 0, 0, 0, 0], custom_len: 0 }]
+AddMidiFx t14 slot1 arp [0.0, 5.0, 60.0, 1.0, 0.0, 0.0, 50.0, 0.0]
+SetMidiFxBypass t14 slot1 true
+SetPan t14 -0.25
+SetSendLevel t14 A=0.5
+SetSendLevel t14 B=0.25
 SetKeySource t14 None
-SetSamplerChild t14 none
-SetSamplerRange t14 39:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false }/1/0 40:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 61, keytrack: false, cycle: false }/1/0 41:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 62, keytrack: false, cycle: false }/1/0
+SetKeySource t14 Some(1)
 AddTrack Instrument id=15 muted=false soloed=false armed=false volume=0.75
-SetInstrument t15 Phosphor Drums
-SetParameter t15 0=0
-SetParameter t15 1=1
-SetParameter t15 2=1
-SetParameter t15 3=0.5
-SetParameter t15 4=0.5
-SetParameter t15 5=0.5
-SetParameter t15 6=0.5
-SetParameter t15 7=1
-SetParameter t15 8=0.5
-SetParameter t15 9=0.5
-SetParameter t15 10=0.5
-SetParameter t15 11=1
-SetParameter t15 12=0.5
-SetParameter t15 13=0.5
-SetParameter t15 14=1
-SetParameter t15 15=0.5
-SetParameter t15 16=0.5
-SetParameter t15 17=1
-SetParameter t15 18=0.5
-SetParameter t15 19=0.5
-SetParameter t15 20=1
-SetParameter t15 21=1
-SetParameter t15 22=1
-SetParameter t15 23=1
-SetParameter t15 24=0.5
-SetParameter t15 25=0.5
-SetParameter t15 26=0.5
-SetParameter t15 27=1
-SetParameter t15 28=0.5
-SetParameter t15 29=1
-SetParameter t15 30=0.5
-SetParameter t15 31=1
-SetParameter t15 32=0.5
-SetParameter t15 33=0
-SetParameter t15 34=1
+SetInstrument t15 Sampler
+SetParameter t15 0=0.8
+SetParameter t15 1=0.7
 SetPan t15 0
 SetSendLevel t15 A=0
 SetSendLevel t15 B=0
 SetKeySource t15 None
 SetSamplerChild t15 none
 SetSamplerRange t15 39:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false }/1/0 40:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 61, keytrack: false, cycle: false }/1/0 41:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 62, keytrack: false, cycle: false }/1/0
+AddTrack Instrument id=16 muted=false soloed=false armed=false volume=0.75
+SetInstrument t16 Phosphor Drums
+SetParameter t16 0=0
+SetParameter t16 1=1
+SetParameter t16 2=1
+SetParameter t16 3=0.5
+SetParameter t16 4=0.5
+SetParameter t16 5=0.5
+SetParameter t16 6=0.5
+SetParameter t16 7=1
+SetParameter t16 8=0.5
+SetParameter t16 9=0.5
+SetParameter t16 10=0.5
+SetParameter t16 11=1
+SetParameter t16 12=0.5
+SetParameter t16 13=0.5
+SetParameter t16 14=1
+SetParameter t16 15=0.5
+SetParameter t16 16=0.5
+SetParameter t16 17=1
+SetParameter t16 18=0.5
+SetParameter t16 19=0.5
+SetParameter t16 20=1
+SetParameter t16 21=1
+SetParameter t16 22=1
+SetParameter t16 23=1
+SetParameter t16 24=0.5
+SetParameter t16 25=0.5
+SetParameter t16 26=0.5
+SetParameter t16 27=1
+SetParameter t16 28=0.5
+SetParameter t16 29=1
+SetParameter t16 30=0.5
+SetParameter t16 31=1
+SetParameter t16 32=0.5
+SetParameter t16 33=0
+SetParameter t16 34=1
+SetPan t16 0
+SetSendLevel t16 A=0
+SetSendLevel t16 B=0
+SetKeySource t16 None
+SetSamplerChild t16 none
+SetSamplerRange t16 39:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false }/1/0 40:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 61, keytrack: false, cycle: false }/1/0 41:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 62, keytrack: false, cycle: false }/1/0

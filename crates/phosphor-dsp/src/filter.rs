@@ -105,11 +105,71 @@ impl Svf {
     }
 }
 
+/// One pole: the gentlest low-pass, and the high-pass that is its input
+/// less its output.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OnePole {
+    state: f64,
+}
+
+impl OnePole {
+    /// The coefficient for a corner at `hz`, exact at any rate (the pole
+    /// at `exp(−2π·hz/sr)`).
+    #[must_use]
+    pub fn coefficient(hz: f64, sr: f64) -> f64 {
+        1.0 - (-std::f64::consts::TAU * hz / sr).exp()
+    }
+
+    #[inline]
+    pub fn low(&mut self, x: f64, a: f64) -> f64 {
+        self.state += a * (x - self.state);
+        self.state
+    }
+
+    #[inline]
+    pub fn high(&mut self, x: f64, a: f64) -> f64 {
+        x - self.low(x, a)
+    }
+
+    /// Zero the memory once it has decayed below `floor`, rather than let
+    /// it fall into subnormal numbers. Called now and then, not per sample.
+    pub fn flush_below(&mut self, floor: f64) {
+        if self.state.abs() < floor {
+            self.state = 0.0;
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.state = 0.0;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const SR: f64 = 48_000.0;
+
+    /// A one-pole is 3 dB down at its corner, and its low and high parts
+    /// add back up to the input.
+    #[test]
+    fn a_one_pole_corners_where_it_is_told() {
+        let a = OnePole::coefficient(1_000.0, SR);
+        let (mut low, mut split) = (OnePole::default(), OnePole::default());
+        let n = (SR * 0.5) as usize;
+        let mut peak = 0.0f64;
+        for i in 0..n {
+            let x = (std::f64::consts::TAU * 1_000.0 * i as f64 / SR).sin();
+            let y = low.low(x, a);
+            if i > n / 2 {
+                peak = peak.max(y.abs());
+            }
+            let mut copy = split;
+            assert!((copy.low(x, a) + split.high(x, a) - x).abs() < 1.0e-12);
+        }
+        // The sampled pole's corner sits a hair off the analogue's.
+        assert!((peak - std::f64::consts::FRAC_1_SQRT_2).abs() < 0.01, "{peak}");
+    }
 
     /// Steady-state peak of a sine at `hz` through one output.
     fn gain_at(hz: f64, pick: fn((f64, f64, f64)) -> f64) -> f64 {
