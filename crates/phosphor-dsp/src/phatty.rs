@@ -63,6 +63,8 @@
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
+use crate::blep::poly_blep;
+use crate::dc_block::DcBlock;
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 
@@ -1027,36 +1029,11 @@ fn overload_post(x: f64, amount: f64) -> f64 {
     overload_curve(x, amount * OVERLOAD_KNEE_POST)
 }
 
-/// One-pole DC blocker. The coefficient comes from the sample rate, so the
-/// corner is 8 Hz at every rate rather than 8 Hz at 44100.
-#[derive(Debug, Clone)]
-struct DcBlock {
-    x1: f64,
-    y1: f64,
-}
-
-impl DcBlock {
-    fn new() -> Self {
-        Self { x1: 0.0, y1: 0.0 }
-    }
-
-    #[inline]
-    fn tick(&mut self, x: f64, coefficient: f64) -> f64 {
-        let y = x - self.x1 + coefficient * self.y1;
-        self.x1 = x;
-        self.y1 = y;
-        y
-    }
-
-    fn reset(&mut self) {
-        self.x1 = 0.0;
-        self.y1 = 0.0;
-    }
-}
-
-/// The blocker's coefficient at `sr`, for its corner at [`DC_BLOCK_HZ`].
+/// The output's DC blocker's coefficient at `sr`, for its corner at
+/// [`DC_BLOCK_HZ`], so the corner is 8 Hz at every rate rather than 8 Hz at
+/// 44100.
 fn dc_coefficient(sr: f64) -> f64 {
-    (-std::f64::consts::TAU * DC_BLOCK_HZ / sr).exp()
+    DcBlock::coefficient(DC_BLOCK_HZ, sr)
 }
 
 // ── Envelopes ──
@@ -1298,24 +1275,6 @@ impl Lfo {
 
     fn reset(&mut self) {
         self.phase = 0.0;
-    }
-}
-
-/// The band-limited step correction, in the same form the phosphor synth's
-/// oscillators use: `(height/2) · r(s)`, with `r` the two-point residual.
-#[inline]
-fn poly_blep(t: f64, dt: f64) -> f64 {
-    if dt <= 0.0 {
-        return 0.0;
-    }
-    if t < dt {
-        let s = t / dt;
-        2.0 * s - s * s - 1.0
-    } else if t > 1.0 - dt {
-        let s = (t - 1.0) / dt;
-        s * s + 2.0 * s + 1.0
-    } else {
-        0.0
     }
 }
 

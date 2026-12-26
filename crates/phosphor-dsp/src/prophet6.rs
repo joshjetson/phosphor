@@ -64,8 +64,12 @@
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
+use crate::blep::poly_blep;
+use crate::dc_block::DcBlock;
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
+use crate::noise::{mix32, Noise};
+use crate::slop::{Slop, SLOP_HZ, SLOP_UPDATE_HZ};
 use crate::switch::{self, knob_for, selector};
 
 const PI: f64 = std::f64::consts::PI;
@@ -1686,114 +1690,21 @@ impl Envelope {
 }
 
 // ── Noise, slop and the LFO ──
-
-/// A 32-bit avalanche mix — the finaliser from Murmur3, in the variant with
-/// better statistics that appears in `splitmix`.
-///
-/// Every random number in this file is a mix of a counter rather than the
-/// output of a linear congruential generator, and the reason is *streams*: an
-/// LCG has one cycle, so two of them with different seeds produce the same
-/// sequence at different offsets, and "these two voices are independent" is
-/// then a matter of how far apart the two offsets happen to be. Mixing a
-/// counter with a per-stream stride gives streams that are independent by
-/// construction.
-#[inline]
-fn mix32(mut x: u32) -> u32 {
-    x ^= x >> 16;
-    x = x.wrapping_mul(0x7feb_352d);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x846c_a68b);
-    x ^ (x >> 16)
-}
-
-/// White noise. One per voice, with its own stream: the Jupiter shipped with
-/// every voice sharing a noise seed and six coherent copies of the same
-/// sequence summed to 18 dB rather than 8, which is audible as a hard bright
-/// edge on every noisy program. Nothing in this file shares randomness.
-#[derive(Debug, Clone)]
-struct Noise {
-    state: u32,
-    stride: u32,
-}
-
-impl Noise {
-    fn new(seed: u32) -> Self {
-        Self { state: mix32(seed), stride: seed | 1 }
-    }
-
-    #[inline]
-    fn tick(&mut self) -> f64 {
-        self.state = self.state.wrapping_add(self.stride);
-        f64::from(mix32(self.state) >> 8) / f64::from(1u32 << 23) - 1.0
-    }
-}
-
-/// One oscillator's share of the slop: a slow random walk in cents.
-///
-/// "Slop adds randomized detuning to the oscillators to emulate the tuning
-/// instability of vintage analog oscillators." Two properties matter and both
-/// are in the word *drift*: it has to move slowly enough that it reads as a
-/// tuning rather than as a vibrato, and no two oscillators anywhere in the
-/// instrument may ever move together. A one-pole filter on white noise gives
-/// the first; a per-oscillator, per-voice seed gives the second.
-///
-/// It is also the unison detune. The manual says so — "To detune the
-/// oscillators, use the slop knob" — so there is no separate unison spread
-/// control on this instrument, and a six-voice stack with slop at zero is
-/// twelve oscillators at exactly the same frequency, which is what the
-/// hardware does too. What keeps that from sounding like one oscillator 15 dB
-/// louder is that the voices free-run from different phases; see
-/// [`Voice::new`].
-#[derive(Debug, Clone)]
-struct Slop {
-    noise: Noise,
-    target: f64,
-    value: f64,
-    phase: f64,
-}
-
-/// How fast the drift moves, in hertz. Slow enough to read as tuning.
-const SLOP_HZ: f64 = 0.7;
-
-/// How often the walk takes a new random target, in hertz.
-///
-/// Fixed in *time* rather than in samples, so that the sequence of targets is
-/// the same at 44.1 kHz and at 96 kHz and the drift is a property of the
-/// instrument rather than of the audio device. That is what lets
-/// `the_pitch_is_the_same_at_every_sample_rate` hold to a tenth of a percent
-/// with slop running.
-const SLOP_UPDATE_HZ: f64 = 40.0;
-
-/// What the one-pole's output has to be multiplied by to reach ±1.
-///
-/// A 0.7 Hz one-pole fed from a 40 Hz sample-and-hold averages about nine
-/// independent values, so its rms is a third of its input's and the walk would
-/// otherwise wander at a third of the depth the knob asks for.
-const SLOP_GAIN: f64 = 4.0;
-
-impl Slop {
-    fn new(seed: u32) -> Self {
-        Self { noise: Noise::new(seed), target: 0.0, value: 0.0, phase: 0.0 }
-    }
-
-    /// The drift, −1…+1, to be multiplied by the depth in cents.
-    #[inline]
-    fn tick(&mut self, step: f64, coefficient: f64) -> f64 {
-        self.phase += step;
-        if self.phase >= 1.0 {
-            self.phase -= self.phase.floor();
-            self.target = self.noise.tick();
-        }
-        self.value += coefficient * (self.target - self.value);
-        (self.value * SLOP_GAIN).clamp(-1.0, 1.0)
-    }
-
-    fn reset(&mut self) {
-        self.value = 0.0;
-        self.target = 0.0;
-        self.phase = 0.0;
-    }
-}
+//
+// The noise and the slop walk are the crate's shared `Noise` and `Slop`
+// (noise.rs, slop.rs), one stream per voice and per oscillator: nothing in
+// this file shares randomness. The Jupiter shipped with every voice sharing
+// a noise seed, and six coherent copies of the same sequence summed to 18 dB
+// rather than 8, audible as a hard bright edge on every noisy program.
+//
+// "Slop adds randomized detuning to the oscillators to emulate the tuning
+// instability of vintage analog oscillators." It is also the unison detune.
+// The manual says so — "To detune the oscillators, use the slop knob" — so
+// there is no separate unison spread control on this instrument, and a
+// six-voice stack with slop at zero is twelve oscillators at exactly the same
+// frequency, which is what the hardware does too. What keeps that from
+// sounding like one oscillator 15 dB louder is that the voices free-run from
+// different phases; see [`Voice::new`].
 
 /// The low-frequency oscillator: one per instrument, as on the hardware.
 ///
@@ -1869,24 +1780,6 @@ impl Lfo {
     }
 }
 
-/// The band-limited step correction, `(height/2) · r(s)` with `r` the
-/// two-point residual.
-#[inline]
-fn poly_blep(t: f64, dt: f64) -> f64 {
-    if dt <= 0.0 {
-        return 0.0;
-    }
-    if t < dt {
-        let s = t / dt;
-        2.0 * s - s * s - 1.0
-    } else if t > 1.0 - dt {
-        let s = (t - 1.0) / dt;
-        s * s + 2.0 * s + 1.0
-    } else {
-        0.0
-    }
-}
-
 // ── Distortion ──
 //
 // "The Prophet-6 provides stereo analog distortion. This can be used to add
@@ -1940,29 +1833,6 @@ fn distort(x: f64, amount: f64) -> f64 {
     let k = amount * DIST_KNEE;
     let bias = if x < 0.0 { DIST_ASYMMETRY } else { 1.0 };
     x * (1.0 + k) / (1.0 + k * bias * x.abs() / DIST_RAIL)
-}
-
-/// One-pole DC blocker. The coefficient comes from the sample rate, so the
-/// corner is the same frequency at every rate rather than at 44100 only.
-#[derive(Debug, Clone, Default)]
-struct DcBlock {
-    x1: f64,
-    y1: f64,
-}
-
-impl DcBlock {
-    #[inline]
-    fn tick(&mut self, x: f64, a: f64) -> f64 {
-        let y = x - self.x1 + a * self.y1;
-        self.x1 = x;
-        self.y1 = y;
-        y
-    }
-
-    fn reset(&mut self) {
-        self.x1 = 0.0;
-        self.y1 = 0.0;
-    }
 }
 
 // ── Effects ──
@@ -3296,7 +3166,7 @@ impl Plugin for Prophet6 {
             slop_coefficient: raw::one_pole(SLOP_HZ, sr),
             cutoff_ceiling_hz: cutoff_ceiling(sr),
         };
-        let dc = (-TAU * DC_BLOCK_HZ / sr).exp();
+        let dc = DcBlock::coefficient(DC_BLOCK_HZ, sr);
 
         let mut scratch = [0; crate::midi::MAX_EVENTS];
         let order = crate::midi::in_order(midi_events, &mut scratch);

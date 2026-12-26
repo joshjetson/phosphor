@@ -29,6 +29,7 @@
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
+use crate::blep::poly_blep;
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
 use crate::switch::{self, knob_for, selector};
@@ -388,11 +389,12 @@ pub fn filter_corner_hz(params: &[f32]) -> f64 {
 /// peak a self-oscillating filter sits on.
 #[must_use]
 pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
-    use crate::synth::{ladder_db, one_pole_db};
+    use crate::synth::{ladder_db, one_pole_db, svf_db};
     let resonance = knob(params, P_RESO).clamp(0.0, 1.0);
     let corner = corner_at(filter_corner_hz(params), sample_rate);
     let low = match selector(params.get(P_FILTER_TYPE).copied().unwrap_or(0.0), 3) {
-        0 => svf_low_db(hz, corner, svf_damping(resonance).max(0.0), sample_rate),
+        // The 4023's two trapezoidal integrators, its low-pass output.
+        0 => svf_db(hz, prewarp(corner, sample_rate), svf_damping(resonance).max(0.0), (1.0, 0.0, 0.0), sample_rate),
         board => {
             let lift = if board == 2 { 20.0 * norton_lift(resonance).log10() } else { 0.0 };
             ladder_db(hz, corner, resonance * LADDER_RES_MAX, sample_rate) + lift
@@ -433,19 +435,6 @@ fn adsr_shape(params: &[f32]) -> crate::synth::EnvShape {
 /// top, as the voice runs it.
 fn ar_shape(params: &[f32]) -> crate::synth::EnvShape {
     crate::synth::EnvShape::new(attack_seconds(knob(params, P_AR_A)), 0.0, 1.0, decay_seconds(knob(params, P_AR_R)))
-}
-
-/// The 4023's low-pass at `hz`, in decibels, for damping `k`.
-///
-/// Its two trapezoidal integrators solved together are the bilinear
-/// transform of 1 / (s² + k s + 1) with the corner prewarped onto 1, so on
-/// the unit circle s is jΩ, Ω being the probe's prewarped frequency over the
-/// corner's — and the magnitude is exact in closed form, Nyquist's pull to
-/// zero included.
-fn svf_low_db(hz: f64, corner_hz: f64, k: f64, sr: f64) -> f64 {
-    let w = (std::f64::consts::PI * hz / sr).tan() / prewarp(corner_hz, sr);
-    let w2 = w * w;
-    -10.0 * ((1.0 - w2) * (1.0 - w2) + k * k * w2).max(1e-30).log10()
 }
 
 // ── Panel tapers ──
@@ -1244,21 +1233,6 @@ const BANK: [Program; PATCH_COUNT] = [
             vca_adsr: true,
         ..BASE } },
 ];
-
-// ── PolyBLEP anti-aliasing ──
-
-#[inline]
-fn poly_blep(t: f64, dt: f64) -> f64 {
-    if t < dt {
-        let t = t / dt;
-        2.0 * t - t * t - 1.0
-    } else if t > 1.0 - dt {
-        let t = (t - 1.0) / dt;
-        t * t + 2.0 * t + 1.0
-    } else {
-        0.0
-    }
-}
 
 /// The gentler saturation the Norton op-amps in the Rev 3 filter contribute.
 #[inline]

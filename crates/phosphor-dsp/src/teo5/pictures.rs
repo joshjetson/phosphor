@@ -7,7 +7,7 @@
 //! could be all of them, and the program's own settings are what it shows.
 
 use super::*;
-use crate::synth::{Attack, EnvCurve, EnvShape, Fall, LfoPicture, Wave};
+use crate::synth::{svf_db, Attack, EnvCurve, EnvShape, Fall, LfoPicture, Wave};
 
 /// The curve both envelopes run — see [`ATTACK_AIM`].
 const ENV_CURVE: EnvCurve = EnvCurve {
@@ -43,27 +43,16 @@ pub fn filter_corner_hz(params: &[f32]) -> f64 {
 }
 
 /// The state-variable filter's response at `hz`, with the panel's cutoff,
-/// resonance, state and band-pass switch.
-///
-/// Exact rather than a textbook curve: the filter's integrators are
-/// trapezoidal, which is the bilinear transform, so on the unit circle its
-/// `s` is `j·tan(πf/fs)/g` and the three outputs are the analog SVF's
-/// `1`, `s` and `s²` over `s² + s/Q + 1` at that frequency — the warp toward
-/// Nyquist included. The state knob mixes them by the voice's own weights.
-/// Nothing else filters a voice: the drive stage's DC blocker only runs with
-/// the overdrive up, after the voices are summed.
+/// resonance, state and band-pass switch: the exact closed form every SVF
+/// is drawn by ([`svf_db`]), the state knob mixing the three outputs by the
+/// voice's own weights. Nothing else filters a voice: the drive stage's DC
+/// blocker only runs with the overdrive up, after the voices are summed.
 #[must_use]
 pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
     let corner = filter_corner_hz(params).min(cutoff_ceiling_hz(sample_rate));
     let damp = 1.0 / resonance_q(raw::resonance(knob(params, P_RESONANCE)));
-    let (to_lp, to_bp, to_hp) = morph(raw::state(knob(params, P_STATE)), flag(params, P_BANDPASS));
-    let w = (PI * hz / sample_rate).tan() / raw::tpt_g(corner, sample_rate);
-    // |to_lp − to_hp·w² + j·to_bp·w|² over |1 − w² + j·w/Q|².
-    let real = to_lp - to_hp * w * w;
-    let imag = to_bp * w;
-    let below = 1.0 - w * w;
-    let power = (real * real + imag * imag) / (below * below + damp * damp * w * w);
-    10.0 * power.max(1e-30).log10()
+    let mix = morph(raw::state(knob(params, P_STATE)), flag(params, P_BANDPASS));
+    svf_db(hz, raw::tpt_g(corner, sample_rate), damp, mix, sample_rate)
 }
 
 /// LFO 1, the global one, at its knob's rate or the tempo's.

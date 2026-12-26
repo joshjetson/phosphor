@@ -3,6 +3,8 @@
 //! Every DSP component implements the `Plugin` trait from phosphor-plugin.
 //! These are the same plugins users can build — no special treatment.
 
+mod blep;
+mod dc_block;
 mod delay_line;
 pub mod drum_rack;
 pub mod dx7;
@@ -24,6 +26,7 @@ pub mod phatty;
 pub mod prophet6;
 pub mod rhodes;
 pub mod sampler;
+mod slop;
 pub mod stretch;
 mod switch;
 pub mod synth;

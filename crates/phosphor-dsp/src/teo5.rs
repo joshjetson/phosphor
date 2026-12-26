@@ -89,8 +89,11 @@
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
+use crate::blep::poly_blep;
+use crate::dc_block::DcBlock;
 use crate::level::{soft_saturate, tanh_bounded};
 use crate::memo::Memo;
+use crate::noise::{mix32, Noise};
 use crate::switch::{self, knob_for, selector};
 
 const PI: f64 = std::f64::consts::PI;
@@ -1721,47 +1724,12 @@ impl Envelope {
 }
 
 // ── Noise, randomness and the LFOs ──
-
-/// A 32-bit avalanche mix — the finaliser from Murmur3, in the variant with
-/// better statistics that appears in `splitmix`.
-///
-/// Every random number in this file is a mix of a counter rather than the
-/// output of a linear congruential generator, and the reason is *streams*: an
-/// LCG has one cycle, so two of them with different seeds produce the same
-/// sequence at different offsets, and "these two voices are independent" is
-/// then a matter of how far apart the two offsets happen to be. Mixing a
-/// counter with a per-stream stride gives streams that are independent by
-/// construction.
-#[inline]
-fn mix32(mut x: u32) -> u32 {
-    x ^= x >> 16;
-    x = x.wrapping_mul(0x7feb_352d);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x846c_a68b);
-    x ^ (x >> 16)
-}
-
-/// White noise. One per voice, with its own stream: nothing in this file
-/// shares randomness, because six coherent copies of the same sequence sum to
-/// 18 dB rather than 8 and that is audible as a hard bright edge on every
-/// noisy program.
-#[derive(Debug, Clone)]
-struct Noise {
-    state: u32,
-    stride: u32,
-}
-
-impl Noise {
-    fn new(seed: u32) -> Self {
-        Self { state: mix32(seed), stride: seed | 1 }
-    }
-
-    #[inline]
-    fn tick(&mut self) -> f64 {
-        self.state = self.state.wrapping_add(self.stride);
-        f64::from(mix32(self.state) >> 8) / f64::from(1u32 << 23) - 1.0
-    }
-}
+//
+// Every random number in this file is a mix of a counter (the crate's shared
+// `mix32` and `Noise`, noise.rs), one stream per voice: nothing here shares
+// randomness, because six coherent copies of the same sequence sum to 18 dB
+// rather than 8 and that is audible as a hard bright edge on every noisy
+// program.
 
 /// The corners and weights of the pink-noise filter bank, in hertz.
 ///
@@ -1810,26 +1778,6 @@ impl Pink {
             sum += *state;
         }
         sum * PINK_TRIM
-    }
-}
-
-/// The band-limited step correction for the LFO's own edges, `(height/2)·r(s)`
-/// with `r` the two-point residual. The LFO reaches 500 Hz on this
-/// instrument, where a naive edge folds a spectrum back that would then be
-/// heard through whatever it modulates, differently at every sample rate.
-#[inline]
-fn poly_blep(t: f64, dt: f64) -> f64 {
-    if dt <= 0.0 {
-        return 0.0;
-    }
-    if t < dt {
-        let s = t / dt;
-        2.0 * s - s * s - 1.0
-    } else if t > 1.0 - dt {
-        let s = (t - 1.0) / dt;
-        s * s + 2.0 * s + 1.0
-    } else {
-        0.0
     }
 }
 
@@ -1989,28 +1937,6 @@ fn overdrive(x: f64, amount: f64) -> f64 {
     x * (1.0 + k) / (1.0 + k * bias * x.abs() / OVERDRIVE_RAIL)
 }
 
-/// One-pole DC blocker. The coefficient comes from the sample rate, so the
-/// corner is the same frequency at every rate rather than at 44100 only.
-#[derive(Debug, Clone, Default)]
-struct DcBlock {
-    x1: f64,
-    y1: f64,
-}
-
-impl DcBlock {
-    #[inline]
-    fn tick(&mut self, x: f64, a: f64) -> f64 {
-        let y = x - self.x1 + a * self.y1;
-        self.x1 = x;
-        self.y1 = y;
-        y
-    }
-
-    fn reset(&mut self) {
-        self.x1 = 0.0;
-        self.y1 = 0.0;
-    }
-}
 
 // ── Effect 1 ──
 //
@@ -4337,7 +4263,7 @@ impl Plugin for Teo5 {
             unison_detune: panel.unison_detune,
             global: self.global,
         };
-        let dc = (-TAU * DC_BLOCK_HZ / sr).exp();
+        let dc = DcBlock::coefficient(DC_BLOCK_HZ, sr);
         let ring_track = raw::note_hz(self.last_note) / raw::note_hz(RING_TRACK_NOTE);
         let base_fx = fx_setting(&panel.fx_raw, 0.0, 0.0, 0.0, ring_track);
 

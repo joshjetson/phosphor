@@ -1,20 +1,7 @@
 //! The DCO: one ramp per voice, its pulse comparator and its sub flip-flop,
 //! and the mixer that follows them.
 
-// ── PolyBLEP ──
-
-#[inline]
-fn poly_blep(t: f64, dt: f64) -> f64 {
-    if t < dt {
-        let t = t / dt;
-        2.0 * t - t * t - 1.0
-    } else if t > 1.0 - dt {
-        let t = (t - 1.0) / dt;
-        t * t + 2.0 * t + 1.0
-    } else {
-        0.0
-    }
-}
+use crate::blep::poly_blep;
 
 // ── DCO ──
 //

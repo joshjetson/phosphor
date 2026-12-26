@@ -151,6 +151,7 @@
 use std::f64::consts::{PI, TAU};
 
 use crate::glide::{Smoother, SMOOTH_SECONDS};
+use crate::noise::mix32;
 use crate::oversample::Oversampler;
 
 // ---------------------------------------------------------------------------
@@ -848,15 +849,8 @@ impl DcBlock {
 }
 
 // ── Noise ──
-
-#[inline]
-fn mix32(mut x: u32) -> u32 {
-    x ^= x >> 16;
-    x = x.wrapping_mul(0x7feb_352d);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x846c_a68b);
-    x ^ (x >> 16)
-}
+//
+// A mix of a counter (the crate's shared `mix32`), one stream per channel.
 
 /// What the Kellet sum has to be multiplied by to come out at unit RMS.
 /// Measured over ten seconds of it, because the filter's own gain is not a
