@@ -42,6 +42,9 @@ impl App {
         let Some(&(id, from)) = grab.set.first() else { return };
         let Some((home, pressed)) = self.nav.named_clip((id, from)) else { return };
         let over = self.track_under(grab.at).unwrap_or(home);
+        // Where the carried clips are now, looked up once for the magnet
+        // and the words.
+        let carried = self.carried_clips(grab);
         // Off the lanes — over the track headers — the clip keeps the beat
         // it has, and only the row under the pointer counts.
         let (start, pull) = match self.lane_tick_within(grab.at.0) {
@@ -50,8 +53,11 @@ impl App {
                 // clip's start or end: the magnet, which a copy's own
                 // original pulls as well.
                 let length = self.nav.tracks[home].clips[pressed].length_ticks;
-                let moving = if grab.copy { Vec::new() } else { self.carried_clips(grab).unwrap_or_default() };
-                let (to, pull) = self.snap_place(from + tick - grab.origin.0, &[0, length], over, &moving);
+                let moving: &[(usize, usize)] = match (&carried, grab.copy) {
+                    (Ok(set), false) => set,
+                    _ => &[],
+                };
+                let (to, pull) = self.snap_place(from + tick - grab.origin.0, &[0, length], over, moving);
                 // Never before the song's start, for any clip carried.
                 let earliest = grab.set.iter().map(|&(_, start)| start).min().unwrap_or(from);
                 (to.max(from - earliest), pull.filter(|_| to >= from - earliest))
@@ -62,7 +68,7 @@ impl App {
         if grab.landing != Some(landing) || grab.pull != pull {
             grab.landing = Some(landing);
             grab.pull = pull;
-            let words = match self.carried_clips(grab).and_then(|set| Ok((self.carried_landings(grab, &set)?, set))) {
+            let words = match carried.and_then(|set| Ok((self.carried_landings(grab, &set)?, set))) {
                 Ok((landings, set)) => {
                     let lifted = if grab.copy { Vec::new() } else { set };
                     match self.nav.landing_refusal(&lifted, &landings) {

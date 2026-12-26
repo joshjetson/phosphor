@@ -361,7 +361,7 @@ pub(super) fn render_bottom_bar(
             Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_)) =>
                 vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("JK","track"),("o","loop"),("y/p","copy"),("d","dup"),("D","link"),("S","split")],
             Pane::Tracks if nav.several_selected() =>
-                vec![("hl","clip"),("?","menu"),("H/L","widen"),("enter","hold"),("y","copy"),("d","dup"),("spc D","delete"),
+                vec![("hl","clip"),("?","menu"),("H/L","widen"),("enter","hold"),("y","copy"),("d","dup"),("spc d","delete"),
                      ("esc","clear"),("J/K","tracks")],
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
                 vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],

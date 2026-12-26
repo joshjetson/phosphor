@@ -146,9 +146,7 @@ impl App {
     /// grid — the one way to paste onto a stretch with no clip before it.
     /// With snap off, exactly at the playhead.
     pub(crate) fn paste_at_playhead(&mut self) {
-        let playhead = self.engine.transport.position_ticks();
-        let snapped = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, playhead);
-        let at = if self.nav.clip_snap { snapped } else { playhead };
+        let at = self.grid_place(self.engine.transport.position_ticks());
         self.paste_at(self.nav.track_cursor, at);
     }
 

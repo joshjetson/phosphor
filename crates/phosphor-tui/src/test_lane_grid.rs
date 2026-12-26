@@ -189,7 +189,9 @@ fn a_chosen_grid_is_on_the_ruler_and_its_lines_are_drawn() {
         lanes.app.nav.lane_grid = Some(LoopStep::QuarterT);
         lanes.frame();
         let text = crate::test_support::screen(&lanes.app, size.0, size.1);
-        assert!(text.contains("grid 1/4T"), "{size:?}: the grid is not named:\n{text}");
+        // "grid 1/4T", or just "1/4T" on a narrow screen.
+        let named = if size.0 < 100 { "1/4T" } else { "grid 1/4T" };
+        assert!(text.contains(named), "{size:?}: the grid is not named:\n{text}");
         assert!(text.matches('\u{00b7}').count() > before.matches('\u{00b7}').count(), "{size:?}: no triplet lines drawn");
         crate::test_mouse::click(&mut lanes.app, Target::Action(crate::state::SpaceAction::LaneGrid));
         assert_eq!(lanes.app.nav.context_menu.as_ref().map(|m| m.scope), Some(Scope::Grid), "{size:?}");

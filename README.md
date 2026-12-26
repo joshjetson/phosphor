@@ -1496,7 +1496,7 @@ clip of its own.
 **Several clips at once.** On a clip, `H` / `L` widens the selection to
 the next clip. `Ctrl`+click adds or removes a clip. A drag on an empty
 stretch of lane draws a box and selects every clip it touches. Then `y`
-copies them all, `d` duplicates them after the last one, `Space D` deletes
+copies them all, `d` duplicates them after the last one, `Space d` deletes
 them (it asks first), and a drag moves them together. `Enter` holds them
 all for `h`/`l` and `J`/`K`. `Esc` goes back to one.
 
@@ -1532,7 +1532,8 @@ song; older songs open on auto.
 
 **The magnet.** When a clip's start or end comes within one column of
 another clip's edge, the playhead, or either end of the loop brace, it is
-pulled onto it. Butting two clips together, or lining one up with a clip
+pulled onto it — anything you can see on screen; a clip scrolled out of
+view never pulls. Butting two clips together, or lining one up with a clip
 on another track, needs no aim. The outline shows where it will land and
 the bottom bar says what it meets: `move to A synth at beat 9 · meets clip
 2`. Any further away, and the grid has it. With the keys, `h` / `l` stop
@@ -1544,7 +1545,8 @@ let go, and the keys move it one column at a time — zoom in with `z` for
 smaller steps. Press `#` again, or click **snap off**, to snap again.
 
 Snap is kept with the song. Songs made before it existed open with snap
-on. It is a setting, like the metronome, so `u` doesn't undo it.
+on. It is a setting, like the metronome, so `u` doesn't undo it — but it
+counts as an unsaved change, so quitting asks first.
 
 There is no key to hold for a one-off free drag: your terminal keeps
 `Shift`+drag for selecting text, and `Ctrl` / `Alt`+drag copy a clip.
@@ -1558,14 +1560,17 @@ same rules, same questions, one `u` to undo.
 
 | Right-click on | The menu |
 |---|---|
-| A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, loop `o`, unlink `c`, open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space D` |
+| A clip | cut `^X`, copy `y`, paste after `p`, duplicate `d`, linked copy `D`, split here `t`, split at playhead `S`, loop `o`, unlink `c`, open in clip view `Space 3`, snap `#`, grid ▸ `` ` ``, delete… `Space d` |
 | Several clips | cut, copy, duplicate, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
-| A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space D` |
+| A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
 
 Right-clicking a clip that isn't selected selects it. Right-clicking one of
 several selected clips keeps them all. **Split here** cuts at the pointer,
-on the razor's grid. **Paste here** pastes at the pointer.
+on the razor's grid. **Paste here** pastes at the pointer, on the grid.
+**New clip here** starts on the bar you clicked, as a double-click does —
+a new clip is a phrase of whole bars. With snap off, split here and paste
+here land exactly where you clicked.
 
 Move with `j` / `k` (or the arrows, or the mouse), press `Enter` or click
 to run an item, or press the item's own key. `Esc`, a click outside, or
@@ -3787,7 +3792,7 @@ covers what is there, as a move does.
 
 **Several clips** — On a clip, `H`/`L` widens the selection to the next
 clip and `J`/`K` to the clip on the track below or above; `Ctrl`+click adds
-one; a drag on an empty stretch of lane draws a box. `y`, `d`, `Space D`
+one; a drag on an empty stretch of lane draws a box. `y`, `d`, `Space d`
 and a drag then act on all of them. `Esc` clears.
 
 **Clip snap and the magnet** — In the tracks pane, `#` (or `Space` `#`)

@@ -85,11 +85,7 @@ impl App {
                 dbg::user("Space+l → focus loop editor");
                 self.nav.loop_editor.focus();
             }
-            SpaceAction::ToggleMetronome => {
-                use crate::debug_log as dbg;
-                self.engine.transport.toggle_metronome();
-                dbg::system(&format!("metronome={}", self.engine.transport.is_metronome_on()));
-            }
+            SpaceAction::ToggleMetronome => self.toggle_metronome(),
             SpaceAction::Panic => {
                 self.panic_everything();
                 self.nav.live_keys.clear();

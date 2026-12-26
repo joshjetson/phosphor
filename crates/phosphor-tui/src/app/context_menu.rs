@@ -115,8 +115,14 @@ impl App {
             }
             None => {
                 self.nav.clip_marks.clear();
-                self.point_at(track, TrackElement::Label);
                 let scope = if tick.is_some() { Scope::Lane } else { Scope::Track };
+                // A header within a run of tracks selected with Shift+J/K
+                // keeps the run, so its group groups them all; any other
+                // is that track alone.
+                if !(scope == Scope::Track && self.in_track_run(track)) {
+                    self.nav.track_anchor = None;
+                    self.point_at(track, TrackElement::Label);
+                }
                 self.open_track_menu(scope, track, at, tick);
             }
         }
@@ -157,6 +163,15 @@ impl App {
         }
     }
 
+    /// Whether `track` is in a run of tracks selected with Shift+J/K.
+    fn in_track_run(&self, track: usize) -> bool {
+        let nav = &self.nav;
+        nav.track_anchor.is_some() && !nav.track_selected && {
+            let (first, last) = nav.track_selection();
+            (first..=last).contains(&track)
+        }
+    }
+
     /// Where track `track`'s row starts on the screen, for a menu opened
     /// from the keys.
     fn row_spot(&self, track: usize) -> (u16, u16) {
@@ -192,7 +207,12 @@ impl App {
     /// `tick`.
     fn open_track_menu(&mut self, scope: Scope, track: usize, at: (u16, u16), tick: Option<i64>) {
         let t = &self.nav.tracks[track];
-        let title = phosphor_app::state::elide_right(&t.name, 20);
+        let (first, last) = self.nav.track_selection();
+        let title = if self.in_track_run(track) && last > first {
+            format!("{} tracks", last - first + 1)
+        } else {
+            phosphor_app::state::elide_right(&t.name, 20)
+        };
         let (holds, names) = (clipless(t).or_else(|| kind_refusal(t, false)).is_none(), t.is_live() || t.is_group());
         let (muted, soloed, armed) = (t.muted, t.soloed, t.armed);
         let empty = self.yanked_clips.is_empty();
@@ -264,7 +284,9 @@ impl App {
     /// `?` and the menu keys put it away. Answers whether the menu was up.
     pub(crate) fn context_menu_key(&mut self, key: crossterm::event::KeyEvent) -> bool {
         let Some(menu) = self.nav.context_menu.as_mut() else { return false };
-        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        // Ctrl with Alt is AltGr on a European keyboard typing a letter —
+        // `#` and `` ` `` among them — not a Ctrl chord.
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL) && !key.modifiers.contains(KeyModifiers::ALT);
         match key.code {
             KeyCode::Esc | KeyCode::Char('?') | KeyCode::Menu => self.nav.context_menu = None,
             KeyCode::F(10) if key.modifiers.contains(KeyModifiers::SHIFT) => self.nav.context_menu = None,
@@ -330,7 +352,7 @@ impl App {
             // place right-clicked, on the grid as the playhead's paste is.
             MenuAction::PasteHere => {
                 let tick = menu.tick.unwrap_or_else(|| self.engine.transport.position_ticks());
-                let at = self.snap_place(tick, &[0], track, &[]).0.max(0);
+                let at = self.grid_place(tick).max(0);
                 self.paste_at(track, at);
             }
             // A double click's new clip, at the place right-clicked.
@@ -355,8 +377,15 @@ impl App {
                     self.press_code(ENTER.0, ENTER.1);
                 }
             }
-            Spot::Label => self.point_at(track, TrackElement::Label),
+            Spot::Label => {
+                self.nav.track_anchor = None;
+                self.point_at(track, TrackElement::Label);
+            }
+            // A run of tracks selected keeps its rows, for `g` to group
+            // them all; else the track's own row.
+            Spot::Row if self.in_track_run(track) => {}
             Spot::Row => {
+                self.nav.track_anchor = None;
                 self.point_at(track, TrackElement::Label);
                 self.nav.track_selected = false;
             }

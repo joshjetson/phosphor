@@ -257,6 +257,35 @@ fn each_track_item_does_exactly_what_its_key_does() {
     }
 }
 
+/// A run of tracks selected with Shift+J: right-click a header in it and
+/// group groups them all, as `g` does; a header outside it is that track
+/// alone.
+#[test]
+fn a_track_run_keeps_its_rows_for_the_menus_group() {
+    let mut menu = song(BIG);
+    let (a, b) = (menu.a, menu.b);
+    menu.app.nav.track_cursor = a;
+    menu.app.nav.track_selected = false;
+    press_shift(&mut menu.app, 'J');
+    assert_eq!(menu.app.nav.track_selection(), (a, b));
+    menu.frame();
+    let header = menu.app.mouse.hits.find(Target::Track(a, TrackElement::Label)).unwrap();
+    right_click_at(&mut menu, (header.x + 1, header.y));
+    assert_eq!(menu.app.nav.context_menu.as_ref().map(|m| m.title.as_str()), Some("2 tracks"));
+    choose(&mut menu, MenuAction::Group);
+    let group = menu.app.nav.tracks.iter().find(|t| t.is_group()).expect("no group made").mixer_id;
+    let held = menu.app.nav.tracks.iter().filter(|t| t.group.is_some() && t.group == group).count();
+    assert_eq!(held, 2, "the menu's group did not take the whole run");
+
+    // The same run by its key.
+    let mut keyed = song(BIG);
+    keyed.app.nav.track_cursor = a;
+    keyed.app.nav.track_selected = false;
+    press_shift(&mut keyed.app, 'J');
+    press(&mut keyed.app, KeyCode::Char('g'));
+    assert_eq!(after(&menu.app).lines().count(), after(&keyed.app).lines().count(), "the menu and g made different songs");
+}
+
 /// An empty stretch of lane: paste here lays the clipboard at the place
 /// clicked, as `p` on the name lays it at a playhead parked there; new
 /// clip here is the double click's new clip.

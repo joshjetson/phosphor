@@ -18,9 +18,11 @@ use crate::state::LoopStep;
 
 impl App {
     /// `#` on the lanes, or Space `#`: snap on or off, kept with the song.
-    /// A setting, as Ableton's snap switch is, so not an undo step.
+    /// A setting, as Ableton's snap switch is, so not an undo step — but
+    /// the song no longer matches its file, and quitting asks.
     pub(crate) fn toggle_clip_snap(&mut self) {
         self.nav.clip_snap = !self.nav.clip_snap;
+        self.song_setting_changed();
         self.flash(if self.nav.clip_snap {
             "snap on \u{b7} clips step on the grid and meet edges"
         } else {
@@ -38,6 +40,7 @@ impl App {
     /// a setting, as snap is, so not an undo step.
     pub(crate) fn set_lane_grid(&mut self, grid: Option<LoopStep>) {
         self.nav.lane_grid = grid;
+        self.song_setting_changed();
         let words = crate::state::lane_grid::grid_words(grid);
         let how = match (grid, self.nav.clip_snap) {
             (_, false) => "snap is off \u{b7} # turns it on",
@@ -85,15 +88,33 @@ impl App {
     /// answer when it took the clip off the grid, which is when the bar
     /// has something to say about it.
     pub(crate) fn snap_place(&self, raw: i64, offsets: &[i64], lane: usize, moving: &[(usize, usize)]) -> (i64, Option<Pull>) {
+        let grid = self.grid_place(raw);
         if !self.nav.clip_snap {
             return (raw, None);
         }
-        let grid = phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, raw);
         let playhead = self.engine.transport.position_ticks();
-        let magnet = self.nav.magnet(lane, &self.shown_lanes(), moving, playhead);
+        // Only what the player can see pulls, as in Logic: the rows on
+        // screen and the stretch of song the lanes show — a clip scrolled
+        // away never takes a drop it gives no sight of.
+        let mut magnet = self.nav.magnet(lane, &self.nav.shown_rows(), moving, playhead);
+        if let Some((_, view)) = self.lane_view() {
+            magnet.edges.retain(|&(edge, _)| (view.first_tick()..=view.end_tick()).contains(&edge));
+        }
         match magnet.pull(raw, offsets, self.lane_cell()) {
             Some((at, pull)) => (at, (at != grid).then_some(pull)),
             None => (grid, None),
+        }
+    }
+
+    /// `tick` on the grid line nearest — or, snap off, `tick` itself: where
+    /// a paste lands, at the playhead (`p` on a name) or at the place
+    /// right-clicked (paste here). No magnet: the place is the one asked
+    /// for, the playhead itself or a spot chosen by the pointer.
+    pub(crate) fn grid_place(&self, tick: i64) -> i64 {
+        if self.nav.clip_snap {
+            phosphor_app::state::razor::snap(self.clip_grid(), &self.nav.tempo, tick)
+        } else {
+            tick
         }
     }
 

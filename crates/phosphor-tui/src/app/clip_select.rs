@@ -65,7 +65,7 @@ impl App {
     pub(crate) fn say_selection(&mut self) {
         let count = self.nav.selected_clips().len();
         if count > 1 {
-            self.flash(format!("{count} clips selected \u{b7} y d spc+D \u{b7} esc clears"));
+            self.flash(format!("{count} clips selected \u{b7} y d spc d \u{b7} esc clears"));
         }
     }
 

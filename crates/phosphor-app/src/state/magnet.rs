@@ -8,6 +8,9 @@
 //! what it met. Only that near: further off, the grid has it, so the magnet
 //! never fights a hand that means to put a clip somewhere else.
 //!
+//! Only what is on screen pulls a drag — the front end keeps the edges to
+//! the rows and the stretch of song the lanes show.
+//!
 //! The pull is measured in columns of the lanes as drawn, so it is the same
 //! distance on screen at every zoom. Nearest wins; between two as near, a
 //! clip on the lane it lands on comes first — butting clips together is

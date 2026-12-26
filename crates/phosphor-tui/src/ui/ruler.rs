@@ -176,16 +176,25 @@ pub(super) fn render_ruler(frame: &mut Frame, area: Rect, nav: &NavState, snap: 
     // the song is never a hidden mode. A click on "snap off" snaps again,
     // as `#` does; one on the grid opens the list of grids. Auto, the
     // grid every song starts with, follows the zoom and says nothing.
+    // On a narrow screen the short form — "#off", "1/8T" — so the bars
+    // under it stay readable; the playhead's ▼ and the brace's edges show
+    // through it wherever they fall.
+    let narrow = w < 70;
     let tag = match (nav.clip_snap, nav.lane_grid) {
-        (false, _) => Some((" snap off ".to_string(), SpaceAction::ToggleSnap, theme::rec_active_val())),
+        (false, _) => Some((if narrow { "#off".to_string() } else { " snap off ".to_string() }, SpaceAction::ToggleSnap, theme::rec_active_val())),
+        (true, Some(grid)) if narrow => Some((grid.label().to_string(), SpaceAction::LaneGrid, theme::amber_val())),
         (true, Some(grid)) => Some((format!(" grid {} ", grid.label()), SpaceAction::LaneGrid, theme::amber_val())),
         (true, None) => None,
     };
     if let Some((words, action, ground)) = tag.filter(|(words, ..)| w > words.chars().count()) {
         let n = words.chars().count();
         let style = Style::default().fg(theme::bg_val()).bg(ground).add_modifier(Modifier::BOLD);
-        for (cell, ch) in cells[w - n..].iter_mut().zip(words.chars()) {
-            *cell = (ch, style);
+        let playhead = playhead_column(&view, snap, w);
+        for (x, ch) in (w - n..w).zip(words.chars()) {
+            let mark = Some(x) == playhead || matches!(cells[x].0, '\u{258F}' | '\u{2595}');
+            if !mark {
+                cells[x] = (ch, style);
+            }
         }
         hits.add(at(w - n, w), Target::Action(action));
     }

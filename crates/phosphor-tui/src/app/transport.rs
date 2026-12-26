@@ -119,10 +119,26 @@ impl App {
             .count()
     }
 
+    /// A setting the song file keeps but no undo step holds — the click,
+    /// the count-in, take mode, snap, the lanes' grid — was changed: the
+    /// song no longer matches its file, so quitting or opening another
+    /// asks first instead of losing it without a word.
+    pub(crate) fn song_setting_changed(&mut self) {
+        self.nav.undo_stack.mark_changed();
+    }
+
+    /// The click on or off: Space M, the transport's cell, the deck.
+    pub(crate) fn toggle_metronome(&mut self) {
+        self.engine.transport.toggle_metronome();
+        self.song_setting_changed();
+        crate::debug_log::system(&format!("metronome={}", self.engine.transport.is_metronome_on()));
+    }
+
     /// Count-in: off, one bar, two bars, round again — the transport row's
     /// CountIn element and the deck's COUNT IN button, in the same words.
     pub(crate) fn cycle_count_in(&mut self) {
         let bars = self.engine.transport.cycle_count_in();
+        self.song_setting_changed();
         crate::debug_log::system(&format!("count-in bars={bars}"));
         self.flash(match bars {
             0 => "count-in: off".to_string(),

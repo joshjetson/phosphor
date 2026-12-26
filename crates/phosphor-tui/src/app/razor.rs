@@ -114,11 +114,17 @@ impl App {
         let key = capital(key, Arrows::Across);
         let map = std::sync::Arc::clone(&self.nav.tempo);
         let at = self.nav.razor.tick;
+        // A grid step — or, snap off, a column, as a clip's keys move then.
         let step = self.razor_grid();
+        let (back, on) = if self.nav.clip_snap {
+            (step.before(&map, at), step.after(&map, at))
+        } else {
+            (self.key_place(at, -1), self.key_place(at, 1))
+        };
         match key.code {
             KeyCode::Esc | KeyCode::Char('t') => self.leave_razor(),
-            KeyCode::Char('h') | KeyCode::Left => self.move_razor(step.before(&map, at)),
-            KeyCode::Char('l') | KeyCode::Right => self.move_razor(step.after(&map, at)),
+            KeyCode::Char('h') | KeyCode::Left => self.move_razor(back),
+            KeyCode::Char('l') | KeyCode::Right => self.move_razor(on),
             KeyCode::Char('H') => self.move_razor(LoopStep::Bar.before(&map, at)),
             KeyCode::Char('L') => self.move_razor(LoopStep::Bar.after(&map, at)),
             KeyCode::Char('j') | KeyCode::Down => self.razor_track(true),
@@ -220,8 +226,12 @@ impl App {
     }
 
     /// Where a razor line aimed at `tick` stands: on the razor's grid —
-    /// where a click there cuts, and the right-click menu's split here.
+    /// where a click there cuts, and the right-click menu's split here —
+    /// or, snap off, on `tick` itself, the column's first tick.
     pub(crate) fn razor_line(&self, tick: i64) -> i64 {
+        if !self.nav.clip_snap {
+            return tick;
+        }
         snap(self.razor_grid(), &self.nav.tempo, tick)
     }
 

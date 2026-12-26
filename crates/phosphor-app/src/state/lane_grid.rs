@@ -66,6 +66,27 @@ mod tests {
         assert_eq!(grid_named("1/64"), None);
     }
 
+    /// The piano roll's grid and the lanes' agree on every note value they
+    /// share, in ticks and in words.
+    #[test]
+    fn the_piano_rolls_grid_and_the_lanes_agree() {
+        use crate::state::GridResolution as G;
+        use phosphor_core::transport::Transport;
+        let map = TempoMap::default();
+        let pairs = [
+            (G::Eighth, LoopStep::Eighth),
+            (G::Sixteenth, LoopStep::Sixteenth),
+            (G::ThirtySecond, LoopStep::ThirtySecond),
+            (G::QuarterT, LoopStep::QuarterT),
+            (G::EighthT, LoopStep::EighthT),
+            (G::SixteenthT, LoopStep::SixteenthT),
+        ];
+        for (roll, lanes) in pairs {
+            assert_eq!(Some(roll.step_ticks(Transport::PPQ)), lanes.step_at(&map, 0), "{roll:?}");
+            assert_eq!(roll.label(), lanes.label());
+        }
+    }
+
     #[test]
     fn triplets_land_on_exact_ticks() {
         let map = TempoMap::default();

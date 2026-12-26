@@ -1,6 +1,6 @@
 //! Clip view state — ClipViewState, focus, tabs, piano roll.
 
-use super::SamplerView;
+use super::{LoopStep, SamplerView};
 
 mod fold;
 pub use fold::ALL_ROWS;
@@ -117,7 +117,9 @@ impl GridResolution {
     }
 
     /// Grid step in ticks. Exact for every grid at PPQ 960 — including the
-    /// triplets, since 960 divides by 1.5, 3 and 6.
+    /// triplets, since 960 divides by 1.5, 3 and 6 — and the same as
+    /// [`LoopStep::step_at`] gives the lanes for the same note value (a
+    /// test in `lane_grid` holds the two together).
     pub fn step_ticks(self, ppq: i64) -> i64 {
         ((ppq as f64 / self.subdivisions_per_beat()).round() as i64).max(1)
     }
@@ -135,15 +137,19 @@ impl GridResolution {
         (frac / step).round() * step
     }
 
+    /// The piano roll's grid as the lanes' grid of the same note value
+    /// names it ([`LoopStep`], which steps from bar lines of the tempo map
+    /// where this grid steps through a clip): one set of words for both.
+    /// A quarter is a quarter here, where the lanes' beat follows the meter.
     pub fn label(self) -> &'static str {
         match self {
             Self::Quarter => "1/4",
-            Self::Eighth => "1/8",
-            Self::Sixteenth => "1/16",
-            Self::ThirtySecond => "1/32",
-            Self::QuarterT => "1/4T",
-            Self::EighthT => "1/8T",
-            Self::SixteenthT => "1/16T",
+            Self::Eighth => LoopStep::Eighth.label(),
+            Self::Sixteenth => LoopStep::Sixteenth.label(),
+            Self::ThirtySecond => LoopStep::ThirtySecond.label(),
+            Self::QuarterT => LoopStep::QuarterT.label(),
+            Self::EighthT => LoopStep::EighthT.label(),
+            Self::SixteenthT => LoopStep::SixteenthT.label(),
         }
     }
 

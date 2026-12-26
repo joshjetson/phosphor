@@ -889,9 +889,7 @@ impl App {
                 self.engine.transport.toggle_record();
                 self.log_transport_state();
             }
-            Action::ToggleMetronome => {
-                self.engine.transport.toggle_metronome();
-            }
+            Action::ToggleMetronome => self.toggle_metronome(),
             Action::Panic => {
                 self.panic_everything();
             }
