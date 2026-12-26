@@ -51,7 +51,7 @@ struct Rig {
     mixer: Mixer,
     tx: Sender<MixerCommand>,
     transport: Arc<Transport>,
-    clips: Receiver<ClipSnapshot>,
+    clips: Takes,
     handle: Arc<TrackHandle>,
     heard: Arc<Mutex<Vec<(u8, u8)>>>,
 }

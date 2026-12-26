@@ -164,7 +164,7 @@ impl KeySpans {
 pub fn attach<'a>(notes: &mut [NoteSnapshot], pressure: impl Iterator<Item = &'a ClipEvent>) {
     let spans = KeySpans::new(notes.iter().map(|n| (n.note, n.start_tick, n.end_tick())));
     let mut points: Vec<Vec<PressurePoint>> = vec![Vec::new(); notes.len()];
-    for e in pressure.filter(|e| e.status & 0xF0 == 0xA0) {
+    for e in pressure.filter(|e| crate::clip::is_key_pressure(e.status)) {
         if let Some(i) = spans.owner(e.data1 & 0x7F, e.tick) {
             points[i].push((e.tick - notes[i].start_tick, e.data2));
         }

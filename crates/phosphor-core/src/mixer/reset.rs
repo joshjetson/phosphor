@@ -33,8 +33,9 @@ impl Mixer {
             self.playground.reset();
             self.cue_frames = 0;
         }
-        let clip_tx = &self.clip_tx;
-        let tempo_map = &*self.tempo_map;
+        let takes = &mut self.clip_tx;
+        let tempo_map = &self.tempo_map;
+        let retire = self.retire.as_ref();
         for track in &mut self.tracks {
             if spare_playground && self.playground.holds_arrangement(track.id) {
                 continue;
@@ -67,7 +68,7 @@ impl Mixer {
             // Commit any active recording before resetting (don't lose overdubs)
             if track.record_buf.is_active() && track.was_recording {
                 let end_tick = track.last_record_tick.max(0);
-                commit_recording(track, end_tick, clip_tx, tempo_map);
+                takes.hand_on(track, end_tick, tempo_map, retire);
             } else if track.record_buf.is_active() {
                 track.record_buf.discard();
             }

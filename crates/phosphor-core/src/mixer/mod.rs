@@ -43,7 +43,9 @@ pub struct Mixer {
     tracks: Vec<AudioTrack>,
     master_vu: Arc<VuLevels>,
     command_rx: Receiver<MixerCommand>,
-    clip_tx: Sender<ClipSnapshot>,
+    /// Where recorded passes go, and the spare lists they are swapped for.
+    /// See [`takes`].
+    clip_tx: TakeSender,
     metronome: Metronome,
     /// The practice click, when the practice room asked for one:
     /// (bpm, pattern), plus its own beat phase.
@@ -202,7 +204,7 @@ impl Mixer {
     pub fn new(
         command_rx: Receiver<MixerCommand>,
         master_vu: Arc<VuLevels>,
-        clip_tx: Sender<ClipSnapshot>,
+        clip_tx: TakeSender,
         sample_rate: u32,
         max_buffer_size: usize,
     ) -> Self {
@@ -225,7 +227,7 @@ impl Mixer {
     pub fn offline(
         command_rx: Receiver<MixerCommand>,
         master_vu: Arc<VuLevels>,
-        clip_tx: Sender<ClipSnapshot>,
+        clip_tx: TakeSender,
         sample_rate: u32,
         max_buffer_size: usize,
         threads: usize,
@@ -240,7 +242,7 @@ impl Mixer {
     fn with_workers(
         command_rx: Receiver<MixerCommand>,
         master_vu: Arc<VuLevels>,
-        clip_tx: Sender<ClipSnapshot>,
+        clip_tx: TakeSender,
         sample_rate: u32,
         max_buffer_size: usize,
         workers: Workers,
@@ -459,6 +461,7 @@ mod process;
 mod protocol;
 mod reset;
 mod sounding;
+mod takes;
 mod test_tone;
 mod track;
 mod track_input;
@@ -466,13 +469,14 @@ mod track_record;
 pub mod compensation;
 pub use compensation::{Compensation, Latencies, TrackLatency};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
-pub use protocol::{clip_snapshot_channel, mixer_command_channel, MixerCommand};
+pub use protocol::{mixer_command_channel, MixerCommand};
+pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
 pub use track::AudioTrack;
 
 use bus::{is_audible, is_bus, return_bus, strip_gain, BusStrip};
 use limiter::MasterLimiter;
 use live_midi::event_age_ticks;
-use track::{commit_recording, sort_events_by_offset, TrackEventSink};
+use track::{sort_events_by_offset, TrackEventSink};
 
 #[cfg(test)]
 use commands::{command_cost, COMMAND_BUDGET, HEAVY_COMMAND, MAX_RANGE_PADS, PADS_PER_HEAVY};
@@ -509,3 +513,5 @@ mod tests_lfo;
 mod tests_retire_clips;
 #[cfg(test)]
 mod tests_pressure;
+#[cfg(test)]
+mod tests_takes;

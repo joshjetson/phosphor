@@ -21,7 +21,6 @@ mod tests {
     use std::sync::Arc;
 
     use phosphor_app::state::{FxType, InstrumentType, TrackState};
-    use phosphor_core::clip::ClipSnapshot;
     use phosphor_core::engine::VuLevels;
     use phosphor_core::mixer::{clip_snapshot_channel, Mixer, MixerCommand};
     use phosphor_core::project::TrackKind;
@@ -176,7 +175,7 @@ mod tests {
         app: App,
         mixer: Mixer,
         transport: Arc<Transport>,
-        _clip_rx: crossbeam_channel::Receiver<ClipSnapshot>,
+        _clip_rx: phosphor_core::mixer::Takes,
         /// How many frames the sources have produced so far, so a test can say
         /// where in the render a kick lands rather than guessing.
         frames: usize,

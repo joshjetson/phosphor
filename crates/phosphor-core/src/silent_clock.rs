@@ -323,7 +323,7 @@ mod tests {
         drive: Arc<EngineDrive>,
         transport: Arc<Transport>,
         commands: crossbeam_channel::Sender<crate::mixer::MixerCommand>,
-        clips: crossbeam_channel::Receiver<crate::clip::ClipSnapshot>,
+        clips: crate::mixer::Takes,
         keys: phosphor_midi::ring::MidiRingSender,
         overruns: Arc<AtomicU32>,
     }

@@ -67,7 +67,7 @@ struct Rig {
     tx: crossbeam_channel::Sender<MixerCommand>,
     transport: Arc<Transport>,
     // Kept alive: the mixer sends recording snapshots down it.
-    _clip_rx: crossbeam_channel::Receiver<phosphor_core::clip::ClipSnapshot>,
+    _clip_rx: phosphor_core::mixer::Takes,
     handles: Vec<Arc<TrackHandle>>,
 }
 

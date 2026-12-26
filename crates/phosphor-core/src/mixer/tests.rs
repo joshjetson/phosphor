@@ -42,7 +42,7 @@ fn make_note_off(note: u8) -> MidiMessage {
     }
 }
 
-pub(super) fn setup_mixer() -> (Mixer, Sender<MixerCommand>, Receiver<ClipSnapshot>, Arc<Transport>) {
+pub(super) fn setup_mixer() -> (Mixer, Sender<MixerCommand>, Takes, Arc<Transport>) {
     let (tx, rx) = mixer_command_channel();
     let (clip_tx, clip_rx) = clip_snapshot_channel();
     let master_vu = Arc::new(VuLevels::new());

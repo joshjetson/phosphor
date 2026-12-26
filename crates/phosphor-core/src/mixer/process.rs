@@ -247,7 +247,11 @@ impl Mixer {
         }
 
         let live_events = std::mem::take(&mut self.live_events);
-        let clip_tx = &self.clip_tx;
+        // Spare lists in and waiting passes out, before any pass can end.
+        self.clip_tx.service(self.retire.as_ref());
+        let takes = &mut self.clip_tx;
+        let bars = &self.tempo_map;
+        let retire = self.retire.as_ref();
         let tempo_map = &*self.tempo_map;
         // Taken, not read: a discard applies to exactly one block, whether or
         // not anything was recording when it landed.
@@ -287,14 +291,17 @@ impl Mixer {
                 // Start recording at the loop start, not the current position,
                 // so the clip spans the full loop region
                 let rec_start = if looping { transport.loop_start() } else { current_tick };
+                takes.refill(&mut track.record_buf);
                 track.record_buf.start(rec_start);
-                tracing::debug!("rec start track={} tick={}", track.id, current_tick);
             }
 
             // Detect loop wrap: current tick jumped backward means transport looped.
+            // With no spare list to go on into, the pass is not ended: it
+            // carries on into the next, and both land as one take.
             if should_record && track.was_recording && looping
                 && track.record_buf.is_active() && track.last_record_tick >= 0
                 && current_tick < track.last_record_tick
+                && takes.can_hand_on()
             {
                 // A downbeat played a hair early belongs to the pass it was
                 // aimed at. Notes still held within a 32nd of the wrap come
@@ -304,7 +311,7 @@ impl Mixer {
                 let window = RecordBuffer::ANTICIPATION;
                 let end_rel = loop_end - track.record_buf.start_tick();
                 let (anticipated, carried) = track.record_buf.take_anticipated(end_rel, window);
-                commit_recording(track, loop_end, clip_tx, tempo_map);
+                takes.hand_on(track, loop_end, bars, retire);
                 // Start new recording at loop start, not current_tick
                 // (current_tick may be a few ticks past 0 due to buffer boundaries)
                 track.record_buf.start(transport.loop_start());
@@ -330,12 +337,11 @@ impl Mixer {
             if discard && track.was_recording && track.record_buf.is_active() {
                 let rec_start = if looping { transport.loop_start() } else { current_tick };
                 track.record_buf.start(rec_start);
-                tracing::debug!("rec discard track={} restart at tick={}", track.id, rec_start);
             }
 
             // Commit when recording stops (user pressed stop)
             if !should_record && track.was_recording {
-                commit_recording(track, current_tick, clip_tx, tempo_map);
+                takes.hand_on(track, current_tick, bars, retire);
             }
             track.was_recording = should_record;
 

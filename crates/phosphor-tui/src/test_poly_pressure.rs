@@ -41,7 +41,7 @@ mod tests {
         app.nav.tracks[ti].clips[0]
             .events_for_audio()
             .iter()
-            .filter(|e| e.status & 0xF0 == 0xA0)
+            .filter(|e| phosphor_core::clip::is_key_pressure(e.status))
             .map(|e| (e.tick, e.data1, e.data2))
             .collect()
     }

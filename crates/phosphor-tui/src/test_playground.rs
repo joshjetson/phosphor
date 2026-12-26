@@ -335,7 +335,7 @@ pub(crate) struct Rig {
     pub(crate) app: App,
     mixer: Mixer,
     transport: Arc<Transport>,
-    _clips: crossbeam_channel::Receiver<phosphor_core::clip::ClipSnapshot>,
+    _clips: phosphor_core::mixer::Takes,
     /// Everything the device was given, interleaved.
     pub(crate) heard: Vec<f32>,
 }

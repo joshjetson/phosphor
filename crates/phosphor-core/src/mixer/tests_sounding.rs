@@ -19,7 +19,7 @@ struct Rig {
     tx: Sender<MixerCommand>,
     transport: Transport,
     heard: Arc<Mutex<Vec<(u8, u8)>>>,
-    _clips: Receiver<ClipSnapshot>,
+    _clips: Takes,
 }
 
 impl Rig {

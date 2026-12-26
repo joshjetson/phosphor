@@ -14,7 +14,7 @@ struct Rig {
     mixer: Mixer,
     tx: Sender<MixerCommand>,
     transport: Arc<Transport>,
-    _clips: Receiver<ClipSnapshot>,
+    _clips: Takes,
 }
 
 impl Rig {

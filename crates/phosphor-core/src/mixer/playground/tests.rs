@@ -18,7 +18,7 @@ pub(super) struct Rig {
     pub(super) mixer: Mixer,
     pub(super) tx: Sender<MixerCommand>,
     pub(super) transport: Arc<Transport>,
-    _clips: Receiver<ClipSnapshot>,
+    _clips: crate::mixer::Takes,
     /// Frames of main (left) and cue (left) rendered so far.
     pub(super) main: Vec<f32>,
     pub(super) cue: Vec<f32>,

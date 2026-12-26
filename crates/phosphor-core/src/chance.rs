@@ -101,7 +101,9 @@ impl Skipped {
     }
 
     /// Whether `event`, at song tick `tick`, goes on to the instrument. A
-    /// note-on throws its dice; a note-off follows its note-on's fate; a
+    /// note-on throws its dice; a note-off follows its note-on's fate, and
+    /// so does the key's pressure — a skipped note has no voice to press,
+    /// and a render, which takes the skipped note out whole, sends none; a
     /// controller always goes.
     pub fn admit(&mut self, dice: Dice, tick: i64, event: &ClipEvent) -> bool {
         let key = event.data1 & 0x7F;
@@ -124,6 +126,7 @@ impl Skipped {
                 self.0[word] &= !bit;
                 !skipped
             }
+            0xA0 => self.0[word] & bit == 0,
             _ => true,
         }
     }
@@ -210,6 +213,22 @@ mod tests {
         assert!(book.admit(dice, tick + 10, &ClipEvent::note_off(tick + 10, 64)), "a played off was swallowed");
         // The book is clean again: the next off of that pitch is a real one.
         assert!(book.admit(dice, tick + 20, &ClipEvent::note_off(tick + 20, 60)));
+    }
+
+    /// A skipped note's pressure is swallowed with it — a render takes the
+    /// skipped note out whole, pressure and all, and playback must match —
+    /// and a played note's pressure goes on.
+    #[test]
+    fn a_skipped_note_takes_its_pressure_with_it() {
+        let dice = Dice::default();
+        let tick = (0..).map(|t| t * 240).find(|&t| !plays(1, dice, t, 60)).unwrap();
+        let mut book = Skipped::default();
+        assert!(!book.admit(dice, tick, &on(tick, 60, 1)));
+        assert!(book.admit(dice, tick, &on(tick, 64, ALWAYS)));
+        assert!(!book.admit(dice, tick, &ClipEvent::new(tick, 0xA0, 60, 90)), "a skipped note's pressure got through");
+        assert!(book.admit(dice, tick, &ClipEvent::new(tick, 0xA0, 64, 90)), "a played note's pressure was swallowed");
+        assert!(!book.admit(dice, tick + 10, &ClipEvent::note_off(tick + 10, 60)));
+        assert!(book.admit(dice, tick + 20, &ClipEvent::new(tick + 20, 0xA0, 60, 10)), "pressure after the skip was swallowed");
     }
 
     /// A skipped strike whose off never comes — an edit took it away —
