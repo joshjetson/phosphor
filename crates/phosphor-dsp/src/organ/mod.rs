@@ -50,7 +50,7 @@ pub use pictures::{Set, FOOTAGES};
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
-use crate::level::soft_saturate;
+use crate::level::{db_to_gain, soft_saturate};
 use crate::midi::{in_order, MAX_EVENTS};
 
 use console::Console;
@@ -224,7 +224,7 @@ impl B3Organ {
         }
         if self.leaked_at != Some(console.leakage.to_bits()) {
             self.leaked_at = Some(console.leakage.to_bits());
-            self.generator.set_leakage(curves::leakage_db(console.leakage).map_or(0.0, curves::db_to_gain) as f32);
+            self.generator.set_leakage(curves::leakage_db(console.leakage).map_or(0.0, db_to_gain) as f32);
         }
         console
     }
@@ -235,7 +235,7 @@ impl B3Organ {
     fn settle(&mut self) {
         let console = Console::read(&self.params);
         self.preamp.snap(curves::expression_gains(f64::from(console.expression), console.soft));
-        self.leslie.reset(console.leslie.speed);
+        self.leslie.reset(console.leslie);
     }
 
     /// One sample of the whole organ: the wheels turn, each manual sums

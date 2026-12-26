@@ -1351,6 +1351,11 @@ pub(crate) fn drive_stage_at(x: f64, amount: f64, reference: f64) -> f64 {
 }
 
 /// Simple one-pole low-pass filter state.
+///
+/// Not the crate's `filter::OnePole`: this one sets its coefficient by the
+/// cheaper `w / (1 + w)` rather than the exact `1 − e^(−w)`, which lands the
+/// corner a little below the one asked for, the more so the higher it is.
+/// Every kit in the rack was voiced and measured through it, so it stays.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct OnePole {
     y1: f64,
@@ -2663,8 +2668,8 @@ impl Plugin for DrumRack {
         self.sampler.set_sampler_preview(preview);
     }
 
-    fn set_sampler_child(&mut self, child: Option<Box<dyn Plugin>>) {
-        self.sampler.set_sampler_child(child);
+    fn set_sampler_child(&mut self, child: Option<Box<dyn Plugin>>) -> Option<Box<dyn Plugin>> {
+        self.sampler.set_sampler_child(child)
     }
 
     fn set_sampler_child_param(&mut self, index: usize, value: f32) {

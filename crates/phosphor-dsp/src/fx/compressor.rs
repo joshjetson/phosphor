@@ -1498,6 +1498,7 @@ pub fn auto_makeup_for(threshold_db: f64, slope_magnitude: f64) -> f64 {
 #[allow(clippy::float_cmp)]
 mod tests {
     use super::*;
+    use crate::level::db_to_gain;
     use std::f64::consts::TAU;
 
     const FS: f64 = 44_100.0;
@@ -1554,10 +1555,6 @@ mod tests {
             }
         }
         20.0 * peak.max(1.0e-12).log10()
-    }
-
-    fn db_to_gain(db: f64) -> f64 {
-        10f64.powf(db / 20.0)
     }
 
     /// Feed a level in dBFS as a sine for `frames` and answer the gain

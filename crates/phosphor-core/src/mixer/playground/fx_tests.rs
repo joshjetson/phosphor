@@ -246,7 +246,9 @@ fn a_stopped_decks_tail_rings_out_and_then_rests() {
     }
     let gone = silent_from(&runs[0].main, 4_096);
     assert!(runs[1].main[gone + 2] > 1e-3, "the tail stopped with the loop");
-    assert!(retired.try_iter().next().is_none(), "the chain went while it rang");
+    // Other things come home too — the map a song's setup replaced — so
+    // only a chain says it went early.
+    assert!(!retired.try_iter().any(|r| matches!(r, Retired::Chain(_))), "the chain went while it rang");
     let rig = &mut runs[1];
     rig.run((super::fx::REST_SECONDS * f64::from(RATE)) as usize + 4_096, 1024);
     assert!(rig.main[rig.main.len() - 1_024..].iter().all(|&s| s == 0.0));

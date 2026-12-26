@@ -37,6 +37,9 @@ pub(super) fn organ_with(params: [f32; PARAM_COUNT]) -> B3Organ {
     // Ten decibels down, so a chord stays under the output's saturator and
     // what is measured is the organ, not the bounding stage.
     organ.set_parameter(P_LEVEL, 0.0);
+    // Settled on that panel, as a session loads, rather than fading the
+    // cabinet out over the first notes as a player's switch would.
+    organ.settle();
     organ
 }
 

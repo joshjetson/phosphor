@@ -2,6 +2,7 @@
 //! function of the 64 controls, so what a control does is in one place and
 //! can be tested without playing a note.
 
+use crate::level::db_to_gain;
 use crate::switch::selector;
 
 use super::curves::{self, drawbar_gain, pedal_gains, PEDAL_CONTACTS};
@@ -56,8 +57,7 @@ impl Console {
         let upper_on_b = is_on(p[P_UPPER_SET]);
         let mut upper = bars(p, if upper_on_b { P_UPPER_B } else { P_UPPER_A });
         let lower = bars(p, if is_on(p[P_LOWER_SET]) { P_LOWER_B } else { P_LOWER_A });
-        let percussion =
-            (is_on(p[P_PERC]) && upper_on_b).then(|| Tablets { soft: is_on(p[P_PERC_SOFT]), fast: is_on(p[P_PERC_FAST]) });
+        let percussion = percussion_on(p).then(|| Tablets { soft: is_on(p[P_PERC_SOFT]), fast: is_on(p[P_PERC_FAST]) });
         let mut percussion_source = [0.0; BUSSES];
         if let Some(tablets) = percussion {
             // The 1' busbar is the percussion's key sensor, not a drawbar's,
@@ -81,7 +81,7 @@ impl Console {
             vibrato_lower: is_on(p[P_VIB_LOWER]),
             expression: p[P_EXPRESSION],
             soft: is_on(p[P_VOLUME]),
-            drive: curves::drive_db(p[P_DRIVE]).map(curves::db_to_gain),
+            drive: curves::drive_db(p[P_DRIVE]).map(db_to_gain),
             leslie: leslie::Settings {
                 speed: Speed::from_position(selector(p[P_LESLIE], LESLIE.len())),
                 bypass: is_on(p[P_ROTOR]),
@@ -93,7 +93,7 @@ impl Console {
             click: p[P_CLICK],
             tune: p[P_TUNE],
             leakage: p[P_LEAKAGE],
-            level: curves::db_to_gain(curves::level_db(p[P_LEVEL])) as f32,
+            level: db_to_gain(curves::level_db(p[P_LEVEL])) as f32,
         }
     }
 }

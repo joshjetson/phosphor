@@ -240,7 +240,7 @@
       "Esc": "back out: an effect's face to the chain, an instrument's to the tracks"
     },
     "organ_face": {
-      "description": "the B3 organ's face: pages PATCH (the program, all five drawbar sets and the tablets in words), UPPER B, UPPER A#, LOWER B, LOWER A#, PEDAL (each a set of drawbars that hang down and pull out, as on the console: brown 16'/5⅓', white octaves, black the rest; the 1' shown × while percussion has it), SWITCHES (every tablet and knob as name and value)",
+      "description": "the B3 organ's face: pages PATCH (the program, all five drawbar sets and the tablets in words), UPPER A#, UPPER B, LOWER A#, LOWER B, PEDAL (each a set of drawbars that hang down and pull out, as on the console: brown 16'/5⅓', white octaves, black the rest; the 1' shown × while percussion has it), SWITCHES (every tablet and knob as name and value)",
       "h/l": "on a drawbar page (-- DRAWBARS --): the bar before/after · H/L the first/last bar",
       "j/k": "on a drawbar page: pull the bar out a step / push it in · J/K all the way out / in · on PATCH and SWITCHES the control after/before",
       "0-8": "on a drawbar page: set the bar and step to the next, stopping at the set's last — 888000000 dials a whole set, one undo step; 9 is refused (drawbars go 0 to 8)",

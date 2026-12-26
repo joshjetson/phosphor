@@ -149,6 +149,8 @@
 
 use std::f64::consts::PI;
 
+use crate::level::db_to_gain;
+
 // ---------------------------------------------------------------------------
 // Sizes and tuning constants
 // ---------------------------------------------------------------------------
@@ -842,9 +844,9 @@ fn design_bell_boost(w0: f64, gain: f64, q_user: f64) -> Biquad {
 /// specifically to get it, and this gets it without giving up accuracy.
 fn design_bell(w0: f64, gain_db: f64, q_user: f64) -> Biquad {
     if gain_db >= 0.0 {
-        return design_bell_boost(w0, db_to_linear(gain_db), q_user);
+        return design_bell_boost(w0, db_to_gain(gain_db), q_user);
     }
-    let b = design_bell_boost(w0, db_to_linear(-gain_db), q_user);
+    let b = design_bell_boost(w0, db_to_gain(-gain_db), q_user);
     Biquad {
         b0: 1.0 / b.b0,
         b1: b.a1 / b.b0,
@@ -1054,7 +1056,7 @@ impl HighShelf {
     /// The corner may sit above Nyquist, as a band's can.
     pub fn design(&mut self, corner_hz: f64, gain_db: f64, sample_rate: f64) {
         let fc = corner_hz.max(FREQ_MIN_HZ) / (0.5 * sample_rate);
-        self.c = design_shelf_1pole(fc, db_to_linear(gain_db), true);
+        self.c = design_shelf_1pole(fc, db_to_gain(gain_db), true);
     }
 
     /// One sample. At 0 dB the design is exactly a wire and the arithmetic
@@ -1130,15 +1132,6 @@ fn design_allpass(w0: f64, q_user: f64) -> Biquad {
     }
 }
 
-#[inline]
-fn db_to_linear(db: f64) -> f64 {
-    if db == 0.0 {
-        1.0
-    } else {
-        10.0f64.powf(db / 20.0)
-    }
-}
-
 /// Compile one band's settings into the sections that realise it.
 ///
 /// `freq_hz` is clamped to 0.49·f_s for everything except the shelves. The
@@ -1166,7 +1159,7 @@ fn design(
             // Shelf corners are expressed in units of Nyquist and are not
             // clamped: a 24 kHz shelf at 44.1 kHz is a real air move.
             let fc = freq_hz.max(FREQ_MIN_HZ) / nyquist;
-            let gain = db_to_linear(gain_db);
+            let gain = db_to_gain(gain_db);
             Sections::one(if slope == Slope::Db6 {
                 design_shelf_1pole(fc, gain, high)
             } else {
@@ -1971,7 +1964,7 @@ impl ParametricEq {
             band.reset(sr);
         }
         self.trim.snap();
-        self.trim_cur = db_to_linear(trim_db_from_norm(self.trim.value));
+        self.trim_cur = db_to_gain(trim_db_from_norm(self.trim.value));
         self.trim_prev = self.trim_cur;
         self.trim_moving = false;
         self.block_pos = 0;
@@ -2334,7 +2327,7 @@ impl ParametricEq {
         self.trim_prev = self.trim_cur;
         if self.trim_moving {
             let p = self.trim.advance(alpha);
-            self.trim_cur = db_to_linear(trim_db_from_norm(p));
+            self.trim_cur = db_to_gain(trim_db_from_norm(p));
             if self.trim.settled() {
                 self.trim_moving = false;
             }

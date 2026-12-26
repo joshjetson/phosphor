@@ -2,6 +2,11 @@
 //! Juno sets at its own corners.
 
 /// A one-pole low-pass state; the high-pass is the input minus it.
+///
+/// Not the crate's `filter::OnePole`, which is the impulse-invariant pole:
+/// this one is trapezoidal, with a prewarped `tan` gain, so its corner sits
+/// exactly where the Juno's is at any rate and the shelf below can be split
+/// at its pole. A different filter, not a second copy of the same one.
 #[derive(Debug, Clone, Default)]
 pub(super) struct OnePole {
     state: f64,

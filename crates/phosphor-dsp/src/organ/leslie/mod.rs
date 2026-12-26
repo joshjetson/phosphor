@@ -12,7 +12,7 @@
 //! Self-contained, with its own small block of controls, so a rotary-speaker
 //! effect for any track can be made from it later without a second copy.
 
-mod cabinet;
+pub(crate) mod cabinet;
 pub(crate) mod motor;
 pub(crate) mod rotor;
 
@@ -20,7 +20,8 @@ pub(crate) use motor::Speed;
 
 use crate::delay_line::Line;
 use crate::filter::{Svf, SvfCoeffs};
-use crate::level::tanh_bounded;
+use crate::glide::{Smoother, SMOOTH_SECONDS};
+use crate::level::{db_to_gain, tanh_bounded};
 
 use cabinet::*;
 use motor::Motor;
@@ -99,7 +100,11 @@ pub(crate) struct Leslie {
     horn_tilt: [Tilt; 2],
     drum_throb: [Tilt; 2],
     horn_gain: f64,
-    bypass: bool,
+    /// How much of the sound is the cabinet's rather than the plain
+    /// speaker's: 1 in the circuit, 0 bypassed, and a straight line between
+    /// the two when the switch moves, so it never clicks.
+    in_circuit: Smoother,
+    fade_step: f64,
 }
 
 impl Leslie {
@@ -122,7 +127,8 @@ impl Leslie {
             horn_tilt: [Tilt::new(HORN_TILT, sample_rate); 2],
             drum_throb: [Tilt::new(DRUM_THROB, sample_rate); 2],
             horn_gain: 1.0,
-            bypass: false,
+            in_circuit: Smoother { value: 1.0, target: 1.0 },
+            fade_step: 1.0 / (SMOOTH_SECONDS * sample_rate),
         };
         leslie.place_mics(std::f64::consts::PI);
         leslie
@@ -147,8 +153,8 @@ impl Leslie {
         if settings.spread.to_bits() != self.spread.to_bits() {
             self.place_mics(settings.spread);
         }
-        self.horn_gain = 10f64.powf(settings.horn_db / 20.0);
-        self.bypass = settings.bypass;
+        self.horn_gain = db_to_gain(settings.horn_db);
+        self.in_circuit.target = if settings.bypass { 0.0 } else { 1.0 };
         let seconds = frames as f64 / self.sample_rate;
         let per_turn = |(start, end): (f64, f64)| {
             (start / self.sample_rate, (end - start) / (self.sample_rate * frames.max(1) as f64))
@@ -160,8 +166,10 @@ impl Leslie {
     }
 
     /// Back to the start: the lines empty, both rotors facing the front and
-    /// already turning at `speed`.
-    pub(crate) fn reset(&mut self, speed: Speed) {
+    /// already turning at the settings' speed, in or out of the circuit as
+    /// they say with no fade.
+    pub(crate) fn reset(&mut self, Settings { speed, bypass, .. }: Settings) {
+        self.in_circuit.snap(if bypass { 0.0 } else { 1.0 });
         self.horn_line.clear();
         self.drum_line.clear();
         self.crossover = Crossover::new(self.sample_rate);
@@ -186,13 +194,16 @@ impl Leslie {
         self.drum.turn(self.drum_turn.0);
         self.horn_turn.0 += self.horn_turn.1;
         self.drum_turn.0 += self.drum_turn.1;
-        if self.bypass {
-            return (x, x);
-        }
+        // The lines are written bypassed too, so a cabinet switched back in
+        // plays what was just played rather than what was left in it.
         let driven = tanh_bounded(AMP_DRIVE * f64::from(x)) / AMP_DRIVE;
         let (bass, treble) = self.crossover.split(driven);
         self.horn_line.write(treble);
         self.drum_line.write(bass);
+        let share = self.in_circuit.advance_linear(self.fade_step);
+        if share == 0.0 {
+            return (x, x);
+        }
         let base = BASE_LEAK * self.horn_line.tap_cubic(self.delay(MIC_DISTANCE));
         let mut out = [0.0; 2];
         for (m, slot) in out.iter_mut().enumerate() {
@@ -205,10 +216,13 @@ impl Leslie {
                 horn += reflection.gain * beam(seen, HORN_AWAY) * self.horn_line.tap_cubic(self.delay(metres));
             }
             let facing = self.drum.facing(self.mics[m]);
-            let woofer = self.drum_line.tap_cubic(self.delay(DRUM_RADIUS + path(facing, DRUM_RADIUS, MIC_DISTANCE)));
+            let woofer = self.drum_line.tap_cubic(self.delay(DRUM_RADIUS + path(facing, DRUM_SWING, MIC_DISTANCE)));
             let drum = self.drum_throb[m].play(woofer * beam(facing, DRUM_AWAY), facing);
             *slot = self.horn_gain * (horn + base) + drum;
         }
-        (out[0] as f32, out[1] as f32)
+        // Linear gains, exact at both ends: all cabinet in the circuit, all
+        // speaker bypassed.
+        let dry = f64::from(x) * (1.0 - share);
+        ((out[0] * share + dry) as f32, (out[1] * share + dry) as f32)
     }
 }

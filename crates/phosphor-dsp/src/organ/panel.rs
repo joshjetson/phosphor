@@ -15,10 +15,12 @@ use super::keys::KeysMode;
 
 // ── Parameter indices ──
 //
-// Console order: the drawbar sets as they sit left to right (upper B, upper
-// A#, lower B, lower A#, pedals), the tablets, the Leslie, the console's own
-// controls, then the routing. `patch` is first because index 0 is where the
-// editor looks for a preset selector.
+// The order sessions are saved in, and so fixed: the drawbar sets (upper B,
+// upper A#, lower B, lower A#, pedals), the tablets, the Leslie, the
+// console's own controls, then the routing. `patch` is first because index 0
+// is where the editor looks for a preset selector. The console itself has
+// the sets left to right as upper A#, upper B, the pedals, lower A#, lower
+// B; the face's order is `pictures::Set::ALL`'s.
 
 pub const P_PATCH: usize = 0;
 /// The first drawbar of each set; the nine run 16' to 1' from there.
@@ -201,6 +203,15 @@ pub(crate) fn is_on(value: f32) -> bool {
 /// The knob position of a two-position switch.
 pub(crate) const fn switch_knob(on: bool) -> f32 {
     knob_for(on as usize, 2)
+}
+
+/// Whether the percussion sounds: its tablet on and the upper manual on its
+/// B set, the only set it works on (V). A switch missing from a short panel
+/// reads as off.
+#[must_use]
+pub(crate) fn percussion_on(params: &[f32]) -> bool {
+    let on = |index: usize| params.get(index).is_some_and(|value| is_on(*value));
+    on(P_PERC) && on(P_UPPER_SET)
 }
 
 // ── Readings ──

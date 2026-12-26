@@ -200,14 +200,15 @@ pub trait Plugin: Send {
     /// sounds through this instrument, so it is rendered once per block
     /// however many phrases are running.
     ///
-    /// The box is built on the UI thread because that is the only thread
-    /// allowed to allocate, the implementation calls `init` on it because
-    /// that is where its voices are built, and the child it replaces is
-    /// dropped — freed — on the audio thread. Unlike an instrument, which is
-    /// started before it is sent and whose predecessor goes home to be
-    /// freed, a child still does both here: the command that carries it is
-    /// charged the heavy rate so the callback's budget has paid for them.
-    fn set_sampler_child(&mut self, _child: Option<Box<dyn Plugin>>) {}
+    /// Real-time contract: the child arrives started — built and `init`ed
+    /// on the sending side at the engine's rate and largest block, as an
+    /// instrument is — so taking it is a pointer move. The child it
+    /// replaces is handed back rather than dropped, so the caller can send
+    /// it home to be freed off the audio thread. An instrument with no
+    /// notion of a child hands back the one it was given.
+    fn set_sampler_child(&mut self, child: Option<Box<dyn Plugin>>) -> Option<Box<dyn Plugin>> {
+        child
+    }
 
     /// Turn one control on a sampler's child instrument.
     ///

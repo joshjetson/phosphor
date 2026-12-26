@@ -22,16 +22,18 @@ pub enum OrganPage {
 }
 
 impl OrganPage {
-    /// Every page, in the order `]` walks them.
-    pub const ALL: [Self; 7] = [
-        Self::Patch,
-        Self::Bars(Set::UpperB),
-        Self::Bars(Set::UpperA),
-        Self::Bars(Set::LowerB),
-        Self::Bars(Set::LowerA),
-        Self::Bars(Set::Pedal),
-        Self::Switches,
-    ];
+    /// Every page, in the order `]` walks them: the program, the sets in
+    /// the order the organ gives them, the switches.
+    pub const ALL: [Self; Set::ALL.len() + 2] = {
+        let mut pages = [Self::Switches; Set::ALL.len() + 2];
+        pages[0] = Self::Patch;
+        let mut set = 0;
+        while set < Set::ALL.len() {
+            pages[set + 1] = Self::Bars(Set::ALL[set]);
+            set += 1;
+        }
+        pages
+    };
 
     /// The page control `index` is shown on.
     #[must_use]
@@ -102,7 +104,7 @@ mod tests {
     use phosphor_dsp::organ::PARAM_COUNT;
 
     /// Every control is on exactly one page, each page opens on one of its
-    /// own, and the pages come in console order.
+    /// own, and `]` walks the pages in the organ's order.
     #[test]
     fn every_control_has_one_page() {
         for index in 0..PARAM_COUNT {
@@ -112,7 +114,24 @@ mod tests {
         assert!(SWITCHES.clone().all(|i| OrganPage::of(i) == OrganPage::Switches));
         assert_eq!(OrganPage::Patch.step(-1), OrganPage::Patch);
         assert_eq!(OrganPage::Switches.step(1), OrganPage::Switches);
-        assert_eq!(OrganPage::Patch.step(1), OrganPage::Bars(Set::UpperB));
+        // A# before B, as on the console; the pedals after both manuals.
+        let walk: Vec<OrganPage> = (0..7).scan(OrganPage::Patch, |page, _| {
+            let here = *page;
+            *page = page.step(1);
+            Some(here)
+        }).collect();
+        assert_eq!(
+            walk,
+            [
+                OrganPage::Patch,
+                OrganPage::Bars(Set::UpperA),
+                OrganPage::Bars(Set::UpperB),
+                OrganPage::Bars(Set::LowerA),
+                OrganPage::Bars(Set::LowerB),
+                OrganPage::Bars(Set::Pedal),
+                OrganPage::Switches,
+            ]
+        );
         assert_eq!(*SWITCHES.end() + 1, PARAM_COUNT);
     }
 }

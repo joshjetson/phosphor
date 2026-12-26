@@ -3640,7 +3640,7 @@ mod tests {
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::SetSamplerChild { child: Some(_), .. }
+                MixerCommand::InstallSamplerChild { child: Some(_), .. }
             )),
             "the engine never got the child",
         );
@@ -3703,7 +3703,7 @@ mod tests {
         assert!(
             app.drain_mixer_commands()
                 .iter()
-                .any(|c| matches!(c, MixerCommand::SetSamplerChild { child: Some(_), .. })),
+                .any(|c| matches!(c, MixerCommand::InstallSamplerChild { child: Some(_), .. })),
             "the engine kept the old child",
         );
 
@@ -3723,8 +3723,8 @@ mod tests {
         assert!(
             !app.drain_mixer_commands()
                 .iter()
-                .any(|c| matches!(c, MixerCommand::SetSamplerChild { .. })),
-            "an unchanged child was rebuilt on the audio thread",
+                .any(|c| matches!(c, MixerCommand::SetSamplerChild { .. } | MixerCommand::InstallSamplerChild { .. })),
+            "an unchanged child was rebuilt",
         );
     }
 
@@ -3807,7 +3807,7 @@ mod tests {
         assert!(
             commands
                 .iter()
-                .any(|c| matches!(c, MixerCommand::SetSamplerChild { child: None, .. })),
+                .any(|c| matches!(c, MixerCommand::InstallSamplerChild { child: None, .. })),
             "undo left the child in the engine",
         );
 
@@ -3830,7 +3830,7 @@ mod tests {
         assert!(
             app.drain_mixer_commands()
                 .iter()
-                .any(|c| matches!(c, MixerCommand::SetSamplerChild { child: Some(_), .. })),
+                .any(|c| matches!(c, MixerCommand::InstallSamplerChild { child: Some(_), .. })),
             "the engine was not given the child back",
         );
     }
@@ -4067,7 +4067,7 @@ mod tests {
         assert!(
             commands
                 .iter()
-                .any(|c| matches!(c, MixerCommand::SetSamplerChild { child: Some(_), .. })),
+                .any(|c| matches!(c, MixerCommand::InstallSamplerChild { child: Some(_), .. })),
             "the reloaded sampler has no child",
         );
         assert!(
@@ -4094,7 +4094,7 @@ mod tests {
         assert!(
             commands
                 .iter()
-                .any(|c| matches!(c, MixerCommand::SetSamplerChild { child: Some(_), .. })),
+                .any(|c| matches!(c, MixerCommand::InstallSamplerChild { child: Some(_), .. })),
             "the fresh sampler came back with no child",
         );
         assert!(

@@ -21,7 +21,8 @@ mod tests {
         }
     }
 
-    /// An organ track, its face in front with the keys, on UPPER B.
+    /// An organ track, its face in front with the keys, on UPPER B: two
+    /// pages along from PATCH, past UPPER A#.
     fn organ() -> App {
         let mut app = App::new(EngineConfig { buffer_size: 64, sample_rate: 48_000 }, false, false);
         app.create_instrument_track(InstrumentType::B3);
@@ -29,7 +30,7 @@ mod tests {
         app.nav.clip_view.focus = ClipViewFocus::PianoRoll;
         app.nav.clip_view.clip_tab = ClipTab::InstConfig;
         app.nav.clip_view.synth_param_cursor = 0;
-        press(&mut app, KeyCode::Char(']'));
+        keys(&mut app, "]]");
         let _ = app.drain_mixer_commands();
         app
     }
@@ -71,11 +72,11 @@ mod tests {
     #[test]
     fn a_set_copies_onto_another_but_not_onto_the_pedals() {
         let mut app = organ();
-        keys(&mut app, "y]p");
+        keys(&mut app, "y[p");
         assert_eq!(set(&app, Set::UpperA), "88 8000 000");
         press(&mut app, KeyCode::Char('u'));
         assert_eq!(set(&app, Set::UpperA), "88 8888 888", "the paste was not one step");
-        keys(&mut app, "]]]p");
+        keys(&mut app, "]]]]p");
         assert_eq!(set(&app, Set::Pedal), "5 0");
     }
 
@@ -104,20 +105,39 @@ mod tests {
         assert_eq!(set(&app, Set::UpperB), "80 0808 000");
     }
 
-    /// The face draws at the smallest size and at a large one without a
-    /// panic, the bars and the mode tag on screen.
+    /// The screen at `w` by `h`, as text, a row a line.
+    fn screen(app: &App, w: u16, h: u16) -> String {
+        let backend = ratatui::backend::TestBackend::new(w, h);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let snapshot = app.engine.transport.snapshot();
+        terminal.draw(|frame| crate::ui::render(frame, &snapshot, &app.nav, app.live_status())).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        (0..h).map(|y| (0..w).map(|x| buffer[(x, y)].symbol().to_string()).collect::<String>() + "\n").collect()
+    }
+
+    /// Every page draws at the smallest size and at large ones without a
+    /// panic: a set's bars and the mode tag, the program's name, the switch
+    /// under the cursor.
     #[test]
     fn the_face_draws_at_every_size() {
-        let app = organ();
+        let mut app = organ();
         for (w, h) in [(60, 16), (80, 24), (140, 40), (220, 62)] {
-            let backend = ratatui::backend::TestBackend::new(w, h);
-            let mut terminal = ratatui::Terminal::new(backend).unwrap();
-            let snapshot = app.engine.transport.snapshot();
-            terminal.draw(|frame| crate::ui::render(frame, &snapshot, &app.nav, app.live_status())).unwrap();
-            let buffer = terminal.backend().buffer().clone();
-            let text: String = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| buffer[(x, y)].symbol().to_string()).collect();
+            app.nav.clip_view.synth_param_cursor = organ::P_UPPER_B;
+            let text = screen(&app, w, h);
             assert!(text.contains("DRAWBARS"), "{w}x{h} lost the mode tag");
             assert!(text.contains('\u{2588}'), "{w}x{h} drew no bars");
+            app.nav.clip_view.synth_param_cursor = organ::P_PATCH;
+            let text = screen(&app, w, h);
+            assert!(text.contains(organ::PATCH_NAMES[0]), "{w}x{h} PATCH lost the program:\n{text}");
+            // The switch under the cursor is on the page itself, its name
+            // whole, as well as in the readout under it: the first and the
+            // last.
+            for (index, name) in [(organ::P_UPPER_SET, "up set"), (organ::P_SUSTAIN, "sus ped")] {
+                app.nav.clip_view.synth_param_cursor = index;
+                let text = screen(&app, w, h);
+                let grid = text.lines().filter(|line| line.contains(name) && !line.contains("j/k")).count();
+                assert_eq!(grid, 1, "{w}x{h} SWITCHES does not show {name} whole:\n{text}");
+            }
         }
     }
 }

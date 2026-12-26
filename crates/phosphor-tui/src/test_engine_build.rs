@@ -249,7 +249,8 @@ mod tests {
             MixerCommand::SetSamplerPreview { track_id, preview } => {
                 format!("SetSamplerPreview t{track_id} {}", preview.is_some())
             }
-            MixerCommand::SetSamplerChild { track_id, child } => format!(
+            MixerCommand::SetSamplerChild { track_id, child }
+            | MixerCommand::InstallSamplerChild { track_id, child } => format!(
                 "SetSamplerChild t{track_id} {}",
                 child.as_ref().map_or_else(|| "none".to_string(), |c| c.info().name)
             ),

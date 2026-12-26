@@ -67,6 +67,7 @@ use crate::blep::poly_blep;
 use crate::dc_block::DcBlock;
 use crate::level::{soft_saturate, tanh_approx};
 use crate::memo::Memo;
+use crate::switch::{self, knob_at, knob_for, selector};
 
 const PI: f64 = std::f64::consts::PI;
 
@@ -217,22 +218,6 @@ fn discrete_steps(index: usize) -> Option<usize> {
     }
 }
 
-/// One knob into one of `count` equal steps.
-///
-/// Total by construction: `params` is public, so the knob can arrive as
-/// anything at all. The float-to-int cast saturates in both directions and
-/// turns NaN into zero, so every input lands on a real position.
-fn selector(value: f32, count: usize) -> usize {
-    ((value * (count as f32 - 0.01)) as usize).min(count - 1)
-}
-
-/// The knob position in the middle of step `index` of `count` — the one
-/// position in the step that no amount of float rounding can push into a
-/// neighbour. The inverse of [`selector`].
-fn knob_for(index: usize, count: usize) -> f32 {
-    (index as f32 + 0.5) / count as f32
-}
-
 /// Which parameter indices are selectors (rendered as labels, not bars).
 #[must_use]
 pub fn is_discrete(index: usize) -> bool {
@@ -240,19 +225,9 @@ pub fn is_discrete(index: usize) -> bool {
 }
 
 /// The knob position one step up or down from `value`. Knobs are unchanged.
-///
-/// Steps by *index* rather than by adding a fraction of the travel, for the
-/// reason given at the Juno's own `step_discrete`: adding 1/n of the range n
-/// times does not arrive at 1.0, and a step boundary missed by one ulp is a
-/// keypress that visibly does nothing.
 #[must_use]
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    let Some(count) = discrete_steps(index) else { return value };
-    let current = selector(value, count);
-    knob_for(
-        if up { (current + 1).min(count - 1) } else { current.saturating_sub(1) },
-        count,
-    )
+    switch::step(value, discrete_steps(index), up)
 }
 
 /// Label for a selector position, or `None` for a knob.
@@ -2036,7 +2011,7 @@ const fn derive_names() -> [&'static str; PATCH_COUNT] {
 /// bank from outside — a level measurement, an export, a test.
 #[must_use]
 pub fn patch_knob(index: usize) -> f32 {
-    knob_for(index.min(PATCH_COUNT - 1), PATCH_COUNT)
+    knob_at(index, PATCH_COUNT)
 }
 
 /// Which patch a knob position selects. Total: every float lands on a patch,

@@ -178,15 +178,24 @@ fn console_words(buf: &mut Buffer, area: Rect, params: &[f32], showing: Option<S
     }
 }
 
+/// The narrowest a switch's cell is drawn: `sus ped leslie` whole.
+const SWITCH_CELL_MIN: u16 = 16;
+
 /// SWITCHES: every switch and knob as `name value`, in columns down the
-/// page, the cursor's lit.
+/// page, the cursor's lit. Where the columns do not all fit at a readable
+/// width, as many as do are shown, the cursor's among them, and the rest
+/// scroll in as the cursor reaches them.
 fn switches(buf: &mut Buffer, area: Rect, organ: &Organ, hits: &mut HitMap) {
     let count = SWITCHES.clone().count() as u16;
     let rows = area.height.max(1);
     let columns = count.div_ceil(rows);
-    let cell = (area.width / columns.max(1)).min(24);
+    let shown = (area.width / SWITCH_CELL_MIN).clamp(1, columns.max(1));
+    let cell = (area.width / shown).min(24);
+    let cursor_column = organ.cursor.checked_sub(*SWITCHES.start()).map_or(0, |k| k as u16 / rows);
+    let first = cursor_column.min(columns.saturating_sub(1)).saturating_sub(shown - 1);
     for (k, index) in SWITCHES.enumerate() {
         let (col, row) = (k as u16 / rows, k as u16 % rows);
+        let Some(col) = col.checked_sub(first) else { continue };
         let rect = Rect::new(area.x + col * cell, area.y + row, cell.saturating_sub(1), 1);
         if rect.right() > area.right() {
             break;
