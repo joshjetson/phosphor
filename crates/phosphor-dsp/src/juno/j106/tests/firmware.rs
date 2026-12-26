@@ -1,8 +1,9 @@
 //! The firmware's laws, against the formulas they come from and the
 //! measured anchors the research gives (memory `reference_juno106_synthesis`).
 
+use crate::switch::knob_for;
+
 use super::super::super::bender::Bender;
-use super::super::super::switches::knob_for;
 use super::super::curves::*;
 use super::super::env_digital::{DigitalEnv, EnvSettings, Stage};
 use super::super::firmware::*;

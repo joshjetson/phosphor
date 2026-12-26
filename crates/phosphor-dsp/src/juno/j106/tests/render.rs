@@ -2,7 +2,8 @@
 
 use phosphor_plugin::{MidiEvent, Plugin};
 
-use super::super::super::switches::knob_for;
+use crate::switch::knob_for;
+
 use super::super::*;
 
 pub(super) const RATE: f64 = 48_000.0;

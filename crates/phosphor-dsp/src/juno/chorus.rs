@@ -1,6 +1,7 @@
 //! The BBD chorus, which each Juno sweeps by its own table.
 
-use super::{tanh_approx, TWO_PI};
+use super::TWO_PI;
+use crate::level::tanh_approx;
 
 // ── BBD chorus ──
 //

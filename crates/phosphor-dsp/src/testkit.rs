@@ -1,0 +1,100 @@
+//! Measurements the crate's tests share: a level, one frequency's amplitude,
+//! and the instantaneous frequency of a tone and what moves it.
+//!
+//! Moved here out of the delay's tests, where the tape's tests already
+//! borrowed them, so the organ's Leslie measures its Doppler with the same
+//! instrument the delay measures its wow with, rather than a second copy.
+
+use std::f64::consts::{PI, TAU};
+
+pub(crate) fn peak(x: &[f32]) -> f64 {
+    x.iter().map(|v| f64::from(v.abs())).fold(0.0, f64::max)
+}
+
+pub(crate) fn rms(x: &[f32]) -> f64 {
+    if x.is_empty() {
+        return 0.0;
+    }
+    (x.iter().map(|v| f64::from(*v) * f64::from(*v)).sum::<f64>() / x.len() as f64).sqrt()
+}
+
+/// The amplitude of one frequency in a window, by a single DFT bin.
+///
+/// No FFT crate: one bin is all any of these measurements ask for, and a
+/// Hann window keeps a neighbouring tone out of the answer.
+pub(crate) fn tone_amplitude(x: &[f32], hz: f64, fs: f64) -> f64 {
+    let n = x.len();
+    if n == 0 {
+        return 0.0;
+    }
+    let (mut re, mut im, mut norm) = (0.0f64, 0.0f64, 0.0f64);
+    for (index, sample) in x.iter().enumerate() {
+        let w = 0.5 - 0.5 * (TAU * index as f64 / n as f64).cos();
+        let phase = TAU * hz * index as f64 / fs;
+        let v = f64::from(*sample) * w;
+        re += v * phase.cos();
+        im -= v * phase.sin();
+        norm += w;
+    }
+    2.0 * (re * re + im * im).sqrt() / norm.max(1.0)
+}
+
+/// The instantaneous frequency of a tone, by quadrature demodulation.
+///
+/// Zero-crossing intervals are the obvious estimator and they are not good
+/// enough here: at 5 kHz and 48 kHz there are nine samples in a cycle, and
+/// the interpolated crossing carries a quarter of a percent of noise —
+/// which is the same size as the wow being measured. Mixing the tone down
+/// to baseband against its own carrier, low-passing hard, and
+/// differentiating the unwrapped phase leaves a noise floor at the
+/// arithmetic's own precision.
+///
+/// Answers the deviation from the carrier, per sample, as a fraction.
+pub(crate) fn fm_deviation(x: &[f32], carrier_hz: f64, fs: f64) -> Vec<f64> {
+    // A one-pole at 120 Hz on each quadrature arm: well above the fastest
+    // modulation being looked for and well below the carrier.
+    let a = 1.0 - (-TAU * 120.0 / fs).exp();
+    let (mut i_state, mut q_state) = (0.0f64, 0.0f64);
+    let mut phases = Vec::with_capacity(x.len());
+    for (n, sample) in x.iter().enumerate() {
+        let phase = TAU * carrier_hz * n as f64 / fs;
+        let v = f64::from(*sample);
+        i_state += (v * phase.cos() - i_state) * a;
+        q_state += (-v * phase.sin() - q_state) * a;
+        phases.push(q_state.atan2(i_state));
+    }
+    let mut unwrapped = Vec::with_capacity(phases.len());
+    let mut offset = 0.0f64;
+    for pair in phases.windows(2) {
+        let mut step = pair[1] - pair[0];
+        if step > PI {
+            step -= TAU;
+        } else if step < -PI {
+            step += TAU;
+        }
+        offset += step;
+        unwrapped.push(offset);
+    }
+    // The derivative, as a fraction of the carrier.
+    unwrapped
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]) * fs / TAU / carrier_hz)
+        .collect()
+}
+
+/// How much of a track sits at one rate, by a single DFT bin.
+pub(crate) fn track_component(track: &[f64], hz: f64, fs: f64) -> f64 {
+    let n = track.len();
+    if n < 16 {
+        return 0.0;
+    }
+    let mean = track.iter().sum::<f64>() / n as f64;
+    let (mut re, mut im) = (0.0f64, 0.0f64);
+    for (index, value) in track.iter().enumerate() {
+        let w = 0.5 - 0.5 * (TAU * index as f64 / n as f64).cos();
+        let phase = TAU * hz * index as f64 / fs;
+        re += (value - mean) * w * phase.cos();
+        im -= (value - mean) * w * phase.sin();
+    }
+    2.0 * (re * re + im * im).sqrt() / (n as f64 * 0.5)
+}

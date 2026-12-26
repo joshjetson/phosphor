@@ -150,8 +150,8 @@
 
 use std::f64::consts::{PI, TAU};
 
-use super::glide::{Smoother, SMOOTH_SECONDS};
-use super::oversample::Oversampler;
+use crate::glide::{Smoother, SMOOTH_SECONDS};
+use crate::oversample::Oversampler;
 
 // ---------------------------------------------------------------------------
 // The shape of the thing
@@ -1562,6 +1562,7 @@ impl Default for Tape {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit::{fm_deviation, peak, rms, tone_amplitude, track_component};
 
     const FS: f64 = 48_000.0;
     /// The block the tests render in, and the one the engine defaults to.
@@ -1646,40 +1647,9 @@ mod tests {
         10f64.powf(db / 20.0)
     }
 
-    fn peak(x: &[f32]) -> f64 {
-        x.iter().map(|v| f64::from(v.abs())).fold(0.0, f64::max)
-    }
-
-    fn rms(x: &[f32]) -> f64 {
-        if x.is_empty() {
-            return 0.0;
-        }
-        (x.iter().map(|v| f64::from(*v) * f64::from(*v)).sum::<f64>() / x.len() as f64).sqrt()
-    }
-
     /// The largest step between neighbouring samples — what a click is.
     fn biggest_step(x: &[f32]) -> f64 {
         x.windows(2).map(|p| f64::from((p[1] - p[0]).abs())).fold(0.0, f64::max)
-    }
-
-    /// The amplitude of one frequency in a window, by a single Hann-windowed
-    /// DFT bin. No FFT crate: one bin is all any of these measurements ask
-    /// for.
-    fn tone_amplitude(x: &[f32], hz: f64, fs: f64) -> f64 {
-        let n = x.len();
-        if n == 0 {
-            return 0.0;
-        }
-        let (mut re, mut im, mut norm) = (0.0f64, 0.0f64, 0.0f64);
-        for (index, sample) in x.iter().enumerate() {
-            let w = 0.5 - 0.5 * (TAU * index as f64 / n as f64).cos();
-            let phase = TAU * hz * index as f64 / fs;
-            let v = f64::from(*sample) * w;
-            re += v * phase.cos();
-            im -= v * phase.sin();
-            norm += w;
-        }
-        2.0 * (re * re + im * im).sqrt() / norm.max(1.0)
     }
 
     /// Render a steady tone and answer the second half of it, which is the
@@ -1783,12 +1753,12 @@ mod tests {
     /// The instantaneous frequency deviation of a rendered tone, as a
     /// fraction of the carrier, and how much of it sits at one rate.
     ///
-    /// Both borrowed from the delay's tests rather than written twice: the
+    /// Both from the crate's test kit rather than written twice: the
     /// quadrature demodulator is the same instrument either way, and a second
     /// copy is a second thing to get wrong.
     fn deviation_at(out: &[f32], carrier: f64, rate: f64, fs: f64) -> f64 {
-        let track = crate::fx::delay::tests::fm_deviation(out, carrier, fs);
-        crate::fx::delay::tests::track_component(&track, rate, fs) * 100.0
+        let track = fm_deviation(out, carrier, fs);
+        track_component(&track, rate, fs) * 100.0
     }
 
     // ── The null tests ──

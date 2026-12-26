@@ -2,7 +2,9 @@
 //! and read, and the performance controls the instrument does not keep in a
 //! patch.
 
-use super::super::switches::{self, knob_for, selector};
+use crate::switch::{self, knob_for, selector};
+
+use super::super::switches;
 use super::curves;
 use super::patch::{PATCH_COUNT, PATCH_LABELS, PATCH_PANELS};
 
@@ -133,7 +135,7 @@ const fn with_perform(mut panel: [f32; PARAM_COUNT], perform: &[f32; 6]) -> [f32
 /// The knob position that selects patch `index`, A11 = 0 to B88 = 127.
 #[must_use]
 pub fn patch_knob(index: usize) -> f32 {
-    switches::knob_at(index, PATCH_COUNT)
+    switch::knob_at(index, PATCH_COUNT)
 }
 
 /// Which patch a knob position selects. Total: every float lands on a patch.
@@ -179,7 +181,7 @@ pub fn is_discrete(index: usize) -> bool {
 /// The knob position one step up or down from `value`. Sliders are unchanged.
 #[must_use]
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    switches::step(value, discrete_steps(index), up)
+    switch::step(value, discrete_steps(index), up)
 }
 
 /// The bender's DCO sensitivity reads as the semitones it bends.

@@ -40,11 +40,11 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
+use crate::switch::{knob_for, selector};
 
 use super::bender::Bender;
 use super::chorus::BbdChorus;
 use super::noise::NoiseGen;
-use super::switches::{knob_for, selector};
 use bank::BANK;
 use circuits::CHORUS;
 use curves::*;

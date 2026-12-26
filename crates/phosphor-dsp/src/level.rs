@@ -36,6 +36,10 @@
 //! `process()` under the limiter's ceiling, so gain reduction on the master
 //! bus only ever means "several loud tracks at once", never "one instrument
 //! playing a chord".
+//!
+//! The file also keeps the one cheap `tanh` every saturating stage in the
+//! crate bends its signal with ([`tanh_approx`], and [`tanh_bounded`] for a
+//! stage that must stay under one whatever it is fed).
 
 /// Magnitude below which [`soft_saturate`] returns its input untouched.
 ///
@@ -139,9 +143,55 @@ pub fn saturation_input(y: f32) -> f32 {
     (SATURATION_KNEE + SATURATION_RANGE * (t / (1.0 - t))).copysign(y)
 }
 
+/// A rational `tanh`, the Padé form `x(27 + x²) / (27 + 9x²)`: one divide
+/// instead of a library call.
+///
+/// Within 2.6% of the real thing up to ±3, where it reaches exactly 1 with
+/// exactly zero slope. Past that it climbs again, toward `x / 9` — a soft
+/// limit, not a bound. The analog filters bend their signal through it as
+/// it is, because that is how they were voiced; a stage that has to stay
+/// under one for any input uses [`tanh_bounded`].
+#[inline]
+#[must_use]
+pub(crate) fn tanh_approx(x: f64) -> f64 {
+    let x2 = x * x;
+    x * (27.0 + x2) / (27.0 + 9.0 * x2)
+}
+
+/// [`tanh_approx`] with its input held to ±3, where the curve has already
+/// arrived at ±1 with zero slope.
+///
+/// The clamp is free — the curve is smooth across the join, its slope being
+/// zero on both sides of it — and it makes `|tanh_bounded(x)| ≤ 1` true for
+/// every input at all: the premise of a feedback loop that cannot run away,
+/// and of a distortion driven forty times that is still a saturator.
+#[inline]
+#[must_use]
+pub(crate) fn tanh_bounded(x: f64) -> f64 {
+    tanh_approx(x.clamp(-3.0, 3.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rational curve keeps to `tanh` over the range it is meant for,
+    /// and the bounded one never passes one, whatever goes in.
+    #[test]
+    fn the_rational_tanh_keeps_to_tanh_and_the_bounded_one_to_one() {
+        let mut worst = 0.0f64;
+        for i in 1..=3_000 {
+            let x = f64::from(i) / 1_000.0;
+            worst = worst.max((tanh_approx(x) / x.tanh() - 1.0).abs());
+        }
+        assert!(worst < 0.026, "{worst}");
+        assert_eq!(tanh_approx(3.0), 1.0);
+        assert!(tanh_approx(10.0) > 1.0, "past 3 the bare curve climbs again");
+        for x in [3.0, 10.0, 1.0e6, f64::MAX] {
+            assert_eq!(tanh_bounded(x), 1.0);
+            assert_eq!(tanh_bounded(-x), -1.0);
+        }
+    }
 
     /// Below the knee the saturator must return the input bit for bit —
     /// not "close to", identical. This is what lets it be dropped into an

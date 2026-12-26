@@ -2,10 +2,10 @@
 //! answers (see `synth::shapes`), read through the same laws the firmware
 //! and the voices run.
 
+use crate::switch::selector;
 use crate::synth::{one_pole_db, shelf_db, Attack, EnvCurve, EnvShape, LfoPicture, Wave};
 
 use super::super::ladder::{response_db, ringing_at};
-use super::super::switches::selector;
 use super::circuits::{HPF_CORNERS, SHELF_POLE_HZ, SHELF_TOP_DB, SHELF_ZERO_HZ};
 use super::curves::{self, ENV_FULL, TICK_SECONDS};
 use super::panel::{byte, param_hz, P_ATTACK, P_CUTOFF, P_DECAY, P_HPF, P_LFO_DELAY, P_LFO_RATE, P_RELEASE, P_RESO, P_SUSTAIN};

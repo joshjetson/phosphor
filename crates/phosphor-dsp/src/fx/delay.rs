@@ -86,6 +86,9 @@
 
 use std::f64::consts::{PI, TAU};
 
+use crate::delay_line::Line;
+use crate::level::tanh_bounded;
+
 // ---------------------------------------------------------------------------
 // The shape of the thing
 // ---------------------------------------------------------------------------
@@ -109,9 +112,10 @@ pub const MIN_DELAY_S: f64 = 0.001;
 /// half a wow, and half a wow is not one.
 const LINE_SPAN: f64 = 0.02;
 
-/// Anything below this in a filter state or on its way into a line is flushed
-/// to zero. A delay's whole business is tails, and a tail that decays into the
-/// subnormal range costs a microcoded fault per sample forever.
+/// Anything below this in a filter state is flushed to zero (the line flushes
+/// its own writes at the same floor). A delay's whole business is tails, and a
+/// tail that decays into the subnormal range costs a microcoded fault per
+/// sample forever.
 const DENORMAL_FLOOR: f64 = 1.0e-30;
 
 /// The corner of the in-loop DC blocker.
@@ -756,21 +760,6 @@ fn flush(x: f64) -> f64 {
     }
 }
 
-/// Rational tanh: one divide instead of a library call, within 0.5% of the
-/// real thing over the range it is defined on.
-///
-/// The Padé form is a tanh up to ±3, where it reaches exactly 1 with exactly
-/// zero slope — and past that it climbs again, which inside a feedback loop
-/// would break the bound this whole file rests on. Clamping the input at 3 is
-/// therefore not a shortcut: it is what makes `|tanh_approx(x)| ≤ 1` true for
-/// every input, which is the premise of `|sat(x)| ≤ 1/g`.
-#[inline]
-fn tanh_approx(x: f64) -> f64 {
-    let x = x.clamp(-3.0, 3.0);
-    let x2 = x * x;
-    x * (27.0 + x2) / (27.0 + 9.0 * x2)
-}
-
 /// The pole of a one-pole at a corner frequency, the only correct way to move
 /// a filter to another sample rate.
 #[inline]
@@ -985,72 +974,6 @@ impl LoopFilter {
         self.lp = 0.0;
         self.hp = 0.0;
         self.bump.clear();
-    }
-}
-
-/// A delay line with a fractional read.
-///
-/// `pos` is where the *next* sample goes, so a delay of `m` samples is a read
-/// of `tap(m)`: everything reads before it writes, which is one rule rather
-/// than two off-by-one conventions to get wrong. The capacity is a power of
-/// two so wrapping a read index is one `AND` — worth the memory on a structure
-/// that is read up to six times a frame.
-struct Line {
-    buf: Vec<f32>,
-    mask: usize,
-    pos: usize,
-    /// The largest `back` a read may ask for and still have its four taps
-    /// inside the buffer.
-    limit: f64,
-}
-
-impl Line {
-    fn new(len: usize) -> Self {
-        let capacity = len.max(16).next_power_of_two();
-        Self {
-            buf: vec![0.0; capacity],
-            mask: capacity - 1,
-            pos: 0,
-            limit: (capacity - 3) as f64,
-        }
-    }
-
-    fn clear(&mut self) {
-        self.buf.fill(0.0);
-        self.pos = 0;
-    }
-
-    #[inline]
-    fn write(&mut self, x: f64) {
-        let v = x as f32;
-        self.buf[self.pos] = if f64::from(v).abs() < DENORMAL_FLOOR { 0.0 } else { v };
-        self.pos = (self.pos + 1) & self.mask;
-    }
-
-    /// A fractional read, four-point third-order Lagrange.
-    ///
-    /// The four taps straddle the requested delay so the fraction always lands
-    /// in the middle interval, which is the region where `|H| ≤ 1` and the
-    /// kernel is therefore safe inside a feedback loop. Stateless, so a read
-    /// head that moves costs no transient.
-    #[inline]
-    fn tap_cubic(&self, back: f64) -> f64 {
-        // `max` then `min` rather than `clamp`: two instructions instead of a
-        // branch, and it lands a NaN on the floor rather than in an index.
-        let back = back.max(2.0).min(self.limit);
-        let whole = back.floor();
-        let d = back - whole;
-        let base = self.pos.wrapping_sub(whole as usize);
-        let mask = self.mask;
-        let ym1 = f64::from(self.buf[base.wrapping_add(1) & mask]);
-        let y0 = f64::from(self.buf[base & mask]);
-        let y1 = f64::from(self.buf[base.wrapping_sub(1) & mask]);
-        let y2 = f64::from(self.buf[base.wrapping_sub(2) & mask]);
-        let c0 = -d * (d - 1.0) * (d - 2.0) / 6.0;
-        let c1 = (d + 1.0) * (d - 1.0) * (d - 2.0) * 0.5;
-        let c2 = -(d + 1.0) * d * (d - 2.0) * 0.5;
-        let c3 = (d + 1.0) * d * (d - 1.0) / 6.0;
-        c0.mul_add(ym1, c1.mul_add(y0, c2.mul_add(y1, c3 * y2)))
     }
 }
 
@@ -1746,7 +1669,7 @@ impl Delay {
         // strictly last: anything after it turns `|line| ≤ |in| + fb/g` from
         // an equality-tight bound into an approximate one.
         let blocked = self.dc[channel].tick(x, self.dc_a);
-        tanh_approx(self.drive * blocked) * self.inv_drive
+        tanh_bounded(self.drive * blocked) * self.inv_drive
     }
 
     /// The wet's gain, from the dry input's own envelope.
@@ -1793,6 +1716,9 @@ impl Default for Delay {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    // Re-exported for the `measure` module below, which reads them through
+    // this one.
+    pub(crate) use crate::testkit::{fm_deviation, peak, rms, tone_amplitude, track_component};
 
     pub(crate) const FS: f64 = 48_000.0;
     /// The block the tests render in, and the one the engine defaults to.
@@ -1893,38 +1819,6 @@ pub(crate) mod tests {
             .collect()
     }
 
-    pub(crate) fn peak(x: &[f32]) -> f64 {
-        x.iter().map(|v| f64::from(v.abs())).fold(0.0, f64::max)
-    }
-
-    pub(crate) fn rms(x: &[f32]) -> f64 {
-        if x.is_empty() {
-            return 0.0;
-        }
-        (x.iter().map(|v| f64::from(*v) * f64::from(*v)).sum::<f64>() / x.len() as f64).sqrt()
-    }
-
-    /// The amplitude of one frequency in a window, by a single DFT bin.
-    ///
-    /// No FFT crate: one bin is all any of these measurements ask for, and a
-    /// Hann window keeps a neighbouring tone out of the answer.
-    pub(crate) fn tone_amplitude(x: &[f32], hz: f64, fs: f64) -> f64 {
-        let n = x.len();
-        if n == 0 {
-            return 0.0;
-        }
-        let (mut re, mut im, mut norm) = (0.0f64, 0.0f64, 0.0f64);
-        for (index, sample) in x.iter().enumerate() {
-            let w = 0.5 - 0.5 * (TAU * index as f64 / n as f64).cos();
-            let phase = TAU * hz * index as f64 / fs;
-            let v = f64::from(*sample) * w;
-            re += v * phase.cos();
-            im -= v * phase.sin();
-            norm += w;
-        }
-        2.0 * (re * re + im * im).sqrt() / norm.max(1.0)
-    }
-
     /// Where the energy in a window lands, in samples from its start, by a
     /// parabolic fit around the largest sample.
     pub(crate) fn arrival(x: &[f32], from: usize, to: usize) -> f64 {
@@ -1950,70 +1844,6 @@ pub(crate) mod tests {
         let shift = if denominator.abs() > 1.0e-12 { 0.5 * (a - c) / denominator } else { 0.0 };
         best as f64 + shift.clamp(-1.0, 1.0)
     }
-
-
-    /// The instantaneous frequency of a tone, by quadrature demodulation.
-    ///
-    /// Zero-crossing intervals are the obvious estimator and they are not good
-    /// enough here: at 5 kHz and 48 kHz there are nine samples in a cycle, and
-    /// the interpolated crossing carries a quarter of a percent of noise —
-    /// which is the same size as the wow being measured. Mixing the tone down
-    /// to baseband against its own carrier, low-passing hard, and
-    /// differentiating the unwrapped phase leaves a noise floor at the
-    /// arithmetic's own precision.
-    ///
-    /// Answers the deviation from the carrier, per sample, as a fraction.
-    pub(crate) fn fm_deviation(x: &[f32], carrier_hz: f64, fs: f64) -> Vec<f64> {
-        // A one-pole at 120 Hz on each quadrature arm: well above the fastest
-        // modulation being looked for and well below the carrier.
-        let a = 1.0 - (-TAU * 120.0 / fs).exp();
-        let (mut i_state, mut q_state) = (0.0f64, 0.0f64);
-        let mut phases = Vec::with_capacity(x.len());
-        for (n, sample) in x.iter().enumerate() {
-            let phase = TAU * carrier_hz * n as f64 / fs;
-            let v = f64::from(*sample);
-            i_state += (v * phase.cos() - i_state) * a;
-            q_state += (-v * phase.sin() - q_state) * a;
-            phases.push(q_state.atan2(i_state));
-        }
-        let mut unwrapped = Vec::with_capacity(phases.len());
-        let mut offset = 0.0f64;
-        for pair in phases.windows(2) {
-            let mut step = pair[1] - pair[0];
-            if step > PI {
-                step -= TAU;
-            } else if step < -PI {
-                step += TAU;
-            }
-            offset += step;
-            unwrapped.push(offset);
-        }
-        // The derivative, as a fraction of the carrier.
-        unwrapped
-            .windows(2)
-            .map(|pair| (pair[1] - pair[0]) * fs / TAU / carrier_hz)
-            .collect()
-    }
-
-
-    /// How much of a track sits at one rate, by a single DFT bin.
-    pub(crate) fn track_component(track: &[f64], hz: f64, fs: f64) -> f64 {
-        let n = track.len();
-        if n < 16 {
-            return 0.0;
-        }
-        let mean = track.iter().sum::<f64>() / n as f64;
-        let (mut re, mut im) = (0.0f64, 0.0f64);
-        for (index, value) in track.iter().enumerate() {
-            let w = 0.5 - 0.5 * (TAU * index as f64 / n as f64).cos();
-            let phase = TAU * hz * index as f64 / fs;
-            re += (value - mean) * w * phase.cos();
-            im -= (value - mean) * w * phase.sin();
-        }
-        2.0 * (re * re + im * im).sqrt() / (n as f64 * 0.5)
-    }
-
-
 
     // ── The control surface ──
 
@@ -2307,7 +2137,7 @@ pub(crate) mod tests {
                 f64::INFINITY,
             ] {
                 for signed in [x, -x] {
-                    let out = tanh_approx(g * signed) / g;
+                    let out = tanh_bounded(g * signed) / g;
                     assert!(
                         out.abs() <= ceiling + 1.0e-12 && out.is_finite(),
                         "{}: sat({signed}) = {out}, over 1/g = {ceiling}",
@@ -2317,7 +2147,7 @@ pub(crate) mod tests {
             }
             // ...and it is a *saturator*, not a limiter: unity for small
             // signals, so a repeat never comes back louder than the one before.
-            let small = tanh_approx(g * 1.0e-4) / g;
+            let small = tanh_bounded(g * 1.0e-4) / g;
             assert!((small / 1.0e-4 - 1.0).abs() < 1.0e-6, "{}: small-signal gain is not one", mode.label());
         }
     }

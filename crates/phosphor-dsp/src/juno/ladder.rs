@@ -1,6 +1,6 @@
 //! The IR3109 four-pole low-pass, which both Junos' voices run.
 
-use super::tanh_approx;
+use crate::level::tanh_approx;
 
 /// How much of the filter's own oscillation a note starts with, and the
 /// resonance above which it gets any.

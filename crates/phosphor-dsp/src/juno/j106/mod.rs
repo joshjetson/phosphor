@@ -44,12 +44,12 @@ use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginIn
 
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
+use crate::switch::selector;
 
 use super::bender::Bender;
 use super::chorus::BbdChorus;
 use super::dco::MixLevels;
 use super::noise::NoiseGen;
-use super::switches::selector;
 use assign::Assigner;
 use circuits::{OutputHpf, CHORUS};
 use curves::TICK_SECONDS;
