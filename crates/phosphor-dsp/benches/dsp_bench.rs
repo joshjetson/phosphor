@@ -187,6 +187,63 @@ fn bench_b3_glissando(c: &mut Criterion) {
     });
 }
 
+/// The wavetable read alone: 128 oscillators (eight notes of sixteen
+/// unison voices) for one 128-frame block, every one between two frames,
+/// and with `fading` every one in a level's fade band — the worst case,
+/// sixteen loads a read; without it, eight. Divide by 16 384 for one
+/// unison voice's sample.
+fn bench_wavetable_read(c: &mut Criterion, fading: bool, name: &str) {
+    use phosphor_dsp::wavetable::table::{factory, read};
+    let table = factory::table(1);
+    let limit = read::partial_limit(48_000.0);
+    // 320 Hz sits in no fade at 48 kHz; 850 Hz is deep in one.
+    let hz = if fading { 850.0 } else { 320.0 };
+    let band = read::Band::for_pitch(hz, limit);
+    assert_eq!(band.upper > 0.0, fading, "the bench's note is not where it says: {band:?}");
+    let lanes = read::Lanes::new(&table, band);
+    let frames = read::Frames::at(&table, 0.37);
+    let mut phases: Vec<u32> = (0..128u32).map(|i| i.wrapping_mul(0x9E37_79B9)).collect();
+    let steps: Vec<u32> = (0..128).map(|i| ((hz * (1.0 + 0.001 * f64::from(i))) / 48_000.0 * 4_294_967_296.0) as u32).collect();
+    let mut out = vec![0.0f32; 128];
+    c.bench_function(name, |b| {
+        b.iter(|| {
+            for sample in &mut out {
+                let mut sum = 0.0;
+                for (phase, step) in phases.iter_mut().zip(&steps) {
+                    sum += read::read(&table, &lanes, frames, *phase);
+                    *phase = phase.wrapping_add(*step);
+                }
+                *sample = sum;
+            }
+            criterion::black_box(&out);
+        });
+    });
+}
+
+fn bench_wavetable_read_plain(c: &mut Criterion) {
+    bench_wavetable_read(c, false, "wavetable_read_128_oscillators_128_samples");
+}
+
+fn bench_wavetable_read_fading(c: &mut Criterion) {
+    bench_wavetable_read(c, true, "wavetable_read_128_oscillators_fading_128_samples");
+}
+
+/// Building a 64-frame table from cycles of points — what an import, an
+/// edit or a factory table costs, on the interface thread.
+fn bench_wavetable_build(c: &mut Criterion) {
+    use phosphor_dsp::wavetable::table::build;
+    let len = phosphor_plugin::wavetable::FRAME;
+    let points: Vec<f64> = (0..64 * len)
+        .map(|i| {
+            let (frame, phase) = ((i / len) as f64, (i % len) as f64 / len as f64);
+            (std::f64::consts::TAU * phase).sin() + (frame / 64.0) * (2.0 * phase - 1.0)
+        })
+        .collect();
+    c.bench_function("wavetable_build_64_frames", |b| {
+        b.iter(|| criterion::black_box(build::from_cycles("bench", &points, len, true)));
+    });
+}
+
 /// One reverb, one 512-frame block, stereo, at 48 kHz.
 ///
 /// The budget is 0.5% of one core per instance, and the number to compare is
@@ -419,6 +476,9 @@ criterion_group!(
     bench_jupiter_chord,
     bench_b3_chord,
     bench_b3_glissando,
+    bench_wavetable_read_plain,
+    bench_wavetable_read_fading,
+    bench_wavetable_build,
     bench_sine_64,
     bench_saw_64,
     bench_square_64,

@@ -186,18 +186,13 @@ pub use crate::param_names::param_names;
 /// FNV-1a rather than `DefaultHasher`, whose algorithm the standard library
 /// explicitly reserves the right to change; this value goes in a file.
 pub fn layout_fingerprint(instrument: InstrumentType) -> String {
-    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
-
-    let mut hash = OFFSET;
+    let mut hash = phosphor_plugin::fnv::Fnv1a::new();
     for name in param_names(instrument).iter() {
         // The separator keeps ["ab", "c"] from hashing as ["a", "bc"].
-        for byte in name.bytes().chain(std::iter::once(0xff)) {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(PRIME);
-        }
+        hash.eat(name.as_bytes());
+        hash.eat(&[0xff]);
     }
-    format!("{hash:016x}")
+    format!("{:016x}", hash.finish())
 }
 
 /// How many parameters this instrument's panel has.

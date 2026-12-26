@@ -97,6 +97,66 @@ pub(crate) fn fm_deviation(x: &[f32], carrier_hz: f64, fs: f64) -> Vec<f64> {
         .collect()
 }
 
+/// How far below everything else a tone's aliasing sits, in decibels: the
+/// energy at frequencies that are not harmonics of `f0`, below `band_hz`,
+/// against the whole signal's.
+///
+/// One FFT of the whole window under a Kaiser window of β 20, whose side
+/// lobes are some 190 dB down, so a strong harmonic's skirt never passes
+/// for an alias; every bin within [`HARMONIC_SKIRT`] of a harmonic counts as
+/// that harmonic. A steady tone and a window of a power-of-two length.
+pub(crate) fn alias_db(x: &[f32], f0: f64, fs: f64, band_hz: f64) -> f64 {
+    use rustfft::num_complex::Complex;
+    let n = x.len();
+    let window = kaiser(n, 20.0);
+    let mut buffer: Vec<Complex<f64>> =
+        x.iter().zip(&window).map(|(&v, &w)| Complex::new(f64::from(v) * w, 0.0)).collect();
+    rustfft::FftPlanner::new().plan_fft_forward(n).process(&mut buffer);
+    let bin_hz = fs / n as f64;
+    let (mut total, mut alias) = (0.0f64, 0.0f64);
+    for (bin, value) in buffer.iter().enumerate().take(n / 2).skip(1) {
+        let power = value.norm_sqr();
+        total += power;
+        let hz = bin as f64 * bin_hz;
+        let nearest = (hz / f0).round().max(1.0) * f0;
+        let harmonic = ((hz - nearest) / bin_hz).abs() <= HARMONIC_SKIRT;
+        if !harmonic && hz < band_hz {
+            alias += power;
+        }
+    }
+    10.0 * (alias.max(1.0e-300) / total.max(1.0e-300)).log10()
+}
+
+/// Bins either side of a harmonic that [`alias_db`] counts as the harmonic:
+/// the Kaiser window's main lobe is six and a half bins wide each way.
+const HARMONIC_SKIRT: f64 = 8.0;
+
+/// A Kaiser window of `n` points.
+fn kaiser(n: usize, beta: f64) -> Vec<f64> {
+    let norm = bessel_i0(beta);
+    (0..n)
+        .map(|i| {
+            let r = 2.0 * i as f64 / (n - 1) as f64 - 1.0;
+            bessel_i0(beta * (1.0 - r * r).max(0.0).sqrt()) / norm
+        })
+        .collect()
+}
+
+/// The modified Bessel function of the first kind, order zero, by its
+/// series, which converges fast for the arguments a window uses.
+fn bessel_i0(x: f64) -> f64 {
+    let (mut sum, mut term) = (1.0f64, 1.0f64);
+    let quarter = x * x / 4.0;
+    for k in 1..200 {
+        term *= quarter / (k * k) as f64;
+        sum += term;
+        if term < sum * 1.0e-17 {
+            break;
+        }
+    }
+    sum
+}
+
 /// How much of a track sits at one rate, by a single DFT bin.
 pub(crate) fn track_component(track: &[f64], hz: f64, fs: f64) -> f64 {
     let n = track.len();

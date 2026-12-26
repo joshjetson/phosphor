@@ -66,6 +66,10 @@ rusty_mp3 = "1.2.5"
 # changes under a minor update would make an old export differ from what
 # the same song plays today.
 audio-stretch = "=0.1.0"
+# The FFT the wavetable synth builds its band-limited tables with, off the
+# audio thread. Already compiled in under the stretch; MIT OR Apache-2.0.
+# Pinned exactly, as the stretch's is: a table's points are part of a render.
+rustfft = "=6.4.1"
 # The free space on the export's disk (`statvfs`), checked before a long
 # render rather than discovered at the end of one. Unix only; elsewhere the
 # write errors are the check.

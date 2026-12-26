@@ -3296,6 +3296,7 @@ dependencies = [
  "phosphor-core",
  "phosphor-plugin",
  "proptest",
+ "rustfft",
  "serde_json",
  "tracing",
 ]

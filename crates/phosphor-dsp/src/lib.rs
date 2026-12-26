@@ -30,4 +30,5 @@ pub mod synth;
 pub mod teo5;
 #[cfg(test)]
 mod testkit;
+pub mod wavetable;
 mod word;

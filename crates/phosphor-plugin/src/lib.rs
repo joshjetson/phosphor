@@ -6,7 +6,9 @@
 
 use std::fmt;
 
+pub mod fnv;
 pub mod sample;
+pub mod wavetable;
 
 /// Plugin category — determines where it appears in the UI and how it's routed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
