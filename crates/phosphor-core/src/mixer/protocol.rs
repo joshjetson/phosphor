@@ -184,18 +184,17 @@ pub enum MixerCommand {
     ///
     /// Built on the UI thread — every table in it allocated there — and
     /// handed over behind an `Arc`, so taking it is a pointer swap. The map
-    /// it replaces is let go here: the UI keeps its own reference to the map
-    /// it is showing, so that is usually a count going down, and at worst
-    /// the free `RemoveFx` already pays, which is what this is charged.
+    /// it replaces goes home down the retire channel, so even a last
+    /// reference is never freed here.
     SetTempoMap(Arc<TempoMap>),
     /// The song's chord track, whole and already worked out — the same
     /// road as [`MixerCommand::SetTempoMap`], for the same reasons: built
-    /// on the UI thread, taken here as a pointer swap, the old one let go
-    /// while the UI still holds it.
+    /// on the UI thread, taken here as a pointer swap, the old one sent
+    /// home.
     SetChordMap(Arc<crate::chord_map::ChordMap>),
-    /// Hand a MIDI effect a user progression. The Vec travels in and is
-    /// copied into the effect's own storage; dropping it here frees it,
-    /// the same road `UpdateClip` events already take.
+    /// Hand a MIDI effect a user progression. The Vec travels in, is
+    /// copied into the effect's own storage, and goes home down the retire
+    /// channel, the road `UpdateClip` events already take.
     SetMidiFxProgression {
         track_id: usize,
         slot: usize,
@@ -205,9 +204,10 @@ pub enum MixerCommand {
     ///
     /// The `Arc`s inside the layers are refcount handles — the UI side
     /// keeps a reference to every buffer it has ever sent, so the clones
-    /// and drops here never touch the allocator's free path. The `Vec`
-    /// itself is copied into slots the engine already owns and freed on
-    /// this thread, the road `UpdateClip` events already take.
+    /// and drops here never touch the allocator's free path. The layers
+    /// are copied into slots the engine already owns, and the `Vec` they
+    /// came in goes home down the retire channel, as `UpdateClip`'s
+    /// events do.
     SetSamplerPad {
         track_id: usize,
         pad: u8,
@@ -239,15 +239,11 @@ pub enum MixerCommand {
     /// work one command can ask for has to be bounded by something the audio
     /// thread can see.
     ///
-    /// The `Arc`s travel exactly as `SetSamplerPad`'s do.
+    /// The `Arc`s travel exactly as `SetSamplerPad`'s do, and the whole
+    /// range, every `Vec` in it, goes home down the retire channel.
     SetSamplerRange {
         track_id: usize,
-        pads: Vec<(
-            u8,
-            phosphor_plugin::sample::PadConfig,
-            Vec<phosphor_plugin::sample::PadLayer>,
-            Vec<phosphor_plugin::sample::PadPhrase>,
-        )>,
+        pads: SamplerRange,
     },
     /// Audition one sampler layer, or `None` to stop auditioning.
     ///
@@ -255,7 +251,8 @@ pub enum MixerCommand {
     /// [`PreviewLayer`](phosphor_plugin::sample::PreviewLayer) gives: an
     /// index into the pad table would name the wrong sound the moment a file
     /// above it went missing. The `Arc` is a refcount handle like every other
-    /// one on this road.
+    /// one on this road, and the command's copy goes home down the retire
+    /// channel once the sampler has taken its own.
     SetSamplerPreview {
         track_id: usize,
         preview: Option<phosphor_plugin::sample::PreviewLayer>,
@@ -263,12 +260,17 @@ pub enum MixerCommand {
     /// Give the sampler the one child instrument its phrase layers play
     /// through, or `None` to take it away.
     ///
-    /// The box travels as `SetInstrument`'s does on the tools' road: the UI
-    /// thread builds it because it is the only thread allowed to allocate,
-    /// but the sampler calls `init` on it here, and the child it replaces
-    /// is freed here. That work is what this command is charged
-    /// [`commands::HEAVY_COMMAND`] for.
+    /// The child is started (`init`) where the command is applied — the
+    /// tools' and the tests' road, as `SetInstrument` is; the live engine
+    /// and renders send [`MixerCommand::InstallSamplerChild`].
     SetSamplerChild {
+        track_id: usize,
+        child: Option<Box<dyn Plugin + Send>>,
+    },
+    /// A sampler's child started off the audio thread: a pointer move into
+    /// the sampler, and the child it replaces goes home down the retire
+    /// channel.
+    InstallSamplerChild {
         track_id: usize,
         child: Option<Box<dyn Plugin + Send>>,
     },
@@ -289,8 +291,9 @@ pub enum MixerCommand {
     /// The `Arc` inside each phrase is a refcount handle on the road
     /// `SetSamplerPad`'s buffers already take: the UI keeps a reference to
     /// every event list it has sent, so the clones and drops on the far side
-    /// never reach the allocator's free path. The `Vec` itself is copied into
-    /// slots the engine already owns and freed on this thread.
+    /// never reach the allocator's free path. The phrases are copied into
+    /// slots the engine already owns, and the `Vec` they came in goes home
+    /// down the retire channel.
     SetSamplerPhrases {
         track_id: usize,
         pad: u8,
@@ -362,9 +365,8 @@ pub enum MixerCommand {
     },
     /// Play this region in place of the track's instrument and inserts —
     /// its own sound, frozen, one audio clip from the top of the song — or
-    /// `None` to play them live again. The front end keeps its own
-    /// reference to the audio, so the one this side lets go of is never
-    /// the last.
+    /// `None` to play them live again. The region it replaces goes home
+    /// down the retire channel, its events and its audio with it.
     ///
     /// `ring_from` is where the track's music ends: a stop at or after it
     /// lets the region play on to its end, the ring the instrument and
@@ -390,8 +392,8 @@ pub enum MixerCommand {
     /// Give an audio track the ring its recordings leave by — see
     /// [`crate::record_tap`]. Sent once, when the track is made. The tap
     /// travels by value, a few handles onto rings the screen also keeps,
-    /// so moving it in — or dropping one it replaces, or the track's with
-    /// it — is refcounts and nothing for the allocator.
+    /// and one it replaces goes home down the retire channel, so even a
+    /// ring's last handle is never let go of here.
     SetRecordTap {
         track_id: usize,
         tap: crate::record_tap::RecordTap,
@@ -416,6 +418,15 @@ pub enum MixerCommand {
     /// dropped: nothing is made or freed here.
     LoopFx(playground::LoopFx),
 }
+
+/// A stretch of sampler pads as [`MixerCommand::SetSamplerRange`] carries
+/// them: each pad's key, its config, its layers and its phrases.
+pub type SamplerRange = Vec<(
+    u8,
+    phosphor_plugin::sample::PadConfig,
+    Vec<phosphor_plugin::sample::PadLayer>,
+    Vec<phosphor_plugin::sample::PadPhrase>,
+)>;
 
 pub fn mixer_command_channel() -> (Sender<MixerCommand>, Receiver<MixerCommand>) {
     crossbeam_channel::unbounded()

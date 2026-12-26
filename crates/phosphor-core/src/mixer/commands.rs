@@ -54,14 +54,15 @@ pub(super) const MAX_RANGE_PADS: usize = phosphor_plugin::sample::NUM_PADS;
 ///   clamp and a store; moving a clip writes two integers.
 /// * **[`HEAVY_COMMAND`]** — allocates, frees, or does work that grows with
 ///   what it touches. The tools' and the tests' roads — `AddTrack`,
-///   `SetInstrument`, `AddFx`, `AddMidiFx` — build or start where they are
-///   applied: a whole track, a voice array and, on the Juno, a chorus
-///   delay line, an effect's delay lines. `RemoveTrack` and `UpdateClip`
-///   walk and hand back what they replace.
+///   `SetInstrument`, `AddFx`, `AddMidiFx`, `SetSamplerChild` — build or
+///   start where they are applied: a whole track, a voice array and, on
+///   the Juno, a chorus delay line, an effect's delay lines. `RemoveTrack`
+///   and `UpdateClip` walk and hand back what they replace.
 ///
-/// The live engine and every render send those four built instead, made
+/// The live engine and every render send those five built instead, made
 /// by [`TrackShape::built`] at the engine's rate and largest block:
-/// `InstallTrack`, `InstallInstrument`, `InstallFx`, `InstallMidiFx`.
+/// `InstallTrack`, `InstallInstrument`, `InstallFx`, `InstallMidiFx`,
+/// `InstallSamplerChild`.
 /// Installing one is a move into room made in advance, and whatever it
 /// replaces goes home down the retire channel: they cost **1**. A track
 /// is the better part of a megabyte, and an allocation that size is a
@@ -93,8 +94,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // wakes the player built with the track. 2.4 kB of copy, a fraction
         // of a microsecond.
         | MixerCommand::SetPattern { .. }
-        // A tap moves in by value, and one it replaces drops refcounts onto
-        // rings the screen keeps.
+        // A tap moves in by value, and one it replaces goes home.
         | MixerCommand::SetRecordTap { .. }
         // The insert layer's cheap half: a parameter is a store inside an
         // effect, a bypass is a bool, and a send level, a pan position and a
@@ -145,7 +145,8 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::InstallTrack(_)
         | MixerCommand::InstallInstrument { .. }
         | MixerCommand::InstallFx { .. }
-        | MixerCommand::InstallMidiFx { .. } => 1,
+        | MixerCommand::InstallMidiFx { .. }
+        | MixerCommand::InstallSamplerChild { .. } => 1,
         // The tools' and the tests' roads: each builds or starts here what
         // the live engine is sent built — a track's buffers, an
         // instrument's voices, an effect's delay lines.
@@ -153,6 +154,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetInstrument { .. }
         | MixerCommand::AddFx { .. }
         | MixerCommand::AddMidiFx { .. }
+        | MixerCommand::SetSamplerChild { .. }
         | MixerCommand::RemoveTrack { .. }
         | MixerCommand::CreateClip { .. }
         | MixerCommand::UpdateClip { .. }
@@ -165,21 +167,20 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetCompensation(..)
         // Flushes the device's notes, and those of every device after it.
         | MixerCommand::RemoveMidiFx { .. }
+        // The rest free nothing here any more — what each delivery came in,
+        // and what each swap replaces, goes home down the retire channel —
+        // and stay at the heavy rate for the spreading it buys, which is
+        // the price they were measured and tuned at. A progression and a
+        // pad are copies into an effect's or a sampler's own slots; an
+        // audition is the same copy and starts a voice with it, and the UI
+        // sends one per press of a trim key, which is exactly the burst the
+        // budget exists to spread. Phrases are the pad road exactly.
         | MixerCommand::SetMidiFxProgression { .. }
-        // A pad delivery is Arc traffic plus a Vec freed here — allocator
-        // business on the drop side even when the copy itself is cheap. An
-        // audition is the same traffic and starts a voice with it, and the
-        // UI sends one per press of a trim key, which is exactly the burst
-        // the budget exists to spread.
         | MixerCommand::SetSamplerPad { .. }
         | MixerCommand::SetSamplerPreview { .. }
-        // A child is a whole instrument arriving and, usually, another one
-        // leaving: an `init` and a free, which is `SetInstrument`'s bill
-        // under a different name. Phrases are the pad road exactly.
-        | MixerCommand::SetSamplerChild { .. }
         | MixerCommand::SetSamplerPhrases { .. }
         | MixerCommand::MoveFx { .. }
-        // A pointer swap that may free the map it replaces.
+        // A pointer swap, the map it replaces sent home.
         | MixerCommand::SetTempoMap(_)
         // The same pointer swap, for the chord track.
         | MixerCommand::SetChordMap(_) => HEAVY_COMMAND,
@@ -217,6 +218,12 @@ impl Mixer {
         }
         self.tracks.push(track);
         self.resolve_groups();
+    }
+
+    /// The instrument on track `track_id`, when there is one — what every
+    /// sampler command is addressed to.
+    fn instrument_mut(&mut self, track_id: usize) -> Option<&mut Box<dyn Plugin>> {
+        self.tracks.iter_mut().find(|t| t.id == track_id)?.instrument.as_mut()
     }
 
     /// What a track, an instrument or an effect for this mixer is built
@@ -275,28 +282,38 @@ impl Mixer {
             // the strip it names instead of becoming a track. The two send
             // buses and the master are single, permanent strips — a second
             // `AddTrack` for one of them replaces the handle rather than
-            // making a second bus.
-            MixerCommand::AddTrack { kind, handle } => match kind {
-                TrackKind::SendA => self.bus_a.handle = Some(handle),
-                TrackKind::SendB => self.bus_b.handle = Some(handle),
-                // The master's handle carries its fader and mute, read once
-                // a block after the master's inserts, and the meter its own
-                // row on the track strip draws.
-                TrackKind::Master => self.master_handle = Some(handle),
-                // A group is a strip like any track's, with no instrument
-                // in its slot: what is in its buffers is its children's.
-                // Built here, allocating — the tools' and tests' road; the
-                // live engine and renders build it first (`InstallTrack`).
-                TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => {
-                    let track = AudioTrack::new(handle, self.sample_rate, self.max_buffer_size);
-                    self.install_track(track);
+            // making a second bus; the one it replaces goes home.
+            MixerCommand::AddTrack { kind, handle } => {
+                let strip = match kind {
+                    TrackKind::SendA => &mut self.bus_a.handle,
+                    TrackKind::SendB => &mut self.bus_b.handle,
+                    // The master's handle carries its fader and mute, read
+                    // once a block after the master's inserts, and the meter
+                    // its own row on the track strip draws.
+                    TrackKind::Master => &mut self.master_handle,
+                    // A group is a strip like any track's, with no
+                    // instrument in its slot: what is in its buffers is its
+                    // children's. Built here, allocating — the tools' and
+                    // tests' road; the live engine and renders build it
+                    // first (`InstallTrack`).
+                    TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => {
+                        let track = AudioTrack::new(handle, self.sample_rate, self.max_buffer_size);
+                        self.install_track(track);
+                        return;
+                    }
+                };
+                if let Some(old) = strip.replace(handle) {
+                    self.retire(Retired::Handle(old));
                 }
-            },
+            }
             MixerCommand::InstallTrack(track) => self.install_track(track),
             // The tools' and the tests' road: built here, allocating, by
             // the same hands the front end builds with, then installed as
             // the live engine's are.
-            raw @ (MixerCommand::SetInstrument { .. } | MixerCommand::AddFx { .. } | MixerCommand::AddMidiFx { .. }) => {
+            raw @ (MixerCommand::SetInstrument { .. }
+            | MixerCommand::AddFx { .. }
+            | MixerCommand::AddMidiFx { .. }
+            | MixerCommand::SetSamplerChild { .. }) => {
                 let built = self.track_shape().built(raw);
                 self.apply_one(built);
             }
@@ -458,11 +475,13 @@ impl Mixer {
                 }
             }
             MixerCommand::SetTempoMap(map) => {
-                self.tempo_map = map;
+                let old = std::mem::replace(&mut self.tempo_map, map);
                 self.tempo_map_fresh = true;
+                self.retire(Retired::TempoMap(old));
             }
             MixerCommand::SetChordMap(map) => {
-                self.chord_map = map;
+                let old = std::mem::replace(&mut self.chord_map, map);
+                self.retire(Retired::ChordMap(old));
             }
             MixerCommand::SetPracticeClick { bpm, pattern } => {
                 if bpm > 0.0 {
@@ -479,58 +498,70 @@ impl Mixer {
                         s.fx.set_progression(&chords);
                     }
                 }
+                // Copied in; the list it came in is freed at home.
+                if chords.capacity() > 0 {
+                    self.retire(Retired::Chords(chords));
+                }
             }
+            // Each sampler delivery is copied into slots the sampler already
+            // owns, and what it came in goes home to be freed — whether or
+            // not there was a sampler to take it.
             MixerCommand::SetSamplerPad { track_id, pad, config, layers } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    if let Some(instrument) = track.instrument.as_mut() {
-                        instrument.set_sampler_pad(pad, &config, &layers);
-                    }
+                if let Some(instrument) = self.instrument_mut(track_id) {
+                    instrument.set_sampler_pad(pad, &config, &layers);
+                }
+                if layers.capacity() > 0 {
+                    self.retire(Retired::Layers(layers));
                 }
             }
             MixerCommand::SetSamplerRange { track_id, pads } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    if let Some(instrument) = track.instrument.as_mut() {
-                        // Bounded by the bed, whatever the sender claims —
-                        // see [`MAX_RANGE_PADS`]. Both halves of each pad go
-                        // together: a range that shipped the layers and not
-                        // the phrases would leave a performance playing on a
-                        // key the player has just emptied.
-                        for (pad, config, layers, phrases) in pads.into_iter().take(MAX_RANGE_PADS)
-                        {
-                            instrument.set_sampler_pad(pad, &config, &layers);
-                            instrument.set_sampler_phrases(pad, &phrases);
-                        }
+                if let Some(instrument) = self.instrument_mut(track_id) {
+                    // Bounded by the bed, whatever the sender claims — see
+                    // [`MAX_RANGE_PADS`]. Both halves of each pad go
+                    // together: a range that shipped the layers and not the
+                    // phrases would leave a performance playing on a key the
+                    // player has just emptied.
+                    for (pad, config, layers, phrases) in pads.iter().take(MAX_RANGE_PADS) {
+                        instrument.set_sampler_pad(*pad, config, layers);
+                        instrument.set_sampler_phrases(*pad, phrases);
                     }
+                }
+                if pads.capacity() > 0 {
+                    self.retire(Retired::Range(pads));
                 }
             }
             MixerCommand::SetSamplerPreview { track_id, preview } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    if let Some(instrument) = track.instrument.as_mut() {
-                        instrument.set_sampler_preview(preview.as_ref());
-                    }
+                if let Some(instrument) = self.instrument_mut(track_id) {
+                    instrument.set_sampler_preview(preview.as_ref());
+                }
+                if let Some(preview) = preview {
+                    self.retire(Retired::Preview(preview));
                 }
             }
-            MixerCommand::SetSamplerChild { track_id, child } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    if let Some(instrument) = track.instrument.as_mut() {
-                        // The sampler starts it, because the sampler is what
-                        // knows the rate and the block size it was given.
-                        instrument.set_sampler_child(child.map(|c| c as Box<dyn Plugin>));
-                    }
+            MixerCommand::InstallSamplerChild { track_id, child } => {
+                let child = child.map(|c| c as Box<dyn Plugin>);
+                // Handed back by the sampler when it replaces one, by
+                // anything that is not a sampler, or straight back when
+                // there is no instrument to give it to.
+                let back = match self.instrument_mut(track_id) {
+                    Some(instrument) => instrument.set_sampler_child(child),
+                    None => child,
+                };
+                if let Some(back) = back {
+                    self.retire(Retired::Instrument(back));
                 }
             }
             MixerCommand::SetSamplerChildParam { track_id, param_index, value } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    if let Some(instrument) = track.instrument.as_mut() {
-                        instrument.set_sampler_child_param(param_index, value);
-                    }
+                if let Some(instrument) = self.instrument_mut(track_id) {
+                    instrument.set_sampler_child_param(param_index, value);
                 }
             }
             MixerCommand::SetSamplerPhrases { track_id, pad, phrases } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    if let Some(instrument) = track.instrument.as_mut() {
-                        instrument.set_sampler_phrases(pad, &phrases);
-                    }
+                if let Some(instrument) = self.instrument_mut(track_id) {
+                    instrument.set_sampler_phrases(pad, &phrases);
+                }
+                if phrases.capacity() > 0 {
+                    self.retire(Retired::Phrases(phrases));
                 }
             }
             MixerCommand::SetMidiFxBypass { track_id, slot, bypassed } => {
@@ -601,8 +632,12 @@ impl Mixer {
             // A track the mixer has never heard of is refused rather than
             // stored, so the flag cannot outlive the track it names.
             MixerCommand::SetRecordTap { track_id, tap } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    track.tap = Some(tap);
+                let gone = match self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    Some(track) => track.tap.replace(tap),
+                    None => Some(tap),
+                };
+                if let Some(gone) = gone {
+                    self.retire(Retired::Tap(gone));
                 }
             }
             MixerCommand::SetCompensation(mut plan) => {
@@ -612,7 +647,11 @@ impl Mixer {
             MixerCommand::SetTestTone { on } => {
                 self.test_tone = on.then(test_tone::TestTone::default);
             }
-            MixerCommand::SetSetTap(tap) => self.set_tap = Some(tap),
+            MixerCommand::SetSetTap(tap) => {
+                if let Some(gone) = self.set_tap.replace(tap) {
+                    self.retire(Retired::Tap(gone));
+                }
+            }
             MixerCommand::RecordSet(on) => {
                 if let Some(tap) = self.set_tap.as_mut().filter(|_| on != self.recording_set) {
                     let frame = tap.frame();
@@ -639,13 +678,19 @@ impl Mixer {
                 }
             }
             MixerCommand::SetFrozen { track_id, region, ring_from } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    // Swapped, not freed here: the front end holds its own
-                    // reference to the audio this lets go of. The playhead
-                    // starts afresh, so the change fades in.
-                    track.frozen = region;
-                    track.frozen_ring_from = ring_from;
-                    track.playhead.reset();
+                // Swapped, and the region it replaces sent home, events and
+                // audio with it. The playhead starts afresh, so the change
+                // fades in.
+                let gone = match self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    Some(track) => {
+                        track.frozen_ring_from = ring_from;
+                        track.playhead.reset();
+                        std::mem::replace(&mut track.frozen, region)
+                    }
+                    None => region,
+                };
+                if let Some(gone) = gone {
+                    self.retire(Retired::Clip(gone));
                 }
             }
             MixerCommand::SetGroup { track_id, group } => {

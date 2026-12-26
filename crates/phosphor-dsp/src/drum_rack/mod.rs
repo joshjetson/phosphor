@@ -2663,8 +2663,8 @@ impl Plugin for DrumRack {
         self.sampler.set_sampler_preview(preview);
     }
 
-    fn set_sampler_child(&mut self, child: Option<Box<dyn Plugin>>) {
-        self.sampler.set_sampler_child(child);
+    fn set_sampler_child(&mut self, child: Option<Box<dyn Plugin>>) -> Option<Box<dyn Plugin>> {
+        self.sampler.set_sampler_child(child)
     }
 
     fn set_sampler_child_param(&mut self, index: usize, value: f32) {
