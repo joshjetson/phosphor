@@ -1,7 +1,7 @@
 //! The Juno-60 panel's pictures.
 
-use super::super::hpf::HPF_CORNERS;
 use super::super::selector::selector;
+use super::circuits::HPF_CORNERS;
 use super::curves::{attack_seconds, cutoff_hz, decay_seconds, lfo_delay_times, lfo_hz};
 use super::panel::{
     P_ATTACK, P_CUTOFF, P_DECAY, P_HPF, P_LFO_DELAY, P_LFO_RATE, P_RELEASE, P_RESO, P_SUSTAIN,

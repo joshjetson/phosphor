@@ -1,8 +1,5 @@
-//! The IR3109 four-pole low-pass.
+//! The IR3109 four-pole low-pass, which both Junos' voices run.
 
-use crate::memo::Memo;
-
-use super::sixty::cutoff_hz;
 use super::tanh_approx;
 
 /// How much of the filter's own oscillation a note starts with, and the
@@ -31,24 +28,24 @@ const SELF_OSC_SEED: f64 = 0.05;
 // took the whole cascade with it. The nonlinearity is kept where the
 // hardware's is — the input summer and the feedback path — rather than inside
 // every integrator.
+//
+// The ladder is handed its integrator gain `g = tan(π f / sr)` rather than a
+// cutoff, because the two instruments arrive at the frequency differently:
+// the Juno-60 from a slider law a sample at a time, the Juno-106 from its
+// firmware's cutoff CV once a tick.
 
 #[derive(Debug, Clone)]
-pub(super) struct JunoFilter {
+pub(super) struct Ladder {
     s: [f64; 4],
-    /// The integrator gain for the cutoff last asked for. It holds still
-    /// whenever the cutoff does — through every sustained note — and so does
-    /// the `tan` behind it.
-    g: Memo<(u64, u64), f64>,
 }
 
-impl JunoFilter {
-    pub(super) fn new() -> Self { Self { s: [0.0; 4], g: Memo::new() } }
+impl Ladder {
+    pub(super) fn new() -> Self { Self { s: [0.0; 4] } }
 
-    pub(super) fn process(&mut self, input: f64, cutoff_norm: f64, resonance: f64, sr: f64) -> f64 {
-        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || {
-            let freq = cutoff_hz(cutoff_norm).min(sr * 0.45);
-            (std::f64::consts::PI * freq / sr).tan()
-        });
+    /// One sample, with the integrator gain `g` and the resonance 0..1 (four
+    /// at the top, where it self-oscillates).
+    #[inline]
+    pub(super) fn process(&mut self, input: f64, g: f64, resonance: f64) -> f64 {
         let gg = g / (1.0 + g);
         let res = resonance.clamp(0.0, 1.0) * 4.0;
         let compensation = 1.0 + resonance * 0.5;
@@ -79,4 +76,12 @@ impl JunoFilter {
         let past_knee = (resonance - SELF_OSC_KNEE) / (1.0 - SELF_OSC_KNEE);
         self.s = [past_knee.clamp(0.0, 1.0) * SELF_OSC_SEED; 4];
     }
+}
+
+/// The integrator gain for a corner at `hz`, clamped where both instruments
+/// clamp it: just short of Nyquist, past which the prewarp runs away.
+#[inline]
+pub(super) fn gain_for(hz: f64, sr: f64) -> f64 {
+    let freq = hz.min(sr * 0.45);
+    (std::f64::consts::PI * freq / sr).tan()
 }

@@ -2,10 +2,9 @@
 
 use crate::memo::Memo;
 
-use super::super::dco::JunoDco;
-use super::super::hpf::JunoHpf;
-use super::super::ladder::JunoFilter;
-use super::curves::{CUTOFF_OCTAVES, LFO_PITCH_CENTS};
+use super::super::dco::{JunoDco, MixLevels};
+use super::circuits::{JunoFilter, JunoHpf};
+use super::curves::CUTOFF_OCTAVES;
 use super::env_rc::{JunoEnvelope, JunoGate};
 
 // ── Internal preset ──
@@ -129,7 +128,10 @@ impl JunoVoice {
     pub(super) fn is_held(&self) -> bool { self.env.is_held() }
 
     /// Process one sample. Returns mono output (pre-chorus).
-    pub(super) fn tick(&mut self, patch: &JunoPatch, lfo_out: f64, noise: f64) -> f64 {
+    ///
+    /// `pitch_ratio` is the frequency ratio the LFO's vibrato asks of every
+    /// voice this sample — the same for all six, so worked out once.
+    pub(super) fn tick(&mut self, patch: &JunoPatch, lfo_out: f64, pitch_ratio: f64, noise: f64) -> f64 {
         if !self.is_sounding() { return 0.0; }
 
         let sr = self.sample_rate;
@@ -140,15 +142,7 @@ impl JunoVoice {
         // them; the coefficients behind them are only recomputed when one moves.
         self.env.set_times(patch.attack, patch.decay, patch.release);
 
-        // LFO pitch modulation. Skipped rather than raised to the power of
-        // zero when the DCO's LFO slider is down, which is most patches.
-        let modulated_freq = if patch.lfo_to_pitch > 0.0 {
-            let pitch_mod = lfo_out * patch.lfo_to_pitch * LFO_PITCH_CENTS;
-            freq * 2.0f64.powf(pitch_mod / 1200.0)
-        } else {
-            freq
-        };
-        self.dco.set_freq(modulated_freq, sr);
+        self.dco.set_freq(freq * pitch_ratio, sr);
 
         // Envelope, before the DCO because the PWM switch's third position
         // hands it to the comparator.
@@ -164,19 +158,13 @@ impl JunoVoice {
             PwmSource::Env => 0.5 - env_val * patch.pwm_depth,
         };
 
-        let (saw, pulse, sub) = self.dco.tick(effective_pw);
-
-        // The DCO mixer: two switches and two faders.
-        let mut mixed = 0.0;
-        let mut weight = 0.0;
-        if patch.saw { mixed += saw; weight += 1.0; }
-        if patch.pulse { mixed += pulse; weight += 1.0; }
-        mixed += sub * patch.sub_level;
-        weight += patch.sub_level;
-        mixed += noise * patch.noise_level;
-        weight += patch.noise_level;
-        // Scale so that adding a source raises the level rather than the peak.
-        if weight > 1.0 { mixed /= weight.sqrt(); }
+        let levels = MixLevels {
+            saw: patch.saw,
+            pulse: patch.pulse,
+            sub: patch.sub_level,
+            noise: patch.noise_level,
+        };
+        let mixed = levels.mix(self.dco.tick(effective_pw), noise);
 
         // HPF, ahead of the VCF as on the voice board
         let source = self.hpf.process(mixed, patch.hpf, sr);

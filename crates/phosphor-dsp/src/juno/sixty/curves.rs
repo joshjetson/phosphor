@@ -77,7 +77,7 @@ const CUTOFF_DECADES: f64 = 3.0;
 /// a keyboard-follow amount into a slider offset.
 pub(super) const CUTOFF_OCTAVES: f64 = CUTOFF_DECADES * std::f64::consts::LOG2_10;
 
-pub(in crate::juno) fn cutoff_hz(slider: f64) -> f64 {
+pub(super) fn cutoff_hz(slider: f64) -> f64 {
     CUTOFF_MIN_HZ * 10.0f64.powf(CUTOFF_DECADES * slider.clamp(0.0, 1.0))
 }
 

@@ -1,29 +1,50 @@
-//! The BBD chorus.
+//! The BBD chorus, which each Juno sweeps by its own table.
 
 use super::{tanh_approx, TWO_PI};
 
 // ── BBD chorus ──
 //
 // Two bucket-brigade lines swept in antiphase, which is where the stereo comes
-// from. Rates and delay ranges are measured off a Juno-60: 0.513 Hz and
-// 0.863 Hz for the two switches, and 9.75 Hz when both are down, where the
-// sweep narrows to 3.3-3.7 ms and turns into a vibrato.
+// from. What each chorus button does — how fast, how deep, round which delay,
+// how much of the dry signal is kept — differs between the two instruments,
+// so each brings its own `ChorusTable` per button and the lines here are the
+// same for both.
+
+/// The shape the chorus clock is swept with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sweep {
+    Triangle,
+    Sine,
+}
+
+/// One chorus button's sweep and mix.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct ChorusTable {
+    /// The sweep rate, Hz.
+    pub(super) rate: f64,
+    /// The delay the sweep is centred on, seconds.
+    pub(super) centre: f64,
+    /// How far either side of the centre it swings, seconds.
+    pub(super) swing: f64,
+    pub(super) shape: Sweep,
+    /// Whether the right line swings against the left.
+    pub(super) invert_r: bool,
+    /// How much of the dry signal and of the delayed one reach each output.
+    pub(super) dry: f32,
+    pub(super) wet: f32,
+    /// The lines' own hiss, as a peak level on the delayed signal. Zero for
+    /// none, which skips it.
+    pub(super) hiss: f32,
+}
 
 #[derive(Debug, Clone)]
 pub(super) struct BbdChorus {
-    pub(super) delay_l: Vec<f32>,
-    pub(super) delay_r: Vec<f32>,
+    delay_l: Vec<f32>,
+    delay_r: Vec<f32>,
     write_pos: usize,
     pub(super) lfo_phase: f64,
-}
-
-/// (rate Hz, min delay s, max delay s, invert the right channel).
-pub(super) fn chorus_mode(mode: u8) -> (f64, f64, f64, bool) {
-    match mode {
-        1 => (0.513, 0.00166, 0.00535, true),
-        2 => (0.863, 0.00166, 0.00535, true),
-        _ => (9.75, 0.0033, 0.0037, false),
-    }
+    /// Counts samples for the hiss, so the same render hisses the same.
+    hiss_seed: u64,
 }
 
 impl BbdChorus {
@@ -34,31 +55,38 @@ impl BbdChorus {
             delay_r: vec![0.0; max_samples],
             write_pos: 0,
             lfo_phase: 0.0,
+            hiss_seed: 0,
         }
     }
 
-    /// Process mono input, return (left, right) stereo output.
-    pub(super) fn process(&mut self, input: f32, mode: u8, sr: f64) -> (f32, f32) {
-        if mode == 0 { return (input, input); } // bypass
+    /// Empty both lines.
+    ///
+    /// Proportional to the lines' length — ten milliseconds of samples, a
+    /// few hundred floats each — and called only when every sound is cut,
+    /// never per sample, so it stays a plain fill rather than a cleverer
+    /// scheme that would cost something on every sample instead.
+    pub(super) fn clear(&mut self) {
+        self.delay_l.fill(0.0);
+        self.delay_r.fill(0.0);
+    }
 
-        let (rate, min_delay, max_delay, invert_r) = chorus_mode(mode);
-
+    /// One mono sample through the lines swept as `table` says: (left, right).
+    pub(super) fn run(&mut self, input: f32, table: &ChorusTable, sr: f64) -> (f32, f32) {
         // LFO
-        self.lfo_phase += rate / sr;
+        self.lfo_phase += table.rate / sr;
         if self.lfo_phase >= 1.0 { self.lfo_phase -= 1.0; }
-        let lfo = if mode <= 2 {
-            // Triangle
-            if self.lfo_phase < 0.5 { 4.0 * self.lfo_phase - 1.0 } else { 3.0 - 4.0 * self.lfo_phase }
-        } else {
-            // Sine-like for I+II
-            (self.lfo_phase * TWO_PI).sin()
+        let lfo = match table.shape {
+            Sweep::Triangle => {
+                if self.lfo_phase < 0.5 { 4.0 * self.lfo_phase - 1.0 } else { 3.0 - 4.0 * self.lfo_phase }
+            }
+            Sweep::Sine => (self.lfo_phase * TWO_PI).sin(),
         };
 
-        let center = (min_delay + max_delay) / 2.0;
-        let sweep = (max_delay - min_delay) / 2.0;
+        let center = table.centre;
+        let sweep = table.swing;
 
         let delay_l_time = center + lfo * sweep;
-        let delay_r_time = if invert_r { center - lfo * sweep } else { center + lfo * sweep };
+        let delay_r_time = if table.invert_r { center - lfo * sweep } else { center + lfo * sweep };
 
         // Write input (with subtle BBD saturation)
         let saturated = tanh_approx(input as f64 * 0.8) as f32;
@@ -68,12 +96,18 @@ impl BbdChorus {
         self.write_pos = (self.write_pos + 1) % len;
 
         // Read with linear interpolation
-        let read_l = self.read_delay(&self.delay_l, delay_l_time, sr);
-        let read_r = self.read_delay(&self.delay_r, delay_r_time, sr);
+        let mut read_l = self.read_delay(&self.delay_l, delay_l_time, sr);
+        let mut read_r = self.read_delay(&self.delay_r, delay_r_time, sr);
 
-        // 50/50 wet/dry mix
-        let out_l = input * 0.5 + read_l * 0.5;
-        let out_r = input * 0.5 + read_r * 0.5;
+        if table.hiss > 0.0 {
+            // Each line hisses on its own, so the two sides are uncorrelated.
+            self.hiss_seed = self.hiss_seed.wrapping_add(2);
+            read_l += table.hiss * crate::noise::white_noise(self.hiss_seed) as f32;
+            read_r += table.hiss * crate::noise::white_noise(self.hiss_seed + 1) as f32;
+        }
+
+        let out_l = input * table.dry + read_l * table.wet;
+        let out_r = input * table.dry + read_r * table.wet;
 
         (out_l, out_r)
     }

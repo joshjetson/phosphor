@@ -19,6 +19,7 @@
 //! chart records where the cap sat, and the seconds are what that means.
 
 mod bank;
+mod circuits;
 mod curves;
 mod env_rc;
 mod lfo;
@@ -35,11 +36,10 @@ pub use bank::{patch_index, patch_knob, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, 
 pub use panel::*;
 pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
 
-pub(in crate::juno) use curves::cutoff_hz;
-
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
 use crate::level::soft_saturate;
+use crate::midi::{in_order, MAX_EVENTS};
 
 use super::chorus::BbdChorus;
 use super::noise::NoiseGen;
@@ -50,13 +50,9 @@ use lfo::JunoLfo;
 use voice::*;
 
 #[cfg(test)]
-use super::{
-    chorus::chorus_mode,
-    dco::JunoDco,
-    hpf::{JunoHpf, HPF_CORNERS},
-    ladder::JunoFilter,
-    TWO_PI,
-};
+use super::{dco::JunoDco, TWO_PI};
+#[cfg(test)]
+use circuits::{chorus_mode, JunoFilter, JunoHpf, HPF_CORNERS};
 #[cfg(test)]
 use env_rc::{EnvStage, JunoEnvelope};
 
@@ -187,10 +183,7 @@ impl Juno60Synth {
 
     fn kill_all(&mut self) {
         for v in &mut self.voices { v.kill(); }
-        if let Some(ref mut chorus) = self.chorus {
-            for s in &mut chorus.delay_l { *s = 0.0; }
-            for s in &mut chorus.delay_r { *s = 0.0; }
-        }
+        if let Some(ref mut chorus) = self.chorus { chorus.clear(); }
     }
 
     /// The panel as it stands, in the units the engine works in. Every control
@@ -257,24 +250,15 @@ impl Plugin for Juno60Synth {
         self.lfo.hold = hold;
         self.lfo.fade = fade;
 
-        // MIDI event sorting (allocation-free)
-        let mut event_indices: [usize; 256] = [0; 256];
-        let event_count = midi_events.len().min(256);
-        for i in 0..event_count { event_indices[i] = i; }
-        for i in 1..event_count {
-            let mut j = i;
-            while j > 0 && midi_events[event_indices[j]].sample_offset < midi_events[event_indices[j-1]].sample_offset {
-                event_indices.swap(j, j - 1);
-                j -= 1;
-            }
-        }
+        let mut scratch = [0; MAX_EVENTS];
+        let order = in_order(midi_events, &mut scratch);
         let mut ei = 0;
 
         let stereo = outputs.len() >= 2;
 
         for i in 0..buf_len {
-            while ei < event_count && midi_events[event_indices[ei]].sample_offset as usize <= i {
-                let ev = &midi_events[event_indices[ei]];
+            while ei < order.len() && midi_events[order[ei]].sample_offset as usize <= i {
+                let ev = &midi_events[order[ei]];
                 match ev.status & 0xF0 {
                     0x90 => {
                         if ev.data2 > 0 {
@@ -303,10 +287,20 @@ impl Plugin for Juno60Synth {
             let lfo_out = self.lfo.tick(sr);
             let noise_val = self.noise.tick();
 
+            // The LFO's vibrato, the same ratio for every voice. Skipped
+            // rather than raised to the power of zero when the DCO's LFO
+            // slider is down, which is most patches.
+            let pitch_ratio = if patch.lfo_to_pitch > 0.0 {
+                let pitch_mod = lfo_out * patch.lfo_to_pitch * LFO_PITCH_CENTS;
+                2.0f64.powf(pitch_mod / 1200.0)
+            } else {
+                1.0
+            };
+
             // Sum all voices (mono)
             let mut mono = 0.0f32;
             for v in &mut self.voices {
-                mono += v.tick(&patch, lfo_out, noise_val) as f32;
+                mono += v.tick(&patch, lfo_out, pitch_ratio, noise_val) as f32;
             }
 
             // BBD Chorus
@@ -359,11 +353,8 @@ impl Plugin for Juno60Synth {
     }
 
     fn reset(&mut self) {
+        // `kill_all` empties the chorus lines too.
         self.kill_all();
         self.voice_counter = 0;
-        if let Some(ref mut chorus) = self.chorus {
-            for s in &mut chorus.delay_l { *s = 0.0; }
-            for s in &mut chorus.delay_r { *s = 0.0; }
-        }
     }
 }

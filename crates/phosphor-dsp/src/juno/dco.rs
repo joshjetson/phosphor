@@ -1,4 +1,5 @@
-//! The DCO: one ramp per voice, its pulse comparator and its sub flip-flop.
+//! The DCO: one ramp per voice, its pulse comparator and its sub flip-flop,
+//! and the mixer that follows them.
 
 // ── PolyBLEP ──
 
@@ -65,5 +66,36 @@ impl JunoDco {
         let sub = if self.sub_phase { 1.0 } else { -1.0 };
 
         (saw, pulse, sub)
+    }
+}
+
+// ── Mixer ──
+
+/// The DCO mixer: two switches and two faders, the same four on both
+/// instruments.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct MixLevels {
+    pub(super) saw: bool,
+    pub(super) pulse: bool,
+    pub(super) sub: f64,
+    pub(super) noise: f64,
+}
+
+impl MixLevels {
+    /// One sample of the mix, from the DCO's `(saw, pulse, sub)` and the
+    /// shared noise.
+    #[inline]
+    pub(super) fn mix(&self, (saw, pulse, sub): (f64, f64, f64), noise: f64) -> f64 {
+        let mut mixed = 0.0;
+        let mut weight = 0.0;
+        if self.saw { mixed += saw; weight += 1.0; }
+        if self.pulse { mixed += pulse; weight += 1.0; }
+        mixed += sub * self.sub;
+        weight += self.sub;
+        mixed += noise * self.noise;
+        weight += self.noise;
+        // Scale so that adding a source raises the level rather than the peak.
+        if weight > 1.0 { mixed /= weight.sqrt(); }
+        mixed
     }
 }
