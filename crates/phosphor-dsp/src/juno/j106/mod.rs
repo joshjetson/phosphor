@@ -17,7 +17,8 @@
 //!   pitch and mod wheels.
 //!
 //! The factory bank is the instrument's own 128 patches in their own bytes
-//! ([`patch`]), and the panel is laid out as the hardware's ([`panel`]).
+//! ([`patch`]), the panel is laid out as the hardware's ([`panel`]), and its
+//! pictures are drawn through the same laws ([`pictures`]).
 
 mod assign;
 mod circuits;
@@ -26,12 +27,14 @@ mod env_digital;
 mod firmware;
 mod panel;
 mod patch;
+mod pictures;
 mod voice;
 
 #[cfg(test)]
 mod tests;
 
 pub use panel::*;
+pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
 pub use patch::{patch_hint, BANK_COUNT, PATCHES_PER_BANK, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, PATCH_NUMBERS};
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};

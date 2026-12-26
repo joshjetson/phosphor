@@ -14,9 +14,9 @@ use super::super::hpf::{one_pole_gain, BassShelf, OnePole};
 // and 754 Hz. Seventy of the 128 factory patches sit on position 0, which
 // is most of why a 106 has more bass than a 60.
 
-const SHELF_POLE_HZ: f64 = 59.4;
-const SHELF_ZERO_HZ: f64 = 170.0;
-const SHELF_TOP_DB: f64 = 1.4;
+pub(super) const SHELF_POLE_HZ: f64 = 59.4;
+pub(super) const SHELF_ZERO_HZ: f64 = 170.0;
+pub(super) const SHELF_TOP_DB: f64 = 1.4;
 pub(super) const HPF_CORNERS: [f64; 2] = [236.0, 754.0];
 
 #[derive(Debug, Clone)]

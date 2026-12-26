@@ -13,6 +13,8 @@
 //! moves: the engine, the panel's readout and the pictures all read them, so
 //! there is one law for each control.
 
+use crate::synth::Fall;
+
 /// The firmware's main loop, which computes every control voltage once a
 /// pass: 4.2335 ms, measured (**E**; the service manual gives 238 Hz).
 pub(super) const TICK_SECONDS: f64 = 4.2335e-3;
@@ -88,6 +90,47 @@ pub(super) const fn scale(x: u16, m: u16) -> u16 {
     let (xh, xl) = ((x >> 8) as u32, (x & 0xFF) as u32);
     let (mh, ml) = ((m >> 8) as u32, (m & 0xFF) as u32);
     (xh * mh + ((xh * ml) >> 8) + ((xl * mh) >> 8)) as u16
+}
+
+/// The last counts of a fall, which the multiply takes one a tick: with only
+/// its low byte left the product loses a count a step. A fifth of a percent
+/// of full scale, so a picture ends its fall where they begin.
+pub(super) const FALL_TAIL: f64 = 32.0;
+
+/// A decay or release falling `distance` counts with multiplier `m`, as a
+/// curve: how many seconds it takes to come within [`FALL_TAIL`] of its
+/// target, and the [`Fall`] it takes them on.
+///
+/// Each tick takes `a·x` off, `a = 1 − m/65536`, and a few counts more that
+/// the multiply drops, so the envelope falls as an exponential aimed some
+/// counts past its target — fewer as the distance shrinks and the high
+/// byte's product with it. Rather than model that, this runs the CPU's own
+/// multiply, times it to half way and to the tail, and solves the
+/// exponential through both points: the aim past the target, then the
+/// rate. For the panel's pictures, never the audio thread: a fall is at
+/// most a few thousand steps.
+#[must_use]
+pub(super) fn fall(m: u16, distance: u16) -> (f64, Fall) {
+    let tail = FALL_TAIL as u16;
+    if distance <= 2 * tail {
+        return (0.0, Fall { constants: 1.0, undershoot: 0.0 });
+    }
+    let x0 = f64::from(distance);
+    let n_half = f64::from(ticks_to_fall(m, distance, distance / 2));
+    let n_tail = f64::from(ticks_to_fall(m, distance, tail));
+    // The aim past the target, `c`, at which half the drop and all but the
+    // tail take the ticks they took: one equation, solved by halving `c`'s
+    // range on a log scale, between a straight exponential (c = 0) and a
+    // straight line (c far past).
+    let mismatch = |c: f64| ((x0 + c) / (x0 / 2.0 + c)).ln() * n_tail - ((x0 + c) / (FALL_TAIL + c)).ln() * n_half;
+    let (mut lo, mut hi) = (1e-6f64, 1e9f64);
+    for _ in 0..80 {
+        let mid = (lo * hi).sqrt();
+        if mismatch(mid).signum() == mismatch(lo).signum() { lo = mid } else { hi = mid }
+    }
+    let past = (lo * hi).sqrt();
+    let constants = ((x0 + past) / (FALL_TAIL + past)).ln();
+    (n_tail * TICK_SECONDS, Fall { constants, undershoot: past / x0 })
 }
 
 /// The sustain level a slider byte holds: the byte as the envelope's top
@@ -273,25 +316,36 @@ pub(super) fn level_gain(byte: u8) -> f64 {
 
 // ── Readouts ──
 
-/// A decay or release's time to fall 60 dB on this byte, by running the
-/// firmware's own multiply from full scale: the number the panel shows.
+/// Ticks for the CPU's multiply to take `from` down to `floor` or below.
 /// Not for the audio thread — up to about six thousand steps — and it does
 /// not need to be: the tick runs the multiply itself.
-#[must_use]
-pub(super) fn fall_seconds(byte: u8) -> f64 {
-    let m = decay_multiplier(byte);
-    let floor = ENV_FULL / 1000;
-    let mut level = ENV_FULL;
-    let mut ticks = 0u32;
-    while level > floor {
-        level = scale(level, m);
+fn ticks_to_fall(m: u16, from: u16, floor: u16) -> u32 {
+    let (mut x, mut ticks) = (from, 0u32);
+    while x > floor {
+        x = scale(x, m);
         ticks += 1;
     }
-    f64::from(ticks) * TICK_SECONDS
+    ticks
 }
 
-/// An attack's time on this byte, in seconds.
+/// A decay or release's time to fall 60 dB on this byte, from full scale:
+/// the number the panel shows.
+#[must_use]
+pub(super) fn fall_seconds(byte: u8) -> f64 {
+    f64::from(ticks_to_fall(decay_multiplier(byte), ENV_FULL, ENV_FULL / 1000)) * TICK_SECONDS
+}
+
+/// An attack's time on this byte, in seconds: the whole ticks the CPU takes
+/// to reach full scale, which is what the measurements time.
 #[must_use]
 pub(super) fn attack_seconds(byte: u8) -> f64 {
     f64::from(attack_ticks(byte)) * TICK_SECONDS
+}
+
+/// The attack's straight line, full scale over the step, in seconds: what a
+/// picture draws. The CPU cuts its last tick short at full scale, so this is
+/// up to a tick under [`attack_seconds`].
+#[must_use]
+pub(super) fn attack_line_seconds(byte: u8) -> f64 {
+    f64::from(ENV_FULL) / f64::from(attack_step(byte)) * TICK_SECONDS
 }
