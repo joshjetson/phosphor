@@ -257,6 +257,9 @@ mod tests {
             MixerCommand::SetSamplerChildParam { track_id, param_index, value } => {
                 format!("SetSamplerChildParam t{track_id} {param_index}={value}")
             }
+            MixerCommand::SetWavetable { track_id, osc, table } => {
+                format!("SetWavetable t{track_id} osc{osc} {} {:016x}", table.name(), table.id())
+            }
             MixerCommand::SetSamplerPhrases { track_id, pad, phrases } => {
                 format!("SetSamplerPhrases t{track_id} pad{pad} {}", phrases.len())
             }

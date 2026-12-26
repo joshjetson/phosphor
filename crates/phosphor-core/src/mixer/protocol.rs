@@ -286,6 +286,19 @@ pub enum MixerCommand {
         param_index: usize,
         value: f32,
     },
+    /// Give oscillator `osc` of a track's wavetable instrument the table it
+    /// plays.
+    ///
+    /// The table arrives built, every level of every frame worked out on
+    /// the interface thread, behind an `Arc`: taking it is a pointer move.
+    /// The table the instrument hands back — the one it had been fading out
+    /// — goes home down the retire channel, so even a last reference is
+    /// never freed here.
+    SetWavetable {
+        track_id: usize,
+        osc: usize,
+        table: Arc<phosphor_plugin::wavetable::Wavetable>,
+    },
     /// Hand the sampler one pad's phrase layers, whole.
     ///
     /// The `Arc` inside each phrase is a refcount handle on the road

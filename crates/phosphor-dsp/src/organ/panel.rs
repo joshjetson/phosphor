@@ -216,21 +216,7 @@ pub(crate) fn percussion_on(params: &[f32]) -> bool {
 
 // ── Readings ──
 
-/// What a continuous control reads, in its own units.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Reading {
-    /// A drawbar's position, 0-8, part way where it is part way.
-    Drawbar(f64),
-    Decibels(f64),
-    Cents(f64),
-    Degrees(f64),
-    /// A multiple: the Leslie's ramp times.
-    Times(f64),
-    /// A MIDI note: a split point.
-    Note(u8),
-    /// At the bottom of its travel, switched out.
-    Off,
-}
+pub use crate::reading::Reading;
 
 /// The reading of continuous control `index` at `value`, or `None` where a
 /// percentage of its travel is the honest reading (click, expression).

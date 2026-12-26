@@ -126,6 +126,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // instrument that is already built — the same bill a track's own
         // parameter pays, under a different name.
         | MixerCommand::SetSamplerChildParam { .. }
+        // A table arrives built: a pointer moved in, and the one handed
+        // back goes home down the retire channel.
+        | MixerCommand::SetWavetable { .. }
         | MixerCommand::SetPracticeClick { .. }
         // An LFO is a copy into a slot the track already has, and a store
         // into the control it lets go of.
@@ -549,6 +552,18 @@ impl Mixer {
                 };
                 if let Some(back) = back {
                     self.retire(Retired::Instrument(back));
+                }
+            }
+            MixerCommand::SetWavetable { track_id, osc, table } => {
+                // Handed back by the instrument (the table it was fading
+                // out), by anything with no such oscillator, or straight
+                // back when there is no instrument to give it to.
+                let back = match self.instrument_mut(track_id) {
+                    Some(instrument) => instrument.set_wavetable(osc, table),
+                    None => Some(table),
+                };
+                if let Some(back) = back {
+                    self.retire(Retired::Wavetable(back));
                 }
             }
             MixerCommand::SetSamplerChildParam { track_id, param_index, value } => {

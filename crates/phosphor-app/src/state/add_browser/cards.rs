@@ -137,6 +137,13 @@ fn instrument_card(instrument: InstrumentType) -> Card {
             "8 voices \u{b7} 2 channels",
             "swelling brass, expressive pads, ribbon-bent leads, pressing harder after the strike",
         ),
+        I::Wavetable => card(
+            "sweeping tables, fat unison",
+            "An oscillator sweeping through tables of single cycles, stacked sixteen voices deep, with a sub, noise, a filter and a matrix where anything moves anything.",
+            &["wavetable", "unison", "supersaw", "bass", "modern"],
+            "16 voices \u{b7} poly or mono",
+            "supersaws, reese and growl bass, evolving pads, modern leads and plucks",
+        ),
         I::Synth => card(
             "16 waves, the all-rounder",
             "Four oscillators over sixteen wavetables, a ladder filter and a mod matrix: Phosphor's own.",

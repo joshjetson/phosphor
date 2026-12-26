@@ -223,6 +223,22 @@ pub trait Plugin: Send {
     /// allocator's rate.
     fn set_sampler_child_param(&mut self, _index: usize, _value: f32) {}
 
+    /// Give oscillator `osc` of a wavetable instrument the table it plays.
+    ///
+    /// Real-time contract: the table arrives built — every level of every
+    /// frame worked out on the sending side — so taking it is a pointer
+    /// move. The table it replaces is handed back rather than dropped (the
+    /// instrument may keep the one it is fading out until the next swap),
+    /// so the caller can send it home to be freed off the audio thread. An
+    /// instrument with no oscillator `osc` hands back the one it was given.
+    fn set_wavetable(
+        &mut self,
+        _osc: usize,
+        table: std::sync::Arc<wavetable::Wavetable>,
+    ) -> Option<std::sync::Arc<wavetable::Wavetable>> {
+        Some(table)
+    }
+
     /// Hand a sampler one pad's phrase layers, whole.
     ///
     /// Real-time contract is [`Plugin::set_sampler_pad`]'s: the `Arc` inside

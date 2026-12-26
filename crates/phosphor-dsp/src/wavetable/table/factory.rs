@@ -18,30 +18,31 @@ use rustfft::num_complex::Complex;
 
 use super::build::{from_cycles, from_harmonics, Harmonics, DRAWN, SILENCE};
 
-/// One factory table: its name and how to make it.
+/// One factory table: its name, how many frames it has (known without
+/// building it, so a panel can read a position as a frame), and how to
+/// make it with that many.
 struct Recipe {
     name: &'static str,
-    make: fn(&str) -> Wavetable,
+    frames: usize,
+    make: fn(&str, usize) -> Wavetable,
 }
 
 const RECIPES: [Recipe; 8] = [
-    Recipe { name: "Basic Shapes", make: basic_shapes },
-    Recipe { name: "Sine to Saw", make: sine_to_saw },
-    Recipe { name: "Saw to Square", make: saw_to_square },
-    Recipe { name: "Pulse Narrow", make: pulse_narrow },
-    Recipe { name: "Sine Fold", make: sine_fold },
-    Recipe { name: "Drawbars", make: drawbars },
-    Recipe { name: "Hollow Sweep", make: hollow_sweep },
-    Recipe { name: "Resonance", make: resonance },
+    Recipe { name: "Basic Shapes", frames: 4, make: basic_shapes },
+    Recipe { name: "Sine to Saw", frames: 64, make: sine_to_saw },
+    Recipe { name: "Saw Square", frames: 32, make: saw_to_square },
+    Recipe { name: "Pulse Narrow", frames: 64, make: pulse_narrow },
+    Recipe { name: "Sine Fold", frames: 32, make: sine_fold },
+    Recipe { name: "Drawbars", frames: 16, make: drawbars },
+    Recipe { name: "Hollow Sweep", frames: 32, make: hollow_sweep },
+    Recipe { name: "Resonance", frames: 64, make: resonance },
 ];
 
 /// How many factory tables there are.
 pub const COUNT: usize = RECIPES.len();
 
 /// The factory tables' names, in their stable order.
-pub const NAMES: [&str; COUNT] = names();
-
-const fn names() -> [&'static str; COUNT] {
+pub const NAMES: [&str; COUNT] = {
     let mut names = [""; COUNT];
     let mut i = 0;
     while i < COUNT {
@@ -49,7 +50,47 @@ const fn names() -> [&'static str; COUNT] {
         i += 1;
     }
     names
+};
+
+/// The place of the factory table called `name`, worked out where the
+/// crate is compiled: a patch that names a table that is not there does not
+/// build.
+#[must_use]
+pub const fn index_of(name: &str) -> usize {
+    let mut i = 0;
+    while i < COUNT {
+        if same(NAMES[i].as_bytes(), name.as_bytes()) {
+            return i;
+        }
+        i += 1;
+    }
+    panic!("no factory table has that name")
 }
+
+const fn same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// How many frames each factory table has.
+pub const FRAMES: [usize; COUNT] = {
+    let mut frames = [0; COUNT];
+    let mut i = 0;
+    while i < COUNT {
+        frames[i] = RECIPES[i].frames;
+        i += 1;
+    }
+    frames
+};
 
 /// The frame of "Basic Shapes" that is the saw, where a new oscillator
 /// parks its position.
@@ -66,7 +107,7 @@ pub fn table(index: usize) -> Arc<Wavetable> {
     static BUILT: [OnceLock<Arc<Wavetable>>; COUNT] = [const { OnceLock::new() }; COUNT];
     let index = index.min(COUNT - 1);
     let recipe = &RECIPES[index];
-    BUILT[index].get_or_init(|| Arc::new((recipe.make)(recipe.name))).clone()
+    BUILT[index].get_or_init(|| Arc::new((recipe.make)(recipe.name, recipe.frames))).clone()
 }
 
 // ── Series ──
@@ -127,22 +168,27 @@ fn sweep(count: usize, frame: impl Fn(f64) -> Harmonics) -> Vec<Harmonics> {
 /// `count` frames drawn in time: point `φ` (0..1) of the frame at `t`
 /// across the sweep is `draw(t, φ)`, drawn at [`DRAWN`] points a cycle.
 fn drawn(name: &str, count: usize, draw: impl Fn(f64, f64) -> f64) -> Wavetable {
-    let points: Vec<f64> = across(count).flat_map(|t| (0..DRAWN).map(move |i| (t, i as f64 / DRAWN as f64))).map(|(t, phase)| draw(t, phase)).collect();
+    let points: Vec<f64> =
+        across(count).flat_map(|t| (0..DRAWN).map(move |i| (t, i as f64 / DRAWN as f64))).map(|(t, phase)| draw(t, phase)).collect();
     from_cycles(name, &points, DRAWN, true)
 }
 
 // ── The recipes ──
+//
+// Each is handed the frame count its entry in `RECIPES` gives, so the count
+// is written once; a recipe with a fixed list of frames is held to it by
+// the test that builds every table.
 
 /// Sine, triangle, saw, square: the four shapes every synth starts from.
-fn basic_shapes(name: &str) -> Wavetable {
+fn basic_shapes(name: &str, _count: usize) -> Wavetable {
     let frames = [series(|n| if n == 1 { sine(1.0) } else { Complex::new(0.0, 0.0) }), series(triangle), series(saw), series(square)];
     from_harmonics(name, &frames, true)
 }
 
 /// From a sine to a full saw, one harmonic arriving after another, spaced
 /// evenly in octaves so the sweep brightens at an even rate to the ear.
-fn sine_to_saw(name: &str) -> Wavetable {
-    let frames = sweep(64, |t| {
+fn sine_to_saw(name: &str, count: usize) -> Wavetable {
+    let frames = sweep(count, |t| {
         let reach = (HARMONICS as f64).powf(t);
         series(|n| saw(n) * (reach - n as f64 + 1.0).clamp(0.0, 1.0))
     });
@@ -150,14 +196,14 @@ fn sine_to_saw(name: &str) -> Wavetable {
 }
 
 /// From a saw to a square as the even harmonics fade out.
-fn saw_to_square(name: &str) -> Wavetable {
-    let frames = sweep(32, |t| series(|n| saw(n) * (1.0 - t) + square(n) * t));
+fn saw_to_square(name: &str, count: usize) -> Wavetable {
+    let frames = sweep(count, |t| series(|n| saw(n) * (1.0 - t) + square(n) * t));
     from_harmonics(name, &frames, true)
 }
 
 /// A square narrowing to a thin pulse: width 50 % down to 2 %.
-fn pulse_narrow(name: &str) -> Wavetable {
-    let frames = sweep(64, |t| {
+fn pulse_narrow(name: &str, count: usize) -> Wavetable {
+    let frames = sweep(count, |t| {
         let width = 0.5 - 0.48 * t;
         series(|n| pulse(n, width))
     });
@@ -166,8 +212,8 @@ fn pulse_narrow(name: &str) -> Wavetable {
 
 /// A sine driven through a sine-shaped folder, the drive rising from a
 /// plain sine to eight folds.
-fn sine_fold(name: &str) -> Wavetable {
-    drawn(name, 32, |t, phase| {
+fn sine_fold(name: &str, count: usize) -> Wavetable {
+    drawn(name, count, |t, phase| {
         let drive = 1.0 + 7.0 * t;
         (PI / 2.0 * drive * (TAU * phase).sin()).sin()
     })
@@ -175,7 +221,7 @@ fn sine_fold(name: &str) -> Wavetable {
 
 /// An organ's drawbars pulled one after another: sixteen registrations of
 /// the first eight harmonics, from the fundamental alone to all out.
-fn drawbars(name: &str) -> Wavetable {
+fn drawbars(name: &str, _count: usize) -> Wavetable {
     // Each row is a registration, harmonics 1 to 8, each 0 (in) to 8 (out).
     const SETS: [[u8; 8]; 16] = [
         [8, 0, 0, 0, 0, 0, 0, 0],
@@ -204,8 +250,8 @@ fn drawbars(name: &str) -> Wavetable {
 
 /// Odd harmonics only, with a bright band sweeping up through them: the
 /// hollow, clarinet-like colour of a square, made to talk.
-fn hollow_sweep(name: &str) -> Wavetable {
-    let frames = sweep(32, |t| {
+fn hollow_sweep(name: &str, count: usize) -> Wavetable {
+    let frames = sweep(count, |t| {
         let centre = 3.0 * 20f64.powf(t);
         series(|n| {
             if n.is_multiple_of(2) {
@@ -222,8 +268,8 @@ fn hollow_sweep(name: &str) -> Wavetable {
 /// `r` times the note, restarted every cycle under a falling window, `r`
 /// rising from 1 to 16 — the sound of a resonant filter's peak moving up,
 /// with no filter.
-fn resonance(name: &str) -> Wavetable {
-    drawn(name, 64, |t, phase| {
+fn resonance(name: &str, count: usize) -> Wavetable {
+    drawn(name, count, |t, phase| {
         let ratio = 16f64.powf(t);
         (1.0 - phase) * (TAU * ratio * phase).cos()
     })

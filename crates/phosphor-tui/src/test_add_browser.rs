@@ -39,6 +39,7 @@ mod tests {
         let mut app = two_tracks();
         space(&mut app, 'a');
         assert!(app.nav.instrument_modal.open, "Space a did not open the browser");
+        press(&mut app, KeyCode::Char('j')); // the Wavetable, beside the Phosphor synth
         press(&mut app, KeyCode::Char('j')); // Juno-60
         press(&mut app, KeyCode::Char('l')); // its patches
         for _ in 0..3 {
@@ -73,8 +74,8 @@ mod tests {
     fn an_instrument_row_adds_on_its_first_patch() {
         let mut app = two_tracks();
         space(&mut app, 'a');
-        for _ in 0..9 {
-            press(&mut app, KeyCode::Char('j')); // DX7, past the analog polys
+        for _ in 0..10 {
+            press(&mut app, KeyCode::Char('j')); // DX7, past Phosphor's two and the analog polys
         }
         press(&mut app, KeyCode::Enter);
         let track = &app.nav.tracks[1];

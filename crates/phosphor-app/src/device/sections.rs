@@ -26,6 +26,8 @@ pub enum Picture {
     Filter,
     /// The LFO's wave.
     Lfo,
+    /// The oscillator's wavetable: the wavetable synth's oscillator pages.
+    Table,
 }
 
 /// One group: its name, the controls `start..end`, its picture, and which
@@ -255,6 +257,47 @@ const CS80: &[Section] = &[
     CS80_II[0], CS80_II[1], CS80_II[2], CS80_II[3], CS80_II[4],
 ];
 
+/// The wavetable synth: its patch, the oscillator's three pages, the sub and
+/// the noise, the filter, the envelopes and the LFO, the matrix a slot a
+/// page, and how it plays. Laid out from the synth's own blocks, so a page
+/// cannot drift from the controls it holds.
+const WAVETABLE: &[Section] = &wavetable_sections();
+
+/// How many pages the wavetable synth's panel has: ten before the matrix,
+/// a slot a page, and one after.
+const WAVETABLE_PAGES: usize = 11 + phosphor_dsp::wavetable::panel::SLOTS;
+
+const MOD_NAMES: [&str; phosphor_dsp::wavetable::panel::SLOTS] = [
+    "MOD 1", "MOD 2", "MOD 3", "MOD 4", "MOD 5", "MOD 6", "MOD 7", "MOD 8", "MOD 9", "MOD 10", "MOD 11", "MOD 12",
+    "MOD 13", "MOD 14", "MOD 15", "MOD 16", "MOD 17", "MOD 18", "MOD 19", "MOD 20", "MOD 21", "MOD 22", "MOD 23",
+    "MOD 24", "MOD 25", "MOD 26", "MOD 27", "MOD 28", "MOD 29", "MOD 30", "MOD 31", "MOD 32",
+];
+
+const fn wavetable_sections() -> [Section; WAVETABLE_PAGES] {
+    use phosphor_dsp::wavetable::panel::{
+        env, env_param, filt, filter_param, lfo, lfo_param, osc, osc_param, slot, slot_param, PARAM_COUNT, P_NOISE_ON,
+        P_POLY, P_SUB_ON, SLOTS,
+    };
+    let mut pages = [s("", 0, 0, None); WAVETABLE_PAGES];
+    pages[0] = s("PATCH", 0, osc_param(0, osc::ON), None);
+    pages[1] = s("OSC A", osc_param(0, osc::ON), osc_param(0, osc::BLEND), Some(Picture::Table));
+    pages[2] = s("OSC A UNI", osc_param(0, osc::BLEND), osc_param(0, osc::OCT), Some(Picture::Table));
+    pages[3] = s("OSC A TUNE", osc_param(0, osc::OCT), osc_param(0, osc::COUNT), Some(Picture::Table));
+    pages[4] = s("SUB", P_SUB_ON, P_NOISE_ON, None);
+    pages[5] = s("NOISE", P_NOISE_ON, filter_param(0, 0), None);
+    pages[6] = s("FILTER 1", filter_param(0, 0), filter_param(0, filt::COUNT), Some(Filter));
+    pages[7] = s("ENV 1", env_param(0, 0), env_param(0, env::COUNT), Some(AmpEnv));
+    pages[8] = s("ENV 2", env_param(1, 0), env_param(1, env::COUNT), Some(FilterEnv));
+    pages[9] = s("LFO 1", lfo_param(0, 0), lfo_param(0, lfo::COUNT), Some(Lfo));
+    let mut i = 0;
+    while i < SLOTS {
+        pages[10 + i] = s(MOD_NAMES[i], slot_param(i, 0), slot_param(i, slot::COUNT), None);
+        i += 1;
+    }
+    pages[10 + SLOTS] = s("VOICE", P_POLY, PARAM_COUNT, None);
+    pages
+}
+
 /// The sections of `instrument`'s panel, in panel order. Empty for the
 /// instruments whose panel is not a front panel — a drum kit's strips, a
 /// sampler's two globals, a plugin's list — which draw as one plain group.
@@ -273,6 +316,7 @@ pub fn sections(instrument: InstrumentType) -> &'static [Section] {
         InstrumentType::Rhodes => RHODES,
         InstrumentType::B3 => B3,
         InstrumentType::Cs80 => CS80,
+        InstrumentType::Wavetable => WAVETABLE,
         InstrumentType::DrumRack | InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => &[],
     }
 }

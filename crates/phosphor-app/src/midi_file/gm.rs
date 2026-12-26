@@ -155,7 +155,8 @@ pub fn program_for(instrument: InstrumentType, params: &[f32]) -> u8 {
         InstrumentType::Juno60 | InstrumentType::Juno106 => 89,
         InstrumentType::Odyssey => 80,
         InstrumentType::LittlePhatty => 38,
-        InstrumentType::Synth => 81,
+        // Both open on a saw: GM's saw lead.
+        InstrumentType::Synth | InstrumentType::Wavetable => 81,
         // A plugin's sound is its own: nothing in the General MIDI list is
         // nearer to it than the first program.
         InstrumentType::DX7

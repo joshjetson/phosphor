@@ -23,7 +23,7 @@
 
 use crate::state::InstrumentType;
 use phosphor_dsp::juno::j106;
-use phosphor_dsp::{cs80, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5};
+use phosphor_dsp::{cs80, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5, wavetable};
 
 /// How many programs the stride key moves on an instrument with one bank.
 const STRIDE: i32 = 10;
@@ -48,6 +48,8 @@ const RHODES: [usize; 1] = [rhodes::PATCH_COUNT];
 const B3: [usize; 1] = [organ::PATCH_COUNT];
 /// A01 to A11, the factory chart's rows; B01 to B16, the house voicings.
 const CS80: [usize; 2] = cs80::BANK_SIZES;
+/// One list, stepped straight through: its categories are labels, not banks.
+const WAVETABLE: [usize; 1] = [wavetable::bank::PATCH_COUNT];
 
 /// One turn of a program or bank control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +79,7 @@ pub fn banks(instrument: InstrumentType) -> Option<&'static [usize]> {
         InstrumentType::Rhodes => &RHODES,
         InstrumentType::B3 => &B3,
         InstrumentType::Cs80 => &CS80,
+        InstrumentType::Wavetable => &WAVETABLE,
         InstrumentType::DrumRack
         | InstrumentType::Sampler
         | InstrumentType::Sequencer
@@ -176,6 +179,7 @@ pub fn selected(instrument: InstrumentType, params: &[f32]) -> Option<usize> {
         InstrumentType::Rhodes => rhodes::patch_index(knob(rhodes::P_PATCH)),
         InstrumentType::B3 => organ::patch_index(knob(organ::P_PATCH)),
         InstrumentType::Cs80 => cs80::patch_index(knob(cs80::P_PATCH)),
+        InstrumentType::Wavetable => wavetable::bank::patch_index(knob(wavetable::panel::P_PATCH)),
         _ => return None,
     })
 }
@@ -213,6 +217,7 @@ fn select(instrument: InstrumentType, params: &mut [f32], at: usize) {
         InstrumentType::Rhodes => put(rhodes::P_PATCH, rhodes::patch_knob(at)),
         InstrumentType::B3 => put(organ::P_PATCH, organ::patch_knob(at)),
         InstrumentType::Cs80 => put(cs80::P_PATCH, cs80::patch_knob(at)),
+        InstrumentType::Wavetable => put(wavetable::panel::P_PATCH, wavetable::bank::patch_knob(at)),
         _ => {}
     }
 }
@@ -259,7 +264,8 @@ fn first_number(instrument: InstrumentType) -> usize {
 /// instruments whose labels carry no number, so the label keeps every
 /// column for the name. The TEO-5 says the program's category in place of
 /// `prog` (`07 lead`), which its banks, not being sorted by it, say
-/// nowhere else. `None` for every other control and instrument.
+/// nowhere else, and the wavetable synth its own (`03 bass`), its list
+/// being one bank. `None` for every other control and instrument.
 #[must_use]
 pub fn name(instrument: InstrumentType, params: &[f32], param: usize) -> Option<String> {
     if !is_program(instrument, param) || !unnumbered(instrument) {
@@ -270,6 +276,7 @@ pub fn name(instrument: InstrumentType, params: &[f32], param: usize) -> Option<
     let number = slot + first_number(instrument);
     Some(match instrument {
         InstrumentType::Teo5 => format!("{number:02} {}", teo5::program_tag(at)),
+        InstrumentType::Wavetable => format!("{number:02} {}", wavetable::bank::category(at)),
         _ => format!("prog {number:02}"),
     })
 }

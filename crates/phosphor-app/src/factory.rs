@@ -60,6 +60,7 @@ pub(crate) fn selectors(instrument: InstrumentType) -> &'static [usize] {
         InstrumentType::LittlePhatty => &[phatty::P_PATCH],
         InstrumentType::B3 => &[phosphor_dsp::organ::P_PATCH],
         InstrumentType::Cs80 => &[phosphor_dsp::cs80::P_PATCH],
+        InstrumentType::Wavetable => &[phosphor_dsp::wavetable::panel::P_PATCH],
         InstrumentType::Prophet6 => &[prophet6::P_BANK, prophet6::P_PROGRAM],
         InstrumentType::Teo5 => &[teo5::P_BANK, teo5::P_PROGRAM],
         InstrumentType::DX7 => &[dx7::P_BANK, dx7::P_PATCH],
@@ -180,6 +181,7 @@ pub fn name(instrument: InstrumentType, index: usize) -> Option<&'static str> {
         InstrumentType::LittlePhatty => phatty::PATCH_NAMES.get(index).copied(),
         InstrumentType::B3 => phosphor_dsp::organ::PATCH_NAMES.get(index).copied(),
         InstrumentType::Cs80 => phosphor_dsp::cs80::PATCH_NAMES.get(index).copied(),
+        InstrumentType::Wavetable => phosphor_dsp::wavetable::bank::PATCH_NAMES.get(index).copied(),
         InstrumentType::DrumRack => drum_rack::KIT_LABELS.get(index).copied(),
         InstrumentType::DX7 => (index < dx7::VOICE_COUNT).then(|| dx7::voice_name(index)),
         InstrumentType::Prophet6 => (index < prophet6::PROGRAM_COUNT).then(|| prophet6::program_name(index)),
@@ -224,6 +226,9 @@ pub fn load(
     plugin.init(sample_rate, max_block);
     for (index, &value) in params.iter().enumerate() {
         plugin.set_parameter(index, value);
+    }
+    if instrument == InstrumentType::Wavetable {
+        crate::wavetable::equip(plugin.as_mut(), params);
     }
     plugin.reset();
     plugin

@@ -56,13 +56,14 @@ pub const RC_CURVE: EnvCurve = EnvCurve {
 
 const RC_FALL: Fall = Fall { constants: ENV_CONSTANTS, undershoot: ENV_UNDERSHOOT };
 
-/// An envelope's settings: a delay before the attack (most have none),
-/// three times in seconds and a sustain level, and the curve its segments
-/// take.
+/// An envelope's settings: a delay before the attack and a hold at the top
+/// of it (most have neither), three times in seconds and a sustain level,
+/// and the curve its segments take.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EnvShape {
     pub delay: f64,
     pub attack: f64,
+    pub hold: f64,
     pub decay: f64,
     pub sustain: f64,
     pub release: f64,
@@ -70,10 +71,10 @@ pub struct EnvShape {
 }
 
 impl EnvShape {
-    /// Four settings on the common curve, with no delay.
+    /// Four settings on the common curve, with no delay and no hold.
     #[must_use]
     pub fn new(attack: f64, decay: f64, sustain: f64, release: f64) -> Self {
-        Self { delay: 0.0, attack, decay, sustain, release, curve: RC_CURVE }
+        Self { delay: 0.0, attack, hold: 0.0, decay, sustain, release, curve: RC_CURVE }
     }
 
     /// The shape four panel sliders (attack, decay, sustain, release, each
@@ -84,11 +85,18 @@ impl EnvShape {
         Self::new(t.attack, t.decay, t.sustain, t.release)
     }
 
-    /// How long the drawing's timed stretches take: the delay, attack and
-    /// decay, and the release — what a picture scales its time axis by.
+    /// How long the drawing's timed stretches take: the delay, attack, hold
+    /// and decay, and the release — what a picture scales its time axis by.
     #[must_use]
     pub fn timed(&self) -> f64 {
-        self.delay + self.attack + self.decay + self.release
+        self.held_for() + self.release
+    }
+
+    /// How long the key-down stretches before the sustain take: the delay,
+    /// the attack, the hold and the decay.
+    #[must_use]
+    pub fn held_for(&self) -> f64 {
+        self.delay + self.attack + self.hold + self.decay
     }
 
     /// The level `t` seconds after the key went down, for a key held
@@ -127,7 +135,10 @@ impl EnvShape {
                 Attack::Linear => t / self.attack,
             };
         }
-        let since = t - self.attack;
+        let since = t - self.attack - self.hold;
+        if since < 0.0 {
+            return 1.0;
+        }
         let s = self.sustain;
         if s >= 1.0 {
             return 1.0;

@@ -36,7 +36,7 @@
 use phosphor_dsp::juno::j106;
 use phosphor_dsp::level::{saturation_input, SATURATION_KNEE};
 use phosphor_dsp::{
-    cs80, drum_rack, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5,
+    cs80, drum_rack, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5, wavetable,
 };
 use phosphor_plugin::{MidiEvent, Plugin};
 
@@ -197,6 +197,14 @@ fn teo5_program(index: usize) -> teo5::Teo5 {
     synth
 }
 
+/// The wavetable synth on factory patch `index`, with the tables it names.
+fn wavetable_patch(index: usize) -> wavetable::WavetableSynth {
+    let mut synth = wavetable::WavetableSynth::new();
+    synth.set_parameter(wavetable::panel::P_PATCH, wavetable::bank::patch_knob(index));
+    synth.deliver_factory_tables();
+    synth
+}
+
 fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
     // The organ's loudest program on an eight-note chord is Big Chords; the
     // loudest its panel goes is every drawbar out with the percussion at
@@ -271,6 +279,9 @@ fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
         ("phosphor", Box::new(synth::PhosphorSynth::new())),
         ("b3 Big Chords", Box::new(b3_big)),
         ("b3 Full Organ, percussion and drive", Box::new(b3_full)),
+        // The wavetable's loudest on an eight-note chord: Hollow Pad, three
+        // unison voices and pink noise through a resonant four-pole.
+        ("wavetable Hollow Pad", Box::new(wavetable_patch(9))),
     ]
 }
 
@@ -288,6 +299,7 @@ fn defaults() -> Vec<(&'static str, Box<dyn Plugin>)> {
         ("phosphor default", Box::new(synth::PhosphorSynth::new())),
         ("b3 default", Box::new(organ::B3Organ::new())),
         ("cs80 default", Box::new(cs80::Cs80::new())),
+        ("wavetable default", Box::new(wavetable_patch(0))),
     ]
 }
 
@@ -428,6 +440,10 @@ fn no_patch_in_any_bank_exceeds_the_target() {
         s.set_parameter(cs80::P_PATCH, cs80::patch_knob(index));
         let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
         check_patch(&m, "cs80", cs80::PATCH_NAMES[index], &mut worst);
+    }
+    for index in 0..wavetable::bank::PATCH_COUNT {
+        let m = render(&mut wavetable_patch(index), TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
+        check_patch(&m, "wavetable", wavetable::bank::PATCH_NAMES[index], &mut worst);
     }
     for index in 0..phatty::PATCH_COUNT {
         // Monophonic: a chord is one note here, and a low one is the worst
@@ -1247,9 +1263,12 @@ fn instruments_are_level_matched() {
     // The CS-80's is A10 FUNKY 1 / 2, the median of its 27 by triad RMS.
     let mut cs80_mid = cs80::Cs80::new();
     cs80_mid.set_parameter(cs80::P_PATCH, cs80::patch_knob(9));
+    // The wavetable's is Reese, the median of its bank by triad RMS.
+    let mut wavetable_mid = wavetable_patch(1);
 
     let levels = [
         ("b3", triad_rms(&mut b3_mid)),
+        ("wavetable", triad_rms(&mut wavetable_mid)),
         ("cs80", triad_rms(&mut cs80_mid)),
         ("dx7", triad_rms(&mut dx7_mid)),
         ("jupiter", triad_rms(&mut jupiter_mid)),

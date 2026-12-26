@@ -122,6 +122,7 @@ mod transport;
 mod undo_redo;
 mod update_ops;
 mod versions;
+mod wavetables;
 mod whats_new;
 use crate::ui;
 use arrows::{capital, Arrows};
@@ -221,6 +222,10 @@ pub struct App {
     /// its pads; a kit replaced by saving a new version of it has nothing
     /// else holding it.
     pub(crate) retired_kits: Vec<Arc<phosphor_app::kits::UserKit>>,
+    /// The tables each wavetable synth's engine was last handed, by mixer
+    /// id — what the reconcile pass compares a track's panel against. See
+    /// `wavetables`.
+    pub(crate) tables_in_engine: std::collections::HashMap<usize, wavetables::EngineTables>,
     /// Every recording the engine has been handed, held until nothing else
     /// does — see [`phosphor_app::audio_track::pins`].
     pub(crate) audio_pins: phosphor_app::audio_track::pins::Pins,
@@ -775,6 +780,7 @@ impl App {
             kits_dir: if cfg!(test) { None } else { phosphor_app::paths::kits_dir() },
             kits_in_engine: std::collections::HashMap::new(),
             retired_kits: Vec::new(),
+            tables_in_engine: std::collections::HashMap::new(),
             audio_pins: phosphor_app::audio_track::pins::Pins::new(),
             browse_sessions: None,
             browse_samples: None,

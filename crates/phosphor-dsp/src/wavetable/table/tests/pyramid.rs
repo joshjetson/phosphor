@@ -148,7 +148,7 @@ fn every_factory_table_has_no_dc_and_peaks_at_one() {
 fn the_factory_tables_keep_their_names_and_places() {
     assert_eq!(
         factory::NAMES,
-        ["Basic Shapes", "Sine to Saw", "Saw to Square", "Pulse Narrow", "Sine Fold", "Drawbars", "Hollow Sweep", "Resonance"]
+        ["Basic Shapes", "Sine to Saw", "Saw Square", "Pulse Narrow", "Sine Fold", "Drawbars", "Hollow Sweep", "Resonance"]
     );
     for (index, name) in factory::NAMES.iter().enumerate() {
         assert_eq!(factory::table(index).name(), *name);

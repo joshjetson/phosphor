@@ -17,7 +17,8 @@ use crate::test_support::{press, press_shift};
 use crate::ui::hit::{Control, Target};
 
 /// Every instrument with a factory set in banks, and its program control.
-const PROGRAMS: [(InstrumentType, usize); 10] = [
+const PROGRAMS: [(InstrumentType, usize); 11] = [
+    (InstrumentType::Wavetable, phosphor_dsp::wavetable::panel::P_PATCH),
     (InstrumentType::Teo5, teo5::P_PROGRAM),
     (InstrumentType::Prophet6, prophet6::P_PROGRAM),
     (InstrumentType::DX7, dx7::P_PATCH),

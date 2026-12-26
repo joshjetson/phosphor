@@ -16,7 +16,7 @@ mod dco;
 mod hpf;
 pub mod j106;
 mod j60;
-mod ladder;
+pub(crate) mod ladder;
 mod noise;
 mod ramp;
 mod switches;

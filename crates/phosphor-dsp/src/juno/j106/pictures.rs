@@ -32,6 +32,7 @@ pub fn filter_env(params: &[f32]) -> EnvShape {
     EnvShape {
         delay: 0.0,
         attack: curves::attack_line_seconds(b(P_ATTACK)),
+        hold: 0.0,
         decay,
         sustain: f64::from(sustain) / f64::from(ENV_FULL),
         release,

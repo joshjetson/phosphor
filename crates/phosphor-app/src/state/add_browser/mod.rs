@@ -493,6 +493,8 @@ mod tests {
         b.open_for_track();
         assert_eq!(b.chosen(p), Some(Pick::instrument(InstrumentType::Synth)));
         b.step(1, p);
+        assert_eq!(b.chosen(p), Some(Pick::instrument(InstrumentType::Wavetable)));
+        b.step(1, p);
         assert_eq!(b.chosen(p), Some(Pick::instrument(InstrumentType::Juno60)));
         assert!(b.right(p));
         b.step(2, p);

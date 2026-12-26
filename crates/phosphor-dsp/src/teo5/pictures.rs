@@ -80,6 +80,7 @@ fn env_shape(params: &[f32], at: [usize; 5]) -> EnvShape {
     EnvShape {
         delay: delay_seconds(t.delay),
         attack: t.attack,
+        hold: 0.0,
         decay: t.decay,
         sustain: t.sustain,
         release: t.release,
@@ -99,6 +100,7 @@ fn gate_shape() -> EnvShape {
     EnvShape {
         delay: 0.0,
         attack: seconds,
+        hold: 0.0,
         decay: 0.0,
         sustain: 1.0,
         release: seconds,

@@ -252,6 +252,78 @@ fn bench_wavetable_read_fading(c: &mut Criterion) {
     bench_wavetable_read(c, true, "wavetable_read_128_oscillators_fading_128_samples");
 }
 
+/// The wavetable synth, one 128-frame block at 48 kHz (2.667 ms) with
+/// `notes` held, its panel set by `panel` (index, knob).
+fn bench_wavetable_synth(c: &mut Criterion, name: &str, notes: usize, panel: &[(usize, f32)]) {
+    use phosphor_dsp::wavetable::{panel as p, WavetableSynth};
+    let mut synth = WavetableSynth::new();
+    synth.init(48_000.0, 128);
+    synth.set_parameter(p::P_POLY, 1.0);
+    for &(index, value) in panel {
+        synth.set_parameter(index, value);
+    }
+    synth.deliver_factory_tables();
+    let events: Vec<MidiEvent> =
+        (0..notes).map(|i| MidiEvent { sample_offset: 0, status: 0x90, data1: 36 + 5 * i as u8, data2: 100 }).collect();
+    let mut left = vec![0.0f32; 128];
+    let mut right = vec![0.0f32; 128];
+    let mut outs: [&mut [f32]; 2] = [&mut left, &mut right];
+    synth.process(&[], &mut outs, &events);
+    c.bench_function(name, |b| {
+        b.iter(|| {
+            let mut outs: [&mut [f32]; 2] = [&mut left, &mut right];
+            synth.process(&[], &mut outs, &[]);
+        });
+    });
+}
+
+/// The Init patch, eight notes: one oscillator, one voice of unison, the
+/// filter open.
+fn bench_wavetable_init(c: &mut Criterion) {
+    bench_wavetable_synth(c, "wavetable_init_8_notes_128_samples", 8, &[]);
+}
+
+/// A typical patch, eight notes: four voices of unison between two frames,
+/// the sub, a four-pole filter moved by an envelope.
+fn bench_wavetable_typical(c: &mut Criterion) {
+    use phosphor_dsp::wavetable::matrix::{destination_knob, Source, SOURCE_COUNT};
+    use phosphor_dsp::wavetable::panel::*;
+    // A selector's knob is the middle of its position: four voices of
+    // sixteen, the second filter type of nine (lp 24).
+    let panel = [
+        (osc_param(0, osc::UNISON), 3.5 / 16.0),
+        (osc_param(0, osc::POS), 0.4),
+        (P_SUB_ON, 1.0),
+        (filter_param(0, filt::TYPE), 1.5 / 9.0),
+        (filter_param(0, filt::CUTOFF), 0.5),
+        (slot_param(0, slot::SOURCE), (Source::Env2 as usize as f32 + 0.5) / SOURCE_COUNT as f32),
+        (slot_param(0, slot::DEST), destination_knob(filter_param(0, filt::CUTOFF))),
+        (slot_param(0, slot::AMOUNT), 0.8),
+    ];
+    bench_wavetable_synth(c, "wavetable_typical_8_notes_128_samples", 8, &panel);
+}
+
+/// The heaviest the panel goes: sixteen notes of sixteen voices of unison,
+/// the sub and the noise on, a four-pole filter, the drive on, the position
+/// moving.
+fn bench_wavetable_heavy(c: &mut Criterion) {
+    use phosphor_dsp::wavetable::matrix::{destination_knob, Source, SOURCE_COUNT};
+    use phosphor_dsp::wavetable::panel::*;
+    let panel = [
+        (osc_param(0, osc::UNISON), 1.0),
+        (osc_param(0, osc::DETUNE), 0.6),
+        (osc_param(0, osc::POS), 0.4),
+        (P_SUB_ON, 1.0),
+        (P_NOISE_ON, 1.0),
+        (filter_param(0, filt::TYPE), 1.5 / 9.0),
+        (filter_param(0, filt::DRIVE), 0.5),
+        (slot_param(0, slot::SOURCE), (Source::Lfo1 as usize as f32 + 0.5) / SOURCE_COUNT as f32),
+        (slot_param(0, slot::DEST), destination_knob(osc_param(0, osc::POS))),
+        (slot_param(0, slot::AMOUNT), 0.8),
+    ];
+    bench_wavetable_synth(c, "wavetable_heavy_16_notes_128_samples", 16, &panel);
+}
+
 /// Building a 64-frame table from cycles of points — what an import, an
 /// edit or a factory table costs, on the interface thread.
 fn bench_wavetable_build(c: &mut Criterion) {
@@ -504,6 +576,9 @@ criterion_group!(
     bench_wavetable_read_plain,
     bench_wavetable_read_fading,
     bench_wavetable_build,
+    bench_wavetable_init,
+    bench_wavetable_typical,
+    bench_wavetable_heavy,
     bench_sine_64,
     bench_saw_64,
     bench_square_64,

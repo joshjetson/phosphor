@@ -1,4 +1,5 @@
-//! The IR3109 four-pole low-pass, which both Junos' voices run.
+//! The IR3109 four-pole low-pass, which both Junos' voices run, and the
+//! wavetable synth's ladder.
 
 use crate::level::tanh_approx;
 
@@ -35,17 +36,17 @@ const SELF_OSC_SEED: f64 = 0.05;
 // firmware's cutoff CV once a tick.
 
 #[derive(Debug, Clone)]
-pub(super) struct Ladder {
+pub(crate) struct Ladder {
     s: [f64; 4],
 }
 
 impl Ladder {
-    pub(super) fn new() -> Self { Self { s: [0.0; 4] } }
+    pub(crate) fn new() -> Self { Self { s: [0.0; 4] } }
 
     /// One sample, with the integrator gain `g` and the resonance 0..1 (four
     /// at the top, where it self-oscillates).
     #[inline]
-    pub(super) fn process(&mut self, input: f64, g: f64, resonance: f64) -> f64 {
+    pub(crate) fn process(&mut self, input: f64, g: f64, resonance: f64) -> f64 {
         let gg = g / (1.0 + g);
         let res = resonance.clamp(0.0, 1.0) * 4.0;
         let compensation = input_lift(resonance);
@@ -67,12 +68,12 @@ impl Ladder {
         x
     }
 
-    pub(super) fn reset(&mut self) { self.s = [0.0; 4]; }
+    pub(crate) fn reset(&mut self) { self.s = [0.0; 4]; }
 
     /// Start a note with the filter already ringing, if the resonance is far
     /// enough up its travel for the loop to keep it going. See
     /// [`SELF_OSC_SEED`].
-    pub(super) fn start(&mut self, resonance: f64) {
+    pub(crate) fn start(&mut self, resonance: f64) {
         let past_knee = (resonance - SELF_OSC_KNEE) / (1.0 - SELF_OSC_KNEE);
         self.s = [past_knee.clamp(0.0, 1.0) * SELF_OSC_SEED; 4];
     }
@@ -89,7 +90,7 @@ fn input_lift(resonance: f64) -> f64 {
 /// `corner_hz` and a resonance of 0..1: what a picture of either Junos'
 /// filter draws. The corner is clamped where the voice clamps it.
 #[must_use]
-pub(super) fn response_db(hz: f64, corner_hz: f64, resonance: f64, sr: f64) -> f64 {
+pub(crate) fn response_db(hz: f64, corner_hz: f64, resonance: f64, sr: f64) -> f64 {
     let resonance = resonance.clamp(0.0, 1.0);
     crate::synth::ladder_db(hz, corner_hz.min(sr * 0.45), resonance * 4.0, sr) + 20.0 * input_lift(resonance).log10()
 }
@@ -97,7 +98,7 @@ pub(super) fn response_db(hz: f64, corner_hz: f64, resonance: f64, sr: f64) -> f
 /// The integrator gain for a corner at `hz`, clamped where both instruments
 /// clamp it: just short of Nyquist, past which the prewarp runs away.
 #[inline]
-pub(super) fn gain_for(hz: f64, sr: f64) -> f64 {
+pub(crate) fn gain_for(hz: f64, sr: f64) -> f64 {
     let freq = hz.min(sr * 0.45);
     (std::f64::consts::PI * freq / sr).tan()
 }

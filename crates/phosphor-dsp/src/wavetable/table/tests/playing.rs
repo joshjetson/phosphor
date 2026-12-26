@@ -91,7 +91,7 @@ fn saw_does_not_alias_anywhere() {
     for fs in [44_100.0, 48_000.0, 96_000.0] {
         for midi in 21..=120 {
             let (x, f0) = note(&table, midi_hz(f64::from(midi)), fs, saw_position(), WINDOW);
-            let db = alias_db(&x, f0, fs, BAND_HZ);
+            let db = alias_db(&x, &[f0], fs, BAND_HZ);
             assert!(db < -90.0, "saw at {fs} aliases {db:.1} dB on note {midi}");
         }
     }
@@ -114,7 +114,7 @@ fn a_table_without_its_pyramid_aliases_loudly() {
             y
         })
         .collect();
-    let db = alias_db(&x, f0, fs, BAND_HZ);
+    let db = alias_db(&x, &[f0], fs, BAND_HZ);
     assert!(db > -20.0, "the unfiltered read measured only {db:.1} dB");
 }
 
@@ -130,7 +130,7 @@ fn every_factory_table_stays_clean() {
         for position in [0.0, 0.5, 1.0] {
             for midi in [36.0, 72.0, 108.0] {
                 let (x, f0) = note(&table, midi_hz(midi), fs, position, WINDOW);
-                let db = alias_db(&x, f0, fs, BAND_HZ);
+                let db = alias_db(&x, &[f0], fs, BAND_HZ);
                 assert!(db < -85.0, "{} at {position} on {midi}: {db:.1} dB", table.name());
             }
         }

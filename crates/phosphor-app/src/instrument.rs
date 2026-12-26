@@ -43,6 +43,7 @@ pub fn build_plugin(instrument: InstrumentType) -> Box<dyn phosphor_plugin::Plug
         InstrumentType::LittlePhatty => Box::new(phosphor_dsp::phatty::LittlePhatty::new()),
         InstrumentType::B3 => Box::new(phosphor_dsp::organ::B3Organ::new()),
         InstrumentType::Cs80 => Box::new(phosphor_dsp::cs80::Cs80::new()),
+        InstrumentType::Wavetable => Box::new(phosphor_dsp::wavetable::WavetableSynth::new()),
         // Fresh, at the plugin's own defaults. A track's plugin is rebuilt
         // from its saved state by `engine_build::head` instead.
         InstrumentType::Plugin(id) => crate::plugins::build::instrument(id, None).engine,

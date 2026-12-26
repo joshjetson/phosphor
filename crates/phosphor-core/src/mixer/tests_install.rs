@@ -193,6 +193,32 @@ fn sampler_deliveries_free_nothing_there() {
     }
 }
 
+/// A wavetable delivered to a track's synth is a pointer moved in; the
+/// table it was fading out comes back and goes home, and so does one sent
+/// to a track that is not there. Each table here is the last reference to
+/// itself, so a free in the mix would be seen.
+#[test]
+fn a_wavetable_delivery_frees_nothing_there() {
+    use phosphor_dsp::wavetable::{table::build, WavetableSynth};
+    let (mut mixer, retired) = rig(0);
+    let synth = ready(&mixer, MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(WavetableSynth::new()) });
+    mixer.apply_command(synth);
+    let table = || {
+        let cycle: Vec<f64> = (0..2048).map(|i| (std::f64::consts::TAU * i as f64 / 2048.0).sin()).collect();
+        Arc::new(build::from_cycles("test", &cycle, 2048, true))
+    };
+    for pass in 0..3 {
+        let delivery = vec![MixerCommand::SetWavetable { track_id: 0, osc: 0, table: table() }];
+        assert_eq!(touched_applying(&mut mixer, delivery), (0, 0), "a delivery reached the allocator, pass {pass}");
+        // The synth holds the table it fades out until the next delivery
+        // hands it back: none home the first time, one each time after.
+        assert_eq!(home(&retired, |r| matches!(r, Retired::Wavetable(_))), usize::from(pass > 0), "pass {pass}");
+    }
+    let stray = vec![MixerCommand::SetWavetable { track_id: 9, osc: 0, table: table() }];
+    assert_eq!(touched_applying(&mut mixer, stray), (0, 0));
+    assert_eq!(home(&retired, |r| matches!(r, Retired::Wavetable(_))), 1, "a table for no track did not go home");
+}
+
 #[test]
 fn a_progression_and_the_maps_free_nothing_there() {
     let (mut mixer, retired) = rig(0);

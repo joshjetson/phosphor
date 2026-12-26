@@ -608,6 +608,7 @@ pub fn instrument_key(t: InstrumentType) -> Cow<'static, str> {
         InstrumentType::Teo5 => "teo5",
         InstrumentType::B3 => "b3",
         InstrumentType::Cs80 => "cs80",
+        InstrumentType::Wavetable => "wavetable",
         InstrumentType::Sequencer => "sequencer",
     })
 }
@@ -634,6 +635,7 @@ fn string_to_instrument_type(s: &str) -> Option<InstrumentType> {
         "teo5" => Some(InstrumentType::Teo5),
         "b3" => Some(InstrumentType::B3),
         "cs80" => Some(InstrumentType::Cs80),
+        "wavetable" => Some(InstrumentType::Wavetable),
         "sequencer" => Some(InstrumentType::Sequencer),
         _ => None,
     }

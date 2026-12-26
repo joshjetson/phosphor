@@ -226,6 +226,7 @@ impl NavState {
             InstrumentType::Teo5 => "teo5".into(),
             InstrumentType::B3 => "organ".into(),
             InstrumentType::Cs80 => "cs80".into(),
+            InstrumentType::Wavetable => "wave".into(),
             InstrumentType::Sequencer => "seq".into(),
         };
 

@@ -1,7 +1,7 @@
 //! The pictures a panel draws beside its knobs: an envelope, a filter's
-//! response, an LFO's wave and an FM algorithm here; a compressor's transfer
-//! curve, the gain it has been taking off, a tape's loop, a delay's repeats
-//! and a reverb's decay in [`fx`].
+//! response, an LFO's wave and an FM algorithm here; a wavetable in
+//! [`table`]; a compressor's transfer curve, the gain it has been taking
+//! off, a tape's loop, a delay's repeats and a reverb's decay in [`fx`].
 //!
 //! Each is computed from the same arithmetic the sound is — the synth's
 //! envelope and ladder in closed form, the compressor's static curve, the
@@ -13,6 +13,7 @@
 //! thumbnail are the same code.
 
 pub(crate) mod fx;
+pub(crate) mod table;
 
 use phosphor_dsp::synth::EnvShape;
 use ratatui::buffer::Buffer;
@@ -86,10 +87,11 @@ pub(crate) fn envelope(buf: &mut Buffer, area: Rect, shape: &EnvShape, ink: Colo
     let words = labelled(area);
     let plot_area = if words { Rect { height: area.height - 1, ..area } } else { area };
     let timed = shape.timed();
-    let hold = (timed * 0.25).max(0.05);
-    let gate = shape.delay + shape.attack + shape.decay + hold;
+    let sustained = (timed * 0.25).max(0.05);
+    let gate = shape.held_for() + sustained;
     let total = gate + shape.release;
-    let bounds = [0.0, shape.delay + shape.attack, shape.delay + shape.attack + shape.decay, gate, total].map(|t| t / total);
+    // A hold at the top of the attack is drawn inside the attack's stretch.
+    let bounds = [0.0, shape.delay + shape.attack + shape.hold, shape.held_for(), gate, total].map(|t| t / total);
     // Headroom over the peak, so the top of the attack is not the frame.
     let level = |x: f64| Some(shape.level(gate, x * total) * 0.92);
     let glow = words.then(|| blend(theme::bg_val(), ink, 35));

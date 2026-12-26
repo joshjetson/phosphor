@@ -129,6 +129,7 @@ mod tests {
                 InstrumentType::Sampler => &phosphor_dsp::sampler::PARAM_NAMES[..],
                 InstrumentType::B3 => &phosphor_dsp::organ::PARAM_NAMES[..],
                 InstrumentType::Cs80 => &phosphor_dsp::cs80::PARAM_NAMES[..],
+                InstrumentType::Wavetable => &phosphor_dsp::wavetable::PARAM_NAMES[..],
                 _ => &phosphor_dsp::synth::PARAM_NAMES[..],
             };
             let count = params(&app).len().min(names.len());

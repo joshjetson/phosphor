@@ -101,6 +101,7 @@ mod tests {
             InstrumentType::Prophet6,
             InstrumentType::Teo5,
             InstrumentType::DX7,
+            InstrumentType::Wavetable,
         ];
         let mut apps: Vec<App> = instruments.iter().map(|&i| inst_app(i)).collect();
         for fx in [FxType::Eq, FxType::Compressor, FxType::Reverb, FxType::Delay] {

@@ -56,6 +56,9 @@ subtractive!(ODYSSEY, phosphor_dsp::odyssey);
 subtractive!(PHATTY, phosphor_dsp::phatty);
 subtractive!(PROPHET6, phosphor_dsp::prophet6);
 subtractive!(TEO5, phosphor_dsp::teo5);
+// The wavetable synth's oscillator pages draw its table instead (see
+// `sections::Picture::Table`); its envelope, filter and LFO pages these.
+subtractive!(WAVETABLE, phosphor_dsp::wavetable::pictures);
 
 /// The CS-80's two channels, each a full set: Channel I's pages draw the
 /// first, Channel II's the second; the sub oscillator is the same on both.
@@ -93,6 +96,7 @@ pub fn pictures(instrument: InstrumentType, layer: usize) -> Option<Pictures> {
         InstrumentType::LittlePhatty => Pictures::Subtractive(&PHATTY),
         InstrumentType::Prophet6 => Pictures::Subtractive(&PROPHET6),
         InstrumentType::Teo5 => Pictures::Subtractive(&TEO5),
+        InstrumentType::Wavetable => Pictures::Subtractive(&WAVETABLE),
         InstrumentType::DX7 => Pictures::Fm,
         InstrumentType::B3 => Pictures::Organ,
         _ => return None,

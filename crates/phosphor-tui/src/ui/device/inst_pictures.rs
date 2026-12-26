@@ -63,7 +63,24 @@ fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, ki
             let span = lfo.hold + lfo.fade + (3.0 / lfo.hz.max(0.05)).min(4.0);
             pic::wave(buf, area, &|x| lfo.level(x * span), if hot { crate::theme::glow().accent } else { ink }, None);
         }
+        Picture::Table => {
+            if let Some((table, position)) = wavetable(sound) {
+                pic::table::table(buf, area, &table, position, ink, hot);
+            }
+        }
     }
+}
+
+/// The table the page's oscillator plays and where its position knob is,
+/// on a wavetable synth — the oscillator being the section's layer.
+fn wavetable(sound: Sound) -> Option<(std::sync::Arc<phosphor_plugin::wavetable::Wavetable>, f32)> {
+    use phosphor_dsp::wavetable::panel::{osc, osc_param};
+    if sound.instrument != InstrumentType::Wavetable {
+        return None;
+    }
+    let o = sound.layer;
+    let table = phosphor_app::wavetable::tables(sound.params).get(o)?.clone();
+    Some((table, sound.params.get(osc_param(o, osc::POS)).copied().unwrap_or(0.0)))
 }
 
 /// A picture's title words: what it is and the numbers that shape it.
@@ -99,5 +116,9 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
                 format!("LFO  {rate}")
             }
         }
+        Picture::Table => wavetable(sound).map_or_else(String::new, |(table, position)| {
+            let at = phosphor_dsp::wavetable::frame_number(position, table.frames());
+            format!("TABLE  {}  {at}/{}", table.name(), table.frames())
+        }),
     }
 }

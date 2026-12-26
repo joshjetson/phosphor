@@ -42,6 +42,13 @@ pub static SILENCE: Harmonics = [Complex { re: 0.0, im: 0.0 }; HARMONICS + 1];
 /// lies past the frame's top harmonic is already tiny when it is cut away.
 pub const DRAWN: usize = FRAME * 8;
 
+#[cfg(test)]
+thread_local! {
+    /// How many tables this thread has built: what the test that proves
+    /// the audio path never builds one counts.
+    pub(crate) static BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The inverse FFTs a build runs: one a frame's length, one each level's.
 struct Plans {
     cycle: Arc<dyn Fft<f64>>,
@@ -67,6 +74,8 @@ impl Plans {
 pub fn from_harmonics(name: &str, frames: &[Harmonics], smooth: bool) -> Wavetable {
     let frames = &frames[..frames.len().min(MAX_FRAMES)];
     assert!(!frames.is_empty(), "a wavetable needs a frame");
+    #[cfg(test)]
+    BUILDS.with(|count| count.set(count.get() + 1));
 
     let plans = Plans::new();
     let count = frames.len();

@@ -258,6 +258,8 @@ pub enum InstrumentType {
     B3,
     /// The Yamaha CS-80: two synthesizers on every key.
     Cs80,
+    /// Phosphor's own wavetable synth.
+    Wavetable,
     /// The step sequencer. Not an instrument: it drives one.
     Sequencer,
     /// An installed plugin, or an instrument a newer Phosphor wrote into a
@@ -284,6 +286,7 @@ impl InstrumentType {
             Self::Teo5 => "TEO-5",
             Self::B3 => "B3 Organ",
             Self::Cs80 => "CS-80",
+            Self::Wavetable => "Wavetable",
             Self::Sequencer => "Step Sequencer",
         })
     }
@@ -302,7 +305,7 @@ impl InstrumentType {
     /// position in this list, and every use of `ALL` in the workspace is
     /// iteration. Instruments stay grouped together and the sequencer stays
     /// last, because it is not an instrument: it drives one.
-    pub const ALL: &[InstrumentType] = &[Self::Synth, Self::DrumRack, Self::DX7, Self::Jupiter8, Self::Odyssey, Self::Juno60, Self::Rhodes, Self::Sampler, Self::LittlePhatty, Self::Prophet6, Self::Teo5, Self::Juno106, Self::B3, Self::Cs80, Self::Sequencer];
+    pub const ALL: &[InstrumentType] = &[Self::Synth, Self::DrumRack, Self::DX7, Self::Jupiter8, Self::Odyssey, Self::Juno60, Self::Rhodes, Self::Sampler, Self::LittlePhatty, Self::Prophet6, Self::Teo5, Self::Juno106, Self::B3, Self::Cs80, Self::Wavetable, Self::Sequencer];
 
     /// Whether a sampler pad can be recorded from this — everything that
     /// makes a sound on its own.

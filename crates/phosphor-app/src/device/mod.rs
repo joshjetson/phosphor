@@ -42,10 +42,11 @@ pub enum FaceDevice {
     Delay,
     B3,
     Cs80,
+    Wavetable,
 }
 
 impl FaceDevice {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Synth,
         Self::Juno60,
         Self::Juno106,
@@ -61,6 +62,7 @@ impl FaceDevice {
         Self::Delay,
         Self::B3,
         Self::Cs80,
+        Self::Wavetable,
     ];
 
     /// The instrument's face, if it has one.
@@ -78,6 +80,7 @@ impl FaceDevice {
             InstrumentType::DX7 => Self::Dx7,
             InstrumentType::B3 => Self::B3,
             InstrumentType::Cs80 => Self::Cs80,
+            InstrumentType::Wavetable => Self::Wavetable,
             _ => return None,
         })
     }
@@ -114,6 +117,7 @@ impl FaceDevice {
             Self::Delay => "delay",
             Self::B3 => "b3",
             Self::Cs80 => "cs80",
+            Self::Wavetable => "wavetable",
         }
     }
 

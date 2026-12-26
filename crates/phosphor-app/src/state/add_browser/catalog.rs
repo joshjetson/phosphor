@@ -144,7 +144,7 @@ impl Pick {
 /// Phosphor's own synth leads: it is the all-rounder, and the instrument
 /// the add menu has always opened on.
 pub const SYNTH_GROUPS: &[(&str, &[InstrumentType])] = &[
-    ("phosphor", &[InstrumentType::Synth]),
+    ("phosphor", &[InstrumentType::Synth, InstrumentType::Wavetable]),
     (
         "analog poly",
         &[
@@ -199,6 +199,7 @@ pub fn patch_count(instrument: InstrumentType) -> usize {
         InstrumentType::LittlePhatty => phatty::PATCH_COUNT,
         InstrumentType::B3 => phosphor_dsp::organ::PATCH_COUNT,
         InstrumentType::Cs80 => phosphor_dsp::cs80::PATCH_COUNT,
+        InstrumentType::Wavetable => phosphor_dsp::wavetable::bank::PATCH_COUNT,
         InstrumentType::Prophet6 => prophet6::PROGRAM_COUNT,
         InstrumentType::Teo5 => teo5::PROGRAM_COUNT,
         InstrumentType::DX7 => dx7::VOICE_COUNT,

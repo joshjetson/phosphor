@@ -30,6 +30,8 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, sound: Sound, kind: Picture, in
             let span = lfo.hold + lfo.fade + (3.0 / lfo.hz.max(0.05)).min(4.0);
             pic::wave(buf, area, &|x| lfo.level(x * span), if hot { theme::glow().accent } else { ink }, None);
         }
+        // An FM voice has no wavetable: no page of the DX7's asks for one.
+        Picture::Table => {}
     }
 }
 
@@ -66,5 +68,6 @@ pub(super) fn caption(sound: Sound, kind: Picture) -> String {
         Picture::FilterEnv | Picture::AmpEnv => "OPERATORS  carriers bright".into(),
         Picture::Filter => format!("ALGORITHM {}", dx7::algorithm_of(sound.params) + 1),
         Picture::Lfo => format!("LFO  {:.1} Hz", dx7::lfo_picture(sound.params).hz),
+        Picture::Table => String::new(),
     }
 }

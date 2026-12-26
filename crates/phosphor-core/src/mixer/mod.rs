@@ -205,6 +205,9 @@ pub enum Retired {
     Preview(phosphor_plugin::sample::PreviewLayer),
     /// A progression, copied into its MIDI effect.
     Chords(Vec<crate::midi_fx::UserChord>),
+    /// A wavetable an instrument let go of: the last reference is the free
+    /// of every level of every frame.
+    Wavetable(Arc<phosphor_plugin::wavetable::Wavetable>),
     /// The tempo map or chord track a newer one replaced.
     TempoMap(Arc<TempoMap>),
     ChordMap(Arc<crate::chord_map::ChordMap>),
@@ -398,6 +401,7 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
         | Retired::Range(_)
         | Retired::Preview(_)
         | Retired::Chords(_)
+        | Retired::Wavetable(_)
         | Retired::TempoMap(_)
         | Retired::ChordMap(_)
         | Retired::Tap(_)

@@ -290,11 +290,19 @@ pub fn patterns(track_id: usize, state: &SequencerState, out: &mut Commands) {
     );
 }
 
-/// The sampler's one child instrument with its whole panel, or none.
+/// The sampler's one child instrument with its whole panel, or none. A
+/// wavetable child is built holding its tables, there being no road to
+/// hand them to it once it is inside the sampler.
 pub fn sampler_child(track_id: usize, child: Option<&PadSource>, out: &mut Commands) {
     out.push(MixerCommand::SetSamplerChild {
         track_id,
-        child: child.map(|c| crate::instrument::build_plugin(c.instrument)),
+        child: child.map(|c| {
+            let mut plugin = crate::instrument::build_plugin(c.instrument);
+            if c.instrument == InstrumentType::Wavetable {
+                crate::wavetable::equip(plugin.as_mut(), &c.params);
+            }
+            plugin
+        }),
     });
     for (param_index, &value) in child.iter().flat_map(|c| c.params.iter()).enumerate() {
         out.push(MixerCommand::SetSamplerChildParam { track_id, param_index, value });
@@ -354,6 +362,11 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     };
     if takes_panel(track.instrument_type.and_then(InstrumentType::plugin), track.plugin.as_ref()) {
         params(track_id, &track.synth_params, out);
+    }
+    // A wavetable synth plays the tables it is handed, never the ones its
+    // panel names on its own.
+    if track.instrument_type == Some(InstrumentType::Wavetable) {
+        crate::wavetable::deliver(track_id, &track.synth_params, out);
     }
     clips(track_id, &track.clips, out);
     let built = chain(target, &track.fx_chain, out);

@@ -886,6 +886,31 @@ mod tests {
         }
     }
 
+    /// The wavetable synth's patch names, its tables' names and every
+    /// switch word — a matrix slot's every source and destination included
+    /// — fit the column, and every control's name its eight.
+    #[test]
+    fn every_wavetable_label_fits_the_fx_panel() {
+        use phosphor_dsp::wavetable::{self, panel};
+        const LABEL_COLUMN: usize = 12;
+        let room = FX_PANEL_W as usize - LABEL_COLUMN;
+        for name in wavetable::bank::PATCH_NAMES {
+            assert!(name.chars().count() <= room, "{name:?} needs more than the {room} columns the panel leaves");
+        }
+        for (index, name) in wavetable::PARAM_NAMES.iter().enumerate() {
+            assert!(name.chars().count() <= 8, "parameter name {name:?} overflows its column");
+            let mut knob = 0.0;
+            while let Some(label) = wavetable::discrete_label(index, knob) {
+                assert!(label.chars().count() <= room, "switch label {label:?} does not fit");
+                let next = panel::step_discrete(index, knob, true);
+                if next == knob {
+                    break;
+                }
+                knob = next;
+            }
+        }
+    }
+
     /// The Rhodes has no factory patch numbers to lead with — the instrument
     /// has no patch memory at all — so its bank is named after the pianos it
     /// is, and every one of those names has to fit the column on its own.

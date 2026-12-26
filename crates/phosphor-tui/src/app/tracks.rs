@@ -478,8 +478,10 @@ impl App {
         let Some(track_id) = self.nav.tracks.get(track_index).and_then(|t| t.mixer_id) else {
             return;
         };
-        // A fresh plugin holds no user kit, whatever the old one held.
+        // A fresh plugin holds no user kit, whatever the old one held, and
+        // a fresh wavetable synth its own defaults' tables.
         self.forget_engine_kit(track_id);
+        self.forget_engine_tables(track_id);
         let track = &self.nav.tracks[track_index];
         self.send_built(|out| {
             out.push(MixerCommand::SetInstrument { track_id, instrument: build_plugin(instrument) });
@@ -543,9 +545,11 @@ impl App {
         // A track coming back frozen — an undo, a duplicate, a load — plays
         // its frozen audio from the start.
         self.sync_frozen();
-        // A Drum Rack's user kit has just been handed over whole, so the
-        // reconcile pass is told so rather than sending it again.
+        // A Drum Rack's user kit and a wavetable synth's tables have just
+        // been handed over whole, so the reconcile pass is told so rather
+        // than sending them again.
         self.note_kit_in_engine(track_index);
+        self.note_tables_in_engine(track_index);
     }
 
     // ── Inserts ──

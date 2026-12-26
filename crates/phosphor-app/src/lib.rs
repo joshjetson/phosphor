@@ -49,6 +49,7 @@ pub mod timeline;
 pub mod version;
 pub mod versions;
 pub mod wall_clock;
+pub mod wavetable;
 pub mod whats_new;
 #[cfg(test)]
 mod write_policy;
