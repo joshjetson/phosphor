@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.150 — The right-click menu, every time
+
+Right-clicking while a menu is open now moves the menu to what you clicked, instead of only closing it, so every right-click opens one. On a Mac, Ctrl+click opens the menu too, where your terminal passes it through (in iTerm2: Settings, Pointer, "^-Click reported to apps"), and Shift+click or Option+click adds a clip to the selection. The bar numbers have a menu of their own: loop this bar, add a section, end the song here, snap and grid. A right-click where there is no menu says so.
+
 ## 0.3.149 — Right-click menu, snap and grids
 
 Right-click a clip, a few selected clips, an empty stretch of a track or a track's name for a menu of everything you can do there, each with its key beside it: cut, copy, paste here, duplicate, split, loop, unlink, rename, mute, freeze, delete and more. Pick with the mouse, or with j/k and Enter. The ? key opens the same menu from the keyboard, and Space ? from anywhere.
