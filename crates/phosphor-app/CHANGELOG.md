@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.154 — The Wavetable, and a count-in you can see
+
+A modern wavetable synth joins the instruments: two wavetable oscillators with up to sixteen unison voices, warps, a sub and noise, two filters, three envelopes, four LFOs you can draw, four macros and a modulation matrix. Press a on any knob to route something to it, or drag a source onto it; routed knobs show a ring that moves. 49 tables of our own and 100 patches in ten banks come with it, every one played clean across the keyboard. Press i to bring in a wavetable from a WAV, a .wt or an MP3, e to draw your own, and w to keep one in your library.
+
+The count-in now shows on the transport at every width, next to the metronome, with record, loop and the click beside it, where on most screens they had been hidden. Click it to choose off, 1, 2 or 4 bars, or press Space C. Arm record and press play, or press R: the bars click down, even with the metronome off, and the take starts exactly on the downbeat, keeping notes and the pedal you started a moment early. Esc cancels and leaves nothing changed.
+
 ## 0.3.153 — The CS-80
 
 The Yamaha CS-80 joins the instruments: eight voices, each two complete synths with their own oscillator, high-pass and low-pass filters, the CS-80's initial-and-attack-level filter envelope and the sine that skips the filters, plus the sub oscillator, ring modulator and chorus. All 22 factory voicings were read slider by slider from the owner's manual chart, and 16 more voicings come with it. Press a key harder on a keyboard with key pressure and only that note brightens; the ribbon bends from wherever you touch it and springs back. On a tall enough screen you can drag the ribbon strip with the mouse, or drag up on a held key to press it harder; o jumps to the same control on the other channel and y and p copy a whole channel.
