@@ -146,7 +146,9 @@ pub(crate) fn thumb(buf: &mut Buffer, area: Rect, nav: &NavState, device: Device
     match device {
         DeviceRef::Instrument => {
             let Some(view) = nav.panel() else { return };
-            let sound = Sound { instrument: view.instrument, params: view.params, sample_rate: f64::from(nav.sample_rate.max(8_000)) };
+            // The thumbnail draws the first layer: a CS-80's Channel I.
+            let sound =
+                Sound { instrument: view.instrument, params: view.params, sample_rate: f64::from(nav.sample_rate.max(8_000)), layer: 0 };
             pictures::draw(buf, area, sound, Picture::Filter, ink, false, None);
         }
         DeviceRef::Effect(slot) => crate::ui::fx::thumb(buf, area, nav, slot, ink),

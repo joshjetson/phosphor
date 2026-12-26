@@ -99,8 +99,11 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// What the pictures draw: the layer is the cursor's section's, so a
+    /// CS-80's Channel II pages draw Channel II.
     fn sound(&self) -> Sound<'_> {
-        Sound { instrument: self.instrument, params: self.values, sample_rate: f64::from(self.nav.sample_rate.max(8_000)) }
+        let layer = self.here().map_or(0, |at| self.sections[at].layer);
+        Sound { instrument: self.instrument, params: self.values, sample_rate: f64::from(self.nav.sample_rate.max(8_000)), layer }
     }
 
     fn name(&self, index: usize) -> String {
@@ -170,7 +173,7 @@ fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mu
 /// Rows the picture strip takes: none on an instrument without pictures or
 /// a pane too short to spare them, a third of the pane otherwise.
 fn strip_rows(ctx: &Ctx, area: Rect) -> u16 {
-    if phosphor_app::device::pictures::pictures(ctx.instrument).is_none() || area.height < 18 || area.width < 48 {
+    if phosphor_app::device::pictures::pictures(ctx.instrument, 0).is_none() || area.height < 18 || area.width < 48 {
         return 0;
     }
     (area.height / 3).clamp(6, 14)

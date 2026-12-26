@@ -229,6 +229,7 @@ pub fn defaults(instrument: InstrumentType) -> Vec<f32> {
         InstrumentType::Prophet6 => phosphor_dsp::prophet6::param_defaults().to_vec(),
         InstrumentType::Teo5 => phosphor_dsp::teo5::param_defaults().to_vec(),
         InstrumentType::B3 => phosphor_dsp::organ::PARAM_DEFAULTS.to_vec(),
+        InstrumentType::Cs80 => phosphor_dsp::cs80::PARAM_DEFAULTS.to_vec(),
         // The sequencer has no panel of its own: its controls are pattern
         // data, and the panel on one of its tracks belongs to the child.
         InstrumentType::Sequencer => Vec::new(),

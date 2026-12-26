@@ -328,7 +328,7 @@ fn envelope_of(instrument: InstrumentType, patch: usize) -> Option<Envelope> {
 /// instrument's face and panel draw, from the instrument's own picture
 /// functions — which the voice's own tests hold it to.
 fn amp_envelope(instrument: InstrumentType, params: &[f32]) -> Option<Envelope> {
-    match phosphor_app::device::pictures::pictures(instrument)? {
+    match phosphor_app::device::pictures::pictures(instrument, 0)? {
         phosphor_app::device::pictures::Pictures::Subtractive(set) => Some(("AMP ENV", (set.amp_env)(params))),
         // An operator's or a drawbar's sound has no one amplifier envelope.
         phosphor_app::device::pictures::Pictures::Fm | phosphor_app::device::pictures::Pictures::Organ => None,

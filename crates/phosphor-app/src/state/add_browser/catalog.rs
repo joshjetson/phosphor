@@ -147,7 +147,14 @@ pub const SYNTH_GROUPS: &[(&str, &[InstrumentType])] = &[
     ("phosphor", &[InstrumentType::Synth]),
     (
         "analog poly",
-        &[InstrumentType::Juno60, InstrumentType::Juno106, InstrumentType::Jupiter8, InstrumentType::Prophet6, InstrumentType::Teo5],
+        &[
+            InstrumentType::Juno60,
+            InstrumentType::Juno106,
+            InstrumentType::Jupiter8,
+            InstrumentType::Prophet6,
+            InstrumentType::Teo5,
+            InstrumentType::Cs80,
+        ],
     ),
     ("mono \u{b7} duo", &[InstrumentType::Odyssey, InstrumentType::LittlePhatty]),
     ("fm \u{b7} keys", &[InstrumentType::DX7, InstrumentType::Rhodes, InstrumentType::B3]),
@@ -191,6 +198,7 @@ pub fn patch_count(instrument: InstrumentType) -> usize {
         InstrumentType::Rhodes => rhodes::PATCH_COUNT,
         InstrumentType::LittlePhatty => phatty::PATCH_COUNT,
         InstrumentType::B3 => phosphor_dsp::organ::PATCH_COUNT,
+        InstrumentType::Cs80 => phosphor_dsp::cs80::PATCH_COUNT,
         InstrumentType::Prophet6 => prophet6::PROGRAM_COUNT,
         InstrumentType::Teo5 => teo5::PROGRAM_COUNT,
         InstrumentType::DX7 => dx7::VOICE_COUNT,

@@ -170,11 +170,12 @@ pub const PARAM_NAMES: [&str; PARAM_COUNT] = all_names();
 
 // ── Patches and the performance controls ──
 
-/// The controls a patch does not carry: TUNE, VOLUME and the PLAY levers
-/// (portamento, sustain, the bend mode, drift). Loading a patch leaves them
-/// where the player put them, as a preset button on the instrument leaves
-/// the panel's performance levers.
-pub const PERFORM: std::ops::RangeInclusive<usize> = P_TUNE..=P_DRIFT;
+/// The controls a patch does not carry: TUNE, VOLUME, what the bend lever
+/// is (the ribbon or a wheel's range) and DRIFT — the player's and the
+/// room's, not the sound's. Loading a patch leaves them where the player
+/// put them. Portamento and sustain are part of a patch: a glide bass
+/// glides.
+pub const PERFORM: [usize; 4] = [P_TUNE, P_VOLUME, P_BEND, P_DRIFT];
 
 /// Patch A03, BRASS 1 / BRASS 2: the instrument's best-known sound, as the
 /// patch a new track opens with.
@@ -194,7 +195,7 @@ pub fn patch_index(value: f32) -> usize {
     selector(value, PATCH_COUNT)
 }
 
-/// The whole panel for the patch `patch_value` selects, the performance
+/// The whole panel for the patch `patch_value` selects, the [`PERFORM`]
 /// controls carried over from `current` — which may be shorter than this
 /// panel if it was saved before a lever was added, the defaults filling the
 /// gap.

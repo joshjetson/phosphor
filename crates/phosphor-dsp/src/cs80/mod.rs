@@ -70,10 +70,14 @@ use voice::{Tick, Voice};
 /// corners and the gains slide, so nothing steps.
 pub(crate) const TICK: usize = 16;
 
-/// Fixed headroom trim on the output, after VOLUME: lands the bank's
-/// median patch at the loudness of the other instruments (see
-/// `OUTPUT_TRIM` in dx7.rs and `instruments_are_level_matched`).
-const OUTPUT_TRIM: f64 = 0.25;
+/// Fixed headroom trim on the output, after VOLUME. Set by the loud end, as
+/// the DX7's is (see `OUTPUT_TRIM` in dx7.rs): ORGAN 1 / 2 has both
+/// resonances at the top on the fundamental and SUB DRONE stacks two 16'
+/// channels on it, and an eight-note chord of either at velocity 127 has to
+/// stay under the master limiter's ceiling. That puts the bank's median
+/// patch (A10 FUNKY 1/2) at about −36 dBFS on a triad, inside the spread
+/// `instruments_are_level_matched` allows.
+const OUTPUT_TRIM: f64 = 0.052;
 
 pub struct Cs80 {
     pub params: [f32; PARAM_COUNT],
@@ -115,7 +119,7 @@ impl Cs80 {
     }
 
     /// A patch knob that has moved to a new patch loads it, keeping the
-    /// performance levers.
+    /// player's own levers ([`PERFORM`]).
     fn follow_patch(&mut self) {
         let index = patch_index(self.params[P_PATCH]);
         if index != self.last_patch_index {

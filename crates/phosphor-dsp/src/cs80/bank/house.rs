@@ -87,7 +87,7 @@ const HOUSE: [Voicing; COUNT] = [
     ], "Wah Clav", "B12 WahClav"),
     v(ORGAN_1, BASS, &[
         (ch(0, C_FEET), FEET_16), (ch(1, C_FEET), FEET_16), (P_SUB_VCF, lever(3.0)), (P_SUB_SPEED, 0.2),
-        (P_SUSTAIN, lever(6.0)), (P_CHORUS, CHORUS),
+        (P_SUSTAIN, lever(6.0)), (P_CHORUS, CHORUS), (both(C_LEVEL), lever(7.0)),
     ], "Sub Drone", "B13 SubDrone"),
     v(STRING_2, FLUTE, &[
         (P_DETUNE, 0.6), (P_CHORUS, CHORUS), (P_CHORUS_DEPTH, lever(8.0)), (P_CHORUS_SPEED, lever(3.0)),

@@ -58,15 +58,17 @@ fn the_readouts_follow_the_laws() {
 #[test]
 fn a_patch_keeps_the_performance_levers() {
     let mut current = PARAM_DEFAULTS;
-    current[P_PORTA] = 0.77;
+    current[P_BEND] = 1.0;
     current[P_VOLUME] = 0.33;
+    current[P_PORTA] = 0.77;
     current[ch(0, C_LPF)] = 0.01;
     let loaded = params_for_patch_keeping(patch_knob(7), &current);
     assert_eq!(patch_index(loaded[P_PATCH]), 7);
-    assert_eq!(loaded[P_PORTA], 0.77);
+    assert_eq!(loaded[P_BEND], 1.0);
     assert_eq!(loaded[P_VOLUME], 0.33);
+    assert_ne!(loaded[P_PORTA], 0.77, "portamento is the patch's");
     assert_ne!(loaded[ch(0, C_LPF)], 0.01);
     // A short panel saved before a lever existed takes the defaults.
     let short = params_for_patch_keeping(patch_knob(0), &current[..3]);
-    assert_eq!(short[P_PORTA], PARAM_DEFAULTS[P_PORTA]);
+    assert_eq!(short[P_BEND], PARAM_DEFAULTS[P_BEND]);
 }

@@ -57,10 +57,34 @@ subtractive!(PHATTY, phosphor_dsp::phatty);
 subtractive!(PROPHET6, phosphor_dsp::prophet6);
 subtractive!(TEO5, phosphor_dsp::teo5);
 
-/// `instrument`'s pictures, or `None` where it has none to draw.
+/// The CS-80's two channels, each a full set: Channel I's pages draw the
+/// first, Channel II's the second; the sub oscillator is the same on both.
+macro_rules! cs80_channel {
+    ($name:ident, $channel:literal) => {
+        static $name: Subtractive = {
+            use phosphor_dsp::cs80 as m;
+            Subtractive {
+                filter_env: m::filter_env::<$channel>,
+                amp_env: m::amp_env::<$channel>,
+                corner_hz: m::filter_corner_hz::<$channel>,
+                filter_db: m::filter_db::<$channel>,
+                lfo: m::lfo_picture,
+            }
+        };
+    };
+}
+
+cs80_channel!(CS80_I, 0);
+cs80_channel!(CS80_II, 1);
+
+/// `instrument`'s pictures, or `None` where it has none to draw. `layer` is
+/// the section's (`Section::layer`): which of the CS-80's channels the page
+/// under the cursor is; every other instrument has one layer.
 #[must_use]
-pub fn pictures(instrument: InstrumentType) -> Option<Pictures> {
+pub fn pictures(instrument: InstrumentType, layer: usize) -> Option<Pictures> {
     Some(match instrument {
+        InstrumentType::Cs80 if layer == 1 => Pictures::Subtractive(&CS80_II),
+        InstrumentType::Cs80 => Pictures::Subtractive(&CS80_I),
         InstrumentType::Synth => Pictures::Subtractive(&SYNTH),
         InstrumentType::Juno60 => Pictures::Subtractive(&JUNO),
         InstrumentType::Juno106 => Pictures::Subtractive(&JUNO106),

@@ -2407,8 +2407,8 @@ mod tests {
     fn the_patch_selector_in_source_mode_loads_the_whole_panel() {
         let mut app = sampler_app();
         press(&mut app, KeyCode::Char('i'));
-        for _ in 0..9 {
-            press(&mut app, KeyCode::Char('j')); // down to the Rhodes, past the two Junos
+        for _ in 0..10 {
+            press(&mut app, KeyCode::Char('j')); // down to the Rhodes, past the analog polys
         }
         press(&mut app, KeyCode::Enter);
         assert_eq!(
@@ -2628,8 +2628,8 @@ mod tests {
 
         // Into the mode on the DX7, and straight back out again.
         press(&mut app, KeyCode::Char('i'));
-        for _ in 0..8 {
-            press(&mut app, KeyCode::Char('j')); // DX7, past the two Junos
+        for _ in 0..9 {
+            press(&mut app, KeyCode::Char('j')); // DX7, past the analog polys
         }
         press(&mut app, KeyCode::Enter);
         back_to_pads(&mut app);
@@ -2697,8 +2697,8 @@ mod tests {
         assert!(text.contains("record this pad from"), "the plain title is gone:\n{text}");
         assert!(!text.contains("this pad's source"), "a fresh pad was marked:\n{text}");
 
-        for _ in 0..8 {
-            press(&mut app, KeyCode::Char('j')); // DX7, past the two Junos
+        for _ in 0..9 {
+            press(&mut app, KeyCode::Char('j')); // DX7, past the analog polys
         }
         press(&mut app, KeyCode::Enter);
         back_to_pads(&mut app);
@@ -2730,8 +2730,8 @@ mod tests {
     fn a_player_who_tweaked_the_dx7_gets_the_dx7_they_tweaked() {
         let mut app = sampler_app();
         press(&mut app, KeyCode::Char('i'));
-        for _ in 0..8 {
-            press(&mut app, KeyCode::Char('j')); // DX7, past the two Junos
+        for _ in 0..9 {
+            press(&mut app, KeyCode::Char('j')); // DX7, past the analog polys
         }
         press(&mut app, KeyCode::Enter);
         assert_eq!(

@@ -14,12 +14,14 @@ use ratatui::style::Color;
 use crate::ui::kit::pictures::{self as pic, Stage};
 
 /// What a picture is drawn from: the instrument, its panel, the rate the
-/// engine runs at.
+/// engine runs at, and which of its layers (a CS-80's channel; 0 for every
+/// other instrument).
 #[derive(Clone, Copy)]
 pub(crate) struct Sound<'a> {
     pub instrument: InstrumentType,
     pub params: &'a [f32],
     pub sample_rate: f64,
+    pub layer: usize,
 }
 
 /// The four-stage envelope stage a control of an `a d s r` section is, by
@@ -33,7 +35,7 @@ pub(crate) fn stage_of(section_len: usize, offset: usize) -> Option<Stage> {
 /// the cursor's controls change, `stage` the envelope stage under the
 /// cursor. Draws nothing for an instrument without that picture.
 pub(crate) fn draw(buf: &mut Buffer, area: Rect, sound: Sound, kind: Picture, ink: Color, hot: bool, stage: Option<Stage>) {
-    match phosphor_app::device::pictures::pictures(sound.instrument) {
+    match phosphor_app::device::pictures::pictures(sound.instrument, sound.layer) {
         Some(Pictures::Subtractive(set)) => subtractive(buf, area, sound, set, kind, ink, hot, stage),
         Some(Pictures::Fm) => super::fm::draw(buf, area, sound, kind, ink, hot),
         // The organ's picture is its drawbars, drawn by its own face and
@@ -67,7 +69,7 @@ fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, ki
 /// A picture's title words: what it is and the numbers that shape it.
 #[must_use]
 pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
-    let set = match phosphor_app::device::pictures::pictures(sound.instrument) {
+    let set = match phosphor_app::device::pictures::pictures(sound.instrument, sound.layer) {
         Some(Pictures::Subtractive(set)) => set,
         Some(Pictures::Fm) => return super::fm::caption(sound, kind),
         Some(Pictures::Organ) | None => return String::new(),

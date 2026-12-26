@@ -28,13 +28,17 @@ pub enum Picture {
     Lfo,
 }
 
-/// One group: its name, the controls `start..end`, and its picture.
+/// One group: its name, the controls `start..end`, its picture, and which
+/// of the instrument's layers it belongs to — 0 for every instrument but
+/// one with two of everything, the CS-80, whose Channel II pages are layer
+/// 1 and draw Channel II's pictures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Section {
     pub name: &'static str,
     pub start: usize,
     pub end: usize,
     pub picture: Option<Picture>,
+    pub layer: usize,
 }
 
 impl Section {
@@ -58,7 +62,12 @@ impl Section {
 pub const PAGE: usize = 8;
 
 const fn s(name: &'static str, start: usize, end: usize, picture: Option<Picture>) -> Section {
-    Section { name, start, end, picture }
+    Section { name, start, end, picture, layer: 0 }
+}
+
+/// A section of layer `layer`.
+const fn on(layer: usize, section: Section) -> Section {
+    Section { layer, ..section }
 }
 
 use Picture::{AmpEnv, Filter, FilterEnv, Lfo};
@@ -216,6 +225,36 @@ const B3: &[Section] = &[
     s("KEYS", 59, 64, None),
 ];
 
+/// One CS-80 channel's five pages, `names` its page names, starting at the
+/// channel's first lever: the VCO, the two filters, the VCF envelope, the
+/// VCA and its envelope, the touch levers.
+const fn cs80_channel(channel: usize, names: [&'static str; 5]) -> [Section; 5] {
+    use phosphor_dsp::cs80::{ch, C_FEET, C_HPF, C_IL, C_INITIAL_BR, C_VCF_LEVEL, CH_STRIDE};
+    [
+        on(channel, s(names[0], ch(channel, C_FEET), ch(channel, C_HPF), None)),
+        on(channel, s(names[1], ch(channel, C_HPF), ch(channel, C_IL), Some(Filter))),
+        on(channel, s(names[2], ch(channel, C_IL), ch(channel, C_VCF_LEVEL), Some(FilterEnv))),
+        on(channel, s(names[3], ch(channel, C_VCF_LEVEL), ch(channel, C_INITIAL_BR), Some(AmpEnv))),
+        on(channel, s(names[4], ch(channel, C_INITIAL_BR), ch(channel, CH_STRIDE), None)),
+    ]
+}
+
+const CS80_I: [Section; 5] = cs80_channel(0, ["I VCO", "I VCF", "I F.ENV", "I VCA", "I TOUCH"]);
+const CS80_II: [Section; 5] = cs80_channel(1, ["II VCO", "II VCF", "II F.ENV", "II VCA", "II TOUCH"]);
+
+/// The CS-80's global levers, then Channel I's five pages and Channel II's.
+const CS80: &[Section] = &[
+    s("PATCH", 0, 7, None),
+    s("PLAY", 7, 13, None),
+    s("SUB OSC", 13, 18, Some(Lfo)),
+    s("TOUCH", 18, 22, None),
+    s("KEY SCALE", 22, 26, None),
+    s("RING", 26, 31, None),
+    s("CHORUS", 31, 34, None),
+    CS80_I[0], CS80_I[1], CS80_I[2], CS80_I[3], CS80_I[4],
+    CS80_II[0], CS80_II[1], CS80_II[2], CS80_II[3], CS80_II[4],
+];
+
 /// The sections of `instrument`'s panel, in panel order. Empty for the
 /// instruments whose panel is not a front panel — a drum kit's strips, a
 /// sampler's two globals, a plugin's list — which draw as one plain group.
@@ -233,6 +272,7 @@ pub fn sections(instrument: InstrumentType) -> &'static [Section] {
         InstrumentType::DX7 => DX7,
         InstrumentType::Rhodes => RHODES,
         InstrumentType::B3 => B3,
+        InstrumentType::Cs80 => CS80,
         InstrumentType::DrumRack | InstrumentType::Sampler | InstrumentType::Sequencer | InstrumentType::Plugin(_) => &[],
     }
 }
@@ -325,5 +365,19 @@ mod tests {
         assert_eq!(first(InstrumentType::Teo5, "KEYS"), "split -1");
         assert_eq!(first(InstrumentType::DX7, "BANK"), "bank");
         assert_eq!(first(InstrumentType::Rhodes, "PICKUP"), "voicing");
+        assert_eq!(first(InstrumentType::Cs80, "SUB OSC"), "function");
+        assert_eq!(first(InstrumentType::Cs80, "I VCF"), "I hpf");
+        assert_eq!(first(InstrumentType::Cs80, "II F.ENV"), "II il");
+        assert_eq!(first(InstrumentType::Cs80, "II TOUCH"), "II i.br");
+    }
+
+    /// The CS-80's Channel II pages are its second layer, so they draw
+    /// Channel II's pictures; every other page is the first.
+    #[test]
+    fn the_cs80s_second_channel_is_its_second_layer() {
+        for section in sections(InstrumentType::Cs80) {
+            assert_eq!(section.layer, usize::from(section.name.starts_with("II ")), "{}", section.name);
+        }
+        assert!(InstrumentType::ALL.iter().filter(|&&i| i != InstrumentType::Cs80).all(|&i| sections(i).iter().all(|s| s.layer == 0)));
     }
 }

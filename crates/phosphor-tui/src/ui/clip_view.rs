@@ -862,6 +862,30 @@ mod tests {
         }
     }
 
+    /// The CS-80's patch labels and every switch word on both channels fit
+    /// the column, and every name its eight.
+    #[test]
+    fn every_cs80_label_fits_the_fx_panel() {
+        use phosphor_dsp::cs80;
+        const LABEL_COLUMN: usize = 12;
+        let room = FX_PANEL_W as usize - LABEL_COLUMN;
+        for label in cs80::PATCH_LABELS {
+            assert!(label.chars().count() <= room, "{label:?} needs more than the {room} columns the panel leaves");
+        }
+        for (index, name) in cs80::PARAM_NAMES.iter().enumerate() {
+            assert!(name.chars().count() <= 8, "parameter name {name:?} overflows its column");
+            let mut knob = 0.0;
+            while let Some(label) = cs80::discrete_label(index, knob) {
+                assert!(label.chars().count() <= room, "switch label {label:?} does not fit");
+                let next = cs80::step_discrete(index, knob, true);
+                if next == knob {
+                    break;
+                }
+                knob = next;
+            }
+        }
+    }
+
     /// The Rhodes has no factory patch numbers to lead with — the instrument
     /// has no patch memory at all — so its bank is named after the pianos it
     /// is, and every one of those names has to fit the column on its own.

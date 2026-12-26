@@ -41,6 +41,7 @@ pub(super) fn discrete_label(
         Some(InstrumentType::Prophet6) => phosphor_dsp::prophet6::discrete_label(params, index),
         Some(InstrumentType::Teo5) => phosphor_dsp::teo5::discrete_label(params, index),
         Some(InstrumentType::B3) => phosphor_dsp::organ::discrete_label(index, value),
+        Some(InstrumentType::Cs80) => phosphor_dsp::cs80::discrete_label(index, value),
         // No selectors on the sampler's panel — falling through to the
         // synth here made the level knob wear a patch name. A plugin's
         // stepped controls read as numbers until it says otherwise.
@@ -135,6 +136,18 @@ pub(crate) fn value_text(
                 return super::fx::freq_label(hz);
             }
             phosphor_dsp::juno::j106::param_seconds(index, value)
+        }
+        Some(InstrumentType::Cs80) => {
+            use phosphor_dsp::cs80;
+            // The speeds and the filter levers read in hertz; the centre-zero
+            // levers read either side of their middle.
+            if let Some(hz) = cs80::param_hz(index, value) {
+                return super::fx::freq_label(hz);
+            }
+            if cs80::is_bipolar(index) {
+                return format!("{:+.0}%", (value - 0.5) * 200.0);
+            }
+            cs80::param_seconds(index, value)
         }
         Some(InstrumentType::LittlePhatty) => phosphor_dsp::phatty::param_seconds(index, value),
         Some(InstrumentType::Rhodes) => phosphor_dsp::rhodes::param_seconds(index, value),

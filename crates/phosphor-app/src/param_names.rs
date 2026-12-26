@@ -73,6 +73,7 @@ pub fn param_names(instrument: InstrumentType) -> Names {
         InstrumentType::Prophet6 => &phosphor_dsp::prophet6::PARAM_NAMES,
         InstrumentType::Teo5 => &phosphor_dsp::teo5::PARAM_NAMES,
         InstrumentType::B3 => &phosphor_dsp::organ::PARAM_NAMES,
+        InstrumentType::Cs80 => &phosphor_dsp::cs80::PARAM_NAMES,
         // Nothing to save: a sequencer track's presets are its child's, and
         // its own settings are pattern data in the session.
         InstrumentType::Sequencer => &[],
