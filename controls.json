@@ -226,7 +226,7 @@
       "v": "the face (on an instrument that has one)"
     },
     "device_face": {
-      "description": "-- FACE --: one big picture of the device and eight knobs — the face the Phosphor Synth, Juno-60, Jupiter-8, Odyssey, Little Phatty, Prophet-6, TEO-5, DX7, EQ, compressor, reverb and delay open on; the chain runs along the top (tiles with a small picture each on a tall pane, one line on a short one); at 60×16 the knobs fold into words and the picture steps aside",
+      "description": "-- FACE --: one big picture of the device and eight knobs — the face the Phosphor Synth, Juno-60, Juno-106, Jupiter-8, Odyssey, Little Phatty, Prophet-6, TEO-5, DX7, EQ, compressor, reverb and delay open on; the chain runs along the top (tiles with a small picture each on a tall pane, one line on a short one); at 60×16 the knobs fold into words and the picture steps aside",
       "j/k": "the knob after/before (on into the next page) — the same keys as the panel and every list",
       "h/l": "turn it down/up · H/L a stride — on a program knob, h/l the program inside its bank, H/L the bank (see inst_panel's program)",
       "~": "an LFO on the knob, or open the one it has",

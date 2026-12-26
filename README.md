@@ -12,7 +12,7 @@
 
 <p align="center">
   Phosphor is a complete DAW that runs where your code does: in a terminal window, over SSH, on a Raspberry Pi.<br/>
-  Nine built-in synthesizers, a sampler, 19 drum kits and 1,531 patches — <strong>plus your own VST3 and CLAP plugins</strong>.<br/>
+  Ten built-in synthesizers, a sampler, 19 drum kits and 1,659 patches — <strong>plus your own VST3 and CLAP plugins</strong>.<br/>
   Record audio, arrange a song, export it to WAV, MP3 or MIDI. All from the keyboard, with undo for everything.
 </p>
 
@@ -60,9 +60,10 @@ cargo install phosphor-studio --locked && phosphor
   from the original's own data and measurements: a **DX7** with all 256
   factory voices, a **Prophet-6** with all 500 factory programs, an
   **Oberheim TEO-5** with all 256, a **Jupiter-8**, a **Juno-60** with
-  Roland's own patches, an **ARP Odyssey** with all three filter revisions,
-  a **Little Phatty**, a physically modelled **Rhodes**, and the **Phosphor
-  Synth** with wavetables and wave sequencing. 1,531 patches, built in.
+  Roland's own patches, a **Juno-106** with all 128 of its factory patches,
+  an **ARP Odyssey** with all three filter revisions, a **Little Phatty**, a
+  physically modelled **Rhodes**, and the **Phosphor Synth** with wavetables
+  and wave sequencing. 1,659 patches, built in.
 - 🎛️ **A step sequencer that thinks in chords.** Any step can be a whole
   chord — major, minor, sevenths, quartal, or *diatonic* so it follows the
   scale — with its own voicing, and Euclidean rhythms spread hits with one
@@ -767,9 +768,34 @@ tone plays, start Phosphor again.
 | **ARP Odyssey** | Duophonic | 2 | 44 | Complete 59-control front panel, all three filter revisions (4023/4035/4075), ADSR *and* AR envelopes, sample and hold |
 | **Rhodes** | Physical model | 16 | 26 | Tine and tonebar as a coupled fork, inharmonic cantilever modes, nonlinear magnetic pickup |
 | **Juno-60** | DCO poly | 6 | **56** | All 56 factory patches, read off Roland's patch charts; complete 25-control front panel measured against the hardware |
+| **Juno-106** | DCO poly | 6 | **128** | All 128 factory patches in the instrument's own bytes; every envelope, LFO and filter move worked out the way its CPU does, 238 times a second; the bass-boosting high-pass; POLY 1, POLY 2, unison and portamento |
 | **Little Phatty** | Mono Moog | 1 | **100** | Continuously morphing oscillators (triangle→saw→square→pulse, band-limited at every position in between), hard sync, 1/2/3/4-pole ladder, pre- and post-filter overload, the one-bus mod matrix with its spare destination, glide, and the three keyboard priorities |
 | **Prophet-6** | Analog poly | 6 | **500** | All 500 factory programs, decoded from Sequential's own SysEx. Morphing oscillators with a triangle sub, resonant high-pass *and* SSM2040-lineage low-pass in series, poly mod (filter envelope and oscillator 2 into oscillator 1's frequency, shape and width and into both filters, at audio rate), per-oscillator slop, unison with chord memory, aftertouch, analog distortion |
 | **TEO-5** | Analog poly | 5 | **256** | All 256 factory programs, decoded from Oberheim's own SysEx. The SEM state-variable filter, whose state control morphs continuously from low pass through notch to high pass with band pass on a switch; through-zero FM between the oscillators; three independently mixable waveshapes each, hard sync, a square sub and white or pink noise; two OB-8-curve DADSR envelopes; a global LFO and a per-voice one; a 16-slot modulation matrix of 20 sources against 65 destinations; twelve effect algorithms; unison with stored chord memory |
+
+### The Juno-106
+
+The Juno-106 sounds like a Juno-60 with a computer inside, because it is
+one: a chip works out every envelope, LFO and filter move 238 times a
+second. That gives it its snappy, slightly clicky attack and its stepped
+sweeps. Add one from `Space a`, under **analog poly**.
+
+- **HPF 0 is a bass boost**, not "off". Most factory patches use it. Set
+  `hpf` to `1` for a flat sound.
+- **Unison** is a hidden button combination on the real one. Here it is the
+  third position of `assign`: all six voices on one note, and louder.
+- **Portamento**: turn `porta` on and set `porta tm` for the glide speed.
+- **Your keyboard's wheels** play the bender: the pitch wheel bends by
+  `bend dco` (a whole tone to start with) and moves the filter by
+  `bend vcf`; the mod wheel brings in vibrato at the `lfo mod` depth.
+- **Changing patch keeps** `assign`, the portamento and the bender
+  settings, as the real one does.
+- A few factory patches were made to be played a certain way — in unison,
+  an octave up or down. The panel tells you; it never changes your
+  settings for you.
+
+The Juno-60 now answers your keyboard's wheels too: the pitch wheel bends a
+whole tone and the mod wheel adds vibrato.
 
 ### Sampler
 
@@ -983,6 +1009,28 @@ Roland's published description of each patch.
 
 Names and spellings are Roland's, Glockenspeil included.
 
+**Juno-106** (128 factory patches, two groups of eight banks of eight):
+
+- **A1** — A11 Brass, A12 Brass Swell, A13 Trumpet, A14 Flutes, A15 Moving Strings, A16 Brass & Strings, A17 Choir, A18 Piano I
+- **A2** — A21 Organ I, A22 Organ II, A23 Combo Organ, A24 Calliope, A25 Donald Pluck, A26 Celeste, A27 Elect. Piano I, A28 Elect. Piano II
+- **A3** — A31 Clock Chimes, A32 Steel Drums, A33 Xylophone, A34 Brass III, A35 Fanfare, A36 Strings III, A37 Pizzicato, A38 High Strings
+- **A4** — A41 Bass Clarinet, A42 English Horn, A43 Brass Ensemble, A44 Guitar, A45 Koto, A46 Dark Pluck, A47 Funky I, A48 Synth Bass I
+- **A5** — A51 Lead I, A52 Lead II, A53 Lead III, A54 Funky II, A55 Synth Bass II, A56 Funky III, A57 Thud Wah, A58 Going Up
+- **A6** — A61 Piano II, A62 Clav., A63 Frontier Organ, A64 Snare Drum, A65 Tom Toms, A66 Timpani, A67 Shaker, A68 Synth Pad
+- **A7** — A71 Sweep I, A72 Pluck Sweep, A73 Repeater, A74 Sweep II, A75 Pluck Bell, A76 Dark Synth Piano, A77 Sustainer, A78 Wah Release
+- **A8** — A81 Gong, A82 Resonance Funk, A83 Drum Booms, A84 Dust Storm, A85 Rocket Men, A86 Hand Claps, A87 F X Sweep, A88 Caverns
+- **B1** — B11 Strings, B12 Violin, B13 Chorus Vibes, B14 Organ 1, B15 Harpsichord 1, B16 Recorder, B17 Perc. Pluck, B18 Noise Sweep
+- **B2** — B21 Space Chimes, B22 Nylon Guitar, B23 Orchestral Pad, B24 Bright Pluck, B25 Organ Bell, B26 Accordion, B27 FX Rise 1, B28 FX Rise 2
+- **B3** — B31 Brass, B32 Helicopter, B33 Lute, B34 Chorus Funk, B35 Tomita, B36 FX Sweep 1, B37 Sharp Reed, B38 Bass Pluck
+- **B4** — B41 Resonant Rise, B42 Harpsichord 2, B43 Dark Ensemble, B44 Contact Wah, B45 Noise Sweep 2, B46 Glassy Wah, B47 Phase Ensemble, B48 Chorused Bell
+- **B5** — B51 Clav, B52 Organ 2, B53 Bassoon, B54 Auto Release Noise Sweep, B55 Brass Ensemble, B56 Ethereal, B57 Chorus Bell 2, B58 Blizzard
+- **B6** — B61 E. Piano w/Tremolo, B62 Clarinet, B63 Thunder, B64 Reedy Organ, B65 Flute / Horn, B66 Toy Rhodes, B67 Surf's Up, B68 OW Bass
+- **B7** — B71 Piccolo, B72 Melodic Taps, B73 Meow Brass, B74 Violin (high), B75 High Bells, B76 Rolling Wah, B77 Ping Bell, B78 Brassy Organ
+- **B8** — B81 Low Dark Strings, B82 Piccolo Trumpet, B83 Cello, B84 High Strings, B85 Rocket Men, B86 Forbidden Planet, B87 Froggy, B88 Owgan
+
+A48, A64, A65 and A66 were made for unison; A26 and A31 to be played an
+octave up, A83 an octave down, and A81 as low chords.
+
 **Little Phatty** (100 patches, ours rather than Moog's — the Stage II's factory
 *names* are printed in its manual but no published source gives the parameter
 values behind them, so the bank is original and named in our own voice, weighted
@@ -1055,7 +1103,8 @@ program with `program` — stepping the program stays in its bank (see
 - **DX7**: all 256 original factory voices, decoded from the ROM cartridge dumps and played on a 6-operator engine modelled on the YM21280/YM21290 chipset — all 32 algorithms decoded from the hardware table (including the multi-operator feedback loops in algorithms 4 and 6), log-domain envelopes with the hardware rate curve and its distinct attack shape, coarse/fine/detune frequency on the real parameter grid, keyboard level and rate scaling, global LFO with six waveforms and two-stage delay, and a per-voice pitch envelope
 - **Jupiter-8**: the full front panel — dual VCOs with sync and exponential cross-modulation, switchable 12/24 dB IR3109 filter with resonance to self-oscillation, non-resonant HPF, two independent ADSR envelopes, LFO with four waveforms and a two-stage delay, portamento, and 4 voice modes (Solo/Unison/Poly1/Poly2). Envelope times follow Roland's published 1 ms-10 s specification; filter corners, LFO taper and keyboard follow are measured rather than approximated
 - **ARP Odyssey**: the full front panel — two VCOs with coarse and fine tuning over the panel's 20 Hz-2 kHz range, hard sync, per-oscillator pulse width and PWM, two frequency-mod inputs each, a keyboard switch that drops VCO-1 into the LFO range, the sample-and-hold mixer with its own sources, clock and lag, an XOR ring modulator sharing a fader with white or pink noise, all three filter revisions (12 dB 4023 SVF / 24 dB 4035 ladder / 24 dB 4075 Norton) on one 16 Hz-16 kHz sweep and each resonating to self-oscillation, a non-resonant HPF, three filter modulation slots, VCA gain and drive, and both envelope generators — the ADSR and the AR — with their own sliders and their own LFO-repeat gating. Envelope times follow ARP's published 5 ms-10 s specification and the pitch pads are mapped to pitch bend and the modulation wheel
-- **Juno-60**: the full front panel — LFO rate/delay, DCO with PWM depth and a 3-position PWM mode (LFO/MANUAL/ENV), saw/pulse/sub/noise and a 16'/8'/4' range switch, 4-position HPF, IR3109-style 24 dB/oct resonant VCF with env polarity, LFO and keyboard follow, ENV/GATE VCA, shared ADSR, and BBD stereo chorus (I / II / I+II). Envelope taper, LFO rate taper, filter corner frequencies and chorus rates are calibrated against measurements of the hardware rather than approximated. All 56 factory patches are the instrument's own, transcribed from Roland's published patch charts
+- **Juno-60**: the full front panel — LFO rate/delay, DCO with PWM depth and a 3-position PWM mode (LFO/MANUAL/ENV), saw/pulse/sub/noise and a 16'/8'/4' range switch, 4-position HPF, IR3109-style 24 dB/oct resonant VCF with env polarity, LFO and keyboard follow, ENV/GATE VCA, shared ADSR, and BBD stereo chorus (I / II / I+II). Envelope taper, LFO rate taper, filter corner frequencies and chorus rates are calibrated against measurements of the hardware rather than approximated. All 56 factory patches are the instrument's own, transcribed from Roland's published patch charts. A keyboard's pitch wheel bends a whole tone and its mod wheel brings the LFO in on the pitch, as the 60's bender lever does
+- **Juno-106**: all 128 factory patches as the instrument's own patch-dump bytes, and an engine built the way the instrument is — one CPU computing every control voltage on a 238 Hz tick, modelled in its own integers: fourteen-bit envelopes with a straight attack and multiplied decay and release (including the CPU's truncating multiply, which is why long releases end in a straight line), a triangle LFO whose rate comes in whole ticks, a delay that holds then fades in, portamento, and the VCF's CV sum of slider, envelope, LFO, keyboard and bender. Between ticks the analog voltages ramp as the voice board's sample-and-holds do, so the quickest attack is the 106's 4.2 ms click; the DCO's sawtooth rises (the 60's falls) and takes a new pitch only at the start of a cycle. One high-pass after the six voices, its position 0 the +10 dB bass shelf; the IR3109 ladder and the BBD chorus shared with the Juno-60, at the 106's own settings; POLY 1, POLY 2 and unison; the bender's DCO, VCF and LFO MOD sliders on the pitch and mod wheels. Each of the firmware's tables is written as the formula that makes it, checked against published measurements of real units
 - **Rhodes**: a physical model rather than a sample set, because velocity on a Rhodes changes the *spectrum* and a layered sample set is three photographs of that. A hammer strikes a tine — a steel cantilever, so its overtones are inharmonic, at 6.27, 17.5, 34.4 and 56.8 times the fundamental — and those overtones die far faster than the fundamental does, which is why the attack is a bell and the sustain is almost a pure tone. The tine is paired with a tonebar in an asymmetric tuning fork, so the sustain undulates as energy crosses between them. Sustain per register comes from measured Q values on a 1974 Mark I, interpolated rather than fitted: E flat 2 at 3.88 s, E flat 3 at 1.50, E flat 4 at 1.56, E flat 5 at 1.11, E flat 6 at 0.45 — not monotonic, and left that way. The bark is the pickup: the coil senses the flux gradient where the tine happens to be, and that gradient is an odd function of the tine's offset from the pickup axis, so **voicing** — moving the tine's rest position, the adjustment a technician actually makes — takes the fundamental and every odd partial away and leaves the second partial dominant, exactly as the literature describes. Struck harder the tine swings further into that nonlinearity, so velocity changes the timbre through the pickup rather than through a brightness knob. Felt dampers on release, none above the sixth octave as on the real action, sustain pedal, and the Suitcase's stereo tremolo — which is a pan between two amp channels, not an amplitude modulation
 - **Prophet-6**: six voices of the whole front panel, and **all 500 factory programs**, decoded from `P6_Programs_v1.01.syx` — Sequential's own SysEx release of July 2015 — and shipped as 63 KB of the instrument's own bytes with a documented byte map, the way the DX7's cartridges are. Neither manual publishes an offset table and no open-source Prophet-6 editor exists, so the map was established against the bank itself; three of its modulation-destination bits are corrections to the obvious reading, and the argument for each is at `raw_offset`. Per voice: two oscillators that morph continuously triangle→sawtooth→pulse with the pulse width symmetric about the square, a triangle sub-oscillator an octave under oscillator 1, white noise, hard sync (oscillator 1 is the slave), oscillator 2's low-frequency and keyboard switches, and an independent slow random walk per oscillator per voice for slop. Two resonant filters in series — a 2-pole high-pass and a 4-pole low-pass in the **SSM2040 lineage of the Rev 1 and Rev 2 Prophet-5, not a Moog ladder**: its resonance stage is compensated, so where the Little Phatty's ladder loses 15.5 dB of bass at full resonance this one gains 6.5, a 22 dB gap that is measured against the ladder in the rack rather than asserted. One filter envelope with an independent bipolar amount and velocity switch at each filter, an amplifier envelope, and an LFO whose five shapes carry the manual's own polarity (triangle and random bipolar, sawtooth and square positive only) and reach audio rate. **Poly mod** is the section this instrument exists for: the filter envelope and oscillator 2 as bipolar sources into oscillator 1's frequency, waveshape and pulse width and into both filter cutoffs, all at the sample rate, so oscillator 2 into the low-pass really is audio-rate filter modulation. Unison stacks one to six voices with chord memory; the six key-assign modes; aftertouch to six destinations; analog stereo distortion with rails rather than a makeup gain; and Effect A and Effect B in series carrying the OS 1.0 effect lists, of which the two delays and the chorus render and the phasers and reverbs are stored, selectable and passed through until the effects milestone connects them
 
@@ -1796,7 +1845,7 @@ where your signal is hitting it.
 front panel groups them, with the pictures above — the one your cursor is
 changing lit. Phosphor remembers which you like for each kind of device.
 
-- **Faces:** Phosphor Synth, Juno-60, Jupiter-8, Odyssey, Little Phatty,
+- **Faces:** Phosphor Synth, Juno-60, Juno-106, Jupiter-8, Odyssey, Little Phatty,
   Prophet-6, TEO-5, DX7 (its algorithm and its operators' envelopes), EQ,
   compressor, reverb (a sketch of its decay, and it says so) and delay (its
   repeats). The Rhodes, the drums, the sampler, the tape and plugins have
@@ -4851,8 +4900,9 @@ by stepping through it.
   its last program. After the last bank comes the first.
 - The Prophet-6, TEO-5 and DX7 also have their own bank control; `h`/`l`
   on it changes the bank the same way.
-- The Jupiter-8 (11–88), Juno-60 (11–78) and the Phosphor Synth (P, A, B,
-  M, W) have one patch control numbered in banks; `H`/`L` is their bank.
+- The Jupiter-8 (11–88), Juno-60 (11–78), Juno-106 (A11–B88) and the
+  Phosphor Synth (P, A, B, M, W) have one patch control numbered in banks;
+  `H`/`L` is their bank.
 - The Odyssey, Little Phatty and Rhodes have no banks: `h`/`l` come round
   the whole list and `H`/`L` move ten.
 
@@ -5310,7 +5360,10 @@ phosphor/
 │   │       ├── dx7.rs         # DX7 FM synthesizer (256 factory voices from the ROMs)
 │   │       ├── jupiter.rs     # Jupiter-8 analog poly (64 factory patches)
 │   │       ├── odyssey.rs     # ARP Odyssey duophonic (44 patches)
-│   │       ├── juno.rs        # Juno-60 DCO + BBD chorus (56 factory patches)
+│   │       ├── juno/          # The Junos' shared DCO, ladder, high-pass, chorus and bender
+│   │       │   ├── sixty/     # Juno-60 (56 factory patches)
+│   │       │   ├── j106/      # Juno-106, its firmware modelled (128 factory patches)
+│   │       │   └── juno106_patches.bin # The factory patches, from the patch dumps
 │   │       ├── rhodes.rs      # Rhodes tine piano, modal physical model (26 patches)
 │   │       ├── phatty.rs      # Little Phatty mono Moog, morphing oscillators (100 patches)
 │   │       ├── prophet6.rs    # Prophet-6 analog poly with poly mod (500 factory programs)

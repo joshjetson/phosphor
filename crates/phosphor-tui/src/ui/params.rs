@@ -122,10 +122,16 @@ pub(crate) fn value_text(
         Some(InstrumentType::Juno60) => phosphor_dsp::juno::param_seconds(index, value),
         Some(InstrumentType::Juno106) => {
             // The 106's rate and cutoff read in hertz, through the laws the
-            // instrument plays them by.
+            // instrument plays them by — in five columns, the room the
+            // narrow strip leaves a reading: 1.6Hz, 248Hz, 2.7k.
             if let Some(hz) = phosphor_dsp::juno::j106::param_hz(index, value) {
-                let number = if hz < 100.0 { format!("{hz:.1}") } else { super::fx::hz_label(hz as f32) };
-                return format!("{number}Hz");
+                return if hz < 10.0 {
+                    format!("{hz:.1}Hz")
+                } else if hz < 999.5 {
+                    format!("{hz:.0}Hz")
+                } else {
+                    super::fx::hz_label(hz as f32)
+                };
             }
             phosphor_dsp::juno::j106::param_seconds(index, value)
         }
