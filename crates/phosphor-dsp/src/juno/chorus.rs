@@ -49,6 +49,9 @@ pub(super) struct BbdChorus {
     hiss_seed: u64,
     /// Samples until the lines have emptied of the last sound in them.
     hiss_left: usize,
+    /// How many of the most recent samples in the lines were written since
+    /// they were last emptied; anything older reads as silence.
+    fresh: usize,
 }
 
 impl BbdChorus {
@@ -61,19 +64,27 @@ impl BbdChorus {
             lfo_phase: 0.0,
             hiss_seed: 0,
             hiss_left: 0,
+            fresh: max_samples,
         }
     }
 
-    /// Empty both lines.
-    ///
-    /// Proportional to the lines' length — ten milliseconds of samples, a
-    /// few hundred floats each — and called only when every sound is cut,
-    /// never per sample, so it stays a plain fill rather than a cleverer
-    /// scheme that would cost something on every sample instead.
+    /// Empty both lines, in constant time: nothing is overwritten, but what
+    /// was written before now reads as silence, exactly as a line filled
+    /// with zeros would, until fresh sound has taken its place. An
+    /// all-sound-off on the audio thread costs a store, not a fill.
     pub(super) fn clear(&mut self) {
-        self.delay_l.fill(0.0);
-        self.delay_r.fill(0.0);
+        self.fresh = 0;
         self.hiss_left = 0;
+    }
+
+    /// One mono sample through the chorus with its buttons at `mode`: 0 off
+    /// (the dry signal on both sides), then I, II and both, by the
+    /// instrument's own three tables. Anything past both is both.
+    pub(super) fn play(&mut self, input: f32, mode: usize, modes: &[ChorusTable; 3], sr: f64) -> (f32, f32) {
+        match mode {
+            0 => (input, input),
+            mode => self.run(input, &modes[mode.min(3) - 1], sr),
+        }
     }
 
     /// One mono sample through the lines swept as `table` says: (left, right).
@@ -100,6 +111,7 @@ impl BbdChorus {
         self.delay_l[self.write_pos] = saturated;
         self.delay_r[self.write_pos] = saturated;
         self.write_pos = (self.write_pos + 1) % len;
+        self.fresh = (self.fresh + 1).min(len);
 
         // Read with linear interpolation
         let mut read_l = self.read_delay(&self.delay_l, delay_l_time, sr);
@@ -129,6 +141,51 @@ impl BbdChorus {
         let idx0 = read_pos as usize % buf.len();
         let idx1 = (idx0 + 1) % buf.len();
         let frac = (read_pos - read_pos.floor()) as f32;
-        buf[idx0] * (1.0 - frac) + buf[idx1] * frac
+        self.sample(buf, idx0) * (1.0 - frac) + self.sample(buf, idx1) * frac
+    }
+
+    /// The line at `index`, or silence where that sample was written before
+    /// the line was last emptied. Its age is how far behind the write head
+    /// it sits, 1 for the newest.
+    #[inline]
+    fn sample(&self, buf: &[f32], index: usize) -> f32 {
+        let age = (self.write_pos + buf.len() - index - 1) % buf.len() + 1;
+        if age <= self.fresh { buf[index] } else { 0.0 }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TABLE: ChorusTable = ChorusTable {
+        rate: 0.513,
+        centre: 0.0035,
+        swing: 0.0018,
+        shape: Sweep::Triangle,
+        invert_r: true,
+        dry: 0.5,
+        wet: 0.5,
+        hiss: 0.0,
+    };
+
+    /// Emptying the lines by forgetting what is in them sounds, to the bit,
+    /// like filling them with zeros, from the next sample on.
+    #[test]
+    fn clearing_sounds_like_zeroed_lines() {
+        let sr = 48_000.0;
+        let signal = |n: usize| ((n as f32) * 0.013).sin() * 0.5;
+        let mut forgot = BbdChorus::new(sr);
+        for n in 0..1_000 {
+            forgot.run(signal(n), &TABLE, sr);
+        }
+        let mut zeroed = forgot.clone();
+        forgot.clear();
+        zeroed.delay_l.fill(0.0);
+        zeroed.delay_r.fill(0.0);
+        for n in 0..2_000 {
+            let input = if n % 300 < 150 { signal(n) } else { 0.0 };
+            assert_eq!(forgot.run(input, &TABLE, sr), zeroed.run(input, &TABLE, sr), "sample {n}");
+        }
     }
 }

@@ -1,5 +1,6 @@
 //! Roland Juno-106: six voices on the Juno's DCO, IR3109 ladder and BBD
-//! chorus, every control voltage computed by one CPU on a 238 Hz tick.
+//! chorus, every control voltage computed by one CPU on a 4.23 ms tick, 236
+//! times a second.
 //!
 //! What makes it a 106 and not a 60, each in its own file:
 //!
@@ -115,7 +116,7 @@ impl Juno106Synth {
             params: PARAM_DEFAULTS,
             cpu: Firmware::new(),
             assigner: Assigner::new(),
-            voices: std::array::from_fn(|_| Voice::new()),
+            voices: std::array::from_fn(Voice::new),
             hpf: OutputHpf::new(sample_rate),
             chorus: None,
             noise: NoiseGen::new(sample_rate),
@@ -234,9 +235,9 @@ impl Plugin for Juno106Synth {
             }
             let mono = self.hpf.process(mono, tone.hpf) as f32;
 
-            let (left, right) = match (&mut self.chorus, tone.chorus) {
-                (Some(chorus), mode @ 1..) => chorus.run(mono, &CHORUS[mode - 1], sr),
-                _ => (mono, mono),
+            let (left, right) = match &mut self.chorus {
+                Some(chorus) => chorus.play(mono, tone.chorus, &CHORUS, sr),
+                None => (mono, mono),
             };
             let left = soft_saturate(left * tone.gain);
             let right = soft_saturate(right * tone.gain);
@@ -261,7 +262,7 @@ impl Plugin for Juno106Synth {
             default: PARAM_DEFAULTS[index],
             unit: match index {
                 P_ATTACK | P_DECAY | P_RELEASE => "s".into(),
-                P_LFO_RATE => "Hz".into(),
+                P_LFO_RATE | P_CUTOFF => "Hz".into(),
                 _ => "".into(),
             },
         })

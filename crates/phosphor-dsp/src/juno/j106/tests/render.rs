@@ -191,8 +191,16 @@ fn all_sound_off_and_all_notes_off() {
 }
 
 #[test]
-fn unison_is_louder_than_one_voice() {
-    let one = peak(&render(&mut synth(&[(P_CHORUS, knob_for(0, 4))]), &[note_on(48, 0)], 0.5));
-    let six = peak(&render(&mut synth(&[(P_CHORUS, knob_for(0, 4)), (P_ASSIGN, knob_for(2, 3))]), &[note_on(48, 0)], 0.5));
-    assert!(six > 2.0 * one, "unison {six} is not louder than one voice {one}");
+fn unison_is_six_free_running_voices() {
+    // Louder, as the instrument is, by about the √6 six voices at unrelated
+    // phases sum to — not the six times of six ramps in step.
+    let rms = |samples: &[f32]| (samples.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / samples.len() as f64).sqrt();
+    let tail = |s: &mut Juno106Synth| {
+        let out = render(s, &[note_on(48, 0)], 0.5);
+        rms(&out[out.len() / 2..])
+    };
+    let one = tail(&mut synth(&[(P_CHORUS, knob_for(0, 4))]));
+    let six = tail(&mut synth(&[(P_CHORUS, knob_for(0, 4)), (P_ASSIGN, knob_for(2, 3))]));
+    let ratio = six / one;
+    assert!((1.7..3.2).contains(&ratio), "unison is {ratio:.2} times one voice; six unrelated phases sum to about 2.45");
 }

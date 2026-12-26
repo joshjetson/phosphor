@@ -2,9 +2,9 @@
 //! answers (see `synth::shapes`), read through the same laws the firmware
 //! and the voices run.
 
-use crate::synth::{ladder_db, one_pole_db, shelf_db, EnvCurve, EnvShape, LfoPicture, Wave};
+use crate::synth::{one_pole_db, shelf_db, Attack, EnvCurve, EnvShape, LfoPicture, Wave};
 
-use super::super::ladder::ringing_at;
+use super::super::ladder::{response_db, ringing_at};
 use super::super::switches::selector;
 use super::circuits::{HPF_CORNERS, SHELF_POLE_HZ, SHELF_TOP_DB, SHELF_ZERO_HZ};
 use super::curves::{self, ENV_FULL, TICK_SECONDS};
@@ -35,7 +35,7 @@ pub fn filter_env(params: &[f32]) -> EnvShape {
         decay,
         sustain: f64::from(sustain) / f64::from(ENV_FULL),
         release,
-        curve: EnvCurve { attack_aim: 1.0, attack_constants: 1.0, linear_attack: true, decay: decay_fall, release: release_fall },
+        curve: EnvCurve { attack: Attack::Linear, decay: decay_fall, release: release_fall },
     }
 }
 
@@ -58,10 +58,8 @@ pub fn filter_corner_hz(params: &[f32]) -> f64 {
 #[must_use]
 pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
     let resonance = f64::from(byte(knob(params, P_RESO))) / 127.0;
-    let corner = ringing_at(filter_corner_hz(params), resonance, sample_rate).min(sample_rate * 0.45);
-    let lift = 20.0 * (1.0 + resonance * 0.5).log10();
-    let ladder = ladder_db(hz, corner, resonance * 4.0, sample_rate) + lift;
-    ladder
+    let corner = ringing_at(filter_corner_hz(params), resonance, sample_rate);
+    response_db(hz, corner, resonance, sample_rate)
         + match selector(knob(params, P_HPF), 4) {
             0 => shelf_db(hz, SHELF_POLE_HZ, SHELF_ZERO_HZ, SHELF_TOP_DB, sample_rate),
             1 => 0.0,

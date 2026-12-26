@@ -92,9 +92,10 @@ pub(super) struct JunoVoice {
 }
 
 impl JunoVoice {
-    pub(super) fn new(sr: f64) -> Self {
+    /// Voice number `index` of the six, at the sample rate `sr`.
+    pub(super) fn new(sr: f64, index: usize) -> Self {
         Self {
-            dco: JunoDco::new(),
+            dco: JunoDco::for_voice(index),
             hpf: JunoHpf::new(),
             filter: JunoFilter::new(),
             env: JunoEnvelope::new(sr),

@@ -114,10 +114,7 @@ pub fn is_discrete(index: usize) -> bool {
 /// The knob position one step up or down from `value`, by index (see
 /// [`switches::step`]). Sliders are unchanged.
 pub fn step_discrete(index: usize, value: f32, up: bool) -> f32 {
-    match discrete_steps(index) {
-        Some(count) => switches::step(value, count, up),
-        None => value,
-    }
+    switches::step(value, discrete_steps(index), up)
 }
 
 /// Label for a switch position, or `None` for a slider.

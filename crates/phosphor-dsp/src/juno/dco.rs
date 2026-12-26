@@ -35,11 +35,17 @@ pub(super) enum Polarity {
     Rising,
 }
 
+/// The phase step a sample for `freq`, held between 0.1 Hz and just short
+/// of Nyquist.
+#[inline]
+fn step_for(freq: f64, sr: f64) -> f64 {
+    freq.clamp(0.1, sr * 0.45) / sr
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct JunoDco {
     phase: f64,
     sub_phase: bool, // flip-flop for sub-oscillator
-    freq: f64,
     dt: f64,
     /// The step the counter takes up at its next reset. The 106's divider is
     /// only reloaded at the start of a cycle, so a new pitch lands there;
@@ -51,7 +57,7 @@ pub(super) struct JunoDco {
 
 impl JunoDco {
     pub(super) fn new() -> Self {
-        Self { phase: 0.0, sub_phase: false, freq: 440.0, dt: 0.01, next_dt: 0.01, polarity: Polarity::Falling }
+        Self { phase: 0.0, sub_phase: false, dt: 0.01, next_dt: 0.01, polarity: Polarity::Falling }
     }
 
     /// The same DCO with its ramp running the other way.
@@ -59,17 +65,31 @@ impl JunoDco {
         Self { polarity, ..self }
     }
 
+    /// The DCO for voice `voice` of six, its ramp started where that voice's
+    /// own counter might be.
+    ///
+    /// On the instrument each voice's counter has run free since power-on,
+    /// so no two are in step. Six ramps started together sum as one, and
+    /// unison is one voice six times as loud; six at random phases sum, on
+    /// average, to √6 of a voice in every harmonic. These six are a fixed
+    /// draw that does just that — each of the first eight harmonics sums to
+    /// between 1.7 and 3.0 — so every render is the same. An even spread
+    /// round the cycle would not do: the golden-ratio steps tried first left
+    /// the fundamental at 0.85 of one voice.
+    pub(super) fn for_voice(voice: usize) -> Self {
+        const START: [f64; 6] = [0.0, 0.9278, 0.3012, 0.9168, 0.1435, 0.478];
+        Self { phase: START[voice % START.len()], ..Self::new() }
+    }
+
     pub(super) fn set_freq(&mut self, freq: f64, sr: f64) {
-        self.freq = freq.clamp(0.1, sr * 0.45);
-        self.dt = self.freq / sr;
+        self.dt = step_for(freq, sr);
         self.next_dt = self.dt;
     }
 
-    /// A new step per sample, `freq / sr`, taken up only at the next reset,
-    /// as the Juno-106's counters take a new divide ratio. The caller has
-    /// bounded it.
-    pub(super) fn reload_at_reset(&mut self, dt: f64) {
-        self.next_dt = dt;
+    /// A new pitch taken up only at the next reset, as the Juno-106's
+    /// counters take a new divide ratio.
+    pub(super) fn reload_at_reset(&mut self, freq: f64, sr: f64) {
+        self.next_dt = step_for(freq, sr);
     }
 
     /// Returns (saw, pulse, sub_osc).

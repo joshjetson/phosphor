@@ -25,7 +25,7 @@ impl JunoLfo {
         self.level = if self.hold + self.fade <= 0.0 { 1.0 } else { 0.0 };
     }
 
-    /// Returns triangle LFO output (-1..1).
+    /// Returns triangle LFO output (-1..1), through the delay.
     pub(super) fn tick(&mut self, sr: f64) -> f64 {
         self.phase += self.rate / sr;
         if self.phase >= 1.0 { self.phase -= 1.0; }
@@ -33,8 +33,12 @@ impl JunoLfo {
             self.elapsed += 1.0 / sr;
             self.level = ((self.elapsed - self.hold) / self.fade.max(1e-6)).clamp(0.0, 1.0);
         }
-        // Triangle wave
-        let tri = if self.phase < 0.5 { 4.0 * self.phase - 1.0 } else { 3.0 - 4.0 * self.phase };
-        tri * self.level
+        self.wave() * self.level
+    }
+
+    /// The triangle itself, -1..1, not held back by the delay: what the
+    /// bender lever's push brings in.
+    pub(super) fn wave(&self) -> f64 {
+        if self.phase < 0.5 { 4.0 * self.phase - 1.0 } else { 3.0 - 4.0 * self.phase }
     }
 }

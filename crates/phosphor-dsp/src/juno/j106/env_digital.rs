@@ -52,10 +52,6 @@ impl DigitalEnv {
         }
     }
 
-    pub(super) fn kill(&mut self) {
-        *self = Self::new();
-    }
-
     /// One firmware tick.
     pub(super) fn tick(&mut self, s: &EnvSettings) -> u16 {
         match self.stage {

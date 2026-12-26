@@ -11,42 +11,8 @@
 
 use super::super::dco::{JunoDco, MixLevels, Polarity};
 use super::super::ladder::{gain_for, ringing_at, Ladder};
+use super::super::ramp::Ramp;
 use super::firmware::Cv;
-
-/// A voltage moving in a straight line toward the value the last tick set.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Ramp {
-    value: f64,
-    target: f64,
-    step: f64,
-}
-
-impl Ramp {
-    pub(super) const fn at(value: f64) -> Self {
-        Self { value, target: value, step: 0.0 }
-    }
-
-    /// Head for `target` over one tick, from where the last tick left it.
-    /// `per_sample` is one over the samples in a tick.
-    pub(super) fn retarget(&mut self, target: f64, per_sample: f64) {
-        self.value = self.target;
-        self.target = target;
-        self.step = (target - self.value) * per_sample;
-    }
-
-    /// The next sample's value, never past the target: a tick is not a
-    /// whole number of samples, so the last one is cut short.
-    #[inline]
-    pub(super) fn next(&mut self) -> f64 {
-        self.value += self.step;
-        self.value = if self.step >= 0.0 { self.value.min(self.target) } else { self.value.max(self.target) };
-        self.value
-    }
-
-    fn is_resting_at_zero(&self) -> bool {
-        self.value == 0.0 && self.target == 0.0
-    }
-}
 
 #[derive(Debug, Clone)]
 pub(super) struct Voice {
@@ -60,9 +26,10 @@ pub(super) struct Voice {
 }
 
 impl Voice {
-    pub(super) fn new() -> Self {
+    /// Voice number `index` of the six.
+    pub(super) fn new(index: usize) -> Self {
         Self {
-            dco: JunoDco::new().with_polarity(Polarity::Rising),
+            dco: JunoDco::for_voice(index).with_polarity(Polarity::Rising),
             ladder: Ladder::new(),
             vca: Ramp::at(0.0),
             gain: Ramp::at(0.0),
@@ -83,7 +50,7 @@ impl Voice {
             self.dco.set_freq(cv.pitch_hz, sr);
             self.ladder.start(resonance);
         } else {
-            self.dco.reload_at_reset(cv.pitch_hz.clamp(0.1, sr * 0.45) / sr);
+            self.dco.reload_at_reset(cv.pitch_hz, sr);
         }
         self.vca.retarget(cv.vca, per_sample);
         self.gain.retarget(gain_for(ringing_at(cv.cutoff_hz, resonance, sr), sr), per_sample);
@@ -106,6 +73,6 @@ impl Voice {
     /// The VCA's level this sample, for tests that watch the ramp.
     #[cfg(test)]
     pub(super) fn vca(&self) -> f64 {
-        self.vca.value
+        self.vca.value()
     }
 }

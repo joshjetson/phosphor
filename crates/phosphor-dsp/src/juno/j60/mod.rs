@@ -30,8 +30,6 @@ mod pictures;
 mod voice;
 
 #[cfg(test)]
-mod picture_tests;
-#[cfg(test)]
 mod tests;
 
 pub use bank::{patch_index, patch_knob, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, PATCH_NUMBERS};
@@ -48,14 +46,15 @@ use super::chorus::BbdChorus;
 use super::noise::NoiseGen;
 use super::switches::{knob_for, selector};
 use bank::BANK;
+use circuits::CHORUS;
 use curves::*;
 use lfo::JunoLfo;
 use voice::*;
 
 #[cfg(test)]
-use super::{dco::JunoDco, TWO_PI};
+use super::{dco::JunoDco, ladder::Ladder, TWO_PI};
 #[cfg(test)]
-use circuits::{chorus_mode, JunoFilter, JunoHpf, HPF_CORNERS};
+use circuits::{chorus_mode, exact_gain, table_gain, JunoFilter, JunoHpf, HPF_CORNERS};
 #[cfg(test)]
 use env_rc::{EnvStage, JunoEnvelope};
 
@@ -66,8 +65,12 @@ const MAX_VOICES: usize = 6;
 /// slider that this panel does not carry, so its reach is fixed here.
 const BEND_CENTS: f64 = 200.0;
 
-/// How much of the DCO's LFO slider the mod wheel adds at the top: half of
-/// it, ±50 cents of vibrato, as pushing the 60's lever brings the LFO in.
+/// The vibrato the mod wheel brings in at the top, as a share of the DCO
+/// LFO slider's full travel: half of it, ±50 cents, as pushing the 60's
+/// lever brings the LFO in. It adds to the slider's own vibrato, the two
+/// together held to the slider's full depth, and it is not held back by
+/// the LFO delay, which shapes the panel's vibrato and not the player's
+/// hand.
 const WHEEL_VIBRATO: f64 = 0.5;
 
 /// Fixed headroom trim on the chorus output, applied after the level slider.
@@ -246,7 +249,7 @@ impl Plugin for Juno60Synth {
 
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
         self.sample_rate = sample_rate;
-        self.voices = (0..MAX_VOICES).map(|_| JunoVoice::new(sample_rate)).collect();
+        self.voices = (0..MAX_VOICES).map(|index| JunoVoice::new(sample_rate, index)).collect();
         self.chorus = Some(BbdChorus::new(sample_rate));
         self.noise = NoiseGen::new(sample_rate);
     }
@@ -305,15 +308,13 @@ impl Plugin for Juno60Synth {
             let lfo_out = self.lfo.tick(sr);
             let noise_val = self.noise.tick();
 
-            // The LFO's vibrato and the pitch wheel, the same ratio for every
-            // voice. Skipped rather than raised to the power of zero when
-            // neither moves the pitch, which is most patches most of the
-            // time. With the wheels at rest this is the arithmetic the 60
-            // always did, to the bit: adding zero changes nothing.
-            let depth = (patch.lfo_to_pitch + self.bender.wheel * WHEEL_VIBRATO).min(1.0);
-            let pitch_ratio = if depth > 0.0 || self.bender.bend != 0.0 {
-                let pitch_mod = lfo_out * depth * LFO_PITCH_CENTS + self.bender.bend * BEND_CENTS;
-                2.0f64.powf(pitch_mod / 1200.0)
+            // The LFO's vibrato, the lever's and the pitch wheel, the same
+            // ratio for every voice. Skipped when none of them moves the
+            // pitch, which is most patches most of the time.
+            let lever_depth = (self.bender.wheel * WHEEL_VIBRATO).min(1.0 - patch.lfo_to_pitch);
+            let pitch_ratio = if patch.lfo_to_pitch > 0.0 || lever_depth > 0.0 || self.bender.bend != 0.0 {
+                let vibrato = lfo_out * patch.lfo_to_pitch + self.lfo.wave() * lever_depth;
+                ((vibrato * LFO_PITCH_CENTS + self.bender.bend * BEND_CENTS) / 1200.0).exp2()
             } else {
                 1.0
             };
@@ -326,7 +327,7 @@ impl Plugin for Juno60Synth {
 
             // BBD Chorus
             let (left, right) = if let Some(ref mut chorus) = self.chorus {
-                chorus.process(mono, patch.chorus, sr)
+                chorus.play(mono, usize::from(patch.chorus), &CHORUS, sr)
             } else {
                 (mono, mono)
             };
