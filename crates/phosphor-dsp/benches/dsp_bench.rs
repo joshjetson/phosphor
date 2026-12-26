@@ -10,7 +10,7 @@ use phosphor_dsp::fx::tape::{
 use phosphor_dsp::fx::compressor::{
     Compressor, Sense, PARAM_RATIO, PARAM_SC_HPF_HZ, PARAM_SENSE, PARAM_THRESHOLD_DB,
 };
-use phosphor_dsp::{jupiter, prophet6, teo5};
+use phosphor_dsp::{jupiter, organ, prophet6, teo5};
 use phosphor_plugin::{MidiEvent, Plugin};
 
 fn bench_sine_64(c: &mut Criterion) {
@@ -118,6 +118,71 @@ fn bench_teo5_chord(c: &mut Criterion) {
             let mut outs: [&mut [f32]; 2] = [&mut left, &mut right];
             synth.process(&[], &mut outs, if first { &events } else { &[] });
             first = false;
+        });
+    });
+}
+
+/// The organ, one 128-frame block at 48 kHz (2.667 ms of sound): a held
+/// eight-note chord on the default registration, the Leslie turning. Its
+/// cost does not depend on the keys held — every wheel turns, and each
+/// manual is one sum over the wheels — so this is also what one key costs.
+fn bench_b3_chord(c: &mut Criterion) {
+    let mut organ = organ::B3Organ::new();
+    organ.init(48_000.0, 128);
+    let mut left = vec![0.0f32; 128];
+    let mut right = vec![0.0f32; 128];
+    let events: Vec<MidiEvent> = [36u8, 43, 48, 52, 55, 59, 62, 67]
+        .iter()
+        .map(|&note| MidiEvent { sample_offset: 0, status: 0x90, data1: note, data2: 100 })
+        .collect();
+    let mut first = true;
+    c.bench_function("organ_b3_chord_128_samples", |b| {
+        b.iter(|| {
+            let mut outs: [&mut [f32]; 2] = [&mut left, &mut right];
+            organ.process(&[], &mut outs, if first { &events } else { &[] });
+            first = false;
+        });
+    });
+}
+
+/// The organ's worst case, as the build plan sets it: both manuals and the
+/// pedals all held, a glissando running over all three (every block a key
+/// struck and let go on each, with the click at its deepest, so the click's
+/// pool is always busy), the drive on and the Leslie forever between slow
+/// and fast.
+fn bench_b3_glissando(c: &mut Criterion) {
+    let mut organ = organ::B3Organ::new();
+    organ.init(48_000.0, 128);
+    for (control, value) in [(organ::P_KEYS, 0.5), (organ::P_CLICK, 1.0), (organ::P_DRIVE, 0.5), (organ::P_PEDAL_16, 1.0)] {
+        organ.set_parameter(control, value);
+    }
+    let mut left = vec![0.0f32; 128];
+    let mut right = vec![0.0f32; 128];
+    let mut held: Vec<MidiEvent> = Vec::new();
+    for (channel, notes) in [(0u8, 36u8..=96), (1, 36..=96), (2, 24..=48)] {
+        held.extend(notes.map(|note| MidiEvent { sample_offset: 0, status: 0x90 | channel, data1: note, data2: 100 }));
+    }
+    let mut outs: [&mut [f32]; 2] = [&mut left, &mut right];
+    organ.process(&[], &mut outs, &held);
+    let mut step = 0usize;
+    c.bench_function("organ_b3_glissando_128_samples", |b| {
+        b.iter(|| {
+            step += 1;
+            if step.is_multiple_of(200) {
+                let fast = (step / 200).is_multiple_of(2);
+                organ.set_parameter(organ::P_LESLIE, if fast { 0.9 } else { 0.5 });
+            }
+            let note = 36 + (step % 61) as u8;
+            let events: Vec<MidiEvent> = (0..3u8)
+                .flat_map(|channel| {
+                    [
+                        MidiEvent { sample_offset: 0, status: 0x80 | channel, data1: note, data2: 0 },
+                        MidiEvent { sample_offset: 64, status: 0x90 | channel, data1: note, data2: 127 },
+                    ]
+                })
+                .collect();
+            let mut outs: [&mut [f32]; 2] = [&mut left, &mut right];
+            organ.process(&[], &mut outs, &events);
         });
     });
 }
@@ -352,6 +417,8 @@ criterion_group!(
     bench_prophet6_chord,
     bench_teo5_chord,
     bench_jupiter_chord,
+    bench_b3_chord,
+    bench_b3_glissando,
     bench_sine_64,
     bench_saw_64,
     bench_square_64,

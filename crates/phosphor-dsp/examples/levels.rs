@@ -19,7 +19,7 @@
 use phosphor_dsp::level::saturation_input;
 use phosphor_dsp::juno::j106;
 use phosphor_dsp::{
-    drum_rack, dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5,
+    drum_rack, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5,
 };
 use phosphor_plugin::{MidiEvent, Plugin};
 
@@ -95,7 +95,8 @@ const VOICINGS: [(&str, &[u8]); 5] = [
     ("8note", &[36, 43, 48, 55, 60, 64, 67, 72]),
 ];
 
-const INSTRUMENTS: [(&str, usize); 10] = [
+const INSTRUMENTS: [(&str, usize); 11] = [
+    ("b3", organ::PATCH_COUNT),
     ("dx7", dx7::VOICE_COUNT),
     ("jupiter", jupiter::PATCH_COUNT),
     ("odyssey", odyssey::PATCH_COUNT),
@@ -110,7 +111,8 @@ const INSTRUMENTS: [(&str, usize); 10] = [
 
 /// The loudest preset of each bank, measured on an eight-note chord at
 /// velocity 127. Re-derive with the `scan` mode after editing a bank.
-const LOUDEST: [(&str, usize); 10] = [
+const LOUDEST: [(&str, usize); 11] = [
+    ("b3", 16), // Big Chords
     ("dx7", 147),
     ("jupiter", 40), // 61 STARTING UP, whose peak needs `BLOCKS` past 5.5 s
     ("odyssey", 1),
@@ -186,6 +188,11 @@ fn build(name: &str, patch: usize) -> Box<dyn Plugin> {
             s.set_parameter(teo5::P_PROGRAM, program);
             Box::new(s)
         }
+        "b3" => {
+            let mut s = organ::B3Organ::new();
+            s.set_parameter(organ::P_PATCH, organ::patch_knob(patch));
+            Box::new(s)
+        }
         _ => {
             let mut s = synth::PhosphorSynth::new();
             s.set_parameter(synth::P_PATCH, synth::patch_knob(patch));
@@ -206,6 +213,7 @@ fn patch_name(name: &str, index: usize) -> &'static str {
         "prophet6" => prophet6::program_name(index),
         "teo5" => teo5::program_name(index),
         "phosphor" => synth::PATCH_NAMES[index],
+        "b3" => organ::PATCH_NAMES[index],
         _ => "-",
     }
 }
@@ -271,7 +279,8 @@ const ORDINARY: &[u8] = &[60, 64, 67];
 /// The median preset of each bank by triad RMS — the same indices
 /// `tests/headroom.rs` uses to check the instruments are level-matched, so
 /// the RMS column here and that assertion move together.
-const MEDIAN: [(&str, usize); 10] = [
+const MEDIAN: [(&str, usize); 11] = [
+    ("b3", 12),
     ("dx7", 8), ("jupiter", 1), ("odyssey", 0), ("juno", 3), ("juno106", 108), ("rhodes", 13),
     ("phatty", 78), ("phosphor", 0), ("prophet6", 19), ("teo5", 107),
 ];
@@ -280,7 +289,8 @@ const MEDIAN: [(&str, usize); 10] = [
 /// duophonic Odyssey does not stack the way the polys do and its worst case
 /// is not reliably a chord — most of its bank peaks louder on a single note,
 /// and `tests/headroom.rs` sweeps it on both.
-const WORST: [(&str, usize, &str, &[u8]); 10] = [
+const WORST: [(&str, usize, &str, &[u8]); 11] = [
+    ("b3", 16, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]), // Big Chords
     ("dx7", 147, "8note", &[36, 43, 48, 55, 60, 64, 67, 72]),
     // 61 STARTING UP. Its peak lands 5.5 s into a held chord, so it is the
     // one entry here that `BLOCKS` has to be long enough to see.

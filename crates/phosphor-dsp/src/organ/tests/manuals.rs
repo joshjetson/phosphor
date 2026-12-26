@@ -147,8 +147,8 @@ fn the_upper_manual_plays_the_set_its_adjust_key_chose() {
     let mut organ = organ_with(p);
     let out = render(&mut organ, &[held(MIDDLE_C)], (RATE * 0.5) as usize);
     let level = |bar: usize| tone_amplitude(&out, wheel_hz(usize::from(MANUAL[MIDDLE_C_KEY][bar])), RATE);
-    assert!(level(3) > 0.01, "the A# set's 4' is silent");
-    assert!(level(2) < 1.0e-4, "the B set's 8' is heard on A#");
+    assert!(level(3) > 1.0e-3, "the A# set's 4' is silent");
+    assert!(level(2) < level(3) * 1.0e-2, "the B set's 8' is heard on A#");
 }
 
 /// A pedal on the third channel plays C1 from the first wheel, with its

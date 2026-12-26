@@ -78,7 +78,15 @@ const CONSOLE_SCALE: f64 = 0.1;
 /// median program at the loudness of the other instruments (see
 /// `OUTPUT_TRIM` in dx7.rs for the reasoning and
 /// `instruments_are_level_matched` for the check).
-const OUTPUT_TRIM: f32 = 0.4;
+///
+/// Measured (`examples/levels.rs`): the bank's median by triad RMS is 12
+/// Theatre Tibia, at −32.3 dBFS with this trim, among the other banks'
+/// medians (−38.7 to −30.4); the default program's triad peaks at −18 dBFS.
+/// An organ sustains, so its RMS stands nearer its peak than a plucked
+/// patch's does, and it is matched on RMS as the keyboards are. The loudest
+/// program, Big Chords, peaks at 0.40 on an eight-note chord at velocity
+/// 127, well under the saturator's knee.
+const OUTPUT_TRIM: f32 = 0.2;
 
 pub struct B3Organ {
     pub params: [f32; PARAM_COUNT],

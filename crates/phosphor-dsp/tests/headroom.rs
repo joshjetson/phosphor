@@ -36,7 +36,7 @@
 use phosphor_dsp::juno::j106;
 use phosphor_dsp::level::{saturation_input, SATURATION_KNEE};
 use phosphor_dsp::{
-    drum_rack, dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5,
+    drum_rack, dx7, juno, jupiter, odyssey, organ, phatty, prophet6, rhodes, synth, teo5,
 };
 use phosphor_plugin::{MidiEvent, Plugin};
 
@@ -198,6 +198,16 @@ fn teo5_program(index: usize) -> teo5::Teo5 {
 }
 
 fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
+    // The organ's loudest program on an eight-note chord is Big Chords; the
+    // loudest its panel goes is every drawbar out with the percussion at
+    // normal volume, fast, and the drive at the top.
+    let mut b3_big = organ::B3Organ::new();
+    b3_big.set_parameter(organ::P_PATCH, organ::patch_knob(16));
+    let mut b3_full = organ::B3Organ::new();
+    b3_full.set_parameter(organ::P_PATCH, organ::patch_knob(10));
+    for (control, value) in [(organ::P_PERC, 1.0), (organ::P_PERC_SOFT, 0.0), (organ::P_PERC_FAST, 1.0), (organ::P_DRIVE, 1.0)] {
+        b3_full.set_parameter(control, value);
+    }
     let dx7_timpani = dx7_voice(147);
     let dx7_harp = dx7_voice(60);
     let dx7_clarinet = dx7_voice(195);
@@ -251,6 +261,8 @@ fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
         ("prophet6 031 Hi Hat", Box::new(p6_hat)),
         ("teo5 123 Trancendance", Box::new(teo5_loudest)),
         ("phosphor", Box::new(synth::PhosphorSynth::new())),
+        ("b3 Big Chords", Box::new(b3_big)),
+        ("b3 Full Organ, percussion and drive", Box::new(b3_full)),
     ]
 }
 
@@ -266,6 +278,7 @@ fn defaults() -> Vec<(&'static str, Box<dyn Plugin>)> {
         ("prophet6 default", Box::new(prophet6::Prophet6::new())),
         ("teo5 default", Box::new(teo5::Teo5::new())),
         ("phosphor default", Box::new(synth::PhosphorSynth::new())),
+        ("b3 default", Box::new(organ::B3Organ::new())),
     ]
 }
 
@@ -394,6 +407,12 @@ fn no_patch_in_any_bank_exceeds_the_target() {
         s.set_parameter(rhodes::P_PATCH, rhodes::patch_knob(index));
         let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
         check_patch(&m, "rhodes", rhodes::PATCH_NAMES[index], &mut worst);
+    }
+    for index in 0..organ::PATCH_COUNT {
+        let mut s = organ::B3Organ::new();
+        s.set_parameter(organ::P_PATCH, organ::patch_knob(index));
+        let m = render(&mut s, TWO_HAND_EIGHT, 127, SWEEP_BLOCKS);
+        check_patch(&m, "b3", organ::PATCH_NAMES[index], &mut worst);
     }
     for index in 0..phatty::PATCH_COUNT {
         // Monophonic: a chord is one note here, and a low one is the worst
@@ -1207,8 +1226,12 @@ fn instruments_are_level_matched() {
     // The TEO-5's is 107 Santur, the median of its 256 factory programs by
     // triad RMS.
     let mut teo5_mid = teo5_program(107);
+    // The B3's is 12 Theatre Tibia, the median of its 28 by triad RMS.
+    let mut b3_mid = organ::B3Organ::new();
+    b3_mid.set_parameter(organ::P_PATCH, organ::patch_knob(12));
 
     let levels = [
+        ("b3", triad_rms(&mut b3_mid)),
         ("dx7", triad_rms(&mut dx7_mid)),
         ("jupiter", triad_rms(&mut jupiter_mid)),
         ("odyssey", triad_rms(&mut odyssey_mid)),
