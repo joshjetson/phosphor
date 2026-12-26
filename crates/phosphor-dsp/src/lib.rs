@@ -12,6 +12,7 @@ pub mod jupiter;
 pub mod level;
 pub mod memo;
 pub mod meter;
+mod midi;
 mod noise;
 pub mod odyssey;
 pub mod oscillator;

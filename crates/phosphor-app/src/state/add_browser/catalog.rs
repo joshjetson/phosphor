@@ -145,7 +145,10 @@ impl Pick {
 /// the add menu has always opened on.
 pub const SYNTH_GROUPS: &[(&str, &[InstrumentType])] = &[
     ("phosphor", &[InstrumentType::Synth]),
-    ("analog poly", &[InstrumentType::Juno60, InstrumentType::Jupiter8, InstrumentType::Prophet6, InstrumentType::Teo5]),
+    (
+        "analog poly",
+        &[InstrumentType::Juno60, InstrumentType::Juno106, InstrumentType::Jupiter8, InstrumentType::Prophet6, InstrumentType::Teo5],
+    ),
     ("mono \u{b7} duo", &[InstrumentType::Odyssey, InstrumentType::LittlePhatty]),
     ("fm \u{b7} keys", &[InstrumentType::DX7, InstrumentType::Rhodes]),
 ];
@@ -183,6 +186,7 @@ pub fn patch_count(instrument: InstrumentType) -> usize {
         InstrumentType::Synth => synth::PATCH_COUNT,
         InstrumentType::Jupiter8 => jupiter::PATCH_COUNT,
         InstrumentType::Juno60 => juno::PATCH_COUNT,
+        InstrumentType::Juno106 => juno::j106::PATCH_COUNT,
         InstrumentType::Odyssey => odyssey::PATCH_COUNT,
         InstrumentType::Rhodes => rhodes::PATCH_COUNT,
         InstrumentType::LittlePhatty => phatty::PATCH_COUNT,

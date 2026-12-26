@@ -67,6 +67,13 @@ fn instrument_card(instrument: InstrumentType) -> Card {
             "6 voices \u{b7} poly",
             "lush pads, string machines, soft brass stabs, chords that sit behind a vocal",
         ),
+        I::Juno106 => card(
+            "one DCO, bass boost, chorus",
+            "The Juno with a digital brain: snappy envelopes, a bass-boosting high-pass, portamento and a hidden unison.",
+            &["bass", "stabs", "pads", "unison", "chorus"],
+            "6 voices \u{b7} poly or unison",
+            "house and synth-pop bass, organ stabs, bright plucks, unison leads",
+        ),
         I::Jupiter8 => card(
             "two VCOs, big and bright",
             "Two oscillators a voice, cross-mod and sync, and a filter that opens into a huge, bright poly sound.",

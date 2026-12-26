@@ -27,6 +27,7 @@ use crate::state::{FxType, InstrumentType};
 pub enum FaceDevice {
     Synth,
     Juno60,
+    Juno106,
     Jupiter8,
     Odyssey,
     LittlePhatty,
@@ -40,9 +41,10 @@ pub enum FaceDevice {
 }
 
 impl FaceDevice {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Synth,
         Self::Juno60,
+        Self::Juno106,
         Self::Jupiter8,
         Self::Odyssey,
         Self::LittlePhatty,
@@ -61,6 +63,7 @@ impl FaceDevice {
         Some(match instrument {
             InstrumentType::Synth => Self::Synth,
             InstrumentType::Juno60 => Self::Juno60,
+            InstrumentType::Juno106 => Self::Juno106,
             InstrumentType::Jupiter8 => Self::Jupiter8,
             InstrumentType::Odyssey => Self::Odyssey,
             InstrumentType::LittlePhatty => Self::LittlePhatty,
@@ -90,6 +93,7 @@ impl FaceDevice {
         match self {
             Self::Synth => "synth",
             Self::Juno60 => "juno60",
+            Self::Juno106 => "juno106",
             Self::Jupiter8 => "jupiter8",
             Self::Odyssey => "odyssey",
             Self::LittlePhatty => "phatty",

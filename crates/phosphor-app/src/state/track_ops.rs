@@ -218,6 +218,7 @@ impl NavState {
             InstrumentType::Jupiter8 => "jup8".into(),
             InstrumentType::Odyssey => "odyss".into(),
             InstrumentType::Juno60 => "juno".into(),
+            InstrumentType::Juno106 => "j106".into(),
             InstrumentType::Rhodes => "rhode".into(),
             InstrumentType::Sampler => "smplr".into(),
             InstrumentType::LittlePhatty => "phaty".into(),

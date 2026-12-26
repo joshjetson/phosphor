@@ -22,6 +22,7 @@
 //! the ends as it always has.
 
 use crate::state::InstrumentType;
+use phosphor_dsp::juno::j106;
 use phosphor_dsp::{dx7, juno, jupiter, odyssey, phatty, prophet6, rhodes, synth, teo5};
 
 /// How many programs the stride key moves on an instrument with one bank.
@@ -37,6 +38,8 @@ const DX7: [usize; dx7::BANK_COUNT] = [dx7::PATCH_COUNT; dx7::BANK_COUNT];
 const JUPITER: [usize; 8] = [8; 8];
 /// 11 to 78: seven banks of eight.
 const JUNO: [usize; 7] = [8; 7];
+/// A11 to A88, then B11 to B88: sixteen banks of eight.
+const JUNO106: [usize; j106::BANK_COUNT] = [j106::PATCHES_PER_BANK; j106::BANK_COUNT];
 /// P.01–P.11, A.11–A.88, B.11–B.88, M.01–M.40, W.01–W.50.
 const SYNTH: [usize; 5] = [11, 64, 64, 40, 50];
 const ODYSSEY: [usize; 1] = [odyssey::PATCH_COUNT];
@@ -64,6 +67,7 @@ pub fn banks(instrument: InstrumentType) -> Option<&'static [usize]> {
         InstrumentType::DX7 => &DX7,
         InstrumentType::Jupiter8 => &JUPITER,
         InstrumentType::Juno60 => &JUNO,
+        InstrumentType::Juno106 => &JUNO106,
         InstrumentType::Synth => &SYNTH,
         InstrumentType::Odyssey => &ODYSSEY,
         InstrumentType::LittlePhatty => &PHATTY,
@@ -160,6 +164,7 @@ pub fn selected(instrument: InstrumentType, params: &[f32]) -> Option<usize> {
         InstrumentType::DX7 => dx7::voice_index(knob(dx7::P_BANK), knob(dx7::P_PATCH)),
         InstrumentType::Jupiter8 => jupiter::patch_index(knob(jupiter::P_PATCH)),
         InstrumentType::Juno60 => juno::patch_index(knob(juno::P_PATCH)),
+        InstrumentType::Juno106 => j106::patch_index(knob(j106::P_PATCH)),
         InstrumentType::Synth => synth::patch_index(knob(synth::P_PATCH)),
         InstrumentType::Odyssey => odyssey::patch_index(knob(odyssey::P_PATCH)),
         InstrumentType::LittlePhatty => phatty::patch_index(knob(phatty::P_PATCH)),
@@ -194,6 +199,7 @@ fn select(instrument: InstrumentType, params: &mut [f32], at: usize) {
         }
         InstrumentType::Jupiter8 => put(jupiter::P_PATCH, jupiter::patch_knob(at)),
         InstrumentType::Juno60 => put(juno::P_PATCH, juno::patch_knob(at)),
+        InstrumentType::Juno106 => put(j106::P_PATCH, j106::patch_knob(at)),
         InstrumentType::Synth => put(synth::P_PATCH, synth::patch_knob(at)),
         InstrumentType::Odyssey => put(odyssey::P_PATCH, odyssey::patch_knob(at)),
         InstrumentType::LittlePhatty => put(phatty::P_PATCH, phatty::patch_knob(at)),
@@ -221,12 +227,16 @@ pub fn step(instrument: InstrumentType, params: &mut [f32], param: usize, up: bo
 }
 
 /// Whether the program control's own labels say nothing of where in the
-/// bank the program is. The Jupiter, the Juno and the phosphor synth lead
-/// with their own numbers, `34 BRASS`, `A.72`; the rest are names alone,
-/// and a number typed into their program control is a place in the bank.
+/// bank the program is. The Jupiter, the Junos and the phosphor synth lead
+/// with their own numbers, `34 BRASS`, `A11 BRASS`, `A.72`; the rest are
+/// names alone, and a number typed into their program control is a place
+/// in the bank.
 #[must_use]
 pub fn unnumbered(instrument: InstrumentType) -> bool {
-    !matches!(instrument, InstrumentType::Jupiter8 | InstrumentType::Juno60 | InstrumentType::Synth)
+    !matches!(
+        instrument,
+        InstrumentType::Jupiter8 | InstrumentType::Juno60 | InstrumentType::Juno106 | InstrumentType::Synth
+    )
 }
 
 /// The number the instrument gives the first program of a bank: the

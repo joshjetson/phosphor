@@ -2525,10 +2525,7 @@ impl Plugin for OdysseySynth {
                         _ => {}
                     },
                     // The outer pitch pads.
-                    0xE0 => {
-                        let raw = i32::from(ev.data1) | (i32::from(ev.data2) << 7);
-                        voice.bend = f64::from(raw - 8192) / 8192.0;
-                    }
+                    0xE0 => voice.bend = crate::midi::pitch_bend(ev),
                     _ => {}
                 }
                 ei += 1;

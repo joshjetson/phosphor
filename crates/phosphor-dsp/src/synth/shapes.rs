@@ -17,21 +17,42 @@
 use super::{ATTACK_AIM, ENV_CONSTANTS, ENV_UNDERSHOOT, LADDER_RES_MAX};
 
 /// How an envelope's segments bend: the attack charges toward
-/// `attack_aim` and stops at 1.0 after `attack_constants` time constants;
-/// decay and release aim `undershoot` past their targets and arrive after
-/// `constants` of them.
+/// `attack_aim` and stops at 1.0 after `attack_constants` time constants,
+/// or with `linear_attack` climbs in a straight line; the decay and the
+/// release each fall as their [`Fall`] says.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EnvCurve {
     pub attack_aim: f64,
     pub attack_constants: f64,
+    /// A digital envelope's attack, a fixed step at a time: the aim and the
+    /// constants are not read.
+    pub linear_attack: bool,
+    pub decay: Fall,
+    pub release: Fall,
+}
+
+/// A falling segment: it aims `undershoot` of its distance past its target
+/// and arrives after `constants` time constants. A capacitor charging past
+/// its target and a digital multiply that loses a fixed amount a step are
+/// both this curve; for an exponential that lands on its target the two are
+/// tied, `constants = ln(1 + 1/undershoot)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fall {
     pub constants: f64,
     pub undershoot: f64,
 }
 
-/// The curve this synth's envelopes run, and the Juno's, Jupiter's,
+/// The curve this synth's envelopes run, and the Juno-60's, Jupiter's,
 /// Odyssey's, Little Phatty's and Prophet-6's: the measured Juno-60 one.
-pub const RC_CURVE: EnvCurve =
-    EnvCurve { attack_aim: ATTACK_AIM, attack_constants: 1.0, constants: ENV_CONSTANTS, undershoot: ENV_UNDERSHOOT };
+pub const RC_CURVE: EnvCurve = EnvCurve {
+    attack_aim: ATTACK_AIM,
+    attack_constants: 1.0,
+    linear_attack: false,
+    decay: RC_FALL,
+    release: RC_FALL,
+};
+
+const RC_FALL: Fall = Fall { constants: ENV_CONSTANTS, undershoot: ENV_UNDERSHOOT };
 
 /// An envelope's settings: a delay before the attack (most have none),
 /// three times in seconds and a sustain level, and the curve its segments
@@ -86,9 +107,9 @@ impl EnvShape {
         if self.release <= 0.0 || since >= self.release {
             return 0.0;
         }
-        let c = &self.curve;
-        let aim = -c.undershoot * from;
-        (aim + (from - aim) * (-c.constants * since / self.release).exp()).max(0.0)
+        let fall = &self.curve.release;
+        let aim = -fall.undershoot * from;
+        (aim + (from - aim) * (-fall.constants * since / self.release).exp()).max(0.0)
     }
 
     /// The level while the key is held.
@@ -99,6 +120,9 @@ impl EnvShape {
             return 0.0;
         }
         if t < self.attack {
+            if c.linear_attack {
+                return t / self.attack;
+            }
             return (c.attack_aim * (1.0 - (-c.attack_constants * t / self.attack).exp())).min(1.0);
         }
         let since = t - self.attack;
@@ -110,8 +134,8 @@ impl EnvShape {
             // A sustain of zero ends the note at the bottom of the decay.
             return s.max(0.0);
         }
-        let aim = s - c.undershoot * (1.0 - s);
-        (aim + (1.0 - aim) * (-c.constants * since / self.decay).exp()).max(s)
+        let aim = s - c.decay.undershoot * (1.0 - s);
+        (aim + (1.0 - aim) * (-c.decay.constants * since / self.decay).exp()).max(s)
     }
 }
 
@@ -168,6 +192,16 @@ pub(crate) fn ladder_tap(z: Complex, gg: f64, k: f64, poles: usize) -> Complex {
 pub fn one_pole_db(hz: f64, corner_hz: f64, high: bool, sample_rate: f64) -> f64 {
     let (lp, _) = one_pole(hz, stage_gain(corner_hz, sample_rate), sample_rate);
     power_db(if high { (1.0 - lp.0, -lp.1) } else { lp })
+}
+
+/// A first-order shelf built on the same one-pole, split at `pole_hz`:
+/// `hf_db` at the top and `hf_db` plus `zero_hz / pole_hz` at the bottom,
+/// `hf · (high + zero/pole · low)`.
+#[must_use]
+pub fn shelf_db(hz: f64, pole_hz: f64, zero_hz: f64, hf_db: f64, sample_rate: f64) -> f64 {
+    let (lp, _) = one_pole(hz, stage_gain(pole_hz, sample_rate), sample_rate);
+    let lift = zero_hz / pole_hz;
+    power_db((1.0 - lp.0 + lift * lp.0, -lp.1 + lift * lp.1)) + hf_db
 }
 
 /// `g / (1 + g)` for the prewarped corner.

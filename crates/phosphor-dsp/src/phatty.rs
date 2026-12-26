@@ -1776,12 +1776,9 @@ impl Plugin for LittlePhatty {
                         }
                     }
                     0x80 => self.note_off(event.data1, &panel),
-                    0xE0 => {
-                        // Fourteen bits, centre at 8192, and the two halves of
-                        // the travel have their own ranges.
-                        let raw = i32::from(event.data2) * 128 + i32::from(event.data1);
-                        self.bend = f64::from(raw - 8_192) / 8_192.0;
-                    }
+                    // The two halves of the travel have their own ranges,
+                    // applied where the bend is used.
+                    0xE0 => self.bend = crate::midi::pitch_bend(event),
                     0xB0 => match event.data1 {
                         1 => self.mod_wheel = f64::from(event.data2) / 127.0,
                         120 => self.kill_all(),

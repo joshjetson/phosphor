@@ -1,0 +1,137 @@
+//! The DCO: one ramp per voice, its pulse comparator and its sub flip-flop,
+//! and the mixer that follows them.
+
+// ── PolyBLEP ──
+
+#[inline]
+fn poly_blep(t: f64, dt: f64) -> f64 {
+    if t < dt {
+        let t = t / dt;
+        2.0 * t - t * t - 1.0
+    } else if t > 1.0 - dt {
+        let t = (t - 1.0) / dt;
+        t * t + 2.0 * t + 1.0
+    } else {
+        0.0
+    }
+}
+
+// ── DCO ──
+//
+// One ramp per voice, reset by the divider. On a Juno-6/60 the reset is a PNP
+// transistor fired on the falling edge of the clock and the integrator charges
+// positive, so the ramp is a *falling* sawtooth; on a Juno-106 the integrator
+// runs the other way and the sawtooth *rises*. Either way the pulse is a
+// comparator on that same ramp, so it is phase-locked to it and its edge lands
+// wherever the threshold crosses; the sub is a D-type flip-flop on the clock,
+// so it is exactly half the frequency and in phase with the reset.
+
+/// Which way the ramp runs between resets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Polarity {
+    /// The Juno-6 and Juno-60: 1 down to −1 across the period.
+    Falling,
+    /// The Juno-106: −1 up to 1.
+    Rising,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct JunoDco {
+    phase: f64,
+    sub_phase: bool, // flip-flop for sub-oscillator
+    freq: f64,
+    dt: f64,
+    /// The step the counter takes up at its next reset. The 106's divider is
+    /// only reloaded at the start of a cycle, so a new pitch lands there;
+    /// [`Self::set_freq`] takes it at once and keeps the two the same,
+    /// [`Self::reload_at_reset`] leaves it waiting for the reset.
+    next_dt: f64,
+    polarity: Polarity,
+}
+
+impl JunoDco {
+    pub(super) fn new() -> Self {
+        Self { phase: 0.0, sub_phase: false, freq: 440.0, dt: 0.01, next_dt: 0.01, polarity: Polarity::Falling }
+    }
+
+    /// The same DCO with its ramp running the other way.
+    pub(super) fn with_polarity(self, polarity: Polarity) -> Self {
+        Self { polarity, ..self }
+    }
+
+    pub(super) fn set_freq(&mut self, freq: f64, sr: f64) {
+        self.freq = freq.clamp(0.1, sr * 0.45);
+        self.dt = self.freq / sr;
+        self.next_dt = self.dt;
+    }
+
+    /// A new step per sample, `freq / sr`, taken up only at the next reset,
+    /// as the Juno-106's counters take a new divide ratio. The caller has
+    /// bounded it.
+    pub(super) fn reload_at_reset(&mut self, dt: f64) {
+        self.next_dt = dt;
+    }
+
+    /// Returns (saw, pulse, sub_osc).
+    pub(super) fn tick(&mut self, pulse_width: f64) -> (f64, f64, f64) {
+        let dt = self.dt;
+        self.phase += dt;
+        if self.phase >= 1.0 {
+            self.phase -= 1.0;
+            self.sub_phase = !self.sub_phase; // divide by 2
+            self.dt = self.next_dt;
+        }
+        let t = self.phase;
+
+        // Sawtooth: falling, 1 down to -1 across the period, or the same
+        // turned over. A branch on the switch rather than a multiply by ±1,
+        // so the falling ramp is the expression it always was.
+        let falling = 1.0 - 2.0 * t + poly_blep(t, dt);
+        let saw = match self.polarity {
+            Polarity::Falling => falling,
+            Polarity::Rising => -falling,
+        };
+
+        // Pulse: the comparator threshold on the same ramp
+        let pw = pulse_width.clamp(0.05, 0.95);
+        let mut pulse = if t < pw { 1.0 } else { -1.0 };
+        pulse += poly_blep(t, dt);
+        pulse -= poly_blep((t - pw).rem_euclid(1.0), dt);
+
+        // Sub-oscillator: square wave, one octave down
+        let sub = if self.sub_phase { 1.0 } else { -1.0 };
+
+        (saw, pulse, sub)
+    }
+}
+
+// ── Mixer ──
+
+/// The DCO mixer: two switches and two faders, the same four on both
+/// instruments.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct MixLevels {
+    pub(super) saw: bool,
+    pub(super) pulse: bool,
+    pub(super) sub: f64,
+    pub(super) noise: f64,
+}
+
+impl MixLevels {
+    /// One sample of the mix, from the DCO's `(saw, pulse, sub)` and the
+    /// shared noise.
+    #[inline]
+    pub(super) fn mix(&self, (saw, pulse, sub): (f64, f64, f64), noise: f64) -> f64 {
+        let mut mixed = 0.0;
+        let mut weight = 0.0;
+        if self.saw { mixed += saw; weight += 1.0; }
+        if self.pulse { mixed += pulse; weight += 1.0; }
+        mixed += sub * self.sub;
+        weight += self.sub;
+        mixed += noise * self.noise;
+        weight += self.noise;
+        // Scale so that adding a source raises the level rather than the peak.
+        if weight > 1.0 { mixed /= weight.sqrt(); }
+        mixed
+    }
+}

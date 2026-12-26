@@ -134,7 +134,8 @@ fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mu
     // A sampler in a plugin slot with no pads behind it is a sequencer's
     // child: its two globals are real, and the kit lives on a track of its
     // own. A drum rack playing the player's own kit says what its knobs no
-    // longer shape.
+    // longer shape, and a Juno-106 patch voiced for unison or an octave
+    // says so.
     let mut notes: Vec<Line> = Vec::new();
     if ctx.instrument == InstrumentType::Sampler && track.sampler.is_none() {
         notes.push(Line::from(Span::styled(
@@ -143,6 +144,9 @@ fn panel(frame: &mut Frame, area: Rect, ctx: &Ctx, track: &TrackState, hits: &mu
         )));
     }
     if let Some(note) = params::user_kit_note(ctx.nav) {
+        notes.push(Line::from(Span::styled(note, theme::muted())));
+    }
+    if let Some(note) = params::patch_note(ctx.nav) {
         notes.push(Line::from(Span::styled(note, theme::muted())));
     }
     let top = 1 + notes.len() as u16;

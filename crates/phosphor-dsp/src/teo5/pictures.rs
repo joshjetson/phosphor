@@ -7,14 +7,15 @@
 //! could be all of them, and the program's own settings are what it shows.
 
 use super::*;
-use crate::synth::{EnvCurve, EnvShape, LfoPicture, Wave};
+use crate::synth::{EnvCurve, EnvShape, Fall, LfoPicture, Wave};
 
 /// The curve both envelopes run — see [`ATTACK_AIM`].
 const ENV_CURVE: EnvCurve = EnvCurve {
     attack_aim: ATTACK_AIM,
     attack_constants: ATTACK_CONSTANTS,
-    constants: ENV_CONSTANTS,
-    undershoot: ENV_UNDERSHOOT,
+    linear_attack: false,
+    decay: Fall { constants: ENV_CONSTANTS, undershoot: ENV_UNDERSHOOT },
+    release: Fall { constants: ENV_CONSTANTS, undershoot: ENV_UNDERSHOOT },
 };
 
 /// The envelope that sweeps the cutoff: envelope 1 in the first routing,
@@ -117,8 +118,9 @@ fn gate_shape() -> EnvShape {
         curve: EnvCurve {
             attack_aim: 1.0,
             attack_constants: GATE_CONSTANTS,
-            constants: GATE_CONSTANTS,
-            undershoot: 0.0,
+            linear_attack: false,
+            decay: Fall { constants: GATE_CONSTANTS, undershoot: 0.0 },
+            release: Fall { constants: GATE_CONSTANTS, undershoot: 0.0 },
         },
     }
 }

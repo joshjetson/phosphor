@@ -17,12 +17,13 @@ use crate::test_support::{press, press_shift};
 use crate::ui::hit::{Control, Target};
 
 /// Every instrument with a factory set in banks, and its program control.
-const PROGRAMS: [(InstrumentType, usize); 9] = [
+const PROGRAMS: [(InstrumentType, usize); 10] = [
     (InstrumentType::Teo5, teo5::P_PROGRAM),
     (InstrumentType::Prophet6, prophet6::P_PROGRAM),
     (InstrumentType::DX7, dx7::P_PATCH),
     (InstrumentType::Jupiter8, jupiter::P_PATCH),
     (InstrumentType::Juno60, juno::P_PATCH),
+    (InstrumentType::Juno106, juno::j106::P_PATCH),
     (InstrumentType::Synth, synth::P_PATCH),
     (InstrumentType::Odyssey, odyssey::P_PATCH),
     (InstrumentType::LittlePhatty, phatty::P_PATCH),

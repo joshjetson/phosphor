@@ -223,6 +223,7 @@ pub fn defaults(instrument: InstrumentType) -> Vec<f32> {
         InstrumentType::Jupiter8 => phosphor_dsp::jupiter::PARAM_DEFAULTS.to_vec(),
         InstrumentType::Odyssey => phosphor_dsp::odyssey::PARAM_DEFAULTS.to_vec(),
         InstrumentType::Juno60 => phosphor_dsp::juno::PARAM_DEFAULTS.to_vec(),
+        InstrumentType::Juno106 => phosphor_dsp::juno::j106::PARAM_DEFAULTS.to_vec(),
         InstrumentType::Rhodes => phosphor_dsp::rhodes::PARAM_DEFAULTS.to_vec(),
         InstrumentType::LittlePhatty => phosphor_dsp::phatty::PARAM_DEFAULTS.to_vec(),
         InstrumentType::Prophet6 => phosphor_dsp::prophet6::param_defaults().to_vec(),

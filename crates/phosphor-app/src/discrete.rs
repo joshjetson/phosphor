@@ -53,6 +53,7 @@ pub fn is_discrete(instrument: InstrumentType, param: usize) -> bool {
         InstrumentType::Jupiter8 => phosphor_dsp::jupiter::is_discrete(param),
         InstrumentType::Odyssey => phosphor_dsp::odyssey::is_discrete(param),
         InstrumentType::Juno60 => phosphor_dsp::juno::is_discrete(param),
+        InstrumentType::Juno106 => phosphor_dsp::juno::j106::is_discrete(param),
         InstrumentType::Rhodes => phosphor_dsp::rhodes::is_discrete(param),
         InstrumentType::LittlePhatty => phosphor_dsp::phatty::is_discrete(param),
         InstrumentType::Prophet6 => phosphor_dsp::prophet6::is_discrete(param),
@@ -89,6 +90,7 @@ fn walk(instrument: InstrumentType, param: usize, value: f32, up: bool) -> f32 {
         InstrumentType::Jupiter8 => phosphor_dsp::jupiter::step_discrete(param, value, up),
         InstrumentType::Odyssey => phosphor_dsp::odyssey::step_discrete(param, value, up),
         InstrumentType::Juno60 => phosphor_dsp::juno::step_discrete(param, value, up),
+        InstrumentType::Juno106 => phosphor_dsp::juno::j106::step_discrete(param, value, up),
         InstrumentType::Rhodes => phosphor_dsp::rhodes::step_discrete(param, value, up),
         InstrumentType::LittlePhatty => {
             phosphor_dsp::phatty::step_discrete(param, value, up)
@@ -129,6 +131,7 @@ pub fn is_preset_selector(instrument: InstrumentType, param: usize) -> bool {
         | InstrumentType::Jupiter8
         | InstrumentType::Odyssey
         | InstrumentType::Juno60
+        | InstrumentType::Juno106
         | InstrumentType::Rhodes
         | InstrumentType::LittlePhatty => param == 0,
         // A plugin's programs live inside it, behind its saved state.
@@ -173,6 +176,11 @@ pub fn reload_panel_for_selector(
         }
         InstrumentType::Juno60 => {
             phosphor_dsp::juno::Juno60Synth::params_for_patch(at(param)).to_vec()
+        }
+        // The 106 keeps its performance controls (assign, portamento, the
+        // bender) through a patch change, as the instrument does.
+        InstrumentType::Juno106 => {
+            phosphor_dsp::juno::j106::params_for_patch_keeping(at(param), params).to_vec()
         }
         InstrumentType::Rhodes => {
             phosphor_dsp::rhodes::RhodesPiano::params_for_patch(at(param)).to_vec()

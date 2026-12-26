@@ -248,6 +248,7 @@ pub enum InstrumentType {
     Jupiter8,
     Odyssey,
     Juno60,
+    Juno106,
     Rhodes,
     Sampler,
     LittlePhatty,
@@ -271,6 +272,7 @@ impl InstrumentType {
             Self::Jupiter8 => "Jupiter-8",
             Self::Odyssey => "Odyssey",
             Self::Juno60 => "Juno-60",
+            Self::Juno106 => "Juno-106",
             Self::Rhodes => "Rhodes",
             Self::Sampler => "Sampler",
             Self::LittlePhatty => "Little Phatty",
@@ -294,7 +296,7 @@ impl InstrumentType {
     /// position in this list, and every use of `ALL` in the workspace is
     /// iteration. Instruments stay grouped together and the sequencer stays
     /// last, because it is not an instrument: it drives one.
-    pub const ALL: &[InstrumentType] = &[Self::Synth, Self::DrumRack, Self::DX7, Self::Jupiter8, Self::Odyssey, Self::Juno60, Self::Rhodes, Self::Sampler, Self::LittlePhatty, Self::Prophet6, Self::Teo5, Self::Sequencer];
+    pub const ALL: &[InstrumentType] = &[Self::Synth, Self::DrumRack, Self::DX7, Self::Jupiter8, Self::Odyssey, Self::Juno60, Self::Rhodes, Self::Sampler, Self::LittlePhatty, Self::Prophet6, Self::Teo5, Self::Juno106, Self::Sequencer];
 
     /// Whether a sampler pad can be recorded from this — everything that
     /// makes a sound on its own.

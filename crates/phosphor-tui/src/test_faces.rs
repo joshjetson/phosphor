@@ -94,6 +94,7 @@ mod tests {
         let instruments = [
             InstrumentType::Synth,
             InstrumentType::Juno60,
+            InstrumentType::Juno106,
             InstrumentType::Jupiter8,
             InstrumentType::Odyssey,
             InstrumentType::LittlePhatty,

@@ -3011,9 +3011,6 @@ const SUB_SHAPE: Shape = Shape {
 /// unison switch mid-phrase picks up the keys that are already down.
 const MAX_HELD: usize = 16;
 
-/// The maximum number of MIDI events sorted in place per block.
-const MAX_EVENTS: usize = 256;
-
 /// "Hold down a chord on the keyboard (6 notes maximum)."
 const MAX_CHORD: usize = VOICES;
 
@@ -3333,27 +3330,14 @@ impl Plugin for Prophet6 {
         };
         let dc = (-TAU * DC_BLOCK_HZ / sr).exp();
 
-        // MIDI events, sorted in place without allocating.
-        let mut order = [0usize; MAX_EVENTS];
-        let event_count = midi_events.len().min(MAX_EVENTS);
-        for (i, slot) in order[..event_count].iter_mut().enumerate() {
-            *slot = i;
-        }
-        for i in 1..event_count {
-            let mut j = i;
-            while j > 0
-                && midi_events[order[j]].sample_offset < midi_events[order[j - 1]].sample_offset
-            {
-                order.swap(j, j - 1);
-                j -= 1;
-            }
-        }
+        let mut scratch = [0; crate::midi::MAX_EVENTS];
+        let order = crate::midi::in_order(midi_events, &mut scratch);
         let mut next_event = 0;
 
         let stereo = outputs.len() >= 2;
 
         for i in 0..buf_len {
-            while next_event < event_count
+            while next_event < order.len()
                 && midi_events[order[next_event]].sample_offset as usize <= i
             {
                 let event = &midi_events[order[next_event]];
@@ -3371,10 +3355,7 @@ impl Plugin for Prophet6 {
                     // pressure to any key within a chord will apply modulation
                     // to all notes currently held."
                     0xD0 => self.pressure = f64::from(event.data1) / 127.0,
-                    0xE0 => {
-                        let raw = i32::from(event.data2) * 128 + i32::from(event.data1);
-                        self.bend = f64::from(raw - 8_192) / 8_192.0;
-                    }
+                    0xE0 => self.bend = crate::midi::pitch_bend(event),
                     0xB0 => match event.data1 {
                         1 => self.mod_wheel = f64::from(event.data2) / 127.0,
                         120 => self.kill_all(),
