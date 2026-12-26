@@ -9,6 +9,10 @@ words as the release notes, without the install line, which the app supplies.
 
 The Yamaha CS-80 joins the instruments: eight voices, each two complete synths with their own oscillator, high-pass and low-pass filters, the CS-80's initial-and-attack-level filter envelope and the sine that skips the filters, plus the sub oscillator, ring modulator and chorus. All 22 factory voicings were read slider by slider from the owner's manual chart, and 16 more voicings come with it. Press a key harder on a keyboard with key pressure and only that note brightens; the ribbon bends from wherever you touch it and springs back. On a tall enough screen you can drag the ribbon strip with the mouse, or drag up on a held key to press it harder; o jumps to the same control on the other channel and y and p copy a whole channel.
 
+Every instrument with banks now shows its bank right above the patch, with where you are in it ("3/8"): select the bank and press h or l, click or scroll it, or right-click the patch for a bank menu. When stepping patches comes back round to the start of a bank, the bottom line says so and how to change bank.
+
+The Junos no longer thump or push the speakers: a narrowed pulse wave left the output off centre, louder than the note itself on many patches, and it is now centred. On the B3 the percussion no longer ticks at the start and end of every note, the release click is softer than the press, the click has less fizz, and a faint whistle that rode along with every C is gone.
+
 The B3 organ's level knob now tops out at +8 dB instead of +10, so its loudest registrations no longer reach the limiter; songs that set it above the middle play up to 2 dB quieter there.
 
 ## 0.3.152 — The B3 organ
