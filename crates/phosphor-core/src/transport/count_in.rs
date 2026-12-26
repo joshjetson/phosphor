@@ -14,6 +14,13 @@ pub(super) const THEN_NOTHING: u32 = 0;
 const THEN_PLAY: u32 = 1;
 const THEN_LOOP_RECORD: u32 = 2;
 
+/// The countdown's denominator and its numerator per frame at `centibpm`.
+fn count_in_rates(sample_rate: u32, centibpm: u32) -> (u128, u128) {
+    let den = 6000u128 * u128::from(sample_rate);
+    let per = (u128::from(centibpm) * Transport::PPQ as u128).max(1);
+    (den, per)
+}
+
 impl Transport {
     /// The count-in settings, in the order a press steps through them —
     /// the four every DAW offers.
@@ -96,22 +103,20 @@ impl Transport {
     /// `centibpm × PPQ / (6000 × rate)` a frame, the fraction carried — so
     /// the count lasts its bars to the frame at any block size, where
     /// dropping the fraction each block ran it two per cent slow.
-    pub fn count_in_frames_left(&self, sample_rate: u32) -> Option<u64> {
+    ///
+    /// At `centibpm`, which the caller reads once for the whole callback
+    /// (see [`Transport::tempo_centi`]): the callback measures where the
+    /// count ends and then burns it in two parts, and both must be at the
+    /// one tempo or the parts would not meet.
+    pub fn count_in_frames_left(&self, sample_rate: u32, centibpm: u32) -> Option<u64> {
         let remaining = self.count_in_remaining.load(ORD);
         if remaining <= 0 || sample_rate == 0 {
             return None;
         }
-        let (den, per) = self.count_in_rates(sample_rate);
+        let (den, per) = count_in_rates(sample_rate, centibpm);
         let carried = u128::from(self.count_in_residual.load(ORD)).min(den - 1);
         let owed = (remaining as u128 * den).saturating_sub(carried);
         Some(owed.div_ceil(per).min(u128::from(u64::MAX)) as u64)
-    }
-
-    /// The countdown's denominator and its numerator per frame.
-    fn count_in_rates(&self, sample_rate: u32) -> (u128, u128) {
-        let den = 6000u128 * u128::from(sample_rate);
-        let per = (u128::from(self.tempo_centibpm.load(ORD)) * Self::PPQ as u128).max(1);
-        (den, per)
     }
 
     /// Burn one audio block's worth of countdown. Audio thread only.
@@ -122,12 +127,12 @@ impl Transport {
     /// take starts on the frame after the count, not a block later. The
     /// mixer cuts that block at the downbeat, so the rest of it is played
     /// (see [`Transport::count_in_frames_left`]).
-    pub fn consume_count_in(&self, num_samples: u32, sample_rate: u32) -> bool {
-        let Some(left) = self.count_in_frames_left(sample_rate) else {
+    pub fn consume_count_in(&self, num_samples: u32, sample_rate: u32, centibpm: u32) -> bool {
+        let Some(left) = self.count_in_frames_left(sample_rate, centibpm) else {
             return false;
         };
         if left > u64::from(num_samples) {
-            let (den, per) = self.count_in_rates(sample_rate);
+            let (den, per) = count_in_rates(sample_rate, centibpm);
             let carried = u128::from(self.count_in_residual.load(ORD)).min(den - 1);
             let numer = u128::from(num_samples) * per + carried;
             let delta = (numer / den).min(i64::MAX as u128) as i64;
@@ -176,7 +181,7 @@ mod tests {
 
         let mut fired = false;
         for _ in 0..2000 {
-            if t.consume_count_in(256, 44100) {
+            if t.consume_count_in(256, 44100, t.tempo_centi()) {
                 fired = true;
                 break;
             }
@@ -195,7 +200,7 @@ mod tests {
         t.set_count_in_bars(1);
         t.toggle_record(); // the player armed the switch themselves
         t.begin_count_in(false, Transport::PPQ * 4, 0);
-        while !t.consume_count_in(1024, 44100) {}
+        while !t.consume_count_in(1024, 44100, t.tempo_centi()) {}
         assert!(t.is_playing());
         assert!(t.is_recording(), "the armed switch was lost in the countdown");
     }
@@ -211,7 +216,7 @@ mod tests {
         t.cancel_count_in();
         assert!(!t.is_counting_in());
         for _ in 0..100 {
-            assert!(!t.consume_count_in(1024, 44100));
+            assert!(!t.consume_count_in(1024, 44100, t.tempo_centi()));
         }
         assert!(!t.is_playing(), "a cancelled countdown still fired");
 
@@ -250,13 +255,13 @@ mod tests {
             let exact = 4 * u64::from(rate);
             let mut frames = 0u64;
             loop {
-                let left = t.count_in_frames_left(rate).expect("still counting");
+                let left = t.count_in_frames_left(rate, 12_000).expect("still counting");
                 if left <= u64::from(block) {
                     frames += left;
-                    assert!(t.consume_count_in(block, rate));
+                    assert!(t.consume_count_in(block, rate, 12_000));
                     break;
                 }
-                assert!(!t.consume_count_in(block, rate));
+                assert!(!t.consume_count_in(block, rate, 12_000));
                 frames += u64::from(block);
             }
             assert_eq!(frames, exact, "{rate} Hz, {block}-frame blocks");

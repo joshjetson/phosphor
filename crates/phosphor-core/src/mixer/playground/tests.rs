@@ -498,6 +498,28 @@ fn a_song_stop_spares_the_decks_and_the_panic_key_does_not() {
     assert!(rig.main[2_000..].iter().all(|&s| s == 0.0), "the panic key left a deck sounding");
 }
 
+/// The block a count-in runs out in is rendered in two parts; the cue is
+/// laid where each part sits, so a deck on the cue plays on without a
+/// seam across the downbeat — not its second part a count's worth early.
+#[test]
+fn the_cue_keeps_time_across_a_count_ins_last_block() {
+    let mut rig = Rig::new(120.0);
+    let data: Vec<f32> = (0..BAR_FRAMES * 3).map(|i| ((i as f32) * 0.013).sin() * 0.4).collect();
+    let pcm = Arc::new(SamplePcm { data, channels: 1, sample_rate: RATE as f32 });
+    rig.send(PlaygroundCommand::Launch { player: PlayerId::Preview, source: audio(0, &pcm, BAR * 3) });
+    rig.run(1_000, 500);
+    rig.transport.set_count_in_bars(1);
+    rig.transport.toggle_record();
+    rig.transport.begin_count_in(false, BAR, 0);
+    // 333-frame blocks: the downbeat, 96 000 frames on, falls inside one.
+    rig.run(BAR_FRAMES + 10_000, 333);
+    assert!(rig.transport.is_playing(), "the count never ran out");
+    let start = rig.cue.iter().position(|s| s.abs() > 1e-6).expect("the preview is not on the cue");
+    let cue = &rig.cue[start + 2..];
+    let seam = cue.windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0f32, f32::max);
+    assert!(seam < 1e-3, "the cue jumped by {seam} across the count's last block");
+}
+
 /// Launching one track's clip after another on the same player, in the
 /// same block, releases the first clip's notes and keeps the second's.
 #[test]

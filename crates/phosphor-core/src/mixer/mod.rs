@@ -163,6 +163,9 @@ pub struct Mixer {
     cue_l: Vec<f32>,
     cue_r: Vec<f32>,
     cue_frames: usize,
+    /// The callback being rendered: its clock, its tempo, and where the
+    /// part in hand begins. See [`count_in`].
+    callback: count_in::Callback,
 }
 
 /// The clips a track holds room for from the start. A busy song's track
@@ -335,6 +338,7 @@ impl Mixer {
             cue_l: vec![0.0; max_buffer_size],
             cue_r: vec![0.0; max_buffer_size],
             cue_frames: 0,
+            callback: count_in::Callback::default(),
         }
     }
 
@@ -514,6 +518,7 @@ impl Mixer {
 mod audio_clips;
 mod bus;
 mod commands;
+mod count_in;
 mod frozen;
 mod groups;
 mod limiter;

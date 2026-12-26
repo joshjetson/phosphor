@@ -116,6 +116,19 @@ pub(super) fn fit<S, G: Copy>(
 /// The gap between fields.
 pub(super) const GAP: usize = 2;
 
+/// The room the section and the chord each keep, whatever they say: a
+/// song moving from `C` to `Am7` or from `Verse` to `Chorus` would
+/// otherwise shift every field after them, and on a bar at the edge of
+/// fitting take one away and give it back with the music.
+const HERE_W: usize = 7;
+
+/// `span` and blank cells after it to `width`: a field that keeps its room
+/// while its words change. Longer words are left whole.
+fn padded(span: Span<'static>, width: usize) -> Vec<Span<'static>> {
+    let pad = width.saturating_sub(span.content.chars().count());
+    vec![span, Span::styled(" ".repeat(pad), theme::bg())]
+}
+
 /// How wide one field is.
 fn field_width(spans: &[Span]) -> usize {
     spans.iter().map(|s| s.content.chars().count()).sum()
@@ -274,8 +287,8 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     let here = snap.position_ticks;
     let (cnt, cnt_short, cnt_style) = if snap.count_in_remaining > 0 {
         let style = theme::amber_bright().add_modifier(Modifier::BOLD);
-        let beats = count_in_beats(nav, snap);
-        (format!("count \u{00B7} {beats}"), format!("c\u{00B7}{beats}"), style)
+        let (beats, w) = count_in_beats(nav, snap);
+        (format!("count \u{00B7} {beats:>w$}"), format!("c\u{00B7}{beats:>w$}"), style)
     } else if snap.count_in_bars > 0 {
         let bars = snap.count_in_bars;
         (format!("cnt:{bars}"), format!("c{bars}"), Style::default().fg(theme::amber_val()).bg(bg(cnt_sel)))
@@ -283,11 +296,10 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
         let fg = if cnt_sel { theme::normal_val() } else { theme::quiet_val() };
         ("cnt:off".to_string(), "c-".to_string(), Style::default().fg(fg).bg(bg(cnt_sel)))
     };
-    // As wide as `cnt:off` whatever it says, so stepping it never moves
+    // At least as wide as `cnt:off` whatever it says, so stepping it never moves
     // the bar under the pointer: a field let into the room `cnt:1` frees
     // would put the next click on the click.
-    let pad = " ".repeat(7usize.saturating_sub(cnt.chars().count()));
-    let (cnt, cnt_short) = (vec![Span::styled(cnt, cnt_style), Span::styled(pad, theme::bg())], Span::styled(cnt_short, cnt_style));
+    let (cnt, cnt_short) = (padded(Span::styled(cnt, cnt_style), 7), Span::styled(cnt_short, cnt_style));
 
     // Take mode: dub layers passes up, new clears the range first. While
     // recording it shows the running pass count instead — the stack's
@@ -344,14 +356,14 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
             if let Some(i) = map.section_at(here) {
                 let colour = theme::section_color(&map.sections()[i].name);
                 let label = Span::styled(section_label(map, i), Style::default().fg(colour).add_modifier(Modifier::BOLD));
-                fields.push(field(Keep::Here, vec![label], None));
+                fields.push(field(Keep::Here, padded(label, HERE_W), None));
             }
         }
     }
     // The chord at the playhead, beside the tempo and signature it shares
     // the ruler with — only once the song has a chord track.
     if let Some(point) = nav.chords.in_force(here) {
-        fields.push(field(Keep::Here, vec![Span::styled(point.name(), theme::amber())], None));
+        fields.push(field(Keep::Here, padded(Span::styled(point.name(), theme::amber()), HERE_W), None));
     }
     fields.push(field(sel(rec_sel, if snap.recording { Keep::Live } else { Keep::Switch }), vec![rec], cell(TransportElement::Record)));
     fields.push(field(sel(keep_sel, Keep::Spare), vec![keep], cell(TransportElement::Keep)));
@@ -376,21 +388,26 @@ pub(super) fn fields(nav: &NavState, snap: &TransportSnapshot, glow: bool) -> Ve
     } else if nav.audio_struggling && !glow {
         fields.push(field(Keep::Live, vec![Span::styled("\u{26A0}audio", warning)], None));
     }
-    // The safety limiter, when it is working. Silent otherwise: a readout
+    // The safety limiter, when it is working and through its peak's hold
+    // after, so it does not blink with each beat. Silent otherwise: a readout
     // that is always on screen showing 0.0 teaches the eye to ignore it.
     // Drawn through the same widget the compressor's panel uses, in its
     // compact width, so the master's reduction and a track's are one
     // picture of one quantity.
     let (reduction, lim_peak) = nav.limiter_gr.get();
-    if nav.limiter_gr.is_active() {
+    if nav.limiter_gr.is_held() {
         fields.push(field(Keep::Meter, super::super::meters::gr_meter_spans("lim", reduction, lim_peak, super::super::meters::GR_COMPACT_WIDTH), None));
     }
     fields
 }
 
 /// Beats left in the count-in, in the signature the take starts in —
-/// eighths into a 7/8.
-pub(super) fn count_in_beats(nav: &NavState, snap: &TransportSnapshot) -> i64 {
+/// eighths into a 7/8 — and how many digits the whole count takes, which
+/// every number of it is drawn to, so a count down from 16 to 9 does not
+/// narrow the bar and move what is beside it.
+pub(super) fn count_in_beats(nav: &NavState, snap: &TransportSnapshot) -> (i64, usize) {
     let beat = nav.tempo.signature_at(snap.position_ticks).beat_ticks();
-    (snap.count_in_remaining + beat - 1) / beat
+    let beats = |ticks: i64| (ticks + beat - 1) / beat;
+    let left = beats(snap.count_in_remaining);
+    (left, beats(snap.count_in_total.max(snap.count_in_remaining)).to_string().len())
 }

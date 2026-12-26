@@ -7,54 +7,6 @@
 use super::takes::TakeSender;
 use super::*;
 
-/// The notes a player struck in the count-in's last moments and still
-/// holds: the take's first downbeat, led a hair early as a human leads
-/// every downbeat. The count-in records nothing, so without these the
-/// note would sound and then be missing from the take. Struck within the
-/// same window the loop's wrap carries an early downbeat by
-/// ([`RecordBuffer::ANTICIPATION`]), held until the take starts, they are
-/// written on its first tick; one let go before then was a grace note
-/// and is not. An array, not a `Vec`: the audio thread fills it.
-#[derive(Default)]
-pub(super) struct EarlyNotes {
-    notes: [(u8, u8); RecordBuffer::MAX_ANTICIPATED],
-    count: usize,
-}
-
-impl EarlyNotes {
-    /// A live event during the count: a note-on struck within the window
-    /// joins (once per key), and any note's release lets it go.
-    pub(super) fn hear(&mut self, status: u8, note: u8, velocity: u8, in_window: bool) {
-        let held = &mut self.notes[..self.count];
-        let at = held.iter().position(|&(n, _)| n == note);
-        let on = status & 0xF0 == 0x90 && velocity > 0;
-        let off = status & 0xF0 == 0x80 || (status & 0xF0 == 0x90 && velocity == 0);
-        match at {
-            Some(i) if off => {
-                self.notes.copy_within(i + 1..self.count, i);
-                self.count -= 1;
-            }
-            None if on && in_window && self.count < self.notes.len() => {
-                self.notes[self.count] = (note, velocity);
-                self.count += 1;
-            }
-            _ => {}
-        }
-    }
-
-    pub(super) fn clear(&mut self) {
-        self.count = 0;
-    }
-
-    /// Write them at the take's first tick, and forget them.
-    fn strike(&mut self, buf: &mut RecordBuffer, at: i64) {
-        for &(note, velocity) in &self.notes[..self.count] {
-            buf.record(at, 0x90, note, velocity);
-        }
-        self.count = 0;
-    }
-}
-
 /// What one block tells the recorder.
 pub(super) struct RecordEdges<'a> {
     /// The track is armed, listening, and the transport records.

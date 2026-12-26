@@ -222,9 +222,7 @@ pub(super) fn render_bottom_bar(
     // a button that answers the question, or types its letter, unasked.
     // A box's own footer of keys, as hints: the same pairs, unpadded.
     let footer = |pairs: &[(&'static str, &'static str)]| pairs.iter().map(|(key, words)| (*key, words.trim())).collect();
-    let keys: Vec<(&str, &str)> = if nav.counting_in.is_some() {
-        vec![("esc","cancel the count-in \u{b7} nothing is recorded yet")]
-    } else if nav.context_menu.is_some() {
+    let keys: Vec<(&str, &str)> = if nav.context_menu.is_some() {
         vec![("jk","move"),("enter","run"),("esc","close"),("letter","its key runs it")]
     } else if nav.confirm_modal.open {
         vec![("y","yes"),("n","no"),("esc","no")]
@@ -658,7 +656,14 @@ pub(super) fn render_bottom_bar(
             Pane::ClipView => vec![("jk","nav"),("hl","panel"),("tab","tabs"),("esc","back")],
         }
     };
-    let keys = program_hints(nav, keys);
+    let mut keys = program_hints(nav, keys);
+    // While a count-in runs, Esc calls it off before anything else it
+    // does, so the hints say so first and the rest of what is up keeps
+    // its own keys.
+    if nav.counting_in.is_some() {
+        keys.retain(|hint| hint.0 != "esc");
+        keys.insert(0, ("esc", "cancels count-in"));
+    }
     // One hint's width: its key, the dot, its word, and the gap after it.
     let hint_width = |(k, v): &(&str, &str)| k.chars().count() + d.chars().count() + v.chars().count() + 2;
     // The keys of the mode at hand matter more than the pane jumps, which

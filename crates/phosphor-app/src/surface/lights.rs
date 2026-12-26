@@ -177,6 +177,7 @@ mod tests {
             loop_end_ticks: 0,
             count_in_bars: 0,
             count_in_remaining: 0,
+            count_in_total: 0,
             jump: None,
         }
     }

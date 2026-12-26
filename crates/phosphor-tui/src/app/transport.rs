@@ -6,6 +6,22 @@ use super::*;
 /// the count does.
 const COUNTING: &str = "counting in";
 
+/// The undo step re-record's clear of the loop range is.
+const RE_RECORD_CLEAR: &str = "clear for re-record";
+
+/// The most a message here may say, so the narrowest screen reads it whole.
+const MESSAGE_W: usize = 60;
+
+/// What a countdown says as it begins: the bars, the bar the take starts
+/// on, the way out, then `more` — the audio tracks it records. The way out
+/// comes before the names, and the whole is kept to [`MESSAGE_W`]: a long
+/// list of names is what gives, ending in an ellipsis.
+fn count_in_words(bars: u32, bar: i64, more: &str) -> String {
+    let plural = if bars == 1 { "" } else { "s" };
+    let words = format!("{COUNTING} {bars} bar{plural} \u{b7} from bar {bar} \u{b7} esc cancels{more}");
+    phosphor_app::state::elide_right(&words, MESSAGE_W)
+}
+
 /// How the stopped transport is being started: see
 /// [`App::roll_from_stopped`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,9 +121,8 @@ impl App {
         self.nav.counting_in = Some(start);
         crate::debug_log::system(&format!("count-in: {bars} bars into tick {start}"));
         if let Some(more) = say {
-            let plural = if bars == 1 { "" } else { "s" };
             let bar = self.nav.tempo.bar_at(start) + 1;
-            self.flash(format!("{COUNTING} {bars} bar{plural} \u{b7} records from bar {bar} \u{b7} esc cancels{more}"));
+            self.flash(count_in_words(bars, bar, more));
         }
         true
     }
@@ -123,7 +138,19 @@ impl App {
         self.engine.transport.cancel_count_in();
         self.nav.counting_in = None;
         crate::debug_log::system("count-in cancelled");
-        self.flash("count-in cancelled \u{b7} nothing recorded");
+        // Re-record cleared the loop range for the take that never came:
+        // it goes back, and leaves no redo behind — the count changed
+        // nothing. Only while that clear is still the newest step and the
+        // song still holds what it left.
+        let cleared = std::mem::take(&mut self.count_in_cleared)
+            && self.nav.undo_stack.done().last().is_some_and(|s| s.label == RE_RECORD_CLEAR)
+            && self.nav.newest_step_stands();
+        if cleared && self.step_back().is_some() {
+            let _ = self.nav.undo_stack.pop_redo();
+            self.flash("count-in cancelled \u{b7} nothing recorded or cleared");
+        } else {
+            self.flash("count-in cancelled \u{b7} nothing recorded");
+        }
         self.log_transport_state();
         true
     }
@@ -160,19 +187,25 @@ impl App {
         if self.nav.counting_in.is_some() && now.is_none() && said {
             self.status_message = None;
         }
+        if now.is_none() {
+            // The take came, or the count was called off: the clear
+            // belongs to the song now either way.
+            self.count_in_cleared = false;
+        }
         self.nav.counting_in = now;
     }
 
     /// Clear the current track's clips where they overlap the loop range —
     /// the re-record mode's clean slate, taken as one undo step.
-    fn clear_loop_range_clips(&mut self) {
+    /// Answers whether it cleared anything.
+    fn clear_loop_range_clips(&mut self) -> bool {
         let track_idx = self.nav.track_cursor;
         let start = self.nav.loop_editor.start_ticks();
         let end = self.nav.loop_editor.end_ticks();
         let undo_before = self.nav.undo_checkpoint(
             crate::state::undo::UndoScope::TrackClips { track_idx },
         );
-        let Some(track) = self.nav.tracks.get_mut(track_idx) else { return };
+        let Some(track) = self.nav.tracks.get_mut(track_idx) else { return false };
         let audio_len = track.clips.len();
         let before = track.clips.len();
         track.clips.retain(|c| {
@@ -181,17 +214,18 @@ impl App {
         });
         let cleared = before - track.clips.len();
         if cleared == 0 {
-            return;
+            return false;
         }
         // What is left is numbered again by song order, closing the gap.
         self.nav.order_track_clips(track_idx);
         self.nav.clamp_clip_selection(track_idx);
-        self.nav.commit_undo(undo_before, "clear for re-record");
+        self.nav.commit_undo(undo_before, RE_RECORD_CLEAR);
         self.resync_track_clips_to_audio(track_idx, audio_len);
         self.flash(format!(
             "re-record \u{00b7} cleared {cleared} clip{} (u restores)",
             if cleared == 1 { "" } else { "s" }
         ));
+        true
     }
 
     /// How many tracks will actually commit a take when recording stops:
@@ -343,9 +377,7 @@ impl App {
             // Re-record: the loop range starts clean. The clear is an undo
             // step of its own, so `u` after a change of heart brings the
             // old material straight back.
-            if self.nav.record_replace {
-                self.clear_loop_range_clips();
-            }
+            let cleared = self.nav.record_replace && self.clear_loop_range_clips();
 
             // Punch in: the music is already rolling — recording joins it
             // where it is. No rewind, no count-in; the band was the count.
@@ -361,6 +393,9 @@ impl App {
             // R is record and play in one press: the countdown, when one is
             // set, ends in the full loop-record start on the audio thread.
             let counted = self.roll_from_stopped(Roll::LoopRecord, (!warned).then_some(audio.as_str()));
+            // A count called off puts the cleared range back: see
+            // `cancel_count_in`.
+            self.count_in_cleared = counted && cleared;
             if !counted && !audio.is_empty() {
                 self.flash(format!("recording{audio}"));
             }
@@ -394,5 +429,23 @@ impl App {
         self.nav.audio_struggling = self
             .audio_warn_until
             .is_some_and(|until| std::time::Instant::now() < until);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The longest a countdown's words can be — four bars, a bar in the
+    /// thousands, an audio take on tracks with long names — still fits
+    /// the bar's sixty columns, and still says the way out.
+    #[test]
+    fn the_countdown_message_fits_sixty_columns() {
+        let more = " \u{b7} audio on Lead vocal double, Acoustic guitar left, Room mic";
+        let words = count_in_words(4, 1024, more);
+        assert!(words.chars().count() <= MESSAGE_W, "{} columns: {words}", words.chars().count());
+        assert!(words.contains("esc cancels"), "the way out was cut: {words}");
+        assert!(words.starts_with(COUNTING));
+        assert!(count_in_words(1, 1, "").ends_with("esc cancels"), "a short one was cut");
     }
 }

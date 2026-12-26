@@ -95,6 +95,9 @@ pub struct TransportSnapshot {
     pub count_in_bars: u32,
     /// Ticks of count-in still running; 0 when not counting.
     pub count_in_remaining: i64,
+    /// The whole of the running count, in ticks, as it was begun: what
+    /// a countdown on the screen is sized by, so it never changes width.
+    pub count_in_total: i64,
     /// A section jump waiting for its bar line: where, and where to.
     pub jump: Option<(i64, i64)>,
 }
@@ -404,6 +407,7 @@ impl Transport {
             loop_end_ticks: self.loop_end_ticks.load(ORD),
             count_in_bars: self.count_in_bars(),
             count_in_remaining: self.count_in_remaining.load(ORD),
+            count_in_total: self.count_in_total.load(ORD),
             jump: self.pending_jump(),
         }
     }

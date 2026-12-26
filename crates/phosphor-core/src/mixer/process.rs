@@ -55,37 +55,8 @@ impl Mixer {
         (f64::from(centibpm) / 100.0, tps)
     }
 
-    /// Process one buffer cycle.
-    ///
-    /// The block a count-in runs out in is two: the last of the count, up
-    /// to the downbeat, and the first of the take from it — so the take
-    /// starts on the frame after the last click and the bar it starts on
-    /// is played whole, rather than the countdown overrunning to the
-    /// block's end and the playhead skipping the block. Live MIDI goes in
-    /// with the count, where it was played; the input is moved up for the
-    /// take's part, so an audio take starts on the downbeat too.
-    pub fn process(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport) {
-        let frames = output.len() / 2;
-        let lead = transport.count_in_frames_left(self.sample_rate).map_or(frames, |f| f.min(frames as u64) as usize);
-        if lead >= frames {
-            self.process_block(output, midi_messages, transport);
-            return;
-        }
-        let input = self.input_frames == frames;
-        let channels = crate::audio_input::CHANNELS;
-        if input {
-            self.input_frames = lead;
-        }
-        let (counted, rolled) = output.split_at_mut(lead * 2);
-        self.process_block(counted, midi_messages, transport);
-        if input {
-            self.input.copy_within(lead * channels..frames * channels, 0);
-            self.input_frames = frames - lead;
-        }
-        self.process_block(rolled, &[], transport);
-    }
-
-    /// One block, or one part of the block a count-in runs out in.
+    /// One block, or one part of the block a count-in runs out in: see
+    /// [`Mixer::process`], in `count_in`.
     ///
     /// # Two passes
     ///
@@ -118,7 +89,7 @@ impl Mixer {
     /// the expensive one and has no order; the second is cheap and keeps the
     /// summing order, which keeps the mix bit-identical however the first
     /// half was run.
-    fn process_block(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport) {
+    pub(super) fn process_block(&mut self, output: &mut [f32], midi_messages: &[MidiMessage], transport: &Transport) {
         // Fading tails make subnormal numbers, and subnormal arithmetic can be
         // many times slower than ordinary arithmetic: flush them to zero for
         // the whole block, the same way the worker threads always do, so a
@@ -250,7 +221,10 @@ impl Mixer {
         // correction every note lands on a block edge — a 10ms-plus grid at
         // large buffers. The age puts it back where the player put it.
         self.live_events.clear();
-        let drain_micros = phosphor_midi::clock::now_micros();
+        // The callback's one clock reading, moved on to where this part of
+        // it begins: the take's part of a count-in's last block starts at
+        // the downbeat, later in the callback than its top.
+        let drain_micros = self.callback.clock(self.sample_rate);
         // The pair every live note is placed against, for the app's capture
         // to place notes by the same rule. Four atomic stores.
         transport.anchor.publish(current_tick, drain_micros);
@@ -343,10 +317,11 @@ impl Mixer {
             //
             // During a count-in an armed track listens for the take's early
             // downbeat instead: how long before the count runs out each
-            // note was struck, against the click as it was heard. A count
-            // that has just begun starts the list clean.
+            // note was struck, against the click as it was heard. Out of
+            // a count the list is empty: the take's start, just above, has
+            // written it, and nothing else may.
             let counting_here = counting && is_armed && is_midi_active;
-            if counting_here && !self.was_counting {
+            if !counting {
                 track.early.clear();
             }
             if is_midi_active {
@@ -579,7 +554,7 @@ impl Mixer {
             // around the track being rendered so its key can be read out of
             // one of the halves, while the work buffers and the crossfade
             // scratch come from the mixer itself.
-            let Self { tracks, bus_a, bus_b, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, .. } =
+            let Self { tracks, bus_a, bus_b, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, callback, .. } =
                 self;
             // Someone can be playing along only while the song is not just
             // playing back: stopped, or recording. See `mix::Pass`.
@@ -644,20 +619,31 @@ impl Mixer {
                 return_bus(bus, &mut master_l[..num_frames], &mut master_r[..num_frames], vu_release);
             }
             // The decks through the crossfader, ahead of the master's
-            // inserts so they play through them; the cue beside.
-            if cue_l.len() < num_frames {
-                cue_l.resize(num_frames, 0.0);
-                cue_r.resize(num_frames, 0.0);
+            // inserts so they play through them; the cue beside — where
+            // this part sits in the callback, which the take's part of a
+            // count-in's last block does not start at the top of.
+            let (at, end) = (callback.at, callback.at + num_frames);
+            if cue_l.len() < end {
+                cue_l.resize(end, 0.0);
+                cue_r.resize(end, 0.0);
             }
             // Each loop through its circle's own effects first, so the
             // crossfader carries their tails as it carries the loop.
             playground.run_fx(num_frames, &context);
             let cued = playground.finish(
                 (&mut master_l[..num_frames], &mut master_r[..num_frames]),
-                (&mut cue_l[..num_frames], &mut cue_r[..num_frames]),
+                (&mut cue_l[at..end], &mut cue_r[at..end]),
                 num_frames,
             );
-            *cue_frames = if cued { num_frames } else { 0 };
+            if cued {
+                // A part before this one that cued nothing is silence.
+                let from = (*cue_frames).min(at);
+                cue_l[from..at].fill(0.0);
+                cue_r[from..at].fill(0.0);
+                *cue_frames = end;
+            } else if at == 0 {
+                *cue_frames = 0;
+            }
         }
 
         // ── The master's inserts, then its fader ──
@@ -706,36 +692,10 @@ impl Mixer {
         self.scratch_l = master_l;
         self.scratch_r = master_r;
 
-        // Mix metronome click into output (after tracks, so it's always audible)
-        //
-        // The count-in owns this spot while it runs: the transport is still
-        // stopped — no clips, no recording — and only the countdown's click
-        // sounds. The countdown is consumed here on the audio thread, and
-        // the block it reaches zero on is the block that fires the
-        // transport, which is what lands the take's first downbeat exactly
-        // on the bar rather than a UI frame late.
-        // A count called off — it stopped without firing, which clears
-        // `was_counting` in the block it fires — leaves no early downbeat
-        // for the next take to start with. Once, on that edge.
-        if !counting && self.was_counting {
-            for track in &mut self.tracks {
-                track.early.clear();
-            }
-        }
+        // Mix metronome click into output (after tracks, so it's always
+        // audible) — the count-in's own while one runs, see `count_in`.
         if counting {
-            if !self.was_counting {
-                self.metronome.reset();
-            }
-            let elapsed = transport.count_in_total_ticks() - transport.count_in_remaining();
-            let sig = self.tempo_map.signature_at(current_tick);
-            self.metronome.count_in(output, elapsed, sig, ticks_per_sample, self.pdc_total);
-            let fired = transport.consume_count_in(num_frames as u32, self.sample_rate);
-            self.was_counting = !fired;
-            // The count's beat is on its own timeline; the song's first
-            // beat is a new one, clicked if the metronome is on.
-            if fired {
-                self.metronome.reset();
-            }
+            self.count_in_click(output, transport, current_tick, ticks_per_sample);
         } else if let Some((bpm, pattern)) = self.practice_click {
             // The practice room's click owns the metronome while it is set:
             // free-running on its own beat phase, transport ignored, so a

@@ -380,6 +380,171 @@ fn the_setting_holds_while_it_counts() {
     assert!(rig.transport.is_counting_in(), "a step called the count off");
 }
 
+/// Blocks until the one the downbeat falls in, `midi` arriving at the top
+/// of block `i` as `at(i)` says.
+fn count_to_the_last_block(rig: &mut Rig, at: impl Fn(usize) -> Vec<MidiMessage>) {
+    for i in 0..BAR_FRAMES / BLOCK {
+        rig.block(BLOCK, &at(i));
+        assert!(!rig.transport.is_playing(), "rolled early at block {i}");
+    }
+}
+
+fn pedal(down: bool) -> MidiMessage {
+    MidiMessage::from_bytes(&[0xB0, 64, if down { 127 } else { 0 }]).expect("a pedal message")
+}
+
+/// A downbeat held when a count is called off is gone: a later take,
+/// started without a count, does not begin with it.
+#[test]
+fn an_early_note_from_a_cancelled_count_never_reaches_a_later_take() {
+    let mut rig = Rig::new();
+    rig.transport.set_count_in_bars(1);
+    press_shift(&mut rig.app, 'R');
+    let last = BAR_FRAMES / BLOCK - 1;
+    count_to_the_last_block(&mut rig, |i| if i == last { vec![note_on(60)] } else { vec![] });
+    press(&mut rig.app, KeyCode::Esc);
+    for _ in 0..10 {
+        rig.block(BLOCK, &[]);
+    }
+    rig.transport.set_count_in_bars(0);
+    press_shift(&mut rig.app, 'R');
+    assert!(rig.transport.is_playing(), "R without a count did not roll");
+    rig.block(BLOCK, &[note_on(62)]);
+    for _ in 0..10 {
+        rig.block(BLOCK, &[]);
+    }
+    rig.block(BLOCK, &[note_off(62), note_off(60)]);
+    press_shift(&mut rig.app, 'R');
+    rig.block(BLOCK, &[]);
+    let take = rig.takes.try_recv().expect("the take was lost");
+    assert!(take.notes.iter().any(|n| n.note == 62), "the take's own note is missing");
+    assert!(take.notes.iter().all(|n| n.note != 60), "the cancelled count's note got in: {:?}", take.notes);
+}
+
+/// The sustain pedal held down through the count is down in the take: a
+/// downbeat struck early and let go under the pedal sounds on to where the
+/// pedal comes up, as it was heard.
+#[test]
+fn a_pedal_held_through_the_count_is_down_in_the_take() {
+    let mut rig = Rig::new();
+    rig.transport.set_count_in_bars(1);
+    press_shift(&mut rig.app, 'R');
+    let last = BAR_FRAMES / BLOCK - 1;
+    let beat_before = (BAR_FRAMES - BEAT_FRAMES) / BLOCK;
+    count_to_the_last_block(&mut rig, |i| match i {
+        _ if i == beat_before => vec![pedal(true)],
+        _ if i == last => vec![note_on(60)],
+        _ => vec![],
+    });
+    rig.block(BLOCK, &[]);
+    assert!(rig.transport.is_playing(), "the take did not start");
+    for _ in 0..4 {
+        rig.block(BLOCK, &[]);
+    }
+    rig.block(BLOCK, &[note_off(60)]); // the key up, the pedal still down
+    for _ in 0..40 {
+        rig.block(BLOCK, &[]);
+    }
+    rig.block(BLOCK, &[pedal(false)]);
+    rig.block(BLOCK, &[]);
+    press_shift(&mut rig.app, 'R');
+    rig.block(BLOCK, &[]);
+    let take = rig.takes.try_recv().expect("the take was lost");
+    let note = take.notes.iter().find(|n| n.note == 60).expect("the early downbeat was lost");
+    assert_eq!(note.start_tick, 0, "the downbeat is not on the downbeat");
+    // 45 blocks of 470 frames at 120 BPM is a little under 920 ticks.
+    let pedalled = (45 * BLOCK) as i64 * 2 * Transport::PPQ / i64::from(RATE);
+    assert!(note.duration_ticks >= pedalled - 30, "the pedal was lost: the note lasts {} ticks, not {pedalled}", note.duration_ticks);
+}
+
+/// The live notes' anchor for the take's part of the block the count runs
+/// out in is the downbeat's: its tick, at the clock the downbeat is due.
+#[test]
+fn the_anchor_for_the_takes_first_part_is_the_downbeat() {
+    let mut rig = Rig::new();
+    rig.transport.set_count_in_bars(1);
+    press_shift(&mut rig.app, 'R');
+    count_to_the_last_block(&mut rig, |_| vec![]);
+    let before = phosphor_midi::clock::now_micros();
+    rig.block(BLOCK, &[]);
+    let lead = (BAR_FRAMES - (BAR_FRAMES / BLOCK) * BLOCK) as u64;
+    let (tick, micros) = rig.transport.anchor.read().expect("an anchor");
+    assert_eq!(tick, 0, "the anchor is not the downbeat's tick");
+    assert!(micros >= before + lead * 1_000_000 / u64::from(RATE), "the anchor's clock is the block's top, not the downbeat");
+}
+
+/// Re-record clears the loop range for the take; calling the count off
+/// puts it back, and leaves nothing to redo — a cancelled count changed
+/// nothing.
+#[test]
+fn cancelling_a_re_record_count_puts_the_range_back() {
+    let mut app = crate::test_mouse::app();
+    let track = app.nav.track_cursor;
+    let clips = app.nav.tracks[track].clips.len();
+    app.nav.record_replace = true;
+    app.engine.transport.set_count_in_bars(1);
+    press_shift(&mut app, 'R');
+    assert!(app.engine.transport.is_counting_in());
+    assert!(app.nav.tracks[track].clips.len() < clips, "re-record cleared nothing");
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.nav.tracks[track].clips.len(), clips, "the cleared clips did not come back");
+    assert!(status(&app).contains("nothing recorded or cleared"), "{}", status(&app));
+    crate::test_support::press_ctrl(&mut app, 'r');
+    assert_eq!(status(&app), "nothing to redo", "the cancel left a redo behind");
+    assert_eq!(app.nav.tracks[track].clips.len(), clips);
+}
+
+/// A four-bar count draws the same width from its sixteenth beat to its
+/// last: nothing on the bar moves as the number shrinks.
+#[test]
+fn a_four_bar_count_holds_the_bar_still() {
+    let mut rig = Rig::new();
+    rig.transport.set_count_in_bars(4);
+    press_shift(&mut rig.app, 'R');
+    let column = |app: &App| {
+        let text = screen(app, 140, 40);
+        let top = text.lines().next().unwrap_or("").to_string();
+        let at = |word: &str| top.find(word).map(|b| top[..b].chars().count());
+        (at("bpm:"), at("click"))
+    };
+    let first = column(&rig.app);
+    assert!(first.0.is_some() && first.1.is_some(), "the bar is missing its fields");
+    let mut shown = std::collections::BTreeSet::new();
+    for _ in 0..(4 * BAR_FRAMES / BLOCK) {
+        rig.block(BLOCK, &[]);
+        if !rig.transport.is_counting_in() {
+            break;
+        }
+        let top = screen(&rig.app, 140, 40);
+        shown.insert(top.lines().next().unwrap_or("").contains("count \u{b7}  9"));
+        assert_eq!(column(&rig.app), first, "the bar moved mid-count");
+    }
+    assert!(shown.contains(&true), "a single-digit beat was not drawn to the count's two digits");
+}
+
+/// A limiter working on every beat keeps its readout on the bar between
+/// the beats, so the fields beside it do not come and go with the music.
+#[test]
+fn a_pulsing_limiter_does_not_flicker_the_bar() {
+    let app = crate::test_mouse::app();
+    let mut ballistics = phosphor_core::fx::GrBallistics::new();
+    let mut tops = std::collections::BTreeSet::new();
+    // Two seconds of a limiter biting for one block each half second.
+    for block in 0..(2 * 48_000 / 512) {
+        let gain = if block % 47 == 0 { 0.6 } else { 1.0 };
+        ballistics.publish(&app.nav.limiter_gr, gain, 512, 48_000.0);
+        if block < 47 {
+            continue;
+        }
+        let text = screen(&app, 120, 40);
+        let top = text.lines().next().unwrap_or("").to_string();
+        assert!(top.contains("lim"), "the readout went between beats:\n{top}");
+        // What is on the bar, numbers aside.
+        tops.insert(top.split("lim").next().unwrap_or("").to_string());
+    }
+    assert_eq!(tops.len(), 1, "the fields changed with the limiter: {tops:#?}");
+}
+
 /// Left click on a target where the last frame drew it.
 fn click_on(app: &mut App, target: Target) {
     let r = app.mouse.hits.find(target).unwrap_or_else(|| panic!("{target:?} is not on the screen"));

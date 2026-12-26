@@ -65,7 +65,7 @@ pub struct AudioTrack {
     /// Last tick position seen during recording (to detect loop wraps).
     pub(super) last_record_tick: i64,
     /// A count-in's early downbeat, waiting for the take to start.
-    pub(super) early: super::midi_record::EarlyNotes,
+    pub(super) early: super::count_in::EarlyNotes,
     /// Pass one's output: the instrument's sound, and the sidechain tap
     /// every keyed chain reads. Left as the instrument made it.
     pub(super) buf_l: Vec<f32>,

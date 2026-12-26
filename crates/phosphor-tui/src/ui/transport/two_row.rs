@@ -72,7 +72,11 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
 
     // The big display: the position, or the count-in counting down.
     let shown = if counting {
-        format!("-{}", super::fields::count_in_beats(nav, snap))
+        // Right-aligned to the whole count's digits; a missing digit is
+        // three cells of space, a digit's width in the display.
+        let (beats, w) = super::fields::count_in_beats(nav, snap);
+        let digits = beats.to_string();
+        format!("{}-{digits}", " ".repeat(3 * w.saturating_sub(digits.len())))
     } else {
         position_text(&nav.tempo, snap.position_ticks)
     };

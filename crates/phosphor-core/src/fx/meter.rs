@@ -113,6 +113,15 @@ impl GrMeter {
         self.current_db() <= -0.1
     }
 
+    /// Whether anything has been taken off within the peak cell's hold
+    /// ([`GR_PEAK_HOLD_SECONDS`]): what a readout that comes and goes is
+    /// shown by, so a limiter working on each beat does not blink it on
+    /// and off — and push the fields beside it about — with the music.
+    #[must_use]
+    pub fn is_held(&self) -> bool {
+        self.is_active() || self.get().1 <= -0.1
+    }
+
     fn publish(&self, current: f32, peak: f32) {
         self.current.store(current.to_bits(), Ordering::Relaxed);
         self.peak.store(peak.to_bits(), Ordering::Relaxed);
