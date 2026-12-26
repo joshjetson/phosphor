@@ -1,9 +1,9 @@
 //! The shared Juno circuits at the Juno-60's own values: its high-pass
 //! corners, its cutoff slider's law into the ladder, and its chorus buttons.
 
+use crate::bbd_chorus::{ChorusTable, Sweep};
 use crate::memo::Memo;
 
-use super::super::chorus::{ChorusTable, Sweep};
 use super::super::hpf::{one_pole_gain, OnePole};
 #[cfg(test)]
 use super::super::ladder::gain_for;

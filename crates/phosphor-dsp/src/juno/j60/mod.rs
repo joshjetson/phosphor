@@ -38,12 +38,12 @@ pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 
+use crate::bbd_chorus::BbdChorus;
 use crate::level::soft_saturate;
 use crate::midi::{in_order, MAX_EVENTS};
 use crate::switch::{knob_for, selector};
 
 use super::bender::Bender;
-use super::chorus::BbdChorus;
 use super::noise::NoiseGen;
 use bank::BANK;
 use circuits::CHORUS;

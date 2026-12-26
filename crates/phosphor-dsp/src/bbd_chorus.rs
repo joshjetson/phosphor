@@ -1,51 +1,55 @@
-//! The BBD chorus, which each Juno sweeps by its own table.
+//! The BBD chorus, which each instrument sweeps by its own table: both
+//! Junos, and the CS-80's chorus and tremolo.
+//!
+//! Moved here out of the Junos' folder unchanged, so both render bit for bit
+//! as they did.
 
-use super::TWO_PI;
+use std::f64::consts::TAU as TWO_PI;
+
 use crate::level::tanh_approx;
 
 // ── BBD chorus ──
 //
 // Two bucket-brigade lines swept in antiphase, which is where the stereo comes
 // from. What each chorus button does — how fast, how deep, round which delay,
-// how much of the dry signal is kept — differs between the two instruments,
-// so each brings its own `ChorusTable` per button and the lines here are the
-// same for both.
+// how much of the dry signal is kept — differs between the instruments, so
+// each brings its own `ChorusTable` and the lines here are the same for all.
 
 /// The shape the chorus clock is swept with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Sweep {
+pub(crate) enum Sweep {
     Triangle,
     Sine,
 }
 
 /// One chorus button's sweep and mix.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct ChorusTable {
+pub(crate) struct ChorusTable {
     /// The sweep rate, Hz.
-    pub(super) rate: f64,
+    pub(crate) rate: f64,
     /// The delay the sweep is centred on, seconds.
-    pub(super) centre: f64,
+    pub(crate) centre: f64,
     /// How far either side of the centre it swings, seconds.
-    pub(super) swing: f64,
-    pub(super) shape: Sweep,
+    pub(crate) swing: f64,
+    pub(crate) shape: Sweep,
     /// Whether the right line swings against the left.
-    pub(super) invert_r: bool,
+    pub(crate) invert_r: bool,
     /// How much of the dry signal and of the delayed one reach each output.
-    pub(super) dry: f32,
-    pub(super) wet: f32,
+    pub(crate) dry: f32,
+    pub(crate) wet: f32,
     /// The lines' own hiss, as a peak level on the delayed signal. Zero for
     /// none, which skips it. The lines hiss while they carry sound and fall
     /// silent a line's length after it, so an idle track is silent: a DAW
     /// renders, freezes and meters on that.
-    pub(super) hiss: f32,
+    pub(crate) hiss: f32,
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct BbdChorus {
+pub(crate) struct BbdChorus {
     delay_l: Vec<f32>,
     delay_r: Vec<f32>,
     write_pos: usize,
-    pub(super) lfo_phase: f64,
+    pub(crate) lfo_phase: f64,
     /// Counts samples for the hiss, so the same render hisses the same.
     hiss_seed: u64,
     /// Samples until the lines have emptied of the last sound in them.
@@ -56,7 +60,7 @@ pub(super) struct BbdChorus {
 }
 
 impl BbdChorus {
-    pub(super) fn new(sr: f64) -> Self {
+    pub(crate) fn new(sr: f64) -> Self {
         let max_samples = (sr * 0.01) as usize + 2; // ~10ms max
         Self {
             delay_l: vec![0.0; max_samples],
@@ -73,7 +77,7 @@ impl BbdChorus {
     /// was written before now reads as silence, exactly as a line filled
     /// with zeros would, until fresh sound has taken its place. An
     /// all-sound-off on the audio thread costs a store, not a fill.
-    pub(super) fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.fresh = 0;
         self.hiss_left = 0;
     }
@@ -81,7 +85,7 @@ impl BbdChorus {
     /// One mono sample through the chorus with its buttons at `mode`: 0 off
     /// (the dry signal on both sides), then I, II and both, by the
     /// instrument's own three tables. Anything past both is both.
-    pub(super) fn play(&mut self, input: f32, mode: usize, modes: &[ChorusTable; 3], sr: f64) -> (f32, f32) {
+    pub(crate) fn play(&mut self, input: f32, mode: usize, modes: &[ChorusTable; 3], sr: f64) -> (f32, f32) {
         match mode {
             0 => (input, input),
             mode => self.run(input, &modes[mode.min(3) - 1], sr),
@@ -89,7 +93,7 @@ impl BbdChorus {
     }
 
     /// One mono sample through the lines swept as `table` says: (left, right).
-    pub(super) fn run(&mut self, input: f32, table: &ChorusTable, sr: f64) -> (f32, f32) {
+    pub(crate) fn run(&mut self, input: f32, table: &ChorusTable, sr: f64) -> (f32, f32) {
         // LFO
         self.lfo_phase += table.rate / sr;
         if self.lfo_phase >= 1.0 { self.lfo_phase -= 1.0; }

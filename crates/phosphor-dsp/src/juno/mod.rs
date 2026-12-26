@@ -6,12 +6,12 @@
 //!
 //! The analog parts of a Juno voice live beside the instruments, one file
 //! each, because both Junos are built from them: the DCO, the IR3109 ladder,
-//! the high-pass, the BBD chorus and the noise source, the bender both read
-//! a keyboard's wheels through, and the words both panels print on the
-//! switches they share.
+//! the high-pass and the noise source, the bender both read a keyboard's
+//! wheels through, and the words both panels print on the switches they
+//! share. The BBD chorus they both sweep is the crate's (`bbd_chorus.rs`),
+//! shared with the CS-80.
 
 mod bender;
-mod chorus;
 mod dco;
 mod hpf;
 pub mod j106;

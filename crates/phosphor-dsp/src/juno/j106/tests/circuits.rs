@@ -2,7 +2,7 @@
 
 use std::f64::consts::TAU;
 
-use super::super::super::chorus::{BbdChorus, ChorusTable};
+use crate::bbd_chorus::{BbdChorus, ChorusTable};
 use super::super::circuits::{OutputHpf, CHORUS, HPF_CORNERS};
 use super::render::RATE;
 
