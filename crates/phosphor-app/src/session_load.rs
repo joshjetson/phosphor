@@ -29,7 +29,7 @@ pub struct Restored {
     /// Layers whose sample file resolved nowhere. Their pads are kept.
     pub missing_samples: usize,
     /// Wavetable oscillators' own tables found neither beside the song nor
-    /// in the library. They keep their places, playing the factory saw.
+    /// in the library. They keep their places, playing Basic Shapes.
     pub missing_tables: usize,
     /// Instruments and effects this build does not have. They keep their
     /// places, silent or passing audio through, and save back as they were.

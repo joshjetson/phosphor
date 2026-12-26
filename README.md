@@ -62,8 +62,9 @@ cargo install phosphor-studio --locked && phosphor
   **Oberheim TEO-5** with all 256, a **Jupiter-8**, a **Juno-60** with
   Roland's own patches, a **Juno-106** with all 128 of its factory patches,
   an **ARP Odyssey** with all three filter revisions, a **Little Phatty**, a
-  physically modelled **Rhodes**, and the **Phosphor Synth** with wavetables
-  and wave sequencing. 1,659 patches, built in.
+  physically modelled **Rhodes**, the **Phosphor Synth** with wavetables
+  and wave sequencing, and a modern **Wavetable** synth whose tables you can
+  draw, import and edit. 1,814 patches, built in.
 - 🎛️ **A step sequencer that thinks in chords.** Any step can be a whole
   chord — major, minor, sevenths, quartal, or *diatonic* so it follows the
   scale — with its own voicing, and Euclidean rhythms spread hits with one
@@ -786,6 +787,7 @@ tone plays, start Phosphor again.
 | Instrument | Type | Voices | Patches | Description |
 |-----------|------|--------|---------|-------------|
 | **Phosphor Synth** | Wavetable / vector | 8 | **229** | Four oscillators with vector mixing, 16 wavetables, per-oscillator wave sequencing, Moog-style ladder, 6-slot mod matrix, keymapped drum patches |
+| **Wavetable** | Wavetable | 8 (up to 16) | **100** | Two oscillators on 49 tables of our own, every warp, unison with spread, sub and noise, two filters in series or side by side, three envelopes, four LFOs you can draw, four macros, a 32-slot mod matrix you route by picking up a source; import your own tables, edit them frame by frame |
 | **DX7** | FM | 16 | **256** | All 8 original factory cartridges, decoded from the ROM dumps |
 | **Jupiter-8** | Analog poly | 8 | **64** | All 64 factory patch names, full 32-control panel, two envelopes |
 | **ARP Odyssey** | Duophonic | 2 | 44 | Complete 59-control front panel, all three filter revisions (4023/4035/4075), ADSR *and* AR envelopes, sample and hold |
@@ -883,6 +885,53 @@ The Juno-60 now answers your keyboard's wheels too: the pitch wheel bends a
 whole tone and the mod wheel adds vibrato. On both Junos the wheel's vibrato
 comes in at once, even while the LFO delay is holding the panel's vibrato
 back, and a filter turned up until it sings now sings in tune.
+
+### The Wavetable
+
+A wavetable is a row of waves. Each of the Wavetable's two oscillators
+reads one, and `pos` moves along the row, so turning it — or letting an LFO
+or an envelope turn it — morphs the sound from one wave to the next. Add
+one from `Space a`, under **phosphor**. The picture above the knobs shows
+the row with the wave you are hearing lit.
+
+- **Pick a table**: `table` steps through 49 of them — basic shapes, analog
+  filter sweeps, sync, phase distortion, FM, vowels, bells, breath, noise —
+  all made by Phosphor's own formulas.
+- **The patches**: a hundred, in ten banks — init, bass, lead, pad, pluck,
+  keys, chord, seq, fx, texture. They all stand at about the same
+  loudness, so stepping through is a fair listen. In every one the mod
+  wheel does something and velocity reaches the level.
+- **Move a knob with something else (modulation)**: on any knob press `a`,
+  pick a source (an envelope, an LFO, a macro, velocity, the wheel…) with
+  `j`/`k`, `Enter`, then `h`/`l` sets how far it moves the knob and `Enter`
+  keeps it. Or go to the top of the panel, `k` onto the source chips, pick
+  one up with `Enter`, walk to a knob and `Enter` again. A knob that moves
+  shows `◆` and its reach in the source's colour. `A` lists what moves the
+  knob: `Enter` holds a row to change it, `m` mutes, `d` removes, `y`/`p`
+  copies. With the mouse, drag a chip onto a knob.
+- **The four macros** come mapped: tone opens the filter, morph moves both
+  tables, width spreads the unison, speed quickens LFO 1.
+- **Draw an LFO**: on an LFO's page press `e`. `h`/`l` pick a point,
+  `Enter` holds it, `h`/`l`/`j`/`k` move it, `,`/`.` bend the line after
+  it, `a` adds a point, `d` deletes one. Or click and drag with the mouse.
+- **Bring your own table**: on an oscillator's page press `i` and choose a
+  `.wav`, a `.wt` or an `.mp3`. Wavetable files from other synths say how
+  long their waves are; a file that doesn't asks you (2048 is usual). The
+  table knob then reads `USER:` and the name; turning it goes back to the
+  factory tables, and `u` brings yours back. `x` keeps the table in your
+  library (the `wavetables` folder in Phosphor's folder), as a WAV other
+  wavetable synths can read.
+- **Edit a table**: on an oscillator's page press `e`. It opens on the
+  wave you are hearing. `h`/`l` pick a wave, `Enter` holds it to draw:
+  `h`/`l` walk across it carrying the level, `j`/`k` raise and lower it.
+  `a` copies the wave, `d` deletes it (it asks), `y`/`p` copy and paste,
+  `J`/`K` move it, `n` makes it full and centred, and `f` fills the copies
+  after a wave with a smooth fade to the next one — draw a wave, add a few
+  copies, draw the last, then `f` on the first. Or draw on it with the
+  mouse. Every change undoes.
+- **Your song keeps your tables**: they are saved beside it, so it opens
+  the same anywhere. A table that can't be found keeps its place in red and
+  plays the Basic Shapes table until you bring it back with `i`.
 
 ### Sampler
 
@@ -4007,6 +4056,12 @@ again, `Enter` keeps it. See
 panel, effects, mix and clips all copy to a fresh track directly below,
 unarmed. One `u` removes it.
 
+**Draw an LFO's shape (Wavetable)** — Select the Wavetable's track,
+`Space+3`, `Tab` until `[inst]`, `v` for the panel, `]` to an LFO's page,
+`e`: `h`/`l` pick a point, `Enter` holds it and `h`/`l`/`j`/`k` move it,
+`,`/`.` bend the line, `a` adds and `d` deletes a point, `Esc` to finish.
+See [The Wavetable](#the-wavetable).
+
 **Edit notes** — Open the piano roll, then `Space+E`. The cursor now hops
 *between notes*: `h`/`l` nearest note left/right, `j`/`k` nearest above/
 below. `Enter` selects the note under the cursor; `Shift+direction`
@@ -4197,6 +4252,11 @@ room's click is its own (see Fingers).
 circle, then another — the second waits on deck B. `m` crossfades A into B
 over 8 bars (`[`/`]` change it), or `j` down to the mixer and `h`/`l` the
 crossfader yourself. See Playground.
+
+**Modulation (Wavetable)** — Select the Wavetable's track, `Space+3`, `Tab`
+until `[inst]`, `v` for the panel, walk to a knob, `a`: `j`/`k` a source,
+`Enter`, `h`/`l` how far it moves the knob, `Enter` keeps it. `A` on the
+knob lists what moves it. See [The Wavetable](#the-wavetable).
 
 **Move circles (the playground's canvas)** — In the playground
 (`Space+X`): drag a circle by its name and it lands where you let go. Or
@@ -4476,6 +4536,12 @@ a bus's sets its return level, the master's the whole song's.
 `fx` cell, `Enter`, `j`/`k` to *vintage sampler 1*, `Enter`. `Enter` on
 its slot opens the knobs: `bw` down for grit, `input` up for crunch. Full
 section: [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound).
+
+**Wavetables of your own** — Select the Wavetable's track, `Space+3`, `Tab`
+until `[inst]`, `v` for the panel, `]` to an oscillator's page. `i` imports
+a table file (`.wav`, `.wt`, `.mp3`), `x` keeps the table in your library,
+`e` edits it wave by wave: `Enter` holds a wave to draw on, `a`/`d` add and
+delete waves, `f` fills between them. See [The Wavetable](#the-wavetable).
 
 **Yank** — `y` lifts, everywhere: a clip, a whole arrangement (from the
 label cell), highlighted piano-roll notes, a sequencer step or pattern,
@@ -5014,6 +5080,11 @@ The first control is always the patch selector.
 | `Enter` | Hold the control · `Enter` again types a value |
 | `v` | The face |
 | `~` | An LFO on the knob under the cursor · `~` again shapes it |
+| `a` | Wavetable: move this knob with a source — pick it, `Enter`, `h`/`l` how far, `Enter` keeps |
+| `A` | Wavetable: what moves this knob (from a MOD page, everything) |
+| `k` | Wavetable, from the top of the panel: onto the source chips, to pick one up and carry it to a knob |
+| `e` | Wavetable: on an LFO page, draw its shape · on an oscillator page, edit its table |
+| `i` / `x` | Wavetable, on an oscillator page: import a table file / keep the table in your library |
 | `o` | CS-80, on a channel page: the same control on the other channel |
 | `y` / `p` | CS-80, on a channel page: copy the channel / paste it onto this one |
 | `Tab` | Next tab (piano roll) |
@@ -5513,6 +5584,7 @@ phosphor/
 │   ├── phosphor-dsp/          # Built-in instruments
 │   │   └── src/
 │   │       ├── synth.rs       # Phosphor Synth, wavetable/vector (229 patches)
+│   │       ├── wavetable/     # The Wavetable: 49 tables, 100 patches, matrix, warps, filters
 │   │       ├── dx7.rs         # DX7 FM synthesizer (256 factory voices from the ROMs)
 │   │       ├── jupiter.rs     # Jupiter-8 analog poly (64 factory patches)
 │   │       ├── odyssey.rs     # ARP Odyssey duophonic (44 patches)

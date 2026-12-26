@@ -70,7 +70,7 @@ pub fn export(
     }
     if restored.missing_tables > 0 && settings.format.is_audio() {
         say(&format!(
-            "{} wavetable(s) are missing \u{00b7} those oscillators play the factory saw in the export",
+            "{} wavetable(s) are missing \u{00b7} those oscillators play Basic Shapes in the export",
             restored.missing_tables
         ));
     }

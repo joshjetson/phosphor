@@ -13,7 +13,8 @@
 //! library, a song's folder and memory all hold the one thing, and the
 //! table's id names it across all of them. One that could not be found
 //! when its song was opened keeps its place, its name and its id, and the
-//! oscillator plays the factory saw until it is found.
+//! oscillator plays Basic Shapes, the first factory table, until it is
+//! found.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -157,7 +158,7 @@ pub fn active<'a>(params: &[f32], user: &'a UserTables, o: usize) -> Option<&'a 
 }
 
 /// Every oscillator's table as it plays: its user table where one is
-/// active (the factory saw table while that is missing), its factory table
+/// active (Basic Shapes while that is missing), its factory table
 /// otherwise.
 #[must_use]
 pub fn tables_of(params: &[f32], user: &UserTables) -> [Arc<Wavetable>; OSCS] {

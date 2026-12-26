@@ -1,5 +1,5 @@
 //! User tables: imported from files, active while the knob stays, kept in
-//! and found in the library, missing ones playing the factory saw table.
+//! and found in the library, missing ones playing Basic Shapes.
 
 use std::path::PathBuf;
 
@@ -52,7 +52,7 @@ fn a_file_imports_or_asks() {
 }
 
 /// A user table plays while the knob stays where it was; turned, the
-/// factory table; missing, the factory saw table.
+/// factory table; missing, Basic Shapes.
 #[test]
 fn a_user_table_plays_while_the_knob_stays() {
     let params = patch(0);

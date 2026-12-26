@@ -680,7 +680,7 @@ impl App {
             // patch.
             " (sound file(s) missing — kept in place, paths in the log)"
         } else if missing_tables > 0 {
-            " (wavetable(s) missing — USER: in red, playing the factory saw; i imports one again)"
+            " (wavetable(s) missing — USER: in red, playing Basic Shapes; i imports one again)"
         } else if retired.is_some() {
             // Said on a line of its own, below: which kit, and what plays
             // its part now, is more use than "check each track's patch".
