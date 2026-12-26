@@ -15,16 +15,43 @@ fn chord(params: [f32; PARAM_COUNT]) -> (Vec<f32>, Vec<f32>) {
     render(&mut synth, &events, 2.0)
 }
 
+/// Every patch sounds, stays finite and under full scale, and none is so
+/// much quieter than the bank's middle that switching to it sounds like a
+/// fault: within 20 dB of the median.
 #[test]
 fn every_patch_sounds_and_stays_in_bounds() {
+    let mut levels: Vec<(f64, &str)> = Vec::new();
     for (patch, name) in PATCH_NAMES.iter().enumerate() {
         let params = params_for_patch_keeping(patch_knob(patch), &PARAM_DEFAULTS);
         let (left, right) = chord(params);
-        let level = rms(&left[..48_000]);
         assert!(left.iter().chain(&right).all(|s| s.is_finite()), "{name}");
-        assert!(level > 0.003, "{name} is too quiet: {level}");
         assert!(peak(&left) < 1.0 && peak(&right) < 1.0, "{name}");
+        levels.push((rms(&left[..48_000]), name));
     }
+    let mut sorted: Vec<f64> = levels.iter().map(|(level, _)| *level).collect();
+    sorted.sort_by(f64::total_cmp);
+    let median = sorted[sorted.len() / 2];
+    for (level, name) in levels {
+        assert!(level > median / 10.0, "{name} is {:.1} dB under the bank's median", 20.0 * (median / level).log10());
+    }
+}
+
+/// BRASS 1 / 2 as the manual describes its IL and AL: it starts mellow (IL
+/// below the levers) and brightens as the attack opens the filter. Measured
+/// as the share of the fifth to the tenth harmonics in A3's sound, early in
+/// the note and once the filter envelope has opened.
+#[test]
+fn the_brass_starts_mellow_and_brightens() {
+    let mut params = params_for_patch_keeping(patch_knob(2), &PARAM_DEFAULTS);
+    params[P_DRIFT] = 0.0;
+    let out = note(params, 57, 100, 1.0, 1.0);
+    let brightness = |from: f64| {
+        let window = &out[(from * RATE) as usize..((from + 0.04) * RATE) as usize];
+        let upper: f64 = (5..=10).map(|h| crate::testkit::tone_amplitude(window, 220.0 * f64::from(h), RATE)).sum();
+        upper / crate::testkit::tone_amplitude(window, 220.0, RATE)
+    };
+    let (early, open) = (brightness(0.02), brightness(0.30));
+    assert!(open > 3.0 * early, "brightness {early:.3} early, {open:.3} open");
 }
 
 /// The same events render the same samples, drift and noise included.
