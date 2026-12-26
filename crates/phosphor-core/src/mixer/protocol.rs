@@ -24,7 +24,18 @@ pub enum MixerCommand {
     /// A track built off the audio thread, everything it needs allocated:
     /// installing it is a move into a list with room for it.
     InstallTrack(AudioTrack),
+    /// An instrument for a track, started (`init`) where the command is
+    /// applied. The live engine and every render send
+    /// [`MixerCommand::InstallInstrument`] instead, made by
+    /// [`TrackShape::built`], so this path is the tools' and the tests'.
     SetInstrument {
+        track_id: usize,
+        instrument: Box<dyn Plugin + Send>,
+    },
+    /// An instrument started off the audio thread at the engine's rate and
+    /// largest block: putting it on its track is a pointer move, and the
+    /// one it replaces goes home down the retire channel (see [`Retired`]).
+    InstallInstrument {
         track_id: usize,
         instrument: Box<dyn Plugin + Send>,
     },
@@ -64,8 +75,9 @@ pub enum MixerCommand {
     /// only read it; see [`audio_clips`].
     ///
     /// The `Arc` inside is a refcount handle under the ownership contract
-    /// of [`phosphor_plugin::sample`], so replacing one here is a pointer
-    /// move and a decrement — nothing for the allocator.
+    /// of [`phosphor_plugin::sample`], and the recording it replaces goes
+    /// home down the retire channel rather than being let go of here, so
+    /// even a last reference is never freed on the audio thread.
     SetClipAudio {
         track_id: usize,
         clip_index: usize,
@@ -88,9 +100,9 @@ pub enum MixerCommand {
     /// The block travels by value. It is [`Copy`] and about two and a half
     /// kilobytes, so receiving one is a memcpy into memory that already
     /// exists: no `Vec` to free, no `Box` to drop, nothing for the audio
-    /// thread to hand back to the allocator. The first pattern a track is
-    /// given allocates its player, exactly as `SetInstrument` allocates a
-    /// voice array; every one after it does not.
+    /// thread to hand back to the allocator. The player the first one wakes
+    /// was built with the track, off the audio thread (see
+    /// `AudioTrack::new`).
     SetPattern {
         track_id: usize,
         slot: u8,
@@ -104,29 +116,43 @@ pub enum MixerCommand {
     // send buses and the master are strips of their own, and a `usize` that
     // sometimes means a track and sometimes means the master is an addressing
     // bug waiting for its first bus effect.
-    /// Put an effect into a slot, sliding the ones after it along.
-    ///
-    /// The box travels like `SetInstrument`'s does, and for the same reason:
-    /// the effect has to be built somewhere, the UI thread is the only place
-    /// that can allocate, and the audio thread's cost is a pointer move plus
-    /// the `init` this command charges [`commands::HEAVY_COMMAND`] for. A chain that is
-    /// already full drops the effect rather than growing — the cap is
-    /// enforced where the memory is.
+    /// Put an effect into a slot, sliding the ones after it along, started
+    /// (`init`) where the command is applied — the tools' and the tests'
+    /// road, as `SetInstrument` is; the live engine and renders send
+    /// [`MixerCommand::InstallFx`].
     AddFx {
         target: FxTarget,
         slot: usize,
         effect: Box<dyn Effect>,
     },
-    /// Put a MIDI effect in a track's pre-instrument slot. Tracks only —
-    /// buses and the master have no MIDI, so the address is a track id
-    /// rather than an [`FxTarget`] with two impossible variants.
+    /// An effect started off the audio thread: a pointer move into a chain
+    /// with room for it. A chain that is already full sends the effect home
+    /// rather than growing — the cap is enforced where the memory is.
+    InstallFx {
+        target: FxTarget,
+        slot: usize,
+        effect: Box<dyn Effect>,
+    },
+    /// Put a MIDI effect in a track's pre-instrument slot, started where
+    /// the command is applied; the live engine and renders send
+    /// [`MixerCommand::InstallMidiFx`]. Tracks only — buses and the master
+    /// have no MIDI, so the address is a track id rather than an
+    /// [`FxTarget`] with two impossible variants.
     AddMidiFx {
         track_id: usize,
         slot: usize,
         fx: Box<dyn crate::midi_fx::MidiEffect>,
     },
+    /// A MIDI effect started off the audio thread: a move into a rack with
+    /// room for it, or home again when the rack is full.
+    InstallMidiFx {
+        track_id: usize,
+        slot: usize,
+        fx: Box<dyn crate::midi_fx::MidiEffect>,
+    },
     /// Take a MIDI effect out. The slot flushes its note-offs first, so a
-    /// generated chord does not hang under the instrument.
+    /// generated chord does not hang under the instrument, and goes home
+    /// down the retire channel.
     RemoveMidiFx {
         track_id: usize,
         slot: usize,
@@ -237,11 +263,11 @@ pub enum MixerCommand {
     /// Give the sampler the one child instrument its phrase layers play
     /// through, or `None` to take it away.
     ///
-    /// The box travels exactly as `SetInstrument`'s does, and the note there
-    /// applies whole: the UI thread builds it because it is the only thread
-    /// allowed to allocate, the audio thread calls `init` on it, and the
-    /// child it replaces is freed here. That free is what this command is
-    /// charged [`commands::HEAVY_COMMAND`] for.
+    /// The box travels as `SetInstrument`'s does on the tools' road: the UI
+    /// thread builds it because it is the only thread allowed to allocate,
+    /// but the sampler calls `init` on it here, and the child it replaces
+    /// is freed here. That work is what this command is charged
+    /// [`commands::HEAVY_COMMAND`] for.
     SetSamplerChild {
         track_id: usize,
         child: Option<Box<dyn Plugin + Send>>,

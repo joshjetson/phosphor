@@ -162,7 +162,7 @@ fn changing_the_child_replaces_the_instrument_in_the_slot() {
     assert!(
         commands
             .iter()
-            .any(|c| matches!(c, MixerCommand::SetInstrument { .. })),
+            .any(|c| matches!(c, MixerCommand::InstallInstrument { .. })),
         "the plugin slot was not replaced"
     );
     assert!(

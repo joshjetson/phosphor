@@ -13,9 +13,9 @@ use crate::modulation::{ChainEdit, Target};
 // 0.73 ms if the device asks for 32 — and applying commands is the one thing
 // in it whose size the audio thread does not control. Loading a preset queues
 // one command per control, 59 of them on the Odyssey; opening a session
-// queues an AddTrack, a SetInstrument and a full parameter block per track,
-// plus two commands per clip. Draining all of that in one callback is an
-// unbounded amount of work behind a fixed deadline, which is a dropout.
+// queues a built track, a started instrument and a full parameter block per
+// track, plus two commands per clip. Draining all of that in one callback is
+// an unbounded amount of work behind a fixed deadline, which is a dropout.
 //
 // So each callback spends a fixed budget and stops. Nothing is dropped and
 // nothing is reordered: what is left stays queued, in order, and the next
@@ -31,12 +31,12 @@ pub(super) const HEAVY_COMMAND: u32 = 16;
 ///
 /// Measured, release, on a full bed: delivering one pad — a config copy,
 /// eight `Arc`s re-pointed, four phrase slots filled — is **0.10 µs**, and
-/// `SetInstrument`, which is what `HEAVY_COMMAND` is priced against, is
-/// **7.5 µs**. So thirty-two pads (3.2 µs, or about 6 µs once the two `Vec`s
-/// per pad are freed) sit comfortably inside one heavy command's bill, with
-/// margin for the allocator having a bad day. A whole bed is three of these:
-/// 48 of the 64 units, so the worst range a player can produce still lands
-/// inside a single callback.
+/// `SetInstrument` started where it lands, which is what `HEAVY_COMMAND` is
+/// priced against, is **7.5 µs**. So thirty-two pads (3.2 µs, or about
+/// 6 µs once the two `Vec`s per pad are freed) sit comfortably inside one
+/// heavy command's bill, with margin for the allocator having a bad day. A
+/// whole bed is three of these: 48 of the 64 units, so the worst range a
+/// player can produce still lands inside a single callback.
 pub(super) const PADS_PER_HEAVY: usize = 32;
 
 /// The most pads one [`MixerCommand::SetSamplerRange`] will apply.
@@ -52,24 +52,28 @@ pub(super) const MAX_RANGE_PADS: usize = phosphor_plugin::sample::NUM_PADS;
 ///
 /// * **1** — writes into memory that already exists. Setting a parameter is a
 ///   clamp and a store; moving a clip writes two integers.
-/// * **[`HEAVY_COMMAND`]** — allocates, frees, or both. `SetInstrument` calls
-///   `Plugin::init`, which builds a voice array and, on the Juno, a chorus
-///   delay line; `AddTrack`, the tools' and tests' road, builds a whole
-///   track where it is applied; `RemoveTrack` and `UpdateClip` walk and
-///   hand back what they replace.
+/// * **[`HEAVY_COMMAND`]** — allocates, frees, or does work that grows with
+///   what it touches. The tools' and the tests' roads — `AddTrack`,
+///   `SetInstrument`, `AddFx`, `AddMidiFx` — build or start where they are
+///   applied: a whole track, a voice array and, on the Juno, a chorus
+///   delay line, an effect's delay lines. `RemoveTrack` and `UpdateClip`
+///   walk and hand back what they replace.
 ///
-/// A track for the live engine or a render arrives built, as
-/// `InstallTrack`, and installing it is a move into room made in advance:
-/// it costs **1**. Building a track — buffers, record list, the spare
-/// lists its takes travel in — is the better part of a megabyte, and an
-/// allocation that size is a system call the callback must never make.
+/// The live engine and every render send those four built instead, made
+/// by [`TrackShape::built`] at the engine's rate and largest block:
+/// `InstallTrack`, `InstallInstrument`, `InstallFx`, `InstallMidiFx`.
+/// Installing one is a move into room made in advance, and whatever it
+/// replaces goes home down the retire channel: they cost **1**. A track
+/// is the better part of a megabyte, and an allocation that size is a
+/// system call the callback must never make.
 ///
-/// Measured in release on a 64-frame callback: four instrument loads take
-/// 30 µs against 1.4 µs for four `AddTrack` and 6.8 µs for sixty-four
-/// parameter changes, and the callback's own rendering with one instrument on
-/// it is 15 µs. So a flat count would be wrong in both directions: sixty-four
-/// parameter changes belong in one callback, and sixty-four instrument loads
-/// would be half a millisecond of it.
+/// Measured in release on a 64-frame callback, on the tools' road: four
+/// instrument loads take 30 µs against 1.4 µs for four `AddTrack` and
+/// 6.8 µs for sixty-four parameter changes, and the callback's own
+/// rendering with one instrument on it is 15 µs. So a flat count would be
+/// wrong in both directions: sixty-four parameter changes belong in one
+/// callback, and sixty-four instrument loads would be half a millisecond
+/// of it.
 pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
     match cmd {
         // The one command whose bill depends on what is inside it: a range
@@ -82,9 +86,13 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         }
         MixerCommand::SetParameter { .. }
         | MixerCommand::UpdateClipPosition { .. }
-        // A recording handed to a clip is an `Arc` moved in and one
-        // dropped — refcounts under the ownership contract, never a free.
+        // A recording handed to a clip is an `Arc` moved in, and the one it
+        // replaces goes home down the retire channel.
         | MixerCommand::SetClipAudio { .. }
+        // A block copied into a player that already exists — the first one
+        // wakes the player built with the track. 2.4 kB of copy, a fraction
+        // of a microsecond.
+        | MixerCommand::SetPattern { .. }
         // A tap moves in by value, and one it replaces drops refcounts onto
         // rings the screen keeps.
         | MixerCommand::SetRecordTap { .. }
@@ -132,23 +140,30 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // down the retire channel: pointers moved, nothing allocated or
         // freed; a knob is a store, as a track's is.
         | MixerCommand::LoopFx(_)
-        // Built off this thread; a move into room made in advance.
-        | MixerCommand::InstallTrack(_) => 1,
+        // Built and started off this thread; a move into room made in
+        // advance, and what each replaces goes home down the retire channel.
+        | MixerCommand::InstallTrack(_)
+        | MixerCommand::InstallInstrument { .. }
+        | MixerCommand::InstallFx { .. }
+        | MixerCommand::InstallMidiFx { .. } => 1,
+        // The tools' and the tests' roads: each builds or starts here what
+        // the live engine is sent built — a track's buffers, an
+        // instrument's voices, an effect's delay lines.
         MixerCommand::AddTrack { .. }
         | MixerCommand::SetInstrument { .. }
+        | MixerCommand::AddFx { .. }
+        | MixerCommand::AddMidiFx { .. }
         | MixerCommand::RemoveTrack { .. }
         | MixerCommand::CreateClip { .. }
         | MixerCommand::UpdateClip { .. }
         | MixerCommand::RemoveClip { .. }
-        // `AddFx` calls `Effect::init`, which builds delay lines; `RemoveFx`
-        // frees one; `MoveFx` shifts the slot list. All three are the
-        // allocator's business.
-        | MixerCommand::AddFx { .. }
+        // `RemoveFx` walks the chain and sends one home; `MoveFx` shifts
+        // the slot list.
         | MixerCommand::RemoveFx { .. }
         // Swaps, and a walk of the tracks per track it names; its old lines
         // are freed here only when there is no channel to send them home by.
         | MixerCommand::SetCompensation(..)
-        | MixerCommand::AddMidiFx { .. }
+        // Flushes the device's notes, and those of every device after it.
         | MixerCommand::RemoveMidiFx { .. }
         | MixerCommand::SetMidiFxProgression { .. }
         // A pad delivery is Arc traffic plus a Vec freed here — allocator
@@ -164,13 +179,6 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetSamplerChild { .. }
         | MixerCommand::SetSamplerPhrases { .. }
         | MixerCommand::MoveFx { .. }
-        // Only the first pattern a track receives allocates — it builds the
-        // player — and the cost is charged before the command is opened, so
-        // it cannot be told apart from the ones that only copy. Charging all
-        // of them the allocating rate makes the bound hold for the one that
-        // does; the copy itself is 2.4 kB, which is nothing next to a
-        // `Plugin::init`.
-        | MixerCommand::SetPattern { .. }
         // A pointer swap that may free the map it replaces.
         | MixerCommand::SetTempoMap(_)
         // The same pointer swap, for the chord track.
@@ -211,8 +219,8 @@ impl Mixer {
         self.resolve_groups();
     }
 
-    /// What a track for this mixer is built to, for the front end to build
-    /// one with — see [`TrackShape`].
+    /// What a track, an instrument or an effect for this mixer is built
+    /// to, for the front end to build them with — see [`TrackShape`].
     #[must_use]
     pub fn track_shape(&self) -> TrackShape {
         TrackShape::new(self.sample_rate, self.max_buffer_size)
@@ -285,13 +293,23 @@ impl Mixer {
                 }
             },
             MixerCommand::InstallTrack(track) => self.install_track(track),
-            MixerCommand::SetInstrument { track_id, mut instrument } => {
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    instrument.init(self.sample_rate as f64, self.max_buffer_size);
-                    track.forget_instrument_lfos();
-                    if let Some(old) = track.instrument.replace(instrument) {
-                        self.retire(Retired::Instrument(old));
+            // The tools' and the tests' road: built here, allocating, by
+            // the same hands the front end builds with, then installed as
+            // the live engine's are.
+            raw @ (MixerCommand::SetInstrument { .. } | MixerCommand::AddFx { .. } | MixerCommand::AddMidiFx { .. }) => {
+                let built = self.track_shape().built(raw);
+                self.apply_one(built);
+            }
+            MixerCommand::InstallInstrument { track_id, instrument } => {
+                match self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    Some(track) => {
+                        track.forget_instrument_lfos();
+                        if let Some(old) = track.instrument.replace(instrument) {
+                            self.retire(Retired::Instrument(old));
+                        }
                     }
+                    // A track removed while this was on its way.
+                    None => self.retire(Retired::Instrument(instrument)),
                 }
             }
             MixerCommand::RemoveTrack { track_id } => {
@@ -365,7 +383,9 @@ impl Mixer {
             MixerCommand::SetClipAudio { track_id, clip_index, audio } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     if let Some(clip) = track.clips.get_mut(clip_index) {
-                        clip.audio = audio;
+                        if let Some(old) = std::mem::replace(&mut clip.audio, audio) {
+                            retire_to(self.retire.as_ref(), Retired::ClipAudio(old));
+                        }
                     }
                 }
             }
@@ -374,45 +394,48 @@ impl Mixer {
             }
             MixerCommand::SetPattern { track_id, slot, block } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    let player = track.pattern.get_or_insert_with(|| Box::new(PatternPlayer::new()));
-                    player.apply(slot, block);
+                    // The first one wakes the player built with the track.
+                    // A track with none to wake plays no notes — an audio
+                    // track or a group — so there is nothing to sequence.
+                    if track.pattern.is_none() {
+                        track.pattern = track.pattern_room.take();
+                    }
+                    if let Some(player) = track.pattern.as_mut() {
+                        player.apply(slot, block);
+                    }
                 }
             }
 
             // ── Inserts ──
-            MixerCommand::AddFx { target, slot, mut effect } => {
-                let (sample_rate, max_buffer_size) = (self.sample_rate, self.max_buffer_size);
-                if let Some(chain) = self.chain_mut(target) {
-                    effect.init(f64::from(sample_rate), max_buffer_size);
-                    // A full chain hands the effect back, and it is sent
-                    // back. The UI is expected to have refused already — this
-                    // is the audio thread declining to grow a `Vec` for a
-                    // seventh effect it was told it would never be sent.
-                    match chain.insert(slot, effect) {
-                        Some(refused) => self.retire(Retired::Effect(refused)),
-                        None => self.follow_chain(target, ChainEdit::Insert(slot)),
-                    }
-                }
-            }
+            MixerCommand::InstallFx { target, slot, effect } => match self.chain_mut(target) {
+                // A full chain hands the effect back, and it is sent back.
+                // The UI is expected to have refused already — this is the
+                // audio thread declining to grow a `Vec` for a seventh
+                // effect it was told it would never be sent.
+                Some(chain) => match chain.insert(slot, effect) {
+                    Some(refused) => self.retire(Retired::Effect(refused)),
+                    None => self.follow_chain(target, ChainEdit::Insert(slot)),
+                },
+                None => self.retire(Retired::Effect(effect)),
+            },
             MixerCommand::RemoveFx { target, slot } => {
                 if let Some(effect) = self.chain_mut(target).and_then(|chain| chain.remove(slot)) {
                     self.retire(Retired::Effect(effect));
                     self.follow_chain(target, ChainEdit::Remove(slot));
                 }
             }
-            MixerCommand::AddMidiFx { track_id, slot, mut fx } => {
-                let sr = self.sample_rate;
-                let max_buffer_size = self.max_buffer_size;
-                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    fx.init(f64::from(sr), max_buffer_size);
-                    let slot = slot.min(track.midi_fx.len());
-                    if track.midi_fx.len() < crate::midi_fx::MAX_MIDI_FX_SLOTS {
-                        track
-                            .midi_fx
-                            .insert(slot, crate::midi_fx::MidiFxSlot { fx, bypassed: false });
+            MixerCommand::InstallMidiFx { track_id, slot, fx } => {
+                match self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    // The rack was made with room for every slot, so this
+                    // insert never grows it.
+                    Some(track) if track.midi_fx.len() < crate::midi_fx::MAX_MIDI_FX_SLOTS => {
+                        let slot = slot.min(track.midi_fx.len());
+                        track.midi_fx.insert(slot, crate::midi_fx::MidiFxSlot { fx, bypassed: false });
                     }
-                    // A full rack drops the newcomer — the UI is expected to
-                    // have refused already.
+                    // A full rack sends the newcomer home — the UI is
+                    // expected to have refused already — as does a track
+                    // removed while it was on its way.
+                    _ => self.retire(Retired::MidiFx(fx)),
                 }
             }
             MixerCommand::RemoveMidiFx { track_id, slot } => {
@@ -420,10 +443,10 @@ impl Mixer {
                     if slot < track.midi_fx.len() {
                         let mut gone = track.midi_fx.remove(slot);
                         gone.fx.flush(&mut track.midi_fx_owed);
-                        drop(gone);
                         // What the devices after it made of its notes goes
                         // too — an arp would cycle them forever.
                         track.flush_midi_fx_from(slot);
+                        retire_to(self.retire.as_ref(), Retired::MidiFx(gone.fx));
                     }
                 }
             }

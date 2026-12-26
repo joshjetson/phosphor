@@ -47,6 +47,7 @@ fn touched_a_strip(sent: &[MixerCommand]) -> bool {
         matches!(
             c,
             MixerCommand::AddFx { .. }
+                | MixerCommand::InstallFx { .. }
                 | MixerCommand::RemoveFx { .. }
                 | MixerCommand::MoveFx { .. }
                 | MixerCommand::SetFxParam { .. }

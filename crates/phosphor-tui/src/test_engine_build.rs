@@ -166,7 +166,9 @@ mod tests {
         match cmd {
             MixerCommand::AddTrack { kind, handle } => strip(kind, handle),
             MixerCommand::InstallTrack(track) => strip(&track.kind, &track.handle),
-            MixerCommand::SetInstrument { track_id, instrument } => {
+            // Started before it is sent or where it lands, the same box.
+            MixerCommand::SetInstrument { track_id, instrument }
+            | MixerCommand::InstallInstrument { track_id, instrument } => {
                 format!("SetInstrument t{track_id} {}", instrument.info().name)
             }
             MixerCommand::RemoveTrack { track_id } => format!("RemoveTrack t{track_id}"),
@@ -200,12 +202,12 @@ mod tests {
             MixerCommand::SetPattern { track_id, slot, block } => {
                 format!("SetPattern t{track_id} slot{slot} {block:?}")
             }
-            MixerCommand::AddFx { target, slot, effect } => {
+            MixerCommand::AddFx { target, slot, effect } | MixerCommand::InstallFx { target, slot, effect } => {
                 let params: Vec<f32> =
                     (0..effect.parameter_count()).map(|i| effect.get_parameter(i)).collect();
                 format!("AddFx {target:?} slot{slot} {} {params:?}", effect.name())
             }
-            MixerCommand::AddMidiFx { track_id, slot, fx } => {
+            MixerCommand::AddMidiFx { track_id, slot, fx } | MixerCommand::InstallMidiFx { track_id, slot, fx } => {
                 let params: Vec<f32> =
                     (0..fx.parameter_count()).map(|i| fx.get_parameter(i)).collect();
                 format!("AddMidiFx t{track_id} slot{slot} {} {params:?}", fx.name())

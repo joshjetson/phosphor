@@ -720,11 +720,11 @@ pub(crate) mod tests {
         let commands = app.drain_mixer_commands();
         let added: Vec<&MixerCommand> = commands
             .iter()
-            .filter(|c| matches!(c, MixerCommand::AddFx { .. }))
+            .filter(|c| matches!(c, MixerCommand::InstallFx { .. }))
             .collect();
         assert_eq!(added.len(), 1, "the audio thread was told once, and only once");
         match added[0] {
-            MixerCommand::AddFx { target, slot, effect } => {
+            MixerCommand::InstallFx { target, slot, effect } => {
                 assert_eq!(*target, FxTarget::Track(0));
                 assert_eq!(*slot, 0);
                 assert_eq!(effect.name(), "eq", "the slot holds something else");
@@ -756,7 +756,7 @@ pub(crate) mod tests {
                 .drain_mixer_commands()
                 .into_iter()
                 .find_map(|c| match c {
-                    MixerCommand::AddFx { target, .. } => Some(target),
+                    MixerCommand::InstallFx { target, .. } => Some(target),
                     _ => None,
                 })
                 .expect("nothing reached the audio thread");

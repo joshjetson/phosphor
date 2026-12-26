@@ -509,8 +509,9 @@ impl App {
         let answer = build(&mut commands);
         let tx = &self.engine.shared.mixer_command_tx;
         for command in commands {
-            // A track's strip is built here and sent ready: installing it
-            // is then a move on the audio thread, never an allocation.
+            // A track's strip, an instrument, an effect are built and
+            // started here and sent ready: installing one is then a move on
+            // the audio thread, never an allocation.
             let command = self.track_shape.built(command);
             self.audio_pins.hold(&command);
             let _ = tx.send(command);
@@ -597,11 +598,8 @@ impl App {
                 use phosphor_app::plugins::latency;
                 let instance = self.nav.tracks.iter().find(|t| t.fx_target() == Some(target)).and_then(|t| t.fx_chain.get(slot));
                 let late = latency::words(latency::of_slot(instance.and_then(|i| i.plugin.as_ref())), self.nav.sample_rate);
-                let _ = self
-                    .engine
-                    .shared
-                    .mixer_command_tx
-                    .send(MixerCommand::AddFx { target, slot, effect });
+                // Started here and sent ready, as every effect is.
+                self.send_built(|out| out.push(MixerCommand::AddFx { target, slot, effect }));
                 // Where it landed is worth saying: an effect is inserted at
                 // its canonical place in the chain rather than appended, so
                 // "added reverb" alone would leave the player looking for it

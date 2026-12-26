@@ -263,7 +263,7 @@ pub(crate) mod tests {
         assert_eq!(names.iter().collect::<Vec<_>>(), ["level", "octave"]);
         let sent = app.drain_mixer_commands();
         let instrument = sent.iter().find_map(|c| match c {
-            phosphor_core::mixer::MixerCommand::SetInstrument { instrument, .. } => Some(instrument.info().name),
+            phosphor_core::mixer::MixerCommand::InstallInstrument { instrument, .. } => Some(instrument.info().name),
             _ => None,
         });
         assert_eq!(instrument.as_deref(), Some("plugin"), "the hosted plugin, not a stand-in");
@@ -414,11 +414,11 @@ pub(crate) mod tests {
         let (mut left, mut right) = (vec![0.0f32; 64], vec![0.0f32; 64]);
         for command in sent.iter_mut() {
             match command {
-                MixerCommand::SetInstrument { instrument, .. } => {
+                MixerCommand::InstallInstrument { instrument, .. } => {
                     instrument.set_parameter(0, value);
                     instrument.process(&[], &mut [&mut left, &mut right], &[]);
                 }
-                MixerCommand::AddFx { effect, .. } => {
+                MixerCommand::InstallFx { effect, .. } => {
                     effect.set_parameter(0, value);
                     effect.process(&mut left, &mut right, &phosphor_core::fx::FxContext::bare(44_100.0));
                 }

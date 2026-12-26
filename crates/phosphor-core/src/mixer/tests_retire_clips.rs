@@ -16,7 +16,7 @@ fn dense() -> Vec<ClipEvent> {
 
 /// A mixer with one track holding `clips` dense clips, its retire channel
 /// open, and that channel.
-fn rig(clips: usize) -> (Mixer, Receiver<Retired>) {
+pub(super) fn rig(clips: usize) -> (Mixer, Receiver<Retired>) {
     let (tx, rx) = mixer_command_channel();
     let (clip_tx, _clip_rx) = clip_snapshot_channel();
     let mut mixer = Mixer::offline(rx, Arc::new(VuLevels::new()), clip_tx, 48_000, 512, 1);
@@ -36,12 +36,19 @@ fn rig(clips: usize) -> (Mixer, Receiver<Retired>) {
 /// to the mix as the callback applies what it drains.
 /// The list itself is drained, not dropped, inside: it is the test's, not
 /// the callback's, to free.
-fn frees_applying(mixer: &mut Mixer, mut commands: Vec<MixerCommand>) -> u64 {
+pub(super) fn frees_applying(mixer: &mut Mixer, mut commands: Vec<MixerCommand>) -> u64 {
     crate::alloc_count::frees_during(|| {
         for command in commands.drain(..) {
             mixer.apply_command(command);
         }
     })
+}
+
+/// What `commands` allocate and free on the thread that applies them.
+pub(super) fn touched_applying(mixer: &mut Mixer, commands: Vec<MixerCommand>) -> (u64, u64) {
+    let mut frees = 0;
+    let allocations = crate::alloc_count::allocations_during(|| frees = frees_applying(mixer, commands));
+    (allocations, frees)
 }
 
 #[test]
@@ -75,10 +82,7 @@ fn a_track_added_and_removed_allocates_and_frees_nothing_there() {
     let install = shape.built(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle });
     assert!(matches!(install, MixerCommand::InstallTrack(_)), "the track was not built before it was sent");
     let spares = mixer.clip_tx.spares();
-    let mut frees = 0;
-    let commands = vec![install];
-    let allocations = crate::alloc_count::allocations_during(|| frees = frees_applying(&mut mixer, commands));
-    assert_eq!((allocations, frees), (0, 0), "installing a track reached the allocator");
+    assert_eq!(touched_applying(&mut mixer, vec![install]), (0, 0), "installing a track reached the allocator");
     assert_eq!(mixer.clip_tx.spares(), spares + 2, "the track's spare lists did not reach the pool");
 
     // Given an instrument and a clip, so there is all of a track to free.
@@ -86,10 +90,8 @@ fn a_track_added_and_removed_allocates_and_frees_nothing_there() {
     mixer.apply_command(MixerCommand::CreateClip { track_id: 7, start_tick: 0, length_ticks: 20_000 });
     mixer.apply_command(MixerCommand::UpdateClip { track_id: 7, clip_index: 0, events: dense() });
     let _ = retired.try_iter().count();
-    let mut frees = 0;
-    let commands = vec![MixerCommand::RemoveTrack { track_id: 7 }];
-    let allocations = crate::alloc_count::allocations_during(|| frees = frees_applying(&mut mixer, commands));
-    assert_eq!((allocations, frees), (0, 0), "removing a track reached the allocator");
+    let remove = vec![MixerCommand::RemoveTrack { track_id: 7 }];
+    assert_eq!(touched_applying(&mut mixer, remove), (0, 0), "removing a track reached the allocator");
     assert!(
         matches!(retired.try_recv(), Ok(Retired::Track(track)) if track.id == 7 && track.instrument.is_some() && track.clips.len() == 1),
         "the track did not go home whole"

@@ -39,9 +39,15 @@ pub struct AudioTrack {
     /// The step sequencer on this track, when it has one.
     ///
     /// Boxed because it carries all eight pattern slots — around 19 kB — and
-    /// a track without a sequencer should not pay for them, least of all
-    /// inside the `Vec<AudioTrack>` that is memcpy'd when a track is added.
+    /// they have no place inside the `Vec<AudioTrack>` that is memcpy'd when
+    /// a track is added.
     pub(super) pattern: Option<Box<PatternPlayer>>,
+    /// The player an instrument track's first pattern wakes, built with the
+    /// track off the audio thread so that first pattern is a move rather
+    /// than a 19 kB allocation in the callback. Taken into `pattern` then;
+    /// a track that never sequences keeps it unused, 19 kB of heap beside a
+    /// track's better part of a megabyte.
+    pub(super) pattern_room: Option<Box<PatternPlayer>>,
     /// Where this track is reading its audio clips, on an audio track.
     pub(super) playhead: audio_clips::AudioPlayhead,
     /// Where an audio track's recordings leave the audio thread.
@@ -172,6 +178,8 @@ impl AudioTrack {
             // on one track it would, once.
             clips: Vec::with_capacity(CLIP_ROOM),
             pattern: None,
+            // Only an instrument track plays notes, so only one can use it.
+            pattern_room: (handle_kind == TrackKind::Instrument).then(|| Box::new(PatternPlayer::new())),
             playhead: audio_clips::AudioPlayhead::default(),
             tap: None,
             recorder: track_record::AudioRecorder::default(),
@@ -200,38 +208,6 @@ impl AudioTrack {
             follower: crate::midi_fx::Follower::new(),
             pdc: None,
             lfos: lfo::TrackLfos::default(),
-        }
-    }
-}
-
-/// What a mixer's tracks are built to — its rate and largest block — so
-/// the front end can build a whole track (buffers, record list, spare
-/// lists: the better part of a megabyte) on its own thread and send it
-/// ready: an allocation that size is a system call, which has no place in
-/// the audio callback.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TrackShape {
-    sample_rate: u32,
-    max_block: usize,
-}
-
-impl TrackShape {
-    #[must_use]
-    pub const fn new(sample_rate: u32, max_block: usize) -> Self {
-        Self { sample_rate, max_block }
-    }
-
-    /// `command`, with a track's strip made here: an `AddTrack` for an
-    /// instrument, audio or group track becomes the built track's
-    /// [`MixerCommand::InstallTrack`]. Every other command — the buses'
-    /// and the master's `AddTrack` among them — is as it was.
-    #[must_use]
-    pub fn built(self, command: MixerCommand) -> MixerCommand {
-        match command {
-            MixerCommand::AddTrack { kind: TrackKind::Instrument | TrackKind::Audio | TrackKind::Group, handle } => {
-                MixerCommand::InstallTrack(AudioTrack::new(handle, self.sample_rate, self.max_block))
-            }
-            other => other,
         }
     }
 }

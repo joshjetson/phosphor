@@ -21,8 +21,9 @@
 use crate::state::InstrumentType;
 
 /// Build the instrument. Never on the audio thread: the mixer is handed a
-/// finished box through [`MixerCommand::SetInstrument`], which is the same
-/// shape every other "make a thing" in this application has.
+/// finished box through [`MixerCommand::SetInstrument`], started on the
+/// sending side by `TrackShape::built`, which is the same shape every other
+/// "make a thing" in this application has.
 #[must_use]
 pub fn build_plugin(instrument: InstrumentType) -> Box<dyn phosphor_plugin::Plugin + Send> {
     match instrument {

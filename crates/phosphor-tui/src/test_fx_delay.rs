@@ -389,7 +389,7 @@ mod tests {
         assert!(
             installed.iter().any(|c| matches!(
                 c,
-                MixerCommand::AddFx { target: FxTarget::BusB, slot: 0, effect }
+                MixerCommand::InstallFx { target: FxTarget::BusB, slot: 0, effect }
                     if effect.name() == "delay"
             )),
             "the bus delay never reached the mixer"
@@ -678,7 +678,7 @@ mod tests {
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::AddFx { target: FxTarget::Track(0), slot: 0, effect }
+                MixerCommand::InstallFx { target: FxTarget::Track(0), slot: 0, effect }
                     if effect.name() == "delay"
             )),
             "the delay never reached the mixer"

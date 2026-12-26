@@ -1839,7 +1839,7 @@ mod tests {
         assert!(app.nav.sampler_source.is_some(), "the mode did not start");
         let commands = app.drain_mixer_commands();
         assert!(
-            commands.iter().any(|c| matches!(c, MixerCommand::SetInstrument { .. })),
+            commands.iter().any(|c| matches!(c, MixerCommand::InstallInstrument { .. })),
             "the track never took the instrument",
         );
         assert!(
@@ -1904,7 +1904,7 @@ mod tests {
         assert!(app.nav.sampler_source.is_none(), "esc did not leave the mode");
         let commands = app.drain_mixer_commands();
         assert!(
-            commands.iter().any(|c| matches!(c, MixerCommand::SetInstrument { .. })),
+            commands.iter().any(|c| matches!(c, MixerCommand::InstallInstrument { .. })),
             "the sampler never came back",
         );
         let replayed = commands

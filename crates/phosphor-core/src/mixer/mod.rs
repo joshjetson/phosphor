@@ -176,10 +176,11 @@ pub const CLIP_ROOM: usize = 256;
 /// Freeing one is not the audio thread's work: a built-in's buffers are a
 /// free the callback should not pay for, and a hosted plugin must be
 /// deactivated and destroyed on the thread it lives on. So a replaced
-/// instrument, a removed track's instrument and inserts, and a removed or
-/// refused effect are posted on a channel the front end drains — allocation
-/// free, lock free — and dropped there. With no channel, or a full one, they
-/// are dropped where they are, as they always were.
+/// instrument, a removed track's instrument and inserts, a removed or
+/// refused effect or MIDI effect, and a recording a clip lets go of are
+/// posted on a channel the front end drains — allocation free, lock free —
+/// and dropped there. With no channel, or a full one, they are dropped
+/// where they are, as they always were.
 ///
 /// A removed track travels by value, not boxed, for the reason
 /// `MixerCommand` carries a built one by value: a box would be freed here.
@@ -187,6 +188,13 @@ pub const CLIP_ROOM: usize = 256;
 pub enum Retired {
     Instrument(Box<dyn Plugin + Send>),
     Effect(Box<dyn crate::fx::Effect>),
+    /// A MIDI effect taken out of a track's rack, or one a full rack
+    /// refused.
+    MidiFx(Box<dyn crate::midi_fx::MidiEffect>),
+    /// The recording a clip played before it was replaced or taken away:
+    /// usually a refcount the front end also holds, but the last one is
+    /// the free of the whole recording.
+    ClipAudio(crate::clip::ClipAudio),
     /// A circle's chain a playground player is done with — see
     /// [`playground::LoopFx`].
     Chain(FxChain),
@@ -361,7 +369,12 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
             }
             track.chain.release();
         }
-        Retired::Compensation(_) | Retired::DelayLine(_) | Retired::Clip(_) | Retired::Events(_) => {}
+        Retired::Compensation(_)
+        | Retired::DelayLine(_)
+        | Retired::Clip(_)
+        | Retired::Events(_)
+        | Retired::MidiFx(_)
+        | Retired::ClipAudio(_) => {}
     }
     if let Some(to) = to {
         // A full channel hands the item back, and it drops here — the
@@ -476,6 +489,7 @@ pub mod playground;
 mod process;
 mod protocol;
 mod reset;
+mod shape;
 mod sounding;
 mod takes;
 mod test_tone;
@@ -487,7 +501,8 @@ pub use compensation::{Compensation, Latencies, TrackLatency};
 pub use live_midi::{delay_ticks, midi_to_plugin_event, ticks_in_micros};
 pub use protocol::{mixer_command_channel, MixerCommand};
 pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
-pub use track::{AudioTrack, TrackShape};
+pub use shape::TrackShape;
+pub use track::AudioTrack;
 
 use bus::{is_audible, is_bus, return_bus, strip_gain, BusStrip};
 use limiter::MasterLimiter;
@@ -527,6 +542,8 @@ mod tests_sounding;
 mod tests_lfo;
 #[cfg(test)]
 mod tests_retire_clips;
+#[cfg(test)]
+mod tests_install;
 #[cfg(test)]
 mod tests_pressure;
 #[cfg(test)]

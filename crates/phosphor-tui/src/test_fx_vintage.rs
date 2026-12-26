@@ -52,7 +52,7 @@ mod tests {
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::AddFx { target: FxTarget::Track(0), slot: 1, effect }
+                MixerCommand::InstallFx { target: FxTarget::Track(0), slot: 1, effect }
                     if effect.name() == "vintage-sampler-1"
             )),
             "the sampler never reached the mixer"

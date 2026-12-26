@@ -399,7 +399,7 @@ pub(crate) mod tests {
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::AddFx { target: FxTarget::Track(0), slot: 0, effect }
+                MixerCommand::InstallFx { target: FxTarget::Track(0), slot: 0, effect }
                     if effect.name() == "tape"
             )),
             "the tape never reached the mixer"

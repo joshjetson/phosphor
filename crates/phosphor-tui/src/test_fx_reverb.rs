@@ -391,7 +391,7 @@ mod tests {
         assert!(
             installed.iter().any(|c| matches!(
                 c,
-                MixerCommand::AddFx { target: FxTarget::BusA, slot: 0, .. }
+                MixerCommand::InstallFx { target: FxTarget::BusA, slot: 0, .. }
             )),
             "the bus reverb never reached the mixer"
         );
@@ -654,7 +654,7 @@ mod tests {
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::AddFx { target: FxTarget::Track(0), slot: 1, effect }
+                MixerCommand::InstallFx { target: FxTarget::Track(0), slot: 1, effect }
                     if effect.name() == "reverb"
             )),
             "the reverb never reached the mixer"

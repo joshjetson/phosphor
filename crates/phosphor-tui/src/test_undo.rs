@@ -315,7 +315,7 @@ mod tests {
         assert_eq!(app.nav.tracks[ti].fx_chain.len(), 1, "redo did not restore the effect");
         let commands = app.drain_mixer_commands();
         assert!(
-            commands.iter().any(|c| matches!(c, MixerCommand::AddFx { .. })),
+            commands.iter().any(|c| matches!(c, MixerCommand::InstallFx { .. })),
             "redo never told the audio thread"
         );
     }
@@ -396,7 +396,7 @@ mod tests {
         assert!(
             !commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::AddFx { .. } | MixerCommand::RemoveFx { .. }
+                MixerCommand::AddFx { .. } | MixerCommand::InstallFx { .. } | MixerCommand::RemoveFx { .. }
             )),
             "undoing a knob rebuilt the chain"
         );
@@ -560,7 +560,7 @@ mod tests {
         assert_eq!(app.nav.tracks[ti].instrument_type, Some(InstrumentType::Juno60));
         let commands = app.drain_mixer_commands();
         assert!(
-            commands.iter().any(|c| matches!(c, MixerCommand::SetInstrument { .. })),
+            commands.iter().any(|c| matches!(c, MixerCommand::InstallInstrument { .. })),
             "the swap never reached the plugin slot"
         );
 
@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(lanes_after, lanes_before, "the lanes did not come back");
         let commands = app.drain_mixer_commands();
         assert!(
-            commands.iter().any(|c| matches!(c, MixerCommand::SetInstrument { .. })),
+            commands.iter().any(|c| matches!(c, MixerCommand::InstallInstrument { .. })),
             "undo never rebuilt the plugin slot"
         );
 

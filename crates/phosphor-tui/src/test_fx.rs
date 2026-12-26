@@ -88,7 +88,7 @@ mod tests {
         let commands = app.drain_mixer_commands();
         let added = commands
             .iter()
-            .filter(|c| matches!(c, MixerCommand::AddFx { .. }))
+            .filter(|c| matches!(c, MixerCommand::InstallFx { .. }))
             .count();
         let status = app.live_status().unwrap_or_default().to_string();
         if added == 0 {
@@ -323,7 +323,7 @@ mod tests {
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::AddFx { target: FxTarget::BusA, slot: 0, .. }
+                MixerCommand::InstallFx { target: FxTarget::BusA, slot: 0, .. }
             )),
             "the audio thread was never given the file's chain"
         );
