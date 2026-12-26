@@ -87,13 +87,15 @@ jobs:
       # No audio device on a runner, and nothing here opens one: every test
       # builds its app with audio and MIDI disabled.
       #
-      # A test that hangs fails this step at twelve minutes with its log
-      # kept, and cargo names any test running for over a minute. (The macOS
+      # A test that hangs fails this step at twenty minutes with its log
+      # kept, and cargo names any test running for over a minute. The
+      # Windows runner takes about twelve minutes for the whole suite since
+      # the every-cell mouse tests, so the limit leaves room. (The macOS
       # job that now and then shows "cancelled" after fifteen minutes is not
       # this: it never got a machine — no runner, no steps — and a re-run of
       # the failed job is the fix.)
       - name: Test
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: cargo test --workspace
 
       # The tests above run the engine on every core, which is how it runs
