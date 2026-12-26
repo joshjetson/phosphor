@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.152 — The B3 organ
+
+A Hammond B-3 with its Leslie joins the instruments. 91 tonewheels turn on their own gears, so every note carries the B-3's slightly-off tuning; nine drawbars a set on two manuals and pedals, key click, percussion that behaves exactly as the service manual describes, scanner vibrato and chorus, expression and drive, and a spinning horn and drum at the measured speeds. Its face is its drawbars: dial 888000000, pull bars with j and k or the mouse, and t switches the Leslie between slow and fast. 28 registrations come with it, including the B-3's own preset keys. Holding every key costs no more than holding one.
+
+The audio engine now does nothing but make sound: instruments, effects, sampler pads, patterns, tempo and chord changes are all prepared before they reach it, and what they replace is put away elsewhere.
+
 ## 0.3.151 — The Juno-106, and keys you can lean on
 
 The Roland Juno-106 joins the instruments with all 128 factory patches, stepped bank by bank. Its engine follows the 106's own chip: everything moves 236 times a second, the fastest attack has the 106's click, the envelopes match the measured times from 13 ms to over 25 seconds, the high-pass filter's bottom position boosts the bass, and the filter opens far brighter than the 60's. Poly 1, Poly 2, unison, portamento and the bender are all there.
