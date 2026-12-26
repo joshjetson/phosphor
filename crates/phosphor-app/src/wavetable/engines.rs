@@ -56,7 +56,7 @@ impl Engines {
                 continue;
             };
             let given = self.0.entry(track_id).or_default();
-            for (osc, table) in super::tables(&track.synth_params).into_iter().enumerate() {
+            for (osc, table) in super::user::tables_of(&track.synth_params, &track.user_tables).into_iter().enumerate() {
                 if given.tables[osc] != Some(table.id()) {
                     given.tables[osc] = Some(table.id());
                     out.push(MixerCommand::SetWavetable { track_id, osc, table });
@@ -67,7 +67,7 @@ impl Engines {
                 given.tap = Some(Arc::clone(&tap));
                 out.push(MixerCommand::SetModTap { track_id, tap });
             }
-            if !super::same_curves(given.curves.as_ref(), track.lfo_curves.as_ref()) {
+            if !super::same_handle(given.curves.as_ref(), track.lfo_curves.as_ref()) {
                 given.curves = track.lfo_curves.clone();
                 let curves = track.lfo_curves.clone().unwrap_or_else(phosphor_dsp::wavetable::default_curves);
                 out.push(MixerCommand::SetLfoCurves { track_id, curves });
@@ -80,7 +80,7 @@ impl Engines {
     /// than sending them again. It has no tap yet; the pass sends one.
     pub fn built(&mut self, track: &TrackState) {
         let (Some(track_id), Some(InstrumentType::Wavetable)) = (track.mixer_id, track.instrument_type) else { return };
-        let tables = super::tables(&track.synth_params).map(|t| Some(t.id()));
+        let tables = super::user::tables_of(&track.synth_params, &track.user_tables).map(|t| Some(t.id()));
         self.0.insert(track_id, Given { tables, tap: None, curves: track.lfo_curves.clone() });
     }
 

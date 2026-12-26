@@ -146,6 +146,14 @@ impl App {
             (None, KeyCode::Char('k') | KeyCode::Up) if at_top => self.nav.step_onto_chips(),
             (None, KeyCode::Char('a')) => self.nav.open_mod_sources(),
             (None, KeyCode::Char('e')) => self.nav.open_curve(),
+            (None, KeyCode::Char('i')) => {
+                self.open_table_import();
+                Step::default()
+            }
+            (None, KeyCode::Char('x')) => {
+                self.keep_table_here();
+                Step::default()
+            }
             (None, KeyCode::Char('A')) => {
                 let cursor = self.nav.clip_view.synth_param_cursor;
                 match (slot_of(cursor), self.nav.modulatable_knob()) {

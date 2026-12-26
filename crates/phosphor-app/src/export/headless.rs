@@ -68,6 +68,12 @@ pub fn export(
             restored.missing_samples
         ));
     }
+    if restored.missing_tables > 0 && settings.format.is_audio() {
+        say(&format!(
+            "{} wavetable(s) are missing \u{00b7} those oscillators play the factory saw in the export",
+            restored.missing_tables
+        ));
+    }
     settings.what = if request.brace { What::Brace } else { What::Song };
     if let Some(rate) = request.rate {
         settings.rate = rate;

@@ -67,6 +67,12 @@ pub(crate) fn selector_label(
             return Some(kit.name.clone());
         }
     }
+    // A wavetable oscillator's own table reads in place of the factory one.
+    if let Some((o, phosphor_dsp::wavetable::panel::osc::TABLE)) = phosphor_dsp::wavetable::panel::osc_of(index) {
+        if let Some((reading, _)) = nav.user_table_reading(o) {
+            return Some(reading);
+        }
+    }
     discrete_label(instrument, params, index).map(str::to_string)
 }
 

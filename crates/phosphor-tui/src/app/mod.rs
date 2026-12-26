@@ -46,6 +46,7 @@ mod cs80_keys;
 mod delete;
 mod device_keys;
 mod wavetable_mod_keys;
+pub(crate) mod wavetable_tables;
 mod drain;
 mod edit_mode;
 mod export;
@@ -245,6 +246,9 @@ pub struct App {
     /// makes it.
     pub(crate) browse_sessions: Option<std::path::PathBuf>,
     pub(crate) browse_samples: Option<std::path::PathBuf>,
+    /// A wavetable import under way: which oscillator, and a file waiting
+    /// for its frame size. See `wavetable_tables`.
+    pub(crate) table_import: wavetable_tables::TableImport,
     /// The file the save picker is waiting for a yes about.
     ///
     /// Held here rather than re-derived when the answer comes back: the
@@ -782,6 +786,7 @@ impl App {
             audio_pins: phosphor_app::audio_track::pins::Pins::new(),
             browse_sessions: None,
             browse_samples: None,
+            table_import: wavetable_tables::TableImport::default(),
             pending_save: None,
             export_job: None,
             plugin_scan: None,

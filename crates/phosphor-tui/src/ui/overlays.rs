@@ -254,6 +254,8 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::ControlValue => " type a value ",
         InputModalKind::CircleName => " name circle ",
         InputModalKind::LoopPath => " a loop for a circle ",
+        InputModalKind::TablePath => " import a wavetable ",
+        InputModalKind::FrameSize => " points a frame ",
     };
     let block = Block::default()
         .style(Style::default().bg(theme::overlay_bg()))
@@ -270,7 +272,12 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         InputModalKind::PresetName | InputModalKind::KitName => "name: ",
         InputModalKind::RenameTrack => "name: ",
         InputModalKind::ProgressionName => "name: ",
-        InputModalKind::SamplePath | InputModalKind::ChopPath | InputModalKind::MidiPath | InputModalKind::LoopPath => "path: ",
+        InputModalKind::SamplePath
+        | InputModalKind::ChopPath
+        | InputModalKind::MidiPath
+        | InputModalKind::LoopPath
+        | InputModalKind::TablePath => "path: ",
+        InputModalKind::FrameSize => "points: ",
         InputModalKind::CircleName => "name: ",
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => "bpm: ",

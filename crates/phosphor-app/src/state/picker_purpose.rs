@@ -33,6 +33,9 @@ pub enum PickerPurpose {
     /// The export panel's `to` row: a folder and a name for the file, in
     /// the format the panel is set to.
     Export(crate::export::Format),
+    /// `i` on a wavetable synth's oscillator page: the answer is a table
+    /// file — a WAV, a `.wt` or an MP3 — for that oscillator.
+    ImportTable(usize),
 }
 
 impl PickerPurpose {
@@ -42,7 +45,7 @@ impl PickerPurpose {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_EXT,
             Self::ImportMidi => crate::midi_file::EXTENSIONS[0],
-            Self::LoadSample | Self::ChopSample | Self::Loop => "wav",
+            Self::LoadSample | Self::ChopSample | Self::Loop | Self::ImportTable(_) => "wav",
             Self::Export(format) => format.extension(),
         }
     }
@@ -53,7 +56,7 @@ impl PickerPurpose {
         match self {
             Self::OpenSession | Self::SaveSession => crate::paths::SESSION_DOT_EXT,
             Self::ImportMidi => crate::midi_file::DOT_EXTENSION,
-            Self::LoadSample | Self::ChopSample | Self::Loop => ".wav",
+            Self::LoadSample | Self::ChopSample | Self::Loop | Self::ImportTable(_) => ".wav",
             Self::Export(format) => format.dot_extension(),
         }
     }
@@ -101,6 +104,11 @@ impl PickerPurpose {
             Self::OpenSession => self.has_extension(path) || crate::midi_file::is_midi_path(path),
             Self::ImportMidi => crate::midi_file::is_midi_path(path),
             Self::Loop => self.has_extension(path) || crate::audio_file::is_mp3(path),
+            Self::ImportTable(_) => {
+                self.has_extension(path)
+                    || crate::audio_file::is_mp3(path)
+                    || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("wt"))
+            }
             _ => self.has_extension(path),
         }
     }
@@ -118,6 +126,7 @@ impl PickerPurpose {
             Self::LoadSample => "load sample",
             Self::ChopSample => "chop a recording",
             Self::Loop => "a loop for a circle",
+            Self::ImportTable(_) => "import a wavetable",
             Self::SaveSession => "save project",
             Self::Export(_) => "export to",
         }
@@ -134,6 +143,7 @@ impl PickerPurpose {
                 "drop .wav files in this folder, or press / to type a path"
             }
             Self::Loop => "drop .wav or .mp3 files here, or / types a path",
+            Self::ImportTable(_) => "no tables here \u{00b7} .wav, .wt or .mp3 \u{00b7} h goes up, / types a path",
             // An empty folder is a perfectly good place to save into, so
             // this says that rather than reading as a dead end.
             Self::SaveSession => "nothing here yet \u{00b7} a name still saves into this folder",

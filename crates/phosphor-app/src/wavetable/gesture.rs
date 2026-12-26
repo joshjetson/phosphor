@@ -107,6 +107,13 @@ impl NavState {
         self.tracks[self.track_cursor].lfo_curves.as_deref()
     }
 
+    /// That panel's own tables, an oscillator each where one is.
+    #[must_use]
+    pub fn wavetable_user_tables(&self) -> Option<&super::user::UserTables> {
+        self.wavetable_panel()?;
+        Some(&self.tracks[self.track_cursor].user_tables)
+    }
+
     /// The knob under the panel's cursor, where it is one a routing can
     /// move: not the bank row, not a switch.
     #[must_use]

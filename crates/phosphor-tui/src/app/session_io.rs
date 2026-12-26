@@ -146,7 +146,9 @@ impl App {
         if swept > 0 {
             crate::debug_log::log("FREEZE", &format!("{swept} unreferenced frozen file(s) swept"));
         }
-        let mut written = 0usize;
+        // A wavetable synth's own tables, so the song plays them on any
+        // machine, the library or no library.
+        let mut written = phosphor_app::wavetable::saved::write_beside(path, &self.nav.tracks)?;
         for index in 0..self.nav.tracks.len() {
             let track = &mut self.nav.tracks[index];
             if let Some(sampler) = track.sampler.as_deref_mut() {
@@ -559,6 +561,7 @@ impl App {
         let clamped_selectors = restored.clamped_selectors;
         let retired = phosphor_app::discrete::retired_note(&restored.retired_kits);
         let missing_samples = restored.missing_samples;
+        let missing_tables = restored.missing_tables;
         let unknown = restored.unknown;
         let restored_frozen_missing = restored.missing_frozen;
         // The mixer id each saved track ended up with, in the file's own
@@ -676,6 +679,8 @@ impl App {
             // pad with no sound behind it is louder news than a renamed
             // patch.
             " (sound file(s) missing — kept in place, paths in the log)"
+        } else if missing_tables > 0 {
+            " (wavetable(s) missing — USER: in red, playing the factory saw; i imports one again)"
         } else if retired.is_some() {
             // Said on a line of its own, below: which kit, and what plays
             // its part now, is more use than "check each track's patch".

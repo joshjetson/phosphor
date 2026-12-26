@@ -34,6 +34,11 @@ pub enum InputModalKind {
     CircleName,
     /// A WAV or MP3 for a new circle in the playground, typed as a path.
     LoopPath,
+    /// A wavetable file for an oscillator, typed as a path.
+    TablePath,
+    /// The points in a frame of a wavetable file that does not say
+    /// ("2048").
+    FrameSize,
 }
 
 #[derive(Debug)]

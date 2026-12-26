@@ -28,6 +28,9 @@ pub struct Restored {
     pub tracks: Vec<TrackState>,
     /// Layers whose sample file resolved nowhere. Their pads are kept.
     pub missing_samples: usize,
+    /// Wavetable oscillators' own tables found neither beside the song nor
+    /// in the library. They keep their places, playing the factory saw.
+    pub missing_tables: usize,
     /// Instruments and effects this build does not have. They keep their
     /// places, silent or passing audio through, and save back as they were.
     pub unknown: usize,
@@ -51,6 +54,7 @@ pub fn restore(file: &SessionFile, session_dir: &Path) -> Restored {
     let mut restored = Restored {
         tracks: Vec::with_capacity(file.tracks.len()),
         missing_samples: 0,
+        missing_tables: 0,
         unknown: 0,
         clamped_selectors: 0,
         retired_kits: Vec::new(),
@@ -302,6 +306,8 @@ fn restore_instrument(
         track.kit = Some(std::sync::Arc::new(crate::kits::UserKit::new(stored.name.clone(), state)));
     }
     track.lfo_curves = st.lfo_curves.as_ref().map(crate::wavetable::saved::SavedCurves::to_curves);
+    track.user_tables = crate::wavetable::saved::restore_tables(&st.user_tables, session_dir);
+    restored.missing_tables += track.user_tables.iter().flatten().filter(|t| t.found.is_none()).count();
     track
 }
 

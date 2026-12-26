@@ -1,7 +1,7 @@
 //! UI rendering: bottom bar.
 
 use super::*;
-use super::wavetable_hints::{gesture_hints, with_draw};
+use super::wavetable_hints::{gesture_hints, with_page_keys};
 
 /// Whether the open panel is a Tonnetz playing the pads.
 fn tonnetz_on_pads(nav: &NavState) -> bool {
@@ -443,7 +443,7 @@ pub(super) fn render_bottom_bar(
                     cs80_keys(vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
                          ("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")], channel_page)
                 } else if nav.wavetable_panel().is_some() {
-                    with_draw(nav, vec![("jk","knob"),("hl","turn"),("a","mod"),("A","routings"),("[]","page"),("enter","type"),
+                    with_page_keys(nav, vec![("jk","knob"),("hl","turn"),("a","mod"),("A","routings"),("[]","page"),("enter","type"),
                          ("H/L","stride"),("{}","device"),("v","panel"),("~","lfo"),("M","learn"),("esc","back")])
                 } else {
                     vec![("jk","knob"),("hl","turn"),("H/L","stride"),("[]","page"),("enter","type"),
@@ -611,7 +611,7 @@ pub(super) fn render_bottom_bar(
                     cs80_keys(vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),
                          ("v","face"),("~","lfo"),("M","learn"),("esc","back")], channel_page)
                 } else if nav.wavetable_panel().is_some() {
-                    with_draw(nav, vec![("jk","select"),("hl","adjust"),("a","mod"),("A","routings"),("[]","section"),
+                    with_page_keys(nav, vec![("jk","select"),("hl","adjust"),("a","mod"),("A","routings"),("[]","section"),
                          ("enter","hold"),("v","face"),("~","lfo"),("H/L","stride"),("M","learn"),("esc","back")])
                 } else if nav.face_device_here().is_some() {
                     vec![("jk","select"),("hl","adjust"),("H/L","stride"),("[]","section"),("enter","hold"),

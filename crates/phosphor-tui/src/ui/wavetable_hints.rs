@@ -37,12 +37,18 @@ pub(super) fn gesture_hints(nav: &NavState) -> Option<Vec<Hint>> {
     })
 }
 
-/// The panel's or face's own hints, with `e` after the modulation keys on
-/// an LFO page, where it draws the LFO's shape.
-pub(super) fn with_draw(nav: &NavState, mut keys: Vec<Hint>) -> Vec<Hint> {
-    if nav.lfo_page_here().is_some() {
-        let at = keys.iter().position(|hint| hint.0 == "A").map_or(keys.len(), |at| at + 1);
-        keys.insert(at, ("e", "draw"));
-    }
+/// The panel's or face's own hints, with the page's own keys after the
+/// modulation ones: `e` on an LFO page, where it draws the LFO's shape; `i`
+/// and `x` on an oscillator page, where they import a table and keep one.
+pub(super) fn with_page_keys(nav: &NavState, mut keys: Vec<Hint>) -> Vec<Hint> {
+    let page: &[Hint] = if nav.lfo_page_here().is_some() {
+        &[("e", "draw")]
+    } else if nav.osc_page_here().is_some() {
+        &[("i", "import"), ("x", "keep")]
+    } else {
+        &[]
+    };
+    let at = keys.iter().position(|hint| hint.0 == "A").map_or(keys.len(), |at| at + 1);
+    keys.splice(at..at, page.iter().copied());
     keys
 }

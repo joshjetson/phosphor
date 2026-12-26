@@ -314,6 +314,9 @@ pub struct TrackState {
     /// drawn; `None` plays the defaults. Shared, as the kit is, so an undo
     /// step captures a handle.
     pub lfo_curves: Option<std::sync::Arc<[phosphor_plugin::curve::Curve]>>,
+    /// A wavetable synth's own tables, an oscillator each where one has
+    /// been imported. See [`crate::wavetable::user`].
+    pub user_tables: crate::wavetable::user::UserTables,
     /// The saved state of the plugin in this track's instrument slot, when
     /// [`TrackState::instrument_type`] is one. `synth_params` is what the
     /// panel draws; this is what the plugin is rebuilt from.
@@ -426,6 +429,7 @@ impl TrackState {
             sampler: None,
             kit: None,
             lfo_curves: None,
+            user_tables: Default::default(),
             plugin: None,
             group: None,
             folded: false,
@@ -560,6 +564,7 @@ impl TrackState {
         self.sampler = saved.sampler.clone();
         self.kit = saved.kit.clone();
         self.lfo_curves = saved.lfo_curves.clone();
+        self.user_tables = saved.user_tables.clone();
         // The plugin's saved state, but this track's own live plugin — the
         // one built for it, from that state — like its mixer id and handle.
         let live = self.plugin.as_ref().and_then(|p| p.live);

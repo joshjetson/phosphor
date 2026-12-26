@@ -264,6 +264,11 @@
       "A": "the routings list (-- ROUTINGS --): onto this knob, from the chip under the cursor, or every routing from a MOD page; j/k a row, Enter holds it, then j/k a field (amount, source, uni/bi, via, via amt) and h/l turn it, H/L ×10, Esc lets go; m mutes, d removes (asks y/n), y copies, p adds the copy under the cursor",
       "mouse": "click a chip to put the cursor on it; drag a chip onto a knob to route it there (the depth is then held: drag or the wheel on the knob turns it, Enter keeps); right-click a routed knob for its routings list"
     },
+    "wavetable_tables": {
+      "description": "a wavetable synth's own tables: a file imported onto an oscillator plays in place of the factory table its knob names, and the knob reads USER:<name>; a turn of the knob goes back to the factory list (u brings the table back). The song keeps its tables in its own folder (<song>.samples) so it plays anywhere; one found neither there nor in the library keeps its place in red and the oscillator plays the factory saw table",
+      "i": "on an oscillator page: import a table file — a .wav (its clm chunk, a -WT<n> in the name, whole 2048-point frames, or a single cycle say its frame size), a .wt, or an .mp3; a file that says nothing asks, offering 2048; at most 256 frames; one undo step; the table is kept in the library too",
+      "x": "on an oscillator page: keep its table (its own, or the factory one) in the library — <app dir>/wavetables, as 32-bit float WAV with a clm chunk that other wavetable synths read; a name already taken by another table gets the next free one"
+    },
     "wavetable_lfo_curve": {
       "description": "-- CURVE --: drawing one of the wavetable synth's LFOs, e on its page; one cycle across a box over the panel, the points on it (◉ the cursor's), where the newest note is in the cycle moving across; up to 32 points, each line bent; the first edit turns the LFO's shape to custom (a factory shape starts as its own points), and the song and user presets keep the drawing",
       "h/l": "the point before/after; with a point held, move it along the cycle a grid step (H/L four), never past its neighbours",

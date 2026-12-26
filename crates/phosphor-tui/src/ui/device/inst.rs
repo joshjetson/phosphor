@@ -127,6 +127,7 @@ impl Ctx<'_> {
             sample_rate: f64::from(self.nav.sample_rate.max(8_000)),
             layer,
             curves: self.nav.wavetable_curves(),
+            user: self.nav.wavetable_user_tables(),
         }
     }
 
@@ -440,7 +441,10 @@ fn control_row(buf: &mut Buffer, area: Rect, ctx: &Ctx, index: usize) {
     put_str(buf, area.x + 1, area.y, &ctx.marked_name(index), name_style);
     let reading = ctx.reading(index);
     let reading = if held { format!("\u{2190}{reading}\u{2192}") } else { reading };
-    let value_style = reading_style(selected, held, bg);
+    // A table the song names that could not be found reads in red.
+    let missing = matches!(phosphor_dsp::wavetable::panel::osc_of(index), Some((o, phosphor_dsp::wavetable::panel::osc::TABLE))
+        if ctx.nav.user_table_reading(o).is_some_and(|(_, missing)| missing));
+    let value_style = if missing { crate::ui::missing_style().bg(bg) } else { reading_style(selected, held, bg) };
     let left = area.x + 1 + NAME_W + 1;
     let room = area.right().saturating_sub(left + 1);
     let is_selector = params::selector_label(ctx.nav, Some(ctx.instrument), ctx.values, index).is_some();

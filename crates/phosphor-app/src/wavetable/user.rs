@@ -1,0 +1,196 @@
+//! A table of the player's own on an oscillator.
+//!
+//! An oscillator's table knob steps the factory tables. Importing a file
+//! puts a user table on the oscillator in their place, remembering where
+//! the knob stood: the user table plays while the knob stays there and
+//! shows as `USER:<name>`; a turn of the knob is back on the factory list,
+//! and an undo of the turn brings the user table back with the knob.
+//!
+//! A user table *is* its file's bytes — the 2048-point float WAV with its
+//! `clm ` chunk that [`super::files::table_bytes`] writes — and the table
+//! those bytes build. The same bytes always build the same table, so the
+//! library, a song's folder and memory all hold the one thing, and the
+//! table's id names it across all of them. One that could not be found
+//! when its song was opened keeps its place, its name and its id, and the
+//! oscillator plays the factory saw until it is found.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use phosphor_dsp::wavetable::factory_tables;
+use phosphor_dsp::wavetable::panel::{osc, osc_param, OSCS};
+use phosphor_dsp::wavetable::table::factory;
+use phosphor_plugin::wavetable::{Wavetable, FRAME};
+
+use super::files::{self, Contents};
+
+/// One user table, found or missing; see the module notes.
+#[derive(Debug)]
+pub struct UserTable {
+    pub name: String,
+    /// The id of the table its bytes build.
+    pub id: u64,
+    /// Where the oscillator's table knob stood when the table was put on
+    /// it.
+    pub knob: f32,
+    /// The file and the table it builds; `None` while it is missing.
+    pub found: Option<(Arc<[u8]>, Arc<Wavetable>)>,
+}
+
+/// Each oscillator's user table, where it has one.
+pub type UserTables = [Option<Arc<UserTable>>; OSCS];
+
+impl UserTable {
+    /// The table a file's bytes build — a file this program wrote, or one
+    /// in the same layout.
+    ///
+    /// # Errors
+    ///
+    /// Words for a player when the bytes are not such a file.
+    pub fn from_bytes(name: &str, bytes: Arc<[u8]>, knob: f32) -> Result<Self, String> {
+        let wav = files::riff::read(&bytes)?;
+        let smooth = wav.clm.as_deref().and_then(files::riff::clm_frames).and_then(|(_, s)| s).unwrap_or(true);
+        let table = files::build_table(name, &wav.samples, FRAME, smooth).ok_or("the table file holds no whole frame")?;
+        Ok(Self { name: name.to_string(), id: table.id(), knob, found: Some((bytes, Arc::new(table))) })
+    }
+
+    /// A table a song names that could not be found.
+    #[must_use]
+    pub fn missing(name: &str, id: u64, knob: f32) -> Self {
+        Self { name: name.to_string(), id, knob, found: None }
+    }
+
+    /// The table, while it is found.
+    #[must_use]
+    pub fn table(&self) -> Option<&Arc<Wavetable>> {
+        self.found.as_ref().map(|(_, table)| table)
+    }
+
+    /// Its file's bytes, while it is found.
+    #[must_use]
+    pub fn bytes(&self) -> Option<&Arc<[u8]>> {
+        self.found.as_ref().map(|(bytes, _)| bytes)
+    }
+}
+
+/// What reading a file to import came to.
+#[derive(Debug)]
+pub enum Imported {
+    /// A table, ready to put on an oscillator.
+    Table(UserTable),
+    /// A file whose frame size it does not say: its points, for the
+    /// question.
+    AskFrameSize { name: String, points: Vec<f32> },
+}
+
+/// The file at `path` as a user table for an oscillator whose table knob
+/// stands at `knob` — or, with `frame`, its points cut into frames of that
+/// size whatever the file says.
+///
+/// # Errors
+///
+/// Words for a player when the file cannot be read or holds no frame.
+pub fn import(path: &Path, frame: Option<usize>, knob: f32) -> Result<Imported, String> {
+    let name = files::table_name(path);
+    let (points, frame, smooth) = match (files::read(path)?, frame) {
+        (Contents::Frames { points, .. } | Contents::AskFrameSize { points }, Some(frame)) => (points, frame, true),
+        (Contents::Frames { points, frame, smooth }, None) => (points, frame, smooth),
+        (Contents::AskFrameSize { points }, None) => return Ok(Imported::AskFrameSize { name, points }),
+    };
+    from_points(&name, &points, frame, smooth, knob).map(Imported::Table)
+}
+
+/// `points` in frames of `frame` as a user table: built, written as its
+/// file, and built again from those bytes, so the table is the one its file
+/// will always build.
+///
+/// # Errors
+///
+/// Words for a player when not one whole frame is there.
+pub fn from_points(name: &str, points: &[f32], frame: usize, smooth: bool, knob: f32) -> Result<UserTable, String> {
+    let first = files::build_table(name, points, frame, smooth)
+        .ok_or_else(|| format!("{name} is shorter than one frame of {frame} points"))?;
+    UserTable::from_bytes(name, Arc::from(files::table_bytes(&first)), knob)
+}
+
+/// Whether two sets of user tables are the same: oscillator by oscillator,
+/// the same handle or none.
+#[must_use]
+pub fn same_tables(a: &UserTables, b: &UserTables) -> bool {
+    a.iter().zip(b).all(|(x, y)| super::same_handle(x.as_ref(), y.as_ref()))
+}
+
+/// Oscillator `o`'s user table on `params`, while its table knob stands
+/// where it did when the table was put on.
+#[must_use]
+pub fn active<'a>(params: &[f32], user: &'a UserTables, o: usize) -> Option<&'a Arc<UserTable>> {
+    let knob = params.get(osc_param(o, osc::TABLE)).copied()?;
+    user.get(o)?.as_ref().filter(|u| u.knob == knob)
+}
+
+/// Every oscillator's table as it plays: its user table where one is
+/// active (the factory saw table while that is missing), its factory table
+/// otherwise.
+#[must_use]
+pub fn tables_of(params: &[f32], user: &UserTables) -> [Arc<Wavetable>; OSCS] {
+    let mut tables = factory_tables(params);
+    for (o, table) in tables.iter_mut().enumerate() {
+        if let Some(u) = active(params, user, o) {
+            *table = u.table().cloned().unwrap_or_else(|| factory::table(0));
+        }
+    }
+    tables
+}
+
+impl crate::state::NavState {
+    /// The oscillator whose page the wavetable panel's cursor is on.
+    #[must_use]
+    pub fn osc_page_here(&self) -> Option<usize> {
+        self.wavetable_panel()?;
+        phosphor_dsp::wavetable::panel::osc_of(self.clip_view.synth_param_cursor).map(|(o, _)| o)
+    }
+
+    /// Where oscillator `o`'s table knob stands now: what a table put on it
+    /// remembers.
+    #[must_use]
+    pub fn table_knob(&self, o: usize) -> f32 {
+        self.wavetable_panel().and_then(|p| p.get(osc_param(o, osc::TABLE)).copied()).unwrap_or(0.0)
+    }
+
+    /// `table` put on oscillator `o` of the cursor's wavetable track, as one
+    /// undo step.
+    pub fn put_user_table(&mut self, o: usize, table: UserTable) {
+        if self.wavetable_panel().is_none() || o >= OSCS {
+            return;
+        }
+        let track_idx = self.track_cursor;
+        let before = self.undo_checkpoint(crate::state::undo::UndoScope::SynthParams { track_idx });
+        self.tracks[track_idx].user_tables[o] = Some(Arc::new(table));
+        self.commit_undo(before, "import table");
+    }
+
+    /// Oscillator `o`'s table as it plays, made a user table to keep: its
+    /// own where it has one, the factory table it is on otherwise.
+    #[must_use]
+    pub fn table_to_keep(&self, o: usize) -> Option<Arc<UserTable>> {
+        let params = self.wavetable_panel()?;
+        let user = &self.tracks[self.track_cursor].user_tables;
+        if let Some(found) = active(params, user, o).filter(|u| u.found.is_some()) {
+            return Some(Arc::clone(found));
+        }
+        let table = tables_of(params, user)[o].clone();
+        UserTable::from_bytes(table.name(), Arc::from(files::table_bytes(&table)), self.table_knob(o)).ok().map(Arc::new)
+    }
+
+    /// What oscillator `o`'s table knob reads while a user table is on it:
+    /// `USER:<name>`, and whether it is missing.
+    #[must_use]
+    pub fn user_table_reading(&self, o: usize) -> Option<(String, bool)> {
+        let params = self.wavetable_panel()?;
+        let user = active(params, &self.tracks[self.track_cursor].user_tables, o)?;
+        Some((format!("USER:{}", user.name), user.found.is_none()))
+    }
+}
+
+#[cfg(test)]
+mod tests;

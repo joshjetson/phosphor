@@ -145,6 +145,10 @@ pub struct PresetExtra {
     /// A wavetable synth's drawn LFO curves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lfo_curves: Option<crate::wavetable::saved::SavedCurves>,
+    /// A wavetable synth's own tables, by name and id: kept in the library
+    /// when the preset is saved, found there when it is loaded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<crate::wavetable::saved::SavedTable>,
 }
 
 /// A preset that passed [`Preset::check`], with its selectors put back.

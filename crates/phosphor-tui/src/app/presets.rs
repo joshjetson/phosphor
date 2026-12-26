@@ -118,11 +118,14 @@ impl App {
         let Some(instrument) = self.nav.preset_modal.instrument else { return };
         let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
         let track_idx = self.nav.preset_modal.track_idx;
-        let Some((params, extra)) = self.nav.tracks.get(track_idx).map(|t| {
-            let curves = t.drawn_curves().map(|c| phosphor_app::wavetable::saved::SavedCurves::from_curves(c));
-            (t.synth_params.clone(), curves.map(|c| preset::PresetExtra { lfo_curves: Some(c) }))
-        }) else {
-            return;
+        let Some(track) = self.nav.tracks.get(track_idx) else { return };
+        let params = track.synth_params.clone();
+        let extra = match phosphor_app::wavetable::saved::preset_extra(track) {
+            Ok(extra) => extra,
+            Err(e) => {
+                self.status_message = Some((format!("preset not saved: {e}"), std::time::Instant::now()));
+                return;
+            }
         };
 
         // Re-read rather than trusting the list the modal is showing: the
@@ -228,10 +231,9 @@ impl App {
             // machines: loading it over a kit of the player's own plays the
             // machine it names. The kit is a knob step (or an undo) away.
             track.kit = None;
-            // A wavetable preset's drawn curves come with it; one without
-            // plays the defaults.
-            let curves = loaded.extra.as_ref().and_then(|e| e.lfo_curves.as_ref());
-            track.lfo_curves = curves.map(phosphor_app::wavetable::saved::SavedCurves::to_curves);
+            // A wavetable preset's drawn curves and own tables come with
+            // it; one without plays the defaults.
+            phosphor_app::wavetable::saved::apply_preset_extra(track, loaded.extra.as_ref());
         }
         self.reconcile_wavetables();
         self.nav.follow_kit_rows(track_idx, kit);

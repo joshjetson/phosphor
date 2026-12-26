@@ -24,6 +24,8 @@ pub(crate) struct Sound<'a> {
     pub layer: usize,
     /// A wavetable synth's drawn LFO curves, where it has any.
     pub curves: Option<&'a [phosphor_plugin::curve::Curve]>,
+    /// A wavetable synth's own tables.
+    pub user: Option<&'a phosphor_app::wavetable::user::UserTables>,
 }
 
 /// The four-stage envelope stage a control of an `a d s r` section is, by
@@ -86,7 +88,8 @@ fn wavetable(sound: Sound) -> Option<(std::sync::Arc<phosphor_plugin::wavetable:
         return None;
     }
     let o = sound.layer;
-    let table = phosphor_app::wavetable::tables(sound.params).get(o)?.clone();
+    let none = Default::default();
+    let table = phosphor_app::wavetable::user::tables_of(sound.params, sound.user.unwrap_or(&none)).get(o)?.clone();
     Some((table, sound.params.get(osc_param(o, osc::POS)).copied().unwrap_or(0.0)))
 }
 

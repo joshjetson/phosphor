@@ -320,6 +320,8 @@ impl App {
                             InputModalKind::ControlValue => self.control_value_typed(&path),
                             InputModalKind::CircleName => self.name_circle(&path),
                             InputModalKind::LoopPath => self.add_loop_file(&path),
+                            InputModalKind::TablePath => self.import_table_file(std::path::Path::new(&path)),
+                            InputModalKind::FrameSize => self.frame_size_typed(&path),
                         }
                     }
                 }
