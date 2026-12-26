@@ -4,6 +4,16 @@
 use super::*;
 
 impl NavState {
+    /// Whether a take from the engine lands now. When NOT recording and no
+    /// grace remains, it is a stale commit from a panic or reset that
+    /// would re-add deleted notes or make a phantom clip. Accepted while
+    /// recording, or while the grace counter lasts (the final commits of
+    /// tracks that just stopped recording).
+    #[must_use]
+    pub fn accepts_take(&self, is_recording: bool) -> bool {
+        is_recording || self.recording_grace > 0
+    }
+
     /// Receive a clip snapshot from the audio thread and add it to the
     /// corresponding TUI track's clip list.
     /// `is_recording` = true when transport is actively recording (snapshots are fresh overdubs).
@@ -16,12 +26,7 @@ impl NavState {
             snap.start_tick, snap.start_tick + snap.length_ticks, is_recording,
         );
 
-        // When NOT recording AND no grace remaining, ignore snapshots.
-        // These are stale commits from panic/reset_all that would re-add
-        // deleted notes or create phantom clips.
-        // Accept if: (a) currently recording, OR (b) grace counter > 0
-        // (final commits from tracks that just stopped recording).
-        if !is_recording && self.recording_grace == 0 {
+        if !self.accepts_take(is_recording) {
             tracing::debug!("IGNORED: snapshot while not recording (stale from panic/reset)");
             return None;
         }

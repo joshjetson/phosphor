@@ -273,10 +273,10 @@ impl App {
         // nonsense in the new session.
         //
         // Race note: stopping during an in-progress recording may cause
-        // the mixer's next callback to commit a final ClipSnapshot (see
-        // `commit_recording` in mixer.rs when `!should_record &&
-        // track.was_recording`). That snapshot may arrive before or
-        // after our clip_rx drain below. The drain catches anything in
+        // the mixer's next callback to hand on a final take (see
+        // `TakeSender::hand_on` in phosphor-core's `mixer/takes.rs`, called
+        // when recording stops). It is committed as `clip_rx` receives it,
+        // and may arrive before or after our drain below. The drain catches anything in
         // flight at drain time; `recording_grace = 0` below ensures any
         // straggler that arrives later is dropped by
         // `receive_clip_snapshot`.

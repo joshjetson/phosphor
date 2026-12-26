@@ -384,6 +384,7 @@ mod tests {
             event_count: 2,
             notes: vec![note(64, 1920, 960)],
             controls: Vec::new(),
+            played: true,
         };
         let _ = app.nav.receive_clip_snapshot(snap, true);
 
@@ -409,6 +410,7 @@ mod tests {
             start_tick: 0, length_ticks: 7680,
             event_count: 4, notes: vec![note(67, 960, 384)],
             controls: Vec::new(),
+            played: true,
         };
         let _ = app.nav.receive_clip_snapshot(snap, true);
 
@@ -445,6 +447,7 @@ mod tests {
             start_tick: 0, length_ticks: 3840,
             event_count: 4, notes: vec![note(60, 0, 960), note(64, 960, 960)],
             controls: Vec::new(),
+            played: true,
         };
         let _ = app.nav.receive_clip_snapshot(snap, false); // NOT recording
 
@@ -574,6 +577,7 @@ mod tests {
             start_tick: 0, length_ticks: 7680,
             event_count: 4, notes: vec![note(67, 960, 384)],
             controls: Vec::new(),
+            played: true,
         };
 
         let result = app.nav.receive_clip_snapshot(snap, true);
@@ -607,6 +611,7 @@ mod tests {
             start_tick: 0, length_ticks: 7680,
             event_count: 2, notes: vec![note(67, 0, 384)],
             controls: Vec::new(),
+            played: true,
         };
         let _ = app.nav.receive_clip_snapshot(snap, true);
 

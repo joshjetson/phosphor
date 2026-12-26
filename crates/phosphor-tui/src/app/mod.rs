@@ -1103,6 +1103,14 @@ impl App {
                     committed_while_recording = true;
                 }
             }
+            // A recorder that had to record with nowhere to put it: never
+            // seen in practice, but a take lost without a word is the one
+            // thing a player must never meet.
+            if let Some(mid) = self.clip_rx.starved() {
+                let name = self.nav.tracks.iter().find(|t| t.mixer_id == Some(mid)).map_or("a track", |t| t.name.as_str());
+                let name = phosphor_app::state::elide_right(name, 28);
+                self.flash(format!("recording ran out of room on {name}"));
+            }
             // Say that a layer landed, and that it is one keypress deep. An
             // invisible take stack is a take stack nobody trusts.
             if committed_while_recording && self.nav.undo_stack.top_is_take() {

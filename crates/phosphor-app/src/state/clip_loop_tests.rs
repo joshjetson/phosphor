@@ -229,6 +229,7 @@ fn recording_onto_a_looped_clip_folds_into_it() {
         event_count: 0,
         notes,
         controls: Vec::new(),
+        played: true,
     };
     let mut nav = nav_with(looped(4));
     nav.land_take(take(2 * BAR, BAR, vec![note(72, BEAT, BEAT)]));

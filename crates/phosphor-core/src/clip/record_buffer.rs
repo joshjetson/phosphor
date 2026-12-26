@@ -9,10 +9,24 @@
 use super::{control_stream, is_key_pressure, same_tick_order, ClipEvent, MidiClip};
 use crate::tempo_map::TempoMap;
 
+/// The end of a pass a take carried on past: `tick` is the song tick the
+/// pass ended at. See [`RecordBuffer::carry_on`].
+const PASS_END: u8 = 0xF0;
+/// The start of the pass after it: `tick` is the song tick it starts at,
+/// and the events after it count from there.
+const PASS_START: u8 = 0xF1;
+
 /// Accumulates MIDI events during recording, then commits to a MidiClip.
 pub struct RecordBuffer {
+    /// Where the pass being recorded started; the events since its marker
+    /// (or all of them) count from here.
     start_tick: i64,
+    /// Where the take's first pass started.
+    take_start: i64,
     events: Vec<ClipEvent>,
+    /// Where in `events` the pass being recorded begins: after the marks
+    /// of any pass the take carried on past.
+    pass_from: usize,
     active: bool,
     /// Per key, where its newest pressure point sits in `events`, plus one
     /// (zero: none since its strike). See [`RecordBuffer::record`].
@@ -39,9 +53,10 @@ impl RecordBuffer {
     /// means the event is dropped.
     pub const CAPACITY: usize = 16384;
 
-    /// The last of [`Self::CAPACITY`] kept for the releases [`playable`]
-    /// writes for notes still held when a pass ends: one per key.
-    const HELD_ROOM: usize = 128;
+    /// The last of [`Self::CAPACITY`] kept for what the end of a pass
+    /// writes: [`playable`]'s releases for notes still held (one per key)
+    /// and its pedal-up, and [`Self::carry_on`]'s two marks.
+    const HELD_ROOM: usize = 160;
 
     /// The most of a take a key's pressure may fill: half. Past it a key's
     /// pressure only moves its newest point, so however long the keys are
@@ -62,12 +77,14 @@ impl RecordBuffer {
     /// A recorder writing into `events` — cleared, its room kept.
     fn with_events(mut events: Vec<ClipEvent>) -> Self {
         events.clear();
-        Self { start_tick: 0, events, active: false, last_pressure: [0; 128], pressure_count: 0 }
+        Self { start_tick: 0, take_start: 0, events, pass_from: 0, active: false, last_pressure: [0; 128], pressure_count: 0 }
     }
 
     /// Begin recording at the given tick position.
     pub fn start(&mut self, tick: i64) {
         self.start_tick = tick;
+        self.take_start = tick;
+        self.pass_from = 0;
         self.events.clear();
         self.forget_pressure();
         self.active = true;
@@ -191,7 +208,8 @@ impl RecordBuffer {
     ) -> ([(u8, u8); Self::MAX_ANTICIPATED], usize) {
         let mut out = [(0u8, 0u8); Self::MAX_ANTICIPATED];
         let mut count = 0;
-        let mut i = 0;
+        // The pass ending now only: one carried on past is done with.
+        let mut i = self.pass_from;
         while i < self.events.len() {
             let e = self.events[i];
             let is_held_on = e.status & 0xF0 == 0x90
@@ -213,19 +231,42 @@ impl RecordBuffer {
         (out, count)
     }
 
-    /// Hand the take on: its start and its raw events, as recorded, with
-    /// `spare` — an empty list with room — put in their place. The
-    /// recorder stops. O(1): the audio thread's whole share of a commit.
+    /// Hand the take on: its first pass's start and its raw events, as
+    /// recorded, with `spare` — an empty list with room — put in their
+    /// place. The recorder stops. O(1): the audio thread's whole share of a
+    /// commit.
     pub fn take_out(&mut self, spare: Vec<ClipEvent>) -> (i64, Vec<ClipEvent>) {
-        let start = self.start_tick;
+        let start = self.take_start;
         let events = std::mem::replace(self, Self::with_events(spare)).events;
         (start, events)
     }
 
-    /// Give a recorder that handed its list on a new one to record into.
+    /// Give a recorder with no list a new one to record into: its place in
+    /// the song and whether it is recording are kept.
     pub fn adopt(&mut self, spare: Vec<ClipEvent>) {
-        let (start, active) = (self.start_tick, self.active);
-        *self = Self { start_tick: start, active, ..Self::with_events(spare) };
+        let (start, take_start, active) = (self.start_tick, self.take_start, self.active);
+        *self = Self { start_tick: start, take_start, active, ..Self::with_events(spare) };
+    }
+
+    /// End the pass at song tick `end_tick` without handing the take on —
+    /// there is no spare list to go on into — and record the next pass,
+    /// from `next_start`, into the same list. Two marks between them say
+    /// where one ends and the next starts, so [`commit_passes`] lands them
+    /// as the separate takes they are: a note held across the line ends
+    /// with its pass, and each pass is its own undo step. O(1).
+    ///
+    /// Returns `false`, and carries on unmarked, only when the take is so
+    /// full the marks have no room — two passes then land as one.
+    pub fn carry_on(&mut self, end_tick: i64, next_start: i64) -> bool {
+        let marked = self.events.len() + 2 <= self.events.capacity().saturating_sub(Self::HELD_ROOM / 2);
+        if marked {
+            self.events.push(ClipEvent::new(end_tick, PASS_END, 0, 0));
+            self.events.push(ClipEvent::new(next_start, PASS_START, 0, 0));
+            self.start_tick = next_start;
+            self.pass_from = self.events.len();
+        }
+        self.last_pressure = [0; 128];
+        marked
     }
 
     /// Stop recording and return the completed clip — [`commit_take`] on
@@ -234,35 +275,62 @@ impl RecordBuffer {
     pub fn commit(&mut self, end_tick: i64, bars: &TempoMap) -> Option<MidiClip> {
         self.active = false;
         self.forget_pressure();
-        commit_take(self.start_tick, &mut self.events, end_tick, bars)
+        commit_take(self.take_start, &mut self.events, end_tick, bars)
     }
 
     /// Discard without committing.
     pub fn discard(&mut self) {
         self.active = false;
         self.events.clear();
+        self.pass_from = 0;
         self.forget_pressure();
     }
 }
 
+/// How far the sort in [`playable`] may move events, per event, before it
+/// gives up: far past the few an event is ever walked back over.
+pub const SORT_BUDGET_PER_EVENT: usize = 32;
+
 /// A raw take made playable where it stands, for the moments before its
-/// commit arrives: a release one tick shy of `length` for every note
-/// still held, and the events in play order. Allocation free — the
-/// releases go in the room [`RecordBuffer`] keeps for them — so the audio
-/// thread can play a pass it has just recorded from its first tick on.
+/// commit arrives: its last pass only — a take that carried on past
+/// earlier passes plays the one just recorded, from where it started —
+/// a release one tick shy of the end for every note still held and a
+/// pedal-up if the pedal is still down, and the events in play order.
+/// Allocation free — the releases go in the room [`RecordBuffer`] keeps
+/// for them — so the audio thread can play a pass it has just recorded
+/// from its first tick on.
+///
+/// Returns where the pass starts, or `None` when it could not be put in
+/// order within [`SORT_BUDGET_PER_EVENT`]: then it is not played, and the
+/// front end's commit brings it in a moment later.
 ///
 /// The sort is an insertion sort, and short: events are recorded in time
 /// order but for the age each one is walked back by, which is never more
 /// than `live_midi::MAX_EVENT_AGE_MICROS`, so an event moves past at most
-/// the few played inside that window.
-pub fn playable(events: &mut Vec<ClipEvent>, length: i64) {
+/// the few played inside that window. The budget bounds it whatever the
+/// list holds: O(n) in the worst case.
+pub fn playable(events: &mut Vec<ClipEvent>, start_tick: i64, end_tick: i64) -> Option<i64> {
+    // The last pass only, its marks and everything before them gone: a
+    // move of the events down the list, nothing allocated.
+    let mut start = start_tick;
+    if let Some(mark) = events.iter().rposition(|e| e.status == PASS_START) {
+        start = events[mark].tick;
+        events.drain(..=mark);
+    }
+    let length = (end_tick - start).max(1);
     let mut held = [0u16; 128];
+    let mut pedal: Option<(i64, bool)> = None;
     for e in events.iter() {
         let key = usize::from(e.data1 & 0x7F);
         match e.status & 0xF0 {
             0x90 => held[key] += 1,
             0x80 => held[key] = held[key].saturating_sub(1),
             _ => {}
+        }
+        if let Some(down) = RecordBuffer::sustain(e.status, e.data1, e.data2) {
+            if pedal.is_none_or(|(t, _)| e.tick >= t) {
+                pedal = Some((e.tick, down));
+            }
         }
     }
     // One tick shy of the end: a release at the end itself falls outside
@@ -274,14 +342,46 @@ pub fn playable(events: &mut Vec<ClipEvent>, length: i64) {
             events.push(ClipEvent::note_off(off, key as u8));
         }
     }
+    // A pedal left down would hold every note after the pass too.
+    if pedal.is_some_and(|(_, down)| down) && events.len() < events.capacity() {
+        events.push(ClipEvent::new(off, 0xB0, 64, 0));
+    }
     let order = |e: &ClipEvent| (e.tick, same_tick_order(e.status));
+    let mut budget = events.len().saturating_mul(SORT_BUDGET_PER_EVENT);
     for i in 1..events.len() {
         let mut j = i;
         while j > 0 && order(&events[j - 1]) > order(&events[j]) {
+            if budget == 0 {
+                return None;
+            }
+            budget -= 1;
             events.swap(j - 1, j);
             j -= 1;
         }
     }
+    Some(start)
+}
+
+/// A raw take, as [`RecordBuffer::take_out`] hands it on, made the clips
+/// of the passes in it: one for a take that ended at its pass's end, one
+/// per pass for a take that carried on past some (see
+/// [`RecordBuffer::carry_on`]). Passes that recorded nothing make no clip.
+pub fn commit_passes(start_tick: i64, events: &mut Vec<ClipEvent>, end_tick: i64, bars: &TempoMap) -> Vec<MidiClip> {
+    if !events.iter().any(|e| e.status == PASS_END) {
+        return commit_take(start_tick, events, end_tick, bars).into_iter().collect();
+    }
+    let mut clips = Vec::new();
+    let mut pass: Vec<ClipEvent> = Vec::new();
+    let mut start = start_tick;
+    for e in events.drain(..) {
+        match e.status {
+            PASS_END => clips.extend(commit_take(start, &mut pass, e.tick, bars)),
+            PASS_START => start = e.tick,
+            _ => pass.push(e),
+        }
+    }
+    clips.extend(commit_take(start, &mut pass, end_tick, bars));
+    clips
 }
 
 /// A raw take — `events` in ticks from `start_tick`, as recorded — made a

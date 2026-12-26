@@ -134,10 +134,24 @@ impl App {
     /// engine's copy of the track rebuilt when the landing absorbed clips
     /// (the engine still holds them) or put the list in song order.
     pub(crate) fn receive_take(&mut self, snap: phosphor_core::clip::ClipSnapshot, is_recording: bool) {
-        let Some((mid, absorbed)) = self.nav.receive_clip_snapshot(snap, is_recording) else { return };
-        if let Some(track_idx) = self.nav.tracks.iter().position(|t| t.mixer_id == Some(mid)) {
-            let ui_len = self.nav.tracks[track_idx].clips.len();
-            self.resync_track_clips_to_audio(track_idx, ui_len + absorbed);
+        // The engine holds the clips the screen had before the take, and
+        // the take itself — raw, as recorded — only when it is playing it
+        // early. Every landing rebuilds the engine's copy of the track, so
+        // the committed take replaces the raw one (or arrives, when it was
+        // not played), counted exactly so the resync never takes away a
+        // later pass the engine is still playing early.
+        let (mid, played) = (snap.track_id, usize::from(snap.played));
+        let accepted = self.nav.accepts_take(is_recording);
+        let absorbed = self.nav.receive_clip_snapshot(snap, is_recording).map_or(0, |(_, absorbed)| absorbed);
+        let Some(track_idx) = self.nav.tracks.iter().position(|t| t.mixer_id == Some(mid)) else { return };
+        let ui_len = self.nav.tracks[track_idx].clips.len();
+        if accepted {
+            // The take landed as one clip and absorbed `absorbed` others.
+            let before = (ui_len + absorbed).saturating_sub(1);
+            self.resync_track_clips_to_audio(track_idx, before + played);
+        } else if played == 1 {
+            // A stale take the engine was playing early goes from it too.
+            self.resync_track_clips_to_audio(track_idx, ui_len + 1);
         }
     }
 

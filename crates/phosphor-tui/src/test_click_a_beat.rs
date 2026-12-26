@@ -336,7 +336,7 @@ fn a_take_before_a_clip_is_numbered_by_its_place_and_the_engine_follows() {
     let _ = app.drain_mixer_commands();
     let mixer = app.nav.tracks[track].mixer_id.expect("an instrument track");
     let notes = vec![NoteSnapshot::new(60, 100, 0, bar / 4)];
-    let take = ClipSnapshot { track_id: mixer, clip_index: 1, start_tick: 0, length_ticks: bar, event_count: 2, notes, controls: Vec::new() };
+    let take = ClipSnapshot { track_id: mixer, clip_index: 1, start_tick: 0, length_ticks: bar, event_count: 2, notes, controls: Vec::new(), played: true };
     app.receive_take(take, true);
 
     let clips = &app.nav.tracks[track].clips;

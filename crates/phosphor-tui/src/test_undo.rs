@@ -46,6 +46,7 @@ mod tests {
             event_count: notes.len() * 2,
             notes,
             controls: Vec::new(),
+            played: true,
         }
     }
 

@@ -40,7 +40,50 @@ mod tests {
             event_count: notes.len() * 2,
             notes,
             controls: Vec::new(),
+            played: true,
         }
+    }
+
+    /// The highest clip index a batch of commands removes on `track_id`.
+    fn removed_up_to(commands: &[MixerCommand], id: usize) -> Option<usize> {
+        commands
+            .iter()
+            .filter_map(|c| match c {
+                MixerCommand::RemoveClip { track_id, clip_index } if *track_id == id => Some(*clip_index),
+                _ => None,
+            })
+            .max()
+    }
+
+    /// A take the engine did not play early is not counted among its
+    /// clips: landing it rebuilds exactly the clips the engine holds, and
+    /// leaves alone the next take it is playing early, which arrives after.
+    #[test]
+    fn an_unplayed_take_does_not_take_a_played_one_off_the_engine() {
+        let mut app = app();
+        let ti = add_synth_track(&mut app);
+        let id = app.nav.tracks[ti].mixer_id.unwrap();
+        app.engine.transport.set_loop_bars(1, 1);
+        app.engine.transport.start_loop_record();
+        let _ = app.drain_mixer_commands();
+
+        // The engine holds no clip yet but the later take's raw one, at
+        // index 0; the first take was not played early.
+        let first = ClipSnapshot { played: false, ..take(&app, ti, 0, vec![note(60, 0)]) };
+        app.receive_take(first, true);
+        let sent = app.drain_mixer_commands();
+        assert_eq!(removed_up_to(&sent, id), None, "the played take's clip was taken off the engine early");
+        // The take the engine never held arrives there, committed.
+        assert!(sent.iter().any(|c| matches!(c, MixerCommand::CreateClip { track_id, .. } if *track_id == id)), "the unplayed take never reached the engine");
+
+        let second = take(&app, ti, 4 * BAR, vec![note(62, 0)]);
+        app.receive_take(second, true);
+        let sent = app.drain_mixer_commands();
+        // Now the engine held the first take, as rebuilt, and the second's
+        // raw clip: both go, and the screen's two are built.
+        assert_eq!(removed_up_to(&sent, id), Some(1));
+        assert_eq!(app.nav.tracks[ti].clips.len(), 2);
+        app.engine.transport.stop_loop_record();
     }
 
     fn record_take(app: &mut App, track_idx: usize, start_tick: i64, notes: Vec<NoteSnapshot>) {
@@ -438,6 +481,7 @@ mod tests {
             event_count: 2,
             notes: vec![note(60, 0)],
             controls: Vec::new(),
+            played: true,
         };
         app.nav.receive_clip_snapshot(snap, true);
         app.engine.transport.stop_loop_record();
@@ -500,6 +544,7 @@ mod tests {
                 NoteSnapshot::new(60, 40, 1037, 192),
             ],
             controls: Vec::new(),
+            played: true,
         };
         app.nav.receive_clip_snapshot(snap, true);
         app.engine.transport.stop_loop_record();
@@ -617,6 +662,7 @@ mod tests {
             event_count: notes.len() * 2 + controls.len(),
             notes,
             controls,
+            played: true,
         }
     }
 

@@ -250,6 +250,11 @@ impl Mixer {
                 // in its slot: what is in its buffers is its children's.
                 TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => {
                     let track = AudioTrack::new(handle, self.sample_rate, self.max_buffer_size);
+                    // A track that records notes brings the spare lists its
+                    // takes are handed on with — see `takes`.
+                    if track.kind == TrackKind::Instrument {
+                        self.clip_tx.add_track();
+                    }
                     self.tracks.push(track);
                     self.resolve_groups();
                 }
@@ -266,6 +271,9 @@ impl Mixer {
             MixerCommand::RemoveTrack { track_id } => {
                 if let Some(at) = self.tracks.iter().position(|t| t.id == track_id) {
                     let mut track = self.tracks.remove(at);
+                    if track.kind == TrackKind::Instrument {
+                        self.clip_tx.remove_track();
+                    }
                     if let Some(instrument) = track.instrument.take() {
                         self.retire(Retired::Instrument(instrument));
                     }

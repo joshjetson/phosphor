@@ -15,7 +15,7 @@ use phosphor_plugin::sample::SamplePcm;
 use crate::note_pressure::NotePressure;
 
 mod record_buffer;
-pub use record_buffer::{commit_take, playable, RecordBuffer};
+pub use record_buffer::{commit_passes, commit_take, playable, RecordBuffer, SORT_BUDGET_PER_EVENT};
 
 /// Whether `status` is a key's own pressure (polyphonic aftertouch, `0xAn`).
 #[must_use]
@@ -206,6 +206,10 @@ pub struct ClipSnapshot {
     /// past the first note deleted after it. A key's pressure is not here:
     /// it is on its note.
     pub controls: Vec<ClipEvent>,
+    /// Whether the engine put this take on the track itself, to play until
+    /// the front end's copy replaces it: the engine then holds one clip
+    /// more than the front end had, which its resync has to count.
+    pub played: bool,
 }
 
 /// A note in a clip, in ticks from the clip's start — the same ruler the
@@ -351,6 +355,7 @@ impl ClipSnapshot {
             event_count: clip.events.len(),
             notes,
             controls,
+            played: false,
         }
     }
 }

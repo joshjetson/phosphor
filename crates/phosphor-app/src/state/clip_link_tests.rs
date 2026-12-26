@@ -32,6 +32,7 @@ fn take(track_id: usize, start_tick: i64, length_ticks: i64, notes: Vec<NoteSnap
         event_count: notes.len() * 2,
         notes,
         controls: Vec::new(),
+        played: true,
     }
 }
 

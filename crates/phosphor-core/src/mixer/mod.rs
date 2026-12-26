@@ -456,6 +456,7 @@ mod live_midi;
 mod mix;
 mod inserts;
 mod lfo;
+mod midi_record;
 pub mod playground;
 mod process;
 mod protocol;

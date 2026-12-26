@@ -252,11 +252,76 @@ fn a_raw_take_is_made_playable_in_place() {
     let (start, mut raw) = buf.take_out(Vec::with_capacity(RecordBuffer::CAPACITY));
     assert_eq!(start, 0);
     assert!(!buf.is_active() && buf.has_list());
-    let allocations = crate::alloc_count::allocations_during(|| playable(&mut raw, BAR));
+    let mut from = None;
+    let allocations = crate::alloc_count::allocations_during(|| from = playable(&mut raw, 0, BAR));
     assert_eq!(allocations, 0);
+    assert_eq!(from, Some(0));
     let seen: Vec<_> = raw.iter().map(|e| (e.tick, e.status, e.data1)).collect();
     assert_eq!(seen, vec![(100, 0x90, 60), (200, 0x90, 64), (300, 0x80, 64), (BAR - 1, 0x80, 60)]);
     assert!(clip_events_sorted(&raw));
+}
+
+/// A pedal still down at the end of a raw take is let up there with the
+/// held notes, so playing the take early never leaves the pedal stuck.
+#[test]
+fn a_raw_take_lets_the_pedal_up_at_its_end() {
+    let mut buf = RecordBuffer::new();
+    buf.start(0);
+    buf.record(0, 0xB0, 64, 127);
+    buf.record(100, 0x90, 60, 100);
+    buf.record(200, 0x80, 60, 0);
+    let (_, mut raw) = buf.take_out(Vec::new());
+    playable(&mut raw, 0, BAR).unwrap();
+    let last = raw.last().copied().unwrap();
+    assert_eq!((last.tick, last.status, last.data1, last.data2), (BAR - 1, 0xB0, 64, 0), "the pedal was left down");
+}
+
+/// However far out of order a take is, putting it in order costs a
+/// bounded number of moves: past the budget it is left unplayed.
+#[test]
+fn putting_a_raw_take_in_order_is_bounded() {
+    let n = RecordBuffer::CAPACITY - 200;
+    let mut raw: Vec<ClipEvent> = Vec::with_capacity(RecordBuffer::CAPACITY);
+    raw.extend((0..n).map(|i| ClipEvent::new((n - i) as i64, 0xB0, 1, 0))); // backwards
+    let started = std::time::Instant::now();
+    assert_eq!(playable(&mut raw, 0, n as i64 + 10), None, "a backwards take was sorted at quadratic cost");
+    assert!(started.elapsed() < std::time::Duration::from_millis(200), "the sort ran past its budget");
+}
+
+/// A pass carried on past — no spare list at the wrap — lands as takes of
+/// its own: a note held across the line ends with its pass, at full
+/// length, instead of pairing with the release in the next.
+#[test]
+fn a_carried_on_take_lands_one_take_a_pass() {
+    let bars = crate::tempo_map::TempoMap::default();
+    let mut buf = RecordBuffer::new();
+    buf.start(0);
+    buf.record(0, 0x90, 60, 100);
+    buf.record(BAR / 2, 0x90, 64, 100); // held across the wrap
+    buf.record(BAR / 4, 0x80, 60, 0);
+    assert!(buf.carry_on(BAR, 0));
+    buf.record(100, 0x80, 64, 0); // the held note let go in the next pass
+    buf.record(BAR / 2, 0x90, 67, 90);
+    buf.record(BAR / 2 + 200, 0x80, 67, 0);
+    let (start, mut raw) = buf.take_out(Vec::new());
+    let clips = commit_passes(start, &mut raw, BAR, &bars);
+    assert_eq!(clips.len(), 2, "two passes did not land as two takes");
+    let first = ClipSnapshot::from_clip(0, 0, &clips[0]);
+    let held = first.notes.iter().find(|n| n.note == 64).unwrap();
+    // Held to its pass's end, one tick shy as every held note is.
+    assert_eq!((held.start_tick, held.end_tick()), (BAR / 2, BAR - 1), "the note held across the wrap lost its length");
+    let second = ClipSnapshot::from_clip(0, 0, &clips[1]);
+    assert_eq!(second.notes.iter().map(|n| (n.note, n.start_tick)).collect::<Vec<_>>(), vec![(67, BAR / 2)]);
+
+    // Played early, the take is its last pass only, from that pass's start.
+    let mut buf = RecordBuffer::new();
+    buf.start(0);
+    buf.record(10, 0x90, 60, 100);
+    buf.carry_on(BAR, 0);
+    buf.record(20, 0x90, 62, 100);
+    let (start, mut raw) = buf.take_out(Vec::new());
+    assert_eq!(playable(&mut raw, start, BAR), Some(0));
+    assert!(raw.iter().all(|e| e.data1 != 60), "an earlier pass was played over the last");
 }
 
 /// The snapshot hands the controllers to the UI alongside the notes.

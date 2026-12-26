@@ -286,64 +286,18 @@ impl Mixer {
             let is_armed = track.handle.config.is_armed();
             let should_record = playing && recording && is_armed && is_midi_active;
 
-            // ── Recording ──
-            if should_record && !track.was_recording {
-                // Start recording at the loop start, not the current position,
-                // so the clip spans the full loop region
-                let rec_start = if looping { transport.loop_start() } else { current_tick };
-                takes.refill(&mut track.record_buf);
-                track.record_buf.start(rec_start);
-            }
-
-            // Detect loop wrap: current tick jumped backward means transport looped.
-            // With no spare list to go on into, the pass is not ended: it
-            // carries on into the next, and both land as one take.
-            if should_record && track.was_recording && looping
-                && track.record_buf.is_active() && track.last_record_tick >= 0
-                && current_tick < track.last_record_tick
-                && takes.can_hand_on()
-            {
-                // A downbeat played a hair early belongs to the pass it was
-                // aimed at. Notes still held within a 32nd of the wrap come
-                // out of this take and re-strike at the top of the next —
-                // without this they commit as a stray sliver at the far
-                // right of the previous bar.
-                let window = RecordBuffer::ANTICIPATION;
-                let end_rel = loop_end - track.record_buf.start_tick();
-                let (anticipated, carried) = track.record_buf.take_anticipated(end_rel, window);
-                takes.hand_on(track, loop_end, bars, retire);
-                // Start new recording at loop start, not current_tick
-                // (current_tick may be a few ticks past 0 due to buffer boundaries)
-                track.record_buf.start(transport.loop_start());
-                for &(note, velocity) in anticipated.iter().take(carried) {
-                    track.record_buf.record(transport.loop_start(), 0x90, note, velocity);
-                }
-            }
-            if should_record {
-                track.last_record_tick = current_tick;
-            }
-
-            // ── A scrapped pass ──
-            //
-            // Undo, while the recorder is holding uncommitted notes. The
-            // buffer restarts where a fresh pass would — loop start, or the
-            // playhead when not looping — and stays active, so the player
-            // replays the part without the transport so much as flinching.
-            //
-            // Before the stop-commit below on purpose: a discard racing a
-            // stop must not have the stop commit the very notes the discard
-            // was sent to remove. Emptied first, the stop then commits
-            // nothing at all.
-            if discard && track.was_recording && track.record_buf.is_active() {
-                let rec_start = if looping { transport.loop_start() } else { current_tick };
-                track.record_buf.start(rec_start);
-            }
-
-            // Commit when recording stops (user pressed stop)
-            if !should_record && track.was_recording {
-                takes.hand_on(track, current_tick, bars, retire);
-            }
-            track.was_recording = should_record;
+            // ── Recording: the take's edges. See `midi_record`. ──
+            let edges = midi_record::RecordEdges {
+                should_record,
+                looping,
+                loop_start: transport.loop_start(),
+                loop_end,
+                current_tick,
+                discard,
+                bars,
+                retire,
+            };
+            midi_record::record_edges(track, takes, &edges);
 
             // Record live MIDI events (and pass through for monitoring).
             // Monitoring renders at the block edge — an already-played note
