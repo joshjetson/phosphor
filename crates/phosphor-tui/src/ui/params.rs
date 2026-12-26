@@ -35,6 +35,7 @@ pub(super) fn discrete_label(
         Some(InstrumentType::Jupiter8) => phosphor_dsp::jupiter::discrete_label(index, value),
         Some(InstrumentType::Odyssey) => phosphor_dsp::odyssey::discrete_label(index, value),
         Some(InstrumentType::Juno60) => phosphor_dsp::juno::discrete_label(index, value),
+        Some(InstrumentType::Juno106) => phosphor_dsp::juno::j106::discrete_label(index, value),
         Some(InstrumentType::Rhodes) => phosphor_dsp::rhodes::discrete_label(index, value),
         Some(InstrumentType::LittlePhatty) => phosphor_dsp::phatty::discrete_label(index, value),
         Some(InstrumentType::Prophet6) => phosphor_dsp::prophet6::discrete_label(params, index),
@@ -64,6 +65,22 @@ pub(crate) fn selector_label(
         }
     }
     discrete_label(instrument, params, index).map(str::to_string)
+}
+
+/// The line a Juno-106 panel carries while it is on a factory patch voiced
+/// to be played a particular way — in unison, an octave up or down, as low
+/// chords. Advice only: the instrument never stored it, so nothing here
+/// changes the panel. The unison note goes once assign is on UNISON.
+pub(super) fn patch_note(nav: &NavState) -> Option<String> {
+    use phosphor_dsp::juno::j106;
+    let view = nav.panel().filter(|view| view.instrument == InstrumentType::Juno106)?;
+    let knob = |index: usize| view.params.get(index).copied().unwrap_or(0.0);
+    let patch = j106::patch_index(knob(j106::P_PATCH));
+    let hint = j106::patch_hint(patch)?;
+    if hint == j106::Hint::Unison && j106::Assign::from_knob(knob(j106::P_ASSIGN)) == j106::Assign::Unison {
+        return None;
+    }
+    Some(format!("  {} \u{00b7} {}", j106::PATCH_NUMBERS[patch], hint.advice()))
 }
 
 /// The line a Drum Rack's panel carries while it plays one of the player's
@@ -103,6 +120,15 @@ pub(crate) fn value_text(
         Some(InstrumentType::Prophet6) => phosphor_dsp::prophet6::param_seconds(index, value),
         Some(InstrumentType::Teo5) => phosphor_dsp::teo5::param_seconds(index, value),
         Some(InstrumentType::Juno60) => phosphor_dsp::juno::param_seconds(index, value),
+        Some(InstrumentType::Juno106) => {
+            // The 106's rate and cutoff read in hertz, through the laws the
+            // instrument plays them by.
+            if let Some(hz) = phosphor_dsp::juno::j106::param_hz(index, value) {
+                let number = if hz < 100.0 { format!("{hz:.1}") } else { super::fx::hz_label(hz as f32) };
+                return format!("{number}Hz");
+            }
+            phosphor_dsp::juno::j106::param_seconds(index, value)
+        }
         Some(InstrumentType::LittlePhatty) => phosphor_dsp::phatty::param_seconds(index, value),
         Some(InstrumentType::Rhodes) => phosphor_dsp::rhodes::param_seconds(index, value),
         Some(InstrumentType::Odyssey) => phosphor_dsp::odyssey::param_seconds(index, value),

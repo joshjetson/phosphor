@@ -47,6 +47,7 @@ macro_rules! subtractive {
 
 subtractive!(SYNTH, phosphor_dsp::synth);
 subtractive!(JUNO, phosphor_dsp::juno);
+subtractive!(JUNO106, phosphor_dsp::juno::j106);
 subtractive!(JUPITER, phosphor_dsp::jupiter);
 subtractive!(ODYSSEY, phosphor_dsp::odyssey);
 subtractive!(PHATTY, phosphor_dsp::phatty);
@@ -59,6 +60,7 @@ pub fn pictures(instrument: InstrumentType) -> Option<Pictures> {
     Some(match instrument {
         InstrumentType::Synth => Pictures::Subtractive(&SYNTH),
         InstrumentType::Juno60 => Pictures::Subtractive(&JUNO),
+        InstrumentType::Juno106 => Pictures::Subtractive(&JUNO106),
         InstrumentType::Jupiter8 => Pictures::Subtractive(&JUPITER),
         InstrumentType::Odyssey => Pictures::Subtractive(&ODYSSEY),
         InstrumentType::LittlePhatty => Pictures::Subtractive(&PHATTY),

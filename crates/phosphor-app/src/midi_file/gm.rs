@@ -149,7 +149,7 @@ pub fn program_for(instrument: InstrumentType, params: &[f32]) -> u8 {
     match instrument {
         InstrumentType::Rhodes => 4,
         InstrumentType::Jupiter8 | InstrumentType::Prophet6 | InstrumentType::Teo5 => 90,
-        InstrumentType::Juno60 => 89,
+        InstrumentType::Juno60 | InstrumentType::Juno106 => 89,
         InstrumentType::Odyssey => 80,
         InstrumentType::LittlePhatty => 38,
         InstrumentType::Synth => 81,

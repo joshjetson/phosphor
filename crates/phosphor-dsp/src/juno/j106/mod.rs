@@ -35,7 +35,9 @@ mod tests;
 
 pub use panel::*;
 pub use pictures::{amp_env, filter_corner_hz, filter_db, filter_env, lfo_picture};
-pub use patch::{patch_hint, BANK_COUNT, PATCHES_PER_BANK, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, PATCH_NUMBERS};
+pub use patch::{
+    patch_hint, Hint, BANK_COUNT, PATCHES_PER_BANK, PATCH_COUNT, PATCH_LABELS, PATCH_NAMES, PATCH_NUMBERS,
+};
 
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo};
 

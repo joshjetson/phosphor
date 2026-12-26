@@ -90,6 +90,19 @@ const JUNO: &[Section] = &[
     s("CHORUS", 24, 25, None),
 ];
 
+/// The 106's front panel, then the controls to the left of its keys: the
+/// assign buttons, portamento and the bender's three sliders.
+const JUNO106: &[Section] = &[
+    s("PATCH", 0, 1, None),
+    s("LFO", 1, 3, Some(Lfo)),
+    s("DCO", 3, 11, None),
+    s("FILTER", 11, 18, Some(Filter)),
+    s("AMP", 18, 20, Some(AmpEnv)),
+    s("ENV", 20, 24, Some(FilterEnv)),
+    s("CHORUS", 24, 25, None),
+    s("PERFORM", 25, 31, None),
+];
+
 const JUPITER: &[Section] = &[
     s("PATCH", 0, 3, None),
     s("LFO", 3, 6, Some(Lfo)),
@@ -191,6 +204,7 @@ pub fn sections(instrument: InstrumentType) -> &'static [Section] {
     match instrument {
         InstrumentType::Synth => SYNTH,
         InstrumentType::Juno60 => JUNO,
+        InstrumentType::Juno106 => JUNO106,
         InstrumentType::Jupiter8 => JUPITER,
         InstrumentType::Odyssey => ODYSSEY,
         InstrumentType::LittlePhatty => PHATTY,

@@ -837,6 +837,31 @@ mod tests {
         }
     }
 
+    /// The Juno-106's labels lead with their group, bank and patch, `A11`,
+    /// and every switch position on its panel shares the same column.
+    #[test]
+    fn every_juno106_label_fits_the_fx_panel() {
+        use phosphor_dsp::juno::j106;
+        const LABEL_COLUMN: usize = 12;
+        let room = FX_PANEL_W as usize - LABEL_COLUMN;
+        for (label, number) in j106::PATCH_LABELS.iter().zip(j106::PATCH_NUMBERS) {
+            assert!(label.chars().count() <= room, "{label:?} needs more than the {room} columns the panel leaves");
+            assert!(label.starts_with(number), "{label:?} does not lead with its number {number:?}");
+        }
+        for (index, name) in j106::PARAM_NAMES.iter().enumerate() {
+            assert!(name.chars().count() <= 8, "parameter name {name:?} overflows its column");
+            let mut knob = 0.0;
+            while let Some(label) = j106::discrete_label(index, knob) {
+                assert!(label.chars().count() <= room, "switch label {label:?} does not fit");
+                let next = j106::step_discrete(index, knob, true);
+                if next == knob {
+                    break;
+                }
+                knob = next;
+            }
+        }
+    }
+
     /// The Rhodes has no factory patch numbers to lead with — the instrument
     /// has no patch memory at all — so its bank is named after the pianos it
     /// is, and every one of those names has to fit the column on its own.

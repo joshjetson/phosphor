@@ -67,6 +67,7 @@ pub fn param_names(instrument: InstrumentType) -> Names {
         InstrumentType::Jupiter8 => &phosphor_dsp::jupiter::PARAM_NAMES,
         InstrumentType::Odyssey => &phosphor_dsp::odyssey::PARAM_NAMES,
         InstrumentType::Juno60 => &phosphor_dsp::juno::PARAM_NAMES,
+        InstrumentType::Juno106 => &phosphor_dsp::juno::j106::PARAM_NAMES,
         InstrumentType::Rhodes => &phosphor_dsp::rhodes::PARAM_NAMES,
         InstrumentType::LittlePhatty => &phosphor_dsp::phatty::PARAM_NAMES,
         InstrumentType::Prophet6 => &phosphor_dsp::prophet6::PARAM_NAMES,

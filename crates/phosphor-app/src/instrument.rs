@@ -37,6 +37,7 @@ pub fn build_plugin(instrument: InstrumentType) -> Box<dyn phosphor_plugin::Plug
         InstrumentType::Teo5 => Box::new(phosphor_dsp::teo5::Teo5::new()),
         InstrumentType::Odyssey => Box::new(phosphor_dsp::odyssey::OdysseySynth::new()),
         InstrumentType::Juno60 => Box::new(phosphor_dsp::juno::Juno60Synth::new()),
+        InstrumentType::Juno106 => Box::new(phosphor_dsp::juno::j106::Juno106Synth::new()),
         InstrumentType::Rhodes => Box::new(phosphor_dsp::rhodes::RhodesPiano::new()),
         InstrumentType::LittlePhatty => Box::new(phosphor_dsp::phatty::LittlePhatty::new()),
         // Fresh, at the plugin's own defaults. A track's plugin is rebuilt

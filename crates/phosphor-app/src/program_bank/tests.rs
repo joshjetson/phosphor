@@ -2,12 +2,13 @@ use super::*;
 use crate::factory;
 
 /// Every instrument with banks, and its program and bank controls.
-const BANKED: [InstrumentType; 9] = [
+const BANKED: [InstrumentType; 10] = [
     InstrumentType::Prophet6,
     InstrumentType::Teo5,
     InstrumentType::DX7,
     InstrumentType::Jupiter8,
     InstrumentType::Juno60,
+    InstrumentType::Juno106,
     InstrumentType::Synth,
     InstrumentType::Odyssey,
     InstrumentType::LittlePhatty,
@@ -36,26 +37,29 @@ fn start_of(sizes: &[usize], bank: usize) -> usize {
 
 /// The banks add up to the whole factory set, and on the one-knob
 /// instruments they fall where the instrument's own numbering says a bank
-/// starts — the first character of `11`, `A.11`, `M.01`.
+/// starts — the first character of `11`, `A.11`, `M.01`, and the first two
+/// of the Juno-106's `A11`, whose banks run A1 to A8 and B1 to B8.
 #[test]
 fn the_banks_are_the_instruments_own() {
     for instrument in BANKED {
         let total: usize = banks(instrument).unwrap().iter().sum();
         assert_eq!(total, factory::sounds(instrument).len(), "{instrument:?}");
     }
-    let numbered: [(InstrumentType, &[&str]); 3] = [
-        (InstrumentType::Jupiter8, &phosphor_dsp::jupiter::PATCH_NUMBERS),
-        (InstrumentType::Juno60, &phosphor_dsp::juno::PATCH_NUMBERS),
-        (InstrumentType::Synth, &phosphor_dsp::synth::PATCH_SLOTS),
+    let numbered: [(InstrumentType, &[&str], usize); 4] = [
+        (InstrumentType::Jupiter8, &phosphor_dsp::jupiter::PATCH_NUMBERS, 1),
+        (InstrumentType::Juno60, &phosphor_dsp::juno::PATCH_NUMBERS, 1),
+        (InstrumentType::Juno106, &phosphor_dsp::juno::j106::PATCH_NUMBERS, 2),
+        (InstrumentType::Synth, &phosphor_dsp::synth::PATCH_SLOTS, 1),
     ];
-    for (instrument, numbers) in numbered {
+    for (instrument, numbers, bank_chars) in numbered {
+        let bank_of = |number: &str| number.chars().take(bank_chars).collect::<String>();
         let sizes = banks(instrument).unwrap();
         for (at, number) in numbers.iter().enumerate() {
             let (bank, _) = locate(sizes, at);
-            let first = numbers[start_of(sizes, bank)].chars().next();
-            assert_eq!(number.chars().next(), first, "{instrument:?} {number} is not in its bank");
+            let first = bank_of(numbers[start_of(sizes, bank)]);
+            assert_eq!(bank_of(number), first, "{instrument:?} {number} is not in its bank");
             if at > 0 && locate(sizes, at - 1).0 != bank {
-                assert_ne!(numbers[at - 1].chars().next(), first, "{instrument:?} bank starts early at {number}");
+                assert_ne!(bank_of(numbers[at - 1]), first, "{instrument:?} bank starts early at {number}");
             }
         }
     }

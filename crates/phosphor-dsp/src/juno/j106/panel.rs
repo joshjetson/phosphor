@@ -217,7 +217,8 @@ pub fn discrete_label(index: usize, value: f32) -> Option<&'static str> {
 
 /// A slider's value in seconds, for the three envelope times: an attack's
 /// whole climb, and a decay's or release's fall of 60 dB. `None` for every
-/// other control.
+/// other control. A fall is timed by running the CPU's multiply — bounded,
+/// a few thousand integer steps, and only ever for the panel's readout.
 #[must_use]
 pub fn param_seconds(index: usize, value: f32) -> Option<f64> {
     match index {

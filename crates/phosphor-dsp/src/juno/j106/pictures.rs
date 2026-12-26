@@ -17,6 +17,12 @@ fn knob(params: &[f32], index: usize) -> f32 {
 
 /// The envelope, which the filter's `env mod` sweeps: a straight attack,
 /// then the CPU's falls toward sustain and, from sustain, toward nothing.
+///
+/// Not constant time: each fall runs the CPU's multiply to fit its curve
+/// (see `curves::fall`), a few thousand integer steps at most. It is drawn
+/// on the interface thread, never the audio one, and two falls cost a few
+/// microseconds of a frame, so it is worked out fresh rather than cached
+/// behind state a pure function of the panel should not carry.
 #[must_use]
 pub fn filter_env(params: &[f32]) -> EnvShape {
     let b = |index: usize| byte(knob(params, index));

@@ -137,13 +137,26 @@ pub(super) fn rom() -> &'static [u8] {
 // instrument stores none of that, so a hint is advice for the player and is
 // never applied on its own.
 
-/// How a patch was voiced to be played.
+/// How a factory patch was voiced to be played.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Hint {
+pub enum Hint {
     Unison,
     OctaveUp,
     OctaveDown,
     LowChords,
+}
+
+impl Hint {
+    /// The advice, in words for the player.
+    #[must_use]
+    pub fn advice(self) -> &'static str {
+        match self {
+            Self::Unison => "voiced for UNISON: set assign to UNISON",
+            Self::OctaveUp => "voiced to be played an octave up",
+            Self::OctaveDown => "voiced to be played an octave down",
+            Self::LowChords => "voiced for low chords",
+        }
+    }
 }
 
 /// One row of the factory list.
@@ -326,14 +339,9 @@ const fn column(which: Column) -> [&'static str; PATCH_COUNT] {
     out
 }
 
-/// How patch `index` was meant to be played, in words for the player, where
-/// the factory list says: `None` for a patch played as it comes.
+/// How patch `index` was meant to be played, where the factory list says:
+/// `None` for a patch played as it comes.
 #[must_use]
-pub fn patch_hint(index: usize) -> Option<&'static str> {
-    FACTORY.get(index)?.hint.map(|hint| match hint {
-        Hint::Unison => "voiced for UNISON: set assign to UNISON",
-        Hint::OctaveUp => "voiced to be played an octave up",
-        Hint::OctaveDown => "voiced to be played an octave down",
-        Hint::LowChords => "voiced for low chords",
-    })
+pub fn patch_hint(index: usize) -> Option<Hint> {
+    FACTORY.get(index)?.hint
 }

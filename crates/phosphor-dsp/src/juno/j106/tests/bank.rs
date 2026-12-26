@@ -117,8 +117,9 @@ fn names_and_labels() {
     }
     assert_eq!(BANK_COUNT * PATCHES_PER_BANK, PATCH_COUNT);
     // The factory list's playing notes are hints, not part of the names.
-    assert!(patch_hint(31).is_some_and(|h| h.contains("UNISON")), "A48 is voiced for unison");
-    assert!(patch_hint(13).is_some(), "A26 is played an octave up");
+    assert_eq!(patch_hint(31), Some(Hint::Unison), "A48 is voiced for unison");
+    assert_eq!(patch_hint(13), Some(Hint::OctaveUp), "A26 is played an octave up");
+    assert_eq!(patch_hint(58), Some(Hint::OctaveDown), "A83 is played an octave down");
     assert_eq!(patch_hint(0), None);
     assert_eq!((0..PATCH_COUNT).filter(|&p| patch_hint(p).is_some()).count(), 8);
 }

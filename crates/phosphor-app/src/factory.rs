@@ -1,8 +1,8 @@
 //! Every sound an instrument ships with, as the panel that loads it.
 //!
 //! The factory sets are spread over the instruments in four shapes: a patch
-//! knob that carries the whole panel (the phosphor synth, Jupiter, Juno,
-//! Odyssey, Rhodes, Phatty), a bank and a program that carry it together
+//! knob that carries the whole panel (the phosphor synth, Jupiter, the two
+//! Junos, Odyssey, Rhodes, Phatty), a bank and a program that carry it together
 //! (Prophet-6, TEO-5), a bank and a patch that pick a voice inside the plugin
 //! and leave the panel alone (DX7), and a kit knob (the drum rack). This
 //! walks all four the way a player does — through [`crate::discrete`]'s own
@@ -54,6 +54,7 @@ pub(crate) fn selectors(instrument: InstrumentType) -> &'static [usize] {
         InstrumentType::Synth => &[synth::P_PATCH],
         InstrumentType::Jupiter8 => &[jupiter::P_PATCH],
         InstrumentType::Juno60 => &[juno::P_PATCH],
+        InstrumentType::Juno106 => &[juno::j106::P_PATCH],
         InstrumentType::Odyssey => &[odyssey::P_PATCH],
         InstrumentType::Rhodes => &[rhodes::P_PATCH],
         InstrumentType::LittlePhatty => &[phatty::P_PATCH],
@@ -171,6 +172,7 @@ pub fn name(instrument: InstrumentType, index: usize) -> Option<&'static str> {
         InstrumentType::Synth => synth::PATCH_NAMES.get(index).copied(),
         InstrumentType::Jupiter8 => jupiter::PATCH_NAMES.get(index).copied(),
         InstrumentType::Juno60 => juno::PATCH_NAMES.get(index).copied(),
+        InstrumentType::Juno106 => juno::j106::PATCH_NAMES.get(index).copied(),
         InstrumentType::Odyssey => odyssey::PATCH_NAMES.get(index).copied(),
         InstrumentType::Rhodes => rhodes::PATCH_NAMES.get(index).copied(),
         InstrumentType::LittlePhatty => phatty::PATCH_NAMES.get(index).copied(),
