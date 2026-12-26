@@ -31,6 +31,11 @@ fn routed(routes: &[(Source, usize, f32, bool)]) -> Vec<(usize, f32)> {
     panel
 }
 
+/// LFO 1 routed onto oscillator A's position, half way, either side.
+pub(super) fn routing_onto_position() -> Vec<(usize, f32)> {
+    routed(&[(Source::Lfo1, osc_param(0, osc::POS), 0.5, true)])
+}
+
 /// A held note on `panel`.
 fn held(panel: &[(usize, f32)]) -> Vec<f32> {
     let mut s = synth(panel);
@@ -80,6 +85,27 @@ fn a_macro_moves_by_its_own_position() {
     let mut turned = low.clone();
     turned.push((macro_param(0), 1.0));
     assert_ne!(held(&turned), held(&low), "a turned macro moved nothing");
+}
+
+/// Init comes with its macros mapped — tone, morph, width, speed — and at
+/// nothing, where they start, they move nothing: Init sounds as it does
+/// with its matrix empty. Turned, each moves its sound.
+#[test]
+fn inits_macros_are_mapped_and_still_at_nothing() {
+    let init = patch(0);
+    let plan = Plan::read(&init);
+    for knob in [filter_param(0, filt::CUTOFF), osc_param(0, osc::POS), osc_param(1, osc::POS), osc_param(0, osc::DETUNE)] {
+        assert!(plan.moves(knob), "control {knob} is not mapped");
+    }
+    let mut empty = Vec::new();
+    for s in 0..crate::wavetable::panel::SLOTS {
+        for (field, value) in crate::wavetable::matrix::empty_slot().into_iter().enumerate() {
+            empty.push((slot_param(s, field), value));
+        }
+    }
+    assert_eq!(held(&[]), held(&empty), "a macro at nothing moved Init");
+    let three = (osc_param(0, osc::UNISON), knob_for(2, UNISON_MAX));
+    assert_ne!(held(&[three, (macro_param(2), 1.0)]), held(&[three]), "width moved nothing");
 }
 
 /// How hard a key is let go reaches the release: routed onto ENV 1's

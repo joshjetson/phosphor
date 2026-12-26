@@ -14,13 +14,16 @@
 //!
 //! The same pass hands each engine, once, the tap its modulation is
 //! published into (`phosphor_plugin::modtap`); the screen keeps its own
-//! handle on it and draws a modulated knob's live value from there.
+//! handle on it and draws a modulated knob's live value from there. And it
+//! sends the track's drawn LFO curves whenever they are a new set — an
+//! edit, an undo, a load.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use phosphor_core::mixer::MixerCommand;
-use phosphor_dsp::wavetable::panel::{OSCS, PARAM_COUNT};
+use phosphor_dsp::wavetable::panel::OSCS;
+use phosphor_plugin::curve::Curve;
 use phosphor_plugin::modtap::ModTap;
 
 use crate::state::{InstrumentType, TrackState};
@@ -32,6 +35,9 @@ use crate::state::{InstrumentType, TrackState};
 struct Given {
     tables: [Option<u64>; OSCS],
     tap: Option<Arc<ModTap>>,
+    /// The track's drawn curves it was last given, by handle (`None`: the
+    /// defaults).
+    curves: Option<Arc<[Curve]>>,
 }
 
 /// Every live wavetable engine's [`Given`], by mixer id.
@@ -57,20 +63,25 @@ impl Engines {
                 }
             }
             if given.tap.is_none() {
-                let tap = Arc::new(ModTap::new(PARAM_COUNT));
+                let tap = Arc::new(ModTap::new(phosphor_dsp::wavetable::TAP_SLOTS));
                 given.tap = Some(Arc::clone(&tap));
                 out.push(MixerCommand::SetModTap { track_id, tap });
+            }
+            if !super::same_curves(given.curves.as_ref(), track.lfo_curves.as_ref()) {
+                given.curves = track.lfo_curves.clone();
+                let curves = track.lfo_curves.clone().unwrap_or_else(phosphor_dsp::wavetable::default_curves);
+                out.push(MixerCommand::SetLfoCurves { track_id, curves });
             }
         }
     }
 
-    /// `track`'s engine has just been built and handed its tables whole
-    /// (`engine_build::body`), so the pass is told so rather than sending
-    /// them again. It has no tap yet; the pass sends one.
+    /// `track`'s engine has just been built and handed its tables and
+    /// curves whole (`engine_build::body`), so the pass is told so rather
+    /// than sending them again. It has no tap yet; the pass sends one.
     pub fn built(&mut self, track: &TrackState) {
         let (Some(track_id), Some(InstrumentType::Wavetable)) = (track.mixer_id, track.instrument_type) else { return };
         let tables = super::tables(&track.synth_params).map(|t| Some(t.id()));
-        self.0.insert(track_id, Given { tables, tap: None });
+        self.0.insert(track_id, Given { tables, tap: None, curves: track.lfo_curves.clone() });
     }
 
     /// Mixer track `track_id`'s plugin has been replaced by a fresh one,

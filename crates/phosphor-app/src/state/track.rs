@@ -310,6 +310,10 @@ pub struct TrackState {
     /// knob's own position names. Shared rather than copied: a kit is many
     /// pads, and every undo step captures one of these.
     pub kit: Option<std::sync::Arc<crate::kits::UserKit>>,
+    /// A wavetable synth's drawn LFO curves, one an LFO, once any has been
+    /// drawn; `None` plays the defaults. Shared, as the kit is, so an undo
+    /// step captures a handle.
+    pub lfo_curves: Option<std::sync::Arc<[phosphor_plugin::curve::Curve]>>,
     /// The saved state of the plugin in this track's instrument slot, when
     /// [`TrackState::instrument_type`] is one. `synth_params` is what the
     /// panel draws; this is what the plugin is rebuilt from.
@@ -421,6 +425,7 @@ impl TrackState {
             sequencer: None,
             sampler: None,
             kit: None,
+            lfo_curves: None,
             plugin: None,
             group: None,
             folded: false,
@@ -438,6 +443,12 @@ impl TrackState {
     /// sequencer's to fill.
     pub fn takes_user_kits(&self) -> bool {
         self.instrument_type == Some(super::InstrumentType::DrumRack) && self.sequencer.is_none()
+    }
+
+    /// The drawn LFO curves this track's wavetable synth plays, if it is
+    /// one and any have been drawn: what a song or a preset writes.
+    pub fn drawn_curves(&self) -> Option<&std::sync::Arc<[phosphor_plugin::curve::Curve]>> {
+        self.lfo_curves.as_ref().filter(|_| self.instrument_type == Some(super::InstrumentType::Wavetable))
     }
 
     /// The user kit this track's engine is playing, if it plays one.
@@ -548,6 +559,7 @@ impl TrackState {
         // rather than with 88 empty pads.
         self.sampler = saved.sampler.clone();
         self.kit = saved.kit.clone();
+        self.lfo_curves = saved.lfo_curves.clone();
         // The plugin's saved state, but this track's own live plugin — the
         // one built for it, from that state — like its mixer id and handle.
         let live = self.plugin.as_ref().and_then(|p| p.live);

@@ -101,12 +101,11 @@ pub fn writes(slot_index: usize, routing: &Routing) -> [(usize, f32); slot::COUN
     std::array::from_fn(|field| (slot_param(slot_index, field), knobs[field]))
 }
 
-/// The controls that empty slot `slot_index`, as the Init patch leaves
-/// every slot.
+/// The controls that empty slot `slot_index`, as every slot starts.
 #[must_use]
 pub fn clearing(slot_index: usize) -> [(usize, f32); slot::COUNT] {
-    let init = phosphor_dsp::wavetable::bank::patch(0);
-    std::array::from_fn(|field| (slot_param(slot_index, field), init[slot_param(slot_index, field)]))
+    let empty = phosphor_dsp::wavetable::matrix::empty_slot();
+    std::array::from_fn(|field| (slot_param(slot_index, field), empty[field]))
 }
 
 /// Why `source` cannot be routed onto `dest`, in plain words, or `None`

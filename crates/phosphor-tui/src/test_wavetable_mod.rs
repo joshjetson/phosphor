@@ -30,9 +30,16 @@ mod tests {
         crate::ui::mode_tag(&app.nav).0
     }
 
-    /// The panel on knob `knob`, drawn, its engine commands so far taken.
+    /// The panel on knob `knob`, its matrix emptied of Init's macro
+    /// routings, drawn, its engine commands so far taken.
     fn on_knob(knob: usize) -> App {
         let mut app = panel_app(InstrumentType::Wavetable);
+        let track = app.nav.track_cursor;
+        for slot in 0..phosphor_dsp::wavetable::panel::SLOTS {
+            for (index, value) in routing::clearing(slot) {
+                app.nav.tracks[track].synth_params[index] = value;
+            }
+        }
         app.nav.clip_view.synth_param_cursor = knob;
         frame(&mut app);
         app.drain_mixer_commands();

@@ -118,12 +118,10 @@ impl App {
         let Some(instrument) = self.nav.preset_modal.instrument else { return };
         let Some(dir) = self.preset_dir().map(std::path::Path::to_path_buf) else { return };
         let track_idx = self.nav.preset_modal.track_idx;
-        let Some(params) = self
-            .nav
-            .tracks
-            .get(track_idx)
-            .map(|t| t.synth_params.clone())
-        else {
+        let Some((params, extra)) = self.nav.tracks.get(track_idx).map(|t| {
+            let curves = t.drawn_curves().map(|c| phosphor_app::wavetable::saved::SavedCurves::from_curves(c));
+            (t.synth_params.clone(), curves.map(|c| preset::PresetExtra { lfo_curves: Some(c) }))
+        }) else {
             return;
         };
 
@@ -139,7 +137,7 @@ impl App {
             }
         };
 
-        let outcome = match bank.store(name, instrument, &params) {
+        let outcome = match bank.store_with(name, instrument, &params, extra) {
             Ok(o) => o,
             Err(e) => {
                 self.status_message =
@@ -230,7 +228,12 @@ impl App {
             // machines: loading it over a kit of the player's own plays the
             // machine it names. The kit is a knob step (or an undo) away.
             track.kit = None;
+            // A wavetable preset's drawn curves come with it; one without
+            // plays the defaults.
+            let curves = loaded.extra.as_ref().and_then(|e| e.lfo_curves.as_ref());
+            track.lfo_curves = curves.map(phosphor_app::wavetable::saved::SavedCurves::to_curves);
         }
+        self.reconcile_wavetables();
         self.nav.follow_kit_rows(track_idx, kit);
         // A whole panel in one keypress is one step — and never folded into
         // a knob sweep beside it.

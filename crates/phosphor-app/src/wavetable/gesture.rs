@@ -64,9 +64,12 @@ pub enum Mode {
     Holding(Hold),
     /// The routings list, open (see `super::routings_list`).
     List(super::routings_list::List),
+    /// An LFO's shape being drawn (see `super::curve_edit`).
+    Curve(super::curve_edit::CurveEdit),
 }
 
-/// The modulation gestures' state, on the wavetable synth's panel.
+/// The wavetable synth's gestures on its panel — the modulation ones, and
+/// drawing an LFO's shape — one of which has the keys at a time.
 #[derive(Debug, Clone)]
 pub struct ModUi {
     pub mode: Mode,
@@ -95,6 +98,13 @@ impl NavState {
         }
         let track = self.tracks.get(self.track_cursor)?;
         (track.instrument_type == Some(InstrumentType::Wavetable)).then_some(&track.synth_params[..])
+    }
+
+    /// That panel's drawn LFO curves, where any have been drawn.
+    #[must_use]
+    pub fn wavetable_curves(&self) -> Option<&[phosphor_plugin::curve::Curve]> {
+        self.wavetable_panel()?;
+        self.tracks[self.track_cursor].lfo_curves.as_deref()
     }
 
     /// The knob under the panel's cursor, where it is one a routing can

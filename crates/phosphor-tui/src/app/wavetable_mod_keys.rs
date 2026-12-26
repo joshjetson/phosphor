@@ -12,8 +12,13 @@
 //!        turn, m mute, d remove (asks), y/p copy and paste
 //! ```
 //!
-//! What each key does is `phosphor_app::wavetable::gesture`'s and
-//! `routings_list`'s; this only reads the keys and sends what changed.
+//! On an LFO page, `e` draws its shape (`-- CURVE --`): h/l a point,
+//! Enter holds it (h/l along, j/k up and down, the capitals four times as
+//! far), `,`/`.` bend, `a` adds, `d` deletes, `#`/`` ` `` snap and grid.
+//!
+//! What each key does is `phosphor_app::wavetable`'s (`gesture`,
+//! `routings_list`, `curve_edit`); this only reads the keys and sends what
+//! changed.
 
 use super::*;
 
@@ -95,6 +100,10 @@ impl App {
                     }
                 }
             }
+            Mode::Curve(edit) => {
+                let held = edit.held;
+                self.curve_keys(code, held)
+            }
             Mode::Carrying(_) => match code {
                 KeyCode::Enter => self.nav.drop_carried(),
                 KeyCode::Esc => self.nav.cancel_mod(),
@@ -136,6 +145,7 @@ impl App {
             (Some(_), _) => Step::default(),
             (None, KeyCode::Char('k') | KeyCode::Up) if at_top => self.nav.step_onto_chips(),
             (None, KeyCode::Char('a')) => self.nav.open_mod_sources(),
+            (None, KeyCode::Char('e')) => self.nav.open_curve(),
             (None, KeyCode::Char('A')) => {
                 let cursor = self.nav.clip_view.synth_param_cursor;
                 match (slot_of(cursor), self.nav.modulatable_knob()) {
@@ -148,6 +158,46 @@ impl App {
         };
         self.send_mod_step(step);
         true
+    }
+
+    /// A key in the LFO shape editor (`-- CURVE --`); `held` when a point
+    /// is held, so h/l/j/k move it rather than walking.
+    fn curve_keys(&mut self, code: KeyCode, held: bool) -> Step {
+        let nav = &mut self.nav;
+        let none = Step::default;
+        match code {
+            KeyCode::Char('h') | KeyCode::Left if held => nav.move_curve_point(-1, 0),
+            KeyCode::Char('l') | KeyCode::Right if held => nav.move_curve_point(1, 0),
+            KeyCode::Char('H') if held => nav.move_curve_point(-4, 0),
+            KeyCode::Char('L') if held => nav.move_curve_point(4, 0),
+            KeyCode::Char('k') | KeyCode::Up if held => nav.move_curve_point(0, 1),
+            KeyCode::Char('j') | KeyCode::Down if held => nav.move_curve_point(0, -1),
+            KeyCode::Char('K') if held => nav.move_curve_point(0, 4),
+            KeyCode::Char('J') if held => nav.move_curve_point(0, -4),
+            KeyCode::Char('h') | KeyCode::Left => {
+                nav.walk_curve_point(-1);
+                none()
+            }
+            KeyCode::Char('l') | KeyCode::Right => {
+                nav.walk_curve_point(1);
+                none()
+            }
+            KeyCode::Char(',') => nav.bend_curve_point(false),
+            KeyCode::Char('.') => nav.bend_curve_point(true),
+            KeyCode::Char('a') => nav.add_curve_point(),
+            KeyCode::Char('d') => nav.delete_curve_point(),
+            KeyCode::Char('#') => nav.toggle_curve_snap(),
+            KeyCode::Char('`') => nav.cycle_curve_grid(),
+            KeyCode::Enter => {
+                nav.hold_curve_point();
+                none()
+            }
+            KeyCode::Esc | KeyCode::Char('q') => {
+                nav.back_out_of_curve();
+                none()
+            }
+            _ => none(),
+        }
     }
 
     /// Before a click on `target`: a depth held on a routing is kept, as

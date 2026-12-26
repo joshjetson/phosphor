@@ -121,7 +121,13 @@ impl Ctx<'_> {
     /// CS-80's Channel II pages draw Channel II.
     fn sound(&self) -> Sound<'_> {
         let layer = self.here().map_or(0, |at| self.sections[at].layer);
-        Sound { instrument: self.instrument, params: self.values, sample_rate: f64::from(self.nav.sample_rate.max(8_000)), layer }
+        Sound {
+            instrument: self.instrument,
+            params: self.values,
+            sample_rate: f64::from(self.nav.sample_rate.max(8_000)),
+            layer,
+            curves: self.nav.wavetable_curves(),
+        }
     }
 
     fn name(&self, index: usize) -> String {

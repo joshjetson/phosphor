@@ -366,7 +366,7 @@ pub fn body(track: &TrackState, out: &mut Commands) -> ChainBuilt {
     // A wavetable synth plays the tables it is handed, never the ones its
     // panel names on its own.
     if track.instrument_type == Some(InstrumentType::Wavetable) {
-        crate::wavetable::deliver(track_id, &track.synth_params, out);
+        crate::wavetable::deliver(track_id, &track.synth_params, track.lfo_curves.as_ref(), out);
     }
     clips(track_id, &track.clips, out);
     let built = chain(target, &track.fx_chain, out);

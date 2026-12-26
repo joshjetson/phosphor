@@ -18,7 +18,7 @@ mod sweep;
 use super::curves::{cutoff_knob, lfo_knob, segment_knob, volume_knob};
 use super::filter::Kind;
 use super::lfo::{Mode, Shape, DEFAULT_DIVISION, DIVISIONS};
-use super::matrix::{destination_knob, Source, SOURCE_COUNT};
+use super::matrix::{destination_knob, empty_slot, Source, SOURCE_COUNT};
 use super::panel::*;
 use super::route::Route;
 use super::table::factory::{self, BASIC_SAW_FRAME};
@@ -189,11 +189,19 @@ impl Patch {
             p.set(macro_param(m), 0.0);
         }
         for s in 0..SLOTS {
-            let k = |field| slot_param(s, field);
-            p.pick(k(slot::SOURCE), 0, SOURCE_COUNT).pick(k(slot::DEST), 0, PARAM_COUNT + 1).set(k(slot::AMOUNT), 0.5);
-            p.pick(k(slot::VIA), 0, SOURCE_COUNT).set(k(slot::VIA_AMOUNT), 0.0).pick(k(slot::POLARITY), 0, 2);
-            p.switch(k(slot::ON), true);
+            for (field, value) in empty_slot().into_iter().enumerate() {
+                p.set(slot_param(s, field), value);
+            }
         }
+        // The macros come mapped, so their rings teach the matrix: tone opens
+        // filter 1, morph moves both positions, width spreads the unison,
+        // speed quickens LFO 1. At nothing — where they start — they move
+        // nothing.
+        p.route(Source::Macro1, filter_param(0, filt::CUTOFF), 0.4);
+        p.route(Source::Macro2, osc_param(0, osc::POS), 0.5);
+        p.route(Source::Macro2, osc_param(1, osc::POS), 0.5);
+        p.route(Source::Macro3, osc_param(0, osc::DETUNE), 0.5);
+        p.route(Source::Macro4, lfo_param(0, lfo::RATE), 0.4);
         p.pick(P_POLY, 7, MAX_POLY).pick(P_VOICE_MODE, 0, VOICE_MODES).set(P_GLIDE, 0.0).pick(P_GLIDE_MODE, 0, 2);
         p.pick(P_BEND, 2, BEND_MAX + 1).set(P_VEL_AMP, 0.5).set(P_VOLUME, volume_knob(0.0));
         p

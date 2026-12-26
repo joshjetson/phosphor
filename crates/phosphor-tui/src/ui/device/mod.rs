@@ -6,6 +6,7 @@ use super::*;
 
 pub(crate) mod chain;
 mod cs80_strip;
+pub(crate) mod curve;
 pub(crate) mod face;
 mod fm;
 pub(in crate::ui) mod inst;

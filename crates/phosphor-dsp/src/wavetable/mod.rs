@@ -33,7 +33,7 @@ mod env;
 pub mod filter;
 pub mod formant;
 pub mod labels;
-mod lfo;
+pub mod lfo;
 pub mod matrix;
 mod osc;
 pub mod panel;
@@ -58,6 +58,7 @@ pub use swap::{factory_table, factory_tables};
 
 use std::sync::Arc;
 
+use phosphor_plugin::curve::Curve;
 use phosphor_plugin::modtap::ModTap;
 use phosphor_plugin::wavetable::Wavetable;
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
@@ -70,7 +71,7 @@ use crate::switch::selector;
 use alloc::{Assigner, MAX_VOICES};
 use lfo::Song;
 use matrix::Plan;
-use panel::{slot_of, BEND_MAX, OSCS, PARAM_COUNT, P_BEND, P_PATCH};
+use panel::{slot_of, BEND_MAX, LFOS, OSCS, PARAM_COUNT, P_BEND, P_PATCH};
 use swap::Tables;
 use table::factory;
 use table::read::partial_limit;
@@ -116,6 +117,8 @@ pub struct WavetableSynth {
     /// Where the newest note's modulation is published for the screen, once
     /// the front end has handed one over.
     tap: Option<Arc<ModTap>>,
+    /// Each LFO's drawn curve, one an LFO: what its custom shape plays.
+    curves: Arc<[Curve]>,
     last_patch_index: usize,
 }
 
@@ -143,12 +146,14 @@ impl WavetableSynth {
             pressure: 0.0,
             serial: 0,
             tap: None,
+            curves: default_curves(),
             last_patch_index: 0,
         }
     }
 
-    /// The newest sounding note's push on every knob the matrix moves, into
-    /// the tap: a store a routed knob, once a block.
+    /// The newest sounding note's push on every knob the matrix moves, and
+    /// where each of its LFOs is in its cycle, into the tap: a store a
+    /// routed knob and an LFO, once a block.
     fn publish_modulation(&self) {
         let Some(tap) = &self.tap else { return };
         let newest = self.voices.iter().filter(|v| !v.is_idle()).max_by_key(|v| v.serial);
@@ -156,6 +161,9 @@ impl WavetableSynth {
         if let Some(voice) = newest {
             for &dest in self.plan.dests() {
                 tap.publish(dest, voice.offsets[dest]);
+            }
+            for (l, running) in voice.lfos.iter().enumerate() {
+                tap.publish(lfo_phase_slot(l), running.phase() as f32);
             }
         }
     }
@@ -200,6 +208,7 @@ impl WavetableSynth {
             wheel: self.wheel,
             pressure: self.pressure,
             before: std::array::from_fn(|o| self.tables.before(o)),
+            curves: &self.curves,
         };
         (ctx, &mut self.voices, &mut self.assigner)
     }
@@ -357,4 +366,28 @@ impl Plugin for WavetableSynth {
     fn set_mod_tap(&mut self, tap: Arc<ModTap>) -> Option<Arc<ModTap>> {
         self.tap.replace(tap)
     }
+
+    fn set_lfo_curves(&mut self, curves: Arc<[Curve]>) -> Option<Arc<[Curve]>> {
+        if curves.len() != LFOS {
+            return Some(curves);
+        }
+        Some(std::mem::replace(&mut self.curves, curves))
+    }
+}
+
+/// How many slots a tap for this synth holds: one a control, for its
+/// modulation, then one an LFO, for where it is in its cycle.
+pub const TAP_SLOTS: usize = PARAM_COUNT + LFOS;
+
+/// The tap slot LFO `l`'s place in its cycle is published in.
+#[must_use]
+pub const fn lfo_phase_slot(l: usize) -> usize {
+    PARAM_COUNT + l
+}
+
+/// Every LFO's curve before the front end has drawn any: the default each
+/// LFO's editor would open on.
+#[must_use]
+pub fn default_curves() -> Arc<[Curve]> {
+    Arc::from([Curve::default(); LFOS])
 }

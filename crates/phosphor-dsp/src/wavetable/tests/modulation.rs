@@ -138,7 +138,7 @@ fn a_synced_lfo_lands_on_the_beat() {
         for beat in [0.0, 1.0, 7.0, 31.0] {
             let at = s.free_cycles(Song { playing: true, bpm, beats: beat, seconds: beat * 60.0 / bpm });
             assert!((at - at.round()).abs() < 1e-12, "beat {beat} at {bpm}: {at} cycles");
-            assert_eq!(s.shape.level(at.rem_euclid(1.0), at.floor() as i64, 0), -1.0);
+            assert_eq!(s.shape.level(at.rem_euclid(1.0), at.floor() as i64, 0, &Default::default()), -1.0);
         }
     }
 }

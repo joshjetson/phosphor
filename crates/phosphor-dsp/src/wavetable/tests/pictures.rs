@@ -2,6 +2,8 @@
 //! table's frames and harmonics its own points. (The envelopes and the
 //! filter are held to the voice in `modulation` and `filter`.)
 
+use phosphor_plugin::curve::Curve;
+
 use super::SR;
 use crate::wavetable::bank::patch;
 use crate::wavetable::control::lfo_settings;
@@ -33,7 +35,7 @@ fn the_lfo_picture_is_the_lfo() {
         let song = Song { playing: false, bpm: 120.0, beats: 0.0, seconds: 0.0 };
         let dt = TICK as f64 / SR;
         for tick in 1..2_000 {
-            let level = running.advance(&settings, song, dt, 1);
+            let level = running.advance(&settings, &Curve::default(), song, dt, 1);
             let want = picture.level(tick as f64 * dt);
             assert!((level - want).abs() < 1e-9, "LFO {} tick {tick}: {level} against {want}", l + 1);
         }

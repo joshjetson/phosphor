@@ -22,6 +22,8 @@ pub(crate) struct Sound<'a> {
     pub params: &'a [f32],
     pub sample_rate: f64,
     pub layer: usize,
+    /// A wavetable synth's drawn LFO curves, where it has any.
+    pub curves: Option<&'a [phosphor_plugin::curve::Curve]>,
 }
 
 /// The four-stage envelope stage a control of an `a d s r` section is, by
@@ -57,11 +59,16 @@ fn subtractive(buf: &mut Buffer, area: Rect, sound: Sound, set: &Subtractive, ki
             pic::filter(buf, area, (set.corner_hz)(p), &response, ink, hot);
         }
         Picture::Lfo => {
+            let ink = if hot { crate::theme::glow().accent } else { ink };
+            if let Some(curve) = drawn_lfo(sound) {
+                super::curve::picture(buf, area, &curve, 2.0, ink, None);
+                return;
+            }
             let lfo = (set.lfo)(p);
             // Three cycles after the delay, or a second's worth of a slow
             // one, so the delay and the wave both have room to be seen.
             let span = lfo.hold + lfo.fade + (3.0 / lfo.hz.max(0.05)).min(4.0);
-            pic::wave(buf, area, &|x| lfo.level(x * span), if hot { crate::theme::glow().accent } else { ink }, None);
+            pic::wave(buf, area, &|x| lfo.level(x * span), ink, None);
         }
         Picture::Table => {
             if let Some((table, position)) = wavetable(sound) {
@@ -117,7 +124,8 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
             let lfo = (set.lfo)(p);
             let delay = lfo.hold + lfo.fade;
             let rate = crate::ui::fx::freq_label(lfo.hz);
-            let name = wavetable_layer(sound).map_or_else(|| "LFO".to_string(), |row| format!("LFO {}", row.lfo + 1));
+            let drawn = if drawn_lfo(sound).is_some() { " drawn" } else { "" };
+            let name = wavetable_layer(sound).map_or_else(|| "LFO".to_string(), |row| format!("LFO {}{drawn}", row.lfo + 1));
             if delay > 0.0 {
                 format!("{name}  {rate} \u{00b7} delay {}", secs(delay))
             } else {
@@ -129,6 +137,15 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
             format!("TABLE  {}  {at}/{}{}", table.name(), table.frames(), read_unheard(sound))
         }),
     }
+}
+
+/// The drawn curve the layer's LFO plays, on a wavetable synth whose LFO
+/// there is custom.
+fn drawn_lfo(sound: Sound) -> Option<phosphor_plugin::curve::Curve> {
+    use phosphor_dsp::wavetable::lfo::Shape;
+    let l = wavetable_layer(sound)?.lfo;
+    (Shape::of(sound.params, l) == Shape::Custom)
+        .then(|| sound.curves.and_then(|c| c.get(l).copied()).unwrap_or_default())
 }
 
 /// On a wavetable synth, which of its blocks the section's layer draws.

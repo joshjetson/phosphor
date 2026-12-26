@@ -245,6 +245,24 @@ fn a_mod_tap_delivery_frees_nothing_there() {
     assert_eq!(home(&retired, |r| matches!(r, Retired::ModTap(_))), 1, "a tap no matrix took did not go home");
 }
 
+/// A set of LFO curves is a pointer moved in; the set it replaces goes
+/// home, as does one for no track.
+#[test]
+fn a_curve_delivery_frees_nothing_there() {
+    use phosphor_dsp::wavetable::{default_curves, WavetableSynth};
+    let (mut mixer, retired) = rig(0);
+    let synth = ready(&mixer, MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(WavetableSynth::new()) });
+    mixer.apply_command(synth);
+    for pass in 0..3 {
+        let delivery = vec![MixerCommand::SetLfoCurves { track_id: 0, curves: default_curves() }];
+        assert_eq!(touched_applying(&mut mixer, delivery), (0, 0), "curves reached the allocator, pass {pass}");
+        assert_eq!(home(&retired, |r| matches!(r, Retired::Curves(_))), 1, "pass {pass}");
+    }
+    let stray = vec![MixerCommand::SetLfoCurves { track_id: 9, curves: default_curves() }];
+    assert_eq!(touched_applying(&mut mixer, stray), (0, 0));
+    assert_eq!(home(&retired, |r| matches!(r, Retired::Curves(_))), 1, "curves for no track did not go home");
+}
+
 #[test]
 fn a_progression_and_the_maps_free_nothing_there() {
     let (mut mixer, retired) = rig(0);

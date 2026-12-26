@@ -307,6 +307,13 @@ pub enum MixerCommand {
         track_id: usize,
         tap: Arc<phosphor_plugin::modtap::ModTap>,
     },
+    /// Give a track's instrument its drawn LFO curves, one an LFO. Built on
+    /// the interface thread: taking them is a pointer move, and the ones
+    /// handed back go home down the retire channel.
+    SetLfoCurves {
+        track_id: usize,
+        curves: Arc<[phosphor_plugin::curve::Curve]>,
+    },
     /// Hand the sampler one pad's phrase layers, whole.
     ///
     /// The `Arc` inside each phrase is a refcount handle on the road

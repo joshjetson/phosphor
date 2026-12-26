@@ -165,7 +165,10 @@ impl App {
                 // what it lands on. The middle button is kept for pasting
                 // on Linux. A press that does nothing leaves every mode be.
                 let right = button == MouseButton::Right;
-                let deletes = matches!(target, Target::Note(_) | Target::NoteEnd(_) | Target::RollCell { .. } | Target::Step(..));
+                let deletes = matches!(
+                    target,
+                    Target::Note(_) | Target::NoteEnd(_) | Target::RollCell { .. } | Target::Step(..) | Target::CurvePlot
+                );
                 // A Ctrl+click on what a drag can carry — a clip, a box on
                 // the lanes — waits for the button: let go where it was
                 // pressed it is the menu, dragged it is still the copy.
@@ -220,7 +223,8 @@ impl App {
     /// A click on `target`; `double` when it is the second of two.
     pub(super) fn click(&mut self, target: Target, double: bool) {
         match target {
-            Target::Cover | Target::Sheet => {}
+            // The curve's plot is all press and drag (`mouse_curve`).
+            Target::Cover | Target::Sheet | Target::CurvePlot => {}
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
             Target::Key(code, modifiers) => self.press_typed(code, modifiers),
             Target::Press(code, modifiers) => self.press_code(code, modifiers),

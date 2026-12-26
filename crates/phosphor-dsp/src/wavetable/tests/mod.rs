@@ -3,6 +3,7 @@
 //! none of it allocates on the audio path.
 
 mod bank;
+mod curves;
 mod filter;
 mod labels;
 mod modulation;

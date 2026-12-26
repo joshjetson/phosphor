@@ -1,29 +1,12 @@
 //! The modulation gestures and the routings list, on a wavetable track's
 //! panel: what each makes of the slots, and its undo steps.
 
-use phosphor_core::project::TrackKind;
-use phosphor_dsp::wavetable::bank::patch;
 use phosphor_dsp::wavetable::panel::{filt, filter_param, osc, osc_param, P_FILTER_MODE, SLOTS};
 
 use super::*;
-use crate::state::{ClipTab, ClipViewFocus, Pane, TrackState};
 use crate::wavetable::routing::{routings, Placed};
 use crate::wavetable::routings_list::{Field, Filter};
-
-/// A wavetable track at Init, its panel open, the cursor on `knob`.
-fn nav_on(knob: usize) -> NavState {
-    let mut nav = NavState::new(crate::state::initial_tracks());
-    let mut track = TrackState::new("wt", 0, true, TrackKind::Instrument, vec![]);
-    track.instrument_type = Some(InstrumentType::Wavetable);
-    track.synth_params = patch(0).to_vec();
-    nav.tracks.insert(0, track);
-    nav.track_cursor = 0;
-    nav.focused_pane = Pane::ClipView;
-    nav.clip_view.clip_tab = ClipTab::InstConfig;
-    nav.clip_view.focus = ClipViewFocus::PianoRoll;
-    nav.clip_view.synth_param_cursor = knob;
-    nav
-}
+use crate::wavetable::testing::nav_on;
 
 fn cutoff() -> usize {
     filter_param(0, filt::CUTOFF)

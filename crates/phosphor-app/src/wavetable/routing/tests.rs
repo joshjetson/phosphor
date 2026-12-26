@@ -4,9 +4,9 @@ use phosphor_dsp::wavetable::panel::{filt, filter_param, osc, osc_param, OSCS, P
 
 use super::*;
 
-/// Init with each routing written into its slot.
+/// Init, its matrix emptied, with each routing written into its slot.
 fn panel(placed: &[(usize, Routing)]) -> [f32; PARAM_COUNT] {
-    let mut params = patch(0);
+    let mut params: [f32; PARAM_COUNT] = crate::wavetable::testing::unrouted().try_into().unwrap();
     for (slot, routing) in placed {
         for (index, value) in writes(*slot, routing) {
             params[index] = value;
@@ -62,8 +62,10 @@ fn a_cleared_slot_is_free_again() {
         cleared[index] = value;
     }
     assert_eq!(free_slot(&cleared), Some(0));
+    // As Init leaves a slot it does not use: its last.
     let init = patch(0);
-    assert!(clearing(0).iter().all(|&(index, value)| value == init[index]));
+    let last = SLOTS - 1;
+    assert!((0..slot::COUNT).all(|f| clearing(0)[f].1 == init[slot_param(last, f)]));
     let full = panel(&(0..SLOTS).map(|s| (s, fresh(Source::Random, cutoff()))).collect::<Vec<_>>());
     assert_eq!(free_slot(&full), None);
 }

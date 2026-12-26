@@ -143,3 +143,6 @@ organ_face_keys	Char('8')	dialling a drawbar: the deck's column knobs turn every
 organ_face_keys	Char('9')	the refusal of a drawbar past 8: nothing to reach
 organ_face_keys	Char('T')	the Leslie's brake: the speed switch on the SWITCHES page turns to stop from the deck's knobs
 wavetable_mod_keys	Char('q')	alias of Esc: BACK does the same
+curve_keys	Char('#')	snap on or off while drawing an LFO: needs a keyboard; drawing works either way, on the grid by default
+curve_keys	Char('`')	the drawing grid: needs a keyboard; the default 1/16 is what most shapes want
+curve_keys	Char('q')	alias of Esc: BACK does the same

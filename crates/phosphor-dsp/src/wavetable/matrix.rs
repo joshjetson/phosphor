@@ -154,9 +154,25 @@ impl Routing {
         knobs[slot::VIA] = knob_for(self.via as usize, SOURCE_COUNT);
         knobs[slot::VIA_AMOUNT] = self.via_amount;
         knobs[slot::POLARITY] = knob_for(usize::from(self.bipolar), 2);
-        knobs[slot::ON] = if self.on { 1.0 } else { 0.0 };
+        knobs[slot::ON] = super::panel::switch(self.on);
         knobs
     }
+}
+
+/// An empty slot's controls, field by field: no source, no knob, no
+/// amount, switched on — what every slot starts as, and what removing a
+/// routing leaves.
+#[must_use]
+pub fn empty_slot() -> [f32; slot::COUNT] {
+    let mut knobs = [0.0; slot::COUNT];
+    knobs[slot::SOURCE] = knob_for(Source::Off as usize, SOURCE_COUNT);
+    knobs[slot::DEST] = knob_for(0, PARAM_COUNT + 1);
+    knobs[slot::AMOUNT] = 0.5;
+    knobs[slot::VIA] = knob_for(Source::Off as usize, SOURCE_COUNT);
+    knobs[slot::VIA_AMOUNT] = 0.0;
+    knobs[slot::POLARITY] = knob_for(0, 2);
+    knobs[slot::ON] = super::panel::switch(true);
+    knobs
 }
 
 /// The slots that do something, and the knobs they move.

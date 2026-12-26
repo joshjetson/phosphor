@@ -6,6 +6,7 @@
 
 use std::fmt;
 
+pub mod curve;
 pub mod fnv;
 pub mod modtap;
 pub mod sample;
@@ -249,6 +250,16 @@ pub trait Plugin: Send {
     /// one it was given.
     fn set_mod_tap(&mut self, tap: std::sync::Arc<modtap::ModTap>) -> Option<std::sync::Arc<modtap::ModTap>> {
         Some(tap)
+    }
+
+    /// Give an instrument with drawable LFOs their curves, one an LFO.
+    ///
+    /// Real-time contract is [`Plugin::set_wavetable`]'s: a pointer moved
+    /// in, the curves it replaces handed back to be freed by the caller.
+    /// An instrument with no such LFOs, or a different number of them,
+    /// hands back the ones it was given.
+    fn set_lfo_curves(&mut self, curves: std::sync::Arc<[curve::Curve]>) -> Option<std::sync::Arc<[curve::Curve]>> {
+        Some(curves)
     }
 
     /// Hand a sampler one pad's phrase layers, whole.

@@ -3,6 +3,7 @@
 //! the song and the performance controls are. The instrument hands one to
 //! every voice it ticks or renders ([`super::WavetableSynth`]'s `split`).
 
+use phosphor_plugin::curve::Curve;
 use phosphor_plugin::wavetable::Wavetable;
 
 use super::lfo::Song;
@@ -30,4 +31,7 @@ pub(crate) struct Context<'a> {
     /// Each oscillator's swapped-out table while it fades, and its share
     /// of the sound at the end of this tick.
     pub before: [Option<(&'a Wavetable, f32)>; OSCS],
+    /// Each LFO's drawn curve, what its custom shape plays: one an LFO,
+    /// which the instrument holds it to when they arrive.
+    pub curves: &'a [Curve],
 }

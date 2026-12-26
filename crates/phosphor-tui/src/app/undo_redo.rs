@@ -239,13 +239,15 @@ impl App {
                 self.apply_midi_fx_slice(*track_idx, &chain);
                 self.write_follow(*track_idx, *follow);
             }
-            StateSlice::SynthParams { track_idx, params, kit } => {
+            StateSlice::SynthParams { track_idx, params, kit, curves } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
                     track.synth_params = params.clone();
                     track.kit = kit.clone();
+                    track.lfo_curves = curves.clone();
                 }
                 self.push_params_to_audio(*track_idx);
                 self.reconcile_user_kits();
+                self.reconcile_wavetables();
             }
             StateSlice::Sequencer { track_idx, content } => {
                 if let Some(content) = content {

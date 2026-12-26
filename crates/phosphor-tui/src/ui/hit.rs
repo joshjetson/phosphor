@@ -40,6 +40,9 @@ pub(crate) enum Target {
     Dismiss,
     /// A sheet of text the wheel reads through, as j/k do.
     Sheet,
+    /// The LFO shape editor's plot: a click picks a point up or adds one,
+    /// a drag moves a point or bends a segment, a right-click deletes.
+    CurvePlot,
     /// A key from the hint bar, pressed as typed.
     Key(KeyCode, KeyModifiers),
     /// A button the top bar draws for a key — `menu` for Space, `undo`
@@ -539,6 +542,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
     let toggle = |what: &str, key: &str| format!("{what} {d} click toggles {d} key {key}");
     let turn = |what: &str| format!("{what} {d} drag turns {d} dbl-click holds {d} key enter");
     Some(match target {
+        Target::CurvePlot => format!("LFO shape {d} click picks a point or adds one {d} drag moves it {d} drag a line bends it {d} right-click deletes"),
         Target::Cover
         | Target::Dismiss
         | Target::Sheet

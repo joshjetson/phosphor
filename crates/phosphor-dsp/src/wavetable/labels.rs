@@ -67,7 +67,8 @@ macro_rules! lfo_names {
 
 const ENV_NAMES: [[&str; env::COUNT]; ENVS] = env_names!(1 2 3);
 const LFO_NAMES: [[&str; lfo::COUNT]; LFOS] = lfo_names!(1 2 3 4);
-const MACRO_NAMES: [&str; MACROS] = ["macro 1", "macro 2", "macro 3", "macro 4"];
+/// Named for what Init maps them to (see `bank::Patch::init`).
+const MACRO_NAMES: [&str; MACROS] = ["m1 tone", "m2 morph", "m3 width", "m4 speed"];
 const VOICE_NAMES: [&str; 7] = ["poly", "mode", "glide", "glide md", "bend", "vel amp", "volume"];
 
 macro_rules! slot_names {

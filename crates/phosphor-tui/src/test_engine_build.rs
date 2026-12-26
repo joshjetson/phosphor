@@ -261,6 +261,7 @@ mod tests {
                 format!("SetWavetable t{track_id} osc{osc} {} {:016x}", table.name(), table.id())
             }
             MixerCommand::SetModTap { track_id, .. } => format!("SetModTap t{track_id}"),
+            MixerCommand::SetLfoCurves { track_id, curves } => format!("SetLfoCurves t{track_id} {}", curves.len()),
             MixerCommand::SetSamplerPhrases { track_id, pad, phrases } => {
                 format!("SetSamplerPhrases t{track_id} pad{pad} {}", phrases.len())
             }

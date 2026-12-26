@@ -69,7 +69,7 @@ pub(super) fn lfo_settings(panel: &[f32; PARAM_COUNT], knob: &dyn Fn(usize) -> f
     let at = |field: usize| lfo_param(l, field);
     let synced = on(panel[at(lfo::SYNC)]).then(|| DIVISIONS[selector(panel[at(lfo::DIVISION)], DIVISIONS.len())].1);
     LfoSettings {
-        shape: Shape::ALL[selector(panel[at(lfo::SHAPE)], Shape::ALL.len())],
+        shape: Shape::of(panel, l),
         mode: Mode::ALL[selector(panel[at(lfo::MODE)], Mode::ALL.len())],
         hz: lfo_hz(knob(at(lfo::RATE))),
         synced,
@@ -159,7 +159,7 @@ impl Voice {
             let settings = lfo_settings(panel, &|i| moved(&self.offsets, i), l);
             // Each LFO draws its random shapes from a sequence of its own.
             let seed = self.serial ^ (l as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-            sources[Source::Lfo1 as usize + l] = self.lfos[l].advance(&settings, ctx.song, seconds, seed) as f32;
+            sources[Source::Lfo1 as usize + l] = self.lfos[l].advance(&settings, &ctx.curves[l], ctx.song, seconds, seed) as f32;
         }
         for m in 0..MACROS {
             sources[Source::macro_(m) as usize] = moved(&self.offsets, macro_param(m));

@@ -301,6 +301,7 @@ fn restore_instrument(
         restored.missing_samples += state.missing_layers();
         track.kit = Some(std::sync::Arc::new(crate::kits::UserKit::new(stored.name.clone(), state)));
     }
+    track.lfo_curves = st.lfo_curves.as_ref().map(crate::wavetable::saved::SavedCurves::to_curves);
     track
 }
 

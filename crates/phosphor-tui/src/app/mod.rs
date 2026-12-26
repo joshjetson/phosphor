@@ -66,6 +66,7 @@ mod mouse_band;
 mod mouse_clip_carry;
 mod mouse_controls;
 mod mouse_cs80;
+mod mouse_curve;
 pub(crate) mod mouse_drag;
 mod mouse_keys;
 mod mouse_lanes;

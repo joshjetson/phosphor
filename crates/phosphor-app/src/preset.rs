@@ -132,6 +132,19 @@ pub struct Preset {
     /// The format version that wrote this preset. Absent in version 1 files.
     #[serde(default = "legacy_version")]
     pub version: u32,
+    /// What the instrument keeps beyond its knobs, where it keeps anything:
+    /// absent for every other instrument and every preset written before,
+    /// so those files are byte for byte as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<PresetExtra>,
+}
+
+/// A preset's state beyond its knobs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PresetExtra {
+    /// A wavetable synth's drawn LFO curves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lfo_curves: Option<crate::wavetable::saved::SavedCurves>,
 }
 
 /// A preset that passed [`Preset::check`], with its selectors put back.
@@ -153,6 +166,8 @@ pub struct LoadedPreset {
     /// The retired drum kit the preset named, now LinnDrum — see
     /// [`crate::discrete::retire`].
     pub retired_kit: Option<&'static str>,
+    /// What the instrument keeps beyond its knobs, as the preset holds it.
+    pub extra: Option<PresetExtra>,
 }
 
 /// What `store` did with a name that may or may not have been in the bank.
@@ -337,6 +352,17 @@ impl PresetFile {
         instrument: InstrumentType,
         params: &[f32],
     ) -> Result<StoreOutcome, PresetError> {
+        self.store_with(name, instrument, params, None)
+    }
+
+    /// [`Self::store`], with what the instrument keeps beyond its knobs.
+    pub fn store_with(
+        &mut self,
+        name: &str,
+        instrument: InstrumentType,
+        params: &[f32],
+        extra: Option<PresetExtra>,
+    ) -> Result<StoreOutcome, PresetError> {
         let name = name.trim();
         if name.is_empty() {
             return Err(PresetError::NameEmpty);
@@ -357,6 +383,7 @@ impl PresetFile {
             // switch starts storing it without this file being edited.
             discrete: crate::session::selectors_of(instrument, params),
             version: FORMAT_VERSION,
+            extra,
         };
 
         let outcome = match self.find(name) {
@@ -463,6 +490,7 @@ impl Preset {
             clamped,
             legacy_selectors: self.version < FORMAT_VERSION,
             retired_kit,
+            extra: self.extra.clone(),
         }
     }
 }
@@ -787,6 +815,7 @@ mod tests {
             params: panel,
             discrete: Vec::new(),
             version: FORMAT_VERSION,
+            extra: None,
         };
         assert_eq!(preset.check(InstrumentType::Juno60, 25), Ok(()));
 
@@ -936,6 +965,7 @@ mod tests {
             params: panel.clone(),
             discrete: Vec::new(),
             version: FORMAT_VERSION,
+            extra: None,
         };
         assert_eq!(
             preset.check(InstrumentType::Juno60, panel.len()),

@@ -210,6 +210,8 @@ pub enum Retired {
     Wavetable(Arc<phosphor_plugin::wavetable::Wavetable>),
     /// A modulation tap an instrument let go of, or never took.
     ModTap(Arc<phosphor_plugin::modtap::ModTap>),
+    /// LFO curves an instrument let go of, or never took.
+    Curves(Arc<[phosphor_plugin::curve::Curve]>),
     /// The tempo map or chord track a newer one replaced.
     TempoMap(Arc<TempoMap>),
     ChordMap(Arc<crate::chord_map::ChordMap>),
@@ -405,6 +407,7 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
         | Retired::Chords(_)
         | Retired::Wavetable(_)
         | Retired::ModTap(_)
+        | Retired::Curves(_)
         | Retired::TempoMap(_)
         | Retired::ChordMap(_)
         | Retired::Tap(_)

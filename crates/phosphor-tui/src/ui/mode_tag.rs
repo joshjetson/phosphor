@@ -243,6 +243,7 @@ fn modulation_tag(nav: &NavState) -> Option<&'static str> {
         Mode::Choosing { .. } => "-- MOD --",
         Mode::Holding(_) => "-- DEPTH --",
         Mode::List(_) => "-- ROUTINGS --",
+        Mode::Curve(_) => "-- CURVE --",
         Mode::Carrying(source) => match source {
             Source::Env2 => "-- MOD \u{b7} E2 --",
             Source::Env3 => "-- MOD \u{b7} E3 --",

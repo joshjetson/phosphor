@@ -18,6 +18,7 @@ mod audio_panel;
 use audio_panel::*;
 mod audio_setup;
 mod bottom_bar;
+mod wavetable_hints;
 use bottom_bar::*;
 mod cells;
 use cells::*;
@@ -37,6 +38,7 @@ mod roll_lane;
 mod overlays;
 use overlays::*;
 mod device;
+pub(crate) use device::curve::PlotMap;
 mod space_menu;
 use space_menu::render_space_menu;
 pub(crate) mod fx;
@@ -362,6 +364,7 @@ fn overlays(frame: &mut Frame, transport: &TransportSnapshot, nav: &NavState, hi
     if !nav.whats_new.open {
         device::modulation::render_sources(frame, nav);
         device::modulation::render_routings(frame, nav);
+        device::curve::render_editor(frame, nav, hits);
     }
     // Each modal lays its cover first, so anything it registers itself
     // lies above it.

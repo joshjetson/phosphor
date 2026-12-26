@@ -264,6 +264,18 @@
       "A": "the routings list (-- ROUTINGS --): onto this knob, from the chip under the cursor, or every routing from a MOD page; j/k a row, Enter holds it, then j/k a field (amount, source, uni/bi, via, via amt) and h/l turn it, H/L ×10, Esc lets go; m mutes, d removes (asks y/n), y copies, p adds the copy under the cursor",
       "mouse": "click a chip to put the cursor on it; drag a chip onto a knob to route it there (the depth is then held: drag or the wheel on the knob turns it, Enter keeps); right-click a routed knob for its routings list"
     },
+    "wavetable_lfo_curve": {
+      "description": "-- CURVE --: drawing one of the wavetable synth's LFOs, e on its page; one cycle across a box over the panel, the points on it (◉ the cursor's), where the newest note is in the cycle moving across; up to 32 points, each line bent; the first edit turns the LFO's shape to custom (a factory shape starts as its own points), and the song and user presets keep the drawing",
+      "h/l": "the point before/after; with a point held, move it along the cycle a grid step (H/L four), never past its neighbours",
+      "j/k": "with a point held: its level down/up a sixteenth (J/K four)",
+      "Enter": "hold the point under the cursor, or let it go",
+      ", .": "bend the line leaving the point less/more",
+      "a": "add a point midway to the next, on the line",
+      "d": "delete the point (the last one stays); u brings it back",
+      "# `": "snap on/off (off moves 1/128 of a cycle) · the grid: 1/8, 1/16, 1/32",
+      "Esc": "let go of a held point, then leave",
+      "mouse": "press a point and drag to move it; click empty space to add a point there; drag a line up or down to bend it; right-click a point to delete it; each drag is one undo step"
+    },
     "eq_panel": {
       "description": "the EQ's panel: the curve as tall as the pane allows, a chip per band (1 HP 90 · 2 LS 120 …) and the trim — the same keys at every width",
       "j/k": "the band before/after, then the trim",

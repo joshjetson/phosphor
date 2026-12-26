@@ -113,6 +113,8 @@ pub enum StateSlice {
         track_idx: usize,
         params: Vec<f32>,
         kit: Option<std::sync::Arc<crate::kits::UserKit>>,
+        /// A wavetable synth's drawn LFO curves.
+        curves: Option<std::sync::Arc<[phosphor_plugin::curve::Curve]>>,
     },
     TrackMix {
         track_idx: usize,
@@ -273,6 +275,7 @@ impl StateSlice {
                 track_idx,
                 params: nav.tracks.get(track_idx).map(|t| t.synth_params.clone()).unwrap_or_default(),
                 kit: nav.tracks.get(track_idx).and_then(|t| t.kit.clone()),
+                curves: nav.tracks.get(track_idx).and_then(|t| t.lfo_curves.clone()),
             },
             UndoScope::TrackMix { track_idx } => {
                 let track = nav.tracks.get(track_idx);
@@ -398,11 +401,17 @@ impl StateSlice {
             (Self::Chords { track: a }, Self::Chords { track: b }) => a == b,
             (Self::Playground { circles: a }, Self::Playground { circles: b }) => a.same_as(b),
             // A kit by its identity: two captures of one kit are the same
-            // kit, and its pads are never walked to find that out.
+            // kit, and its pads are never walked to find that out. Curves
+            // by their handle: every edit makes a new set.
             (
-                Self::SynthParams { track_idx: a, params: pa, kit: ka },
-                Self::SynthParams { track_idx: b, params: pb, kit: kb },
-            ) => a == b && pa == pb && ka.as_ref().map(|k| k.id) == kb.as_ref().map(|k| k.id),
+                Self::SynthParams { track_idx: a, params: pa, kit: ka, curves: ca },
+                Self::SynthParams { track_idx: b, params: pb, kit: kb, curves: cb },
+            ) => {
+                a == b
+                    && pa == pb
+                    && ka.as_ref().map(|k| k.id) == kb.as_ref().map(|k| k.id)
+                    && crate::wavetable::same_curves(ca.as_ref(), cb.as_ref())
+            }
             (
                 Self::TrackMix {
                     track_idx: a, volume: va, pan: pa, sends: sa, muted: ma, input: ia,

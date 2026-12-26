@@ -288,6 +288,7 @@ impl App {
             Target::Track(_, crate::state::TrackElement::Label) => self.drag_band(grab),
             Target::Brace(_) => self.drag_brace(grab),
             Target::Wave => self.drag_wave(grab),
+            Target::CurvePlot => self.drag_curve(grab),
             Target::Playground(crate::ui::hit::Spot::Crossfader) => self.drag_crossfader(grab),
             Target::Playground(crate::ui::hit::Spot::Name(i)) => self.drag_circle(grab, i),
             Target::Playground(crate::ui::hit::Spot::Port(i)) => self.drag_port(grab, i),
@@ -317,6 +318,9 @@ impl App {
         if keep {
             self.drop_carried_clip(&grab);
             self.drop_band(&grab);
+            if grab.target == Target::CurvePlot {
+                self.put_down_curve(&grab);
+            }
             if let (Target::Control(crate::ui::hit::Control::Chip(chip)), true) = (grab.target, grab.travelled) {
                 let over = self.mouse.hits.at_where(grab.at.0, grab.at.1, |_| true).map(|(_, t)| t);
                 self.drop_chip(chip, over);
@@ -367,6 +371,7 @@ impl App {
             Target::Ribbon => self.press_ribbon(target, event),
             Target::Triangle(_) | Target::PadTriangle(_) | Target::GridKey(_) => self.press_triangle(target, event),
             Target::Step(..) | Target::SeqLane(_) => self.press_step(target, event),
+            Target::CurvePlot => self.press_curve(event),
             // The second press of a double click on a clip takes hold of it
             // too: a press that then travels is a drag, and only one let go
             // where it was pressed opens the clip — see `put_down`.
