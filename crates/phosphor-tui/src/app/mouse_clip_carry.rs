@@ -175,15 +175,16 @@ impl App {
     }
 
     /// The button come up on a clip carried by its body: landed where the
-    /// outline is, in one undo step. A Ctrl+click that never moved adds
-    /// the clip to the selection instead, and a press let go where it was
-    /// pressed lays nothing.
+    /// outline is, in one undo step. A Ctrl+click that never moved — a
+    /// Shift+click on a Mac, whose Ctrl+click is the menu — adds the clip
+    /// to the selection instead, and a press let go where it was pressed
+    /// lays nothing.
     pub(super) fn drop_carried_clip(&mut self, grab: &Grab) {
         if !matches!(grab.target, Target::Track(_, TrackElement::Clip(_))) {
             return;
         }
         if !grab.travelled {
-            if grab.copy {
+            if grab.toggle {
                 let at = grab.set.first().and_then(|&name| self.nav.named_clip(name));
                 at.into_iter().for_each(|at| self.toggle_clip_in_selection(grab.before, at));
             } else if grab.set.len() > 1 {

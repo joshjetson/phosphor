@@ -585,14 +585,16 @@ ends the drag and keeps it.
   trim its front, as `H`/`L` and `Ctrl`+`h`/`l` do (they light up when the
   pointer rests on them; a clip narrower than four cells just moves). A
   frozen track asks first. Hold `Ctrl` (or `Alt`) while you drag a clip to
-  copy it: the copy lands where you let go, as a paste does. `Ctrl`+click
-  without moving adds a clip to the selection; a drag on an empty stretch
-  of lane draws a box that selects every clip it meets. On a Mac use
-  `Ctrl`, since Option is kept for selecting text. A dragged edge near
+  copy it: the copy lands where you let go, as a paste does (on a Mac use
+  `Ctrl`, since Option is kept for selecting text). `Ctrl`+click without
+  moving adds a clip to the selection — on a Mac that is the right-click,
+  so there `Shift`+click adds it, as in Logic. A drag on an empty stretch
+  of lane draws a box that selects every clip it meets. A dragged edge near
   another clip, the playhead or the loop brace snaps onto it (see
   [Snap](#snap--clips-on-the-grid-or-free-)).
-- **Right-click** a clip, a lane or a track's name for a menu of what you
-  can do there, each item with its key (see
+- **Right-click** a clip, a lane, a track's name or the bar numbers for a
+  menu of what you can do there, each item with its key (on a Mac,
+  `Ctrl`+click works too; see
   [Right-click menu](#right-click-menu--what-you-can-do-here-)).
 - **Clips onto another track.** Drag a clip up or down onto another
   track: an outline shows the track and the beat it will land on, and the
@@ -1494,7 +1496,8 @@ clip of its own.
   whole once it has passed.
 
 **Several clips at once.** On a clip, `H` / `L` widens the selection to
-the next clip. `Ctrl`+click adds or removes a clip. A drag on an empty
+the next clip. `Ctrl`+click (`Shift`+click on a Mac) adds or removes a
+clip. A drag on an empty
 stretch of lane draws a box and selects every clip it touches. Then `y`
 copies them all, `d` duplicates them after the last one, `Space d` deletes
 them (it asks first), and a drag moves them together. `Enter` holds them
@@ -1553,10 +1556,11 @@ There is no key to hold for a one-off free drag: your terminal keeps
 
 ## Right-click menu — what you can do here (`?`)
 
-Right-click a clip, several selected clips, an empty stretch of lane, or a
-track's name. A small menu opens at the pointer with what you can do
-there. Each item shows its key, and does exactly what that key does —
-same rules, same questions, one `u` to undo.
+Right-click a clip, several selected clips, an empty stretch of lane, a
+track's name, or the bar numbers over the lanes. A small menu opens at the
+pointer with what you can do there. Each item shows its key, and does
+exactly what that key does — same rules, same questions, one `u` to undo.
+On a Mac, `Ctrl`+click opens it too (a `Ctrl`+drag still copies a clip).
 
 | Right-click on | The menu |
 |---|---|
@@ -1564,6 +1568,7 @@ same rules, same questions, one `u` to undo.
 | Several clips | cut, copy, duplicate, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
+| The bar numbers | loop this bar `Space l`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
 
 Right-clicking a clip that isn't selected selects it. Right-clicking one of
 several selected clips keeps them all. **Split here** cuts at the pointer,
@@ -1572,10 +1577,16 @@ on the razor's grid. **Paste here** pastes at the pointer, on the grid.
 a new clip is a phrase of whole bars. With snap off, split here and paste
 here land exactly where you clicked.
 
+On the bar numbers, **loop this bar** puts the loop brace on that bar,
+turns the loop on and opens the brace's editor (`Space l`), so `h`/`l` and
+`H`/`L` stretch it from there. **Add section here** and **song ends here**
+open the ruler (`Space t`) on that bar and press its `a` or `e`.
+
 Move with `j` / `k` (or the arrows, or the mouse), press `Enter` or click
-to run an item, or press the item's own key. `Esc`, a click outside, or
-another right-click closes it. Items that can't run there — paste with
-nothing copied, unlink on a clip that isn't linked — are dimmed.
+to run an item, or press the item's own key. `Esc` or a click outside
+closes it. Right-click somewhere else and the menu moves there; right-click
+where there is no menu and it closes. Items that can't run there — paste
+with nothing copied, unlink on a clip that isn't linked — are dimmed.
 
 **From the keyboard:** press `?` in the tracks pane for the menu of the
 clip or track the cursor is on (`Shift+F10` and the Menu key work too, if
@@ -3791,8 +3802,8 @@ at the same bars, and `p` on a track's name pastes at the playhead. A paste
 covers what is there, as a move does.
 
 **Several clips** — On a clip, `H`/`L` widens the selection to the next
-clip and `J`/`K` to the clip on the track below or above; `Ctrl`+click adds
-one; a drag on an empty stretch of lane draws a box. `y`, `d`, `Space d`
+clip and `J`/`K` to the clip on the track below or above; `Ctrl`+click
+(`Shift`+click on a Mac) adds one; a drag on an empty stretch of lane draws a box. `y`, `d`, `Space d`
 and a drag then act on all of them. `Esc` clears.
 
 **Clip snap and the magnet** — In the tracks pane, `#` (or `Space` `#`)
@@ -4155,8 +4166,8 @@ the room hears to a wav in the export folder; `b` again stops and keeps it.
 `n`, type the name (8 characters max), `Enter`.
 
 **Right-click menu** — Right-click a clip, a selection, an empty stretch of
-lane or a track's name: a menu of what you can do there, each item with its
-key. From the keys, `?` on the tracks pane opens it for whatever the cursor
+lane, a track's name or the bar numbers (on a Mac, `Ctrl`+click too): a
+menu of what you can do there, each item with its key. From the keys, `?` on the tracks pane opens it for whatever the cursor
 is on (`Space` `?` from anywhere). See
 [Right-click menu](#right-click-menu--what-you-can-do-here-).
 

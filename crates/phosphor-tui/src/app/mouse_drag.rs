@@ -53,6 +53,12 @@ pub(crate) struct Grab {
     /// The press held Alt or Ctrl on a clip: the drop lays a copy, and the
     /// clip stays where it is.
     pub(crate) copy: bool,
+    /// Let go where it was pressed, the press adds the clip to the
+    /// selection or takes it away: Ctrl or Alt, or on a Mac Shift.
+    pub(crate) toggle: bool,
+    /// A Mac's Ctrl+press, the right-click: let go where it was pressed it
+    /// opens the menu, as a right-click there would.
+    pub(crate) menu: bool,
     /// Where a clip carried by its body would land — the track and the
     /// tick it would start on — while its outline follows the pointer.
     /// `None` until it has been carried.
@@ -138,6 +144,8 @@ impl App {
             press_mark: undo_mark,
             cuts_before: None,
             copy: false,
+            toggle: false,
+            menu: false,
             landing: None,
             refused: false,
             pull: None,
@@ -297,6 +305,10 @@ impl App {
         if keep {
             self.drop_carried_clip(&grab);
             self.drop_band(&grab);
+            // Never over a question the press raised: it has the keys.
+            if grab.menu && !grab.travelled && !self.nav.question_is_up() {
+                self.right_click_menu(grab.target, grab.pressed);
+            }
         }
         // A circle carried, a wire drawn, or the click a press on either
         // was — inside the gesture's one step.

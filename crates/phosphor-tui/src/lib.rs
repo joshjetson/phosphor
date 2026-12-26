@@ -152,6 +152,8 @@ mod test_clip_snap;
 #[cfg(test)]
 mod test_context_menu;
 #[cfg(test)]
+mod test_right_click;
+#[cfg(test)]
 mod test_lane_grid;
 #[cfg(test)]
 mod test_mouse_modes;

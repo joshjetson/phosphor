@@ -79,6 +79,14 @@ impl Mouse {
     }
 }
 
+/// Whether a left click held with `modifiers` is the right-click: Ctrl
+/// alone on a Mac, where Ctrl+click is the right-click everywhere and the
+/// terminal cannot see Cmd. Elsewhere Ctrl+click adds a clip to the
+/// selection, as it always has.
+pub(crate) fn ctrl_click_is_right_click(modifiers: KeyModifiers) -> bool {
+    cfg!(target_os = "macos") && modifiers.contains(KeyModifiers::CONTROL) && !modifiers.intersects(KeyModifiers::ALT | KeyModifiers::SHIFT)
+}
+
 /// Which way the wheel turned, a trackpad's sideways swipe included.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Wheel {
@@ -132,7 +140,11 @@ impl App {
         match event.kind {
             MouseEventKind::Down(button) => {
                 let now = Instant::now();
-                let left = button == MouseButton::Left;
+                // On a Mac a Ctrl+click is the right-click: on what has a
+                // menu it opens the menu, never half a double click.
+                let menus = Self::has_menu(target) || (target == Target::Dismiss && self.nav.context_menu.is_some());
+                let ctrl_menu = button == MouseButton::Left && ctrl_click_is_right_click(event.modifiers) && menus;
+                let left = button == MouseButton::Left && !ctrl_menu;
                 let double = left && self.mouse.last.is_some_and(|(at, was)| was == target && now - at < DOUBLE_CLICK);
                 let hasty = self.mouse.pressed.is_some_and(|at| now - at < DOUBLE_CLICK);
                 // A third click starts again rather than being a second
@@ -147,17 +159,27 @@ impl App {
                     return;
                 }
                 // The right button deletes a note or clears a step in the
-                // editors; on the lanes and the track headers it opens the
-                // menu of what is under it (see `context_menu`), and a
-                // second one anywhere puts that away. The middle button is
-                // kept for pasting on Linux. A press that does nothing
-                // leaves every mode be.
+                // editors; on the lanes, the track headers and the bar
+                // numbers it opens the menu of what is under it (see
+                // `context_menu`), and with the menu up it moves it to
+                // what it lands on. The middle button is kept for pasting
+                // on Linux. A press that does nothing leaves every mode be.
                 let right = button == MouseButton::Right;
                 let deletes = matches!(target, Target::Note(_) | Target::NoteEnd(_) | Target::RollCell { .. } | Target::Step(..));
-                if right && !deletes && self.right_click_menu(target, (event.column, event.row)) {
+                // A Ctrl+click on what a drag can carry — a clip, a box on
+                // the lanes — waits for the button: let go where it was
+                // pressed it is the menu, dragged it is still the copy.
+                let ctrl_waits = ctrl_menu && !self.nav.razor.on && self.carries(target, event.column);
+                if (right && !deletes) || (ctrl_menu && !ctrl_waits) {
+                    if !self.right_click_menu(target, (event.column, event.row)) && !Self::reaches_through(target) {
+                        // Said, so a right-click never seems lost — in
+                        // words the bar holds whole beside the mode tag
+                        // at 60 columns.
+                        self.flash("no menu here \u{b7} try the lanes or the bars");
+                    }
                     return;
                 }
-                if !left && !(right && deletes) {
+                if !left && !ctrl_waits && !(right && deletes) {
                     return;
                 }
                 // Razor mode has the lanes — see `razor`.
@@ -173,12 +195,25 @@ impl App {
                 if !self.press_editor(target, &event, double) && left {
                     self.click(target, double);
                 }
+                if let Some(grab) = self.mouse.grab.as_mut().filter(|_| ctrl_waits) {
+                    grab.menu = true;
+                }
             }
             MouseEventKind::ScrollUp => self.wheel(target, if sideways { Wheel::Left } else { Wheel::Up }),
             MouseEventKind::ScrollDown => self.wheel(target, if sideways { Wheel::Right } else { Wheel::Down }),
             MouseEventKind::ScrollLeft => self.wheel(target, Wheel::Left),
             MouseEventKind::ScrollRight => self.wheel(target, Wheel::Right),
             _ => {}
+        }
+    }
+
+    /// Whether a press on `target` at column `x` takes hold of something a
+    /// drag carries on the lanes: a clip, or the corner of a box.
+    fn carries(&self, target: Target, x: u16) -> bool {
+        match target {
+            Target::Track(_, TrackElement::Clip(_)) | Target::ClipEdge(..) => true,
+            Target::Track(_, TrackElement::Label) => self.lane_tick_within(x).is_some(),
+            _ => false,
         }
     }
 

@@ -1,6 +1,7 @@
-//! App methods: the right-click menu — opened by the right button on a
-//! clip, a selection, an empty stretch of lane or a track's header, or by
-//! `?` for what the keys' cursor is on — and its items run.
+//! App methods: the right-click menu — opened by the right button (on a
+//! Mac, a Ctrl+click too) on a clip, a selection, an empty stretch of
+//! lane, a track's header or the bar numbers, or by `?` for what the keys'
+//! cursor is on — and its items run.
 //!
 //! Every item is a key the lanes already have, and runs as that key: the
 //! cursor is put where the key wants it (on the clip, the clip held for
@@ -16,6 +17,7 @@
 use super::*;
 use crate::state::clip_place::{clipless, kind_refusal};
 use crate::state::context_menu::{ContextMenu, Line, MenuAction, Scope, Standing};
+use crate::state::ruler::{self, RulerRow};
 use crate::state::TrackElement;
 use crate::ui::hit::Target;
 
@@ -73,21 +75,43 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         | MenuAction::Grid
         | MenuAction::SetGrid(_)
         | MenuAction::PasteHere
-        | MenuAction::NewClip => return None,
+        | MenuAction::NewClip
+        | MenuAction::LoopBar
+        | MenuAction::AddSection
+        | MenuAction::SongEnd => return None,
     })
 }
 
 impl App {
-    /// A right-click: the menu for what is under it, or — the menu up —
-    /// the menu put away, as a second right-click puts one away anywhere.
-    /// Answers whether the press was the menu's.
+    /// Whether a right-click on `target` opens a menu: a clip, a lane, a
+    /// track's header, the bar numbers.
+    pub(super) fn has_menu(target: Target) -> bool {
+        matches!(target, Target::Track(..) | Target::ClipEdge(..) | Target::Ruler | Target::Brace(_) | Target::Section(_))
+    }
+
+    /// A right-click: the menu for what is under it. With the menu up, one
+    /// on the menu leaves it be; one anywhere else moves it there — the
+    /// menu of what it lands on, as every desktop moves a menu to the next
+    /// right-click — or, where nothing has one, puts it away. Answers
+    /// whether the press was the menu's.
     pub(super) fn right_click_menu(&mut self, target: Target, at: (u16, u16)) -> bool {
-        if self.nav.context_menu.take().is_some() {
+        if self.nav.context_menu.is_some() {
+            if matches!(target, Target::ContextRow(_) | Target::Cover) {
+                return true;
+            }
+            self.nav.context_menu = None;
+            // The menu's cover lies over the whole frame; what it hides
+            // there is what was right-clicked.
+            let under = self.mouse.hits.at_where(at.0, at.1, |t| t != Target::Dismiss).map(|(_, t)| t);
+            if let Some(under) = under.filter(|&t| Self::has_menu(t)) {
+                self.right_click_menu(under, at);
+            }
             return true;
         }
         let (track, clip) = match target {
             Target::Track(t, TrackElement::Clip(c)) | Target::ClipEdge(t, c, _) => (t, Some(c)),
             Target::Track(t, _) => (t, None),
+            Target::Ruler | Target::Brace(_) | Target::Section(_) => return self.open_ruler_menu(target, at),
             _ => return false,
         };
         if self.nav.tracks.get(track).is_none() || self.make_way(target, false) {
@@ -230,6 +254,40 @@ impl App {
         self.nav.context_menu = Some(menu);
     }
 
+    /// The bar numbers' menu, about the bar under `at`: a right-click on
+    /// them, the loop brace on them or a section's name. Answers whether
+    /// the press was the menu's.
+    fn open_ruler_menu(&mut self, target: Target, at: (u16, u16)) -> bool {
+        let Some(tick) = self.lane_tick_within(at.0) else { return false };
+        if self.make_way(target, false) {
+            return true;
+        }
+        if self.nav.razor.on {
+            self.leave_razor();
+        }
+        self.release_held_clip();
+        let map = &self.nav.tempo;
+        let start = map.bar_start(map.bar_at(tick.max(0)));
+        let title = ruler::at_words(map, start);
+        let begun = ruler::point_at(map, RulerRow::Section, start).is_some();
+        let standing = self.standing(Scope::Ruler, |action| (action == MenuAction::AddSection && begun, None));
+        let mut menu = ContextMenu::new(Scope::Ruler, title, self.nav.track_cursor, at, standing);
+        menu.tick = Some(start);
+        self.nav.context_menu = Some(menu);
+        true
+    }
+
+    /// The ruler up on its sections row, its cursor on the bar at `tick`,
+    /// for a key of that row — as Space T and `k` up to the row put it.
+    fn ruler_on_bar(&mut self, tick: i64) {
+        if !self.nav.ruler.open {
+            self.toggle_ruler();
+        }
+        let map = &self.nav.tempo;
+        self.nav.ruler.row = RulerRow::Section;
+        self.nav.ruler.cursor = map.bar_start(map.bar_at(tick.max(0)));
+    }
+
     /// Each line of `scope`'s menu as `of` stands it — dim, and a switch
     /// on or off — and the song's own: snap on or off, the grid set, the
     /// mark on the grid in use in the grid list.
@@ -360,6 +418,27 @@ impl App {
                 if let Some(tick) = menu.tick {
                     self.make_clip_on_lane(track, tick);
                 }
+            }
+            // The brace on the bar, switched on as Enter on a section
+            // braces it, and its editor focused — Space L — so h/l and H/L
+            // reshape it from there.
+            MenuAction::LoopBar => {
+                let map = &self.nav.tempo;
+                let start = menu.tick.unwrap_or(0);
+                let end = map.bar_start(map.bar_at(start) + 1);
+                self.edit_loop_range(|l, _| l.set_region(start, end));
+                self.nav.loop_editor.enabled = true;
+                self.sync_loop_to_transport();
+                self.press_code(KeyCode::Char(' '), KeyModifiers::NONE);
+                self.press_code(KeyCode::Char('l'), KeyModifiers::NONE);
+                let words = ruler::at_words(&self.nav.tempo, start);
+                self.flash(format!("loop on {words} \u{b7} h/l H/L reshape it \u{b7} esc"));
+            }
+            // The ruler's own keys on its sections row, at the bar.
+            MenuAction::AddSection | MenuAction::SongEnd => {
+                self.ruler_on_bar(menu.tick.unwrap_or(0));
+                let key = if action == MenuAction::AddSection { 'a' } else { 'e' };
+                self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
             }
             _ => self.run_as_keys(action, menu.scope, track, clip),
         }

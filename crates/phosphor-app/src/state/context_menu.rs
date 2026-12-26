@@ -2,13 +2,13 @@
 //! pointer, each item with the key that does the same.
 //!
 //! A right-click on a clip, on several selected clips, on an empty stretch
-//! of lane or on a track's header opens a small menu there, as every
-//! arranger has one — and `?` opens the same menu for whatever the keys'
-//! cursor is on, so a player at the keyboard has it too. Nothing in it is
-//! new: each item is a key the lanes already have, and choosing it runs
-//! that key's own function, so its rules, its questions and its undo step
-//! come along. The menu names the key beside each item; it is how the keys
-//! are learned.
+//! of lane, on a track's header or on the bar numbers opens a small menu
+//! there, as every arranger has one — and `?` opens the same menu for
+//! whatever the keys' cursor is on, so a player at the keyboard has it
+//! too. Nothing in it is new: each item is a key the lanes (or the ruler)
+//! already have, and choosing it runs that key's own function, so its
+//! rules, its questions and its undo step come along. The menu names the
+//! key beside each item; it is how the keys are learned.
 //!
 //! Its grid item opens a second list over it — the lanes' grids, the one
 //! in use marked — which `` ` `` steps through from the keys.
@@ -50,6 +50,14 @@ pub enum MenuAction {
     Arm,
     Freeze,
     Group,
+    /// The ruler's: the brace on the bar right-clicked, switched on, its
+    /// editor focused as Space L focuses it.
+    LoopBar,
+    /// A section starting at the bar right-clicked, as `a` on the ruler's
+    /// sections row adds one.
+    AddSection,
+    /// The song's end mark at the bar right-clicked, as `e` there sets it.
+    SongEnd,
 }
 
 /// One line of a menu: an item, or the rule between two groups of them.
@@ -139,8 +147,19 @@ pub const TRACK: &[Line] = &[
     item(A::Delete, "delete track\u{2026}", "spc d"),
 ];
 
+/// The bar numbers' menu, about the bar right-clicked. The section and
+/// the end mark are the ruler's own keys on its sections row (Space T).
+pub const RULER: &[Line] = &[
+    item(A::LoopBar, "loop this bar", "spc l"),
+    item(A::AddSection, "add section here", "a"),
+    item(A::SongEnd, "song ends here", "e"),
+    Line::Rule,
+    item(A::Snap, "snap", "#"),
+    item(A::Grid, "grid", "`"),
+];
+
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 4] = [CLIP, CLIPS, LANE, TRACK];
+pub const ALL: [&[Line]; 5] = [CLIP, CLIPS, LANE, TRACK, RULER];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,6 +168,8 @@ pub enum Scope {
     Clips,
     Lane,
     Track,
+    /// The bar numbers over the lanes.
+    Ruler,
     /// The grid list, opened from the grid item or Space `` ` ``.
     Grid,
 }
@@ -162,6 +183,7 @@ impl Scope {
             Self::Clips => CLIPS,
             Self::Lane => LANE,
             Self::Track => TRACK,
+            Self::Ruler => RULER,
             Self::Grid => GRID,
         }
     }

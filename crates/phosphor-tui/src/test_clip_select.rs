@@ -32,18 +32,21 @@ fn click(lanes: &mut Lanes, track: usize, clip: usize, modifiers: KeyModifiers) 
     lanes.frame();
 }
 
+/// Ctrl+click adds — Shift+click on a Mac, where Ctrl+click is the
+/// right-click (see `test_right_click`).
 #[test]
 fn ctrl_click_adds_a_clip_and_takes_it_away_again() {
+    let adds = if cfg!(target_os = "macos") { KeyModifiers::SHIFT } else { KeyModifiers::CONTROL };
     let mut lanes = three_and_one(BIG);
     let (a, b) = (lanes.a, lanes.b);
     click(&mut lanes, a, 0, KeyModifiers::NONE);
-    click(&mut lanes, b, 0, KeyModifiers::CONTROL);
+    click(&mut lanes, b, 0, adds);
     assert_eq!(lanes.app.nav.selected_clips().len(), 2);
     assert!(lanes.status().starts_with("2 clips selected"), "{}", lanes.status());
-    click(&mut lanes, a, 2, KeyModifiers::CONTROL);
+    click(&mut lanes, a, 2, adds);
     assert_eq!(lanes.app.nav.selected_clips().len(), 3);
     // Again on a selected one: it leaves.
-    click(&mut lanes, b, 0, KeyModifiers::CONTROL);
+    click(&mut lanes, b, 0, adds);
     let mut sel = lanes.app.nav.selected_clips();
     sel.sort_unstable();
     assert_eq!(sel, vec![(a, 0), (a, 2)]);

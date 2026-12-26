@@ -336,9 +336,13 @@ fn a_right_click_selects_the_clip_or_keeps_the_selection() {
     let menu = lanes.app.nav.context_menu.as_ref().unwrap();
     assert_eq!((menu.scope, menu.title.as_str()), (Scope::Clips, "2 clips"));
     assert_eq!(lanes.app.nav.selected_clips().len(), 2, "the selection was dropped");
-    // A second right-click puts it away.
+    // A second right-click there opens it there again, the selection
+    // kept: it moves the menu rather than putting it away.
     right_click_at(&mut lanes, spot);
-    assert!(lanes.app.nav.context_menu.is_none());
+    assert_eq!(lanes.app.nav.context_menu.as_ref().map(|m| m.scope), Some(Scope::Clips));
+    assert_eq!(lanes.app.nav.selected_clips().len(), 2, "the selection was dropped");
+    press(&mut lanes.app, KeyCode::Esc);
+    lanes.frame();
     // On a clip outside the selection: that clip alone.
     let spot = on_clip(&lanes, b, 0);
     right_click_at(&mut lanes, spot);
@@ -446,7 +450,7 @@ fn the_pointer_and_the_wheel_move_the_cursor() {
 fn the_menu_fits_near_every_edge_of_every_screen() {
     for size in [SMALL, BIG, (60, 24)] {
         let (w, h) = size;
-        for scope in [Scope::Clip, Scope::Clips, Scope::Lane, Scope::Track, Scope::Grid] {
+        for scope in [Scope::Clip, Scope::Clips, Scope::Lane, Scope::Track, Scope::Ruler, Scope::Grid] {
             for at in [(0, 0), (w - 1, 0), (0, h - 2), (w - 1, h - 2), (w / 2, h / 2), (w - 3, h - 1)] {
                 let mut lanes = song(size);
                 let standing = vec![Default::default(); scope.lines().len()];

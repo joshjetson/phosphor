@@ -215,6 +215,9 @@ fn render_section_row(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Tran
     let head = elide_right(&format!(" TRACKS {tracks}"), usize::from(cols[0].width));
     frame.render_widget(Paragraph::new(Span::styled(head, theme::muted().add_modifier(Modifier::BOLD))), cols[0]);
     frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
+    // The row is the bar numbers' too, for their right-click menu; the
+    // sections' names lie on top.
+    hits.add(cols[2], Target::Ruler);
 
     let w = usize::from(cols[2].width);
     if w == 0 {

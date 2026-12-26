@@ -45,8 +45,11 @@ impl App {
         // Alt or Ctrl: a copy, dropped where the button comes up — or, let
         // go where it was pressed, the clip added to the selection. Ctrl as
         // well as Alt because the Mac's terminals keep Option for selecting
-        // text, and Ctrl is spare on the lanes.
+        // text. On a Mac a Ctrl+click is the right-click (see `mouse`), so
+        // there Shift, which its terminals leave alone, adds and takes
+        // away, as Shift+click does in Logic.
         let ctrl = event.modifiers.intersects(KeyModifiers::ALT | KeyModifiers::CONTROL);
+        let toggle = if cfg!(target_os = "macos") { event.modifiers.contains(KeyModifiers::SHIFT) } else { ctrl };
         let before = self.nav.cursor_clip();
         let selection = self.nav.selected_clips();
         let in_selection = selection.len() > 1 && selection.contains(&(track, clip));
@@ -59,7 +62,7 @@ impl App {
         if in_selection {
             self.nav.mark_clips(&selection);
             set.extend(selection.into_iter().filter(|&at| at != (track, clip)));
-        } else if !ctrl {
+        } else if !ctrl && !toggle {
             self.nav.clip_marks.clear();
         }
         let held = self.nav.element_locked;
@@ -76,6 +79,7 @@ impl App {
         let names = set.into_iter().filter_map(|(t, c)| self.nav.clip_name(t, c)).collect();
         let grab = self.take_hold(target, event, (tick, at));
         grab.copy = ctrl && edge.is_none();
+        grab.toggle = toggle && edge.is_none();
         grab.double = double;
         grab.set = names;
         grab.before = before;
