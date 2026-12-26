@@ -183,7 +183,7 @@ pub(crate) fn value_text(
 /// A control's reading in words, in the readouts' own spellings: a drawbar
 /// as its position — `8`, or `3.4` part way — a time as the other panels
 /// write one, a pan as the strip does, and the rest with their units.
-fn reading_text(reading: phosphor_dsp::reading::Reading) -> String {
+pub(crate) fn reading_text(reading: phosphor_dsp::reading::Reading) -> String {
     use phosphor_dsp::reading::Reading;
     match reading {
         Reading::Drawbar(at) if (at - at.round()).abs() < 0.05 => format!("{at:.0}"),
@@ -200,6 +200,12 @@ fn reading_text(reading: phosphor_dsp::reading::Reading) -> String {
         Reading::Signed(share) => format!("{:+.0}%", share * 100.0),
         Reading::Pan(pan) => phosphor_app::format::pan_label(pan as f32),
         Reading::Frame { at, of } => format!("{at}/{of}"),
+        Reading::Share(share) => format!("{:.0}%", share * 100.0),
+        Reading::Steps(steps) => format!("{steps} st"),
+        // Lower case, as the panel's every other word: `e>i 40%`.
+        Reading::Vowel { from, to, toward } => {
+            format!("{}>{} {:.0}%", from.to_ascii_lowercase(), to.to_ascii_lowercase(), toward * 100.0)
+        }
     }
 }
 

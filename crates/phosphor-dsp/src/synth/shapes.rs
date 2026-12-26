@@ -229,14 +229,26 @@ pub fn shelf_db(hz: f64, pole_hz: f64, zero_hz: f64, hf_db: f64, sample_rate: f6
 /// Nyquist included. Every instrument with a state-variable filter draws it
 /// through here.
 #[must_use]
-pub fn svf_db(hz: f64, g: f64, damping: f64, (low, band, high): (f64, f64, f64), sample_rate: f64) -> f64 {
-    let w = (std::f64::consts::PI * hz / sample_rate).tan() / g;
+pub fn svf_db(hz: f64, g: f64, damping: f64, mix: (f64, f64, f64), sample_rate: f64) -> f64 {
+    let (real, imag, below, w) = svf_terms(hz, g, mix, sample_rate);
     // |low − high·w² + j·band·w|² over |1 − w² + j·w/Q|².
-    let real = low - high * w * w;
-    let imag = band * w;
-    let below = 1.0 - w * w;
     let power = (real * real + imag * imag) / (below * below + damping * damping * w * w);
     10.0 * power.max(1e-30).log10()
+}
+
+/// The same filter's response as a complex number: for sections run side
+/// by side, whose responses add before their level is taken.
+#[must_use]
+pub fn svf_response(hz: f64, g: f64, damping: f64, mix: (f64, f64, f64), sample_rate: f64) -> Complex {
+    let (real, imag, below, w) = svf_terms(hz, g, mix, sample_rate);
+    c_div((real, imag), (below, damping * w))
+}
+
+/// The response's parts at `hz`: the numerator's real and imaginary parts,
+/// the denominator's real part, and the warped frequency.
+fn svf_terms(hz: f64, g: f64, (low, band, high): (f64, f64, f64), sample_rate: f64) -> (f64, f64, f64, f64) {
+    let w = (std::f64::consts::PI * hz / sample_rate).tan() / g;
+    (low - high * w * w, band * w, 1.0 - w * w, w)
 }
 
 /// `g / (1 + g)` for the prewarped corner.

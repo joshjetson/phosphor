@@ -14,26 +14,32 @@ use super::matrix::SOURCE_COUNT;
 use super::table::factory;
 
 /// One oscillator's controls, as offsets from its first. The first page is
-/// what a player reaches for first; then the unison stack and where it
-/// sits; then what is set once a patch.
+/// what a player reaches for first, the warp beside the position as on the
+/// other wavetable synths; then the unison stack and where it sits; then
+/// what is set once a patch: the tuning, the frames, the oversampling and
+/// which filter it feeds.
 pub mod osc {
     pub const ON: usize = 0;
     pub const TABLE: usize = 1;
     pub const POS: usize = 2;
-    pub const UNISON: usize = 3;
-    pub const DETUNE: usize = 4;
-    pub const LEVEL: usize = 5;
-    pub const BLEND: usize = 6;
-    pub const SPREAD: usize = 7;
-    pub const WIDTH: usize = 8;
-    pub const PAN: usize = 9;
-    pub const PHASE: usize = 10;
-    pub const PHASE_RAND: usize = 11;
-    pub const OCT: usize = 12;
-    pub const SEMI: usize = 13;
-    pub const FINE: usize = 14;
-    pub const FRAMES: usize = 15;
-    pub const COUNT: usize = 16;
+    pub const WARP: usize = 3;
+    pub const WARP_AMOUNT: usize = 4;
+    pub const UNISON: usize = 5;
+    pub const DETUNE: usize = 6;
+    pub const LEVEL: usize = 7;
+    pub const BLEND: usize = 8;
+    pub const SPREAD: usize = 9;
+    pub const WIDTH: usize = 10;
+    pub const PAN: usize = 11;
+    pub const PHASE: usize = 12;
+    pub const PHASE_RAND: usize = 13;
+    pub const OCT: usize = 14;
+    pub const SEMI: usize = 15;
+    pub const FINE: usize = 16;
+    pub const FRAMES: usize = 17;
+    pub const HQ: usize = 18;
+    pub const ROUTE: usize = 19;
+    pub const COUNT: usize = 20;
 }
 
 /// One filter's controls.
@@ -87,8 +93,8 @@ pub mod slot {
     pub const COUNT: usize = 7;
 }
 
-pub const OSCS: usize = 1;
-pub const FILTERS: usize = 1;
+pub const OSCS: usize = 2;
+pub const FILTERS: usize = 2;
 pub const ENVS: usize = 2;
 pub const LFOS: usize = 1;
 pub const SLOTS: usize = 32;
@@ -102,13 +108,18 @@ pub const P_SUB_SHAPE: usize = P_SUB_ON + 1;
 pub const P_SUB_OCT: usize = P_SUB_ON + 2;
 pub const P_SUB_LEVEL: usize = P_SUB_ON + 3;
 pub const P_SUB_PAN: usize = P_SUB_ON + 4;
-pub const P_NOISE_ON: usize = P_SUB_ON + 5;
+pub const P_SUB_ROUTE: usize = P_SUB_ON + 5;
+pub const P_NOISE_ON: usize = P_SUB_ON + 6;
 pub const P_NOISE_TYPE: usize = P_NOISE_ON + 1;
 pub const P_NOISE_COLOUR: usize = P_NOISE_ON + 2;
 pub const P_NOISE_LEVEL: usize = P_NOISE_ON + 3;
 pub const P_NOISE_PAN: usize = P_NOISE_ON + 4;
-const FILTER_FIRST: usize = P_NOISE_ON + 5;
-const ENV_FIRST: usize = FILTER_FIRST + FILTERS * filt::COUNT;
+pub const P_NOISE_ROUTE: usize = P_NOISE_ON + 5;
+const FILTER_FIRST: usize = P_NOISE_ON + 6;
+/// How the two filters are joined, and their balance when side by side.
+pub const P_FILTER_MODE: usize = FILTER_FIRST + FILTERS * filt::COUNT;
+pub const P_FILTER_BALANCE: usize = P_FILTER_MODE + 1;
+const ENV_FIRST: usize = P_FILTER_BALANCE + 1;
 const LFO_FIRST: usize = ENV_FIRST + ENVS * env::COUNT;
 const SLOT_FIRST: usize = LFO_FIRST + LFOS * lfo::COUNT;
 pub const P_POLY: usize = SLOT_FIRST + SLOTS * slot::COUNT;
@@ -150,14 +161,44 @@ pub const fn slot_param(slot: usize, field: usize) -> usize {
     SLOT_FIRST + slot * slot::COUNT + field
 }
 
+/// Which of `blocks` blocks of `size` controls, the first starting at
+/// `first`, control `index` falls in, and which field of it.
+const fn block_of(index: usize, first: usize, blocks: usize, size: usize) -> Option<(usize, usize)> {
+    if index < first || index >= first + blocks * size {
+        return None;
+    }
+    let at = index - first;
+    Some((at / size, at % size))
+}
+
+/// Which oscillator and field control `index` is, if it is one.
+#[must_use]
+pub const fn osc_of(index: usize) -> Option<(usize, usize)> {
+    block_of(index, OSC_FIRST, OSCS, osc::COUNT)
+}
+
+/// Which filter and field control `index` is, if it is one.
+#[must_use]
+pub const fn filter_of(index: usize) -> Option<(usize, usize)> {
+    block_of(index, FILTER_FIRST, FILTERS, filt::COUNT)
+}
+
+/// Which envelope and field control `index` is, if it is one.
+#[must_use]
+pub const fn env_of(index: usize) -> Option<(usize, usize)> {
+    block_of(index, ENV_FIRST, ENVS, env::COUNT)
+}
+
+/// Which LFO and field control `index` is, if it is one.
+#[must_use]
+pub const fn lfo_of(index: usize) -> Option<(usize, usize)> {
+    block_of(index, LFO_FIRST, LFOS, lfo::COUNT)
+}
+
 /// Which matrix slot and field control `index` is, if it is one.
 #[must_use]
 pub const fn slot_of(index: usize) -> Option<(usize, usize)> {
-    if index < SLOT_FIRST || index >= P_POLY {
-        return None;
-    }
-    let at = index - SLOT_FIRST;
-    Some((at / slot::COUNT, at % slot::COUNT))
+    block_of(index, SLOT_FIRST, SLOTS, slot::COUNT)
 }
 
 // ── What kind each control is ──
@@ -169,6 +210,10 @@ pub const SEMITONES: usize = 25;
 pub const SUB_SHAPES: usize = 4;
 pub const SUB_OCTAVES: usize = 2;
 pub const NOISE_TYPES: usize = 5;
+pub const WARPS: usize = super::warp::Warp::ALL.len();
+pub const HQ_MODES: usize = super::warp::Hq::ALL.len();
+pub const ROUTES: usize = super::route::Route::ALL.len();
+pub const FILTER_MODES: usize = super::route::Mode::ALL.len();
 pub const FILTER_TYPES: usize = super::filter::Kind::ALL.len();
 pub const MAX_POLY: usize = 16;
 pub const VOICE_MODES: usize = 3;
@@ -186,26 +231,28 @@ pub const fn steps(index: usize) -> Option<usize> {
             _ => None,
         };
     }
-    let osc_end = OSC_FIRST + OSCS * osc::COUNT;
-    if index >= OSC_FIRST && index < osc_end {
-        return match (index - OSC_FIRST) % osc::COUNT {
+    if let Some((_, field)) = osc_of(index) {
+        return match field {
             osc::ON | osc::FRAMES => Some(2),
             osc::TABLE => Some(factory::COUNT),
+            osc::WARP => Some(WARPS),
             osc::UNISON => Some(UNISON_MAX),
             osc::OCT => Some(OCTAVES),
             osc::SEMI => Some(SEMITONES),
+            osc::HQ => Some(HQ_MODES),
+            osc::ROUTE => Some(ROUTES),
             _ => None,
         };
     }
-    if index >= FILTER_FIRST && index < ENV_FIRST {
-        return match (index - FILTER_FIRST) % filt::COUNT {
+    if let Some((_, field)) = filter_of(index) {
+        return match field {
             filt::ON => Some(2),
             filt::TYPE => Some(FILTER_TYPES),
             _ => None,
         };
     }
-    if index >= LFO_FIRST && index < SLOT_FIRST {
-        return match (index - LFO_FIRST) % lfo::COUNT {
+    if let Some((_, field)) = lfo_of(index) {
+        return match field {
             lfo::SHAPE => Some(super::lfo::Shape::ALL.len()),
             lfo::SYNC => Some(2),
             lfo::DIVISION => Some(super::lfo::DIVISIONS.len()),
@@ -219,6 +266,8 @@ pub const fn steps(index: usize) -> Option<usize> {
         P_SUB_SHAPE => Some(SUB_SHAPES),
         P_SUB_OCT => Some(SUB_OCTAVES),
         P_NOISE_TYPE => Some(NOISE_TYPES),
+        P_SUB_ROUTE | P_NOISE_ROUTE => Some(ROUTES),
+        P_FILTER_MODE => Some(FILTER_MODES),
         P_POLY => Some(MAX_POLY),
         P_VOICE_MODE => Some(VOICE_MODES),
         P_BEND => Some(BEND_MAX + 1),
@@ -236,11 +285,9 @@ pub const fn is_discrete(index: usize) -> bool {
 /// notches: a table's position, a frame of 256 at a press.
 #[must_use]
 pub const fn notches(index: usize) -> Option<u16> {
-    let osc_end = OSC_FIRST + OSCS * osc::COUNT;
-    if index >= OSC_FIRST && index < osc_end && (index - OSC_FIRST) % osc::COUNT == osc::POS {
-        Some(phosphor_plugin::wavetable::MAX_FRAMES as u16)
-    } else {
-        None
+    match osc_of(index) {
+        Some((_, osc::POS)) => Some(phosphor_plugin::wavetable::MAX_FRAMES as u16),
+        _ => None,
     }
 }
 
@@ -285,6 +332,30 @@ pub const fn at(index: usize, count: usize) -> f32 {
 #[must_use]
 pub const fn on(value: f32) -> bool {
     crate::switch::selector(value, 2) == 1
+}
+
+/// The selector `index` of `params` at its position among `count` — the
+/// first where a short panel has no such control.
+fn position(params: &[f32], index: usize, count: usize) -> usize {
+    crate::switch::selector(params.get(index).copied().unwrap_or(0.0), count)
+}
+
+/// Oscillator `o`'s warp on `params`.
+#[must_use]
+pub fn warp_of(params: &[f32], o: usize) -> super::warp::Warp {
+    super::warp::Warp::ALL[position(params, osc_param(o, osc::WARP), WARPS)]
+}
+
+/// Filter `n`'s type on `params`.
+#[must_use]
+pub fn kind_of(params: &[f32], n: usize) -> super::filter::Kind {
+    super::filter::Kind::ALL[position(params, filter_param(n, filt::TYPE), FILTER_TYPES)]
+}
+
+/// How the two filters are joined on `params`.
+#[must_use]
+pub fn filter_mode(params: &[f32]) -> super::route::Mode {
+    super::route::Mode::ALL[position(params, P_FILTER_MODE, FILTER_MODES)]
 }
 
 /// A switch's knob.

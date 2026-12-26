@@ -10,7 +10,7 @@
 /// the sample rate by [`DcBlock::coefficient`], so the corner is the same
 /// frequency at every rate. The memory is open to the crate so an
 /// instrument's tests can prove a reset leaves none behind.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct DcBlock {
     pub(crate) x1: f64,
     pub(crate) y1: f64,

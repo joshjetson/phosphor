@@ -82,20 +82,18 @@ const fn up_branch(phase: usize) -> [f64; BRANCH] {
 pub(crate) struct Oversampler {
     up: [f64; BRANCH * 2],
     up_pos: usize,
-    down: [f64; TAPS * 2],
-    down_pos: usize,
+    down: Decimator,
 }
 
 impl Oversampler {
     pub(crate) fn new() -> Self {
-        Self { up: [0.0; BRANCH * 2], up_pos: 0, down: [0.0; TAPS * 2], down_pos: 0 }
+        Self { up: [0.0; BRANCH * 2], up_pos: 0, down: Decimator::new() }
     }
 
     pub(crate) fn clear(&mut self) {
         self.up = [0.0; BRANCH * 2];
-        self.down = [0.0; TAPS * 2];
         self.up_pos = 0;
-        self.down_pos = 0;
+        self.down.clear();
     }
 
     /// One input sample in, two oversampled samples out, in time order.
@@ -111,12 +109,37 @@ impl Oversampler {
     /// Two oversampled samples in, one output sample out.
     #[inline]
     pub(crate) fn downsample(&mut self, first: f64, second: f64) -> f64 {
+        self.down.downsample(first, second)
+    }
+}
+
+/// The decimating half on its own, for a source that is made at twice the
+/// rate in the first place — an oscillator — and so has nothing to
+/// interpolate.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Decimator {
+    history: [f64; TAPS * 2],
+    pos: usize,
+}
+
+impl Decimator {
+    pub(crate) const fn new() -> Self {
+        Self { history: [0.0; TAPS * 2], pos: 0 }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        *self = Self::new();
+    }
+
+    /// Two samples at twice the rate in, one out.
+    #[inline]
+    pub(crate) fn downsample(&mut self, first: f64, second: f64) -> f64 {
         for value in [first, second] {
-            self.down_pos = if self.down_pos == 0 { TAPS - 1 } else { self.down_pos - 1 };
-            self.down[self.down_pos] = value;
-            self.down[self.down_pos + TAPS] = value;
+            self.pos = if self.pos == 0 { TAPS - 1 } else { self.pos - 1 };
+            self.history[self.pos] = value;
+            self.history[self.pos + TAPS] = value;
         }
-        dot(&HALFBAND, &self.down[self.down_pos..self.down_pos + TAPS])
+        dot(&HALFBAND, &self.history[self.pos..self.pos + TAPS])
     }
 }
 

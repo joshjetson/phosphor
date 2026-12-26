@@ -105,6 +105,7 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
                 secs(shape.release)
             )
         }
+        Picture::Filter if sound.instrument == InstrumentType::Wavetable => wavetable_filter(sound),
         Picture::Filter => format!("FILTER  {} Hz", crate::ui::fx::hz_label((set.corner_hz)(p) as f32)),
         Picture::Lfo => {
             let lfo = (set.lfo)(p);
@@ -118,7 +119,30 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
         }
         Picture::Table => wavetable(sound).map_or_else(String::new, |(table, position)| {
             let at = phosphor_dsp::wavetable::frame_number(position, table.frames());
-            format!("TABLE  {}  {at}/{}", table.name(), table.frames())
+            format!("TABLE  {}  {at}/{}{}", table.name(), table.frames(), read_unheard(sound))
         }),
+    }
+}
+
+/// The wavetable synth's filter picture's title: which filter (the
+/// section's layer) and its corner read as the knob reads it — hertz, a
+/// comb's pitch, or a formant filter's vowel.
+fn wavetable_filter(sound: Sound) -> String {
+    use phosphor_dsp::wavetable::panel::{filt, filter_param};
+    let n = sound.layer;
+    let corner = phosphor_dsp::wavetable::reading(sound.params, filter_param(n, filt::CUTOFF));
+    format!("FILTER {}  {}", n + 1, corner.map_or_else(String::new, crate::ui::params::reading_text))
+}
+
+/// A cue on an oscillator that is off but still runs, because the other's
+/// warp reads it: so a silent oscillator's knobs are not a puzzle.
+fn read_unheard(sound: Sound) -> &'static str {
+    use phosphor_dsp::wavetable::panel::{on, osc, osc_param, warp_of, OSCS};
+    let (o, other) = (sound.layer, OSCS - 1 - sound.layer);
+    let switched_on = |o: usize| sound.params.get(osc_param(o, osc::ON)).is_some_and(|&v| on(v));
+    if !switched_on(o) && switched_on(other) && warp_of(sound.params, other).uses_other() {
+        [" \u{b7} off, read by a", " \u{b7} off, read by b"][other]
+    } else {
+        ""
     }
 }

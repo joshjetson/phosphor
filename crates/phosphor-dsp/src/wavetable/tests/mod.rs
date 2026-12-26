@@ -4,12 +4,16 @@
 
 mod bank;
 mod filter;
+mod labels;
 mod modulation;
 mod pictures;
 mod realtime;
 mod render;
+mod routing;
+mod switching;
 mod unison;
 mod voices;
+mod warps;
 
 use phosphor_plugin::{MidiEvent, Plugin};
 

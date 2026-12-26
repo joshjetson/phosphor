@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use phosphor_core::mixer::MixerCommand;
 use phosphor_core::project::TrackKind;
-use phosphor_dsp::wavetable::panel::{osc, osc_param};
+use phosphor_dsp::wavetable::panel::{osc, osc_param, OSCS};
 use phosphor_dsp::wavetable::table::factory;
 use phosphor_plugin::wavetable::Wavetable;
 use phosphor_plugin::Plugin;
@@ -13,10 +13,13 @@ use phosphor_plugin::Plugin;
 use crate::sampler::PadSource;
 use crate::state::{InstrumentType, TrackState};
 
-/// A wavetable panel whose oscillator names factory table `table`.
+/// A wavetable panel whose oscillator A names factory table `table`, and
+/// each oscillator after it the next.
 fn panel(table: usize) -> Vec<f32> {
     let mut params = crate::preset::defaults(InstrumentType::Wavetable);
-    params[osc_param(0, osc::TABLE)] = (table as f32 + 0.5) / factory::COUNT as f32;
+    for o in 0..OSCS {
+        params[osc_param(o, osc::TABLE)] = ((table + o) as f32 + 0.5) / factory::COUNT as f32;
+    }
     params
 }
 
@@ -45,10 +48,11 @@ fn a_mixers_build_delivers_the_tables_after_the_panel() {
             _ => None,
         })
         .collect();
-    assert_eq!(delivered.len(), 1);
-    let (at, address, id) = delivered[0];
-    assert!(at > last_param, "the table went before the panel");
-    assert_eq!((address, id), (30, factory::table(5).id()));
+    assert_eq!(delivered.len(), OSCS, "not every oscillator was sent its table");
+    for (o, &(at, address, id)) in delivered.iter().enumerate() {
+        assert!(at > last_param, "oscillator {o}'s table went before the panel");
+        assert_eq!((address, id), (30 + o, factory::table(5 + o).id()));
+    }
 }
 
 #[test]

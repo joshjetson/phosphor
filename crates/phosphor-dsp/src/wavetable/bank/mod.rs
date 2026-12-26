@@ -20,7 +20,9 @@ use super::filter::Kind;
 use super::lfo::{Mode, Shape, DEFAULT_DIVISION, DIVISIONS};
 use super::matrix::{destination_knob, Source, SOURCE_COUNT};
 use super::panel::*;
+use super::route::Route;
 use super::table::factory::{self, BASIC_SAW_FRAME};
+use super::warp::Warp;
 use crate::switch::{knob_at, selector};
 
 /// One whole panel.
@@ -125,30 +127,38 @@ pub struct Patch {
 
 impl Patch {
     /// The Init patch: oscillator A on "Basic Shapes" parked on its saw,
-    /// one voice ready to spread, the filter open, ENV 1 a plain organ
-    /// shape and ENV 2 a pluck waiting to be routed, LFO 1 a quarter-note
-    /// sine running free.
+    /// one voice ready to spread — and B the same, switched off, so turning
+    /// it on is a second saw to tune against the first. Every source to
+    /// filter 1, which is open; filter 2 open too, and off, the two in
+    /// series. ENV 1 a plain organ shape and ENV 2 a pluck waiting to be
+    /// routed, LFO 1 a quarter-note sine running free.
     #[must_use]
     pub fn init() -> Self {
         let mut p = Self { panel: [0.0; PARAM_COUNT], next_slot: 0 };
-        let o = |field| osc_param(0, field);
         p.set(P_PATCH, patch_knob(0));
-        p.switch(o(osc::ON), true);
-        p.pick(o(osc::TABLE), 0, factory::COUNT);
-        p.set(o(osc::POS), BASIC_SAW_FRAME as f32 / (factory::FRAMES[0] - 1) as f32);
-        p.unison(0, 1);
-        p.set(o(osc::DETUNE), 0.35).set(o(osc::LEVEL), 0.8).set(o(osc::BLEND), 0.75);
-        p.set(o(osc::SPREAD), 0.0).set(o(osc::WIDTH), 0.8).set(o(osc::PAN), 0.5);
-        p.set(o(osc::PHASE), 0.0).set(o(osc::PHASE_RAND), 1.0);
-        p.pick(o(osc::OCT), 3, OCTAVES).pick(o(osc::SEMI), 12, SEMITONES).set(o(osc::FINE), 0.5);
-        p.pick(o(osc::FRAMES), 0, 2);
+        for o in 0..OSCS {
+            let k = |field| osc_param(o, field);
+            p.switch(k(osc::ON), o == 0);
+            p.pick(k(osc::TABLE), 0, factory::COUNT);
+            p.set(k(osc::POS), BASIC_SAW_FRAME as f32 / (factory::FRAMES[0] - 1) as f32);
+            p.warp(o, Warp::Off, 0.0);
+            p.unison(o, 1);
+            p.set(k(osc::DETUNE), 0.35).set(k(osc::LEVEL), 0.8).set(k(osc::BLEND), 0.75);
+            p.set(k(osc::SPREAD), 0.0).set(k(osc::WIDTH), 0.8).set(k(osc::PAN), 0.5);
+            p.set(k(osc::PHASE), 0.0).set(k(osc::PHASE_RAND), 1.0);
+            p.pick(k(osc::OCT), 3, OCTAVES).pick(k(osc::SEMI), 12, SEMITONES).set(k(osc::FINE), 0.5);
+            p.pick(k(osc::FRAMES), 0, 2).pick(k(osc::HQ), 0, HQ_MODES).send(k(osc::ROUTE), Route::First);
+        }
         p.switch(P_SUB_ON, false).pick(P_SUB_SHAPE, 0, SUB_SHAPES).pick(P_SUB_OCT, 0, SUB_OCTAVES);
-        p.set(P_SUB_LEVEL, 0.7).set(P_SUB_PAN, 0.5);
+        p.set(P_SUB_LEVEL, 0.7).set(P_SUB_PAN, 0.5).send(P_SUB_ROUTE, Route::First);
         p.switch(P_NOISE_ON, false).pick(P_NOISE_TYPE, 0, NOISE_TYPES);
-        p.set(P_NOISE_COLOUR, 0.5).set(P_NOISE_LEVEL, 0.5).set(P_NOISE_PAN, 0.5);
-        let f = |field| filter_param(0, field);
-        p.switch(f(filt::ON), true).filter(Kind::Lp12).cutoff(20_000.0);
-        p.set(f(filt::RES), 0.0).set(f(filt::DRIVE), 0.0).set(f(filt::KEY), 0.0).set(f(filt::MIX), 1.0).set(f(filt::PAN), 0.5);
+        p.set(P_NOISE_COLOUR, 0.5).set(P_NOISE_LEVEL, 0.5).set(P_NOISE_PAN, 0.5).send(P_NOISE_ROUTE, Route::First);
+        for n in 0..FILTERS {
+            let f = |field| filter_param(n, field);
+            p.switch(f(filt::ON), n == 0).filter_n(n, Kind::Lp12).set(f(filt::CUTOFF), cutoff_knob(20_000.0));
+            p.set(f(filt::RES), 0.0).set(f(filt::DRIVE), 0.0).set(f(filt::KEY), 0.0).set(f(filt::MIX), 1.0).set(f(filt::PAN), 0.5);
+        }
+        p.pick(P_FILTER_MODE, 0, FILTER_MODES).set(P_FILTER_BALANCE, 0.5);
         p.env(0, [0.001, 1.0, 1.0, 0.015]).curves(0, 0.0, 0.5);
         p.env(1, [0.001, 0.5, 0.0, 0.3]).curves(1, 0.0, 0.5);
         for e in 0..ENVS {
@@ -191,9 +201,28 @@ impl Patch {
         self.pick(osc_param(o, osc::UNISON), voices.clamp(1, UNISON_MAX) - 1, UNISON_MAX)
     }
 
+    /// Filter 1 on `kind`.
     pub fn filter(&mut self, kind: Kind) -> &mut Self {
+        self.filter_n(0, kind)
+    }
+
+    /// Filter `n` on `kind`.
+    pub fn filter_n(&mut self, n: usize, kind: Kind) -> &mut Self {
         let at = Kind::ALL.iter().position(|&k| k == kind).unwrap_or(0);
-        self.pick(filter_param(0, filt::TYPE), at, FILTER_TYPES)
+        self.pick(filter_param(n, filt::TYPE), at, FILTER_TYPES)
+    }
+
+    /// Oscillator `o` warped by `warp` at `amount`.
+    pub fn warp(&mut self, o: usize, warp: Warp, amount: f32) -> &mut Self {
+        let at = Warp::ALL.iter().position(|&w| w == warp).unwrap_or(0);
+        self.pick(osc_param(o, osc::WARP), at, WARPS).set(osc_param(o, osc::WARP_AMOUNT), amount)
+    }
+
+    /// A source's route selector `index` to `route`: which filter it goes
+    /// to.
+    pub fn send(&mut self, index: usize, route: Route) -> &mut Self {
+        let at = Route::ALL.iter().position(|&r| r == route).unwrap_or(0);
+        self.pick(index, at, ROUTES)
     }
 
     pub fn cutoff(&mut self, hz: f64) -> &mut Self {

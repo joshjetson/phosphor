@@ -14,8 +14,8 @@ use super::control::{env_times, lfo_settings};
 use super::curves::cutoff_hz;
 use super::filter::{Kind, Settings};
 use super::panel::*;
-use crate::synth::{svf_db, Attack, EnvCurve, EnvShape, Fall, LfoPicture, Wave};
-use crate::switch::selector;
+use crate::synth::shapes::power_db;
+use crate::synth::{svf_db, svf_response, Attack, EnvCurve, EnvShape, Fall, LfoPicture, Wave};
 
 /// Bends this close to straight are straight, as the voice's power curve
 /// takes them.
@@ -75,36 +75,53 @@ fn knob(params: &[f32], index: usize) -> f32 {
     params.get(index).copied().unwrap_or(0.0)
 }
 
-/// Where filter 1's cutoff knob puts its corner, at middle C (where key
+/// Where filter `N`'s cutoff knob puts its corner, at middle C (where key
 /// tracking moves nothing).
 #[must_use]
-pub fn filter_corner_hz(params: &[f32]) -> f64 {
-    cutoff_hz(knob(params, filter_param(0, filt::CUTOFF)))
+pub fn filter_corner_hz<const N: usize>(params: &[f32]) -> f64 {
+    cutoff_hz(knob(params, filter_param(N, filt::CUTOFF)))
 }
 
-/// Filter 1's response at `hz`, in decibels, at middle C: the sections the
-/// voice runs, at the corner and dampings it runs them at. With the filter
-/// off, flat. Drawn wet: the mix and the drive are left out.
+/// Filter `N`'s response at `hz`, in decibels, at middle C: the sections,
+/// the comb's loop or the formant's bands the voice runs, at the numbers it
+/// runs them at. With the filter off, flat. Drawn wet: the mix and the
+/// drive are left out.
 #[must_use]
-pub fn filter_db(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
-    let f = |field: usize| knob(params, filter_param(0, field));
+pub fn filter_db<const N: usize>(params: &[f32], hz: f64, sample_rate: f64) -> f64 {
+    let f = |field: usize| knob(params, filter_param(N, field));
     if !on(f(filt::ON)) {
         return 0.0;
     }
-    let kind = Kind::ALL[selector(f(filt::TYPE), FILTER_TYPES)];
-    let corner = filter_corner_hz(params);
+    let kind = kind_of(params, N);
+    let corner = filter_corner_hz::<N>(params);
     let resonance = f64::from(f(filt::RES));
     if kind == Kind::Ladder {
         return crate::juno::ladder::response_db(hz, corner, resonance, sample_rate);
     }
     let g = super::filter::prewarped(corner, sample_rate);
-    let settings = Settings { kind, g, resonance, drive: None, mix: 1.0, pan: 0.0 };
-    let (k1, k2) = settings.damping();
-    let first = svf_db(hz, g, k1, kind.mix(k1), sample_rate);
-    if kind.is_four_pole() {
-        first + svf_db(hz, g, k2, kind.mix(k1), sample_rate)
-    } else {
-        first
+    let settings =
+        Settings { kind, hz: corner, g, resonance, drive: None, mix: 1.0, pan: 0.0, gains: Settings::formant_gains(kind, corner) };
+    let targets = settings.targets(sample_rate, settings.damping());
+    match kind {
+        Kind::CombPlus | Kind::CombMinus => {
+            let delay = super::comb::delay_for(corner, sample_rate);
+            power_db(super::comb::response(hz, delay, targets.k[0], sample_rate))
+        }
+        Kind::Formant => {
+            let k = targets.k[0];
+            let band = |i: usize| svf_response(hz, targets.g[i], k, kind.mix(k), sample_rate);
+            let sum = (0..3).map(|i| (band(i), settings.gains[i])).fold((0.0, 0.0), |acc, (h, gain)| (acc.0 + gain * h.0, acc.1 + gain * h.1));
+            power_db(sum)
+        }
+        _ => {
+            let (k1, k2) = (targets.k[0], targets.k[1]);
+            let first = svf_db(hz, g, k1, kind.mix(k1), sample_rate);
+            if kind.is_four_pole() {
+                first + svf_db(hz, g, k2, kind.mix(k1), sample_rate)
+            } else {
+                first
+            }
+        }
     }
 }
 

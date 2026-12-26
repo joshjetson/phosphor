@@ -28,8 +28,9 @@ pub fn factory_tables(params: &[f32]) -> [Arc<Wavetable>; OSCS] {
     std::array::from_fn(|o| factory::table(factory_table(params, o)))
 }
 
-/// Control ticks a table swapped under a sounding note fades across.
-pub(super) const SWAP_TICKS: usize = 8;
+/// Control ticks a table swapped under a sounding note fades across: as
+/// long as any other switch takes.
+pub(super) const SWAP_TICKS: usize = super::tick::FADE_TICKS;
 
 pub(super) struct Tables {
     current: [Arc<Wavetable>; OSCS],

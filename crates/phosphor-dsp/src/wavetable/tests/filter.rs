@@ -9,12 +9,23 @@ use crate::wavetable::panel::{filt, filter_param, FILTER_TYPES};
 use crate::wavetable::pictures::filter_db;
 use crate::wavetable::bank::patch;
 
+/// A filter of `kind` at a corner of `hz`, as a tick sets it.
+fn settings(kind: Kind, hz: f64, resonance: f64) -> Settings {
+    let gains = Settings::formant_gains(kind, hz);
+    Settings { kind, hz, g: prewarped(hz, SR), resonance, drive: None, mix: 1.0, pan: 0.0, gains }
+}
+
+/// The coefficients `settings` runs on, held still.
+fn coeffs(settings: &Settings) -> Coeffs {
+    Coeffs::new(settings.kind, &settings.targets(SR, settings.damping()))
+}
+
 /// The steady response of `settings` to a sine at `hz`, in decibels.
 fn measured_db(settings: &Settings, hz: f64) -> f64 {
     let mut filter = Filter::default();
+    filter.prepare(SR);
     filter.start(settings.kind, settings.resonance);
-    let (k1, k2) = settings.damping();
-    let coeffs = Coeffs::new(settings.kind, settings.g, (k1, k2));
+    let coeffs = coeffs(settings);
     let n = (SR * 0.5) as usize;
     let x: Vec<f64> = (0..n).map(|i| (std::f64::consts::TAU * hz * i as f64 / SR).sin() * 0.01).collect();
     let y: Vec<f32> = x.iter().map(|&v| filter.tick((v, v), settings, &coeffs).0 as f32).collect();
@@ -23,24 +34,27 @@ fn measured_db(settings: &Settings, hz: f64) -> f64 {
     20.0 * (tone_amplitude(settled, hz, SR) / tone_amplitude(&input, hz, SR)).log10()
 }
 
-/// Every type at three resonances: the voice's filter, measured with a
-/// small sine (so the ladder's curves stay out of it), within half a
-/// decibel of the closed form the picture draws, wherever it passes more
-/// than −60 dB.
+/// Every type at three resonances, on either filter: the voice's filter,
+/// measured with a small sine (so the ladder's curves stay out of it),
+/// within half a decibel of the closed form the picture draws, wherever it
+/// passes more than −60 dB — the comb's loop and the formant's three bands
+/// as much as the sections.
 #[test]
 fn each_type_matches_its_closed_form() {
     let corner = 1_000.0;
     for (at, &kind) in Kind::ALL.iter().enumerate() {
         for resonance in [0.0, 0.4, 0.8] {
+            let n = at % 2;
             let mut panel = patch(0);
-            panel[filter_param(0, filt::TYPE)] = crate::switch::knob_for(at, FILTER_TYPES);
-            panel[filter_param(0, filt::CUTOFF)] = cutoff_knob(corner);
-            panel[filter_param(0, filt::RES)] = resonance as f32;
-            let corner = crate::wavetable::curves::cutoff_hz(panel[filter_param(0, filt::CUTOFF)]);
-            let settings = Settings { kind, g: prewarped(corner, SR), resonance, drive: None, mix: 1.0, pan: 0.0 };
+            panel[filter_param(n, filt::ON)] = crate::wavetable::panel::switch(true);
+            panel[filter_param(n, filt::TYPE)] = crate::switch::knob_for(at, FILTER_TYPES);
+            panel[filter_param(n, filt::CUTOFF)] = cutoff_knob(corner);
+            panel[filter_param(n, filt::RES)] = resonance as f32;
+            let corner = crate::wavetable::curves::cutoff_hz(panel[filter_param(n, filt::CUTOFF)]);
+            let settings = settings(kind, corner, resonance);
             for i in 0..20 {
                 let hz = 40.0 * (16_000.0f64 / 40.0).powf(f64::from(i) / 19.0);
-                let want = filter_db(&panel, hz, SR);
+                let want = if n == 0 { filter_db::<0>(&panel, hz, SR) } else { filter_db::<1>(&panel, hz, SR) };
                 if want < -60.0 {
                     continue;
                 }
@@ -55,10 +69,9 @@ fn each_type_matches_its_closed_form() {
 /// the same samples as a filter that never had one.
 #[test]
 fn no_drive_is_no_drive_stage() {
-    let g = prewarped(800.0, SR);
-    let plain = Settings { kind: Kind::Lp24, g, resonance: 0.3, drive: None, mix: 1.0, pan: 0.0 };
+    let plain = settings(Kind::Lp24, 800.0, 0.3);
     let driven = Settings { drive: Some(4.0), ..plain };
-    let coeffs = Coeffs::new(plain.kind, g, plain.damping());
+    let coeffs = coeffs(&plain);
     let (mut a, mut b, mut c) = (Filter::default(), Filter::default(), Filter::default());
     let mut differed = false;
     for i in 0..4_000 {
@@ -74,9 +87,8 @@ fn no_drive_is_no_drive_stage() {
 /// leaves the centre whole.
 #[test]
 fn the_mix_and_the_balance_do_what_they_say() {
-    let g = prewarped(200.0, SR);
-    let dry = Settings { kind: Kind::Lp12, g, resonance: 0.0, drive: None, mix: 0.0, pan: 0.0 };
-    let coeffs = Coeffs::new(dry.kind, g, dry.damping());
+    let dry = Settings { mix: 0.0, ..settings(Kind::Lp12, 200.0, 0.0) };
+    let coeffs = coeffs(&dry);
     let mut filter = Filter::default();
     for i in 0..500 {
         let x = (i as f64 * 0.37).sin();

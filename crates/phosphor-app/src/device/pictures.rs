@@ -56,9 +56,26 @@ subtractive!(ODYSSEY, phosphor_dsp::odyssey);
 subtractive!(PHATTY, phosphor_dsp::phatty);
 subtractive!(PROPHET6, phosphor_dsp::prophet6);
 subtractive!(TEO5, phosphor_dsp::teo5);
-// The wavetable synth's oscillator pages draw its table instead (see
-// `sections::Picture::Table`); its envelope, filter and LFO pages these.
-subtractive!(WAVETABLE, phosphor_dsp::wavetable::pictures);
+/// The wavetable synth's two filters, a set each: filter 1's pages draw the
+/// first, filter 2's (layer 1, with oscillator B's) the second. Its
+/// oscillator pages draw the table itself (see `sections::Picture::Table`).
+macro_rules! wavetable_filter {
+    ($name:ident, $filter:literal) => {
+        static $name: Subtractive = {
+            use phosphor_dsp::wavetable::pictures as m;
+            Subtractive {
+                filter_env: m::filter_env,
+                amp_env: m::amp_env,
+                corner_hz: m::filter_corner_hz::<$filter>,
+                filter_db: m::filter_db::<$filter>,
+                lfo: m::lfo_picture,
+            }
+        };
+    };
+}
+
+wavetable_filter!(WAVETABLE_1, 0);
+wavetable_filter!(WAVETABLE_2, 1);
 
 /// The CS-80's two channels, each a full set: Channel I's pages draw the
 /// first, Channel II's the second; the sub oscillator is the same on both.
@@ -82,7 +99,8 @@ cs80_channel!(CS80_II, 1);
 
 /// `instrument`'s pictures, or `None` where it has none to draw. `layer` is
 /// the section's (`Section::layer`): which of the CS-80's channels the page
-/// under the cursor is; every other instrument has one layer.
+/// under the cursor is, or which of the wavetable synth's oscillators and
+/// filters; every other instrument has one layer.
 #[must_use]
 pub fn pictures(instrument: InstrumentType, layer: usize) -> Option<Pictures> {
     Some(match instrument {
@@ -96,7 +114,8 @@ pub fn pictures(instrument: InstrumentType, layer: usize) -> Option<Pictures> {
         InstrumentType::LittlePhatty => Pictures::Subtractive(&PHATTY),
         InstrumentType::Prophet6 => Pictures::Subtractive(&PROPHET6),
         InstrumentType::Teo5 => Pictures::Subtractive(&TEO5),
-        InstrumentType::Wavetable => Pictures::Subtractive(&WAVETABLE),
+        InstrumentType::Wavetable if layer == 1 => Pictures::Subtractive(&WAVETABLE_2),
+        InstrumentType::Wavetable => Pictures::Subtractive(&WAVETABLE_1),
         InstrumentType::DX7 => Pictures::Fm,
         InstrumentType::B3 => Pictures::Organ,
         _ => return None,

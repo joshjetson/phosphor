@@ -11,7 +11,7 @@
 mod tests {
     use phosphor_core::mixer::MixerCommand;
     use phosphor_core::EngineConfig;
-    use phosphor_dsp::wavetable::panel::{osc, osc_param};
+    use phosphor_dsp::wavetable::panel::{osc, osc_param, OSCS};
     use phosphor_dsp::wavetable::table::factory;
 
     use crate::app::App;
@@ -60,7 +60,8 @@ mod tests {
         let mut app = wavetable_app();
         let index = app.nav.track_cursor;
         app.install_track(index);
-        assert_eq!(tables_sent(&app), vec![(0, factory::table(0).id())], "the build did not carry the table");
+        let built: Vec<(usize, u64)> = (0..OSCS).map(|o| (o, factory::table(0).id())).collect();
+        assert_eq!(tables_sent(&app), built, "the build did not carry every oscillator's table");
         app.after_input();
         assert!(tables_sent(&app).is_empty(), "the reconcile pass sent the table again");
     }

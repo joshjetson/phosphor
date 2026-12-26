@@ -8,23 +8,45 @@
 use super::alloc::VoiceMode;
 use super::bank;
 use super::curves;
-use super::filter::Kind;
+use super::filter::{self, Kind};
+use super::formant;
 use super::lfo::{Mode, Shape, DIVISIONS};
 use super::matrix::{destination, Source};
 use super::panel::*;
+use super::route::{Mode as FilterMode, Route};
 use super::sub_noise::{NoiseKind, SUB_LABELS};
 use super::table::factory;
+use super::warp::{Hq, Shaping, Warp};
 use crate::reading::Reading;
 use crate::switch::selector;
 
-const OSC_NAMES: [[&str; osc::COUNT]; OSCS] = [[
-    "a on", "a table", "a pos", "a unison", "a detune", "a level", "a blend", "a spread", "a width", "a pan", "a phase",
-    "a ph rnd", "a oct", "a semi", "a fine", "a frames",
-]];
-const SUB_NAMES: [&str; 5] = ["s on", "s wave", "s oct", "s level", "s pan"];
-const NOISE_NAMES: [&str; 5] = ["n on", "n type", "n colour", "n level", "n pan"];
-const FILTER_NAMES: [[&str; filt::COUNT]; FILTERS] =
-    [["f1 on", "f1 type", "f1 cut", "f1 res", "f1 drive", "f1 key", "f1 mix", "f1 pan"]];
+macro_rules! osc_names {
+    ($($o:literal)*) => {
+        [$([
+            concat!($o, " on"), concat!($o, " table"), concat!($o, " pos"), concat!($o, " warp"),
+            concat!($o, " w amt"), concat!($o, " unison"), concat!($o, " detune"), concat!($o, " level"),
+            concat!($o, " blend"), concat!($o, " spread"), concat!($o, " width"), concat!($o, " pan"),
+            concat!($o, " phase"), concat!($o, " ph rnd"), concat!($o, " oct"), concat!($o, " semi"),
+            concat!($o, " fine"), concat!($o, " frames"), concat!($o, " hq"), concat!($o, " route"),
+        ]),*]
+    };
+}
+
+macro_rules! filter_names {
+    ($($f:literal)*) => {
+        [$([
+            concat!("f", $f, " on"), concat!("f", $f, " type"), concat!("f", $f, " cut"), concat!("f", $f, " res"),
+            concat!("f", $f, " drive"), concat!("f", $f, " key"), concat!("f", $f, " mix"), concat!("f", $f, " pan"),
+        ]),*]
+    };
+}
+
+const OSC_NAMES: [[&str; osc::COUNT]; OSCS] = osc_names!("a" "b");
+/// The sub's and the noise's controls, from their first.
+const SIDE_CONTROLS: usize = 6;
+const SUB_NAMES: [&str; SIDE_CONTROLS] = ["s on", "s wave", "s oct", "s level", "s pan", "s route"];
+const NOISE_NAMES: [&str; SIDE_CONTROLS] = ["n on", "n type", "n colour", "n level", "n pan", "n route"];
+const FILTER_NAMES: [[&str; filt::COUNT]; FILTERS] = filter_names!(1 2);
 const ENV_NAMES: [[&str; env::COUNT]; ENVS] = [
     ["e1 dly", "e1 atk", "e1 hold", "e1 dec", "e1 sus", "e1 rel", "e1 a crv", "e1 drcrv"],
     ["e2 dly", "e2 atk", "e2 hold", "e2 dec", "e2 sus", "e2 rel", "e2 a crv", "e2 drcrv"],
@@ -62,7 +84,7 @@ const fn names() -> [&'static str; PARAM_COUNT] {
         i += 1;
     }
     i = 0;
-    while i < 5 {
+    while i < SIDE_CONTROLS {
         names[P_SUB_ON + i] = SUB_NAMES[i];
         names[P_NOISE_ON + i] = NOISE_NAMES[i];
         i += 1;
@@ -72,6 +94,8 @@ const fn names() -> [&'static str; PARAM_COUNT] {
         names[filter_param(i / filt::COUNT, i % filt::COUNT)] = FILTER_NAMES[i / filt::COUNT][i % filt::COUNT];
         i += 1;
     }
+    names[P_FILTER_MODE] = "f mode";
+    names[P_FILTER_BALANCE] = "f bal";
     i = 0;
     while i < ENVS * env::COUNT {
         names[env_param(i / env::COUNT, i % env::COUNT)] = ENV_NAMES[i / env::COUNT][i % env::COUNT];
@@ -119,21 +143,23 @@ pub fn discrete_label(index: usize, value: f32) -> Option<&'static str> {
             _ => OFF_ON[at],
         });
     }
-    let field_of = |first: usize, len: usize| (index >= first && index < first + len).then(|| (index - first) % len);
-    if let Some(field) = field_of(osc_param(0, 0), OSCS * osc::COUNT) {
+    if let Some((o, field)) = osc_of(index) {
         return Some(match field {
             osc::TABLE => factory::NAMES[at],
+            osc::WARP => Warp::ALL[at].label(o),
             osc::UNISON => COUNTS[at + 1],
             osc::OCT => OCTAVE_LABELS[at],
             osc::SEMI => SEMI_LABELS[at],
             osc::FRAMES => ["smooth", "stepped"][at],
+            osc::HQ => Hq::LABELS[at],
+            osc::ROUTE => Route::LABELS[at],
             _ => OFF_ON[at],
         });
     }
-    if let Some(field) = field_of(filter_param(0, 0), FILTERS * filt::COUNT) {
+    if let Some((_, field)) = filter_of(index) {
         return Some(if field == filt::TYPE { Kind::LABELS[at] } else { OFF_ON[at] });
     }
-    if let Some(field) = field_of(lfo_param(0, 0), LFOS * lfo::COUNT) {
+    if let Some((_, field)) = lfo_of(index) {
         return Some(match field {
             lfo::SHAPE => Shape::LABELS[at],
             lfo::DIVISION => DIVISIONS[at].0,
@@ -146,6 +172,8 @@ pub fn discrete_label(index: usize, value: f32) -> Option<&'static str> {
         P_SUB_SHAPE => SUB_LABELS[at],
         P_SUB_OCT => ["-1 oct", "-2 oct"][at],
         P_NOISE_TYPE => NoiseKind::LABELS[at],
+        P_SUB_ROUTE | P_NOISE_ROUTE => Route::LABELS[at],
+        P_FILTER_MODE => FilterMode::LABELS[at],
         P_POLY => COUNTS[at + 1],
         P_VOICE_MODE => VoiceMode::LABELS[at],
         P_GLIDE_MODE => ["always", "legato"][at],
@@ -166,14 +194,15 @@ pub fn frame_number(position: f32, frames: usize) -> usize {
 #[must_use]
 pub fn reading(params: &[f32], index: usize) -> Option<Reading> {
     let value = *params.get(index)?;
-    let field_of = |first: usize, len: usize| (index >= first && index < first + len).then(|| (index - first) % len);
-    if let Some(field) = field_of(osc_param(0, 0), OSCS * osc::COUNT) {
-        let o = (index - osc_param(0, 0)) / osc::COUNT;
+    if let Some((o, field)) = osc_of(index) {
         return match field {
             osc::POS => {
                 let frames = factory::FRAMES[super::factory_table(params, o)];
                 Some(Reading::Frame { at: frame_number(value, frames), of: frames })
             }
+            // The knob's own setting: what sync is held to on a high note
+            // is the band's business, not the knob's.
+            osc::WARP_AMOUNT => Shaping::new(warp_of(params, o), f64::from(value), f64::INFINITY).reading(),
             osc::DETUNE => Some(Reading::Cents(curves::detune_cents(value))),
             osc::FINE => Some(Reading::Cents(curves::fine_cents(value))),
             osc::PAN => Some(Reading::Pan(curves::bipolar(value))),
@@ -181,22 +210,27 @@ pub fn reading(params: &[f32], index: usize) -> Option<Reading> {
             _ => None,
         };
     }
-    if let Some(field) = field_of(filter_param(0, 0), FILTERS * filt::COUNT) {
+    if let Some((n, field)) = filter_of(index) {
         return match field {
+            // A formant filter's corner is where along the vowels it sits.
+            filt::CUTOFF if kind_of(params, n) == Kind::Formant => {
+                let (from, to, toward) = formant::vowels_at(filter::formant_morph(curves::cutoff_hz(value)));
+                Some(Reading::Vowel { from, to, toward })
+            }
             filt::CUTOFF => Some(Reading::Hertz(curves::cutoff_hz(value))),
             filt::DRIVE => Some(if value > 0.0 { Reading::Decibels(curves::drive_db(value)) } else { Reading::Off }),
             filt::PAN => Some(Reading::Pan(curves::bipolar(value))),
             _ => None,
         };
     }
-    if let Some(field) = field_of(env_param(0, 0), ENVS * env::COUNT) {
+    if let Some((_, field)) = env_of(index) {
         return match field {
             env::SUSTAIN => None,
             env::ATTACK_CURVE | env::FALL_CURVE => Some(Reading::Signed(curves::bipolar(value))),
             _ => Some(Reading::Seconds(curves::segment_seconds(value))),
         };
     }
-    if let Some(field) = field_of(lfo_param(0, 0), LFOS * lfo::COUNT) {
+    if let Some((_, field)) = lfo_of(index) {
         return match field {
             lfo::RATE => Some(Reading::Hertz(curves::lfo_hz(value))),
             lfo::PHASE => Some(Reading::Degrees(f64::from(value) * 360.0)),
@@ -211,6 +245,9 @@ pub fn reading(params: &[f32], index: usize) -> Option<Reading> {
     match index {
         P_SUB_PAN | P_NOISE_PAN => Some(Reading::Pan(curves::bipolar(value))),
         P_NOISE_COLOUR => Some(Reading::Signed(curves::bipolar(value))),
+        // The balance only leans with the filters side by side.
+        P_FILTER_BALANCE if filter_mode(params) == FilterMode::Serial => Some(Reading::Off),
+        P_FILTER_BALANCE => Some(Reading::Signed(curves::bipolar(value))),
         P_GLIDE => Some(Reading::Seconds(curves::glide_seconds(value))),
         P_VOLUME => Some(curves::volume_db(value).map_or(Reading::Off, Reading::Decibels)),
         _ => None,

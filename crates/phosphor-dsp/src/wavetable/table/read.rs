@@ -155,8 +155,9 @@ impl Lane {
 
     /// This level at `phase` (a whole cycle is 2³²), between the frames
     /// `frames` names. The two frames share the phase, so they share the
-    /// weights.
-    #[inline]
+    /// weights. Always inlined: a call a unison voice a sample was measured
+    /// at twice the cost of the read itself.
+    #[inline(always)]
     fn at(self, pyramid: &[f32], frames: Frames, phase: u32) -> f32 {
         let w = spline((phase << self.bits) as f32 * (1.0 / 4_294_967_296.0));
         let below = self.start + frames.below * self.stride + (phase >> (32 - self.bits)) as usize;
@@ -192,8 +193,8 @@ impl Lanes {
 /// The table at `phase`, between the frames `frames` names, through the
 /// levels `lanes` holds: four to sixteen loads, the weights worked once a
 /// level. `lanes` must have been made for this table, and `frames` by
-/// [`Frames::at`] on it.
-#[inline]
+/// [`Frames::at`] on it. Always inlined, as [`Lane::at`] is.
+#[inline(always)]
 #[must_use]
 pub fn read(table: &Wavetable, lanes: &Lanes, frames: Frames, phase: u32) -> f32 {
     let pyramid = table.pyramid();

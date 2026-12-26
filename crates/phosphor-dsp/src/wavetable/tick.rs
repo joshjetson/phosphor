@@ -13,6 +13,12 @@
 /// Samples a control tick.
 pub const TICK: usize = 16;
 
+/// Control ticks a switch thrown under a sounding note fades across — a
+/// table swapped, an oscillator or a filter switched in or out, a source
+/// moved: 128 samples, 2.7 ms at 48 kHz, long enough that no step is
+/// heard and short enough to feel at once.
+pub const FADE_TICKS: usize = 8;
+
 /// A value slid across a tick toward the one the tick worked out.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Ramp {
@@ -46,5 +52,57 @@ impl Ramp {
     pub fn land(&mut self, target: f32) {
         self.value = target;
         self.step = 0.0;
+    }
+}
+
+/// A share, 0 to 1, that moves to a new target in a straight line across
+/// [`FADE_TICKS`] ticks: how present a switched source or filter is.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Fade {
+    share: Ramp,
+    target: f32,
+    ticks_left: usize,
+}
+
+impl Fade {
+    /// Head for `target`: across the fade from where it stands, or — on a
+    /// note's first tick (`snap`) — there at once.
+    pub fn set(&mut self, target: f32, snap: bool) {
+        if snap {
+            *self = Self { share: Ramp::at(target), target, ticks_left: 0 };
+        } else if target != self.target {
+            self.target = target;
+            self.ticks_left = FADE_TICKS;
+        }
+    }
+
+    /// One tick on, `samples` long: an equal step of the way that is left,
+    /// and exactly there on the last.
+    pub fn tick(&mut self, samples: usize) {
+        if self.ticks_left == 0 {
+            self.share.land(self.target);
+            return;
+        }
+        let value = self.share.value;
+        self.share.aim(value + (self.target - value) / self.ticks_left as f32, samples);
+        self.ticks_left -= 1;
+    }
+
+    /// Moving this tick.
+    #[must_use]
+    pub fn fading(&self) -> bool {
+        self.share.step != 0.0
+    }
+
+    /// Present at all: there, or still on the way out.
+    #[must_use]
+    pub fn present(&self) -> bool {
+        self.target > 0.0 || self.share.value > 0.0
+    }
+
+    /// The next sample's share.
+    #[inline]
+    pub fn next(&mut self) -> f32 {
+        self.share.next()
     }
 }

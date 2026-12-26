@@ -1,18 +1,22 @@
 //! Phosphor's wavetable synth.
 //!
 //! An instrument of our own in the class of the modern wavetable synths:
-//! an oscillator sweeping through a table of single-cycle frames, kept free
-//! of aliasing across the keyboard by a band-limited pyramid of every frame
-//! ([`table`]), stacked up to sixteen voices deep ([`unison`]); a sub and a
-//! noise ([`sub_noise`]); a filter ([`filter`]); envelopes and LFOs that
+//! two oscillators sweeping through tables of single-cycle frames, kept
+//! free of aliasing across the keyboard by a band-limited pyramid of every
+//! frame ([`table`]), each stacked up to sixteen voices deep ([`unison`])
+//! and bent by a warp ([`warp`]), at twice the rate where the warp needs it;
+//! a sub and a noise ([`sub_noise`]); every source sent to either of two
+//! filters, joined in series or side by side ([`route`], [`filter`], with
+//! [`comb`] and [`formant`] types of their own); envelopes and LFOs that
 //! run per note ([`env`], [`lfo`]) and a matrix that lets any of them move
 //! any knob ([`matrix`]).
 //!
 //! Modulation runs on a control tick of sixteen samples ([`tick`]): each
 //! voice's sources step, the matrix moves its knobs, and every value its
-//! sound plays from slides to the new one across the tick ([`control`]).
-//! The audio loop per sample is the oscillator's reads and the filter
-//! ([`osc`], [`voice`]).
+//! sound plays from slides to the new one across the tick ([`control`],
+//! into [`sound`]); a switch thrown under a note fades across eight. The
+//! audio loop per sample is the oscillators' reads, the roads and the
+//! filters ([`osc`], [`voice`]).
 //!
 //! Tables arrive built, from the interface thread, through
 //! [`Plugin::set_wavetable`]: nothing here builds one. The table selector on
@@ -21,26 +25,33 @@
 
 mod alloc;
 pub mod bank;
+mod comb;
+mod context;
 mod control;
 pub mod curves;
 mod env;
 pub mod filter;
+pub mod formant;
 pub mod labels;
 mod lfo;
 pub mod matrix;
 mod osc;
 pub mod panel;
 pub mod pictures;
+pub mod route;
+mod sound;
 mod sub_noise;
 mod swap;
 pub mod table;
 mod tick;
 pub mod unison;
 mod voice;
+pub mod warp;
 
 #[cfg(test)]
 mod tests;
 
+pub(crate) use context::Context;
 pub use labels::{discrete_label, frame_number, reading, PARAM_NAMES};
 pub use swap::{factory_table, factory_tables};
 
@@ -49,6 +60,7 @@ use std::sync::Arc;
 use phosphor_plugin::wavetable::Wavetable;
 use phosphor_plugin::{MidiEvent, ParameterInfo, Plugin, PluginCategory, PluginInfo, TransportInfo};
 
+use crate::dc_block::DcBlock;
 use crate::level::soft_saturate;
 use crate::midi::{in_order, pitch_bend, MAX_EVENTS};
 use crate::switch::selector;
@@ -77,28 +89,8 @@ use voice::Voice;
 /// is whole.
 const OUTPUT_TRIM: f32 = 0.1;
 
-/// What a voice's control tick reads beside its own state: the panel and
-/// its plan, the tables, and where the song and the performance controls
-/// are.
-pub(crate) struct Context<'a> {
-    pub panel: &'a [f32; PARAM_COUNT],
-    pub plan: &'a Plan,
-    pub tables: [&'a Wavetable; OSCS],
-    /// The sub's shapes: factory "Basic Shapes".
-    pub shapes: &'a Wavetable,
-    pub sample_rate: f64,
-    pub limit: f64,
-    pub song: Song,
-    /// The bend lever, −1..1, and what it bends by, in semitones.
-    pub lever: f32,
-    pub bend: f64,
-    pub wheel: f32,
-    /// The channel's pressure, 0..1: what a key with none of its own reads.
-    pub pressure: f32,
-    /// Each oscillator's swapped-out table while it fades, and its share
-    /// of the sound at the end of this tick.
-    pub before: [Option<(&'a Wavetable, f32)>; OSCS],
-}
+/// The rate an instrument is made at, until it is started at the session's.
+const DEFAULT_RATE: f64 = 44_100.0;
 
 pub struct WavetableSynth {
     pub params: [f32; PARAM_COUNT],
@@ -108,6 +100,8 @@ pub struct WavetableSynth {
     tables: Tables,
     shapes: Arc<Wavetable>,
     sample_rate: f64,
+    /// The warped oscillators' DC blocker's pole, worked from the rate.
+    dc_pole: f64,
     /// Samples left in the current control tick.
     until_tick: usize,
     /// Samples since the instrument started: its own time, which a free LFO
@@ -137,7 +131,8 @@ impl WavetableSynth {
             assigner: Assigner::new(),
             tables: Tables::new(factory_tables(&params)),
             shapes: factory::table(0),
-            sample_rate: 44_100.0,
+            sample_rate: DEFAULT_RATE,
+            dc_pole: DcBlock::coefficient(osc::DC_CORNER_HZ, DEFAULT_RATE),
             until_tick: 0,
             clock: 0,
             transport: TransportInfo::default(),
@@ -192,6 +187,7 @@ impl WavetableSynth {
             shapes: &self.shapes,
             sample_rate: self.sample_rate,
             limit: partial_limit(self.sample_rate),
+            dc_pole: self.dc_pole,
             song: self.song(offset),
             lever: self.lever,
             bend,
@@ -295,6 +291,10 @@ impl Plugin for WavetableSynth {
 
     fn init(&mut self, sample_rate: f64, _max_buffer_size: usize) {
         self.sample_rate = sample_rate;
+        self.dc_pole = DcBlock::coefficient(osc::DC_CORNER_HZ, sample_rate);
+        // The combs' lines are sized here, where an instrument is started —
+        // off the audio thread (see `phosphor_core::mixer::shape`).
+        self.voices.iter_mut().for_each(|v| v.prepare(sample_rate));
         self.reset();
     }
 
@@ -388,7 +388,7 @@ impl Plugin for WavetableSynth {
             // Every sounding voice is wholly on the old table until the
             // fade begins at the next tick.
             for sound in self.voices.iter_mut().filter_map(|v| v.sound.as_mut()) {
-                sound.old_share[osc] = tick::Ramp::at(1.0);
+                sound.oscs[osc].old_share = tick::Ramp::at(1.0);
             }
         }
         self.tables.swap(osc, table)

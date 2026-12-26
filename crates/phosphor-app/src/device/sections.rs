@@ -32,8 +32,9 @@ pub enum Picture {
 
 /// One group: its name, the controls `start..end`, its picture, and which
 /// of the instrument's layers it belongs to — 0 for every instrument but
-/// one with two of everything, the CS-80, whose Channel II pages are layer
-/// 1 and draw Channel II's pictures.
+/// those with two of something: the CS-80, whose Channel II pages are
+/// layer 1 and draw Channel II's pictures, and the wavetable synth, whose
+/// oscillator B and filter 2 pages are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Section {
     pub name: &'static str,
@@ -260,15 +261,21 @@ const CS80: &[Section] = {
     ]
 };
 
-/// The wavetable synth: its patch, the oscillator's three pages, the sub and
-/// the noise, the filter, the envelopes and the LFO, the matrix a slot a
-/// page, and how it plays. Laid out from the synth's own blocks, so a page
-/// cannot drift from the controls it holds.
+/// The wavetable synth: its patch, each oscillator's three pages, the sub
+/// and the noise, the two filters and how they are joined, the envelopes
+/// and the LFO, the matrix a slot a page, and how it plays. Laid out from
+/// the synth's own blocks, so a page cannot drift from the controls it
+/// holds. Oscillator B's pages and filter 2's are layer 1, which their
+/// pictures draw.
 const WAVETABLE: &[Section] = &wavetable_sections();
 
-/// How many pages the wavetable synth's panel has: ten before the matrix,
-/// a slot a page, and one after.
-const WAVETABLE_PAGES: usize = 11 + phosphor_dsp::wavetable::panel::SLOTS;
+/// How many pages the wavetable synth's panel has: fifteen before the
+/// matrix, a slot a page, and one after.
+const WAVETABLE_PAGES: usize = 16 + phosphor_dsp::wavetable::panel::SLOTS;
+
+/// Each oscillator's three page names.
+const OSC_PAGES: [[&str; 3]; phosphor_dsp::wavetable::panel::OSCS] =
+    [["OSC A", "OSC A UNI", "OSC A OUT"], ["OSC B", "OSC B UNI", "OSC B OUT"]];
 
 const MOD_NAMES: [&str; phosphor_dsp::wavetable::panel::SLOTS] = [
     "MOD 1", "MOD 2", "MOD 3", "MOD 4", "MOD 5", "MOD 6", "MOD 7", "MOD 8", "MOD 9", "MOD 10", "MOD 11", "MOD 12",
@@ -278,26 +285,37 @@ const MOD_NAMES: [&str; phosphor_dsp::wavetable::panel::SLOTS] = [
 
 const fn wavetable_sections() -> [Section; WAVETABLE_PAGES] {
     use phosphor_dsp::wavetable::panel::{
-        env, env_param, filt, filter_param, lfo, lfo_param, osc, osc_param, slot, slot_param, PARAM_COUNT, P_NOISE_ON,
-        P_POLY, P_SUB_ON, SLOTS,
+        env, env_param, filt, filter_param, lfo, lfo_param, osc, osc_param, slot, slot_param, OSCS, PARAM_COUNT,
+        P_FILTER_MODE, P_NOISE_ON, P_POLY, P_SUB_ON, SLOTS,
     };
     let mut pages = [s("", 0, 0, None); WAVETABLE_PAGES];
     pages[0] = s("PATCH", 0, osc_param(0, osc::ON), None);
-    pages[1] = s("OSC A", osc_param(0, osc::ON), osc_param(0, osc::BLEND), Some(Picture::Table));
-    pages[2] = s("OSC A UNI", osc_param(0, osc::BLEND), osc_param(0, osc::OCT), Some(Picture::Table));
-    pages[3] = s("OSC A TUNE", osc_param(0, osc::OCT), osc_param(0, osc::COUNT), Some(Picture::Table));
-    pages[4] = s("SUB", P_SUB_ON, P_NOISE_ON, None);
-    pages[5] = s("NOISE", P_NOISE_ON, filter_param(0, 0), None);
-    pages[6] = s("FILTER 1", filter_param(0, 0), filter_param(0, filt::COUNT), Some(Filter));
-    pages[7] = s("ENV 1", env_param(0, 0), env_param(0, env::COUNT), Some(AmpEnv));
-    pages[8] = s("ENV 2", env_param(1, 0), env_param(1, env::COUNT), Some(FilterEnv));
-    pages[9] = s("LFO 1", lfo_param(0, 0), lfo_param(0, lfo::COUNT), Some(Lfo));
+    // Each oscillator: what it plays, its stack, and where it goes.
+    let bounds = [osc::ON, osc::BLEND, osc::OCT, osc::COUNT];
+    let mut o = 0;
+    while o < OSCS {
+        let mut page = 0;
+        while page < 3 {
+            let (start, end) = (osc_param(o, bounds[page]), osc_param(o, bounds[page + 1]));
+            pages[1 + 3 * o + page] = on(o, s(OSC_PAGES[o][page], start, end, Some(Picture::Table)));
+            page += 1;
+        }
+        o += 1;
+    }
+    pages[7] = s("SUB", P_SUB_ON, P_NOISE_ON, None);
+    pages[8] = s("NOISE", P_NOISE_ON, filter_param(0, 0), None);
+    pages[9] = s("FILTER 1", filter_param(0, 0), filter_param(0, filt::COUNT), Some(Filter));
+    pages[10] = on(1, s("FILTER 2", filter_param(1, 0), filter_param(1, filt::COUNT), Some(Filter)));
+    pages[11] = s("FILTERS", P_FILTER_MODE, env_param(0, 0), None);
+    pages[12] = s("ENV 1", env_param(0, 0), env_param(0, env::COUNT), Some(AmpEnv));
+    pages[13] = s("ENV 2", env_param(1, 0), env_param(1, env::COUNT), Some(FilterEnv));
+    pages[14] = s("LFO 1", lfo_param(0, 0), lfo_param(0, lfo::COUNT), Some(Lfo));
     let mut i = 0;
     while i < SLOTS {
-        pages[10 + i] = s(MOD_NAMES[i], slot_param(i, 0), slot_param(i, slot::COUNT), None);
+        pages[15 + i] = s(MOD_NAMES[i], slot_param(i, 0), slot_param(i, slot::COUNT), None);
         i += 1;
     }
-    pages[10 + SLOTS] = s("VOICE", P_POLY, PARAM_COUNT, None);
+    pages[15 + SLOTS] = s("VOICE", P_POLY, PARAM_COUNT, None);
     pages
 }
 
@@ -419,12 +437,19 @@ mod tests {
     }
 
     /// The CS-80's Channel II pages are its second layer, so they draw
-    /// Channel II's pictures; every other page is the first.
+    /// Channel II's pictures, and the wavetable synth's oscillator B and
+    /// filter 2 pages are its, so they draw B's table and filter 2's
+    /// response; every other page is the first.
     #[test]
-    fn the_cs80s_second_channel_is_its_second_layer() {
+    fn the_second_of_two_is_its_second_layer() {
         for section in sections(InstrumentType::Cs80) {
             assert_eq!(section.layer, usize::from(section.name.starts_with("II ")), "{}", section.name);
         }
-        assert!(InstrumentType::ALL.iter().filter(|&&i| i != InstrumentType::Cs80).all(|&i| sections(i).iter().all(|s| s.layer == 0)));
+        for section in sections(InstrumentType::Wavetable) {
+            let second = section.name.starts_with("OSC B") || section.name == "FILTER 2";
+            assert_eq!(section.layer, usize::from(second), "{}", section.name);
+        }
+        let layered = [InstrumentType::Cs80, InstrumentType::Wavetable];
+        assert!(InstrumentType::ALL.iter().filter(|i| !layered.contains(i)).all(|&i| sections(i).iter().all(|s| s.layer == 0)));
     }
 }

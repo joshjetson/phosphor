@@ -289,12 +289,12 @@ fn bench_wavetable_typical(c: &mut Criterion) {
     use phosphor_dsp::wavetable::matrix::{destination_knob, Source, SOURCE_COUNT};
     use phosphor_dsp::wavetable::panel::*;
     // A selector's knob is the middle of its position: four voices of
-    // sixteen, the second filter type of nine (lp 24).
+    // sixteen, the second filter type (lp 24).
     let panel = [
-        (osc_param(0, osc::UNISON), 3.5 / 16.0),
+        (osc_param(0, osc::UNISON), 3.5 / UNISON_MAX as f32),
         (osc_param(0, osc::POS), 0.4),
         (P_SUB_ON, 1.0),
-        (filter_param(0, filt::TYPE), 1.5 / 9.0),
+        (filter_param(0, filt::TYPE), 1.5 / FILTER_TYPES as f32),
         (filter_param(0, filt::CUTOFF), 0.5),
         (slot_param(0, slot::SOURCE), (Source::Env2 as usize as f32 + 0.5) / SOURCE_COUNT as f32),
         (slot_param(0, slot::DEST), destination_knob(filter_param(0, filt::CUTOFF))),
@@ -315,7 +315,7 @@ fn bench_wavetable_heavy(c: &mut Criterion) {
         (osc_param(0, osc::POS), 0.4),
         (P_SUB_ON, 1.0),
         (P_NOISE_ON, 1.0),
-        (filter_param(0, filt::TYPE), 1.5 / 9.0),
+        (filter_param(0, filt::TYPE), 1.5 / FILTER_TYPES as f32),
         (filter_param(0, filt::DRIVE), 0.5),
         (slot_param(0, slot::SOURCE), (Source::Lfo1 as usize as f32 + 0.5) / SOURCE_COUNT as f32),
         (slot_param(0, slot::DEST), destination_knob(osc_param(0, osc::POS))),
@@ -326,6 +326,32 @@ fn bench_wavetable_heavy(c: &mut Criterion) {
 
 /// Building a 64-frame table from cycles of points — what an import, an
 /// edit or a factory table costs, on the interface thread.
+/// What the warps cost, eight notes: both oscillators at four voices of
+/// unison, A synced and B taking FM from A, both oversampled (as `auto`
+/// has every warp), a comb beside a four-pole filter.
+fn bench_wavetable_warped(c: &mut Criterion) {
+    use phosphor_dsp::wavetable::panel::*;
+    use phosphor_dsp::wavetable::warp::Warp;
+    let warp = |w: Warp| (Warp::ALL.iter().position(|&x| x == w).unwrap() as f32 + 0.5) / WARPS as f32;
+    let mut panel = vec![(P_FILTER_MODE, 1.5 / FILTER_MODES as f32)];
+    for (o, w) in [Warp::Sync, Warp::Fm].into_iter().enumerate() {
+        panel.extend([
+            (osc_param(o, osc::ON), 1.0),
+            (osc_param(o, osc::UNISON), 3.5 / UNISON_MAX as f32),
+            (osc_param(o, osc::WARP), warp(w)),
+            (osc_param(o, osc::WARP_AMOUNT), 0.55),
+            (osc_param(o, osc::ROUTE), (o as f32 + 0.5) / ROUTES as f32),
+        ]);
+    }
+    panel.extend([
+        (filter_param(0, filt::TYPE), 1.5 / FILTER_TYPES as f32),
+        (filter_param(1, filt::ON), 1.0),
+        (filter_param(1, filt::TYPE), 9.5 / FILTER_TYPES as f32),
+        (filter_param(1, filt::RES), 0.7),
+    ]);
+    bench_wavetable_synth(c, "wavetable_warped_8_notes_128_samples", 8, &panel);
+}
+
 fn bench_wavetable_build(c: &mut Criterion) {
     use phosphor_dsp::wavetable::table::build;
     let len = phosphor_plugin::wavetable::FRAME;
@@ -579,6 +605,7 @@ criterion_group!(
     bench_wavetable_init,
     bench_wavetable_typical,
     bench_wavetable_heavy,
+    bench_wavetable_warped,
     bench_sine_64,
     bench_saw_64,
     bench_square_64,

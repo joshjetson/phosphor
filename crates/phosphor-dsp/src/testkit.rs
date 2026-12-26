@@ -105,7 +105,8 @@ pub(crate) fn fm_deviation(x: &[f32], carrier_hz: f64, fs: f64) -> Vec<f64> {
 /// One FFT of the whole window under a Kaiser window of β 20, whose side
 /// lobes are some 190 dB down, so a strong harmonic's skirt never passes
 /// for an alias; every bin within [`HARMONIC_SKIRT`] of a harmonic counts as
-/// that harmonic. A steady tone and a window of a power-of-two length.
+/// that harmonic, and within it of nothing as DC. A steady tone and a
+/// window of a power-of-two length.
 pub(crate) fn alias_db(x: &[f32], fundamentals: &[f64], fs: f64, band_hz: f64) -> f64 {
     use rustfft::num_complex::Complex;
     let n = x.len();
@@ -119,7 +120,9 @@ pub(crate) fn alias_db(x: &[f32], fundamentals: &[f64], fs: f64, band_hz: f64) -
         let power = value.norm_sqr();
         total += power;
         let hz = bin as f64 * bin_hz;
-        let harmonic = fundamentals.iter().any(|&f0| {
+        // The skirt of whatever offset there is is DC, not an alias.
+        let direct = bin as f64 <= HARMONIC_SKIRT;
+        let harmonic = direct || fundamentals.iter().any(|&f0| {
             let nearest = (hz / f0).round().max(1.0) * f0;
             ((hz - nearest) / bin_hz).abs() <= HARMONIC_SKIRT
         });

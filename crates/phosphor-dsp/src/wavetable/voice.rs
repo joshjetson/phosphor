@@ -1,63 +1,27 @@
 //! One voice: its note, its sources (envelopes, LFOs, the note's own
 //! random level and pressure), the knobs the matrix moves for it, and the
-//! sound — oscillator, sub and noise into the filter, then the amplifier.
+//! sound — two oscillators, the sub and the noise, each to the filter it
+//! names, the two filters joined in series or side by side, then the
+//! amplifier.
 //!
-//! What each tick works out from the panel is [`super::control`]'s; this
-//! file holds the voice's state, its notes, and the per-sample loop that
-//! slides between ticks.
+//! What each tick works out from the panel is [`super::control`]'s, into
+//! [`super::sound`]; this file holds the voice's state, its notes, and the
+//! per-sample loop that slides between ticks.
 
 use super::alloc::Strike;
 use super::control::Memos;
 use super::env::Envelope;
-use super::filter::{Coeffs, Filter, Kind, Settings as FilterSettings};
+use super::filter::{Coeffs, Filter};
 use super::lfo::Lfo;
-use super::osc::{Osc, Source};
-use super::panel::{filt, filter_param, osc, osc_param, ENVS, FILTER_TYPES, LFOS, OSCS, PARAM_COUNT};
-use super::sub_noise::{NoiseKind, NoiseSource, Sub};
-use super::table::read::Lanes;
-use super::tick::{Ramp, TICK};
-use super::unison::Stack;
+use super::osc::{Osc, Reading, Source};
+use super::panel::{filt, filter_param, kind_of, osc, osc_param, ENVS, FILTERS, LFOS, OSCS, PARAM_COUNT};
+use super::route::{balance, Buses, Mode, Pair};
+use super::sound::{FilterSound, OscSound, Side, Sound};
+use super::sub_noise::{NoiseSource, Sub};
+use super::table::read::Frames;
+use super::tick::{Fade, TICK};
+use super::warp::Shaping;
 use super::Context;
-use crate::switch::selector;
-
-/// One source beside the oscillators, as a tick sets it: on or off, and
-/// its two channel gains slid across the tick.
-#[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Side {
-    pub on: bool,
-    pub left: Ramp,
-    pub right: Ramp,
-}
-
-/// Everything one tick works out for a voice's sound.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Sound {
-    pub osc_on: [bool; OSCS],
-    pub stacks: [Stack; OSCS],
-    pub lanes: [Lanes; OSCS],
-    /// A swapped table fading out: the lanes it is read through and its
-    /// share of the sound.
-    pub old_lanes: [Lanes; OSCS],
-    pub old_share: [Ramp; OSCS],
-    pub position: [Ramp; OSCS],
-    pub level: [Ramp; OSCS],
-    pub sub: Side,
-    pub sub_frame: usize,
-    pub sub_lanes: Lanes,
-    pub sub_step: u32,
-    pub noise: Side,
-    pub noise_kind: NoiseKind,
-    pub colour: f64,
-    pub tilt: f64,
-    pub clock: f64,
-    pub filter_on: bool,
-    pub filter: FilterSettings,
-    /// The filter's corner and dampings, slid across the tick.
-    pub g: Ramp,
-    pub k1: Ramp,
-    pub k2: Ramp,
-    pub amp: Ramp,
-}
 
 #[derive(Debug, Clone)]
 pub struct Voice {
@@ -78,9 +42,13 @@ pub struct Voice {
     /// The knobs the matrix moves for this voice, by how far.
     pub(super) offsets: [f32; PARAM_COUNT],
     pub(super) osc: [Osc; OSCS],
+    /// Each oscillator's last sample, before its level and pan: what the
+    /// other one's warp reads, a sample late, so neither waits on the
+    /// other and either may read the other at once.
+    last: [f32; OSCS],
     pub(super) sub: Sub,
     pub(super) noise: NoiseSource,
-    pub(super) filter: Filter,
+    pub(super) filters: [Filter; FILTERS],
     pub(super) sound: Option<Sound>,
     pub(super) memos: Memos,
 }
@@ -100,12 +68,19 @@ impl Voice {
             pressure: None,
             offsets: [0.0; PARAM_COUNT],
             osc: [Osc::default(); OSCS],
+            last: [0.0; OSCS],
             sub: Sub::default(),
             noise: NoiseSource::new(index as u32 + 1),
-            filter: Filter::default(),
+            filters: std::array::from_fn(|_| Filter::default()),
             sound: None,
             memos: Memos::default(),
         }
+    }
+
+    /// Room for everything sized by the sample rate: where the instrument
+    /// is started, never on the audio thread.
+    pub fn prepare(&mut self, sample_rate: f64) {
+        self.filters.iter_mut().for_each(|f| f.prepare(sample_rate));
     }
 
     /// Silent: nothing left to render.
@@ -140,8 +115,8 @@ impl Voice {
     }
 
     /// A note arrives. A new articulation starts the envelopes and LFOs
-    /// again; on a voice that was silent it also starts the stack's phases,
-    /// the sub's and the filter's memory afresh — a voice taken over while
+    /// again; on a voice that was silent it also starts the stacks' phases,
+    /// the sub's and the filters' memory afresh — a voice taken over while
     /// it sounds keeps them, so it never clicks. A legato note only moves
     /// the pitch.
     pub(super) fn begin(&mut self, ctx: &Context<'_>, strike: Strike, serial: u64, fresh: bool) {
@@ -171,13 +146,17 @@ impl Voice {
             self.lfos[l].start(&settings);
         }
         if fresh {
+            // One seed for every note and oscillator: the note's serial
+            // counts in steps of as many oscillators as there are.
             for (o, oscillator) in self.osc.iter_mut().enumerate() {
                 let knob = |field: usize| f64::from(ctx.panel[osc_param(o, field)]);
-                oscillator.start(knob(osc::PHASE), knob(osc::PHASE_RAND), serial.wrapping_mul(OSCS as u64 + 1) + o as u64);
+                oscillator.start(knob(osc::PHASE), knob(osc::PHASE_RAND), serial.wrapping_mul(OSCS as u64) + o as u64);
             }
+            self.last = [0.0; OSCS];
             self.sub.start();
-            let kind = Kind::ALL[selector(ctx.panel[filter_param(0, filt::TYPE)], FILTER_TYPES)];
-            self.filter.start(kind, f64::from(ctx.panel[filter_param(0, filt::RES)]));
+            for (n, filter) in self.filters.iter_mut().enumerate() {
+                filter.start(kind_of(ctx.panel, n), f64::from(ctx.panel[filter_param(n, filt::RES)]));
+            }
         }
     }
 
@@ -185,42 +164,103 @@ impl Voice {
     /// tick, added into the block's outputs.
     pub(super) fn render(&mut self, ctx: &Context<'_>, left: &mut [f32], right: &mut [f32]) {
         let Some(sound) = self.sound.as_mut() else { return };
-        let n = left.len();
-        debug_assert!(n <= TICK);
-        let mut l = [0.0f32; TICK];
-        let mut r = [0.0f32; TICK];
-        for (o, oscillator) in self.osc.iter_mut().enumerate() {
-            if !sound.osc_on[o] {
-                continue;
+        debug_assert!(left.len() <= TICK);
+        for (l_out, r_out) in left.iter_mut().zip(right.iter_mut()) {
+            // The oscillators, each hearing the other as it was a sample
+            // ago, and each sent where it goes when it is heard.
+            let mut oscs = Buses::default();
+            let mut mono = [0.0f32; OSCS];
+            let reads: [bool; OSCS] = std::array::from_fn(|o| sound.oscs[o].runs && sound.oscs[o].warp.uses_other());
+            for (o, own_mono) in mono.iter_mut().enumerate() {
+                let s = &mut sound.oscs[o];
+                if !s.runs {
+                    continue;
+                }
+                let other = OSCS - 1 - o;
+                let (pair, own) = sample(&mut self.osc[o], s, ctx, o, self.last[other], reads[other]);
+                *own_mono = own;
+                if s.presence.present() {
+                    s.road.send(&mut oscs, sound.mode, faded(&mut s.presence, pair));
+                }
             }
-            let now = Source { table: ctx.tables[o], lanes: &sound.lanes[o] };
-            let before = ctx.before[o].map(|(table, _)| (Source { table, lanes: &sound.old_lanes[o] }, &mut sound.old_share[o]));
-            let out = (&mut l[..n], &mut r[..n]);
-            oscillator.render(now, before, &sound.stacks[o], &mut sound.position[o], &mut sound.level[o], out);
-        }
-        for j in 0..n {
-            let (mut side_l, mut side_r) = (0.0f32, 0.0f32);
-            if sound.sub.on {
+            self.last = mono;
+
+            let mut sides = Buses::default();
+            if sound.sub.presence.present() {
                 let y = self.sub.tick(ctx.shapes, &sound.sub_lanes, sound.sub_frame, sound.sub_step);
-                side_l += y * sound.sub.left.next();
-                side_r += y * sound.sub.right.next();
+                send_side(&mut sound.sub, &mut sides, sound.mode, y);
             }
-            if sound.noise.on {
+            if sound.noise.presence.present() {
                 let y = self.noise.tick(sound.noise_kind, sound.colour, sound.tilt, sound.clock) as f32;
-                side_l += y * sound.noise.left.next();
-                side_r += y * sound.noise.right.next();
+                send_side(&mut sound.noise, &mut sides, sound.mode, y);
             }
-            let dry = (f64::from(l[j] + side_l), f64::from(r[j] + side_r));
-            let (g, k1, k2) = (sound.g.next(), sound.k1.next(), sound.k2.next());
-            let (wl, wr) = if sound.filter_on {
-                let coeffs = Coeffs::new(sound.filter.kind, f64::from(g), (f64::from(k1), f64::from(k2)));
-                self.filter.tick(dry, &sound.filter, &coeffs)
-            } else {
-                dry
+
+            let gains = match sound.mode {
+                Mode::Parallel => balance(f64::from(sound.balance.next())),
+                Mode::Serial => (1.0, 1.0),
             };
+            let [first, second] = &mut self.filters;
+            let [first_sound, second_sound] = &mut sound.filters;
+            let (wl, wr) = oscs.plus(sides).finish(
+                sound.mode,
+                gains,
+                |p| through(first, first_sound, p),
+                |p| through(second, second_sound, p),
+            );
             let amp = f64::from(sound.amp.next());
-            left[j] += (wl * amp) as f32;
-            right[j] += (wr * amp) as f32;
+            *l_out += (wl * amp) as f32;
+            *r_out += (wr * amp) as f32;
         }
     }
+}
+
+/// One sample of oscillator `o`: its stereo pair at its level, and its mono
+/// sum before its level, which the other oscillator hears when it is
+/// `listening`. `heard` is the other oscillator's last mono sample.
+#[inline]
+fn sample(osc: &mut Osc, s: &mut OscSound, ctx: &Context<'_>, o: usize, heard: f32, listening: bool) -> ((f32, f32), f32) {
+    let at = s.position.next();
+    let now = Source { table: ctx.tables[o], lanes: &s.lanes };
+    let before =
+        ctx.before[o].map(|(table, _)| (Source { table, lanes: &s.old_lanes }, Frames::at(table, at), s.old_share.next()));
+    let shaping = Shaping::new(s.warp, f64::from(s.warp_amount.next()), s.reach);
+    let reading = Reading::new(now, Frames::at(now.table, at), before, shaping, f64::from(heard), ctx.dc_pole);
+    let gain = s.level.next();
+    let out = osc.sample(&reading, &s.stack, s.oversampled, listening);
+    ((out.left * gain, out.right * gain), out.mono)
+}
+
+/// A source's stereo sample at its presence: whole, or while it fades in or
+/// out, its share of it.
+#[inline]
+fn faded(presence: &mut Fade, (left, right): (f32, f32)) -> (f32, f32) {
+    if !presence.fading() {
+        return (left, right);
+    }
+    let share = presence.next();
+    (left * share, right * share)
+}
+
+/// One sample `y` of a side source, at its gains and presence, along its
+/// road.
+#[inline]
+fn send_side(side: &mut Side, buses: &mut Buses, mode: Mode, y: f32) {
+    let pair = (y * side.left.next(), y * side.right.next());
+    side.road.send(buses, mode, faded(&mut side.presence, pair));
+}
+
+/// One stereo sample through a filter, or past it when it is out of the
+/// road — and, while it is switched in or out, crossfaded between the two.
+#[inline]
+fn through(filter: &mut Filter, s: &mut FilterSound, p: Pair) -> Pair {
+    if !s.presence.present() {
+        return p;
+    }
+    let targets = s.slide.next();
+    let wet = filter.tick(p, &s.settings, &Coeffs::new(s.settings.kind, &targets));
+    if !s.presence.fading() {
+        return wet;
+    }
+    let share = f64::from(s.presence.next());
+    (p.0 + (wet.0 - p.0) * share, p.1 + (wet.1 - p.1) * share)
 }

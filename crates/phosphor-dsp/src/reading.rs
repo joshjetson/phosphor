@@ -29,4 +29,10 @@ pub enum Reading {
     Pan(f64),
     /// A place in a wavetable: frame `at` of `of`, counted from one.
     Frame { at: usize, of: usize },
+    /// A share of a whole, 0 to 1: how much of the cycle a pulse fills.
+    Share(f64),
+    /// A count of steps: what a cycle is cut into.
+    Steps(usize),
+    /// Between two vowels, `toward` (0 to 1) of the way from the first.
+    Vowel { from: char, to: char, toward: f64 },
 }

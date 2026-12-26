@@ -7,24 +7,45 @@ use super::{frames, off, on, render, synth, BLOCK};
 use crate::switch::knob_for;
 use crate::synth::tests::allocations_during;
 use crate::wavetable::matrix::{destination_knob, Source, SOURCE_COUNT};
+use crate::wavetable::filter::Kind;
 use crate::wavetable::panel::{
-    is_destination, osc, osc_param, slot, slot_param, MAX_POLY, PARAM_COUNT, P_NOISE_ON, P_POLY, P_SUB_ON, SLOTS,
-    UNISON_MAX,
+    filt, filter_param, is_destination, osc, osc_param, slot, slot_param, FILTERS, FILTER_MODES, FILTER_TYPES,
+    MAX_POLY, OSCS, PARAM_COUNT, P_FILTER_MODE, P_NOISE_ON, P_POLY, P_SUB_ON, ROUTES, SLOTS, UNISON_MAX, WARPS,
 };
 use crate::wavetable::table::build::BUILDS;
 use crate::wavetable::table::factory;
+use crate::wavetable::warp::Warp;
 use crate::wavetable::WavetableSynth;
 
-/// The heaviest panel there is: sixteen voices of sixteen unison, the sub
-/// and noise on, every slot of the matrix live on a knob of its own.
+/// The heaviest panel there is: sixteen voices, both oscillators at
+/// sixteen unison, each warped and oversampled and A reading B; the sub and
+/// noise on; a formant filter beside a comb; every slot of the matrix live
+/// on a knob of its own.
 fn heaviest() -> WavetableSynth {
     let mut panel = vec![
         (P_POLY, knob_for(MAX_POLY - 1, MAX_POLY)),
-        (osc_param(0, osc::UNISON), knob_for(UNISON_MAX - 1, UNISON_MAX)),
-        (osc_param(0, osc::DETUNE), 0.8),
         (P_SUB_ON, 1.0),
         (P_NOISE_ON, 1.0),
+        (P_FILTER_MODE, knob_for(1, FILTER_MODES)),
     ];
+    for o in 0..OSCS {
+        panel.extend([
+            (osc_param(o, osc::ON), 1.0),
+            (osc_param(o, osc::UNISON), knob_for(UNISON_MAX - 1, UNISON_MAX)),
+            (osc_param(o, osc::DETUNE), 0.8),
+            (osc_param(o, osc::WARP), knob_for(warp_at(if o == 0 { Warp::Fm } else { Warp::Sync }), WARPS)),
+            (osc_param(o, osc::WARP_AMOUNT), 0.6),
+            (osc_param(o, osc::ROUTE), knob_for(o + 1, ROUTES)),
+        ]);
+    }
+    for (n, kind) in [Kind::Formant, Kind::CombPlus].into_iter().enumerate() {
+        panel.extend([
+            (filter_param(n, filt::ON), 1.0),
+            (filter_param(n, filt::TYPE), knob_for(Kind::ALL.iter().position(|&k| k == kind).unwrap(), FILTER_TYPES)),
+            (filter_param(n, filt::RES), 0.9),
+            (filter_param(n, filt::DRIVE), 0.5),
+        ]);
+    }
     let knobs: Vec<usize> = (0..PARAM_COUNT).filter(|&i| is_destination(i)).collect();
     for s in 0..SLOTS {
         let source = 1 + s % (SOURCE_COUNT - 1);
@@ -37,9 +58,14 @@ fn heaviest() -> WavetableSynth {
     synth(&panel)
 }
 
+fn warp_at(warp: Warp) -> usize {
+    Warp::ALL.iter().position(|&w| w == warp).unwrap()
+}
+
 /// Playing the heaviest panel — sixteen notes struck and let go, the bend,
-/// the wheel, pressure, the pedal, every knob turned, a table swapped
-/// under the notes — touches the allocator not once, and builds no table.
+/// the wheel, pressure, the pedal, every knob turned, every warp and every
+/// filter type stepped through, a table swapped under the notes — touches
+/// the allocator not once, and builds no table.
 #[test]
 fn the_audio_path_does_not_allocate() {
     let mut s = heaviest();
@@ -61,6 +87,9 @@ fn the_audio_path_does_not_allocate() {
             ];
             s.set_parameter(osc_param(0, osc::POS), f32::from(block) / 40.0);
             s.set_parameter(slot_param(usize::from(block % 32), slot::AMOUNT), 0.3);
+            let at = usize::from(block);
+            s.set_parameter(osc_param(at % OSCS, osc::WARP), knob_for(at % WARPS, WARPS));
+            s.set_parameter(filter_param(at % FILTERS, filt::TYPE), knob_for(at % FILTER_TYPES, FILTER_TYPES));
             if block == 20 {
                 let _ = s.set_wavetable(0, other.clone());
             }
@@ -70,6 +99,29 @@ fn the_audio_path_does_not_allocate() {
     });
     assert_eq!(allocations, 0, "the audio path allocated {allocations} times");
     assert_eq!(BUILDS.with(std::cell::Cell::get), builds, "a table was built on the audio path");
+}
+
+/// The heaviest panel turned every way at once under a held chord — a warp,
+/// a filter type, the way the filters join and a source's road changed
+/// every block, the combs at full resonance — and every sample is a number
+/// inside full scale.
+#[test]
+fn every_switch_thrown_under_a_chord_breaks_nothing() {
+    let mut s = heaviest();
+    s.set_parameter(filter_param(1, filt::RES), 1.0);
+    let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
+    let chord: Vec<MidiEvent> = [48u8, 55, 60, 64, 67].iter().map(|&n| on(n, 110, 0)).collect();
+    for block in 0..600usize {
+        s.set_parameter(osc_param(block % OSCS, osc::WARP), knob_for(block * 5 % WARPS, WARPS));
+        s.set_parameter(filter_param(block % FILTERS, filt::TYPE), knob_for(block * 7 % FILTER_TYPES, FILTER_TYPES));
+        s.set_parameter(P_FILTER_MODE, knob_for(block / 13 % FILTER_MODES, FILTER_MODES));
+        s.set_parameter(osc_param(block % OSCS, osc::ROUTE), knob_for(block / 3 % ROUTES, ROUTES));
+        let mut outs: [&mut [f32]; 2] = [&mut left, &mut right];
+        s.process(&[], &mut outs, if block == 0 { &chord } else { &[] });
+        for x in left.iter().chain(&right) {
+            assert!(x.is_finite() && x.abs() <= 1.0, "block {block} put out {x}");
+        }
+    }
 }
 
 /// A table swapped under a held note fades across its ticks: the output
