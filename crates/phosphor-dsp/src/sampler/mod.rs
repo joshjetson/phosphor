@@ -664,12 +664,12 @@ impl Plugin for Sampler {
         self.preview.set(preview, self.sample_rate);
     }
 
-    fn set_sampler_child(&mut self, child: Option<Box<dyn Plugin>>) {
+    fn set_sampler_child(&mut self, child: Option<Box<dyn Plugin>>) -> Option<Box<dyn Plugin>> {
         // Whatever the runners were playing was being played by the child
         // that is leaving. They let go of it here rather than keeping notes
         // held on an instrument that no longer exists.
         self.runners.silence();
-        self.child.set(child);
+        self.child.set(child)
     }
 
     fn set_sampler_child_param(&mut self, index: usize, value: f32) {

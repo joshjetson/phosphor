@@ -1,5 +1,5 @@
 //! What the front end builds before it sends: a track, an instrument, an
-//! insert, a MIDI effect — each made and started on the sender's thread at
+//! insert, a MIDI effect, a sampler's child — each made and started on the sender's thread at
 //! the engine's own rate and largest block, so the audio thread only moves
 //! it into place.
 //!
@@ -31,8 +31,9 @@ impl TrackShape {
     ///
     /// * an `AddTrack` for an instrument, audio or group track becomes the
     ///   built track's [`MixerCommand::InstallTrack`];
-    /// * a `SetInstrument`, `AddFx` or `AddMidiFx` has its box started
-    ///   (`init`) here and becomes the matching `Install…` command.
+    /// * a `SetInstrument`, `AddFx`, `AddMidiFx` or `SetSamplerChild` has
+    ///   its box started (`init`) here and becomes the matching `Install…`
+    ///   command.
     ///
     /// Every other command — the buses' and the master's `AddTrack` among
     /// them — is as it was. A hosted plugin's `init` only checks its rate:
@@ -56,6 +57,14 @@ impl TrackShape {
             MixerCommand::AddMidiFx { track_id, slot, mut fx } => {
                 fx.init(rate, block);
                 MixerCommand::InstallMidiFx { track_id, slot, fx }
+            }
+            // The sampler renders its child in blocks of its own size at
+            // its own rate, which are the engine's.
+            MixerCommand::SetSamplerChild { track_id, mut child } => {
+                if let Some(child) = child.as_mut() {
+                    child.init(rate, block);
+                }
+                MixerCommand::InstallSamplerChild { track_id, child }
             }
             other => other,
         }

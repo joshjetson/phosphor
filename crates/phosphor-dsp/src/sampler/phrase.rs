@@ -688,21 +688,17 @@ impl ChildHost {
         }
     }
 
-    /// Take the child, or take it away.
+    /// Take the child, or take it away, and hand back the one it replaces.
     ///
-    /// `init` is called here because this is where the allocation belongs:
-    /// the command that carries a child is charged the heavy rate exactly so
-    /// that building its voices, and freeing the child it replaces, are
-    /// inside the callback's budget. That the old child is freed on the
-    /// audio thread is the accepted `SetInstrument` precedent.
-    pub(super) fn set(&mut self, child: Option<Box<dyn Plugin>>) {
-        self.child = child;
-        if let Some(child) = self.child.as_mut() {
-            child.init(self.sample_rate, self.max_block);
-        }
+    /// The child arrives started, on the sending side, so this is a pointer
+    /// move on the audio thread; the old one goes back to the caller to be
+    /// freed somewhere that may take its time (see
+    /// `Plugin::set_sampler_child`).
+    pub(super) fn set(&mut self, child: Option<Box<dyn Plugin>>) -> Option<Box<dyn Plugin>> {
         // Whatever the old child was still ringing is gone with it, and a
         // new one has not sounded yet.
         self.idle = self.idle_limit;
+        std::mem::replace(&mut self.child, child)
     }
 
     pub(super) fn is_loaded(&self) -> bool {
