@@ -33,6 +33,7 @@ mod curves;
 mod keys;
 mod panel;
 mod percussion;
+mod scanner;
 mod tonewheel;
 
 #[cfg(test)]
@@ -53,6 +54,7 @@ use keys::click::Click;
 use keys::contacts::{BUSSES, MANUAL, PEDAL};
 use keys::{Key, Keyboard, Manual};
 use percussion::Percussion;
+use scanner::Scanner;
 use tonewheel::ToneGenerator;
 
 /// Fixed headroom trim on the output, after the level knob: lands the bank's
@@ -73,6 +75,7 @@ pub struct B3Organ {
     /// at a fixed tap — and the circuit that strikes it.
     percussion_source: Busses<BUSSES>,
     percussion: Percussion,
+    scanner: Scanner,
     sample_rate: f64,
     /// The tuning and leakage knobs the generator was last set from, as
     /// bits; `None` until it has been.
@@ -94,6 +97,7 @@ impl B3Organ {
             click: Click::new(),
             percussion_source: Busses::new(curves::wheel_level),
             percussion: Percussion::new(),
+            scanner: Scanner::new(44_100.0),
             sample_rate: 44_100.0,
             tuned_at: None,
             leaked_at: None,
@@ -200,9 +204,19 @@ impl B3Organ {
         self.pedal.glide();
         self.percussion_source.glide();
         let [upper, lower, pedal] = self.click.play(wheels);
-        let manuals = (self.upper.play(wheels) + upper) + (self.lower.play(wheels) + lower) + (self.pedal.play(wheels) + pedal);
+        let upper = self.upper.play(wheels) + upper;
+        let lower = (self.lower.play(wheels) + lower) + (self.pedal.play(wheels) + pedal);
         let percussion = self.percussion.play(self.percussion_source.play(wheels));
-        let out = soft_saturate((manuals + percussion) * console.level * OUTPUT_TRIM);
+        // Each manual through the scanner or round it, by its tablet; the
+        // percussion joins after, so it never wobbles.
+        let (wet, dry) = match (console.vibrato_upper, console.vibrato_lower) {
+            (true, true) => (upper + lower, 0.0),
+            (true, false) => (upper, lower),
+            (false, true) => (lower, upper),
+            (false, false) => (0.0, upper + lower),
+        };
+        let vibrato = if console.vibrato_upper || console.vibrato_lower { self.scanner.play(wet, console.vibrato) } else { 0.0 };
+        let out = soft_saturate((dry + vibrato + percussion) * console.level * OUTPUT_TRIM);
         (out, out)
     }
 }
@@ -228,6 +242,7 @@ impl Plugin for B3Organ {
         self.tuned_at = None;
         self.click.set_rate(sample_rate);
         self.percussion.set_rate(sample_rate);
+        self.scanner = Scanner::new(sample_rate);
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -291,6 +306,7 @@ impl Plugin for B3Organ {
         self.release_all();
         self.click.reset();
         self.percussion.reset();
+        self.scanner.reset();
         self.generator.reset();
     }
 }

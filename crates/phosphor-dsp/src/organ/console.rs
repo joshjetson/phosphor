@@ -2,11 +2,14 @@
 //! function of the 64 controls, so what a control does is in one place and
 //! can be tested without playing a note.
 
+use crate::switch::selector;
+
 use super::curves::{self, drawbar_gain, pedal_gains, PEDAL_CONTACTS};
 use super::keys::contacts::BUSSES;
 use super::keys::Routing;
 use super::panel::*;
 use super::percussion::{self, Tablets};
+use super::scanner::Setting;
 
 /// Everything a block plays by.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -21,6 +24,11 @@ pub(crate) struct Console {
     /// only), and its source busbar's gains.
     pub percussion: Option<Tablets>,
     pub percussion_source: [f32; BUSSES],
+    /// The vibrato knob, and which manuals its tablets send through it:
+    /// the lower tablet carries the pedals too (V).
+    pub vibrato: Setting,
+    pub vibrato_upper: bool,
+    pub vibrato_lower: bool,
     pub click: f32,
     pub tune: f32,
     pub leakage: f32,
@@ -58,6 +66,9 @@ impl Console {
             pedal: pedal_gains(drawbar_position(p[P_PEDAL_16]), drawbar_position(p[P_PEDAL_8])),
             percussion,
             percussion_source,
+            vibrato: Setting::from_position(selector(p[P_VIBRATO], VIBRATOS.len())),
+            vibrato_upper: is_on(p[P_VIB_UPPER]),
+            vibrato_lower: is_on(p[P_VIB_LOWER]),
             click: p[P_CLICK],
             tune: p[P_TUNE],
             leakage: p[P_LEAKAGE],
