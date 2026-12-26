@@ -43,7 +43,7 @@ use crate::midi::{in_order, MAX_EVENTS};
 
 use super::chorus::BbdChorus;
 use super::noise::NoiseGen;
-use super::selector::{knob_for, selector};
+use super::switches::{knob_for, selector};
 use bank::BANK;
 use curves::*;
 use lfo::JunoLfo;
