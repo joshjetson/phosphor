@@ -820,9 +820,9 @@ SetSendLevel t14 B=0
 SetKeySource t14 None
 AddTrack Instrument id=15 muted=false soloed=false armed=true volume=0.75
 SetInstrument t15 Wavetable
-SetParameter t15 0=0.03125
+SetParameter t15 0=0.005
 SetParameter t15 1=0.75
-SetParameter t15 2=0.0625
+SetParameter t15 2=0.010204081
 SetParameter t15 3=0.6666667
 SetParameter t15 4=0.035714287
 SetParameter t15 5=0
@@ -842,7 +842,7 @@ SetParameter t15 18=0.25
 SetParameter t15 19=0.16666667
 SetParameter t15 20=0.125
 SetParameter t15 21=0.25
-SetParameter t15 22=0.0625
+SetParameter t15 22=0.010204081
 SetParameter t15 23=0.6666667
 SetParameter t15 24=0.035714287
 SetParameter t15 25=0

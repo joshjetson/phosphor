@@ -256,7 +256,7 @@ fn the_one_knob_banks_get_a_named_row() {
     assert_eq!(names(I::Juno60), ["1", "2", "3", "4", "5", "6", "7"]);
     assert_eq!(names(I::Synth), ["P", "A", "B", "M", "W"]);
     assert_eq!(names(I::Cs80), ["A", "B"]);
-    assert_eq!(names(I::Wavetable), ["init", "bass", "lead", "pad", "pluck", "keys", "fx"]);
+    assert_eq!(names(I::Wavetable), ["init", "bass", "lead", "pad", "pluck", "keys", "chord", "seq", "fx", "texture"]);
     assert_eq!(names(I::Prophet6), ["1", "2", "3", "4", "5"]);
     assert_eq!(bank_label(I::Juno106, &panel_on(I::Juno106, 8 * 9 + 3)).as_deref(), Some("B2"));
 }

@@ -1,8 +1,9 @@
 //! A table of the player's own on an oscillator.
 //!
 //! An oscillator's table knob steps the factory tables. Importing a file
-//! puts a user table on the oscillator in their place, remembering where
-//! the knob stood: the user table plays while the knob stays there and
+//! puts a user table on the oscillator in their place, remembering which
+//! factory place the knob named: the user table plays while the knob stays
+//! there and
 //! shows as `USER:<name>`; a turn of the knob is back on the factory list,
 //! and an undo of the turn brings the user table back with the knob.
 //!
@@ -17,8 +18,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use phosphor_dsp::wavetable::factory_tables;
-use phosphor_dsp::wavetable::panel::{osc, osc_param, OSCS};
+use phosphor_dsp::wavetable::panel::OSCS;
+use phosphor_dsp::wavetable::{factory_table, factory_tables};
 use phosphor_dsp::wavetable::table::factory;
 use phosphor_plugin::wavetable::{Wavetable, FRAME};
 
@@ -30,9 +31,10 @@ pub struct UserTable {
     pub name: String,
     /// The id of the table its bytes build.
     pub id: u64,
-    /// Where the oscillator's table knob stood when the table was put on
-    /// it.
-    pub knob: f32,
+    /// The factory table the oscillator's table knob named when the table
+    /// was put on it — a place in the list, not the knob's value, so a list
+    /// that grows (and with it every place's value) keeps it on.
+    pub place: usize,
     /// The file and what it holds; `None` while it is missing.
     pub found: Option<Found>,
 }
@@ -58,18 +60,18 @@ impl UserTable {
     /// # Errors
     ///
     /// Words for a player when the bytes are not such a file.
-    pub fn from_bytes(name: &str, bytes: Arc<[u8]>, knob: f32) -> Result<Self, String> {
+    pub fn from_bytes(name: &str, bytes: Arc<[u8]>, place: usize) -> Result<Self, String> {
         let wav = files::riff::read(&bytes)?;
         let smooth = wav.clm.as_deref().and_then(files::riff::clm_frames).and_then(|(_, s)| s).unwrap_or(true);
         let table = files::build_table(name, &wav.samples, FRAME, smooth).ok_or("the table file holds no whole frame")?;
         let points = Arc::from(&wav.samples[..table.frames() * FRAME]);
-        Ok(Self { name: name.to_string(), id: table.id(), knob, found: Some(Found { bytes, points, table: Arc::new(table) }) })
+        Ok(Self { name: name.to_string(), id: table.id(), place, found: Some(Found { bytes, points, table: Arc::new(table) }) })
     }
 
     /// A table a song names that could not be found.
     #[must_use]
-    pub fn missing(name: &str, id: u64, knob: f32) -> Self {
-        Self { name: name.to_string(), id, knob, found: None }
+    pub fn missing(name: &str, id: u64, place: usize) -> Self {
+        Self { name: name.to_string(), id, place, found: None }
     }
 
     /// The table, while it is found.
@@ -102,20 +104,20 @@ pub enum Imported {
 }
 
 /// The file at `path` as a user table for an oscillator whose table knob
-/// stands at `knob` — or, with `frame`, its points cut into frames of that
-/// size whatever the file says.
+/// names factory place `place` — or, with `frame`, its points cut into
+/// frames of that size whatever the file says.
 ///
 /// # Errors
 ///
 /// Words for a player when the file cannot be read or holds no frame.
-pub fn import(path: &Path, frame: Option<usize>, knob: f32) -> Result<Imported, String> {
+pub fn import(path: &Path, frame: Option<usize>, place: usize) -> Result<Imported, String> {
     let name = files::table_name(path);
     let (points, frame, smooth) = match (files::read(path)?, frame) {
         (Contents::Frames { points, .. } | Contents::AskFrameSize { points }, Some(frame)) => (points, frame, true),
         (Contents::Frames { points, frame, smooth }, None) => (points, frame, smooth),
         (Contents::AskFrameSize { points }, None) => return Ok(Imported::AskFrameSize { name, points }),
     };
-    from_points(&name, &points, frame, smooth, knob).map(Imported::Table)
+    from_points(&name, &points, frame, smooth, place).map(Imported::Table)
 }
 
 /// `points` in frames of `frame` as a user table, built from the file its
@@ -126,17 +128,17 @@ pub fn import(path: &Path, frame: Option<usize>, knob: f32) -> Result<Imported, 
 /// # Errors
 ///
 /// Words for a player when not one whole frame is there.
-pub fn from_points(name: &str, points: &[f32], frame: usize, smooth: bool, knob: f32) -> Result<UserTable, String> {
+pub fn from_points(name: &str, points: &[f32], frame: usize, smooth: bool, place: usize) -> Result<UserTable, String> {
     let short = || format!("{name} is shorter than one frame of {frame} points");
     if frame == FRAME {
         let whole = (points.len() / FRAME).min(phosphor_plugin::wavetable::MAX_FRAMES) * FRAME;
         if whole == 0 {
             return Err(short());
         }
-        return UserTable::from_bytes(name, Arc::from(files::riff::write(&points[..whole], FRAME, smooth)), knob);
+        return UserTable::from_bytes(name, Arc::from(files::riff::write(&points[..whole], FRAME, smooth)), place);
     }
     let first = files::build_table(name, points, frame, smooth).ok_or_else(short)?;
-    UserTable::from_bytes(name, Arc::from(files::table_bytes(&first)), knob)
+    UserTable::from_bytes(name, Arc::from(files::table_bytes(&first)), place)
 }
 
 /// Whether two sets of user tables are the same: oscillator by oscillator,
@@ -146,12 +148,12 @@ pub fn same_tables(a: &UserTables, b: &UserTables) -> bool {
     a.iter().zip(b).all(|(x, y)| super::same_handle(x.as_ref(), y.as_ref()))
 }
 
-/// Oscillator `o`'s user table on `params`, while its table knob stands
-/// where it did when the table was put on.
+/// Oscillator `o`'s user table on `params`, while its table knob names the
+/// factory place it did when the table was put on.
 #[must_use]
 pub fn active<'a>(params: &[f32], user: &'a UserTables, o: usize) -> Option<&'a Arc<UserTable>> {
-    let knob = params.get(osc_param(o, osc::TABLE)).copied()?;
-    user.get(o)?.as_ref().filter(|u| u.knob == knob)
+    let place = factory_table(params, o);
+    user.get(o)?.as_ref().filter(|u| u.place == place)
 }
 
 /// Every oscillator's table as it plays: its user table where one is
@@ -176,11 +178,11 @@ impl crate::state::NavState {
         phosphor_dsp::wavetable::panel::osc_of(self.clip_view.synth_param_cursor).map(|(o, _)| o)
     }
 
-    /// Where oscillator `o`'s table knob stands now: what a table put on it
-    /// remembers.
+    /// The factory place oscillator `o`'s table knob names now: what a
+    /// table put on it remembers.
     #[must_use]
-    pub fn table_knob(&self, o: usize) -> f32 {
-        self.wavetable_panel().and_then(|p| p.get(osc_param(o, osc::TABLE)).copied()).unwrap_or(0.0)
+    pub fn table_place(&self, o: usize) -> usize {
+        self.wavetable_panel().map_or(0, |p| factory_table(p, o))
     }
 
     /// `table` put on oscillator `o` of the cursor's wavetable track, as one
@@ -199,7 +201,7 @@ impl crate::state::NavState {
             return Some(Arc::clone(found));
         }
         let table = tables_of(params, user)[o].clone();
-        UserTable::from_bytes(table.name(), Arc::from(files::table_bytes(&table)), self.table_knob(o)).ok().map(Arc::new)
+        UserTable::from_bytes(table.name(), Arc::from(files::table_bytes(&table)), self.table_place(o)).ok().map(Arc::new)
     }
 
     /// What oscillator `o`'s table knob reads while a user table is on it:

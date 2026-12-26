@@ -205,6 +205,13 @@ fn wavetable_patch(index: usize) -> wavetable::WavetableSynth {
     synth
 }
 
+/// The wavetable synth on the factory patch called `name`: found by name,
+/// so a bank that grows does not point this at another patch.
+fn wavetable_named(name: &str) -> wavetable::WavetableSynth {
+    let index = wavetable::bank::PATCH_NAMES.iter().position(|&n| n == name).expect("no wavetable patch has that name");
+    wavetable_patch(index)
+}
+
 fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
     // The organ's loudest program on an eight-note chord is Big Chords; the
     // loudest its panel goes is every drawbar out with the percussion at
@@ -281,9 +288,11 @@ fn loudest_patches() -> Vec<(&'static str, Box<dyn Plugin>)> {
         ("phosphor", Box::new(synth::PhosphorSynth::new())),
         ("b3 Big Chords", Box::new(b3_big)),
         ("b3 Full Organ, percussion and drive", Box::new(b3_full)),
-        // The wavetable's loudest on an eight-note chord: Hollow Pad, three
-        // unison voices and pink noise through a resonant four-pole.
-        ("wavetable Hollow Pad", Box::new(wavetable_patch(9))),
+        // The wavetable's loudest on an eight-note chord, level-matched
+        // bank and all: Zap's strike (peak 0.327) and, held, Organ Bars'
+        // drawbars at full level (0.326).
+        ("wavetable Zap", Box::new(wavetable_named("Zap"))),
+        ("wavetable Organ Bars", Box::new(wavetable_named("Organ Bars"))),
     ]
 }
 

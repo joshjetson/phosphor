@@ -425,8 +425,8 @@ impl NavState {
     /// `frames` made oscillator `osc`'s own table, as one undo step — or,
     /// with `ride` while the frame is held, folded into the hold's step.
     fn commit_frames(&mut self, osc: usize, frames: &Frames, label: &'static str, ride: bool) -> Step {
-        let knob = self.table_knob(osc);
-        let table = match user::from_points(&frames.name, &frames.points, FRAME, frames.smooth, knob) {
+        let place = self.table_place(osc);
+        let table = match user::from_points(&frames.name, &frames.points, FRAME, frames.smooth, place) {
             Ok(table) => table,
             Err(e) => return Step::say(e),
         };

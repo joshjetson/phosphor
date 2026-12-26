@@ -119,9 +119,10 @@ fn a_table_without_its_pyramid_aliases_loudly() {
 }
 
 /// Every factory table at its start, middle and end, low, middle and high
-/// on the keyboard. Measured at 48 kHz, the worst is Pulse Narrow at
-/// −88.4 dB (the thinnest pulse is nearly all top harmonics); the rest
-/// −95.8 or better.
+/// on the keyboard. Measured at 48 kHz, the worst is Tilt at −87.6 dB (its
+/// flattest frame is nearly as loud at the top as at the bottom), then
+/// Pulse Narrow at −88.4 (the thinnest pulse is nearly all top harmonics),
+/// FM 3:1 at −90.0 and Sync Saw at −90.7; the rest −92.8 or better.
 #[test]
 fn every_factory_table_stays_clean() {
     let fs = 48_000.0;
@@ -134,6 +135,26 @@ fn every_factory_table_stays_clean() {
                 assert!(db < -85.0, "{} at {position} on {midi}: {db:.1} dB", table.name());
             }
         }
+    }
+}
+
+/// Each factory table's worst alias over the same grid, printed: where the
+/// figures in the comment above come from.
+#[test]
+#[ignore = "a measurement, run by hand"]
+fn measure_every_factory_tables_worst_alias() {
+    let fs = 48_000.0;
+    for index in 0..factory::COUNT {
+        let table = factory::table(index);
+        let worst = [0.0, 0.5, 1.0]
+            .iter()
+            .flat_map(|&position| [36.0, 72.0, 108.0].map(|midi| (position, midi)))
+            .map(|(position, midi)| {
+                let (x, f0) = note(&table, midi_hz(midi), fs, position, WINDOW);
+                alias_db(&x, &[f0], fs, BAND_HZ)
+            })
+            .fold(f64::NEG_INFINITY, f64::max);
+        println!("{:<14} {worst:6.1} dB", table.name());
     }
 }
 

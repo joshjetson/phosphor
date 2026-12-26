@@ -42,7 +42,7 @@ impl App {
     /// say its frame size, the question.
     pub(crate) fn import_table_file(&mut self, path: &std::path::Path) {
         let o = self.table_import.osc;
-        match user::import(path, None, self.nav.table_knob(o)) {
+        match user::import(path, None, self.nav.table_place(o)) {
             Ok(Imported::Table(table)) => self.put_table(o, table),
             Ok(Imported::AskFrameSize { name, points }) => {
                 self.table_import.waiting = Some((name, points));
@@ -60,7 +60,7 @@ impl App {
             return;
         };
         let o = self.table_import.osc;
-        match user::from_points(&name, &points, frame, true, self.nav.table_knob(o)) {
+        match user::from_points(&name, &points, frame, true, self.nav.table_place(o)) {
             Ok(table) => self.put_table(o, table),
             Err(e) => self.flash(format!("could not import: {e}")),
         }

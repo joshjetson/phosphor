@@ -6,7 +6,8 @@
 //!
 //! A song carries its tables as files in its own folder (`<song>.samples`,
 //! where its recordings go), named for the table and its id, so the song
-//! names a table by name, id and knob alone and finds the file from those.
+//! names a table by name, id and factory place alone and finds the file
+//! from those.
 //! A table not in the song's folder is looked for in the library; one in
 //! neither keeps its place, missing (see [`super::user`]).
 
@@ -28,8 +29,9 @@ pub struct SavedTable {
     pub name: String,
     /// The table's id, what the file found must build.
     pub id: u64,
-    /// Where the table knob stood when the table was put on.
-    pub knob: f32,
+    /// The factory place the table knob named when the table was put on:
+    /// a place, as every selector is saved, so a longer list keeps it.
+    pub place: usize,
 }
 
 impl SavedTable {
@@ -50,7 +52,7 @@ pub fn saved_tables(track: &TrackState) -> Vec<SavedTable> {
     (0..OSCS)
         .filter_map(|o| {
             let t = user::active(&track.synth_params, &track.user_tables, o)?;
-            Some(SavedTable { osc: o, name: t.name.clone(), id: t.id, knob: t.knob })
+            Some(SavedTable { osc: o, name: t.name.clone(), id: t.id, place: t.place })
         })
         .collect()
 }
@@ -92,10 +94,10 @@ pub fn restore_tables(saved: &[SavedTable], session_dir: &Path) -> UserTables {
         let beside = folders
             .iter()
             .find_map(|dir| std::fs::read(dir.join(s.file_name())).ok())
-            .and_then(|bytes| UserTable::from_bytes(&s.name, Arc::from(bytes), s.knob).ok())
+            .and_then(|bytes| UserTable::from_bytes(&s.name, Arc::from(bytes), s.place).ok())
             .filter(|t| t.id == s.id);
-        let found = beside.or_else(|| library::dir().and_then(|d| library::find_in(&d, &s.name, s.id, s.knob)));
-        tables[s.osc] = Some(Arc::new(found.unwrap_or_else(|| UserTable::missing(&s.name, s.id, s.knob))));
+        let found = beside.or_else(|| library::dir().and_then(|d| library::find_in(&d, &s.name, s.id, s.place)));
+        tables[s.osc] = Some(Arc::new(found.unwrap_or_else(|| UserTable::missing(&s.name, s.id, s.place))));
     }
     tables
 }

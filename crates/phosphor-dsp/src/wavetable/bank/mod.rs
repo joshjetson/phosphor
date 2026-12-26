@@ -1,6 +1,8 @@
 //! The factory patches, a bank a category — init, bass, lead, pad, pluck,
-//! keys, fx — the bank's name the category's, shown on the panel's bank
-//! row.
+//! keys, chord, seq, fx, texture — the bank's name the category's, shown on
+//! the panel's bank row. Init's four macros come mapped and every patch is
+//! built on Init, so every patch's macros move something; every patch puts
+//! the mod wheel on something too, and velocity reaches the level in all.
 //!
 //! Every patch is written on top of Init in the units a player reads — a
 //! corner in hertz, a time in seconds, a detune in percent of the knob —
@@ -9,11 +11,14 @@
 //! Each category is a file of its own. All of them ours.
 
 mod bass;
+mod chord;
 mod keys;
 mod lead;
 mod pad;
 mod pluck;
+mod seq;
 mod sweep;
+mod texture;
 
 use super::curves::{cutoff_knob, lfo_knob, segment_knob, volume_knob};
 use super::filter::Kind;
@@ -28,18 +33,36 @@ use crate::switch::{knob_at, selector};
 /// One whole panel.
 pub type Panel = [f32; PARAM_COUNT];
 
+/// Where "Basic Shapes" holds its saw, as a position: where Init parks
+/// both oscillators.
+const SAW_POSITION: f32 = BASIC_SAW_FRAME as f32 / (factory::FRAMES[0] - 1) as f32;
+
+/// The LFO divisions patches lock to, as places in `lfo::DIVISIONS`.
+mod division {
+    pub const TWO_BARS: usize = 2;
+    pub const BAR: usize = 3;
+    pub const QUARTER: usize = 8;
+    pub const DOTTED_EIGHTH: usize = 9;
+    pub const EIGHTH: usize = 11;
+    pub const EIGHTH_TRIPLET: usize = 13;
+    pub const SIXTEENTH: usize = 14;
+}
+
 /// A factory patch: its name, and how it is made from Init.
 type Recipe = (&'static str, fn(&mut Patch));
 
 /// The categories, in patch order, each with its patches.
-const CATEGORIES: [(&str, &[Recipe]); 7] = [
+const CATEGORIES: [(&str, &[Recipe]); 10] = [
     ("init", &[("Init", |_| {})]),
     ("bass", bass::PATCHES),
     ("lead", lead::PATCHES),
     ("pad", pad::PATCHES),
     ("pluck", pluck::PATCHES),
     ("keys", keys::PATCHES),
+    ("chord", chord::PATCHES),
+    ("seq", seq::PATCHES),
     ("fx", sweep::PATCHES),
+    ("texture", texture::PATCHES),
 ];
 
 /// How many categories, and how many patches each holds, in patch order.
@@ -152,7 +175,7 @@ impl Patch {
             let k = |field| osc_param(o, field);
             p.switch(k(osc::ON), o == 0);
             p.pick(k(osc::TABLE), 0, factory::COUNT);
-            p.set(k(osc::POS), BASIC_SAW_FRAME as f32 / (factory::FRAMES[0] - 1) as f32);
+            p.set(k(osc::POS), SAW_POSITION);
             p.warp(o, Warp::Off, 0.0);
             p.unison(o, 1);
             p.set(k(osc::DETUNE), 0.35).set(k(osc::LEVEL), 0.8).set(k(osc::BLEND), 0.75);
@@ -226,6 +249,41 @@ impl Patch {
         self.pick(osc_param(o, osc::TABLE), table, factory::COUNT).set(osc_param(o, osc::POS), position)
     }
 
+    /// Oscillator `o`'s control `field` to `value`.
+    pub fn osc(&mut self, o: usize, field: usize, value: f32) -> &mut Self {
+        self.set(osc_param(o, field), value)
+    }
+
+    /// Oscillator B switched on, on factory table `table` at `position`,
+    /// `semis` semitones from the note.
+    pub fn osc_b(&mut self, table: usize, position: f32, semis: i32) -> &mut Self {
+        self.switch(osc_param(1, osc::ON), true).table(1, table, position).semis(1, semis)
+    }
+
+    /// Oscillator `o` tuned `semis` semitones from the note: whole octaves
+    /// on its octave selector, the rest on its semitone one.
+    pub fn semis(&mut self, o: usize, semis: i32) -> &mut Self {
+        let (octaves, rest) = (semis / 12, semis % 12);
+        self.pick(osc_param(o, osc::OCT), (3 + octaves) as usize, OCTAVES).pick(osc_param(o, osc::SEMI), (12 + rest) as usize, SEMITONES)
+    }
+
+    /// Filter 1's resonance and drive.
+    pub fn res(&mut self, resonance: f32, drive: f32) -> &mut Self {
+        self.set(filter_param(0, filt::RES), resonance).set(filter_param(0, filt::DRIVE), drive)
+    }
+
+    /// The patch's own volume, `db` decibels from Init's: the level match,
+    /// each patch trimmed so its loudest moment stands near Init's.
+    pub fn level(&mut self, db: f64) -> &mut Self {
+        self.set(P_VOLUME, volume_knob(db))
+    }
+
+    /// The mod wheel on control `dest` by `amount`: every patch puts it on
+    /// something worth reaching for.
+    pub fn wheel(&mut self, dest: usize, amount: f32) -> &mut Self {
+        self.route(Source::Wheel, dest, amount)
+    }
+
     /// Oscillator `o`'s stack of `voices`.
     pub fn unison(&mut self, o: usize, voices: usize) -> &mut Self {
         self.pick(osc_param(o, osc::UNISON), voices.clamp(1, UNISON_MAX) - 1, UNISON_MAX)
@@ -285,6 +343,14 @@ impl Patch {
     /// LFO `l` free of the tempo at `hz`.
     pub fn lfo_hz(&mut self, l: usize, hz: f64) -> &mut Self {
         self.switch(lfo_param(l, lfo::SYNC), false).set(lfo_param(l, lfo::RATE), lfo_knob(hz))
+    }
+
+    /// A stepped LFO `l` (a square, a sample-and-hold) with its edges
+    /// rounded a little, as a real gate's are, and started a quarter turn
+    /// in, so it steps just after each beat of its division rather than on
+    /// it — on it, a key let go on the beat lands on a step.
+    pub fn off_the_beat(&mut self, l: usize) -> &mut Self {
+        self.set(lfo_param(l, lfo::SMOOTH), 0.2).set(lfo_param(l, lfo::PHASE), 0.25)
     }
 
     /// LFO `l` faded in over `seconds` from each note's start.

@@ -142,13 +142,53 @@ fn every_factory_table_has_no_dc_and_peaks_at_one() {
     }
 }
 
+/// No factory table has a frame that all but vanishes: the build brings a
+/// table to one level by its loudest point, so a frame that stacks its
+/// harmonics into a spike would push every other frame down. Measured, the
+/// widest is Bell at −19.0 dB (its frames are a bell dying away), then
+/// Vowels High at −15.7 and Tilt at −15.5.
+#[test]
+fn no_factory_frame_falls_far_under_its_tables_loudest() {
+    for index in 0..factory::COUNT {
+        let table = factory::table(index);
+        let db = quietest_frame_db(&table);
+        assert!(db > -20.0, "{}'s quietest frame is {db:.1} dB under its loudest", table.name());
+    }
+}
+
+/// How far each table's quietest frame sits under its loudest, printed.
+#[test]
+#[ignore = "a measurement, run by hand"]
+fn measure_each_tables_frame_levels() {
+    for index in 0..factory::COUNT {
+        let table = factory::table(index);
+        println!("{:<14} {:6.1} dB", table.name(), quietest_frame_db(&table));
+    }
+}
+
+/// The quietest frame of `table` against its loudest, in decibels (≤ 0).
+fn quietest_frame_db(table: &phosphor_plugin::wavetable::Wavetable) -> f64 {
+    let level = |f: usize| (table.cycle(f).iter().map(|&v| f64::from(v) * f64::from(v)).sum::<f64>() / table.cycle(f).len() as f64).sqrt();
+    let levels: Vec<f64> = (0..table.frames()).map(level).collect();
+    let (low, high) = levels.iter().fold((f64::MAX, 0.0f64), |(lo, hi), &l| (lo.min(l), hi.max(l)));
+    20.0 * (low / high).log10()
+}
+
 /// A song stores a factory table by its place in the list: the names and
 /// their order are forever.
 #[test]
 fn the_factory_tables_keep_their_names_and_places() {
+    // The first eight shipped first; the rest went on after them.
     assert_eq!(
         factory::NAMES,
-        ["Basic Shapes", "Sine to Saw", "Saw Square", "Pulse Narrow", "Sine Fold", "Drawbars", "Hollow Sweep", "Resonance"]
+        [
+            "Basic Shapes", "Sine to Saw", "Saw Square", "Pulse Narrow", "Sine Fold", "Drawbars", "Hollow Sweep", "Resonance",
+            "Ladder Saw", "Ladder Pulse", "Soft Saw", "Saw Octaves", "Tri to Saw", "Sync Saw", "Sync Square", "Sync Sine",
+            "Bit Steps", "Rate Steps", "Hashed", "Tanh Drive", "Diode", "PD Saw", "PD Square", "Wrap Fold", "Peak Walk",
+            "Vowels", "Vowels High", "Talk", "FM 1:1", "FM 2:1", "FM 3:1", "FM Feedback", "FM Two Mods",
+            "Notch Walk", "Comb Sweep", "Tilt", "Odd to Even", "Blur", "Stretch", "Cluster", "Glass",
+            "Breath", "Grit", "Reed", "Brass", "Strings", "Pluck Decay", "Bell", "Noise Steps",
+        ]
     );
     for (index, name) in factory::NAMES.iter().enumerate() {
         assert_eq!(factory::table(index).name(), *name);

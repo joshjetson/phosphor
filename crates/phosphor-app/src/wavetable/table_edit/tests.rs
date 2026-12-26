@@ -170,7 +170,7 @@ fn measure_an_edit_of_256_frames() {
         nav.add_table_frame();
     }
     let points: Vec<f32> = frames(&nav).frame(0).repeat(256);
-    let table = user::from_points("big", &points, FRAME, true, nav.table_knob(0)).unwrap();
+    let table = user::from_points("big", &points, FRAME, true, nav.table_place(0)).unwrap();
     nav.put_user_table(0, table);
     let started = std::time::Instant::now();
     nav.hold_table_frame();

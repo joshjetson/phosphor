@@ -55,11 +55,11 @@ pub fn keep_in(dir: &Path, table: &UserTable) -> Result<PathBuf, String> {
 /// The table called `name` whose id is `id`, looked for in the library
 /// folder `dir`: under its name, or a numbered copy of it.
 #[must_use]
-pub fn find_in(dir: &Path, name: &str, id: u64, knob: f32) -> Option<UserTable> {
+pub fn find_in(dir: &Path, name: &str, id: u64, place: usize) -> Option<UserTable> {
     let base = file_name(name);
     let entries = std::fs::read_dir(dir).ok()?;
     entries.flatten().map(|e| e.path()).filter(|p| p.file_stem().is_some_and(|s| s.to_string_lossy().starts_with(&base))).find_map(|path| {
         let bytes: Arc<[u8]> = Arc::from(std::fs::read(&path).ok()?);
-        UserTable::from_bytes(name, bytes, knob).ok().filter(|t| t.id == id)
+        UserTable::from_bytes(name, bytes, place).ok().filter(|t| t.id == id)
     })
 }
