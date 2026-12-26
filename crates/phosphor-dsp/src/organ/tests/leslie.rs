@@ -1,19 +1,19 @@
-//! The Leslie: its rotors' speeds and how they get there, the horn's
+//! The Leslie: its rotors' speeds and how they get there, each rotor's
 //! Doppler, the crossover, and what the player's controllers do to it.
 
 use std::f64::consts::{PI, TAU};
 
 use super::{organ_with, render, RATE};
+use crate::filter::OnePole;
+use crate::organ::leslie::cabinet::{DRUM_SWING, DRUM_THROB, HORN_RADIUS, MIC_DISTANCE};
 use crate::organ::leslie::motor::Motor;
-use crate::organ::leslie::rotor::path;
+use crate::organ::leslie::rotor::{path, SOUND};
 use crate::organ::leslie::{Crossover, Leslie, Settings, Speed};
 use crate::organ::*;
 use crate::testkit::{fm_deviation, track_component};
 use phosphor_plugin::Plugin;
 
 const BLOCK: usize = 128;
-const HORN_RADIUS: f64 = 0.17;
-const SOUND: f64 = 343.0;
 
 fn settings(speed: Speed) -> Settings {
     Settings { speed, bypass: false, horn_db: 0.0, ramp: 1.0, spread: PI }
@@ -23,7 +23,7 @@ fn settings(speed: Speed) -> Settings {
 /// `seconds`: both microphones.
 fn through(speed: Speed, hz: f64, seconds: f64) -> (Vec<f32>, Vec<f32>) {
     let mut leslie = Leslie::new(RATE);
-    leslie.reset(speed);
+    leslie.reset(settings(speed));
     let frames = (seconds * RATE) as usize;
     let (mut left, mut right) = (Vec::with_capacity(frames), Vec::with_capacity(frames));
     for start in (0..frames).step_by(BLOCK) {
@@ -118,29 +118,50 @@ fn stop_brakes_the_rotors() {
     assert!(10.0 * (high / low).log10() < 0.1);
 }
 
-/// The Doppler shift is the horn's mouth speed over the speed of sound:
-/// the path to a microphone changes at most r·ω, at the angle where the
-/// mouth moves straight toward it. Heard, the horn's fast rate is in the
-/// pitch of a treble tone, near that (the base leak and the walls'
-/// reflections, arriving at other angles, mix with it).
+/// How far a tone at `hz` through a Leslie turning fast wavers in pitch at
+/// `rate` turns a second, as a fraction of its frequency.
+fn wavering(hz: f64, rate: f64, speed: Speed) -> f64 {
+    let (left, _) = through(speed, hz, 2.0);
+    let track = fm_deviation(&left[(0.2 * RATE) as usize..], hz, RATE);
+    track_component(&track, rate, RATE)
+}
+
+/// A Doppler shift is a source's speed toward the microphone over the
+/// speed of sound: a source `r` from the axis changes its path at most r·ω,
+/// where it moves straight at the microphone.
+///
+/// The horn's mouth travels its radius, and a treble tone wavers near that
+/// (the base leak and the walls' reflections, arriving at other angles, mix
+/// with it): about ±36 cents fast. The drum's sound leaves from much nearer
+/// the axis ([`DRUM_SWING`]), and its throb's moving corner adds a delay
+/// that swings in step with the path, so a bass tone wavers by the two
+/// together: under half the horn's.
 #[test]
-fn the_horn_shifts_the_pitch_by_its_speed_over_sound() {
-    let distance = 0.6;
+fn each_rotor_shifts_the_pitch_by_its_speed_over_sound() {
     let steepest = (0..100_000)
         .map(|i| TAU * f64::from(i) / 100_000.0)
-        .map(|theta| (path((theta + 1.0e-7).cos(), HORN_RADIUS, distance) - path(theta.cos(), HORN_RADIUS, distance)) / 1.0e-7)
+        .map(|theta| (path((theta + 1.0e-7).cos(), HORN_RADIUS, MIC_DISTANCE) - path(theta.cos(), HORN_RADIUS, MIC_DISTANCE)) / 1.0e-7)
         .fold(0.0f64, |m, d| m.max(d.abs()));
     assert!((steepest / HORN_RADIUS - 1.0).abs() < 1.0e-3, "{steepest}");
 
-    let omega = TAU * 400.0 / 60.0;
-    let doppler = HORN_RADIUS * omega / SOUND;
-    let (treble, _) = through(Speed::Fast, 4_000.0, 2.0);
-    let track = fm_deviation(&treble[(0.2 * RATE) as usize..], 4_000.0, RATE);
-    let heard = track_component(&track, 400.0 / 60.0, RATE);
-    assert!((0.5..1.1).contains(&(heard / doppler)), "heard {heard} against {doppler}");
-    let (still, _) = through(Speed::Stop, 4_000.0, 2.0);
-    let track = fm_deviation(&still[(0.2 * RATE) as usize..], 4_000.0, RATE);
-    assert!(track_component(&track, 400.0 / 60.0, RATE) < 1.0e-4);
+    let (horn_hz, drum_hz) = (400.0 / 60.0, 342.0 / 60.0);
+    let horn_doppler = HORN_RADIUS * TAU * horn_hz / SOUND;
+    let horn = wavering(4_000.0, horn_hz, Speed::Fast);
+    assert!((0.5..1.1).contains(&(horn / horn_doppler)), "horn {horn} against {horn_doppler}");
+
+    // A one-pole's delay at low frequencies is (1 − a)/a samples: the
+    // throb's swings between its two corners, half of that either way.
+    let delay = |hz: f64| {
+        let a = OnePole::coefficient(hz, RATE);
+        (1.0 - a) / a / RATE
+    };
+    let throb_swing = SOUND * 0.5 * (delay(DRUM_THROB.1) - delay(DRUM_THROB.0));
+    let drum_expected = (DRUM_SWING + throb_swing) * TAU * drum_hz / SOUND;
+    let drum = wavering(150.0, drum_hz, Speed::Fast);
+    assert!((0.8..1.1).contains(&(drum / drum_expected)), "drum {drum} against {drum_expected}");
+    assert!(drum < 0.5 * horn, "the drum wavers {drum}, the horn {horn}");
+    assert!(wavering(4_000.0, horn_hz, Speed::Stop) < 1.0e-4);
+    assert!(wavering(150.0, drum_hz, Speed::Stop) < 1.0e-4);
 }
 
 /// The crossover's two halves add back to the input, flat to half a
@@ -164,11 +185,53 @@ fn the_crossover_sums_flat() {
     }
 }
 
+/// The bypass switch fades over a few milliseconds rather than jumping, and
+/// a cabinet switched back in plays what is being played now: past the
+/// fade it sounds exactly as one that was never bypassed.
+#[test]
+fn bypass_fades_and_comes_back_current() {
+    let tone = |n: usize| (0.3 * (TAU * 1_000.0 * n as f64 / RATE).sin()) as f32;
+    let (mut switched, mut steady) = (Leslie::new(RATE), Leslie::new(RATE));
+    switched.reset(settings(Speed::Fast));
+    steady.reset(settings(Speed::Fast));
+    // In for a fifth of a second, out for a fifth, back in for a fifth.
+    let fifth = (0.2 * RATE) as usize / BLOCK * BLOCK;
+    let fade = (0.015 * RATE) as usize;
+    let (mut out, mut reference) = (Vec::new(), Vec::new());
+    for start in (0..3 * fifth).step_by(BLOCK) {
+        let bypass = (fifth..2 * fifth).contains(&start);
+        switched.begin_block(Settings { bypass, ..settings(Speed::Fast) }, BLOCK);
+        steady.begin_block(settings(Speed::Fast), BLOCK);
+        for n in start..start + BLOCK {
+            out.push(switched.play(tone(n)).0);
+            reference.push(steady.play(tone(n)).0);
+        }
+    }
+    // A click is a step between neighbouring samples bigger than either
+    // the cabinet or the wire ever takes.
+    let steepest = |x: &[f32]| x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    let wire: Vec<f32> = (0..3 * fifth).map(tone).collect();
+    let allowed = steepest(&reference).max(steepest(&wire));
+    assert!(steepest(&out) <= 1.05 * allowed, "a click: {} against {allowed}", steepest(&out));
+    for n in fifth + fade..2 * fifth {
+        assert_eq!(out[n], wire[n], "not a wire at {n}");
+    }
+    // From the first sample back, the cabinet's share is the cabinet that
+    // never left: nothing left over in its lines from before the bypass.
+    for n in 2 * fifth..3 * fifth {
+        let share = ((n - 2 * fifth + 1) as f32 / fade as f32).min(1.0);
+        let expected = share * reference[n] + (1.0 - share) * wire[n];
+        assert!((out[n] - expected).abs() < 1.0e-3, "stale at {n}: {} against {expected}", out[n]);
+    }
+}
+
 /// Bypassed it is a wire; with the microphones together it is mono.
 #[test]
 fn bypass_is_a_wire_and_no_spread_is_mono() {
     let mut leslie = Leslie::new(RATE);
-    leslie.begin_block(Settings { bypass: true, ..settings(Speed::Fast) }, BLOCK);
+    let bypassed = Settings { bypass: true, ..settings(Speed::Fast) };
+    leslie.reset(bypassed);
+    leslie.begin_block(bypassed, BLOCK);
     for i in 0..BLOCK {
         let x = i as f32 / BLOCK as f32 - 0.5;
         assert_eq!(leslie.play(x), (x, x));

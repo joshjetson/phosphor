@@ -235,7 +235,7 @@ impl B3Organ {
     fn settle(&mut self) {
         let console = Console::read(&self.params);
         self.preamp.snap(curves::expression_gains(f64::from(console.expression), console.soft));
-        self.leslie.reset(console.leslie.speed);
+        self.leslie.reset(console.leslie);
     }
 
     /// One sample of the whole organ: the wheels turn, each manual sums

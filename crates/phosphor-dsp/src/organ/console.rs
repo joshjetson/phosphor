@@ -57,8 +57,7 @@ impl Console {
         let upper_on_b = is_on(p[P_UPPER_SET]);
         let mut upper = bars(p, if upper_on_b { P_UPPER_B } else { P_UPPER_A });
         let lower = bars(p, if is_on(p[P_LOWER_SET]) { P_LOWER_B } else { P_LOWER_A });
-        let percussion =
-            (is_on(p[P_PERC]) && upper_on_b).then(|| Tablets { soft: is_on(p[P_PERC_SOFT]), fast: is_on(p[P_PERC_FAST]) });
+        let percussion = percussion_on(p).then(|| Tablets { soft: is_on(p[P_PERC_SOFT]), fast: is_on(p[P_PERC_FAST]) });
         let mut percussion_source = [0.0; BUSSES];
         if let Some(tablets) = percussion {
             // The 1' busbar is the percussion's key sensor, not a drawbar's,

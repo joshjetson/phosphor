@@ -23,6 +23,23 @@ pub(crate) const HORN_RADIUS: f64 = 0.17;
 pub(crate) const DRUM_RADIUS: f64 = 0.22;
 pub(crate) const MIC_DISTANCE: f64 = 0.6;
 
+/// How far round the axis the drum's sound comes from: the radius its
+/// Doppler shift is read at (E).
+///
+/// The horn's mouth is a small source that really travels its radius. The
+/// drum's woofer stays put: it fires down into the drum, and what turns is
+/// the scoop that throws the sound out sideways. At the drum's wavelengths,
+/// 0.4 m at the crossover and metres below it, against a drum 0.4 m across
+/// inside a closed lower cabinet, the sound wraps round the baffle and
+/// leaves through the louvres from nearly the axis; only part of it is
+/// steered by the scoop. Taken as about a quarter of the drum's radius,
+/// which puts the drum's own Doppler near 9 cents fast against the horn's
+/// 36. The throb's moving corner adds about as much again (its delay rises
+/// as the scoop turns away, in step with the path), so the bass wavers by
+/// roughly half what the treble does, and its level and top move far more:
+/// the throb, not a pitch, as the drum is described.
+pub(crate) const DRUM_SWING: f64 = 0.05;
+
 /// A rotor's level turned fully away from a microphone, as a fraction of
 /// its level facing it: the horn about 9 dB down, the drum 6.
 pub(crate) const HORN_AWAY: f64 = 0.35;

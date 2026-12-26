@@ -13,15 +13,20 @@ const PEDAL_FOOTAGES: [&str; 2] = ["16'", "8'"];
 /// A set of drawbars on the console.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Set {
-    UpperB,
     UpperA,
-    LowerB,
+    UpperB,
     LowerA,
+    LowerB,
     Pedal,
 }
 
 impl Set {
-    pub const ALL: [Self; 5] = [Self::UpperB, Self::UpperA, Self::LowerB, Self::LowerA, Self::Pedal];
+    /// In the order the face shows them: each manual's two sets as they sit
+    /// on the console, the A# set left of the B, the upper manual first, and
+    /// the pedals last, as organ clones list their parts (the console
+    /// has the pedals' two bars between the manuals', within reach of both
+    /// hands, which is about reach rather than reading).
+    pub const ALL: [Self; 5] = [Self::UpperA, Self::UpperB, Self::LowerA, Self::LowerB, Self::Pedal];
 
     /// Its first control on the panel.
     #[must_use]
@@ -100,7 +105,6 @@ impl Set {
     /// percussion on, the upper B set's 1' is its key sensor and silent.
     #[must_use]
     pub fn silenced(self, params: &[f32]) -> Option<usize> {
-        let on = |index: usize| is_on(params.get(index).copied().unwrap_or(0.0));
-        (self == Self::UpperB && on(P_PERC) && on(P_UPPER_SET)).then_some(SENSOR_BUS)
+        (self == Self::UpperB && percussion_on(params)).then_some(SENSOR_BUS)
     }
 }

@@ -2,10 +2,11 @@
 //! away, on the upper manual's B set only.
 //!
 //! The circuit (V: service manual §2-36 to 2-38): the source is the 4' or
-//! 2⅔' busbar, taken before its drawbar, so it sounds whatever that bar is
-//! set to; the 1' busbar is disconnected from its drawbar and used to sense
-//! a key going down, which is why the 1' drawbar is silent while percussion
-//! is on. One capacitor holds the envelope for the whole manual, so it is
+//! 2⅔' busbar, tapped ahead of its drawbar, so the percussion sounds at the
+//! same level however that drawbar is set, pushed fully in included; the 1'
+//! busbar is disconnected from its drawbar and used to sense a key going
+//! down, which is why the 1' drawbar is silent while percussion is on. One
+//! capacitor holds the envelope for the whole manual, so it is
 //! **single-trigger**: it strikes from an all-keys-up state and not again
 //! until every upper key is up and the grid has recharged. A key added
 //! while it is dying away sounds through it at whatever level it has
