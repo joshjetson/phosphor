@@ -65,6 +65,22 @@ impl JunoDco {
         Self { polarity, ..self }
     }
 
+    /// The DCO for voice `voice` of six, its ramp started where that voice's
+    /// own counter might be.
+    ///
+    /// On the instrument each voice's counter has run free since power-on,
+    /// so no two are in step. Six ramps started together sum as one, and
+    /// unison is one voice six times as loud; six at random phases sum, on
+    /// average, to √6 of a voice in every harmonic. These six are a fixed
+    /// draw that does just that — each of the first eight harmonics sums to
+    /// between 1.7 and 3.0 — so every render is the same. An even spread
+    /// round the cycle would not do: the golden-ratio steps tried first left
+    /// the fundamental at 0.85 of one voice.
+    pub(super) fn for_voice(voice: usize) -> Self {
+        const START: [f64; 6] = [0.0, 0.9278, 0.3012, 0.9168, 0.1435, 0.478];
+        Self { phase: START[voice % START.len()], ..Self::new() }
+    }
+
     pub(super) fn set_freq(&mut self, freq: f64, sr: f64) {
         self.dt = step_for(freq, sr);
         self.next_dt = self.dt;

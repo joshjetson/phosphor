@@ -61,8 +61,21 @@ fn every_patch_fingerprint() -> u64 {
     hash
 }
 
-/// The constant is the hash this phrase gave on the owner's Mac before
-/// the Juno-60's code was split up to share its parts with the Juno-106.
+/// The constant is the hash this phrase gives on the owner's Mac. It was
+/// first taken before the Juno-60's code was split up to share its parts
+/// with the Juno-106, and held through that work to the bit. It moved once,
+/// on purpose, for four improvements together:
+///
+/// - the six voices start at the free-running phases of `JunoDco::for_voice`
+///   rather than all at zero;
+/// - a resonant ladder asks for the corner that cancels its loop's
+///   half-sample delay (`ringing_at`), so a self-oscillating patch rings in
+///   tune — 3% sharper at 1 kHz than it was, as much as it had been flat;
+/// - the filter's gain comes from tables within 1e-5 of the `powf` and
+///   `tan` it replaced, which cost two calls a voice a sample in a sweep;
+/// - the vibrato's ratio is an `exp2` rather than a `powf`, the same value
+///   to the last bit or two.
+///
 /// macOS only: `sin`, `exp` and `powf` are not correctly rounded and their
 /// last bits differ between platforms' maths libraries, so the same code
 /// hashes differently elsewhere. The fingerprint example's `check` is the
@@ -71,5 +84,5 @@ fn every_patch_fingerprint() -> u64 {
 #[cfg(target_os = "macos")]
 #[test]
 fn juno60_renders_are_unchanged() {
-    assert_eq!(every_patch_fingerprint(), 0x8e7e_729b_fe08_bf3a, "a Juno-60 patch sounds different");
+    assert_eq!(every_patch_fingerprint(), 0x2b13_11cc_16a9_8b5a, "a Juno-60 patch sounds different");
 }

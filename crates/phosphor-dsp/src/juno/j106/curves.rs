@@ -16,7 +16,9 @@
 use crate::synth::Fall;
 
 /// The firmware's main loop, which computes every control voltage once a
-/// pass: 4.2335 ms, measured (**E**; the service manual gives 238 Hz).
+/// pass: 4.2335 ms, 236.2 times a second, as measured on a unit (**E**).
+/// The service manual rounds the loop to 238 Hz; the measurement is what
+/// the engine runs.
 pub(super) const TICK_SECONDS: f64 = 4.2335e-3;
 
 /// The envelope's full scale: fourteen bits.
@@ -177,12 +179,13 @@ pub(super) fn lfo_hz(byte: u8) -> f64 {
     1.0 / (4.0 * f64::from(lfo_ramp_ticks(byte)) * TICK_SECONDS)
 }
 
-/// How long the LFO stays silent after the first key: as long as an attack
-/// on the same byte takes (**V**: the firmware reads the attack table for
-/// it), and not at all at zero.
+/// How long the LFO stays silent after the first key, and not at all at
+/// zero (**V**): the firmware reads the attack table's step and counts it up
+/// to 0x4000, one count past the envelope's full scale, so the hold is the
+/// same byte's attack or a tick longer.
 #[must_use]
 pub(super) const fn lfo_hold_ticks(byte: u8) -> u32 {
-    if byte == 0 { 0 } else { attack_ticks(byte) }
+    if byte == 0 { 0 } else { 0x4000u32.div_ceil(attack_step(byte) as u32) }
 }
 
 /// How long the LFO then takes to fade in: one of five times by the top

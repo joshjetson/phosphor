@@ -60,13 +60,19 @@ impl OutputHpf {
 // measured on a 106) and swings 2.13 ms either way (**V**). Mode II's
 // 0.842 Hz and ±1.71 ms, and the both-buttons mode's 7.85 Hz sine at
 // ±0.24 ms, are a Juno-6's measurements (**E** for the 106). The mix is the
-// J6's measured 0.863 dry to 1.257 delayed. The lines hiss audibly on the
-// instrument; the level here is an estimate kept on the quiet side.
+// J6's measured 0.863 dry to 1.257 delayed.
 
 const CENTRE: f64 = 0.0033;
 const DRY: f32 = 0.863;
 const WET: f32 = 1.257;
-const HISS: f32 = 1e-4;
+
+/// The lines' hiss, as a peak level (**E**). The 106's chorus is known for
+/// hissing audibly, but no measurement of how much has been published, so
+/// the level is chosen: 70 dB under one voice at full scale in RMS, where
+/// it is heard in a quiet passage and a chorus tail and lost under any
+/// played note. A uniform noise's RMS is 1/√3 of its peak, as a full
+/// sawtooth's is, so the peak is the voice's 1.0 brought down 70 dB.
+const HISS: f32 = 3.2e-4;
 
 const fn mode(rate: f64, swing: f64, shape: Sweep) -> ChorusTable {
     ChorusTable { rate, centre: CENTRE, swing, shape, invert_r: true, dry: DRY, wet: WET, hiss: HISS }

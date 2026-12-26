@@ -18,6 +18,7 @@ pub mod j106;
 mod j60;
 mod ladder;
 mod noise;
+mod ramp;
 mod switches;
 
 pub use j60::*;

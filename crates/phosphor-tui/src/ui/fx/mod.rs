@@ -337,6 +337,21 @@ pub(in crate::ui) fn hz_label(hz: f32) -> String {
     }
 }
 
+/// A frequency in five columns, from an LFO's slowest to a filter's top:
+/// `36mHz`, `0.4Hz`, `8.4Hz`, `248Hz`, `2.7k`. Never `0.0Hz`: a rate below
+/// a tenth of a hertz reads in millihertz.
+pub(in crate::ui) fn freq_label(hz: f64) -> String {
+    if hz < 0.0995 {
+        format!("{:.0}mHz", hz * 1000.0)
+    } else if hz < 9.95 {
+        format!("{hz:.1}Hz")
+    } else if hz < 999.5 {
+        format!("{hz:.0}Hz")
+    } else {
+        hz_label(hz as f32)
+    }
+}
+
 /// The style one cell of a panel takes.
 fn cell_style(selected: bool, locked: bool, live: bool, focused: bool) -> Style {
     if selected && locked {
@@ -569,4 +584,22 @@ pub(in crate::ui) fn render_list_face(frame: &mut Frame, area: Rect, nav: &NavSt
         hits,
         &|knob| Control::Fx(start + knob),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::freq_label;
+
+    /// From the Juno-106's slowest LFO to a filter's top, never `0.0Hz`, and
+    /// never wider than the five columns a narrow panel leaves a reading.
+    #[test]
+    fn a_frequency_reads_in_five_columns_from_millihertz_up() {
+        for (hz, want) in [(0.036, "36mHz"), (0.36, "0.4Hz"), (8.4, "8.4Hz"), (29.5, "30Hz"), (248.0, "248Hz"), (2_700.0, "2.7k"), (50_000.0, "50k")] {
+            assert_eq!(freq_label(hz), want);
+        }
+        for step in 0..2_000 {
+            let hz = 0.01 * 1.01f64.powi(step);
+            assert!(freq_label(hz).chars().count() <= 5, "{hz} reads {}", freq_label(hz));
+        }
+    }
 }

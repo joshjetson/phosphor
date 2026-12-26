@@ -1,4 +1,4 @@
-//! The voice CPU: one pass of its main loop, the 238 Hz tick that computes
+//! The voice CPU: one pass of its main loop, the 4.23 ms tick that computes
 //! every control voltage the six voices use.
 //!
 //! State is kept as the CPU keeps it — the envelopes in fourteen bits, the
@@ -196,9 +196,11 @@ impl VoiceCpu {
         Self { env: DigitalEnv::new(), note: 0, gate: false, glide: None }
     }
 
-    /// One tick for this voice, with the LFO's value already through its
-    /// delay.
-    fn tick(&mut self, s: &Settings, lfo: i32, lever: Bender) -> Cv {
+    /// One tick for this voice. `lfo` is the LFO through its delay, which is
+    /// what the panel's depths read; `wave` is the LFO itself, which the
+    /// lever's push brings in at once — the delay shapes the panel's
+    /// vibrato, not the player's hand.
+    fn tick(&mut self, s: &Settings, lfo: i32, wave: i32, lever: Bender) -> Cv {
         let level = self.env.tick(&s.env);
         let vca = if s.vca_gate { f64::from(u8::from(self.gate)) } else { f64::from(level) / f64::from(ENV_FULL) };
 
@@ -213,11 +215,14 @@ impl VoiceCpu {
         self.glide = Some(glide);
 
         let lfo_norm = f64::from(lfo) / f64::from(LFO_FULL);
-        // The lever's push adds the LFO MOD slider's depth to the panel's.
-        let depth = (f64::from(s.dco_lfo_depth) + lever.wheel * f64::from(s.lfo_mod_depth)).min(255.0);
+        let wave_norm = f64::from(wave) / f64::from(LFO_FULL);
+        // The lever's push adds the LFO MOD slider's depth to the panel's,
+        // the two together held to the depth table's top.
+        let panel_depth = f64::from(s.dco_lfo_depth);
+        let lever_depth = (lever.wheel * f64::from(s.lfo_mod_depth)).min(255.0 - panel_depth);
         let semitones = f64::from(glide) / 256.0
             + f64::from(s.range)
-            + lfo_norm * depth / 255.0 * DCO_LFO_SEMITONES
+            + (lfo_norm * panel_depth + wave_norm * lever_depth) / 255.0 * DCO_LFO_SEMITONES
             + lever.bend * s.bend_dco_semitones;
         let pitch_hz = 440.0 * ((semitones - 69.0) / 12.0).exp2();
 
@@ -271,11 +276,10 @@ impl Firmware {
         v.env.key_off();
     }
 
+    /// Every voice back to how it powered up: silent, key up, and with no
+    /// last pitch, so the first note after does not glide in.
     pub(super) fn kill(&mut self) {
-        for v in &mut self.voices {
-            v.env.kill();
-            v.gate = false;
-        }
+        self.voices = [VoiceCpu::new(); VOICES];
     }
 
     /// One pass of the main loop: every voice's voltages into `out`.
@@ -284,7 +288,7 @@ impl Firmware {
         let amount = self.delay.tick(s.lfo_hold_ticks, s.lfo_fade_ticks);
         let lfo = triangle * i32::from(amount) / i32::from(LFO_FULL);
         for (voice, cv) in self.voices.iter_mut().zip(out.iter_mut()) {
-            *cv = voice.tick(s, lfo, lever);
+            *cv = voice.tick(s, lfo, triangle, lever);
         }
     }
 }

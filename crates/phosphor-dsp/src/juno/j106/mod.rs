@@ -1,5 +1,6 @@
 //! Roland Juno-106: six voices on the Juno's DCO, IR3109 ladder and BBD
-//! chorus, every control voltage computed by one CPU on a 238 Hz tick.
+//! chorus, every control voltage computed by one CPU on a 4.23 ms tick, 236
+//! times a second.
 //!
 //! What makes it a 106 and not a 60, each in its own file:
 //!
@@ -115,7 +116,7 @@ impl Juno106Synth {
             params: PARAM_DEFAULTS,
             cpu: Firmware::new(),
             assigner: Assigner::new(),
-            voices: std::array::from_fn(|_| Voice::new()),
+            voices: std::array::from_fn(Voice::new),
             hpf: OutputHpf::new(sample_rate),
             chorus: None,
             noise: NoiseGen::new(sample_rate),

@@ -5,7 +5,9 @@ use crate::memo::Memo;
 
 use super::super::chorus::{ChorusTable, Sweep};
 use super::super::hpf::{one_pole_gain, OnePole};
-use super::super::ladder::{gain_for, Ladder};
+#[cfg(test)]
+use super::super::ladder::gain_for;
+use super::super::ladder::{ringing_at, Ladder};
 use super::curves::cutoff_hz;
 
 // ── HPF ──
@@ -41,22 +43,64 @@ impl JunoHpf {
 
 // ── VCF ──
 
+/// The two curves behind the ladder's gain, tabulated: the 60's cutoff
+/// slider law over the slider's travel, and the prewarp's `tan` from 0 to
+/// where the corner is clamped, 0.45 of the way to Nyquist. Read with a
+/// straight line between entries, each is within a few parts in ten million
+/// of the function — `the_tabulated_gain_is_the_gain` holds it to 1e-5 —
+/// and a sample costs two lookups where it cost a `powf` and a `tan`.
+struct GainTables {
+    hz: Vec<f64>,
+    tan: Vec<f64>,
+}
+
+const HZ_STEPS: usize = 4_096;
+const TAN_STEPS: usize = 8_192;
+const TAN_TOP: f64 = std::f64::consts::PI * 0.45;
+
+/// Built on first use, which `JunoFilter::new` makes: off the audio thread,
+/// when an instrument is made. After that, reaching them is one atomic
+/// load, with no lock.
+fn gain_tables() -> &'static GainTables {
+    static TABLES: std::sync::OnceLock<GainTables> = std::sync::OnceLock::new();
+    TABLES.get_or_init(|| GainTables {
+        hz: (0..=HZ_STEPS).map(|i| cutoff_hz(i as f64 / HZ_STEPS as f64)).collect(),
+        tan: (0..=TAN_STEPS).map(|i| (TAN_TOP * i as f64 / TAN_STEPS as f64).tan()).collect(),
+    })
+}
+
+/// `table` read at `x` steps along, a straight line between entries.
+#[inline]
+fn read(table: &[f64], x: f64) -> f64 {
+    let x = x.clamp(0.0, (table.len() - 1) as f64);
+    let i = (x as usize).min(table.len() - 2);
+    table[i] + (x - i as f64) * (table[i + 1] - table[i])
+}
+
+/// The ladder's gain for the 60's slider at `cutoff_norm`, raised as far as
+/// the loop's half-sample delay would pull a ringing filter flat (see
+/// `ringing_at`): `gain_for(ringing_at(cutoff_hz(..)))`, from the tables.
+#[inline]
+fn tabulated_gain(cutoff_norm: f64, resonance: f64, sr: f64) -> f64 {
+    let tables = gain_tables();
+    let hz = ringing_at(read(&tables.hz, cutoff_norm * HZ_STEPS as f64), resonance, sr).min(sr * 0.45);
+    read(&tables.tan, std::f64::consts::PI * hz / sr / TAN_TOP * TAN_STEPS as f64)
+}
+
 /// The ladder driven by the Juno-60's cutoff slider, a sample at a time.
 #[derive(Debug, Clone)]
 pub(super) struct JunoFilter {
     ladder: Ladder,
-    /// The integrator gain for the cutoff last asked for. It holds still
-    /// whenever the cutoff does — through every sustained note — and so does
-    /// the `tan` behind it.
-    g: Memo<(u64, u64), f64>,
 }
 
 impl JunoFilter {
-    pub(super) fn new() -> Self { Self { ladder: Ladder::new(), g: Memo::new() } }
+    pub(super) fn new() -> Self {
+        gain_tables();
+        Self { ladder: Ladder::new() }
+    }
 
     pub(super) fn process(&mut self, input: f64, cutoff_norm: f64, resonance: f64, sr: f64) -> f64 {
-        let g = self.g.get((cutoff_norm.to_bits(), sr.to_bits()), || gain_for(cutoff_hz(cutoff_norm), sr));
-        self.ladder.process(input, g, resonance)
+        self.ladder.process(input, tabulated_gain(cutoff_norm, resonance, sr), resonance)
     }
 
     pub(super) fn reset(&mut self) { self.ladder.reset(); }
@@ -64,6 +108,18 @@ impl JunoFilter {
     /// Start a note with the filter already ringing, if the resonance is up
     /// past the knee.
     pub(super) fn start(&mut self, resonance: f64) { self.ladder.start(resonance); }
+}
+
+/// The exact gain the tables stand in for, for the test that holds them to
+/// it.
+#[cfg(test)]
+pub(super) fn exact_gain(cutoff_norm: f64, resonance: f64, sr: f64) -> f64 {
+    gain_for(ringing_at(cutoff_hz(cutoff_norm), resonance, sr), sr)
+}
+
+#[cfg(test)]
+pub(super) fn table_gain(cutoff_norm: f64, resonance: f64, sr: f64) -> f64 {
+    tabulated_gain(cutoff_norm, resonance, sr)
 }
 
 // ── Chorus ──

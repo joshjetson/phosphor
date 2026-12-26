@@ -23,15 +23,17 @@ fn panel(edits: &[(usize, f32)]) -> [f32; PARAM_COUNT] {
     p
 }
 
-/// One voice playing `note` through `ticks` ticks: every tick's voltages.
-fn play(p: &[f32; PARAM_COUNT], note: u8, perf: Bender, ticks: usize) -> Vec<Cv> {
+/// One voice playing `note` through `ticks` ticks, as the first key after
+/// every key was up: every tick's voltages.
+fn play(p: &[f32; PARAM_COUNT], note: u8, lever: Bender, ticks: usize) -> Vec<Cv> {
     let s = Settings::from_panel(p);
     let mut cpu = Firmware::new();
+    cpu.rearm_delay();
     cpu.key_on(0, note, true);
     let mut out = [Cv::SILENT; VOICES];
     (0..ticks)
         .map(|_| {
-            cpu.tick(&s, perf, &mut out);
+            cpu.tick(&s, lever, &mut out);
             out[0]
         })
         .collect()
@@ -171,7 +173,8 @@ fn the_lfo_rate_comes_in_whole_ticks() {
 fn the_lfo_delay_holds_then_fades_in_a_straight_line() {
     let byte = 80u8;
     let (hold, fade) = (lfo_hold_ticks(byte), lfo_fade_ticks(byte));
-    assert_eq!(hold, attack_ticks(byte), "the hold is the attack table's time");
+    assert_eq!(hold, 0x4000u32.div_ceil(u32::from(attack_step(byte))), "the hold counts the attack step up to 0x4000");
+    assert!(hold >= attack_ticks(byte) && hold <= attack_ticks(byte) + 1);
     assert!(within(f64::from(fade) * T, 1.08, 0.01), "byte 80 fades over {} s", f64::from(fade) * T);
     let mut delay = LfoDelay::new();
     delay.rearm();
@@ -262,6 +265,35 @@ fn the_lever_brings_in_vibrato_at_the_lfo_mod_depth() {
     assert_eq!(swing(0.0), 0.0, "vibrato with the lever at rest");
     let full = swing(1.0);
     assert!(within(full, 2.0 * DCO_LFO_SEMITONES * f64::from(lfo_depth(127)) / 255.0, 0.01), "{full:.2} semitones of vibrato");
+}
+
+#[test]
+fn the_first_note_after_a_reset_does_not_glide_in() {
+    let p = panel(&[(P_PORTA, knob_for(1, 2)), (P_PORTA_TIME, slider(60)), (P_DCO_LFO, 0.0), (P_RANGE, knob_for(1, 3))]);
+    let s = Settings::from_panel(&p);
+    let mut cpu = Firmware::new();
+    let mut out = [Cv::SILENT; VOICES];
+    cpu.key_on(0, 36, true);
+    cpu.tick(&s, Bender::default(), &mut out);
+    cpu.kill();
+    cpu.key_on(0, 84, true);
+    cpu.tick(&s, Bender::default(), &mut out);
+    assert!(within(out[0].pitch_hz, 440.0 * 2f64.powf((84.0 - 69.0) / 12.0), 1e-9), "it glided from the note before the reset");
+}
+
+#[test]
+fn the_lever_brings_in_vibrato_through_the_lfo_delay() {
+    // The delay holds back the panel's vibrato; the player's push on the
+    // lever is heard at once.
+    let swing = |dco_lfo: f32, lfo_mod: f32, wheel: f64| {
+        let p = panel(&[(P_DCO_LFO, dco_lfo), (P_LFO_MOD, lfo_mod), (P_LFO_RATE, slider(100)), (P_LFO_DELAY, 1.0)]);
+        let hold = lfo_hold_ticks(127) as usize;
+        let hz: Vec<f64> = play(&p, 69, Bender { bend: 0.0, wheel }, hold / 2).iter().map(|cv| cv.pitch_hz).collect();
+        let (lo, hi) = hz.iter().fold((f64::MAX, f64::MIN), |(lo, hi), &f| (lo.min(f), hi.max(f)));
+        12.0 * (hi / lo).log2()
+    };
+    assert_eq!(swing(1.0, 0.0, 0.0), 0.0, "the panel's vibrato came through during the hold");
+    assert!(swing(0.0, 1.0, 1.0) > 1.0, "the lever's vibrato waited for the delay");
 }
 
 #[test]

@@ -86,10 +86,11 @@ pub(crate) fn caption(sound: Sound, kind: Picture) -> String {
         Picture::Lfo => {
             let lfo = (set.lfo)(p);
             let delay = lfo.hold + lfo.fade;
+            let rate = crate::ui::fx::freq_label(lfo.hz);
             if delay > 0.0 {
-                format!("LFO  {:.1} Hz \u{00b7} delay {}", lfo.hz, secs(delay))
+                format!("LFO  {rate} \u{00b7} delay {}", secs(delay))
             } else {
-                format!("LFO  {:.1} Hz", lfo.hz)
+                format!("LFO  {rate}")
             }
         }
     }

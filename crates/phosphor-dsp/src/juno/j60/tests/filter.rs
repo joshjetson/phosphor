@@ -76,6 +76,61 @@ fn resonance_peaks_and_then_oscillates() {
 }
 
 #[test]
+fn a_self_oscillating_filter_rings_at_its_corner() {
+    // The loop's half-sample delay used to pull the ring flat by about
+    // (π/2)·f/sr — 3% at 1 kHz at 48 kHz, a third of a semitone. Bank 7's
+    // patches play the ring as their note.
+    let sr = 48_000.0;
+    for corner in [250.0, 1_000.0, 2_000.0] {
+        let norm = (corner / 10.0f64).log10() / 3.0;
+        let mut f = JunoFilter::new();
+        f.start(1.0);
+        let out: Vec<f64> = (0..(sr as usize)).map(|_| f.process(0.0, norm, 1.0, sr)).collect();
+        let tail = &out[out.len() / 2..];
+        let ups: Vec<usize> = (1..tail.len()).filter(|&i| tail[i - 1] <= 0.0 && tail[i] > 0.0).collect();
+        let hz = (ups.len() - 1) as f64 * sr / (ups[ups.len() - 1] - ups[0]) as f64;
+        assert!((hz / corner - 1.0).abs() < 0.01, "a ring meant for {corner} Hz is at {hz:.1} Hz");
+    }
+}
+
+#[test]
+fn the_tabulated_gain_is_the_gain() {
+    // Across the whole slider, three resonances and three rates, within a
+    // hundred-thousandth of the `powf` and `tan` it stands in for.
+    for sr in [44_100.0, 48_000.0, 96_000.0] {
+        for resonance in [0.0, 0.5, 1.0] {
+            for step in 0..=1_000 {
+                let norm = f64::from(step) / 1_000.0;
+                let (table, exact) = (table_gain(norm, resonance, sr), exact_gain(norm, resonance, sr));
+                assert!((table / exact - 1.0).abs() < 1e-5, "{sr} Hz, res {resonance}, slider {norm}: {table} for {exact}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_tabulated_gain_is_not_heard() {
+    // The fastest sweep the panel makes — the envelope's quickest decay,
+    // 2 ms from wide open to a low corner, at strong resonance — through
+    // the voice's filter and through the exact gain every sample, on a
+    // sawtooth: what the tables add is far under anything heard.
+    let sr = 48_000.0;
+    let resonance = 0.8;
+    let cutoff = |n: usize| 0.2 + 0.7 * (-(n as f64) / (0.002 * sr / 3.5)).exp();
+    let saw = |n: usize| 2.0 * ((n as f64 * 220.0 / sr).fract()) - 1.0;
+    let (mut voice, mut exact) = (JunoFilter::new(), Ladder::new());
+    let (mut error, mut signal) = (0.0f64, 0.0f64);
+    for n in 0..4_800 {
+        let a = voice.process(saw(n) * 0.5, cutoff(n), resonance, sr);
+        let b = exact.process(saw(n) * 0.5, exact_gain(cutoff(n), resonance, sr), resonance);
+        error += (a - b).powi(2);
+        signal += b.powi(2);
+    }
+    let db = 10.0 * (error / signal).log10();
+    assert!(db < -90.0, "the tables add {db:.1} dB of difference");
+}
+
+#[test]
 fn the_hpf_corners_are_the_measured_ones() {
     // 154, 339 and 720 Hz on a Juno-60. The first of the three used to be
     // 225 Hz, which is the Juno-106's corner, not this instrument's.
