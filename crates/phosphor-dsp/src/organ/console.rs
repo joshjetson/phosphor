@@ -29,6 +29,11 @@ pub(crate) struct Console {
     pub vibrato: Setting,
     pub vibrato_upper: bool,
     pub vibrato_lower: bool,
+    /// The EXPR knob (the pedal at rest), the VOLUME tablet's soft
+    /// position, and the drive's gain into its curve (`None`: out).
+    pub expression: f32,
+    pub soft: bool,
+    pub drive: Option<f64>,
     pub click: f32,
     pub tune: f32,
     pub leakage: f32,
@@ -69,6 +74,9 @@ impl Console {
             vibrato: Setting::from_position(selector(p[P_VIBRATO], VIBRATOS.len())),
             vibrato_upper: is_on(p[P_VIB_UPPER]),
             vibrato_lower: is_on(p[P_VIB_LOWER]),
+            expression: p[P_EXPRESSION],
+            soft: is_on(p[P_VOLUME]),
+            drive: curves::drive_db(p[P_DRIVE]).map(curves::db_to_gain),
             click: p[P_CLICK],
             tune: p[P_TUNE],
             leakage: p[P_LEAKAGE],

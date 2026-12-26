@@ -225,6 +225,7 @@ pub fn reading(index: usize, value: f32) -> Option<Reading> {
     Some(match index {
         _ if is_drawbar(index) => Reading::Drawbar(drawbar_position(value)),
         P_LEAKAGE => curves::leakage_db(value).map_or(Reading::Off, Reading::Decibels),
+        P_DRIVE => curves::drive_db(value).map_or(Reading::Off, Reading::Decibels),
         P_TUNE => Reading::Cents(curves::tune_cents(value)),
         P_LEVEL => Reading::Decibels(curves::level_db(value)),
         P_SPLIT | P_PEDAL_SPLIT => Reading::Note(split_note(value)),

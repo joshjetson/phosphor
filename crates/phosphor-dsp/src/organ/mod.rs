@@ -33,6 +33,8 @@ mod curves;
 mod keys;
 mod panel;
 mod percussion;
+mod perform;
+mod preamp;
 mod scanner;
 mod tonewheel;
 
@@ -54,14 +56,24 @@ use keys::click::Click;
 use keys::contacts::{BUSSES, MANUAL, PEDAL};
 use keys::{Key, Keyboard, Manual};
 use percussion::Percussion;
+use perform::Performance;
+use preamp::Preamp;
 use scanner::Scanner;
 use tonewheel::ToneGenerator;
+
+/// The level the console's stages work at, from the manuals' own units
+/// (one wheel at a drawbar fully out is 1): a full registration's
+/// two-handed chord peaks near 1, where the drive's and the Leslie
+/// amplifier's curves are set. Fixed, and apart from the output trim, so
+/// matching the organ's loudness to the other instruments cannot change
+/// how hard its tubes are pushed.
+const CONSOLE_SCALE: f64 = 0.1;
 
 /// Fixed headroom trim on the output, after the level knob: lands the bank's
 /// median program at the loudness of the other instruments (see
 /// `OUTPUT_TRIM` in dx7.rs for the reasoning and
 /// `instruments_are_level_matched` for the check).
-const OUTPUT_TRIM: f32 = 0.04;
+const OUTPUT_TRIM: f32 = 0.4;
 
 pub struct B3Organ {
     pub params: [f32; PARAM_COUNT],
@@ -76,6 +88,8 @@ pub struct B3Organ {
     percussion_source: Busses<BUSSES>,
     percussion: Percussion,
     scanner: Scanner,
+    preamp: Preamp,
+    performance: Performance,
     sample_rate: f64,
     /// The tuning and leakage knobs the generator was last set from, as
     /// bits; `None` until it has been.
@@ -98,6 +112,8 @@ impl B3Organ {
             percussion_source: Busses::new(curves::wheel_level),
             percussion: Percussion::new(),
             scanner: Scanner::new(44_100.0),
+            preamp: Preamp::new(44_100.0),
+            performance: Performance::default(),
             sample_rate: 44_100.0,
             tuned_at: None,
             leaked_at: None,
@@ -165,6 +181,9 @@ impl B3Organ {
                 }
             }
             (0xB0, 120 | 123, _) => self.release_all(),
+            (0xB0, number, value) => {
+                self.performance.controller(number, value);
+            }
             _ => {}
         }
     }
@@ -182,6 +201,8 @@ impl B3Organ {
             self.percussion.set_tablets(tablets);
         }
         self.click.set_depth(console.click);
+        let pedal = self.performance.expression(console.expression);
+        self.preamp.set_expression(curves::expression_gains(f64::from(pedal), console.soft));
         if self.tuned_at != Some(console.tune.to_bits()) {
             self.tuned_at = Some(console.tune.to_bits());
             self.generator.set_speed(self.sample_rate, curves::tune_ratio(console.tune));
@@ -191,6 +212,13 @@ impl B3Organ {
             self.generator.set_leakage(curves::leakage_db(console.leakage).map_or(0.0, curves::db_to_gain) as f32);
         }
         console
+    }
+
+    /// The expression pedal where the panel has it, at once: a render from
+    /// the top does not begin with a swell.
+    fn settle_expression(&mut self) {
+        let console = Console::read(&self.params);
+        self.preamp.snap(curves::expression_gains(f64::from(console.expression), console.soft));
     }
 
     /// One sample of the whole organ: the wheels turn, each manual sums
@@ -216,7 +244,9 @@ impl B3Organ {
             (false, false) => (0.0, upper + lower),
         };
         let vibrato = if console.vibrato_upper || console.vibrato_lower { self.scanner.play(wet, console.vibrato) } else { 0.0 };
-        let out = soft_saturate((dry + vibrato + percussion) * console.level * OUTPUT_TRIM);
+        let organ = f64::from(dry + vibrato + percussion) * CONSOLE_SCALE;
+        let out = self.preamp.play(organ, console.drive) as f32;
+        let out = soft_saturate(out * console.level * OUTPUT_TRIM);
         (out, out)
     }
 }
@@ -243,6 +273,8 @@ impl Plugin for B3Organ {
         self.click.set_rate(sample_rate);
         self.percussion.set_rate(sample_rate);
         self.scanner = Scanner::new(sample_rate);
+        self.preamp = Preamp::new(sample_rate);
+        self.settle_expression();
     }
 
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], midi_events: &[MidiEvent]) {
@@ -307,6 +339,8 @@ impl Plugin for B3Organ {
         self.click.reset();
         self.percussion.reset();
         self.scanner.reset();
+        self.performance.reset();
+        self.settle_expression();
         self.generator.reset();
     }
 }

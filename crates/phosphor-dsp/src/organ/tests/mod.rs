@@ -4,6 +4,7 @@ mod click;
 mod keys;
 mod manuals;
 mod percussion;
+mod preamp;
 mod scanner;
 mod tonewheel;
 

@@ -105,6 +105,35 @@ pub(crate) fn tune_cents(knob: f32) -> f64 {
     (f64::from(knob.clamp(0.0, 1.0)) - 0.5) * 100.0
 }
 
+// ── The preamp ──
+
+/// The expression pedal's range, open to closed: the treble falls 40 dB
+/// and the bass half as many, the bass compensation (E: that it exists is
+/// V, the service manual; the AO-28's own curves were not measured).
+const EXPRESSION_RANGE_DB: f64 = 40.0;
+
+/// The VOLUME tablet's soft position (E).
+const SOFT_DB: f64 = -6.0;
+
+/// The gains for an expression pedal at `pedal` (0 closed, 1 open) and the
+/// VOLUME tablet: (above the bass shelf, below it).
+#[must_use]
+pub(crate) fn expression_gains(pedal: f64, soft: bool) -> (f64, f64) {
+    let closed_db = -EXPRESSION_RANGE_DB * (1.0 - pedal.clamp(0.0, 1.0));
+    let volume_db = if soft { SOFT_DB } else { 0.0 };
+    (db_to_gain(closed_db + volume_db), db_to_gain(closed_db * 0.5 + volume_db))
+}
+
+/// The drive's range of gain into the preamp's curve.
+const DRIVE_DB: f64 = 24.0;
+
+/// The drive knob's decibels into the curve, 0 to +24, or `None` at the
+/// bottom of its travel, where the drive is out of the circuit.
+#[must_use]
+pub(crate) fn drive_db(knob: f32) -> Option<f64> {
+    (knob > 0.0).then(|| DRIVE_DB * f64::from(knob.min(1.0)))
+}
+
 // ── Output ──
 
 /// The level knob, ±10 dB about the middle.
