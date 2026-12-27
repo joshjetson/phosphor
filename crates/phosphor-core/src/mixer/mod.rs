@@ -531,6 +531,7 @@ mod count_in;
 mod frozen;
 mod groups;
 mod limiter;
+mod live_held;
 mod live_midi;
 mod mix;
 mod inserts;
@@ -597,6 +598,8 @@ mod tests_retire_clips;
 mod tests_install;
 #[cfg(test)]
 mod tests_pressure;
+#[cfg(test)]
+mod tests_live_held;
 #[cfg(test)]
 mod tests_takes;
 #[cfg(test)]

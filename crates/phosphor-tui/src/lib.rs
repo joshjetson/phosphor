@@ -131,6 +131,8 @@ mod test_capture;
 #[cfg(test)]
 mod test_computer_keys;
 #[cfg(test)]
+mod test_live_routing;
+#[cfg(test)]
 mod test_chop;
 #[cfg(test)]
 mod deck_sim;

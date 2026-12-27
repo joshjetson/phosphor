@@ -28,6 +28,13 @@ fn headless() -> App {
 /// commands it queued are taken out of the channel and applied to one made
 /// here. Same commands, same mixer, same order.
 fn mixer_from(app: &App) -> (Mixer, Arc<Transport>) {
+    let (mixer, _tx, transport) = bridge(app);
+    (mixer, transport)
+}
+
+/// [`mixer_from`], with the sender kept, so a test can forward what the
+/// app queues later on.
+pub(crate) fn bridge(app: &App) -> (Mixer, crossbeam_channel::Sender<MixerCommand>, Arc<Transport>) {
     let (tx, rx) = phosphor_core::mixer::mixer_command_channel();
     let (clip_tx, _clip_rx) = clip_snapshot_channel();
     for command in app.drain_mixer_commands() {
@@ -48,7 +55,7 @@ fn mixer_from(app: &App) -> (Mixer, Arc<Transport>) {
     if was_playing {
         transport.play();
     }
-    (mixer, transport)
+    (mixer, tx, transport)
 }
 
 fn render(mixer: &mut Mixer, transport: &Transport, blocks: usize) -> f32 {

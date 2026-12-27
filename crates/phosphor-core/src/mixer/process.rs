@@ -324,9 +324,18 @@ impl Mixer {
             if !counting {
                 track.early.clear();
             }
-            if is_midi_active {
+            // Which track a live message reaches is the track's book's
+            // answer, not the target flag alone: a key's release and its
+            // pressure go where its strike went, a pedal lifts where it went
+            // down, even after the player has selected another track. See
+            // `live_held`. A bit test an event, on an instrument track only.
+            if track.kind == TrackKind::Instrument {
                 let heard_late = delay_ticks(self.pdc_total, ticks_per_sample);
+                track.live.arrive(is_midi_active, &mut track.plugin_events);
                 for (ev, age_ticks) in &live_events {
+                    if !track.live.admit(is_midi_active, ev) {
+                        continue;
+                    }
                     track.plugin_events.push(*ev);
                     if should_record {
                         let played_tick =
@@ -337,6 +346,7 @@ impl Mixer {
                         track.early.hear(ev.status, ev.data1, ev.data2, before <= RecordBuffer::ANTICIPATION);
                     }
                 }
+                track.live.settle(is_midi_active, &mut track.plugin_events);
             }
 
             // ── Chance ──
