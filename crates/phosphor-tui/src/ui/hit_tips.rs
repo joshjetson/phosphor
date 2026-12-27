@@ -88,6 +88,12 @@ fn control_name(control: Control, nav: &NavState) -> String {
             let knobs = state.map_or(&[][..], |s| crate::app::sequencer_keys::knobs_of(s, band));
             knobs.get(knob).map_or("knob", |k| k.label()).into()
         }
+        // `send A → rvb`, as the hint bar says it.
+        Control::Send(slot) => format!(
+            "send {} \u{2192} {}",
+            nav.return_letter(slot).unwrap_or('?'),
+            nav.return_name(slot).unwrap_or_default()
+        ),
     };
     phosphor_app::state::elide_right(&name, NAME_ROOM)
 }

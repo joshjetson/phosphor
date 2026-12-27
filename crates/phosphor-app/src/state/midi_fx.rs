@@ -231,6 +231,11 @@ pub enum RackSlot {
     Audio(usize),
     /// An LFO, by its place on the track (see [`crate::lfo::Lfos`]).
     Lfo(usize),
+    /// The track's send into the return in this slot: the sends block,
+    /// one row a return, in the order the returns stand.
+    Send(phosphor_core::fx::ReturnSlot),
+    /// The sends block's last row, `+ new return`.
+    NewReturn,
 }
 
 /// One slot's front-end state: the type, the switch, the settings.

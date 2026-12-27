@@ -320,6 +320,87 @@ mod tests {
         assert_eq!((track.send(ReturnSlot::at(0)), track.send(ReturnSlot::at(1))), (0.5, 0.25), "the old sends were not read");
     }
 
+    /// The sends block at the foot of a track's rack: a row a return, h/l
+    /// and H/L turn the send, a digit types it, d closes it, and `+ new
+    /// return` makes a return with the cursor on this track's send into it.
+    #[test]
+    fn the_sends_block_turns_types_and_adds_a_return() {
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        let track = app.nav.track_cursor;
+        on_cell(&mut app, track, TrackElement::Fx);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.rack_slot_at(app.nav.clip_view.fx_cursor), Some(RackSlot::Send(ReturnSlot::at(0))));
+        press(&mut app, KeyCode::Char('L'));
+        press(&mut app, KeyCode::Char('L'));
+        press(&mut app, KeyCode::Char('l'));
+        let a = ReturnSlot::at(0);
+        assert_eq!(phosphor_app::sends::percent(app.nav.tracks[track].send(a)).round(), 21.0);
+        let text = screen(&app, 140, 40);
+        assert!(text.contains("A rvb") && text.contains("21%"), "the sends block does not read:\n{text}");
+        press(&mut app, KeyCode::Char('4'));
+        press(&mut app, KeyCode::Char('0'));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(phosphor_app::sends::percent(app.nav.tracks[track].send(a)).round(), 40.0);
+        press(&mut app, KeyCode::Char('d'));
+        assert_eq!(app.nav.tracks[track].send(a), 0.0);
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.nav.rack_slot_at(app.nav.clip_view.fx_cursor), Some(RackSlot::NewReturn));
+        press(&mut app, KeyCode::Enter);
+        let c = ReturnSlot::at(2);
+        assert!(app.nav.return_row(c).is_some(), "+ new return made nothing");
+        assert_eq!(app.nav.rack_slot_at(app.nav.clip_view.fx_cursor), Some(RackSlot::Send(c)), "the cursor is not on the new send");
+        press(&mut app, KeyCode::Char('l'));
+        assert!(app.nav.tracks[track].send(c) > 0.0);
+        // y copies the sends, p puts them on another track.
+        press(&mut app, KeyCode::Char('y'));
+        app.create_instrument_track(InstrumentType::DX7);
+        let other = app.nav.track_cursor;
+        on_cell(&mut app, other, TrackElement::Fx);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('p'));
+        assert_eq!(app.nav.tracks[other].sends, app.nav.tracks[track].sends, "the sends did not paste");
+    }
+
+    /// The mouse on the sends: a click on a send's row in the rack picks
+    /// it, the wheel turns it, a double click types it; the track row's
+    /// send cell drags, and a double click there types too.
+    #[test]
+    fn the_mouse_picks_turns_and_types_a_send() {
+        use crate::test_mouse::{click, double_click, frame, mouse, spot};
+        use crate::ui::hit::{Control, Target};
+        use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
+        let mut app = crate::test_mouse::app();
+        let track = app.nav.track_cursor;
+        let b = ReturnSlot::at(1);
+        on_cell(&mut app, track, TrackElement::Fx);
+        press(&mut app, KeyCode::Enter);
+        frame(&mut app);
+        click(&mut app, Target::Control(Control::Send(b)));
+        assert_eq!(app.nav.rack_slot_at(app.nav.clip_view.fx_cursor), Some(RackSlot::Send(b)), "the click did not pick send B");
+        let at = spot(&app, Target::Control(Control::Send(b)));
+        for _ in 0..3 {
+            mouse(&mut app, MouseEventKind::ScrollUp, at, KeyModifiers::NONE);
+        }
+        assert_eq!(phosphor_app::sends::percent(app.nav.tracks[track].send(b)).round(), 3.0, "the wheel did not turn the send");
+        frame(&mut app);
+        double_click(&mut app, Target::Control(Control::Send(b)));
+        assert!(matches!(app.nav.input_modal.kind, InputModalKind::SendAmount { .. }) && app.nav.input_modal.open, "a double click did not type");
+        press(&mut app, KeyCode::Esc);
+        // The track row's cell: a drag up turns send A.
+        app.nav.focus_pane(Pane::Tracks);
+        frame(&mut app);
+        let cell = spot(&app, Target::Track(track, TrackElement::SendA));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), cell, KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (cell.0 + 4, cell.1), KeyModifiers::NONE);
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), (cell.0 + 4, cell.1), KeyModifiers::NONE);
+        assert!(app.nav.tracks[track].send(ReturnSlot::at(0)) > 0.0, "a drag on the send cell did not turn it");
+        frame(&mut app);
+        double_click(&mut app, Target::Track(track, TrackElement::SendA));
+        assert!(matches!(app.nav.input_modal.kind, InputModalKind::SendAmount { .. }) && app.nav.input_modal.open);
+    }
+
     /// The rows wear the right letters: returns their own, the master M;
     /// a return has no solo and refuses one in words.
     #[test]

@@ -214,6 +214,18 @@
       "0-9": "type the amount: 35 then Enter is 35%, off or 0 closes it (a double-click on the cell types too)",
       "Esc": "release the send"
     },
+    "sends_block": {
+      "description": "the foot of a track's or a group's [trk fx] rack (Enter on its fx cell, then j past the effects and LFOs): one row a return in the order the returns stand — letter, name, a bar and the percent (A rvb ▮▮▮░░░ 35%) — then + new return; scrolls with its cursor on a small screen",
+      "h/l": "the send 1% down/up (from off, l opens it at 1%)",
+      "H/L": "10% down/up",
+      "Enter": "type the amount (35, 35%, off); a digit starts it",
+      "d": "close the send",
+      "y/p": "copy every send of this track / paste them onto this one (one undo step)",
+      "~": "an LFO on the send",
+      "M": "MIDI-learn a knob onto the send",
+      "+ new return": "Enter makes a return in the lowest free slot and puts the cursor on this track's send into it",
+      "mouse": "click a row picks it, the wheel or a drag turns it, a double-click types its amount; a double-click on + new return makes one"
+    },
     "return_rows": {
       "description": "a return's row (lettered A, B… by its place among the returns, so send A feeds the row lettered A) and the master's (M): fx, fader, mute — no solo (s says returns are always heard), no arm. Enter on fx, or Space 3, opens the strip's rack in the clip view: the same rack, panels and keys a track's effects have; Tab shows its page — for a return, every track that sends to it and how much",
       "a": "add a return (on a return's row or the master's): the lowest free slot of eight, right above the master, its rack open with the add menu; Esc leaves it empty (called ret c). Space+A → Tracks → Return track too",

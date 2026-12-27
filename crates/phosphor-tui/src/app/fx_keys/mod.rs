@@ -84,6 +84,10 @@ impl App {
         let len = self.nav.rack_len();
         let cursor = self.nav.clip_view.fx_cursor.min(len.saturating_sub(1));
         let here = self.nav.rack_slot_at(cursor);
+        // The sends block has keys of its own: h/l turn a send.
+        if matches!(here, Some(RackSlot::Send(_) | RackSlot::NewReturn)) && self.sends_block_key(here, key) {
+            return true;
+        }
         match key.code {
             KeyCode::Char('j') | KeyCode::Down if len > 0 => {
                 self.nav.clip_view.fx_cursor = (cursor + 1).min(len - 1);
@@ -95,7 +99,7 @@ impl App {
                 Some(RackSlot::Midi(slot)) => self.open_midi_fx_panel(slot),
                 Some(RackSlot::Audio(slot)) => self.open_fx_panel(slot),
                 Some(RackSlot::Lfo(slot)) => self.nav.lfo.open = Open::on(&self.nav.tracks, self.nav.track_cursor, slot),
-                None => {}
+                Some(RackSlot::Send(_) | RackSlot::NewReturn) | None => {}
             },
             // `m` and `b` are one switch: every other mutable thing in the
             // application answers to `m`, and a bypassed effect IS a muted
@@ -104,7 +108,7 @@ impl App {
                 Some(RackSlot::Midi(slot)) => self.toggle_midi_fx_bypass(slot),
                 Some(RackSlot::Audio(slot)) => self.toggle_fx_bypass(slot),
                 Some(RackSlot::Lfo(slot)) => self.toggle_lfo_mute(self.nav.track_cursor, slot),
-                None => {}
+                Some(RackSlot::Send(_) | RackSlot::NewReturn) | None => {}
             },
             KeyCode::Char('[') if len > 1 => match here {
                 Some(RackSlot::Audio(slot)) if slot > 0 => {
@@ -114,9 +118,9 @@ impl App {
                 Some(RackSlot::Midi(_)) | Some(RackSlot::Audio(_)) => {
                     self.flash("midi fx lead the chain \u{2014} order is the signal's");
                 }
-                // An LFO is listed by its place; it has no place in the
-                // signal to move to.
-                Some(RackSlot::Lfo(_)) | None => {}
+                // An LFO is listed by its place, and a send by its return's:
+                // neither has a place in the chain to move to.
+                Some(RackSlot::Lfo(_) | RackSlot::Send(_) | RackSlot::NewReturn) | None => {}
             },
             KeyCode::Char(']') if len > 1 => match here {
                 Some(RackSlot::Audio(slot)) if slot + 1 < audio_len => {
@@ -126,13 +130,13 @@ impl App {
                 Some(RackSlot::Midi(_)) | Some(RackSlot::Audio(_)) => {
                     self.flash("midi fx lead the chain \u{2014} order is the signal's");
                 }
-                Some(RackSlot::Lfo(_)) | None => {}
+                Some(RackSlot::Lfo(_) | RackSlot::Send(_) | RackSlot::NewReturn) | None => {}
             },
             KeyCode::Char('d') if len > 0 => match here {
                 Some(RackSlot::Midi(slot)) => self.request_midi_fx_delete(slot),
                 Some(RackSlot::Audio(slot)) => self.request_fx_delete(slot),
                 Some(RackSlot::Lfo(slot)) => self.request_lfo_removal(self.nav.track_cursor, slot),
-                None => {}
+                Some(RackSlot::Send(_) | RackSlot::NewReturn) | None => {}
             },
             KeyCode::Char('y') => match here {
                 Some(RackSlot::Lfo(slot)) => self.copy_lfo(self.nav.track_cursor, slot),
@@ -328,8 +332,9 @@ impl App {
                 // The audio path, with the mapped index.
                 self.remove_audio_fx_at(index, slot);
             }
-            // An LFO row asks its own question (`RemoveLfo`).
-            Some(crate::state::RackSlot::Lfo(_)) | None => {}
+            // An LFO row asks its own question (`RemoveLfo`); a send is
+            // closed by its own keys.
+            Some(crate::state::RackSlot::Lfo(_) | crate::state::RackSlot::Send(_) | crate::state::RackSlot::NewReturn) | None => {}
         }
     }
 

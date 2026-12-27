@@ -1567,6 +1567,15 @@ double-click the cell and type it. Drag the cell with the mouse to turn it. Send
 percent: 100% is the whole track, 50% is about −12 dB, and a dot is off.
 A send follows the track's fader, so muting a track mutes its reverb too.
 
+**Every send in one place.** The bottom of a track's effects rack (`Enter`
+on its `fx` cell, then `j`) lists one row per return — `A rvb ▮▮▮░░░ 35%`
+— and `+ new return`. `h`/`l` turn a send there, `H`/`L` in tens, `Enter`
+or a digit types it, `d` closes it, and the mouse clicks, drags, scrolls
+and double-clicks the rows. `y` copies all of a track's sends and `p`
+pastes them on another track ("the same sends as the snare"). `+ new
+return` makes a return and puts you on this track's send to it, ready to
+turn up. `~` puts an LFO on a send, and `M` teaches it a knob.
+
 **Change the reverb.** `Enter` on the return's `fx` cell (or `Space 3` on
 its row) opens its effects — the same rack and panels a track has. `Enter`
 on the reverb opens it; `b` bypasses it, `[` `]` reorder, `d` removes one,

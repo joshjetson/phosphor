@@ -396,7 +396,8 @@ impl NavState {
         }
     }
 
-    /// How long the combined rack is — MIDI slots plus audio inserts.
+    /// How long the combined rack is — MIDI slots, audio inserts, LFOs and,
+    /// on a strip that sends, its sends block (see [`Self::rack_slot_at`]).
     #[must_use]
     pub fn rack_len(&self) -> usize {
         // A circle's rack is its chain alone.
@@ -404,13 +405,22 @@ impl NavState {
             return self.fx_chain_here().len();
         }
         self.current_track()
-            .map(|t| t.midi_fx.len() + t.fx_chain.len() + t.lfos.len())
+            .map(|t| t.midi_fx.len() + t.fx_chain.len() + t.lfos.len() + self.sends_rows(t))
             .unwrap_or(0)
     }
 
+    /// How many rows the sends block takes on `track`'s rack: one a return
+    /// and `+ new return`, on a strip that sends — a track or a group, not
+    /// a return or the master.
+    #[must_use]
+    pub fn sends_rows(&self, track: &TrackState) -> usize {
+        if track.is_bus() { 0 } else { self.returns().count() + 1 }
+    }
+
     /// What the fx cursor points at in the combined rack: the MIDI slots
-    /// lead — they lead in the signal too — the audio inserts follow, and
-    /// the LFOs on the track's controls are listed last.
+    /// lead — they lead in the signal too — the audio inserts follow, the
+    /// LFOs on the track's controls are listed after them, and the sends
+    /// block closes it, the way a console's sends sit under its inserts.
     #[must_use]
     pub fn rack_slot_at(&self, cursor: usize) -> Option<RackSlot> {
         if self.loop_fx().is_some() {
@@ -419,13 +429,25 @@ impl NavState {
         let track = self.current_track()?;
         let midi = track.midi_fx.len();
         let audio = midi + track.fx_chain.len();
+        let lfos = audio + track.lfos.len();
         if cursor < midi {
             Some(RackSlot::Midi(cursor))
         } else if cursor < audio {
             Some(RackSlot::Audio(cursor - midi))
-        } else {
+        } else if cursor < lfos {
             track.lfos.iter().nth(cursor - audio).map(|(slot, _)| RackSlot::Lfo(slot))
+        } else if cursor < lfos + self.sends_rows(track) {
+            Some(self.return_at_place(cursor - lfos).map_or(RackSlot::NewReturn, RackSlot::Send))
+        } else {
+            None
         }
+    }
+
+    /// Where the sends block starts in the rack of the strip under the
+    /// cursor.
+    #[must_use]
+    pub fn sends_start(&self) -> usize {
+        self.current_track().map_or(0, |t| t.midi_fx.len() + t.fx_chain.len() + t.lfos.len())
     }
 
     /// Point the piano roll at a clip, framed on its notes.

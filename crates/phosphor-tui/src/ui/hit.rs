@@ -268,6 +268,9 @@ pub(crate) enum Control {
     Seq(SeqBand, usize),
     /// Chip `n` of the wavetable synth's source strip, over its panel.
     Chip(usize),
+    /// The send into the return in this slot, a row of the rack's sends
+    /// block.
+    Send(phosphor_core::fx::ReturnSlot),
 }
 
 impl Control {
@@ -277,7 +280,7 @@ impl Control {
     /// LFO and the rest of the pads' and the step grid's knobs only turn.
     pub(crate) fn types(self, nav: &NavState) -> bool {
         match self {
-            Self::Inst(_) | Self::Bank(_) | Self::EqKnob(_) | Self::EqHeld(_) => true,
+            Self::Inst(_) | Self::Bank(_) | Self::EqKnob(_) | Self::EqHeld(_) | Self::Send(_) => true,
             Self::Fx(_) => nav.clip_view.fx.midi_slot.is_none(),
             Self::Pad(knob) => knob == phosphor_app::sampler::knobs::PadKnob::BPM_SLOT,
             Self::Strip(_) | Self::StripBank(_) | Self::EqBand(_) | Self::Lfo(_) | Self::Seq(..) | Self::Chip(_) => false,

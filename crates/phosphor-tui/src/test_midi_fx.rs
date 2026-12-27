@@ -76,10 +76,13 @@ mod tests {
         app.add_midi_fx(ti, MidiFxType::Arp);
         let outcome = app.nav.add_fx(crate::state::FxType::Eq);
         app.apply_fx_add(outcome);
-        assert_eq!(app.nav.rack_len(), 2);
+        // ...and then the sends block: a row a return, + new return.
+        assert_eq!(app.nav.rack_len(), 2 + 2 + 1);
         assert_eq!(app.nav.rack_slot_at(0), Some(RackSlot::Midi(0)));
         assert_eq!(app.nav.rack_slot_at(1), Some(RackSlot::Audio(0)));
-        assert_eq!(app.nav.rack_slot_at(2), None);
+        assert_eq!(app.nav.rack_slot_at(2), Some(RackSlot::Send(phosphor_core::fx::ReturnSlot::at(0))));
+        assert_eq!(app.nav.rack_slot_at(4), Some(RackSlot::NewReturn));
+        assert_eq!(app.nav.rack_slot_at(5), None);
         let _ = ti;
     }
 

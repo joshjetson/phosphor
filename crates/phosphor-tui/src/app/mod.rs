@@ -86,6 +86,7 @@ mod razor;
 mod returns;
 mod routing;
 mod ruler_mouse;
+mod sends_block;
 mod strip_keys;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;

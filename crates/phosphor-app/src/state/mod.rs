@@ -37,6 +37,7 @@ pub mod control_search;
 mod quantize_modal;
 pub mod ruler;
 pub mod razor;
+pub mod rack_clipboard;
 pub mod returns;
 mod space_menu;
 pub mod strip_cells;
@@ -294,6 +295,8 @@ pub struct NavState {
     pub split_warned_for: Option<(usize, usize)>,
     /// The MIDI effect `y` copied in a rack, settings and all, for `p`.
     pub midi_fx_copied: Option<MidiFxInstance>,
+    /// The sends, effect or chain `y` copied in a rack.
+    pub rack_copied: rack_clipboard::RackClipboard,
     /// The practice room — the "fingers" trainer.
     pub practice: crate::practice::Room,
     /// Source mode: a sampler track is playing an instrument so that a pad
@@ -483,6 +486,7 @@ impl NavState {
             prog_editor: ProgEditor::default(),
             split_warned_for: None,
             midi_fx_copied: None,
+            rack_copied: Default::default(),
             practice: crate::practice::Room::default(),
             sampler_source: None,
             sampler_chop: None,

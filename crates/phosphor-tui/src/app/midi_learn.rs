@@ -46,6 +46,18 @@ impl App {
             {
                 Some(Control::Effect { slot: nav.clip_view.fx.slot?, param: self.fx_param_here()? })
             }
+            // A send row of the rack's sends block: the same send as the
+            // track row's cell.
+            Pane::ClipView
+                if nav.clip_view.focus == ClipViewFocus::FxPanel
+                    && nav.clip_view.fx_panel_tab == crate::state::FxPanelTab::TrackFx
+                    && matches!(nav.rack_slot_at(nav.clip_view.fx_cursor), Some(crate::state::RackSlot::Send(_))) =>
+            {
+                match nav.rack_slot_at(nav.clip_view.fx_cursor)? {
+                    crate::state::RackSlot::Send(slot) => Some(Control::Strip(Mix::Send(slot))),
+                    _ => None,
+                }
+            }
             Pane::ClipView => {
                 let view = nav.panel().filter(|_| self.instrument_panel_has_keys())?;
                 let param = nav.clip_view.synth_param_cursor;

@@ -27,15 +27,7 @@ impl App {
     /// the cursor on it and its rack open with the add menu, because adding
     /// a return is choosing what is in it. `Esc` leaves it empty.
     pub(crate) fn add_return(&mut self) -> Option<ReturnSlot> {
-        let Some(slot) = self.nav.free_return_slot() else {
-            self.flash(RETURNS_FULL);
-            return None;
-        };
-        let before = self.nav.return_slice(slot);
-        let at = self.nav.new_return_row();
-        self.apply_return_slice(slot, at, Some(&new_return(slot)), &[]);
-        let after = self.nav.return_slice(slot);
-        self.nav.push_undo_step(before, after, "add return");
+        let slot = self.create_return()?;
         let row = self.nav.return_row(slot)?;
         self.nav.focus_pane(Pane::Tracks);
         self.nav.track_cursor = row;
@@ -45,6 +37,21 @@ impl App {
         self.nav.open_rack_here();
         let letter = self.nav.return_letter(slot).unwrap_or('?');
         self.flash(format!("return {letter} added \u{00b7} pick its effect, or esc"));
+        Some(slot)
+    }
+
+    /// A new, empty return in the lowest free slot, as one undo step;
+    /// nothing else moves. `None`, said, when there are eight.
+    pub(crate) fn create_return(&mut self) -> Option<ReturnSlot> {
+        let Some(slot) = self.nav.free_return_slot() else {
+            self.flash(RETURNS_FULL);
+            return None;
+        };
+        let before = self.nav.return_slice(slot);
+        let at = self.nav.new_return_row();
+        self.apply_return_slice(slot, at, Some(&new_return(slot)), &[]);
+        let after = self.nav.return_slice(slot);
+        self.nav.push_undo_step(before, after, "add return");
         Some(slot)
     }
 

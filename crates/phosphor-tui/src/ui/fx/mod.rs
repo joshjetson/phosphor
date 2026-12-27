@@ -28,6 +28,7 @@ mod comp;
 mod delay;
 mod eq;
 mod reverb;
+mod sends;
 mod tape;
 mod vintage;
 
@@ -65,36 +66,42 @@ fn pictured(slot: &FxInstance, area: Rect) -> bool {
 
 /// The slot list in the narrow column.
 pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavState, focused: bool, hits: &mut HitMap) {
-    // A row picks its slot, and an effect's switch — the dot after the
-    // marker — throws its bypass, as `b` does.
-    let mut slot_hit = |line: usize, slot: usize, switch: bool| {
-        hits.line(area, line, Target::Row(List::Rack, slot));
-        if switch {
-            hits.line(Rect { x: area.x + 3, width: 1, ..area }.intersection(area), line, Target::RowKey(List::Rack, slot, 'b'));
-        }
-    };
     let (w, h) = (area.width as usize, area.height as usize);
     if w == 0 || h == 0 {
         return;
     }
+    // Each line's hits, laid down once the rack knows how far it is
+    // scrolled: a row picks its slot, and an effect's switch — the dot
+    // after the marker — throws its bypass, as `b` does.
+    let mut pending: Vec<(Rect, usize, Target)> = Vec::new();
+    let slot_hit = |pending: &mut Vec<(Rect, usize, Target)>, line: usize, slot: usize, switch: bool| {
+        pending.push((area, line, Target::Row(List::Rack, slot)));
+        if switch {
+            pending.push((Rect { x: area.x + 3, width: 1, ..area }.intersection(area), line, Target::RowKey(List::Rack, slot, 'b')));
+        }
+    };
     let chain = nav.fx_chain_here();
     // A circle's rack is its chain alone: the MIDI rack and the LFOs are
     // its track's, and a loop has neither.
     let track = nav.current_track().filter(|_| nav.loop_fx().is_none());
     let midi: &[crate::state::MidiFxInstance] = track.map(|t| t.midi_fx.as_slice()).unwrap_or(&[]);
     let lfo_count = track.map_or(0, |t| t.lfos.len());
+    let sends_follow = track.is_some_and(|t| nav.sends_rows(t) > 0);
+    let total = nav.rack_len().max(1);
+    let cursor = nav.clip_view.fx_cursor.min(total - 1);
 
     let mut lines: Vec<Line> = Vec::new();
     if chain.is_empty() && midi.is_empty() && lfo_count == 0 {
         lines.push(Line::from(Span::styled("  (no fx)", theme::dim())));
         lines.push(Line::from(Span::styled("  a \u{2014} add one", theme::muted())));
-        lines.push(Line::from(""));
-        let (first, second) = if nav.loop_fx().is_some() { ("  the loop plays", "  through these") } else { ("  works on tracks,", "  returns, master") };
-        lines.push(Line::from(Span::styled(first, theme::dim())));
-        lines.push(Line::from(Span::styled(second, theme::dim())));
+        // Where the sends block follows, it is the room's to use.
+        if !sends_follow {
+            lines.push(Line::from(""));
+            let (first, second) = if nav.loop_fx().is_some() { ("  the loop plays", "  through these") } else { ("  works on tracks,", "  returns, master") };
+            lines.push(Line::from(Span::styled(first, theme::dim())));
+            lines.push(Line::from(Span::styled(second, theme::dim())));
+        }
     } else {
-        let total = midi.len() + chain.len() + lfo_count;
-        let cursor = nav.clip_view.fx_cursor.min(total - 1);
         // The MIDI rack leads, drawn the same way with a marker: these run
         // on the notes, before the instrument.
         for (index, slot) in midi.iter().enumerate() {
@@ -107,7 +114,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
             } else {
                 theme::dim()
             };
-            slot_hit(lines.len(), index, true);
+            slot_hit(&mut pending, lines.len(), index, true);
             lines.push(Line::from(vec![
                 Span::styled(if here { " \u{25B6} " } else { "   " }, style),
                 Span::styled(
@@ -148,7 +155,7 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
             } else {
                 theme::dim()
             };
-            slot_hit(lines.len(), index_all, true);
+            slot_hit(&mut pending, lines.len(), index_all, true);
             lines.push(Line::from(vec![
                 Span::styled(if here { " \u{25B6} " } else { "   " }, style),
                 // The switch, as a switch: a filled dot is an effect in the
@@ -172,11 +179,13 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
         if let Some(track) = track {
             for (index, place) in track.lfos.iter().enumerate() {
                 let here = focused && cursor == midi.len() + chain.len() + index;
-                slot_hit(lines.len(), midi.len() + chain.len() + index, false);
+                slot_hit(&mut pending, lines.len(), midi.len() + chain.len() + index, false);
                 lines.push(super::lfo::lfo_row(track, place, here, w));
             }
         }
     }
+    // The sends, under it all, as a console's sit under its inserts.
+    let sends_cursor = track.and_then(|track| sends::block(&mut lines, &mut pending, area, nav, track, focused));
 
     if focused {
         lines.push(Line::from(""));
@@ -187,14 +196,24 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
             lines.push(Line::from(Span::styled("  y/p copy midi fx", theme::dim())));
         }
     }
-    lines.truncate(h);
+    // Scrolled so the cursor's row is in sight: a rack of effects, LFOs and
+    // eight sends is taller than a small screen's column. The chain's rows
+    // lead it, so only a cursor down in the sends scrolls.
+    let offset = sends_cursor.map_or(0, |line| (line + 1).saturating_sub(h));
+    for (rect, line, target) in pending {
+        if line >= offset {
+            hits.line(rect, line - offset, target);
+        }
+    }
+    let lines: Vec<Line> = lines.into_iter().skip(offset).take(h).collect();
     frame.render_widget(Paragraph::new(lines), area);
 
     // Each effect's picture, small, at the end of its row: what it is doing
     // to the sound, read without opening it.
     let Some(ink) = crate::ui::device::ink_here(nav) else { return };
     for (index, slot) in chain.iter().enumerate() {
-        let y = area.y + (midi.len() + index) as u16;
+        let Some(row) = (midi.len() + index).checked_sub(offset) else { continue };
+        let y = area.y + row as u16;
         if y >= area.bottom() || !pictured(slot, area) {
             continue;
         }

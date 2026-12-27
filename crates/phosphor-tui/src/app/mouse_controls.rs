@@ -83,6 +83,11 @@ impl App {
             }
             // The cursor onto the strip, on the chip, as k and h/l walk it.
             Control::Chip(chip) => self.nav.wavetable_mod.chip = Some(chip),
+            // The rack's cursor onto the send's row.
+            Control::Send(slot) => {
+                let place = self.nav.return_place(slot).unwrap_or(0);
+                self.nav.clip_view.fx_cursor = self.nav.sends_start() + place;
+            }
         }
         if let Control::EqHeld(control) = control {
             if self.nav.clip_view.fx.locked {
@@ -96,8 +101,9 @@ impl App {
         } else if double && control.types(&self.nav) {
             match control {
                 // A loop's tempo takes a number once held, as Enter holds
-                // it and says so.
-                Control::Pad(_) => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
+                // it and says so; a send types its amount, as Enter on its
+                // row does.
+                Control::Pad(_) | Control::Send(_) => self.press_code(KeyCode::Enter, KeyModifiers::NONE),
                 _ => self.ask_control_value(),
             }
         }
@@ -113,6 +119,7 @@ impl App {
             Control::Seq(..) => Some(ViewTab::Main(ClipTab::Sequencer)),
             // The LFO's panel lies over the screen, its keys already up.
             Control::Lfo(_) => None,
+            Control::Send(_) => Some(ViewTab::Side(FxPanelTab::TrackFx)),
         }
     }
 
@@ -171,6 +178,7 @@ impl App {
                     Control::Pad(knob) => cv.sampler.knob == knob,
                     Control::Seq(band, knob) => (cv.sequencer.band, cv.sequencer.knob) == (band, knob),
                     Control::Chip(chip) => nav.wavetable_mod.chip == Some(chip),
+                    Control::Send(slot) => nav.rack_slot_at(cv.fx_cursor) == Some(crate::state::RackSlot::Send(slot)),
                 };
                 cursor_on && Self::tab_of(control).is_none_or(|tab| self.on_tab(tab))
             }

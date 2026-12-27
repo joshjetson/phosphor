@@ -383,10 +383,17 @@ pub(super) fn render_bottom_bar(
             // A held send: its amount, a press, a stride and a typed value.
             Pane::Tracks if nav.element_locked && send_here.is_some() =>
                 vec![(send_key.as_str(), send_amount.as_str()),("hl","1%"),("H/L","10%"),("0-9","type"),("esc","release")],
-            // On a send: what it feeds, then how to turn it.
-            Pane::Tracks if send_here.is_some() =>
-                vec![(send_key.as_str(), send_amount.as_str()),("enter","hold"),("hl","cell"),("~","lfo"),("M","learn knob"),
-                     ("dbl-click","type"),("esc","back")],
+            // On a send: what it feeds, then how to turn it — and, where a
+            // song has more returns than the row's two cells, where the
+            // rest are.
+            Pane::Tracks if send_here.is_some() => {
+                let mut keys = vec![(send_key.as_str(), send_amount.as_str()),("enter","hold"),("hl","cell")];
+                if nav.returns().count() > 2 {
+                    keys.push(("fx cell","every send"));
+                }
+                keys.extend([("~","lfo"),("M","learn knob"),("dbl-click","type"),("esc","back")]);
+                keys
+            }
             // A held fader, pan or send: a press and a stride.
             Pane::Tracks if nav.element_locked && matches!(nav.track_element,
                 TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
@@ -435,6 +442,15 @@ pub(super) fn render_bottom_bar(
             // An audio track's clip view: its takes and its gain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
                 vec![("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],
+            // A send's row in the rack's sends block.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
+                && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx
+                && matches!(nav.rack_slot_at(nav.clip_view.fx_cursor), Some(RackSlot::Send(_))) =>
+                vec![("hl","1%"),("H/L","10%"),("enter","type"),("d","off"),("y/p","copy sends"),("~","lfo"),("M","learn")],
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
+                && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx
+                && matches!(nav.rack_slot_at(nav.clip_view.fx_cursor), Some(RackSlot::NewReturn)) =>
+                vec![("enter","new return"),("jk","row"),("p","paste sends"),("esc","back")],
             // An LFO's row in the chain.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx
