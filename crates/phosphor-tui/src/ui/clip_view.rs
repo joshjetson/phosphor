@@ -206,7 +206,7 @@ pub(super) fn render_clip_view(frame: &mut Frame, area: Rect, nav: &NavState, sn
             let roll = Rect { width: cols[2].width.saturating_sub(side), ..cols[2] };
             render_piano_roll(frame, roll, nav, snap, hits);
             if side > 0 {
-                super::note_inspector::render(frame, Rect { x: roll.right(), width: side, ..cols[2] }, nav);
+                super::note_inspector::render(frame, Rect { x: roll.right(), width: side, ..cols[2] }, nav, snap);
             }
         }
         ClipTab::Sequencer => render_sequencer(frame, cols[2], nav, snap, hits),

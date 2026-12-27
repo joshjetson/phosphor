@@ -5,6 +5,9 @@
 //! shows a part played flat by a machine at a glance. With columns
 //! highlighted it sums them up instead.
 //!
+//! While the song plays the same box shows the live lanes instead (see
+//! [`super::note_lanes`]), with the cursor's note on its bottom row.
+//!
 //! It only reads: every key stays on the roll. It takes no room the roll
 //! needs — below [`WIDE_FROM`] columns it is not drawn at all — and the
 //! keys and the drawing ask [`inspector_width`] for the same answer.
@@ -47,24 +50,36 @@ fn under_cursor<'a>(nav: &NavState, clip: &'a Clip) -> Option<&'a NoteSnapshot> 
     clip.notes.get(index?)
 }
 
-/// The inspector, framed, in `area`.
+/// The note under the cursor in one line — `C4 1.2.3 1/8 v96` — for the
+/// live lanes' bottom row, so what the cursor is on is still said while
+/// the song plays.
+fn cursor_line(nav: &NavState, clip: &Clip) -> Option<String> {
+    let n = under_cursor(nav, clip)?;
+    let at = super::transport::position_text(&nav.tempo, clip.start_tick + n.start_tick);
+    Some(format!("{} {at} {} v{}", phosphor_midi::note::note_name(n.note), length_words(n.duration_ticks), n.velocity))
+}
+
+/// The box, framed, in `area`: the live lanes while the song plays or the
+/// keys are played (see [`super::note_lanes`]), else the inspector.
 ///
 /// A few passes over the open clip's notes a frame — the note under the
 /// cursor, the chord it sounds in, the spread — and no more: one clip, the
 /// one the roll beside it is already drawing note by note.
-pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState) {
+pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &TransportSnapshot) {
     if area.width < 12 || area.height < 4 {
         return;
     }
     let Some(track) = nav.active_clip_track() else { return };
     let tc = theme::track_color(track.color_index);
-    let block = Block::default()
-        .borders(ratatui::widgets::Borders::ALL)
-        .border_style(theme::border_style())
-        .title(Span::styled(" note ", theme::normal()));
+    // No title: what the box is says itself.
+    let block = Block::default().borders(ratatui::widgets::Borders::ALL).border_style(theme::border_style());
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let Some(clip) = nav.active_clip() else { return };
+    if super::note_lanes::showing(nav, snap, inner) {
+        super::note_lanes::render(frame, inner, nav, snap, cursor_line(nav, clip));
+        return;
+    }
     let notes = clip.notes.as_slice();
     let clip_len = clip.content_ticks().max(1);
     let pr = &nav.clip_view.piano_roll;

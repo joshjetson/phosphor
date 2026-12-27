@@ -45,6 +45,7 @@ pub(crate) mod fx;
 mod keyboard;
 mod key_glow;
 mod note_inspector;
+mod note_lanes;
 pub(crate) use note_inspector::inspector_width as note_inspector_width;
 pub(crate) mod kit;
 mod knobs;
