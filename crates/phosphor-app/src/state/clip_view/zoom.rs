@@ -98,7 +98,7 @@ impl RollWindow {
     /// The cells each column takes when they are whole cells.
     #[must_use]
     pub fn col_w(&self) -> Option<usize> {
-        (self.cells >= self.cols && self.cells % self.cols == 0).then(|| self.cells / self.cols)
+        (self.cells >= self.cols && self.cells.is_multiple_of(self.cols)).then(|| self.cells / self.cols)
     }
 
     /// Whether the header numbers every column, rather than the bars: each
