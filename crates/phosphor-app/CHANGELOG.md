@@ -5,6 +5,14 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.156 — Long clips, and a ruler that explains itself
+
+The piano roll handles long clips. z and Z zoom out and in, from a single beat to the whole clip; w shows the whole clip, or just what you've highlighted, and w again goes back. A strip across the top shows the whole clip with the part you're looking at boxed: click or drag it to move, drag its end to zoom. The sideways wheel, a trackpad swipe or Shift+wheel scrolls through time, and Ctrl or Alt+wheel zooms. G jumps to a bar, ( and ) open the previous or next clip on the track without leaving the roll, and the header says where you are, like "clip 2/5 · bars 9-16 of 64". While the song plays the roll turns its page with the playhead; scrolling by hand pauses that until g.
+
+The ruler (Space T) says what each row is for and what every change did: a tempo at bar 1 is the whole song's, a tempo or time signature at a later bar changes it from there, and the message names the bars. Time signatures can be typed as 3/4, 3 4 or 3-4, and land on the right row even when typed on the tempo row. Click a row to put the cursor there, right-click for its menu. On the chords row, f makes the current track follow the chords.
+
+Motion now starts on full. Players on calm are moved to full once; Space * puts it back.
+
 ## 0.3.155 — Motion, live lanes and two new themes
 
 The screen now moves with the music. As the playhead strikes notes in the piano roll, sparks spray from them and the sounding notes glow; a short glow travels with the playhead along the tracks and the song strip; the transport names what is sounding, with its chord, and shows little activity bars for drums, instruments and effects. On a wide screen, the box beside the piano roll becomes a road of lanes while the song plays, one per track, with notes falling to a hit line and lighting as they land. Space = opens a stereo scope and a spectrum; Space * sets motion to off, calm or full, and off keeps the screen exactly as it was.
