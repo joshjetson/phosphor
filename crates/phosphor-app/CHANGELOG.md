@@ -5,6 +5,10 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.158 — No more stuck notes
+
+Holding a note and then selecting another track, a return or the master no longer leaves the note droning forever. A note now ends on the track it started on, whichever track you have moved to; held notes keep sounding until you let go, and new notes go to the track you picked. The sustain pedal lifts where it went down, chord, arpeggio and Tonnetz effects let go of every note they made, and a note bent with the wheel keeps its bend through its release.
+
 ## 0.3.157 — Sends, returns and a real master
 
 Returns and the master open like any track: their effects can be added, turned, bypassed and removed, and effects on a return are fully wet. Add up to eight returns with a on a return row, name them with n, and delete them with d; one u brings a return back with its effects and every send. Each track sends to the returns in percent: its effects panel has a Sends block, one row per return with a bar and a number, then + new return; h and l move 1%, H and L 10%, or type the number or drag. The track row shows its sends at a glance under their letters. Returns have their own pan and a pre/post switch.
