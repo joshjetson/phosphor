@@ -18,6 +18,22 @@ impl NavState {
         self.loop_fx().is_none() && self.current_track().is_some_and(is_strip)
     }
 
+    /// Whether the master's clip view is up — its rack, an effect's panel
+    /// or its own page — and not the scope in its place: the time the
+    /// page's loudness is measured, so a trip into the EQ's panel and back
+    /// does not start the integrated reading over.
+    #[must_use]
+    pub fn master_view_up(&self) -> bool {
+        self.clip_view_visible && !self.scope_open() && self.strip_view() && self.current_track().is_some_and(TrackState::is_master)
+    }
+
+    /// Whether the master's own page — its meters and loudness — is the
+    /// one showing.
+    #[must_use]
+    pub fn master_page_shown(&self) -> bool {
+        self.master_view_up() && self.clip_view.clip_tab == ClipTab::Strip
+    }
+
     /// Open the clip view onto the cursor strip's rack, its own page beside
     /// it. Any effect panel left open is another strip's, and goes.
     pub fn open_strip_panel(&mut self) {

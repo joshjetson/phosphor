@@ -98,6 +98,8 @@ pub struct Mixer {
     /// track on its own (a freeze), which has to be that track exactly and
     /// gets a fader after it to tame it.
     limiting: bool,
+    /// The master's mono check — see [`MixerCommand::SetMonoCheck`].
+    mono_check: bool,
     /// Whether someone may be playing along live: the live engine, not an
     /// offline render. A track being played live is then not held back by
     /// the delay compensation. See [`compensation::is_monitored`].
@@ -321,6 +323,7 @@ impl Mixer {
             limiter: MasterLimiter::new(sample_rate),
             limiter_gr: GrBallistics::new(),
             limiting: true,
+            mono_check: false,
             live_input: true,
             limiter_gr_meter: Arc::new(GrMeter::new()),
             returns: std::array::from_fn(|_| BusStrip::new(sample_rate, max_buffer_size)),

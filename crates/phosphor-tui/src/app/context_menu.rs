@@ -85,6 +85,7 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::Effects => (Spot::Cell(TrackElement::Label), vec![ch(' '), ch('3')]),
         MenuAction::AddReturn => on_label('a'),
         MenuAction::PreFader => (Spot::Cell(TrackElement::PrePost), vec![ENTER]),
+        MenuAction::Mono => (Spot::Cell(TrackElement::Mono), vec![ENTER]),
         MenuAction::SplitHere
         | MenuAction::Snap
         | MenuAction::Grid
@@ -300,7 +301,7 @@ impl App {
         };
         let names = t.is_live() || t.is_group() || t.return_slot().is_some();
         let (holds, full) = (clipless(t).or_else(|| kind_refusal(t, false)).is_none(), self.nav.free_return_slot().is_none());
-        let (muted, soloed, armed, pre) = (t.muted, t.soloed, t.armed, t.pre_fader);
+        let (muted, soloed, armed, pre, mono) = (t.muted, t.soloed, t.armed, t.pre_fader, self.nav.master.mono);
         // A return's and the master's are menus of their own: no arm,
         // freeze or group, which a strip that records nothing cannot take.
         // Its lane, which holds no clips, opens the same one.
@@ -320,6 +321,7 @@ impl App {
             MenuAction::Solo => (false, Some(soloed)),
             MenuAction::Arm => (false, Some(armed)),
             MenuAction::PreFader => (false, Some(pre)),
+            MenuAction::Mono => (false, Some(mono)),
             _ => (false, None),
         });
         let mut menu = ContextMenu::new(scope, title, track, at, standing);

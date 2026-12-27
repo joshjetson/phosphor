@@ -232,6 +232,9 @@
       "n": "name a return",
       "pan": "a return's third line: its pan (centre by default), turned like a track's",
       "pst / pre": "Enter (or a click) on a return's pst cell switches it to pre: the tracks send to it from before their faders, so a fader ride leaves the reverb alone; mute and solo still close a pre send. One undo step, saved with the song",
+      "mono": "Enter (or a click) on the master's mono cell: the speakers play the mix summed to mono, -- MONO -- shows; a listening check only — not saved, no undo step, exports stay stereo",
+      "master page": "Tab or l from the master's rack: L/R meters with the held peak and clip light, the limiter's reduction, M (400 ms), S (3 s) and I (since play from stop) LUFS and the true peak in dBTP (red above -1). Enter, or a click on the numbers, measures again from now",
+      "rack y/p Y/P": "in any strip's rack (track, return, group, master): y copies the effect under the cursor, p pastes it after the cursor (refuses on a full chain of 6); Y copies the whole chain, P puts it in place of this strip's, asking first when there are effects to replace. Each paste is one undo step",
       "d": "delete a return, asking how many tracks send to it (Space d too); its sends close with it, one u brings back the return, its effects and every send. Deleting A re-letters B as A; sends follow their return by slot. On the master: the master stays"
     },
     "arm_display": "an armed track's dot draws dim until the track is selected — MIDI records onto the selected track only"
@@ -746,7 +749,7 @@
     "grid list": "grid ▸ (or Space `) opens the list over the menu: auto, bar, 1/2, beat, 1/8, 1/16, 1/32, 1/4T, 1/8T, 1/16T, the one in use marked ●, the cursor on it; Enter or a click sets the one picked, as ` steps to it",
     "track": "a track's header: rename n · duplicate track D · mute m · solo s · arm r (on/off shown) · freeze F · group g · delete track… spc d",
     "return": "a return's header or its lane: rename n · effects spc 3 (its rack in the clip view) · mute m (on/off shown) · pre-fader sends (Enter on pst, on/off shown) · add return a · delete return… spc d — no arm, freeze or group: a return records nothing and plays into the master",
-    "master": "the master's header or its lane: effects spc 3 (its rack) · mute m (on/off shown) · add return a",
+    "master": "the master's header or its lane: effects spc 3 (its rack) · mute m (on/off shown) · mono check (Enter on mono, on/off shown) · add return a",
     "program": "an instrument's patch control, the bank row over it, or a bank knob (the [inst] tab's panel and face, and the [synth] column): next bank L · previous bank H (the stride, keeping the place in the bank) · next patch in bank l · previous patch in bank h (round inside the bank) · pick bank… dbl-click (asks for a bank by its name — A2, 3, M — on the bank row, or on the bank knob of a Prophet-6, TEO-5 or DX7); dim where the instrument has one bank",
     "ruler": "the bar numbers (the brace and the sections' names on them too), about the bar right-clicked: loop this bar spc l (the brace on that bar, the loop on, the brace's editor focused as Space L focuses it) · add section here a · song ends here e (the ruler opened on that bar's sections row, as Space T, and its own a or e pressed; add section here is dim where one starts) · snap # · grid `",
     "roll": "the piano roll's overview strip: zoom in z · zoom out Z · whole clip or highlight w · go to bar… G · go to playhead g · previous clip ( · next clip ) — each runs the roll's key",

@@ -229,6 +229,7 @@ mod tests {
             MixerCommand::SetSetTap(_) => "SetSetTap".into(),
             MixerCommand::RecordSet(on) => format!("RecordSet {on}"),
             MixerCommand::SetScopeTap(tap) => format!("SetScopeTap {}", tap.is_some()),
+            MixerCommand::SetMonoCheck(on) => format!("SetMonoCheck {on}"),
             MixerCommand::SetTempoMap(map) => format!("SetTempoMap {map:?}"),
             MixerCommand::SetChordMap(map) => format!("SetChordMap {map:?}"),
             MixerCommand::SetMidiFxProgression { track_id, slot, chords } => {

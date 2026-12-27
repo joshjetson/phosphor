@@ -759,5 +759,17 @@ impl Mixer {
         if let Some(handle) = &self.master_handle {
             handle.vu.publish(mp_l, mp_r, vu_release);
         }
+
+        // ── The mono check ──
+        // Last of all, after everything that measures or keeps the mix: the
+        // sides added and halved, as a console's mono button sums them, so
+        // a centred sound keeps its level and what is wide thins out.
+        if self.mono_check {
+            for frame in output[..num_frames * 2].as_chunks_mut::<2>().0 {
+                let mid = (frame[0] + frame[1]) * 0.5;
+                frame[0] = mid;
+                frame[1] = mid;
+            }
+        }
     }
 }

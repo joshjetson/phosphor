@@ -111,6 +111,11 @@ fn settings_lines(nav: &NavState, width: usize) -> Vec<Line<'static>> {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(elide_right(&warning, width), theme::amber())));
     }
+    // The mono check is the speakers', not the file's: said, so a player
+    // listening in mono does not expect a mono file.
+    if nav.master.mono {
+        lines.push(Line::from(Span::styled(elide_right("mono is on: a listening check \u{00b7} the export is stereo", width), theme::dim())));
+    }
     lines
 }
 

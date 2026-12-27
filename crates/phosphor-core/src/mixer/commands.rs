@@ -120,6 +120,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetSetTap(_)
         | MixerCommand::RecordSet(_)
         | MixerCommand::SetScopeTap(_)
+        | MixerCommand::SetMonoCheck(_)
         // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
         // a handful of note-offs into a buffer that already exists, and a
         // cue does no more.
@@ -710,6 +711,7 @@ impl Mixer {
                     self.retire(Retired::Tap(gone));
                 }
             }
+            MixerCommand::SetMonoCheck(on) => self.mono_check = on,
             MixerCommand::RecordSet(on) => {
                 if let Some(tap) = self.set_tap.as_mut().filter(|_| on != self.recording_set) {
                     let frame = tap.frame();

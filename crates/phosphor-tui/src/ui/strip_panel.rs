@@ -68,13 +68,12 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut H
         return;
     }
     let Some(track) = nav.current_track() else { return };
+    if track.is_master() {
+        return super::master_panel::render(frame, area, nav, hits);
+    }
     let mut lines: Vec<Line> = Vec::new();
     match track.return_slot() {
         Some(slot) => feeders(&mut lines, area, nav, slot, w, hits),
-        None if track.is_master() => {
-            lines.push(Line::from(Span::styled(" every track and return, summed", theme::normal())));
-            lines.push(Line::from(Span::styled(" its effects run before the limiter", theme::dim())));
-        }
         None => {
             let held = nav.group_members(nav.track_cursor);
             lines.push(Line::from(Span::styled(format!(" {} tracks play into this group", held.len()), theme::normal())));

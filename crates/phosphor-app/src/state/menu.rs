@@ -518,6 +518,9 @@ pub enum ConfirmKind {
     /// kind: the settings there would go. Undoable, but asked about — the
     /// settings are work.
     ReplaceMidiFx,
+    /// Pasting a copied chain over a strip that has effects of its own:
+    /// they would all go. Undoable, but asked about, for the same reason.
+    ReplaceChain,
     /// Taking a sound off a pad. Asked about for the effect's reason and
     /// one of its own: a layer can be a take that took a performance to
     /// make, and `d` is one row away from the keys that walk the list.

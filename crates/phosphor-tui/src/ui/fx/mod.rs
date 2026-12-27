@@ -191,9 +191,12 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled("  enter open  m/b mute", theme::dim())));
         lines.push(Line::from(Span::styled("  [ ] order  d remove", theme::dim())));
+        // A circle's chain is the playground's and copies nowhere.
+        if track.is_some() {
+            lines.push(Line::from(Span::styled("  y/p copy  Y/P chain", theme::dim())));
+        }
         if !midi.is_empty() {
             lines.push(Line::from(Span::styled("  c commit midi \u{2192} notes", theme::dim())));
-            lines.push(Line::from(Span::styled("  y/p copy midi fx", theme::dim())));
         }
     }
     // Scrolled so the cursor's row is in sight: a rack of effects, LFOs and

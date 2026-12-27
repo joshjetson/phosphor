@@ -85,6 +85,7 @@ mod ruler;
 use ruler::*;
 mod transport;
 use transport::{render_top_bar, transport_rows};
+mod master_panel;
 mod strip_panel;
 mod tracks;
 use tracks::*;

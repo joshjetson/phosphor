@@ -18,6 +18,7 @@ impl App {
         let mut motion = std::mem::take(&mut self.nav.motion);
         motion.follow(&self.nav, snap, phosphor_midi::clock::now_micros() / 1_000, frame_ms);
         self.nav.motion = motion;
+        self.follow_master(snap.playing);
     }
 
     /// Space+*: motion a step on — off, calm, full — kept for the next run.

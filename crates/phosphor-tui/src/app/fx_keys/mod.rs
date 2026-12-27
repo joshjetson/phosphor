@@ -141,16 +141,24 @@ impl App {
             KeyCode::Char('y') => match here {
                 Some(RackSlot::Lfo(slot)) => self.copy_lfo(self.nav.track_cursor, slot),
                 Some(RackSlot::Midi(slot)) => self.copy_midi_fx(slot),
+                Some(RackSlot::Audio(slot)) if !on_loop => self.copy_fx(slot),
                 _ => return false,
             },
             KeyCode::Char('p') => match here {
                 Some(RackSlot::Lfo(slot)) => self.paste_lfo(self.nav.track_cursor, slot),
                 // A copied device goes to its own place in the chain, so
-                // `p` on any MIDI slot pastes it, or in an empty rack; the
-                // audio rows have no paste of their own and pass the key on.
-                Some(RackSlot::Midi(_)) | None => self.paste_midi_fx(),
+                // `p` on any MIDI slot pastes it; an audio effect goes after
+                // the one under the cursor. An empty rack takes whichever
+                // kind was copied, the audio effect first.
+                Some(RackSlot::Midi(_)) => self.paste_midi_fx(),
+                Some(RackSlot::Audio(slot)) if !on_loop => self.paste_fx(Some(slot)),
+                None if !on_loop && self.nav.rack_copied.effect.is_some() => self.paste_fx(None),
+                None => self.paste_midi_fx(),
                 _ => return false,
             },
+            // The whole chain, to put on another strip.
+            KeyCode::Char('Y') if !on_loop => self.copy_chain(),
+            KeyCode::Char('P') if !on_loop => self.paste_chain(),
             KeyCode::Char('a') => self.nav.open_fx_menu(),
             KeyCode::Char('c')
                 if !on_loop

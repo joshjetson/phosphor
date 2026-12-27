@@ -20,7 +20,8 @@ impl TrackState {
             // A return: its pan, and whether it feeds from before the
             // tracks' faders, on the routing line.
             TrackKind::Return(_) => matches!(cell, E::Label | E::Fx | E::Volume | E::Mute | E::Pan | E::PrePost),
-            TrackKind::Master => matches!(cell, E::Label | E::Fx | E::Volume | E::Mute),
+            // The master: its mono check, on the same line.
+            TrackKind::Master => matches!(cell, E::Label | E::Fx | E::Volume | E::Mute | E::Mono),
             TrackKind::Audio => cell != E::Follow && !strip_only,
             // A group's notes are its tracks', so it has no follow; its
             // arm cell is where its fold sits.

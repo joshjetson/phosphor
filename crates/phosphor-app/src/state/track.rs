@@ -28,7 +28,7 @@ pub enum TrackElement {
     /// On a return: whether it takes its sends before the tracks' faders
     /// (`pre`) or after (`pst`). Beside its pan, on the routing line.
     PrePost,
-    /// On the master: a mono listening check, in the solo cell's place.
+    /// On the master: a mono listening check, on its routing line.
     Mono,
     Clip(usize),
 }
@@ -40,8 +40,7 @@ impl TrackElement {
             Self::Fx => Self::Volume,
             Self::Volume => Self::Mute,
             Self::Mute => Self::Solo,
-            Self::Solo => Self::Mono,
-            Self::Mono => Self::RecordArm,
+            Self::Solo => Self::RecordArm,
             // An audio track's input sits beside its arm switch: the two
             // are what a recording is set up with.
             Self::RecordArm => Self::Input,
@@ -53,8 +52,9 @@ impl TrackElement {
             Self::Pan => Self::SendA,
             Self::SendA => Self::SendB,
             Self::SendB => Self::PrePost,
-            Self::PrePost => {
-                if num_clips > 0 { Self::Clip(0) } else { Self::PrePost }
+            Self::PrePost => Self::Mono,
+            Self::Mono => {
+                if num_clips > 0 { Self::Clip(0) } else { Self::Mono }
             }
             Self::Clip(i) => {
                 if i + 1 < num_clips { Self::Clip(i + 1) } else { Self::Clip(i) }
@@ -69,15 +69,15 @@ impl TrackElement {
             Self::Volume => Self::Fx,
             Self::Mute => Self::Volume,
             Self::Solo => Self::Mute,
-            Self::Mono => Self::Solo,
-            Self::RecordArm => Self::Mono,
+            Self::RecordArm => Self::Solo,
             Self::Input => Self::RecordArm,
             Self::Follow => Self::Input,
             Self::Pan => Self::Follow,
             Self::SendA => Self::Pan,
             Self::SendB => Self::SendA,
             Self::PrePost => Self::SendB,
-            Self::Clip(0) => Self::PrePost,
+            Self::Mono => Self::PrePost,
+            Self::Clip(0) => Self::Mono,
             Self::Clip(i) => Self::Clip(i - 1),
         }
     }

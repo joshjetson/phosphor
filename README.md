@@ -246,7 +246,8 @@ takes two rows:
   loop in its band and the playhead.
 - **The master meter** — left and right, and the loudest peak since you
   pressed play (`-3.2 pk`). It turns red at 0 dB. This is a peak level,
-  not a loudness (LUFS) reading.
+  not a loudness (LUFS) reading — the master's page has that (see
+  [Sends, returns and the master](#sends-returns-and-the-master)).
 
 On a short terminal everything fits on one row, and the song strip uses
 whatever room is left.
@@ -1596,6 +1597,25 @@ and every send still goes to the return it was turned up on.
 cell opens its rack, empty, with the add menu on it. What you put there
 works on the whole mix, before the safety limiter, and is in every export.
 
+**Check your levels and loudness.** Beside the master's rack is its page
+(`Tab` or `l` to it): big left and right meters with the loudest peak,
+what the safety limiter is taking off, and how loud the mix is the way
+streaming services measure it — **M** (the last 400 ms), **S** (the last
+3 seconds) and **I** (the whole pass, since you pressed play) in LUFS,
+and the **true peak** (the peak between samples), drawn red above −1 dBTP.
+`Enter` on the page, or a click on the numbers, starts measuring again.
+
+**Hear it in mono.** `Enter` on the master's `mono` cell (third line of
+its row) plays the mix in mono, so you can hear what a phone speaker will
+do to it. The bottom bar shows `-- MONO --` while it is on. It is only a
+listening check: it is not saved, and exports stay stereo.
+
+**Copy effects between strips.** In any rack, `y` copies the effect under
+the cursor and `p` pastes it after the cursor on another strip — a track,
+a return, a group or the master, settings and all. `Y` copies the whole
+chain and `P` puts it on another strip, asking first if that would
+replace effects already there. `u` undoes a paste.
+
 **Pan a return, and send before the fader.** A return's third line has
 its own pan (centre to start with) and a `pst` cell. `pst` means the
 tracks send to it after their faders, so turning a track down turns its
@@ -1852,7 +1872,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
 | A return's name | rename `n`, effects `Space 3`, mute `m`, pre-fader sends (`Enter` on `pst`), add return `a`, delete return… `Space d` |
-| The master's name | effects `Space 3`, mute `m`, add return `a` |
+| The master's name | effects `Space 3`, mute `m`, mono check (`Enter` on `mono`), add return `a` |
 | The bar numbers | loop this bar `Space l`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
 | The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |
 | The ruler's time sig row | time sig here… `a`, delete change… `d` |
@@ -4267,6 +4287,11 @@ channel, `]` or `o` to the other channel, `p` pastes it there; `u` undoes.
 `h`/`l` to its label, `P` lays the whole arrangement at the same bars —
 the layering move.
 
+**Copy an effect or a whole chain** — In a rack, `y` on an effect and `p`
+on another strip pastes it after the cursor; `Y` and `P` copy and put down
+the whole chain, asking before it replaces one. Tracks, returns, groups and
+the master all take them.
+
 **Copy the loop section** — See Loop: the brace lifts and stamps sections.
 
 **Copy, cut and paste the usual way** — `Ctrl+C`, `Ctrl+X` and `Ctrl+V`
@@ -4492,6 +4517,10 @@ down to the master (row **M**), `Enter`, `l` to `fx`, `Enter`: its rack,
 with the add menu on it. See
 [Sends, returns and the master](#sends-returns-and-the-master).
 
+**Master loudness (LUFS, true peak)** — Open the master's rack as above,
+then `l` to its page: momentary, short-term and integrated LUFS and the
+true peak. `Enter` there measures again from now.
+
 **Meters** — Every track header has one, and the master's is at the top
 right. The tick holds the last peak, the number shows the loudest since you
 pressed play, and the red light means the track hit full scale. Starting
@@ -4518,6 +4547,9 @@ knob lists what moves it. See [The Wavetable](#the-wavetable).
 `v` on it, `h`/`j`/`k`/`l` to move it (`H`/`J`/`K`/`L` four at a time),
 `Enter` to put it down, `Esc` to put it back. See
 [The playground](#the-playground--launch-loops-mix-two-decks-spacex).
+
+**Mono check (hear the mix in mono)** — `Enter` on the master row's `mono`
+cell. `-- MONO --` shows while it is on; exports stay stereo.
 
 **Mouse** — Always on alongside the keys. Click a track, a clip, a tab, a
 transport switch, a knob, a list row or a hint on the bottom bar: it does

@@ -1,0 +1,155 @@
+//! The master's panel's reading of the mix: loudness as streaming services
+//! measure it (momentary, short-term, integrated LUFS) and the true peak,
+//! from what leaves for the speakers.
+//!
+//! The audio thread's share is the scope's: a copy of the master into a ring
+//! (`MixerCommand::SetScopeTap`), and only while the panel is on the screen.
+//! The measuring is here, on the screen's thread — the same meter the export
+//! card reads its LUFS from, so the panel and the export agree.
+//!
+//! And the mono check, which is the master's other monitoring switch: it
+//! changes what the speakers play, never what is measured or exported
+//! (`MixerCommand::SetMonoCheck`).
+
+use phosphor_core::record_tap::{record_tap, RecordTap, TakeReader, TapKeep};
+use phosphor_dsp::meter::{LoudnessMeter, TruePeak};
+
+/// A true peak above this is drawn red: the ceiling most streaming
+/// services ask a master to stay under.
+pub const TRUE_PEAK_CEILING_DB: f32 = -1.0;
+
+/// The master's monitoring: the mono check, and the panel's reading while
+/// the panel is up.
+#[derive(Debug, Default)]
+pub struct MasterWatch {
+    /// The speakers play the mix summed to mono: a listening check only.
+    pub mono: bool,
+    /// The reading, while the master's panel is on the screen.
+    pub meter: Option<Box<MasterMeter>>,
+    /// Whether the song was playing at the last frame, so a play from stop
+    /// starts the integrated reading over.
+    pub was_playing: bool,
+}
+
+/// The loudness and true peak of the mix since the reading began.
+pub struct MasterMeter {
+    reader: TakeReader,
+    chunk: Box<[f32]>,
+    sample_rate: u32,
+    loudness: LoudnessMeter,
+    true_peak: TruePeak,
+    /// The integrated reading, worked out again only when a new 400 ms
+    /// block has come — ten times a second, not every frame.
+    integrated: Option<f64>,
+    integrated_at: usize,
+}
+
+impl std::fmt::Debug for MasterMeter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MasterMeter").field("integrated", &self.integrated).finish_non_exhaustive()
+    }
+}
+
+/// What the panel draws.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reading {
+    pub momentary: Option<f64>,
+    pub short_term: Option<f64>,
+    pub integrated: Option<f64>,
+    /// The loudest true peak since the reading began, in dBTP, or `None`
+    /// while nothing has sounded.
+    pub true_peak_db: Option<f32>,
+}
+
+impl MasterMeter {
+    /// A reading of audio at `sample_rate`, with the mixer's end of its
+    /// ring and what the screen must keep of it while the mixer holds it.
+    #[must_use]
+    pub fn open(sample_rate: u32) -> (Self, RecordTap, TapKeep) {
+        let (tap, reader, keep) = record_tap(sample_rate);
+        let meter = Self {
+            reader,
+            chunk: vec![0.0; 2048].into_boxed_slice(),
+            sample_rate,
+            loudness: LoudnessMeter::new(sample_rate),
+            true_peak: TruePeak::new(),
+            integrated: None,
+            integrated_at: 0,
+        };
+        (meter, tap, keep)
+    }
+
+    /// Read what came since the last frame — bounded by the ring, a few
+    /// seconds at most after a stall.
+    pub fn update(&mut self) {
+        while self.reader.pop_mark().is_some() {}
+        loop {
+            let got = self.reader.read(&mut self.chunk);
+            if got == 0 {
+                break;
+            }
+            let frames = &self.chunk[..got * 2];
+            self.loudness.feed(frames);
+            self.true_peak.feed(frames);
+        }
+        if self.loudness.blocks() != self.integrated_at {
+            self.integrated_at = self.loudness.blocks();
+            self.integrated = self.loudness.integrated();
+        }
+    }
+
+    /// Start over: the integrated loudness and the held true peak from
+    /// now — on a play from stop, or when the player asks.
+    pub fn reset(&mut self) {
+        self.loudness = LoudnessMeter::new(self.sample_rate);
+        self.true_peak = TruePeak::new();
+        self.integrated = None;
+        self.integrated_at = 0;
+    }
+
+    #[must_use]
+    pub fn reading(&self) -> Reading {
+        let peak = self.true_peak.peak();
+        Reading {
+            momentary: self.loudness.momentary(),
+            short_term: self.loudness.short_term(),
+            integrated: self.integrated,
+            true_peak_db: (peak > 0.0).then(|| 20.0 * peak.log10()),
+        }
+    }
+}
+
+/// A loudness as the panel writes it: `-14.2`, or `—` while nothing is
+/// loud enough to measure.
+#[must_use]
+pub fn lufs_words(lufs: Option<f64>) -> String {
+    lufs.map_or_else(|| "\u{2014}".to_string(), |l| format!("{l:.1}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the tap carries reaches the reading: a tone pushed in reads its
+    /// loudness and its peak, and a reset starts both over.
+    #[test]
+    fn the_tap_reaches_the_reading_and_a_reset_starts_over() {
+        let (mut meter, mut tap, _keep) = MasterMeter::open(48_000);
+        let amp = 10f32.powf(-20.0 / 20.0);
+        for i in 0..48_000 {
+            let s = amp * (std::f32::consts::TAU * 1_000.0 * i as f32 / 48_000.0).sin();
+            tap.push(s, s);
+            if i % 4_800 == 0 {
+                meter.update();
+            }
+        }
+        meter.update();
+        let r = meter.reading();
+        let m = r.momentary.unwrap();
+        assert!((m + 20.0).abs() < 0.3, "a -20 dBFS tone read {m:.2} LUFS");
+        assert!(r.integrated.is_some());
+        assert!((r.true_peak_db.unwrap() + 20.0).abs() < 0.2);
+        meter.reset();
+        assert_eq!(meter.reading(), Reading { momentary: None, short_term: None, integrated: None, true_peak_db: None });
+    }
+}

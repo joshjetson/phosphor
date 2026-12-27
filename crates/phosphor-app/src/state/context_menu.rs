@@ -60,6 +60,8 @@ pub enum MenuAction {
     AddReturn,
     /// A return's pre/post switch, as Enter on its `pst` cell throws it.
     PreFader,
+    /// The master's mono check, as Enter on its `mono` cell throws it.
+    Mono,
     /// The ruler's: the brace on the bar right-clicked, switched on, its
     /// editor focused as Space L focuses it.
     LoopBar,
@@ -194,6 +196,7 @@ pub const MASTER: &[Line] = &[
     item(A::Effects, "effects", "spc 3"),
     Line::Rule,
     item(A::Mute, "mute", "m"),
+    item(A::Mono, "mono check", "mono"),
     Line::Rule,
     item(A::AddReturn, "add return", "a"),
 ];

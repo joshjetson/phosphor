@@ -152,8 +152,9 @@ const STRIP_LEAST: u16 = 20;
 
 /// The master's meter: left and right over two rows, the held peak since
 /// playback started in dBFS (red from full scale up), the clip light at
-/// the bar's end. A peak, not a loudness: no LUFS is measured live, and a
-/// loudness number that is not one is worse than none.
+/// the bar's end. A peak, not a loudness: LUFS is measured only while the
+/// master's page is up (see `master_panel`), and a loudness number here
+/// that was not one would be worse than none.
 fn master_meter(frame: &mut Frame, area: Rect, nav: &NavState) {
     let Some(index) = nav.tracks.iter().rposition(|t| t.kind == TrackKind::Master) else { return };
     let track = &nav.tracks[index];

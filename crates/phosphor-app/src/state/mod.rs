@@ -428,6 +428,8 @@ pub struct NavState {
     /// only the real launch reads the player's setting. See
     /// [`crate::motion`].
     pub motion: crate::motion::Motion,
+    /// The master's mono check and its panel's loudness reading.
+    pub master: crate::master_meter::MasterWatch,
 }
 
 impl NavState {
@@ -517,6 +519,7 @@ impl NavState {
             wavetable_mod: crate::wavetable::gesture::ModUi::default(),
             table_cache: None,
             motion: crate::motion::Motion::default(),
+            master: crate::master_meter::MasterWatch::default(),
         }
     }
 
@@ -691,10 +694,7 @@ mod tests {
         assert_eq!(TrackElement::Fx.move_right(3), TrackElement::Volume);
         assert_eq!(TrackElement::Volume.move_right(3), TrackElement::Mute);
         assert_eq!(TrackElement::Mute.move_right(3), TrackElement::Solo);
-        // The master's mono check sits in the solo's place; every other
-        // strip steps over it (`TrackState::has_cell`).
-        assert_eq!(TrackElement::Solo.move_right(3), TrackElement::Mono);
-        assert_eq!(TrackElement::Mono.move_right(3), TrackElement::RecordArm);
+        assert_eq!(TrackElement::Solo.move_right(3), TrackElement::RecordArm);
         // An audio track's input sits beside its arm switch; the cursor
         // steps over it on every other track (`NavState::move_right`).
         assert_eq!(TrackElement::RecordArm.move_right(3), TrackElement::Input);
@@ -705,27 +705,28 @@ mod tests {
         assert_eq!(TrackElement::Follow.move_right(3), TrackElement::Pan);
         assert_eq!(TrackElement::Pan.move_right(3), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_right(3), TrackElement::SendB);
-        // A return's pre/post switch ends the routing line; a track steps
-        // over it.
+        // A return's pre/post switch and the master's mono check end the
+        // routing line; a track steps over them (`TrackState::has_cell`).
         assert_eq!(TrackElement::SendB.move_right(3), TrackElement::PrePost);
-        assert_eq!(TrackElement::PrePost.move_right(3), TrackElement::Clip(0));
+        assert_eq!(TrackElement::PrePost.move_right(3), TrackElement::Mono);
+        assert_eq!(TrackElement::Mono.move_right(3), TrackElement::Clip(0));
         assert_eq!(TrackElement::Clip(2).move_right(3), TrackElement::Clip(2));
         // ...and a track with no clips stops at the end of the routing
         // line rather than walking off the end of the strip.
-        assert_eq!(TrackElement::PrePost.move_right(0), TrackElement::PrePost);
+        assert_eq!(TrackElement::Mono.move_right(0), TrackElement::Mono);
     }
 
     #[test]
     fn track_element_left_full() {
-        assert_eq!(TrackElement::Clip(0).move_left(), TrackElement::PrePost);
+        assert_eq!(TrackElement::Clip(0).move_left(), TrackElement::Mono);
+        assert_eq!(TrackElement::Mono.move_left(), TrackElement::PrePost);
         assert_eq!(TrackElement::PrePost.move_left(), TrackElement::SendB);
         assert_eq!(TrackElement::SendB.move_left(), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_left(), TrackElement::Pan);
         assert_eq!(TrackElement::Pan.move_left(), TrackElement::Follow);
         assert_eq!(TrackElement::Follow.move_left(), TrackElement::Input);
         assert_eq!(TrackElement::Input.move_left(), TrackElement::RecordArm);
-        assert_eq!(TrackElement::RecordArm.move_left(), TrackElement::Mono);
-        assert_eq!(TrackElement::Mono.move_left(), TrackElement::Solo);
+        assert_eq!(TrackElement::RecordArm.move_left(), TrackElement::Solo);
         assert_eq!(TrackElement::Solo.move_left(), TrackElement::Mute);
         assert_eq!(TrackElement::Mute.move_left(), TrackElement::Volume);
         assert_eq!(TrackElement::Volume.move_left(), TrackElement::Fx);

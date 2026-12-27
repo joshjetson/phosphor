@@ -134,6 +134,9 @@ pub(crate) enum Target {
     /// column is a stretch of frames, read off where it was drawn. Its
     /// markers drag as h/l and H/L move them.
     Wave,
+    /// The master's loudness reading, on its page: a click starts it over,
+    /// as Enter there does.
+    MasterReading,
     /// A control: a click picks it as j/k would, a drag turns it as h/l
     /// do, a double click types a value into it as Enter does.
     Control(Control),
@@ -583,6 +586,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         // The waveform is a whole panel, not a thing to ring: its own row
         // of keys says what moves the markers.
         Target::Ruler | Target::RollRow { .. } | Target::LaneRow { .. } | Target::Wave => return None,
+        Target::MasterReading => format!("loudness {d} click measures again from now {d} key enter"),
         Target::Track(track, TrackElement::Clip(_)) | Target::ClipEdge(track, ..) if nav.razor.on => {
             return razor_tip(track, nav);
         }

@@ -146,8 +146,9 @@ struct Cells {
     arm_is: Option<TrackElement>,
     /// Pan and the two sends — not on a bus.
     routing: Option<[Span<'static>; 3]>,
-    /// A return's own routing: its pan and its `pst`/`pre` switch.
-    return_routing: Option<[Span<'static>; 2]>,
+    /// A return's or the master's own line, where a track's pan and sends
+    /// go: a return's pan and `pst`/`pre` switch, the master's mono check.
+    strip_routing: Option<Vec<(Span<'static>, TrackElement)>>,
     /// The key-listen and pattern marks.
     marks: Vec<Span<'static>>,
     /// What the meter shows, and its peak number.
@@ -317,18 +318,28 @@ impl Cells {
         });
 
         // A return's line: where it sits in the master's image, and whether
-        // the tracks feed it from before their faders or after.
-        let return_routing = track.return_slot().map(|_| {
-            let pan_f = focus(TrackElement::Pan);
-            let pre_f = focus(TrackElement::PrePost);
-            [
-                Span::styled(
-                    format!("{:>3}", phosphor_app::format::pan_label(track.pan)),
-                    cell(track.pan.abs() > 0.001, pan_f, tc),
+        // the tracks feed it from before their faders or after. The
+        // master's: its mono check, lit while the speakers play mono.
+        let strip_routing = if track.return_slot().is_some() {
+            Some(vec![
+                (
+                    Span::styled(
+                        format!("{:>3}", phosphor_app::format::pan_label(track.pan)),
+                        cell(track.pan.abs() > 0.001, focus(TrackElement::Pan), tc),
+                    ),
+                    TrackElement::Pan,
                 ),
-                Span::styled(if track.pre_fader { "pre" } else { "pst" }, cell(track.pre_fader, pre_f, tc)),
-            ]
-        });
+                (
+                    Span::styled(if track.pre_fader { "pre" } else { "pst" }, cell(track.pre_fader, focus(TrackElement::PrePost), tc)),
+                    TrackElement::PrePost,
+                ),
+            ])
+        } else if track.is_master() {
+            let mono = ctx.nav.master.mono;
+            Some(vec![(Span::styled("mono", cell(mono, focus(TrackElement::Mono), tc)), TrackElement::Mono)])
+        } else {
+            None
+        };
 
         // **The track that is playing its key says so on its own row**,
         // blinking in the record light's colour; and a pattern running on
@@ -384,7 +395,7 @@ impl Cells {
             side_is: if track.is_audio() { TrackElement::Input } else { TrackElement::Follow },
             arm_is: (!track.is_group()).then_some(TrackElement::RecordArm),
             routing,
-            return_routing,
+            strip_routing,
             marks,
             level,
             peak_number,
@@ -442,13 +453,19 @@ impl Row {
         self.push(Span::styled(" ".repeat(n), theme::bg()));
     }
 
-    /// A return's pan and its pre/post switch, where a track's pan and
-    /// sends go — eleven columns, as theirs are.
-    fn return_routing(&mut self, [pan, pre]: &[Span<'static>; 2]) {
-        self.cell(pan.clone(), TrackElement::Pan);
-        self.gap(1);
-        self.cell(pre.clone(), TrackElement::PrePost);
-        self.gap(4);
+    /// A return's or the master's own cells, where a track's pan and sends
+    /// go — a space between, eleven columns in all, as theirs are.
+    fn strip_routing(&mut self, cells: &[(Span<'static>, TrackElement)]) {
+        let mut used = 0;
+        for (i, (span, element)) in cells.iter().enumerate() {
+            if i > 0 {
+                self.gap(1);
+                used += 1;
+            }
+            used += span.width();
+            self.cell(span.clone(), *element);
+        }
+        self.gap(11usize.saturating_sub(used));
     }
 
     /// The solo cell, or its room left blank on a strip that has none, so
@@ -536,9 +553,9 @@ fn narrow(c: &Cells) -> Vec<Row> {
 
     let mut r2 = Row::default();
     r2.push(spine());
-    match (&c.routing, &c.return_routing) {
+    match (&c.routing, &c.strip_routing) {
         (Some(routing), _) => r2.routing(routing),
-        (None, Some(routing)) => r2.return_routing(routing),
+        (None, Some(cells)) => r2.strip_routing(cells),
         (None, None) => r2.push(Span::styled("\u{2500}".repeat(11), theme::border_style())),
     }
     vec![r0, r1, r2]
@@ -624,9 +641,9 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
         r2.gap(1);
     }
     r2.gap(1);
-    match (&c.routing, &c.return_routing) {
+    match (&c.routing, &c.strip_routing) {
         (Some(routing), _) => r2.routing(routing),
-        (None, Some(routing)) => r2.return_routing(routing),
+        (None, Some(cells)) => r2.strip_routing(cells),
         (None, None) => r2.gap(usize::from(routing_w) - 1),
     }
     vec![r0, r1, r2]

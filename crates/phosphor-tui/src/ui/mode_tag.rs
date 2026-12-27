@@ -122,6 +122,10 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
                 theme::dim()
             },
         )
+    } else if nav.master.mono {
+        // The mono check is key listen's kind of switch — it changes what
+        // the speakers play, not the song — and as easy to forget on.
+        ("-- MONO --", theme::amber_bright())
     } else if nav.ruler.open {
         if nav.ruler.learn.is_some() {
             ("-- LISTEN --", theme::amber_bright())

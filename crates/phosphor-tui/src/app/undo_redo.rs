@@ -364,7 +364,7 @@ impl App {
     /// same calls the panel uses: the effects keep running and a delay's
     /// tail survives its own knob being undone. A different shape rebuilds
     /// the chain the way a session load does.
-    fn apply_fx_slice(&mut self, track_idx: usize, chain: &[crate::state::FxInstance]) {
+    pub(crate) fn apply_fx_slice(&mut self, track_idx: usize, chain: &[crate::state::FxInstance]) {
         let same_shape = self.nav.tracks.get(track_idx).is_some_and(|t| {
             t.fx_chain.len() == chain.len()
                 && t.fx_chain.iter().zip(chain).all(|(a, b)| a.fx_type == b.fx_type)
@@ -404,12 +404,10 @@ impl App {
         // The cursor and any open panel follow the chain that now exists.
         let len = self.nav.tracks.get(track_idx).map(|t| t.fx_chain.len()).unwrap_or(0);
         self.nav.clip_view.fx_cursor = self.nav.clip_view.fx_cursor.min(len.saturating_sub(1));
-        if let Some(open) = self.nav.clip_view.fx.slot {
-            if open >= len {
-                self.nav.clip_view.fx.close();
-                self.nav.clip_view.clip_tab = crate::state::ClipTab::InstConfig;
-                self.nav.clip_view.focus = crate::state::ClipViewFocus::FxPanel;
-            }
+        // A panel left open on a slot that is gone closes the one way every
+        // panel closes — back to a strip's page, where a strip has one.
+        if self.nav.clip_view.fx.slot.is_some_and(|open| open >= len) {
+            self.close_fx_panel();
         }
     }
 

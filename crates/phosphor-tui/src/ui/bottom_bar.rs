@@ -401,6 +401,9 @@ pub(super) fn render_bottom_bar(
             // A return's pre/post switch.
             Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::PrePost =>
                 vec![("enter","pre\u{b7}post"),("hl","cell"),("m","mute"),("a","add return"),("d","delete"),("esc","back")],
+            // The master's mono check.
+            Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Mono =>
+                vec![("enter","mono check"),("hl","cell"),("m","mute"),("a","add return"),("esc","back")],
             // A return's row or the master's: no solo, no arm.
             Pane::Tracks if nav.track_selected && nav.current_track().is_some_and(TrackState::is_bus) =>
                 vec![("hl","cell"),("enter","open"),("m","mute"),("a","add return"),("n","name"),("d","delete"),("?","menu"),("esc","back")],
@@ -464,11 +467,16 @@ pub(super) fn render_bottom_bar(
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx
                 && matches!(nav.rack_slot_at(nav.clip_view.fx_cursor), Some(RackSlot::Midi(_))) =>
                 vec![("jk","slot"),("enter","open"),("b","byp"),("d","remove"),("y/p","copy"),("a","add")],
-            // The effect chain, and the panel behind a slot.
+            // The effect chain, and the panel behind a slot. A circle's
+            // chain is the playground's, and copies nowhere.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
+                && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx && nav.loop_fx().is_some() =>
+                vec![("jk","slot"),("enter","open"),("b","byp"),("[]","order"),
+                     ("d","remove"),("a","add")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::FxPanel
                 && nav.clip_view.fx_panel_tab == FxPanelTab::TrackFx =>
                 vec![("jk","slot"),("enter","open"),("b","byp"),("[]","order"),
-                     ("d","remove"),("a","add")],
+                     ("d","remove"),("a","add"),("y/p","copy"),("Y/P","chain")],
             // The organ's drawbar pages: the bars, the dial and the Leslie
             // first, so a narrow bar keeps them.
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.on_drawbars() =>

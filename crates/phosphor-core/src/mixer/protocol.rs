@@ -439,6 +439,11 @@ pub enum MixerCommand {
     /// and only while it is open. One it replaces goes home down the
     /// retire channel.
     SetScopeTap(Option<crate::record_tap::RecordTap>),
+    /// The master's mono check: the speakers play the mix summed to mono.
+    /// A listening check only — after the limiter, the meters, the scope
+    /// and a set being recorded, which all keep the stereo; never sent to
+    /// an offline render, so every export is stereo.
+    SetMonoCheck(bool),
     /// Give an audio track the ring its recordings leave by — see
     /// [`crate::record_tap`]. Sent once, when the track is made. The tap
     /// travels by value, a few handles onto rings the screen also keeps,

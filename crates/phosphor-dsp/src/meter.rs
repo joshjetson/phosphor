@@ -5,7 +5,12 @@
 //! export's result card wants the first two, and both the export's tail and
 //! the sampler's free take want the third. Each is constant work per sample
 //! and needs nothing but the samples, so it runs while the audio streams to
-//! disk rather than over a finished buffer.
+//! disk rather than over a finished buffer. The master's panel asks the
+//! same of the live mix, and two more: the loudness of the last moment and
+//! the last few seconds, and the peak between the samples.
+
+mod true_peak;
+pub use true_peak::TruePeak;
 
 /// The loudest sample in `samples`, linear.
 #[must_use]
@@ -156,13 +161,18 @@ pub struct LoudnessMeter {
     /// The quarter being summed: weighted energy, and frames in it so far.
     energy: f64,
     frames: u64,
-    /// The last four quarters' energies, oldest first.
-    quarters: [f64; 4],
+    /// The last thirty quarters' energies — three seconds, the short-term
+    /// window — oldest first. The newest four are the 400 ms block.
+    quarters: [f64; SHORT_QUARTERS],
     filled: usize,
     /// Every block's mean energy.
     blocks: Vec<f64>,
     peak: f32,
 }
+
+/// Quarters in the 400 ms block, and in the 3 s short-term window.
+const BLOCK_QUARTERS: usize = 4;
+const SHORT_QUARTERS: usize = 30;
 
 /// Blocks under this are silence (BS.1770-4's absolute gate).
 const ABSOLUTE_GATE_LUFS: f64 = -70.0;
@@ -183,7 +193,7 @@ impl LoudnessMeter {
             quarter_frames: (rate / 10.0).round().max(1.0) as u64,
             energy: 0.0,
             frames: 0,
-            quarters: [0.0; 4],
+            quarters: [0.0; SHORT_QUARTERS],
             filled: 0,
             blocks: Vec::new(),
             peak: 0.0,
@@ -215,11 +225,44 @@ impl LoudnessMeter {
         self.energy = 0.0;
         self.frames = 0;
         self.quarters.rotate_left(1);
-        self.quarters[3] = mean;
-        self.filled = (self.filled + 1).min(4);
-        if self.filled == 4 {
-            self.blocks.push(self.quarters.iter().sum::<f64>() / 4.0);
+        self.quarters[SHORT_QUARTERS - 1] = mean;
+        self.filled = (self.filled + 1).min(SHORT_QUARTERS);
+        if let Some(block) = self.window(BLOCK_QUARTERS) {
+            self.blocks.push(block);
         }
+    }
+
+    /// The mean energy of the newest `quarters`, once that many are in.
+    /// Summed oldest first, as the blocks always were.
+    fn window(&self, quarters: usize) -> Option<f64> {
+        (self.filled >= quarters)
+            .then(|| self.quarters[SHORT_QUARTERS - quarters..].iter().sum::<f64>() / quarters as f64)
+    }
+
+    /// A window's energy in LUFS, or `None` while it is silence.
+    fn ungated(&self, quarters: usize) -> Option<f64> {
+        let floor = 10f64.powf((ABSOLUTE_GATE_LUFS + 0.691) / 10.0);
+        self.window(quarters).filter(|&e| e > floor).map(lufs_of)
+    }
+
+    /// Momentary loudness: the last 400 ms, ungated, in LUFS — `None`
+    /// before the first 400 ms or while it is under −70.
+    #[must_use]
+    pub fn momentary(&self) -> Option<f64> {
+        self.ungated(BLOCK_QUARTERS)
+    }
+
+    /// Short-term loudness: the last three seconds, ungated, in LUFS.
+    #[must_use]
+    pub fn short_term(&self) -> Option<f64> {
+        self.ungated(SHORT_QUARTERS)
+    }
+
+    /// How many 400 ms blocks have been measured: a new one every 100 ms,
+    /// so a reader can tell when [`Self::integrated`] could have moved.
+    #[must_use]
+    pub fn blocks(&self) -> usize {
+        self.blocks.len()
     }
 
     /// The loudest sample so far, linear.
@@ -282,6 +325,24 @@ mod tests {
         meter.feed(&sine(rate, 10.0, 1000.0, -43.0));
         let lufs = meter.integrated().unwrap();
         assert!((lufs + 23.0).abs() < 0.2, "the gates let quiet in: {lufs:.2} LUFS");
+    }
+
+    /// Momentary and short-term follow the newest 400 ms and 3 s: a tone
+    /// at −23 reads −23 on both, and four seconds of silence after it
+    /// leaves the momentary silent while the integrated keeps the tone.
+    #[test]
+    fn momentary_and_short_term_follow_the_newest_sound() {
+        let rate = 48_000;
+        let mut meter = LoudnessMeter::new(rate);
+        meter.feed(&sine(rate, 0.3, 1000.0, -23.0));
+        assert_eq!(meter.momentary(), None, "under 400 ms read a loudness");
+        meter.feed(&sine(rate, 4.0, 1000.0, -23.0));
+        let (m, s) = (meter.momentary().unwrap(), meter.short_term().unwrap());
+        assert!((m + 23.0).abs() < 0.1 && (s + 23.0).abs() < 0.1, "M {m:.2} S {s:.2}");
+        meter.feed(&vec![0.0; rate as usize * 2 * 4]);
+        assert_eq!(meter.momentary(), None);
+        assert_eq!(meter.short_term(), None);
+        assert!((meter.integrated().unwrap() + 23.0).abs() < 0.2);
     }
 
     #[test]

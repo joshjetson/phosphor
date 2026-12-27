@@ -46,6 +46,8 @@ mod test_fx;
 #[cfg(test)]
 mod test_sends;
 #[cfg(test)]
+mod test_master;
+#[cfg(test)]
 mod test_fx_comp;
 #[cfg(test)]
 mod test_fx_delay;

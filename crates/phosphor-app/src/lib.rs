@@ -25,6 +25,7 @@ pub mod fx;
 pub mod instrument;
 pub mod kits;
 pub mod lfo;
+pub mod master_meter;
 pub mod midi_file;
 pub mod midi_learn;
 pub mod motion;

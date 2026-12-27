@@ -1,5 +1,6 @@
 //! Eight returns: every slot mixes, a removed return goes home whole and
-//! closes the sends into it, and none of it reaches the allocator.
+//! closes the sends into it, and none of it reaches the allocator. Pre-fader
+//! sends, resting returns, and the master's mono check.
 
 use super::*;
 use crate::fx::{Gain, MAX_FX_SLOTS};
@@ -162,6 +163,43 @@ fn an_unused_return_rests_and_a_send_wakes_it() {
     assert!(rested, "an unused reverb kept running");
     assert!(!after_send, "a send did not wake it");
     assert_eq!(with, without, "resting changed what was heard");
+}
+
+/// The mono check sums the speakers' output — both sides the mean of the
+/// two — while the master's meter still reads the stereo, and off is the
+/// very same samples as never having had it.
+#[test]
+fn the_mono_check_sums_the_speakers_and_not_the_meter() {
+    let render = |mono: Option<bool>| {
+        let (tx, mut mixer, _retired) = rig(64);
+        let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
+        handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
+        tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
+        tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(PhosphorSynth::new()) }).unwrap();
+        tx.send(MixerCommand::SetPan { track_id: 0, pan: -0.8 }).unwrap();
+        if let Some(on) = mono {
+            tx.send(MixerCommand::SetMonoCheck(on)).unwrap();
+        }
+        apply(&mut mixer);
+        let transport = Transport::new(120.0);
+        let mut out = vec![0.0f32; 128];
+        let mut all = Vec::new();
+        for block in 0..10 {
+            let notes = if block == 0 { vec![super::tests::make_note_on(60, 100)] } else { Vec::new() };
+            mixer.process(&mut out, &notes, &transport);
+            all.extend_from_slice(&out);
+        }
+        (all, mixer.master_vu.get())
+    };
+    let (stereo, stereo_vu) = render(None);
+    let (mono, mono_vu) = render(Some(true));
+    assert!(stereo.chunks(2).any(|f| f[0] != f[1]), "the panned note was not stereo");
+    for (s, m) in stereo.chunks(2).zip(mono.chunks(2)) {
+        assert_eq!(m[0], m[1]);
+        assert_eq!(m[0], (s[0] + s[1]) * 0.5);
+    }
+    assert_eq!(stereo_vu, mono_vu, "the meter read the mono sum");
+    assert_eq!(render(Some(false)).0, stereo, "off was not the same samples");
 }
 
 /// Eight returns, every one with a full chain and fed by every track, and

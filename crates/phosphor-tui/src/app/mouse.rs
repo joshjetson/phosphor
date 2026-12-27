@@ -235,6 +235,7 @@ impl App {
             // (`mouse_curve`, `mouse_table`).
             Target::Cover | Target::Sheet | Target::CurvePlot | Target::TablePlot => {}
             Target::Dismiss => self.press_code(KeyCode::Esc, KeyModifiers::NONE),
+            Target::MasterReading => self.reset_master_reading(),
             Target::Key(code, modifiers) => self.press_typed(code, modifiers),
             Target::Press(code, modifiers) => self.press_code(code, modifiers),
             Target::Action(action) => self.handle_space_action(action),

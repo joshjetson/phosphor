@@ -1073,6 +1073,10 @@ impl App {
             {
                 self.toggle_pre_fader(self.nav.track_cursor);
             }
+            // The master's mono check.
+            KeyCode::Enter if self.nav.track_selected && self.nav.track_element == crate::state::TrackElement::Mono => {
+                self.toggle_mono();
+            }
             KeyCode::Enter => {
                 dbg::user(&format!("Enter → select (track_selected={})", self.nav.track_selected));
                 self.nav.enter();
