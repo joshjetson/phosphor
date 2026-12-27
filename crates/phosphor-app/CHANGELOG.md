@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.155 — Motion, live lanes and two new themes
+
+The screen now moves with the music. As the playhead strikes notes in the piano roll, sparks spray from them and the sounding notes glow; a short glow travels with the playhead along the tracks and the song strip; the transport names what is sounding, with its chord, and shows little activity bars for drums, instruments and effects. On a wide screen, the box beside the piano roll becomes a road of lanes while the song plays, one per track, with notes falling to a hit line and lighting as they land. Space = opens a stereo scope and a spectrum; Space * sets motion to off, calm or full, and off keeps the screen exactly as it was.
+
+Two new themes: Paper, black and grey ink on off-white with one orange for whatever is live, and Manila, sepia and rust on a mustard card.
+
 ## 0.3.154 — The Wavetable, and a count-in you can see
 
 A modern wavetable synth joins the instruments: two wavetable oscillators with up to sixteen unison voices, warps, a sub and noise, two filters, three envelopes, four LFOs you can draw, four macros and a modulation matrix. Press a on any knob to route something to it, or drag a source onto it; routed knobs show a ring that moves. 49 tables of our own and 100 patches in ten banks come with it, every one played clean across the keyboard. Press i to bring in a wavetable from a WAV, a .wt or an MP3, e to draw your own, and w to keep one in your library.
