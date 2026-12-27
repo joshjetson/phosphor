@@ -163,6 +163,17 @@ pub enum StateSlice {
     /// right under it — a count, not identities, because a group that
     /// comes back comes back with a new mixer id.
     TrackGroup { at: usize, strip: Option<Box<TrackState>>, held: usize },
+    /// The return in `slot`: its row at `at` and its strip — `None` when
+    /// there is no such return — and every track's send into it, by row.
+    /// Adding a return and deleting one are this before and after, so one
+    /// `u` brings a deleted reverb back with every send that fed it. Hand
+    /// built (see [`NavState::return_slice`]), never captured by scope.
+    Return {
+        slot: phosphor_core::fx::ReturnSlot,
+        at: usize,
+        strip: Option<Box<TrackState>>,
+        sends: Vec<(usize, f32)>,
+    },
     /// A track's frozen audio, and its arm: freezing disarms a track (a
     /// frozen track records nothing), so undoing the freeze arms it again.
     Frozen { track_idx: usize, frozen: Option<crate::freeze::Frozen>, armed: bool },
@@ -188,6 +199,7 @@ impl StateSlice {
                 .instrument_type
                 .and_then(InstrumentType::plugin)
                 .or_else(|| track.fx_chain.iter().find_map(|fx| fx.fx_type.plugin())),
+            Self::Return { strip: Some(strip), .. } => strip.fx_chain.iter().find_map(|fx| fx.fx_type.plugin()),
             Self::Group(slices) => slices.iter().find_map(Self::plugin_brought_back),
             _ => None,
         }
@@ -215,7 +227,9 @@ impl StateSlice {
             Self::Song { tracks, .. } | Self::Arrangement { tracks, .. } => {
                 tracks.iter_mut().for_each(|(_, clips)| forget_in_clips(clips));
             }
-            Self::Track { track: Some(track), .. } | Self::TrackGroup { strip: Some(track), .. } => forget(track),
+            Self::Track { track: Some(track), .. }
+            | Self::TrackGroup { strip: Some(track), .. }
+            | Self::Return { strip: Some(track), .. } => forget(track),
             Self::Sampler { sampler: Some(sampler), .. } => forget_in_sampler(sampler),
             Self::SamplerAndClips { sampler, clips, .. } => {
                 if let Some(sampler) = sampler {
@@ -369,8 +383,8 @@ impl StateSlice {
             Self::Group(slices) => slices.first().map_or(UndoScope::Song, Self::scope),
             // Grouping and ungrouping are hand-built steps, each the other's
             // undo, never captured by scope and never folded: the song is
-            // the scope they touch.
-            Self::TrackGroup { .. } => UndoScope::Song,
+            // the scope they touch. Adding and deleting a return the same.
+            Self::TrackGroup { .. } | Self::Return { .. } => UndoScope::Song,
         }
     }
 

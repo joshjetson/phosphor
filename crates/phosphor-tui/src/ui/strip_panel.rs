@@ -72,8 +72,8 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut H
     match track.return_slot() {
         Some(slot) => feeders(&mut lines, area, nav, slot, w, hits),
         None if track.is_master() => {
-            lines.push(Line::from(Span::styled(" the master: every track and return, summed", theme::normal())));
-            lines.push(Line::from(Span::styled(" its effects run before the safety limiter", theme::dim())));
+            lines.push(Line::from(Span::styled(" every track and return, summed", theme::normal())));
+            lines.push(Line::from(Span::styled(" its effects run before the limiter", theme::dim())));
         }
         None => {
             let held = nav.group_members(nav.track_cursor);
@@ -86,7 +86,7 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut H
         }
     }
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(" a adds an effect \u{00b7} h or tab: the rack", theme::dim())));
+    lines.push(Line::from(Span::styled(" a adds an effect \u{00b7} h the rack", theme::dim())));
     lines.truncate(h);
     frame.render_widget(Paragraph::new(lines), area);
 }
@@ -100,7 +100,7 @@ fn feeders(lines: &mut Vec<Line>, area: Rect, nav: &NavState, slot: phosphor_cor
         nav.tracks.iter().enumerate().filter(|(_, t)| !t.is_bus() && t.send(slot) > 0.0).map(|(i, t)| (i, t.send(slot))).collect();
     if fed.is_empty() {
         lines.push(Line::from(Span::styled(" nothing sends here yet", theme::normal())));
-        lines.push(Line::from(Span::styled(format!(" turn a track's send {letter} up to hear it"), theme::dim())));
+        lines.push(Line::from(Span::styled(format!(" turn a track's send {letter} up"), theme::dim())));
         return;
     }
     lines.push(Line::from(Span::styled(format!(" fed by {}", fed.len()), theme::normal())));

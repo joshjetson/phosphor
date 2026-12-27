@@ -171,6 +171,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // `RemoveFx` walks the chain and sends one home; `MoveFx` shifts
         // the slot list.
         | MixerCommand::RemoveFx { .. }
+        // A return's effects and handle go home, and every track's send
+        // into it closes: a walk of the tracks.
+        | MixerCommand::RemoveReturn { .. }
         // Swaps, and a walk of the tracks per track it names; its old lines
         // are freed here only when there is no channel to send them home by.
         | MixerCommand::SetCompensation(..)
@@ -653,6 +656,7 @@ impl Mixer {
                     track.set_send(send, gain);
                 }
             }
+            MixerCommand::RemoveReturn { slot } => self.remove_return(slot),
             MixerCommand::SetSends { track_id, gains } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     for (slot, gain) in ReturnSlot::all().zip(gains) {

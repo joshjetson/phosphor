@@ -1574,6 +1574,15 @@ on the reverb opens it; `b` bypasses it, `[` `]` reorder, `d` removes one,
 the dry sound already arrives through the track. `Tab` shows the return's
 page: every track that sends to it, and how much.
 
+**Add, name and delete returns.** `a` on a return's row (or the master's)
+adds a new return just above the master, with its effect menu open — pick
+a reverb, a delay, a compressor; `Esc` leaves it empty. `Space a` → Tracks
+→ **Return track** does the same. You can have eight. `n` names a return.
+`d` (or `Space d`) deletes one: it asks first and says how many tracks
+send to it, and `u` brings it back with its effects and every send. The
+letters follow the order of the rows, so deleting A makes B the new A —
+and every send still goes to the return it was turned up on.
+
 **Put an EQ or a limiter on the master.** `Enter` on the master's `fx`
 cell opens its rack, empty, with the add menu on it. What you put there
 works on the whole mix, before the safety limiter, and is in every export.
@@ -1823,8 +1832,8 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | Several clips | cut, copy, duplicate, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
-| A return's name | effects `Space 3`, mute `m` |
-| The master's name | effects `Space 3`, mute `m` |
+| A return's name | rename `n`, effects `Space 3`, mute `m`, add return `a`, delete return… `Space d` |
+| The master's name | effects `Space 3`, mute `m`, add return `a` |
 | The bar numbers | loop this bar `Space l`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
 | The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |
 | The ruler's time sig row | time sig here… `a`, delete change… `d` |
@@ -4459,6 +4468,11 @@ pad. `Space+C` lists what is learned; play, stop and next track are taught
 from there. See
 [MIDI learn](#teaching-it-your-knobs-and-pads--midi-learn-m).
 
+**Master effects (an EQ, a limiter on the whole mix)** — `Space+2`, `j`
+down to the master (row **M**), `Enter`, `l` to `fx`, `Enter`: its rack,
+with the add menu on it. See
+[Sends, returns and the master](#sends-returns-and-the-master).
+
 **Meters** — Every track header has one, and the master's is at the top
 right. The tick holds the last peak, the number shows the loudest since you
 pressed play, and the red light means the track hit full scale. Starting
@@ -4627,6 +4641,12 @@ menu of what you can do there, each item with its key. From the keys, `?` on the
 is on (`Space` `?` from anywhere). See
 [Right-click menu](#right-click-menu--what-you-can-do-here-).
 
+**Returns (add, name, delete)** — On a return's row (lettered **A**, **B**
+… under your tracks) or the master's: `a` adds a return with its effect
+menu open, `n` names it, `d` deletes it (asking; `u` brings it back with
+its sends). Eight at most. `Space+A` → **Tracks** → **Return track** adds
+one from anywhere.
+
 **Resample (record an instrument onto a pad)** — Open the pad map, stand on
 the pad you want, press `i`, `j`/`k` to an instrument, `Enter`. The track now
 plays that instrument instead of the sampler, through its own effects and
@@ -4650,6 +4670,11 @@ on, so a take is reachable from any other pad in one `Enter`.
 **Search (every action and key)** — `Space` then `/`, and type: the menu
 lists the actions and the keys from help that match. `Enter` runs an action
 or opens the help card for a key.
+
+**Send to a reverb or delay** — Select the track, `h`/`l` to its send
+cells (the third line: pan, send **A**, send **B**), `Enter`, then `h`/`l`
+1% or `H`/`L` 10% — or type the amount, `35` for 35%. Double-click a send
+to type it; drag it to turn it.
 
 **Sections (song parts)** — `Space+T`, `k` to the sections row, `a` on a bar
 names a section there. `J`/`K` move it with its music, `Enter` loops it,

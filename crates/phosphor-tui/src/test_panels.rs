@@ -1015,13 +1015,11 @@ mod fx {
     /// same keys, same commands, addressed at the strip the cursor is on.
     #[test]
     fn the_chain_works_on_a_bus_and_on_the_master() {
-        for name in ["snd a", "mstr"] {
+        // A return's row has no name of its own until it is given one.
+        for name in ["rvb", "master"] {
             let mut app = chain_app();
-            let index = app
-                .nav
-                .tracks
-                .iter()
-                .position(|t| t.name == name)
+            let index = (0..app.nav.tracks.len())
+                .find(|&i| app.nav.strip_name(i) == name)
                 .unwrap_or_else(|| panic!("no {name} track"));
             app.nav.track_cursor = index;
             // Send A already carries the plate a new session ships with, so
@@ -1531,7 +1529,7 @@ mod fx {
             "Send A did not ship with the plate"
         );
 
-        let index = app.nav.tracks.iter().position(|t| t.name == "snd a").unwrap();
+        let index = app.nav.tracks.iter().position(|t| t.return_slot().is_some()).unwrap();
         app.nav.tracks[index].fx_chain.clear();
         assert!(screen(&app, 120, 40).contains("ret a"), "an empty return lost its label");
 

@@ -239,6 +239,7 @@ fn enter_sentence(nav: &NavState) -> (&'static str, String) {
     let after = lands(nav, false);
     let words = match pick {
         Pick::Group => "groups the selected tracks \u{2014} or the one under the cursor \u{b7} one u takes it away".to_string(),
+        Pick::Return => "adds a return under the others, its effect menu open \u{b7} one u undoes it".to_string(),
         Pick::AudioTrack => format!("adds an audio track, landing {after}, armed to record \u{b7} one u undoes it"),
         Pick::Sound { instrument: InstrumentType::Plugin(_), .. } => {
             format!("loads {} on a new track, landing {after} \u{b7} one u undoes it", pick.label())

@@ -25,6 +25,9 @@ impl App {
         self.nav.instrument_modal.close();
         match pick {
             Pick::Group => self.group_selection(),
+            Pick::Return => {
+                self.add_return();
+            }
             // Remembered once it has loaded — see `load_waiting_plugin`.
             Pick::Sound { instrument: InstrumentType::Plugin(id), .. } => self.pick_plugin(id, true),
             Pick::AudioTrack => {

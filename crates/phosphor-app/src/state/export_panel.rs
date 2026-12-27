@@ -242,8 +242,13 @@ pub fn mix_warning(tracks: &[TrackState]) -> Option<String> {
     if muted > 0 {
         parts.push(format!("{muted} {} muted", plural(muted, "track", "tracks")));
     }
-    for strip in tracks.iter().filter(|t| t.is_bus() && t.muted) {
-        parts.push(format!("{} muted", strip_name(strip)));
+    // A return by the letter its row wears: its place among the returns.
+    let mut place = 0;
+    for strip in tracks.iter().filter(|t| t.is_bus()) {
+        if strip.muted {
+            parts.push(format!("{} muted", strip_name(strip, place)));
+        }
+        place += usize::from(strip.return_slot().is_some());
     }
     let soloed = instruments().filter(|t| t.soloed).count();
     if soloed > 0 {
@@ -254,9 +259,9 @@ pub fn mix_warning(tracks: &[TrackState]) -> Option<String> {
 }
 
 /// What a bus strip is called in a sentence.
-fn strip_name(strip: &TrackState) -> String {
+fn strip_name(strip: &TrackState, place: usize) -> String {
     match strip.kind {
-        phosphor_core::project::TrackKind::Return(slot) => format!("send {}", super::returns::slot_letter(slot)),
+        phosphor_core::project::TrackKind::Return(_) => format!("send {}", super::returns::place_letter(place)),
         _ => "the master".into(),
     }
 }

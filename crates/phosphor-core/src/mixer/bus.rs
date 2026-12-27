@@ -82,6 +82,33 @@ impl BusStrip {
     }
 }
 
+impl Mixer {
+    /// The return in `slot` taken out of the song — see
+    /// [`MixerCommand::RemoveReturn`]. What it held goes home down the
+    /// retire channel; the strip itself stays, built, for the next return
+    /// put in the slot.
+    pub(super) fn remove_return(&mut self, slot: ReturnSlot) {
+        let Self { tracks, returns, retire, .. } = self;
+        for track in tracks.iter_mut() {
+            track.set_send(slot, 0.0);
+        }
+        let bus = &mut returns[slot.index()];
+        while let Some(effect) = bus.chain.len().checked_sub(1).and_then(|last| bus.chain.remove(last)) {
+            retire_to(retire.as_ref(), Retired::Effect(effect));
+        }
+        if let Some(handle) = bus.handle.take() {
+            retire_to(retire.as_ref(), Retired::Handle(handle));
+        }
+        if let Some(line) = bus.pdc.take() {
+            retire_to(retire.as_ref(), Retired::DelayLine(line));
+        }
+        bus.buf_l.fill(0.0);
+        bus.buf_r.fill(0.0);
+        bus.dirty = false;
+        bus.fed = false;
+    }
+}
+
 /// Whether a track kind is one of the strips the mix returns *into*, rather
 /// than one that feeds it.
 pub(super) fn is_bus(kind: TrackKind) -> bool {

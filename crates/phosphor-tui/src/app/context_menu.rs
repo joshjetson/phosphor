@@ -71,7 +71,7 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::Open => (Spot::Clip, vec![ch(' '), ch('3')]),
         // Space D deletes what the cursor is on: the clips, or the track
         // from its name.
-        MenuAction::Delete if scope == Scope::Track => (Spot::Label, vec![ch(' '), ch('d')]),
+        MenuAction::Delete if matches!(scope, Scope::Track | Scope::Return) => (Spot::Label, vec![ch(' '), ch('d')]),
         MenuAction::Delete => (Spot::Clip, vec![ch(' '), ch('d')]),
         MenuAction::Rename => on_label('n'),
         MenuAction::DuplicateTrack => on_label('D'),
@@ -81,6 +81,7 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::Freeze => (Spot::Row, vec![ch('F')]),
         MenuAction::Group => (Spot::Row, vec![ch('g')]),
         MenuAction::Effects => (Spot::Label, vec![ch(' '), ch('3')]),
+        MenuAction::AddReturn => on_label('a'),
         MenuAction::SplitHere
         | MenuAction::Snap
         | MenuAction::Grid
@@ -294,7 +295,8 @@ impl App {
         } else {
             phosphor_app::state::elide_right(&t.name, 20)
         };
-        let (holds, names) = (clipless(t).or_else(|| kind_refusal(t, false)).is_none(), t.is_live() || t.is_group());
+        let names = t.is_live() || t.is_group() || t.return_slot().is_some();
+        let (holds, full) = (clipless(t).or_else(|| kind_refusal(t, false)).is_none(), self.nav.free_return_slot().is_none());
         let (muted, soloed, armed) = (t.muted, t.soloed, t.armed);
         // A return's and the master's are menus of their own: no arm,
         // freeze or group, which a strip that records nothing cannot take.
@@ -310,6 +312,7 @@ impl App {
             MenuAction::PasteHere => (empty, None),
             MenuAction::NewClip => (!holds, None),
             MenuAction::Rename => (!names, None),
+            MenuAction::AddReturn => (full, None),
             MenuAction::Mute => (false, Some(muted)),
             MenuAction::Solo => (false, Some(soloed)),
             MenuAction::Arm => (false, Some(armed)),

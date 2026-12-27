@@ -587,6 +587,10 @@ pub enum ConfirmKind {
     /// Taking a circle's link out of its chain. Undoable; asked about for
     /// the circle's reason — `d` deletes on the circles.
     Unlink,
+    /// Deleting the return under the cursor, its effects and every send
+    /// into it. Undoable — one `u` brings back all three — and asked about,
+    /// because the question says how many tracks lose their reverb.
+    DeleteReturn,
 }
 
 #[derive(Debug)]

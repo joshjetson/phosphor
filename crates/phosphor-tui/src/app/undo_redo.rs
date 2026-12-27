@@ -339,6 +339,10 @@ impl App {
                 let strip = strip.as_deref().cloned();
                 self.apply_group_slice(*at, strip.as_ref(), *held);
             }
+            StateSlice::Return { slot, at, strip, sends } => {
+                let strip = strip.as_deref().cloned();
+                self.apply_return_slice(*slot, *at, strip.as_ref(), &sends.clone());
+            }
             StateSlice::LoopRange { start, end } => {
                 self.nav.loop_editor.set_region(*start, *end);
                 self.sync_loop_to_transport();

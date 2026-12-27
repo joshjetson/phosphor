@@ -589,9 +589,11 @@ const BUS_IDS: [usize; 3] = [usize::MAX, usize::MAX - 1, usize::MAX - 2];
 /// sense the rest of the application uses the word: see
 /// [`TrackState::is_live`].
 pub fn initial_tracks() -> Vec<TrackState> {
+    // A return's name is empty until the player gives it one: until then
+    // it is called by what is in it (see `NavState::return_name`).
     let strips = [
-        ("snd a", 5, TrackKind::Return(ReturnSlot::at(0))),
-        ("snd b", 6, TrackKind::Return(ReturnSlot::at(1))),
+        ("", 5, TrackKind::Return(ReturnSlot::at(0))),
+        ("", 6, TrackKind::Return(ReturnSlot::at(1))),
         ("mstr", 7, TrackKind::Master),
     ];
     strips

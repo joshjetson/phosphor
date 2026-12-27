@@ -238,6 +238,7 @@ pub(super) fn folded(buf: &mut Buffer, nav: &NavState, r: Rect) {
     let mut short = match pick {
         _ if !pick.is_available() => "isn't installed \u{b7} rescan from Plugins".to_string(),
         Pick::Group => "groups the selected tracks".to_string(),
+        Pick::Return => "adds a return".to_string(),
         Pick::AudioTrack => "adds an audio track, armed".to_string(),
         Pick::Sound { instrument, patch } => match patch.or_else(|| catalog::first_patch(instrument)) {
             Some(p) if instrument != InstrumentType::DrumRack => {

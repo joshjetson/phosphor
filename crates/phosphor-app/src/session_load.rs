@@ -161,8 +161,7 @@ fn restore_track(
     // build. All are absent from a session written before the insert layer
     // existed, and absent means the defaults.
     track.pan = st.pan;
-    track.sends[0] = st.send_a;
-    track.sends[1] = st.send_b;
+    track.sends = session::returns::sends_from_session([st.send_a, st.send_b], &st.sends);
     let (chain, unknown_fx) = session::chain_from_session(&st.fx);
     track.fx_chain = chain;
     let (rack, midi_dropped) = session::midi_fx_from_session(&st.midi_fx);
@@ -334,41 +333,18 @@ pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, us
     keys
 }
 
-/// What a bus strip of `kind` holds after opening a file with `buses` in it:
-/// its chain and its level — a send's return, or the master's fader.
-///
-/// A file with a bus section is the whole truth about these strips, empty
-/// chains included. A file with none is a session from before the insert
-/// layer, and its buses go back to what a new session starts with — so that
-/// opening an old file does not leave the previous session's reverb sitting
-/// on the send.
+/// What the master holds after opening a file with `buses` in it: its
+/// chain, its fader and its mute. A session from before the bus section
+/// has the master at unity and heard, so it plays as loud as it always did.
+/// The returns are [`session::returns::returns_from_session`]'s.
 #[must_use]
-pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<FxInstance>, f32, bool)> {
-    let slot = match kind {
-        TrackKind::Return(slot) => Some(slot),
-        TrackKind::Master => None,
-        TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => return None,
-    };
-    let (stored, level, muted) = match (buses, slot) {
-        (Some(buses), Some(slot)) => {
-            let muted = match slot.index() {
-                0 => buses.mute_a,
-                1 => buses.mute_b,
-                _ => false,
-            };
-            (buses.send(slot).to_vec(), buses.return_level(slot), muted)
-        }
-        (Some(buses), None) => (buses.master.clone(), buses.master_level, buses.master_muted),
-        (None, Some(slot)) => (session::chain_to_session(&crate::fx::bus_default_chain(slot)), 1.0, false),
-        // A session from before the bus section: the master at unity and
-        // heard, so it plays as loud as it always did.
-        (None, None) => (Vec::new(), 1.0, false),
-    };
-    let (chain, unknown) = session::chain_from_session(&stored);
+pub fn master_strip(buses: Option<&SessionBuses>) -> (Vec<FxInstance>, f32, bool) {
+    let Some(buses) = buses else { return (Vec::new(), 1.0, false) };
+    let (chain, unknown) = session::chain_from_session(&buses.master);
     if unknown > 0 {
-        tracing::warn!("{unknown} bus effect(s) are not in this build \u{2014} kept, passing audio through");
+        tracing::warn!("{unknown} master effect(s) are not in this build \u{2014} kept, passing audio through");
     }
-    Some((chain, level, muted))
+    (chain, buses.master_level, buses.master_muted)
 }
 
 /// Each group in `file` with the rows of its tracks, as the identities
@@ -414,14 +390,10 @@ pub fn song_tracks(file: &SessionFile, restored: Restored) -> Vec<TrackState> {
         }
         tracks.push(group);
     }
-    for mut bus in crate::state::initial_tracks() {
-        if let Some((chain, level, muted)) = bus_strip(file.buses.as_ref(), bus.kind) {
-            bus.fx_chain = chain;
-            bus.volume = level;
-            bus.muted = muted;
-        }
-        tracks.push(bus);
-    }
+    tracks.extend(session::returns::returns_from_session(file.buses.as_ref()));
+    let mut master = crate::state::initial_tracks().into_iter().find(TrackState::is_master).expect("a new song has a master");
+    (master.fx_chain, master.volume, master.muted) = master_strip(file.buses.as_ref());
+    tracks.push(master);
     tracks
 }
 

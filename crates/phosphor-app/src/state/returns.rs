@@ -8,9 +8,11 @@
 //! shows a letter asks here, so the row, the send cells, the hint bar and
 //! the sends block can never disagree about which return is "B".
 
-use phosphor_core::fx::ReturnSlot;
+use phosphor_core::fx::{ReturnSlot, MAX_RETURNS};
+use phosphor_core::project::TrackKind;
 
-use super::NavState;
+use super::undo::StateSlice;
+use super::{NavState, TrackState};
 
 impl NavState {
     /// Every return, in the order its rows stand: the row's index and the
@@ -44,12 +46,95 @@ impl NavState {
         self.return_place(slot).map(place_letter)
     }
 
-    /// What the return in `slot` is called on the screen: see
-    /// [`crate::fx::bus_label`].
+    /// What the return in `slot` is called on the screen: the name the
+    /// player gave it, or what is in it (see [`crate::fx::bus_label`]).
     #[must_use]
     pub fn return_name(&self, slot: ReturnSlot) -> Option<String> {
+        let track = &self.tracks[self.return_row(slot)?];
+        if !track.name.is_empty() {
+            return Some(track.name.clone());
+        }
+        Some(crate::fx::bus_label(&track.fx_chain, self.return_letter(slot)?).into_owned())
+    }
+
+    /// The slot a new return takes: the lowest no return holds, or `None`
+    /// when there are [`MAX_RETURNS`] already.
+    #[must_use]
+    pub fn free_return_slot(&self) -> Option<ReturnSlot> {
+        ReturnSlot::all().find(|&slot| self.return_row(slot).is_none())
+    }
+
+    /// The return in `slot` as an undo step holds it: its row, the strip
+    /// (`None` when there is no such return), and every track's send into
+    /// it. Adding a return and deleting one are this slice before and
+    /// after, so one `u` brings a deleted reverb back with every send that
+    /// fed it.
+    #[must_use]
+    pub fn return_slice(&self, slot: ReturnSlot) -> StateSlice {
+        let row = self.return_row(slot);
+        StateSlice::Return {
+            slot,
+            at: row.unwrap_or_else(|| self.new_return_row()),
+            strip: row.map(|row| Box::new(self.tracks[row].with_plugins_read())),
+            sends: self.send_column(slot),
+        }
+    }
+
+    /// Every track's open send into `slot`, by row.
+    #[must_use]
+    pub fn send_column(&self, slot: ReturnSlot) -> Vec<(usize, f32)> {
+        self.tracks.iter().enumerate().filter(|(_, t)| t.send(slot) > 0.0).map(|(row, t)| (row, t.send(slot))).collect()
+    }
+
+    /// Where a new return's row goes: after the last return, before the
+    /// master.
+    #[must_use]
+    pub fn new_return_row(&self) -> usize {
+        self.tracks.iter().position(TrackState::is_master).unwrap_or(self.tracks.len())
+    }
+
+    /// Every track's send into `slot`, as `sends` has them and closed
+    /// where it does not name a track: what putting a return back, or
+    /// taking it away, leaves the sends column at.
+    pub fn set_send_column(&mut self, slot: ReturnSlot, sends: &[(usize, f32)]) {
+        for track in &mut self.tracks {
+            track.set_send(slot, 0.0);
+        }
+        for &(row, gain) in sends {
+            if let Some(track) = self.tracks.get_mut(row) {
+                track.set_send(slot, gain);
+            }
+        }
+    }
+
+    /// A return as the row it is, `strip` its content: the state half of
+    /// adding one or bringing one back. The caller gives the engine the
+    /// strip — its handle, its chain — and the sends. Answers the row it
+    /// stands on.
+    pub fn put_return(&mut self, slot: ReturnSlot, at: usize, strip: &TrackState, handle: std::sync::Arc<phosphor_core::project::TrackHandle>) -> usize {
+        let mut track = new_return(slot);
+        track.handle = Some(handle);
+        track.adopt(strip);
+        track.kind = TrackKind::Return(slot);
+        let at = at.min(self.new_return_row());
+        self.tracks.insert(at, track);
+        at
+    }
+
+    /// The return in `slot` taken out of the list, the cursor kept on a
+    /// row that still exists. Answers the row it stood on. Every send into
+    /// it closes.
+    pub fn take_return(&mut self, slot: ReturnSlot) -> Option<usize> {
         let row = self.return_row(slot)?;
-        Some(crate::fx::bus_label(&self.tracks[row].fx_chain, self.return_letter(slot)?).into_owned())
+        self.tracks.remove(row);
+        self.set_send_column(slot, &[]);
+        if self.track_cursor > row {
+            self.track_cursor -= 1;
+        }
+        self.track_cursor = self.track_cursor.min(self.tracks.len().saturating_sub(1));
+        self.track_element = super::TrackElement::Label;
+        self.element_locked = false;
+        Some(row)
     }
 
     /// What row `row` is called where it is named: a track or a group by
@@ -90,3 +175,17 @@ pub fn place_letter(place: usize) -> char {
 pub fn slot_letter(slot: ReturnSlot) -> char {
     place_letter(slot.index())
 }
+
+/// A new return's strip, in `slot`: empty, named by what is in it, at
+/// unity — a return's level is a rule about returns, not about sources.
+#[must_use]
+pub fn new_return(slot: ReturnSlot) -> TrackState {
+    // The palette walked from A's and B's own colours, never the master's.
+    const COLOURS: [usize; MAX_RETURNS] = [5, 6, 4, 3, 2, 1, 0, 5];
+    let mut track = TrackState::new("", COLOURS[slot.index()], false, TrackKind::Return(slot), Vec::new());
+    track.volume = 1.0;
+    track
+}
+
+/// What an add says when every slot is taken.
+pub const RETURNS_FULL: &str = "8 returns is the most \u{00b7} delete one to add another";

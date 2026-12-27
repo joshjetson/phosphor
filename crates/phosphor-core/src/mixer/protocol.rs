@@ -362,6 +362,12 @@ pub enum MixerCommand {
         send: ReturnSlot,
         gain: f32,
     },
+    /// The return in `slot` taken out of the song: its handle goes home, its
+    /// effects with it, every strip's send into it closes and its buffers
+    /// and delay line go quiet, so a return added to the slot later starts
+    /// clean. The slot's strip stays, built, for that return — nothing is
+    /// freed here. Bounded: one store a track.
+    RemoveReturn { slot: ReturnSlot },
     /// Every one of a track's sends at once, a level a return slot: what a
     /// strip's routing is built and resynced with, one command however many
     /// returns a song has.

@@ -8,7 +8,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use phosphor_core::fx::ReturnSlot;
 use phosphor_core::project::TrackKind;
 
 use super::{chain_from_session, chain_to_session, is_false, is_zero, SessionFx};
@@ -36,6 +35,10 @@ pub struct SessionGroup {
     pub send_a: f32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub send_b: f32,
+    /// Every open send, as a track's are kept since returns could be
+    /// added; `send_a` and `send_b` are a song from before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sends: super::SessionSends,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fx: Vec<SessionFx>,
     /// The LFOs on the group's strip, as a track's are kept.
@@ -64,8 +67,9 @@ impl SessionGroup {
                 folded: group.folded,
                 color_index: group.color_index,
                 pan: group.pan,
-                send_a: group.send(ReturnSlot::at(0)),
-                send_b: group.send(ReturnSlot::at(1)),
+                send_a: 0.0,
+                send_b: 0.0,
+                sends: super::returns::sends_to_session(group),
                 fx: chain_to_session(&group.fx_chain),
                 lfos: crate::lfo::session::to_session(group),
             });
@@ -83,8 +87,7 @@ impl SessionGroup {
         strip.soloed = self.soloed;
         strip.folded = self.folded;
         strip.pan = self.pan;
-        strip.sends[0] = self.send_a;
-        strip.sends[1] = self.send_b;
+        strip.sends = super::returns::sends_from_session([self.send_a, self.send_b], &self.sends);
         let (chain, dropped) = chain_from_session(&self.fx);
         if dropped > 0 {
             tracing::warn!("group '{}': {dropped} effect(s) are not in this build", self.name);

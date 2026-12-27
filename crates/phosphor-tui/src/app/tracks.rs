@@ -249,10 +249,12 @@ impl App {
     /// are trimmed and capped to the width a strip can draw.
     pub(crate) fn do_rename_track(&mut self, name: &str) {
         let name: String = name.trim().chars().take(crate::state::TrackState::NAME_CHARS).collect();
-        if name.is_empty() {
+        let track_idx = self.nav.track_cursor;
+        // A return named nothing is called by what is in it again.
+        let returns = self.nav.tracks.get(track_idx).is_some_and(|t| t.return_slot().is_some());
+        if name.is_empty() && !returns {
             return;
         }
-        let track_idx = self.nav.track_cursor;
         if self.nav.tracks.get(track_idx).is_none() {
             return;
         }
@@ -263,7 +265,8 @@ impl App {
             track.name = name.clone();
         }
         self.nav.commit_undo(before, "rename track");
-        self.flash(format!("track renamed \u{00b7} '{name}'"));
+        let what = if returns { "return" } else { "track" };
+        self.flash(format!("{what} renamed \u{00b7} '{}'", self.nav.strip_name(track_idx)));
     }
 
     /// Duplicate the track under the cursor — instrument, whole panel,

@@ -1017,11 +1017,28 @@ impl App {
                 && !self.nav.fx_menu.open =>
             {
                 if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
-                    if track.is_live() || track.is_group() {
-                        let current = track.name.clone();
+                    if track.is_live() || track.is_group() || track.return_slot().is_some() {
+                        let current = self.nav.strip_name(self.nav.track_cursor);
                         self.nav.input_modal.open_rename(&current);
+                    } else if track.is_master() {
+                        self.flash("the master keeps its name");
                     }
                 }
+            }
+            // On a return's row, d deletes it, asking; the master says it
+            // stays. Selected or not, as Space d is.
+            KeyCode::Char('d')
+                if self.nav.current_track().is_some_and(crate::state::TrackState::is_bus)
+                && !self.nav.fx_menu.open =>
+            {
+                self.request_return_delete();
+            }
+            // On a return's or the master's row, a adds a return.
+            KeyCode::Char('a')
+                if self.nav.current_track().is_some_and(crate::state::TrackState::is_bus)
+                && !self.nav.fx_menu.open =>
+            {
+                self.add_return();
             }
             // The lanes are a window on the song: z closer, Z further out,
             // [ and ] along it by half a window.

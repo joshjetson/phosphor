@@ -65,6 +65,9 @@ pub enum Pick {
     AudioTrack,
     /// A group around the selected tracks, as `g` makes one.
     Group,
+    /// A return: a strip every track can send some of its sound to — a
+    /// reverb, a delay — as `a` on a return's row adds one.
+    Return,
 }
 
 impl Pick {
@@ -84,7 +87,7 @@ impl Pick {
     #[must_use]
     pub fn family(self) -> Family {
         match self {
-            Self::AudioTrack | Self::Group => Family::Tracks,
+            Self::AudioTrack | Self::Group | Self::Return => Family::Tracks,
             Self::Sound { instrument, .. } => match instrument {
                 InstrumentType::DrumRack => Family::Drums,
                 InstrumentType::Sampler => Family::Samplers,
@@ -123,6 +126,7 @@ impl Pick {
         match self {
             Self::AudioTrack => "Audio track".to_string(),
             Self::Group => "Group".to_string(),
+            Self::Return => "Return track".to_string(),
             Self::Sound { instrument: InstrumentType::DrumRack, patch: Some(slot) } => kit_name(slot).to_string(),
             Self::Sound { instrument, patch: Some(patch) } => {
                 format!("{} \u{b7} {}", instrument.label(), tidy(patch_name(instrument, patch).unwrap_or("?")))
@@ -179,7 +183,7 @@ pub fn family_picks(family: Family) -> Vec<Pick> {
         Family::Synths => synths().map(Pick::instrument).collect(),
         Family::Drums => phosphor_dsp::drum_rack::knob_kits().map(Pick::kit).collect(),
         Family::Samplers => vec![Pick::instrument(InstrumentType::Sampler)],
-        Family::Tracks => vec![Pick::AudioTrack, Pick::instrument(InstrumentType::Sequencer), Pick::Group],
+        Family::Tracks => vec![Pick::AudioTrack, Pick::instrument(InstrumentType::Sequencer), Pick::Group, Pick::Return],
         Family::Recent | Family::Favourites | Family::Plugins => Vec::new(),
     }
 }

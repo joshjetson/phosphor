@@ -8,14 +8,15 @@ use std::path::Path;
 use serde::{Serialize, Deserialize};
 use anyhow::Result;
 
-use crate::state::{FxInstance, GridResolution, InstrumentType, NavState, TrackState};
-use phosphor_core::fx::ReturnSlot;
+use crate::state::{FxInstance, GridResolution, InstrumentType, NavState};
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 
 mod groups;
+pub mod returns;
 mod tempo;
 pub use groups::SessionGroup;
+pub use returns::{SessionReturn, SessionSends};
 pub use tempo::{SessionSection, SessionSignature, SessionTempo, SessionTempoMap};
 
 // ── Session file format ──
@@ -240,10 +241,16 @@ pub struct SessionTrack {
     /// has no infinity: `serde_json` writes it as `null`, and a level that
     /// round-trips into a different type is a bug waiting for the first
     /// player who closes a send and saves.
+    ///
+    /// `send_a` and `send_b` are how a song from before returns could be
+    /// added kept its two; a newer one writes every open send in `sends`
+    /// instead, `[slot, gain]` each, and leaves these out.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub send_a: f32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub send_b: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sends: SessionSends,
     /// Which track this one's sidechain keys off, as a position in this
     /// file's own track list.
     ///
@@ -359,28 +366,12 @@ pub struct SessionBuses {
     pub mute_b: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub master_muted: bool,
-}
-
-impl SessionBuses {
-    /// The chain for one of the two sends.
-    #[must_use]
-    pub fn send(&self, slot: ReturnSlot) -> &[SessionFx] {
-        match slot.index() {
-            0 => &self.send_a,
-            1 => &self.send_b,
-            _ => &[],
-        }
-    }
-
-    /// The return level for one of the two sends.
-    #[must_use]
-    pub fn return_level(&self, slot: ReturnSlot) -> f32 {
-        match slot.index() {
-            0 => self.return_a,
-            1 => self.return_b,
-            _ => 1.0,
-        }
-    }
+    /// Every return, by its slot, in the order they stand. Written by every
+    /// song since returns could be added — the legacy `send_a`/`send_b`
+    /// fields above are then left out — and absent from one before, whose
+    /// two returns those fields are. See [`returns`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub returns: Option<Vec<SessionReturn>>,
 }
 
 fn unity() -> f32 {
@@ -765,8 +756,9 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             fx: chain_to_session(&track.fx_chain),
             midi_fx: midi_fx_to_session(&track.midi_fx),
             pan: track.pan,
-            send_a: track.send(ReturnSlot::at(0)),
-            send_b: track.send(ReturnSlot::at(1)),
+            send_a: 0.0,
+            send_b: 0.0,
+            sends: returns::sends_to_session(track),
             key_track: track.key_source.and_then(position_of),
             // `/` between the parts on every host, like every sidecar path.
             frozen: track.frozen.as_ref().map(|f| crate::sampler::session::portable_path(&f.path)),
@@ -826,25 +818,22 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
     }
 }
 
-/// The bus strips as they are written down.
+/// The returns and the master as they are written down: every return in
+/// `returns`, the legacy fields of the first two left at their defaults
+/// (and so out of the file).
 fn extract_buses(nav: &NavState) -> SessionBuses {
-    let strip = |kind: phosphor_core::project::TrackKind| -> Option<&TrackState> {
-        nav.tracks.iter().find(|t| t.kind == kind)
-    };
-    use phosphor_core::project::TrackKind;
-    let send_a = strip(TrackKind::Return(ReturnSlot::at(0)));
-    let send_b = strip(TrackKind::Return(ReturnSlot::at(1)));
-    let master = strip(TrackKind::Master);
+    let master = nav.tracks.iter().find(|t| t.is_master());
     SessionBuses {
-        send_a: send_a.map(|t| chain_to_session(&t.fx_chain)).unwrap_or_default(),
-        send_b: send_b.map(|t| chain_to_session(&t.fx_chain)).unwrap_or_default(),
         master: master.map(|t| chain_to_session(&t.fx_chain)).unwrap_or_default(),
-        return_a: send_a.map_or(1.0, |t| t.volume),
-        return_b: send_b.map_or(1.0, |t| t.volume),
         master_level: master.map_or(1.0, |t| t.volume),
-        mute_a: send_a.is_some_and(|t| t.muted),
-        mute_b: send_b.is_some_and(|t| t.muted),
         master_muted: master.is_some_and(|t| t.muted),
+        returns: Some(returns::returns_to_session(nav)),
+        send_a: Vec::new(),
+        send_b: Vec::new(),
+        return_a: 1.0,
+        return_b: 1.0,
+        mute_a: false,
+        mute_b: false,
     }
 }
 
@@ -1092,6 +1081,8 @@ mod tests {
                 mute_a: false,
                 mute_b: false,
                 master_muted: false,
+                // A file from before returns could be added.
+                returns: None,
             }),
             export: None,
             chords: vec![
@@ -1134,6 +1125,7 @@ mod tests {
                     pan: -0.5,
                     send_a: 0.5,
                     send_b: 0.0,
+                    sends: Vec::new(),
                     key_track: Some(1),
                     plugin: None,
                     frozen: None,
@@ -1196,11 +1188,11 @@ mod tests {
         assert_eq!(loaded.chords[1].chord, "F7");
 
         let buses = loaded.buses.expect("the buses were written");
-        assert_eq!(buses.send(ReturnSlot::at(0))[0].kind, "reverb");
-        assert!(buses.send(ReturnSlot::at(1)).is_empty());
+        assert_eq!(buses.send_a[0].kind, "reverb");
+        assert!(buses.send_b.is_empty());
         assert_eq!(buses.master[0].kind, "eq");
-        assert_eq!(buses.return_level(ReturnSlot::at(0)), 0.8);
-        assert_eq!(buses.return_level(ReturnSlot::at(1)), 1.0);
+        assert_eq!(buses.return_a, 0.8);
+        assert_eq!(buses.return_b, 1.0);
     }
 
     /// A session with nothing in the insert layer is the file it was before
@@ -1254,6 +1246,7 @@ mod tests {
                 pan: 0.0,
                 send_a: 0.0,
                 send_b: 0.0,
+                sends: Vec::new(),
                 key_track: None,
                 plugin: None,
                 frozen: None,

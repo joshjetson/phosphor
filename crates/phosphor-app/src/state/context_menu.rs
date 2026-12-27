@@ -56,6 +56,8 @@ pub enum MenuAction {
     Group,
     /// A strip's effects: its rack in the clip view, as Space 3 opens it.
     Effects,
+    /// A new return under the others, as `a` on a return's row adds one.
+    AddReturn,
     /// The ruler's: the brace on the bar right-clicked, switched on, its
     /// editor focused as Space L focuses it.
     LoopBar,
@@ -175,9 +177,13 @@ pub const TRACK: &[Line] = &[
 /// A return's menu. No arm, freeze or group: a return records nothing,
 /// holds no clips and plays into the master, not a group.
 pub const RETURN: &[Line] = &[
+    item(A::Rename, "rename", "n"),
     item(A::Effects, "effects", "spc 3"),
     Line::Rule,
     item(A::Mute, "mute", "m"),
+    Line::Rule,
+    item(A::AddReturn, "add return", "a"),
+    item(A::Delete, "delete return\u{2026}", "spc d"),
 ];
 
 /// The master's menu.
@@ -185,6 +191,8 @@ pub const MASTER: &[Line] = &[
     item(A::Effects, "effects", "spc 3"),
     Line::Rule,
     item(A::Mute, "mute", "m"),
+    Line::Rule,
+    item(A::AddReturn, "add return", "a"),
 ];
 
 /// The bar numbers' menu, about the bar right-clicked. The section and

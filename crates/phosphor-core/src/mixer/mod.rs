@@ -595,3 +595,5 @@ mod tests_install;
 mod tests_pressure;
 #[cfg(test)]
 mod tests_takes;
+#[cfg(test)]
+mod tests_returns;

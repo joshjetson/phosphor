@@ -53,7 +53,7 @@ impl Prefs {
     /// gesture on the tracks there are, not a sound to come back to, so it
     /// is not kept.
     pub fn remember(&mut self, pick: Pick) {
-        if pick == Pick::Group {
+        if matches!(pick, Pick::Group | Pick::Return) {
             return;
         }
         self.recent.retain(|&p| p != pick);
@@ -112,6 +112,7 @@ pub fn name(pick: Pick) -> Option<String> {
     Some(match pick {
         Pick::AudioTrack => "audio".to_string(),
         Pick::Group => "group".to_string(),
+        Pick::Return => "return".to_string(),
         Pick::Sound { instrument: InstrumentType::Plugin(id), .. } => format!("plugin:{}", crate::plugins::recent::key_of(id)?),
         Pick::Sound { instrument, patch } => {
             let key = crate::session::instrument_key(instrument);
@@ -130,6 +131,7 @@ pub fn parse(text: &str) -> Option<Pick> {
     match text {
         "audio" => return Some(Pick::AudioTrack),
         "group" => return Some(Pick::Group),
+        "return" => return Some(Pick::Return),
         _ => {}
     }
     if let Some(plugin) = text.strip_prefix("plugin:") {

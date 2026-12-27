@@ -277,6 +277,7 @@ mod tests {
             MixerCommand::SetSendLevel { track_id, send, gain } => {
                 format!("SetSendLevel t{track_id} {send:?}={gain}")
             }
+            MixerCommand::RemoveReturn { slot } => format!("RemoveReturn {slot:?}"),
             // The open sends, by slot; a strip with none says so.
             MixerCommand::SetSends { track_id, gains } => {
                 let open: Vec<String> =

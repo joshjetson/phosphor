@@ -210,27 +210,37 @@ impl App {
         Ok(written)
     }
 
-    /// Put the send buses and the master back the way the session left them.
+    /// Put the returns and the master back the way the session left them.
     ///
-    /// A session that never touched them says nothing about them, and then
-    /// the buses are whatever a new session starts with — which is the
-    /// point of `phosphor_app::fx::bus_default_chain`.
+    /// The open song's returns go, and the file's take their slots, by the
+    /// one road adding and deleting a return takes; the tracks, made
+    /// first, already hold their sends. A session that never touched them
+    /// says nothing about them, and then the returns are whatever a new
+    /// session starts with — see `phosphor_app::fx::bus_default_chain`.
     pub(crate) fn restore_buses(&mut self, buses: Option<&crate::session::SessionBuses>) {
-        for index in 0..self.nav.tracks.len() {
-            let kind = self.nav.tracks[index].kind;
-            let Some((chain, level, muted)) = phosphor_app::session_load::bus_strip(buses, kind) else {
-                continue;
-            };
-            if let Some(track) = self.nav.tracks.get_mut(index) {
-                track.fx_chain = chain;
-                track.volume = level;
-                track.muted = muted;
-                // Level and mute both reach the engine through the strip's
-                // own switches, the same road a keypress takes.
-                track.sync_to_audio();
-            }
-            self.install_chain(index);
+        // The tracks' sends as the file gave them, before taking the old
+        // returns away closes every send into their slots.
+        let columns: Vec<Vec<(usize, f32)>> = phosphor_core::fx::ReturnSlot::all().map(|slot| self.nav.send_column(slot)).collect();
+        let open: Vec<_> = self.nav.returns().map(|(_, slot)| slot).collect();
+        for slot in open {
+            self.apply_return_slice(slot, 0, None, &[]);
         }
+        for strip in phosphor_app::session::returns::returns_from_session(buses) {
+            let Some(slot) = strip.return_slot() else { continue };
+            let at = self.nav.new_return_row();
+            self.apply_return_slice(slot, at, Some(&strip), &columns[slot.index()]);
+        }
+        let Some(index) = self.nav.tracks.iter().position(crate::state::TrackState::is_master) else { return };
+        let (chain, level, muted) = phosphor_app::session_load::master_strip(buses);
+        if let Some(track) = self.nav.tracks.get_mut(index) {
+            track.fx_chain = chain;
+            track.volume = level;
+            track.muted = muted;
+            // Level and mute both reach the engine through the strip's own
+            // switches, the same road a keypress takes.
+            track.sync_to_audio();
+        }
+        self.install_chain(index);
     }
 
     /// Take the open song apart: stop everything, drop its history and

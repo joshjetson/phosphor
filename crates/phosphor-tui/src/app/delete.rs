@@ -15,6 +15,11 @@ impl App {
             self.flash("G takes the group away \u{00b7} its tracks stay");
             return;
         }
+        // A return asks, saying who loses it; the master stays.
+        if self.nav.focused_pane == Pane::Tracks && self.nav.current_track().is_some_and(|t| t.is_bus()) {
+            self.request_return_delete();
+            return;
+        }
 
         // A clip of a frozen track is in its frozen audio.
         let on_clip = matches!(self.nav.track_element, crate::state::TrackElement::Clip(_));
@@ -105,6 +110,7 @@ impl App {
             ConfirmKind::QuitOverChanges | ConfirmKind::Quit => self.quit_past_changes(),
             ConfirmKind::DeleteCircle => self.delete_circle(),
             ConfirmKind::Unlink => self.unlink_circle(),
+            ConfirmKind::DeleteReturn => self.delete_return_here(),
         }
     }
 
@@ -162,7 +168,8 @@ impl App {
             | ConfirmKind::QuitOverChanges
             | ConfirmKind::Quit
             | ConfirmKind::DeleteCircle
-            | ConfirmKind::Unlink => {}
+            | ConfirmKind::Unlink
+            | ConfirmKind::DeleteReturn => {}
         }
     }
 

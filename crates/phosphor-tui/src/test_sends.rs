@@ -6,7 +6,7 @@
 mod tests {
     use crate::app::App;
     use crate::state::*;
-    use crate::test_support::{press, screen};
+    use crate::test_support::{press, press_ctrl, screen};
     use crossterm::event::KeyCode;
     use phosphor_core::fx::ReturnSlot;
     use phosphor_core::EngineConfig;
@@ -154,6 +154,170 @@ mod tests {
         let returns: Vec<_> = reopened.nav.tracks.iter().filter(|t| t.return_slot().is_some()).collect();
         assert_eq!(returns.len(), 2);
         assert!(returns.iter().all(|t| t.fx_chain.is_empty()), "an emptied return came back full");
+    }
+
+    /// `a` on the master's row adds return C, under B, its rack open with
+    /// the add menu; `Esc` leaves it empty and it is called `ret c`.
+    #[test]
+    fn a_adds_a_return_and_its_effect_menu_opens() {
+        let mut app = app();
+        let master = row(&app, TrackState::is_master);
+        on_cell(&mut app, master, TrackElement::Label);
+        let _ = app.drain_mixer_commands();
+        press(&mut app, KeyCode::Char('a'));
+        let c = ReturnSlot::at(2);
+        let at = app.nav.return_row(c).expect("no return was added");
+        assert_eq!(at + 1, row(&app, TrackState::is_master), "the return is not right above the master");
+        assert_eq!(app.nav.row_letter(at), 'C');
+        assert!(app.nav.fx_menu.open && app.nav.focused_pane == Pane::ClipView, "its effect menu did not open");
+        assert!(app.drain_mixer_commands().iter().any(|c| matches!(c, phosphor_core::mixer::MixerCommand::AddTrack { kind, .. } if *kind == phosphor_core::project::TrackKind::Return(ReturnSlot::at(2)))));
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.nav.strip_name(at), "ret c");
+        // One undo takes it away again; redo puts it back.
+        app.nav.focus_pane(Pane::Tracks);
+        press(&mut app, KeyCode::Char('u'));
+        assert!(app.nav.return_row(c).is_none(), "undo left the return");
+        press_ctrl(&mut app, 'r');
+        assert!(app.nav.return_row(c).is_some(), "redo did not bring it back");
+    }
+
+    /// Eight is the most, and the ninth is refused in words.
+    #[test]
+    fn eight_returns_is_the_most() {
+        let mut app = app();
+        for _ in 0..6 {
+            assert!(app.add_return().is_some());
+        }
+        assert_eq!(app.nav.returns().count(), 8);
+        assert!(app.add_return().is_none());
+        assert!(app.live_status().unwrap_or_default().starts_with("8 returns is the most"));
+    }
+
+    /// Deleting a return asks, says how many tracks send to it, takes the
+    /// sends with it — and one `u` brings the return, its effect and every
+    /// send back; `Ctrl+R` takes them again.
+    #[test]
+    fn a_deleted_return_comes_back_with_its_sends() {
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        app.create_instrument_track(InstrumentType::DX7);
+        let b = ReturnSlot::at(1);
+        app.nav.tracks[0].sends[1] = phosphor_app::sends::gain(40.0);
+        app.nav.tracks[1].sends[1] = phosphor_app::sends::gain(80.0);
+        let at = app.nav.return_row(b).unwrap();
+        on_cell(&mut app, at, TrackElement::Label);
+        press(&mut app, KeyCode::Char('d'));
+        assert!(app.nav.confirm_modal.open, "the delete did not ask");
+        assert!(app.nav.confirm_modal.message.contains("2 tracks send to it"), "{}", app.nav.confirm_modal.message);
+        let _ = app.drain_mixer_commands();
+        press(&mut app, KeyCode::Char('y'));
+        assert!(app.nav.return_row(b).is_none());
+        assert_eq!((app.nav.tracks[0].send(b), app.nav.tracks[1].send(b)), (0.0, 0.0), "the sends outlived their return");
+        assert!(app.drain_mixer_commands().iter().any(|c| matches!(c, phosphor_core::mixer::MixerCommand::RemoveReturn { slot } if *slot == b)));
+        app.nav.focus_pane(Pane::Tracks);
+        press(&mut app, KeyCode::Char('u'));
+        let back = app.nav.return_row(b).expect("undo did not bring the return back");
+        assert_eq!(app.nav.tracks[back].fx_chain.first().map(|f| f.fx_type), Some(FxType::Delay), "its delay did not come back");
+        assert_eq!(phosphor_app::sends::percent(app.nav.tracks[1].send(b)).round(), 80.0, "its sends did not come back");
+        press_ctrl(&mut app, 'r');
+        assert!(app.nav.return_row(b).is_none(), "redo did not delete it again");
+        // The master stays.
+        let master = row(&app, TrackState::is_master);
+        on_cell(&mut app, master, TrackElement::Label);
+        press(&mut app, KeyCode::Char('d'));
+        assert!(!app.nav.confirm_modal.open);
+        assert!(app.live_status().unwrap_or_default().starts_with("the master stays"));
+    }
+
+    /// Deleting A re-letters B to A; its sends still go to it, by slot.
+    #[test]
+    fn deleting_a_letters_b_as_a_and_its_sends_follow() {
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        app.nav.tracks[0].sends[1] = phosphor_app::sends::gain(50.0);
+        let a = app.nav.return_row(ReturnSlot::at(0)).unwrap();
+        on_cell(&mut app, a, TrackElement::Label);
+        press(&mut app, KeyCode::Char('d'));
+        press(&mut app, KeyCode::Char('y'));
+        let b = app.nav.return_row(ReturnSlot::at(1)).unwrap();
+        assert_eq!(app.nav.row_letter(b), 'A', "B did not become A");
+        assert_eq!(app.nav.return_at_place(0), Some(ReturnSlot::at(1)));
+        assert_eq!(phosphor_app::sends::percent(app.nav.tracks[0].send(ReturnSlot::at(1))).round(), 50.0);
+    }
+
+    /// `n` names a return; the name is kept by the file.
+    #[test]
+    fn a_return_is_renamed_and_the_name_is_saved() {
+        let path = scratch("rename");
+        let mut app = app();
+        let a = app.nav.return_row(ReturnSlot::at(0)).unwrap();
+        on_cell(&mut app, a, TrackElement::Label);
+        press(&mut app, KeyCode::Char('n'));
+        assert!(app.nav.input_modal.open, "n did not ask for a name");
+        for _ in 0..8 {
+            press(&mut app, KeyCode::Backspace);
+        }
+        crate::test_support::type_line(&mut app, "plate");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.strip_name(a), "plate");
+        assert!(app.do_save(&path.display().to_string()));
+        let mut reopened = self::app();
+        reopened.do_load(&path.display().to_string());
+        let back = reopened.nav.return_row(ReturnSlot::at(0)).unwrap();
+        assert_eq!(reopened.nav.strip_name(back), "plate");
+    }
+
+    /// Four returns with a hole — A deleted, C and D added — save and open
+    /// as they were: the same slots, the same effects, the same sends.
+    #[test]
+    fn returns_with_a_hole_round_trip() {
+        let path = scratch("hole");
+        let mut app = app();
+        app.create_instrument_track(InstrumentType::Synth);
+        app.add_return();
+        app.add_return();
+        let a = app.nav.return_row(ReturnSlot::at(0)).unwrap();
+        on_cell(&mut app, a, TrackElement::Label);
+        app.delete_return_here();
+        let d = ReturnSlot::at(3);
+        app.nav.track_cursor = app.nav.return_row(d).unwrap();
+        let _ = app.nav.add_fx(FxType::Tape);
+        app.nav.tracks[0].sends[3] = phosphor_app::sends::gain(30.0);
+        let slots = |app: &App| app.nav.returns().map(|(_, s)| s.index()).collect::<Vec<_>>();
+        assert_eq!(slots(&app), [1, 2, 3]);
+        assert!(app.do_save(&path.display().to_string()));
+        let mut reopened = self::app();
+        reopened.do_load(&path.display().to_string());
+        assert_eq!(slots(&reopened), [1, 2, 3], "the returns did not open in their slots");
+        let row = reopened.nav.return_row(d).unwrap();
+        assert_eq!(reopened.nav.tracks[row].fx_chain.first().map(|f| f.fx_type), Some(FxType::Tape));
+        assert_eq!(phosphor_app::sends::percent(reopened.nav.tracks[0].send(d)).round(), 30.0);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("\"send_a\""), "a new song wrote the old fields");
+    }
+
+    /// A song from before returns could be added — two sends per track and
+    /// the `send_a`/`send_b` chains — opens with A and B in slots 0 and 1,
+    /// their chains, levels and mutes, and every track's two sends.
+    #[test]
+    fn an_old_song_opens_with_its_two_returns() {
+        let path = scratch("old");
+        let json = r#"{
+            "version": 2,
+            "transport": { "tempo_bpm": 120.0, "loop_enabled": false, "loop_start_bar": 1, "loop_end_bar": 5, "metronome": false },
+            "tracks": [ { "name": "lead", "instrument_type": "synth", "synth_params": [], "muted": false, "soloed": false,
+                          "armed": false, "volume": 0.75, "color_index": 0, "clips": [], "send_a": 0.5, "send_b": 0.25 } ],
+            "buses": { "send_a": [ { "kind": "tape" } ], "send_b": [], "return_a": 0.5, "mute_b": true }
+        }"#;
+        std::fs::write(&path, json).unwrap();
+        let mut app = app();
+        app.do_load(&path.display().to_string());
+        let (a, b) = (app.nav.return_row(ReturnSlot::at(0)).unwrap(), app.nav.return_row(ReturnSlot::at(1)).unwrap());
+        assert_eq!(app.nav.tracks[a].fx_chain.first().map(|f| f.fx_type), Some(FxType::Tape));
+        assert!(app.nav.tracks[b].fx_chain.is_empty() && app.nav.tracks[b].muted);
+        assert_eq!(app.nav.tracks[a].volume, 0.5);
+        let track = &app.nav.tracks[0];
+        assert_eq!((track.send(ReturnSlot::at(0)), track.send(ReturnSlot::at(1))), (0.5, 0.25), "the old sends were not read");
     }
 
     /// The rows wear the right letters: returns their own, the master M;

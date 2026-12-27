@@ -52,6 +52,13 @@ pub fn card_for(pick: Pick) -> Card {
             "sums its tracks",
             "one fader for a drum kit's parts, one reverb on all the vocals, a tidy song",
         ),
+        Pick::Return => card(
+            "a reverb or delay to share",
+            "A strip every track can send some of its sound to, with its own effects.",
+            &["send", "reverb", "delay", "aux"],
+            "up to eight",
+            "one reverb for the whole song, a delay throw, parallel compression",
+        ),
         Pick::Sound { instrument: InstrumentType::DrumRack, patch: Some(slot) } => kit_card(slot),
         Pick::Sound { instrument, .. } => instrument_card(instrument),
     }
