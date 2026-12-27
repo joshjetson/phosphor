@@ -24,7 +24,7 @@ pub(super) fn silent() -> EventLog {
 }
 
 impl EventLog {
-    fn new() -> (Self, Heard) {
+    pub(super) fn new() -> (Self, Heard) {
         let heard = Arc::new(Mutex::new(Vec::with_capacity(4096)));
         // Taken once here: the first lock of a mutex may set it up.
         heard.lock().unwrap().clear();

@@ -3,7 +3,7 @@
 //!
 //! Moved out of the mixer's own file whole; the rest of a track's work is
 //! in the modules beside it — [`track_record`], [`track_input`], [`frozen`],
-//! [`midi_stage`], [`lfo`] and [`sounding`].
+//! [`midi_stage`], [`lfo`], [`sounding`] and [`live_held`].
 
 use super::*;
 
@@ -103,6 +103,12 @@ pub struct AudioTrack {
     /// The clip notes sounding, so an edit never leaves one hanging. See
     /// [`sounding`].
     pub(super) sounding: sounding::Sounding,
+    /// The live keys and pedal this track took, so their releases come
+    /// back to it wherever the live target has moved. See [`live_held`].
+    /// Boxed so a track still fits the command that installs it without
+    /// widening every command in the queue; made with the track, off the
+    /// audio thread, and freed with it.
+    pub(super) live: Box<live_held::LiveHeld>,
     /// Pre-instrument MIDI effects, run over the assembled event list.
     pub(super) midi_fx: Vec<crate::midi_fx::MidiFxSlot>,
     /// Note-offs owed by a slot that was just bypassed or removed, played
@@ -215,6 +221,7 @@ impl AudioTrack {
             plugin_events: Vec::with_capacity(PLUGIN_EVENT_CAPACITY),
             skipped: crate::chance::Skipped::default(),
             sounding: sounding::Sounding::default(),
+            live: Box::default(),
             midi_fx: Vec::with_capacity(crate::midi_fx::MAX_MIDI_FX_SLOTS),
             // Room for every key's off: the follow stage can owe one per
             // pitch when the transport stops.

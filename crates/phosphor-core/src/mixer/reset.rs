@@ -55,6 +55,10 @@ impl Mixer {
             }
             track.midi_fx_owed.clear();
             track.follower.reset();
+            // The instrument has let go of every live key and pedal with
+            // its reset, so the book of them goes too: a key coming up
+            // after the panic has nothing left to end.
+            track.live.clear();
             // A panic is a hard cut, and an audio clip's is no exception:
             // the engine sends silence for the block the panic lands on —
             // the instruments' tails and the reverb's are cut the same
