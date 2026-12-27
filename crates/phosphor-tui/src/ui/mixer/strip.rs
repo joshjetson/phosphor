@@ -20,7 +20,7 @@ use phosphor_app::state::TrackState;
 
 use super::super::hit::{HitMap, MixHit, Target};
 use super::super::kit::knob::{knob, KnobSize, Ring};
-use super::super::kit::meter::{dbfs, fader_v, meter_v, peak_words, ruler_pos, ruler_row, send_bar, Level, RULER_MARKS};
+use super::super::kit::meter::{dbfs, fader_v, meter_v, peak_words, ruler_pos, ruler_row, send_bar, tall_color, Level, RULER_MARKS};
 use super::super::kit::{put_char, put_str};
 use super::Shape;
 use crate::state::NavState;
@@ -115,15 +115,21 @@ pub(super) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, row: usize, s
         let words = phosphor_app::state::elide_right(&super::super::track_header::device_words(nav, row), usize::from(area.width));
         put_str(buf, area.x, y, &words, Style::default().fg(theme::dim_color(ctx.tc, 70)).bg(theme::bg_val()));
     }
+    // A strip grown past its twelve columns centres its knobs and buttons:
+    // the extra width goes to the fader, the meters and the send bars.
+    let body = match area.width.checked_sub(super::WIDE.0) {
+        Some(spare) if spare > 0 && shape.wide() => Rect { x: area.x + spare / 2, width: super::WIDE.0, ..area },
+        _ => area,
+    };
     if track.is_master() {
         master_top(buf, area, &ctx, &rows, shape);
     } else {
-        switches(buf, area, &ctx, rows.switches, hits);
-        eq(buf, area, &ctx, rows.eq, shape, hits);
+        switches(buf, body, &ctx, rows.switches, hits);
+        eq(buf, body, &ctx, rows.eq, shape, hits);
         sends(buf, area, &ctx, rows.sends, shape, hits);
-        pan(buf, area, &ctx, rows.pan, shape, hits);
+        pan(buf, body, &ctx, rows.pan, shape, hits);
     }
-    buttons(buf, area, &ctx, rows.buttons, hits);
+    buttons(buf, if track.is_master() { area } else { body }, &ctx, rows.buttons, hits);
     meter_block(buf, area, &ctx, &rows, shape, hits);
 }
 
@@ -230,33 +236,33 @@ fn sends(buf: &mut Buffer, area: Rect, ctx: &Ctx, y: u16, shape: Shape, hits: &m
     }
     let returns = ctx.nav.return_count();
     let wide = shape.wide();
-    let bar_w = if wide { 6 } else { 3 };
-    let shown: Vec<usize> = if usize::from(shape.sends_rows) >= returns {
-        (0..returns).collect()
+    // The bar takes what the letter and the amount leave.
+    let bar_w = usize::from(area.width).saturating_sub(if wide { 6 } else { 4 });
+    // Folded on a short screen: the one the cursor is on, else the first.
+    let (from, count) = if usize::from(shape.sends_rows) >= returns {
+        (0, returns)
     } else {
-        // Folded: the one the cursor is on, else the first.
-        let at = match ctx.cursor {
-            Some(MixControl::Send(place)) => place,
-            _ => 0,
-        };
-        (0..returns).skip(at).take(1).collect()
+        (match ctx.cursor { Some(MixControl::Send(place)) => place, _ => 0 }, 1)
     };
-    for (i, place) in shown.into_iter().enumerate() {
+    for (i, place) in (from..returns).take(count).enumerate() {
         let Some(slot) = ctx.nav.return_at_place(place) else { continue };
         let top = y + i as u16;
         let letter = phosphor_app::state::returns::place_letter(place);
         let gain = ctx.track.send(slot);
-        let percent = phosphor_app::sends::percent(gain);
-        let amount = if gain > 0.0 { format!("{:>3}", percent.round() as i32) } else { "  \u{00b7}".to_string() };
         let control = MixControl::Send(place);
-        let bar_style = Style::default().fg(if gain > 0.0 { ctx.tc } else { theme::dim_val() }).bg(theme::bg_val());
-        let mut x = area.x;
-        put_char(buf, x, top, letter, ctx.style(control, theme::muted()));
-        x += 1 + u16::from(wide);
-        put_str(buf, x, top, &send_bar(percent / 100.0, bar_w, None), bar_style);
-        x += bar_w as u16 + u16::from(wide);
-        put_str(buf, x, top, &amount, ctx.style(control, if gain > 0.0 { theme::normal() } else { theme::dim() }));
         hit(hits, ctx, Rect::new(area.x, top, area.width, 1), control);
+        // A closed send is its letter alone, faint: only an open one draws
+        // a bar and an amount, so a desk of closed sends reads as quiet.
+        if gain <= 0.0 {
+            put_char(buf, area.x, top, letter, ctx.style(control, theme::dim()));
+            continue;
+        }
+        let percent = phosphor_app::sends::percent(gain);
+        put_char(buf, area.x, top, letter, ctx.style(control, theme::muted()));
+        let bar_x = area.x + 1 + u16::from(wide);
+        put_str(buf, bar_x, top, &send_bar(percent / 100.0, bar_w, None), Style::default().fg(ctx.tc).bg(theme::bg_val()));
+        let amount = format!("{:>3}", percent.round() as i32);
+        put_str(buf, area.right().saturating_sub(3), top, &amount, ctx.style(control, theme::normal()));
     }
 }
 
@@ -313,43 +319,43 @@ fn meter_block(buf: &mut Buffer, area: Rect, ctx: &Ctx, rows: &Rows, shape: Shap
     }
     let bg = theme::bg_val();
     let master = ctx.track.is_master();
-    let wide = shape.wide();
-    // Columns: the ruler's marks, the fader, the two meters (and the GR).
-    let (labels, fader_x, fader_w, meter_w) = match (wide, master) {
-        (true, false) => (true, 3, 3, 2),
-        (true, true) => (true, 3, 3, 3),
-        (false, false) => (false, 0, 2, 1),
-        (false, true) => (false, 0, 2, 2),
-    };
-    let left = area.x + fader_x + fader_w + 1;
-    let right = left + meter_w + 1;
+    let cols = MeterCols::of(area.width, shape.wide(), master);
+    let (left, right) = (area.x + cols.left, area.x + cols.right);
+    let meter_w = cols.meter_w;
     let held = ctx.nav.meters.at(ctx.row);
     let (l, r) = ctx.track.vu_levels();
     let clip = Style::default().fg(theme::glow().clip).bg(bg).add_modifier(Modifier::BOLD);
-    // The clip lights take a row of their own where there is room; on a
-    // short meter the lit one takes the meter's top cell instead.
+    // The clip lights take a row of their own where there is room — empty
+    // until a clip — and on a short meter the lit one takes its top cell.
     let lights = h >= 6;
     let (mtop, mh) = if lights { (top + 1, h - 1) } else { (top, h) };
     for (x, linear) in [(left, l), (right, r)] {
         let level = Level { db: dbfs(linear), peak_db: dbfs(held.tick()), clipped: held.clipped };
         meter_v(buf, (x, mtop), (meter_w, mh), level, bg);
-        for i in 0..meter_w {
-            if held.clipped {
+        if held.clipped {
+            for i in 0..meter_w {
                 put_char(buf, x + i, top, '\u{25CF}', clip);
-            } else if lights {
-                put_char(buf, x + i, top, '\u{00b7}', theme::dim());
             }
         }
     }
-    // The fader, on the same ruler.
+    // The fader, on the same ruler: a solid cap in ink — the strip's colour
+    // under the cursor, inverse while held — over a rail tinted with it.
     let pos = phosphor_dsp::meter::db_of(ctx.track.volume).map_or(0.0, ruler_pos);
-    // Every cap in the theme's plain ink; the one under the cursor lit, so
-    // the hand finds the fader it is on across a row of them.
-    let fader_style = ctx.style(MixControl::Fader, Style::default().fg(theme::normal_val()));
-    let cap = fader_style.bg.filter(|_| ctx.held && ctx.cursor == Some(MixControl::Fader)).unwrap_or(fader_style.fg.unwrap_or(ctx.tc));
-    let rail = if ctx.track.muted { theme::dim_val() } else { theme::dim_color(ctx.tc, 85) };
-    fader_v(buf, (area.x + fader_x, mtop), (fader_w, mh), pos, (rail, cap), bg);
-    hit(hits, ctx, Rect::new(area.x + fader_x, mtop, fader_w, mh), MixControl::Fader);
+    let here = ctx.cursor == Some(MixControl::Fader);
+    let cap = if here && ctx.held {
+        theme::amber_bright_val()
+    } else if here {
+        ctx.tc
+    } else {
+        theme::bright_val()
+    };
+    let rail = if ctx.track.muted { theme::dim_val() } else { theme::dim_color(ctx.tc, 55) };
+    let fader_x = area.x + cols.fader_x;
+    let cap_y = fader_v(buf, (fader_x, mtop), (cols.fader_w, mh), pos, (rail, cap), bg);
+    // The notch on the ruler beside the cap, pointing at it.
+    put_char(buf, fader_x + cols.fader_w, cap_y, '\u{25C2}', Style::default().fg(cap).bg(bg));
+    hit(hits, ctx, Rect::new(fader_x, mtop, cols.fader_w, mh), MixControl::Fader);
+    let labels = cols.fader_x >= 3;
     if labels {
         let mut last: Option<u16> = None;
         for mark in RULER_MARKS {
@@ -358,33 +364,81 @@ fn meter_block(buf: &mut Buffer, area: Rect, ctx: &Ctx, rows: &Rows, shape: Shap
                 continue;
             }
             last = Some(y);
-            let words = if mark > 0.0 { format!("{mark:+.0}") } else { format!("{mark:.0}") };
+            let words = match mark as i32 {
+                6 => "+6",
+                0 => "0",
+                -6 => "-6",
+                -12 => "-12",
+                -24 => "-24",
+                _ => "-48",
+            };
             let style = if mark == 0.0 { theme::normal().add_modifier(Modifier::BOLD) } else { theme::dim() };
-            put_str(buf, area.x + 3 - words.chars().count() as u16, y, &words, style);
+            put_str(buf, area.x + 3 - words.len() as u16, y, words, style);
         }
     }
     // The master's limiter: what it takes off, growing down from the top.
-    if master {
+    if let Some(gr_x) = cols.gr_x.map(|x| area.x + x) {
         let (reduction, _) = ctx.nav.limiter_gr.get();
-        let gr_x = right + meter_w + u16::from(wide);
         let cells = super::super::meters::gr_cells(reduction, usize::from(mh)) as u16;
         for i in 0..mh {
-            let (ch, style) = if i < cells { ('\u{2588}', theme::amber()) } else { ('\u{00b7}', theme::dim()) };
+            let (ch, style) = if i < cells { ('\u{2588}', theme::amber()) } else { ('\u{2502}', Style::default().fg(theme::lighten(bg, 14))) };
             put_char(buf, gr_x, mtop + i, ch, style);
         }
-        if lights {
-            put_str(buf, gr_x, top, "\u{25BC}", if cells > 0 { theme::amber() } else { theme::dim() });
+        if lights && cells > 0 {
+            put_char(buf, gr_x, top, '\u{25BC}', theme::amber());
         }
     }
-    // The level under the fader, and the loudest since play beside it.
+    // The level under the fader, and the loudest since play beside it,
+    // marked ▴ and in the colour the meter lit it — two numbers that can
+    // never be taken for each other.
     let words = phosphor_app::format::fader_db(ctx.track.volume);
-    put_str(buf, area.x, rows.readout, &words, ctx.style(MixControl::Fader, theme::normal()));
+    put_str(buf, area.x, rows.readout, &words, ctx.style(MixControl::Fader, theme::normal().add_modifier(Modifier::BOLD)));
     hit(hits, ctx, Rect::new(area.x, rows.readout, words.chars().count() as u16, 1), MixControl::Fader);
-    if wide {
+    if shape.wide() && dbfs(held.max) > super::super::kit::meter::FLOOR_DB {
+        let db = dbfs(held.max);
+        let style = if db >= 0.0 { clip } else { Style::default().fg(tall_color(db)).bg(bg) };
         let peak = peak_words(held.max);
-        let hot = dbfs(held.max) >= 0.0;
-        let style = if hot { clip } else { theme::dim() };
-        put_str(buf, area.right().saturating_sub(4), rows.readout, &peak, style);
+        let peak = peak.trim_start();
+        let x = area.right().saturating_sub(peak.chars().count() as u16 + 1);
+        put_char(buf, x, rows.readout, '\u{25B4}', style);
+        put_str(buf, x + 1, rows.readout, peak, style);
+    }
+}
+
+/// Where a strip's meter block puts its parts, in columns from the strip's
+/// left: the ruler's marks (when there is a column for them), the fader,
+/// the two meters and, on the master, the limiter's bar. A wider strip
+/// spends its width on a wider fader and fatter meters, and what is left
+/// between them.
+struct MeterCols {
+    fader_x: u16,
+    fader_w: u16,
+    left: u16,
+    right: u16,
+    meter_w: u16,
+    gr_x: Option<u16>,
+}
+
+impl MeterCols {
+    fn of(width: u16, wide: bool, master: bool) -> Self {
+        let gr = u16::from(master);
+        if !wide {
+            // Seven or nine columns: the fader, then the meters, the
+            // master's a column fatter, its GR at the edge.
+            let meter_w = 1 + gr;
+            let left = 3;
+            let right = left + meter_w + 1;
+            return Self { fader_x: 0, fader_w: 2, left, right, meter_w, gr_x: master.then(|| right + meter_w) };
+        }
+        let fader_w = if width >= 16 { 5 } else { 3 };
+        // After the marks, the fader and the notch's column.
+        let after = 3 + fader_w + 1;
+        let room = width.saturating_sub(after + 2 * gr);
+        let meter_w = (room.saturating_sub(1) / 2).clamp(2, 4);
+        let spare = room.saturating_sub(2 * meter_w + 1);
+        let left = after + spare / 2;
+        let right = left + meter_w + 1 + spare % 2;
+        Self { fader_x: 3, fader_w, left, right, meter_w, gr_x: master.then(|| right + meter_w + 1) }
     }
 }
 

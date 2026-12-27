@@ -22,7 +22,6 @@ use crate::fx::{
     pan_gains, Effect, FxChain, FxContext, FxScratch, FxTarget, GrBallistics, GrMeter, ReturnSlot, MAX_RETURNS,
 };
 use crate::metronome::Metronome;
-use phosphor_dsp::fx::channel_eq::ChannelEq;
 use crate::parallel::{EachMut, Workers};
 use crate::pattern::{EventSink, PatternBlock, PatternEvent, PatternPlayer, PlaybackWindow};
 use crate::project::{TrackHandle, TrackKind};
@@ -407,6 +406,9 @@ pub(crate) fn retire_to(to: Option<&Sender<Retired>>, mut item: Retired) {
                 instrument.release();
             }
             track.chain.release();
+            if let Some(channel) = track.channel.as_mut() {
+                channel.release();
+            }
         }
         Retired::Compensation(_)
         | Retired::DelayLine(_)
@@ -512,6 +514,16 @@ impl Mixer {
                 .map(|t| &mut t.chain),
             FxTarget::Return(slot) => Some(&mut self.returns[slot.index()].chain),
             FxTarget::Master => Some(&mut self.master_chain),
+        }
+    }
+
+    /// Where a strip's channel processing goes: a track's, a group's or a
+    /// return's. The master has none.
+    fn channel_mut(&mut self, target: FxTarget) -> Option<&mut Option<Box<dyn Effect>>> {
+        match target {
+            FxTarget::Track(id) => self.tracks.iter_mut().find(|t| t.id == id).map(|t| &mut t.channel),
+            FxTarget::Return(slot) => Some(&mut self.returns[slot.index()].channel),
+            FxTarget::Master => None,
         }
     }
 

@@ -23,11 +23,9 @@ pub(super) struct BusStrip {
     pub(super) handle: Option<Arc<TrackHandle>>,
     /// The bus's own six inserts — the reverb, the delay.
     pub(super) chain: FxChain,
-    /// The return's channel EQ, after its inserts: asleep while flat.
-    pub(super) eq: ChannelEq,
-    /// The rate the strip was built at, for a fresh EQ when the return in
-    /// its slot is taken out.
-    sample_rate: u32,
+    /// The return's channel processing — its EQ — after its inserts; `None`
+    /// until the front end first needs one. See [`MixerCommand::AddChannel`].
+    pub(super) channel: Option<Box<dyn Effect>>,
     pub(super) buf_l: Vec<f32>,
     pub(super) buf_r: Vec<f32>,
     /// The dry copy a bypass crossfade in the bus's chain needs.
@@ -58,8 +56,7 @@ impl BusStrip {
         Self {
             handle: None,
             chain: FxChain::new(sample_rate),
-            eq: ChannelEq::new(f64::from(sample_rate)),
-            sample_rate,
+            channel: None,
             buf_l: vec![0.0; max_buffer_size],
             buf_r: vec![0.0; max_buffer_size],
             fx_scratch: FxScratch::new(max_buffer_size),
@@ -113,6 +110,9 @@ impl Mixer {
         while let Some(effect) = bus.chain.len().checked_sub(1).and_then(|last| bus.chain.remove(last)) {
             retire_to(retire.as_ref(), Retired::Effect(effect));
         }
+        if let Some(channel) = bus.channel.take() {
+            retire_to(retire.as_ref(), Retired::Effect(channel));
+        }
         if let Some(handle) = bus.handle.take() {
             retire_to(retire.as_ref(), Retired::Handle(handle));
         }
@@ -125,8 +125,6 @@ impl Mixer {
         bus.fed = false;
         bus.pan = 0.0;
         bus.pre_fader = false;
-        // Flat and asleep, with no history: built in place, no allocation.
-        bus.eq = ChannelEq::new(f64::from(bus.sample_rate));
     }
 }
 

@@ -25,6 +25,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Heading("on any strip"),
         Key("m / s / r", "mute \u{00b7} solo \u{00b7} arm"),
         Key("e", "eq in or out \u{00b7} the knobs are kept"),
+        Key("n", "name the strip"),
         Key("y / p", "copy eq \u{00b7} paste eq on another strip"),
         Key("M", "teach a controller's knob the control"),
         Key("right-click", "a strip's menu: these, and effects"),

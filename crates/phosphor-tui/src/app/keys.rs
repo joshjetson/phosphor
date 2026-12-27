@@ -1030,14 +1030,7 @@ impl App {
                 && self.nav.track_element == crate::state::TrackElement::Label
                 && !self.nav.fx_menu.open =>
             {
-                if let Some(track) = self.nav.tracks.get(self.nav.track_cursor) {
-                    if track.is_live() || track.is_group() || track.return_slot().is_some() {
-                        let current = self.nav.strip_name(self.nav.track_cursor);
-                        self.nav.input_modal.open_rename(&current);
-                    } else if track.is_master() {
-                        self.flash("the master keeps its name");
-                    }
-                }
+                self.rename_key();
             }
             // On a return's row, d deletes it, asking; the master says it
             // stays. Selected or not, as Space d is.

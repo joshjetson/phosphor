@@ -125,9 +125,10 @@ impl App {
             let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::AddTrack { kind, handle });
             // Its routing and its EQ, where either is not what a new slot
             // already has.
-            if strip.pan != 0.0 || strip.pre_fader || strip.eq != phosphor_dsp::fx::channel_eq::EqSettings::FLAT {
+            if strip.pan != 0.0 || strip.pre_fader {
                 self.sync_routing(row);
             }
+            self.sync_eq(row);
             self.install_chain(row);
         }
         // A return taken away takes every send into it — the engine closed

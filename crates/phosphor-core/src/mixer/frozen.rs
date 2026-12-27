@@ -10,6 +10,7 @@
 //! it, the way Ableton's and Logic's freeze leave the mixer alone.
 
 use super::AudioTrack;
+use crate::fx::FxContext;
 
 impl AudioTrack {
     /// Whether this track plays frozen audio.
@@ -19,11 +20,14 @@ impl AudioTrack {
 
     /// The frozen region, read into the track's buffers by
     /// [`AudioTrack::render_source`], is already what its inserts made: it
-    /// goes on to the channel EQ and the fader's side. The EQ is the
-    /// mixer's, as the fader is, so it works live on the frozen sound.
-    pub(super) fn frozen_strip(&mut self, frames: usize) {
+    /// goes on to the channel processing and the fader's side. The channel
+    /// EQ is the mixer's, as the fader is, so it works live on the frozen
+    /// sound.
+    pub(super) fn frozen_strip(&mut self, frames: usize, context: &FxContext<'_>) {
         self.work_l[..frames].copy_from_slice(&self.buf_l[..frames]);
         self.work_r[..frames].copy_from_slice(&self.buf_r[..frames]);
-        self.eq.process(&mut self.work_l[..frames], &mut self.work_r[..frames]);
+        if let Some(channel) = self.channel.as_mut() {
+            channel.process(&mut self.work_l[..frames], &mut self.work_r[..frames], context);
+        }
     }
 }

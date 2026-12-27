@@ -5,7 +5,8 @@
 //! it down and k/l up, the capitals a stride — and throws a switch; Esc
 //! lets go, then leaves. Backspace (or Delete) puts the control back where
 //! a new strip has it. `m` `s` `r` mute, solo and arm the strip, `e` throws
-//! its EQ in or out, `y`/`p` copy its EQ onto another strip.
+//! its EQ in or out, `n` names it, `y`/`p` copy its EQ onto another strip;
+//! any other letter says which keys do something here.
 //!
 //! Space still opens the menu, `+`/`-` still ride the tempo, `M` teaches a
 //! controller the control under the cursor and `u`/Ctrl+R undo: those fall
@@ -47,6 +48,12 @@ impl App {
             KeyCode::Char('e') => self.throw_mix_switch(phosphor_app::state::mixer_view::MixControl::EqIn),
             KeyCode::Char('y') => self.copy_eq(),
             KeyCode::Char('p') => self.paste_eq(),
+            KeyCode::Char('n') => self.rename_key(),
+            // A letter that means nothing here says what does, rather than
+            // nothing at all.
+            KeyCode::Char(c) if c.is_ascii_alphanumeric() => {
+                self.flash("mixer \u{00b7} hl jk enter \u{232b} m s r e n y p \u{00b7} spc h help");
+            }
             _ => {}
         }
         true

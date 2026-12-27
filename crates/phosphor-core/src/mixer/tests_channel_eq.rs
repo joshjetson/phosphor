@@ -1,17 +1,25 @@
-//! The channel EQ in the engine: flat it is the very samples, turned it
-//! shapes the track and its return, and turning it never reaches the
-//! allocator.
+//! A strip's channel processing in the engine: none is exactly the old
+//! path, one installed shapes the track and its return, its controls turn
+//! it, and putting it in, turning it and taking a return away never reach
+//! the allocator or drop anything on the audio thread.
 
 use super::*;
-use phosphor_dsp::fx::channel_eq::EqSettings;
+use crate::fx::Gain;
 use phosphor_dsp::synth::PhosphorSynth;
+
+fn rig() -> (Sender<MixerCommand>, Mixer, Receiver<Retired>) {
+    let (tx, rx) = mixer_command_channel();
+    let (clip_tx, _clip_rx) = clip_snapshot_channel();
+    let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), clip_tx, 48_000, 128);
+    let (retire_tx, retired) = crossbeam_channel::bounded(64);
+    mixer.retire_into(retire_tx);
+    (tx, mixer, retired)
+}
 
 /// One synth track sending half its sound to return A, `setup` sent before
 /// a note is played: the master's output for twenty blocks.
 fn render(setup: impl Fn(&Sender<MixerCommand>)) -> Vec<f32> {
-    let (tx, rx) = mixer_command_channel();
-    let (clip_tx, _clip_rx) = clip_snapshot_channel();
-    let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), clip_tx, 48_000, 128);
+    let (tx, mut mixer, _retired) = rig();
     let a = ReturnSlot::at(0);
     let ret = Arc::new(TrackHandle::new(usize::MAX, TrackKind::Return(a)));
     ret.config.set_volume(1.0);
@@ -36,67 +44,75 @@ fn render(setup: impl Fn(&Sender<MixerCommand>)) -> Vec<f32> {
     all
 }
 
-fn eq(tx: &Sender<MixerCommand>, target: FxTarget, eq: EqSettings) {
-    tx.send(MixerCommand::SetChannelEq { target, eq }).unwrap();
+fn channel(tx: &Sender<MixerCommand>, target: FxTarget, db: f32) {
+    tx.send(MixerCommand::AddChannel { target, effect: Box::new(Gain::at(db)) }).unwrap();
 }
 
-/// **Flat is bit-identical.** A strip told a flat EQ, or one switched out
-/// with its knobs turned, is the same samples as one never told anything.
+fn energy(v: &[f32]) -> f32 {
+    v.iter().map(|s| s * s).sum()
+}
+
+/// A strip with no channel is the old path; the master is told one and
+/// takes none — it goes home.
 #[test]
-fn a_flat_or_switched_out_eq_changes_nothing() {
+fn no_channel_is_the_old_path_and_the_master_takes_none() {
     let never = render(|_| {});
-    assert!(never.iter().any(|s| s.abs() > 1e-3), "the note did not sound");
-    let flat = render(|tx| eq(tx, FxTarget::Track(0), EqSettings::FLAT));
-    let out = render(|tx| {
-        eq(tx, FxTarget::Track(0), EqSettings { on: false, low_db: 12.0, low_cut: true, ..EqSettings::FLAT });
-        eq(tx, FxTarget::Return(ReturnSlot::at(0)), EqSettings { on: false, high_db: -9.0, ..EqSettings::FLAT });
+    assert!(energy(&never) > 0.0, "the note did not sound");
+    let master = render(|tx| channel(tx, FxTarget::Master, -12.0));
+    let bits = |v: &[f32]| v.iter().map(|s| s.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&master), bits(&never), "a channel on the master changed the mix");
+}
+
+/// A channel on the track is heard before its sends — the return hears it
+/// too — one on the return shapes what it gives back, and its control
+/// turns it.
+#[test]
+fn a_channel_shapes_the_track_and_the_return() {
+    let never = render(|_| {});
+    let track = render(|tx| channel(tx, FxTarget::Track(0), -12.0));
+    assert!(energy(&track) < energy(&never) * 0.2, "the track's channel took nothing off");
+    let ret = render(|tx| channel(tx, FxTarget::Return(ReturnSlot::at(0)), 6.0));
+    assert!(energy(&ret) > energy(&never) * 1.05, "the return's channel did nothing");
+    let turned = render(|tx| {
+        channel(tx, FxTarget::Track(0), -12.0);
+        tx.send(MixerCommand::SetChannelParam { target: FxTarget::Track(0), param: 0, value: 0.0 }).unwrap();
     });
     let bits = |v: &[f32]| v.iter().map(|s| s.to_bits()).collect::<Vec<_>>();
-    assert_eq!(bits(&flat), bits(&never), "a flat EQ changed the mix");
-    assert_eq!(bits(&out), bits(&never), "an EQ switched out changed the mix");
-    // The master is not a channel with an EQ: told one, nothing happens.
-    let master = render(|tx| eq(tx, FxTarget::Master, EqSettings { low_db: 15.0, ..EqSettings::FLAT }));
-    assert_eq!(bits(&master), bits(&never));
+    assert_eq!(bits(&turned), bits(&never), "the channel's control did not turn it back to unity");
 }
 
-/// A turned EQ is heard: the low cut and a low cut of the shelf take the
-/// low synth note's weight off the track, and the return's own EQ changes
-/// what it gives back.
+/// A second channel replaces the first, which goes home; a removed return
+/// sends its channel home; turning a channel never allocates.
 #[test]
-fn a_turned_eq_shapes_the_track_and_the_return() {
-    let energy = |v: &[f32]| v.iter().map(|s| s * s).sum::<f32>();
-    let never = render(|_| {});
-    let cut = render(|tx| eq(tx, FxTarget::Track(0), EqSettings { low_cut: true, low_db: -15.0, mid_db: -15.0, ..EqSettings::FLAT }));
-    assert!(energy(&cut) < energy(&never) * 0.7, "the EQ took nothing off: {} against {}", energy(&cut), energy(&never));
-    let ret = render(|tx| eq(tx, FxTarget::Return(ReturnSlot::at(0)), EqSettings { low_db: 15.0, mid_db: 12.0, ..EqSettings::FLAT }));
-    assert!(energy(&ret) > energy(&never) * 1.1, "the return's EQ did nothing");
-    assert!(cut.iter().chain(&ret).all(|s| s.is_finite()));
-}
-
-/// Knobs turned block after block, a switch thrown, the EQ waking and
-/// falling asleep: the callback never reaches the allocator.
-#[test]
-fn turning_the_eq_does_not_allocate() {
-    let (tx, rx) = mixer_command_channel();
-    let (clip_tx, _clip_rx) = clip_snapshot_channel();
-    let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), clip_tx, 48_000, 128);
-    let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
-    tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
+fn channels_go_home_and_turning_one_does_not_allocate() {
+    let (tx, mut mixer, retired) = rig();
+    let a = ReturnSlot::at(0);
+    let ret = Arc::new(TrackHandle::new(usize::MAX, TrackKind::Return(a)));
+    tx.send(MixerCommand::AddTrack { kind: TrackKind::Return(a), handle: ret }).unwrap();
+    tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle: Arc::new(TrackHandle::new(0, TrackKind::Instrument)) }).unwrap();
     tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(PhosphorSynth::new()) }).unwrap();
+    channel(&tx, FxTarget::Track(0), -3.0);
+    channel(&tx, FxTarget::Track(0), -6.0);
+    channel(&tx, FxTarget::Return(a), -6.0);
     while !mixer.command_rx.is_empty() {
         mixer.drain_commands();
     }
+    let effects = |r: &Receiver<Retired>| r.try_iter().filter(|x| matches!(x, Retired::Effect(_))).count();
+    assert_eq!(effects(&retired), 1, "the replaced channel did not go home");
     let transport = Transport::new(120.0);
     let mut out = vec![0.0f32; 256];
     mixer.process(&mut out, &[super::tests::make_note_on(60, 100)], &transport);
-    // Each command sent outside the count — the channel is the front
-    // end's, and grows on its side — and each block counted.
     let mut allocations = 0;
-    for block in 0..40 {
-        let turned = EqSettings { high_db: (block % 7) as f32 - 3.0, low_cut: block % 10 < 5, ..EqSettings::FLAT };
-        let settings = if block > 30 { EqSettings::FLAT } else { turned };
-        tx.send(MixerCommand::SetChannelEq { target: FxTarget::Track(0), eq: settings }).unwrap();
+    for block in 0..20 {
+        // Sent outside the count: the channel is the front end's, and grows
+        // on its side.
+        tx.send(MixerCommand::SetChannelParam { target: FxTarget::Track(0), param: 0, value: -(block as f32) }).unwrap();
         allocations += crate::alloc_count::allocations_during(|| mixer.process(&mut out, &[], &transport));
     }
-    assert_eq!(allocations, 0, "turning the EQ reached the allocator");
+    assert_eq!(allocations, 0, "turning a channel reached the allocator");
+    tx.send(MixerCommand::RemoveReturn { slot: a }).unwrap();
+    while !mixer.command_rx.is_empty() {
+        mixer.drain_commands();
+    }
+    assert_eq!(effects(&retired), 1, "the removed return's channel did not go home");
 }

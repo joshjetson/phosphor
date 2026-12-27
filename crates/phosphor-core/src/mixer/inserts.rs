@@ -24,8 +24,10 @@ use std::ptr::{addr_of, addr_of_mut};
 
 use super::lfo::TrackLfos;
 use super::{AudioTrack, BusStrip};
-use crate::fx::{FxChain, FxContext, FxScratch};
-use phosphor_dsp::fx::channel_eq::ChannelEq;
+use crate::fx::{Effect, FxChain, FxContext, FxScratch};
+
+/// A strip's channel processing, if it has any.
+type Channel = Option<Box<dyn Effect>>;
 
 /// The tracks, lent out to the insert jobs a field at a time.
 pub(super) struct Strips<'a> {
@@ -37,7 +39,7 @@ pub(super) struct Strips<'a> {
 }
 
 // SAFETY: a `Strips` hands out, for each track, a mutable borrow of fields
-// pass one does not touch afterwards (`chain`, `eq`, `work_l`, `work_r`,
+// pass one does not touch afterwards (`chain`, `channel`, `work_l`, `work_r`,
 // `fx_scratch`) to exactly one job, and shared borrows of fields nothing
 // writes while it is alive (`buf_l`, `buf_r`, `id`, `key_from`, `lfos`) to
 // any job.
@@ -82,13 +84,13 @@ impl<'a> Strips<'a> {
         let key = (*addr_of!((*track).key_from)).map(|source| self.tap(source));
         let own = self.tap(i);
         let chain = &mut *addr_of_mut!((*track).chain);
-        let eq: &mut ChannelEq = &mut *addr_of_mut!((*track).eq);
+        let channel: &mut Channel = &mut *addr_of_mut!((*track).channel);
         let work_l: &mut Vec<f32> = &mut *addr_of_mut!((*track).work_l);
         let work_r: &mut Vec<f32> = &mut *addr_of_mut!((*track).work_r);
         let scratch = &mut *addr_of_mut!((*track).fx_scratch);
         let lfos = &*addr_of!((*track).lfos);
         run_strip(
-            (chain, eq, lfos),
+            (chain, channel, lfos),
             own,
             key,
             (&mut work_l[..frames], &mut work_r[..frames]),
@@ -114,7 +116,7 @@ impl<'a> Strips<'a> {
 /// when nothing keys it, or once every instrument is done when something
 /// does — so the two cannot drift apart.
 pub(super) fn run_strip(
-    (chain, eq, lfos): (&mut FxChain, &mut ChannelEq, &TrackLfos),
+    (chain, channel, lfos): (&mut FxChain, &mut Channel, &TrackLfos),
     own: (&[f32], &[f32]),
     key: Option<(&[f32], &[f32])>,
     work: (&mut [f32], &mut [f32]),
@@ -134,9 +136,11 @@ pub(super) fn run_strip(
         lfos.run_chain(chain, (work_l, work_r), scratch, &ctx);
     }
     // The console's order: the insert point, then the channel's EQ — the
-    // last word on the tone before the fader and every send. Asleep while
-    // flat, which leaves the samples exactly as the chain left them.
-    eq.process(work_l, work_r);
+    // last word on the tone before the fader and every send. A strip with
+    // none takes exactly the path it always did.
+    if let Some(channel) = channel.as_mut() {
+        channel.process(work_l, work_r, context);
+    }
 
     // ── Key listen ──
     //
@@ -179,5 +183,7 @@ pub(super) fn run_bus(bus: &mut BusStrip, frames: usize, context: &FxContext<'_>
     bus.dirty = true;
     bus.chain.process(&mut bus.buf_l[..frames], &mut bus.buf_r[..frames], context, &mut bus.fx_scratch);
     // A return's own EQ, on what its effects made: the reverb's tone.
-    bus.eq.process(&mut bus.buf_l[..frames], &mut bus.buf_r[..frames]);
+    if let Some(channel) = bus.channel.as_mut() {
+        channel.process(&mut bus.buf_l[..frames], &mut bus.buf_r[..frames], context);
+    }
 }

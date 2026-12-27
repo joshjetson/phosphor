@@ -254,6 +254,11 @@ pub struct TrackHandle {
     /// it — packed by [`crate::midi_fx::tonnetz::walk::Walk::to_bits`];
     /// zero for none. Written once a block beside `left_hand`.
     pub walk: AtomicU64,
+    /// Whether the front end has given this strip its channel processing
+    /// (see `MixerCommand::AddChannel`): written by the front end as it
+    /// sends one, read by it to know whether the next turn of a knob is a
+    /// control's change or the first install. The engine never reads it.
+    pub channel: AtomicBool,
 }
 
 impl TrackHandle {
@@ -270,6 +275,7 @@ impl TrackHandle {
             left_hand: AtomicU32::new(0),
             hand_keys: crate::midi_fx::HandKeysCell::default(),
             walk: AtomicU64::new(0),
+            channel: AtomicBool::new(false),
         }
     }
 }

@@ -226,6 +226,18 @@ impl App {
         }
     }
 
+    /// `n` on a strip, from the tracks pane or the mixer: the shared rename
+    /// box over its name, or why it keeps it.
+    pub(crate) fn rename_key(&mut self) {
+        let Some(track) = self.nav.tracks.get(self.nav.track_cursor) else { return };
+        if track.is_live() || track.is_group() || track.return_slot().is_some() {
+            let current = self.nav.strip_name(self.nav.track_cursor);
+            self.nav.input_modal.open_rename(&current);
+        } else if track.is_master() {
+            self.flash("the master keeps its name");
+        }
+    }
+
     /// `s` on a strip, from the tracks pane or the mixer: soloed, or a
     /// refusal in words on a strip that is always heard.
     pub(crate) fn solo_key(&mut self) {

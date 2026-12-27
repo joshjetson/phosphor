@@ -295,6 +295,7 @@ impl App {
                 }
             }
             StateSlice::TrackMix { track_idx, volume, pan, sends, pre_fader, muted, input, eq } => {
+                let eq_moved = self.nav.tracks.get(*track_idx).is_some_and(|t| t.eq != *eq);
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
                     track.volume = *volume;
                     track.pan = *pan;
@@ -309,6 +310,9 @@ impl App {
                     track.sync_to_audio();
                 }
                 self.sync_routing(*track_idx);
+                if eq_moved {
+                    self.sync_eq(*track_idx);
+                }
             }
             StateSlice::TrackName { track_idx, name } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {

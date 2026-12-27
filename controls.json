@@ -714,6 +714,7 @@
     "Backspace / Delete": "the control back to its default: EQ 0 dB, the mid at 1 kHz, the pan centred, the send off, the fader at its default, a switch as a new strip has it",
     "m / s / r": "mute / solo / arm the strip (solo refused on a return or the master, arm on a group, return or master — in words)",
     "e": "EQ in or out — out keeps the knobs, as a console's EQ IN",
+    "n": "name the strip, in the rename box the tracks pane uses (the master keeps its name); any other letter says which keys work here",
     "y / p": "copy the strip's EQ / paste it on another strip (one undo step)",
     "Esc": "let go of a held control; again, back to the song",
     "channel EQ": "on every track, group and return (not the master): HIGH a 12 kHz shelf, LOW an 80 Hz shelf, MID a bell swept 100 Hz–8 kHz (Q 1), each ±15 dB in 0.5 dB steps; LC an 80 Hz 12 dB/oct high-pass. After the strip's effects, before its fader and every send; on a frozen track it works live on the frozen sound. Flat (or out) it is switched off entirely. Saved with the song, undone a gesture at a time, learnable with M",

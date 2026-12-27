@@ -31,7 +31,7 @@ impl TrackShape {
     ///
     /// * an `AddTrack` for an instrument, audio or group track becomes the
     ///   built track's [`MixerCommand::InstallTrack`];
-    /// * a `SetInstrument`, `AddFx`, `AddMidiFx` or `SetSamplerChild` has
+    /// * a `SetInstrument`, `AddFx`, `AddChannel`, `AddMidiFx` or `SetSamplerChild` has
     ///   its box started (`init`) here and becomes the matching `Install…`
     ///   command.
     ///
@@ -53,6 +53,10 @@ impl TrackShape {
             MixerCommand::AddFx { target, slot, mut effect } => {
                 effect.init(rate, block);
                 MixerCommand::InstallFx { target, slot, effect }
+            }
+            MixerCommand::AddChannel { target, mut effect } => {
+                effect.init(rate, block);
+                MixerCommand::InstallChannel { target, effect }
             }
             MixerCommand::AddMidiFx { track_id, slot, mut fx } => {
                 fx.init(rate, block);

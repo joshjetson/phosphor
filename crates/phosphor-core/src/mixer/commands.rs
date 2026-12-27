@@ -105,9 +105,10 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // Eight such fields, on one track found once; a return's two.
         | MixerCommand::SetSends { .. }
         | MixerCommand::SetReturn { .. }
-        // Six stores into the strip's EQ; its filters are designed later,
-        // a control block at a time, as the knob's smoother moves.
-        | MixerCommand::SetChannelEq { .. }
+        // A store inside the strip's channel processing; an EQ's filters
+        // are designed later, a control block at a time, as its smoother
+        // moves.
+        | MixerCommand::SetChannelParam { .. }
         | MixerCommand::SetPan { .. }
         | MixerCommand::SetKeySource { .. }
         | MixerCommand::SetKeyListen { .. }
@@ -159,6 +160,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::InstallTrack(_)
         | MixerCommand::InstallInstrument { .. }
         | MixerCommand::InstallFx { .. }
+        | MixerCommand::InstallChannel { .. }
         | MixerCommand::InstallMidiFx { .. }
         | MixerCommand::InstallSamplerChild { .. } => 1,
         // The tools' and the tests' roads: each builds or starts here what
@@ -167,6 +169,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         MixerCommand::AddTrack { .. }
         | MixerCommand::SetInstrument { .. }
         | MixerCommand::AddFx { .. }
+        | MixerCommand::AddChannel { .. }
         | MixerCommand::AddMidiFx { .. }
         | MixerCommand::SetSamplerChild { .. }
         | MixerCommand::RemoveTrack { .. }
@@ -329,6 +332,7 @@ impl Mixer {
             // the live engine's are.
             raw @ (MixerCommand::SetInstrument { .. }
             | MixerCommand::AddFx { .. }
+            | MixerCommand::AddChannel { .. }
             | MixerCommand::AddMidiFx { .. }
             | MixerCommand::SetSamplerChild { .. }) => {
                 let built = self.track_shape().built(raw);
@@ -674,15 +678,22 @@ impl Mixer {
                     }
                 }
             }
-            MixerCommand::SetChannelEq { target, eq } => match target {
-                FxTarget::Track(id) => {
-                    if let Some(track) = self.tracks.iter_mut().find(|t| t.id == id) {
-                        track.eq.set(eq);
-                    }
+            MixerCommand::InstallChannel { target, effect } => {
+                let old = match self.channel_mut(target) {
+                    Some(channel) => channel.replace(effect),
+                    // The master, or a track removed while this was on its
+                    // way: it goes straight home.
+                    None => Some(effect),
+                };
+                if let Some(old) = old {
+                    self.retire(Retired::Effect(old));
                 }
-                FxTarget::Return(slot) => self.returns[slot.index()].eq.set(eq),
-                FxTarget::Master => {}
-            },
+            }
+            MixerCommand::SetChannelParam { target, param, value } => {
+                if let Some(effect) = self.channel_mut(target).and_then(Option::as_mut) {
+                    effect.set_parameter(param, value);
+                }
+            }
             MixerCommand::SetPan { track_id, pan } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     track.pan = if pan.is_nan() { 0.0 } else { pan.clamp(-1.0, 1.0) };

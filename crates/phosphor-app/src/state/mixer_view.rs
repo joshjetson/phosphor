@@ -112,12 +112,19 @@ impl TrackState {
 
 /// Every control a strip can have, in the order they stand, with sends
 /// for `returns` returns.
-#[must_use]
-pub fn all_controls(returns: usize) -> Vec<MixControl> {
-    let mut all = vec![MixControl::EqIn, MixControl::LowCut];
-    all.extend(EqKnob::ALL.map(MixControl::Eq));
-    all.extend((0..returns).map(MixControl::Send));
-    all.extend([
+///
+/// An iterator over fixed tables, so walking it allocates nothing: the
+/// drawing asks it once a strip a frame.
+pub fn all_controls(returns: usize) -> impl Iterator<Item = MixControl> + Clone {
+    const TOP: [MixControl; 6] = [
+        MixControl::EqIn,
+        MixControl::LowCut,
+        MixControl::Eq(EqKnob::High),
+        MixControl::Eq(EqKnob::Mid),
+        MixControl::Eq(EqKnob::Freq),
+        MixControl::Eq(EqKnob::Low),
+    ];
+    const FOOT: [MixControl; 7] = [
         MixControl::PrePost,
         MixControl::Pan,
         MixControl::Mute,
@@ -125,8 +132,8 @@ pub fn all_controls(returns: usize) -> Vec<MixControl> {
         MixControl::Arm,
         MixControl::Mono,
         MixControl::Fader,
-    ]);
-    all
+    ];
+    TOP.into_iter().chain((0..returns).map(MixControl::Send)).chain(FOOT)
 }
 
 impl NavState {
@@ -137,11 +144,10 @@ impl NavState {
     }
 
     /// The controls strip `row` has, top to bottom.
-    #[must_use]
-    pub fn mix_controls(&self, row: usize) -> Vec<MixControl> {
+    pub fn mix_controls(&self, row: usize) -> impl Iterator<Item = MixControl> + Clone + '_ {
         let returns = self.return_count();
-        let Some(track) = self.tracks.get(row) else { return Vec::new() };
-        all_controls(returns).into_iter().filter(|&c| track.has_mix_control(c, returns)).collect()
+        let track = self.tracks.get(row);
+        all_controls(returns).filter(move |&c| track.is_some_and(|t| t.has_mix_control(c, returns)))
     }
 
     /// The control the cursor is on, as strip `row` has it: the one picked
@@ -151,17 +157,16 @@ impl NavState {
     pub fn mix_control_on(&self, row: usize) -> MixControl {
         let want = self.mixer.control.unwrap_or(MixControl::Fader);
         let returns = self.return_count();
-        let all = all_controls(returns);
-        let has = self.mix_controls(row);
-        if has.contains(&want) {
+        let Some(track) = self.tracks.get(row) else { return MixControl::Fader };
+        let has = |c: MixControl| track.has_mix_control(c, returns);
+        if has(want) {
             return want;
         }
-        let at = all.iter().position(|&c| c == want).unwrap_or(all.len());
-        all[at.min(all.len())..]
-            .iter()
-            .chain(all[..at.min(all.len())].iter().rev())
-            .copied()
-            .find(|c| has.contains(c))
+        let at = all_controls(returns).position(|c| c == want).unwrap_or(usize::MAX);
+        all_controls(returns)
+            .skip(at)
+            .find(|&c| has(c))
+            .or_else(|| all_controls(returns).take(at).filter(|&c| has(c)).last())
             .unwrap_or(MixControl::Fader)
     }
 
@@ -174,11 +179,15 @@ impl NavState {
     /// j/k: the cursor `step` controls down the strip (up when negative),
     /// stopping at the ends.
     pub fn step_mix_control(&mut self, step: i32) {
-        let has = self.mix_controls(self.track_cursor);
         let now = self.mix_control();
-        let at = has.iter().position(|&c| c == now).unwrap_or(0) as i32;
-        let to = (at + step).clamp(0, has.len() as i32 - 1);
-        self.mixer.control = has.get(to as usize).copied();
+        let control = {
+            let has = self.mix_controls(self.track_cursor);
+            let count = has.clone().count() as i32;
+            let at = has.clone().position(|c| c == now).unwrap_or(0) as i32;
+            let to = (at + step).clamp(0, (count - 1).max(0));
+            has.clone().nth(to as usize)
+        };
+        self.mixer.control = control;
     }
 
     /// h/l: the cursor `step` strips along (left when negative), the master
@@ -255,15 +264,15 @@ mod tests {
     #[test]
     fn each_strip_has_its_own_controls() {
         let nav = nav();
-        let track = nav.mix_controls(0);
+        let track: Vec<_> = nav.mix_controls(0).collect();
         assert!(track.contains(&MixControl::Send(1)) && track.contains(&MixControl::Arm));
         assert!(!track.contains(&MixControl::PrePost));
         let ret = nav.return_row(ReturnSlot::at(0)).unwrap();
-        let ret = nav.mix_controls(ret);
+        let ret: Vec<_> = nav.mix_controls(ret).collect();
         assert!(ret.contains(&MixControl::PrePost) && ret.contains(&MixControl::Eq(EqKnob::Low)));
         assert!(!ret.iter().any(|c| matches!(c, MixControl::Send(_) | MixControl::Solo | MixControl::Arm)));
         let master = nav.tracks.len() - 1;
-        assert_eq!(nav.mix_controls(master), vec![MixControl::Mute, MixControl::Mono, MixControl::Fader]);
+        assert_eq!(nav.mix_controls(master).collect::<Vec<_>>(), vec![MixControl::Mute, MixControl::Mono, MixControl::Fader]);
     }
 
     /// The control stays where it is across the strips, and falls to the

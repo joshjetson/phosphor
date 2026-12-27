@@ -242,15 +242,33 @@ pub(crate) fn ruler_row(pos: f32, h: u16) -> u16 {
     h.saturating_sub(1) - from_bottom
 }
 
+/// A tall meter's colour at a level, as a mixing desk's: the theme's quiet
+/// colour, already bright at the bottom and full by −12 dB, then loud to
+/// −3 dB, then hot. Not the short meters' gradient, whose quiet end sinks
+/// into the background so a row of them reads as one line: a tall column
+/// is looked at, and it has to glow from the first eighth.
+#[must_use]
+pub(crate) fn tall_color(db: f32) -> Color {
+    let g = theme::glow();
+    let pct = |f: f32| (f.clamp(0.0, 1.0) * 100.0) as u16;
+    if db < -12.0 {
+        let lift = (db - FLOOR_DB) / (-12.0 - FLOOR_DB);
+        blend(blend(theme::bg_val(), g.meter_lo, 75), g.meter_lo, pct(lift))
+    } else if db < -3.0 {
+        blend(g.meter_lo, g.meter_mid, pct((db + 12.0) / 9.0))
+    } else {
+        blend(g.meter_mid, g.meter_hot, pct((db + 3.0) / 3.0))
+    }
+}
+
 /// A tall meter: a column `w` cells wide and `h` tall with its top left at
 /// (x, y), filled from the bottom in eighths on the shared ruler, coloured
-/// by the theme's meter gradient at each cell's level, the held peak a
-/// tick over it. The clip light is the caller's (it sits above).
+/// by [`tall_color`] at each cell's level, the held peak a bright bar over
+/// it. The clip light is the caller's (it sits above).
 pub(crate) fn meter_v(buf: &mut Buffer, (x, y): (u16, u16), (w, h): (u16, u16), level: Level, bg: Color) {
     if h == 0 || w == 0 {
         return;
     }
-    let g = theme::glow();
     // Below the meters' floor is silence, as on the short meters: nothing
     // lit, rather than a sliver of the ruler's quiet end.
     let fill = if level.db < FLOOR_DB { 0.0 } else { ruler_pos(level.db) * f32::from(h) * 8.0 };
@@ -259,41 +277,48 @@ pub(crate) fn meter_v(buf: &mut Buffer, (x, y): (u16, u16), (w, h): (u16, u16), 
         let from_bottom = h - 1 - row;
         let n = eighths_in(fill, from_bottom);
         let centre = (f32::from(from_bottom) + 0.5) / f32::from(h);
-        let (ch, fg) = if n > 0 {
-            (LOWER_EIGHTHS[n], meter_color(db_pos(ruler_db(centre))))
+        let (ch, style) = if n > 0 {
+            (LOWER_EIGHTHS[n], Style::default().fg(tall_color(ruler_db(centre))))
         } else if Some(row) == peak {
-            ('\u{2594}', g.peak)
+            // A thin bright bar, the colour of the level it holds: never
+            // taken for the fader's solid cap beside it.
+            ('\u{2581}', Style::default().fg(lighten(tall_color(level.peak_db), 25)).add_modifier(Modifier::BOLD))
         } else {
-            ('\u{2502}', lighten(bg, 9))
+            ('\u{2502}', Style::default().fg(lighten(bg, 14)))
         };
         for i in 0..w {
             // An unlit column is one hairline down its middle, not a wall.
             let ch = if n == 0 && Some(row) != peak && w > 1 && i != w / 2 { ' ' } else { ch };
-            put(buf, x + i, y + row, ch, Style::default().fg(fg).bg(bg));
+            put(buf, x + i, y + row, ch, style.bg(bg));
         }
     }
 }
 
 /// A tall fader: a rail `w` cells wide (an odd number reads best) and `h`
-/// tall, lit in `fg` below its cap at `pos` on the ruler, and the cap a
-/// bar across the whole width in `cap` — the handle a hand reaches for.
-pub(crate) fn fader_v(buf: &mut Buffer, (x, y): (u16, u16), (w, h): (u16, u16), pos: f32, (fg, cap): (Color, Color), bg: Color) {
+/// tall, lit in `fg` below its cap at `pos` on the ruler, faint above it,
+/// and the cap a solid knob across the whole width in `cap` — `▐███▌`, the
+/// handle a hand reaches for, which no meter's peak bar can be taken for.
+/// Answers the row the cap is on, for the caller's notch on the ruler.
+pub(crate) fn fader_v(buf: &mut Buffer, (x, y): (u16, u16), (w, h): (u16, u16), pos: f32, (fg, cap): (Color, Color), bg: Color) -> u16 {
     if h == 0 || w == 0 {
-        return;
+        return y;
     }
     let at = ruler_row(pos, h);
     let mid = w / 2;
     for row in 0..h {
         for i in 0..w {
             let (ch, colour) = match row.cmp(&at) {
-                std::cmp::Ordering::Equal => (if w == 1 { '\u{25AC}' } else { '\u{2501}' }, cap),
+                std::cmp::Ordering::Equal if w >= 3 && i == 0 => ('\u{2590}', cap),
+                std::cmp::Ordering::Equal if w >= 3 && i + 1 == w => ('\u{258C}', cap),
+                std::cmp::Ordering::Equal => ('\u{2588}', cap),
                 std::cmp::Ordering::Greater if i == mid => ('\u{2503}', fg),
                 std::cmp::Ordering::Less if i == mid => ('\u{2502}', lighten(bg, 16)),
                 _ => (' ', bg),
             };
-            put(buf, x + i, y + row, ch, Style::default().fg(colour).bg(bg).add_modifier(if row == at { Modifier::BOLD } else { Modifier::empty() }));
+            put(buf, x + i, y + row, ch, Style::default().fg(colour).bg(bg));
         }
     }
+    y + at
 }
 
 /// A bar `w` cells long filled to `fill` (0..1) from the left in eighths

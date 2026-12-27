@@ -782,11 +782,6 @@ impl App {
     /// Push a strip's pan, sends and sidechain key to the audio thread.
     pub(crate) fn sync_routing(&self, track_index: usize) {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
-        // The channel EQ on every strip that has one, flat or not: a knob
-        // brought back to zero has to reach the engine too.
-        if let Some(target) = track.fx_target().filter(|_| !track.is_master()) {
-            let _ = self.engine.shared.mixer_command_tx.send(engine_build::channel_eq(target, track));
-        }
         // A return's routing is its own: its pan, and where it takes its
         // sends from.
         if let Some(slot) = track.return_slot() {
@@ -795,6 +790,14 @@ impl App {
         }
         let Some(track_id) = track.mixer_id else { return };
         self.send_built(|out| engine_build::routing(track_id, track, out));
+    }
+
+    /// Track `track_index`'s channel EQ to the engine: installed the first
+    /// time it leaves flat, its controls after. Only where the EQ changed —
+    /// a knob, a switch, an undo, a strip put back — never a pan's press.
+    pub(crate) fn sync_eq(&self, track_index: usize) {
+        let Some(track) = self.nav.tracks.get(track_index) else { return };
+        self.send_built(|out| engine_build::channel_eq(track, out));
     }
 
     // ── Delete ──

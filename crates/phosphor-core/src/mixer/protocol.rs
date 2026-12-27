@@ -378,13 +378,29 @@ pub enum MixerCommand {
         track_id: usize,
         gains: [f32; MAX_RETURNS],
     },
-    /// A strip's channel EQ — a track's, a group's or a return's — as the
-    /// player set it: its three knobs, the mid's frequency, the low cut and
-    /// EQ IN. Smoothed into on the audio thread; flat, it sleeps (see
-    /// [`phosphor_dsp::fx::channel_eq`]). The master has none.
-    SetChannelEq {
+    /// A strip's channel processing — the mixer's EQ on a track, a group or
+    /// a return — run after its inserts and before its fader and sends. A
+    /// strip carries none until the front end first needs one, and then
+    /// exactly the old path runs for every strip that never did. Started
+    /// where it is built (`TrackShape::built`) and installed by
+    /// [`MixerCommand::InstallChannel`]; one already there goes home down
+    /// the retire channel. The master takes none.
+    AddChannel {
         target: FxTarget,
-        eq: phosphor_dsp::fx::channel_eq::EqSettings,
+        effect: Box<dyn Effect>,
+    },
+    /// [`MixerCommand::AddChannel`], started: a pointer moved into place.
+    InstallChannel {
+        target: FxTarget,
+        effect: Box<dyn Effect>,
+    },
+    /// One control of a strip's channel processing, in its own unit. Not
+    /// [`MixerCommand::SetFxParam`]: the channel is not a slot of the chain,
+    /// and an LFO on a slot must never follow it.
+    SetChannelParam {
+        target: FxTarget,
+        param: usize,
+        value: f32,
     },
     /// Where this track sits in the image, −1 hard left to +1 hard right.
     SetPan {

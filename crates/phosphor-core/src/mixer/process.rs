@@ -522,7 +522,7 @@ impl Mixer {
                 // A frozen track's inserts are in its frozen audio; a
                 // group's wait for its children's sum.
                 if track.is_frozen() {
-                    track.frozen_strip(num_frames);
+                    track.frozen_strip(num_frames, &context);
                 } else if track.key_from.is_none() && track.kind != TrackKind::Group {
                     track.render_unkeyed_strip(num_frames, key_listen, &context);
                 }

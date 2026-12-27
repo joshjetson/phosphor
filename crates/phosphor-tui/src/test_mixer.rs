@@ -33,14 +33,37 @@ mod tests {
         app.nav.mixer.control = Some(c);
     }
 
+    /// Every channel EQ the engine was told of since the last look, as the
+    /// settings it holds after each: an install, or a full set of its six
+    /// controls.
     fn eq_commands(app: &mut App) -> Vec<EqSettings> {
-        app.drain_mixer_commands()
-            .into_iter()
-            .filter_map(|c| match c {
-                MixerCommand::SetChannelEq { eq, .. } => Some(eq),
-                _ => None,
-            })
-            .collect()
+        use phosphor_app::fx::channel_eq::PARAM_COUNT;
+        let read = |eq: &mut EqSettings, param: usize, value: f32| match param {
+            0 => eq.on = value >= 0.5,
+            1 => eq.low_cut = value >= 0.5,
+            2 => eq.low_db = value,
+            3 => eq.mid_db = value,
+            4 => eq.mid_hz = value,
+            _ => eq.high_db = value,
+        };
+        let mut told = Vec::new();
+        let mut now = EqSettings::FLAT;
+        for command in app.drain_mixer_commands() {
+            match command {
+                MixerCommand::AddChannel { effect, .. } | MixerCommand::InstallChannel { effect, .. } => {
+                    (0..PARAM_COUNT).for_each(|p| read(&mut now, p, effect.get_parameter(p)));
+                    told.push(now);
+                }
+                MixerCommand::SetChannelParam { param, value, .. } => {
+                    read(&mut now, param, value);
+                    if param + 1 == PARAM_COUNT {
+                        told.push(now);
+                    }
+                }
+                _ => {}
+            }
+        }
+        told
     }
 
     /// Space 4 opens the mixer on the track the cursor was on, with its
@@ -200,7 +223,8 @@ mod tests {
             let master = app.nav.tracks.iter().position(TrackState::is_master).unwrap();
             let shown: Vec<usize> = (0..app.nav.tracks.len()).filter(|&r| r < fit || r == master).collect();
             for row in shown {
-                for c in app.nav.mix_controls(row) {
+                let controls: Vec<MixControl> = app.nav.mix_controls(row).collect();
+                for c in controls {
                     let target = Target::Mixer(MixHit::Control(row, c));
                     // A folded sends row shows the send under the cursor.
                     if let MixControl::Send(_) = c {

@@ -1682,8 +1682,8 @@ capitals take bigger steps (3 dB of EQ, an octave of the MID frequency,
 10% of a send, 6 dB of fader). `Enter` on a switch flips it. `Backspace`
 puts the control back where a new strip has it. `m`, `s` and `r` mute,
 solo and arm the strip you're on; `e` switches its EQ in or out (out keeps
-your settings, so you can compare); `y` copies a strip's EQ and `p` pastes
-it on another. `Esc` lets go, and `Esc` again goes back to the song.
+your settings, so you can compare); `n` names the strip; `y` copies a
+strip's EQ and `p` pastes it on another. `Esc` lets go, and `Esc` again goes back to the song.
 Everything undoes with `u`.
 
 **With the mouse.** Click a control to pick it, or a switch to flip it.

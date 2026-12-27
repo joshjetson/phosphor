@@ -11,6 +11,7 @@
 //! That is the whole of what "the menu does not lie" costs, and the day a
 //! seventh effect is added it is what will keep the menu honest again.
 
+pub mod channel_eq;
 pub mod compressor;
 pub mod delay;
 pub mod eq;

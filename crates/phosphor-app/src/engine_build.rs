@@ -223,20 +223,34 @@ pub fn return_routing(slot: phosphor_core::fx::ReturnSlot, track: &TrackState) -
     MixerCommand::SetReturn { slot, pan: track.pan, pre_fader: track.pre_fader }
 }
 
-/// A strip's channel EQ as the engine is told it: what a knob turned, a
-/// switch thrown or an undo sends, flat or not.
-#[must_use]
-pub fn channel_eq(target: FxTarget, track: &TrackState) -> MixerCommand {
-    MixerCommand::SetChannelEq { target, eq: track.eq }
+/// Strip `track`'s channel EQ told to the engine: built and installed the
+/// first time the strip needs one, its controls after — a knob turned, a
+/// switch thrown, an undo. A flat strip that has none needs none, so a song
+/// nobody turned an EQ on sends what it always sent. The master has none.
+pub fn channel_eq(track: &TrackState, out: &mut Commands) {
+    use crate::fx::channel_eq::{settings_param, ChannelEqFx, PARAM_COUNT};
+    let (Some(target), Some(handle)) = (track.fx_target().filter(|_| !track.is_master()), track.handle.as_deref()) else {
+        return;
+    };
+    if handle.channel.load(std::sync::atomic::Ordering::Relaxed) {
+        for param in 0..PARAM_COUNT {
+            out.push(MixerCommand::SetChannelParam { target, param, value: settings_param(&track.eq, param) });
+        }
+    } else if track.eq != EqSettings::FLAT {
+        handle.channel.store(true, std::sync::atomic::Ordering::Relaxed);
+        out.push(MixerCommand::AddChannel { target, effect: Box::new(ChannelEqFx::new(track.eq)) });
+    }
 }
 
-/// A strip being built: its channel EQ, unless it is where a new strip's
-/// already is — so a song nobody has turned an EQ on is the same commands
-/// it always was.
+/// A strip being built: a new engine strip has no channel EQ, so it gets
+/// one only where its EQ is turned. A render built from the live song's
+/// strips marks their handles the same way; at worst a flat strip's next
+/// turn installs a fresh EQ over a sleeping one, which sounds the same.
 fn fresh_eq(track: &TrackState, out: &mut Commands) {
-    if let (Some(target), false) = (track.fx_target(), track.eq == EqSettings::FLAT) {
-        out.push(channel_eq(target, track));
+    if let Some(handle) = track.handle.as_deref() {
+        handle.channel.store(false, std::sync::atomic::Ordering::Relaxed);
     }
+    channel_eq(track, out);
 }
 
 /// Pan, every send, the sidechain key and the group it plays into.

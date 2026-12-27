@@ -280,7 +280,10 @@ mod tests {
             }
             MixerCommand::RemoveReturn { slot } => format!("RemoveReturn {slot:?}"),
             MixerCommand::SetReturn { slot, pan, pre_fader } => format!("SetReturn {slot:?} pan={pan} pre={pre_fader}"),
-            MixerCommand::SetChannelEq { target, eq } => format!("SetChannelEq {target:?} {eq:?}"),
+            MixerCommand::AddChannel { target, effect } | MixerCommand::InstallChannel { target, effect } => {
+                format!("AddChannel {target:?} {}", effect.name())
+            }
+            MixerCommand::SetChannelParam { target, param, value } => format!("SetChannelParam {target:?} {param}={value}"),
             // The open sends, by slot; a strip with none says so.
             MixerCommand::SetSends { track_id, gains } => {
                 let open: Vec<String> =

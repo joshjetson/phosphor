@@ -164,7 +164,7 @@ impl App {
             Some(knob) => self.nav.commit_undo_coalesced(before, "EQ", UndoGesture::Eq { track_idx: row, knob }),
             None => self.nav.commit_undo(before, "EQ"),
         }
-        self.sync_routing(row);
+        self.sync_eq(row);
         if knob.is_none() && eq.on != was.on {
             self.flash(if eq.on { "EQ in" } else { "EQ out \u{00b7} the knobs are kept" });
         } else if knob.is_none() && eq.low_cut != was.low_cut {
