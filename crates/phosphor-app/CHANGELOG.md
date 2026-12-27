@@ -5,6 +5,12 @@ new" card the first time you run a version you have not seen. Each section is a
 `## X.Y.Z — Title` header, a blank line, and a short prose summary — the same
 words as the release notes, without the install line, which the app supplies.
 
+## 0.3.157 — Sends, returns and a real master
+
+Returns and the master open like any track: their effects can be added, turned, bypassed and removed, and effects on a return are fully wet. Add up to eight returns with a on a return row, name them with n, and delete them with d; one u brings a return back with its effects and every send. Each track sends to the returns in percent: its effects panel has a Sends block, one row per return with a bar and a number, then + new return; h and l move 1%, H and L 10%, or type the number or drag. The track row shows its sends at a glance under their letters. Returns have their own pan and a pre/post switch.
+
+The master has a page of its own: big meters, the safety limiter and how hard it works, loudness in LUFS and true peak, and rows for its level, mute and a mono check. Effects copy and paste between tracks, returns and the master with y and p, whole chains with Y and P.
+
 ## 0.3.156 — Long clips, and a ruler that explains itself
 
 The piano roll handles long clips. z and Z zoom out and in, from a single beat to the whole clip; w shows the whole clip, or just what you've highlighted, and w again goes back. A strip across the top shows the whole clip with the part you're looking at boxed: click or drag it to move, drag its end to zoom. The sideways wheel, a trackpad swipe or Shift+wheel scrolls through time, and Ctrl or Alt+wheel zooms. G jumps to a bar, ( and ) open the previous or next clip on the track without leaving the roll, and the header says where you are, like "clip 2/5 · bars 9-16 of 64". While the song plays the roll turns its page with the playhead; scrolling by hand pauses that until g.
