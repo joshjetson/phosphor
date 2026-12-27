@@ -30,8 +30,12 @@
 
 use crate::transport::Transport;
 
+mod points;
 mod sections;
+mod signature;
+pub use points::{bpm_words, centibpm, parse_bpm, MeterPoint, TempoPoint};
 pub use sections::SectionPoint;
+pub use signature::{Accent, Signature};
 
 const PPQ: i64 = Transport::PPQ;
 
@@ -42,173 +46,6 @@ pub const MAX_CENTIBPM: u32 = 99_900;
 
 /// The width of one stair in a ramp: a thirty-second note.
 pub const RAMP_STEP: i64 = PPQ / 8;
-
-// ── Signatures ──
-
-/// A time signature: `num` beats of a `den`th note to the bar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Signature {
-    pub num: u8,
-    pub den: u8,
-}
-
-impl Default for Signature {
-    fn default() -> Self {
-        Self::COMMON
-    }
-}
-
-impl std::fmt::Display for Signature {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}/{}", self.num, self.den)
-    }
-}
-
-/// How loud a click is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Accent {
-    /// Beat one of a bar.
-    Downbeat,
-    /// Every other click.
-    Beat,
-}
-
-impl Signature {
-    /// Four four.
-    pub const COMMON: Self = Self { num: 4, den: 4 };
-
-    /// The most beats a bar may have. Also what keeps [`Signature::clicks`]
-    /// inside one `u32`.
-    pub const MAX_NUM: u8 = 32;
-
-    /// A signature, if it is one Phosphor can count: 1 to 32 beats over a
-    /// half, quarter, eighth or sixteenth note.
-    #[must_use]
-    pub fn new(num: u8, den: u8) -> Option<Self> {
-        ((1..=Self::MAX_NUM).contains(&num) && matches!(den, 2 | 4 | 8 | 16)).then_some(Self { num, den })
-    }
-
-    /// Read "7/8". The error is the sentence to show the player.
-    pub fn parse(text: &str) -> Result<Self, &'static str> {
-        const SAY: &str = "a signature looks like 7/8: 1 to 32 beats over 2, 4, 8 or 16";
-        let (num, den) = text.trim().split_once('/').ok_or(SAY)?;
-        let num = num.trim().parse::<u8>().map_err(|_| SAY)?;
-        let den = den.trim().parse::<u8>().map_err(|_| SAY)?;
-        Self::new(num, den).ok_or(SAY)
-    }
-
-    /// One beat — one `den`th note — in ticks.
-    #[must_use]
-    pub const fn beat_ticks(self) -> i64 {
-        4 * PPQ / self.den as i64
-    }
-
-    /// One whole bar in ticks.
-    #[must_use]
-    pub const fn bar_ticks(self) -> i64 {
-        self.num as i64 * self.beat_ticks()
-    }
-
-    /// Which beats of a bar the metronome clicks, as a bit per beat.
-    ///
-    /// Quarter and half-note meters click every beat. Eighth and sixteenth
-    /// meters click where their groups begin, because that is the pulse a
-    /// player counts — a 6/8 is felt in two, not in six:
-    ///
-    /// * a multiple of three (3, 6, 9, 12…) — groups of three;
-    /// * 5 — 3+2; 7 — 2+2+3; 8 — 3+3+2;
-    /// * anything else — twos, with a three at the end when it is odd.
-    #[must_use]
-    pub fn clicks(self) -> u32 {
-        let num = u32::from(self.num);
-        if self.den <= 4 {
-            return if num >= 32 { u32::MAX } else { (1u32 << num) - 1 };
-        }
-        let groups: &[u32] = match num {
-            n if n % 3 == 0 => &[3],
-            5 => &[3, 2],
-            7 => &[2, 2, 3],
-            8 => &[3, 3, 2],
-            _ => &[2],
-        };
-        let mut mask = 0u32;
-        let mut beat = 0u32;
-        let mut i = 0usize;
-        while beat < num {
-            mask |= 1 << beat;
-            // Repeating the last group, and an odd tail of twos ending in a
-            // three rather than a lone one.
-            let group = groups[i.min(groups.len() - 1)];
-            let group = if groups.len() == 1 && group == 2 && num - beat == 3 { 3 } else { group };
-            beat += group;
-            i += 1;
-        }
-        mask
-    }
-}
-
-// ── Points ──
-
-/// A tempo from `tick` on, in hundredths of a BPM. With `ramp`, the tempo
-/// walks from this value to the next point's, evenly per beat; without, it
-/// holds until the next point and jumps there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TempoPoint {
-    pub tick: i64,
-    pub centibpm: u32,
-    pub ramp: bool,
-}
-
-impl TempoPoint {
-    #[must_use]
-    pub fn bpm(&self) -> f64 {
-        f64::from(self.centibpm) / 100.0
-    }
-}
-
-/// A signature from `tick` on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MeterPoint {
-    pub tick: i64,
-    pub sig: Signature,
-}
-
-/// A tempo in BPM as the transport and the map store it: hundredths,
-/// rounded to the nearest. The one conversion — the transport, the session
-/// and the typed value all go through it — so a tempo written as `70.1`
-/// reads back as 7010 hundredths, not the 7009 a truncation of
-/// `70.1 × 100 = 7009.999…` gives, and a song saved and opened again keeps
-/// its tempo. Anything not a number, or below zero, is zero.
-#[must_use]
-pub fn centibpm(bpm: f64) -> u32 {
-    (bpm * 100.0).round().clamp(0.0, f64::from(u32::MAX)) as u32
-}
-
-/// Read a typed tempo: "128" or "128.5". The error is the sentence to show
-/// the player. Two decimals are kept, which is what the map stores.
-pub fn parse_bpm(text: &str) -> Result<u32, &'static str> {
-    const SAY: &str = "tempo must be 20 to 999 bpm, e.g. 128 or 128.5";
-    let bpm = text.trim().parse::<f64>().map_err(|_| SAY)?;
-    if !bpm.is_finite() {
-        return Err(SAY);
-    }
-    let centi = centibpm(bpm);
-    if !(MIN_CENTIBPM..=MAX_CENTIBPM).contains(&centi) {
-        return Err(SAY);
-    }
-    Ok(centi)
-}
-
-/// A tempo for the screen: "128", or "128.5" when it is not whole.
-#[must_use]
-pub fn bpm_words(centibpm: u32) -> String {
-    let whole = centibpm / 100;
-    match centibpm % 100 {
-        0 => format!("{whole}"),
-        f if f % 10 == 0 => format!("{whole}.{}", f / 10),
-        f => format!("{whole}.{f:02}"),
-    }
-}
 
 // ── The map ──
 

@@ -111,6 +111,7 @@ loop_fx_keys	Char('~')	refused on a loop's knobs (LFOs are a track's), said in w
 handle_practice_keys	Char('q')	alias of Esc: BACK does the same
 handle_prog_editor_keys	Char('q')	alias of Esc: BACK does the same
 handle_ruler_key	Char('=')	alias of +: the function knob's TEMPO sends +
+handle_ruler_key	Char('f')	a shortcut on the chord row: the track's own follow cell, which the deck reaches with ENTER, does the same
 handle_razor_key	Char('Z')	zoom out: the razor's line keeps itself on the lanes without it
 handle_sampler_keys	Char('0')	typing a tempo: needs the on-screen keyboard; h/l and H/L reach any tempo
 handle_sampler_keys	Char('5')	jump shortcut: the arrows reach the same place

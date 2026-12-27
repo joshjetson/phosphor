@@ -43,6 +43,16 @@ enum Spot {
     Row,
 }
 
+/// The strip row a ruler row's menu is about.
+fn strip_row(scope: Scope) -> Option<RulerRow> {
+    match scope {
+        Scope::TempoRow => Some(RulerRow::Tempo),
+        Scope::SignatureRow => Some(RulerRow::Signature),
+        Scope::ChordRow => Some(RulerRow::Chords),
+        _ => None,
+    }
+}
+
 /// The keys an item of `scope`'s menu presses, and where the cursor has to
 /// be for them.
 fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
@@ -79,6 +89,7 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         | MenuAction::LoopBar
         | MenuAction::AddSection
         | MenuAction::SongEnd
+        | MenuAction::RulerKey(_)
         | MenuAction::NextBank
         | MenuAction::PrevBank
         | MenuAction::NextPatch
@@ -98,7 +109,16 @@ impl App {
     /// Whether a right-click on `target` opens a menu: a clip, a lane, a
     /// track's header, the bar numbers, an instrument's program control.
     pub(super) fn has_menu(&self, target: Target) -> bool {
-        matches!(target, Target::Track(..) | Target::ClipEdge(..) | Target::Ruler | Target::Brace(_) | Target::Section(_) | Target::Overview)
+        matches!(
+            target,
+            Target::Track(..)
+                | Target::ClipEdge(..)
+                | Target::Ruler
+                | Target::Strip(_)
+                | Target::Brace(_)
+                | Target::Section(_)
+                | Target::Overview
+        )
             || self.program_menu_control(target).is_some()
             || self.routed_knob(target).is_some()
     }
@@ -143,6 +163,7 @@ impl App {
             Target::Track(t, TrackElement::Clip(c)) | Target::ClipEdge(t, c, _) => (t, Some(c)),
             Target::Track(t, _) => (t, None),
             Target::Ruler | Target::Brace(_) | Target::Section(_) => return self.open_ruler_menu(target, at),
+            Target::Strip(row) => return self.open_strip_menu(row, at),
             Target::Overview => {
                 self.open_roll_menu(at);
                 return true;
@@ -316,11 +337,51 @@ impl App {
     /// first tick), for a key of that row — as Space T and `k` up to the
     /// row put it.
     fn ruler_on_bar(&mut self, bar: i64) {
+        self.ruler_on(RulerRow::Section, bar);
+    }
+
+    /// The ruler up with its cursor on `row` at `tick`, a point it carried
+    /// put down first.
+    pub(super) fn ruler_on(&mut self, row: RulerRow, tick: i64) {
         if !self.nav.ruler.open {
             self.toggle_ruler();
         }
-        self.nav.ruler.row = RulerRow::Section;
-        self.nav.ruler.cursor = bar;
+        self.drop_held_edit();
+        self.nav.ruler.row = row;
+        self.nav.ruler.cursor = tick;
+    }
+
+    /// The strip row's menu, about the bar under `at`: the bar numbers'
+    /// own on the sections row, the row's keys on the others. The cursor
+    /// goes there first, so the menu and the keys after it agree.
+    pub(super) fn open_strip_menu(&mut self, row: RulerRow, at: (u16, u16)) -> bool {
+        let Some(tick) = self.strip_tick(row, at.0) else { return false };
+        self.ruler_on(row, tick);
+        let scope = match row {
+            RulerRow::Section => return self.open_ruler_menu(Target::Strip(row), at),
+            RulerRow::Tempo => Scope::TempoRow,
+            RulerRow::Signature => Scope::SignatureRow,
+            RulerRow::Chords => Scope::ChordRow,
+        };
+        let title = ruler::at_words(&self.nav.tempo, tick);
+        // An item whose key would refuse here is dim, as on every menu.
+        let (map, chords) = (&self.nav.tempo, &self.nav.chords);
+        let track = self.nav.tracks.get(self.nav.track_cursor);
+        let refused = |key: char| match key {
+            'r' => ruler::toggle_ramp(map, tick).is_err(),
+            'd' if row == RulerRow::Chords => ruler::delete_chord(chords, tick).is_err(),
+            'd' => ruler::delete(map, row, tick).is_err(),
+            'f' => track.is_none_or(|t| t.follow_refusal().is_some() || t.chordulator_leads()),
+            _ => false,
+        };
+        let standing = self.standing(scope, |action| match action {
+            MenuAction::RulerKey(key) => (refused(key), None),
+            _ => (false, None),
+        });
+        let mut menu = ContextMenu::new(scope, title, self.nav.track_cursor, at, standing);
+        menu.tick = Some(tick);
+        self.nav.context_menu = Some(menu);
+        true
     }
 
     /// Each line of `scope`'s menu as `of` stands it — dim, and a switch
@@ -465,6 +526,13 @@ impl App {
                 self.nav.loop_editor.focus();
                 let words = ruler::at_words(&self.nav.tempo, start);
                 self.flash(format!("loop on {words} \u{b7} h/l H/L reshape it \u{b7} esc"));
+            }
+            // The strip's row right-clicked, its key pressed at the bar.
+            MenuAction::RulerKey(key) => {
+                if let Some(row) = strip_row(menu.scope) {
+                    self.ruler_on(row, menu.tick.unwrap_or(0));
+                    self.press_code(KeyCode::Char(key), KeyModifiers::NONE);
+                }
             }
             // The ruler's own keys on its sections row, at the bar.
             MenuAction::AddSection | MenuAction::SongEnd => {

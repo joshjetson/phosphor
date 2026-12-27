@@ -249,7 +249,7 @@ pub(crate) fn draw(
     let chunks = panes(nav, area);
     let mut ci = 0;
     render_top_bar(frame, chunks[ci], nav, transport, hits); ci += 1;
-    render_ruler_strip(frame, chunks[ci], nav, transport); ci += 1;
+    render_ruler_strip(frame, chunks[ci], nav, transport, hits); ci += 1;
     render_ruler(frame, chunks[ci], nav, transport, hits); ci += 1;
     render_tracks(frame, chunks[ci], nav, transport, hits); ci += 1;
 

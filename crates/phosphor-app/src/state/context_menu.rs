@@ -62,6 +62,9 @@ pub enum MenuAction {
     AddSection,
     /// The song's end mark at the bar right-clicked, as `e` there sets it.
     SongEnd,
+    /// A key of the ruler's row right-clicked, pressed with the ruler's
+    /// cursor on that row at the bar right-clicked.
+    RulerKey(char),
     /// A program control's: the bank after or before, as `L`/`H` on it.
     NextBank,
     PrevBank,
@@ -178,6 +181,31 @@ pub const RULER: &[Line] = &[
     item(A::Grid, "grid", "`"),
 ];
 
+/// The ruler strip's tempo row's menu, about the bar right-clicked: the
+/// row's own keys there.
+pub const TEMPO_ROW: &[Line] = &[
+    item(A::RulerKey('a'), "tempo here\u{2026}", "a"),
+    item(A::RulerKey('r'), "ramp to the next", "r"),
+    Line::Rule,
+    item(A::RulerKey('d'), "delete change\u{2026}", "d"),
+];
+
+/// The time signature row's menu.
+pub const SIGNATURE_ROW: &[Line] = &[
+    item(A::RulerKey('a'), "time sig here\u{2026}", "a"),
+    Line::Rule,
+    item(A::RulerKey('d'), "delete change\u{2026}", "d"),
+];
+
+/// The chord row's menu.
+pub const CHORD_ROW: &[Line] = &[
+    item(A::RulerKey('a'), "chord here\u{2026}", "a"),
+    item(A::RulerKey('P'), "progression\u{2026}", "P"),
+    item(A::RulerKey('f'), "track follows chords", "f"),
+    Line::Rule,
+    item(A::RulerKey('d'), "delete chord\u{2026}", "d"),
+];
+
 /// A program control's menu — the patch knob, the bank row over it, a
 /// bank knob — on an instrument panel: its banks and its patches, the
 /// steps its keys take.
@@ -206,7 +234,7 @@ pub const ROLL: &[Line] = &[
 ];
 
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 7] = [CLIP, CLIPS, LANE, TRACK, RULER, PROGRAM, ROLL];
+pub const ALL: [&[Line]; 10] = [CLIP, CLIPS, LANE, TRACK, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,8 +243,12 @@ pub enum Scope {
     Clips,
     Lane,
     Track,
-    /// The bar numbers over the lanes.
+    /// The bar numbers over the lanes, and the strip's sections row.
     Ruler,
+    /// The rows of the ruler's strip (Space+T) under the sections.
+    TempoRow,
+    SignatureRow,
+    ChordRow,
     /// The grid list, opened from the grid item or Space `` ` ``.
     Grid,
     /// A program control on an instrument panel.
@@ -235,6 +267,9 @@ impl Scope {
             Self::Lane => LANE,
             Self::Track => TRACK,
             Self::Ruler => RULER,
+            Self::TempoRow => TEMPO_ROW,
+            Self::SignatureRow => SIGNATURE_ROW,
+            Self::ChordRow => CHORD_ROW,
             Self::Grid => GRID,
             Self::Program => PROGRAM,
             Self::Roll => ROLL,

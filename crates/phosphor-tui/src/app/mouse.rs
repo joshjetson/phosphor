@@ -267,6 +267,10 @@ impl App {
                     self.step_roll_clip(if next { 1 } else { -1 });
                 }
             }
+            // The ruler's strip, and the bar numbers under it while it is
+            // up: its cursor to the bar clicked (see `ruler_mouse`).
+            Target::Strip(row) => self.click_strip(row, double),
+            Target::Ruler if self.nav.ruler.open => self.click_strip(self.nav.ruler.row, false),
             // A drawbar is pulled on the press (`press_drawbar`); a double
             // click let go there types the set, as Enter does.
             Target::Drawbar { .. } if double => self.ask_control_value(),

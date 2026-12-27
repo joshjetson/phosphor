@@ -48,7 +48,9 @@ impl App {
         // Enter's way out of a search, which keeps the control it found:
         // a field that loses the focus keeps what it found.
         self.nav.control_search = None;
-        if self.nav.ruler.open {
+        // The ruler's own strip, and the bar numbers under it, keep it up:
+        // a click there moves its cursor.
+        if self.nav.ruler.open && !matches!(target, Target::Strip(_) | Target::Ruler) {
             self.close_ruler();
         }
         // The brace's own mode lets its brace be dragged.

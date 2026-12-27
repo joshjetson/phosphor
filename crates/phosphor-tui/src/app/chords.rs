@@ -73,6 +73,12 @@ impl App {
     /// → voicing → off, as one undo step. Refused in words on a track whose
     /// notes are not pitches.
     pub(crate) fn cycle_follow(&mut self) {
+        self.cycle_follow_by("enter");
+    }
+
+    /// [`Self::cycle_follow`], its words naming `key` as the next press:
+    /// Enter on the follow cell, `f` on the ruler's chord row.
+    pub(crate) fn cycle_follow_by(&mut self, key: &str) {
         let index = self.nav.track_cursor;
         let Some(track) = self.nav.tracks.get(index) else { return };
         if let Some(why) = track.follow_refusal() {
@@ -90,19 +96,36 @@ impl App {
         let words = match next {
             Follow::Off => "follow off \u{00b7} plays what was played".to_string(),
             Follow::Scale if key_alone.is_some() => {
-                format!("follows {} \u{00b7} enter: chords", key_alone.map(|k| k.name()).unwrap_or_default())
+                format!("follows {} \u{00b7} {key}: chords", key_alone.map(|k| k.name()).unwrap_or_default())
+            }
+            // From the chord row itself the way to a chord is `a` there.
+            mode if self.nav.chords.is_empty() && self.nav.ruler.open => {
+                format!("follows {} \u{00b7} no chords yet \u{00b7} a writes one", mode.label())
             }
             mode if self.nav.chords.is_empty() => {
                 format!("follows {} \u{00b7} no chords yet \u{00b7} spc+t, j j, a adds one", mode.label())
             }
-            Follow::Scale => "follows the scales \u{00b7} enter: chords".to_string(),
-            Follow::Chords => "follows chord tones \u{00b7} enter: voicing".to_string(),
-            Follow::Voicing => "re-voices onto the chords \u{00b7} enter: off".to_string(),
+            Follow::Scale => format!("follows the scales \u{00b7} {key}: chords"),
+            Follow::Chords => format!("follows chord tones \u{00b7} {key}: voicing"),
+            Follow::Voicing => format!("re-voices onto the chords \u{00b7} {key}: off"),
         };
         self.flash(words);
     }
 
     // ── The ruler's chord row ──
+
+    /// `f` on the chord row: the track the tracks pane is on steps its
+    /// follow, as Enter on its follow cell does — the one key between
+    /// writing chords and hearing a part play them. Said with the track's
+    /// name, which is not in sight from the ruler — where the line has
+    /// room for it; a refusal that fills the line is said without it.
+    pub(crate) fn follow_from_ruler(&mut self) {
+        self.cycle_follow_by("f");
+        let name = self.nav.tracks.get(self.nav.track_cursor).map(|t| phosphor_app::state::elide_right(&t.name, 12));
+        if let (Some(name), Some((said, when))) = (name, self.status_message.take()) {
+            self.status_message = Some((ruler::fitting(vec![format!("{name}: {said}"), said]), when));
+        }
+    }
 
     /// The name typed into the field `a` opened on the chord row.
     pub(crate) fn chord_typed(&mut self, text: &str) {

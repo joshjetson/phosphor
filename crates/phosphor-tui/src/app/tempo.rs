@@ -87,7 +87,8 @@ impl App {
         let playhead = self.engine.transport.position_ticks();
         self.nav.ruler.open_at(playhead, &self.nav.tempo);
         self.reveal_ruler_cursor();
-        self.flash("ruler \u{00b7} h/l move \u{00b7} j/k row \u{00b7} a add \u{00b7} esc closes");
+        // Short enough to sit whole beside the mode tag at 60 columns.
+        self.flash("parts, tempo, time sig, chords \u{00b7} esc closes");
     }
 
     /// The ruler gives way to a mode opened over it. The space menu still
@@ -160,6 +161,7 @@ impl App {
             KeyCode::Char('r') if chords => self.start_chord_learn(),
             KeyCode::Char('r') => self.toggle_ruler_ramp(),
             KeyCode::Char('P') if chords => self.start_stamp(),
+            KeyCode::Char('f') if chords => self.follow_from_ruler(),
             KeyCode::Char('y') => self.copy_ruler_points(),
             KeyCode::Char('p') => self.ask_ruler_paste(),
             KeyCode::Char('g') if self.nav.ruler.row.walks_beats() => {
@@ -278,7 +280,7 @@ impl App {
         let map = &self.nav.tempo;
         let at = self.nav.ruler.cursor;
         if self.nav.ruler.row == RulerRow::Signature && !map.is_bar_line(at) {
-            return self.flash("signatures go on bar lines");
+            return self.flash(ruler::SIG_ON_BAR_LINES);
         }
         let current = match self.nav.ruler.row {
             // The sections row names rather than values: its `a` is its own.
@@ -292,34 +294,47 @@ impl App {
         self.nav.input_modal.open_named(InputModalKind::RulerValue, &current);
     }
 
-    /// The typed value, from the field `a` opened.
+    /// The typed value, from the field `a` opened. Every change is said
+    /// with the bars it reaches: bar 1's is the whole song's.
     pub(crate) fn ruler_value_typed(&mut self, text: &str) {
         let at = self.nav.ruler.cursor;
         let map = &self.nav.tempo;
-        let (next, words) = match self.nav.ruler.row {
+        match self.nav.ruler.row {
             // Never asked for: see `ask_ruler_value`.
-            RulerRow::Section => return,
-            RulerRow::Tempo => match parse_bpm(text) {
-                Ok(centi) => {
+            RulerRow::Section => {}
+            RulerRow::Tempo => match (parse_bpm(text), Signature::parse(text)) {
+                (Ok(centi), _) => {
                     let next = ruler::set_tempo(map, at, centi);
-                    let index = ruler::point_at(&next, RulerRow::Tempo, at).unwrap_or(0);
-                    let words = ruler::tempo_words(&next, index);
-                    (next, words)
+                    let words = ruler::tempo_set_words(&next, at);
+                    self.change_tempo_map(next, "ruler value", None);
+                    self.flash(words);
                 }
-                Err(why) => return self.flash(format!("{why} \u{00b7} a to try again")),
+                // A signature typed on the tempo row — the row the strip
+                // opens on — is a signature: it goes on the row below.
+                (Err(_), Ok(sig)) => self.put_signature(at, sig, true),
+                (Err(why), Err(_)) => self.flash(format!("{why} \u{00b7} a again")),
             },
-            RulerRow::Signature => match Signature::parse(text) {
-                Ok(sig) => {
-                    let next = ruler::set_signature(map, at, sig);
-                    let words = ruler::short_bar_words(&next)
-                        .unwrap_or_else(|| format!("{sig} from {}", ruler::at_words(&next, at)));
-                    (next, words)
-                }
-                Err(why) => return self.flash(format!("{why} \u{00b7} a to try again")),
+            RulerRow::Signature => match ruler::read_signature(text, map.signature_at(at)) {
+                Ok(sig) => self.put_signature(at, sig, false),
+                Err(why) => self.flash(format!("{why} \u{00b7} a again")),
             },
-            RulerRow::Chords => return self.chord_typed(text),
-        };
+            RulerRow::Chords => self.chord_typed(text),
+        }
+    }
+
+    /// `sig` from the bar line at `at`, said with the bars it reaches; the
+    /// cursor goes to the signature row when it came from another.
+    fn put_signature(&mut self, at: i64, sig: Signature, from_another_row: bool) {
+        if !self.nav.tempo.is_bar_line(at) {
+            return self.flash(ruler::SIG_ON_BAR_LINES);
+        }
+        let next = ruler::set_signature(&self.nav.tempo, at, sig);
+        let words = ruler::signature_set_words(&next, at);
         self.change_tempo_map(next, "ruler value", None);
+        // Once the change has landed, the cursor goes where it did.
+        if from_another_row {
+            self.nav.ruler.change_row(true, &self.nav.tempo);
+        }
         self.flash(words);
     }
 
@@ -423,7 +438,7 @@ impl App {
             return self.flash(format!("those are {}s \u{00b7} j/k to their row", clip.row().noun()));
         }
         if self.nav.ruler.row == RulerRow::Signature && !self.nav.tempo.is_bar_line(self.nav.ruler.cursor) {
-            return self.flash("signatures go on bar lines");
+            return self.flash(ruler::SIG_ON_BAR_LINES);
         }
         let replaced = match clip {
             ruler::RulerClip::Chords(points) => ruler::chords_replaced(&self.nav.chords, points, self.nav.ruler.cursor),

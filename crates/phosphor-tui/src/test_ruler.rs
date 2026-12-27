@@ -84,7 +84,9 @@ mod tests {
         // A tempo at bar 5, typed — and a bad one refused in words.
         add(&mut app, "128");
         assert_eq!(tempo_ticks(&app), vec![(0, 12_000, false), (4 * BAR, 12_800, false)]);
-        assert_eq!(status(&app), "tempo at bar 5: 128");
+        // Said with the bars it leaves alone, so a change at bar 5 is
+        // never mistaken for the whole song's.
+        assert_eq!(status(&app), "tempo 128 from bar 5 \u{00b7} bars 1\u{2013}4 stay 120");
         add(&mut app, "fast");
         assert!(status(&app).starts_with("tempo must be 20 to 999 bpm"), "{}", status(&app));
         assert_eq!(app.nav.tempo.tempos().len(), 2, "a refused value changed the map");
@@ -305,7 +307,8 @@ mod tests {
         press(&mut app, KeyCode::Char('j'));
         app.nav.ruler.cursor = BAR + 960;
         press(&mut app, KeyCode::Char('a'));
-        assert_eq!(status(&app), "signatures go on bar lines");
+        // One refusal, one wording, wherever a time sig is put off a bar.
+        assert_eq!(status(&app), phosphor_app::state::ruler::SIG_ON_BAR_LINES);
         assert!(!app.nav.input_modal.open, "the value field opened off a bar line");
 
         app.nav.ruler.cursor = 0;

@@ -27,7 +27,7 @@ fn a_tempo_is_added_then_given_a_new_value_in_place() {
 fn bar_one_stays_and_says_why() {
     let map = set_tempo(&plain(), 4 * BAR, 12_800);
     assert_eq!(delete(&map, RulerRow::Tempo, 0).unwrap_err(), "bar 1 always has a tempo \u{00b7} a changes it");
-    assert_eq!(delete(&map, RulerRow::Signature, 0).unwrap_err(), "bar 1 always has a signature \u{00b7} a changes it");
+    assert_eq!(delete(&map, RulerRow::Signature, 0).unwrap_err(), "bar 1 always has a time sig \u{00b7} a changes it");
     assert_eq!(delete(&map, RulerRow::Tempo, BAR).unwrap_err(), "no tempo change here");
     let gone = delete(&map, RulerRow::Tempo, 4 * BAR).unwrap();
     assert!(gone.is_constant());

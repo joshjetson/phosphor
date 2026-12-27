@@ -1792,6 +1792,9 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
 | The bar numbers | loop this bar `Space l`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
+| The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |
+| The ruler's time sig row | time sig here… `a`, delete change… `d` |
+| The ruler's chords row | chord here… `a`, progression… `P`, track follows chords `f`, delete chord… `d` |
 | An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`) |
 | The strip over the piano roll | zoom in `z`, zoom out `Z`, whole clip or highlight `w`, go to bar… `G`, go to playhead `g`, previous clip `(`, next clip `)` |
 
@@ -1805,7 +1808,10 @@ here land exactly where you clicked.
 On the bar numbers, **loop this bar** puts the loop brace on that bar,
 turns the loop on and opens the brace's editor (`Space l`), so `h`/`l` and
 `H`/`L` stretch it from there. **Add section here** and **song ends here**
-open the ruler (`Space t`) on that bar and press its `a` or `e`.
+open the ruler (`Space t`) on that bar and press its `a` or `e`. On the
+ruler's own rows, a right-click first puts the cursor on that row and bar,
+and each item is that row's key there; its sections row has the bar
+numbers' menu.
 
 Move with `j` / `k` (or the arrows, or the mouse), press `Enter` or click
 to run an item, or press the item's own key. `Esc` or a click outside
@@ -2278,19 +2284,51 @@ its notes. Without the screen: `phosphor --export song.phos song.mid`.
 
 ## Tempo changes and time signatures — the ruler
 
-A song can speed up, slow down and change its time signature. Press
-**`Space+T`**: a strip opens above the tracks with four rows — **sections**
-(the song's sections, see [Arranging](#arranging--sections-groups-freeze)),
-**tempo**, **sig** and **chords** (see [Chord track](#chord-track--chords-the-other-tracks-can-follow))
-— and a cursor on the bar the playhead is in. It always opens on the tempo
-row, so `k` is always the sections row and `j` `j` the chords. The top bar always
-shows the tempo and signature where the playhead is (`bpm:128  7/8`).
+The ruler is your song's timeline. Press **`Space+T`** and four rows open
+above the tracks:
 
-- **`h`/`l`** move along by bars, **`j`/`k`** change row.
+| Row | What it's for |
+|---|---|
+| **sections** | Name the parts of your song: intro, verse, chorus. See [Sections](#sections). |
+| **tempo** | How fast the song plays, and where it speeds up or slows down. |
+| **time sig** | How many beats are in a bar (4/4, 3/4, 6/8), and where that changes. |
+| **chords** | The song's chords. Tracks that **follow** them play in those chords. See [Chord track](#chord-track--chords-the-other-tracks-can-follow). |
+
+A row with nothing on it yet tells you what it's for and which key starts it.
+
+**The one rule: bar 1 is the whole song.** The tempo and time sig at bar 1
+are the song's own. Change them there and the whole song changes. To change
+the tempo partway through, move to a later bar first and type it there. From
+that bar on the song plays at the new tempo, and every bar before it stays
+as it was. Every change tells you which bars it reached:
+
+- at bar 1: `song tempo now 140 · every bar`
+- at bar 9: `tempo 140 from bar 9 · bars 1–8 stay 120`
+- a time sig at bar 5: `3/4 from bar 5 · bars 1–4 stay 4/4`
+
+The cursor opens on the tempo row, at the bar the playhead is on. The
+cursor's row shows its bar (`bar 9`), and a shaded column runs down every
+row to the bar numbers, so you can see where `a` will land. The top bar
+always shows the tempo and time sig where the playhead is (`bpm:128  7/8`).
+After a time sig change, the bars after it redraw at their new width and
+renumber.
+
+- **`h`/`l`** move along by bars, **`j`/`k`** change row. It always opens on
+  the tempo row, so `k` is always the sections row and `j` `j` the chords.
 - **`a`** types a value at the cursor: a tempo (`128`, or `92.5`) on the
-  tempo row, a signature (`3/4`, `7/8`) on the sig row. On a change that is
-  already there, `a` gives it a new value. Something it cannot read is
-  refused in words and nothing changes.
+  tempo row, a time sig on the time sig row. A time sig can be typed `3/4`,
+  `3 4`, `3-4` or `3:4`, and a lone `3` keeps the note value you're in (`3`
+  in 6/8 is 3/8). If you type a time sig on the tempo row, it goes on the time
+  sig row for you. The box's title says whose value it is: `song tempo ·
+  from bar 1`, or `tempo from bar 9`. On a change that is already there,
+  `a` gives it a new value. Anything it can't read is refused in words that
+  say how to type it, and nothing changes.
+- **`f`** on the chords row makes the track you're on follow the chords
+  (press again for the next way of following). See [Chord track](#chord-track--chords-the-other-tracks-can-follow).
+- **The mouse:** click a row to put the cursor there (click a row's name on
+  the left to pick that row and stay on the same bar). Double-click to type a
+  value there (the same as `a`). Right-click for that row's menu. Clicking the
+  bar numbers moves the cursor to that bar.
 - **`d`** deletes the change under the cursor — it asks first. Bar 1 always
   has a tempo and a signature; `a` changes them.
 - **`Enter`** picks a change up; `h`/`l` carry it, and `Enter` puts it
@@ -2471,6 +2509,11 @@ again, shows `frz` in red, and says so — press `F` to freeze it again.
 
 Write the song's chords once, on the ruler, and let your parts play along
 with them. Change a chord later and every part that follows it changes too.
+
+Chords on their own make no sound and change nothing: they only matter to
+a track that **follows** them. The quickest way: on the chords row, press
+**`f`** and the track you're on follows (press `f` again for the next way
+of following, described below).
 
 **Writing the chords.** Press **`Space+T`**, then **`j`** twice to the
 **chords** row.
@@ -4081,7 +4124,8 @@ other on their own; `t` sets how, `E` previews it in your headphones. See
 **Chord track** — `Space+T`, `j` `j` to the chords row: `a` types a chord
 (`Cm7`, `C/E`, `N.C.`), `r` learns one from the keyboard (`Enter` takes
 it), `P` puts in a saved progression, `Enter` holds a chord for `h`/`l`
-(move) and `H`/`L` (its end), `d` deletes, `y`/`p` copy. Full section:
+(move) and `H`/`L` (its end), `d` deletes, `y`/`p` copy, `f` makes the
+track you're on follow them. Full section:
 [Chord track](#chord-track--chords-the-other-tracks-can-follow).
 
 **Chordulator** — Add `chordulator · midi` (see Add an effect). Play a chord
@@ -4622,8 +4666,9 @@ element, `h`/`l` to walk it, `Esc` to release. With tempo changes in the
 song, `+`/`-` move the one under the playhead.
 
 **Tempo changes and ramps** — `Space+T` opens the ruler. `h`/`l` to the
-bar, `a`, type the tempo, `Enter`. `r` makes the tempo ramp to the next
-change. Full section: [the ruler](#tempo-changes-and-time-signatures--the-ruler).
+bar, `a`, type the tempo, `Enter`. At bar 1 that's the whole song's tempo;
+at a later bar it changes from there and the bars before stay. `r` makes
+the tempo ramp to the next change. Full section: [the ruler](#tempo-changes-and-time-signatures--the-ruler).
 
 **Theme** — `Space+V` cycles the color theme.
 
@@ -4635,9 +4680,10 @@ types it. On a locked audio clip: `w` sync, `<`/`>` its tempo, `{`/`}`
 half/double. Full section:
 [Time-stretch](#time-stretch--loops-follow-the-tempo).
 
-**Time signature** — `Space+T` opens the ruler, `j` to the sig row,
-`h`/`l` to the bar, `a`, type `7/8` (or `3/4`, `6/8`…), `Enter`. The bars
-after it renumber and the metronome follows.
+**Time signature** — `Space+T` opens the ruler, `j` to the time sig row,
+`h`/`l` to the bar, `a`, type `7/8` (or `3/4`, `3 4`, `6/8`…), `Enter`. At
+bar 1 it's the whole song's; at a later bar it starts there. The bars
+after it redraw and renumber, and the metronome follows.
 
 **Trim a sound (sampler)** — Open the pad map, `[`/`]` to the sound you mean,
 press `t`. The file is drawn as a waveform with the part that plays lit:
@@ -5458,8 +5504,9 @@ In the `to` list:
 | Key | Action |
 |-----|--------|
 | `h` / `l` | Move the cursor a bar (a beat on the tempo and chord rows after `g`) — carries a held change |
-| `j` / `k` | Sections row / tempo row / signature row / chord row — it opens on the tempo row |
-| `a` | Type a value here: a tempo (`128`, `92.5`) or a signature (`7/8`) |
+| `j` / `k` | Sections row / tempo row / time sig row / chord row — it opens on the tempo row |
+| `a` | Type a value here: a tempo (`128`, `92.5`) or a time sig (`7/8`, `3 4`, a lone `3`) — at bar 1 it's the whole song's, later it changes things from that bar on |
+| click / double-click / right-click | A row: cursor there / `a` there / that row's menu |
 | `d` | Delete the change here (asks) |
 | `Enter` | Pick the change here up · `Enter` again puts it down |
 | `r` | The tempo here ramps to the next change · again: jumps |
@@ -5475,6 +5522,7 @@ On the chord row:
 | `a` | Type a chord here: `Cm7`, `F#maj9`, `C/E`, `N.C.` |
 | `r` | Learn a chord from the MIDI keyboard · `Enter` takes it · `Esc` cancels |
 | `P` | Pick a saved progression from a list: `j`/`k` pick, `h`/`l` key, `Enter` puts it in, a bar a chord · `Esc` cancels |
+| `f` | The track you're on follows the chords · again: the next way of following |
 | `Enter` | Hold the chord · `h`/`l` move it · `H`/`L` move its end · `Enter` or `Esc` puts it down |
 | `d` | Delete the chord here (asks) |
 | `y` / `p` | Copy the chord here (or every chord in the loop brace) / paste |

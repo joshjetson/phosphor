@@ -23,6 +23,8 @@ use crate::timeline::{grid_after, grid_before};
 
 mod chords;
 pub use chords::*;
+mod words;
+pub use words::*;
 
 /// A row of the ruler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +47,9 @@ impl RulerRow {
         match self {
             Self::Section => "sections",
             Self::Tempo => "tempo",
-            Self::Signature => "sig",
+            // In words, not the abbreviation: "sig" is a name a musician
+            // has to stop and decode.
+            Self::Signature => "time sig",
             Self::Chords => "chords",
         }
     }
@@ -56,7 +60,7 @@ impl RulerRow {
         match self {
             Self::Section => "section",
             Self::Tempo => "tempo change",
-            Self::Signature => "signature",
+            Self::Signature => "time sig",
             Self::Chords => "chord",
         }
     }
@@ -68,7 +72,7 @@ impl RulerRow {
         match self {
             Self::Section => "section",
             Self::Tempo => "tempo",
-            Self::Signature => "signature",
+            Self::Signature => "time sig",
             Self::Chords => "chord",
         }
     }
@@ -517,12 +521,22 @@ pub fn nudge(map: &TempoMap, tick: i64, delta_centi: i64) -> (TempoMap, usize) {
 #[must_use]
 pub fn tempo_words(map: &TempoMap, index: usize) -> String {
     let point = map.tempos()[index];
-    let ramp = match map.tempos().get(index + 1) {
-        Some(next) if point.ramp => format!(" (ramps to {})", bpm_words(next.centibpm)),
-        _ => String::new(),
-    };
-    format!("tempo at {}: {}{ramp}", at_words(map, point.tick), bpm_words(point.centibpm))
+    format!("tempo at {}: {}{}", at_words(map, point.tick), bpm_words(point.centibpm), ramp_words(map, index))
 }
+
+/// " (ramps to 140)" when the tempo point at `index` glides into the next,
+/// else nothing: the one way a ramp is said.
+#[must_use]
+pub fn ramp_words(map: &TempoMap, index: usize) -> String {
+    match map.tempos().get(index + 1) {
+        Some(next) if map.tempos()[index].ramp => format!(" (ramps to {})", bpm_words(next.centibpm)),
+        _ => String::new(),
+    }
+}
+
+/// Said wherever a time sig is put off a bar line: `a`, `p`, or one typed
+/// on the tempo row with its cursor between bar lines.
+pub const SIG_ON_BAR_LINES: &str = "time sigs go on bar lines";
 
 /// When a signature leaves a bar before a later one cut short, the words
 /// for the first such bar — said after any signature edit so a short bar

@@ -8,6 +8,8 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
     summary: "chords on the ruler that tracks can follow",
     body: &[
         Heading("the chord row (spc+t, then j j)"),
+        Note("Chords do nothing by themselves: a track set to"),
+        Note("follow them plays its notes in them (f, below)."),
         Key("a", "type a chord here: Cm7, F#maj9, Bb7b9, C/E, N.C."),
         Key("r", "learn it: play it on the keyboard, enter takes it"),
         Note("r needs a MIDI keyboard \u{00b7} a types a chord."),
@@ -22,6 +24,7 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Gap,
         Heading("following (the fol cell on a track)"),
         Key("enter", "off \u{2192} scale \u{2192} chords \u{2192} voicing \u{2192} off"),
+        Key("f", "the same, from the ruler's chord row"),
         Note("scale: notes outside the chord's scale move to the"),
         Note("nearest note in it. chords: every note moves to the"),
         Note("nearest chord tone. voicing: notes struck together"),
