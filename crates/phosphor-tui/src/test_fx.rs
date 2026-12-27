@@ -11,7 +11,7 @@
 mod tests {
     use crate::app::App;
     use crate::state::*;
-    use phosphor_core::fx::{FxTarget, SendSlot};
+    use phosphor_core::fx::{FxTarget, ReturnSlot};
     use phosphor_core::mixer::MixerCommand;
     use phosphor_core::project::TrackKind;
     use phosphor_core::EngineConfig;
@@ -52,7 +52,7 @@ mod tests {
             .collect();
         assert_eq!(
             kinds,
-            vec![TrackKind::SendA, TrackKind::SendB, TrackKind::Master],
+            vec![TrackKind::Return(ReturnSlot::at(0)), TrackKind::Return(ReturnSlot::at(1)), TrackKind::Master],
             "the bus strips never reached the audio thread"
         );
     }
@@ -115,8 +115,8 @@ mod tests {
         {
             let track = &mut saving.nav.tracks[track_index];
             track.adjust_pan(-8); // hard left, in eight presses
-            track.set_send_db(SendSlot::A, -6.0);
-            track.set_send_db(SendSlot::B, -12.0);
+            track.set_send_db(ReturnSlot::at(0), -6.0);
+            track.set_send_db(ReturnSlot::at(1), -12.0);
         }
         saving.sync_routing(track_index);
 
@@ -130,15 +130,16 @@ mod tests {
             pan.is_some_and(|p| (p - (-0.4)).abs() < 1.0e-5),
             "the pan the audio thread got was {pan:?}"
         );
-        let sends: Vec<f32> = commands
+        // Every send in one command, each return's slot its own level.
+        let sends = commands
             .iter()
-            .filter_map(|c| match c {
-                MixerCommand::SetSendLevel { gain, .. } => Some(*gain),
+            .find_map(|c| match c {
+                MixerCommand::SetSends { gains, .. } => Some(*gains),
                 _ => None,
             })
-            .collect();
-        assert_eq!(sends.len(), 2, "both sends have to be pushed");
+            .expect("the sends have to be pushed");
         assert!((sends[0] - 0.501_187).abs() < 1.0e-4, "send A arrived at {}", sends[0]);
+        assert!((sends[1] - 0.251_189).abs() < 1.0e-4, "send B arrived at {}", sends[1]);
 
         saving.do_save(&path.to_string_lossy());
 
@@ -147,14 +148,14 @@ mod tests {
         let track = instrument_track(&reopened);
         assert!((track.pan - (-0.4)).abs() < 1.0e-5, "pan came back as {}", track.pan);
         assert!(
-            (track.send_db(SendSlot::A).unwrap() - (-6.0)).abs() < 0.01,
+            (track.send_db(ReturnSlot::at(0)).unwrap() - (-6.0)).abs() < 0.01,
             "send A came back as {:?}",
-            track.send_db(SendSlot::A)
+            track.send_db(ReturnSlot::at(0))
         );
         assert!(
-            (track.send_db(SendSlot::B).unwrap() - (-12.0)).abs() < 0.01,
+            (track.send_db(ReturnSlot::at(1)).unwrap() - (-12.0)).abs() < 0.01,
             "send B came back as {:?}",
-            track.send_db(SendSlot::B)
+            track.send_db(ReturnSlot::at(1))
         );
 
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
@@ -295,7 +296,7 @@ mod tests {
             app.nav
                 .tracks
                 .iter()
-                .position(|t| t.kind == TrackKind::SendA)
+                .position(|t| t.kind == TrackKind::Return(ReturnSlot::at(0)))
                 .expect("the send bus exists")
         };
         let before = bus_of(&reopened);
@@ -316,14 +317,14 @@ mod tests {
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::RemoveFx { target: FxTarget::BusA, .. }
+                MixerCommand::RemoveFx { target, .. } if *target == FxTarget::Return(ReturnSlot::at(0))
             )),
             "the audio thread was never told to take the old one off"
         );
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                MixerCommand::InstallFx { target: FxTarget::BusA, slot: 0, .. }
+                MixerCommand::InstallFx { target, slot: 0, .. } if *target == FxTarget::Return(ReturnSlot::at(0))
             )),
             "the audio thread was never given the file's chain"
         );
@@ -341,20 +342,20 @@ mod tests {
             .nav
             .tracks
             .iter()
-            .position(|t| t.kind == TrackKind::SendA)
+            .position(|t| t.kind == TrackKind::Return(ReturnSlot::at(0)))
             .unwrap();
         assert_eq!(
-            phosphor_app::fx::bus_label(&app.nav.tracks[index].fx_chain, SendSlot::A),
+            phosphor_app::fx::bus_label(&app.nav.tracks[index].fx_chain, 'A'),
             "rvb"
         );
         app.nav.tracks[index].fx_chain.clear();
         assert_eq!(
-            phosphor_app::fx::bus_label(&app.nav.tracks[index].fx_chain, SendSlot::A),
-            "snd a"
+            phosphor_app::fx::bus_label(&app.nav.tracks[index].fx_chain, 'A'),
+            "ret a"
         );
         app.nav.tracks[index].fx_chain = vec![FxInstance::new(FxType::Reverb, vec![])];
         assert_eq!(
-            phosphor_app::fx::bus_label(&app.nav.tracks[index].fx_chain, SendSlot::A),
+            phosphor_app::fx::bus_label(&app.nav.tracks[index].fx_chain, 'A'),
             "rvb"
         );
     }
@@ -391,14 +392,14 @@ mod tests {
         let mut app = app();
         app.create_instrument_track(InstrumentType::Synth);
         let track = &mut app.nav.tracks[app.nav.track_cursor];
-        assert_eq!(track.send(SendSlot::A), 0.0);
-        assert_eq!(track.send_db(SendSlot::A), None, "a closed send has no level");
+        assert_eq!(track.send(ReturnSlot::at(0)), 0.0);
+        assert_eq!(track.send_db(ReturnSlot::at(0)), None, "a closed send has no level");
 
-        track.set_send_db(SendSlot::A, 0.0);
-        assert_eq!(track.send(SendSlot::A), 1.0);
-        track.set_send_db(SendSlot::A, 6.0);
-        assert_eq!(track.send(SendSlot::A), 1.0, "a send cannot be pushed past unity");
-        track.set_send_db(SendSlot::A, phosphor_core::fx::SILENT_DB);
-        assert_eq!(track.send(SendSlot::A), 0.0, "the bottom of a send is silence");
+        track.set_send_db(ReturnSlot::at(0), 0.0);
+        assert_eq!(track.send(ReturnSlot::at(0)), 1.0);
+        track.set_send_db(ReturnSlot::at(0), 6.0);
+        assert_eq!(track.send(ReturnSlot::at(0)), 1.0, "a send cannot be pushed past unity");
+        track.set_send_db(ReturnSlot::at(0), phosphor_core::fx::SILENT_DB);
+        assert_eq!(track.send(ReturnSlot::at(0)), 0.0, "the bottom of a send is silence");
     }
 }

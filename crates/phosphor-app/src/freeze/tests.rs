@@ -33,7 +33,7 @@ fn song(bars: i64) -> Vec<TrackState> {
     synth.fx_chain = vec![FxInstance::new(FxType::Delay, crate::fx::default_params(FxType::Delay))];
     synth.volume = 0.6;
     synth.pan = -0.3;
-    synth.sends = [0.4, 0.0];
+    synth.sends[0] = 0.4;
     let mut tracks = vec![synth];
     tracks.extend(initial_tracks());
     tracks
@@ -158,7 +158,7 @@ fn a_frozen_track_goes_round_a_loop_exactly() {
     let session = dir.join("song.phos");
     let map = Arc::new(TempoMap::constant(12_000));
     let mut tracks = song(2);
-    tracks[0].sends = [0.0; 2];
+    tracks[0].sends = [0.0; phosphor_core::fx::MAX_RETURNS];
     let frozen = Job::new(&tracks, 0, (&map, &ChordTrack::default(), &Arc::default()), RATE, &session).unwrap().run(&Progress::default()).unwrap();
     tracks[0].frozen = Some(frozen);
 
@@ -204,7 +204,7 @@ fn the_stem_is_the_track_alone_with_its_key() {
     let stem = stem(&tracks, 0);
     assert_eq!(stem.len(), 2);
     let (alone, key) = (&stem[0], &stem[1]);
-    assert_eq!((alone.volume, alone.pan, alone.sends, alone.group), (1.0, 0.0, [0.0; 2], None));
+    assert_eq!((alone.volume, alone.pan, alone.sends, alone.group), (1.0, 0.0, [0.0; phosphor_core::fx::MAX_RETURNS], None));
     assert_eq!(key.name, "kick");
     assert!(key.muted);
 }

@@ -25,7 +25,7 @@
 
 use std::sync::Arc;
 
-use phosphor_core::fx::{FxTarget, GrMeter, SendSlot};
+use phosphor_core::fx::{FxTarget, GrMeter};
 use phosphor_core::mixer::{Compensation, MixerCommand};
 
 use crate::plugins::latency;
@@ -215,12 +215,10 @@ pub fn midi_fx_slot(track_id: usize, slot: usize, instance: &MidiFxInstance, out
     }
 }
 
-/// Pan, both sends, the sidechain key and the group it plays into.
+/// Pan, every send, the sidechain key and the group it plays into.
 pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
     out.push(MixerCommand::SetPan { track_id, pan: track.pan });
-    for send in SendSlot::ALL {
-        out.push(MixerCommand::SetSendLevel { track_id, send, gain: track.send(send) });
-    }
+    out.push(MixerCommand::SetSends { track_id, gains: track.sends });
     out.push(MixerCommand::SetKeySource { track_id, source: track.key_source });
     // A fresh strip plays to the master, so only a membership is news.
     if let Some(group) = track.group {

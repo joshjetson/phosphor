@@ -83,8 +83,7 @@ impl<'a> Gather<'a> {
         let plays_frozen = track.frozen.as_ref().is_some_and(|f| f.audio_for(self.map, self.chords).is_ok());
         let frames = if plays_frozen { 0 } else { frames };
         match track.kind {
-            TrackKind::SendA => self.latencies.buses[0] = frames,
-            TrackKind::SendB => self.latencies.buses[1] = frames,
+            TrackKind::Return(slot) => self.latencies.buses[slot.index()] = Some(frames),
             TrackKind::Master => self.latencies.master = frames,
             TrackKind::Group => self.groups.extend(track.mixer_id.map(|id| (id, frames))),
             TrackKind::Instrument | TrackKind::Audio => {
@@ -141,11 +140,11 @@ mod tests {
         gather.strip(&strip(TrackKind::Instrument, 1, Some(9)), 10);
         gather.strip(&strip(TrackKind::Group, 9, None), 30);
         gather.strip(&strip(TrackKind::Audio, 2, None), 5);
-        gather.strip(&strip(TrackKind::SendA, 3, None), 7);
+        gather.strip(&strip(TrackKind::Return(phosphor_core::fx::ReturnSlot::at(0)), 3, None), 7);
         let late = gather.finish();
         let paths: Vec<_> = late.tracks.iter().map(|t| (t.track_id, t.frames)).collect();
         assert_eq!(paths, [(1, 40), (2, 5)], "the group's own strip has no line of its own");
-        assert_eq!(late.buses, [7, 0]);
+        assert_eq!(late.buses[..2], [Some(7), None], "a slot no return holds is not a path");
     }
 
     /// A frozen track playing its audio has nothing late on its path; one

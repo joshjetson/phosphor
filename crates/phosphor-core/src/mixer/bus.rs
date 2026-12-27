@@ -34,6 +34,10 @@ pub(super) struct BusStrip {
     /// How far the bus is held back to meet a later bus. See
     /// [`compensation`].
     pub(super) pdc: Option<compensation::DelayLine>,
+    /// Whether anything has been written into the buffers since they were
+    /// last cleared. A slot no song uses is never written, so the start of
+    /// every block costs it a flag rather than two buffers of zeros.
+    pub(super) dirty: bool,
 }
 
 impl BusStrip {
@@ -46,7 +50,25 @@ impl BusStrip {
             fx_scratch: FxScratch::new(max_buffer_size),
             fed: false,
             pdc: None,
+            dirty: false,
         }
+    }
+
+    /// Ready for a block of `frames`: its buffers silent and nothing fed.
+    pub(super) fn begin_block(&mut self, frames: usize) {
+        // Dead code in practice, as for the master's buffers: a block past
+        // the device's own stated maximum.
+        if self.buf_l.len() < frames {
+            self.buf_l.resize(frames, 0.0);
+            self.buf_r.resize(frames, 0.0);
+            self.dirty = true;
+        }
+        if self.dirty {
+            self.buf_l[..frames].fill(0.0);
+            self.buf_r[..frames].fill(0.0);
+            self.dirty = false;
+        }
+        self.fed = false;
     }
 
     /// The bus's return level into the master, and whether it is muted.
@@ -63,7 +85,7 @@ impl BusStrip {
 /// Whether a track kind is one of the strips the mix returns *into*, rather
 /// than one that feeds it.
 pub(super) fn is_bus(kind: TrackKind) -> bool {
-    matches!(kind, TrackKind::SendA | TrackKind::SendB | TrackKind::Master)
+    matches!(kind, TrackKind::Return(_) | TrackKind::Master)
 }
 
 /// A bus's or the master's gain this block: its fader, or nothing when it

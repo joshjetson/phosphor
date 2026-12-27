@@ -16,7 +16,7 @@
 pub mod panel;
 pub mod session;
 
-use phosphor_core::fx::{FxTarget, SendSlot};
+use phosphor_core::fx::FxTarget;
 use phosphor_core::mixer::MixerCommand;
 pub use phosphor_core::modulation::{ChainEdit, Division, Lfo, LfoSpec, Shape, Taper, Target, MAX_LFOS};
 
@@ -435,8 +435,7 @@ pub fn strip_target(mix: Mix) -> Target {
     match mix {
         Mix::Volume => Target::Volume,
         Mix::Pan => Target::Pan,
-        Mix::SendA => Target::Send(SendSlot::A),
-        Mix::SendB => Target::Send(SendSlot::B),
+        Mix::Send(slot) => Target::Send(slot),
     }
 }
 
@@ -465,8 +464,7 @@ pub fn name(track: &TrackState, target: Target) -> String {
         }
         Target::Volume => "volume".into(),
         Target::Pan => "pan".into(),
-        Target::Send(SendSlot::A) => "send a".into(),
-        Target::Send(SendSlot::B) => "send b".into(),
+        Target::Send(slot) => format!("send {}", crate::state::returns::slot_letter(slot).to_ascii_lowercase()),
     }
 }
 

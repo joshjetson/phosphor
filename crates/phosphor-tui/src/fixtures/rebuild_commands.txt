@@ -80,8 +80,7 @@ SetMidiFxProgression t16 slot0 [UserChord { root: 2, quality: 1, bass: 0, custom
 AddMidiFx t16 slot1 arp [0.0, 5.0, 60.0, 1.0, 0.0, 0.0, 50.0, 0.0]
 SetMidiFxBypass t16 slot1 true
 SetPan t16 -0.25
-SetSendLevel t16 A=0.5
-SetSendLevel t16 B=0.25
+SetSends t16 0=0.5 1=0.25
 SetKeySource t16 None
 SetKeySource t16 Some(1)
 AddTrack Instrument id=17 muted=false soloed=false armed=false volume=0.75
@@ -89,8 +88,7 @@ SetInstrument t17 Sampler
 SetParameter t17 0=0.8
 SetParameter t17 1=0.7
 SetPan t17 0
-SetSendLevel t17 A=0
-SetSendLevel t17 B=0
+SetSends t17 none
 SetKeySource t17 None
 SetSamplerChild t17 none
 SetSamplerRange t17 39:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false }/1/0 40:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 61, keytrack: false, cycle: false }/1/0 41:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 62, keytrack: false, cycle: false }/1/0
@@ -132,8 +130,7 @@ SetParameter t18 32=0.5
 SetParameter t18 33=0
 SetParameter t18 34=1
 SetPan t18 0
-SetSendLevel t18 A=0
-SetSendLevel t18 B=0
+SetSends t18 none
 SetKeySource t18 None
 SetSamplerChild t18 none
 SetSamplerRange t18 39:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 60, keytrack: false, cycle: false }/1/0 40:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 61, keytrack: false, cycle: false }/1/0 41:PadConfig { trig: Mono, poly: 1, choke: 0, pitch_st: 0, pitch_cents: 0, attack_ms: 0.0, decay_ms: 400.0, sustain: 1.0, release_ms: 60.0, level: 1.0, pan: 0.0, root: 62, keytrack: false, cycle: false }/1/0

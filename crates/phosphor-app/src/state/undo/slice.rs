@@ -122,7 +122,7 @@ pub enum StateSlice {
         track_idx: usize,
         volume: f32,
         pan: f32,
-        sends: [f32; 2],
+        sends: [f32; phosphor_core::fx::MAX_RETURNS],
         muted: bool,
         /// An audio track's input: where its signal comes from is as much
         /// the mix as where it goes.
@@ -286,7 +286,7 @@ impl StateSlice {
                     track_idx,
                     volume: track.map(|t| t.volume).unwrap_or(1.0),
                     pan: track.map(|t| t.pan).unwrap_or(0.0),
-                    sends: track.map(|t| t.sends).unwrap_or([0.0; 2]),
+                    sends: track.map(|t| t.sends).unwrap_or([0.0; phosphor_core::fx::MAX_RETURNS]),
                     muted: track.map(|t| t.muted).unwrap_or(false),
                     input: track.map(|t| t.input).unwrap_or_default(),
                 }

@@ -22,7 +22,7 @@ mod tests {
 
     use phosphor_app::state::{FxType, InstrumentType};
     use phosphor_core::engine::VuLevels;
-    use phosphor_core::fx::{FxTarget, SendSlot};
+    use phosphor_core::fx::{FxTarget, ReturnSlot};
     use phosphor_core::mixer::{clip_snapshot_channel, Mixer, MixerCommand};
     use phosphor_core::project::TrackKind;
     use phosphor_core::transport::Transport;
@@ -289,15 +289,15 @@ mod tests {
     fn a_delay_on_a_track_repeats_on_the_transports_grid() {
         for bpm in [90.0f64, 120.0, 174.0] {
             let mut dry = Rig::with_burst();
-            dry.clear_bus(TrackKind::SendA);
-            dry.clear_bus(TrackKind::SendB);
+            dry.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+            dry.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
             dry.transport.set_tempo(bpm);
             let bare = dry.full_render();
             assert!(tail_peak(&bare) < 1.0e-6, "{bpm}: the dry render already repeated");
 
             let mut wet = Rig::with_burst();
-            wet.clear_bus(TrackKind::SendA);
-            wet.clear_bus(TrackKind::SendB);
+            wet.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+            wet.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
             wet.transport.set_tempo(bpm);
             let track = wet.app.nav.track_cursor;
             let slot = wet.add_delay(track);
@@ -331,8 +331,8 @@ mod tests {
     #[test]
     fn a_delay_works_on_the_master_and_on_a_bus() {
         let mut rig = Rig::with_burst();
-        rig.clear_bus(TrackKind::SendA);
-        rig.clear_bus(TrackKind::SendB);
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
         let master = rig.track_index(TrackKind::Master);
         let slot = rig.add_delay(master);
         assert_eq!(rig.app.nav.tracks[master].fx_target(), Some(FxTarget::Master));
@@ -342,12 +342,12 @@ mod tests {
         // A bus, with the send open. This one keeps the shipped delay and just
         // turns the send up, which is the whole point of it being there.
         let mut rig = Rig::with_burst();
-        rig.clear_bus(TrackKind::SendA);
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
         let track = rig.app.nav.track_cursor;
-        rig.app.nav.tracks[track].set_send_db(SendSlot::B, 0.0);
+        rig.app.nav.tracks[track].set_send_db(ReturnSlot::at(1), 0.0);
         rig.app.sync_routing(track);
-        let bus = rig.track_index(TrackKind::SendB);
-        assert_eq!(rig.app.nav.tracks[bus].fx_target(), Some(FxTarget::BusB));
+        let bus = rig.track_index(TrackKind::Return(ReturnSlot::at(1)));
+        assert_eq!(rig.app.nav.tracks[bus].fx_target(), Some(FxTarget::Return(ReturnSlot::at(1))));
         assert!(
             tail_peak(&rig.full_render()) > 0.005,
             "the send bus produced no echo with the send open"
@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn a_new_session_ships_with_a_delay_on_send_b() {
         let rig = Rig::with_burst();
-        let bus = rig.track_index(TrackKind::SendB);
+        let bus = rig.track_index(TrackKind::Return(ReturnSlot::at(1)));
         let chain = rig.app.nav.tracks[bus].fx_chain.clone();
         assert_eq!(chain.len(), 1, "Send B did not ship with anything on it");
         assert_eq!(chain[0].fx_type, FxType::Delay);
@@ -379,7 +379,7 @@ mod tests {
         assert_eq!(chain[0].params[PARAM_ROUTING], Routing::Stereo.index() as f32);
         assert_eq!(chain[0].params[PARAM_MODE], Mode::Digital.index() as f32);
         assert_eq!(
-            phosphor_app::fx::bus_label(&chain, SendSlot::B),
+            phosphor_app::fx::bus_label(&chain, 'B'),
             "dly",
             "the strip does not name the bus after what is in it"
         );
@@ -389,23 +389,23 @@ mod tests {
         assert!(
             installed.iter().any(|c| matches!(
                 c,
-                MixerCommand::InstallFx { target: FxTarget::BusB, slot: 0, effect }
-                    if effect.name() == "delay"
+                MixerCommand::InstallFx { target, slot: 0, effect }
+                    if *target == FxTarget::Return(ReturnSlot::at(1)) && effect.name() == "delay"
             )),
             "the bus delay never reached the mixer"
         );
 
         // Closed, the send contributes nothing at all.
         let mut closed = Rig::with_burst();
-        closed.clear_bus(TrackKind::SendA);
+        closed.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
         let quiet = closed.full_render();
         assert!(tail_peak(&quiet) < 1.0e-6, "a closed send was audible: {:.3e}", tail_peak(&quiet));
 
         // Open, it is a delay.
         let mut open = Rig::with_burst();
-        open.clear_bus(TrackKind::SendA);
+        open.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
         let track = open.app.nav.track_cursor;
-        open.app.nav.tracks[track].set_send_db(SendSlot::B, 0.0);
+        open.app.nav.tracks[track].set_send_db(ReturnSlot::at(1), 0.0);
         open.app.sync_routing(track);
         let sounding = open.full_render();
         assert!(
@@ -435,15 +435,15 @@ mod tests {
     #[test]
     fn a_delay_at_wet_zero_is_bit_identical_to_no_chain() {
         let mut bare = Rig::with_tone();
-        bare.clear_bus(TrackKind::SendA);
-        bare.clear_bus(TrackKind::SendB);
+        bare.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+        bare.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
         bare.settle_commands();
         let _ = bare.render(SETTLE_BLOCKS);
         let without = bare.render(400);
 
         let mut rig = Rig::with_tone();
-        rig.clear_bus(TrackKind::SendA);
-        rig.clear_bus(TrackKind::SendB);
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
         let track = rig.app.nav.track_cursor;
         let slot = rig.add_delay(track);
         rig.app.set_fx_param(track, slot, PARAM_MIX, 0.0);
@@ -458,15 +458,15 @@ mod tests {
     #[test]
     fn bypassing_a_delay_restores_the_dry_signal_exactly() {
         let mut bare = Rig::with_tone();
-        bare.clear_bus(TrackKind::SendA);
-        bare.clear_bus(TrackKind::SendB);
+        bare.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+        bare.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
         bare.settle_commands();
         let _ = bare.render(400);
         let without = bare.render(600);
 
         let mut rig = Rig::with_tone();
-        rig.clear_bus(TrackKind::SendA);
-        rig.clear_bus(TrackKind::SendB);
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
         let track = rig.app.nav.track_cursor;
         let slot = rig.add_delay(track);
         rig.settle_commands();
@@ -486,8 +486,8 @@ mod tests {
     #[test]
     fn a_tempo_change_moves_the_echo_without_a_command() {
         let mut rig = Rig::with_burst();
-        rig.clear_bus(TrackKind::SendA);
-        rig.clear_bus(TrackKind::SendB);
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
         rig.transport.set_tempo(120.0);
         let track = rig.app.nav.track_cursor;
         let slot = rig.add_delay(track);
@@ -540,9 +540,9 @@ mod tests {
         let path_str = path.to_string_lossy().to_string();
 
         let mut saving = Rig::with_burst();
-        saving.clear_bus(TrackKind::SendA);
+        saving.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
         let track = saving.app.nav.track_cursor;
-        saving.app.nav.tracks[track].set_send_db(SendSlot::B, 0.0);
+        saving.app.nav.tracks[track].set_send_db(ReturnSlot::at(1), 0.0);
         saving.app.sync_routing(track);
 
         let slot = saving.add_delay(track);
@@ -572,7 +572,7 @@ mod tests {
         }
 
         // And the bus keeps the delay it shipped with, tuned.
-        let bus = saving.track_index(TrackKind::SendB);
+        let bus = saving.track_index(TrackKind::Return(ReturnSlot::at(1)));
         saving.app.set_fx_param(bus, 0, PARAM_DIVISION, 6.0);
 
         let track_params = saving.app.nav.tracks[track].fx_chain[slot].params.clone();
@@ -588,7 +588,7 @@ mod tests {
             .iter()
             .position(|t| t.instrument_type.is_some())
             .expect("the session had an instrument track");
-        let bus = reopened.track_index(TrackKind::SendB);
+        let bus = reopened.track_index(TrackKind::Return(ReturnSlot::at(1)));
 
         assert_eq!(
             reopened.app.nav.tracks[track].fx_chain.len(),
@@ -648,8 +648,8 @@ mod tests {
     #[test]
     fn the_fx_menu_adds_a_working_delay() {
         let mut rig = Rig::with_burst();
-        rig.clear_bus(TrackKind::SendA);
-        rig.clear_bus(TrackKind::SendB);
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
         let track = rig.app.nav.track_cursor;
         let _ = rig.app.drain_mixer_commands();
 
@@ -686,8 +686,8 @@ mod tests {
 
         // And the same route, left alone, makes a sound.
         let mut sounding = Rig::with_burst();
-        sounding.clear_bus(TrackKind::SendA);
-        sounding.clear_bus(TrackKind::SendB);
+        sounding.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+        sounding.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
         sounding.app.nav.fx_menu.open = true;
         sounding.app.nav.fx_menu.cursor =
             FxType::ALL.iter().position(|f| *f == FxType::Delay).unwrap();
@@ -708,8 +708,8 @@ mod tests {
     #[test]
     fn the_panic_key_flushes_a_screaming_delay() {
         let mut rig = Rig::with_burst();
-        rig.clear_bus(TrackKind::SendA);
-        rig.clear_bus(TrackKind::SendB);
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+        rig.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
         let track = rig.app.nav.track_cursor;
         let slot = rig.add_delay(track);
         rig.app.set_fx_param(track, slot, PARAM_MIX, 100.0);

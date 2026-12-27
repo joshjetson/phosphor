@@ -31,7 +31,7 @@ pub(super) struct Pass<'a> {
 /// playing it), then every group into `master`.
 pub(super) fn mix_tracks(
     tracks: &mut [AudioTrack],
-    mut buses: [&mut BusStrip; 2],
+    buses: &mut [BusStrip; MAX_RETURNS],
     workers: &Workers,
     (master_l, master_r): (&mut [f32], &mut [f32]),
     playground: &mut playground::Playground,
@@ -46,24 +46,23 @@ pub(super) fn mix_tracks(
             continue;
         }
         let volume = groups::strip_volume(tracks, index, pass.any_solo);
-        let [a, b] = &mut buses;
         // A track a playground player holds plays into that player — the
         // deck's crossfader and cue are its — rather than its group or the
         // master, its sends scaled as the player says. Three comparisons a
         // track.
         if let Some((sum, sends)) = playground.track_sum(tracks[index].id, frames) {
-            mix_strip(&mut tracks[index], (volume, sends), sum, [&mut **a, &mut **b], pass);
+            mix_strip(&mut tracks[index], (volume, sends), sum, buses, pass);
             continue;
         }
         match tracks[index].group_at {
             Some(group) => {
                 let (track, group) = groups::with_group(tracks, index, group);
                 let sum = (&mut group.buf_l[..frames], &mut group.buf_r[..frames]);
-                mix_strip(track, (volume, 1.0), sum, [&mut **a, &mut **b], pass);
+                mix_strip(track, (volume, 1.0), sum, buses, pass);
             }
             None => {
                 let sum = (&mut *master_l, &mut *master_r);
-                mix_strip(&mut tracks[index], (volume, 1.0), sum, [&mut **a, &mut **b], pass);
+                mix_strip(&mut tracks[index], (volume, 1.0), sum, buses, pass);
             }
         }
     }
@@ -84,8 +83,7 @@ pub(super) fn mix_tracks(
                 continue;
             }
             let volume = groups::strip_volume(tracks, index, pass.any_solo);
-            let [a, b] = &mut buses;
-            mix_strip(&mut tracks[index], (volume, 1.0), (&mut *master_l, &mut *master_r), [&mut **a, &mut **b], pass);
+            mix_strip(&mut tracks[index], (volume, 1.0), (&mut *master_l, &mut *master_r), buses, pass);
         }
     }
 }
@@ -103,7 +101,7 @@ fn mix_strip(
     track: &mut AudioTrack,
     (volume, send_scale): (f32, f32),
     sum: (&mut [f32], &mut [f32]),
-    buses: [&mut BusStrip; 2],
+    buses: &mut [BusStrip; MAX_RETURNS],
     pass: &Pass,
 ) {
     let Pass { frames, live_input, vu_release, .. } = *pass;
@@ -132,7 +130,7 @@ fn mix_strip(
         track.handle.vu.publish(0.0, 0.0, vu_release);
         // The strip was silent, so a ramp after a jump starts from silence,
         // not from the gains it had before it was muted.
-        track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; 2] });
+        track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS] });
         return;
     }
 
@@ -146,7 +144,6 @@ fn mix_strip(
     let gains_at = |at: usize| lfos.strip_gains(settings, at, frames);
     let piece = if lfos.ramps_strip() { lfo::LFO_STEP } else { frames };
     let mut from = lfos.ramp_from(gains_at(0));
-    let [mut bus_a, mut bus_b] = buses;
     let mut peak_l = 0.0f32;
     let mut peak_r = 0.0f32;
     for (at, end) in lfo::pieces(frames, piece) {
@@ -170,13 +167,17 @@ fn mix_strip(
         // ── Sends ──
         //
         // Post-fader and post-pan, so a track that is muted, soloed out or
-        // faded down goes quiet in the reverb too.
-        for (slot, bus) in [&mut bus_a, &mut bus_b].into_iter().enumerate() {
+        // faded down goes quiet in the reverb too. In slot order, which is
+        // the order A and B were always summed in. Every slot is looked at
+        // — eight comparisons a piece, bounded by `MAX_RETURNS` — and only
+        // an open send does any work per sample.
+        for (slot, bus) in buses.iter_mut().enumerate() {
             let (a, b) = (from.send[slot] * send_scale, to.send[slot] * send_scale);
             if a <= 0.0 && b <= 0.0 {
                 continue;
             }
             bus.fed = true;
+            bus.dirty = true;
             for i in at..end {
                 let level = lerp(a, b, (i - at) as f32 * per_frame);
                 bus.buf_l[i] += work_l[i] * level;

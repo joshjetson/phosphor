@@ -76,8 +76,7 @@ pub fn target_key(target: Target) -> String {
         Target::Effect { slot, param } => format!("fx/{slot}/{param}"),
         Target::Volume => mix(Mix::Volume),
         Target::Pan => mix(Mix::Pan),
-        Target::Send(phosphor_core::fx::SendSlot::A) => mix(Mix::SendA),
-        Target::Send(phosphor_core::fx::SendSlot::B) => mix(Mix::SendB),
+        Target::Send(slot) => mix(Mix::Send(slot)),
     }
 }
 
@@ -90,7 +89,7 @@ pub fn target_from_key(key: &str) -> Option<Target> {
         "fx" => Target::Effect { slot: parts.next()?.parse().ok()?, param: parts.next()?.parse().ok()? },
         "mix" => {
             let word = parts.next()?;
-            strip_target(Mix::ALL.into_iter().find(|m| m.key() == word)?)
+            strip_target(Mix::from_key(word)?)
         }
         _ => return None,
     };

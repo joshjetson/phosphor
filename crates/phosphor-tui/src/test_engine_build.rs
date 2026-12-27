@@ -131,14 +131,14 @@ mod tests {
             arp.bypass = true;
             track.midi_fx = vec![chord, arp];
             track.pan = -0.25;
-            track.sends = [0.5, 0.25];
+            track.sends[..2].copy_from_slice(&[0.5, 0.25]);
             track.key_source = drums_id;
             track.muted = true;
             track.volume = 0.5;
         }
 
         // A bus and the master with chains of their own, and a return level.
-        for kind in [phosphor_core::project::TrackKind::SendA, phosphor_core::project::TrackKind::Master] {
+        for kind in [phosphor_core::project::TrackKind::Return(phosphor_core::fx::ReturnSlot::at(0)), phosphor_core::project::TrackKind::Master] {
             let bus = app.nav.tracks.iter().position(|t| t.kind == kind).unwrap();
             app.nav.tracks[bus].fx_chain =
                 vec![FxInstance::new(FxType::Reverb, phosphor_app::fx::default_params(FxType::Reverb))];
@@ -276,6 +276,12 @@ mod tests {
             }
             MixerCommand::SetSendLevel { track_id, send, gain } => {
                 format!("SetSendLevel t{track_id} {send:?}={gain}")
+            }
+            // The open sends, by slot; a strip with none says so.
+            MixerCommand::SetSends { track_id, gains } => {
+                let open: Vec<String> =
+                    gains.iter().enumerate().filter(|(_, g)| **g > 0.0).map(|(slot, g)| format!("{slot}={g}")).collect();
+                format!("SetSends t{track_id} {}", if open.is_empty() { "none".to_string() } else { open.join(" ") })
             }
             MixerCommand::SetPan { track_id, pan } => format!("SetPan t{track_id} {pan}"),
             MixerCommand::SetKeySource { track_id, source } => {

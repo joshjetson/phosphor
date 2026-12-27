@@ -14,7 +14,11 @@ use std::sync::Arc;
 
 use phosphor_core::clip::{ClipEvent, ClipSnapshot};
 use phosphor_core::engine::VuLevels;
-use phosphor_core::fx::{FxTarget, SendSlot};
+use phosphor_core::fx::{FxTarget, ReturnSlot};
+
+/// The busy song's two returns, A and B.
+const A: ReturnSlot = ReturnSlot::at(0);
+const B: ReturnSlot = ReturnSlot::at(1);
 use phosphor_core::midi_fx::{Arpeggiator, ChordDevice};
 use phosphor_core::mixer::{Mixer, MixerCommand};
 use phosphor_core::pattern::{Lane, PatternBlock};
@@ -90,8 +94,8 @@ impl BusySong {
             if let Some(fx) = extra {
                 send(MixerCommand::AddFx { target: FxTarget::Track(id), slot: 1, effect: effect(fx) });
             }
-            send(MixerCommand::SetSendLevel { track_id: id, send: SendSlot::A, gain: if id % 2 == 0 { 0.5 } else { 0.0 } });
-            send(MixerCommand::SetSendLevel { track_id: id, send: SendSlot::B, gain: if id % 3 == 0 { 0.3 } else { 0.0 } });
+            send(MixerCommand::SetSendLevel { track_id: id, send: A, gain: if id % 2 == 0 { 0.5 } else { 0.0 } });
+            send(MixerCommand::SetSendLevel { track_id: id, send: B, gain: if id % 3 == 0 { 0.3 } else { 0.0 } });
             handles.push(handle);
         }
 
@@ -122,13 +126,13 @@ impl BusySong {
         send(MixerCommand::SetPattern { track_id: drum, slot: 0, block: kick });
 
         // The buses and the master, each with a chain.
-        for kind in [TrackKind::SendA, TrackKind::SendB, TrackKind::Master] {
+        for kind in [TrackKind::Return(A), TrackKind::Return(B), TrackKind::Master] {
             let handle = Arc::new(TrackHandle::new(usize::MAX, kind));
             handle.config.set_volume(0.8);
             send(MixerCommand::AddTrack { kind, handle });
         }
-        send(MixerCommand::AddFx { target: FxTarget::BusA, slot: 0, effect: effect(FxType::Reverb) });
-        send(MixerCommand::AddFx { target: FxTarget::BusB, slot: 0, effect: effect(FxType::Delay) });
+        send(MixerCommand::AddFx { target: FxTarget::Return(A), slot: 0, effect: effect(FxType::Reverb) });
+        send(MixerCommand::AddFx { target: FxTarget::Return(B), slot: 0, effect: effect(FxType::Delay) });
         send(MixerCommand::AddFx { target: FxTarget::Master, slot: 0, effect: effect(FxType::Eq) });
         send(MixerCommand::AddFx { target: FxTarget::Master, slot: 1, effect: effect(FxType::Compressor) });
 
@@ -143,11 +147,11 @@ impl BusySong {
             100 => send(MixerCommand::SetKeyListen { track: Some(4) }),
             120 => send(MixerCommand::SetFxBypass { target: FxTarget::Track(0), slot: 1, bypass: true }),
             200 => send(MixerCommand::SetKeyListen { track: None }),
-            250 => send(MixerCommand::SetFxBypass { target: FxTarget::BusA, slot: 0, bypass: true }),
+            250 => send(MixerCommand::SetFxBypass { target: FxTarget::Return(A), slot: 0, bypass: true }),
             260 => self.handles[8].config.muted.store(true, Ordering::Relaxed),
             300 => self.handles[9].config.soloed.store(true, Ordering::Relaxed),
             350 => self.handles[9].config.soloed.store(false, Ordering::Relaxed),
-            400 => send(MixerCommand::SetFxBypass { target: FxTarget::BusA, slot: 0, bypass: false }),
+            400 => send(MixerCommand::SetFxBypass { target: FxTarget::Return(A), slot: 0, bypass: false }),
             450 => send(MixerCommand::SetParameter { track_id: 1, param_index: 1, value: 0.3 }),
             _ => {}
         }

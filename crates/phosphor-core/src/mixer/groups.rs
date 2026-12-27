@@ -140,7 +140,7 @@ mod tests {
         group.config.muted.store(true, std::sync::atomic::Ordering::Relaxed);
         // Sending to a bus too: a muted group silences its tracks' sends.
         for track_id in [0, 1] {
-            tx.send(MixerCommand::SetSendLevel { track_id, send: crate::fx::SendSlot::A, gain: 0.5 }).unwrap();
+            tx.send(MixerCommand::SetSendLevel { track_id, send: crate::fx::ReturnSlot::at(0), gain: 0.5 }).unwrap();
         }
         assert!(peak(&mut mixer, &transport, &[a.clone(), b.clone()]) < 1.0e-6, "a muted group let its children through");
 
@@ -151,7 +151,7 @@ mod tests {
         outside.config.soloed.store(true, std::sync::atomic::Ordering::Relaxed);
         outside.config.set_volume(0.0);
         for track_id in [0, 1] {
-            tx.send(MixerCommand::SetSendLevel { track_id, send: crate::fx::SendSlot::A, gain: 0.5 }).unwrap();
+            tx.send(MixerCommand::SetSendLevel { track_id, send: crate::fx::ReturnSlot::at(0), gain: 0.5 }).unwrap();
         }
         assert!(peak(&mut mixer, &transport, &[a.clone(), b.clone()]) < 1.0e-6, "a soloed-out group's sends sounded");
 

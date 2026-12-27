@@ -36,13 +36,7 @@ impl App {
                 TransportElement::Metronome => Some(Control::Switch(Button::Metronome)),
                 _ => None,
             },
-            Pane::Tracks if nav.track_selected => match nav.track_element {
-                crate::state::TrackElement::Volume => Some(Control::Strip(Mix::Volume)),
-                crate::state::TrackElement::Pan => Some(Control::Strip(Mix::Pan)),
-                crate::state::TrackElement::SendA => Some(Control::Strip(Mix::SendA)),
-                crate::state::TrackElement::SendB => Some(Control::Strip(Mix::SendB)),
-                _ => None,
-            },
+            Pane::Tracks if nav.track_selected => self.mix_of(nav.track_element).map(Control::Strip),
             // An effect's panel open in the chain: its control under the
             // cursor.
             Pane::ClipView

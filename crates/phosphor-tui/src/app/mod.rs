@@ -82,6 +82,7 @@ mod mouse_wave;
 mod organ_keys;
 mod panel_clip;
 mod razor;
+mod routing;
 mod ruler_mouse;
 mod sequencer_bounce;
 pub(crate) mod sequencer_keys;

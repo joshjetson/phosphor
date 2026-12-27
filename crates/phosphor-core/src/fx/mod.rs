@@ -55,31 +55,51 @@ pub const BYPASS_FADE_SECONDS: f32 = 0.008;
 pub enum FxTarget {
     /// The insert chain on the track with this id.
     Track(usize),
-    /// The chain on send bus A.
-    BusA,
-    /// The chain on send bus B.
-    BusB,
+    /// The chain on a return.
+    Return(ReturnSlot),
     /// The chain on the master bus, ahead of the safety limiter.
     Master,
 }
 
-/// Which of the two send buses a level is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SendSlot {
-    A,
-    B,
-}
+/// The most returns a song has. Eight covers how people mix — two to four
+/// is usual, a mix engineer's template six or more — and bounds what every
+/// strip's sends cost a block: a fixed array of eight levels, 32 bytes, and
+/// at most eight returns' worth of work on a Raspberry Pi.
+pub const MAX_RETURNS: usize = 8;
 
-impl SendSlot {
-    /// The two, in the order they are drawn.
-    pub const ALL: [SendSlot; 2] = [SendSlot::A, SendSlot::B];
+/// Which return a send feeds, by the slot it holds in the mixer.
+///
+/// An identity rather than a place: a return keeps its slot when another
+/// is deleted, so no send ever points at the wrong return. The letter a
+/// player sees — A, B, C — is the return's *place* among the live returns,
+/// worked out where it is drawn, as Ableton letters them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ReturnSlot(u8);
 
+impl ReturnSlot {
+    /// The return in slot `index`, if there is such a slot.
     #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::A => "a",
-            Self::B => "b",
-        }
+    pub const fn new(index: usize) -> Option<Self> {
+        if index < MAX_RETURNS { Some(Self(index as u8)) } else { None }
+    }
+
+    /// Slot `index`, which must be below [`MAX_RETURNS`]: for the fixed
+    /// slots a new song opens with.
+    #[must_use]
+    pub const fn at(index: usize) -> Self {
+        assert!(index < MAX_RETURNS);
+        Self(index as u8)
+    }
+
+    /// Where this return's level sits in a strip's sends.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self.0 as usize
+    }
+
+    /// Every slot, in order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..MAX_RETURNS as u8).map(Self)
     }
 }
 

@@ -22,7 +22,7 @@
 //! into the control's value through its taper. A cutoff whose knob is in
 //! octaves wobbles in octaves; a fader in decibels wobbles in decibels.
 
-use crate::fx::SendSlot;
+use crate::fx::ReturnSlot;
 use crate::transport::Transport;
 
 /// The most LFOs one track carries. A fixed number, so the engine's room for
@@ -47,7 +47,7 @@ pub enum Target {
     Effect { slot: usize, param: usize },
     Volume,
     Pan,
-    Send(SendSlot),
+    Send(ReturnSlot),
 }
 
 /// A change to the order of a track's inserts, which an LFO on one of them

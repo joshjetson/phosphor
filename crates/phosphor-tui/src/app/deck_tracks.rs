@@ -89,7 +89,7 @@ impl App {
         };
         let steps = steps_between(current, target);
         if steps != 0 {
-            self.step_mix(idx, crate::state::TrackElement::Volume, steps);
+            self.step_mix(idx, phosphor_app::midi_learn::Mix::Volume, steps);
         }
         let now = self.nav.tracks[idx].volume_db().map(|db| db.round() as i32);
         self.deck.held[slot] = Some((idx, now));

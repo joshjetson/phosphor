@@ -430,7 +430,7 @@ fn the_quanta_read_back_from_their_words() {
 fn a_track_on_the_preview_or_a_faded_deck_never_reaches_the_main_through_its_sends() {
     let mut rig = Rig::new(120.0);
     let _ = gate_track(&mut rig);
-    rig.tx.send(MixerCommand::SetSendLevel { track_id: 7, send: crate::fx::SendSlot::A, gain: 1.0 }).unwrap();
+    rig.tx.send(MixerCommand::SetSendLevel { track_id: 7, send: crate::fx::ReturnSlot::at(0), gain: 1.0 }).unwrap();
     rig.send(PlaygroundCommand::Launch { player: PlayerId::Preview, source: track_source(0) });
     rig.run(BAR_FRAMES / 2, 512);
     assert!(rig.main.iter().all(|&s| s == 0.0), "the preview reached the main through a send");
@@ -443,7 +443,7 @@ fn a_track_on_the_preview_or_a_faded_deck_never_reaches_the_main_through_its_sen
 
     let mut rig = Rig::new(120.0);
     let _ = gate_track(&mut rig);
-    rig.tx.send(MixerCommand::SetSendLevel { track_id: 7, send: crate::fx::SendSlot::A, gain: 1.0 }).unwrap();
+    rig.tx.send(MixerCommand::SetSendLevel { track_id: 7, send: crate::fx::ReturnSlot::at(0), gain: 1.0 }).unwrap();
     // The fader is moved a block ahead: a move ramps across its block.
     rig.send(PlaygroundCommand::Crossfader(1.0));
     rig.run(512, 512);

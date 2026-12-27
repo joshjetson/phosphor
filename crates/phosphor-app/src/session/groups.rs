@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use phosphor_core::fx::SendSlot;
+use phosphor_core::fx::ReturnSlot;
 use phosphor_core::project::TrackKind;
 
 use super::{chain_from_session, chain_to_session, is_false, is_zero, SessionFx};
@@ -64,8 +64,8 @@ impl SessionGroup {
                 folded: group.folded,
                 color_index: group.color_index,
                 pan: group.pan,
-                send_a: group.send(SendSlot::A),
-                send_b: group.send(SendSlot::B),
+                send_a: group.send(ReturnSlot::at(0)),
+                send_b: group.send(ReturnSlot::at(1)),
                 fx: chain_to_session(&group.fx_chain),
                 lfos: crate::lfo::session::to_session(group),
             });
@@ -83,7 +83,8 @@ impl SessionGroup {
         strip.soloed = self.soloed;
         strip.folded = self.folded;
         strip.pan = self.pan;
-        strip.sends = [self.send_a, self.send_b];
+        strip.sends[0] = self.send_a;
+        strip.sends[1] = self.send_b;
         let (chain, dropped) = chain_from_session(&self.fx);
         if dropped > 0 {
             tracing::warn!("group '{}': {dropped} effect(s) are not in this build", self.name);

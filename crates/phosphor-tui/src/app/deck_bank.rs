@@ -11,7 +11,7 @@
 
 use super::*;
 
-use phosphor_app::state::{FxType, FxView, SeqBand, TrackElement};
+use phosphor_app::state::{FxType, FxView, SeqBand};
 use phosphor_app::surface::layout::COLUMNS;
 use phosphor_app::surface::screen::{screen, Screen};
 
@@ -36,7 +36,7 @@ pub(crate) enum Ctl {
     /// A row of the chop screen.
     Chop(usize),
     /// A track's fader, pan or send.
-    Mix { track: usize, element: TrackElement },
+    Mix { track: usize, mix: phosphor_app::midi_learn::Mix },
 }
 
 /// One knob's name and what it turns.
@@ -176,24 +176,24 @@ impl App {
             .collect()
     }
 
-    /// The selected track's strip: its fader, pan and sends.
+    /// The selected track's strip: its fader, its pan and a send into every
+    /// return, lettered as the screen letters them — eight returns at most,
+    /// so the strip is ten knobs and never more than two pages.
     fn strip_knobs(&self) -> Vec<Knob> {
+        use phosphor_app::midi_learn::Mix;
         let track = self.nav.track_cursor;
-        [
-            ("vol", TrackElement::Volume),
-            ("pan", TrackElement::Pan),
-            ("send A", TrackElement::SendA),
-            ("send B", TrackElement::SendB),
-        ]
-        .into_iter()
-        .map(|(label, element)| knob(label, Ctl::Mix { track, element }))
-        .collect()
+        let fixed = [("vol".to_string(), Mix::Volume), ("pan".to_string(), Mix::Pan)];
+        let sends = self.nav.returns().enumerate().map(|(place, (_, slot))| {
+            (format!("send {}", phosphor_app::state::returns::place_letter(place)), Mix::Send(slot))
+        });
+        fixed.into_iter().chain(sends).map(|(label, mix)| knob(label, Ctl::Mix { track, mix })).collect()
     }
 
     /// The song: each fader's track's pan, above the fader.
     fn pan_knobs(&self) -> Vec<Knob> {
+        use phosphor_app::midi_learn::Mix;
         self.deck_bank_tracks()
-            .map(|track| knob(self.nav.tracks[track].name.clone(), Ctl::Mix { track, element: TrackElement::Pan }))
+            .map(|track| knob(self.nav.tracks[track].name.clone(), Ctl::Mix { track, mix: Mix::Pan }))
             .collect()
     }
 
@@ -256,26 +256,9 @@ impl App {
                     }
                     self.press_chord(phosphor_app::surface::binding::Chord::ch(key));
                 }
-                Ctl::Mix { track, element } => self.step_mix(track, element, sign),
+                Ctl::Mix { track, mix } => self.step_mix(track, mix, sign),
             }
         }
-    }
-
-    /// One step of a track's fader, pan or send, from anywhere: the strip's
-    /// own step functions, pointed at that track for the moment.
-    pub(crate) fn step_mix(&mut self, track: usize, element: TrackElement, steps: i32) {
-        if track >= self.nav.tracks.len() {
-            return;
-        }
-        let saved = (self.nav.track_cursor, self.nav.track_element);
-        self.nav.track_cursor = track;
-        self.nav.track_element = element;
-        if element == TrackElement::Volume {
-            self.step_fader(steps);
-        } else {
-            self.step_routing(steps);
-        }
-        (self.nav.track_cursor, self.nav.track_element) = saved;
     }
 
     /// A column knob's push: say what it is.

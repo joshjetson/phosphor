@@ -85,8 +85,8 @@ fn fader_position(volume: f32) -> f32 {
 fn device_words(ctx: &TrackCtx) -> std::borrow::Cow<'static, str> {
     use std::borrow::Cow;
     let track = ctx.track;
-    if let Some(slot) = track.send_slot() {
-        return phosphor_app::fx::bus_label(&track.fx_chain, slot);
+    if let Some(slot) = track.return_slot() {
+        return Cow::Owned(ctx.nav.return_name(slot).unwrap_or_default());
     }
     if track.is_group() {
         let held = ctx.nav.group_members(ctx.index).len();
@@ -284,22 +284,28 @@ impl Cells {
         // the fader does; the cursor on it reads the setting it turns.
         let routing = (!is_special).then(|| {
             use phosphor_app::lfo::Target;
-            use phosphor_core::fx::SendSlot;
             let now = |target, base, focused| super::lfo::Mark::strip_value(track, target, base, focused);
-            let send_cell = |send: SendSlot, focused: bool| match phosphor_dsp::meter::db_of(now(Target::Send(send), track.send(send), focused)) {
-                Some(db) => format!("{:>3}", db.round() as i32),
-                None => "  \u{00b7}".to_string(),
+            // The two cells are the first two returns by place, A and B,
+            // whatever slots they are in; a song with fewer has a quiet dot.
+            let send_cell = |place: usize, element: TrackElement| {
+                let focused = focus(element);
+                let Some(slot) = nav.return_at_place(place) else {
+                    return Span::styled("  \u{00b7}", cell(false, focused, tc));
+                };
+                let text = match phosphor_dsp::meter::db_of(now(Target::Send(slot), track.send(slot), focused)) {
+                    Some(db) => format!("{:>3}", db.round() as i32),
+                    None => "  \u{00b7}".to_string(),
+                };
+                Span::styled(text, cell(track.send(slot) > 0.0, focused, tc))
             };
             let pan_f = focus(TrackElement::Pan);
-            let a_f = focus(TrackElement::SendA);
-            let b_f = focus(TrackElement::SendB);
             [
                 Span::styled(
                     format!("{:>3}", phosphor_app::format::pan_label(now(Target::Pan, track.pan, pan_f))),
                     cell(track.pan.abs() > 0.001, pan_f, tc),
                 ),
-                Span::styled(send_cell(SendSlot::A, a_f), cell(track.send(SendSlot::A) > 0.0, a_f, tc)),
-                Span::styled(send_cell(SendSlot::B, b_f), cell(track.send(SendSlot::B) > 0.0, b_f, tc)),
+                send_cell(0, TrackElement::SendA),
+                send_cell(1, TrackElement::SendB),
             ]
         });
 

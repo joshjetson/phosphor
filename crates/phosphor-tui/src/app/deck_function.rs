@@ -65,7 +65,7 @@ impl App {
                     let Some(master) = self.nav.tracks.iter().position(|t| t.kind == TrackKind::Master) else {
                         return;
                     };
-                    self.step_mix(master, crate::state::TrackElement::Volume, if up { 1 } else { -1 });
+                    self.step_mix(master, phosphor_app::midi_learn::Mix::Volume, if up { 1 } else { -1 });
                 }
                 FnTarget::Loop => {
                     self.edit_loop_range(|l, map| if up { l.move_end_right(map) } else { l.move_end_left(map) });

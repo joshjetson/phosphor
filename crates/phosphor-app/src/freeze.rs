@@ -210,7 +210,7 @@ pub fn stem(tracks: &[TrackState], index: usize) -> Vec<TrackState> {
     let mut alone = track.clone();
     alone.volume = 1.0;
     alone.pan = TrackState::CENTRE_PAN;
-    alone.sends = [0.0; 2];
+    alone.sends = [0.0; phosphor_core::fx::MAX_RETURNS];
     alone.muted = false;
     alone.soloed = false;
     alone.group = None;

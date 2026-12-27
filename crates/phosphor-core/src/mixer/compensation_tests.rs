@@ -100,8 +100,8 @@ fn mix(plan: Option<Latencies>, send_through_late_bus: bool) -> Vec<usize> {
     }
     if send_through_late_bus {
         // Track 1 is heard direct and through a late bus as well.
-        tx.send(MixerCommand::AddFx { target: FxTarget::BusA, slot: 0, effect: Box::new(Late::new(16)) }).unwrap();
-        tx.send(MixerCommand::SetSendLevel { track_id: 1, send: crate::fx::SendSlot::A, gain: 1.0 }).unwrap();
+        tx.send(MixerCommand::AddFx { target: FxTarget::Return(crate::fx::ReturnSlot::at(0)), slot: 0, effect: Box::new(Late::new(16)) }).unwrap();
+        tx.send(MixerCommand::SetSendLevel { track_id: 1, send: crate::fx::ReturnSlot::at(0), gain: 1.0 }).unwrap();
     } else {
         tx.send(MixerCommand::AddFx { target: FxTarget::Track(0), slot: 0, effect: Box::new(Late::new(32)) }).unwrap();
     }
@@ -187,7 +187,7 @@ fn a_late_bus_returns_with_the_dry_signal_it_was_sent() {
     assert_eq!(mix(None, true), [0, 16], "uncompensated, the bus's return comes after");
     let latencies = Latencies {
         tracks: vec![TrackLatency { track_id: 0, frames: 0 }, TrackLatency { track_id: 1, frames: 0 }],
-        buses: [16, 0],
+        buses: super::compensation::two_returns(16, 0),
         master: 0,
     };
     assert_eq!(mix(Some(latencies), true), [16], "compensated, the dry clicks wait for the return");

@@ -290,13 +290,13 @@ fn a_tap_a_frozen_region_and_a_bus_handle_replaced_free_nothing_there() {
     // Only the tap holds its rings: the screen's ends are let go of here.
     let tap = || crate::record_tap::record_tap(48_000).0;
     let region = || Some(crate::clip::MidiClip::new(0, 960, vec![ClipEvent::new(0, 0x90, 60, 100)]));
-    let bus = || Arc::new(TrackHandle::new(usize::MAX, TrackKind::SendA));
+    let bus = || Arc::new(TrackHandle::new(usize::MAX, TrackKind::Return(ReturnSlot::at(0))));
     for _ in 0..2 {
         let commands = vec![
             MixerCommand::SetRecordTap { track_id: 0, tap: tap() },
             MixerCommand::SetSetTap(tap()),
             MixerCommand::SetFrozen { track_id: 0, region: region(), ring_from: i64::MAX },
-            MixerCommand::AddTrack { kind: TrackKind::SendA, handle: bus() },
+            MixerCommand::AddTrack { kind: TrackKind::Return(ReturnSlot::at(0)), handle: bus() },
         ];
         assert_eq!(touched_applying(&mut mixer, commands), (0, 0), "a replaced tap, region or handle was freed in the mix");
     }

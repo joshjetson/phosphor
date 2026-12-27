@@ -197,8 +197,8 @@ mod tests {
             let transport = app.engine.transport.clone();
             let mut rig = Self { app, mixer, transport, _clip_rx: clip_rx, frames: 0 };
             // The send buses ship loaded; nothing here is about them.
-            rig.clear_bus(TrackKind::SendA);
-            rig.clear_bus(TrackKind::SendB);
+            rig.clear_bus(TrackKind::Return(phosphor_core::fx::ReturnSlot::at(0)));
+            rig.clear_bus(TrackKind::Return(phosphor_core::fx::ReturnSlot::at(1)));
             rig
         }
 

@@ -94,7 +94,7 @@ mod tests {
         let heard = scratch("heard-master");
         app.do_save(heard.to_str().unwrap());
 
-        for kind in [TrackKind::Master, TrackKind::SendB] {
+        for kind in [TrackKind::Master, TrackKind::Return(phosphor_core::fx::ReturnSlot::at(1))] {
             app.nav.tracks.iter_mut().find(|t| t.kind == kind).unwrap().muted = true;
         }
         let muted = scratch("muted-master");
@@ -102,11 +102,11 @@ mod tests {
 
         app.do_load(heard.to_str().unwrap());
         assert!(!muted_of(&app, TrackKind::Master), "a song saved heard opened with the last song's muted master");
-        assert!(!muted_of(&app, TrackKind::SendB));
+        assert!(!muted_of(&app, TrackKind::Return(phosphor_core::fx::ReturnSlot::at(1))));
         app.do_load(muted.to_str().unwrap());
         assert!(muted_of(&app, TrackKind::Master), "the master's mute was not kept with the song");
-        assert!(muted_of(&app, TrackKind::SendB));
-        assert!(!muted_of(&app, TrackKind::SendA));
+        assert!(muted_of(&app, TrackKind::Return(phosphor_core::fx::ReturnSlot::at(1))));
+        assert!(!muted_of(&app, TrackKind::Return(phosphor_core::fx::ReturnSlot::at(0))));
     }
 
     #[test]

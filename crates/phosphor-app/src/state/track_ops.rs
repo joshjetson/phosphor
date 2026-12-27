@@ -2,7 +2,7 @@
 
 use super::*;
 
-use phosphor_core::fx::{Effect, FxTarget, SendSlot};
+use phosphor_core::fx::{Effect, FxTarget, ReturnSlot};
 
 /// What came of asking for an effect.
 ///
@@ -570,8 +570,8 @@ const BUS_IDS: [usize; 3] = [usize::MAX, usize::MAX - 1, usize::MAX - 2];
 /// [`TrackState::is_live`].
 pub fn initial_tracks() -> Vec<TrackState> {
     let strips = [
-        ("snd a", 5, TrackKind::SendA),
-        ("snd b", 6, TrackKind::SendB),
+        ("snd a", 5, TrackKind::Return(ReturnSlot::at(0))),
+        ("snd b", 6, TrackKind::Return(ReturnSlot::at(1))),
         ("mstr", 7, TrackKind::Master),
     ];
     strips
@@ -589,8 +589,7 @@ pub fn initial_tracks() -> Vec<TrackState> {
             handle.config.set_volume(1.0);
             track.volume = 1.0;
             track.fx_chain = match kind {
-                TrackKind::SendA => crate::fx::bus_default_chain(SendSlot::A),
-                TrackKind::SendB => crate::fx::bus_default_chain(SendSlot::B),
+                TrackKind::Return(slot) => crate::fx::bus_default_chain(slot),
                 _ => Vec::new(),
             };
             track.handle = Some(handle);

@@ -19,7 +19,7 @@ use phosphor_plugin::{MidiEvent, Plugin};
 use crate::clip::{ClipEvent, ClipSnapshot, MidiClip, RecordBuffer};
 use crate::engine::VuLevels;
 use crate::fx::{
-    pan_gains, Effect, FxChain, FxContext, FxScratch, FxTarget, GrBallistics, GrMeter, SendSlot,
+    pan_gains, Effect, FxChain, FxContext, FxScratch, FxTarget, GrBallistics, GrMeter, ReturnSlot, MAX_RETURNS,
 };
 use crate::metronome::Metronome;
 use crate::parallel::{EachMut, Workers};
@@ -103,9 +103,12 @@ pub struct Mixer {
     /// the delay compensation. See [`compensation::is_monitored`].
     live_input: bool,
     limiter_gr_meter: Arc<GrMeter>,
-    /// The two send buses, A and B.
-    bus_a: BusStrip,
-    bus_b: BusStrip,
+    /// The returns, one per slot, every one built — buffers and all — with
+    /// the mixer, off the audio thread. A song's return is a slot the front
+    /// end has attached a handle and a chain to; adding one moves nothing
+    /// into the callback but those, and an unused slot is skipped whole (see
+    /// [`bus::return_bus`]).
+    returns: [BusStrip; MAX_RETURNS],
     /// The master's own six inserts, between the mix and the limiter.
     master_chain: FxChain,
     /// The master row's handle, for its meter. See the `AddTrack` arm.
@@ -320,8 +323,7 @@ impl Mixer {
             limiting: true,
             live_input: true,
             limiter_gr_meter: Arc::new(GrMeter::new()),
-            bus_a: BusStrip::new(sample_rate, max_buffer_size),
-            bus_b: BusStrip::new(sample_rate, max_buffer_size),
+            returns: std::array::from_fn(|_| BusStrip::new(sample_rate, max_buffer_size)),
             master_chain: FxChain::new(sample_rate),
             master_handle: None,
             fx_scratch: FxScratch::new(max_buffer_size),
@@ -504,8 +506,7 @@ impl Mixer {
                 .iter_mut()
                 .find(|t| t.id == id)
                 .map(|t| &mut t.chain),
-            FxTarget::BusA => Some(&mut self.bus_a.chain),
-            FxTarget::BusB => Some(&mut self.bus_b.chain),
+            FxTarget::Return(slot) => Some(&mut self.returns[slot.index()].chain),
             FxTarget::Master => Some(&mut self.master_chain),
         }
     }

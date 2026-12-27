@@ -12,6 +12,7 @@
 //! key, or a button that sends a control change.
 
 use crate::plugins::PluginId;
+use crate::state::returns::slot_letter;
 use crate::state::InstrumentType;
 
 /// A control on the selected track's strip.
@@ -19,8 +20,10 @@ use crate::state::InstrumentType;
 pub enum Mix {
     Volume,
     Pan,
-    SendA,
-    SendB,
+    /// The send into a return, by the return's slot — an identity, so a
+    /// knob or an LFO on the reverb's send stays on it when another return
+    /// is deleted and the letters move.
+    Send(phosphor_core::fx::ReturnSlot),
 }
 
 /// A switch: one press, one action.
@@ -54,24 +57,39 @@ pub enum Target {
 }
 
 impl Mix {
-    pub(crate) const ALL: [Self; 4] = [Self::Volume, Self::Pan, Self::SendA, Self::SendB];
+    /// The controls the learn list always shows: the strip's own, and the
+    /// sends into the two returns every new song opens with.
+    pub(crate) const ALL: [Self; 4] =
+        [Self::Volume, Self::Pan, Self::Send(phosphor_core::fx::ReturnSlot::at(0)), Self::Send(phosphor_core::fx::ReturnSlot::at(1))];
 
-    /// The word it is kept under — in the MIDI map, and in a song's LFOs.
-    pub(crate) fn key(self) -> &'static str {
+    /// The word it is kept under — in the MIDI map, and in a song's LFOs:
+    /// `send-a` for slot one, as it always was, up to `send-h`.
+    pub(crate) fn key(self) -> std::borrow::Cow<'static, str> {
         match self {
-            Self::Volume => "volume",
-            Self::Pan => "pan",
-            Self::SendA => "send-a",
-            Self::SendB => "send-b",
+            Self::Volume => "volume".into(),
+            Self::Pan => "pan".into(),
+            Self::Send(slot) => format!("send-{}", slot_letter(slot).to_ascii_lowercase()).into(),
         }
     }
 
-    fn label(self) -> &'static str {
+    /// [`Mix::key`] read back.
+    pub(crate) fn from_key(word: &str) -> Option<Self> {
+        match word {
+            "volume" => Some(Self::Volume),
+            "pan" => Some(Self::Pan),
+            _ => {
+                let &[letter] = word.strip_prefix("send-")?.as_bytes() else { return None };
+                let index = usize::from(letter.checked_sub(b'a')?);
+                Some(Self::Send(phosphor_core::fx::ReturnSlot::new(index)?))
+            }
+        }
+    }
+
+    fn label(self) -> std::borrow::Cow<'static, str> {
         match self {
-            Self::Volume => "track volume",
-            Self::Pan => "track pan",
-            Self::SendA => "track send A",
-            Self::SendB => "track send B",
+            Self::Volume => "track volume".into(),
+            Self::Pan => "track pan".into(),
+            Self::Send(slot) => format!("track send {}", slot_letter(slot)).into(),
         }
     }
 }
@@ -196,7 +214,7 @@ impl Target {
                 Self::Instrument { instrument, param }
             }
             ("plugin", word) => Self::Plugin { plugin: plugin_from_word(word)?, param: parts.next()?.parse().ok()? },
-            ("mix", name) => Self::Mix(Mix::ALL.into_iter().find(|m| m.key() == name)?),
+            ("mix", name) => Self::Mix(Mix::from_key(name)?),
             ("button", name) => Self::Button(Button::ALL.into_iter().find(|b| b.key() == name)?),
             _ => return None,
         };

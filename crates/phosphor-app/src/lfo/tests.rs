@@ -2,6 +2,7 @@ use super::panel::{self, Row};
 use super::session::{from_session, target_from_key, target_key, to_session, SessionLfo};
 use super::*;
 use crate::state::FxInstance;
+use phosphor_core::fx::ReturnSlot;
 use phosphor_core::project::TrackKind;
 
 fn synth_track() -> TrackState {
@@ -63,10 +64,10 @@ fn a_knob_carries_one_and_a_switch_is_refused() {
     assert!(matches!(fx(1, phosphor_dsp::fx::reverb::PARAM_DECAY_S), Ok(Taper::Log { .. })));
     assert_eq!(fx(5, 0), Err(Refusal::Switch), "no effect there");
 
-    for strip in [Target::Volume, Target::Pan, Target::Send(SendSlot::A)] {
+    for strip in [Target::Volume, Target::Pan, Target::Send(ReturnSlot::at(0))] {
         assert!(taper(&track, strip).is_ok());
     }
-    let bus = TrackState::new("rvb", 0, false, TrackKind::SendA, Vec::new());
+    let bus = TrackState::new("rvb", 0, false, TrackKind::Return(ReturnSlot::at(0)), Vec::new());
     assert!(!takes_lfos(&bus));
     assert!(takes_lfos(&track));
 }
@@ -90,7 +91,7 @@ fn names_are_the_players_words() {
     ];
     assert_eq!(name(&track, Target::Effect { slot: 0, param: 13 }), "eq 3freq");
     assert_eq!(name(&track, Target::Effect { slot: 1, param: phosphor_dsp::fx::reverb::PARAM_MIX }), "rvb mix");
-    assert_eq!(name(&track, Target::Send(SendSlot::B)), "send b");
+    assert_eq!(name(&track, Target::Send(ReturnSlot::at(1))), "send b");
 }
 
 #[test]
@@ -100,8 +101,8 @@ fn every_target_survives_its_own_words() {
         Target::Effect { slot: 2, param: 11 },
         Target::Volume,
         Target::Pan,
-        Target::Send(SendSlot::A),
-        Target::Send(SendSlot::B),
+        Target::Send(ReturnSlot::at(0)),
+        Target::Send(ReturnSlot::at(1)),
     ];
     for target in all {
         assert_eq!(target_from_key(&target_key(target)), Some(target), "{}", target_key(target));

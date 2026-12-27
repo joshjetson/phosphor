@@ -252,7 +252,7 @@ fn a_track_moved_by_lfos_reaches_no_allocator() {
         Target::Effect { slot: 0, param: 0 },
         Target::Volume,
         Target::Pan,
-        Target::Send(SendSlot::A),
+        Target::Send(ReturnSlot::at(0)),
     ];
     for (slot, target) in every.into_iter().enumerate() {
         for track_id in [0, 3] {

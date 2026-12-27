@@ -254,11 +254,10 @@ pub fn mix_warning(tracks: &[TrackState]) -> Option<String> {
 }
 
 /// What a bus strip is called in a sentence.
-fn strip_name(strip: &TrackState) -> &'static str {
+fn strip_name(strip: &TrackState) -> String {
     match strip.kind {
-        phosphor_core::project::TrackKind::SendA => "send A",
-        phosphor_core::project::TrackKind::SendB => "send B",
-        _ => "the master",
+        phosphor_core::project::TrackKind::Return(slot) => format!("send {}", super::returns::slot_letter(slot)),
+        _ => "the master".into(),
     }
 }
 

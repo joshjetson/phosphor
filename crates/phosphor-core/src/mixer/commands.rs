@@ -102,6 +102,8 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetFxParam { .. }
         | MixerCommand::SetFxBypass { .. }
         | MixerCommand::SetSendLevel { .. }
+        // Eight such fields, on one track found once.
+        | MixerCommand::SetSends { .. }
         | MixerCommand::SetPan { .. }
         | MixerCommand::SetKeySource { .. }
         | MixerCommand::SetKeyListen { .. }
@@ -286,14 +288,14 @@ impl Mixer {
     fn apply_one(&mut self, cmd: MixerCommand) {
         match cmd {
             // The `kind` finally decides something: a bus handle attaches to
-            // the strip it names instead of becoming a track. The two send
-            // buses and the master are single, permanent strips — a second
-            // `AddTrack` for one of them replaces the handle rather than
-            // making a second bus; the one it replaces goes home.
+            // the strip it names instead of becoming a track. The returns'
+            // slots and the master are permanent strips, built with the
+            // mixer — a second `AddTrack` for one of them replaces the
+            // handle rather than making a second bus; the one it replaces
+            // goes home.
             MixerCommand::AddTrack { kind, handle } => {
                 let strip = match kind {
-                    TrackKind::SendA => &mut self.bus_a.handle,
-                    TrackKind::SendB => &mut self.bus_b.handle,
+                    TrackKind::Return(slot) => &mut self.returns[slot.index()].handle,
                     // The master's handle carries its fader and mute, read
                     // once a block after the master's inserts, and the meter
                     // its own row on the track strip draws.
@@ -648,13 +650,14 @@ impl Mixer {
             // ── Sends, pan, key ──
             MixerCommand::SetSendLevel { track_id, send, gain } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
-                    // Clamped here rather than at the call site, for the same
-                    // reason `TrackConfig::set_volume` is: this multiplies
-                    // every sample of a bus feed, and a UI arithmetic slip
-                    // would otherwise be a full-scale burst.
-                    let gain = if gain.is_nan() { 0.0 } else { gain.clamp(0.0, 1.0) };
-                    track.send[lfo::send_index(send)] = gain;
-                    track.rebase_lfos(Target::Send(send), gain);
+                    track.set_send(send, gain);
+                }
+            }
+            MixerCommand::SetSends { track_id, gains } => {
+                if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
+                    for (slot, gain) in ReturnSlot::all().zip(gains) {
+                        track.set_send(slot, gain);
+                    }
                 }
             }
             MixerCommand::SetPan { track_id, pan } => {

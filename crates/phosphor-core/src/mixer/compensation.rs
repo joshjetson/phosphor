@@ -79,8 +79,8 @@ pub struct Compensation {
     pub(super) tracks: Vec<(usize, Option<DelayLine>)>,
     /// The tracks' direct sum to the master, held back by the latest bus.
     pub(super) direct: Option<DelayLine>,
-    /// Send A's and send B's returns.
-    pub(super) buses: [Option<DelayLine>; 2],
+    /// Each return's line, by its slot.
+    pub(super) buses: [Option<DelayLine>; crate::fx::MAX_RETURNS],
     /// How late everything is heard, in frames: the latest track, the latest
     /// bus and the master's own inserts. What the screen reports.
     pub total: usize,
@@ -104,8 +104,9 @@ pub(super) fn apply(mixer: &mut super::Mixer, plan: &mut Compensation) {
         }
     }
     take(&mut mixer.direct_pdc, &mut plan.direct);
-    take(&mut mixer.bus_a.pdc, &mut plan.buses[0]);
-    take(&mut mixer.bus_b.pdc, &mut plan.buses[1]);
+    for (bus, line) in mixer.returns.iter_mut().zip(&mut plan.buses) {
+        take(&mut bus.pdc, line);
+    }
     mixer.pdc_total = plan.total;
 }
 
@@ -134,8 +135,10 @@ pub struct TrackLatency {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Latencies {
     pub tracks: Vec<TrackLatency>,
-    /// Send A's and send B's inserts.
-    pub buses: [usize; 2],
+    /// Each return's inserts, by its slot: `None` for a slot with no return
+    /// in it, which is held back by nothing — eight lines for a song of two
+    /// returns would run six empty slots every block for no one.
+    pub buses: [Option<usize>; crate::fx::MAX_RETURNS],
     /// The master's inserts.
     pub master: usize,
 }
@@ -144,7 +147,7 @@ impl Latencies {
     /// Whether any path is late at all. A mix where none is needs no lines.
     #[must_use]
     pub fn is_late(&self) -> bool {
-        self.master > 0 || self.buses.iter().any(|&b| b > 0) || self.tracks.iter().any(|t| t.frames > 0)
+        self.master > 0 || self.buses.iter().any(|&b| b.unwrap_or(0) > 0) || self.tracks.iter().any(|t| t.frames > 0)
     }
 }
 
@@ -155,14 +158,23 @@ impl Compensation {
     pub fn plan(latencies: &Latencies) -> Self {
         let line = |frames: usize| (frames > 0).then(|| DelayLine::new(frames));
         let latest_track = latencies.tracks.iter().map(|t| t.frames).max().unwrap_or(0);
-        let latest_bus = latencies.buses.iter().copied().max().unwrap_or(0);
+        let latest_bus = latencies.buses.iter().flatten().copied().max().unwrap_or(0);
         Self {
             tracks: latencies.tracks.iter().map(|t| (t.track_id, line(latest_track - t.frames))).collect(),
             direct: line(latest_bus),
-            buses: latencies.buses.map(|frames| line(latest_bus - frames)),
+            buses: latencies.buses.map(|frames| frames.and_then(|frames| line(latest_bus - frames))),
             total: latest_track + latest_bus + latencies.master,
         }
     }
+}
+
+/// A song's first two returns' latencies, the other slots empty.
+#[cfg(test)]
+pub(super) fn two_returns(a: usize, b: usize) -> [Option<usize>; crate::fx::MAX_RETURNS] {
+    let mut buses = [None; crate::fx::MAX_RETURNS];
+    buses[0] = Some(a);
+    buses[1] = Some(b);
+    buses
 }
 
 #[cfg(test)]
@@ -184,20 +196,21 @@ mod tests {
     fn every_path_is_held_back_to_the_latest() {
         let latencies = Latencies {
             tracks: vec![TrackLatency { track_id: 4, frames: 64 }, TrackLatency { track_id: 7, frames: 0 }],
-            buses: [10, 0],
+            buses: two_returns(10, 0),
             master: 5,
         };
         let plan = Compensation::plan(&latencies);
         let frames = |line: &Option<DelayLine>| line.as_ref().map_or(0, DelayLine::frames);
         assert_eq!(plan.tracks.iter().map(|(id, l)| (*id, frames(l))).collect::<Vec<_>>(), [(4, 0), (7, 64)]);
         assert_eq!(frames(&plan.direct), 10, "the direct sum waits for the latest bus");
-        assert_eq!(plan.buses.each_ref().map(frames), [0, 10]);
+        assert_eq!(plan.buses.each_ref().map(frames)[..2], [0, 10]);
+        assert!(plan.buses[2..].iter().all(Option::is_none), "a slot with no return is held back by nothing");
         assert_eq!(plan.total, 64 + 10 + 5);
     }
 
     #[test]
     fn a_mix_with_no_latency_has_no_lines() {
-        let latencies = Latencies { tracks: vec![TrackLatency { track_id: 0, frames: 0 }], buses: [0, 0], master: 0 };
+        let latencies = Latencies { tracks: vec![TrackLatency { track_id: 0, frames: 0 }], buses: two_returns(0, 0), master: 0 };
         let plan = Compensation::plan(&latencies);
         assert!(plan.tracks.iter().all(|(_, l)| l.is_none()) && plan.direct.is_none());
         assert!(plan.buses.iter().all(Option::is_none) && plan.total == 0);

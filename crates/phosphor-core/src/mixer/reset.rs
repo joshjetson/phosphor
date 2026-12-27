@@ -87,10 +87,11 @@ impl Mixer {
         if spare_playground {
             return;
         }
-        for bus in [&mut self.bus_a, &mut self.bus_b] {
+        for bus in &mut self.returns {
             bus.chain.reset();
             bus.buf_l.fill(0.0);
             bus.buf_r.fill(0.0);
+            bus.dirty = false;
             if let Some(handle) = &bus.handle {
                 handle.vu.set(0.0, 0.0);
             }

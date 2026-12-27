@@ -1,6 +1,6 @@
 //! Track state — TrackState, TrackElement, Clip, MidiNote.
 
-use phosphor_core::fx::{FxTarget, SendSlot};
+use phosphor_core::fx::{FxTarget, ReturnSlot, MAX_RETURNS};
 use phosphor_core::project::{TrackConfig, TrackKind};
 
 // ── Track Element Navigation ──
@@ -223,14 +223,6 @@ impl Clip {
     }
 }
 
-/// Which half of the `sends` pair a bus is.
-fn send_index(slot: SendSlot) -> usize {
-    match slot {
-        SendSlot::A => 0,
-        SendSlot::B => 1,
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct TrackState {
     pub name: String,
@@ -251,10 +243,10 @@ pub struct TrackState {
     /// existed loads at 0.0 and renders exactly as it did — see
     /// `phosphor_core::fx::pan_gains`.
     pub pan: f32,
-    /// Post-fader send levels into buses A and B, as linear gains. Both
-    /// start at zero, which is −inf: a send is a thing the player opens, not
-    /// a thing they have to remember to close.
-    pub sends: [f32; 2],
+    /// Send levels into the returns, one a return slot, as linear gains.
+    /// Every one starts at zero, which is −inf: a send is a thing the player
+    /// opens, not a thing they have to remember to close.
+    pub sends: [f32; MAX_RETURNS],
     /// The track this one's sidechain keys off, by mixer id — an identity
     /// rather than a position, so adding or deleting a track above it does
     /// not silently re-point the key at something else.
@@ -417,7 +409,7 @@ impl TrackState {
             fx_chain: Vec::new(),
             midi_fx: Vec::new(),
             pan: Self::CENTRE_PAN,
-            sends: [0.0; 2],
+            sends: [0.0; MAX_RETURNS],
             key_source: None,
             key_source_name: None,
             volume: TrackConfig::DEFAULT_VOLUME,
@@ -694,21 +686,22 @@ impl TrackState {
         self.kind == TrackKind::Audio
     }
 
-    /// Whether this strip is one of the two send buses or the master.
+    /// Whether this strip is a return or the master.
     pub fn is_bus(&self) -> bool {
-        matches!(
-            self.kind,
-            TrackKind::SendA | TrackKind::SendB | TrackKind::Master
-        )
+        matches!(self.kind, TrackKind::Return(_) | TrackKind::Master)
     }
 
-    /// Which send bus this strip is, if it is one.
-    pub fn send_slot(&self) -> Option<SendSlot> {
+    /// Which return this strip is, if it is one.
+    pub fn return_slot(&self) -> Option<ReturnSlot> {
         match self.kind {
-            TrackKind::SendA => Some(SendSlot::A),
-            TrackKind::SendB => Some(SendSlot::B),
+            TrackKind::Return(slot) => Some(slot),
             _ => None,
         }
+    }
+
+    /// Whether this strip is the master.
+    pub fn is_master(&self) -> bool {
+        self.kind == TrackKind::Master
     }
 
     /// Which insert chain on the audio thread this strip's `fx_chain`
@@ -718,8 +711,7 @@ impl TrackState {
     /// yet: there is nothing to address.
     pub fn fx_target(&self) -> Option<FxTarget> {
         match self.kind {
-            TrackKind::SendA => Some(FxTarget::BusA),
-            TrackKind::SendB => Some(FxTarget::BusB),
+            TrackKind::Return(slot) => Some(FxTarget::Return(slot)),
             TrackKind::Master => Some(FxTarget::Master),
             TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => self.mixer_id.map(FxTarget::Track),
         }
@@ -741,25 +733,24 @@ impl TrackState {
     }
 
     /// A send level in decibels, or `None` when the send is closed.
-    pub fn send_db(&self, slot: SendSlot) -> Option<f32> {
-        let gain = self.sends[send_index(slot)];
-        phosphor_dsp::meter::db_of(gain)
+    pub fn send_db(&self, slot: ReturnSlot) -> Option<f32> {
+        phosphor_dsp::meter::db_of(self.send(slot))
     }
 
     /// Set a send from a level in decibels. Below the floor, the send closes.
-    pub fn set_send_db(&mut self, slot: SendSlot, db: f32) -> f32 {
+    pub fn set_send_db(&mut self, slot: ReturnSlot, db: f32) -> f32 {
         let gain = if db <= phosphor_core::fx::SILENT_DB {
             0.0
         } else {
             phosphor_core::fx::db_to_gain(db.min(Self::MAX_SEND_DB))
         };
-        self.sends[send_index(slot)] = gain;
+        self.sends[slot.index()] = gain;
         gain
     }
 
     /// A send's linear gain.
-    pub fn send(&self, slot: SendSlot) -> f32 {
-        self.sends[send_index(slot)]
+    pub fn send(&self, slot: ReturnSlot) -> f32 {
+        self.sends[slot.index()]
     }
 }
 

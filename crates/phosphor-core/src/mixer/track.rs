@@ -27,10 +27,10 @@ pub struct AudioTrack {
     pub chain: FxChain,
     /// Where the track sits in the image, −1..=1. See [`pan_gains`].
     pub(super) pan: f32,
-    /// Post-fader send levels, as linear gains. Zero — off — is where both
-    /// start, so a session that has never opened a send mixes exactly as it
-    /// did before sends existed.
-    pub(super) send: [f32; 2],
+    /// Send levels, one a return slot, as linear gains. Zero — off — is
+    /// where every one starts, so a session that has never opened a send
+    /// mixes exactly as it did before sends existed.
+    pub(super) send: [f32; MAX_RETURNS],
     /// Which track's pre-insert signal this track's chain keys off, by track
     /// id. Resolved to a position once per block; `None` is the internal key.
     pub(super) key_source: Option<usize>,
@@ -119,6 +119,17 @@ pub struct AudioTrack {
 }
 
 impl AudioTrack {
+    /// One send set to `gain`, linear, and an LFO on it re-centred there.
+    ///
+    /// Clamped here rather than at the call site, for the same reason
+    /// `TrackConfig::set_volume` is: this multiplies every sample of a bus
+    /// feed, and a UI arithmetic slip would otherwise be a full-scale burst.
+    pub(super) fn set_send(&mut self, slot: ReturnSlot, gain: f32) {
+        let gain = if gain.is_nan() { 0.0 } else { gain.clamp(0.0, 1.0) };
+        self.send[slot.index()] = gain;
+        self.rebase_lfos(crate::modulation::Target::Send(slot), gain);
+    }
+
     /// Pass one's expensive half: this track's sound — its audio clips on
     /// an audio track, its instrument playing the events assembled for it
     /// on any other — into its own buffers. Touches nothing but this track,
@@ -173,7 +184,7 @@ impl AudioTrack {
             instrument: None,
             chain: FxChain::new(sample_rate),
             pan: 0.0,
-            send: [0.0; 2],
+            send: [0.0; MAX_RETURNS],
             key_source: None,
             // Room made with the track, among its buffers, so a clip made
             // later never grows the list in the callback — past this many

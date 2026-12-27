@@ -383,7 +383,7 @@ mod tests {
         let mut map = MidiMap::default();
         map.learn(cc("Arturia MiniLab mkII", 74), inst(InstrumentType::Prophet6, 7));
         map.learn(pad(36), Target::Button(Button::PlayPause));
-        map.learn(cc("Knobs", 10), Target::Mix(Mix::SendB));
+        map.learn(cc("Knobs", 10), Target::Mix(Mix::Send(phosphor_core::fx::ReturnSlot::at(1))));
         map.binding_mut(2).unwrap().style = Style::Offset;
         map.save(&path).unwrap();
         assert!(!path.with_extension("json.tmp").exists(), "the temporary file was left behind");

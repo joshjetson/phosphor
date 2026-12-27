@@ -169,5 +169,6 @@ pub(super) fn run_bus(bus: &mut BusStrip, frames: usize, context: &FxContext<'_>
     if !bus.fed && bus.chain.is_empty() {
         return;
     }
+    bus.dirty = true;
     bus.chain.process(&mut bus.buf_l[..frames], &mut bus.buf_r[..frames], context, &mut bus.fx_scratch);
 }

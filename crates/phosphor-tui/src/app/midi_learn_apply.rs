@@ -48,7 +48,7 @@ impl App {
         match (target, step) {
             (Target::Mix(mix), Move::To(position)) => self.move_learned_mix(index, mix, position),
             (Target::Mix(mix), Move::By(clicks)) => {
-                self.step_mix(self.nav.track_cursor, element_of(mix), clicks);
+                self.step_mix(self.nav.track_cursor, mix, clicks);
             }
             (Target::Instrument { param, .. }, Move::To(position)) => {
                 self.move_learned_control(index, target, param, position);
@@ -102,13 +102,11 @@ impl App {
 
     /// Where the selected track's strip control is, on its ladder.
     fn mix_rung(&self, mix: Mix) -> Option<i32> {
-        use phosphor_core::fx::SendSlot;
         let track = self.nav.tracks.get(self.nav.track_cursor)?;
         Some(match mix {
             Mix::Volume => ladder::volume_rung(track.volume_db()),
             Mix::Pan => ladder::pan_rung(track.pan),
-            Mix::SendA => ladder::send_rung(track.send_db(SendSlot::A)),
-            Mix::SendB => ladder::send_rung(track.send_db(SendSlot::B)),
+            Mix::Send(slot) => ladder::send_rung(track.send_db(slot)),
         })
     }
 
@@ -117,7 +115,7 @@ impl App {
         let ladder = match mix {
             Mix::Volume => Ladder::Volume,
             Mix::Pan => Ladder::Pan,
-            Mix::SendA | Mix::SendB => Ladder::Send,
+            Mix::Send(_) => Ladder::Send,
         };
         let Some(current) = self.mix_rung(mix) else { return };
         let Some(wanted) = self.take_over(index, Target::Mix(mix), position, ladder, current) else { return };
@@ -129,7 +127,7 @@ impl App {
             if now == wanted {
                 break;
             }
-            self.step_mix(track, element_of(mix), wanted - now);
+            self.step_mix(track, mix, wanted - now);
         }
         self.leave_held(index, Target::Mix(mix), self.mix_rung(mix));
     }
@@ -276,15 +274,5 @@ impl App {
         if let (Some(binding), Some(rung)) = (self.nav.midi_learn.map.binding_mut(index), rung) {
             binding.held = Some((track, target, rung));
         }
-    }
-}
-
-/// The strip element a learned mix control is.
-fn element_of(mix: Mix) -> crate::state::TrackElement {
-    match mix {
-        Mix::Volume => crate::state::TrackElement::Volume,
-        Mix::Pan => crate::state::TrackElement::Pan,
-        Mix::SendA => crate::state::TrackElement::SendA,
-        Mix::SendB => crate::state::TrackElement::SendB,
     }
 }

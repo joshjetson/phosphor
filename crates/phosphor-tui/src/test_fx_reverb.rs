@@ -25,7 +25,7 @@ mod tests {
 
     use phosphor_app::state::{FxType, InstrumentType};
     use phosphor_core::engine::VuLevels;
-    use phosphor_core::fx::{FxTarget, SendSlot};
+    use phosphor_core::fx::{FxTarget, ReturnSlot};
     use phosphor_core::mixer::{clip_snapshot_channel, Mixer, MixerCommand};
     use phosphor_core::project::TrackKind;
     use phosphor_core::transport::Transport;
@@ -277,7 +277,7 @@ mod tests {
     /// A rig whose send bus has been emptied, for the tests that are about a
     /// reverb somewhere else.
     fn without_the_bus_plate(rig: &mut Rig) {
-        let bus = rig.track_index(TrackKind::SendA);
+        let bus = rig.track_index(TrackKind::Return(ReturnSlot::at(0)));
         rig.app.clear_chain(bus);
     }
 
@@ -351,10 +351,10 @@ mod tests {
         // just turns the send up, which is the whole point of it being there.
         let mut rig = Rig::with_burst();
         let track = rig.app.nav.track_cursor;
-        rig.app.nav.tracks[track].set_send_db(SendSlot::A, 0.0);
+        rig.app.nav.tracks[track].set_send_db(ReturnSlot::at(0), 0.0);
         rig.app.sync_routing(track);
-        let bus = rig.track_index(TrackKind::SendA);
-        assert_eq!(rig.app.nav.tracks[bus].fx_target(), Some(FxTarget::BusA));
+        let bus = rig.track_index(TrackKind::Return(ReturnSlot::at(0)));
+        assert_eq!(rig.app.nav.tracks[bus].fx_target(), Some(FxTarget::Return(ReturnSlot::at(0))));
         assert!(
             tail_rms(&rig.full_render()) > 1.0e-4,
             "the send bus produced no tail with the send open"
@@ -369,7 +369,7 @@ mod tests {
     #[test]
     fn a_new_session_ships_with_a_plate_on_send_a() {
         let rig = Rig::with_burst();
-        let bus = rig.track_index(TrackKind::SendA);
+        let bus = rig.track_index(TrackKind::Return(ReturnSlot::at(0)));
         let chain = rig.app.nav.tracks[bus].fx_chain.clone();
         assert_eq!(chain.len(), 1, "Send A did not ship with anything on it");
         assert_eq!(chain[0].fx_type, FxType::Reverb);
@@ -381,7 +381,7 @@ mod tests {
         );
         assert_eq!(chain[0].params[PARAM_MIX], 100.0, "a send bus must be fully wet");
         assert_eq!(
-            phosphor_app::fx::bus_label(&chain, SendSlot::A),
+            phosphor_app::fx::bus_label(&chain, 'A'),
             "rvb",
             "the strip does not name the bus after what is in it"
         );
@@ -391,7 +391,7 @@ mod tests {
         assert!(
             installed.iter().any(|c| matches!(
                 c,
-                MixerCommand::InstallFx { target: FxTarget::BusA, slot: 0, .. }
+                MixerCommand::InstallFx { target, slot: 0, .. } if *target == FxTarget::Return(ReturnSlot::at(0))
             )),
             "the bus reverb never reached the mixer"
         );
@@ -408,7 +408,7 @@ mod tests {
         // Open, it is a reverb.
         let mut open = Rig::with_burst();
         let track = open.app.nav.track_cursor;
-        open.app.nav.tracks[track].set_send_db(SendSlot::A, 0.0);
+        open.app.nav.tracks[track].set_send_db(ReturnSlot::at(0), 0.0);
         open.app.sync_routing(track);
         let sounding = open.full_render();
         assert!(
@@ -493,7 +493,7 @@ mod tests {
 
         let mut saving = Rig::with_burst();
         let track = saving.app.nav.track_cursor;
-        saving.app.nav.tracks[track].set_send_db(SendSlot::A, 0.0);
+        saving.app.nav.tracks[track].set_send_db(ReturnSlot::at(0), 0.0);
         saving.app.sync_routing(track);
 
         let slot = saving.add_reverb(track);
@@ -518,7 +518,7 @@ mod tests {
         }
 
         // And the bus keeps the plate it shipped with, tuned.
-        let bus = saving.track_index(TrackKind::SendA);
+        let bus = saving.track_index(TrackKind::Return(ReturnSlot::at(0)));
         saving.app.set_fx_param(bus, 0, PARAM_DECAY_S, 3.2);
 
         let track_params = saving.app.nav.tracks[track].fx_chain[slot].params.clone();
@@ -535,7 +535,7 @@ mod tests {
             .iter()
             .position(|t| t.instrument_type.is_some())
             .expect("the session had an instrument track");
-        let bus = reopened.track_index(TrackKind::SendA);
+        let bus = reopened.track_index(TrackKind::Return(ReturnSlot::at(0)));
 
         assert_eq!(
             reopened.app.nav.tracks[track].fx_chain.len(),

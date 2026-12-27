@@ -797,7 +797,7 @@ mod help {
 mod fx {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 
-    use phosphor_core::fx::SendSlot;
+    use phosphor_core::fx::ReturnSlot;
     use phosphor_core::mixer::MixerCommand;
     use phosphor_core::EngineConfig;
 
@@ -1585,13 +1585,13 @@ mod fx {
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char('l'));
         assert!(
-            app.nav.current_track().unwrap().send(SendSlot::A) > 0.0,
+            app.nav.current_track().unwrap().send(ReturnSlot::at(0)) > 0.0,
             "the send did not open",
         );
         assert!(
             app.drain_mixer_commands()
                 .iter()
-                .any(|c| matches!(c, MixerCommand::SetSendLevel { send: SendSlot::A, .. })),
+                .any(|c| matches!(c, MixerCommand::SetSends { gains, .. } if gains[0] > 0.0)),
             "the mixer was not told about the send",
         );
 

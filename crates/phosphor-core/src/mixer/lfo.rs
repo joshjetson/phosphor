@@ -79,12 +79,12 @@ pub(super) struct TrackLfos {
 }
 
 /// What the strip multiplies by at one point of the block: the fader and
-/// the pan as a pair of gains, and the two sends.
+/// the pan as a pair of gains, and the sends, one a return slot.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct StripGains {
     pub left: f32,
     pub right: f32,
-    pub send: [f32; 2],
+    pub send: [f32; MAX_RETURNS],
 }
 
 /// Where the song is at both ends of a block, as the LFOs read it.
@@ -270,7 +270,7 @@ impl AudioTrack {
                 }
                 Target::Send(send) => {
                     self.lfos.strip = true;
-                    spec.position_at(self.send[send_index(send)], clock.start)
+                    spec.position_at(self.send[send.index()], clock.start)
                 }
             };
             self.handle.lfo[index].store(shown.to_bits(), std::sync::atomic::Ordering::Relaxed);
@@ -329,7 +329,7 @@ impl TrackLfos {
     /// The strip's gains at frame `at` of `frames`, from its settings —
     /// `volume` already silenced by mute or solo when it is — and the LFOs
     /// on them.
-    pub(super) fn strip_gains(&self, (volume, pan, send): (f32, f32, [f32; 2]), at: usize, frames: usize) -> StripGains {
+    pub(super) fn strip_gains(&self, (volume, pan, send): (f32, f32, [f32; MAX_RETURNS]), at: usize, frames: usize) -> StripGains {
         let mut now = (volume, pan, send);
         if let Some(clock) = self.clock.filter(|_| self.strip) {
             let when = clock.at(at as f64 / frames.max(1) as f64);
@@ -338,7 +338,7 @@ impl TrackLfos {
                     // A silenced strip stays silent whatever its LFO says.
                     Target::Volume if volume != 0.0 => now.0 = spec.value_at(volume, when),
                     Target::Pan => now.1 = spec.value_at(pan, when),
-                    Target::Send(slot) => now.2[send_index(slot)] = spec.value_at(send[send_index(slot)], when),
+                    Target::Send(slot) => now.2[slot.index()] = spec.value_at(send[slot.index()], when),
                     _ => {}
                 }
             }
@@ -401,14 +401,6 @@ impl AudioTrack {
             let mut outs: [&mut [f32]; 2] = [&mut self.buf_l[at..end], &mut self.buf_r[at..end]];
             instrument.process(&[], &mut outs, events);
         }
-    }
-}
-
-/// A send's place in a track's pair of levels.
-pub(super) fn send_index(send: SendSlot) -> usize {
-    match send {
-        SendSlot::A => 0,
-        SendSlot::B => 1,
     }
 }
 

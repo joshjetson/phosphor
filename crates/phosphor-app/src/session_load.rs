@@ -15,7 +15,6 @@
 
 use std::path::{Path, PathBuf};
 
-use phosphor_core::fx::SendSlot;
 use phosphor_core::project::TrackKind;
 
 use crate::session::{self, SessionBuses, SessionFile, SessionTrack};
@@ -162,7 +161,8 @@ fn restore_track(
     // build. All are absent from a session written before the insert layer
     // existed, and absent means the defaults.
     track.pan = st.pan;
-    track.sends = [st.send_a, st.send_b];
+    track.sends[0] = st.send_a;
+    track.sends[1] = st.send_b;
     let (chain, unknown_fx) = session::chain_from_session(&st.fx);
     track.fx_chain = chain;
     let (rack, midi_dropped) = session::midi_fx_from_session(&st.midi_fx);
@@ -345,16 +345,16 @@ pub fn resolve_keys(file: &SessionFile, ids: &[Option<usize>]) -> Vec<(usize, us
 #[must_use]
 pub fn bus_strip(buses: Option<&SessionBuses>, kind: TrackKind) -> Option<(Vec<FxInstance>, f32, bool)> {
     let slot = match kind {
-        TrackKind::SendA => Some(SendSlot::A),
-        TrackKind::SendB => Some(SendSlot::B),
+        TrackKind::Return(slot) => Some(slot),
         TrackKind::Master => None,
         TrackKind::Instrument | TrackKind::Audio | TrackKind::Group => return None,
     };
     let (stored, level, muted) = match (buses, slot) {
         (Some(buses), Some(slot)) => {
-            let muted = match slot {
-                SendSlot::A => buses.mute_a,
-                SendSlot::B => buses.mute_b,
+            let muted = match slot.index() {
+                0 => buses.mute_a,
+                1 => buses.mute_b,
+                _ => false,
             };
             (buses.send(slot).to_vec(), buses.return_level(slot), muted)
         }

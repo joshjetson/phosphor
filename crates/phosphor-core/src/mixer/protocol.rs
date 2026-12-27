@@ -359,8 +359,15 @@ pub enum MixerCommand {
     /// off, which is where every send starts.
     SetSendLevel {
         track_id: usize,
-        send: SendSlot,
+        send: ReturnSlot,
         gain: f32,
+    },
+    /// Every one of a track's sends at once, a level a return slot: what a
+    /// strip's routing is built and resynced with, one command however many
+    /// returns a song has.
+    SetSends {
+        track_id: usize,
+        gains: [f32; MAX_RETURNS],
     },
     /// Where this track sits in the image, −1 hard left to +1 hard right.
     SetPan {

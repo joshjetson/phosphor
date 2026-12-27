@@ -37,6 +37,7 @@ pub mod control_search;
 mod quantize_modal;
 pub mod ruler;
 pub mod razor;
+pub mod returns;
 mod space_menu;
 mod space_search;
 pub use space_search::SpaceHit;
@@ -722,8 +723,8 @@ mod tests {
     fn initial_tracks_has_sends_and_master() {
         let tracks = initial_tracks();
         assert_eq!(tracks.len(), 3); // send A + send B + master
-        assert_eq!(tracks[0].kind, TrackKind::SendA);
-        assert_eq!(tracks[1].kind, TrackKind::SendB);
+        assert_eq!(tracks[0].kind, TrackKind::Return(phosphor_core::fx::ReturnSlot::at(0)));
+        assert_eq!(tracks[1].kind, TrackKind::Return(phosphor_core::fx::ReturnSlot::at(1)));
         assert_eq!(tracks[2].kind, TrackKind::Master);
     }
 

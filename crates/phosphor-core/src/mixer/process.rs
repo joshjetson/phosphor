@@ -554,20 +554,14 @@ impl Mixer {
             // around the track being rendered so its key can be read out of
             // one of the halves, while the work buffers and the crossfade
             // scratch come from the mixer itself.
-            let Self { tracks, bus_a, bus_b, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, callback, .. } =
+            let Self { tracks, returns, workers, has_groups, direct_pdc, live_input, playground, cue_l, cue_r, cue_frames, callback, .. } =
                 self;
             // Someone can be playing along only while the song is not just
             // playing back: stopped, or recording. See `mix::Pass`.
             let (has_groups, live_input) = (*has_groups, *live_input && (!playing || recording));
 
-            for bus in [&mut *bus_a, &mut *bus_b] {
-                if bus.buf_l.len() < num_frames {
-                    bus.buf_l.resize(num_frames, 0.0);
-                    bus.buf_r.resize(num_frames, 0.0);
-                }
-                bus.buf_l[..num_frames].fill(0.0);
-                bus.buf_r[..num_frames].fill(0.0);
-                bus.fed = false;
+            for bus in returns.iter_mut() {
+                bus.begin_block(num_frames);
             }
 
             // ── The keyed strips, spread over the cores ──
@@ -591,7 +585,7 @@ impl Mixer {
             playground.render_audio(num_frames);
             mix::mix_tracks(
                 tracks,
-                [&mut *bus_a, &mut *bus_b],
+                returns,
                 workers,
                 (&mut master_l[..num_frames], &mut master_r[..num_frames]),
                 playground,
@@ -600,11 +594,11 @@ impl Mixer {
 
             // ── The buses ──
             //
-            // Their own inserts, then their returns into the mix: A before
-            // B, as always.
+            // Their own inserts, then their returns into the mix, in slot
+            // order: A before B, as always. A slot nothing feeds and nothing
+            // is in returns at once from its job.
             {
-                let mut buses = [&mut *bus_a, &mut *bus_b];
-                let each = EachMut::new(&mut buses);
+                let each = EachMut::new(returns.as_mut_slice());
                 workers.for_each(each.len(), &|index| {
                     // SAFETY: the job's own index.
                     inserts::run_bus(unsafe { each.get(index) }, num_frames, &context);
@@ -615,7 +609,7 @@ impl Mixer {
             if let Some(line) = direct_pdc.as_mut() {
                 line.process(&mut master_l[..num_frames], &mut master_r[..num_frames]);
             }
-            for bus in [&mut *bus_a, &mut *bus_b] {
+            for bus in returns.iter_mut() {
                 return_bus(bus, &mut master_l[..num_frames], &mut master_r[..num_frames], vu_release);
             }
             // The decks through the crossfader, ahead of the master's

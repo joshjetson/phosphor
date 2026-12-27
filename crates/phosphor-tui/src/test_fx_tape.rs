@@ -26,7 +26,7 @@ pub(crate) mod tests {
 
     use phosphor_app::state::{FxType, InstrumentType};
     use phosphor_core::engine::VuLevels;
-    use phosphor_core::fx::{FxTarget, SendSlot};
+    use phosphor_core::fx::{FxTarget, ReturnSlot};
     use phosphor_core::mixer::{clip_snapshot_channel, Mixer, MixerCommand};
     use phosphor_core::project::TrackKind;
     use phosphor_core::transport::Transport;
@@ -143,8 +143,8 @@ pub(crate) mod tests {
                 instrument: Box::new(Tone::new(1000.0)),
             });
             // Neither send bus is what these tests are about.
-            rig.clear_bus(TrackKind::SendA);
-            rig.clear_bus(TrackKind::SendB);
+            rig.clear_bus(TrackKind::Return(ReturnSlot::at(0)));
+            rig.clear_bus(TrackKind::Return(ReturnSlot::at(1)));
             rig
         }
 
@@ -323,12 +323,12 @@ pub(crate) mod tests {
         );
 
         let mut rig = Rig::with_tone();
-        let bus = rig.track_index(TrackKind::SendB);
+        let bus = rig.track_index(TrackKind::Return(ReturnSlot::at(1)));
         let slot = rig.add_tape(bus);
-        assert_eq!(rig.app.nav.tracks[bus].fx_target(), Some(FxTarget::BusB));
+        assert_eq!(rig.app.nav.tracks[bus].fx_target(), Some(FxTarget::Return(ReturnSlot::at(1))));
         rig.app.set_fx_param(bus, slot, PARAM_DRIVE, 100.0);
         let track = 0;
-        rig.app.nav.tracks[track].set_send_db(SendSlot::B, 0.0);
+        rig.app.nav.tracks[track].set_send_db(ReturnSlot::at(1), 0.0);
         rig.app.sync_routing(track);
         let out = rig.full_render();
         assert!(

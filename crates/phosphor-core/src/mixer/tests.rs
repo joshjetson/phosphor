@@ -3133,7 +3133,7 @@ fn the_pan_centre_changes_no_existing_render() {
 #[test]
 fn a_send_reaches_the_bus_at_the_level_it_was_given() {
     let (mut mixer, tx, _clip_rx, transport) = setup_mixer();
-    let bus = attach_bus(&tx, TrackKind::SendA);
+    let bus = attach_bus(&tx, TrackKind::Return(ReturnSlot::at(0)));
     let _track = add_fixed_track(&tx, 0, 0.25);
     apply_all(&mut mixer);
     transport.play();
@@ -3141,7 +3141,7 @@ fn a_send_reaches_the_bus_at_the_level_it_was_given() {
     for send_db in [0.0f32, -6.0, -12.0, -20.0] {
         tx.send(MixerCommand::SetSendLevel {
             track_id: 0,
-            send: SendSlot::A,
+            send: ReturnSlot::at(0),
             gain: db_to_gain(send_db),
         })
         .unwrap();
@@ -3161,9 +3161,9 @@ fn a_send_reaches_the_bus_at_the_level_it_was_given() {
 #[test]
 fn muting_a_track_kills_its_sends() {
     let (mut mixer, tx, _clip_rx, transport) = setup_mixer();
-    let bus = attach_bus(&tx, TrackKind::SendA);
+    let bus = attach_bus(&tx, TrackKind::Return(ReturnSlot::at(0)));
     let handle = add_fixed_track(&tx, 0, 0.25);
-    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: SendSlot::A, gain: 1.0 })
+    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: ReturnSlot::at(0), gain: 1.0 })
         .unwrap();
     apply_all(&mut mixer);
     transport.play();
@@ -3215,10 +3215,10 @@ fn the_master_fader_and_mute_reach_the_sound() {
 #[test]
 fn a_solo_leaves_the_buses_audible() {
     let (mut mixer, tx, _clip_rx, transport) = setup_mixer();
-    let bus = attach_bus(&tx, TrackKind::SendA);
+    let bus = attach_bus(&tx, TrackKind::Return(ReturnSlot::at(0)));
     let handle = add_fixed_track(&tx, 0, 0.25);
     let _other = add_fixed_track(&tx, 1, 0.25);
-    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: SendSlot::A, gain: 1.0 })
+    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: ReturnSlot::at(0), gain: 1.0 })
         .unwrap();
     apply_all(&mut mixer);
     transport.play();
@@ -3238,9 +3238,9 @@ fn a_solo_leaves_the_buses_audible() {
 #[test]
 fn a_send_is_tapped_after_the_pan() {
     let (mut mixer, tx, _clip_rx, transport) = setup_mixer();
-    let bus = attach_bus(&tx, TrackKind::SendA);
+    let bus = attach_bus(&tx, TrackKind::Return(ReturnSlot::at(0)));
     let _track = add_fixed_track(&tx, 0, 0.25);
-    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: SendSlot::A, gain: 1.0 })
+    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: ReturnSlot::at(0), gain: 1.0 })
         .unwrap();
     tx.send(MixerCommand::SetPan { track_id: 0, pan: -1.0 }).unwrap();
     apply_all(&mut mixer);
@@ -3259,12 +3259,12 @@ fn a_send_is_tapped_after_the_pan() {
 #[test]
 fn the_bus_meter_reads_after_the_bus_chain() {
     let (mut mixer, tx, _clip_rx, transport) = setup_mixer();
-    let bus = attach_bus(&tx, TrackKind::SendA);
+    let bus = attach_bus(&tx, TrackKind::Return(ReturnSlot::at(0)));
     let _track = add_fixed_track(&tx, 0, 0.5);
-    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: SendSlot::A, gain: 1.0 })
+    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: ReturnSlot::at(0), gain: 1.0 })
         .unwrap();
     tx.send(MixerCommand::AddFx {
-        target: FxTarget::BusA,
+        target: FxTarget::Return(ReturnSlot::at(0)),
         slot: 0,
         effect: Box::new(Gain::at(-6.0)),
     })
@@ -3282,9 +3282,9 @@ fn the_bus_meter_reads_after_the_bus_chain() {
 #[test]
 fn the_bus_return_level_is_its_fader() {
     let (mut mixer, tx, _clip_rx, transport) = setup_mixer();
-    let bus = attach_bus(&tx, TrackKind::SendA);
+    let bus = attach_bus(&tx, TrackKind::Return(ReturnSlot::at(0)));
     let _track = add_fixed_track(&tx, 0, 0.25);
-    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: SendSlot::A, gain: 1.0 })
+    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: ReturnSlot::at(0), gain: 1.0 })
         .unwrap();
     apply_all(&mut mixer);
     transport.play();
@@ -3770,8 +3770,8 @@ fn a_full_insert_layer_does_not_allocate() {
     let (clip_tx, _clip_rx) = clip_snapshot_channel();
     let mut mixer = Mixer::new(rx, Arc::new(VuLevels::new()), clip_tx, 48_000, max_frames);
     let transport = Arc::new(Transport::new(120.0));
-    attach_bus(&tx, TrackKind::SendA);
-    attach_bus(&tx, TrackKind::SendB);
+    attach_bus(&tx, TrackKind::Return(ReturnSlot::at(0)));
+    attach_bus(&tx, TrackKind::Return(ReturnSlot::at(1)));
     attach_bus(&tx, TrackKind::Master);
 
     for id in 0..4 {
@@ -3795,13 +3795,13 @@ fn a_full_insert_layer_does_not_allocate() {
             .unwrap();
         tx.send(MixerCommand::SetSendLevel {
             track_id: id,
-            send: SendSlot::A,
+            send: ReturnSlot::at(0),
             gain: 0.5,
         })
         .unwrap();
         tx.send(MixerCommand::SetSendLevel {
             track_id: id,
-            send: SendSlot::B,
+            send: ReturnSlot::at(1),
             gain: 0.25,
         })
         .unwrap();
@@ -3814,7 +3814,7 @@ fn a_full_insert_layer_does_not_allocate() {
     })
     .unwrap();
     tx.send(MixerCommand::SetKeySource { track_id: 0, source: Some(3) }).unwrap();
-    for target in [FxTarget::BusA, FxTarget::BusB, FxTarget::Master] {
+    for target in [FxTarget::Return(ReturnSlot::at(0)), FxTarget::Return(ReturnSlot::at(1)), FxTarget::Master] {
         for slot in 0..MAX_FX_SLOTS {
             tx.send(MixerCommand::AddFx {
                 target,
@@ -3901,7 +3901,7 @@ fn a_short_block_through_a_full_chain_does_not_allocate() {
 #[test]
 fn a_panic_drops_the_insert_tails() {
     let (mut mixer, tx, _clip_rx, _transport) = setup_mixer();
-    attach_bus(&tx, TrackKind::SendA);
+    attach_bus(&tx, TrackKind::Return(ReturnSlot::at(0)));
     let _track = add_fixed_track(&tx, 0, 0.5);
     tx.send(MixerCommand::AddFx {
         target: FxTarget::Track(0),
@@ -3910,7 +3910,7 @@ fn a_panic_drops_the_insert_tails() {
     })
     .unwrap();
     tx.send(MixerCommand::AddFx {
-        target: FxTarget::BusA,
+        target: FxTarget::Return(ReturnSlot::at(0)),
         slot: 0,
         effect: Box::new(Tail::default()),
     })
@@ -3925,7 +3925,7 @@ fn a_panic_drops_the_insert_tails() {
     assert!(peak > 0.0, "nothing was rendered, so this proves nothing");
     mixer.process(&mut output, &[], &_transport);
     assert!(
-        mixer.bus_a.buf_l.iter().all(|s| *s == 0.0),
+        mixer.returns[0].buf_l.iter().all(|s| *s == 0.0),
         "the bus kept a tail through the panic"
     );
 }

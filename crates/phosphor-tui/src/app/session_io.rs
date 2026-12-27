@@ -216,12 +216,8 @@ impl App {
     /// the buses are whatever a new session starts with — which is the
     /// point of `phosphor_app::fx::bus_default_chain`.
     pub(crate) fn restore_buses(&mut self, buses: Option<&crate::session::SessionBuses>) {
-        use phosphor_core::project::TrackKind;
-
-        for kind in [TrackKind::SendA, TrackKind::SendB, TrackKind::Master] {
-            let Some(index) = self.nav.tracks.iter().position(|t| t.kind == kind) else {
-                continue;
-            };
+        for index in 0..self.nav.tracks.len() {
+            let kind = self.nav.tracks[index].kind;
             let Some((chain, level, muted)) = phosphor_app::session_load::bus_strip(buses, kind) else {
                 continue;
             };

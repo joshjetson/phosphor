@@ -33,7 +33,6 @@
 
 use super::*;
 
-use phosphor_app::format::pan_label;
 use phosphor_app::lfo::panel::Open;
 use phosphor_app::state::{FxType, FxView};
 use phosphor_dsp::fx::delay::PARAM_COUNT as DELAY_PARAMS;
@@ -633,53 +632,3 @@ fn iso_step(hz: f32, delta: i32, coarse: bool) -> f32 {
 fn step_list(current: f32, delta: i32, len: usize) -> f32 {
     (current.round() as i32 + delta).clamp(0, len as i32 - 1) as f32
 }
-
-impl App {
-    /// One press of the pan or of a send, and what it now reads.
-    ///
-    /// Both go through the strip's own arithmetic and then through
-    /// [`App::sync_routing`], which is the only thing that tells the audio
-    /// thread — a pan that moved on the screen and not in the mix is the
-    /// defect this shape exists to make impossible.
-    pub(crate) fn step_routing(&mut self, steps: i32) {
-        use phosphor_core::fx::SendSlot;
-        let index = self.nav.track_cursor;
-        let element = self.nav.track_element;
-        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMix { track_idx: index });
-        let Some(track) = self.nav.tracks.get_mut(index) else { return };
-
-        let text = match element {
-            crate::state::TrackElement::Pan => {
-                let pan = track.adjust_pan(steps);
-                format!("pan: {}", pan_label(pan))
-            }
-            crate::state::TrackElement::SendA | crate::state::TrackElement::SendB => {
-                let slot = if element == crate::state::TrackElement::SendA { SendSlot::A } else { SendSlot::B };
-                // A send opens from silence: the first press up takes it to
-                // the bottom of the useful travel rather than to −inf + 1 dB,
-                // which is a press that does nothing audible.
-                let current = track.send_db(slot);
-                let next = match (current, steps > 0) {
-                    (None, true) => SEND_FLOOR_DB,
-                    (None, false) => phosphor_core::fx::SILENT_DB,
-                    (Some(db), _) => db + steps as f32,
-                };
-                let db = track.set_send_db(slot, next);
-                let name = if element == crate::state::TrackElement::SendA { "A" } else { "B" };
-                if db <= 0.0 {
-                    format!("send {name}: off")
-                } else {
-                    format!("send {name}: {:+.0} dB", track.send_db(slot).unwrap_or(0.0))
-                }
-            }
-            _ => return,
-        };
-
-        self.nav.commit_undo_coalesced(undo_before, "routing", crate::state::undo::UndoGesture::Routing { track_idx: index });
-        self.sync_routing(index);
-        self.status_message = Some((text, std::time::Instant::now()));
-    }
-}
-
-/// Where a send opens to when it is turned up from silence.
-const SEND_FLOOR_DB: f32 = crate::state::TrackState::SEND_FLOOR_DB;

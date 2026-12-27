@@ -19,10 +19,8 @@ pub enum TrackKind {
     Instrument,
     /// Plays back audio clips.
     Audio,
-    /// Send bus A.
-    SendA,
-    /// Send bus B.
-    SendB,
+    /// A return: the strip the tracks' sends feed, in its slot.
+    Return(crate::fx::ReturnSlot),
     /// Master output bus.
     Master,
     /// A summing folder: no instrument of its own; the tracks grouped in it
@@ -354,7 +352,7 @@ mod tests {
     #[test]
     fn track_kind_variants() {
         assert_ne!(TrackKind::Instrument, TrackKind::Audio);
-        assert_ne!(TrackKind::SendA, TrackKind::SendB);
+        assert_ne!(TrackKind::Return(crate::fx::ReturnSlot::at(0)), TrackKind::Return(crate::fx::ReturnSlot::at(1)));
         assert_ne!(TrackKind::Master, TrackKind::Audio);
     }
 }

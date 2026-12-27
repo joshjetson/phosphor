@@ -33,7 +33,7 @@ pub use vintage_sampler::VintageSampler;
 /// insert layer's parameters are in.
 pub use phosphor_dsp::fx::eq::{eq_from_natural_params, eq_response_db};
 
-use phosphor_core::fx::{Effect, Gain, SendSlot};
+use phosphor_core::fx::{Effect, Gain, ReturnSlot};
 
 use crate::state::{FxInstance, FxType};
 
@@ -187,10 +187,12 @@ pub fn insert_position(chain: &[FxInstance], fx_type: FxType) -> usize {
 /// anything less than 100% wet is the send-made-it-phasey trap: the same
 /// signal, twice, a few milliseconds apart.
 #[must_use]
-pub fn bus_default_chain(slot: SendSlot) -> Vec<FxInstance> {
-    let wanted = match slot {
-        SendSlot::A => FxType::Reverb,
-        SendSlot::B => FxType::Delay,
+pub fn bus_default_chain(slot: ReturnSlot) -> Vec<FxInstance> {
+    let wanted = match slot.index() {
+        0 => FxType::Reverb,
+        1 => FxType::Delay,
+        // A return the player adds opens empty: they choose what is in it.
+        _ => return Vec::new(),
     };
     if !is_built(wanted) {
         return Vec::new();
@@ -222,19 +224,18 @@ pub fn wet_dry_index(fx_type: FxType) -> Option<usize> {
     }
 }
 
-/// What a bus is called on the track strip.
+/// What a return is called on the track strip, `letter` the one it wears.
 ///
 /// The first effect in it, when it has one — `rvb`, `dly` — because "the
-/// reverb" is what the player calls that bus, and `snd a` is what a routing
-/// matrix calls it. An empty bus keeps its letter.
+/// reverb" is what the player calls that return, and `snd a` is what a
+/// routing matrix calls it. An empty return is `ret` and its letter, worked
+/// out as it is drawn: the letter is the return's place, and moves when one
+/// before it is deleted.
 #[must_use]
-pub fn bus_label(chain: &[FxInstance], slot: SendSlot) -> std::borrow::Cow<'static, str> {
+pub fn bus_label(chain: &[FxInstance], letter: char) -> std::borrow::Cow<'static, str> {
     match chain.first() {
         Some(first) => first.fx_type.short(),
-        None => match slot {
-            SendSlot::A => "snd a".into(),
-            SendSlot::B => "snd b".into(),
-        },
+        None => format!("ret {}", letter.to_ascii_lowercase()).into(),
     }
 }
 
@@ -334,19 +335,21 @@ mod tests {
     /// something in them.
     #[test]
     fn the_buses_are_labelled_by_what_is_in_them() {
-        let send_a = bus_default_chain(SendSlot::A);
+        let send_a = bus_default_chain(ReturnSlot::at(0));
         assert_eq!(send_a.len(), 1);
         assert_eq!(send_a[0].fx_type, FxType::Reverb);
-        assert_eq!(bus_label(&send_a, SendSlot::A), "rvb");
+        assert_eq!(bus_label(&send_a, 'A'), "rvb");
 
-        let send_b = bus_default_chain(SendSlot::B);
+        let send_b = bus_default_chain(ReturnSlot::at(1));
         assert_eq!(send_b.len(), 1);
         assert_eq!(send_b[0].fx_type, FxType::Delay);
-        assert_eq!(bus_label(&send_b, SendSlot::B), "dly");
+        assert_eq!(bus_label(&send_b, 'B'), "dly");
 
-        // An emptied bus goes back to its letter.
-        assert_eq!(bus_label(&[], SendSlot::A), "snd a");
-        assert_eq!(bus_label(&[], SendSlot::B), "snd b");
+        // An emptied return goes back to its letter; one the player adds
+        // opens empty.
+        assert_eq!(bus_label(&[], 'A'), "ret a");
+        assert_eq!(bus_label(&[], 'B'), "ret b");
+        assert!(bus_default_chain(ReturnSlot::at(2)).is_empty());
     }
 
     /// **Send B opens with the delay, synced, fully wet.**
@@ -361,7 +364,7 @@ mod tests {
             PARAM_LOW_CUT_HZ, PARAM_MIX, PARAM_ROUTING, PARAM_SYNC,
         };
 
-        let bus = bus_default_chain(SendSlot::B);
+        let bus = bus_default_chain(ReturnSlot::at(1));
         let params = &bus[0].params;
         assert_eq!(params.len(), phosphor_dsp::fx::delay::PARAM_COUNT);
         assert!(!bus[0].bypass, "the shipped delay arrived bypassed");
@@ -396,7 +399,7 @@ mod tests {
         let insert = default_params(FxType::Reverb);
         assert_eq!(insert[mix], 25.0, "an insert reverb ships at 25% wet");
 
-        let bus = bus_default_chain(SendSlot::A);
+        let bus = bus_default_chain(ReturnSlot::at(0));
         assert_eq!(bus[0].params[mix], 100.0, "a bus reverb ships fully wet");
         // ...and nothing else about it moved.
         for (index, (a, b)) in insert.iter().zip(&bus[0].params).enumerate() {

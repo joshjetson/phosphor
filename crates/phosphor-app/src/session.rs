@@ -9,7 +9,7 @@ use serde::{Serialize, Deserialize};
 use anyhow::Result;
 
 use crate::state::{FxInstance, GridResolution, InstrumentType, NavState, TrackState};
-use phosphor_core::fx::SendSlot;
+use phosphor_core::fx::ReturnSlot;
 use phosphor_core::tempo_map::TempoMap;
 use phosphor_core::transport::Transport;
 
@@ -375,19 +375,21 @@ impl SessionBuses {
 
     /// The chain for one of the two sends.
     #[must_use]
-    pub fn send(&self, slot: SendSlot) -> &[SessionFx] {
-        match slot {
-            SendSlot::A => &self.send_a,
-            SendSlot::B => &self.send_b,
+    pub fn send(&self, slot: ReturnSlot) -> &[SessionFx] {
+        match slot.index() {
+            0 => &self.send_a,
+            1 => &self.send_b,
+            _ => &[],
         }
     }
 
     /// The return level for one of the two sends.
     #[must_use]
-    pub fn return_level(&self, slot: SendSlot) -> f32 {
-        match slot {
-            SendSlot::A => self.return_a,
-            SendSlot::B => self.return_b,
+    pub fn return_level(&self, slot: ReturnSlot) -> f32 {
+        match slot.index() {
+            0 => self.return_a,
+            1 => self.return_b,
+            _ => 1.0,
         }
     }
 }
@@ -774,8 +776,8 @@ fn extract_session(nav: &NavState, transport: &Transport) -> SessionFile {
             fx: chain_to_session(&track.fx_chain),
             midi_fx: midi_fx_to_session(&track.midi_fx),
             pan: track.pan,
-            send_a: track.send(SendSlot::A),
-            send_b: track.send(SendSlot::B),
+            send_a: track.send(ReturnSlot::at(0)),
+            send_b: track.send(ReturnSlot::at(1)),
             key_track: track.key_source.and_then(position_of),
             // `/` between the parts on every host, like every sidecar path.
             frozen: track.frozen.as_ref().map(|f| crate::sampler::session::portable_path(&f.path)),
@@ -838,8 +840,8 @@ fn extract_buses(nav: &NavState) -> SessionBuses {
         nav.tracks.iter().find(|t| t.kind == kind)
     };
     use phosphor_core::project::TrackKind;
-    let send_a = strip(TrackKind::SendA);
-    let send_b = strip(TrackKind::SendB);
+    let send_a = strip(TrackKind::Return(ReturnSlot::at(0)));
+    let send_b = strip(TrackKind::Return(ReturnSlot::at(1)));
     let master = strip(TrackKind::Master);
     SessionBuses {
         send_a: send_a.map(|t| chain_to_session(&t.fx_chain)).unwrap_or_default(),
@@ -1202,11 +1204,11 @@ mod tests {
         assert_eq!(loaded.chords[1].chord, "F7");
 
         let buses = loaded.buses.expect("the buses were written");
-        assert_eq!(buses.send(SendSlot::A)[0].kind, "reverb");
-        assert!(buses.send(SendSlot::B).is_empty());
+        assert_eq!(buses.send(ReturnSlot::at(0))[0].kind, "reverb");
+        assert!(buses.send(ReturnSlot::at(1)).is_empty());
         assert_eq!(buses.master[0].kind, "eq");
-        assert_eq!(buses.return_level(SendSlot::A), 0.8);
-        assert_eq!(buses.return_level(SendSlot::B), 1.0);
+        assert_eq!(buses.return_level(ReturnSlot::at(0)), 0.8);
+        assert_eq!(buses.return_level(ReturnSlot::at(1)), 1.0);
     }
 
     /// A session with nothing in the insert layer is the file it was before

@@ -501,8 +501,8 @@ fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -> Vec<Vec<u
 /// name, its fold and how many tracks it holds, and a track by its name.
 fn lane_name(ctx: &TrackCtx) -> String {
     let track = ctx.track;
-    match track.send_slot() {
-        Some(slot) => phosphor_app::fx::bus_label(&track.fx_chain, slot).to_string(),
+    match track.return_slot() {
+        Some(slot) => ctx.nav.return_name(slot).unwrap_or_default(),
         None if track.is_group() => {
             let held = ctx.nav.group_members(ctx.index).len();
             let fold = if track.folded { '\u{25B8}' } else { '\u{25BE}' };
