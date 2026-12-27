@@ -29,7 +29,8 @@ pub enum Level {
     /// Nothing new: the screen as it always was.
     #[default]
     Off,
-    /// The readouts, the lit clips and notes, a few sparks in the roll.
+    /// The readouts, the glow behind the playhead and on sounding notes,
+    /// a modest burst of sparks in the roll.
     Calm,
     /// More sparks, and a flash on the lanes as each note starts.
     Full,
@@ -59,13 +60,14 @@ impl Level {
         self != Self::Off
     }
 
-    /// Sparks a struck note throws in the roll.
+    /// The burst a struck note throws in the roll: a modest one on calm,
+    /// a spray on full, none off.
     #[must_use]
-    pub fn sparks(self) -> usize {
+    pub fn burst(self) -> Option<sparks::Burst> {
         match self {
-            Self::Off => 0,
-            Self::Calm => 3,
-            Self::Full => 6,
+            Self::Off => None,
+            Self::Calm => Some(sparks::Burst { count: 6, reach: (3.0, 5.0) }),
+            Self::Full => Some(sparks::Burst { count: 24, reach: (6.0, 11.0) }),
         }
     }
 
@@ -159,21 +161,22 @@ impl Motion {
         let looped = (nav.loop_editor.enabled).then_some((nav.loop_editor.start, nav.loop_editor.end));
         let spans = self.follow.step(snap.playing, snap.position_ticks, looped);
         let Some((ti, clip)) = nav.clip_view_target.and_then(|(ti, _)| Some((ti, nav.active_clip()?))) else { return };
+        let Some(burst) = self.level.burst() else { return };
         if frame_ms > SLOW_FRAME_MS || !crate::state::groups::heard(&nav.tracks, ti) {
             return;
         }
-        let mut strikes = [(0u8, 0i64); sparks::MOST_STRIKES];
+        let mut strikes = [(0u8, 0i64, 0u8); sparks::MOST_STRIKES];
         let mut n = 0;
         for span in spans.into_iter().flatten() {
             strike::struck(clip, span, |note, start| {
                 if n < strikes.len() {
-                    strikes[n] = (note.note, start);
+                    strikes[n] = (note.note, start, note.velocity);
                     n += 1;
                 }
             });
         }
-        for &(pitch, start) in &strikes[..n] {
-            self.sparks.strike(pitch, start, self.level.sparks(), self.now_ms);
+        for &(pitch, start, velocity) in &strikes[..n] {
+            self.sparks.strike(pitch, start, burst.count_for(velocity), burst, self.now_ms);
         }
     }
 

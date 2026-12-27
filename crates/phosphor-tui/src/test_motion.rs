@@ -47,6 +47,11 @@ mod tests {
         app.nav.motion = motion;
     }
 
+    /// The sparks one note at velocity 100 throws on `level`.
+    fn burst(level: Level) -> usize {
+        level.burst().map_or(0, |b| b.count_for(100))
+    }
+
     fn live(app: &App) -> usize {
         app.nav.motion.sparks.live(app.nav.motion.now_ms).count()
     }
@@ -72,13 +77,13 @@ mod tests {
         follow(&mut app, BAR - 10, 1_016);
         assert_eq!(live(&app), 0, "sparks before the note");
         follow(&mut app, BAR + 10, 1_032);
-        assert_eq!(live(&app), Level::Calm.sparks());
+        assert_eq!(live(&app), burst(Level::Calm));
         assert!(app.nav.motion.sparks.live(1_032).all(|s| s.pitch == 62 && s.tick == BAR));
         follow(&mut app, BAR + 40, 1_048);
-        assert_eq!(live(&app), Level::Calm.sparks(), "the note was struck twice");
+        assert_eq!(live(&app), burst(Level::Calm), "the note was struck twice");
         follow(&mut app, 20, 1_064);
         follow(&mut app, 50, 1_080);
-        assert_eq!(live(&app), Level::Calm.sparks(), "a locate struck the note it passed");
+        assert_eq!(live(&app), burst(Level::Calm), "a locate struck the note it passed");
         follow(&mut app, 80, 1_032 + LIFE_MS);
         assert_eq!(live(&app), 0, "a spark outlived its life");
     }
@@ -107,7 +112,7 @@ mod tests {
         clip.notes.extend((30..70).map(|p| NoteSnapshot::new(p, 100, BAR / 2, 120)));
         follow(&mut app, BAR / 2 - 10, 1_000);
         follow(&mut app, BAR / 2 + 10, 1_016);
-        assert_eq!(live(&app), (MOST_STRIKES * Level::Full.sparks()).min(POOL));
+        assert_eq!(live(&app), (MOST_STRIKES * burst(Level::Full)).min(POOL));
         for k in 0..20u64 {
             app.engine.transport.set_position(0);
             follow(&mut app, BAR / 2 - 10, 1_100 + k * 200);
@@ -164,8 +169,12 @@ mod tests {
         assert!(groups.level(Group::Drums) > 0.85);
         assert_eq!(groups.level(Group::Instruments), 0.0);
         assert!(groups.present(Group::Instruments) && !groups.present(Group::Audio));
-        let text = screen(&app, 140, 34);
-        assert!(text.contains("DR\u{2588} IN\u{2581}"), "{text}");
+        let text = screen(&app, 170, 34);
+        assert!(text.contains("\u{25A0} DR \u{2588}\u{2588}\u{2588}"), "{text}");
+        assert!(text.contains("\u{25A0} IN     "), "{text}");
+        // Too narrow for every bar whole: none, never a squashed one.
+        let narrow = screen(&app, 120, 34);
+        assert!(!narrow.contains("\u{25A0} DR") && !narrow.contains("\u{25A0} IN"), "{narrow}");
         vu(&app, 0.0);
         follow(&mut app, 0, 1_350);
         assert!(app.nav.motion.groups.level(Group::Drums) < 0.05);
@@ -234,6 +243,45 @@ mod tests {
         assert!(!app.nav.scope_open());
         let sent = app.drain_mixer_commands();
         assert!(sent.iter().any(|c| matches!(c, MixerCommand::SetScopeTap(None))));
+    }
+
+    fn buffer(app: &App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+        let backend = ratatui::backend::TestBackend::new(width, height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let snapshot = app.engine.transport.snapshot();
+        terminal.draw(|frame| crate::ui::render(frame, &snapshot, &app.nav, None)).unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    /// **The light travels with the playhead**: on the lanes only the cells
+    /// just behind it glow — a beat's trail — not the whole clip, whose
+    /// other columns look exactly as they do with motion off.
+    #[test]
+    fn the_lanes_glow_only_just_behind_the_playhead() {
+        let lit = |level: Level| {
+            let (mut app, ti) = app_with(InstrumentType::Synth);
+            clip_of(&mut app, ti, &[60, 62, 64, 65, 67, 69, 71, 72]);
+            app.nav.motion.level = level;
+            app.nav.focus_pane(Pane::Tracks);
+            app.engine.transport.play();
+            follow(&mut app, 4 * BAR + 100, 1_000);
+            buffer(&app, 140, 34)
+        };
+        let (moving, still) = (lit(Level::Calm), lit(Level::Off));
+        // The track's lane: the rows above the clip view's tab line, under
+        // the transport.
+        let tabs = (0..34).find(|&y| (0..140).map(|x| still[(x, y)].symbol()).collect::<String>().contains("[piano")).unwrap();
+        let mut columns = std::collections::BTreeSet::new();
+        for y in 3..tabs {
+            for x in 30..140 {
+                if moving[(x, y)] != still[(x, y)] {
+                    columns.insert(x);
+                }
+            }
+        }
+        assert!(!columns.is_empty(), "nothing glowed");
+        let (first, last) = (*columns.first().unwrap(), *columns.last().unwrap());
+        assert!(last - first <= 4, "the glow spread over columns {first}..={last}");
     }
 
     /// The clip view's part of a screen: everything under its tab line.

@@ -82,41 +82,69 @@ pub(in crate::ui) fn draw_sounding(buf: &mut Buffer, area: Rect, nav: &NavState)
     }
 }
 
-/// The bars' width: each kind's two letters and a cell, a space between.
-pub(in crate::ui) const BARS_W: u16 = 15;
+/// One kind's bar: its marker, its two letters and the bar itself —
+/// `■ DR ███▌` — and the gap before the next.
+const BAR_CELLS: u16 = 4;
+const GROUP_W: u16 = 1 + 1 + 2 + 1 + BAR_CELLS;
+const GROUP_GAP: u16 = 2;
 
-/// The screen width from which the bars are drawn.
-pub(in crate::ui) const BARS_FROM: u16 = 100;
+/// The gap the bars keep from the fields before them.
+pub(in crate::ui) const BARS_GAP: u16 = 3;
 
-/// Whether the bars are drawn on a screen `screen_w` wide.
-pub(in crate::ui) fn bars_shown(nav: &NavState, screen_w: u16) -> bool {
-    super::on(nav) && screen_w >= BARS_FROM
+/// The screen width from which the bars are offered.
+const BARS_FROM: u16 = 100;
+
+/// The cells the bars take — every kind the song has, whole — or none
+/// with motion off or on a narrow screen. Never squashed: they are drawn
+/// whole or given up together.
+pub(in crate::ui) fn bars_width(nav: &NavState, screen_w: u16) -> u16 {
+    if !super::on(nav) || screen_w < BARS_FROM {
+        return 0;
+    }
+    let groups = &nav.motion.groups;
+    let n = Group::ALL.into_iter().filter(|&g| groups.present(g)).count() as u16;
+    if n == 0 { 0 } else { n * GROUP_W + (n - 1) * GROUP_GAP }
 }
 
-/// The eighth blocks a bar rises through, silence first.
-const BLOCKS: [char; 9] = ['\u{2581}', '\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}', '\u{2588}'];
+/// The left-eighth blocks a bar's last cell fills through.
+const EIGHTHS: [char; 8] = ['\u{258F}', '\u{258E}', '\u{258D}', '\u{258C}', '\u{258B}', '\u{258A}', '\u{2589}', '\u{2588}'];
 
-/// The bar's height, 0 to 8, for a linear level: -48 dBFS to full scale.
-pub(in crate::ui) fn bar_eighths(level: f32) -> usize {
+/// How much of a bar a linear level fills, in eighths of a cell: -48
+/// dBFS empty, full scale full.
+pub(in crate::ui) fn bar_eighths(level: f32, cells: u16) -> usize {
     if level <= 0.0 || !level.is_finite() {
         return 0;
     }
     let db = 20.0 * level.log10();
-    (((db + 48.0) / 48.0).clamp(0.0, 1.0) * 8.0).round() as usize
+    (((db + 48.0) / 48.0).clamp(0.0, 1.0) * f32::from(cells) * 8.0).round() as usize
 }
 
-/// The bars in `area`: each kind the song has, its letters and its level.
+/// The bars in `area`: for each kind the song has, a marker in the glow,
+/// its letters and a bar across its track, filled to its level an eighth
+/// of a cell at a time.
 pub(in crate::ui) fn draw_bars(buf: &mut Buffer, area: Rect, nav: &NavState) {
     let groups = &nav.motion.groups;
+    let accent = theme::glow().accent;
+    let bg = theme::bg_val();
+    let track = theme::blend(bg, theme::normal_val(), 14);
     let mut x = area.x;
     for group in Group::ALL.into_iter().filter(|&g| groups.present(g)) {
-        if x + 3 > area.right() {
+        if x + GROUP_W > area.right() {
             break;
         }
-        x = put_str(buf, x, area.y, group.label(), theme::muted());
-        let eighths = bar_eighths(groups.level(group));
-        let style = if eighths == 0 { theme::dim() } else { Style::default().fg(theme::glow().accent).bg(theme::bg_val()) };
-        put_char(buf, x, area.y, BLOCKS[eighths], style);
-        x += 2;
+        put_char(buf, x, area.y, '\u{25A0}', Style::default().fg(accent).bg(bg));
+        x = put_str(buf, x + 2, area.y, group.label(), theme::muted()) + 1;
+        let mut left = bar_eighths(groups.level(group), BAR_CELLS);
+        for _ in 0..BAR_CELLS {
+            let ch = match left {
+                0 => ' ',
+                n if n >= 8 => '\u{2588}',
+                n => EIGHTHS[n - 1],
+            };
+            put_char(buf, x, area.y, ch, Style::default().fg(accent).bg(track));
+            left = left.saturating_sub(8);
+            x += 1;
+        }
+        x += GROUP_GAP;
     }
 }

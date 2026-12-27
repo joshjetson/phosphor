@@ -96,29 +96,38 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     if middle_w == 0 {
         return;
     }
-    // Motion's activity bars at the right of row one, before the meter.
-    let bars = readout::bars_shown(nav, screen_w) && middle_w > readout::BARS_W * 3;
-    let fields_w = if bars { middle_w - readout::BARS_W - 1 } else { middle_w };
-    if bars {
-        readout::draw_bars(frame.buffer_mut(), Rect::new(x + fields_w + 1, y0, readout::BARS_W, 1), nav);
-    }
-
     // Row one: the fields, least first to go until they fit — the short
     // labels before any switch goes, and the section, chord and signature,
     // which the ruler and the strip also show, before the limiter's
-    // readout, which nothing else on this row does.
+    // readout, which nothing else on this row does. Motion's activity
+    // bars stand at its right, kept whole, and give way together once
+    // the short labels and the section and chord — which the ruler shows
+    // too — have not made room for them.
     let mut row = fields(nav, snap, true);
-    let gives: [Give<()>; 8] = [
+    let gives: [Give<()>; 9] = [
         Give::Fields(Keep::Spare),
         Give::Fields(Keep::Rest),
         Give::Short,
         Give::Fields(Keep::Here),
+        Give::Layout(()),
         Give::Fields(Keep::Song),
         Give::Fields(Keep::Meter),
         Give::Fields(Keep::Switch),
         Give::Fields(Keep::Live),
     ];
-    fit(&mut row, &mut (), &gives, |row, _| width_of(row) <= usize::from(fields_w), |_, _| {});
+    let mut bars_w = readout::bars_width(nav, screen_w);
+    let bars_room = |bars_w: u16| if bars_w > 0 { bars_w + readout::BARS_GAP } else { 0 };
+    fit(
+        &mut row,
+        &mut bars_w,
+        &gives,
+        |row, &bars_w| width_of(row) + usize::from(bars_room(bars_w)) <= usize::from(middle_w),
+        |bars_w, ()| *bars_w = 0,
+    );
+    let fields_w = middle_w.saturating_sub(bars_room(bars_w));
+    if bars_w > 0 {
+        readout::draw_bars(frame.buffer_mut(), Rect::new(x + middle_w - bars_w, y0, bars_w, 1), nav);
+    }
     register(&row, x, y0, fields_w, hits);
     frame.render_widget(Paragraph::new(line_of(row)), Rect::new(x, y0, fields_w, 1));
 

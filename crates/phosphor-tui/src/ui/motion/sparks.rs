@@ -3,8 +3,9 @@
 //!
 //! Sparks fly only over empty grid — the rows' own grounds and their
 //! gridlines — so they never cover a note, the cursor, a selection or the
-//! playhead. Each is a braille dot and a two-dot streak behind it: at most
-//! three times [`POOL`] dots a frame, one lookup each.
+//! playhead. Each is a short streak of braille dots along its flight: at
+//! most a dozen dots for each of the [`POOL`]'s sparks a frame, one lookup
+//! each.
 //!
 //! [`POOL`]: phosphor_app::motion::sparks::POOL
 
@@ -69,19 +70,34 @@ pub(in crate::ui) fn draw_roll(buf: &mut Buffer, map: &RollMap, nav: &NavState) 
             continue;
         }
         let fg = theme::blend(bg, accent, spark.brightness(now).max(25));
-        // The spark and a short streak behind it — where it was a moment
-        // ago — so it reads as flying rather than as a stray dot.
-        for behind in TRAIL_MS {
-            let Some((dx, dy)) = now.checked_sub(behind).and_then(|t| spark.offset(t)) else { continue };
+        // A streak from where it was a moment ago to where it is: long
+        // while it is fast, a dot as it slows — so it reads as flying.
+        let at = |t: u64| {
+            let (dx, dy) = spark.offset(t).unwrap_or((0.0, 0.0));
             let x = map.column(spark.tick) + f64::from(dx);
             let y = f64::from(row) + 0.5 + f64::from(dy);
-            super::dot(buf, map.grid, ((x * 2.0).floor() as i32, (y * 4.0).floor() as i32), fg, room);
-        }
+            ((x * 2.0).floor() as i32, (y * 4.0).floor() as i32)
+        };
+        let (head, tail) = (at(now), at(now.saturating_sub(STREAK_MS).max(spark.born_ms)));
+        streak(tail, head, |p| super::dot(buf, map.grid, p, fg, room));
     }
 }
 
-/// How far behind a spark its streak's dots are, in milliseconds.
-const TRAIL_MS: [u64; 3] = [0, 20, 40];
+/// How far behind its head a spark's streak starts, in milliseconds.
+const STREAK_MS: u64 = 60;
+
+/// The longest streak, in dots: a bound on the work of one spark.
+const MOST_STREAK: i32 = 12;
+
+/// Every dot on the straight run from `from` to `to`, the last
+/// [`MOST_STREAK`] of it — the end nearest the head.
+fn streak(from: (i32, i32), to: (i32, i32), mut dot: impl FnMut((i32, i32))) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let steps = dx.abs().max(dy.abs()).max(1);
+    for k in (steps - steps.min(MOST_STREAK))..=steps {
+        dot((from.0 + dx * k / steps, from.1 + dy * k / steps));
+    }
+}
 
 /// Whether `clip` on row `track` is under the playhead and lit: while the
 /// song plays, with motion on, on a track the mix hears — the engine's own
@@ -92,6 +108,19 @@ pub(in crate::ui) fn clip_lit(nav: &NavState, snap: &TransportSnapshot, track: u
         && snap.playing
         && (clip.start_tick..clip.start_tick + clip.length_ticks).contains(&snap.position_ticks)
         && phosphor_app::state::groups::heard(&nav.tracks, track)
+}
+
+/// How far behind the playhead a lit clip's glow trails on the lanes: a
+/// beat, so the light travels with the music rather than filling clips.
+pub(in crate::ui) const TRAIL_TICKS: i64 = phosphor_core::transport::Transport::PPQ;
+
+/// How strongly column `c` glows in a trail running from column `from`
+/// (faintest) to `to` (the playhead, brightest), 0 to 100 percent.
+pub(in crate::ui) fn trail_strength(c: usize, from: usize, to: usize) -> u16 {
+    if c > to || c < from {
+        return 0;
+    }
+    ((c - from + 1) * 100 / (to - from + 1)) as u16
 }
 
 /// Whether a lit clip struck a note in the last moment — the lane's

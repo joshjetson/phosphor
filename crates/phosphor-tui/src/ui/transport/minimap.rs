@@ -53,9 +53,9 @@ pub(in crate::ui) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, snap: 
     // frame: the strip is the whole song, so the whole song is its input;
     // a few hundred clips, each a range add into a fixed array.
     let mut busy = [0u16; MOST_COLUMNS * 2];
-    // The columns of the clips playing now, lit while they play: from the
-    // first one's start to the last one's end.
-    let mut lit: Option<(usize, usize)> = None;
+    // Whether a heard clip is playing now: the strip then glows just
+    // behind the playhead, the light travelling with it.
+    let mut playing = false;
     for (ti, track) in nav.tracks.iter().enumerate().filter(|(_, t)| !t.is_bus()) {
         for clip in track.clips.iter().filter(|c| c.sounds()) {
             let a = dot_of(clip.start_tick).min(dots_across);
@@ -63,11 +63,8 @@ pub(in crate::ui) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, snap: 
             for d in &mut busy[a..b] {
                 *d = d.saturating_add(1);
             }
-            // Asked of the clips under the playhead only: a handful a frame.
-            if super::super::motion::sparks::clip_lit(nav, snap, ti, clip) {
-                let (ca, cb) = (a / 2, b.div_ceil(2));
-                lit = Some(lit.map_or((ca, cb), |(la, lb)| (la.min(ca), lb.max(cb))));
-            }
+            // Heard is asked of the clips under the playhead only.
+            playing = playing || super::super::motion::sparks::clip_lit(nav, snap, ti, clip);
         }
     }
     let busiest = busy[..dots_across].iter().copied().max().unwrap_or(0).max(1);
@@ -75,6 +72,9 @@ pub(in crate::ui) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, snap: 
     let rows = if area.height >= 2 { area.height - 1 } else { 1 };
     let dots_down = usize::from(rows) * 4;
     let played = col_of(snap.position_ticks);
+    // The glow's tail: a bar behind the playhead, two columns at least so
+    // it shows on a long song.
+    let trail_from = col_of(snap.position_ticks - nav.tempo.bar_start(1)).min(played.saturating_sub(2));
     let sections = nav.tempo.sections();
     let mut section = None::<usize>;
     let looped = (nav.loop_editor.enabled || nav.loop_editor.active)
@@ -87,8 +87,9 @@ pub(in crate::ui) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, snap: 
         }
         let name = section.map(|s| sections[s].name.as_ref());
         let ink = name.map_or(theme::highlight_val(), theme::section_color);
-        let ink = if lit.is_some_and(|(a, b)| (a..b).contains(&cx)) {
-            theme::glow().accent
+        let glow = if playing { super::super::motion::sparks::trail_strength(cx, trail_from, played) } else { 0 };
+        let ink = if glow > 0 {
+            blend(ink, theme::glow().accent, glow)
         } else if cx <= played {
             ink
         } else {

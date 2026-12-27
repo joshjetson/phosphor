@@ -2063,16 +2063,17 @@ changing lit. Phosphor remembers which you like for each kind of device.
 While the song plays, the screen shows what you are hearing:
 
 - **Sparks.** Each note the playhead strikes in the piano roll throws a
-  few sparks, and the notes sounding glow. Sparks fly over empty grid
+  spray of sparks — harder notes throw more — and the notes sounding glow. Sparks fly over empty grid
   only, so they never cover a note or the cursor.
-- **Lit clips.** The clips playing light up on the lanes and in the song
-  strip at the top.
+- **A travelling glow.** On the lanes and in the song strip at the top,
+  the clips playing glow just behind the playhead, so the light moves
+  with the music.
 - **SOUNDING.** The transport names the notes the track you are on is
   playing, and the chord when they make one: `SOUNDING Dm7  D3 F3 A3 C4`.
   Hold keys while stopped and it names those — handy for learning a chord.
-- **Activity bars.** `DR IN AU FX` on the transport show how busy the
-  drums, the instruments, the audio tracks and the effect returns are
-  (100 columns and wider).
+- **Activity bars.** `■ DR ███▌` and its neighbours `IN`, `AU`, `FX` on
+  the transport show how busy the drums, the instruments, the audio
+  tracks and the effect returns are, on a wide enough terminal.
 
 `Space` then `*` steps the setting: **calm** (the first one: glow and a
 few sparks), **full** (more sparks, and a flash on the lanes as each note

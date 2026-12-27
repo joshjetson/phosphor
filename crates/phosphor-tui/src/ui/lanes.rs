@@ -79,8 +79,9 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     }
 
     let body_rows = h.saturating_sub(1).max(1);
-    // The clip under the playhead, lit while it plays, and whether it
+    // The clip under the playhead — its columns on screen — and whether it
     // struck a note a moment ago (full motion's flash).
+    let mut lit: Option<(usize, usize)> = None;
     let mut flash = false;
     for (ci, clip) in track.clips.iter().enumerate() {
         // Clips selected beside the cursor's look as it does: what y, d
@@ -93,13 +94,14 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         let mut look = ClipLook::new(colour, focused, dim, clip.has_content);
         look.link = links.live(clip);
         look.held_copy = !focused && look.link.is_some() && look.link == held_link;
-        if super::motion::sparks::clip_lit(nav, snap, index, clip) {
-            look.light(focused);
-            flash |= super::motion::sparks::lane_flash(nav, snap, clip);
-        }
+        let playing = super::motion::sparks::clip_lit(nav, snap, index, clip);
+        flash |= playing && super::motion::sparks::lane_flash(nav, snap, clip);
         // Where it was drawn is where a click finds it: its body and the
         // underline on the floor under it, every cell of them.
         if let Some((a, b)) = draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo) {
+            if playing {
+                lit = Some((a, b));
+            }
             let rect = Rect::new(area.x + a as u16, area.y, (b - a) as u16, h as u16);
             hits.add(rect, Target::Track(index, TrackElement::Clip(ci)));
             // Its ends, where they are on screen, as the first and last
@@ -124,6 +126,25 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     draw_razor(&mut grid, &view, nav, index, body_rows);
 
     let label_end = if h > 1 { draw_floor(&mut grid, &view, track, &lane_name(ctx), tc, dim, w) } else { 0 };
+
+    // The clip playing glows just behind the playhead, a beat's trail
+    // fading back from it: its notes in the accent, the ground warmed, so
+    // the light travels with the music and the clip keeps its colours.
+    if let (Some((a, b)), Some(px)) = (lit, playhead_column(&view, snap, w)) {
+        let from = usize::try_from(view.column(snap.position_ticks - super::motion::sparks::TRAIL_TICKS, w).max(0)).unwrap_or(0);
+        let accent = theme::glow().accent;
+        for row in grid.iter_mut().take(body_rows) {
+            for (c, cell) in row.iter_mut().enumerate().take(b.min(px + 1)).skip(a.max(from)) {
+                let pct = super::motion::sparks::trail_strength(c, from, px);
+                let bg = cell.1.bg.unwrap_or(theme::bg_val());
+                cell.1 = cell.1.bg(theme::blend(bg, accent, pct * 3 / 10));
+                if ('\u{2801}'..='\u{28FF}').contains(&cell.0) {
+                    let fg = cell.1.fg.unwrap_or(accent);
+                    cell.1 = cell.1.fg(theme::blend(fg, accent, pct)).add_modifier(Modifier::BOLD);
+                }
+            }
+        }
+    }
 
     // The playhead runs down the lane but stops short of the lane's name on
     // its floor: in a narrow lane the line would otherwise put itself in
@@ -286,21 +307,6 @@ impl ClipLook {
             theme::dim_color(tc, 90)
         };
         Self { fill, edge, label, ink, link: None, held_copy: false }
-    }
-
-    /// Lit as the clip under the playhead: a fill in the glow, its notes
-    /// and number in it, bold so it reads without colour too. A focused
-    /// clip keeps its edge and its label's colour, so the cursor is never
-    /// lost under the light.
-    fn light(&mut self, focused: bool) {
-        let accent = theme::glow().accent;
-        self.fill = theme::clip_tint(accent, if focused { 30 } else { 18 });
-        self.ink = accent;
-        self.label = self.label.bg(self.fill).add_modifier(Modifier::BOLD);
-        if !focused {
-            self.edge = accent;
-            self.label = self.label.fg(accent);
-        }
     }
 }
 
