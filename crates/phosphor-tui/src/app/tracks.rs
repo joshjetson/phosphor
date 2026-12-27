@@ -775,6 +775,12 @@ impl App {
     /// Push a strip's pan, sends and sidechain key to the audio thread.
     pub(crate) fn sync_routing(&self, track_index: usize) {
         let Some(track) = self.nav.tracks.get(track_index) else { return };
+        // A return's routing is its own: its pan, and where it takes its
+        // sends from.
+        if let Some(slot) = track.return_slot() {
+            let _ = self.engine.shared.mixer_command_tx.send(engine_build::return_routing(slot, track));
+            return;
+        }
         let Some(track_id) = track.mixer_id else { return };
         self.send_built(|out| engine_build::routing(track_id, track, out));
     }

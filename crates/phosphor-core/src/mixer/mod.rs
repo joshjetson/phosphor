@@ -551,7 +551,7 @@ pub use takes::{clip_snapshot_channel, RawTake, TakeSender, Takes};
 pub use shape::TrackShape;
 pub use track::AudioTrack;
 
-use bus::{is_audible, is_bus, return_bus, strip_gain, BusStrip};
+use bus::{is_audible, is_bus, return_bus, strip_gain, BusStrip, IDLE_HOLD_SECONDS};
 use limiter::MasterLimiter;
 use live_midi::event_age_ticks;
 use track::{sort_events_by_offset, TrackEventSink};

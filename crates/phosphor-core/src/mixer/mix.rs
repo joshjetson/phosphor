@@ -25,6 +25,10 @@ pub(super) struct Pass<'a> {
     pub live_input: bool,
     /// How far a meter falls this block. See [`crate::engine::vu_release`].
     pub vu_release: f32,
+    /// The returns, a bit a slot, the strips feed from before their
+    /// faders and pans. None in a song that has never asked, which mixes
+    /// exactly as it did before.
+    pub pre_sends: u8,
 }
 
 /// Every track into `master` (or its group, or the playground player
@@ -91,20 +95,20 @@ pub(super) fn mix_tracks(
 /// One strip through its fader, pan and meter into `sum` — the master, or
 /// the group the track plays into — and out of its sends into the buses.
 ///
-/// Mute and solo are applied here, at the fader (`volume` is already
-/// nothing when either silences the strip), which is what makes them kill
-/// the sends as well: everything downstream reads the post-fader signal.
-/// `send_scale` multiplies the sends on top — one for every strip but a
-/// track a playground player holds (see `Playground::track_sum`); times
-/// one is the very same samples.
+/// Mute and solo are applied here, at the fader (`volume` is `None` when
+/// either silences the strip), which is what makes them kill the sends as
+/// well — those taken before the fader too: a muted track is silent in its
+/// reverb. `send_scale` multiplies the sends on top — one for every strip
+/// but a track a playground player holds (see `Playground::track_sum`);
+/// times one is the very same samples.
 fn mix_strip(
     track: &mut AudioTrack,
-    (volume, send_scale): (f32, f32),
+    (volume, send_scale): (Option<f32>, f32),
     sum: (&mut [f32], &mut [f32]),
     buses: &mut [BusStrip; MAX_RETURNS],
     pass: &Pass,
 ) {
-    let Pass { frames, live_input, vu_release, .. } = *pass;
+    let Pass { frames, live_input, vu_release, pre_sends, .. } = *pass;
     let (sum_l, sum_r) = sum;
     let work_l = &mut track.work_l;
     let work_r = &mut track.work_r;
@@ -125,14 +129,20 @@ fn mix_strip(
     // cycles: `NaN * 0.0` is `NaN`, so a muted track whose instrument has
     // diverged would otherwise take the whole mix with it — the limiter
     // would render the *master* as silence rather than the one track the
-    // user muted.
-    if volume == 0.0 {
-        track.handle.vu.publish(0.0, 0.0, vu_release);
-        // The strip was silent, so a ramp after a jump starts from silence,
-        // not from the gains it had before it was muted.
-        track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS] });
-        return;
-    }
+    // user muted. A fader at the bottom is silent too, but for the sends
+    // taken before it: those still play, and nothing else of the strip.
+    let pre_open = (0..MAX_RETURNS).any(|slot| pre_sends & (1 << slot) != 0 && track.send[slot] > 0.0);
+    let volume = match volume {
+        Some(volume) if volume != 0.0 || pre_open => volume,
+        _ => {
+            track.handle.vu.publish(0.0, 0.0, vu_release);
+            // The strip was silent, so a ramp after a jump starts from
+            // silence, not from the gains it had before it was muted.
+            track.lfos.ended(lfo::StripGains { left: 0.0, right: 0.0, send: [0.0; MAX_RETURNS] });
+            return;
+        }
+    };
+    let direct = volume != 0.0;
 
     // The fader, the pan and the sends as gains, at the ends of each piece
     // of the block and ramped between them. A strip nothing moves is one
@@ -152,29 +162,13 @@ fn mix_strip(
         // gain: every strip runs this, and most have nothing moving them.
         let per_frame = 1.0 / (end - at) as f32;
         let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
-        for i in at..end {
-            let t = (i - at) as f32 * per_frame;
-            let l = work_l[i] * lerp(from.left, to.left, t);
-            let r = work_r[i] * lerp(from.right, to.right, t);
-            work_l[i] = l;
-            work_r[i] = r;
-            peak_l = peak_l.max(l.abs());
-            peak_r = peak_r.max(r.abs());
-            sum_l[i] += l;
-            sum_r[i] += r;
-        }
-
-        // ── Sends ──
-        //
-        // Post-fader and post-pan, so a track that is muted, soloed out or
-        // faded down goes quiet in the reverb too. In slot order, which is
-        // the order A and B were always summed in. Every slot is looked at
-        // — eight comparisons a piece, bounded by `MAX_RETURNS` — and only
-        // an open send does any work per sample.
-        for (slot, bus) in buses.iter_mut().enumerate() {
+        // Every slot is looked at — eight comparisons a piece, bounded by
+        // `MAX_RETURNS` — and only an open send does any work per sample.
+        // In slot order, which is the order A and B were always summed in.
+        let send = |bus: &mut BusStrip, slot: usize, work_l: &[f32], work_r: &[f32]| {
             let (a, b) = (from.send[slot] * send_scale, to.send[slot] * send_scale);
             if a <= 0.0 && b <= 0.0 {
-                continue;
+                return;
             }
             bus.fed = true;
             bus.dirty = true;
@@ -182,6 +176,38 @@ fn mix_strip(
                 let level = lerp(a, b, (i - at) as f32 * per_frame);
                 bus.buf_l[i] += work_l[i] * level;
                 bus.buf_r[i] += work_r[i] * level;
+            }
+        };
+
+        // ── Sends before the fader ──
+        //
+        // From the strip as its inserts left it, before the fader and the
+        // pan touch it, so a fader ride leaves the reverb where it is.
+        if pre_sends != 0 {
+            for (slot, bus) in buses.iter_mut().enumerate().filter(|(slot, _)| pre_sends & (1 << slot) != 0) {
+                send(bus, slot, work_l, work_r);
+            }
+        }
+        // A fader at the bottom plays its pre-fader sends and nothing more.
+        if direct {
+            for i in at..end {
+                let t = (i - at) as f32 * per_frame;
+                let l = work_l[i] * lerp(from.left, to.left, t);
+                let r = work_r[i] * lerp(from.right, to.right, t);
+                work_l[i] = l;
+                work_r[i] = r;
+                peak_l = peak_l.max(l.abs());
+                peak_r = peak_r.max(r.abs());
+                sum_l[i] += l;
+                sum_r[i] += r;
+            }
+
+            // ── Sends after the fader ──
+            //
+            // Post-fader and post-pan, so a track that is muted, soloed
+            // out or faded down goes quiet in the reverb too.
+            for (slot, bus) in buses.iter_mut().enumerate().filter(|(slot, _)| pre_sends & (1 << slot) == 0) {
+                send(bus, slot, work_l, work_r);
             }
         }
         from = to;

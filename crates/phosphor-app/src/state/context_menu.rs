@@ -58,6 +58,8 @@ pub enum MenuAction {
     Effects,
     /// A new return under the others, as `a` on a return's row adds one.
     AddReturn,
+    /// A return's pre/post switch, as Enter on its `pst` cell throws it.
+    PreFader,
     /// The ruler's: the brace on the bar right-clicked, switched on, its
     /// editor focused as Space L focuses it.
     LoopBar,
@@ -181,6 +183,7 @@ pub const RETURN: &[Line] = &[
     item(A::Effects, "effects", "spc 3"),
     Line::Rule,
     item(A::Mute, "mute", "m"),
+    item(A::PreFader, "pre-fader sends", "pst"),
     Line::Rule,
     item(A::AddReturn, "add return", "a"),
     item(A::Delete, "delete return\u{2026}", "spc d"),

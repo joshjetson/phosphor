@@ -103,7 +103,14 @@ fn feeders(lines: &mut Vec<Line>, area: Rect, nav: &NavState, slot: phosphor_cor
         lines.push(Line::from(Span::styled(format!(" turn a track's send {letter} up"), theme::dim())));
         return;
     }
-    lines.push(Line::from(Span::styled(format!(" fed by {}", fed.len()), theme::normal())));
+    // Where the sends are taken, beside how many: the one thing about them
+    // the bars below do not show.
+    let pre = nav.return_row(slot).is_some_and(|row| nav.tracks[row].pre_fader);
+    let tap = if pre { "before the faders (pre)" } else { "after the faders (post)" };
+    lines.push(Line::from(vec![
+        Span::styled(format!(" fed by {}", fed.len()), theme::normal()),
+        Span::styled(format!(" \u{00b7} {tap}"), theme::dim()),
+    ]));
     // Name, a bar and the amount, the bar taking what room is left.
     let bar_w = w.saturating_sub(18).min(20);
     for (row, gain) in fed {

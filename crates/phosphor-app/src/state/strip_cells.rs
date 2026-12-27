@@ -14,13 +14,18 @@ impl TrackState {
     #[must_use]
     pub fn has_cell(&self, cell: TrackElement) -> bool {
         use TrackElement as E;
+        // A return's and the master's own cells are on no track.
+        let strip_only = matches!(cell, E::PrePost | E::Mono);
         match self.kind {
-            TrackKind::Return(_) | TrackKind::Master => matches!(cell, E::Label | E::Fx | E::Volume | E::Mute),
-            TrackKind::Audio => cell != E::Follow,
+            // A return: its pan, and whether it feeds from before the
+            // tracks' faders, on the routing line.
+            TrackKind::Return(_) => matches!(cell, E::Label | E::Fx | E::Volume | E::Mute | E::Pan | E::PrePost),
+            TrackKind::Master => matches!(cell, E::Label | E::Fx | E::Volume | E::Mute),
+            TrackKind::Audio => cell != E::Follow && !strip_only,
             // A group's notes are its tracks', so it has no follow; its
             // arm cell is where its fold sits.
-            TrackKind::Group => !matches!(cell, E::Input | E::Follow),
-            TrackKind::Instrument => cell != E::Input,
+            TrackKind::Group => !matches!(cell, E::Input | E::Follow) && !strip_only,
+            TrackKind::Instrument => cell != E::Input && !strip_only,
         }
     }
 }

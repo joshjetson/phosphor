@@ -691,7 +691,10 @@ mod tests {
         assert_eq!(TrackElement::Fx.move_right(3), TrackElement::Volume);
         assert_eq!(TrackElement::Volume.move_right(3), TrackElement::Mute);
         assert_eq!(TrackElement::Mute.move_right(3), TrackElement::Solo);
-        assert_eq!(TrackElement::Solo.move_right(3), TrackElement::RecordArm);
+        // The master's mono check sits in the solo's place; every other
+        // strip steps over it (`TrackState::has_cell`).
+        assert_eq!(TrackElement::Solo.move_right(3), TrackElement::Mono);
+        assert_eq!(TrackElement::Mono.move_right(3), TrackElement::RecordArm);
         // An audio track's input sits beside its arm switch; the cursor
         // steps over it on every other track (`NavState::move_right`).
         assert_eq!(TrackElement::RecordArm.move_right(3), TrackElement::Input);
@@ -702,22 +705,27 @@ mod tests {
         assert_eq!(TrackElement::Follow.move_right(3), TrackElement::Pan);
         assert_eq!(TrackElement::Pan.move_right(3), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_right(3), TrackElement::SendB);
-        assert_eq!(TrackElement::SendB.move_right(3), TrackElement::Clip(0));
+        // A return's pre/post switch ends the routing line; a track steps
+        // over it.
+        assert_eq!(TrackElement::SendB.move_right(3), TrackElement::PrePost);
+        assert_eq!(TrackElement::PrePost.move_right(3), TrackElement::Clip(0));
         assert_eq!(TrackElement::Clip(2).move_right(3), TrackElement::Clip(2));
-        // ...and a track with no clips stops on the last send rather than
-        // walking off the end of the strip.
-        assert_eq!(TrackElement::SendB.move_right(0), TrackElement::SendB);
+        // ...and a track with no clips stops at the end of the routing
+        // line rather than walking off the end of the strip.
+        assert_eq!(TrackElement::PrePost.move_right(0), TrackElement::PrePost);
     }
 
     #[test]
     fn track_element_left_full() {
-        assert_eq!(TrackElement::Clip(0).move_left(), TrackElement::SendB);
+        assert_eq!(TrackElement::Clip(0).move_left(), TrackElement::PrePost);
+        assert_eq!(TrackElement::PrePost.move_left(), TrackElement::SendB);
         assert_eq!(TrackElement::SendB.move_left(), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_left(), TrackElement::Pan);
         assert_eq!(TrackElement::Pan.move_left(), TrackElement::Follow);
         assert_eq!(TrackElement::Follow.move_left(), TrackElement::Input);
         assert_eq!(TrackElement::Input.move_left(), TrackElement::RecordArm);
-        assert_eq!(TrackElement::RecordArm.move_left(), TrackElement::Solo);
+        assert_eq!(TrackElement::RecordArm.move_left(), TrackElement::Mono);
+        assert_eq!(TrackElement::Mono.move_left(), TrackElement::Solo);
         assert_eq!(TrackElement::Solo.move_left(), TrackElement::Mute);
         assert_eq!(TrackElement::Mute.move_left(), TrackElement::Volume);
         assert_eq!(TrackElement::Volume.move_left(), TrackElement::Fx);
@@ -1083,9 +1091,16 @@ mod tests {
         nav.enter();
         assert!(nav.element_locked, "did not lock the fader on a bus track");
         nav.escape();
+        // A return has a pan of its own now; the master has none.
         nav.track_element = TrackElement::Pan;
         nav.enter();
-        assert!(!nav.element_locked, "locked a pan a bus does not have");
+        assert!(nav.element_locked, "did not lock a return's pan");
+        nav.escape();
+        nav.track_cursor = 2;
+        nav.track_element = TrackElement::Pan;
+        nav.enter();
+        assert!(!nav.element_locked, "locked a pan the master does not have");
+        nav.track_cursor = 0;
 
         let mut group = TrackState::new("group 1", 0, false, TrackKind::Group, vec![]);
         group.handle = Some(std::sync::Arc::new(TrackHandle::new(1, TrackKind::Group)));

@@ -187,7 +187,7 @@ impl NavState {
             // among them: a bus has no sends of its own, and the master
             // has neither.
             TrackElement::Pan | TrackElement::SendA | TrackElement::SendB => {
-                if self.current_track().is_some_and(|t| t.handle.is_some() && !t.is_bus()) {
+                if self.current_track().is_some_and(|t| t.handle.is_some() && t.has_cell(self.track_element)) {
                     self.element_locked = true;
                 }
             }

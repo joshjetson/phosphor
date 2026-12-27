@@ -678,6 +678,8 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 }
                 TrackElement::Input => select("input", "steps it", "enter"),
                 TrackElement::Follow => select("chord follow", "steps it", "enter"),
+                TrackElement::PrePost => toggle("pre/post sends", "enter"),
+                TrackElement::Mono => toggle("mono check", "enter"),
             }
         }
     })

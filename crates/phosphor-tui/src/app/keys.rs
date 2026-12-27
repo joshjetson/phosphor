@@ -1067,6 +1067,12 @@ impl App {
                 dbg::user("Enter → chord follow");
                 self.cycle_follow();
             }
+            // A return's pre/post switch, a press a throw.
+            KeyCode::Enter
+                if self.nav.track_selected && self.nav.track_element == crate::state::TrackElement::PrePost =>
+            {
+                self.toggle_pre_fader(self.nav.track_cursor);
+            }
             KeyCode::Enter => {
                 dbg::user(&format!("Enter → select (track_selected={})", self.nav.track_selected));
                 self.nav.enter();

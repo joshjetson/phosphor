@@ -401,6 +401,42 @@ mod tests {
         assert!(matches!(app.nav.input_modal.kind, InputModalKind::SendAmount { .. }) && app.nav.input_modal.open);
     }
 
+    /// A return's routing line: its pan turns as a track's does, Enter on
+    /// `pst` throws it to `pre`, each one undo step, both told to the
+    /// engine and kept by the file.
+    #[test]
+    fn a_returns_pan_and_pre_post_turn_undo_and_save() {
+        let path = scratch("prepost");
+        let mut app = app();
+        let b = ReturnSlot::at(1);
+        let row = app.nav.return_row(b).unwrap();
+        on_cell(&mut app, row, TrackElement::Label);
+        for _ in 0..4 {
+            press(&mut app, KeyCode::Char('l'));
+        }
+        assert_eq!(app.nav.track_element, TrackElement::Pan, "the cursor did not reach the return's pan");
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Char('l'));
+        assert!(app.nav.tracks[row].pan > 0.0, "the return's pan did not turn");
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(app.nav.track_element, TrackElement::PrePost);
+        let _ = app.drain_mixer_commands();
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.tracks[row].pre_fader);
+        assert!(app.drain_mixer_commands().iter().any(|c| matches!(c,
+            phosphor_core::mixer::MixerCommand::SetReturn { slot, pre_fader: true, .. } if *slot == b)), "the engine was not told");
+        assert!(screen(&app, 60, 16).contains("pre"), "the cell does not read pre");
+        assert!(app.do_save(&path.display().to_string()));
+        press(&mut app, KeyCode::Char('u'));
+        assert!(!app.nav.tracks[row].pre_fader, "undo did not throw it back");
+        let mut reopened = self::app();
+        reopened.do_load(&path.display().to_string());
+        let back = reopened.nav.return_row(b).unwrap();
+        assert!(reopened.nav.tracks[back].pre_fader && reopened.nav.tracks[back].pan > 0.0, "the file lost the return's routing");
+    }
+
     /// The rows wear the right letters: returns their own, the master M;
     /// a return has no solo and refuses one in words.
     #[test]
@@ -414,7 +450,7 @@ mod tests {
         assert_eq!(app.nav.row_letter(a + 2), 'M');
         on_cell(&mut app, a, TrackElement::Mute);
         press(&mut app, KeyCode::Char('l'));
-        assert_eq!(app.nav.track_element, TrackElement::Mute, "the cursor stepped onto a solo a return has not got");
+        assert_eq!(app.nav.track_element, TrackElement::Pan, "the cursor stepped onto a solo a return has not got");
         press(&mut app, KeyCode::Char('s'));
         assert!(!app.nav.tracks[a].soloed);
         assert!(app.live_status().unwrap_or_default().contains("always heard"), "{:?}", app.live_status());

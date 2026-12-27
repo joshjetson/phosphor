@@ -25,6 +25,11 @@ pub enum TrackElement {
     /// How much of it goes to send bus A, and to B.
     SendA,
     SendB,
+    /// On a return: whether it takes its sends before the tracks' faders
+    /// (`pre`) or after (`pst`). Beside its pan, on the routing line.
+    PrePost,
+    /// On the master: a mono listening check, in the solo cell's place.
+    Mono,
     Clip(usize),
 }
 
@@ -35,7 +40,8 @@ impl TrackElement {
             Self::Fx => Self::Volume,
             Self::Volume => Self::Mute,
             Self::Mute => Self::Solo,
-            Self::Solo => Self::RecordArm,
+            Self::Solo => Self::Mono,
+            Self::Mono => Self::RecordArm,
             // An audio track's input sits beside its arm switch: the two
             // are what a recording is set up with.
             Self::RecordArm => Self::Input,
@@ -46,8 +52,9 @@ impl TrackElement {
             Self::Follow => Self::Pan,
             Self::Pan => Self::SendA,
             Self::SendA => Self::SendB,
-            Self::SendB => {
-                if num_clips > 0 { Self::Clip(0) } else { Self::SendB }
+            Self::SendB => Self::PrePost,
+            Self::PrePost => {
+                if num_clips > 0 { Self::Clip(0) } else { Self::PrePost }
             }
             Self::Clip(i) => {
                 if i + 1 < num_clips { Self::Clip(i + 1) } else { Self::Clip(i) }
@@ -62,13 +69,15 @@ impl TrackElement {
             Self::Volume => Self::Fx,
             Self::Mute => Self::Volume,
             Self::Solo => Self::Mute,
-            Self::RecordArm => Self::Solo,
+            Self::Mono => Self::Solo,
+            Self::RecordArm => Self::Mono,
             Self::Input => Self::RecordArm,
             Self::Follow => Self::Input,
             Self::Pan => Self::Follow,
             Self::SendA => Self::Pan,
             Self::SendB => Self::SendA,
-            Self::Clip(0) => Self::SendB,
+            Self::PrePost => Self::SendB,
+            Self::Clip(0) => Self::PrePost,
             Self::Clip(i) => Self::Clip(i - 1),
         }
     }
@@ -247,6 +256,9 @@ pub struct TrackState {
     /// Every one starts at zero, which is −inf: a send is a thing the player
     /// opens, not a thing they have to remember to close.
     pub sends: [f32; MAX_RETURNS],
+    /// On a return: whether the tracks feed it from before their faders
+    /// and pans. Off — after the fader — unless the player asks.
+    pub pre_fader: bool,
     /// The track this one's sidechain keys off, by mixer id — an identity
     /// rather than a position, so adding or deleting a track above it does
     /// not silently re-point the key at something else.
@@ -410,6 +422,7 @@ impl TrackState {
             midi_fx: Vec::new(),
             pan: Self::CENTRE_PAN,
             sends: [0.0; MAX_RETURNS],
+            pre_fader: false,
             key_source: None,
             key_source_name: None,
             volume: TrackConfig::DEFAULT_VOLUME,
@@ -545,6 +558,7 @@ impl TrackState {
         self.color_index = saved.color_index;
         self.pan = saved.pan;
         self.sends = saved.sends;
+        self.pre_fader = saved.pre_fader;
         self.synth_params = saved.synth_params.clone();
         self.clips = saved.clips.clone();
         self.fx_chain = saved.fx_chain.clone();

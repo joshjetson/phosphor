@@ -102,8 +102,9 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         | MixerCommand::SetFxParam { .. }
         | MixerCommand::SetFxBypass { .. }
         | MixerCommand::SetSendLevel { .. }
-        // Eight such fields, on one track found once.
+        // Eight such fields, on one track found once; a return's two.
         | MixerCommand::SetSends { .. }
+        | MixerCommand::SetReturn { .. }
         | MixerCommand::SetPan { .. }
         | MixerCommand::SetKeySource { .. }
         | MixerCommand::SetKeyListen { .. }
@@ -657,6 +658,11 @@ impl Mixer {
                 }
             }
             MixerCommand::RemoveReturn { slot } => self.remove_return(slot),
+            MixerCommand::SetReturn { slot, pan, pre_fader } => {
+                let bus = &mut self.returns[slot.index()];
+                bus.pan = if pan.is_nan() { 0.0 } else { pan.clamp(-1.0, 1.0) };
+                bus.pre_fader = pre_fader;
+            }
             MixerCommand::SetSends { track_id, gains } => {
                 if let Some(track) = self.tracks.iter_mut().find(|t| t.id == track_id) {
                     for (slot, gain) in ReturnSlot::all().zip(gains) {

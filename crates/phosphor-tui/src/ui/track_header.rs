@@ -146,6 +146,8 @@ struct Cells {
     arm_is: Option<TrackElement>,
     /// Pan and the two sends — not on a bus.
     routing: Option<[Span<'static>; 3]>,
+    /// A return's own routing: its pan and its `pst`/`pre` switch.
+    return_routing: Option<[Span<'static>; 2]>,
     /// The key-listen and pattern marks.
     marks: Vec<Span<'static>>,
     /// What the meter shows, and its peak number.
@@ -314,6 +316,20 @@ impl Cells {
             ]
         });
 
+        // A return's line: where it sits in the master's image, and whether
+        // the tracks feed it from before their faders or after.
+        let return_routing = track.return_slot().map(|_| {
+            let pan_f = focus(TrackElement::Pan);
+            let pre_f = focus(TrackElement::PrePost);
+            [
+                Span::styled(
+                    format!("{:>3}", phosphor_app::format::pan_label(track.pan)),
+                    cell(track.pan.abs() > 0.001, pan_f, tc),
+                ),
+                Span::styled(if track.pre_fader { "pre" } else { "pst" }, cell(track.pre_fader, pre_f, tc)),
+            ]
+        });
+
         // **The track that is playing its key says so on its own row**,
         // blinking in the record light's colour; and a pattern running on
         // this track — the one that matters, on a track that also has clips
@@ -368,6 +384,7 @@ impl Cells {
             side_is: if track.is_audio() { TrackElement::Input } else { TrackElement::Follow },
             arm_is: (!track.is_group()).then_some(TrackElement::RecordArm),
             routing,
+            return_routing,
             marks,
             level,
             peak_number,
@@ -423,6 +440,15 @@ impl Row {
 
     fn gap(&mut self, n: usize) {
         self.push(Span::styled(" ".repeat(n), theme::bg()));
+    }
+
+    /// A return's pan and its pre/post switch, where a track's pan and
+    /// sends go — eleven columns, as theirs are.
+    fn return_routing(&mut self, [pan, pre]: &[Span<'static>; 2]) {
+        self.cell(pan.clone(), TrackElement::Pan);
+        self.gap(1);
+        self.cell(pre.clone(), TrackElement::PrePost);
+        self.gap(4);
     }
 
     /// The solo cell, or its room left blank on a strip that has none, so
@@ -510,9 +536,10 @@ fn narrow(c: &Cells) -> Vec<Row> {
 
     let mut r2 = Row::default();
     r2.push(spine());
-    match &c.routing {
-        Some(routing) => r2.routing(routing),
-        None => r2.push(Span::styled("\u{2500}".repeat(11), theme::border_style())),
+    match (&c.routing, &c.return_routing) {
+        (Some(routing), _) => r2.routing(routing),
+        (None, Some(routing)) => r2.return_routing(routing),
+        (None, None) => r2.push(Span::styled("\u{2500}".repeat(11), theme::border_style())),
     }
     vec![r0, r1, r2]
 }
@@ -597,9 +624,10 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
         r2.gap(1);
     }
     r2.gap(1);
-    match &c.routing {
-        Some(routing) => r2.routing(routing),
-        None => r2.gap(usize::from(routing_w) - 1),
+    match (&c.routing, &c.return_routing) {
+        (Some(routing), _) => r2.routing(routing),
+        (None, Some(routing)) => r2.return_routing(routing),
+        (None, None) => r2.gap(usize::from(routing_w) - 1),
     }
     vec![r0, r1, r2]
 }

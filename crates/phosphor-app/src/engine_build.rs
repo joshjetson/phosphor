@@ -215,6 +215,13 @@ pub fn midi_fx_slot(track_id: usize, slot: usize, instance: &MidiFxInstance, out
     }
 }
 
+/// A return's own routing: its pan, and whether it takes its sends from
+/// before the tracks' faders.
+#[must_use]
+pub fn return_routing(slot: phosphor_core::fx::ReturnSlot, track: &TrackState) -> MixerCommand {
+    MixerCommand::SetReturn { slot, pan: track.pan, pre_fader: track.pre_fader }
+}
+
 /// Pan, every send, the sidechain key and the group it plays into.
 pub fn routing(track_id: usize, track: &TrackState, out: &mut Commands) {
     out.push(MixerCommand::SetPan { track_id, pan: track.pan });
@@ -433,6 +440,11 @@ pub fn song(tracks: &[TrackState], map: &phosphor_core::tempo_map::TempoMap, cho
     for bus in tracks.iter().filter(|t| t.is_bus()) {
         let (Some(handle), Some(target)) = (bus.handle.clone(), bus.fx_target()) else { continue };
         out.push(MixerCommand::AddTrack { kind: bus.kind, handle });
+        // A return panned or taking its sends before the faders says so; one
+        // that does neither is what a new slot already is.
+        if let Some(slot) = bus.return_slot().filter(|_| bus.pan != 0.0 || bus.pre_fader) {
+            out.push(return_routing(slot, bus));
+        }
         let built = chain(target, &bus.fx_chain, &mut out);
         late.strip(bus, latency::path(None, &bus.fx_chain, built.keys));
     }

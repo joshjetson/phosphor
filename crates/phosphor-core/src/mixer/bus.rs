@@ -38,7 +38,38 @@ pub(super) struct BusStrip {
     /// last cleared. A slot no song uses is never written, so the start of
     /// every block costs it a flag rather than two buffers of zeros.
     pub(super) dirty: bool,
+    /// Where the return sits in the master's image, −1..=1, by the same
+    /// law a track's pan uses: centre is unity in both channels, so a
+    /// return no one has panned is the very same samples.
+    pub(super) pan: f32,
+    /// Whether the tracks feed it from before their faders and pans rather
+    /// than after: a fader ride then leaves the send where it is. Mute and
+    /// solo still close it — a muted track is silent in its reverb too.
+    pub(super) pre_fader: bool,
+    /// Whether any strip sends to it this block, or may (an LFO on a
+    /// strip's controls). See [`Self::asleep`].
+    pub(super) wanted: bool,
+    /// How many frames running its chain has given back nothing but exact
+    /// silence while nothing sends to it.
+    pub(super) quiet: usize,
+    /// Whether its chain is resting: nothing sends to it, and its output
+    /// has been exact silence for [`IDLE_HOLD_SECONDS`]. A song's unused
+    /// reverbs then cost nothing. A resting chain is skipped, its state
+    /// left as it was; the first send wakes it.
+    ///
+    /// Only a return nothing sends to rests, and only once its output has
+    /// been exactly zero for longer than any built-in effect holds a sound
+    /// (the delay's five seconds): what it would have played is silence
+    /// either way, so a render and the live engine — whose blocks differ
+    /// in size — hear the same samples, and a song from before this hears
+    /// what it always heard.
+    pub(super) asleep: bool,
 }
+
+/// How long a return nothing sends to must have given back exact silence
+/// before its chain rests: past the longest any built-in effect can hold a
+/// sound — the delay's five seconds, and some.
+pub(super) const IDLE_HOLD_SECONDS: f32 = 6.0;
 
 impl BusStrip {
     pub(super) fn new(sample_rate: u32, max_buffer_size: usize) -> Self {
@@ -51,11 +82,22 @@ impl BusStrip {
             fed: false,
             pdc: None,
             dirty: false,
+            pan: 0.0,
+            pre_fader: false,
+            wanted: false,
+            quiet: 0,
+            asleep: false,
         }
     }
 
-    /// Ready for a block of `frames`: its buffers silent and nothing fed.
-    pub(super) fn begin_block(&mut self, frames: usize) {
+    /// Ready for a block of `frames`: its buffers silent and nothing fed —
+    /// and, when something sends to it now, awake. See [`Self::asleep`].
+    pub(super) fn begin_block(&mut self, frames: usize, wanted: bool) {
+        self.wanted = wanted;
+        if wanted {
+            self.asleep = false;
+            self.quiet = 0;
+        }
         // Dead code in practice, as for the master's buffers: a block past
         // the device's own stated maximum.
         if self.buf_l.len() < frames {
@@ -106,6 +148,10 @@ impl Mixer {
         bus.buf_r.fill(0.0);
         bus.dirty = false;
         bus.fed = false;
+        bus.pan = 0.0;
+        bus.pre_fader = false;
+        bus.quiet = 0;
+        bus.asleep = false;
     }
 }
 
@@ -150,7 +196,7 @@ pub(super) fn is_audible(kind: TrackKind, muted: bool, soloed: bool, any_solo: b
 /// no sends renders exactly as it did before sends existed" being a
 /// guarantee and being a claim about floating-point zero.
 pub(super) fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mut [f32], vu_release: f32) {
-    if !bus.fed && bus.chain.is_empty() {
+    if (!bus.fed && bus.chain.is_empty()) || bus.asleep {
         if let Some(handle) = &bus.handle {
             handle.vu.publish(0.0, 0.0, vu_release);
         }
@@ -159,12 +205,16 @@ pub(super) fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mu
 
     let frames = master_l.len();
 
+    // The return level, and the return's pan by the tracks' own law. A
+    // return at the centre is unity on both sides — the very same samples.
     let gain = bus.return_gain();
+    let (pan_l, pan_r) = pan_gains(bus.pan);
+    let (gain_l, gain_r) = (gain * pan_l, gain * pan_r);
     let mut peak_l = 0.0f32;
     let mut peak_r = 0.0f32;
     for i in 0..frames {
-        let l = bus.buf_l[i] * gain;
-        let r = bus.buf_r[i] * gain;
+        let l = bus.buf_l[i] * gain_l;
+        let r = bus.buf_r[i] * gain_r;
         peak_l = peak_l.max(l.abs());
         peak_r = peak_r.max(r.abs());
         master_l[i] += l;

@@ -37,8 +37,8 @@ enum Spot {
     Clip,
     /// On the clip, held with Enter — let go again after.
     Held,
-    /// On the track's name.
-    Label,
+    /// On one of the track's cells, selected: its name, mostly.
+    Cell(TrackElement),
     /// On the track's row, the track not selected.
     Row,
 }
@@ -58,7 +58,7 @@ fn strip_row(scope: Scope) -> Option<RulerRow> {
 fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
     let on_clip = |c: char| (Spot::Clip, vec![ch(c)]);
     let held = |c: char| (Spot::Held, vec![ch(c)]);
-    let on_label = |c: char| (Spot::Label, vec![ch(c)]);
+    let on_label = |c: char| (Spot::Cell(TrackElement::Label), vec![ch(c)]);
     Some(match action {
         MenuAction::Cut => (Spot::Clip, vec![(KeyCode::Char('x'), KeyModifiers::CONTROL)]),
         MenuAction::Copy => on_clip('y'),
@@ -71,7 +71,9 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::Open => (Spot::Clip, vec![ch(' '), ch('3')]),
         // Space D deletes what the cursor is on: the clips, or the track
         // from its name.
-        MenuAction::Delete if matches!(scope, Scope::Track | Scope::Return) => (Spot::Label, vec![ch(' '), ch('d')]),
+        MenuAction::Delete if matches!(scope, Scope::Track | Scope::Return) => {
+            (Spot::Cell(TrackElement::Label), vec![ch(' '), ch('d')])
+        }
         MenuAction::Delete => (Spot::Clip, vec![ch(' '), ch('d')]),
         MenuAction::Rename => on_label('n'),
         MenuAction::DuplicateTrack => on_label('D'),
@@ -80,8 +82,9 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         MenuAction::Arm => on_label('r'),
         MenuAction::Freeze => (Spot::Row, vec![ch('F')]),
         MenuAction::Group => (Spot::Row, vec![ch('g')]),
-        MenuAction::Effects => (Spot::Label, vec![ch(' '), ch('3')]),
+        MenuAction::Effects => (Spot::Cell(TrackElement::Label), vec![ch(' '), ch('3')]),
         MenuAction::AddReturn => on_label('a'),
+        MenuAction::PreFader => (Spot::Cell(TrackElement::PrePost), vec![ENTER]),
         MenuAction::SplitHere
         | MenuAction::Snap
         | MenuAction::Grid
@@ -297,7 +300,7 @@ impl App {
         };
         let names = t.is_live() || t.is_group() || t.return_slot().is_some();
         let (holds, full) = (clipless(t).or_else(|| kind_refusal(t, false)).is_none(), self.nav.free_return_slot().is_none());
-        let (muted, soloed, armed) = (t.muted, t.soloed, t.armed);
+        let (muted, soloed, armed, pre) = (t.muted, t.soloed, t.armed, t.pre_fader);
         // A return's and the master's are menus of their own: no arm,
         // freeze or group, which a strip that records nothing cannot take.
         // Its lane, which holds no clips, opens the same one.
@@ -316,6 +319,7 @@ impl App {
             MenuAction::Mute => (false, Some(muted)),
             MenuAction::Solo => (false, Some(soloed)),
             MenuAction::Arm => (false, Some(armed)),
+            MenuAction::PreFader => (false, Some(pre)),
             _ => (false, None),
         });
         let mut menu = ContextMenu::new(scope, title, track, at, standing);
@@ -579,9 +583,9 @@ impl App {
                     self.press_code(ENTER.0, ENTER.1);
                 }
             }
-            Spot::Label => {
+            Spot::Cell(cell) => {
                 self.nav.track_anchor = None;
-                self.point_at(track, TrackElement::Label);
+                self.point_at(track, cell);
             }
             // A run of tracks selected keeps its rows, for `g` to group
             // them all; else the track's own row.

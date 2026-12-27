@@ -398,9 +398,12 @@ pub(super) fn render_bottom_bar(
             Pane::Tracks if nav.element_locked && matches!(nav.track_element,
                 TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
                 vec![("hl","turn"),("H/L","stride"),("esc","release")],
+            // A return's pre/post switch.
+            Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::PrePost =>
+                vec![("enter","pre\u{b7}post"),("hl","cell"),("m","mute"),("a","add return"),("d","delete"),("esc","back")],
             // A return's row or the master's: no solo, no arm.
             Pane::Tracks if nav.track_selected && nav.current_track().is_some_and(TrackState::is_bus) =>
-                vec![("hl","cell"),("enter","open"),("m","mute"),("?","menu"),("esc","back")],
+                vec![("hl","cell"),("enter","open"),("m","mute"),("a","add return"),("n","name"),("d","delete"),("?","menu"),("esc","back")],
             // On a fader, pan or send, `M` teaches a controller's knob to
             // move it.
             Pane::Tracks if nav.track_selected && matches!(nav.track_element,

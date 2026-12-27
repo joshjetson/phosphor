@@ -83,6 +83,87 @@ fn a_removed_return_goes_home_and_takes_its_sends() {
     assert!(bus.chain.is_empty() && bus.handle.is_none() && !bus.dirty && bus.pdc.is_none());
 }
 
+/// The energy of `blocks` blocks of a synth note on track 0 — fader at
+/// `volume`, muted or not — sent at unity to return 0, which takes its
+/// sends before the faders or after.
+fn sent_energy(volume: f32, muted: bool, pre_fader: bool) -> f32 {
+    let (tx, mut mixer, _retired) = rig(64);
+    let a = ReturnSlot::at(0);
+    add_return(&tx, a, 0.0);
+    tx.send(MixerCommand::SetReturn { slot: a, pan: 0.0, pre_fader }).unwrap();
+    let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
+    handle.config.set_volume(volume);
+    handle.config.muted.store(muted, std::sync::atomic::Ordering::Relaxed);
+    handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
+    tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
+    tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(PhosphorSynth::new()) }).unwrap();
+    tx.send(MixerCommand::SetSendLevel { track_id: 0, send: a, gain: 1.0 }).unwrap();
+    apply(&mut mixer);
+    let transport = Transport::new(120.0);
+    let mut out = vec![0.0f32; 128];
+    let mut energy = 0.0;
+    for block in 0..20 {
+        let notes = if block == 0 { vec![super::tests::make_note_on(60, 100)] } else { Vec::new() };
+        mixer.process(&mut out, &notes, &transport);
+        energy += out.iter().map(|s| s * s).sum::<f32>();
+    }
+    energy
+}
+
+/// A send taken before the fader plays with the fader at the bottom; one
+/// taken after does not; and a muted track is silent in its reverb either
+/// way, as Ableton has it.
+#[test]
+fn a_pre_fader_send_ignores_the_fader_and_obeys_mute() {
+    assert!(sent_energy(0.0, false, true) > 0.0, "a pre-fader send went quiet with the fader");
+    assert_eq!(sent_energy(0.0, false, false), 0.0, "a post-fader send played with the fader at the bottom");
+    assert_eq!(sent_energy(1.0, true, true), 0.0, "a muted track was heard through its pre-fader send");
+    assert_eq!(sent_energy(1.0, true, false), 0.0);
+    // At unity the two taps are the same signal for a track at the centre.
+    assert_eq!(sent_energy(1.0, false, true), sent_energy(1.0, false, false));
+}
+
+/// A return nothing sends to rests once its output has been silent for the
+/// hold, and the first send wakes it; resting changes nothing heard — the
+/// same song with the unused reverb, resting, and without it, is the same
+/// samples.
+#[test]
+fn an_unused_return_rests_and_a_send_wakes_it() {
+    let render = |with_reverb: bool| {
+        let (tx, mut mixer, _retired) = rig(256);
+        let b = ReturnSlot::at(1);
+        let handle = Arc::new(TrackHandle::new(usize::MAX, TrackKind::Return(b)));
+        handle.config.set_volume(1.0);
+        tx.send(MixerCommand::AddTrack { kind: TrackKind::Return(b), handle }).unwrap();
+        if with_reverb {
+            tx.send(MixerCommand::AddFx { target: FxTarget::Return(b), slot: 0, effect: Box::new(Gain::at(-3.0)) }).unwrap();
+        }
+        let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
+        handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
+        tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
+        tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(PhosphorSynth::new()) }).unwrap();
+        apply(&mut mixer);
+        let transport = Transport::new(120.0);
+        let mut out = vec![0.0f32; 512];
+        let mut all = Vec::new();
+        // Eight seconds of a held note, nothing sent to B.
+        for block in 0..(8 * 48_000 / 256) {
+            let notes = if block == 0 { vec![super::tests::make_note_on(60, 100)] } else { Vec::new() };
+            mixer.process(&mut out, &notes, &transport);
+            all.extend_from_slice(&out);
+        }
+        let asleep = mixer.returns[b.index()].asleep;
+        tx.send(MixerCommand::SetSendLevel { track_id: 0, send: b, gain: 0.5 }).unwrap();
+        mixer.process(&mut out, &[], &transport);
+        (all, asleep, mixer.returns[b.index()].asleep)
+    };
+    let (with, rested, after_send) = render(true);
+    let (without, _, _) = render(false);
+    assert!(rested, "an unused reverb kept running");
+    assert!(!after_send, "a send did not wake it");
+    assert_eq!(with, without, "resting changed what was heard");
+}
+
 /// Eight returns, every one with a full chain and fed by every track, and
 /// one of them removed mid-run: the callback never reaches the allocator.
 #[test]

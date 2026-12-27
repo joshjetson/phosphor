@@ -51,10 +51,12 @@ pub(super) fn mark_solo_kin(tracks: &mut [AudioTrack]) {
 }
 
 /// The fader the strip at `index` plays at this block: its volume, or
-/// nothing when it is muted or soloed out — or when the group it plays in
-/// is, so a muted group silences its tracks' sends as well as their sum.
-/// One look at the group, by position.
-pub(super) fn strip_volume(tracks: &[AudioTrack], index: usize, any_solo: bool) -> f32 {
+/// `None` when it is muted or soloed out — or when the group it plays in
+/// is, so a muted group silences its tracks' sends as well as their sum,
+/// the ones taken before the fader too. A fader at the bottom is `Some`
+/// of nothing: heard, at no level, its pre-fader sends still open. One
+/// look at the group, by position.
+pub(super) fn strip_volume(tracks: &[AudioTrack], index: usize, any_solo: bool) -> Option<f32> {
     let heard = |track: &AudioTrack| {
         let muted = track.handle.config.is_muted();
         let soloed = track.handle.config.is_soloed() || track.solo_kin;
@@ -62,11 +64,7 @@ pub(super) fn strip_volume(tracks: &[AudioTrack], index: usize, any_solo: bool) 
     };
     let track = &tracks[index];
     let group_heard = track.group_at.is_none_or(|g| heard(&tracks[g]));
-    if heard(track) && group_heard {
-        track.handle.config.get_volume()
-    } else {
-        0.0
-    }
+    (heard(track) && group_heard).then(|| track.handle.config.get_volume())
 }
 
 /// A track and the group it plays into, both to write. Never the same

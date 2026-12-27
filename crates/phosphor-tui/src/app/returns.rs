@@ -101,6 +101,9 @@ impl App {
             let handle = std::sync::Arc::new(TrackHandle::new(handle_id(slot), kind));
             let row = self.nav.put_return(slot, at, strip, handle.clone());
             let _ = self.engine.shared.mixer_command_tx.send(MixerCommand::AddTrack { kind, handle });
+            if strip.pan != 0.0 || strip.pre_fader {
+                self.sync_routing(row);
+            }
             self.install_chain(row);
         }
         // A return taken away takes every send into it — the engine closed

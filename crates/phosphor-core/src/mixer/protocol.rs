@@ -368,6 +368,9 @@ pub enum MixerCommand {
     /// clean. The slot's strip stays, built, for that return — nothing is
     /// freed here. Bounded: one store a track.
     RemoveReturn { slot: ReturnSlot },
+    /// The return in `slot`'s own routing: where it sits in the master's
+    /// image, and whether the strips feed it from before their faders.
+    SetReturn { slot: ReturnSlot, pan: f32, pre_fader: bool },
     /// Every one of a track's sends at once, a level a return slot: what a
     /// strip's routing is built and resynced with, one command however many
     /// returns a song has.

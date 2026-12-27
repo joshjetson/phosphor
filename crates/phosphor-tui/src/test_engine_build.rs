@@ -278,6 +278,7 @@ mod tests {
                 format!("SetSendLevel t{track_id} {send:?}={gain}")
             }
             MixerCommand::RemoveReturn { slot } => format!("RemoveReturn {slot:?}"),
+            MixerCommand::SetReturn { slot, pan, pre_fader } => format!("SetReturn {slot:?} pan={pan} pre={pre_fader}"),
             // The open sends, by slot; a strip with none says so.
             MixerCommand::SetSends { track_id, gains } => {
                 let open: Vec<String> =
@@ -367,6 +368,48 @@ mod tests {
     fn an_export_with_tempo_changes_is_what_playback_plays() {
         export_matches_playback("playback-tempo", |source| {
             source.change_tempo_map(changing_map(), "tempo", None);
+        });
+    }
+
+    /// The same, through four returns — one taking its sends before the
+    /// faders, panned, fed by a track whose fader is at the bottom; one
+    /// muted — with a soloed track and an EQ and a compressor on the
+    /// master: the export hears the returns and the master as playback
+    /// does.
+    #[test]
+    fn an_export_through_returns_and_the_master_is_what_playback_plays() {
+        use phosphor_core::fx::ReturnSlot;
+        export_matches_playback("playback-returns", |source| {
+            source.add_return();
+            source.add_return();
+            let (c, d) = (ReturnSlot::at(2), ReturnSlot::at(3));
+            let mut reverb = phosphor_app::fx::default_params(FxType::Reverb);
+            phosphor_app::fx::all_wet(FxType::Reverb, &mut reverb);
+            let row = source.nav.return_row(c).unwrap();
+            source.nav.tracks[row].fx_chain = vec![FxInstance::new(FxType::Reverb, reverb)];
+            source.nav.tracks[row].pre_fader = true;
+            source.nav.tracks[row].pan = 0.5;
+            let row = source.nav.return_row(d).unwrap();
+            source.nav.tracks[row].fx_chain = vec![FxInstance::new(FxType::Delay, phosphor_app::fx::default_params(FxType::Delay))];
+            source.nav.tracks[row].muted = true;
+            let tracks: Vec<usize> = (0..source.nav.tracks.len()).filter(|&i| source.nav.tracks[i].is_live()).collect();
+            for (n, &i) in tracks.iter().enumerate() {
+                source.nav.tracks[i].sends[c.index()] = 0.4;
+                source.nav.tracks[i].sends[d.index()] = 0.3;
+                // One fader at the bottom: heard only through the send
+                // that is taken before it.
+                if n == 1 {
+                    source.nav.tracks[i].volume = 0.0;
+                }
+                // Two soloed, that one among them: the rest go quiet in
+                // the returns too.
+                source.nav.tracks[i].soloed = matches!(n, 1 | 2);
+            }
+            let master = source.nav.tracks.iter().position(|t| t.is_master()).unwrap();
+            source.nav.tracks[master].fx_chain = vec![
+                FxInstance::new(FxType::Eq, phosphor_app::fx::default_params(FxType::Eq)),
+                FxInstance::new(FxType::Compressor, phosphor_app::fx::default_params(FxType::Compressor)),
+            ];
         });
     }
 

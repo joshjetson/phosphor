@@ -1596,6 +1596,16 @@ and every send still goes to the return it was turned up on.
 cell opens its rack, empty, with the add menu on it. What you put there
 works on the whole mix, before the safety limiter, and is in every export.
 
+**Pan a return, and send before the fader.** A return's third line has
+its own pan (centre to start with) and a `pst` cell. `pst` means the
+tracks send to it after their faders, so turning a track down turns its
+reverb down too — what you want most of the time. `Enter` on it (or a
+click) switches it to `pre`: the sends are taken before the faders, so
+you can fade a track out and leave its reverb ringing, or build a
+headphone mix. Mute and solo still silence a pre-fader send. A return
+nothing sends to rests once it has gone quiet, so unused reverbs cost
+nothing.
+
 A return and the master are always heard: solo a track and you still hear
 its reverb. Right-click a return's or the master's name for its menu.
 
@@ -1841,7 +1851,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | Several clips | cut, copy, duplicate, snap, grid ▸, delete clips… |
 | An empty lane | paste here `p`, new clip here (double-click), snap `#`, grid ▸ |
 | A track's name | rename `n`, duplicate track `D`, mute `m`, solo `s`, arm `r`, freeze `F`, group `g`, delete track… `Space d` |
-| A return's name | rename `n`, effects `Space 3`, mute `m`, add return `a`, delete return… `Space d` |
+| A return's name | rename `n`, effects `Space 3`, mute `m`, pre-fader sends (`Enter` on `pst`), add return `a`, delete return… `Space d` |
 | The master's name | effects `Space 3`, mute `m`, add return `a` |
 | The bar numbers | loop this bar `Space l`, add section here `a`, song ends here `e`, snap `#`, grid ▸ `` ` `` |
 | The ruler's tempo row (`Space t`) | tempo here… `a`, ramp to the next `r`, delete change… `d` |

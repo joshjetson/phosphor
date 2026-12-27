@@ -105,6 +105,23 @@ impl App {
         self.commit_routing(index, undo_before, text);
     }
 
+    /// `Enter` on a return's `pst`/`pre` cell: the tracks feed it from
+    /// before their faders, or after — one undo step, said in words.
+    pub(crate) fn toggle_pre_fader(&mut self, index: usize) {
+        let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMix { track_idx: index });
+        let Some(track) = self.nav.tracks.get_mut(index).filter(|t| t.return_slot().is_some()) else { return };
+        track.pre_fader = !track.pre_fader;
+        let pre = track.pre_fader;
+        self.nav.commit_undo(undo_before, "pre/post");
+        self.sync_routing(index);
+        let letter = self.nav.row_letter(index);
+        self.flash(if pre {
+            format!("return {letter}: sends from before the faders (pre)")
+        } else {
+            format!("return {letter}: sends from after the faders (post)")
+        });
+    }
+
     /// Ask for an exact amount for track `index`'s send into the return in
     /// `slot`, what it reads now offered; `first` is a digit already typed,
     /// which starts the answer.

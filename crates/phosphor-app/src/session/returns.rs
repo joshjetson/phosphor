@@ -32,6 +32,12 @@ pub struct SessionReturn {
     pub level: f32,
     #[serde(default, skip_serializing_if = "is_false")]
     pub muted: bool,
+    /// Where it sits in the master's image; absent at the centre.
+    #[serde(default, skip_serializing_if = "super::is_zero")]
+    pub pan: f32,
+    /// Whether the tracks feed it from before their faders; absent after.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pre_fader: bool,
 }
 
 /// A strip's open sends, `[slot, gain]` each: a closed one is not written.
@@ -67,6 +73,8 @@ pub(super) fn returns_to_session(nav: &NavState) -> Vec<SessionReturn> {
                 fx: chain_to_session(&track.fx_chain),
                 level: track.volume,
                 muted: track.muted,
+                pan: track.pan,
+                pre_fader: track.pre_fader,
             }
         })
         .collect()
@@ -89,7 +97,15 @@ pub fn returns_from_session(buses: Option<&SessionBuses>) -> Vec<TrackState> {
         Some(returns) => returns.clone(),
         None => [(0, &buses.send_a, buses.return_a, buses.mute_a), (1, &buses.send_b, buses.return_b, buses.mute_b)]
             .into_iter()
-            .map(|(slot, fx, level, muted)| SessionReturn { slot, name: String::new(), fx: fx.clone(), level, muted })
+            .map(|(slot, fx, level, muted)| SessionReturn {
+                slot,
+                name: String::new(),
+                fx: fx.clone(),
+                level,
+                muted,
+                pan: 0.0,
+                pre_fader: false,
+            })
             .collect(),
     };
     let mut taken = [false; MAX_RETURNS];
@@ -110,6 +126,8 @@ pub fn returns_from_session(buses: Option<&SessionBuses>) -> Vec<TrackState> {
             track.fx_chain = chain;
             track.volume = stored.level;
             track.muted = stored.muted;
+            track.pan = if stored.pan.is_nan() { 0.0 } else { stored.pan.clamp(-1.0, 1.0) };
+            track.pre_fader = stored.pre_fader;
             Some(track)
         })
         .collect()

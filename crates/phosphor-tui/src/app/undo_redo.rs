@@ -294,11 +294,12 @@ impl App {
                     self.nav.clip_view.synth_param_cursor = len - 1;
                 }
             }
-            StateSlice::TrackMix { track_idx, volume, pan, sends, muted, input } => {
+            StateSlice::TrackMix { track_idx, volume, pan, sends, pre_fader, muted, input } => {
                 if let Some(track) = self.nav.tracks.get_mut(*track_idx) {
                     track.volume = *volume;
                     track.pan = *pan;
                     track.sends = *sends;
+                    track.pre_fader = *pre_fader;
                     track.muted = *muted;
                     track.input = *input;
                     // Volume and mute ride the handle's atomics; pan and the
