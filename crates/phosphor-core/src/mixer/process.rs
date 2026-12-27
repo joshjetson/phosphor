@@ -331,6 +331,7 @@ impl Mixer {
             // `live_held`. A bit test an event, on an instrument track only.
             if track.kind == TrackKind::Instrument {
                 let heard_late = delay_ticks(self.pdc_total, ticks_per_sample);
+                track.live.arrive(is_midi_active, &mut track.plugin_events);
                 for (ev, age_ticks) in &live_events {
                     if !track.live.admit(is_midi_active, ev) {
                         continue;

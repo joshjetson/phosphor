@@ -4135,8 +4135,10 @@ assumed. Four moves cover all the getting-around, so learn these first:
   Selecting a track is the important act: it routes your MIDI keyboard to
   that instrument and opens its panels in the clip view. Notes you are
   holding when you select another track keep playing where they started
-  and end when you let go — keys and sustain pedal alike — while new notes
-  play the new track. Once selected,
+  and end when you let go, while new notes play the new track. The
+  sustain pedal goes to the selected track too: notes you play on the new
+  track are not held by a pedal you pressed on the old one, and lifting
+  the pedal releases both. Once selected,
   `h`/`l` walk along its cells: label → fx → volume → mute → solo → arm →
   input (audio tracks) or follow (instrument tracks) → pan → send A →
   send B → clips.

@@ -14,18 +14,22 @@
 //! That is the Ableton and Logic behaviour: notes held keep sounding where
 //! they started, new presses go to the new target. Pitch bend, channel
 //! pressure and every other controller go to the target only — a player
-//! cannot predict a rule that splits them — and a track left behind with
-//! its bend off centre or its pressure up has both put back once its last
-//! key and its pedal are up, so it is never found bent next time. The mod
-//! wheel is a position the player set, and is left alone.
+//! cannot predict a rule that splits them. A track left behind with its
+//! pressure up has it put back once its last key and its pedal are up; one
+//! left bent keeps its bend through the release tail and is put back to
+//! centre when it next becomes the target, so it is never found bent. The
+//! mod wheel is a position the player set, and is left alone.
+//!
+//! The pedal goes to the target too: notes played on the new track are not
+//! held by a pedal pressed on the old one, and lifting it releases both.
 //!
 //! One book a track, read by every live input: they all arrive through
 //! the one ring the mixer drains, so this is the only routing there is.
 
 use phosphor_plugin::MidiEvent;
 
-/// The sustain pedal's controller number.
-const SUSTAIN: u8 = 64;
+use crate::clip::RecordBuffer;
+
 /// The controllers that end every note on a channel: all sound off and
 /// all notes off. A controller's own panic, kept to its channel.
 const ALL_SOUND_OFF: u8 = 120;
@@ -41,6 +45,9 @@ pub(crate) struct LiveHeld {
     pedal: u16,
     bent: u16,
     pressed: u16,
+    /// Whether the track was the target last block, so its arrival as the
+    /// target again is seen.
+    was_target: bool,
 }
 
 impl LiveHeld {
@@ -65,23 +72,25 @@ impl LiveHeld {
                 held
             }
             0xA0 => self.keys[channel] & key_bit != 0,
-            0xB0 if ev.data1 == SUSTAIN => {
-                if ev.data2 >= 64 {
+            0xB0 => match RecordBuffer::sustain(ev.status, ev.data1, ev.data2) {
+                Some(true) => {
                     if target {
                         self.pedal |= chan_bit;
                     }
                     target
-                } else {
+                }
+                Some(false) => {
                     let down = self.pedal & chan_bit != 0;
                     self.pedal &= !chan_bit;
                     target || down
                 }
-            }
-            0xB0 if matches!(ev.data1, ALL_SOUND_OFF | ALL_NOTES_OFF) => {
-                let held = self.keys[channel] != 0;
-                self.keys[channel] = 0;
-                target || held
-            }
+                None if matches!(ev.data1, ALL_SOUND_OFF | ALL_NOTES_OFF) => {
+                    let held = self.keys[channel] != 0;
+                    self.keys[channel] = 0;
+                    target || held
+                }
+                None => target,
+            },
             0xD0 => {
                 if target {
                     set(&mut self.pressed, chan_bit, ev.data1 != 0);
@@ -98,26 +107,42 @@ impl LiveHeld {
         }
     }
 
-    /// On a track that is not the target: put back the bend and pressure
-    /// it was left with, on each channel whose keys and pedal are all up.
-    /// Pushes at most two events a channel, never past the list's room —
-    /// the list is the track's own, sized off the audio thread.
-    pub(crate) fn settle(&mut self, target: bool, out: &mut Vec<MidiEvent>) {
-        if target || self.bent | self.pressed == 0 {
-            return;
+    /// Before this block's live messages: a track becoming the target
+    /// again has the bend it was left with put back to centre, ahead of
+    /// anything the wheel sends now. Not sooner — a bend reset as the old
+    /// track's last key came up would drop the pitch of its release tail —
+    /// and not on a channel still holding a key or the pedal, whose bend
+    /// is under the player's hand again.
+    pub(crate) fn arrive(&mut self, target: bool, out: &mut Vec<MidiEvent>) {
+        let arriving = target && !self.was_target;
+        self.was_target = target;
+        if arriving && self.bent != 0 {
+            self.put_back(0xE0, BEND_CENTRE, out);
         }
+    }
+
+    /// After this block's live messages, on a track that is not the
+    /// target: the channel pressure it was left with goes back to zero,
+    /// on each channel whose keys and pedal are all up. A key let go is
+    /// pressing nothing, so this changes no tail.
+    pub(crate) fn settle(&mut self, target: bool, out: &mut Vec<MidiEvent>) {
+        if !target && self.pressed != 0 {
+            self.put_back(0xD0, (0, 0), out);
+        }
+    }
+
+    /// Send `rest` as `kind` on each channel the matching off-rest bits
+    /// name, whose keys and pedal are all up, and forget the bit. Never
+    /// past the list's room: the list is the track's own, sized off the
+    /// audio thread.
+    fn put_back(&mut self, kind: u8, rest: (u8, u8), out: &mut Vec<MidiEvent>) {
+        let bits = if kind == 0xE0 { &mut self.bent } else { &mut self.pressed };
         for channel in 0..16u8 {
             let bit = 1u16 << channel;
-            if self.keys[usize::from(channel)] != 0 || self.pedal & bit != 0 {
-                continue;
-            }
-            if self.bent & bit != 0 && out.len() < out.capacity() {
-                out.push(MidiEvent { sample_offset: 0, status: 0xE0 | channel, data1: BEND_CENTRE.0, data2: BEND_CENTRE.1 });
-                self.bent &= !bit;
-            }
-            if self.pressed & bit != 0 && out.len() < out.capacity() {
-                out.push(MidiEvent { sample_offset: 0, status: 0xD0 | channel, data1: 0, data2: 0 });
-                self.pressed &= !bit;
+            let free = self.keys[usize::from(channel)] == 0 && self.pedal & bit == 0;
+            if *bits & bit != 0 && free && out.len() < out.capacity() {
+                out.push(MidiEvent { sample_offset: 0, status: kind | channel, data1: rest.0, data2: rest.1 });
+                *bits &= !bit;
             }
         }
     }
@@ -167,34 +192,45 @@ mod tests {
     fn pressure_follows_its_key_and_the_pedal_lifts_where_it_went_down() {
         let (mut a, mut b) = (LiveHeld::default(), LiveHeld::default());
         a.admit(true, &ev(0x90, 60, 100));
-        a.admit(true, &ev(0xB0, SUSTAIN, 127));
+        a.admit(true, &ev(0xB0, 64, 127));
         assert!(a.admit(false, &ev(0xA0, 60, 50)));
         assert!(!b.admit(true, &ev(0xA0, 60, 50)));
-        assert!(!a.admit(false, &ev(0xB0, SUSTAIN, 127)), "a pedal pressed after the move reached the old track");
-        assert!(b.admit(true, &ev(0xB0, SUSTAIN, 127)));
-        assert!(a.admit(false, &ev(0xB0, SUSTAIN, 0)));
-        assert!(b.admit(true, &ev(0xB0, SUSTAIN, 0)));
-        assert!(!a.admit(false, &ev(0xB0, SUSTAIN, 0)), "a lifted pedal lifted twice");
+        assert!(!a.admit(false, &ev(0xB0, 64, 127)), "a pedal pressed after the move reached the old track");
+        assert!(b.admit(true, &ev(0xB0, 64, 127)));
+        assert!(a.admit(false, &ev(0xB0, 64, 0)));
+        assert!(b.admit(true, &ev(0xB0, 64, 0)));
+        assert!(!a.admit(false, &ev(0xB0, 64, 0)), "a lifted pedal lifted twice");
     }
 
     #[test]
-    fn a_track_left_bent_is_put_back_once_its_keys_and_pedal_are_up() {
+    fn pressure_goes_back_when_the_keys_are_up_and_the_bend_when_the_track_returns() {
         let mut a = LiveHeld::default();
+        let mut out = Vec::with_capacity(8);
+        a.arrive(true, &mut out);
         a.admit(true, &ev(0x90, 60, 100));
         a.admit(true, &ev(0xE0, 0, 0x60));
         a.admit(true, &ev(0xD0, 80, 0));
-        let mut out = Vec::with_capacity(8);
         a.settle(true, &mut out);
-        assert!(out.is_empty(), "the target's bend was put back under the player's hand");
+        assert!(out.is_empty(), "the target's pressure was put back under the player's hand");
+        a.arrive(false, &mut out);
         a.settle(false, &mut out);
-        assert!(out.is_empty(), "the bend was put back under a held key");
+        assert!(out.is_empty(), "put back under a held key");
         a.admit(false, &ev(0x80, 60, 0));
+        a.arrive(false, &mut out);
         a.settle(false, &mut out);
         let sent: Vec<_> = out.iter().map(|e| (e.status, e.data1, e.data2)).collect();
-        assert_eq!(sent, [(0xE0, 0x00, 0x40), (0xD0, 0, 0)]);
+        assert_eq!(sent, [(0xD0, 0, 0)], "the release tail lost its bend");
         out.clear();
+        a.arrive(false, &mut out);
         a.settle(false, &mut out);
         assert!(out.is_empty(), "put back twice");
+        // Selected again: the bend goes back before anything is played.
+        a.arrive(true, &mut out);
+        let sent: Vec<_> = out.iter().map(|e| (e.status, e.data1, e.data2)).collect();
+        assert_eq!(sent, [(0xE0, 0x00, 0x40)]);
+        out.clear();
+        a.arrive(true, &mut out);
+        assert!(out.is_empty(), "the bend went back on every block");
     }
 
     #[test]

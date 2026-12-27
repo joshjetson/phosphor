@@ -101,21 +101,45 @@ fn pressure_follows_the_note_and_the_pedal_lifts_where_it_went_down() {
     assert_eq!(heard(&logs[1]), [(0xB0, 64, 0), (0xB0, 64, 127)]);
 }
 
-/// A bend and pressure go to the target only, and a track left bent is
-/// put back once its key is up, so it is not found bent next time.
+/// A bend goes to the target only. A track left bent keeps its bend
+/// through the release tail, and has it put back to centre when it is
+/// selected again, ahead of the first note played there.
 #[test]
-fn a_track_left_bent_is_put_back_when_its_key_comes_up() {
+fn a_bent_release_tail_keeps_its_bend_until_the_track_is_selected_again() {
     let (mut mixer, transport, handles, logs) = two_tracks();
     let mut out = vec![0.0f32; 512];
     select(&handles, Some(0));
     mixer.process(&mut out, &[msg([0x90, 60, 100]), msg([0xE0, 0, 0x70])], &transport);
     select(&handles, Some(1));
     mixer.process(&mut out, &[msg([0xE0, 0, 0x50])], &transport);
-    assert_eq!(heard(&logs[0]), [(0x90, 60, 100), (0xE0, 0, 0x70)], "A was put back under a held key");
     mixer.process(&mut out, &[msg([0x80, 60, 0])], &transport);
-    mixer.process(&mut out, &[], &transport);
-    assert_eq!(heard(&logs[0]), [(0x90, 60, 100), (0xE0, 0, 0x70), (0x80, 60, 0), (0xE0, 0x00, 0x40)]);
+    for _ in 0..8 {
+        mixer.process(&mut out, &[], &transport);
+    }
+    assert_eq!(
+        heard(&logs[0]),
+        [(0x90, 60, 100), (0xE0, 0, 0x70), (0x80, 60, 0)],
+        "the release tail lost its bend"
+    );
+    select(&handles, Some(0));
+    mixer.process(&mut out, &[msg([0x90, 62, 100])], &transport);
+    assert_eq!(heard(&logs[0])[3..], [(0xE0, 0x00, 0x40), (0x90, 62, 100)], "A was found bent");
     assert_eq!(heard(&logs[1]), [(0xE0, 0, 0x50)]);
+}
+
+/// The pedal down on A, B selected and played, the pedal lifted: B's
+/// note was never held by A's pedal, and the lift reaches both.
+#[test]
+fn a_pedal_from_the_old_track_holds_only_its_notes_and_lifts_on_both() {
+    let (mut mixer, transport, handles, logs) = two_tracks();
+    let mut out = vec![0.0f32; 512];
+    select(&handles, Some(0));
+    mixer.process(&mut out, &[msg([0x90, 60, 100]), msg([0xB0, 64, 127]), msg([0x80, 60, 0])], &transport);
+    select(&handles, Some(1));
+    mixer.process(&mut out, &[msg([0x90, 64, 90]), msg([0x80, 64, 0])], &transport);
+    mixer.process(&mut out, &[msg([0xB0, 64, 0])], &transport);
+    assert_eq!(heard(&logs[0]), [(0x90, 60, 100), (0xB0, 64, 127), (0x80, 60, 0), (0xB0, 64, 0)]);
+    assert_eq!(heard(&logs[1]), [(0x90, 64, 90), (0x80, 64, 0), (0xB0, 64, 0)]);
 }
 
 /// A chord device on the struck track hears the release too, so the notes
