@@ -416,6 +416,11 @@ pub struct NavState {
     /// The table the editor is on, worked out a frame at a time so an edit
     /// costs only its own frames. See [`crate::wavetable::table_cache`].
     pub table_cache: Option<crate::wavetable::table_cache::TableCache>,
+    /// The screen moving with the music: the setting, the sparks, the
+    /// readouts and the scope's reading. Off in every headless build —
+    /// only the real launch reads the player's setting. See
+    /// [`crate::motion`].
+    pub motion: crate::motion::Motion,
 }
 
 impl NavState {
@@ -503,7 +508,21 @@ impl NavState {
             wavetable_engines: crate::wavetable::engines::Engines::default(),
             wavetable_mod: crate::wavetable::gesture::ModUi::default(),
             table_cache: None,
+            motion: crate::motion::Motion::default(),
         }
+    }
+
+    /// Whether the scope is up, in place of the clip view.
+    #[must_use]
+    pub fn scope_open(&self) -> bool {
+        self.motion.scope.is_some()
+    }
+
+    /// Whether the pane under the tracks is drawn: the clip view, or the
+    /// scope in its place.
+    #[must_use]
+    pub fn lower_pane_shown(&self) -> bool {
+        self.clip_view_visible || self.scope_open()
     }
 
     /// The update notice for the bottom bar: `Some` when crates.io has a newer

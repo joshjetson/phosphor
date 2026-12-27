@@ -33,6 +33,7 @@ pub mod reading;
 pub mod rhodes;
 pub mod sampler;
 mod slop;
+pub mod spectrum;
 pub mod stretch;
 mod switch;
 pub mod synth;

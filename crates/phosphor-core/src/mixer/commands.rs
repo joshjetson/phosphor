@@ -116,6 +116,7 @@ pub(super) fn command_cost(cmd: &MixerCommand) -> u32 {
         // a flag and a mark.
         | MixerCommand::SetSetTap(_)
         | MixerCommand::RecordSet(_)
+        | MixerCommand::SetScopeTap(_)
         // A MIDI-FX parameter is a store; a bypass flips a bool and pushes
         // a handful of note-offs into a buffer that already exists, and a
         // cue does no more.
@@ -688,6 +689,11 @@ impl Mixer {
             }
             MixerCommand::SetSetTap(tap) => {
                 if let Some(gone) = self.set_tap.replace(tap) {
+                    self.retire(Retired::Tap(gone));
+                }
+            }
+            MixerCommand::SetScopeTap(tap) => {
+                if let Some(gone) = std::mem::replace(&mut self.scope_tap, tap) {
                     self.retire(Retired::Tap(gone));
                 }
             }

@@ -26,5 +26,6 @@ pub(super) mod arranging;
 pub(super) mod chord_track;
 pub(super) mod undo_history;
 pub(super) mod themes;
+pub(super) mod motion;
 pub(super) mod mouse;
 pub(super) mod shortcuts;

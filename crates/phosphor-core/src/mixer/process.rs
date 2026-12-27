@@ -720,9 +720,11 @@ impl Mixer {
         // A set being recorded takes what leaves for the device, to the
         // sample: what is recorded is what was heard.
         if let Some(tap) = self.set_tap.as_mut().filter(|_| self.recording_set) {
-            for i in 0..num_frames {
-                tap.push(output[i * 2], output[i * 2 + 1]);
-            }
+            tap.push_block(&output[..num_frames * 2]);
+        }
+        // The scope reads the same frames, while it is open.
+        if let Some(tap) = self.scope_tap.as_mut() {
+            tap.push_block(&output[..num_frames * 2]);
         }
 
         // What it took off, as a number a meter can draw. Computed here

@@ -165,7 +165,8 @@ Tell us what you think, and what you're making, on
 [Sampler](#sampler--a-sound-on-every-key) ·
 [Vintage Sampler 1](#vintage-sampler-1--the-12-bit-sampler-sound) ·
 [LFO on any knob](#lfo--a-knob-that-moves-by-itself-) ·
-[Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v)
+[Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
+[Motion and the scope](#motion--the-screen-moves-with-the-music-space)
 
 **Writing** — [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob) ·
 [Chance](#chance--notes-that-sometimes-play) ·
@@ -2054,6 +2055,38 @@ changing lit. Phosphor remembers which you like for each kind of device.
 - **The Deck**'s eight column knobs turn the page the face shows.
 - Every turn undoes with `u`. On a small screen the picture steps aside
   and the knobs fold into words.
+
+---
+
+## Motion — the screen moves with the music (Space+*)
+
+While the song plays, the screen shows what you are hearing:
+
+- **Sparks.** Each note the playhead strikes in the piano roll throws a
+  few sparks, and the notes sounding glow. Sparks fly over empty grid
+  only, so they never cover a note or the cursor.
+- **Lit clips.** The clips playing light up on the lanes and in the song
+  strip at the top.
+- **SOUNDING.** The transport names the notes the track you are on is
+  playing, and the chord when they make one: `SOUNDING Dm7  D3 F3 A3 C4`.
+  Hold keys while stopped and it names those — handy for learning a chord.
+- **Activity bars.** `DR IN AU FX` on the transport show how busy the
+  drums, the instruments, the audio tracks and the effect returns are
+  (100 columns and wider).
+
+`Space` then `*` steps the setting: **calm** (the first one: glow and a
+few sparks), **full** (more sparks, and a flash on the lanes as each note
+starts) and **off** (the screen as it always was, nothing flashing — the
+light choice over SSH, on a Raspberry Pi, or if flashing bothers you). It
+is kept for the next time you start Phosphor.
+
+**The scope.** `Space` then `=` puts the scope where the clip view was:
+the mix as it leaves for your speakers. On the left, a vectorscope — a
+mono sound stands straight up, a wide one spreads sideways. On the right,
+the spectrum from 30 Hz to 16 kHz as a stack of lines, the newest in
+front. The top line reads `CORR` (red below zero: that part disappears on
+a mono speaker), `WIDTH` and `BAL`. `Space` `=` again closes it, and so
+does going to the clip view.
 
 ---
 
@@ -4292,6 +4325,9 @@ until `[inst]`, `v` for the panel, walk to a knob, `a`: `j`/`k` a source,
 `Enter`, `h`/`l` how far it moves the knob, `Enter` keeps it. `A` on the
 knob lists what moves it. See [The Wavetable](#the-wavetable).
 
+**Motion (sparks and glow)** — `Space+*` steps it off → calm → full. See
+[Motion](#motion--the-screen-moves-with-the-music-space).
+
 **Move circles (the playground's canvas)** — In the playground
 (`Space+X`): drag a circle by its name and it lands where you let go. Or
 `v` on it, `h`/`j`/`k`/`l` to move it (`H`/`J`/`K`/`L` four at a time),
@@ -4484,6 +4520,11 @@ Zones). Full section: [Sampler](#sampler--a-sound-on-every-key).
 **Scale snap** — Set the song's key (see Key), then a track's follow cell
 to **scale**: its notes land in the key.
 
+**Scope (vectorscope and spectrum)** — `Space+=` from anywhere: the mix
+as it leaves, in the clip view's place, with CORR, WIDTH and BAL on its top
+line. `Space+=` again closes it. See
+[Motion](#motion--the-screen-moves-with-the-music-space).
+
 **Sequencer** — `Space+A`, the **Tracks** family, *Step sequencer*: it arrives with its
 grid open. On the grid `j`/`k`/`h`/`l` move, `n` writes a step, `a`
 accents it, `x` clears it, `[`/`]` jump rows, and `y`/`p` copy one step
@@ -4643,6 +4684,8 @@ session keeps both. Full section:
 | `Space` `w` | Instrument presets — save / load / delete |
 | `Space` `v` | Cycle color theme |
 | `Space` `M` | Mouse on or off (capital M), remembered; see [Using the mouse](#using-the-mouse--click-what-youd-press) |
+| `Space` `*` | Motion — off, calm or full: sparks, glow and the SOUNDING readout while the song plays, remembered; see [Motion](#motion--the-screen-moves-with-the-music-space) |
+| `Space` `=` | The scope — the mix as a vectorscope and a spectrum, in the clip view's place; `Space` `=` again closes it; see [Motion](#motion--the-screen-moves-with-the-music-space) |
 | `Space` `f` | Fingers — the practice room; see [Fingers](#fingers--the-practice-room) |
 | `Space` `x` | The playground — circles to launch, two decks to mix; `Space` `x` again goes back; see [The playground](#the-playground--launch-loops-mix-two-decks-spacex) |
 | `Ctrl+K` | Keys — play the computer keyboard (a row of the menu, and works with it open); see [Play your computer keyboard](#play-your-computer-keyboard--ctrlk) |
@@ -4655,7 +4698,7 @@ session keeps both. Full section:
 | `Space` `?` | Actions — the right-click menu for the clip or track the cursor is on; see [Right-click menu](#right-click-menu--what-you-can-do-here-) |
 | `Space` `u` | Saved versions — the song as it was, kept on its own; `Enter` goes back to one; see [Saved versions](#saved-versions--spaceu) |
 | `Space` `z` | Undo history — every step, newest first; `Enter` moves the song to one; see [Undo history](#undo-history--spacez) |
-| `Space` `h` | Open help — twenty-seven topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
+| `Space` `h` | Open help — twenty-nine topics, `Enter` opens one as a reference card, `j`/`k` scrolls it |
 
 ### Preset Browser (Space+W, on an instrument track)
 

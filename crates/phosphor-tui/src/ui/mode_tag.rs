@@ -230,6 +230,11 @@ pub(crate) fn mode_tag(nav: &NavState) -> (&'static str, Style) {
         }
     } else if nav.track_selected {
         ("-- SELECT --", theme::amber())
+    } else if nav.scope_open() {
+        // The scope stands where the clip view was, and the clip view's
+        // keys are gone with it until Space+= puts it away: the tag says
+        // why. Any mode of the keys' own still names itself first.
+        ("-- SCOPE --", theme::amber_bright())
     } else {
         ("-- NORMAL --", theme::normal())
     }

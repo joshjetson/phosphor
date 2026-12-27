@@ -606,6 +606,7 @@ mod help {
                 "chord track",
                 "undo history",
                 "themes",
+                "motion",
                 "mouse",
                 "shortcuts",
             ],

@@ -158,6 +158,15 @@ impl RecordTap {
         self.frame += 1;
     }
 
+    /// A block of interleaved stereo frames, each as [`Self::push`] takes
+    /// one — the master's whole block, for a set or the scope.
+    #[inline]
+    pub fn push_block(&mut self, frames: &[f32]) {
+        for &[l, r] in frames.as_chunks::<2>().0 {
+            self.push(l, r);
+        }
+    }
+
     /// A boundary, at the frame the next push will be — behind any gap
     /// still unreported, so the writer meets them in stream order. A full
     /// mark ring cannot happen while the writer runs; if it does, the mark
@@ -198,6 +207,13 @@ impl TakeReader {
     #[must_use]
     pub fn available(&self) -> usize {
         self.samples.occupied_len() / 2
+    }
+
+    /// Let go of all but the newest `keep` frames waiting — for a reader
+    /// that wants what is playing now, the scope, after a stall.
+    pub fn skip_to_latest(&mut self, keep: usize) {
+        let extra = self.available().saturating_sub(keep);
+        self.samples.skip(extra * 2);
     }
 
     /// Read up to `out.len() / 2` frames into `out`, as pairs. Answers how

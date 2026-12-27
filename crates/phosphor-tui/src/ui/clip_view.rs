@@ -373,6 +373,8 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     let clip_len = clip.map(|c| c.content_ticks().max(1)).unwrap_or(1);
     let tc = theme::track_color(track.color_index);
     let glow = super::key_glow::KeyGlow::of(nav, track, clip, snap);
+    // Where in the clip the playhead is, when sounding notes glow there.
+    let sounding_at = super::motion::sparks::glow_at(nav, snap, clip);
 
     let pr = &nav.clip_view.piano_roll;
     let focused = nav.focused_pane == Pane::ClipView && nav.clip_view.focus == ClipViewFocus::PianoRoll;
@@ -512,11 +514,15 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     // Folded, a row outside the key holds a note — named in the warning
     // colour, so the out-of-key note is seen rather than hidden.
     let key_mask = nav.chords.key().filter(|_| pr.rows != phosphor_app::state::ALL_ROWS).map_or(0x0FFF, |k| k.mask());
+    // Each pitch's row, for the sparks drawn over the roll afterwards.
+    let first_row_y = area.y + lines.len() as u16;
+    let mut row_of = [u16::MAX; 128];
     for row in 0..rows_for_notes {
         let Some(&note) = window.get(rows_for_notes - 1 - row) else {
             lines.push(Line::from(Span::styled(" ".repeat(w), theme::bg())));
             continue;
         };
+        row_of[usize::from(note & 0x7F)] = row as u16;
         // Where a click finds the row's key, its cells and its notes.
         let y = area.y + lines.len() as u16;
         let grid_x = area.x + key_w as u16 + 1;
@@ -666,6 +672,9 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
                     // the eye separates "quiet" from "silenced". At 30% it
                     // still reads as a mark (3:1), struck through.
                     base_note_style.fg(theme::dim_color(tc, 30)).add_modifier(Modifier::CROSSED_OUT)
+                } else if sounding_at.is_some_and(|at| (n.start_tick..n.end_tick()).contains(&at)) {
+                    // Sounding now: in the glow, whatever its velocity.
+                    base_note_style.fg(super::motion::sparks::glow_colour())
                 } else {
                     // Velocity is the note's brightness: a ghost note reads
                     // faint, an accent reads hot, and a clip's dynamics are
@@ -747,6 +756,16 @@ pub(super) fn render_piano_roll(frame: &mut Frame, area: Rect, nav: &NavState, s
     }
 
     frame.render_widget(Paragraph::new(lines), area);
+
+    // The sparks, over the grid the roll just drew.
+    let map = super::motion::sparks::RollMap {
+        grid: Rect::new(area.x + key_w as u16 + 1, first_row_y, note_w as u16, rows_for_notes as u16).intersection(area),
+        row_of,
+        clip_len,
+        scroll_frac: if column_count > 0 { scroll_offset as f64 / column_count as f64 } else { 0.0 },
+        visible_frac: if column_count > 0 { visible_cols as f64 / column_count as f64 } else { 1.0 },
+    };
+    super::motion::sparks::draw_roll(frame.buffer_mut(), &map, nav);
 }
 
 // ── Settings Panel ──

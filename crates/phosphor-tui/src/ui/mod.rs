@@ -23,6 +23,7 @@ use bottom_bar::*;
 mod cells;
 use cells::*;
 mod mode_tag;
+mod motion;
 pub(crate) use mode_tag::mode_tag;
 use mode_tag::Where;
 mod deck_strip;
@@ -103,7 +104,7 @@ pub(crate) fn track_rows(nav: &NavState, height: u16) -> usize {
         + u16::from(nav.deck_strip.is_some())
         + 1;
     let room = height.saturating_sub(fixed);
-    let room = if nav.clip_view_visible {
+    let room = if nav.lower_pane_shown() {
         let five = phosphor_app::state::MAX_VISIBLE_TRACKS as u16 * TRACK_H;
         (room / 2).max(five).min(room.saturating_sub(9))
     } else {
@@ -245,7 +246,10 @@ pub(crate) fn draw(
     render_ruler(frame, chunks[ci], nav, transport, hits); ci += 1;
     render_tracks(frame, chunks[ci], nav, transport, hits); ci += 1;
 
-    if nav.clip_view_visible {
+    if let Some(scope) = nav.motion.scope.as_deref() {
+        motion::scope::render(frame, chunks[ci], chunks[ci + 1], scope);
+        ci += 2;
+    } else if nav.clip_view_visible {
         render_clip_view_tabs(frame, chunks[ci], nav, hits); ci += 1;
         render_clip_view(frame, chunks[ci], nav, transport, hits); ci += 1;
     } else {
@@ -298,7 +302,7 @@ fn panes(nav: &NavState, area: Rect) -> std::rc::Rc<[Rect]> {
         Constraint::Length(tracks_h), // tracks (buffer 2) — sized to actual content
     ];
 
-    if nav.clip_view_visible {
+    if nav.lower_pane_shown() {
         constraints.push(Constraint::Length(1)); // clip view tabs (buffer 3 header)
         constraints.push(Constraint::Min(8));    // clip view content (buffer 3)
     } else {

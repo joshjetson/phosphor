@@ -54,6 +54,8 @@ impl NavState {
             '#' => Some(SpaceAction::ToggleSnap),
             '`' => Some(SpaceAction::LaneGrid),
             '?' => Some(SpaceAction::ContextMenu),
+            '=' => Some(SpaceAction::Scope),
+            '*' => Some(SpaceAction::Motion),
             'h' => {
                 self.space_menu.open = true;
                 self.space_menu.section = SpaceMenuSection::Help;
@@ -105,7 +107,9 @@ impl NavState {
 
     fn step_pane(&self, step: fn(Pane) -> Pane) -> Pane {
         let pane = step(self.focused_pane);
-        if pane == Pane::ClipView && !self.clip_view_visible { step(pane) } else { pane }
+        // The scope stands where the clip view was drawn: its keys are
+        // passed over with it.
+        if pane == Pane::ClipView && (!self.clip_view_visible || self.scope_open()) { step(pane) } else { pane }
     }
 
     // ── Navigation ──

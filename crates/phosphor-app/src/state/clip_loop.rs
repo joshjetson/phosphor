@@ -32,6 +32,19 @@ impl Clip {
         (0..self.length_ticks).contains(&from_start).then(|| from_start % self.content_ticks().max(1))
     }
 
+    /// The pitches the clip is sounding at song tick `tick`, a bit a note:
+    /// its unmuted notes under that place, round the loop on a looped clip.
+    /// One pass over the notes, asked once a frame — the roll's lit keys
+    /// and the transport's sounding notes read the same answer.
+    #[must_use]
+    pub fn sounding_at(&self, tick: i64) -> u128 {
+        let Some(at) = self.content_position(tick) else { return 0 };
+        self.notes
+            .iter()
+            .filter(|n| !n.muted && (n.start_tick..n.start_tick + n.duration_ticks).contains(&at))
+            .fold(0, |bits, n| bits | 1u128 << (n.note & 0x7F))
+    }
+
     /// Every note the clip plays: on a looped clip the loop's notes laid end
     /// to end across the span, a note that crosses the loop's end cut there
     /// and the last time round cut at the clip's end. A clip that does not loop

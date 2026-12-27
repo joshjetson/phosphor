@@ -3,6 +3,7 @@
 
 use super::fields::{fields, fit, line_of, register, width_of, Field, Give, Keep};
 use super::super::*;
+use super::super::motion::readout;
 
 /// The width the branding takes, when there is room for it.
 const BRAND_WIDTH: u16 = 12;
@@ -74,11 +75,22 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     // they always did.
     let strip_w = middle_w.saturating_sub(used + 3);
     let middle = Rect::new(area.x + brand_width, area.y, middle_w, 1);
-    if strip_w >= STRIP_MIN {
+    // What the track under the cursor is sounding takes the room the song
+    // strip would have — first, as it is what is happening now — and the
+    // strip whatever is left, when that is enough to read.
+    let sounding_w = readout::sounding_width(nav, strip_w);
+    if sounding_w > 0 || strip_w >= STRIP_MIN {
         register(&fields, middle.x + 1, area.y, used, hits);
         frame.render_widget(Paragraph::new(line_of(fields)), Rect { x: middle.x + 1, width: used, ..middle });
-        let strip = Rect::new(middle.x + used + 2, area.y, strip_w, 1);
-        super::minimap::render(frame.buffer_mut(), strip, nav, snap);
+        let mut x = middle.x + used + 2;
+        if sounding_w > 0 {
+            readout::draw_sounding(frame.buffer_mut(), Rect::new(x, area.y, sounding_w, 1), nav);
+            x += sounding_w + 1;
+        }
+        let strip_w = (middle.right()).saturating_sub(x + 1);
+        if strip_w >= STRIP_MIN {
+            super::minimap::render(frame.buffer_mut(), Rect::new(x, area.y, strip_w, 1), nav, snap);
+        }
     } else {
         // Centred the way the paragraph centres a line: the spare cells
         // halved, the odd one to the right.

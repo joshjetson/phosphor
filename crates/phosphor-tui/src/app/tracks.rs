@@ -10,6 +10,8 @@ impl App {
     /// and the keys stay where they were; a track whose view is shut has it
     /// opened, as Enter on it would.
     pub(crate) fn focus_clip_view(&mut self) {
+        // Asking for the clip view puts the scope away from its place.
+        self.close_scope();
         if !self.nav.clip_view_visible {
             match self.nav.current_track() {
                 Some(track) if track.is_live() => self.nav.show_current_track_controls(),
@@ -115,6 +117,8 @@ impl App {
             SpaceAction::ToggleSnap => self.toggle_clip_snap(),
             SpaceAction::LaneGrid => self.open_grid_menu_here(),
             SpaceAction::ContextMenu => self.open_menu_here(),
+            SpaceAction::Scope => self.toggle_scope(),
+            SpaceAction::Motion => self.step_motion(),
             SpaceAction::Presets => {
                 self.open_preset_browser();
             }

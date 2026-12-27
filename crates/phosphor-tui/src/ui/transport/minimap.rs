@@ -53,12 +53,20 @@ pub(in crate::ui) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, snap: 
     // frame: the strip is the whole song, so the whole song is its input;
     // a few hundred clips, each a range add into a fixed array.
     let mut busy = [0u16; MOST_COLUMNS * 2];
-    for track in nav.tracks.iter().filter(|t| !t.is_bus()) {
+    // The columns of the clips playing now, lit while they play: from the
+    // first one's start to the last one's end.
+    let mut lit: Option<(usize, usize)> = None;
+    for (ti, track) in nav.tracks.iter().enumerate().filter(|(_, t)| !t.is_bus()) {
         for clip in track.clips.iter().filter(|c| c.sounds()) {
             let a = dot_of(clip.start_tick).min(dots_across);
             let b = dot_of(clip.start_tick + clip.length_ticks).max(a + 1).min(dots_across);
             for d in &mut busy[a..b] {
                 *d = d.saturating_add(1);
+            }
+            // Asked of the clips under the playhead only: a handful a frame.
+            if super::super::motion::sparks::clip_lit(nav, snap, ti, clip) {
+                let (ca, cb) = (a / 2, b.div_ceil(2));
+                lit = Some(lit.map_or((ca, cb), |(la, lb)| (la.min(ca), lb.max(cb))));
             }
         }
     }
@@ -79,7 +87,13 @@ pub(in crate::ui) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, snap: 
         }
         let name = section.map(|s| sections[s].name.as_ref());
         let ink = name.map_or(theme::highlight_val(), theme::section_color);
-        let ink = if cx <= played { ink } else { blend(bg, ink, 55) };
+        let ink = if lit.is_some_and(|(a, b)| (a..b).contains(&cx)) {
+            theme::glow().accent
+        } else if cx <= played {
+            ink
+        } else {
+            blend(bg, ink, 55)
+        };
         let mut fill = name.map_or(bg, theme::minimap_section);
         if let Some((a, b)) = looped {
             if (a..b).contains(&cx) {

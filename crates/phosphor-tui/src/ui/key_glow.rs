@@ -24,10 +24,8 @@ impl KeyGlow {
         let mut glow = Self::default();
         // Once over the open clip's notes a frame, only while playing — the
         // one clip on screen, so the rows after it ask one bit each.
-        if let Some((clip, at)) = clip.filter(|_| snap.playing).and_then(|c| c.content_position(snap.position_ticks).map(|at| (c, at))) {
-            for n in clip.notes.iter().filter(|n| !n.muted && (n.start_tick..n.start_tick + n.duration_ticks).contains(&at)) {
-                glow.playing |= 1u128 << (n.note & 0x7F);
-            }
+        if let Some(clip) = clip.filter(|_| snap.playing) {
+            glow.playing = clip.sounding_at(snap.position_ticks);
         }
         if track.is_midi_target() {
             glow.live = nav.live_keys.bits();

@@ -27,6 +27,7 @@ pub mod kits;
 pub mod lfo;
 pub mod midi_file;
 pub mod midi_learn;
+pub mod motion;
 pub mod param_names;
 pub mod paths;
 pub mod player_file;

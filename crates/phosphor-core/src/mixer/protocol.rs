@@ -417,6 +417,12 @@ pub enum MixerCommand {
     /// Start (marking where) or stop recording the set: every frame the
     /// device is given, after the limiter — what the room hears.
     RecordSet(bool),
+    /// Give the master the ring the scope reads from, or take it away
+    /// (`None`) when the scope closes: the same tap a set leaves by, so
+    /// the audio thread's whole share of the scope is a copy into a ring,
+    /// and only while it is open. One it replaces goes home down the
+    /// retire channel.
+    SetScopeTap(Option<crate::record_tap::RecordTap>),
     /// Give an audio track the ring its recordings leave by — see
     /// [`crate::record_tap`]. Sent once, when the track is made. The tap
     /// travels by value, a few handles onto rings the screen also keeps,

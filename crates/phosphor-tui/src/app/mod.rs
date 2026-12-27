@@ -62,6 +62,7 @@ mod lfo_ops;
 mod midi_files;
 mod midi_learn;
 mod midi_learn_apply;
+mod motion;
 mod mouse;
 mod mouse_band;
 mod mouse_clip_carry;
@@ -1079,9 +1080,13 @@ impl App {
     fn main_loop(&mut self, terminal: &mut Terminal<CrosstermBackend<crate::console::Screen>>) -> Result<()> {
         use crate::debug_log as dbg;
         let mut frame_count: u64 = 0;
+        // How long the last frame's work took, the wait for a key left
+        // out: a slow one throws no sparks (see `phosphor_app::motion`).
+        let mut frame_ms: u64 = 0;
         // A closed terminal or a `kill` ends the run the way a quit does,
         // after `run` has kept the changes.
         while self.running && !self.hangup.raised() {
+            let frame_start = std::time::Instant::now();
             self.nav.tick();
             self.nav.sync_clip_view_target();
             self.refresh_ghost_notes();
@@ -1176,6 +1181,8 @@ impl App {
             // The meters' peak ticks, peak numbers and clip lights, read off
             // the strips once for the frame about to be drawn.
             self.nav.meters.update(&self.nav.tracks, snapshot.playing, phosphor_midi::clock::now_micros() / 1_000);
+            // ...and motion's sparks, readouts and scope, the same way.
+            self.follow_motion(&snapshot, frame_ms);
             // ...and the song's name, for the transport — copied only when
             // it changes, so a frame that is the same song allocates nothing.
             let name = self.session_path.as_deref().and_then(|p| p.file_stem()).and_then(|s| s.to_str())
@@ -1187,7 +1194,7 @@ impl App {
             // Log frame details periodically and on first frame after track creation
             if frame_count < 3 || frame_count % 500 == 0 {
                 dbg::system(&format!(
-                    "frame={frame_count} term={}x{} tracks={} focused={:?} cursor={}",
+                    "frame={frame_count} term={}x{} tracks={} focused={:?} cursor={} work={frame_ms}ms",
                     term_w, term_h, self.nav.tracks.len(),
                     self.nav.focused_pane, self.nav.track_cursor,
                 ));
@@ -1215,6 +1222,7 @@ impl App {
             self.load_waiting_plugin();
 
             frame_count += 1;
+            frame_ms = frame_start.elapsed().as_millis() as u64;
 
             // Up to a frame's wait for the first event, none for the rest:
             // everything already waiting is handled before the next redraw.

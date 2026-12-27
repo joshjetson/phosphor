@@ -55,6 +55,11 @@ pub enum SpaceAction {
     LaneGrid,
     /// The right-click menu for what the tracks pane's cursor is on (`?`).
     ContextMenu,
+    /// The scope — the mix as a vectorscope and a spectrum — up in the
+    /// clip view's place, or put away.
+    Scope,
+    /// Motion a step on: off, calm, full. A preference of this computer.
+    Motion,
 }
 
 impl SpaceAction {
@@ -68,6 +73,7 @@ impl SpaceAction {
             self,
             Self::PlayPause | Self::Stop | Self::ToggleRecord | Self::KeepPlayed
                 | Self::ToggleMetronome | Self::CountIn | Self::Panic | Self::CycleTheme | Self::ToggleMouse
+                | Self::Motion
         )
     }
 
@@ -302,10 +308,12 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
     ("spc+3", "clip view", "the open clip: piano roll, instrument, effects"),
     ("spc+f", "fingers",   "the practice room: technique drills"),
     ("spc+x", "playground","circles to launch, two decks to mix"),
+    ("spc+=", "scope",     "the mix as a vectorscope and a spectrum"),
     // SETUP
     ("spc+g", "audio",     "input, latency, test tone"),
     ("spc+c", "midi map",  "what your controller's knobs do"),
     ("spc+v", "vibe",      "the next colour theme"),
+    ("spc+*", "motion",    "sparks and glow while playing: off, calm, full"),
     ("spc+M", "mouse",     concat!("clicks on or off · ", crate::select_drag!(), " still selects text")),
     (KEYS_ROW, "keys",     "play the computer keyboard"),
     ("spc+h", "help",      "help topics, a card each"),
@@ -313,7 +321,7 @@ pub const SPACE_ACTIONS: &[(&str, &str, &str)] = &[
 
 /// The sheet's groups, in order: a name and how many rows of
 /// [`SPACE_ACTIONS`] it holds, taken in turn.
-pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 8), ("GO TO", 5), ("SETUP", 6)];
+pub const SPACE_GROUPS: &[(&str, usize)] = &[("PLAY", 8), ("SONG", 7), ("EDIT", 8), ("GO TO", 6), ("SETUP", 7)];
 
 /// The menu letter of an action row — `p`, `K`, `!` — or its whole key
 /// when it is not Space and a letter (`ctrl+k`).

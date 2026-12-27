@@ -1,0 +1,40 @@
+//! Help topic: motion and the scope.
+
+use crate::state::help::HelpTopic;
+use crate::state::help::HelpLine::{Gap, Key, Note};
+
+pub(crate) const TOPIC: HelpTopic = HelpTopic {
+    title: "motion",
+    summary: "sparks, glow and the scope as the song plays",
+    body: &[
+        Key("spc+*", "motion: off, calm, full"),
+        Key("spc+=", "the scope, in the clip view's place"),
+        Gap,
+        Note("While the song plays, with motion on:"),
+        Note("\u{00b7} notes sounding in the piano roll glow, and"),
+        Note("  each one the playhead strikes throws sparks"),
+        Note("\u{00b7} the clips playing light up, on the lanes"),
+        Note("  and in the transport's song strip"),
+        Note("\u{00b7} SOUNDING on the transport names the notes"),
+        Note("  the track you are on plays, and the chord"),
+        Note("  when they make one; held keys too"),
+        Note("\u{00b7} DR IN AU FX: how busy the drums, the"),
+        Note("  instruments, audio tracks and returns are"),
+        Gap,
+        Note("Calm (the first setting) throws a few sparks."),
+        Note("Full throws more and flashes the lanes as"),
+        Note("each note starts. Off draws the screen as it"),
+        Note("always was, nothing flashing: the light choice"),
+        Note("over SSH or on a Raspberry Pi. Sparks never"),
+        Note("cover a note or the cursor, and a slow screen"),
+        Note("skips them. Kept in config.json."),
+        Gap,
+        Note("The scope shows the mix as it leaves: the"),
+        Note("vectorscope (mono stands straight up, width"),
+        Note("spreads sideways) and the spectrum, the newest"),
+        Note("line in front. CORR under 0 turns red: that"),
+        Note("part vanishes on a mono speaker. WIDTH is the"),
+        Note("side's share, BAL which way it leans. Space+="),
+        Note("again, or going to the clip view, closes it."),
+    ],
+};

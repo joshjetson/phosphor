@@ -71,6 +71,9 @@ pub struct Mixer {
     /// device — and whether one is: see [`MixerCommand::RecordSet`].
     set_tap: Option<crate::record_tap::RecordTap>,
     recording_set: bool,
+    /// Where the scope's copy of the master leaves, while the scope is
+    /// open: see [`MixerCommand::SetScopeTap`].
+    scope_tap: Option<crate::record_tap::RecordTap>,
     /// One scratch buffer for the whole MIDI-FX layer. Pass 1 is
     /// sequential, so one is enough for every track's chain.
     midi_fx_scratch: Vec<MidiEvent>,
@@ -308,6 +311,7 @@ impl Mixer {
             test_tone: None,
             set_tap: None,
             recording_set: false,
+            scope_tap: None,
             midi_fx_scratch: Vec::with_capacity(crate::midi_fx::MIDI_FX_EVENT_CAPACITY),
             last_window: None,
             loop_pass: 0,

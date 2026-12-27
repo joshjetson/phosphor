@@ -79,6 +79,9 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     }
 
     let body_rows = h.saturating_sub(1).max(1);
+    // The clip under the playhead, lit while it plays, and whether it
+    // struck a note a moment ago (full motion's flash).
+    let mut flash = false;
     for (ci, clip) in track.clips.iter().enumerate() {
         // Clips selected beside the cursor's look as it does: what y, d
         // and a drag will take is in sight. A handful of marks, checked
@@ -90,6 +93,10 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
         let mut look = ClipLook::new(colour, focused, dim, clip.has_content);
         look.link = links.live(clip);
         look.held_copy = !focused && look.link.is_some() && look.link == held_link;
+        if super::motion::sparks::clip_lit(nav, snap, index, clip) {
+            look.light(focused);
+            flash |= super::motion::sparks::lane_flash(nav, snap, clip);
+        }
         // Where it was drawn is where a click finds it: its body and the
         // underline on the floor under it, every cell of them.
         if let Some((a, b)) = draw_clip(&mut grid, &view, clip, look, body_rows, &nav.tempo) {
@@ -130,6 +137,11 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
             let cell = &mut row[px];
             let bg = cell.1.bg.unwrap_or(theme::bg_val());
             *cell = ('\u{2502}', Style::default().fg(theme::amber_val()).bg(bg));
+            // A note struck a moment ago: the line through the clip burns
+            // heavier, in the glow.
+            if flash && r < body_rows {
+                *cell = ('\u{2503}', Style::default().fg(theme::glow().accent).bg(bg).add_modifier(Modifier::BOLD));
+            }
         }
     }
 
@@ -274,6 +286,21 @@ impl ClipLook {
             theme::dim_color(tc, 90)
         };
         Self { fill, edge, label, ink, link: None, held_copy: false }
+    }
+
+    /// Lit as the clip under the playhead: a fill in the glow, its notes
+    /// and number in it, bold so it reads without colour too. A focused
+    /// clip keeps its edge and its label's colour, so the cursor is never
+    /// lost under the light.
+    fn light(&mut self, focused: bool) {
+        let accent = theme::glow().accent;
+        self.fill = theme::clip_tint(accent, if focused { 30 } else { 18 });
+        self.ink = accent;
+        self.label = self.label.bg(self.fill).add_modifier(Modifier::BOLD);
+        if !focused {
+            self.edge = accent;
+            self.label = self.label.fg(accent);
+        }
     }
 }
 

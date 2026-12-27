@@ -16,6 +16,7 @@
 use super::beat::{display_width, draw_display, draw_lights, lights_width, position_text, pulse, state_word};
 use super::fields::{fields, fit, line_of, register, width_of, Give, Keep};
 use super::super::kit::meter::{dbfs, meter_h, peak_words, Level};
+use super::super::motion::readout;
 use super::super::*;
 
 /// The branding's column, when there is room for it.
@@ -95,6 +96,12 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
     if middle_w == 0 {
         return;
     }
+    // Motion's activity bars at the right of row one, before the meter.
+    let bars = readout::bars_shown(nav, screen_w) && middle_w > readout::BARS_W * 3;
+    let fields_w = if bars { middle_w - readout::BARS_W - 1 } else { middle_w };
+    if bars {
+        readout::draw_bars(frame.buffer_mut(), Rect::new(x + fields_w + 1, y0, readout::BARS_W, 1), nav);
+    }
 
     // Row one: the fields, least first to go until they fit — the short
     // labels before any switch goes, and the section, chord and signature,
@@ -111,18 +118,28 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, snap: &Trans
         Give::Fields(Keep::Switch),
         Give::Fields(Keep::Live),
     ];
-    fit(&mut row, &mut (), &gives, |row, _| width_of(row) <= usize::from(middle_w), |_, _| {});
-    register(&row, x, y0, middle_w, hits);
-    frame.render_widget(Paragraph::new(line_of(row)), Rect::new(x, y0, middle_w, 1));
+    fit(&mut row, &mut (), &gives, |row, _| width_of(row) <= usize::from(fields_w), |_, _| {});
+    register(&row, x, y0, fields_w, hits);
+    frame.render_widget(Paragraph::new(line_of(row)), Rect::new(x, y0, fields_w, 1));
 
-    // Row two: the clock, then the song.
+    // Row two: the clock, what the track under the cursor is sounding,
+    // then the song — the readout given up first when the strip would be
+    // left too narrow to read.
     let clock = super::clock(nav, snap);
-    let clock_w = clock.chars().count() as u16 + 2;
-    frame.render_widget(Paragraph::new(Span::styled(clock, theme::muted())), Rect::new(x, y0 + 1, clock_w.min(middle_w), 1));
-    if middle_w > clock_w {
-        super::minimap::render(frame.buffer_mut(), Rect::new(x + clock_w, y0 + 1, middle_w - clock_w, 1), nav, snap);
+    let mut at = clock.chars().count() as u16 + 2;
+    frame.render_widget(Paragraph::new(Span::styled(clock, theme::muted())), Rect::new(x, y0 + 1, at.min(middle_w), 1));
+    let sounding_w = readout::sounding_width(nav, middle_w.saturating_sub(at + STRIP_LEAST + 1));
+    if sounding_w > 0 {
+        readout::draw_sounding(frame.buffer_mut(), Rect::new(x + at, y0 + 1, sounding_w, 1), nav);
+        at += sounding_w + 1;
+    }
+    if middle_w > at {
+        super::minimap::render(frame.buffer_mut(), Rect::new(x + at, y0 + 1, middle_w - at, 1), nav, snap);
     }
 }
+
+/// The narrowest the song strip is left beside the sounding notes.
+const STRIP_LEAST: u16 = 20;
 
 /// The master's meter: left and right over two rows, the held peak since
 /// playback started in dBFS (red from full scale up), the clip light at
