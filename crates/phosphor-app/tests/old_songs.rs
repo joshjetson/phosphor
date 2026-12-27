@@ -7,6 +7,14 @@
 //! When an intended change to the sound makes these move, the change says
 //! so and the hashes are taken again from the new files; until then a
 //! moved hash is an old song that no longer sounds as its maker left it.
+//!
+//! Not on Windows: its maths library rounds `exp`, `sin` and `powf` in the
+//! last bits differently from the macOS and Linux ones the hashes were
+//! taken on, so the same song is a few ulps apart there and a byte hash
+//! can't compare it. The guarantee is per platform, and macOS and Linux
+//! keep it, as the instrument fingerprint guards do.
+
+#![cfg(not(windows))]
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
