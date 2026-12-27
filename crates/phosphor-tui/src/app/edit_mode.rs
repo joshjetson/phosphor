@@ -98,6 +98,15 @@ impl App {
             self.nav.clip_view.piano_roll.edit_selected,
         ));
 
+        // The roll's zoom keys only change the view, so they work here as
+        // in browsing — about the note under the cursor.
+        match key.code {
+            KeyCode::Char('z') => return self.zoom_roll(true, self.edit_cursor_column()),
+            KeyCode::Char('Z') => return self.zoom_roll(false, self.edit_cursor_column()),
+            KeyCode::Char('w') => return self.roll_whole(),
+            _ => {}
+        }
+
         // Normalize direction from key code (works for both Char and arrow keys)
         let dir = match key.code {
             KeyCode::Char('h') | KeyCode::Char('H') | KeyCode::Left => Some(Dir::Left),

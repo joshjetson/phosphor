@@ -101,13 +101,22 @@ impl RollWindow {
         (self.cells >= self.cols && self.cells.is_multiple_of(self.cols)).then(|| self.cells / self.cols)
     }
 
-    /// Whether the header numbers every column, rather than the bars: each
-    /// column whole cells, at least three, and wider than its number, so
-    /// the numbers never run together.
+    /// Whether the header numbers columns, rather than the bars: each
+    /// column whole cells, at least three.
     #[must_use]
     pub fn numbers_columns(&self) -> bool {
-        let digits = (self.first + self.cols).to_string().len();
-        self.col_w().is_some_and(|w| w >= NUMBERED_COLUMN_CELLS && w > digits)
+        self.col_w().is_some_and(|w| w >= NUMBERED_COLUMN_CELLS)
+    }
+
+    /// Every how many columns the header writes a number, so the numbers
+    /// never run together: every column while each is wider than the
+    /// longest number on screen, else every second or fourth — counted
+    /// from column 1, so the numbered ones stay put as the window scrolls.
+    #[must_use]
+    pub fn number_every(&self) -> usize {
+        let room = (self.first + self.cols).to_string().len() + 1;
+        let w = self.col_w().unwrap_or(1).max(1);
+        [1, 2, 4, 8].into_iter().find(|k| k * w >= room).unwrap_or(16)
     }
 
     /// The cell column `col` starts in, from the window's left edge —
@@ -188,11 +197,13 @@ impl PianoRollState {
         self.scroll_x = self.scroll_x.min(self.column_count.max(1) - self.visible_columns);
     }
 
-    /// Whether the header numbers bars rather than columns — and so the
-    /// digits ask for a bar.
+    /// Whether the digits ask for a bar rather than jump to a column: only
+    /// zoomed out so far that a cell stands for more than one grid step,
+    /// where a column is too small to aim at. At the opening width and
+    /// closer they jump to columns, as they always have.
     #[must_use]
-    pub fn shows_bar_numbers(&self) -> bool {
-        self.grid_cells > 0 && !self.time_window(self.grid_cells).numbers_columns()
+    pub fn digits_go_to_bars(&self) -> bool {
+        self.step() > 1
     }
 
     /// How many columns the cursor steps: one, or zoomed out past a cell a
@@ -424,7 +435,8 @@ mod tests {
         pr.toggle_whole();
         assert_eq!(pr.visible_columns, 512);
         assert_eq!(pr.step(), 6);
-        assert!(pr.shows_bar_numbers());
+        assert!(pr.digits_go_to_bars());
+        assert!(!pr.time_window(90).numbers_columns(), "the header numbers bars");
         pr.move_column_right();
         assert_eq!(pr.column, 6);
     }

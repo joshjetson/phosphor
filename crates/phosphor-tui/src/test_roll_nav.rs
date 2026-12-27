@@ -146,7 +146,7 @@ fn whole_clip_shows_every_bar_and_goes_back() {
     frame(&mut app);
     let pr = &app.nav.clip_view.piano_roll;
     assert_eq!((pr.scroll_x, pr.visible_columns), (0, pr.column_count));
-    assert!(pr.shows_bar_numbers());
+    assert!(pr.digits_go_to_bars());
     // Every bar's note is drawn somewhere on the grid.
     let drawn = (0..H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| matches!(app.mouse.hits.at(x, y), Some((_, Target::Note(_))))).count();
     assert!(drawn >= 64, "only {drawn} note cells drawn");
@@ -259,6 +259,57 @@ fn the_window_follows_the_playhead_until_a_hand_scroll() {
     app.follow_roll(&snap);
     let (first, cols) = window(&app);
     assert!((first..first + cols).contains(&(50 * 8)), "g did not bring following back");
+}
+
+/// A note held by the mouse while the song plays on past the window: the
+/// page stays put under the pointer, and the note lands where it is let
+/// go rather than a page away.
+#[test]
+fn a_mouse_drag_keeps_its_page_while_the_song_plays() {
+    let mut app = app();
+    // The note of bar 2, on screen at the opening width.
+    let pitch = 61;
+    let at = find(&app, (W, H), |t| matches!(t, Target::Note(1))).expect("bar 2's note is not drawn");
+    let first = window(&app).0;
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
+    let mut snap = app.engine.transport.snapshot();
+    snap.playing = true;
+    snap.position_ticks = 30 * BAR;
+    app.follow_roll(&snap);
+    frame(&mut app);
+    assert_eq!(window(&app).0, first, "the page turned under a held note");
+    let to = (at.0 + 9, at.1);
+    mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), to, KeyModifiers::NONE);
+    app.follow_roll(&snap);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), to, KeyModifiers::NONE);
+    frame(&mut app);
+    let note = &app.nav.active_clip().unwrap().notes[1];
+    assert_eq!(note.note, pitch);
+    assert!(note.start_tick > BAR && note.start_tick < 2 * BAR, "the note went to tick {}", note.start_tick);
+    // Let go, the page follows the playhead again.
+    app.follow_roll(&snap);
+    assert_ne!(window(&app).0, first);
+}
+
+/// At the opening width the digits jump to columns, past column 99 too,
+/// and the column numbers there never run together; only zoomed far out
+/// do they ask for a bar.
+#[test]
+fn digits_keep_their_meaning_until_zoomed_far_out() {
+    let mut app = app();
+    for _ in 0..120 {
+        press(&mut app, KeyCode::Char('l'));
+    }
+    frame(&mut app);
+    assert!(!app.nav.clip_view.piano_roll.digits_go_to_bars());
+    press(&mut app, KeyCode::Char('5'));
+    assert!(!app.nav.input_modal.open, "a digit at the opening width asked for a bar");
+    let screen = crate::test_support::screen(&app, W, H);
+    assert!(!screen.contains("100101"), "column numbers ran together:\n{screen}");
+    press(&mut app, KeyCode::Char('w'));
+    frame(&mut app);
+    press(&mut app, KeyCode::Char('5'));
+    assert!(app.nav.input_modal.open, "zoomed out, a digit did not ask for a bar");
 }
 
 /// `G` asks for a bar; the cursor lands on its first column, the window
