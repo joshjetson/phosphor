@@ -219,6 +219,12 @@ impl NavState {
     /// `onward` goes — past an input on an instrument, a solo on a return
     /// (see [`TrackState::has_cell`]).
     fn step_cell(&mut self, onward: impl Fn(TrackElement) -> TrackElement) {
+        // `+n` is only a cell while the track sends past B.
+        let skip_more = self.more_sends(self.track_cursor) == 0;
+        let onward = |at| match onward(at) {
+            TrackElement::MoreSends if skip_more => onward(TrackElement::MoreSends),
+            next => next,
+        };
         if let Some(track) = self.tracks.get(self.track_cursor) {
             self.track_element = super::strip_cells::next_cell(track, self.track_element, onward);
         }

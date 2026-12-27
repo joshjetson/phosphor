@@ -204,7 +204,19 @@ mod tests {
         let b = ReturnSlot::at(1);
         app.nav.tracks[0].sends[1] = phosphor_app::sends::gain(40.0);
         app.nav.tracks[1].sends[1] = phosphor_app::sends::gain(80.0);
+        // An LFO on track 0's send into B, which goes with B.
+        let lfo_on_b = phosphor_app::lfo::Lfo::new(phosphor_app::lfo::Target::Send(b), 7);
+        app.nav.tracks[0].lfos.add(lfo_on_b);
         let at = app.nav.return_row(b).unwrap();
+        // Everything a return is, set, to come back whole.
+        {
+            let ret = &mut app.nav.tracks[at];
+            ret.pan = -0.3;
+            ret.pre_fader = true;
+            ret.name = "echo".into();
+            ret.volume = 0.6;
+            ret.muted = true;
+        }
         on_cell(&mut app, at, TrackElement::Label);
         press(&mut app, KeyCode::Char('d'));
         assert!(app.nav.confirm_modal.open, "the delete did not ask");
@@ -214,13 +226,32 @@ mod tests {
         assert!(app.nav.return_row(b).is_none());
         assert_eq!((app.nav.tracks[0].send(b), app.nav.tracks[1].send(b)), (0.0, 0.0), "the sends outlived their return");
         assert!(app.drain_mixer_commands().iter().any(|c| matches!(c, phosphor_core::mixer::MixerCommand::RemoveReturn { slot } if *slot == b)));
+        assert!(app.nav.tracks[0].lfos.is_empty(), "the LFO on a send to the deleted return stayed");
+        // A knob learned onto the send finds no return, and says so.
+        app.set_send(0, b, 0.5);
+        assert_eq!(app.nav.tracks[0].send(b), 0.0, "a send opened into a deleted return");
+        assert!(app.live_status().unwrap_or_default().starts_with("no return B"));
         app.nav.focus_pane(Pane::Tracks);
+        let _ = app.drain_mixer_commands();
         press(&mut app, KeyCode::Char('u'));
         let back = app.nav.return_row(b).expect("undo did not bring the return back");
-        assert_eq!(app.nav.tracks[back].fx_chain.first().map(|f| f.fx_type), Some(FxType::Delay), "its delay did not come back");
+        assert_eq!(back, at, "it came back in another place");
+        let ret = &app.nav.tracks[back];
+        assert_eq!(ret.fx_chain.first().map(|f| f.fx_type), Some(FxType::Delay), "its delay did not come back");
+        assert_eq!((ret.pan, ret.pre_fader, ret.name.as_str(), ret.volume, ret.muted), (-0.3, true, "echo", 0.6, true));
+        assert_eq!(app.nav.return_letter(b), Some('B'), "its letter moved");
         assert_eq!(phosphor_app::sends::percent(app.nav.tracks[1].send(b)).round(), 80.0, "its sends did not come back");
+        assert_eq!(app.nav.tracks[0].lfos.iter().next().map(|(_, l)| l.target), Some(phosphor_app::lfo::Target::Send(b)), "its LFO did not come back");
+        // The engine heard all of it: the strip, its routing, its delay and the sends.
+        use phosphor_core::mixer::MixerCommand as C;
+        let sent = app.drain_mixer_commands();
+        assert!(sent.iter().any(|c| matches!(c, C::AddTrack { kind: phosphor_core::project::TrackKind::Return(s), handle } if *s == b && handle.config.is_muted())));
+        assert!(sent.iter().any(|c| matches!(c, C::SetReturn { slot, pre_fader: true, .. } if *slot == b)));
+        assert!(sent.iter().any(|c| matches!(c, C::InstallFx { target: phosphor_core::fx::FxTarget::Return(s), .. } if *s == b)));
+        assert_eq!(sent.iter().filter(|c| matches!(c, C::SetSends { .. })).count(), 2, "the two sends were not told");
         press_ctrl(&mut app, 'r');
         assert!(app.nav.return_row(b).is_none(), "redo did not delete it again");
+        assert!(app.nav.tracks[0].lfos.is_empty(), "redo left the LFO");
         // The master stays.
         let master = row(&app, TrackState::is_master);
         on_cell(&mut app, master, TrackElement::Label);
@@ -399,6 +430,51 @@ mod tests {
         frame(&mut app);
         double_click(&mut app, Target::Track(track, TrackElement::SendA));
         assert!(matches!(app.nav.input_modal.kind, InputModalKind::SendAmount { .. }) && app.nav.input_modal.open);
+    }
+
+    /// The track row's routing line says itself: the pan as `<C>`, each
+    /// send under its return's letter — a small bar when open, `A··` when
+    /// off, the number with the cursor on it — and `+1` for a send past B,
+    /// which Enter or a click opens onto the sends block.
+    #[test]
+    fn the_track_rows_sends_wear_their_letters_and_more_opens_the_block() {
+        use crate::test_mouse::{click, frame};
+        use crate::ui::hit::Target;
+        let mut app = crate::test_mouse::app();
+        let track = app.nav.track_cursor;
+        app.nav.tracks[track].sends[0] = phosphor_app::sends::gain(12.0);
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.track_selected = false;
+        let shown = screen(&app, 60, 16);
+        // 12% of a two-cell bar is two eighths of the first cell.
+        assert!(shown.contains("<C> A\u{258E}\u{00b7}"), "no pan or lettered bar on the row:\n{shown}");
+        assert!(shown.contains("B\u{00b7}\u{00b7}"), "an off send is not B··:\n{shown}");
+        on_cell(&mut app, track, TrackElement::SendA);
+        assert!(screen(&app, 60, 16).contains("A12"), "the cursor on the send does not read its number");
+        // A third return, sent to: `+1`, past B.
+        let c = app.create_return().unwrap();
+        app.nav.track_cursor = track;
+        app.nav.tracks[track].sends[c.index()] = phosphor_app::sends::gain(30.0);
+        app.nav.escape();
+        app.nav.focus_pane(Pane::Tracks);
+        let shown = screen(&app, 140, 40);
+        assert!(shown.contains("+1"), "no +1 for the send past B:\n{shown}");
+        on_cell(&mut app, track, TrackElement::SendB);
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(app.nav.track_element, TrackElement::MoreSends, "the cursor does not stop on +1");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.nav.rack_slot_at(app.nav.clip_view.fx_cursor), Some(RackSlot::Send(c)), "+1 did not open onto send C");
+        // The mouse does the same.
+        app.nav.focus_pane(Pane::Tracks);
+        app.nav.clip_view.fx_cursor = 0;
+        frame(&mut app);
+        click(&mut app, Target::Track(track, TrackElement::MoreSends));
+        assert_eq!(app.nav.rack_slot_at(app.nav.clip_view.fx_cursor), Some(RackSlot::Send(c)), "a click on +1 did not open the block");
+        // A track sending nowhere past B has no such cell to stop on.
+        app.nav.tracks[track].sends[c.index()] = 0.0;
+        on_cell(&mut app, track, TrackElement::SendB);
+        press(&mut app, KeyCode::Char('l'));
+        assert_ne!(app.nav.track_element, TrackElement::MoreSends);
     }
 
     /// A return's routing line: its pan turns as a track's does, Enter on

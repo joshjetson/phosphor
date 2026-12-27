@@ -180,14 +180,21 @@ pub(in crate::ui) fn render_fx_chain(frame: &mut Frame, area: Rect, nav: &NavSta
             for (index, place) in track.lfos.iter().enumerate() {
                 let here = focused && cursor == midi.len() + chain.len() + index;
                 slot_hit(&mut pending, lines.len(), midi.len() + chain.len() + index, false);
-                lines.push(super::lfo::lfo_row(track, place, here, w));
+                lines.push(super::lfo::lfo_row(nav, track, place, here, w));
             }
         }
     }
     // The sends, under it all, as a console's sit under its inserts.
     let sends_cursor = track.and_then(|track| sends::block(&mut lines, &mut pending, area, nav, track, focused));
 
-    if focused {
+    // On a send, its own keys: what turns it, in the law it reads in.
+    let on_send = matches!(nav.rack_slot_at(nav.clip_view.fx_cursor), Some(crate::state::RackSlot::Send(_)));
+    if focused && on_send {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled("  h/l 1%  H/L 10%", theme::dim())));
+        lines.push(Line::from(Span::styled("  0-9 type  d off", theme::dim())));
+        lines.push(Line::from(Span::styled("  y/p copy all sends", theme::dim())));
+    } else if focused {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled("  enter open  m/b mute", theme::dim())));
         lines.push(Line::from(Span::styled("  [ ] order  d remove", theme::dim())));

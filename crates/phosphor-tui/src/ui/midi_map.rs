@@ -43,7 +43,7 @@ pub(super) fn render_midi_map(frame: &mut Frame, nav: &NavState) {
         } else {
             (theme::normal(), "  ")
         };
-        let label: String = target.label().chars().take(name_w).collect();
+        let label: String = nav.learn_label(*target).chars().take(name_w).collect();
         let mut spans = vec![Span::styled(indicator, style), Span::styled(format!("{label:<name_w$}"), style)];
         spans.push(source_span(nav, *target));
         lines.push(Line::from(spans));

@@ -12,6 +12,10 @@ impl App {
     /// opening and closing send theirs.
     pub(crate) fn follow_master(&mut self, playing: bool) {
         let shown = self.nav.master_view_up();
+        // The page's held level lets go when the keys leave the page.
+        if !self.nav.master_page_shown() || self.nav.focused_pane != Pane::ClipView {
+            self.nav.master.held = false;
+        }
         let from_stop = playing && !self.nav.master.was_playing;
         self.nav.master.was_playing = playing;
         match (self.nav.master.meter.as_mut(), shown) {
@@ -39,6 +43,46 @@ impl App {
             }
             (None, false) => {}
         }
+    }
+
+    /// A key on the master's page: `j`/`k` walk its controls; Enter holds
+    /// the level for `h`/`l` (`H`/`L` in fives) until Esc, as a track's
+    /// fader holds, and on the others throws mute or mono or measures the
+    /// loudness again; `m` mutes from anywhere on it. Answers whether the
+    /// key was the page's.
+    pub(crate) fn master_page_key(&mut self, code: KeyCode) -> bool {
+        use phosphor_app::master_meter::PageRow;
+        let Some(master) = self.nav.tracks.iter().position(phosphor_app::state::TrackState::is_master) else { return false };
+        let level = |app: &mut Self, steps| app.step_mix(master, phosphor_app::midi_learn::Mix::Volume, steps);
+        if self.nav.master.held {
+            match code {
+                KeyCode::Char('h') | KeyCode::Left => level(self, -1),
+                KeyCode::Char('l') | KeyCode::Right => level(self, 1),
+                KeyCode::Char('H') => level(self, -5),
+                KeyCode::Char('L') => level(self, 5),
+                KeyCode::Esc | KeyCode::Enter => self.nav.master.held = false,
+                // Every other key goes where it would: Space still opens
+                // its menu with the level held.
+                _ => return false,
+            }
+            return true;
+        }
+        match code {
+            KeyCode::Char('j') | KeyCode::Down => self.nav.master.row = self.nav.master.row.step(1),
+            KeyCode::Char('k') | KeyCode::Up => self.nav.master.row = self.nav.master.row.step(-1),
+            KeyCode::Char('m') => self.nav.toggle_mute(),
+            KeyCode::Enter => match self.nav.master.row {
+                PageRow::Level => {
+                    self.nav.master.held = true;
+                    self.flash("master level: h/l turns \u{00b7} esc lets go");
+                }
+                PageRow::Mute => self.nav.toggle_mute(),
+                PageRow::Mono => self.toggle_mono(),
+                PageRow::Loudness => self.reset_master_reading(),
+            },
+            _ => return false,
+        }
+        true
     }
 
     /// The master's integrated loudness and held true peak from now: Enter

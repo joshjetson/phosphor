@@ -1,0 +1,57 @@
+{
+  "version": 2,
+  "transport": {
+    "tempo_bpm": 118.0,
+    "loop_enabled": false,
+    "loop_start_bar": 1,
+    "loop_end_bar": 5,
+    "metronome": false
+  },
+  "tracks": [
+    {
+      "name": "lead", "instrument_type": "synth", "synth_params": [],
+      "muted": false, "soloed": false, "armed": false, "volume": 0.75, "color_index": 0,
+      "pan": -0.3, "send_a": 0.5, "send_b": 0.3,
+      "clips": [
+        { "start_tick": 0, "length_ticks": 7680, "notes": [
+          { "note": 60, "velocity": 100, "start_tick": 0, "duration_ticks": 480 },
+          { "note": 64, "velocity": 90, "start_tick": 960, "duration_ticks": 480 },
+          { "note": 67, "velocity": 110, "start_tick": 1920, "duration_ticks": 960 },
+          { "note": 72, "velocity": 80, "start_tick": 3840, "duration_ticks": 240 },
+          { "note": 71, "velocity": 95, "start_tick": 5760, "duration_ticks": 1200 }
+        ] }
+      ]
+    },
+    {
+      "name": "keys", "instrument_type": "dx7", "synth_params": [],
+      "muted": false, "soloed": false, "armed": false, "volume": 0.6, "color_index": 1,
+      "pan": 0.4, "send_a": 0.8,
+      "clips": [
+        { "start_tick": 1920, "length_ticks": 3840, "notes": [
+          { "note": 48, "velocity": 100, "start_tick": 0, "duration_ticks": 1920 },
+          { "note": 55, "velocity": 100, "start_tick": 1920, "duration_ticks": 960 }
+        ] }
+      ]
+    },
+    {
+      "name": "drums", "instrument_type": "drums", "synth_params": [],
+      "muted": false, "soloed": false, "armed": false, "volume": 0.7, "color_index": 2,
+      "send_b": 0.6,
+      "clips": [
+        { "start_tick": 0, "length_ticks": 3840, "notes": [
+          { "note": 36, "velocity": 120, "start_tick": 0, "duration_ticks": 120 },
+          { "note": 38, "velocity": 110, "start_tick": 960, "duration_ticks": 120 },
+          { "note": 36, "velocity": 120, "start_tick": 1920, "duration_ticks": 120 },
+          { "note": 38, "velocity": 110, "start_tick": 2880, "duration_ticks": 120 }
+        ] }
+      ]
+    }
+  ],
+  "buses": {
+    "send_a": [ { "kind": "reverb" } ],
+    "send_b": [ { "kind": "delay" } ],
+    "master": [ { "kind": "eq" }, { "kind": "compressor" } ],
+    "return_a": 0.8,
+    "master_level": 0.9
+  }
+}

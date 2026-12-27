@@ -124,45 +124,37 @@ fn a_pre_fader_send_ignores_the_fader_and_obeys_mute() {
     assert_eq!(sent_energy(1.0, false, true), sent_energy(1.0, false, false));
 }
 
-/// A return nothing sends to rests once its output has been silent for the
-/// hold, and the first send wakes it; resting changes nothing heard — the
-/// same song with the unused reverb, resting, and without it, is the same
-/// samples.
+/// A slot whose return was deleted is no strip: a send into it that is
+/// opened again afterwards — a learned knob, an LFO swinging up from the
+/// level the removal closed — feeds nothing, and the master hears the dry
+/// track alone, never the send at unity.
 #[test]
-fn an_unused_return_rests_and_a_send_wakes_it() {
-    let render = |with_reverb: bool| {
-        let (tx, mut mixer, _retired) = rig(256);
-        let b = ReturnSlot::at(1);
-        let handle = Arc::new(TrackHandle::new(usize::MAX, TrackKind::Return(b)));
-        handle.config.set_volume(1.0);
-        tx.send(MixerCommand::AddTrack { kind: TrackKind::Return(b), handle }).unwrap();
-        if with_reverb {
-            tx.send(MixerCommand::AddFx { target: FxTarget::Return(b), slot: 0, effect: Box::new(Gain::at(-3.0)) }).unwrap();
-        }
+fn a_deleted_returns_slot_feeds_nothing() {
+    let render = |delete_and_resend: bool| {
+        let (tx, mut mixer, _retired) = rig(64);
+        let c = ReturnSlot::at(2);
+        add_return(&tx, c, 0.0);
         let handle = Arc::new(TrackHandle::new(0, TrackKind::Instrument));
         handle.config.midi_active.store(true, std::sync::atomic::Ordering::Relaxed);
         tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();
         tx.send(MixerCommand::SetInstrument { track_id: 0, instrument: Box::new(PhosphorSynth::new()) }).unwrap();
+        if delete_and_resend {
+            tx.send(MixerCommand::SetSendLevel { track_id: 0, send: c, gain: 0.7 }).unwrap();
+            tx.send(MixerCommand::RemoveReturn { slot: c }).unwrap();
+            tx.send(MixerCommand::SetSendLevel { track_id: 0, send: c, gain: 1.0 }).unwrap();
+        }
         apply(&mut mixer);
         let transport = Transport::new(120.0);
-        let mut out = vec![0.0f32; 512];
+        let mut out = vec![0.0f32; 128];
         let mut all = Vec::new();
-        // Eight seconds of a held note, nothing sent to B.
-        for block in 0..(8 * 48_000 / 256) {
+        for block in 0..20 {
             let notes = if block == 0 { vec![super::tests::make_note_on(60, 100)] } else { Vec::new() };
             mixer.process(&mut out, &notes, &transport);
             all.extend_from_slice(&out);
         }
-        let asleep = mixer.returns[b.index()].asleep;
-        tx.send(MixerCommand::SetSendLevel { track_id: 0, send: b, gain: 0.5 }).unwrap();
-        mixer.process(&mut out, &[], &transport);
-        (all, asleep, mixer.returns[b.index()].asleep)
+        all
     };
-    let (with, rested, after_send) = render(true);
-    let (without, _, _) = render(false);
-    assert!(rested, "an unused reverb kept running");
-    assert!(!after_send, "a send did not wake it");
-    assert_eq!(with, without, "resting changed what was heard");
+    assert_eq!(render(true), render(false), "a send into a deleted return was heard");
 }
 
 /// The mono check sums the speakers' output — both sides the mean of the

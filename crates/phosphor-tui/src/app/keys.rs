@@ -1073,6 +1073,11 @@ impl App {
             {
                 self.toggle_pre_fader(self.nav.track_cursor);
             }
+            // `+n`: the sends block, on the first send past B.
+            KeyCode::Enter if self.nav.track_selected && self.nav.track_element == crate::state::TrackElement::MoreSends => {
+                self.nav.open_rack_here();
+                self.nav.clip_view.fx_cursor = self.nav.sends_start() + 2;
+            }
             // The master's mono check.
             KeyCode::Enter if self.nav.track_selected && self.nav.track_element == crate::state::TrackElement::Mono => {
                 self.toggle_mono();

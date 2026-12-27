@@ -23,7 +23,7 @@ use std::marker::PhantomData;
 use std::ptr::{addr_of, addr_of_mut};
 
 use super::lfo::TrackLfos;
-use super::{AudioTrack, BusStrip, IDLE_HOLD_SECONDS};
+use super::{AudioTrack, BusStrip};
 use crate::fx::{FxChain, FxContext, FxScratch};
 
 /// The tracks, lent out to the insert jobs a field at a time.
@@ -167,17 +167,9 @@ pub(super) fn run_bus(bus: &mut BusStrip, frames: usize, context: &FxContext<'_>
         bus.fed = true;
         bus.dirty = true;
     }
-    if (!bus.fed && bus.chain.is_empty()) || bus.asleep {
+    if (!bus.fed && bus.chain.is_empty()) || bus.handle.is_none() {
         return;
     }
     bus.dirty = true;
     bus.chain.process(&mut bus.buf_l[..frames], &mut bus.buf_r[..frames], context, &mut bus.fx_scratch);
-    // Nothing sends to it: once its output has been exact silence for the
-    // hold, its chain rests. One look at each sample it gave back, on a
-    // return no one is using.
-    if !bus.wanted {
-        let silent = bus.buf_l[..frames].iter().chain(&bus.buf_r[..frames]).all(|&s| s == 0.0);
-        bus.quiet = if silent { bus.quiet + frames } else { 0 };
-        bus.asleep = bus.quiet as f32 >= IDLE_HOLD_SECONDS * context.sample_rate;
-    }
 }

@@ -512,7 +512,7 @@ impl App {
             },
             // A switch the row has no letter for throws on a click, as the
             // letters' cells do.
-            None if matches!(element, TrackElement::PrePost | TrackElement::Mono) => {
+            None if matches!(element, TrackElement::PrePost | TrackElement::Mono | TrackElement::MoreSends) => {
                 self.press_code(KeyCode::Enter, KeyModifiers::NONE);
             }
             // A double click on a send types its amount, as on every other

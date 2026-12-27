@@ -29,6 +29,30 @@ pub struct MasterWatch {
     /// Whether the song was playing at the last frame, so a play from stop
     /// starts the integrated reading over.
     pub was_playing: bool,
+    /// The page's cursor, and whether Enter holds its level for h/l.
+    pub row: PageRow,
+    pub held: bool,
+}
+
+/// The master page's controls, top to bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PageRow {
+    #[default]
+    Level,
+    Mute,
+    Mono,
+    Loudness,
+}
+
+impl PageRow {
+    pub const ALL: [Self; 4] = [Self::Level, Self::Mute, Self::Mono, Self::Loudness];
+
+    /// The row `delta` along, held at the ends.
+    #[must_use]
+    pub fn step(self, delta: i32) -> Self {
+        let at = Self::ALL.iter().position(|&r| r == self).unwrap_or(0) as i32;
+        Self::ALL[(at + delta).clamp(0, Self::ALL.len() as i32 - 1) as usize]
+    }
 }
 
 /// The loudness and true peak of the mix since the reading began.
@@ -50,8 +74,8 @@ impl std::fmt::Debug for MasterMeter {
     }
 }
 
-/// What the panel draws.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// What the panel draws. Nothing measured yet is the default.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Reading {
     pub momentary: Option<f64>,
     pub short_term: Option<f64>,

@@ -89,11 +89,7 @@ fn control_name(control: Control, nav: &NavState) -> String {
             knobs.get(knob).map_or("knob", |k| k.label()).into()
         }
         // `send A → rvb`, as the hint bar says it.
-        Control::Send(slot) => format!(
-            "send {} \u{2192} {}",
-            nav.return_letter(slot).unwrap_or('?'),
-            nav.return_name(slot).unwrap_or_default()
-        ),
+        Control::Send(slot) => nav.send_label(slot),
     };
     phosphor_app::state::elide_right(&name, NAME_ROOM)
 }

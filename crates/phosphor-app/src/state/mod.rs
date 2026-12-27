@@ -707,7 +707,8 @@ mod tests {
         assert_eq!(TrackElement::SendA.move_right(3), TrackElement::SendB);
         // A return's pre/post switch and the master's mono check end the
         // routing line; a track steps over them (`TrackState::has_cell`).
-        assert_eq!(TrackElement::SendB.move_right(3), TrackElement::PrePost);
+        assert_eq!(TrackElement::SendB.move_right(3), TrackElement::MoreSends);
+        assert_eq!(TrackElement::MoreSends.move_right(3), TrackElement::PrePost);
         assert_eq!(TrackElement::PrePost.move_right(3), TrackElement::Mono);
         assert_eq!(TrackElement::Mono.move_right(3), TrackElement::Clip(0));
         assert_eq!(TrackElement::Clip(2).move_right(3), TrackElement::Clip(2));
@@ -720,7 +721,8 @@ mod tests {
     fn track_element_left_full() {
         assert_eq!(TrackElement::Clip(0).move_left(), TrackElement::Mono);
         assert_eq!(TrackElement::Mono.move_left(), TrackElement::PrePost);
-        assert_eq!(TrackElement::PrePost.move_left(), TrackElement::SendB);
+        assert_eq!(TrackElement::PrePost.move_left(), TrackElement::MoreSends);
+        assert_eq!(TrackElement::MoreSends.move_left(), TrackElement::SendB);
         assert_eq!(TrackElement::SendB.move_left(), TrackElement::SendA);
         assert_eq!(TrackElement::SendA.move_left(), TrackElement::Pan);
         assert_eq!(TrackElement::Pan.move_left(), TrackElement::Follow);

@@ -176,6 +176,10 @@ pub enum StateSlice {
         at: usize,
         strip: Option<Box<TrackState>>,
         sends: Vec<(usize, f32)>,
+        /// The LFOs of every track with one on a send into it, as they
+        /// were: deleting a return takes those LFOs with it, and an undo
+        /// brings them back.
+        lfos: Vec<(usize, crate::lfo::Lfos)>,
     },
     /// A track's frozen audio, and its arm: freezing disarms a track (a
     /// frozen track records nothing), so undoing the freeze arms it again.

@@ -1559,17 +1559,21 @@ reverb in it, and **B**, with a delay. Their rows sit at the bottom of the
 tracks pane, under your tracks, lettered **A** and **B**; the master is
 **M**.
 
-**Send a track to the reverb.** On the track's row, `h`/`l` to the send
-cells on its third line — the first is send **A**, the second send **B**
-(the bar at the bottom says which return each one feeds, and how much).
-`Enter` holds it, then `h`/`l` turns it 1% at a time and `H`/`L` 10%. Or
-type the amount while it is held — `35` and `Enter` is 35% — or
-double-click the cell and type it. Drag the cell with the mouse to turn it. Sends read in
-percent: 100% is the whole track, 50% is about −12 dB, and a dot is off.
-A send follows the track's fader, so muting a track mutes its reverb too.
+**Send a track to the reverb.** A track's third line reads like
+`<C> A▇▍ B··`: the pan (`<C>` is the centre, `L20` is 20% left), then one
+cell per send, each under its return's letter — a small bar for how much,
+`··` when it is off. `h`/`l` to a send cell and its number shows (`A35`),
+and the bar at the bottom says which return it feeds. `Enter` holds it,
+then `h`/`l` turns it 1% at a time and `H`/`L` 10%. Or type the amount
+while it is held — `35` and `Enter` is 35% — or double-click the cell and
+type it. Drag the cell with the mouse to turn it. Sends read in percent:
+100% is the whole track and 50% is about −12 dB. A track that also sends
+to returns past B shows `+2` (or however many) at the end of the line:
+`Enter` or a click on it opens all its sends. A send follows the track's
+fader, so muting a track mutes its reverb too.
 
 **Every send in one place.** The bottom of a track's effects rack (`Enter`
-on its `fx` cell, then `j`) lists one row per return — `A rvb ▮▮▮░░░ 35%`
+on its `fx` cell, then `j`) lists one row per return — `A rvb ▇▇▍····· 35%`
 — and `+ new return`. `h`/`l` turn a send there, `H`/`L` in tens, `Enter`
 or a digit types it, `d` closes it, and the mouse clicks, drags, scrolls
 and double-clicks the rows. `y` copies all of a track's sends and `p`
@@ -1597,13 +1601,24 @@ and every send still goes to the return it was turned up on.
 cell opens its rack, empty, with the add menu on it. What you put there
 works on the whole mix, before the safety limiter, and is in every export.
 
-**Check your levels and loudness.** Beside the master's rack is its page
-(`Tab` or `l` to it): big left and right meters with the loudest peak,
-what the safety limiter is taking off, and how loud the mix is the way
-streaming services measure it — **M** (the last 400 ms), **S** (the last
-3 seconds) and **I** (the whole pass, since you pressed play) in LUFS,
-and the **true peak** (the peak between samples), drawn red above −1 dBTP.
-`Enter` on the page, or a click on the numbers, starts measuring again.
+**The master strip.** Beside the master's rack is its page (`Tab` or `l`
+to it): big left and right meters with the loudest peak, the safety
+limiter (it holds the mix under −1 dBFS, always on, and shows how much it
+takes off as GR), then the master's controls, one per line — `j`/`k` picks
+one:
+
+- **level** — `Enter` holds it, `h`/`l` turns it (`H`/`L` in fives), `Esc`
+  lets go. Drag or scroll it with the mouse.
+- **mute** — `Enter`, or `m` anywhere on the page.
+- **mono** — `Enter` or a click (see below).
+- **loudness** — how loud the mix is the way streaming services measure
+  it: **M** (the last 400 ms), **S** (the last 3 seconds) and **I** (the
+  whole pass, since you pressed play) in LUFS, and **TP**, the true peak
+  between samples, red above −1 dBTP. `Enter` or a click measures again
+  from now.
+
+On a small screen the page keeps the meters and puts the reading on one
+line: `-14.2 LUFS-S · -9.8 I · pk -1.0 · GR 0.4`.
 
 **Hear it in mono.** `Enter` on the master's `mono` cell (third line of
 its row) plays the mix in mono, so you can hear what a phone speaker will
@@ -1623,8 +1638,9 @@ reverb down too — what you want most of the time. `Enter` on it (or a
 click) switches it to `pre`: the sends are taken before the faders, so
 you can fade a track out and leave its reverb ringing, or build a
 headphone mix. Mute and solo still silence a pre-fader send. A return
-nothing sends to rests once it has gone quiet, so unused reverbs cost
-nothing.
+with effects in it keeps running even when nothing sends to it, the way
+it does in other DAWs, so delete a return you don't use to save the
+computer the work.
 
 A return and the master are always heard: solo a track and you still hear
 its reverb. Right-click a return's or the master's name for its menu.

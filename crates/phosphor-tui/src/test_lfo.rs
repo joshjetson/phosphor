@@ -429,9 +429,10 @@ mod tests {
         app.nav.track_element = TrackElement::Pan;
         tilde(&mut app);
         handle.lfo[1].store(1.0f32.to_bits(), Relaxed);
-        assert!(!screen(&app, 120, 40).contains("R100"), "the cursor on the pan reads the swing, not its setting");
+        // Hard right, on the row, reads ` R>` (see `format::pan_cell`).
+        assert!(!screen(&app, 120, 40).contains(" R>"), "the cursor on the pan reads the swing, not its setting");
         app.nav.track_element = TrackElement::Volume;
-        assert!(screen(&app, 120, 40).contains("R100"), "a moving pan reads where it is");
+        assert!(screen(&app, 120, 40).contains(" R>"), "a moving pan reads where it is");
     }
 
     /// What playing an instrument a step at a time costs: a hosted plugin

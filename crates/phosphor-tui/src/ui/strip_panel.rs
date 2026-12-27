@@ -111,14 +111,14 @@ fn feeders(lines: &mut Vec<Line>, area: Rect, nav: &NavState, slot: phosphor_cor
         Span::styled(format!(" \u{00b7} {tap}"), theme::dim()),
     ]));
     // Name, a bar and the amount, the bar taking what room is left.
-    let bar_w = w.saturating_sub(18).min(20);
+    let bar_w = w.saturating_sub(18).clamp(4, 40);
     for (row, gain) in fed {
         let name = phosphor_app::state::elide_right(&nav.tracks[row].name, 8);
         hits.line(area, lines.len(), Target::Track(row, TrackElement::Label));
         let percent = phosphor_app::sends::percent(gain) / 100.0;
         lines.push(Line::from(vec![
             Span::styled(format!("   {name:<8} "), theme::normal()),
-            Span::styled(super::params::bar(percent, bar_w, None), theme::muted()),
+            Span::styled(super::kit::meter::send_bar(percent, bar_w, None), theme::muted()),
             Span::styled(format!(" {:>4}", phosphor_app::sends::words(gain)), theme::dim()),
         ]));
     }

@@ -670,10 +670,9 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
                     match nav.return_at_place(place) {
                         Some(slot) => {
                             let amount = nav.tracks.get(track).map_or(0.0, |t| t.send(slot));
-                            let letter = phosphor_app::state::returns::place_letter(place);
-                            let name = nav.return_name(slot).unwrap_or_default();
                             format!(
-                                "send {letter} \u{2192} {name} {} {d} drag turns {d} dbl-click types",
+                                "{} {} {d} drag turns {d} dbl-click types",
+                                nav.send_label(slot),
                                 phosphor_app::sends::words(amount)
                             )
                         }
@@ -682,6 +681,7 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
                 }
                 TrackElement::Input => select("input", "steps it", "enter"),
                 TrackElement::Follow => select("chord follow", "steps it", "enter"),
+                TrackElement::MoreSends => format!("sends past B {d} click opens every send {d} key enter"),
                 TrackElement::PrePost => toggle("pre/post sends", "enter"),
                 TrackElement::Mono => toggle("mono check", "enter"),
             }

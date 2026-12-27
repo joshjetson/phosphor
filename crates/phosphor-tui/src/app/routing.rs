@@ -92,15 +92,19 @@ impl App {
     /// percentage: `send B → dly: 35% (−18 dB)`.
     pub(crate) fn set_send(&mut self, index: usize, slot: ReturnSlot, gain: f32) {
         use phosphor_app::sends;
+        // A send into a slot with no return in it — a knob learned onto a
+        // return since deleted — is refused, not opened into nothing.
+        if self.nav.return_row(slot).is_none() {
+            return self.flash(format!("no return {} \u{00b7} a on a return row adds one", phosphor_app::state::returns::slot_letter(slot)));
+        }
         let undo_before = self.nav.undo_checkpoint(crate::state::undo::UndoScope::TrackMix { track_idx: index });
         let Some(track) = self.nav.tracks.get_mut(index) else { return };
         let gain = track.set_send(slot, gain);
-        let letter = self.nav.return_letter(slot).unwrap_or('?');
-        let name = self.nav.return_name(slot).unwrap_or_default();
+        let label = self.nav.send_label(slot);
         let text = if gain <= 0.0 {
-            format!("send {letter} \u{2192} {name}: off")
+            format!("{label}: off")
         } else {
-            format!("send {letter} \u{2192} {name}: {} ({})", sends::words(gain), sends::db_words(gain))
+            format!("{label}: {} ({})", sends::words(gain), sends::db_words(gain))
         };
         self.commit_routing(index, undo_before, text);
     }
@@ -136,6 +140,13 @@ impl App {
 
     /// The amount typed for a send: `35`, `35%`, `off`.
     pub(crate) fn send_amount_typed(&mut self, index: usize, slot: ReturnSlot, text: &str) {
+        // Enter on the reading as it was offered leaves the send alone: an
+        // old song's 71% is a gain between whole percentages, and taking
+        // it at its word would move it.
+        let now = self.nav.tracks.get(index).map_or(0.0, |t| t.send(slot));
+        if text.trim() == phosphor_app::sends::words(now) {
+            return;
+        }
         match phosphor_app::sends::parse(text) {
             Some(gain) => self.set_send(index, slot, gain),
             None => self.flash(format!(

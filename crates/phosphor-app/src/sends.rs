@@ -64,15 +64,17 @@ pub fn words(gain: f32) -> String {
     }
 }
 
-/// A send in the three columns of the track row: ` 35`, `100`, or a quiet
-/// dot when it is off. The hint bar says it is a percentage.
+/// A send's number in the three columns of the track row, the cursor on
+/// it: its return's letter and the percentage, `A35`, `A 5` — or `100`
+/// whole, where the letter would make a fourth column (the hint bar names
+/// the return). `None` while it is off. The row draws it at rest as the
+/// letter and a small bar.
 #[must_use]
-pub fn cell(gain: f32) -> String {
-    if gain <= 0.0 {
-        "  \u{00b7}".into()
-    } else {
-        format!("{:>3}", percent(gain).round().max(1.0) as i32)
-    }
+pub fn cell_number(letter: char, gain: f32) -> Option<String> {
+    (gain > 0.0).then(|| match percent(gain).round().max(1.0) as i32 {
+        100 => "100".to_string(),
+        n => format!("{letter}{n:>2}"),
+    })
 }
 
 /// The same level in decibels, for the reader who mixes in them:
@@ -108,7 +110,7 @@ mod tests {
         let old = 0.5; // −6 dB, saved before percentages
         assert_eq!(words(old), "71%");
         assert_eq!(percent(stepped(old, 1)).round() as i32, 72);
-        assert_eq!(cell(old), " 71");
+        assert_eq!(cell_number('A', old).as_deref(), Some("A71"));
     }
 
     #[test]
@@ -118,8 +120,9 @@ mod tests {
         assert_eq!(stepped(gain(1.0), -STEP), 0.0);
         assert_eq!(stepped(0.0, -STEP), 0.0);
         assert_eq!(stepped(1.0, STRIDE), 1.0);
-        assert_eq!(cell(0.0), "  \u{00b7}");
-        assert_eq!(cell(1.0), "100");
+        assert_eq!(cell_number('A', 0.0), None);
+        assert_eq!(cell_number('B', 1.0).as_deref(), Some("100"));
+        assert_eq!(cell_number('B', gain(5.0)).as_deref(), Some("B 5"));
         assert_eq!(words(0.0), "off");
     }
 

@@ -1,0 +1,41 @@
+//! Old songs export as they always did, to the byte: two songs saved before
+//! sends became returns — one with the old `send_a` / `send_b` levels and
+//! its two buses, one with no buses section at all — exported here as
+//! `phosphor --export` exports them, and the files compared with what the
+//! v0.3.155 release wrote for the same songs, by a hash of every byte.
+//!
+//! When an intended change to the sound makes these move, the change says
+//! so and the hashes are taken again from the new files; until then a
+//! moved hash is an old song that no longer sounds as its maker left it.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use phosphor_app::export::headless::{export, Request};
+use phosphor_app::render::Progress;
+
+/// FNV-1a over 64 bits: enough to tell two files apart, with nothing to
+/// depend on.
+fn hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
+}
+
+fn exported(song: &str) -> u64 {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(song);
+    let out: PathBuf = std::env::temp_dir().join(format!("phosphor-old-song-{}-{song}.wav", std::process::id()));
+    let request = Request { session: &fixture, out: &out, brace: false, rate: None };
+    export(&request, &Arc::new(Progress::default()), |_| {}, None).unwrap_or_else(|_| panic!("{song} did not export"));
+    let bytes = std::fs::read(&out).expect("the export wrote its file");
+    let _ = std::fs::remove_file(&out);
+    hash(&bytes)
+}
+
+#[test]
+fn an_old_song_with_two_sends_exports_as_v0_3_155_did() {
+    assert_eq!(exported("v0_3_155_sends.phos"), 0xefab_4793_3062_9292, "the old song with sends no longer renders as it did");
+}
+
+#[test]
+fn an_old_song_with_no_buses_exports_as_v0_3_155_did() {
+    assert_eq!(exported("v0_3_155_no_buses.phos"), 0xdc6d_b7a5_b937_16a3, "the old song with no buses no longer renders as it did");
+}

@@ -26,6 +26,37 @@ const LOUD_AT: f32 = 0.75;
 const HOT_AT: f32 = 0.9375;
 
 const LEFT_EIGHTHS: [char; 9] = [' ', '\u{258F}', '\u{258E}', '\u{258D}', '\u{258C}', '\u{258B}', '\u{258A}', '\u{2589}', '\u{2588}'];
+/// A send's amount as a bar `width` cells long, filled in eighths of a
+/// cell so 12% and 15% look different, and never empty while the send is
+/// open: one eighth at least, so an open send never reads as off. A `▒`
+/// marks where an LFO has it now (`swing`, a fraction of the bar). The one
+/// bar every send is drawn with — the sends block, a return's fed-by list,
+/// a track row's send cells — and the master page's level.
+#[must_use]
+pub(crate) fn send_bar(fraction: f32, width: usize, swing: Option<f32>) -> String {
+    let fraction = fraction.clamp(0.0, 1.0);
+    let mut eighths = (fraction * width as f32 * 8.0).round() as usize;
+    if fraction > 0.0 {
+        eighths = eighths.max(1);
+    }
+    let marker = swing.map(|p| ((p.clamp(0.0, 1.0) * width as f32) as usize).min(width.saturating_sub(1)));
+    // A whole cell is `▇`, not the full block: sends stand in rows one
+    // above the other, and full blocks met the row below and fused the
+    // list into one slab. The rest of the bar is a quiet dot a cell, so
+    // the bar's length still reads where it is empty.
+    (0..width)
+        .map(|cell| {
+            let n = eighths.saturating_sub(cell * 8).min(8);
+            match n {
+                _ if Some(cell) == marker => '\u{2592}',
+                0 => '\u{00b7}',
+                8 => '\u{2587}',
+                n => LEFT_EIGHTHS[n],
+            }
+        })
+        .collect()
+}
+
 /// A level in dBFS as a place on the meter, 0 at the floor, 1 at 0 dBFS.
 #[must_use]
 pub(crate) fn db_pos(db: f32) -> f32 {

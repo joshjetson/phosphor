@@ -46,10 +46,12 @@ impl App {
     /// `y` on the sends block: every send of this track.
     fn copy_sends(&mut self) {
         let Some(track) = self.nav.current_track() else { return };
-        let (sends, name) = (track.sends, self.nav.strip_name(self.nav.track_cursor));
+        // The name cut first, so the line keeps to the narrowest screen.
+        let name = phosphor_app::state::elide_right(&self.nav.strip_name(self.nav.track_cursor), 12);
+        let sends = track.sends;
         self.nav.rack_copied.sends = Some(sends);
         let open = sends.iter().filter(|&&g| g > 0.0).count();
-        self.flash(format!("{open} sends of {name} copied \u{00b7} p on another track's"));
+        self.flash(format!("{open} sends of {name} copied \u{00b7} p pastes them"));
     }
 
     /// `p` on the sends block: the copied sends onto this track, as one

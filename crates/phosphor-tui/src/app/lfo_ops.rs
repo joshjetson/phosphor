@@ -84,7 +84,7 @@ impl App {
 
     /// What a control is called, cut to `width` for a message.
     fn lfo_name(&self, track_idx: usize, target: Target, width: usize) -> String {
-        let name = self.nav.tracks.get(track_idx).map_or_else(String::new, |t| lfo::name(t, target));
+        let name = self.nav.tracks.get(track_idx).map_or_else(String::new, |t| self.nav.lfo_name(t, target));
         phosphor_app::state::elide_right(&name, width)
     }
 

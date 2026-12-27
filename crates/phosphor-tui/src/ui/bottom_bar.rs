@@ -104,7 +104,7 @@ pub(super) fn render_bottom_bar(
         frame.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(
-                    format!("move a knob or press a pad on your controller for {}\u{2026}", target.label()),
+                    format!("move a knob or press a pad on your controller for {}\u{2026}", nav.learn_label(target)),
                     theme::amber_bright(),
                 ),
                 Span::styled("  \u{00b7} esc cancels", theme::dim()),
@@ -229,10 +229,8 @@ pub(super) fn render_bottom_bar(
         .flatten()
         .filter(|_| nav.focused_pane == Pane::Tracks && nav.track_selected);
     let (send_key, send_amount) = send_here.map_or((String::new(), String::new()), |slot| {
-        let letter = nav.return_letter(slot).unwrap_or('?');
-        let name = nav.return_name(slot).unwrap_or_default();
         let gain = nav.current_track().map_or(0.0, |t| t.send(slot));
-        (format!("send {letter}\u{2192}{name}"), phosphor_app::sends::words(gain))
+        (nav.send_label(slot), phosphor_app::sends::words(gain))
     });
     let keys: Vec<(&str, &str)> = if nav.context_menu.is_some() {
         vec![("jk","move"),("enter","run"),("esc","close"),("letter","its key runs it")]
@@ -380,72 +378,14 @@ pub(super) fn render_bottom_bar(
             Pane::Transport if nav.transport_ui.element == TransportElement::CountIn =>
                 vec![("hl","nav"),("enter","count-in off\u{b7}1\u{b7}2\u{b7}4 bars"),("+/-","bpm"),("tab","pane")],
             Pane::Transport => vec![("hl","nav"),("enter","sel"),("+/-","bpm"),("tab","pane")],
-            // A held send: its amount, a press, a stride and a typed value.
-            Pane::Tracks if nav.element_locked && send_here.is_some() =>
-                vec![(send_key.as_str(), send_amount.as_str()),("hl","1%"),("H/L","10%"),("0-9","type"),("esc","release")],
-            // On a send: what it feeds, then how to turn it — and, where a
-            // song has more returns than the row's two cells, where the
-            // rest are.
-            Pane::Tracks if send_here.is_some() => {
-                let mut keys = vec![(send_key.as_str(), send_amount.as_str()),("enter","hold"),("hl","cell")];
-                if nav.returns().count() > 2 {
-                    keys.push(("fx cell","every send"));
-                }
-                keys.extend([("~","lfo"),("M","learn knob"),("dbl-click","type"),("esc","back")]);
-                keys
-            }
-            // A held fader, pan or send: a press and a stride.
-            Pane::Tracks if nav.element_locked && matches!(nav.track_element,
-                TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
-                vec![("hl","turn"),("H/L","stride"),("esc","release")],
-            // A return's pre/post switch.
-            Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::PrePost =>
-                vec![("enter","pre\u{b7}post"),("hl","cell"),("m","mute"),("a","add return"),("d","delete"),("esc","back")],
-            // The master's mono check.
-            Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Mono =>
-                vec![("enter","mono check"),("hl","cell"),("m","mute"),("a","add return"),("esc","back")],
-            // A return's row or the master's: no solo, no arm.
-            Pane::Tracks if nav.track_selected && nav.current_track().is_some_and(TrackState::is_bus) =>
-                vec![("hl","cell"),("enter","open"),("m","mute"),("a","add return"),("n","name"),("d","delete"),("?","menu"),("esc","back")],
-            // On a fader, pan or send, `M` teaches a controller's knob to
-            // move it.
-            Pane::Tracks if nav.track_selected && matches!(nav.track_element,
-                TrackElement::Volume | TrackElement::Pan | TrackElement::SendA | TrackElement::SendB) =>
-                vec![("hl","clip"),("~","lfo"),("M","learn knob"),("m","mute"),("s","solo"),("r","arm"),("esc","back")],
-            // An audio clip held: its own keys, not a roll's.
-            Pane::Tracks if nav.element_locked && nav.active_clip().is_some_and(|c| c.audio.is_some()) =>
-                vec![("hl","move"),("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("y/p","copy"),("esc","release")],
-            // A MIDI clip held: the keys that move, trim, copy and double it —
-            // not the row's mute, solo and arm, which a held clip ignores.
-            // A linked one: the way out of its group is one key.
-            Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_))
-                && nav.clip_view_target.is_some_and(|(t, c)| !nav.link_copies(t, c).is_empty()) =>
-                vec![("hl","move"),("H/L","end"),("c","own"),("esc","release"),("ctrl hl","start"),("o","loop"),("y/p","copy"),("D","link")],
-            // Several held: they move together, and that is all.
-            Pane::Tracks if nav.element_locked && nav.several_selected() =>
-                vec![("hl","move"),("JK","track"),("y","copy"),("d","dup"),("esc","release")],
-            Pane::Tracks if nav.element_locked && matches!(nav.track_element, TrackElement::Clip(_)) =>
-                vec![("hl","move"),("H/L","end"),("ctrl hl","start"),("esc","release"),("JK","track"),("o","loop"),("y/p","copy"),("d","dup"),("D","link"),("S","split")],
-            Pane::Tracks if nav.several_selected() =>
-                vec![("hl","clip"),("?","menu"),("H/L","widen"),("enter","hold"),("y","copy"),("d","dup"),("spc d","delete"),
-                     ("esc","clear"),("J/K","tracks")],
-            Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Input =>
-                vec![("enter","input"),("i","monitor"),("r","arm"),("R","rec"),("esc","back")],
-            Pane::Tracks if nav.track_selected && nav.track_element == TrackElement::Follow =>
-                vec![("enter","follow"),("spc t","chords"),("hl","cell"),("esc","back")],
-            Pane::Tracks if nav.track_selected && matches!(nav.track_element, TrackElement::Clip(_)) =>
-                vec![("hl","clip"),("?","menu"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),("esc","back"),
-                     ("H/L","widen"),("J/K","tracks"),("S","split"),("t","razor"),("#","snap"),("`","grid")],
-            Pane::Tracks if nav.track_selected => vec![("hl","clip"),("?","menu"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
-                                                        ("esc","back"),("p","paste"),("S","split"),("t","razor"),("#","snap"),("`","grid")],
-            Pane::Tracks if nav.track_anchor.is_some() => vec![("J/K","widen"),("g","group"),("esc","clear")],
-            // The scope up: the way to put it away first.
-            Pane::Tracks if nav.scope_open() => vec![("esc","close scope"),("jk","track"),("enter","sel"),("m","mute"),
-                                 ("s","solo"),("r","arm"),("?","menu")],
-            Pane::Tracks => vec![("jk","track"),("enter","sel"),("m","mute"),("s","solo"),("r","arm"),("R","rec"),
-                                 ("g","group"),("f","fold"),("F","freeze"),("z/Z","zoom"),("[]","scroll"),("t","razor"),
-                                 ("?","menu"),("#","snap")],
+            // The tracks pane's own list: see `track_hints`.
+            Pane::Tracks => super::track_hints::track_hints(nav, send_here.map(|_| (send_key.as_str(), send_amount.as_str()))),
             // An audio track's clip view: its takes and its gain.
+            // The master's page: its level held, or its controls.
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.master_page_shown() && nav.master.held =>
+                vec![("hl","level"),("H/L","fives"),("esc","let go")],
+            Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.master_page_shown() =>
+                vec![("jk","pick"),("enter","hold/switch"),("m","mute"),("a","add fx"),("h","rack")],
             Pane::ClipView if nav.clip_view.focus == ClipViewFocus::PianoRoll && nav.clip_view_is_audio() =>
                 vec![("[]","take"),("jk","gain"),("w","sync"),("<>","bpm"),("r","arm"),("R","rec"),("i","monitor"),("esc","back")],
             // A send's row in the rack's sends block.

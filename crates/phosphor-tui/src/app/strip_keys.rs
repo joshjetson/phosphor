@@ -5,11 +5,13 @@ use super::*;
 
 impl App {
     /// One key on a strip's page. `h` and `Esc` go back to its rack, where
-    /// its effects are; `a` adds one from there. On the master's, `Enter`
-    /// starts the loudness reading over.
+    /// its effects are; `a` adds one from there. The master's page has its
+    /// controls' keys first (see `App::master_page_key`).
     pub(crate) fn handle_strip_page_keys(&mut self, key: crossterm::event::KeyEvent) {
+        if self.nav.master_page_shown() && self.master_page_key(key.code) {
+            return;
+        }
         match key.code {
-            KeyCode::Enter if self.nav.master_page_shown() => self.reset_master_reading(),
             KeyCode::Char('h') | KeyCode::Left => self.nav.clip_view.focus = ClipViewFocus::FxPanel,
             KeyCode::Char('a') => {
                 self.nav.clip_view.focus = ClipViewFocus::FxPanel;

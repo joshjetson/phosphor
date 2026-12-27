@@ -307,6 +307,11 @@ impl Plugin for Gate {
 /// each beat of one bar).
 pub(super) fn gate_track(rig: &mut Rig) -> (Arc<AtomicI32>, Arc<AtomicI32>) {
     let (held, strikes) = (Arc::new(AtomicI32::new(0)), Arc::new(AtomicI32::new(0)));
+    // Return A in its slot, as every song has it, for the sends tests.
+    let a = crate::fx::ReturnSlot::at(0);
+    let ret = Arc::new(TrackHandle::new(usize::MAX, TrackKind::Return(a)));
+    ret.config.set_volume(1.0);
+    rig.tx.send(MixerCommand::AddTrack { kind: TrackKind::Return(a), handle: ret }).unwrap();
     let handle = Arc::new(TrackHandle::new(7, TrackKind::Instrument));
     handle.config.set_volume(1.0);
     rig.tx.send(MixerCommand::AddTrack { kind: TrackKind::Instrument, handle }).unwrap();

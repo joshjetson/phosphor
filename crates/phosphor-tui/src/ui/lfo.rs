@@ -49,7 +49,7 @@ pub(super) fn render_lfo_panel(frame: &mut Frame, nav: &NavState, open: Open, sn
     let inner = Rect::new(mx + 2, my + 1, mw.saturating_sub(4), mh.saturating_sub(2));
     let width = inner.width as usize;
     let live = lfo::is_live(track, open.slot);
-    let name = lfo::name(track, lfo.target);
+    let name = nav.lfo_name(track, lfo.target);
     let header_style = if live { theme::amber_bright().add_modifier(Modifier::BOLD) } else { missing_style() };
     let state = if !live {
         " \u{00b7} not playing"
@@ -185,7 +185,7 @@ impl Mark {
 
 /// An LFO's row under the effects in `[trk fx]`: `∿ cutoff 1/1 ±25%`, red
 /// when it is not playing, dim when muted.
-pub(super) fn lfo_row(track: &TrackState, (slot, lfo): (usize, &Lfo), here: bool, width: usize) -> Line<'static> {
+pub(super) fn lfo_row(nav: &NavState, track: &TrackState, (slot, lfo): (usize, &Lfo), here: bool, width: usize) -> Line<'static> {
     let style = if !lfo::is_live(track, slot) {
         let red = missing_style();
         if here { red.add_modifier(Modifier::BOLD) } else { red }
@@ -198,7 +198,7 @@ pub(super) fn lfo_row(track: &TrackState, (slot, lfo): (usize, &Lfo), here: bool
     };
     let text = format!(
         "\u{223F} {} {} {}",
-        lfo::name(track, lfo.target),
+        nav.lfo_name(track, lfo.target),
         lfo_panel::rate(lfo),
         if lfo.muted { "off".to_string() } else { lfo_panel::depth(lfo) }
     );

@@ -208,14 +208,14 @@
       "Enter": "release fader (back to element navigation)"
     },
     "send_locked": {
-      "description": "Enter on a send cell (send A or B, the first two returns by place) holds it. Sends read in percent: 100% unity, 50% about -12 dB, a dot is off; the hint bar names the return it feeds (send A→rvb 35%). Songs store the gain, so an old song's sends read as whatever percentage they are and play unchanged",
+      "description": "Enter on a send cell (send A or B, the first two returns by place) holds it. The row reads <C> A▇▍ B·· — the pan (<C> centre, L20, <L hard left), then each send under its return's letter with a small bar in eighths, ·· when off, and its number (A35) with the cursor on it; +2 at the end counts sends to returns past B, and Enter or a click on it opens the sends block. Sends read in percent: 100% unity, 50% about -12 dB; the hint bar names the return it feeds (send A → rvb 35%). Songs store the gain, so an old song's sends read as whatever percentage they are and play unchanged; Enter on the offered amount leaves it as it was",
       "h/l": "1% down/up; from off, l opens it at 1%",
       "H/L": "10% down/up; from off, L opens it at 10%",
       "0-9": "type the amount: 35 then Enter is 35%, off or 0 closes it (a double-click on the cell types too)",
       "Esc": "release the send"
     },
     "sends_block": {
-      "description": "the foot of a track's or a group's [trk fx] rack (Enter on its fx cell, then j past the effects and LFOs): one row a return in the order the returns stand — letter, name, a bar and the percent (A rvb ▮▮▮░░░ 35%) — then + new return; scrolls with its cursor on a small screen",
+      "description": "the foot of a track's or a group's [trk fx] rack (Enter on its fx cell, then j past the effects and LFOs): one row a return in the order the returns stand — letter, name, a bar in eighths of a cell and the percent (A rvb ▇▇▍····· 35%) — then + new return; scrolls with its cursor on a small screen",
       "h/l": "the send 1% down/up (from off, l opens it at 1%)",
       "H/L": "10% down/up",
       "Enter": "type the amount (35, 35%, off); a digit starts it",
@@ -233,7 +233,7 @@
       "pan": "a return's third line: its pan (centre by default), turned like a track's",
       "pst / pre": "Enter (or a click) on a return's pst cell switches it to pre: the tracks send to it from before their faders, so a fader ride leaves the reverb alone; mute and solo still close a pre send. One undo step, saved with the song",
       "mono": "Enter (or a click) on the master's mono cell: the speakers play the mix summed to mono, -- MONO -- shows; a listening check only — not saved, no undo step, exports stay stereo",
-      "master page": "Tab or l from the master's rack: L/R meters with the held peak and clip light, the limiter's reduction, M (400 ms), S (3 s) and I (since play from stop) LUFS and the true peak in dBTP (red above -1). Enter, or a click on the numbers, measures again from now",
+      "master page": "Tab or l from the master's rack: a master strip — L/R meters with the held peak and clip light, the safety limiter (-1 dBFS, always on, its GR), then level, mute, mono and loudness, j/k to pick: Enter holds the level for h/l (H/L in fives, Esc lets go, mouse drags it), Enter on mute or m mutes, Enter on mono throws the mono check, Enter on loudness (or a click on it) measures again. Loudness: M (400 ms), S (3 s), I (since play from stop) in LUFS, TP the true peak in dBTP (red above -1). At 60x16 the reading is one line: -14.2 LUFS-S · -9.8 I · pk -1.0 · GR 0.4",
       "rack y/p Y/P": "in any strip's rack (track, return, group, master): y copies the effect under the cursor, p pastes it after the cursor (refuses on a full chain of 6); Y copies the whole chain, P puts it in place of this strip's, asking first when there are effects to replace. Each paste is one undo step",
       "d": "delete a return, asking how many tracks send to it (Space d too); its sends close with it, one u brings back the return, its effects and every send. Deleting A re-letters B as A; sends follow their return by slot. On the master: the master stays"
     },

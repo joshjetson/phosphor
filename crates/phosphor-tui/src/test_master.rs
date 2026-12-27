@@ -44,14 +44,35 @@ mod tests {
         // A second frame sends nothing more.
         app.follow_master(false);
         assert!(app.drain_mixer_commands().is_empty());
-        for (w, h) in [(140, 40), (60, 16)] {
-            let shown = screen(&app, w, h);
-            assert!(shown.contains(" M ") && shown.contains(" I "), "no loudness on the page at {w}x{h}:\n{shown}");
+        // Tall: a line for each part. Short: the reading on one line.
+        let tall = screen(&app, 140, 40);
+        for part in ["safety limiter", "level", "mute", "mono", "loudness", "LUFS", "TP"] {
+            assert!(tall.contains(part), "no {part} on the page:\n{tall}");
         }
-        assert!(screen(&app, 140, 40).contains("LUFS"));
-        // The page has the keys: Enter measures again.
+        let short = screen(&app, 60, 16);
+        assert!(short.contains("LUFS-S") && short.contains(" I \u{00b7} pk"), "no one-line reading at 60x16:\n{short}");
+        // The page has the keys: the level held and turned, mute, mono,
+        // and Enter on the loudness measures again.
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(app.nav.clip_view.focus, ClipViewFocus::PianoRoll, "l did not reach the page");
+        let before = app.nav.tracks[m].volume;
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('h'));
+        press(&mut app, KeyCode::Char('h'));
+        assert!(app.nav.tracks[m].volume < before, "the held level did not turn down");
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.nav.master.held);
+        assert!(app.nav.master_page_shown(), "esc on the held level left the page");
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.tracks[m].muted, "enter on mute did not mute the master");
+        press(&mut app, KeyCode::Char('m'));
+        assert!(!app.nav.tracks[m].muted);
+        press(&mut app, KeyCode::Char('j'));
+        press(&mut app, KeyCode::Enter);
+        assert!(app.nav.master.mono, "enter on mono did not throw it");
+        app.toggle_mono();
+        press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Enter);
         assert!(app.live_status().unwrap_or_default().contains("measuring again"));
         // Closed: the tap comes home.

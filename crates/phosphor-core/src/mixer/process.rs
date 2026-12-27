@@ -560,22 +560,11 @@ impl Mixer {
             // playing back: stopped, or recording. See `mix::Pass`.
             let (has_groups, live_input) = (*has_groups, *live_input && (!playing || recording));
 
-            // Which returns anything sends to — or may, with an LFO moving
-            // a strip — and which take their sends before the fader: a
-            // mask of eight bits each, a walk of the tracks a block.
-            let mut wanted = 0u8;
-            for track in tracks.iter() {
-                if track.lfos.ramps_strip() {
-                    wanted = u8::MAX;
-                    break;
-                }
-                for (slot, &gain) in track.send.iter().enumerate() {
-                    wanted |= u8::from(gain > 0.0) << slot;
-                }
-            }
+            // Which returns take their sends before the fader: a bit each,
+            // eight looks a block.
             let mut pre_sends = 0u8;
             for (slot, bus) in returns.iter_mut().enumerate() {
-                bus.begin_block(num_frames, wanted & (1 << slot) != 0);
+                bus.begin_block(num_frames);
                 pre_sends |= u8::from(bus.pre_fader) << slot;
             }
 

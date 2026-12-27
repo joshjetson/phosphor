@@ -80,9 +80,31 @@ impl App {
         let letter = self.nav.return_letter(slot).unwrap_or('?');
         let before = self.nav.return_slice(slot);
         self.apply_return_slice(slot, 0, None, &[]);
+        self.follow_return_lfos(slot, false, &[]);
         let after = self.nav.return_slice(slot);
         self.nav.push_undo_step(before, after, "delete return");
         self.flash(format!("return {letter} deleted (u to undo)"));
+    }
+
+    /// The LFOs on sends into `slot`, after the return there came or went:
+    /// gone with a deleted return — an LFO left on a send to nothing would
+    /// drive whatever return took the slot next — and, with one back, every
+    /// track in `lfos` given its LFOs as they were. A session load leaves
+    /// them alone: its tracks' LFOs are the file's.
+    pub(crate) fn follow_return_lfos(&mut self, slot: ReturnSlot, present: bool, lfos: &[(usize, phosphor_app::lfo::Lfos)]) {
+        if present {
+            for (row, kept) in lfos {
+                self.apply_lfo_slice(*row, kept);
+            }
+            return;
+        }
+        let target = phosphor_app::lfo::Target::Send(slot);
+        for (row, mut kept) in self.nav.send_lfos(slot) {
+            while let Some(place) = kept.slot_of(target) {
+                kept.remove(place);
+            }
+            self.apply_lfo_slice(row, &kept);
+        }
     }
 
     /// Make the return in `slot` what a slice says: `strip` on row `at`,

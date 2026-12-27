@@ -167,7 +167,10 @@ fn mix_strip(
         // In slot order, which is the order A and B were always summed in.
         let send = |bus: &mut BusStrip, slot: usize, work_l: &[f32], work_r: &[f32]| {
             let (a, b) = (from.send[slot] * send_scale, to.send[slot] * send_scale);
-            if a <= 0.0 && b <= 0.0 {
+            // A slot with no return in it takes nothing, whatever a send
+            // still says — an LFO swinging up from the level the removal
+            // closed, say: it is no strip, and nothing it held is heard.
+            if (a <= 0.0 && b <= 0.0) || bus.handle.is_none() {
                 return;
             }
             bus.fed = true;

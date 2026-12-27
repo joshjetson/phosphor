@@ -25,6 +25,9 @@ pub enum TrackElement {
     /// How much of it goes to send bus A, and to B.
     SendA,
     SendB,
+    /// `+n`: how many returns past B the track sends to, shown only when
+    /// it sends to any. Enter opens the sends block, where they all are.
+    MoreSends,
     /// On a return: whether it takes its sends before the tracks' faders
     /// (`pre`) or after (`pst`). Beside its pan, on the routing line.
     PrePost,
@@ -51,7 +54,8 @@ impl TrackElement {
             Self::Follow => Self::Pan,
             Self::Pan => Self::SendA,
             Self::SendA => Self::SendB,
-            Self::SendB => Self::PrePost,
+            Self::SendB => Self::MoreSends,
+            Self::MoreSends => Self::PrePost,
             Self::PrePost => Self::Mono,
             Self::Mono => {
                 if num_clips > 0 { Self::Clip(0) } else { Self::Mono }
@@ -75,7 +79,8 @@ impl TrackElement {
             Self::Pan => Self::Follow,
             Self::SendA => Self::Pan,
             Self::SendB => Self::SendA,
-            Self::PrePost => Self::SendB,
+            Self::PrePost => Self::MoreSends,
+            Self::MoreSends => Self::SendB,
             Self::Mono => Self::PrePost,
             Self::Clip(0) => Self::Mono,
             Self::Clip(i) => Self::Clip(i - 1),

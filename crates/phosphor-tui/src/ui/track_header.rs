@@ -69,7 +69,7 @@ fn cell(active: bool, focused: bool, tc: Color) -> Style {
 }
 
 /// Where the fader's handle sits along its rail, 0..1.
-fn fader_position(volume: f32) -> f32 {
+pub(super) fn fader_position(volume: f32) -> f32 {
     phosphor_dsp::meter::db_of(volume)
         .map_or(0.0, |db| (db - FADER_BOTTOM_DB) / (FADER_TOP_DB - FADER_BOTTOM_DB))
 }
@@ -144,11 +144,9 @@ struct Cells {
     /// The arm switch as a cell: not a group's fold, which only looks like
     /// one.
     arm_is: Option<TrackElement>,
-    /// Pan and the two sends — not on a bus.
-    routing: Option<[Span<'static>; 3]>,
-    /// A return's or the master's own line, where a track's pan and sends
-    /// go: a return's pan and `pst`/`pre` switch, the master's mono check.
-    strip_routing: Option<Vec<(Span<'static>, TrackElement)>>,
+    /// The routing line's cells: a track's pan, sends A and B and `+n`; a
+    /// return's pan and `pst`/`pre` switch; the master's mono check.
+    routing: Option<Vec<(Span<'static>, TrackElement)>>,
     /// The key-listen and pattern marks.
     marks: Vec<Span<'static>>,
     /// What the meter shows, and its peak number.
@@ -291,50 +289,63 @@ impl Cells {
         // a page of their own because a send nobody can see is a send nobody
         // opens. A pan or a send an LFO is moving reads where it is now, as
         // the fader does; the cursor on it reads the setting it turns.
-        let routing = (!is_special).then(|| {
+        let pan_span = |pan: f32| {
+            let pan_f = focus(TrackElement::Pan);
+            (Span::styled(phosphor_app::format::pan_cell(pan), cell(track.pan.abs() > 0.001, pan_f, tc)), TrackElement::Pan)
+        };
+        let routing = if !is_special {
             use phosphor_app::lfo::Target;
             let now = |target, base, focused| super::lfo::Mark::strip_value(track, target, base, focused);
             // The two cells are the first two returns by place, A and B,
-            // whatever slots they are in; a song with fewer has a quiet dot.
+            // whatever slots they are in, each wearing its letter: `A▊`
+            // with a small bar of how much, `A··` when off, and the number
+            // itself, `A35`, while the cursor is on it. A song with fewer
+            // returns has a quiet dash.
+            // A track that also sends past B makes room for its `+n` with a
+            // one-cell bar in each send: eight steps still read at a glance.
+            let more = nav.more_sends(index);
+            let bar_cells = if more > 0 { 1 } else { 2 };
             let send_cell = |place: usize, element: TrackElement| {
                 let focused = focus(element);
+                let letter = phosphor_app::state::returns::place_letter(place);
                 let Some(slot) = nav.return_at_place(place) else {
-                    return Span::styled("  \u{00b7}", cell(false, focused, tc));
+                    return (Span::styled(" \u{2013} ", cell(false, focused, tc)), element);
                 };
-                // In percent, ` 35`, a quiet dot when off: the hint bar
-                // says which return and that it is a percentage.
-                let text = phosphor_app::sends::cell(now(Target::Send(slot), track.send(slot), focused));
-                Span::styled(text, cell(track.send(slot) > 0.0, focused, tc))
+                let gain = now(Target::Send(slot), track.send(slot), focused);
+                let text = match phosphor_app::sends::cell_number(letter, gain) {
+                    Some(number) if focused => number,
+                    Some(_) => format!("{letter}{}", super::kit::meter::send_bar(phosphor_app::sends::percent(gain) / 100.0, bar_cells, None)),
+                    None => format!("{letter}{}", "\u{00b7}".repeat(bar_cells)),
+                };
+                (Span::styled(text, cell(track.send(slot) > 0.0, focused, tc)), element)
             };
-            let pan_f = focus(TrackElement::Pan);
-            [
-                Span::styled(
-                    format!("{:>3}", phosphor_app::format::pan_label(now(Target::Pan, track.pan, pan_f))),
-                    cell(track.pan.abs() > 0.001, pan_f, tc),
-                ),
+            let mut cells = vec![
+                pan_span(now(Target::Pan, track.pan, focus(TrackElement::Pan))),
                 send_cell(0, TrackElement::SendA),
                 send_cell(1, TrackElement::SendB),
-            ]
-        });
-
-        // A return's line: where it sits in the master's image, and whether
-        // the tracks feed it from before their faders or after. The
-        // master's: its mono check, lit while the speakers play mono.
-        let strip_routing = if track.return_slot().is_some() {
+            ];
+            // `+2`: sends to returns past B, which have no cell of their
+            // own — Enter or a click opens the sends block, where they are.
+            match more {
+                0 => {}
+                n => cells.push((
+                    Span::styled(format!("+{}", n.min(9)), cell(true, focus(TrackElement::MoreSends), tc)),
+                    TrackElement::MoreSends,
+                )),
+            }
+            Some(cells)
+        } else if track.return_slot().is_some() {
+            // A return's line: where it sits in the master's image, and
+            // whether the tracks feed it from before their faders or after.
             Some(vec![
-                (
-                    Span::styled(
-                        format!("{:>3}", phosphor_app::format::pan_label(track.pan)),
-                        cell(track.pan.abs() > 0.001, focus(TrackElement::Pan), tc),
-                    ),
-                    TrackElement::Pan,
-                ),
+                pan_span(track.pan),
                 (
                     Span::styled(if track.pre_fader { "pre" } else { "pst" }, cell(track.pre_fader, focus(TrackElement::PrePost), tc)),
                     TrackElement::PrePost,
                 ),
             ])
         } else if track.is_master() {
+            // The master's: its mono check, lit while the speakers play mono.
             let mono = ctx.nav.master.mono;
             Some(vec![(Span::styled("mono", cell(mono, focus(TrackElement::Mono), tc)), TrackElement::Mono)])
         } else {
@@ -395,7 +406,6 @@ impl Cells {
             side_is: if track.is_audio() { TrackElement::Input } else { TrackElement::Follow },
             arm_is: (!track.is_group()).then_some(TrackElement::RecordArm),
             routing,
-            strip_routing,
             marks,
             level,
             peak_number,
@@ -439,33 +449,27 @@ impl Row {
         self.push(span);
     }
 
-    /// Pan and the two sends, a space between: the same three cells at
-    /// every width.
-    fn routing(&mut self, [pan, a, b]: &[Span<'static>; 3]) {
-        self.cell(pan.clone(), TrackElement::Pan);
-        self.gap(1);
-        self.cell(a.clone(), TrackElement::SendA);
-        self.gap(1);
-        self.cell(b.clone(), TrackElement::SendB);
-    }
-
     fn gap(&mut self, n: usize) {
         self.push(Span::styled(" ".repeat(n), theme::bg()));
     }
 
-    /// A return's or the master's own cells, where a track's pan and sends
-    /// go — a space between, eleven columns in all, as theirs are.
-    fn strip_routing(&mut self, cells: &[(Span<'static>, TrackElement)]) {
+    /// The routing line's cells in its eleven columns, a space between
+    /// each — and, on a track whose `+n` would not fit, the spaces from the
+    /// last one back given up first, so every cell stays whole.
+    fn routing(&mut self, cells: &[(Span<'static>, TrackElement)]) {
+        const ROOM: usize = 11;
+        let text: usize = cells.iter().map(|(span, _)| span.width()).sum();
+        let spaces = ROOM.saturating_sub(text).min(cells.len().saturating_sub(1));
         let mut used = 0;
         for (i, (span, element)) in cells.iter().enumerate() {
-            if i > 0 {
+            if i > 0 && i <= spaces {
                 self.gap(1);
                 used += 1;
             }
             used += span.width();
             self.cell(span.clone(), *element);
         }
-        self.gap(11usize.saturating_sub(used));
+        self.gap(ROOM.saturating_sub(used));
     }
 
     /// The solo cell, or its room left blank on a strip that has none, so
@@ -553,10 +557,9 @@ fn narrow(c: &Cells) -> Vec<Row> {
 
     let mut r2 = Row::default();
     r2.push(spine());
-    match (&c.routing, &c.strip_routing) {
-        (Some(routing), _) => r2.routing(routing),
-        (None, Some(cells)) => r2.strip_routing(cells),
-        (None, None) => r2.push(Span::styled("\u{2500}".repeat(11), theme::border_style())),
+    match &c.routing {
+        Some(cells) => r2.routing(cells),
+        None => r2.push(Span::styled("\u{2500}".repeat(11), theme::border_style())),
     }
     vec![r0, r1, r2]
 }
@@ -641,10 +644,9 @@ fn wide(c: &Cells, ctx: &TrackCtx, width: u16) -> Vec<Row> {
         r2.gap(1);
     }
     r2.gap(1);
-    match (&c.routing, &c.strip_routing) {
-        (Some(routing), _) => r2.routing(routing),
-        (None, Some(cells)) => r2.strip_routing(cells),
-        (None, None) => r2.gap(usize::from(routing_w) - 1),
+    match &c.routing {
+        Some(cells) => r2.routing(cells),
+        None => r2.gap(usize::from(routing_w) - 1),
     }
     vec![r0, r1, r2]
 }

@@ -99,7 +99,12 @@ fn mix(plan: Option<Latencies>, send_through_late_bus: bool) -> Vec<usize> {
         tx.send(MixerCommand::SetInstrument { track_id: id, instrument: Box::new(Click(false)) }).unwrap();
     }
     if send_through_late_bus {
-        // Track 1 is heard direct and through a late bus as well.
+        // Track 1 is heard direct and through a late bus as well. The
+        // return is put in its slot first: an empty slot is no strip.
+        let a = crate::fx::ReturnSlot::at(0);
+        let handle = Arc::new(TrackHandle::new(usize::MAX, TrackKind::Return(a)));
+        handle.config.set_volume(1.0);
+        tx.send(MixerCommand::AddTrack { kind: TrackKind::Return(a), handle }).unwrap();
         tx.send(MixerCommand::AddFx { target: FxTarget::Return(crate::fx::ReturnSlot::at(0)), slot: 0, effect: Box::new(Late::new(16)) }).unwrap();
         tx.send(MixerCommand::SetSendLevel { track_id: 1, send: crate::fx::ReturnSlot::at(0), gain: 1.0 }).unwrap();
     } else {

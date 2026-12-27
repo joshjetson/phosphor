@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "transport": {
+    "tempo_bpm": 100.0,
+    "loop_enabled": false,
+    "loop_start_bar": 1,
+    "loop_end_bar": 3,
+    "metronome": false
+  },
+  "tracks": [
+    {
+      "name": "bass", "instrument_type": "jupiter8", "synth_params": [],
+      "muted": false, "soloed": false, "armed": false, "volume": 0.75, "color_index": 0,
+      "send_a": 0.25,
+      "clips": [
+        { "start_tick": 0, "length_ticks": 3840, "notes": [
+          { "note": 36, "velocity": 100, "start_tick": 0, "duration_ticks": 900 },
+          { "note": 43, "velocity": 100, "start_tick": 1920, "duration_ticks": 900 }
+        ] }
+      ]
+    },
+    {
+      "name": "pad", "instrument_type": "juno60", "synth_params": [],
+      "muted": true, "soloed": false, "armed": false, "volume": 0.5, "color_index": 1,
+      "send_b": 0.9,
+      "clips": [
+        { "start_tick": 0, "length_ticks": 3840, "notes": [
+          { "note": 60, "velocity": 90, "start_tick": 0, "duration_ticks": 3000 }
+        ] }
+      ]
+    }
+  ]
+}

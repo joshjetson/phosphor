@@ -46,30 +46,7 @@ pub(super) struct BusStrip {
     /// than after: a fader ride then leaves the send where it is. Mute and
     /// solo still close it — a muted track is silent in its reverb too.
     pub(super) pre_fader: bool,
-    /// Whether any strip sends to it this block, or may (an LFO on a
-    /// strip's controls). See [`Self::asleep`].
-    pub(super) wanted: bool,
-    /// How many frames running its chain has given back nothing but exact
-    /// silence while nothing sends to it.
-    pub(super) quiet: usize,
-    /// Whether its chain is resting: nothing sends to it, and its output
-    /// has been exact silence for [`IDLE_HOLD_SECONDS`]. A song's unused
-    /// reverbs then cost nothing. A resting chain is skipped, its state
-    /// left as it was; the first send wakes it.
-    ///
-    /// Only a return nothing sends to rests, and only once its output has
-    /// been exactly zero for longer than any built-in effect holds a sound
-    /// (the delay's five seconds): what it would have played is silence
-    /// either way, so a render and the live engine — whose blocks differ
-    /// in size — hear the same samples, and a song from before this hears
-    /// what it always heard.
-    pub(super) asleep: bool,
 }
-
-/// How long a return nothing sends to must have given back exact silence
-/// before its chain rests: past the longest any built-in effect can hold a
-/// sound — the delay's five seconds, and some.
-pub(super) const IDLE_HOLD_SECONDS: f32 = 6.0;
 
 impl BusStrip {
     pub(super) fn new(sample_rate: u32, max_buffer_size: usize) -> Self {
@@ -84,20 +61,11 @@ impl BusStrip {
             dirty: false,
             pan: 0.0,
             pre_fader: false,
-            wanted: false,
-            quiet: 0,
-            asleep: false,
         }
     }
 
-    /// Ready for a block of `frames`: its buffers silent and nothing fed —
-    /// and, when something sends to it now, awake. See [`Self::asleep`].
-    pub(super) fn begin_block(&mut self, frames: usize, wanted: bool) {
-        self.wanted = wanted;
-        if wanted {
-            self.asleep = false;
-            self.quiet = 0;
-        }
+    /// Ready for a block of `frames`: its buffers silent and nothing fed.
+    pub(super) fn begin_block(&mut self, frames: usize) {
         // Dead code in practice, as for the master's buffers: a block past
         // the device's own stated maximum.
         if self.buf_l.len() < frames {
@@ -116,9 +84,9 @@ impl BusStrip {
     /// The bus's return level into the master, and whether it is muted.
     ///
     /// Both come from the same [`TrackHandle`] a track's fader does, so the
-    /// return is the strip's fader rather than a control of its own. A bus
-    /// with no handle attached returns at unity: the audio has to go
-    /// somewhere, and silence would be a worse default than loud.
+    /// return is the strip's fader rather than a control of its own. Only
+    /// asked of a slot with a return in it: an empty slot is never summed
+    /// (see [`return_bus`]).
     pub(super) fn return_gain(&self) -> f32 {
         strip_gain(self.handle.as_deref())
     }
@@ -150,8 +118,6 @@ impl Mixer {
         bus.fed = false;
         bus.pan = 0.0;
         bus.pre_fader = false;
-        bus.quiet = 0;
-        bus.asleep = false;
     }
 }
 
@@ -196,7 +162,9 @@ pub(super) fn is_audible(kind: TrackKind, muted: bool, soloed: bool, any_solo: b
 /// no sends renders exactly as it did before sends existed" being a
 /// guarantee and being a claim about floating-point zero.
 pub(super) fn return_bus(bus: &mut BusStrip, master_l: &mut [f32], master_r: &mut [f32], vu_release: f32) {
-    if (!bus.fed && bus.chain.is_empty()) || bus.asleep {
+    // A slot with no return in it is no strip: whatever reached it (it
+    // should be nothing — see `mix::mix_strip`) is never heard.
+    if (!bus.fed && bus.chain.is_empty()) || bus.handle.is_none() {
         if let Some(handle) = &bus.handle {
             handle.vu.publish(0.0, 0.0, vu_release);
         }

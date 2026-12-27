@@ -1,16 +1,18 @@
-//! UI rendering: the master's own page, beside its rack — the mix's level,
-//! what the safety limiter takes off, and how loud it is as a streaming
-//! service measures it (see `phosphor_app::master_meter`).
+//! UI rendering: the master's own page, beside its rack — a master strip:
+//! the mix's level on two big meters, the safety limiter and what it takes
+//! off, the master's fader, mute and mono check, and how loud the mix is as
+//! a streaming service measures it (see `phosphor_app::master_meter`).
 //!
-//! Tall: the two sides' meters across the page, the held peak and the
-//! limiter's reduction, then momentary, short-term and integrated LUFS and
-//! the true peak, then the mono check and the keys. Short — the smallest
-//! screen gives the page three rows or so — the meters go first and the
-//! loudness keeps one line.
+//! Tall, every part has a line of its own. Short — the smallest screen
+//! gives the page a handful of rows — the meters go first, then the whole
+//! reading on one line, then the controls as room allows.
 
-use super::kit::meter::{dbfs, meter_h, peak_words, Level};
+use super::kit::meter::{dbfs, meter_h, peak_words, send_bar, Level};
 use super::*;
-use phosphor_app::master_meter::{lufs_words, Reading, TRUE_PEAK_CEILING_DB};
+use phosphor_app::master_meter::{lufs_words, PageRow, Reading, TRUE_PEAK_CEILING_DB};
+
+/// Rows a page needs for its tall form.
+const TALL: usize = 11;
 
 /// The master's page.
 pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut HitMap) {
@@ -19,90 +21,163 @@ pub(super) fn render(frame: &mut Frame, area: Rect, nav: &NavState, hits: &mut H
     if w < 8 || h == 0 {
         return;
     }
-    let reading = nav.master.meter.as_ref().map(|m| m.reading());
-    let mut y = area.y;
-    let bottom = area.y + area.height;
+    let master = &nav.tracks[index];
+    let reading = nav.master.meter.as_ref().map_or(Reading::default(), |m| m.reading());
+    let held = nav.meters.at(index);
+    let (reduction, lim_peak) = nav.limiter_gr.get();
+    let focused = nav.focused_pane == Pane::ClipView && nav.clip_view.focus == ClipViewFocus::PianoRoll;
+    let tall = h >= TALL;
+    let mut lines: Vec<(Line<'static>, Option<Target>)> = Vec::new();
 
-    // The meters, when there is room for them and the loudness under.
-    if h >= 3 {
-        let (l, r) = nav.tracks[index].vu_levels();
-        let held = nav.meters.at(index);
-        let bar_w = w.saturating_sub(10);
+    // The meters: two rows, drawn into the buffer after the text.
+    let meter_rows = if h >= 4 { 2 } else { 0 };
+    for _ in 0..meter_rows {
+        lines.push((Line::from(""), None));
+    }
+    if tall {
+        // The held peak, red from full scale up as the top bar's is, and
+        // the limiter named for what it is.
+        lines.push((
+            Line::from(vec![
+                Span::styled(" peak ", theme::dim()),
+                Span::styled(format!("{} dB", peak_words(held.max).trim_start()), peak_style(held.max)),
+            ]),
+            None,
+        ));
+        let mut limiter = vec![Span::styled(" safety limiter \u{00b7} \u{2212}1 dBFS \u{00b7} always on  ", theme::dim())];
+        limiter.extend(super::meters::gr_meter_spans("GR", reduction, lim_peak, super::meters::GR_COMPACT_WIDTH));
+        lines.push((Line::from(limiter), None));
+        lines.push((Line::from(""), None));
+    } else {
+        lines.push((summary_line(reading, held.max, reduction), Some(Target::MasterReading)));
+    }
+
+    // The controls, one row each, the cursor's marked.
+    let bar_w = usize::from(w).saturating_sub(24).clamp(4, 20);
+    for row in PageRow::ALL {
+        if !tall && row == PageRow::Loudness {
+            continue;
+        }
+        let here = focused && nav.master.row == row;
+        let style = if here { theme::amber_bright().add_modifier(Modifier::BOLD) } else { theme::normal() };
+        let mark = Span::styled(if here { " \u{25B6} " } else { "   " }, style);
+        let (label, value, target): (&str, Vec<Span<'static>>, Target) = match row {
+            PageRow::Level => {
+                let held_style = if here && nav.master.held { theme::amber() } else { theme::muted() };
+                let db = phosphor_dsp::meter::db_of(master.volume).map_or("\u{2212}\u{221E} dB".to_string(), |db| format!("{db:+.1} dB"));
+                (
+                    "level",
+                    vec![
+                        Span::styled(send_bar(super::track_header::fader_position(master.volume), bar_w, None), held_style),
+                        Span::styled(format!(" {db}"), style),
+                    ],
+                    Target::Track(index, TrackElement::Volume),
+                )
+            }
+            PageRow::Mute => (
+                "mute",
+                vec![Span::styled(if master.muted { "on \u{00b7} the mix is silent" } else { "off" }, on_style(master.muted))],
+                Target::Track(index, TrackElement::Mute),
+            ),
+            PageRow::Mono => (
+                "mono",
+                vec![
+                    Span::styled(if nav.master.mono { "on" } else { "off" }, on_style(nav.master.mono)),
+                    Span::styled(" \u{00b7} a listening check, exports stay stereo", theme::dim()),
+                ],
+                Target::Track(index, TrackElement::Mono),
+            ),
+            PageRow::Loudness => ("loudness", loudness_spans(reading, usize::from(w)), Target::MasterReading),
+        };
+        let mut spans = vec![mark, Span::styled(format!("{label:<9}"), style)];
+        spans.extend(value);
+        lines.push((Line::from(spans), Some(target)));
+    }
+
+    if tall {
+        lines.push((Line::from(""), None));
+        let keys = if nav.master.held {
+            " h/l level \u{00b7} H/L in fives \u{00b7} esc lets go"
+        } else {
+            " j/k pick \u{00b7} enter hold or switch \u{00b7} m mute \u{00b7} h the rack"
+        };
+        lines.push((Line::from(Span::styled(keys, theme::dim())), None));
+    }
+
+    // Down: the text, its hits, then the meters into their rows.
+    for (y, (line, target)) in lines.into_iter().take(h).enumerate() {
+        let rect = Rect::new(area.x, area.y + y as u16, w, 1);
+        if let Some(target) = target {
+            hits.add(rect, target);
+        }
+        frame.render_widget(Paragraph::new(fit_line(line, usize::from(w))), rect);
+    }
+    if meter_rows > 0 {
+        let (l, r) = master.vu_levels();
+        let meter_w = w.saturating_sub(10);
         let buf = frame.buffer_mut();
-        for (label, linear) in [("L", l), ("R", r)] {
+        for (y, (label, linear)) in [("L", l), ("R", r)].into_iter().enumerate() {
+            let y = area.y + y as u16;
             kit::put_str(buf, area.x + 1, y, label, theme::muted());
             let level = Level { db: dbfs(linear), peak_db: dbfs(held.tick()), clipped: held.clipped };
-            meter_h(buf, area.x + 3, y, bar_w, level, theme::bg_val());
-            kit::put_str(buf, area.x + 4 + bar_w, y, &peak_words(linear), theme::dim());
-            y += 1;
+            meter_h(buf, area.x + 3, y, meter_w, level, theme::bg_val());
+            kit::put_str(buf, area.x + 4 + meter_w, y, &peak_words(linear), theme::dim());
         }
-        if h >= 6 {
-            // The held peak — red from full scale up, as the top bar's —
-            // and the limiter, through the widget the top bar draws it with.
-            let peak_style = if held.max <= 0.0 {
-                theme::dim()
-            } else if dbfs(held.max) >= 0.0 {
-                Style::default().fg(theme::glow().clip).bg(theme::bg_val()).add_modifier(Modifier::BOLD)
-            } else {
-                theme::normal()
-            };
-            let (reduction, lim_peak) = nav.limiter_gr.get();
-            let mut spans = vec![
-                Span::styled(" peak ", theme::dim()),
-                Span::styled(format!("{} dB", peak_words(held.max).trim_start()), peak_style),
-                Span::styled("   ", theme::bg()),
-            ];
-            spans.extend(super::meters::gr_meter_spans("lim", reduction, lim_peak, super::meters::GR_COMPACT_WIDTH));
-            frame.render_widget(Paragraph::new(fit_line(Line::from(spans), usize::from(w))), Rect::new(area.x, y, w, 1));
-            y += 2;
-        }
-    }
-
-    // The loudness: one line, the readings a master is judged by.
-    if y < bottom {
-        let line = loudness_line(reading, usize::from(w));
-        hits.add(Rect::new(area.x, y, w, 1), Target::MasterReading);
-        frame.render_widget(Paragraph::new(line), Rect::new(area.x, y, w, 1));
-        y += 1;
-    }
-    if y + 1 < bottom && h >= 6 {
-        y += 1;
-    }
-    if y < bottom {
-        let mono = if nav.master.mono { "mono on" } else { "mono off" };
-        let hint = Line::from(vec![
-            Span::styled(format!(" {mono}"), if nav.master.mono { theme::amber_bright() } else { theme::dim() }),
-            Span::styled(" \u{00b7} enter measures again \u{00b7} a adds an effect", theme::dim()),
-        ]);
-        frame.render_widget(Paragraph::new(fit_line(hint, usize::from(w))), Rect::new(area.x, y, w, 1));
     }
 }
 
-/// `M -14.2  S -14.8  I -15.1 LUFS  TP -0.8`, the true peak red above
-/// the ceiling streaming services ask for; shortened to fit.
-fn loudness_line(reading: Option<Reading>, w: usize) -> Line<'static> {
-    let r = reading.unwrap_or(Reading { momentary: None, short_term: None, integrated: None, true_peak_db: None });
-    let tp = r.true_peak_db.map_or_else(|| "\u{2014}".to_string(), |db| format!("{db:.1}"));
-    let hot = r.true_peak_db.is_some_and(|db| db > TRUE_PEAK_CEILING_DB);
-    let tp_style = if hot {
+/// A held peak's colour: red from full scale up, as the top bar's.
+fn peak_style(peak: f32) -> Style {
+    if peak <= 0.0 {
+        theme::dim()
+    } else if dbfs(peak) >= 0.0 {
         Style::default().fg(theme::glow().clip).bg(theme::bg_val()).add_modifier(Modifier::BOLD)
     } else {
         theme::normal()
-    };
-    let label = theme::dim;
-    let unit = if w >= 46 { " LUFS" } else { "" };
-    let tp_unit = if w >= 46 { " dBTP" } else { "" };
-    let line = Line::from(vec![
-        Span::styled(" M ", label()),
+    }
+}
+
+/// A switch's word, lit while it is on.
+fn on_style(on: bool) -> Style {
+    if on { theme::amber_bright() } else { theme::dim() }
+}
+
+/// The true peak, red above the ceiling streaming services ask for.
+fn true_peak(reading: Reading) -> (String, Style) {
+    let words = reading.true_peak_db.map_or_else(|| "\u{2014}".to_string(), |db| format!("{db:.1}"));
+    let hot = reading.true_peak_db.is_some_and(|db| db > TRUE_PEAK_CEILING_DB);
+    let style = if hot { Style::default().fg(theme::glow().clip).bg(theme::bg_val()).add_modifier(Modifier::BOLD) } else { theme::normal() };
+    (words, style)
+}
+
+/// `M -14.2  S -14.8  I -15.1 LUFS  TP -0.8 dBTP`, for the tall page.
+fn loudness_spans(r: Reading, w: usize) -> Vec<Span<'static>> {
+    let (tp, tp_style) = true_peak(r);
+    let unit = if w >= 56 { " LUFS" } else { "" };
+    vec![
+        Span::styled("M ", theme::dim()),
         Span::styled(lufs_words(r.momentary), theme::normal()),
-        Span::styled("  S ", label()),
+        Span::styled("  S ", theme::dim()),
         Span::styled(lufs_words(r.short_term), theme::normal()),
-        Span::styled("  I ", label()),
+        Span::styled("  I ", theme::dim()),
         Span::styled(lufs_words(r.integrated), theme::normal().add_modifier(Modifier::BOLD)),
-        Span::styled(unit, label()),
-        Span::styled("  TP ", label()),
+        Span::styled(unit, theme::dim()),
+        Span::styled("  TP ", theme::dim()),
         Span::styled(tp, tp_style),
-        Span::styled(tp_unit, label()),
-    ]);
-    fit_line(line, w)
+    ]
+}
+
+/// The whole reading on one line, for a short page:
+/// `-14.2 LUFS-S · -9.8 I · pk -1.0 · GR 0.4`.
+fn summary_line(r: Reading, peak: f32, reduction: f32) -> Line<'static> {
+    let gr = if reduction <= -0.05 { format!("{:.1}", -reduction) } else { "0.0".into() };
+    Line::from(vec![
+        Span::styled(format!(" {}", lufs_words(r.short_term)), theme::normal().add_modifier(Modifier::BOLD)),
+        Span::styled(" LUFS-S \u{00b7} ", theme::dim()),
+        Span::styled(lufs_words(r.integrated), theme::normal()),
+        Span::styled(" I \u{00b7} pk ", theme::dim()),
+        Span::styled(peak_words(peak).trim_start().to_string(), peak_style(peak)),
+        Span::styled(" \u{00b7} GR ", theme::dim()),
+        Span::styled(gr, theme::normal()),
+    ])
 }

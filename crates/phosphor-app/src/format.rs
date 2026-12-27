@@ -6,6 +6,21 @@
 //! of them ends up wrong, and a player learning two dialects for one unit is
 //! worse than either.
 
+/// A pan in the three columns of a strip's row, in a form no letter of a
+/// return can be taken for: `<C>` at the centre, `L20` / `R 5` off it, and
+/// `<L ` / ` R>` hard over, where the number would take a fourth column.
+#[must_use]
+pub fn pan_cell(pan: f32) -> String {
+    let amount = (pan.abs() * 100.0).round() as i32;
+    match amount {
+        0 => "<C>".into(),
+        100.. if pan < 0.0 => "<L ".into(),
+        100.. => " R>".into(),
+        _ if pan < 0.0 => format!("L{amount:>2}"),
+        _ => format!("R{amount:>2}"),
+    }
+}
+
 /// A pan position: `C` in the middle, `L50` / `R50` either side, in whole
 /// percent of the travel.
 #[must_use]
@@ -59,6 +74,15 @@ pub use phosphor_midi::note::note_name;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The row's pan is three columns wherever it is, and never a bare
+    /// letter a return could be taken for.
+    #[test]
+    fn the_rows_pan_cell_is_three_columns_and_never_a_bare_letter() {
+        for (pan, cell) in [(0.0, "<C>"), (-0.2, "L20"), (0.05, "R 5"), (-1.0, "<L "), (1.0, " R>"), (0.994, "R99")] {
+            assert_eq!(pan_cell(pan), cell);
+        }
+    }
 
     #[test]
     fn the_middle_of_the_pan_control_has_a_name_of_its_own() {

@@ -152,10 +152,10 @@ impl App {
             return self.flash(format!(
                 "{} is a pad \u{00b7} turn a knob for {} \u{00b7} esc cancels",
                 source.label(),
-                target.label()
+                self.nav.learn_label(target)
             ));
         }
-        let words = format!("{} \u{2192} {}", source.label(), target.label());
+        let words = format!("{} \u{2192} {}", source.label(), self.nav.learn_label(target));
         self.nav.midi_learn.map.learn(source, target);
         self.nav.midi_learn.armed = None;
         self.sync_learn_route();
@@ -197,9 +197,9 @@ impl App {
     fn request_forget_midi_row(&mut self) {
         let Some(target) = self.nav.midi_learn.row() else { return };
         let Some(source) = self.nav.midi_learn.map.source_for(target) else {
-            return self.flash(format!("nothing is learned for {}", target.label()));
+            return self.flash(format!("nothing is learned for {}", self.nav.learn_label(target)));
         };
-        let message = format!("Forget this mapping? {} \u{2192} {}  y/n", source.label(), target.label());
+        let message = format!("Forget this mapping? {} \u{2192} {}  y/n", source.label(), self.nav.learn_label(target));
         self.nav.confirm_modal.show(ConfirmKind::ForgetMidiMapping, &message);
     }
 
@@ -213,7 +213,8 @@ impl App {
             // controls, and the cursor must stay on the list.
             self.nav.midi_learn.move_cursor(0);
             if self.save_midi_map() {
-                self.flash(format!("forgotten: {}", target.label()));
+                let label = self.nav.learn_label(target);
+                self.flash(format!("forgotten: {label}"));
             }
         }
     }

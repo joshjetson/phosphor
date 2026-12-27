@@ -263,7 +263,7 @@ impl App {
         }
         binding.held = Some((track, target, current));
         let way = if ladder.rung_at(position) < current { "up" } else { "down" };
-        self.flash(format!("{} \u{00b7} turn {way} to pick it up", target.label()));
+        self.flash(format!("{} \u{00b7} turn {way} to pick it up", self.nav.learn_label(target)));
         None
     }
 

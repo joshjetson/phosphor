@@ -28,6 +28,51 @@ impl NavState {
         self.returns().nth(place).map(|(_, slot)| slot)
     }
 
+    /// A send as every place names it — the status line, the hint bar, a
+    /// tooltip, the sends block's list: `send A → rvb`, the return's letter
+    /// by its place, as its row wears it. A walk of the rows for the letter
+    /// and the name, once a frame at most.
+    #[must_use]
+    pub fn send_label(&self, slot: ReturnSlot) -> String {
+        let letter = self.return_letter(slot).unwrap_or('?');
+        format!("send {letter} \u{2192} {}", self.return_name(slot).unwrap_or_default())
+    }
+
+    /// The letter a send into `slot` is called by: its return's place, as
+    /// the row wears it, or the slot's own letter when no return is there.
+    fn send_letter(&self, slot: ReturnSlot) -> char {
+        self.return_letter(slot).unwrap_or_else(|| slot_letter(slot))
+    }
+
+    /// What the player calls an LFO's control on `track`: a send by its
+    /// return's letter as the row wears it now, the rest as
+    /// [`crate::lfo::name`] has them. (Saved songs keep the slot.)
+    #[must_use]
+    pub fn lfo_name(&self, track: &TrackState, target: crate::lfo::Target) -> String {
+        match target {
+            crate::lfo::Target::Send(slot) => format!("send {}", self.send_letter(slot).to_ascii_lowercase()),
+            target => crate::lfo::name(track, target),
+        }
+    }
+
+    /// A learned control's name, a send's by its return's letter as the
+    /// row wears it now. (The map keeps the slot.)
+    #[must_use]
+    pub fn learn_label(&self, target: crate::midi_learn::Target) -> String {
+        match target {
+            crate::midi_learn::Target::Mix(crate::midi_learn::Mix::Send(slot)) => format!("track send {}", self.send_letter(slot)),
+            target => target.label(),
+        }
+    }
+
+    /// How many returns past the first two row `row` sends to: its `+n`.
+    /// A walk of the rows — a few dozen at most, once a row drawn.
+    #[must_use]
+    pub fn more_sends(&self, row: usize) -> usize {
+        let Some(track) = self.tracks.get(row).filter(|t| !t.is_bus()) else { return 0 };
+        self.returns().skip(2).filter(|&(_, slot)| track.send(slot) > 0.0).count()
+    }
+
     /// Where the return in `slot` stands among the returns, A being 0.
     #[must_use]
     pub fn return_place(&self, slot: ReturnSlot) -> Option<usize> {
@@ -77,7 +122,15 @@ impl NavState {
             at: row.unwrap_or_else(|| self.new_return_row()),
             strip: row.map(|row| Box::new(self.tracks[row].with_plugins_read())),
             sends: self.send_column(slot),
+            lfos: self.send_lfos(slot),
         }
+    }
+
+    /// Every track with an LFO on its send into `slot`, and all its LFOs.
+    #[must_use]
+    pub fn send_lfos(&self, slot: ReturnSlot) -> Vec<(usize, crate::lfo::Lfos)> {
+        let target = phosphor_core::modulation::Target::Send(slot);
+        self.tracks.iter().enumerate().filter(|(_, t)| t.lfos.slot_of(target).is_some()).map(|(row, t)| (row, t.lfos)).collect()
     }
 
     /// Every track's open send into `slot`, by row.
