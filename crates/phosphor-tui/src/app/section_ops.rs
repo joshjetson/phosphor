@@ -5,6 +5,7 @@
 //! flashes.
 
 use super::*;
+use phosphor_app::state::bar_count_words;
 
 impl App {
     /// A key while the loop editor has the keyboard.
@@ -66,7 +67,7 @@ impl App {
             KeyCode::Char('z') => {
                 let (start, end) = (self.nav.loop_editor.start, self.nav.loop_editor.end);
                 self.nav.timeline.fit(start, end, &self.nav.tempo);
-                self.flash(format!("lanes show {}", bars_words(self.nav.timeline.bars)));
+                self.flash(format!("lanes show {}", bar_count_words(self.nav.timeline.bars)));
             }
             KeyCode::Char('g') => {
                 self.nav.loop_editor.cycle_step();
@@ -92,7 +93,7 @@ impl App {
         } else {
             self.nav.timeline.zoom_out(anchor, &self.nav.tempo);
         }
-        self.flash(format!("lanes show {}", bars_words(self.nav.timeline.bars)));
+        self.flash(format!("lanes show {}", bar_count_words(self.nav.timeline.bars)));
     }
 
     /// `c`: the brace around a clip on the track under the cursor — the one
@@ -285,9 +286,4 @@ fn cargo_words(section: &crate::state::SectionClipboard) -> String {
         words = format!("{words}, {}", plural(section.chords.len(), "chord"));
     }
     words
-}
-
-/// "1 bar", "16 bars".
-fn bars_words(bars: i64) -> String {
-    format!("{bars} bar{}", if bars == 1 { "" } else { "s" })
 }

@@ -19,6 +19,12 @@ pub const ZOOMS: [i64; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
 /// Where a fresh session looks: the first sixteen bars, as it always has.
 pub const DEFAULT_BARS: i64 = 16;
 
+/// "1 bar", "16 bars": how much a zoom shows, on the lanes and in the roll.
+#[must_use]
+pub fn bar_count_words(bars: i64) -> String {
+    format!("{bars} bar{}", if bars == 1 { "" } else { "s" })
+}
+
 /// Where the player is looking, in bars: the first one on screen and how
 /// many. Bars are not all one length once the song changes signature, so
 /// the ticks this covers are the tempo map's to say — see
@@ -49,6 +55,15 @@ pub struct LaneWindow {
 }
 
 impl LaneWindow {
+    /// A window over `start..end` that is not a run of bars — the piano
+    /// roll's overview strip, the whole of one clip — so the lanes'
+    /// drawing of a clip's notes can draw it there too.
+    #[must_use]
+    pub fn over_ticks(map: &TempoMap, start: i64, end: i64) -> Self {
+        let first_bar = map.bar_at(start);
+        Self { first_bar, bars: map.bar_at(end.max(start + 1) - 1) - first_bar + 1, start, end: end.max(start + 1) }
+    }
+
     #[must_use]
     pub fn first_tick(&self) -> i64 {
         self.start

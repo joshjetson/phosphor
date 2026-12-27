@@ -278,6 +278,7 @@ impl App {
         match grab.target {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.drag_roll(grab),
             Target::LaneCell { .. } => self.drag_lane(grab),
+            Target::Overview => self.drag_overview(grab),
             Target::Drawbar { .. } => self.drag_drawbar(grab),
             Target::Ribbon => self.drag_ribbon(grab),
             Target::PianoKey(crate::ui::hit::KeyRoom::Face, _) => self.drag_face_key(grab),
@@ -367,6 +368,7 @@ impl App {
         match target {
             Target::RollCell { .. } | Target::Note(_) | Target::NoteEnd(_) => self.press_roll(target, event),
             Target::LaneCell { col, value } => self.press_lane(target, event, col, value),
+            Target::Overview => self.press_overview(event),
             Target::Drawbar { param, level } => self.press_drawbar(target, event, param, level, double),
             Target::PianoKey(_, note) => self.press_key(target, event, note),
             Target::Ribbon => self.press_ribbon(target, event),

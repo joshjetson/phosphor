@@ -32,20 +32,23 @@ pub(super) fn lane_rows(h: usize, lane_open: bool) -> usize {
     LANE_ROWS.min(h.saturating_sub(GRID_KEEPS)).max(3).min(h.saturating_sub(2))
 }
 
-/// The pitch rows a roll `h` rows tall draws: less the lane, and less the
-/// column numbers a focused roll shows over them.
+/// The pitch rows a roll `h` rows tall draws: less the lane, the overview
+/// strip, and the column numbers a focused roll shows over them.
 pub(super) fn roll_rows(h: usize, focused: bool, lane_open: bool) -> usize {
-    let rows = h.saturating_sub(lane_rows(h, lane_open));
-    if focused && rows > 1 { rows - 1 } else { rows }
+    let rows = h.saturating_sub(lane_rows(h, lane_open) + super::roll_overview::rows(h));
+    if header_row(h, focused, lane_open) { rows - 1 } else { rows }
+}
+
+/// Whether a roll `h` rows tall shows its column (or bar) numbers: when
+/// focused, and there is a row to spare for them.
+pub(super) fn header_row(h: usize, focused: bool, lane_open: bool) -> bool {
+    focused && h.saturating_sub(lane_rows(h, lane_open) + super::roll_overview::rows(h)) > 1
 }
 
 /// Where the note grid put its columns, for the lane to line up under.
 pub(super) struct Grid {
     pub(super) key_w: usize,
-    pub(super) note_w: usize,
-    pub(super) col_w: usize,
-    pub(super) visible_cols: usize,
-    pub(super) scroll_offset: usize,
+    pub(super) win: phosphor_app::state::RollWindow,
     /// The screen column the grid's first cell is in, and the screen row
     /// the lane's label goes on.
     pub(super) x: u16,
@@ -107,39 +110,39 @@ pub(super) fn append_lane(
     ]));
 
     let col_count = pr.column_count.max(1);
-    let cursor = pr.column.checked_sub(grid.scroll_offset).filter(|&c| c < grid.visible_cols);
-    // The playhead's column, for the same vertical line the note grid draws.
+    let win = &grid.win;
+    let cursor = win.span(pr.column);
+    // The playhead's cells, for the same vertical line the note grid draws.
     let play = clip.content_position(snap.position_ticks).filter(|_| snap.playing).and_then(|pos| {
-        let c = ((pos * col_count as i64) / clip.content_ticks()) as usize;
-        c.checked_sub(grid.scroll_offset).filter(|&c| c < grid.visible_cols)
+        win.span(((pos * col_count as i64) / clip.content_ticks()) as usize)
     });
     let cells = match kind {
         LaneKind::Velocity => velocity_cells(clip, pr, grid, bar_rows),
         LaneKind::Control(stream) => {
-            let values: Vec<Option<u8>> = (0..grid.visible_cols)
-                .map(|c| clip.control_value_at_column(stream, c + grid.scroll_offset, col_count))
-                .collect();
-            control_cells(&values, grid, bar_rows)
+            // A value a cell: the column the cell starts on.
+            let values: Vec<Option<u8>> =
+                (0..win.cells).map(|x| clip.control_value_at_column(stream, win.col_at(x), col_count)).collect();
+            control_cells(&values, bar_rows)
         }
     };
+    let within = |span: Option<(usize, usize)>, x: usize| span.is_some_and(|(a, b)| (a..b).contains(&x));
 
     for (r, row) in cells.into_iter().enumerate() {
         let y = grid.y + 1 + r as u16;
         hits.add(
-            Rect::new(grid.x, y, grid.note_w as u16, 1),
-            Target::LaneRow { first: grid.scroll_offset as u16, col_w: grid.col_w as u16, value: lane_value(r, bar_rows) },
+            Rect::new(grid.x, y, win.cells as u16, 1),
+            Target::LaneRow { first: win.first as u16, cols: win.cols as u16, value: lane_value(r, bar_rows) },
         );
-        let mut spans: Vec<Span> = Vec::with_capacity(grid.note_w + 2);
+        let mut spans: Vec<Span> = Vec::with_capacity(win.cells + 2);
         spans.push(Span::styled(" ".repeat(grid.key_w), theme::bg()));
         spans.push(Span::styled("\u{2502}", theme::border_style()));
         // Merge equal cells into runs.
         let mut text = String::new();
         let mut cur = Style::default().bg(theme::bg_val());
         for (x, (ch, fg)) in row.into_iter().enumerate() {
-            let c = x / grid.col_w.max(1);
-            let bg = if play == Some(c) {
+            let bg = if within(play, x) {
                 theme::playhead_bg()
-            } else if cursor == Some(c) && active {
+            } else if within(cursor, x) && active {
                 theme::col_highlight_bg()
             } else {
                 theme::bg_val()
@@ -171,21 +174,20 @@ fn stem_eighths(velocity: u8, rows: usize) -> usize {
 /// together. Highlighted notes' stems are bright and the rest dim while
 /// notes are highlighted, for those are what an edit reaches.
 fn velocity_cells(clip: &Clip, pr: &PianoRollState, grid: &Grid, rows: usize) -> Vec<Vec<(char, Color)>> {
-    let col_count = pr.column_count.max(1) as f64;
-    let scroll = grid.scroll_offset as f64 / col_count;
-    let visible = grid.visible_cols as f64 / col_count;
+    let (scroll, visible) = grid.win.fracs(pr.column_count);
+    let note_w = grid.win.cells;
     let clip_len = clip.content_ticks().max(1);
     let marking = pr.has_highlights();
     // The highlight's ranges once a frame, for the rule `holds` applies.
     let (columns, pitches) = (pr.highlight_range(), pr.row_highlight_range());
     // Each cell's tallest stem, and whether a highlighted note is in it.
-    let mut stems: Vec<Option<(usize, bool)>> = vec![None; grid.note_w];
+    let mut stems: Vec<Option<(usize, bool)>> = vec![None; note_w];
     for n in &clip.notes {
         let at = (n.start_frac(clip_len) - scroll) / visible;
         if !(0.0..1.0).contains(&at) {
             continue;
         }
-        let x = ((at * grid.note_w as f64) as usize).min(grid.note_w.saturating_sub(1));
+        let x = ((at * note_w as f64) as usize).min(note_w.saturating_sub(1));
         let held = marking && note_in_selection(n, clip_len, columns, pitches, pr.column_count);
         let eighths = stem_eighths(n.velocity, rows);
         if let Some(cell) = stems.get_mut(x) {
@@ -218,28 +220,25 @@ fn velocity_cells(clip: &Clip, pr: &PianoRollState, grid: &Grid, rows: usize) ->
         .collect()
 }
 
-/// A controller lane's cells, top row first: each column filled up to its
-/// value, held from the last point — the same rule playback and editing
-/// use, so the bars show what the instrument will hear.
-fn control_cells(values: &[Option<u8>], grid: &Grid, rows: usize) -> Vec<Vec<(char, Color)>> {
+/// A controller lane's cells, top row first, from a value a cell: each
+/// filled up to its value, held from the last point — the same rule
+/// playback and editing use, so the bars show what the instrument will
+/// hear.
+fn control_cells(values: &[Option<u8>], rows: usize) -> Vec<Vec<(char, Color)>> {
     (0..rows)
         .map(|r| {
             // Top row is the highest value band; bottom row the lowest.
             let band_hi = 127 - (r * 128 / rows) as u8;
             let band_lo = 127u8.saturating_sub(((r + 1) * 128 / rows) as u8);
-            let mut cells: Vec<(char, Color)> = Vec::with_capacity(grid.note_w);
-            for value in values {
-                let cell = match *value {
+            values
+                .iter()
+                .map(|value| match *value {
                     // The value's own band: a cap.
                     Some(v) if v >= band_lo && v <= band_hi => ('\u{2584}', theme::amber_bright_val()),
                     Some(v) if v >= band_lo => ('\u{2588}', theme::amber_val()),
                     _ => (' ', theme::dim_val()),
-                };
-                cells.extend(std::iter::repeat_n(cell, grid.col_w));
-            }
-            // Pad to the note width so the lane's background reaches the edge.
-            cells.resize(grid.note_w, (' ', theme::dim_val()));
-            cells
+                })
+                .collect()
         })
         .collect()
 }

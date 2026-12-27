@@ -328,6 +328,7 @@ impl App {
                             InputModalKind::TablePath => self.import_table_file(std::path::Path::new(&path)),
                             InputModalKind::FrameSize => self.frame_size_typed(&path),
                             InputModalKind::TableName => self.table_name_typed(&path),
+                            InputModalKind::RollBar => self.roll_bar_typed(&path),
                         }
                     }
                 }
@@ -1318,6 +1319,12 @@ impl App {
                         }
                         _ => {}
                     }
+                    return;
+                }
+
+                // Zoom, the whole clip, a bar, the next clip, the ends and
+                // the pages — see `roll_nav`.
+                if self.roll_nav_key(key) {
                     return;
                 }
 

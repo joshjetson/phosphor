@@ -191,7 +191,7 @@ impl NavState {
                         self.step_panel_cursor(true);
                     }
                     ClipViewFocus::PianoRoll if self.clip_view.clip_tab == ClipTab::Settings => {
-                        const SETTINGS_COUNT: usize = 4; // grid, snap, velocity, rec quantize
+                        const SETTINGS_COUNT: usize = 5; // grid, snap, velocity, rec quantize, follow
                         if self.clip_view.piano_roll.settings_cursor + 1 < SETTINGS_COUNT {
                             self.clip_view.piano_roll.settings_cursor += 1;
                         }
@@ -337,6 +337,13 @@ impl NavState {
                     .unwrap_or(0) as i32;
                 let next = (cur + direction).rem_euclid(order.len() as i32) as usize;
                 self.clip_view.piano_roll.record_quantize = order[next];
+            }
+            4 => {
+                // Following the playhead: the roll turns its pages with it
+                // while the song plays. On by default, as in every DAW.
+                let pr = &mut self.clip_view.piano_roll;
+                pr.follow = !pr.follow;
+                pr.follow_paused = false;
             }
             _ => {}
         }
