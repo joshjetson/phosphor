@@ -117,12 +117,13 @@ impl App {
     /// `f` on the chord row: the track the tracks pane is on steps its
     /// follow, as Enter on its follow cell does — the one key between
     /// writing chords and hearing a part play them. Said with the track's
-    /// name, which is not in sight from the ruler.
+    /// name, which is not in sight from the ruler — where the line has
+    /// room for it; a refusal that fills the line is said without it.
     pub(crate) fn follow_from_ruler(&mut self) {
         self.cycle_follow_by("f");
         let name = self.nav.tracks.get(self.nav.track_cursor).map(|t| phosphor_app::state::elide_right(&t.name, 12));
         if let (Some(name), Some((said, when))) = (name, self.status_message.take()) {
-            self.status_message = Some((format!("{name}: {said}"), when));
+            self.status_message = Some((ruler::fitting(vec![format!("{name}: {said}"), said]), when));
         }
     }
 

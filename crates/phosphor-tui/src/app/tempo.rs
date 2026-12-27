@@ -280,7 +280,7 @@ impl App {
         let map = &self.nav.tempo;
         let at = self.nav.ruler.cursor;
         if self.nav.ruler.row == RulerRow::Signature && !map.is_bar_line(at) {
-            return self.flash("signatures go on bar lines");
+            return self.flash(ruler::SIG_ON_BAR_LINES);
         }
         let current = match self.nav.ruler.row {
             // The sections row names rather than values: its `a` is its own.
@@ -326,14 +326,15 @@ impl App {
     /// cursor goes to the signature row when it came from another.
     fn put_signature(&mut self, at: i64, sig: Signature, from_another_row: bool) {
         if !self.nav.tempo.is_bar_line(at) {
-            return self.flash("a time sig starts on a bar line \u{00b7} move to one first");
+            return self.flash(ruler::SIG_ON_BAR_LINES);
         }
         let next = ruler::set_signature(&self.nav.tempo, at, sig);
         let words = ruler::signature_set_words(&next, at);
-        if from_another_row {
-            self.nav.ruler.change_row(true, &next);
-        }
         self.change_tempo_map(next, "ruler value", None);
+        // Once the change has landed, the cursor goes where it did.
+        if from_another_row {
+            self.nav.ruler.change_row(true, &self.nav.tempo);
+        }
         self.flash(words);
     }
 
@@ -437,7 +438,7 @@ impl App {
             return self.flash(format!("those are {}s \u{00b7} j/k to their row", clip.row().noun()));
         }
         if self.nav.ruler.row == RulerRow::Signature && !self.nav.tempo.is_bar_line(self.nav.ruler.cursor) {
-            return self.flash("signatures go on bar lines");
+            return self.flash(ruler::SIG_ON_BAR_LINES);
         }
         let replaced = match clip {
             ruler::RulerClip::Chords(points) => ruler::chords_replaced(&self.nav.chords, points, self.nav.ruler.cursor),

@@ -9,7 +9,7 @@
 
 use phosphor_core::tempo_map::{bpm_words, Signature, TempoMap};
 
-use super::{at_words, point_at, short_bar_words, RulerRow};
+use super::{at_words, point_at, ramp_words, short_bar_words, RulerRow};
 use crate::chords::ChordTrack;
 
 /// Most messages fit one line of the smallest terminal.
@@ -58,7 +58,8 @@ fn kept_words(map: &TempoMap, from: i64, to: i64, value: &str) -> String {
 }
 
 /// The longest of `choices` that fits a line, or the last (shortest).
-fn fitting(choices: Vec<String>) -> String {
+#[must_use]
+pub fn fitting(choices: Vec<String>) -> String {
     let last = choices.last().cloned().unwrap_or_default();
     choices.into_iter().find(|s| s.chars().count() <= LINE).unwrap_or(last)
 }
@@ -73,10 +74,16 @@ pub fn tempo_set_words(map: &TempoMap, tick: i64) -> String {
     let Some(index) = point_at(map, RulerRow::Tempo, tick) else { return String::new() };
     let bpm = bpm_words(tempos[index].centibpm);
     let next = tempos.get(index + 1).map(|p| p.tick);
+    // A point that ramps is not held until the next: it is said the way
+    // every ramp is said, "(ramps to 180)".
+    let onward = match ramp_words(map, index) {
+        ramp if ramp.is_empty() => until(map, next),
+        ramp => ramp,
+    };
     if index == 0 {
         return match next {
             None => format!("song tempo now {bpm} \u{00b7} every bar"),
-            Some(_) => format!("song tempo now {bpm}{}", until(map, next)),
+            Some(_) => format!("song tempo now {bpm}{onward}"),
         };
     }
     let before = tempos[index - 1];
@@ -88,7 +95,7 @@ pub fn tempo_set_words(map: &TempoMap, tick: i64) -> String {
     };
     let at = at_words(map, tick);
     fitting(vec![
-        format!("tempo {bpm} from {at}{} \u{00b7} {kept}", until(map, next)),
+        format!("tempo {bpm} from {at}{onward} \u{00b7} {kept}"),
         format!("tempo {bpm} from {at} \u{00b7} {kept}"),
         format!("tempo {bpm} from {at}"),
     ])
@@ -177,6 +184,13 @@ mod tests {
         assert_eq!(tempo_set_words(&map, 0), "song tempo now 120 until bar 9");
         let map = set_tempo(&TempoMap::default(), BAR, 14_000);
         assert_eq!(tempo_set_words(&map, BAR), "tempo 140 from bar 2 \u{00b7} bar 1 stays 120");
+        // A ramping point is said as a ramp, never as held.
+        let map = set_tempo(&TempoMap::default(), 8 * BAR, 18_000);
+        let (map, _) = crate::state::ruler::toggle_ramp(&map, 0).unwrap();
+        assert_eq!(tempo_set_words(&map, 0), "song tempo now 120 (ramps to 180)");
+        let map = set_tempo(&set_tempo(&map, 4 * BAR, 14_000), 12 * BAR, 9_000);
+        let (map, _) = crate::state::ruler::toggle_ramp(&map, 8 * BAR).unwrap();
+        assert_eq!(tempo_set_words(&map, 8 * BAR), "tempo 180 from bar 9 (ramps to 90) \u{00b7} bars 5\u{2013}8 stay 140");
         let map = set_tempo(&TempoMap::default(), BAR + 960, 14_000);
         assert_eq!(tempo_set_words(&map, BAR + 960), "tempo 140 from bar 2.2 \u{00b7} 120 before it");
     }

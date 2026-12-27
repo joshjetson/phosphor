@@ -347,7 +347,20 @@ impl App {
             RulerRow::Chords => Scope::ChordRow,
         };
         let title = ruler::at_words(&self.nav.tempo, tick);
-        let standing = self.standing(scope, |_| (false, None));
+        // An item whose key would refuse here is dim, as on every menu.
+        let (map, chords) = (&self.nav.tempo, &self.nav.chords);
+        let track = self.nav.tracks.get(self.nav.track_cursor);
+        let refused = |key: char| match key {
+            'r' => ruler::toggle_ramp(map, tick).is_err(),
+            'd' if row == RulerRow::Chords => ruler::delete_chord(chords, tick).is_err(),
+            'd' => ruler::delete(map, row, tick).is_err(),
+            'f' => track.is_none_or(|t| t.follow_refusal().is_some() || t.chordulator_leads()),
+            _ => false,
+        };
+        let standing = self.standing(scope, |action| match action {
+            MenuAction::RulerKey(key) => (refused(key), None),
+            _ => (false, None),
+        });
         let mut menu = ContextMenu::new(scope, title, self.nav.track_cursor, at, standing);
         menu.tick = Some(tick);
         self.nav.context_menu = Some(menu);

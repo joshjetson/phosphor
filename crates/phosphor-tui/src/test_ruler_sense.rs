@@ -58,10 +58,30 @@ fn click(lanes: &mut Lanes, at: (u16, u16), button: MouseButton) {
     lanes.frame();
 }
 
-/// The cells of `row` on the strip, left to right.
+/// The cells of `row` on the strip over the lanes, left to right — every
+/// one of them taking a click as that row.
 fn strip_cells(lanes: &Lanes, row: RulerRow) -> (u16, std::ops::Range<u16>) {
-    let rect = lanes.app.mouse.hits.find(Target::Strip(row)).unwrap_or_else(|| panic!("{row:?} takes no click"));
-    (rect.y, rect.x..rect.right())
+    let y = lanes.app.mouse.hits.find(Target::Strip(row)).unwrap_or_else(|| panic!("{row:?} takes no click")).y;
+    let lanes_x = lanes.app.mouse.hits.find(Target::Ruler).unwrap();
+    let xs = lanes_x.x..lanes_x.right();
+    for x in xs.clone() {
+        assert_eq!(lanes.app.mouse.hits.at(x, y).map(|(_, t)| t), Some(Target::Strip(row)), "{row:?} at {x}");
+    }
+    (y, xs)
+}
+
+/// A click on a row's name, at the left, picks that row and keeps the bar.
+#[test]
+fn a_click_on_a_rows_name_picks_the_row() {
+    let mut lanes = open(BIG);
+    to_bar(&mut lanes, 5);
+    for row in RulerRow::ALL {
+        let (y, _) = strip_cells(&lanes, row);
+        click(&mut lanes, (2, y), MouseButton::Left);
+        assert_eq!(lanes.app.nav.ruler.row, row);
+        assert_eq!(lanes.app.nav.ruler.cursor, 4 * BAR, "the name moved the cursor");
+        assert!(lanes.app.nav.ruler.open);
+    }
 }
 
 /// The owner opened the ruler, typed 3/4 and nothing happened: the strip
@@ -266,10 +286,16 @@ fn a_right_click_opens_the_rows_menu() {
         lanes.frame();
         assert!(lanes.app.nav.ruler.open, "Esc on the menu closed the ruler");
     }
-    // "tempo here…" is `a` at the bar right-clicked.
+    // "tempo here…" is `a` at the bar right-clicked; with no change there
+    // and none after, delete and ramp would refuse, so they are dim.
     let (y, _) = strip_cells(&lanes, RulerRow::Tempo);
     click(&mut lanes, (x, y), MouseButton::Right);
     let menu = lanes.app.nav.context_menu.as_ref().unwrap();
+    let dim = |key: char| {
+        let line = (0..menu.lines().len()).find(|&i| menu.item(i) == Some(MenuAction::RulerKey(key))).unwrap();
+        menu.standing[line].dim
+    };
+    assert!(dim('d') && dim('r') && !dim('a'), "refused items are not dim");
     let line = (0..menu.lines().len()).find(|&i| menu.item(i) == Some(MenuAction::RulerKey('a'))).unwrap();
     lanes.app.run_context_line(line);
     type_line(&mut lanes.app, "90");
@@ -300,4 +326,20 @@ fn f_on_the_chord_row_makes_the_track_follow() {
     press(&mut lanes.app, KeyCode::Char('u'));
     press(&mut lanes.app, KeyCode::Char('u'));
     assert_eq!(lanes.app.nav.tracks[track].follow, Follow::Off, "u did not take the follow back");
+}
+
+/// A refusal that fills the line is said whole, without the track's name
+/// squeezing it past 60 columns.
+#[test]
+fn f_on_a_track_that_cannot_follow_says_why_on_one_line() {
+    let mut lanes = open(BIG);
+    lanes.app.create_instrument_track(crate::state::InstrumentType::DrumRack);
+    let track = lanes.app.nav.track_cursor;
+    lanes.app.nav.tracks[track].name = "a very long drum track name".into();
+    let why = lanes.app.nav.tracks[track].follow_refusal().expect("a Drum Rack follows");
+    lanes.app.nav.ruler.row = RulerRow::Chords;
+    press(&mut lanes.app, KeyCode::Char('f'));
+    assert_eq!(lanes.app.nav.tracks[track].follow, Follow::Off);
+    assert_eq!(lanes.status(), why, "the refusal was cut or lost");
+    assert!(lanes.status().chars().count() <= 60);
 }

@@ -2282,7 +2282,8 @@ renumber.
   say how to type it, and nothing changes.
 - **`f`** on the chords row makes the track you're on follow the chords
   (press again for the next way of following). See [Chord track](#chord-track--chords-the-other-tracks-can-follow).
-- **The mouse:** click a row to put the cursor there. Double-click to type a
+- **The mouse:** click a row to put the cursor there (click a row's name on
+  the left to pick that row and stay on the same bar). Double-click to type a
   value there (the same as `a`). Right-click for that row's menu. Clicking the
   bar numbers moves the cursor to that bar.
 - **`d`** deletes the change under the cursor — it asks first. Bar 1 always

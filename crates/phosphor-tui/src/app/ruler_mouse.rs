@@ -25,9 +25,13 @@ impl App {
 
     /// A click on `row` of the strip at the pointer: the cursor there — a
     /// point being carried put down where it was first — and, the second
-    /// of two, `a` there.
+    /// of two, `a` there. On the row's name, at the left, the row is
+    /// picked and the cursor keeps its bar.
     pub(super) fn click_strip(&mut self, row: RulerRow, double: bool) {
-        let Some(tick) = self.mouse.at.and_then(|(x, _)| self.strip_tick(row, x)) else { return };
+        let tick = self.mouse.at.and_then(|(x, _)| self.strip_tick(row, x)).unwrap_or_else(|| {
+            let (map, cursor) = (&self.nav.tempo, self.nav.ruler.cursor);
+            if row.on_bars() { map.bar_start(map.bar_at(cursor)) } else { cursor }
+        });
         self.ruler_on(row, tick);
         if double {
             self.press_code(KeyCode::Char('a'), KeyModifiers::NONE);

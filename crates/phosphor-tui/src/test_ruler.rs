@@ -307,7 +307,8 @@ mod tests {
         press(&mut app, KeyCode::Char('j'));
         app.nav.ruler.cursor = BAR + 960;
         press(&mut app, KeyCode::Char('a'));
-        assert_eq!(status(&app), "signatures go on bar lines");
+        // One refusal, one wording, wherever a time sig is put off a bar.
+        assert_eq!(status(&app), phosphor_app::state::ruler::SIG_ON_BAR_LINES);
         assert!(!app.nav.input_modal.open, "the value field opened off a bar line");
 
         app.nav.ruler.cursor = 0;

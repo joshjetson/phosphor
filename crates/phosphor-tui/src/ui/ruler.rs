@@ -301,6 +301,8 @@ pub(super) fn render_ruler_strip(frame: &mut Frame, area: Rect, nav: &NavState, 
         }
         frame.render_widget(Paragraph::new(Line::from(spans)), cols[0]);
         frame.render_widget(Paragraph::new(Span::styled("\u{2502}", theme::border_style())), cols[1]);
+        // The row's name picks the row, as its cells do.
+        hits.add(cols[0], Target::Strip(name));
 
         let w = cols[2].width as usize;
         if w == 0 {
