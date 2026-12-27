@@ -1949,8 +1949,10 @@ A clip of 16, 64 or 128 bars is as easy to get around as a short one.
   wheel zooms; some terminals keep `Ctrl`+wheel for their font size, and
   the wheel over the strip always works.
 - **Go to a bar.** `G`, type the bar number, `Enter`. Bars are the song's
-  bars, the same numbers the transport and the lanes show. Zoomed out, the
-  roll numbers bars instead of columns, so typing a digit asks for a bar.
+  bars, the same numbers the transport and the lanes show. The digits
+  still jump to a column, as they always have — until you zoom out so far
+  that one cell of the screen holds more than one grid step; then typing a
+  digit asks for a bar instead.
 - **Next clip.** `)` opens the track's next clip and `(` the one before,
   without leaving the roll. You can also click `◀` or `▶` beside
   `clip 2/5` at the top. Your zoom stays the same, and the lanes' cursor
@@ -2146,7 +2148,8 @@ each note starts. `Space` then `*` steps the setting: **off** (the screen
 as it always was, nothing flashing — the light choice over SSH, on a
 Raspberry Pi, or if flashing bothers you), **calm** (glow and a few
 sparks) and back to **full**. What you pick is kept for the next time you
-start Phosphor.
+start Phosphor. If you had motion on calm before, it moves to full once
+when you update; `Space` then `*` puts calm back.
 
 **The scope.** `Space` then `=` puts the scope where the clip view was:
 the mix as it leaves for your speakers. On the left, a vectorscope — a
@@ -4757,7 +4760,8 @@ session keeps both. Full section:
 
 **Zoom** — The lanes: `z` closer, `Z` further out (in the tracks pane).
 The piano roll: `z` / `Z` the same way, `w` the whole clip or the
-highlight and back, `Ctrl`+wheel, or the wheel over the strip at the top.
+highlight and back, `Ctrl`+wheel or `Alt`+wheel, or the wheel over the
+strip at the top.
 See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g).
 
 ---
@@ -5348,7 +5352,7 @@ for the bank: songs open on the program they were saved on.
 |-----|--------|
 | `h` / `l` | Navigate between columns (beats) |
 | `j` / `k` | Scroll up/down through notes |
-| `1-9` | Jump to column by number (zoomed out, where the header shows bars: go to that bar) |
+| `1-9` | Jump to column by number (zoomed out so one cell holds more than one grid step: go to that bar) |
 | `z` / `Z` | Zoom in / out — from one beat to the whole clip |
 | `w` | The whole clip (or the highlight) · `w` again goes back |
 | `G` | Go to a bar (the song's bar number, as on the transport) |
@@ -5422,6 +5426,7 @@ Note-level editing. Where the Right Left Trick operates on whole columns, edit m
 | `%` | Chance: the note plays less often, 100 → 90 → 75 → 50 → 25 → 10 → 100 |
 | `d` | Delete cursor note |
 | `u` | Undo |
+| `z` / `Z` / `w` | Zoom in / out about the cursor note, the whole clip — as while browsing |
 | `Esc` / `e` | Exit edit mode |
 
 **Select** (triggered by `Shift`+direction from navigate)

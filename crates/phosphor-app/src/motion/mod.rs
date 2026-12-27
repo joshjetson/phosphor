@@ -39,8 +39,8 @@ pub enum Level {
 /// The `config.json` key.
 const KEY: &str = "motion";
 
-/// The `config.json` key saying the player set motion themselves, rather
-/// than the setting being whatever a version opened with.
+/// The `config.json` key saying motion was set since full became the
+/// default, so a calm there is kept rather than moved to full.
 const CHOSEN_KEY: &str = "motion_chosen";
 
 /// A frame slower than this throws no sparks: a struggling screen — a
@@ -109,12 +109,12 @@ impl Level {
         Self::from_saved(word.as_ref().and_then(|v| v.as_str()), chosen)
     }
 
-    /// The setting a `config.json` holds: its word, and whether the player
-    /// set it by hand. Before full became the default, the first version
-    /// with motion opened on calm and could leave `calm` in the file
-    /// without the player ever choosing it — so a calm nobody chose is
-    /// read as the new default. An `off` is kept whoever wrote it: nothing
-    /// starts flashing on a screen that asked for it not to.
+    /// The setting a `config.json` holds: its word, and whether it was set
+    /// since full became the default. Players on calm from the version
+    /// before — which opened on calm, and wrote `calm` when Space+* was
+    /// stepped to it — are moved to full once; Space+* puts calm back, and
+    /// that choice is kept. An `off` is always kept: nothing starts
+    /// flashing on a screen that asked for it not to.
     #[must_use]
     pub fn from_saved(word: Option<&str>, chosen: bool) -> Self {
         match word {
@@ -214,12 +214,12 @@ impl Motion {
 mod tests {
     use super::Level;
 
-    /// Full for a new player and for a calm the last version left without
-    /// asking; a choice made by hand, and any off, are kept.
+    /// Full for a new player, and once for a player on calm from the
+    /// version before; a calm set since, and any off, are kept.
     #[test]
     fn motion_defaults_to_full_and_keeps_a_real_choice() {
         assert_eq!(Level::from_saved(None, false), Level::Full);
-        assert_eq!(Level::from_saved(Some("calm"), false), Level::Full, "an untouched calm is upgraded");
+        assert_eq!(Level::from_saved(Some("calm"), false), Level::Full, "an older calm is moved to full once");
         assert_eq!(Level::from_saved(Some("calm"), true), Level::Calm);
         assert_eq!(Level::from_saved(Some("off"), false), Level::Off);
         assert_eq!(Level::from_saved(Some("off"), true), Level::Off);

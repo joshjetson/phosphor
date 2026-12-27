@@ -57,6 +57,7 @@ roll_nav_key	Char('8')	a bar typed while zoomed out: needs a keyboard; the arrow
 roll_nav_key	Char('9')	a bar typed while zoomed out: needs a keyboard; the arrows reach the same place
 roll_nav_key	Char('G')	going to a bar: typing a bar needs a keyboard; the arrows reach the same place
 roll_nav_key	Char('Z')	the roll's zoom out: w on the deck shows the whole clip, z zooms back in
+handle_edit_mode_keys	Char('Z')	the roll's zoom out in note editing: w on the deck shows the whole clip, z zooms back in
 roll_nav_key	End	the roll's last column: the arrows reach the same place
 roll_nav_key	Home	the roll's first column: the arrows reach the same place
 roll_nav_key	PageDown	a page along the roll: the arrows reach the same place

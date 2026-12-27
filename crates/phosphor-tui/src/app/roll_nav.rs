@@ -44,9 +44,11 @@ impl App {
             KeyCode::End => pr.cursor_to_edge(true),
             KeyCode::PageUp => pr.page(false),
             KeyCode::PageDown => pr.page(true),
-            // The header numbers bars once columns are too narrow to carry
-            // a number each: a digit then asks for the bar it starts.
-            KeyCode::Char(c @ '0'..='9') if pr.shows_bar_numbers() => self.ask_roll_bar(Some(c)),
+            // Zoomed out past a grid step a cell, a column number is no
+            // place to aim at: a digit then asks for the bar it starts.
+            // At the opening width and closer the digits jump to columns,
+            // as they always have.
+            KeyCode::Char(c @ '0'..='9') if pr.digits_go_to_bars() => self.ask_roll_bar(Some(c)),
             _ => return false,
         }
         true
@@ -66,6 +68,15 @@ impl App {
         let zoom = pr.zoom.words().unwrap_or_default();
         let view = self.nav.roll_view_words().unwrap_or_default();
         self.flash(format!("zoom {zoom} \u{b7} {view}"));
+    }
+
+    /// The column the note under edit mode's cursor starts in: what its
+    /// zoom keys zoom about.
+    pub(crate) fn edit_cursor_column(&self) -> Option<usize> {
+        let clip = self.nav.active_clip()?;
+        let note = clip.notes.get(self.nav.clip_view.piano_roll.edit_cursor)?;
+        let count = self.nav.clip_view.piano_roll.column_count;
+        Some(Self::column_of_tick(note.start_tick, count, clip.content_ticks()) as usize)
     }
 
     /// `w`: the whole clip, or the highlight — and back.
@@ -108,19 +119,19 @@ impl App {
     /// `(` / `)`: the track's clip before or after this one, in the roll
     /// with the zoom and the pitch kept, the window on its first note. The
     /// lanes' cursor goes with it, so Esc lands on the clip being edited.
+    /// A track keeps its clips in time order (`TrackState::order_clips`),
+    /// so the next clip is the next place, and its number is the one the
+    /// header and the lanes show.
     pub(crate) fn step_roll_clip(&mut self, delta: i64) {
         let Some((track, now)) = self.nav.clip_view_target else { return };
         let Some(clips) = self.nav.tracks.get(track).map(|t| &t.clips) else { return };
-        let mut order: Vec<usize> = (0..clips.len()).collect();
-        order.sort_by_key(|&i| clips[i].start_tick);
-        let Some(at) = order.iter().position(|&i| i == now) else { return };
-        let Some(&next) = order.get(at.wrapping_add_signed(delta as isize)) else {
+        let Some(next) = now.checked_add_signed(delta as isize).filter(|&i| i < clips.len()) else {
             return self.flash(if delta < 0 { "this is the track's first clip" } else { "this is the track's last clip" });
         };
         // The song tick of its first note, or of its start when it has none.
         let start = clips[next].start_tick;
         let lands = start + clips[next].notes.iter().map(|n| n.start_tick).min().unwrap_or(0);
-        let (count, place) = (order.len(), order.iter().position(|&i| i == next).unwrap_or(0) + 1);
+        let (count, place) = (clips.len(), next + 1);
         let pr = &self.nav.clip_view.piano_roll;
         let (pitch, bottom) = (pr.cursor_note, pr.view_bottom_note);
         self.nav.track_cursor = track;
@@ -176,7 +187,15 @@ impl App {
         let cv = &self.nav.clip_view;
         let pr = &cv.piano_roll;
         let shown = self.nav.clip_view_visible && cv.clip_tab == ClipTab::PianoRoll && !self.nav.clip_view_is_audio();
-        let held = pr.focus != PianoRollFocus::Navigation || pr.highlight_locked || pr.edit_mode;
+        // A press held on the roll — a note carried, a note drawn and
+        // stretched, a box being drawn, a right-drag erasing, the strip —
+        // keeps its page too, or what is under the pointer jumps away; and
+        // the lane drawing under a column it shares.
+        let held = pr.focus != PianoRollFocus::Navigation
+            || pr.highlight_locked
+            || pr.edit_mode
+            || pr.automation_focus
+            || self.mouse.grab.is_some();
         let count = pr.column_count;
         let at = self.nav.active_clip().filter(|_| shown && !held).and_then(|clip| {
             let pos = clip.content_position(snap.position_ticks)?;

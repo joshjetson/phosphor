@@ -365,9 +365,32 @@ fn header_line(nav: &NavState, clip: Option<&Clip>, notes: &[phosphor_core::clip
     spans.push(Span::styled("\u{2502}", theme::border_style()));
     let bright = theme::amber_bright().add_modifier(Modifier::BOLD);
     if let Some(col_w) = win.col_w().filter(|_| win.numbers_columns()) {
+        // A number every column, or — once they would run together, past
+        // column 99 — every second or fourth; the cursor's column always.
+        let every = win.number_every();
+        let mut row = String::new();
+        let mut lit: Option<(usize, usize)> = None;
         for abs_col in win.first..win.first + win.cols {
-            let s = if abs_col == pr.column { bright } else { theme::dim() };
-            spans.push(Span::styled(format!("{:<col_w$}", abs_col + 1), s));
+            let x = (abs_col - win.first) * col_w;
+            let label = (abs_col + 1).to_string();
+            let numbered = abs_col % every == 0 || abs_col == pr.column;
+            // Not over a number already written, nor past the grid's end.
+            // The row is digits and spaces, so its length is its width.
+            if numbered && row.len() <= x && x + label.len() <= win.cells {
+                row.extend(std::iter::repeat_n(' ', x - row.len()));
+                if abs_col == pr.column {
+                    lit = Some((x, x + label.len()));
+                }
+                row.push_str(&label);
+            }
+        }
+        match lit {
+            Some((a, b)) => {
+                spans.push(Span::styled(row[..a].to_string(), theme::dim()));
+                spans.push(Span::styled(row[a..b].to_string(), bright));
+                spans.push(Span::styled(row[b..].to_string(), theme::dim()));
+            }
+            None => spans.push(Span::styled(row, theme::dim())),
         }
         return Line::from(spans);
     }

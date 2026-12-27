@@ -32,9 +32,56 @@ pub(crate) fn box_cells(win: &RollWindow, count: usize, w: usize) -> (usize, usi
     (x0.min(w.saturating_sub(1)), x1)
 }
 
-/// The strip's line, `w` cells of clip after a label in the keys' column.
-/// One pass over the clip's notes a frame — it is a picture of the whole
-/// clip, the same pass the lanes make for every clip they show.
+/// Which clip, as it stands, and at what width, a strip's dots were drawn
+/// for: the clip's place and its notes' buffer and count, the song's edit
+/// id (which moves with every edit, undo and redo), the clip's span and
+/// the strip's cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Drawn {
+    clip: usize,
+    notes: usize,
+    len: usize,
+    edit: u64,
+    /// The history's clearings, for a new song's clip landing where an
+    /// old one was with the edit id started again.
+    cleared: u64,
+    span: (i64, i64),
+    w: usize,
+}
+
+thread_local! {
+    /// The last strip drawn: a frame that changes nothing draws it from
+    /// here rather than walking the whole clip again — the screen's thread
+    /// is the only one that draws it.
+    static STRIP: std::cell::RefCell<Option<(Drawn, Vec<u8>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f` with the strip's braille, a byte a cell: the lanes' picture of a
+/// clip (`note_dots`), drawn once for each clip as it stands and each
+/// width.
+fn with_strip_dots<R>(nav: &NavState, clip: &Clip, w: usize, f: impl FnOnce(&[u8]) -> R) -> R {
+    let key = Drawn {
+        clip: std::ptr::from_ref(clip) as usize,
+        notes: clip.notes.as_ptr() as usize,
+        len: clip.notes.len(),
+        edit: nav.undo_stack.edit_id(),
+        cleared: phosphor_app::state::note_order::history_cleared(),
+        span: (clip.start_tick, clip.content_ticks()),
+        w,
+    };
+    STRIP.with(|cell| {
+        let mut kept = cell.borrow_mut();
+        if kept.as_ref().is_none_or(|(drawn, _)| *drawn != key) {
+            let view = LaneWindow::over_ticks(&nav.tempo, clip.start_tick, clip.start_tick + clip.content_ticks());
+            *kept = Some((key, super::lanes::note_dots(&view, clip, w, 1).swap_remove(0)));
+        }
+        f(kept.as_ref().map_or(&[][..], |(_, dots)| dots.as_slice()))
+    })
+}
+
+/// The strip's line, `w` cells of clip after a label in the keys' column;
+/// its picture comes from the last frame's unless the clip or the width
+/// changed.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn line(nav: &NavState, clip: Option<&Clip>, win: &RollWindow, w: usize, key_w: usize, rect: Rect, tc: Color, hits: &mut HitMap) -> Line<'static> {
     let count = nav.clip_view.piano_roll.column_count.max(1);
@@ -48,24 +95,24 @@ pub(super) fn line(nav: &NavState, clip: Option<&Clip>, win: &RollWindow, w: usi
         return Line::from(spans);
     };
     hits.add(Rect::new(rect.x + key_w as u16 + 1, rect.y, w as u16, 1), Target::Overview);
-    let view = LaneWindow::over_ticks(&nav.tempo, clip.start_tick, clip.start_tick + clip.content_ticks());
-    let dots = super::lanes::note_dots(&view, clip, w, 1);
     let (b0, b1) = box_cells(win, count, w);
     let outside = Style::default().fg(theme::dim_color(tc, 55)).bg(theme::bg_val());
     let inside = Style::default().fg(tc).bg(theme::selection_bg()).add_modifier(Modifier::BOLD);
-    let mut text = String::new();
-    let mut cur = outside;
-    for (x, &bits) in dots[0].iter().enumerate() {
-        let style = if (b0..b1).contains(&x) { inside } else { outside };
-        if style != cur && !text.is_empty() {
-            spans.push(Span::styled(std::mem::take(&mut text), cur));
+    with_strip_dots(nav, clip, w, |dots| {
+        let mut text = String::new();
+        let mut cur = outside;
+        for (x, &bits) in dots.iter().enumerate() {
+            let style = if (b0..b1).contains(&x) { inside } else { outside };
+            if style != cur && !text.is_empty() {
+                spans.push(Span::styled(std::mem::take(&mut text), cur));
+            }
+            cur = style;
+            // An empty stretch inside the box still shows the box.
+            text.push(if bits == 0 { ' ' } else { char::from_u32(0x2800 + u32::from(bits)).unwrap_or(' ') });
         }
-        cur = style;
-        // An empty stretch inside the box still shows the box.
-        text.push(if bits == 0 { ' ' } else { char::from_u32(0x2800 + u32::from(bits)).unwrap_or(' ') });
-    }
-    if !text.is_empty() {
-        spans.push(Span::styled(text, cur));
-    }
+        if !text.is_empty() {
+            spans.push(Span::styled(text, cur));
+        }
+    });
     Line::from(spans)
 }

@@ -76,6 +76,8 @@ thread_local! {
     /// How many sorts this thread has done: a test proves frames that
     /// change nothing sort nothing.
     static SORTS: Cell<usize> = const { Cell::new(0) };
+    /// How many times the history has been cleared on this thread.
+    static CLEARED: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Forget every order this thread keeps: the song's history was cleared —
@@ -84,6 +86,15 @@ thread_local! {
 /// as many notes would otherwise read the old notes' order.
 pub fn forget_orders() {
     ORDERS.with(|cell| cell.borrow_mut().clear());
+    CLEARED.with(|n| n.set(n.get() + 1));
+}
+
+/// How many times the song's history has been cleared on this thread:
+/// for other pictures kept by the edit id — the roll's overview strip — to
+/// key by too, for the reason [`forget_orders`] gives.
+#[must_use]
+pub fn history_cleared() -> u64 {
+    CLEARED.with(Cell::get)
 }
 
 /// Sorts done on this thread so far.
