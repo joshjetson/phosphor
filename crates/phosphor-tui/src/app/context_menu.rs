@@ -94,7 +94,14 @@ fn keys_of(action: MenuAction, scope: Scope) -> Option<(Spot, Vec<Key>)> {
         | MenuAction::PrevBank
         | MenuAction::NextPatch
         | MenuAction::PrevPatch
-        | MenuAction::PickBank => return None,
+        | MenuAction::PickBank
+        | MenuAction::ZoomIn
+        | MenuAction::ZoomOut
+        | MenuAction::WholeClip
+        | MenuAction::GoToBar
+        | MenuAction::GoToPlayhead
+        | MenuAction::PrevClip
+        | MenuAction::NextClip => return None,
     })
 }
 
@@ -104,7 +111,13 @@ impl App {
     pub(super) fn has_menu(&self, target: Target) -> bool {
         matches!(
             target,
-            Target::Track(..) | Target::ClipEdge(..) | Target::Ruler | Target::Strip(_) | Target::Brace(_) | Target::Section(_)
+            Target::Track(..)
+                | Target::ClipEdge(..)
+                | Target::Ruler
+                | Target::Strip(_)
+                | Target::Brace(_)
+                | Target::Section(_)
+                | Target::Overview
         )
             || self.program_menu_control(target).is_some()
             || self.routed_knob(target).is_some()
@@ -151,6 +164,10 @@ impl App {
             Target::Track(t, _) => (t, None),
             Target::Ruler | Target::Brace(_) | Target::Section(_) => return self.open_ruler_menu(target, at),
             Target::Strip(row) => return self.open_strip_menu(row, at),
+            Target::Overview => {
+                self.open_roll_menu(at);
+                return true;
+            }
             _ => return false,
         };
         if self.nav.tracks.get(track).is_none() || self.make_way(target, false) {
@@ -526,6 +543,13 @@ impl App {
             MenuAction::NextBank | MenuAction::PrevBank | MenuAction::NextPatch | MenuAction::PrevPatch | MenuAction::PickBank => {
                 self.run_program_item(action);
             }
+            MenuAction::ZoomIn
+            | MenuAction::ZoomOut
+            | MenuAction::WholeClip
+            | MenuAction::GoToBar
+            | MenuAction::GoToPlayhead
+            | MenuAction::PrevClip
+            | MenuAction::NextClip => self.run_roll_item(action),
             _ => self.run_as_keys(action, menu.scope, track, clip),
         }
     }

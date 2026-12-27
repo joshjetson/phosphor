@@ -72,9 +72,10 @@ pub(crate) enum Target {
     /// cursor there, a click runs it as Enter does.
     ContextRow(usize),
     /// A row of the piano roll's grid as drawn: its pitch, the column at
-    /// its left edge and the cells a column takes. The map hands out the
-    /// cell under the pointer instead — see [`Target::RollCell`].
-    RollRow { pitch: u8, first: u16, col_w: u16 },
+    /// its left edge and how many columns its width holds (see
+    /// `RollWindow`). The map hands out the cell under the pointer instead
+    /// — see [`Target::RollCell`].
+    RollRow { pitch: u8, first: u16, cols: u16 },
     /// A cell of the piano roll's grid: the column and the pitch the roll's
     /// cursor walks to with h/l and j/k.
     RollCell { col: u16, pitch: u8 },
@@ -83,12 +84,20 @@ pub(crate) enum Target {
     /// A note's last cell, the end a drag stretches.
     NoteEnd(usize),
     /// A row of the lane under the notes as drawn: the column at its left
-    /// edge, the cells a column takes, and the value a click on the row
-    /// sets. The map hands out the cell — see [`Target::LaneCell`].
-    LaneRow { first: u16, col_w: u16, value: u8 },
+    /// edge, how many columns its width holds, and the value a click on
+    /// the row sets. The map hands out the cell — see [`Target::LaneCell`].
+    LaneRow { first: u16, cols: u16, value: u8 },
     /// A cell of the lane under the notes: the column the lane's h and l
     /// walk to, and the value a click there sets.
     LaneCell { col: u16, value: u8 },
+    /// The overview strip over the roll: the whole clip, the window shown
+    /// boxed on it. A click centres the window there, a drag carries the
+    /// box, a drag on its end zooms, the wheel zooms — see `roll_nav`.
+    Overview,
+    /// The ◀ or ▶ beside the clip's number over the roll: the track's
+    /// clip before (`false`) or after (`true`), as `(` and `)` — from
+    /// wherever the keys are.
+    RollClip(bool),
     /// A key of a drawn keyboard, by the room it is in and its pitch.
     PianoKey(KeyRoom, u8),
     /// A triangle of the Tonnetz's lattice, by its chord (a triad index):
@@ -318,7 +327,8 @@ impl Target {
             | Self::Ruler
             | Self::Strip(_)
             | Self::RollRow { .. }
-            | Self::LaneRow { .. } => false,
+            | Self::LaneRow { .. }
+            | Self::Overview => false,
             Self::Track(_, TrackElement::Clip(_)) | Self::ClipEdge(..) | Self::PianoKey(..) | Self::Control(_) => true,
             Self::Playground(Spot::Circle(_) | Spot::Add) => true,
             _ => rect.height == 1,
@@ -329,13 +339,17 @@ impl Target {
     /// the piano roll or of its lane is the cell under the pointer, at that
     /// cell's rect. Everything else is what it was drawn as.
     fn at_cell(self, rect: Rect, x: u16) -> (Rect, Target) {
-        let (first, col_w) = match self {
-            Self::RollRow { first, col_w, .. } | Self::LaneRow { first, col_w, .. } => (first, col_w.max(1)),
+        let (first, cols) = match self {
+            Self::RollRow { first, cols, .. } | Self::LaneRow { first, cols, .. } => (first, cols),
             _ => return (rect, self),
         };
-        let k = (x - rect.x) / col_w;
-        let cell = Rect { x: rect.x + k * col_w, width: col_w.min(rect.right() - rect.x - k * col_w), ..rect };
-        let col = first + k;
+        // The roll's own mapping, so a click lands on the column drawn
+        // under it at every zoom.
+        let window = phosphor_app::state::RollWindow { first: usize::from(first), cols: usize::from(cols.max(1)), cells: usize::from(rect.width.max(1)) };
+        let col = window.col_at(usize::from(x - rect.x));
+        let (x0, x1) = window.span(col).unwrap_or((0, 1));
+        let cell = Rect { x: rect.x + x0 as u16, width: (x1 - x0) as u16, ..rect };
+        let col = col as u16;
         match self {
             Self::LaneRow { value, .. } => (cell, Self::LaneCell { col, value }),
             Self::RollRow { pitch, .. } => (cell, Self::RollCell { col, pitch }),
@@ -571,6 +585,9 @@ pub(crate) fn tip(target: Target, nav: &NavState) -> Option<String> {
         }
         Target::LaneCell { value, .. } => format!("{value} {d} click sets it {d} drag draws a line {d} key kj"),
         Target::RollCell { .. } => format!("empty {d} click draws a note {d} ctrl+drag selects {d} n"),
+        Target::Overview => format!("whole clip {d} click goes there {d} drag an end zooms {d} z/Z"),
+        Target::RollClip(false) => format!("previous clip on the track {d} click opens it {d} key ("),
+        Target::RollClip(true) => format!("next clip on the track {d} click opens it {d} key )"),
         Target::Note(i) => {
             let name = nav.active_clip().and_then(|c| c.notes.get(i)).map_or(String::new(), |n| note_name(n.note));
             format!("{name} {d} drag moves {d} right-click deletes {d} d")

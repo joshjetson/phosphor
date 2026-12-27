@@ -168,7 +168,8 @@ Tell us what you think, and what you're making, on
 [Device faces](#device-faces--see-the-sound-eight-knobs-at-a-time-v) ·
 [Motion and the scope](#motion--the-screen-moves-with-the-music-space)
 
-**Writing** — [Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob) ·
+**Writing** — [Long clips in the piano roll](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g) ·
+[Euclidean rhythms](#euclidean-rhythms--spread-hits-evenly-with-one-knob) ·
 [Chance](#chance--notes-that-sometimes-play) ·
 [Velocity lane](#velocity-lane--how-hard-each-note-plays) ·
 [Chord track](#chord-track--chords-the-other-tracks-can-follow) ·
@@ -1795,6 +1796,7 @@ Mac reaching a Linux box keeps `Ctrl`+click for adding clips.
 | The ruler's time sig row | time sig here… `a`, delete change… `d` |
 | The ruler's chords row | chord here… `a`, progression… `P`, track follows chords `f`, delete chord… `d` |
 | An instrument's patch, or the bank over it | next bank `L`, previous bank `H`, next patch in bank `l`, previous patch in bank `h`, pick bank… (double-click: type its name, like `A2`) |
+| The strip over the piano roll | zoom in `z`, zoom out `Z`, whole clip or highlight `w`, go to bar… `G`, go to playhead `g`, previous clip `(`, next clip `)` |
 
 Right-clicking a clip that isn't selected selects it. Right-clicking one of
 several selected clips keeps them all. **Split here** cuts at the pointer,
@@ -1924,6 +1926,46 @@ learning (a chord, a progression, a zone's root, a sampler source) or in
 the practice room are not kept.
 
 ---
+
+## Long clips in the piano roll — zoom, the strip, go to a bar (`z`, `w`, `G`)
+
+A clip of 16, 64 or 128 bars is as easy to get around as a short one.
+
+- **Zoom.** `z` zooms in, `Z` zooms out, around the cursor — from one beat
+  up to 128 bars, and then the whole clip. These are the same keys that
+  zoom the lanes. The line over the roll says where you are:
+  `bars 9-16 of 64 · zoom 8 bars`.
+- **The whole clip.** `w` shows the whole clip. If you have notes
+  highlighted, it shows just those. Press `w` again to go back to where
+  you were.
+- **The strip.** On a tall enough screen, a strip across the top of the
+  roll shows the whole clip, with the part you're looking at boxed. Click
+  the strip to jump there. Drag the box to move along the clip. Drag the
+  box's left or right end to zoom. The mouse wheel over the strip zooms,
+  and a right-click opens a menu with these keys.
+- **Scroll with the mouse.** Swipe sideways on a trackpad, tilt the wheel,
+  or hold `Shift` and turn it: the roll scrolls through the clip. The plain
+  wheel still moves up and down the keyboard. `Ctrl` or `Alt` with the
+  wheel zooms; some terminals keep `Ctrl`+wheel for their font size, and
+  the wheel over the strip always works.
+- **Go to a bar.** `G`, type the bar number, `Enter`. Bars are the song's
+  bars, the same numbers the transport and the lanes show. Zoomed out, the
+  roll numbers bars instead of columns, so typing a digit asks for a bar.
+- **Next clip.** `)` opens the track's next clip and `(` the one before,
+  without leaving the roll. You can also click `◀` or `▶` beside
+  `clip 2/5` at the top. Your zoom stays the same, and the lanes' cursor
+  moves with you, so `Esc` lands on the clip you were editing.
+- **Follow the playhead.** While the song plays, the roll turns the page
+  when the playhead runs off the edge. Scroll by hand and it stays where
+  you put it (the top line says `follow paused: g`); `g` or playing again
+  brings it back. You can turn this off in the `[settings]` tab (follow).
+- `Home` / `End` go to the clip's first and last column. `PgUp` / `PgDn`
+  move a whole window, keeping a bar of what you were looking at.
+
+Zoomed far out, one cell of the screen can hold several grid steps, so `h`
+and `l` move a cell at a time and the snap grid stays as you set it. Zoom
+in to place notes precisely. Zooming and scrolling only change what you
+see, so nothing goes into undo and nothing is saved with the song.
 
 ## Chance — notes that sometimes play
 
@@ -2099,11 +2141,12 @@ While the song plays, the screen shows what you are hearing:
   the transport show how busy the drums, the instruments, the audio
   tracks and the effect returns are, on a wide enough terminal.
 
-`Space` then `*` steps the setting: **calm** (the first one: glow and a
-few sparks), **full** (more sparks, and a flash on the lanes as each note
-starts) and **off** (the screen as it always was, nothing flashing — the
-light choice over SSH, on a Raspberry Pi, or if flashing bothers you). It
-is kept for the next time you start Phosphor.
+Motion starts on **full**: plenty of sparks, and a flash on the lanes as
+each note starts. `Space` then `*` steps the setting: **off** (the screen
+as it always was, nothing flashing — the light choice over SSH, on a
+Raspberry Pi, or if flashing bothers you), **calm** (glow and a few
+sparks) and back to **full**. What you pick is kept for the next time you
+start Phosphor.
 
 **The scope.** `Space` then `=` puts the scope where the clip view was:
 the mix as it leaves for your speakers. On the left, a vectorscope — a
@@ -4269,6 +4312,10 @@ voicing. `c` on the `[trk fx]` tab prints the followed notes into the clip.
 track and press `F`; `Esc` on its row while it renders asks whether to cancel. The row says `frz`.
 `F` again (or `u`) unfreezes.
 
+**Go to a bar (piano roll)** — Open the piano roll, press `G`, type the
+bar number (the song's, as on the transport), `Enter`. See
+[Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g).
+
 **Grid and snap** — Select the track, `Space+3`, `Tab` until `[settings]`:
 `j`/`k` between grid, snap, default velocity and record quantize; `h`/`l`
 change each. The loop brace's own grid is `g` inside the loop editor (see
@@ -4344,6 +4391,11 @@ line under the circles): its rack opens, the same as a track's — `a` adds,
 goes back. The effects play wherever the loop plays, the cue included. See
 [Effects on a loop](#effects-on-a-loop).
 
+**Long clips (piano roll)** — Open the piano roll: `z` / `Z` zoom, `w` the
+whole clip, `G` a bar, `(` / `)` the track's previous / next clip; the
+strip at the top is the whole clip to click and drag. See
+[Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g).
+
 **Loop** — `Space+L` from anywhere focuses the loop brace; `Enter` toggles
 looping on/off. `h`/`l` move the start marker, `H`/`L` the end, and `g`
 cycles the marker grid — bar → beat → 1/8 → 1/16 → 1/32 — so the brace can
@@ -4388,7 +4440,7 @@ until `[inst]`, `v` for the panel, walk to a knob, `a`: `j`/`k` a source,
 `Enter`, `h`/`l` how far it moves the knob, `Enter` keeps it. `A` on the
 knob lists what moves it. See [The Wavetable](#the-wavetable).
 
-**Motion (sparks and glow)** — `Space+*` steps it off → calm → full. See
+**Motion (sparks and glow)** — On full to start; `Space+*` steps it off → calm → full. See
 [Motion](#motion--the-screen-moves-with-the-music-space).
 
 **Move circles (the playground's canvas)** — In the playground
@@ -4702,6 +4754,11 @@ high. `D` takes a zone off the bed after a y/n, and `u` brings it back with
 its audio. `K` again returns to pads — neither bed destroys the other, and a
 session keeps both. Full section:
 [Sampler](#sampler--a-sound-on-every-key).
+
+**Zoom** — The lanes: `z` closer, `Z` further out (in the tracks pane).
+The piano roll: `z` / `Z` the same way, `w` the whole clip or the
+highlight and back, `Ctrl`+wheel, or the wheel over the strip at the top.
+See [Long clips](#long-clips-in-the-piano-roll--zoom-the-strip-go-to-a-bar-z-w-g).
 
 ---
 
@@ -5291,7 +5348,13 @@ for the bank: songs open on the program they were saved on.
 |-----|--------|
 | `h` / `l` | Navigate between columns (beats) |
 | `j` / `k` | Scroll up/down through notes |
-| `1-9` | Jump to column by number |
+| `1-9` | Jump to column by number (zoomed out, where the header shows bars: go to that bar) |
+| `z` / `Z` | Zoom in / out — from one beat to the whole clip |
+| `w` | The whole clip (or the highlight) · `w` again goes back |
+| `G` | Go to a bar (the song's bar number, as on the transport) |
+| `(` / `)` | The previous / next clip on the track, without leaving the roll |
+| `Home` / `End` | The clip's first / last column |
+| `PgUp` / `PgDn` | A window back / on |
 | `Enter` | Select column (enter edit mode) |
 | `n` | Toggle note at cursor (draw or remove) — on an empty track this makes the clip, and the status bar says so |
 | `f` | Fold the rows to the song key (rows holding a note stay, out-of-key ones in red) · `f` again unfolds |

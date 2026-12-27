@@ -77,6 +77,7 @@ mod mouse_lists;
 mod mouse_modes;
 mod mouse_organ;
 mod mouse_roll;
+mod roll_nav;
 mod mouse_steps;
 mod mouse_wave;
 mod organ_keys;
@@ -1180,6 +1181,8 @@ impl App {
             self.nav.playhead_ticks = self.engine.transport.position_ticks();
             self.nav.tempo_bpm = self.nav.tempo.bpm_at(self.nav.playhead_ticks) as f32;
             self.follow_layout(term_w, term_h);
+            // The roll turns its page when the playhead leaves it.
+            self.follow_roll(&snapshot);
             // The meters' peak ticks, peak numbers and clip lights, read off
             // the strips once for the frame about to be drawn.
             self.nav.meters.update(&self.nav.tracks, snapshot.playing, phosphor_midi::clock::now_micros() / 1_000);

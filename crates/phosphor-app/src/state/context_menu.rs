@@ -73,6 +73,14 @@ pub enum MenuAction {
     PrevPatch,
     /// A bank by its name, typed into the bank row as a double click asks.
     PickBank,
+    /// The piano roll's overview strip's: its navigation keys.
+    ZoomIn,
+    ZoomOut,
+    WholeClip,
+    GoToBar,
+    GoToPlayhead,
+    PrevClip,
+    NextClip,
 }
 
 /// One line of a menu: an item, or the rule between two groups of them.
@@ -211,8 +219,22 @@ pub const PROGRAM: &[Line] = &[
     item(A::PickBank, "pick bank\u{2026}", "dbl-click"),
 ];
 
+/// The piano roll's overview strip's menu: getting about the clip, and
+/// to the track's other clips, each item the roll's own key.
+pub const ROLL: &[Line] = &[
+    item(A::ZoomIn, "zoom in", "z"),
+    item(A::ZoomOut, "zoom out", "Z"),
+    item(A::WholeClip, "whole clip or highlight", "w"),
+    Line::Rule,
+    item(A::GoToBar, "go to bar\u{2026}", "G"),
+    item(A::GoToPlayhead, "go to playhead", "g"),
+    Line::Rule,
+    item(A::PrevClip, "previous clip", "("),
+    item(A::NextClip, "next clip", ")"),
+];
+
 /// Every menu, for the help card and the tests to read.
-pub const ALL: [&[Line]; 9] = [CLIP, CLIPS, LANE, TRACK, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM];
+pub const ALL: [&[Line]; 10] = [CLIP, CLIPS, LANE, TRACK, RULER, TEMPO_ROW, SIGNATURE_ROW, CHORD_ROW, PROGRAM, ROLL];
 
 /// Which menu: what was right-clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,6 +253,8 @@ pub enum Scope {
     Grid,
     /// A program control on an instrument panel.
     Program,
+    /// The piano roll's overview strip.
+    Roll,
 }
 
 impl Scope {
@@ -248,6 +272,7 @@ impl Scope {
             Self::ChordRow => CHORD_ROW,
             Self::Grid => GRID,
             Self::Program => PROGRAM,
+            Self::Roll => ROLL,
         }
     }
 }

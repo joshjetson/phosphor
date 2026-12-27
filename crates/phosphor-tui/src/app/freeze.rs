@@ -277,6 +277,13 @@ impl App {
             _ if held => false,
             KeyCode::Up | KeyCode::Down | KeyCode::Char('j') | KeyCode::Char('k') => true,
             KeyCode::Char('h') | KeyCode::Char('l') | KeyCode::Left | KeyCode::Right => sideways,
+            // The roll's window — zoom, whole clip, a bar, another clip,
+            // the ends, the pages — moves the view and nothing in it.
+            KeyCode::Char('z' | 'Z' | 'w' | 'G' | '(' | ')')
+            | KeyCode::Home
+            | KeyCode::End
+            | KeyCode::PageUp
+            | KeyCode::PageDown => sideways,
             _ => false,
         }
     }

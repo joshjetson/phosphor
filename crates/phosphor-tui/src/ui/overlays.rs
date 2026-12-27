@@ -234,10 +234,14 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
 
     frame.render_widget(Clear, menu_area);
 
+    // The bars the roll's clip covers, for its prompt's title.
+    let roll_range = nav.roll_bars().map(|bars| bars.range()).unwrap_or((1, 1));
+    let roll_title = format!(" go to bar {}-{} ", roll_range.0, roll_range.1);
     // A ruler value says whose it is before it is typed: the song's own at
     // bar 1, a change from a later bar anywhere else.
     let ruler_title;
     let title = match nav.input_modal.kind {
+        InputModalKind::RollBar => roll_title.as_str(),
         InputModalKind::SaveAs => " save project ",
         InputModalKind::Open => " open project ",
         InputModalKind::PresetName => " name preset ",
@@ -281,6 +285,7 @@ pub(super) fn render_input_modal(frame: &mut Frame, nav: &NavState) {
         | InputModalKind::LoopPath
         | InputModalKind::TablePath => "path: ",
         InputModalKind::FrameSize => "points: ",
+        InputModalKind::RollBar => "bar: ",
         InputModalKind::CircleName | InputModalKind::TableName => "name: ",
         InputModalKind::RulerValue => match nav.ruler.row {
             crate::state::ruler::RulerRow::Tempo => "bpm: ",

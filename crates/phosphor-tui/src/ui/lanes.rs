@@ -454,7 +454,7 @@ pub(super) fn wave_dots(
 /// the eight-dot pattern to draw there. Pitch runs up the rows — the clip's
 /// own lowest note at the bottom, its highest at the top — and time across,
 /// two dots to a cell.
-fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -> Vec<Vec<u8>> {
+pub(super) fn note_dots(view: &LaneWindow, clip: &Clip, w: usize, rows: usize) -> Vec<Vec<u8>> {
     let mut dots = vec![vec![0u8; w]; rows];
     // What plays, repeats and all, from the one tiling everything else
     // reads.

@@ -41,6 +41,8 @@ pub enum InputModalKind {
     FrameSize,
     /// The name an oscillator's table is written to the library under.
     TableName,
+    /// The song bar the piano roll goes to (`G`), "17".
+    RollBar,
 }
 
 #[derive(Debug)]

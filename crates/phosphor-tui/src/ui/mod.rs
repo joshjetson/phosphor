@@ -35,7 +35,10 @@ mod hit_tips;
 mod clip_view;
 use clip_view::*;
 mod context_menu;
+mod piano_roll;
+use piano_roll::render_piano_roll;
 mod roll_lane;
+pub(crate) mod roll_overview;
 mod overlays;
 use overlays::*;
 mod device;
@@ -47,6 +50,9 @@ mod keyboard;
 mod key_glow;
 mod note_inspector;
 mod note_lanes;
+// The tests measure the roll against it; the layout reads it through
+// `roll_grid_cells`.
+#[cfg(test)]
 pub(crate) use note_inspector::inspector_width as note_inspector_width;
 pub(crate) mod kit;
 mod knobs;
@@ -331,6 +337,20 @@ pub(crate) fn piano_rows(nav: &NavState, w: u16, h: u16) -> u8 {
     let focused = nav.focused_pane == Pane::ClipView && nav.clip_view.focus == ClipViewFocus::PianoRoll;
     let lane_open = nav.clip_view.piano_roll.automation_open && nav.active_clip().is_some();
     roll_lane::roll_rows(usize::from(body.height), focused, lane_open).clamp(1, 127) as u8
+}
+
+/// How many cells wide the roll's note grid is on a screen this size: the
+/// clip view less the effect panel and its separator, the note inspector
+/// on a wide screen, and the keys' column — what the renderer is given,
+/// so the keys scroll the window the screen shows.
+pub(crate) fn roll_grid_cells(nav: &NavState, w: u16, h: u16) -> usize {
+    if w < MIN_WIDTH || h < MIN_HEIGHT {
+        return 0;
+    }
+    let body = panes(nav, Rect::new(0, 0, w, h))[5];
+    let side = note_inspector::inspector_width(body.width);
+    let kit = nav.active_clip_track().is_some_and(|t| t.drum_kit().is_some());
+    usize::from(body.width.saturating_sub(FX_PANEL_W + 1 + side)).saturating_sub(piano_roll::key_width(kit) + 1)
 }
 
 /// Whatever is open over the panes, each covering what it hides in the

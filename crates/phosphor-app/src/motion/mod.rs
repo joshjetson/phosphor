@@ -7,7 +7,7 @@
 //! One setting, kept in `config.json` as a preference of this computer:
 //! off, calm or full. Off draws the screen exactly as it was before any of
 //! this — light over SSH and on a Raspberry Pi, and nothing flashing for a
-//! player who would rather not. Calm is the default. The scope is a view
+//! player who would rather not. Full is the default. The scope is a view
 //! the player opens, so it works whatever the setting.
 //!
 //! UI-free: the front end calls [`Motion::follow`] once before each frame
@@ -38,6 +38,10 @@ pub enum Level {
 
 /// The `config.json` key.
 const KEY: &str = "motion";
+
+/// The `config.json` key saying the player set motion themselves, rather
+/// than the setting being whatever a version opened with.
+const CHOSEN_KEY: &str = "motion_chosen";
 
 /// A frame slower than this throws no sparks: a struggling screen — a
 /// Raspberry Pi, a slow link — is not given more to draw.
@@ -97,19 +101,34 @@ impl Level {
         }
     }
 
-    /// The player's setting, calm when there is none yet.
+    /// The player's setting, full when there is none yet.
     #[must_use]
     pub fn load() -> Self {
-        match crate::config::read(KEY).as_ref().and_then(|v| v.as_str()) {
+        let word = crate::config::read(KEY);
+        let chosen = crate::config::read(CHOSEN_KEY).and_then(|v| v.as_bool()).unwrap_or(false);
+        Self::from_saved(word.as_ref().and_then(|v| v.as_str()), chosen)
+    }
+
+    /// The setting a `config.json` holds: its word, and whether the player
+    /// set it by hand. Before full became the default, the first version
+    /// with motion opened on calm and could leave `calm` in the file
+    /// without the player ever choosing it — so a calm nobody chose is
+    /// read as the new default. An `off` is kept whoever wrote it: nothing
+    /// starts flashing on a screen that asked for it not to.
+    #[must_use]
+    pub fn from_saved(word: Option<&str>, chosen: bool) -> Self {
+        match word {
             Some("off") => Self::Off,
-            Some("full") => Self::Full,
-            _ => Self::Calm,
+            Some("calm") if chosen => Self::Calm,
+            _ => Self::Full,
         }
     }
 
-    /// Keep the setting for the next run.
+    /// Keep the setting for the next run, marked as the player's own
+    /// choice.
     pub fn save(self) {
         crate::config::write(KEY, self.word().into());
+        crate::config::write(CHOSEN_KEY, true.into());
     }
 }
 
@@ -188,5 +207,22 @@ impl Motion {
     pub fn flash_ticks(nav: &NavState, tick: i64) -> i64 {
         let ppq = phosphor_core::transport::Transport::PPQ as f64;
         ((0.12 * nav.tempo.bpm_at(tick) / 60.0 * ppq) as i64).max(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Level;
+
+    /// Full for a new player and for a calm the last version left without
+    /// asking; a choice made by hand, and any off, are kept.
+    #[test]
+    fn motion_defaults_to_full_and_keeps_a_real_choice() {
+        assert_eq!(Level::from_saved(None, false), Level::Full);
+        assert_eq!(Level::from_saved(Some("calm"), false), Level::Full, "an untouched calm is upgraded");
+        assert_eq!(Level::from_saved(Some("calm"), true), Level::Calm);
+        assert_eq!(Level::from_saved(Some("off"), false), Level::Off);
+        assert_eq!(Level::from_saved(Some("off"), true), Level::Off);
+        assert_eq!(Level::from_saved(Some("full"), true), Level::Full);
     }
 }

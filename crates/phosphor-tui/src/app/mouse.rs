@@ -202,6 +202,14 @@ impl App {
                     grab.menu = true;
                 }
             }
+            // With Ctrl or Alt over the roll — or plain over its overview
+            // strip — the wheel zooms, up closer, as every editor's does.
+            // Terminals that keep Ctrl+wheel for their own font size still
+            // pass the strip's plain wheel.
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                if !sideways
+                    && (event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) || target == Target::Overview)
+                    && self.wheel_zooms_roll(target, event.column, event.kind == MouseEventKind::ScrollUp) => {}
             MouseEventKind::ScrollUp => self.wheel(target, if sideways { Wheel::Left } else { Wheel::Up }),
             MouseEventKind::ScrollDown => self.wheel(target, if sideways { Wheel::Right } else { Wheel::Down }),
             MouseEventKind::ScrollLeft => self.wheel(target, Wheel::Left),
@@ -254,6 +262,11 @@ impl App {
                 }
             }
             Target::Playground(spot) => self.click_playground(spot, double),
+            Target::RollClip(next) => {
+                if self.take_roll_for(false) {
+                    self.step_roll_clip(if next { 1 } else { -1 });
+                }
+            }
             // The ruler's strip, and the bar numbers under it while it is
             // up: its cursor to the bar clicked (see `ruler_mouse`).
             Target::Strip(row) => self.click_strip(row, double),
@@ -281,6 +294,7 @@ impl App {
             | Target::Ruler
             | Target::Brace(_)
             | Target::Section(_)
+            | Target::Overview
             | Target::Wave => {}
         }
     }
@@ -310,7 +324,8 @@ impl App {
             | Target::RollCell { .. }
             | Target::Note(_)
             | Target::NoteEnd(_)
-            | Target::PianoKey(KeyRoom::Roll, _) => self.wheel_roll(wheel),
+            | Target::PianoKey(KeyRoom::Roll, _)
+            | Target::Overview => self.wheel_roll(wheel),
             _ => {}
         }
     }
@@ -326,13 +341,19 @@ impl App {
         }
     }
 
-    /// The wheel over the piano roll: up and down the notes, along the
-    /// columns sideways — what j, k, h and l do while just looking. Not
-    /// while those keys mean something else: notes highlighted (they move
-    /// them), a column or a row held, the automation lane up.
+    /// The wheel over the piano roll: up and down the notes, as j and k
+    /// move while just looking — not while those keys mean something else:
+    /// notes highlighted (they move them), a column or a row held, the
+    /// automation lane up. Sideways — a trackpad's swipe, a tilt wheel,
+    /// Shift and the wheel — it scrolls the window along the clip, the
+    /// cursor coming along, an eighth of the window a notch: the view
+    /// moves, as a scroll bar moves it, rather than the cursor a column.
     fn wheel_roll(&mut self, wheel: Wheel) {
         if self.nav.clip_view_is_audio() {
             return;
+        }
+        if matches!(wheel, Wheel::Left | Wheel::Right) {
+            return self.wheel_roll_along(wheel == Wheel::Right);
         }
         let roll = &mut self.nav.clip_view.piano_roll;
         let browsing = roll.focus == PianoRollFocus::Navigation
@@ -346,8 +367,7 @@ impl App {
         match wheel {
             Wheel::Up => roll.move_up(),
             Wheel::Down => roll.move_down(),
-            Wheel::Left => roll.move_column_left(),
-            Wheel::Right => roll.move_column_right(),
+            Wheel::Left | Wheel::Right => {}
         }
     }
 

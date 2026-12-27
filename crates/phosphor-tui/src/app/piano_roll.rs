@@ -128,6 +128,8 @@ impl App {
         let pr = &mut self.nav.clip_view.piano_roll;
         pr.column = col.min(col_count - 1);
         pr.ensure_column_visible();
+        // Where the music is, so the window follows it again.
+        pr.follow_paused = false;
         if let Some(note) = target {
             pr.cursor_to_note(note);
             self.flash("at the playhead");

@@ -41,6 +41,26 @@ handle_clip_view_keys	Char('8')	jump shortcut: the arrows reach the same place
 handle_clip_view_keys	Char('9')	jump shortcut: the arrows reach the same place
 handle_clip_view_keys	Char('q')	alias of Esc: BACK does the same
 handle_clip_view_keys	Char('f')	piano roll fold to the song key: a view, the deck plays and edits without it
+only_moves_here	Char('(')	frozen-track check for the roll's previous clip: the deck steps clips on the lanes
+only_moves_here	Char('G')	frozen-track check for the roll's go-to-bar: typing a bar needs a keyboard
+only_moves_here	Char('Z')	frozen-track check for the roll's zoom out: z and w on the deck zoom in and show the whole clip
+only_moves_here	End	frozen-track check for the roll's End: the arrows reach the same place
+only_moves_here	Home	frozen-track check for the roll's Home: the arrows reach the same place
+only_moves_here	PageDown	frozen-track check for the roll's pages: the arrows reach the same place
+only_moves_here	PageUp	frozen-track check for the roll's pages: the arrows reach the same place
+roll_nav_key	Char('(')	the roll's previous clip: the deck steps clips on the lanes, and ) reaches the next
+roll_nav_key	Char('0')	a bar typed while zoomed out: needs a keyboard; the arrows reach the same place
+roll_nav_key	Char('5')	a bar typed while zoomed out: needs a keyboard; the arrows reach the same place
+roll_nav_key	Char('6')	a bar typed while zoomed out: needs a keyboard; the arrows reach the same place
+roll_nav_key	Char('7')	a bar typed while zoomed out: needs a keyboard; the arrows reach the same place
+roll_nav_key	Char('8')	a bar typed while zoomed out: needs a keyboard; the arrows reach the same place
+roll_nav_key	Char('9')	a bar typed while zoomed out: needs a keyboard; the arrows reach the same place
+roll_nav_key	Char('G')	going to a bar: typing a bar needs a keyboard; the arrows reach the same place
+roll_nav_key	Char('Z')	the roll's zoom out: w on the deck shows the whole clip, z zooms back in
+roll_nav_key	End	the roll's last column: the arrows reach the same place
+roll_nav_key	Home	the roll's first column: the arrows reach the same place
+roll_nav_key	PageDown	a page along the roll: the arrows reach the same place
+roll_nav_key	PageUp	a page back along the roll: the arrows reach the same place
 handle_comp_panel_keys	Char('q')	alias of Esc: BACK does the same
 handle_lfo_panel_keys	Char('~')	alias of Esc: BACK does the same
 handle_edit_mode_keys	Char('%')	a note's chance: needs a keyboard for now; the deck has no button for it yet

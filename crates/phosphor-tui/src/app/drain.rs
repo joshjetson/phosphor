@@ -66,25 +66,11 @@ impl App {
         self.nav.clip_view.piano_roll.set_view_height(piano_h);
         self.nav.refresh_piano_rows();
 
-        // The roll's columns follow the clip's length in beats: a clip
-        // opened by the key before this one has its own.
-        let ppq = phosphor_core::transport::Transport::PPQ;
-        let total_beats = self
-            .nav
-            .active_clip()
-            .map(|c| ((c.content_ticks() as f64) / ppq as f64).ceil() as usize)
-            .unwrap_or(16)
-            .max(1);
-        let pr = &mut self.nav.clip_view.piano_roll;
-        pr.total_beats = total_beats;
-        pr.update_column_count();
-
-        // ...and how many of them the width shows: key labels and their
-        // separator, then the effect panel and its own, and the note
-        // inspector on a wide screen.
-        let side = usize::from(crate::ui::note_inspector_width(w));
-        let note_w = (w as usize).saturating_sub(7 + 25 + side);
-        pr.visible_columns = (note_w / 3).max(1).min(pr.column_count);
+        // The roll's columns follow the clip's length in beats — a clip
+        // opened by the key before this one has its own — and the zoom
+        // spreads them over the grid's width as the screen draws it.
+        self.nav.clip_view.piano_roll.grid_cells = crate::ui::roll_grid_cells(&self.nav, w, h);
+        self.refresh_roll_columns();
     }
 
     /// Handle the events `next` hands over until it runs dry or a guard

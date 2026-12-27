@@ -151,6 +151,8 @@ mod test_motion;
 #[cfg(test)]
 mod test_mouse;
 #[cfg(test)]
+mod test_roll_nav;
+#[cfg(test)]
 mod test_mouse_controls;
 #[cfg(test)]
 mod test_program_banks;
