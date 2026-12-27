@@ -51,7 +51,9 @@ pub(in crate::ui) fn glow_at(nav: &NavState, snap: &TransportSnapshot, clip: Opt
 
 /// The colour a sounding note is drawn in.
 pub(in crate::ui) fn glow_colour() -> Color {
-    theme::glow().accent
+    // The live lanes' own sounding colour: the accent, as bright as a mark
+    // reads on the theme's ground — one glow for everything that sounds.
+    theme::lane_glow()
 }
 
 /// The roll's sparks, over what the roll drew.
@@ -132,6 +134,8 @@ pub(in crate::ui) fn lane_flash(nav: &NavState, snap: &TransportSnapshot, clip: 
     }
     let at = snap.position_ticks;
     let mut struck = false;
-    strike::struck(clip, (at - Motion::flash_ticks(nav, at), at), |_, _| struck = true);
+    phosphor_app::state::note_order::with_order(nav, clip, |order| {
+        strike::struck(clip, order, (at - Motion::flash_ticks(nav, at), at), |_, _| struck = true);
+    });
     struck
 }

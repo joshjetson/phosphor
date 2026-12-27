@@ -59,5 +59,12 @@ pub(crate) const TOPIC: HelpTopic = HelpTopic {
         Key("spc+q", "quantize the clip to a grid"),
         Note("Writing the first note on an empty track makes the"),
         Note("clip; the status bar says how long it is."),
+        Gap,
+        Heading("the panel on the right (150+ columns)"),
+        Note("Stopped, it reads out the note under the cursor."),
+        Note("Playing, it shows live lanes: a lane per track,"),
+        Note("the next bar's notes coming down to the line, lit"),
+        Note("as they sound. Its bottom row still names the"),
+        Note("cursor's note. It takes no keys."),
     ],
 };

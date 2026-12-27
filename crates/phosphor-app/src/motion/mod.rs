@@ -167,14 +167,16 @@ impl Motion {
         }
         let mut strikes = [(0u8, 0i64, 0u8); sparks::MOST_STRIKES];
         let mut n = 0;
-        for span in spans.into_iter().flatten() {
-            strike::struck(clip, span, |note, start| {
-                if n < strikes.len() {
-                    strikes[n] = (note.note, start, note.velocity);
-                    n += 1;
-                }
-            });
-        }
+        crate::state::note_order::with_order(nav, clip, |order| {
+            for span in spans.into_iter().flatten() {
+                strike::struck(clip, order, span, |note, start| {
+                    if n < strikes.len() {
+                        strikes[n] = (note.note, start, note.velocity);
+                        n += 1;
+                    }
+                });
+            }
+        });
         for &(pitch, start, velocity) in &strikes[..n] {
             self.sparks.strike(pitch, start, burst.count_for(velocity), burst, self.now_ms);
         }

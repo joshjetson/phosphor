@@ -132,7 +132,7 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
     // the light travels with the music and the clip keeps its colours.
     if let (Some((a, b)), Some(px)) = (lit, playhead_column(&view, snap, w)) {
         let from = usize::try_from(view.column(snap.position_ticks - super::motion::sparks::TRAIL_TICKS, w).max(0)).unwrap_or(0);
-        let accent = theme::glow().accent;
+        let accent = super::motion::sparks::glow_colour();
         for row in grid.iter_mut().take(body_rows) {
             for (c, cell) in row.iter_mut().enumerate().take(b.min(px + 1)).skip(a.max(from)) {
                 let pct = super::motion::sparks::trail_strength(c, from, px);
@@ -161,7 +161,7 @@ pub(super) fn render_clips(frame: &mut Frame, area: Rect, ctx: &TrackCtx, snap: 
             // A note struck a moment ago: the line through the clip burns
             // heavier, in the glow.
             if flash && r < body_rows {
-                *cell = ('\u{2503}', Style::default().fg(theme::glow().accent).bg(bg).add_modifier(Modifier::BOLD));
+                *cell = ('\u{2503}', Style::default().fg(super::motion::sparks::glow_colour()).bg(bg).add_modifier(Modifier::BOLD));
             }
         }
     }

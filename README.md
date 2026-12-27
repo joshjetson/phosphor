@@ -274,6 +274,24 @@ length and velocity, the chord it's part of, and whether it's in the
 song's key. It also shows how the clip's velocities spread from soft to
 hard. With columns highlighted, it adds them up instead.
 
+**Live lanes.** Press play and the note panel comes alive: it turns into
+a road of lanes, one per track, and the notes of the next bar come down
+it toward the line at the bottom. Each note lands on the line the moment
+it plays. A playing note glows orange (your theme's accent) and swells
+for a moment as it lands. The track's name under the line lights up
+with it, then fades.
+
+- The open clip's track always has a lane. The other lanes go to the
+  tracks playing nearby, up to five in all.
+- Muted tracks, and tracks a solo leaves out, are drawn faded and never
+  light up, so the panel shows what you hear.
+- Playing your keyboard lights the lane of the track it plays, even
+  while the song is stopped.
+- Stop, and the panel is the note panel again. While playing, its bottom
+  line still names the note under the cursor (`C4 3.1.1 1/8 v96`).
+- It only shows things. It takes no keys and no clicks, and the piano
+  roll works just the same.
+
 **The Space menu.** `Space` opens every action at once, in five groups:
 PLAY, SONG, EDIT, GO TO, SETUP. Each has its letter and a few words. A
 letter runs it, `j`/`k` and `Enter` work too, and the bottom line says in
@@ -1316,7 +1334,7 @@ program with `program` — stepping the program stays in its bank (see
 - `Space+Z` lists every step and moves the song to any of them — see [Undo history](#undo-history--spacez)
 
 **Themes**
-- 15 built-in color themes, three of them high contrast (see [Themes](#themes))
+- 17 built-in color themes, three of them high contrast (see [Themes](#themes))
 - `Space+V` cycles themes instantly
 - Theme choice persists across sessions (`<app dir>/config.json`)
 
@@ -1330,7 +1348,7 @@ program with `program` — stepping the program stays in its bank (see
 
 **TUI**
 - Animated splash screen with shimmering aquamarine/violet dot-matrix art
-- 15 color themes with full UI coverage, dark and light
+- 17 color themes with full UI coverage, dark and light
 - Vim-style navigation (j/k/h/l, Enter, Esc)
 - Space menu (spacevim-inspired leader key)
 - Per-track color coding, VU meters, mute/solo/arm controls
@@ -5425,7 +5443,7 @@ On the sections row (`k` from the tempo row):
 
 ## Themes
 
-15 built-in color themes, cycle with `Space+V`:
+17 built-in color themes, cycle with `Space+V`:
 
 | Theme | Description |
 |-------|-------------|
@@ -5444,12 +5462,14 @@ On the sections row (`k` from the tempo row):
 | **Contrast Light** | High contrast: black on white, deep colours |
 | **Console** | A vintage mixing desk: VU amber and cream on brown-black |
 | **Scope** | An oscilloscope: phosphor green with amber highlights |
+| **Paper** | A studio spec sheet: black and grey ink on off-white paper, one orange-red only for what is playing |
+| **Manila** | An old school folder: rust and sepia ink on mustard card |
 
 Theme choice is saved to `<app dir>/config.json` and persists across sessions.
 
 ### High contrast
 
-Every theme is built to be read. In all fifteen, every word on the screen
+Every theme is built to be read. In all seventeen, every word on the screen
 — names, values, hints, the hint bar, the idle `● rec` — is at least 4.5
 times brighter or darker than what is behind it, and every line, meter,
 note and lit key at least 3 times: the WCAG AA standard. Things that are
@@ -5725,7 +5745,7 @@ phosphor/
 │   │       │   └── bottom_bar.rs  # Key hints
 │   │       ├── session.rs     # Session file format
 │   │       ├── splash.rs      # Animated splash screen
-│   │       └── theme.rs       # 15 color themes (more in theme/)
+│   │       └── theme.rs       # 17 color themes (more in theme/)
 │   └── phosphor-gui/          # GUI frontend (planned)
 └── architect.md               # Architecture plan and roadmap
 ```

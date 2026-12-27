@@ -10,6 +10,7 @@
 use phosphor_core::clip::NoteSnapshot;
 use phosphor_core::transport::Transport;
 
+use crate::state::note_order::NoteOrder;
 use crate::state::Clip;
 
 /// The longest step one frame can take while playing: a beat. A slow
@@ -64,24 +65,35 @@ impl Follow {
 
 /// Every unmuted note of `clip` whose start the song stretch `span` holds,
 /// with the start inside the clip's content — round the loop on a looped
-/// clip, so the note at the top of each time round is struck each time.
-/// One pass over the notes, no allocation.
-pub fn struck(clip: &Clip, span: Span, mut hit: impl FnMut(&NoteSnapshot, i64)) {
-    let (after, up_to) = (span.0 - clip.start_tick, span.1 - clip.start_tick);
-    if up_to < 0 || after >= clip.length_ticks {
+/// clip, so the note at the top of each time round is struck each time —
+/// and its start in the content. Found through `order`, the clip's notes
+/// in start order (see [`crate::state::note_order::with_order`]): the
+/// stretch becomes one window of the content, or two across the loop's
+/// seam, each two binary searches. No allocation.
+pub fn struck(clip: &Clip, order: &NoteOrder, span: Span, mut hit: impl FnMut(&NoteSnapshot, i64)) {
+    let (after, up_to) = (span.0 - clip.start_tick, (span.1 - clip.start_tick).min(clip.length_ticks - 1));
+    if up_to < 0 || after >= up_to {
         return;
     }
     let period = clip.content_ticks().max(1);
-    for note in clip.notes.iter().filter(|n| !n.muted) {
-        let s = note.start_tick;
-        if !(0..period).contains(&s) {
-            continue;
-        }
-        // The first time round whose start falls after `after`.
-        let round = if s > after { 0 } else { (after - s) / period + 1 };
-        let at = s + round * period;
-        if at <= up_to && at < clip.length_ticks {
-            hit(note, s);
+    // Where the stretch starts and ends in the content, and in which time
+    // round; before the clip is the moment before its first round.
+    let (r0, c0) = if after < 0 { (0, -1) } else { (after.div_euclid(period), after.rem_euclid(period)) };
+    let (r1, c1) = (up_to.div_euclid(period), up_to.rem_euclid(period));
+    let windows: [Option<Span>; 2] = match r1 - r0 {
+        0 => [Some((c0, c1)), None],
+        1 => [Some((c0, period - 1)), Some((-1, c1))],
+        // A stretch of more than a whole round strikes every note once.
+        _ => [Some((-1, period - 1)), None],
+    };
+    for (a, b) in windows.into_iter().flatten() {
+        // Sounding somewhere in a+1..b+1 takes in every start in (a, b];
+        // the ones that began earlier and still sound are passed over.
+        for note in order.sounding_in(&clip.notes, a + 1, b + 1).map(|i| &clip.notes[i]) {
+            let s = note.start_tick;
+            if !note.muted && s > a && s <= b && (0..period).contains(&s) {
+                hit(note, s);
+            }
         }
     }
 }
@@ -107,8 +119,10 @@ mod tests {
     }
 
     fn hits(clip: &Clip, span: Span) -> Vec<u8> {
+        let mut order = NoteOrder::default();
+        order.rebuild(&clip.notes);
         let mut out = Vec::new();
-        struck(clip, span, |n, _| out.push(n.note));
+        struck(clip, &order, span, |n, _| out.push(n.note));
         out
     }
 

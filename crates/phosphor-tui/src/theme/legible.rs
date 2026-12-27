@@ -79,6 +79,22 @@ pub(crate) fn at_contrast(c: Color, ground: Color, ratio: f64) -> Color {
     Color::Rgb(channel(tc_r(c)), channel(tc_g(c)), channel(tc_b(c)))
 }
 
+/// `c`, darker than a light `ground`, brightened until it reads at `ratio`
+/// on it — every channel scaled up together in linear light, so a deep
+/// orange-red becomes a vivid one rather than the pink that lifting it
+/// toward white would give. A channel that reaches full stops there, and
+/// a colour already that faint is left as it is.
+pub(crate) fn brightened_to(c: Color, ground: Color, ratio: f64) -> Color {
+    let (lc, lg) = (luminance(c), luminance(ground));
+    let target = ((lg + 0.05) / ratio - 0.05).clamp(0.0, 1.0);
+    if lc <= 0.0 || target <= lc {
+        return c;
+    }
+    let gain = target / lc;
+    let channel = |v: u8| encode((linear(v) * gain).min(1.0), false);
+    Color::Rgb(channel(tc_r(c)), channel(tc_g(c)), channel(tc_b(c)))
+}
+
 /// The contrast a colour reading `full` against its ground is faded to at
 /// `pct` percent. Two stretches, both climbing, so neighbouring percentages
 /// never meet: from 52.5% up the words stretch runs from AA at its foot to

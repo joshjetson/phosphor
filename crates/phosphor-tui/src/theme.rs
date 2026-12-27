@@ -23,7 +23,7 @@ fn active_slot<R>(f: impl FnOnce(&AtomicU8) -> R) -> R { ACTIVE_THEME.with(f) }
 
 // config.json keeps the theme as its place in this list, so a theme is only
 // ever added at the end: moving one would hand old configs another theme.
-pub const THEME_COUNT: usize = 15;
+pub const THEME_COUNT: usize = 17;
 pub const THEME_NAMES: [&str; THEME_COUNT] = [
     "Phosphor",    // original solarized-dark
     "SpaceVim",    // spacevim-inspired dark
@@ -40,6 +40,8 @@ pub const THEME_NAMES: [&str; THEME_COUNT] = [
     "Contrast Light", // high contrast, black on white
     "Console",        // a vintage mixing console: VU amber on brown-black
     "Scope",          // an oscilloscope: phosphor green with amber
+    "Paper",          // a spec sheet: black ink and one orange-red on paper
+    "Manila",         // a school folder: rust and sepia ink on mustard card
 ];
 
 pub fn current_theme() -> usize {
@@ -109,6 +111,7 @@ mod glow;
 pub(crate) use glow::Glow;
 mod high_contrast;
 mod legible;
+mod paper;
 mod studio;
 #[cfg(test)]
 mod contrast;
@@ -451,6 +454,8 @@ fn palette_at(index: usize) -> &'static Palette {
         12 => &high_contrast::CONTRAST_LIGHT,
         13 => &studio::CONSOLE,
         14 => &studio::SCOPE,
+        15 => &paper::PAPER,
+        16 => &paper::MANILA,
         _ => &PHOSPHOR,
     }
 }
@@ -581,6 +586,7 @@ struct Derived {
     grid_major: Color,
     grid_minor: Color,
     grid_dot: Color,
+    lane_glow: Color,
 }
 
 impl Derived {
@@ -598,6 +604,10 @@ impl Derived {
             grid_major: grid(1.75),
             grid_minor: grid(1.66),
             grid_dot: grid(1.62),
+            // A light theme's accent is deep, to be read as words; a
+            // sounding note is a mark, so it lights at 3:1, as bright as a
+            // mark can be, and keeps its colour doing it.
+            lane_glow: if is_light(p) { legible::brightened_to(p.glow.accent, p.bg, 3.0) } else { p.glow.accent },
         }
     }
 }
@@ -665,6 +675,14 @@ pub(crate) fn key_label_on(key: Color) -> Color {
 pub fn grid_major() -> Color { derived().grid_major }
 pub fn grid_minor() -> Color { derived().grid_minor }
 pub fn grid_dot() -> Color { derived().grid_dot }
+
+/// A note sounding in the live lanes, and the lane label it lights: the
+/// accent, lit as brightly as a mark can be on the theme's ground.
+pub(crate) fn lane_glow() -> Color { derived().lane_glow }
+
+/// The contrast of two colours, for a screen's own legibility test.
+#[cfg(test)]
+pub(crate) fn legible_contrast(a: Color, b: Color) -> f64 { legible::contrast(a, b) }
 
 /// Modal/overlay background.
 pub fn overlay_bg() -> Color { lighten(palette().bg, 4) }

@@ -41,7 +41,7 @@ impl Sounding {
         let mut bits = 0u128;
         if snap.playing {
             if let Some(ci) = nav.clip_at(ti, snap.position_ticks) {
-                bits = row.clips[ci].sounding_at(snap.position_ticks);
+                bits = crate::state::note_order::sounding_bits(nav, &row.clips[ci], snap.position_ticks);
             }
         }
         if row.is_midi_target() {

@@ -4,7 +4,8 @@
 //! and what the clip plays are told apart at a glance.
 //!
 //! Worked out once a frame into two bitsets, a bit a note, and asked one
-//! bit a row: the roll's rows never search the notes.
+//! bit a row: the roll's rows never search the notes. The live lanes
+//! beside the roll light their sounding notes from the same search.
 
 use super::*;
 use phosphor_app::state::Clip;
@@ -22,10 +23,11 @@ impl KeyGlow {
     /// this track.
     pub(super) fn of(nav: &NavState, track: &TrackState, clip: Option<&Clip>, snap: &TransportSnapshot) -> Self {
         let mut glow = Self::default();
-        // Once over the open clip's notes a frame, only while playing — the
-        // one clip on screen, so the rows after it ask one bit each.
+        // The open clip's notes under the playhead, found in start order —
+        // the live lanes' search, so neither walks the clip — and only
+        // while playing; the rows after it ask one bit each.
         if let Some(clip) = clip.filter(|_| snap.playing) {
-            glow.playing = clip.sounding_at(snap.position_ticks);
+            glow.playing = phosphor_app::state::note_order::sounding_bits(nav, clip, snap.position_ticks);
         }
         if track.is_midi_target() {
             glow.live = nav.live_keys.bits();

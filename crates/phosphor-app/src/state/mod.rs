@@ -44,6 +44,7 @@ mod input;
 mod loop_editor;
 pub mod meter_hold;
 pub mod live_keys;
+pub mod note_order;
 mod timeline_view;
 mod menu;
 mod sampler_view;

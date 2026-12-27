@@ -89,7 +89,7 @@ pub(in crate::ui) fn render(buf: &mut Buffer, area: Rect, nav: &NavState, snap: 
         let ink = name.map_or(theme::highlight_val(), theme::section_color);
         let glow = if playing { super::super::motion::sparks::trail_strength(cx, trail_from, played) } else { 0 };
         let ink = if glow > 0 {
-            blend(ink, theme::glow().accent, glow)
+            blend(ink, super::super::motion::sparks::glow_colour(), glow)
         } else if cx <= played {
             ink
         } else {
